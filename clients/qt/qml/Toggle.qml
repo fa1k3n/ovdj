@@ -1,0 +1,22 @@
+import QtQuick
+
+Item {
+    id: tg
+    property bool on: false
+    property alias text: lab.text
+    signal toggled()
+    implicitWidth: row.implicitWidth
+    implicitHeight: row.implicitHeight
+    Row {
+        id: row
+        spacing: 8
+        Rectangle {
+            width: 34; height: 18; radius: 9
+            anchors.verticalCenter: parent.verticalCenter
+            color: tg.on ? Rink.acc : Rink.line
+            Rectangle { width: 14; height: 14; radius: 7; y: 2; x: tg.on ? 18 : 2; color: tg.on ? Rink.onAcc : Rink.mute }
+        }
+        Txt { id: lab; u: true; px: 12; color: Rink.ink; anchors.verticalCenter: parent.verticalCenter }
+    }
+    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tg.toggled() }
+}

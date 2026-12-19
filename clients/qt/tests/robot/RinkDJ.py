@@ -1,0 +1,314 @@
+"""Robot Framework keywords for RinkDJ: a fresh engine, the desktop client driven through its
+automation port (DC-15), and a second controller on the engine's WebSocket (DC-14)."""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+import websocket  # websocket-client
+from robot.api import logger
+from robot.api.deco import keyword, library
+from robot.libraries.BuiltIn import BuiltIn
+
+ROOT = Path(__file__).resolve().parents[4]
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _seconds(t):
+    if isinstance(t, (int, float)):
+        return float(t)
+    t = str(t).strip()
+    return float(t[:-1]) if t.endswith("s") else float(t)
+
+
+@library(scope="SUITE", auto_keywords=False)
+class RinkDJ:
+    def __init__(self):
+        self.tmp = None
+        self.engine = None
+        self.engine_port = None
+        self.client = None
+        self.auto_port = None
+        self.conn = None
+        self.controller = None
+        self.controller_state = None
+
+    # ---------- the engine ----------
+
+    @keyword
+    def start_engine(self, demo=True):
+        """Start rinkdj-engine with the demo game, no sound and its own data folder.
+
+        Restarting keeps the port and the data folder, so the client can reconnect to the same game."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+        if self.engine_port is None:
+            self.engine_port = _free_port()
+        exe = os.environ.get("RINKDJ_ENGINE", str(ROOT / "target/release/rinkdj-engine"))
+        args = [exe, "--listen", f"127.0.0.1:{self.engine_port}", "--data", f"{self.tmp}/data", "--no-audio", "--no-demo-audio"]
+        if demo in (True, "True", "true", "${True}"):
+            args.append("--demo")
+        log = open(f"{self.tmp}/engine.log", "a")
+        self.engine = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.engine_port}/health", timeout=1) as r:
+                    if r.status == 200:
+                        return
+            except OSError:
+                time.sleep(0.1)
+        raise AssertionError("The engine did not start: " + self._tail("engine.log"))
+
+    @keyword
+    def stop_engine(self):
+        if self.engine:
+            self.engine.terminate()
+            try:
+                self.engine.wait(5)
+            except subprocess.TimeoutExpired:
+                self.engine.kill()
+            self.engine = None
+
+    # ---------- the desktop client ----------
+
+    @keyword
+    def start_client(self):
+        """Start rinkdj-desktop headless, connected to the engine, with its own settings folder."""
+        exe = os.environ.get("RINKDJ_DESKTOP", str(ROOT / "clients/qt/build/rinkdj-desktop"))
+        self.auto_port = _free_port()
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
+                   XDG_CONFIG_HOME=f"{self.tmp}/config", LANG="C.UTF-8")
+        log = open(f"{self.tmp}/client.log", "a")
+        self.client = subprocess.Popen([exe, "--engine", f"127.0.0.1:{self.engine_port}", "--automation", str(self.auto_port)],
+                                       stdout=log, stderr=subprocess.STDOUT, env=env)
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if self.client.poll() is not None:
+                raise AssertionError("The client stopped: " + self._tail("client.log"))
+            try:
+                self.conn = socket.create_connection(("127.0.0.1", self.auto_port), timeout=10).makefile("rw", encoding="utf-8")
+                return
+            except OSError:
+                time.sleep(0.2)
+        raise AssertionError("The client did not open its automation port: " + self._tail("client.log"))
+
+    @keyword
+    def stop_client(self):
+        if self.client:
+            try:
+                self._call("quit")
+            except Exception:
+                pass
+            try:
+                self.client.wait(5)
+            except subprocess.TimeoutExpired:
+                self.client.kill()
+            self.client = None
+            self.conn = None
+
+    @keyword
+    def stop_everything(self):
+        """Stop the client, the controller and the engine; keep their logs in the output folder."""
+        self.stop_client()
+        if self.controller:
+            self.controller.close()
+            self.controller = None
+        self.stop_engine()
+        if self.tmp:
+            out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
+            suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
+            for name in ("engine.log", "client.log"):
+                if os.path.exists(f"{self.tmp}/{name}"):
+                    shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
+            shutil.rmtree(self.tmp, ignore_errors=True)
+            self.tmp = None
+            self.engine_port = None
+
+    def _tail(self, name, lines=15):
+        try:
+            return "\n" + "".join(open(f"{self.tmp}/{name}").readlines()[-lines:])
+        except OSError:
+            return "(no log)"
+
+    def _call(self, op, **args):
+        if not self.conn:
+            raise AssertionError("The client is not running")
+        self.conn.write(json.dumps({"op": op, **args}) + "\n")
+        self.conn.flush()
+        line = self.conn.readline()
+        if not line:
+            raise AssertionError("The client closed its automation port" + self._tail("client.log"))
+        r = json.loads(line)
+        if not r.get("ok"):
+            raise AssertionError(r.get("error", "failed"))
+        return r
+
+    def _wait(self, what, check, timeout):
+        deadline = time.time() + _seconds(timeout)
+        last = None
+        while True:
+            try:
+                ok, last = check()
+                if ok:
+                    return last
+            except AssertionError as e:
+                last = str(e)
+            if time.time() > deadline:
+                raise AssertionError(f"{what}; last seen: {last!r}")
+            time.sleep(0.1)
+
+    # ---------- what the user sees and does ----------
+
+    @keyword
+    def click(self, name, button="left"):
+        """Click the item with this objectName, waiting up to 5 s for it to be there."""
+        self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button) is not None, None), 5)
+
+    @keyword
+    def right_click(self, name):
+        self.click(name, "right")
+
+    @keyword
+    def press_key(self, key):
+        """F1–F12, Space, Escape, Return, Tab, Backspace or a letter."""
+        self._call("key", key=key)
+
+    @keyword
+    def type_into(self, name, text):
+        self._wait(f"Cannot type into {name}", lambda: (self._call("type", name=name, text=text) is not None, None), 5)
+
+    @keyword
+    def get_text(self, name):
+        return self._call("text", name=name)["text"]
+
+    @keyword
+    def text_should_be(self, name, expected, timeout="3s"):
+        """Wait until the item's text is `expected` (DC-14 allows a second)."""
+        self._wait(f"{name} is not {expected!r}", lambda: (lambda t: (t == str(expected), t))(self.get_text(name)), timeout)
+
+    @keyword
+    def text_should_contain(self, name, expected, timeout="3s"):
+        self._wait(f"{name} does not contain {expected!r}", lambda: (lambda t: (str(expected) in t, t))(self.get_text(name)), timeout)
+
+    @keyword
+    def text_should_not_contain(self, name, unexpected, timeout="3s"):
+        self._wait(f"{name} still contains {unexpected!r}", lambda: (lambda t: (str(unexpected) not in t, t))(self.get_text(name)), timeout)
+
+    @keyword
+    def should_be_visible(self, name, timeout="3s"):
+        self._wait(f"{name} is not visible", lambda: (lambda r: (r["visible"], r))(self._call("find", name=name)), timeout)
+
+    @keyword
+    def should_not_be_visible(self, name, timeout="3s"):
+        self._wait(f"{name} is visible", lambda: (lambda r: (not r["visible"], r))(self._call("find", name=name)), timeout)
+
+    @keyword
+    def should_be_disabled(self, name):
+        r = self._call("find", name=name)
+        if not r["exists"] or r["enabled"]:
+            raise AssertionError(f"{name} is not disabled: {r}")
+
+    @keyword
+    def get_property(self, name, prop):
+        return self._call("prop", name=name, prop=prop)["value"]
+
+    @keyword
+    def visible_names(self, prefix):
+        return self._call("names", prefix=prefix)["names"]
+
+    @keyword
+    def client_setting_should_be(self, key, expected):
+        got = self._call("settings")[key]
+        if str(got).lower() != str(expected).lower():
+            raise AssertionError(f"setting {key} is {got!r}, not {expected!r}")
+
+    @keyword
+    def client_should_be_connected(self, timeout="5s"):
+        self._wait("The client is not connected", lambda: (lambda r: (r["connected"], r["connected"]))(self._call("state")), timeout)
+
+    @keyword
+    def client_should_be_disconnected(self, timeout="5s"):
+        self._wait("The client is still connected", lambda: (lambda r: (not r["connected"], r["connected"]))(self._call("state")), timeout)
+
+    @keyword
+    def take_screenshot(self, name="screenshot"):
+        """Save the client's window in the output folder and show it in the log."""
+        out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
+        test = BuiltIn().get_variable_value("${TEST NAME}", "") or BuiltIn().get_variable_value("${SUITE NAME}", "")
+        fn = f"{test}-{name}".replace(" ", "_").replace("/", "_") + ".png"
+        self._call("shot", path=str(out / fn))
+        logger.info(f'<img src="{fn}" width="800">', html=True)
+
+    @keyword
+    def engine_address(self):
+        return f"127.0.0.1:{self.engine_port}"
+
+    @keyword
+    def automation_should_refuse_other_addresses(self):
+        """DC-15: the automation port answers on 127.0.0.1 only."""
+        addrs = set()
+        try:
+            out = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=5).stdout.split()
+            addrs.update(a for a in out if "." in a and not a.startswith("127."))
+        except OSError:
+            pass
+        if not addrs:
+            logger.warn("No address but 127.0.0.1 to try")
+        for a in addrs:
+            try:
+                socket.create_connection((a, self.auto_port), timeout=1).close()
+            except OSError:
+                continue
+            raise AssertionError(f"The automation port answers on {a}")
+
+    # ---------- another controller, on the engine's WebSocket ----------
+
+    @keyword
+    def connect_controller(self):
+        self.controller = websocket.create_connection(f"ws://127.0.0.1:{self.engine_port}/ws", timeout=5)
+        self._drain(1.0)
+
+    def _drain(self, wait=0.2):
+        self.controller.settimeout(wait)
+        try:
+            while True:
+                m = json.loads(self.controller.recv())
+                if m.get("type") == "state":
+                    self.controller_state = m
+                self.controller.settimeout(0.05)
+        except (websocket.WebSocketTimeoutException, TimeoutError):
+            pass
+
+    @keyword
+    def controller_sends(self, command):
+        """Send a command as JSON, as another controller (a phone, a Stream Deck) would."""
+        self.controller.send(command if isinstance(command, str) else json.dumps(command))
+        self._drain()
+
+    @keyword
+    def engine_state(self, path):
+        """A value of the engine's state as another controller sees it, such as `score.home` or `slots.0.next`."""
+        self._drain()
+        v = self.controller_state
+        for k in str(path).split("."):
+            v = v[int(k)] if isinstance(v, list) else v.get(k)
+        return v
+
+    @keyword
+    def engine_state_should_be(self, path, expected, timeout="3s"):
+        def check():
+            v = self.engine_state(path)
+            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
+        self._wait(f"engine {path} is not {expected}", check, timeout)

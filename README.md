@@ -5,6 +5,8 @@ computer, a phone and a Stream Deck.
 
 - `engine/`: the engine, in Rust. It owns the game, plays the audio and serves every controller over a WebSocket ([docs/protocol.md](docs/protocol.md)).
 - `clients/web/`: the web client, which the engine serves at `http://ENGINE:7878/`. On a phone it is the phone remote.
+- `clients/qt/`: the desktop client (Qt 6, C++ and QML), with its unit and Robot tests. See [clients/qt/README.md](clients/qt/README.md).
+- `requirements/`: what RinkDJ must do, one file per area, with the tests that check each requirement.
 - `design/`: the UX reference images and the clickable prototype.
 - Next: the Qt/QML frontend, Spotify Connect and the Stream Deck.
 

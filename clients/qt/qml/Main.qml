@@ -1,0 +1,175 @@
+import QtQuick
+import QtQuick.Window
+import RinkDJ.Core
+
+Window {
+    id: win
+    width: 1280
+    height: 800
+    minimumWidth: 1100
+    minimumHeight: 720
+    visible: true
+    color: Rink.bg
+    title: "RinkDJ" + (Engine.session ? " · " + Engine.session + (Engine.dirty ? " •" : "") : "")
+
+    property string view: "in-game"
+    readonly property var views: [
+        ["in-game", qsTr("In-game"), "--acc"],
+        ["planning", qsTr("Planning"), "--away"],
+        ["tracks", qsTr("Tracks"), "--pause"],
+        ["sessions", qsTr("Sessions"), "--warn"],
+        ["settings", qsTr("Settings"), "--blue"]
+    ]
+    function go(v) { view = v; root.forceActiveFocus() }
+
+    Connections {
+        target: Engine
+        function onToast(text) { toast.show(text) }
+        function onEngineError(text, code, name) { toast.show(text) }
+    }
+
+    Item {
+        id: root
+        anchors.fill: parent
+        focus: true
+        // F1–F8, Space, Esc (DC-06); not while typing
+        Keys.onPressed: (e) => {
+            const f = win.activeFocusItem
+            if (f && f.hasOwnProperty("echoMode")) return
+            if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) {
+                const s = Engine.slotList[e.key - Qt.Key_F1]
+                if (s) Engine.playSlot(s.id)
+                e.accepted = true
+            } else if (e.key === Qt.Key_Escape) { Engine.fade(); e.accepted = true }
+            else if (e.key === Qt.Key_Space) { Engine.pause(); e.accepted = true }
+        }
+
+        // ---------- header ----------
+        Item {
+            id: head
+            width: parent.width; height: 74
+            Rectangle { visible: Rink.lcars; width: 168; height: parent.height; color: Rink.acc; bottomLeftRadius: 0; topLeftRadius: 34
+                Txt { x: 16; y: 12; text: "RINK-DJ 2.0"; color: Rink.onAcc; px: 13; font.weight: Font.Bold; font.letterSpacing: 1 } }
+            Rectangle { visible: Rink.lcars; x: 168; width: 36; height: 30; color: Rink.acc
+                Rectangle { anchors.fill: parent; color: Rink.bg; topLeftRadius: 18 } }
+            Row {
+                visible: Rink.lcars
+                x: 204; width: parent.width - 204; height: 14; spacing: 6
+                Rectangle { width: parent.width * 0.38; height: 14; color: Rink.acc }
+                Rectangle { width: parent.width * 0.07; height: 14; color: Rink.pause }
+                Rectangle { width: parent.width * 0.12; height: 14; color: Rink.away }
+                Rectangle { width: parent.width * 0.43 - 18; height: 14; color: Rink.home; topRightRadius: 7; bottomRightRadius: 7 }
+            }
+            Row {
+                x: Rink.lcars ? 186 : 20
+                y: Rink.lcars ? 22 : 0
+                height: Rink.lcars ? 52 : parent.height
+                spacing: 10
+                Image { visible: !Rink.lcars; source: "qrc:/assets/rinkdj-64.png"; width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter }
+                Txt { text: "RinkDJ"; u: true; color: Rink.lcars ? Rink.acc : Rink.strong; px: Rink.lcars ? 30 : 22; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+            }
+            Scoreboard { anchors.horizontalCenter: parent.horizontalCenter; y: Rink.lcars ? 22 : 12 }
+            Row {
+                anchors.right: parent.right; anchors.rightMargin: 20
+                y: Rink.lcars ? 22 : 0; height: Rink.lcars ? 52 : parent.height
+                spacing: 16
+                Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { width: 8; height: 8; radius: 4; color: Engine.connected ? Rink.ok : Rink.danger; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { objectName: "status-engine"; text: Engine.connected ? qsTr("Engine") : qsTr("Engine offline"); u: true; px: 12 } }
+                Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { width: 8; height: 8; radius: 4; color: Rink.mute; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { text: qsTr("Spotify (later)"); u: true; px: 12; color: Rink.mute } }
+            }
+            Rectangle { visible: !Rink.lcars; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Rink.line }
+        }
+
+        // ---------- navigation ----------
+        Column {
+            id: nav
+            y: head.height + (Rink.lcars ? 6 : 8)
+            width: 168
+            spacing: Rink.lcars ? 6 : 4
+            leftPadding: Rink.lcars ? 0 : 8
+            Repeater {
+                model: win.views
+                Rectangle {
+                    required property var modelData
+                    required property int index
+                    readonly property bool on: win.view === modelData[0]
+                    objectName: "nav-" + modelData[0]
+                    property string text: modelData[1]
+                    width: Rink.lcars ? 168 : 152
+                    height: Rink.lcars ? 40 : 42
+                    radius: Rink.lcars ? 0 : Rink.radius
+                    color: Rink.lcars ? (on ? Rink.strong : Rink.tok(modelData[2])) : (on ? Rink.panel2 : "transparent")
+                    Txt { visible: Rink.lcars; x: 10; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; text: "0" + (index + 1); px: 11; color: Rink.onAcc }
+                    Txt {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Rink.lcars ? parent.width - width - 12 : 14
+                        text: modelData[1]; u: true; px: Rink.lcars ? 16 : 15
+                        font.weight: on || Rink.lcars ? Font.DemiBold : Font.Normal
+                        color: Rink.lcars ? Rink.onAcc : on ? Rink.strong : Rink.ink
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go(modelData[0]) }
+                }
+            }
+        }
+        Rectangle { visible: Rink.lcars; x: 0; y: nav.y + nav.height + 6; width: 168; height: foot.y - y - 6; color: Rink.boards }
+
+        // ---------- the view ----------
+        Item {
+            id: main
+            x: nav.width + 20; y: head.height + 16
+            width: parent.width - x - 20
+            height: foot.y - y - 14
+            Rectangle {
+                id: offline
+                objectName: "offline-banner"
+                visible: !Engine.connected
+                width: parent.width; height: visible ? 40 : 0
+                radius: Rink.radius
+                color: Rink.mix(Rink.danger, Rink.panel, 0.25)
+                Txt { anchors.centerIn: parent; text: qsTr("Connecting to the engine at %1 …").arg(Engine.url); color: Rink.strong; px: 14 }
+            }
+            Loader {
+                id: page
+                anchors.top: offline.bottom; anchors.topMargin: offline.visible ? 12 : 0
+                width: parent.width; anchors.bottom: parent.bottom
+                source: ({ "in-game": "InGameView.qml", planning: "PlanningView.qml", tracks: "TracksView.qml",
+                           sessions: "SessionsView.qml", settings: "SettingsView.qml" })[win.view]
+            }
+        }
+
+        // ---------- footer ----------
+        Item {
+            id: foot
+            anchors.bottom: parent.bottom
+            width: parent.width; height: 32
+            Rectangle { visible: !Rink.lcars; width: parent.width; height: 1; color: Rink.line }
+            Rectangle { visible: Rink.lcars; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; width: 168; height: 30; color: Rink.pause; bottomLeftRadius: 30 }
+            Row {
+                visible: Rink.lcars
+                x: 174; anchors.bottom: parent.bottom; anchors.bottomMargin: 4; width: parent.width - 174; height: 12; spacing: 6
+                Rectangle { width: parent.width * 0.2; height: 12; color: Rink.pause }
+                Rectangle { width: parent.width * 0.09; height: 12; color: Rink.blue }
+                Rectangle { width: parent.width * 0.71 - 12; height: 12; color: Rink.acc; topRightRadius: 6; bottomRightRadius: 6 }
+            }
+            Row {
+                x: Rink.lcars ? 186 : 20
+                anchors.top: parent.top; anchors.topMargin: Rink.lcars ? -6 : 0
+                height: Rink.lcars ? 20 : parent.height
+                spacing: 22
+                Txt { objectName: "footer-session"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Rink.mute
+                      text: qsTr("Session %1").arg(Engine.session || qsTr("not saved")) + (Engine.dirty ? qsTr(" · unsaved changes") : "")
+                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go("sessions") } }
+                Txt { objectName: "footer-engine"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Engine.connected ? Rink.mute : Rink.warn
+                      text: Engine.connected ? qsTr("Engine %1").arg(Engine.url.toString().replace(/^wss?:\/\//, "").replace(/\/ws$/, "")) : qsTr("Connecting to the engine…") }
+            }
+            Txt { anchors.right: parent.right; anchors.rightMargin: 20; anchors.top: parent.top; anchors.topMargin: Rink.lcars ? -6 : 0
+                  height: Rink.lcars ? 20 : parent.height; u: true; px: 12; color: Rink.mute
+                  text: qsTr("F1–F8 slots · Space pause · Esc fade") }
+        }
+
+        Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 54 }
+    }
+}

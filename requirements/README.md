@@ -15,3 +15,4 @@ IDs are stable. Never reuse an ID. Priority: M must, S should, C could. Verifica
 | File | Area |
 |---|---|
 | [01-se-sessions.md](01-se-sessions.md) | Sessions: saving and loading the setup and game of each team |
+| [02-dc-desktop-client.md](02-dc-desktop-client.md) | Desktop client: the Qt controller |

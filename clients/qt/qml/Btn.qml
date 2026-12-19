@@ -1,0 +1,39 @@
+import QtQuick
+
+Rectangle {
+    id: b
+    property string text
+    property string kind: ""      // "", "acc" or "red"
+    property string icon: ""
+    property int size: 14
+    signal clicked()
+
+    implicitWidth: row.implicitWidth + 28
+    implicitHeight: 38
+    radius: Rink.pillRadius(height)
+    opacity: enabled ? 1 : 0.45
+    color: kind === "acc" ? Rink.acc : kind === "red" ? Rink.danger : ma.containsMouse ? Rink.line : Rink.panel2
+    border.width: Rink.lcars || kind ? 0 : 1
+    border.color: Rink.line
+    activeFocusOnTab: true
+    Keys.onReturnPressed: if (enabled) clicked()
+    Keys.onSpacePressed: (e) => { if (enabled) clicked(); e.accepted = true }
+
+    Row {
+        id: row
+        anchors.centerIn: parent
+        spacing: 6
+        Icon { name: b.icon; size: b.size + 2; visible: b.icon !== ""; color: lab.color; anchors.verticalCenter: parent.verticalCenter }
+        Txt {
+            id: lab
+            text: b.text
+            u: true
+            px: b.size
+            font.weight: Font.DemiBold
+            color: b.kind ? Rink.onAcc : Rink.strong
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+    MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
+    Rectangle { anchors.fill: parent; anchors.margins: -3; radius: b.radius + 3; color: "transparent"; border.color: Rink.acc; border.width: 2; visible: b.activeFocus }
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=RinkDJ
+GenericName=Hockey game DJ
+Comment=Music for hockey games: the desktop controller of rinkdj-engine
+Exec=rinkdj-desktop
+Icon=rinkdj
+Categories=AudioVideo;Audio;Player;
+Keywords=hockey;dj;music;arena;

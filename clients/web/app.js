@@ -69,7 +69,7 @@ function connect(){
     else if (m.type === "toast" || m.type === "error"){
       if (m.code === "exists") arm("overwrite:" + m.name);
       const f = document.getElementById("session-name");
-      if (f && m.type === "toast" && m.text.startsWith("Saved ")){ f.value = ""; delete f.dataset.dirty; }
+      if (f && m.type === "toast" && m.text === "Saved " + f.value.trim()){ f.value = ""; delete f.dataset.dirty; }
       toast(m.text);
     }
   };

@@ -1,2 +1,6 @@
 /target
-*.swp
+/clients/qt/build
+/clients/qt/tests/robot/.venv
+/clients/qt/tests/robot/results
+__pycache__/
+/dist

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run the Robot tests of the desktop client. Builds a venv with Robot Framework on first use.
+# The engine and the client must be built: cargo build --release, and cmake --build clients/qt/build.
+# Any arguments go to robot, for example --include DC-09 or --outputdir DIR.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+venv="$here/.venv"
+if [ ! -x "$venv/bin/robot" ]; then
+    python3 -m venv "$venv"
+    "$venv/bin/pip" install --quiet -r "$here/requirements.txt"
+fi
+cd "$here"
+exec "$venv/bin/robot" --outputdir "${ROBOT_OUTPUT:-$here/results}" --loglevel INFO "$@" suites

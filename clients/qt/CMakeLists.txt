@@ -1,0 +1,44 @@
+cmake_minimum_required(VERSION 3.24)
+project(rinkdj-desktop VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick QuickControls2 Test)
+qt_standard_project_setup(REQUIRES 6.8)
+# a qmldir in qml/ too, so the views there see the Rink singleton
+qt_policy(SET QTP0004 NEW)
+
+# Everything but QML and main(): the unit tests link it too.
+qt_add_library(rinkdj_core STATIC
+    src/engineclient.h src/engineclient.cpp
+    src/settings.h src/settings.cpp
+    src/util.h src/util.cpp
+    src/images.h src/images.cpp
+    src/automation.h src/automation.cpp)
+target_include_directories(rinkdj_core PUBLIC src)
+target_link_libraries(rinkdj_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets Qt6::Qml Qt6::Quick)
+qt_add_resources(rinkdj_core "data" PREFIX "/" FILES skins.json)
+qt_add_resources(rinkdj_core "photos" PREFIX "/photos" BASE ../web/img/slots FILES
+    ../web/img/slots/home.jpg ../web/img/slots/away.jpg ../web/img/slots/pause.jpg
+    ../web/img/slots/pen.jpg ../web/img/slots/pp.jpg ../web/img/slots/int.jpg)
+
+qt_add_executable(rinkdj-desktop src/main.cpp)
+target_link_libraries(rinkdj-desktop PRIVATE rinkdj_core Qt6::QuickControls2)
+target_compile_definitions(rinkdj-desktop PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}")
+set_source_files_properties(qml/Rink.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_qml_module(rinkdj-desktop
+    URI RinkDJ
+    VERSION 1.0
+    QML_FILES
+        qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Cover.qml qml/Panel.qml
+        qml/Toggle.qml qml/Field.qml qml/Scoreboard.qml qml/NowPlaying.qml qml/Pad.qml qml/Toast.qml
+        qml/InGameView.qml qml/PlanningView.qml qml/TracksView.qml qml/SessionsView.qml qml/SettingsView.qml)
+qt_add_resources(rinkdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/rinkdj-64.png ../../assets/rinkdj-256.png)
+qt_add_resources(rinkdj-desktop "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
+
+install(TARGETS rinkdj-desktop RUNTIME DESTINATION bin)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
