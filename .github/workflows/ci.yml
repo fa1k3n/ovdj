@@ -1,0 +1,36 @@
+# Tests on every push: the engine, the desktop client's unit tests and its Robot tests (requirements/).
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git cargo rust gcc-c++ cmake ninja-build alsa-lib-devel
+          qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebsockets-devel
+          python3 google-noto-sans-fonts google-noto-sans-mono-fonts
+      - uses: actions/checkout@v4
+      - name: Engine
+        run: |
+          cargo test --locked
+          cargo build --release --locked
+      - name: Desktop client
+        run: |
+          cmake -S clients/qt -B clients/qt/build -G Ninja
+          cmake --build clients/qt/build
+      - name: Unit and Robot tests
+        run: ctest --test-dir clients/qt/build --output-on-failure
+      - name: Robot results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-results
+          path: clients/qt/build/tests/robot-results
+          if-no-files-found: ignore

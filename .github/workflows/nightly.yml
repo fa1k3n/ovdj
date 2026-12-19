@@ -1,0 +1,76 @@
+# Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly". A night without new commits is skipped.
+name: Nightly RPMs
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" -q .object.sha 2>/dev/null || true)
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$GITHUB_SHA" ]; then
+            echo "No new commits since the last nightly"; echo build=false >> "$GITHUB_OUTPUT"
+          else
+            echo build=true >> "$GITHUB_OUTPUT"
+          fi
+
+  rpm:
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora: [44, 45]
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
+    steps:
+      - name: Tools
+        run: dnf -y -q install git rpm-build dnf-plugins-core
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: dnf -y -q builddep packaging/rinkdj.spec
+      - name: RPMs (with the engine and unit tests in %check)
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          packaging/rpmbuild-here.sh dist "$(date -u +%Y%m%d)git$(git rev-parse --short HEAD)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpms-fc${{ matrix.fedora }}
+          path: dist/*.rpm
+
+  publish:
+    needs: rpm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rpms-*
+          path: rpms
+          merge-multiple: true
+      - name: The "nightly" pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          if gh release view nightly -R "$R" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$R/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            for a in $(gh release view nightly -R "$R" --json assets -q '.assets[].name'); do
+              gh release delete-asset nightly "$a" -R "$R" -y
+            done
+          else
+            gh release create nightly -R "$R" --target "$GITHUB_SHA" --prerelease --title "Nightly" \
+              --notes "Built every night from main, when it has changed. Install with: sudo dnf install ./rinkdj-*.fc45.x86_64.rpm (or fc44)."
+          fi
+          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./rinkdj-*.fc45.x86_64.rpm (or fc44)."
+          gh release upload nightly rpms/*.rpm -R "$R" --clobber
