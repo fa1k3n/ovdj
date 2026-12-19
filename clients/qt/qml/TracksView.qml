@@ -32,9 +32,21 @@ Item {
         }
     }
 
+    // add a Spotify track, album or playlist to this slot (SP-06, SP-07)
+    Row {
+        id: add
+        anchors.top: tabs.bottom; anchors.topMargin: 12
+        width: parent.width; spacing: 8
+        Field { id: link; objectName: "add-link"; width: parent.width - addBtn.width - 8
+                placeholderText: qsTr("Paste a Spotify link to add it to %1").arg(v.s.name || "")
+                onAccepted: addBtn.clicked() }
+        Btn { id: addBtn; objectName: "btn-add-link"; height: 40; kind: "acc"; text: qsTr("Add"); enabled: link.text.trim() !== ""
+              onClicked: { if (Engine.addLink(v.slotId, link.text)) link.text = "" } }
+    }
+
     Panel {
         id: list
-        anchors.top: tabs.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
+        anchors.top: add.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
         width: parent.width * 0.55
         title: (v.s.name || "") + " · " + qsTr("play order: %1").arg(v.s.mode || "")
         accent: Rink.tok(v.s.c)

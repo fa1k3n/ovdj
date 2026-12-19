@@ -296,8 +296,47 @@ impl Game {
 
     /// The playing track reached its end.
     fn finish(&mut self) {
+        self.end(true)
+    }
+
+    /// The track that plays could not (SP-08): nothing is marked as played, and what follows plays as when it ends.
+    pub fn track_failed(&mut self, path: &str, why: &str) -> bool {
+        let Some(n) = self.now.clone() else { return false };
+        let t = self.track(&n);
+        if t.path.as_deref() != Some(path) {
+            return false;
+        }
+        self.toast = Some(format!("{} {why}", t.t));
+        self.end(false);
+        true
+    }
+
+    /// Add tracks to a slot, or to the queue when `slot` is none (SP-06, SP-07).
+    pub fn add_tracks(&mut self, slot: Option<&str>, tracks: Vec<Track>) -> Result<(), String> {
+        let n = tracks.len();
+        let what = if n == 1 { tracks[0].t.clone() } else { format!("{n} tracks") };
+        match slot {
+            Some(id) => {
+                let si = self.slot_ix(id).ok_or_else(|| format!("No slot called {id}"))?;
+                self.slots[si].tracks.extend(tracks);
+                if self.slots[si].next.is_none() {
+                    self.pick_next(si);
+                }
+                self.toast = Some(format!("Added {what} to {}", self.slots[si].name));
+            }
+            None => {
+                self.queue.extend(tracks);
+                self.toast = Some(format!("Added {what} to the queue"));
+            }
+        }
+        Ok(())
+    }
+
+    fn end(&mut self, played: bool) {
         let Some(n) = self.now.take() else { return };
-        self.mark_played(&n);
+        if played {
+            self.mark_played(&n);
+        }
         if let Some(r) = self.resume.take().filter(|r| self.valid(r)) {
             self.toast = Some(format!("Back to {}", self.track(&r).t));
             let pos = r.pos;
@@ -313,7 +352,13 @@ impl Game {
                 }
             }
         }
-        if self.auto && !n.preview {
+        if self.auto && !n.preview && !played && n.kind == Kind::Queue {
+            // not the failed entry again: the next waiting one after it
+            match (n.i + 1..self.queue.len()).find(|&j| self.queue[j].st == Played::W) {
+                Some(i) => self.begin(Now::queue(i), None),
+                None => self.out.push(Effect::Stop),
+            }
+        } else if self.auto && !n.preview {
             self.play_queue(None);
         } else {
             self.out.push(Effect::Stop);
@@ -567,6 +612,58 @@ mod tests {
         for _ in 0..(secs * 10.0) as usize {
             g.tick(0.1);
         }
+    }
+
+    fn sp(id: &str) -> Track {
+        Track { t: format!("Sp {id}"), a: "A".into(), src: Source::Spotify, path: Some(format!("spotify:track:{id}")), dur: 120.0, start: 0.0, len: 0.0, st: Played::W }
+    }
+
+    #[test]
+    fn tracks_from_a_link_go_to_a_slot_or_the_queue() {
+        let mut g = game();
+        let n = g.slots.iter().find(|s| s.id == "pause").unwrap().tracks.len();
+        g.add_tracks(Some("pause"), vec![sp("a"), sp("b")]).unwrap();
+        assert_eq!(g.slots.iter().find(|s| s.id == "pause").unwrap().tracks.len(), n + 2);
+        assert_eq!(g.toast.take().as_deref(), Some("Added 2 tracks to Pause music"));
+        let q = g.queue.len();
+        g.add_tracks(None, vec![sp("c")]).unwrap();
+        assert_eq!(g.queue.len(), q + 1);
+        assert_eq!(g.toast.take().as_deref(), Some("Added Sp c to the queue"));
+        assert!(g.add_tracks(Some("nope"), vec![sp("d")]).is_err());
+    }
+
+    #[test]
+    fn a_slot_whose_tracks_had_all_played_gets_a_next_track_when_one_is_added() {
+        let mut g = game();
+        g.panic();
+        let si = g.slot_ix("away").unwrap();
+        for t in &mut g.slots[si].tracks {
+            t.st = Played::X;
+        }
+        g.slots[si].next = None;
+        g.add_tracks(Some("away"), vec![sp("new")]).unwrap();
+        let away = &g.slots[si];
+        assert_eq!(away.next, Some(away.tracks.len() - 1));
+    }
+
+    #[test]
+    fn a_track_that_cannot_play_is_not_marked_and_the_game_goes_on() {
+        let mut g = game();
+        g.add_tracks(None, vec![sp("bad")]).unwrap();
+        g.auto = true;
+        let i = g.queue.len() - 1;
+        g.queue_row(i).unwrap();
+        assert_eq!(title(&g).as_deref(), Some("Sp bad"));
+        assert!(!g.track_failed("spotify:track:other", "x"), "only the track that plays");
+        assert!(g.track_failed("spotify:track:bad", "is not available on Spotify"));
+        assert_eq!(g.queue[i].st, Played::W, "not marked as played");
+        assert_eq!(g.toast.take().as_deref(), Some("Sp bad is not available on Spotify"));
+        assert!(g.now.is_none() || title(&g).is_some_and(|t| t != "Sp bad"), "it does not play the failed track again");
+        g.add_tracks(None, vec![sp("bad2"), sp("good")]).unwrap();
+        let j = g.queue.len() - 2;
+        g.queue_row(j).unwrap();
+        assert!(g.track_failed("spotify:track:bad2", "is not available on Spotify"));
+        assert_eq!(title(&g).as_deref(), Some("Sp good"), "auto-advance plays the entry after it");
     }
 
     #[test]

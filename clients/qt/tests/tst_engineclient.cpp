@@ -31,6 +31,7 @@ public:
             ws->sendTextMessage(QString(R"({"type":"hello","protocol":%1,"engine":"9.9.9"})").arg(protocol));
             ws->sendTextMessage(state);
             ws->sendTextMessage(R"({"type":"sessions","list":[{"name":"Demo","saved":1766150000,"home":"Norrby Lynx","away":"Hammarvik","tracks":5}]})");
+            ws->sendTextMessage(R"({"type":"deck","connected":false,"skin":"lcars","brightness":70,"keys":[{"label":"Home goal","sub":"Top Shelf","icon":"goal","color":"home","lit":false,"gray":false,"hold":false,"press":true}]})");
         });
     }
     ~FakeEngine() override {
@@ -91,6 +92,21 @@ private slots:
         QCOMPARE(client->pos(), 63.4);
     }
 
+    // SD-02, SD-08: the deck's keys and whether one is plugged in.
+    void showsTheDeckTheEngineSends() {
+        QTRY_COMPARE(client->deckKeys().size(), 1);
+        QCOMPARE(client->deckKeys()[0].toMap()["label"].toString(), "Home goal");
+        QVERIFY(!client->deckConnected());
+        QCOMPARE(client->deckSkin(), "lcars");
+        QCOMPARE(client->deckBrightness(), 70);
+        QSignalSpy changed(client, &EngineClient::deckChanged);
+        fake->broadcast(R"({"type":"deck","connected":true,"skin":"solarized-dark","brightness":40,"keys":[]})");
+        QTRY_COMPARE(changed.count(), 1);
+        QVERIFY(client->deckConnected());
+        QCOMPARE(client->deckSkin(), "solarized-dark");
+        QCOMPARE(client->deckKeys().size(), 0);
+    }
+
     void findsTheTrackThatPlays() {
         QCOMPARE(client->nowTrack().toMap()["t"].toString(), "Blue Line Blues");
         QVERIFY(!client->resumeTrack().isValid());
@@ -147,12 +163,30 @@ private slots:
             {[&] { return client->sessionSave("", false); }, R"({"cmd":"session_save","overwrite":false})"},
             {[&] { return client->sessionLoad("U16", true); }, R"({"cmd":"session_load","fresh":true,"name":"U16"})"},
             {[&] { return client->sessionDelete("U16"); }, R"({"cmd":"session_delete","name":"U16"})"},
+            {[&] { return client->spotifyLogin(); }, R"({"cmd":"spotify_login"})"},
+            {[&] { return client->spotifyCode(" http:/" "/127.0.0.1:8898/login?code=c&state=s "); }, "{\"cmd\":\"spotify_code\",\"url\":\"http:/" "/127.0.0.1:8898/login?code=c&state=s\"}"},
+            {[&] { return client->spotifyLogout(); }, R"({"cmd":"spotify_logout"})"},
+            {[&] { return client->addLink("pause", " spotify:track:x "); }, R"({"cmd":"add_link","link":"spotify:track:x","slot":"pause"})"},
+            {[&] { return client->addLink("", "spotify:album:x"); }, R"({"cmd":"add_link","link":"spotify:album:x"})"},
+            {[&] { return client->deckPress(23, true); }, R"({"cmd":"deck_press","down":true,"key":23})"},
+            {[&] { return client->deckPress(23, false); }, R"({"cmd":"deck_press","down":false,"key":23})"},
+            {[&] { return client->setDeckBrightness(40); }, R"({"cmd":"deck_brightness","value":40})"},
+            {[&] { return client->setDeckSkin("solarized-light"); }, R"({"cmd":"deck_skin","skin":"solarized-light"})"},
         };
         for (const Case &c : cases) {
             QVERIFY(c.call());
             const QJsonObject got = lastSent();
             QCOMPARE(QString(QJsonDocument(got).toJson(QJsonDocument::Compact)), QString(c.json));
         }
+    }
+
+    void showsSpotifysStatus() {
+        QSignalSpy changed(client, &EngineClient::spotifyChanged);
+        fake->broadcast(R"({"type":"spotify","state":"ready","user":"falken","sim":false})");
+        QTRY_COMPARE(changed.count(), 1);
+        QCOMPARE(client->spotify().value("state").toString(), "ready");
+        QCOMPARE(client->spotify().value("user").toString(), "falken");
+        QVERIFY(!client->spotify().contains("type"));
     }
 
     void passesOnToastsAndErrors() {

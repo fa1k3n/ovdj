@@ -17,8 +17,10 @@ use tokio::sync::{broadcast, mpsc};
 use tower_http::services::ServeDir;
 
 use crate::audio::Audio;
+use crate::deck::{Deck, DeckCmd, Press};
 use crate::game::{Command, Effect, Game};
 use crate::sessions::{self, Store};
+use crate::spotify::{self, Failure, Spotify};
 
 pub const PROTOCOL: u32 = 1;
 
@@ -28,6 +30,26 @@ pub struct App {
     audio: Audio,
     save: PathBuf,
     store: Store,
+    spotify: Arc<Spotify>,
+    /// The Stream Deck's keys and settings (requirements/04-sd-stream-deck.md).
+    deck: Deck,
+}
+
+/// Commands about Spotify, and adding tracks from a link (requirements/03-sp-spotify.md).
+#[derive(Deserialize, Debug)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+enum SpotifyCmd {
+    /// Begin a login: everyone gets the sign-in page in the spotify message (SP-03).
+    SpotifyLogin,
+    /// Finish it with the address the browser ended up at.
+    SpotifyCode { url: String },
+    SpotifyLogout,
+    /// Add a Spotify track, album or playlist to a slot, or to the queue without a slot (SP-06, SP-07).
+    AddLink {
+        #[serde(default)]
+        slot: Option<String>,
+        link: String,
+    },
 }
 
 /// Commands about saved sessions (requirements/01-se-sessions.md).
@@ -59,9 +81,85 @@ struct StateMsg<'a> {
 }
 
 impl App {
-    pub fn new(game: Game, audio: Audio, save: PathBuf, store: Store) -> Arc<App> {
+    pub fn new(game: Game, audio: Audio, save: PathBuf, store: Store, spotify: Arc<Spotify>, fails: mpsc::UnboundedReceiver<Failure>) -> Arc<App> {
         let (tx, _) = broadcast::channel(64);
-        Arc::new(App { game: Mutex::new(game), tx, audio, save, store })
+        let deck = Deck::new(&game, Some(save.with_file_name("deck.json")));
+        let app = Arc::new(App { game: Mutex::new(game), tx, audio, save, store, spotify, deck });
+        tokio::spawn(app.clone().spotify_news(fails));
+        app
+    }
+
+    fn spotify_msg(&self) -> String {
+        let mut v = serde_json::to_value(self.spotify.status()).expect("status");
+        v["type"] = "spotify".into();
+        v.to_string()
+    }
+
+    /// Tell everyone when Spotify's status changes (SP-05), and go on past tracks that cannot play (SP-08).
+    async fn spotify_news(self: Arc<App>, mut fails: mpsc::UnboundedReceiver<Failure>) {
+        let mut status = self.spotify.watch();
+        loop {
+            tokio::select! {
+                c = status.changed() => {
+                    if c.is_err() { break }
+                    let _ = self.tx.send(self.spotify_msg());
+                }
+                f = fails.recv() => {
+                    let Some(f) = f else { break };
+                    tracing::warn!("{} {}", f.path, f.text);
+                    let (failed, toast) = {
+                        let mut g = self.game.lock().unwrap();
+                        let failed = g.track_failed(&f.path, &f.text);
+                        self.drain(&mut g);
+                        (failed, g.toast.take())
+                    };
+                    if failed {
+                        self.publish();
+                        if let Some(t) = toast {
+                            let _ = self.tx.send(json!({"type": "error", "code": "unplayable", "text": t}).to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A Spotify command; returns a message for the client that asked.
+    async fn spotify(&self, cmd: SpotifyCmd) -> Option<String> {
+        let err = |text: String| Some(json!({"type": "error", "text": text}).to_string());
+        match cmd {
+            SpotifyCmd::SpotifyLogin => match self.spotify.login() {
+                Ok(_) => None,
+                Err(e) => err(e),
+            },
+            SpotifyCmd::SpotifyCode { url } => match self.spotify.code(&url) {
+                Ok(()) => None,
+                Err(e) => err(e),
+            },
+            SpotifyCmd::SpotifyLogout => {
+                self.spotify.logout();
+                Some(json!({"type": "toast", "text": "Logged out of Spotify"}).to_string())
+            }
+            SpotifyCmd::AddLink { slot, link } => {
+                let Some(l) = spotify::parse_link(&link) else {
+                    return err("That is not a Spotify track, album or playlist link".into());
+                };
+                let tracks = match self.spotify.lookup(&l).await {
+                    Ok(t) => t,
+                    Err(e) => return err(e),
+                };
+                let toast = {
+                    let mut g = self.game.lock().unwrap();
+                    if let Err(e) = g.add_tracks(slot.as_deref(), tracks) {
+                        return err(e);
+                    }
+                    g.dirty = true;
+                    g.toast.take()
+                };
+                self.publish();
+                toast.map(|t| json!({"type": "toast", "text": t}).to_string())
+            }
+        }
     }
 
     fn sessions_msg(&self) -> String {
@@ -121,11 +219,14 @@ impl App {
 
     /// Tell everyone the state, and keep it on disk.
     fn publish(&self) {
-        let (msg, json) = {
+        let (msg, json, deck) = {
             let g = self.game.lock().unwrap();
-            (Self::state_msg(&g), serde_json::to_string_pretty(&*g).ok())
+            (Self::state_msg(&g), serde_json::to_string_pretty(&*g).ok(), self.deck.sync(&g))
         };
         let _ = self.tx.send(msg);
+        if let Some(d) = deck {
+            let _ = self.tx.send(d);
+        }
         if let Some(j) = json {
             self.write(j);
         }
@@ -157,7 +258,7 @@ impl App {
 
     /// Apply a client's command; tell everyone the new state and keep it on disk. Returns a message for that client.
     fn apply(&self, cmd: Command) -> Option<String> {
-        let (msg, toast, json) = {
+        let (msg, toast, json, deck) = {
             let mut g = self.game.lock().unwrap();
             let res = g.apply(cmd);
             if res.is_ok() {
@@ -168,9 +269,12 @@ impl App {
                 Err(e) => Some(json!({"type": "error", "text": e}).to_string()),
                 Ok(()) => g.toast.take().map(|t| json!({"type": "toast", "text": t}).to_string()),
             };
-            (Self::state_msg(&g), toast, serde_json::to_string_pretty(&*g).ok())
+            (Self::state_msg(&g), toast, serde_json::to_string_pretty(&*g).ok(), self.deck.sync(&g))
         };
         let _ = self.tx.send(msg);
+        if let Some(d) = deck {
+            let _ = self.tx.send(d);
+        }
         if let Some(j) = json {
             self.write(j);
         }
@@ -184,6 +288,55 @@ impl App {
         }
     }
 
+    // ---------- Stream Deck (requirements/04-sd-stream-deck.md) ----------
+
+    /// A key of the deck or of a Deck view goes down or up. Returns a message for whoever pressed it.
+    fn deck_press(&self, key: usize, down: bool) -> Option<String> {
+        let p = self.deck.press(&self.game.lock().unwrap(), key, down);
+        match p {
+            Press::Do(cmd) => self.apply(cmd),
+            Press::Toast(t) => Some(json!({"type": "toast", "text": t}).to_string()),
+            Press::Nothing => None,
+        }
+    }
+
+    /// Press a key, set the deck's brightness or skin. Returns a message for the client that asked.
+    fn deck_cmd(&self, cmd: DeckCmd) -> Option<String> {
+        let msg = match cmd {
+            DeckCmd::DeckPress { key, down } => return self.deck_press(key, down),
+            DeckCmd::DeckBrightness { value } => self.deck.set_brightness(value),
+            DeckCmd::DeckSkin { skin } => match self.deck.set_skin(&skin) {
+                Ok(m) => m,
+                Err(e) => return Some(json!({"type": "error", "text": e}).to_string()),
+            },
+        };
+        let _ = self.tx.send(msg);
+        None
+    }
+
+    /// Start looking for a Stream Deck, and act on its keys (SD-01). Without the `deck` feature there is no device.
+    pub fn start_deck(self: &Arc<App>) {
+        #[cfg(feature = "deck")]
+        {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            crate::deck::device::start(self.deck.frames(), tx);
+            let app = self.clone();
+            tokio::spawn(async move {
+                while let Some(e) = rx.recv().await {
+                    let msg = match e {
+                        crate::deck::Event::Connected(on) => app.deck.set_connected(on),
+                        crate::deck::Event::Key { key, down } => app.deck_press(key, down),
+                    };
+                    if let Some(m) = msg {
+                        let _ = app.tx.send(m);
+                    }
+                }
+            });
+        }
+        #[cfg(not(feature = "deck"))]
+        tracing::info!("built without Stream Deck support");
+    }
+
     /// Move time on: the playhead, fades and the clock. Ticks go out five times a second.
     pub async fn ticker(self: Arc<App>) {
         let mut iv = tokio::time::interval(Duration::from_millis(100));
@@ -194,14 +347,23 @@ impl App {
             let dt = last.elapsed().as_secs_f64();
             last = Instant::now();
             n += 1;
-            let (state, tick, toast, json) = {
+            let (state, tick, toast, json, deck, hold) = {
                 let mut g = self.game.lock().unwrap();
                 let changed = g.tick(dt);
                 self.drain(&mut g);
                 let toast = g.toast.take();
                 let tick = json!({"type": "tick", "pos": g.now.as_ref().map(|x| x.pos), "fade": g.now.as_ref().map(|x| x.fade), "clock": g.clock}).to_string();
-                (changed.then(|| Self::state_msg(&g)), tick, toast, changed.then(|| serde_json::to_string_pretty(&*g).ok()).flatten())
+                let (deck, hold) = (self.deck.sync(&g), self.deck.hold_due(&g));
+                (changed.then(|| Self::state_msg(&g)), tick, toast, changed.then(|| serde_json::to_string_pretty(&*g).ok()).flatten(), deck, hold)
             };
+            if let Some(d) = deck {
+                let _ = self.tx.send(d);
+            }
+            if let Some(cmd) = hold {
+                if let Some(t) = self.apply(cmd) {
+                    let _ = self.tx.send(t);
+                }
+            }
             if let Some(s) = state {
                 let _ = self.tx.send(s);
             } else if n % 2 == 0 {
@@ -236,9 +398,13 @@ async fn client(sock: WebSocket, app: Arc<App>) {
     let hello = json!({"type": "hello", "protocol": PROTOCOL, "engine": env!("CARGO_PKG_VERSION")}).to_string();
     let state = App::state_msg(&app.game.lock().unwrap());
     let list = app.sessions_msg();
+    let sp = app.spotify_msg();
+    let deck = app.deck.msg();
     if sink.send(Message::Text(hello.into())).await.is_err()
         || sink.send(Message::Text(state.into())).await.is_err()
         || sink.send(Message::Text(list.into())).await.is_err()
+        || sink.send(Message::Text(sp.into())).await.is_err()
+        || sink.send(Message::Text(deck.into())).await.is_err()
     {
         return;
     }
@@ -260,13 +426,21 @@ async fn client(sock: WebSocket, app: Arc<App>) {
     });
     while let Some(Ok(msg)) = stream.next().await {
         let Message::Text(text) = msg else { continue };
-        let is_session = serde_json::from_str::<serde_json::Value>(text.as_str())
-            .ok()
-            .and_then(|v| v.get("cmd").and_then(|c| c.as_str()).map(|c| c.starts_with("session_")))
-            .unwrap_or(false);
-        let reply = if is_session {
+        let cmd = serde_json::from_str::<serde_json::Value>(text.as_str()).ok().and_then(|v| v.get("cmd").and_then(|c| c.as_str()).map(String::from)).unwrap_or_default();
+        let is_session = cmd.starts_with("session_");
+        let reply = if cmd.starts_with("spotify_") || cmd == "add_link" {
+            match serde_json::from_str::<SpotifyCmd>(text.as_str()) {
+                Ok(c) => app.spotify(c).await,
+                Err(e) => Some(json!({"type": "error", "text": format!("bad command: {e}")}).to_string()),
+            }
+        } else if is_session {
             match serde_json::from_str::<SessionCmd>(text.as_str()) {
                 Ok(cmd) => app.session(cmd),
+                Err(e) => Some(json!({"type": "error", "text": format!("bad command: {e}")}).to_string()),
+            }
+        } else if cmd.starts_with("deck_") {
+            match serde_json::from_str::<DeckCmd>(text.as_str()) {
+                Ok(cmd) => app.deck_cmd(cmd),
                 Err(e) => Some(json!({"type": "error", "text": format!("bad command: {e}")}).to_string()),
             }
         } else {

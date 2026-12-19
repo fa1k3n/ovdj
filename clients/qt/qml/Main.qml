@@ -17,6 +17,7 @@ Window {
         ["in-game", qsTr("In-game"), "--acc"],
         ["planning", qsTr("Planning"), "--away"],
         ["tracks", qsTr("Tracks"), "--pause"],
+        ["deck", qsTr("Deck"), "--home"],
         ["sessions", qsTr("Sessions"), "--warn"],
         ["settings", qsTr("Settings"), "--blue"]
     ]
@@ -76,9 +77,19 @@ Window {
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
                     Rectangle { width: 8; height: 8; radius: 4; color: Engine.connected ? Rink.ok : Rink.danger; anchors.verticalCenter: parent.verticalCenter }
                     Txt { objectName: "status-engine"; text: Engine.connected ? qsTr("Engine") : qsTr("Engine offline"); u: true; px: 12 } }
+                // Spotify's status, from every controller (SP-05)
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
-                    Rectangle { width: 8; height: 8; radius: 4; color: Rink.mute; anchors.verticalCenter: parent.verticalCenter }
-                    Txt { text: qsTr("Spotify (later)"); u: true; px: 12; color: Rink.mute } }
+                    readonly property string st: Engine.spotify.state || ""
+                    Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
+                                color: parent.st === "ready" ? Rink.ok : parent.st === "error" ? Rink.danger : parent.st === "login" || parent.st === "connecting" ? Rink.warn : Rink.mute }
+                    Txt { objectName: "status-spotify"; u: true; px: 12
+                          color: parent.st === "ready" ? Rink.ink : Rink.mute
+                          text: parent.st === "ready" ? qsTr("Spotify") : parent.st === "off" || parent.st === "" ? qsTr("No Spotify")
+                              : parent.st === "error" ? qsTr("Spotify failed") : parent.st === "out" ? qsTr("Spotify: log in") : qsTr("Spotify …") } }
+                Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { width: 8; height: 8; radius: 4; color: Engine.deckConnected ? Rink.ok : Rink.mute; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { objectName: "status-deck"; text: Engine.deckConnected ? qsTr("Deck") : qsTr("No deck"); u: true; px: 12
+                          color: Engine.deckConnected ? Rink.ink : Rink.mute } }
             }
             Rectangle { visible: !Rink.lcars; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Rink.line }
         }
@@ -136,7 +147,7 @@ Window {
                 anchors.top: offline.bottom; anchors.topMargin: offline.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
                 source: ({ "in-game": "InGameView.qml", planning: "PlanningView.qml", tracks: "TracksView.qml",
-                           sessions: "SessionsView.qml", settings: "SettingsView.qml" })[win.view]
+                           deck: "DeckView.qml", sessions: "SessionsView.qml", settings: "SettingsView.qml" })[win.view]
             }
         }
 

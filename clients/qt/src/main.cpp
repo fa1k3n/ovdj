@@ -1,6 +1,7 @@
 // rinkdj-desktop: the Qt controller of rinkdj-engine.
 
 #include "automation.h"
+#include "spotifycatcher.h"
 #include "engineclient.h"
 #include "images.h"
 #include "settings.h"
@@ -45,6 +46,12 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
+    // the browser comes back from the Spotify sign in to 127.0.0.1:8898: pass it on to the engine (SP-03)
+    SpotifyCatcher catcher;
+    QObject::connect(&client, &EngineClient::spotifyChanged, &catcher, [&] { catcher.setActive(client.spotify().value("state").toString() == "login"); });
+    QObject::connect(&catcher, &SpotifyCatcher::redirected, &client, [&](const QString &u) { client.spotifyCode(u); });
+    if (cli.isSet(autoOpt))
+        util.browser = false; // tests: never open a browser
     QObject::connect(&settings, &Settings::engineUrlChanged, &client, [&] { client.setUrl(QUrl(settings.engineUrl())); });
 
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Engine", &client);
@@ -64,6 +71,7 @@ int main(int argc, char **argv) {
         bool ok = false;
         const quint16 port = cli.value(autoOpt).toUShort(&ok);
         automation = std::make_unique<Automation>(window, &client, &settings);
+        automation->util = &util;
         if (!ok || !automation->listen(port)) {
             qCritical("--automation: cannot listen on 127.0.0.1:%s", qPrintable(cli.value(autoOpt)));
             return 2;

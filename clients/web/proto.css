@@ -76,3 +76,7 @@ body.phone .app{min-height:0}
 [data-skin="solarized-dark"] .pad.photo::before,[data-skin="solarized-dark"] .pp.photo::before{filter:brightness(.45) contrast(1.15);opacity:.55}
 .pad .ph .name{flex:none} .pad .ph .key{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-skin="lcars"] .foot > a.credits{position:relative;top:-14px}
+
+/* Spotify in Tracks */
+.spbox{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.spbox .bar:empty{display:none}

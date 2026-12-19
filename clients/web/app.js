@@ -14,7 +14,8 @@ const IC = {
   skate:`<path d="M5 3h5v8l7 2a3 3 0 0 1 3 3v1H5z"/><path d="M3 20h18"/>`,
   fade:`<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9l5 6M21 9l-5 6"/>`,
   whistle:`<circle cx="9" cy="14" r="5"/><path d="M12 10l9-3v4l-7 2"/>`,
-  next:`<path d="M5 5l9 7-9 7zM17 5v14"/>`, vol:`<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9a4 4 0 0 1 0 6"/>`,
+  next:`<path d="M5 5l9 7-9 7zM17 5v14"/>`, play:`<path d="M7 5l12 7-12 7z"/>`, pause:`<path d="M8 5v14M16 5v14"/>`,
+  auto:`<path d="M4 12a8 8 0 0 1 14-5.3M20 3v4.5h-4.5M20 12a8 8 0 0 1-14 5.3M4 21v-4.5h4.5"/>`, vol:`<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9a4 4 0 0 1 0 6"/>`,
 };
 const icon = (k, px=22) => k && IC[k] ? `<svg class="ic" viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>` : "";
 
@@ -33,13 +34,13 @@ function coverURI(t){
   return coverCache[t] = "data:image/svg+xml,"+encodeURIComponent(svg);
 }
 const cover = (t, px, played=false) => S.covers ? `<img class="cv ${played?"pl":""}" src="${coverURI(t)}" width="${px}" height="${px}" alt="">` : "";
-const LOGO = "data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="56" fill="#151b23"/><path d="M34 92 V62 a26 26 0 0 1 26 -26 H150 v14 H64 a14 14 0 0 0 -14 14 V92 Z" fill="#b48a5a"/><rect x="158" y="36" width="30" height="14" rx="7" fill="#8a7fa3"/><rect x="196" y="36" width="26" height="14" rx="7" fill="#6f8f8c"/><path d="M62 118 v20 a42 14 0 0 0 84 0 v-20 Z" fill="#2b333e"/><ellipse cx="104" cy="118" rx="42" ry="14" fill="#3d4754"/><g fill="none" stroke="#c9a46e" stroke-width="7" stroke-linecap="round"><path d="M162 104 a40 40 0 0 1 0 44"/><path d="M180 92 a60 60 0 0 1 0 68" opacity=".7"/><path d="M198 80 a80 80 0 0 1 0 92" opacity=".45"/></g><rect x="34" y="186" width="44" height="30" rx="15" fill="#b07a62"/><rect x="86" y="186" width="44" height="30" rx="15" fill="#6f8f8c"/><rect x="138" y="186" width="44" height="30" rx="15" fill="#8a7fa3"/><rect x="192" y="188" width="30" height="26" rx="13" fill="none" stroke="#4a5563" stroke-width="4" stroke-dasharray="7 5"/></svg>`);
+const LOGO = "data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="56" fill="#0e1d24"/><path d="M44 170 C40 196 70 214 112 212" fill="none" stroke="#3dd6c4" stroke-width="5" stroke-linecap="round" opacity=".85"/><circle cx="116" cy="124" r="76" fill="#0a1519" stroke="#eef3f4" stroke-width="9"/><g fill="none" stroke="#eef3f4" stroke-linecap="round" opacity=".8" stroke-width="5"><path d="M76 116 A42 42 0 0 1 112 80"/><path d="M62 114 A56 56 0 0 1 110 66" opacity=".75"/><path d="M90 118 A28 28 0 0 1 114 94" opacity=".9"/></g><circle cx="116" cy="124" r="20" fill="#eef3f4"/><path d="M206 36 L160 168" stroke="#3dd6c4" stroke-width="11" stroke-linecap="round"/><circle cx="206" cy="36" r="9" fill="#3dd6c4"/><path d="M154 160 L176 172 C178 186 168 200 148 206 L96 214 C88 215 86 206 94 202 L140 186 Z" fill="#3dd6c4"/><path d="M104 208 L146 196" stroke="#0e1d24" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>`);
 
 // ---------- state: the engine's, pushed over the WebSocket, plus this controller's own view settings ----------
 let S = {view:"in-game", skin:"lcars", covers:true, sel:{slot:"home", track:0, key:0}, conn:false,
   score:{home:0, away:0}, period:1, clock:0, clockRun:false, auto:true, slots:[], queue:[], now:null, resume:null};
-const LOCAL = ["view","skin","covers","sel","conn","sessions","arm"];
-S.sessions = []; S.arm = null; S.teams = {home:{name:"Home", short:"HOM"}, away:{name:"Away", short:"AWY"}};
+const LOCAL = ["view","skin","covers","sel","conn","sessions","arm","spotify","wantLogin","deck"];
+S.sessions = []; S.arm = null; S.spotify = {}; S.wantLogin = false; S.deck = {connected:false, skin:"lcars", brightness:70, keys:[]}; S.teams = {home:{name:"Home", short:"HOM"}, away:{name:"Away", short:"AWY"}};
 // SE-16: what people typed (titles, names) is shown as text: escaped once, when it arrives
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function clean(m){
@@ -65,6 +66,17 @@ function connect(){
     const m = JSON.parse(e.data);
     if (m.type === "state"){ clean(m); for (const k in m) if (k !== "type" && !LOCAL.includes(k)) S[k] = m[k]; render(); }
     else if (m.type === "sessions"){ S.sessions = m.list.map(x => ({...x, name:esc(x.name), home:esc(x.home), away:esc(x.away)})); render(); }
+    else if (m.type === "spotify"){
+      S.spotify = {...m, user:esc(m.user), text:esc(m.text)};
+      // this page pressed Log in: open Spotify's sign-in page when the engine gives it (SP-03)
+      if (S.wantLogin && m.state === "login" && m.url){ S.wantLogin = false; window.open(m.url, "_blank", "noopener"); }
+      render();
+    }
+    else if (m.type === "deck"){
+      for (const k of m.keys) for (const f of ["label","sub","big"]) if (k[f]) k[f] = esc(k[f]);
+      const was = S.deck.connected; S.deck = m;
+      if (S.view === "deck" || was !== m.connected) render();
+    }
     else if (m.type === "tick"){ if (S.now && m.pos != null){ S.now.pos = m.pos; S.now.fade = m.fade || 0; } S.clock = m.clock; live(); }
     else if (m.type === "toast" || m.type === "error"){
       if (m.code === "exists") arm("overwrite:" + m.name);
@@ -95,7 +107,7 @@ function frame(inner){
     <div class="lc hbar"><i style="width:38%"></i><i style="width:7%;background:var(--pause)"></i><i style="width:12%;background:var(--away)"></i><i style="flex:1;background:var(--home)"></i></div>
     <div class="brand u"><img src="${LOGO}" alt="">RinkDJ</div>
     ${scoreboard()}
-    <div class="status u"><span><span class="dot" style="background:var(${S.conn?"--ok":"--danger"})"></span>${S.conn?"Engine":"Engine offline"}</span><span><span class="dot" style="background:var(--mute)"></span>Spotify (later)</span><span><span class="dot" style="background:var(--mute)"></span>Deck (later)</span></div>
+    <div class="status u"><span><span class="dot" style="background:var(${S.conn?"--ok":"--danger"})"></span>${S.conn?"Engine":"Engine offline"}</span>${spotifyDot()}<span id="status-deck"><span class="dot" style="background:var(${S.deck.connected?"--ok":"--mute"})"></span>${S.deck.connected?"Deck":"No deck"}</span></div>
   </header>
   <nav class="nav">${nav}<div class="grow lc"></div></nav>
   <main class="main">${inner}</main>
@@ -170,6 +182,25 @@ function plan(){
     <div class="hint">Click a waiting track to play it now. Played tracks stay grayed until New game. A goal interrupts and then resumes what played.</div></section></div></div>`);
 }
 
+// Spotify (requirements/03-sp-spotify.md): its status in the header, logging in and adding links in Tracks
+function spotifyDot(){
+  const st = S.spotify.state || "";
+  const c = st === "ready" ? "--ok" : st === "error" ? "--danger" : st === "login" || st === "connecting" ? "--warn" : "--mute";
+  const t = st === "ready" ? "Spotify" : st === "off" || !st ? "No Spotify" : st === "error" ? "Spotify failed" : st === "out" ? "Spotify: log in" : "Spotify …";
+  return `<span id="status-spotify"><span class="dot" style="background:var(${c})"></span>${t}</span>`;
+}
+function spotifyBox(s){
+  const sp = S.spotify, st = sp.state, sim = sp.sim ? " (simulated)" : "";
+  const say = {ready:`Logged in as ${sp.user}${sim}`, login:`Sign in to Spotify in the page that opened.${sim}`, connecting:"Connecting to Spotify …", error:(sp.text || "Spotify failed") + sim,
+    off:sp.text || "This engine is built without Spotify", out:`Not logged in. The engine plays Spotify itself and needs Spotify Premium.${sim}`}[st] || "Waiting for the engine…";
+  const login = st === "out" || st === "error" ? `<button class="btn acc u" data-act="splogin">Log in to Spotify</button>`
+    : st === "login" ? `<button class="btn u" data-act="spopen">Open the sign-in page again</button>` : st === "ready" ? `<button class="btn u" data-act="splogout">Log out</button>` : "";
+  const paste = st === "login" ? `<div class="hint">When the browser is on another computer than the engine, it ends up at a page that does not load. Copy its address (it starts with ${esc(sp.redirect)}) and paste it here.</div>
+      <div class="pair"><input class="inp" id="spotify-paste" placeholder="${esc(sp.redirect)}?code=…"><button class="btn u" data-act="spcode">Done</button></div>` : "";
+  const add = st === "ready" ? `<div class="pair"><input class="inp" id="add-link" placeholder="Spotify link: track, album or playlist"><button class="btn acc u" data-act="addlink">＋ Add</button></div>` : "";
+  return `<div class="spbox"><div class="hint" id="spotify-status">${say}</div><div class="bar">${login}</div>${paste}${add}</div>`;
+}
+
 function tracks(){
   const s = slot(S.sel.slot) || S.slots[0]; if (!s) return frame(`<p class="hint">Waiting for the engine…</p>`);
   const t = s.tracks[S.sel.track] || s.tracks[0];
@@ -180,7 +211,7 @@ function tracks(){
     <div class="tracks">
       <section class="panel" style="overflow:auto"><div class="ptitle u">${s.name} · pool <span>Play order: <b style="color:var(--strong)">${s.mode}</b></span></div>
         <table><tr><th class="u">Track</th><th class="u">Source</th><th class="u">Start</th><th class="u">Play</th><th class="u">Played</th></tr>${rows}</table>
-        <div class="bar"><button class="btn acc u" data-act="todo">＋ Local file</button><button class="btn u" data-act="todo">＋ Spotify</button><button class="btn u" data-act="todo">＋ Stream URL</button></div></section>
+</section>
       <section class="panel"><div class="ptitle u"><span class="cvrow">${cover(t.t,24)}Start point · ${t.t}</span>${tag(t.src)}</div>
         <div class="wave"><canvas id="wave"></canvas></div>
         <div class="times num"><span>0:00</span><span>Start <b>${fmt1(t.start)}</b></span><span>${fmt(t.dur)}</span></div>
@@ -190,7 +221,8 @@ function tracks(){
           <div class="field"><div class="l u">Fade out</div><div class="v num">2.5 s</div></div>
         </div>
         <div class="bar"><button class="btn acc u" data-act="preview">▶ Preview from start</button><button class="btn u" data-act="setstart">⇥ Start = playhead</button><button class="btn u num" data-act="nudge" data-d="-0.5">−0.5 s</button><button class="btn u num" data-act="nudge" data-d="0.5">+0.5 s</button></div>
-        <div class="hint">${t.src==="spotify"?"Spotify gives no audio to draw: the timeline shows position only, and the start is sent as position_ms.":"Preview doesn't mark the track as played. Start = playhead works while this track plays."}</div></section>
+        <div class="hint">${t.src==="spotify"?"Spotify gives no audio to draw: the timeline shows position only, and the start is sent as position_ms.":"Preview doesn't mark the track as played. Start = playhead works while this track plays."}</div>
+        ${spotifyBox(s)}</section>
     </div></div>`);
 }
 
@@ -233,30 +265,24 @@ function arm(k){ S.arm = k; clearTimeout(armTimer); armTimer = setTimeout(() => 
 const PHOTO_BY_ICON = {puck:"pause", box:"pen", pp:"pp", zamboni:"int"};
 const photo = s => { const f = s.team || PHOTO_BY_ICON[s.ic]; return f ? ` photo" data-ph="${f}` : ""; };
 
-const KEYS = [["Home<br>goal","--home","goal","slot:home","Play pool “Home goal”, +1 home score, then resume"],["Away<br>goal","--away","goal","slot:away","Play pool “Away goal”, +1 away score"],["Pause<br>music","--pause","puck","slot:pause","Next track from “Pause music”"],["Next","--blue","next","next","Skip to the next track"],["Fade<br>out","--danger","fade","fade","Fade 3 s, then stop"],
-  ["Penalty","--pen","box","slot:pen","Play pool “Penalty”"],["Power<br>play","--warn","pp","slot:pp","Play pool “Power play”"],["Timeout","--blue","timeout","slot:to","Play pool “Timeout”"],["Vol −","--mute","vol","vol","Volume down"],["Vol +","--mute","vol","vol","Volume up"],
-  ["Inter-<br>mission","--ok","zamboni","slot:int","Start the intermission playlist"],["Warm-up","--warm","skate","slot:warm","Start the warm-up playlist"],[null],["Page<br>2","--line",null,"page","Next page of keys"],["Panic<br>stop","--danger","whistle","panic","Stop everything now"]];
+// ---------- the Stream Deck XL: the engine's 32 keys (SD-08), pressed here as on the deck ----------
+function deckKey(k, i){
+  if (!k || (!k.label && !k.big && !k.icon)) return `<div class="dk blank" id="deck-key-${i}"></div>`;
+  const cls = ["dk", k.lit?"lit":"", k.gray?"gray":"", k.press?"":"info", k.hold?"hold":""].join(" ");
+  return `<div class="${cls}" id="deck-key-${i}" style="--c:var(--${k.gray?"mute":k.color||"acc"})" ${k.press?`data-dk="${i}"`:""}>
+    ${k.icon ? icon(k.icon, 30) : ""}${k.label ? `<span class="l">${k.label}</span>` : ""}${k.big ? `<b class="num">${k.big}</b>` : ""}${k.sub ? `<small>${k.sub}</small>` : ""}</div>`;
+}
 function deck(){
-  const keys = KEYS.map(([l,c,ic,act],i) => {
-    if (!l) return `<div class="k empty">+</div>`;
-    const sid = act.startsWith("slot:") ? act.slice(5) : null, s = sid && slot(sid);
-    const live = s && S.now && S.now.kind === "slot" && S.now.id === sid;
-    const nx = s && s.next != null ? s.tracks[s.next].t : "";
-    if (sid === "pause" && S.covers && nx) return `<div class="k cvk ${i===S.sel.key?"sel":""} ${live?"on":""}" data-act="key" data-k="${i}" style="background-image:linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.75)),url('${coverURI(nx)}')">${icon(ic,20)}${l}<small>${nx}</small></div>`;
-    const bg = S.skin === "lcars" ? `var(${c})` : `color-mix(in srgb,var(${c}) 80%,#000)`;
-    return `<div class="k ${i===S.sel.key?"sel":""} ${live?"on":""}" data-act="key" data-k="${i}" style="background:${bg};${S.skin==="lcars"?"color:var(--on-acc)":""}">${icon(ic,22)}${l}${nx&&sid!=="int"&&sid!=="warm"?`<small>${nx}</small>`:""}</div>`;
-  }).join("");
-  const k = KEYS[S.sel.key];
+  const D = S.deck, keys = Array.from({length:32}, (_, i) => deckKey(D.keys[i], i)).join("");
+  const skins = [["lcars","LCARS"],["solarized-dark","Solarized Dark"],["solarized-light","Solarized Light"]];
   return frame(`<div class="deckwrap">
-    <section><div class="ptitle u">Stream Deck MK.2 · 15 keys · page 1 of 2</div><div class="deck"><div class="keys">${keys}</div></div>
-      <div class="hint">Click a key to press it, as on the real deck. Keys light up while their slot plays; K3 shows the cover of its next track.</div></section>
-    <section class="panel"><div class="ptitle u">Key K${S.sel.key+1} · ${k[0].replace("<br>"," ").replace("-<br>","")}</div>
-      <div class="fields" style="grid-template-columns:1fr 1fr;margin:0 0 12px">
-        <div class="field"><div class="l u">Action</div><div class="v">${k[3].startsWith("slot:")?"Play slot":k[3]}</div></div>
-        <div class="field"><div class="l u">Does</div><div class="v" style="font-size:14px">${k[4]}</div></div>
-        <div class="field"><div class="l u">On press while playing</div><div class="v">Restart</div></div>
-        <div class="field"><div class="l u">Long press</div><div class="v">Fade out</div></div>
-      </div></section></div>`);
+    <section><div class="ptitle u" id="deck-status"><span><span class="dot" style="background:var(${D.connected?"--ok":"--mute"})"></span> ${D.connected?"Stream Deck XL connected":"No Stream Deck connected"}</span></div>
+      <div class="deck"><div class="keys xl">${keys}</div></div>
+      <div class="hint">Click a key to press it, as on the deck. Hold New game for two seconds. The deck draws these keys in its own skin.</div></section>
+    <section class="panel"><div class="ptitle u">The deck</div>
+      <div class="field"><div class="l u">Skin</div><div class="bar" style="margin-top:6px">${skins.map(([k,l]) => `<button class="btn u ${D.skin===k?"acc":""}" data-act="deckskin" data-v="${k}">${l}</button>`).join("")}</div></div>
+      <div class="field" style="margin-top:10px"><div class="l u">Brightness</div><div class="bar" style="margin-top:6px">${[10,40,70,100].map(b => `<button class="btn u ${D.brightness===b?"acc":""}" data-act="deckbright" data-v="${b}">${b} %</button>`).join("")}</div></div>
+    </section></div>`);
 }
 
 function phone(){
@@ -357,6 +383,15 @@ function act(el, e){
     return send({cmd:"teams", home:{name:v("team-home-name"), short:v("team-home-short")}, away:{name:v("team-away-name"), short:v("team-away-short")}});
   }
   if (a === "ssave") return send({cmd:"session_save"});
+  if (a === "splogin"){ S.wantLogin = true; return send({cmd:"spotify_login"}); }
+  if (a === "spopen"){ if (S.spotify.url) window.open(S.spotify.url, "_blank", "noopener"); return; }
+  if (a === "splogout") return send({cmd:"spotify_logout"});
+  if (a === "spcode" || a === "addlink"){
+    const i = document.getElementById(a === "spcode" ? "spotify-paste" : "add-link"), v = i.value.trim();
+    if (!v) return toast(a === "spcode" ? "Paste the address the browser ended up at" : "Paste a Spotify link");
+    i.value = ""; delete i.dataset.dirty;
+    return send(a === "spcode" ? {cmd:"spotify_code", url:v} : {cmd:"add_link", slot:S.sel.slot, link:v});
+  }
   if (a === "ssaveas"){
     const i = document.getElementById("session-name"), name = i.value.trim();
     if (!name) return toast("Type a name for the session");
@@ -385,17 +420,24 @@ function act(el, e){
     if (S.now && trackOf(S.now) === t) return send({cmd:"set_start", slot:S.sel.slot, i:S.sel.track, start:S.now.pos});
     return toast("Preview the track first, then set the start while it plays");
   }
-  else if (a === "key"){
-    S.sel.key = +d.k; const k = KEYS[S.sel.key][3];
-    if (k.startsWith("slot:")) send({cmd:"play_slot", slot:k.slice(5)}); else if (["next","fade","panic"].includes(k)) send({cmd:k}); else toast("Not yet");
-  }
+  else if (a === "deckskin") return send({cmd:"deck_skin", skin:d.v});
+  else if (a === "deckbright") return send({cmd:"deck_brightness", value:+d.v});
   else if (a === "todo") return toast("Not yet");
   render();
 }
 document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (el) act(el, e); });
+// deck keys go down and up, so that New game can be held (SD-06)
+let dkDown = null;
+document.addEventListener("pointerdown", e => { const el = e.target.closest("[data-dk]"); if (el && e.button === 0){ dkDown = +el.dataset.dk; send({cmd:"deck_press", key:dkDown, down:true}); } });
+addEventListener("pointerup", () => { if (dkDown != null){ send({cmd:"deck_press", key:dkDown, down:false}); dkDown = null; } });
+addEventListener("pointercancel", () => { if (dkDown != null){ send({cmd:"deck_press", key:dkDown, down:false}); dkDown = null; } });
 document.addEventListener("contextmenu", e => { const el = e.target.closest('[data-act="score"]'); if (el){ e.preventDefault(); act(el, e); } });
 document.addEventListener("input", e => { if (e.target.matches("input")){ e.target.dataset.dirty = 1; if (e.target.id === "session-name" && S.arm?.startsWith("overwrite:")){ S.arm = null; render(); } } });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "session-name"){ e.preventDefault(); act(Object.assign(document.createElement("i"), {dataset:{act:"ssaveas"}}), e); } }, true);
+// Enter in a field presses its button
+document.addEventListener("keydown", e => {
+  const enter = {"add-link":"addlink", "spotify-paste":"spcode", "session-name":"ssaveas"}[e.target.id];
+  if (e.key === "Enter" && enter){ e.preventDefault(); app.querySelector(`[data-act="${enter}"]`)?.click(); }
+}, true);
 document.addEventListener("change", e => { if (e.target.id === "skin"){ S.skin = e.target.value; save(); render(); } });
 document.addEventListener("keydown", e => {
   if (e.target.closest("input,select,textarea")) return;

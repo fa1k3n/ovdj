@@ -6,14 +6,26 @@ description = "RinkDJ engine: plays the music for a hockey game and serves every
 license = "GPL-3.0-only"
 
 [features]
-default = ["audio"]
+default = ["audio", "spotify", "deck"]
 # Real playback of local files through the system's sound (PipeWire/ALSA on Linux). Without it playback is simulated.
 audio = ["dep:rodio"]
+# Spotify tracks played by the engine itself, through librespot (needs Spotify Premium). Without it only --spotify-sim works.
+spotify = ["audio", "dep:librespot-core", "dep:librespot-playback", "dep:librespot-metadata"]
+# A Stream Deck XL on USB (hidapi), and its key pictures (resvg). Without it the Deck views still work.
+deck = ["dep:elgato-streamdeck", "dep:image", "dep:resvg"]
 
 [dependencies]
 anyhow = "1"
+elgato-streamdeck = { version = "0.14", optional = true }
+image = { version = "0.25", default-features = false, optional = true }
+resvg = { version = "0.51", optional = true }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
+librespot-core = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+librespot-metadata = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+librespot-playback = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
 rodio = { version = "0.23", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

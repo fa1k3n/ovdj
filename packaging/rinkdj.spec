@@ -17,11 +17,16 @@ BuildRequires:  gcc-c++
 BuildRequires:  cmake
 BuildRequires:  ninja-build
 BuildRequires:  alsa-lib-devel
+# the Stream Deck: hidapi (built in, hidraw) needs libudev
+BuildRequires:  systemd-devel
+BuildRequires:  pkgconfig
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  qt6-qtwebsockets-devel
 BuildRequires:  desktop-file-utils
 BuildRequires:  systemd-rpm-macros
+# the Stream Deck's Solarized keys are drawn in Noto Sans
+Recommends:     google-noto-sans-vf-fonts
 
 %description
 RinkDJ plays the music at hockey games: goal songs for the home and away
@@ -52,6 +57,7 @@ install -Dm644 assets/rinkdj.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/
 install -Dm644 assets/rinkdj-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/rinkdj.png
 install -Dm644 assets/rinkdj-64.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/rinkdj.png
 install -Dm644 packaging/rinkdj-engine.service %{buildroot}%{_userunitdir}/rinkdj-engine.service
+install -Dm644 packaging/60-rinkdj-streamdeck.rules %{buildroot}%{_udevrulesdir}/60-rinkdj-streamdeck.rules
 sed -i 's|^ExecStart=.*|ExecStart=%{_bindir}/rinkdj-engine|' %{buildroot}%{_userunitdir}/rinkdj-engine.service
 desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.desktop
 
@@ -64,6 +70,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.deskto
 %{_datadir}/applications/rinkdj-desktop.desktop
 %{_datadir}/icons/hicolor/*/apps/rinkdj.*
 %{_userunitdir}/rinkdj-engine.service
+%{_udevrulesdir}/60-rinkdj-streamdeck.rules
 
 %changelog
 * Sat Dec 19 2026 RinkDJ <noreply@users.noreply.github.com> - 0.1.0-1

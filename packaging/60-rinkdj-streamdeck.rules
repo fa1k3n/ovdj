@@ -1,0 +1,4 @@
+# RinkDJ: let the logged-in user's rinkdj-engine use an Elgato Stream Deck (requirements/04-sd-stream-deck.md, SD-09).
+# Elgato's USB vendor id is 0fd9. uaccess gives the user at the seat access to the device, without root.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0fd9", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0fd9", TAG+="uaccess"

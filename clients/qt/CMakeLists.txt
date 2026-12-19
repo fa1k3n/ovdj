@@ -14,7 +14,8 @@ qt_add_library(rinkdj_core STATIC
     src/settings.h src/settings.cpp
     src/util.h src/util.cpp
     src/images.h src/images.cpp
-    src/automation.h src/automation.cpp)
+    src/automation.h src/automation.cpp
+    src/spotifycatcher.h src/spotifycatcher.cpp)
 target_include_directories(rinkdj_core PUBLIC src)
 target_link_libraries(rinkdj_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets Qt6::Qml Qt6::Quick)
 qt_add_resources(rinkdj_core "data" PREFIX "/" FILES skins.json)
@@ -32,7 +33,7 @@ qt_add_qml_module(rinkdj-desktop
     QML_FILES
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Cover.qml qml/Panel.qml
         qml/Toggle.qml qml/Field.qml qml/Scoreboard.qml qml/NowPlaying.qml qml/Pad.qml qml/Toast.qml
-        qml/InGameView.qml qml/PlanningView.qml qml/TracksView.qml qml/SessionsView.qml qml/SettingsView.qml)
+        qml/InGameView.qml qml/PlanningView.qml qml/TracksView.qml qml/DeckView.qml qml/SessionsView.qml qml/SettingsView.qml)
 qt_add_resources(rinkdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/rinkdj-64.png ../../assets/rinkdj-256.png)
 qt_add_resources(rinkdj-desktop "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
 

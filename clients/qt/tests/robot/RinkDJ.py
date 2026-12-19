@@ -47,8 +47,8 @@ class RinkDJ:
     # ---------- the engine ----------
 
     @keyword
-    def start_engine(self, demo=True):
-        """Start rinkdj-engine with the demo game, no sound and its own data folder.
+    def start_engine(self, demo=True, *extra):
+        """Start rinkdj-engine with the demo game, no sound and its own data folder; `extra` are more options, such as --spotify-sim.
 
         Restarting keeps the port and the data folder, so the client can reconnect to the same game."""
         if self.tmp is None:
@@ -56,9 +56,10 @@ class RinkDJ:
         if self.engine_port is None:
             self.engine_port = _free_port()
         exe = os.environ.get("RINKDJ_ENGINE", str(ROOT / "target/release/rinkdj-engine"))
-        args = [exe, "--listen", f"127.0.0.1:{self.engine_port}", "--data", f"{self.tmp}/data", "--no-audio", "--no-demo-audio"]
+        args = [exe, "--listen", f"127.0.0.1:{self.engine_port}", "--data", f"{self.tmp}/data", "--no-audio", "--no-demo-audio", "--no-deck"]
         if demo in (True, "True", "true", "${True}"):
             args.append("--demo")
+        args += [str(x) for x in extra]
         log = open(f"{self.tmp}/engine.log", "a")
         self.engine = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 15
@@ -239,6 +240,11 @@ class RinkDJ:
         self._wait("The client is not connected", lambda: (lambda r: (r["connected"], r["connected"]))(self._call("state")), timeout)
 
     @keyword
+    def client_opened_page(self):
+        """The last web page the client would have opened in the browser (the client opens none under test)."""
+        return self._call("state")["opened"]
+
+    @keyword
     def client_should_be_disconnected(self, timeout="5s"):
         self._wait("The client is still connected", lambda: (lambda r: (not r["connected"], r["connected"]))(self._call("state")), timeout)
 
@@ -277,6 +283,7 @@ class RinkDJ:
 
     @keyword
     def connect_controller(self):
+        self.controller_last = {}
         self.controller = websocket.create_connection(f"ws://127.0.0.1:{self.engine_port}/ws", timeout=5)
         self._drain(1.0)
 
@@ -287,6 +294,9 @@ class RinkDJ:
                 m = json.loads(self.controller.recv())
                 if m.get("type") == "state":
                     self.controller_state = m
+                elif m.get("type") == "deck":
+                    self.controller_deck = m
+                self.controller_last[m.get("type")] = m
                 self.controller.settimeout(0.05)
         except (websocket.WebSocketTimeoutException, TimeoutError):
             pass
@@ -307,8 +317,35 @@ class RinkDJ:
         return v
 
     @keyword
+    def engine_message(self, type_, path):
+        """A value of the last message of a type the engine sent another controller, such as `spotify` `state`."""
+        self._drain()
+        v = self.controller_last.get(type_, {})
+        for k in str(path).split("."):
+            v = v[int(k)] if isinstance(v, list) else (v or {}).get(k)
+        return v
+
+    @keyword
+    def engine_message_should_be(self, type_, path, expected, timeout="3s"):
+        def check():
+            v = self.engine_message(type_, path)
+            return str(v) == str(expected), v
+        self._wait(f"engine {type_} {path} is not {expected}", check, timeout)
+
+    @keyword
     def engine_state_should_be(self, path, expected, timeout="3s"):
         def check():
             v = self.engine_state(path)
             return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
         self._wait(f"engine {path} is not {expected}", check, timeout)
+
+    @keyword
+    def engine_deck_should_be(self, path, expected, timeout="3s"):
+        """A value of the engine's last `deck` message, such as `connected` or `keys.0.label` (SD-02, SD-08)."""
+        def check():
+            self._drain()
+            v = getattr(self, "controller_deck", {})
+            for k in str(path).split("."):
+                v = v[int(k)] if isinstance(v, list) else (v or {}).get(k)
+            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
+        self._wait(f"engine deck {path} is not {expected}", check, timeout)

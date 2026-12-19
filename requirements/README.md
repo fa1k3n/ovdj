@@ -16,3 +16,5 @@ IDs are stable. Never reuse an ID. Priority: M must, S should, C could. Verifica
 |---|---|
 | [01-se-sessions.md](01-se-sessions.md) | Sessions: saving and loading the setup and game of each team |
 | [02-dc-desktop-client.md](02-dc-desktop-client.md) | Desktop client: the Qt controller |
+| [03-sp-spotify.md](03-sp-spotify.md) | Spotify: playing Spotify tracks in the engine |
+| [04-sd-stream-deck.md](04-sd-stream-deck.md) | Stream Deck: the Stream Deck XL as a controller |

@@ -20,7 +20,8 @@ Item {
         next: "M5 5l9 7-9 7zM17 5v14",
         pause: "M8 5v14M16 5v14",
         play: "M7 5l12 7-12 7z",
-        shuffle: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"
+        shuffle: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
+        auto: "M4 12a8 8 0 0 1 14-5.3M20 3v4.5h-4.5M20 12a8 8 0 0 1-14 5.3M4 21v-4.5h4.5"
     })
     width: size
     height: size

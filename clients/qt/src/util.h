@@ -7,8 +7,15 @@
 
 class Util : public QObject {
     Q_OBJECT
+    /// The last address openUrl was given (for tests).
+    Q_PROPERTY(QString lastOpened READ lastOpened NOTIFY opened)
 public:
     using QObject::QObject;
+
+    /// Open a web page in the browser; with browser false (tests) only remember it.
+    Q_INVOKABLE void openUrl(const QString &url);
+    QString lastOpened() const { return m_lastOpened; }
+    bool browser = true;
 
     /// 75.4 → "1:15"
     Q_INVOKABLE static QString fmt(double secs);
@@ -29,4 +36,10 @@ public:
     Q_INVOKABLE static QVariantMap skin(const QString &name);
     /// WCAG contrast ratio of two colours.
     Q_INVOKABLE static double contrast(const QColor &a, const QColor &b);
+
+signals:
+    void opened();
+
+private:
+    QString m_lastOpened;
 };

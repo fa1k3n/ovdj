@@ -1,11 +1,27 @@
 import QtQuick
 import RinkDJ.Core
 
-// Where the engine is, the skin, cover art, and the photo credits (DC-02, DC-10, DC-11, DC-12).
+// Where the engine is, the Spotify login, the skin, cover art, and the photo credits (DC-02, DC-10, DC-11, DC-12, SP-03, SP-05).
 Item {
     id: v
     objectName: "view-settings"
+    readonly property var sp: Engine.spotify
+    // this client pressed Log in: open the sign-in page when the engine gives it
+    property bool wantLogin: false
+    Connections {
+        target: Engine
+        function onSpotifyChanged() {
+            if (v.wantLogin && v.sp.state === "login" && v.sp.url) { v.wantLogin = false; Util.openUrl(v.sp.url) }
+            if (v.sp.state !== "login") paste.text = ""
+        }
+    }
+    Flickable {
+    anchors.fill: parent
+    contentHeight: col.height
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
     Column {
+        id: col
         width: Math.min(parent.width, 820)
         spacing: 14
         Panel {
@@ -28,6 +44,44 @@ Item {
                                              : qsTr("Connecting to %1 …").arg(Engine.url) }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("A host name such as nuc.local is enough; the port 7878 and /ws are added.") }
+            }
+        }
+        Panel {
+            width: parent.width; height: spCol.height + 60
+            title: qsTr("Spotify")
+            accent: Rink.ok
+            Column {
+                id: spCol
+                width: parent.width; spacing: 10
+                Txt { objectName: "spotify-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
+                      color: v.sp.state === "ready" ? Rink.ok : v.sp.state === "error" ? Rink.warn : Rink.ink
+                      text: {
+                          const sim = v.sp.sim ? " " + qsTr("(simulated)") : ""
+                          switch (v.sp.state) {
+                          case "ready": return qsTr("Logged in as %1").arg(v.sp.user || "?") + sim
+                          case "login": return qsTr("Sign in to Spotify in the browser that opened.") + sim
+                          case "connecting": return qsTr("Connecting to Spotify …") + sim
+                          case "error": return (v.sp.text || qsTr("Spotify failed")) + sim
+                          case "off": return v.sp.text || qsTr("This engine is built without Spotify")
+                          case "out": return qsTr("Not logged in. The engine plays Spotify itself and needs Spotify Premium.") + sim
+                          default: return Engine.connected ? qsTr("The engine does not know Spotify; update it") : qsTr("Not connected to the engine")
+                          } } }
+                Row { spacing: 8
+                    visible: v.sp.state !== undefined && v.sp.state !== "off"
+                    Btn { objectName: "spotify-login"; kind: "acc"; icon: "play"
+                          visible: v.sp.state !== "ready"
+                          text: v.sp.state === "login" ? qsTr("Open the sign-in page again") : qsTr("Log in")
+                          onClicked: { if (v.sp.state === "login" && v.sp.url) Util.openUrl(v.sp.url); else { v.wantLogin = true; Engine.spotifyLogin() } } }
+                    Btn { objectName: "spotify-logout"; visible: v.sp.state === "ready"; text: qsTr("Log out"); onClicked: Engine.spotifyLogout() } }
+                Column {
+                    width: parent.width; spacing: 6
+                    visible: v.sp.state === "login"
+                    Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                          text: qsTr("When the browser runs on another computer than both RinkDJ and the engine, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login") }
+                    Row { width: parent.width; spacing: 8
+                        Field { id: paste; objectName: "spotify-paste"; width: parent.width - pasteBtn.width - 8; placeholderText: (v.sp.redirect || "") + "?code=…"; onAccepted: pasteBtn.clicked() }
+                        Btn { id: pasteBtn; objectName: "spotify-paste-done"; height: 40; text: qsTr("Done"); enabled: paste.text.trim() !== ""
+                              onClicked: Engine.spotifyCode(paste.text) } } }
             }
         }
         Panel {
@@ -70,5 +124,6 @@ Item {
             }
         }
         Txt { text: qsTr("RinkDJ %1 · GPL-3.0").arg(Qt.application.version); px: 12; color: Rink.mute }
+    }
     }
 }

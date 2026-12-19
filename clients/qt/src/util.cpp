@@ -1,12 +1,20 @@
 #include "util.h"
 
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
 #include <QUrl>
 #include <cmath>
+
+void Util::openUrl(const QString &url) {
+    m_lastOpened = url;
+    emit opened();
+    if (browser)
+        QDesktopServices::openUrl(QUrl(url));
+}
 
 QString Util::fmt(double secs) {
     const qint64 s = qMax<qint64>(0, std::llround(secs));
@@ -67,7 +75,8 @@ QString Util::photoUrl(const QString &photo, const QColor &tint) {
 QVariantMap Util::skin(const QString &name) {
     static const QJsonObject all = [] {
         QFile f(":/skins.json");
-        f.open(QIODevice::ReadOnly);
+        if (!f.open(QIODevice::ReadOnly))
+            return QJsonObject();
         return QJsonDocument::fromJson(f.readAll()).object();
     }();
     return all.value(all.contains(name) ? name : "lcars").toObject().toVariantMap();

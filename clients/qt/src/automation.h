@@ -30,6 +30,8 @@ public:
     Automation(QQuickWindow *window, EngineClient *client, Settings *settings, QObject *parent = nullptr);
     bool listen(quint16 port);
     quint16 port() const { return m_server.serverPort(); }
+    /// When set, the state op tells the last web page the client would have opened.
+    class Util *util = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 

@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "util.h"
 
 #include "engineclient.h"
 #include "settings.h"
@@ -120,6 +121,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "state") {
         QJsonObject r{{"ok", true}, {"connected", m_client->connected()}, {"state", m_client->stateJson()}};
         r["sessions"] = QJsonArray::fromVariantList(m_client->sessions());
+        r["opened"] = util ? util->lastOpened() : QString();
         return r;
     }
     if (op == "settings")

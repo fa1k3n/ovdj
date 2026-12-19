@@ -83,6 +83,13 @@ bool EngineClient::sessionSave(const QString &name, bool overwrite) {
     return send(cmd);
 }
 
+bool EngineClient::addLink(const QString &slot, const QString &link) {
+    QVariantMap cmd{{"cmd", "add_link"}, {"link", link.trimmed()}};
+    if (!slot.isEmpty())
+        cmd["slot"] = slot;
+    return send(cmd);
+}
+
 void EngineClient::handleMessage(const QString &text) {
     const QJsonObject m = QJsonDocument::fromJson(text.toUtf8()).object();
     const QString type = m.value("type").toString();
@@ -109,6 +116,14 @@ void EngineClient::handleMessage(const QString &text) {
     } else if (type == "sessions") {
         m_sessions = m.value("list").toArray().toVariantList();
         emit sessionsChanged();
+    } else if (type == "spotify") {
+        QJsonObject s = m;
+        s.remove("type");
+        m_spotify = s.toVariantMap();
+        emit spotifyChanged();
+    } else if (type == "deck") {
+        m_deck = m;
+        emit deckChanged();
     } else if (type == "toast") {
         emit toast(m.value("text").toString());
     } else if (type == "error") {

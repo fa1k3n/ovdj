@@ -1,6 +1,7 @@
 #pragma once
 // The connection to rinkdj-engine (docs/protocol.md): the game state it sends, and the commands to it.
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
@@ -28,9 +29,16 @@ class EngineClient : public QObject {
     Q_PROPERTY(QString session READ session NOTIFY stateChanged)
     Q_PROPERTY(bool dirty READ dirty NOTIFY stateChanged)
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
+    /// Spotify's status from the engine: state (off, out, login, connecting, ready, error), user, text, url, redirect, sim.
+    Q_PROPERTY(QVariantMap spotify READ spotify NOTIFY spotifyChanged)
     Q_PROPERTY(double pos READ pos NOTIFY ticked)
     Q_PROPERTY(double fadeLeft READ fadeLeft NOTIFY ticked)
     Q_PROPERTY(double clock READ clock NOTIFY ticked)
+    // The Stream Deck (requirements/04-sd-stream-deck.md): its 32 keys as the engine draws them, and whether one is plugged in.
+    Q_PROPERTY(QVariantList deckKeys READ deckKeys NOTIFY deckChanged)
+    Q_PROPERTY(bool deckConnected READ deckConnected NOTIFY deckChanged)
+    Q_PROPERTY(QString deckSkin READ deckSkin NOTIFY deckChanged)
+    Q_PROPERTY(int deckBrightness READ deckBrightness NOTIFY deckChanged)
 
 public:
     static constexpr int Protocol = 1;
@@ -57,9 +65,14 @@ public:
     QString session() const;
     bool dirty() const;
     QVariantList sessions() const { return m_sessions; }
+    QVariantMap spotify() const { return m_spotify; }
     double pos() const { return m_pos; }
     double fadeLeft() const { return m_fade; }
     double clock() const { return m_clock; }
+    QVariantList deckKeys() const { return m_deck.value("keys").toArray().toVariantList(); }
+    bool deckConnected() const { return m_deck.value("connected").toBool(); }
+    QString deckSkin() const { return m_deck.value("skin").toString(); }
+    int deckBrightness() const { return m_deck.value("brightness").toInt(); }
     QJsonObject stateJson() const { return m_state; }
 
     /// Start connecting, and keep reconnecting whenever the connection drops.
@@ -89,6 +102,17 @@ public:
     Q_INVOKABLE bool sessionSave(const QString &name, bool overwrite);
     Q_INVOKABLE bool sessionLoad(const QString &name, bool fresh) { return send({{"cmd", "session_load"}, {"name", name}, {"fresh", fresh}}); }
     Q_INVOKABLE bool sessionDelete(const QString &name) { return send({{"cmd", "session_delete"}, {"name", name}}); }
+    /// A deck key goes down, or up (New game acts only when held for 2 s).
+    Q_INVOKABLE bool deckPress(int key, bool down) { return send({{"cmd", "deck_press"}, {"key", key}, {"down", down}}); }
+    Q_INVOKABLE bool setDeckBrightness(int value) { return send({{"cmd", "deck_brightness"}, {"value", value}}); }
+    Q_INVOKABLE bool setDeckSkin(const QString &skin) { return send({{"cmd", "deck_skin"}, {"skin", skin}}); }
+
+    Q_INVOKABLE bool spotifyLogin() { return send({{"cmd", "spotify_login"}}); }
+    /// Finish the login with where the browser ended up.
+    Q_INVOKABLE bool spotifyCode(const QString &url) { return send({{"cmd", "spotify_code"}, {"url", url.trimmed()}}); }
+    Q_INVOKABLE bool spotifyLogout() { return send({{"cmd", "spotify_logout"}}); }
+    /// Add a Spotify track, album or playlist to a slot, or to the queue when slot is empty.
+    Q_INVOKABLE bool addLink(const QString &slot, const QString &link);
 
     /// The slot with this id, or an empty map.
     Q_INVOKABLE QVariantMap slotById(const QString &id) const;
@@ -101,6 +125,8 @@ signals:
     void connectedChanged();
     void stateChanged();
     void sessionsChanged();
+    void spotifyChanged();
+    void deckChanged();
     void ticked();
     /// A message for the user from the engine, or about the connection.
     void toast(const QString &text);
@@ -121,5 +147,7 @@ private:
     QString m_engineVersion;
     QJsonObject m_state;
     QVariantList m_sessions;
+    QVariantMap m_spotify;
+    QJsonObject m_deck;
     double m_pos = 0, m_fade = 0, m_clock = 0;
 };

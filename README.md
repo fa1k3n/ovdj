@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/rinkdj.svg" alt="RinkDJ" width="128"></p>
+
 # RinkDJ
 
 Music for hockey games: goal songs, pause music, penalties and intermissions on big buttons, controlled at the same time from a
@@ -8,7 +10,17 @@ computer, a phone and a Stream Deck.
 - `clients/qt/`: the desktop client (Qt 6, C++ and QML), with its unit and Robot tests. See [clients/qt/README.md](clients/qt/README.md).
 - `requirements/`: what RinkDJ must do, one file per area, with the tests that check each requirement.
 - `design/`: the UX reference images and the clickable prototype.
-- Next: the Qt/QML frontend, Spotify Connect and the Stream Deck.
+- Spotify: the engine plays Spotify tracks itself, through librespot (Spotify Premium needed). See [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
+- Stream Deck: the engine drives a Stream Deck XL; the clients have a Deck view with the same keys. See [requirements/04-sd-stream-deck.md](requirements/04-sd-stream-deck.md).
+
+## Design
+
+The reference for the next look of RinkDJ ([design/reference/](design/reference/)):
+
+| In-game | Planning |
+|---|---|
+| ![In-game: the slot pads, the match log and announcing](design/reference/in-game.png) | ![Planning: each slot as a lane of played, cued and up-next tracks](design/reference/planning.png) |
+| ![In-game while announcing: the music is lowered to 20 %](design/reference/in-game-announcing.png) | ![Planning with the track inspector](design/reference/planning-inspector.png) |
 
 ## Run it (Fedora 45)
 

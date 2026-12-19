@@ -1,9 +1,11 @@
 //! The audio side: carries out the game's effects on its own thread.
-//! Local files play through rodio (built with the `audio` feature); Spotify and streams are simulated for now.
+//! Local files and Spotify tracks (through librespot, see spotify.rs) play through rodio, with the same volume,
+//! fades and pausing (built with the `audio` feature). Streams are simulated for now.
 
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use crate::game::Effect;
+use crate::spotify::Spotify;
 
 #[derive(Clone)]
 pub struct Audio {
@@ -12,11 +14,11 @@ pub struct Audio {
 
 impl Audio {
     /// Start the audio thread. `real` false simulates everything.
-    pub fn start(real: bool) -> Audio {
+    pub fn start(real: bool, spotify: Arc<Spotify>) -> Audio {
         let (tx, rx) = mpsc::channel::<Effect>();
         std::thread::Builder::new()
             .name("audio".into())
-            .spawn(move || run(rx, real))
+            .spawn(move || run(rx, real, spotify))
             .expect("audio thread");
         Audio { tx }
     }
@@ -26,7 +28,7 @@ impl Audio {
 }
 
 #[cfg(feature = "audio")]
-fn run(rx: mpsc::Receiver<Effect>, real: bool) {
+fn run(rx: mpsc::Receiver<Effect>, real: bool, spotify: Arc<Spotify>) {
     use crate::model::Source;
     use rodio::{Decoder, DeviceSinkBuilder, Player, Source as _};
     use std::time::Duration;
@@ -49,18 +51,37 @@ fn run(rx: mpsc::Receiver<Effect>, real: bool) {
     };
     let mut player: Option<Player> = None;
     let mut volume = 1.0f32;
+    let mut on_spotify = false;
     for e in rx {
         match e {
             Effect::Play { src, path, title, start } => {
                 if let Some(p) = player.take() {
                     p.stop();
                 }
+                if std::mem::take(&mut on_spotify) {
+                    spotify.stop();
+                }
+                if src == Source::Spotify {
+                    on_spotify = true;
+                    let pcm = spotify.play(path.as_deref().unwrap_or(""), start);
+                    match (pcm, sink.as_ref()) {
+                        (Some(pcm), Some(sink)) => {
+                            let p = Player::connect_new(sink.mixer());
+                            p.set_volume(volume * volume);
+                            p.append(pcm);
+                            tracing::info!("play {title} from Spotify at {start:.1} s");
+                            player = Some(p);
+                        }
+                        _ => tracing::info!("play (simulated) {title} from Spotify at {start:.1} s"),
+                    }
+                    continue;
+                }
                 let Some(sink) = sink.as_ref() else {
                     tracing::info!("play (simulated) {title} from {start:.1} s");
                     continue;
                 };
                 if src != Source::Local {
-                    tracing::info!("play (simulated, {src:?} is not connected yet) {title} from {start:.1} s");
+                    tracing::info!("play (simulated, streams are not connected yet) {title} from {start:.1} s");
                     continue;
                 }
                 let Some(path) = path else {
@@ -96,15 +117,24 @@ fn run(rx: mpsc::Receiver<Effect>, real: bool) {
                 if let Some(p) = &player {
                     p.pause()
                 }
+                if on_spotify {
+                    spotify.pause()
+                }
             }
             Effect::Resume => {
                 if let Some(p) = &player {
                     p.play()
                 }
+                if on_spotify {
+                    spotify.resume()
+                }
             }
             Effect::Stop => {
                 if let Some(p) = player.take() {
                     p.stop()
+                }
+                if std::mem::take(&mut on_spotify) {
+                    spotify.stop()
                 }
             }
             Effect::Volume(v) => {
@@ -118,11 +148,18 @@ fn run(rx: mpsc::Receiver<Effect>, real: bool) {
 }
 
 #[cfg(not(feature = "audio"))]
-fn run(rx: mpsc::Receiver<Effect>, _real: bool) {
+fn run(rx: mpsc::Receiver<Effect>, _real: bool, spotify: Arc<Spotify>) {
     tracing::info!("audio: built without the audio feature; playback is simulated");
     for e in rx {
-        if let Effect::Play { title, start, .. } = e {
-            tracing::info!("play (simulated) {title} from {start:.1} s");
+        match e {
+            Effect::Play { src, path, title, start } => {
+                if src == crate::model::Source::Spotify {
+                    spotify.play(path.as_deref().unwrap_or(""), start);
+                }
+                tracing::info!("play (simulated) {title} from {start:.1} s");
+            }
+            Effect::Stop => spotify.stop(),
+            _ => {}
         }
     }
 }
