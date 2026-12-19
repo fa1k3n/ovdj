@@ -61,3 +61,18 @@ body.phone .app{min-height:0}
 .srow{grid-template-columns:18px minmax(0,1fr) auto;padding:8px} .srow .i{color:var(--acc)}
 .sbtn{display:flex;gap:6px} .sbtn .btn{padding:7px 12px;font-size:13px}
 .foot [data-act="nav"]{cursor:pointer}
+
+/* slot photos: under the text, toned to the slot's colour by luminosity blending */
+.pad.photo,.pp.photo{isolation:isolate}
+.pad.photo::before,.pp.photo::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:var(--img) center 35%/cover;mix-blend-mode:luminosity;opacity:.42;
+  -webkit-mask-image:linear-gradient(100deg,#000 20%,rgba(0,0,0,.35) 75%);mask-image:linear-gradient(100deg,#000 20%,rgba(0,0,0,.35) 75%)}
+.pad.photo.done::before,.pp.photo.done::before{opacity:.14}
+[data-skin="lcars"] .pad.photo::before,[data-skin="lcars"] .pp.photo::before{opacity:.3}
+[data-skin="solarized-light"] .pad.photo::before,[data-skin="solarized-light"] .pp.photo::before{mix-blend-mode:multiply;filter:grayscale(1) contrast(.8) brightness(1.25);opacity:.32}
+[data-ph="home"]{--img:url(img/slots/home.jpg)} [data-ph="away"]{--img:url(img/slots/away.jpg)} [data-ph="pause"]{--img:url(img/slots/pause.jpg)}
+[data-ph="pen"]{--img:url(img/slots/pen.jpg)} [data-ph="pp"]{--img:url(img/slots/pp.jpg)} [data-ph="int"]{--img:url(img/slots/int.jpg)}
+.foot .credits{color:var(--mute);text-decoration:none;font-size:11px} .foot .credits:hover{color:var(--ink)}
+[data-skin="solarized-dark"] .pad.photo::before,[data-skin="solarized-dark"] .pp.photo::before{filter:brightness(.45) contrast(1.15);opacity:.55}
+.pad .ph .name{flex:none} .pad .ph .key{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-skin="lcars"] .foot > a.credits{position:relative;top:-14px}

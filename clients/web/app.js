@@ -105,6 +105,7 @@ function frame(inner){
     <span class="toggle u" data-act="covers"><span class="sw ${S.covers?"":"off"}"></span>Cover art</span>
     <span class="u" data-act="nav" data-v="sessions" title="Sessions">Session <b>${S.session || "not saved"}</b>${S.dirty ? ` <span class="sim">· unsaved changes</span>` : ""}</span>
     <span class="u ${S.conn?"":"sim"}">${S.conn?"Engine "+location.host:"Connecting to the engine…"}</span>
+    <a class="u credits" href="img/slots/credits.html" target="_blank" rel="noopener">Photo credits</a>
     <span class="u" style="margin-left:auto">F1–F8 slots · Space pause · Esc fade</span>
   </footer>`;
 }
@@ -135,7 +136,7 @@ function game(){
     const nx = s.next != null ? s.tracks[s.next] : null, done = !playing && !nx;
     const pips = total <= 12 ? s.tracks.map((t,i) => `<i class="pip ${stateOf(s,i)}"></i>`).join("") : "";
     const show = playing || nx;
-    return `<div class="pad big ${playing?"live":""} ${done?"done":""}" style="--c:var(${s.c})" data-act="slot" data-id="${s.id}" tabindex="0">
+    return `<div class="pad big ${playing?"live":""} ${done?"done":""}${photo(s)}" style="--c:var(${s.c})" data-act="slot" data-id="${s.id}" tabindex="0">
       <div class="ph"><span class="name u">${icon(s.ic,24)}${s.name}</span><span class="key num">${s.team?`<b class="u">${S.teams[s.team].name}</b> · `:""}${s.keys}</span></div>
       <div class="next">${done ? "All played · press to start over" : `<div class="cvrow">${cover(show.t,42)}<div class="ell">${playing?`<b>▶ ${playing.t}</b><br>`:""}${nx?`Next: <b>${nx.t}</b>`:"Last one"}</div></div>`}</div>
       <div class="meta u"><span class="pips">${pips}</span><span>${played} / ${total} played</span></div></div>`;
@@ -228,6 +229,10 @@ function sessions(){
 let armTimer;
 function arm(k){ S.arm = k; clearTimeout(armTimer); armTimer = setTimeout(() => { S.arm = null; render(); }, 4000); render(); }
 
+// A photo per slot, by its role: the team for goal slots, otherwise its icon (img/slots/credits.html)
+const PHOTO_BY_ICON = {puck:"pause", box:"pen", pp:"pp", zamboni:"int"};
+const photo = s => { const f = s.team || PHOTO_BY_ICON[s.ic]; return f ? ` photo" data-ph="${f}` : ""; };
+
 const KEYS = [["Home<br>goal","--home","goal","slot:home","Play pool “Home goal”, +1 home score, then resume"],["Away<br>goal","--away","goal","slot:away","Play pool “Away goal”, +1 away score"],["Pause<br>music","--pause","puck","slot:pause","Next track from “Pause music”"],["Next","--blue","next","next","Skip to the next track"],["Fade<br>out","--danger","fade","fade","Fade 3 s, then stop"],
   ["Penalty","--pen","box","slot:pen","Play pool “Penalty”"],["Power<br>play","--warn","pp","slot:pp","Play pool “Power play”"],["Timeout","--blue","timeout","slot:to","Play pool “Timeout”"],["Vol −","--mute","vol","vol","Volume down"],["Vol +","--mute","vol","vol","Volume up"],
   ["Inter-<br>mission","--ok","zamboni","slot:int","Start the intermission playlist"],["Warm-up","--warm","skate","slot:warm","Start the warm-up playlist"],[null],["Page<br>2","--line",null,"page","Next page of keys"],["Panic<br>stop","--danger","whistle","panic","Stop everything now"]];
@@ -258,7 +263,7 @@ function phone(){
   const pads = S.slots.map(s => {
     const {played,total} = counts(s), playing = S.now && S.now.kind === "slot" && S.now.id === s.id ? s.tracks[S.now.i] : null;
     const nx = s.next != null ? s.tracks[s.next] : null, done = !playing && !nx, show = playing || nx;
-    return `<div class="pp ${playing?"live":""} ${done?"done":""}" style="--c:var(${s.c})" data-act="slot" data-id="${s.id}"><div class="name u">${icon(s.ic,20)}${s.name}</div>
+    return `<div class="pp ${playing?"live":""} ${done?"done":""}${photo(s)}" style="--c:var(${s.c})" data-act="slot" data-id="${s.id}"><div class="name u">${icon(s.ic,20)}${s.name}</div>
       <div class="nx2 cvrow">${done?"All played":`${cover(show.t,28)}<span class="ell">${playing?"▶ "+playing.t:nx.t}</span>`}</div><div class="cnt u num">${played}/${total}</div></div>`;
   }).join("");
   const n = S.now, t = n && trackOf(n), end = t ? endOf(t) : 1;
