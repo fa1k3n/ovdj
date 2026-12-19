@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>RinkDJ</title>
+  <rect width="256" height="256" rx="56" fill="#151b23"/>
+  <rect x="6" y="6" width="244" height="244" rx="50" fill="none" stroke="#252e3a" stroke-width="4"/>
+  <!-- LCARS elbow along the top left -->
+  <path d="M34 92 V62 a26 26 0 0 1 26 -26 H150 v14 H64 a14 14 0 0 0 -14 14 V92 Z" fill="#b48a5a"/>
+  <rect x="158" y="36" width="30" height="14" rx="7" fill="#8a7fa3"/>
+  <rect x="196" y="36" width="26" height="14" rx="7" fill="#6f8f8c"/>
+  <!-- the puck, seen at an angle -->
+  <path d="M62 118 v20 a42 14 0 0 0 84 0 v-20 Z" fill="#2b333e"/>
+  <ellipse cx="104" cy="118" rx="42" ry="14" fill="#3d4754"/>
+  <ellipse cx="104" cy="118" rx="42" ry="14" fill="none" stroke="#56626f" stroke-width="2"/>
+  <!-- the sound it makes -->
+  <g fill="none" stroke="#c9a46e" stroke-width="7" stroke-linecap="round">
+    <path d="M162 104 a40 40 0 0 1 0 44" opacity="0.95"/>
+    <path d="M180 92 a60 60 0 0 1 0 68" opacity="0.7"/>
+    <path d="M198 80 a80 80 0 0 1 0 92" opacity="0.45"/>
+  </g>
+  <!-- the cue pads: home goal, away goal, pause, and a free slot in the queue -->
+  <rect x="34" y="186" width="44" height="30" rx="15" fill="#b07a62"/>
+  <rect x="86" y="186" width="44" height="30" rx="15" fill="#6f8f8c"/>
+  <rect x="138" y="186" width="44" height="30" rx="15" fill="#8a7fa3"/>
+  <rect x="192" y="188" width="30" height="26" rx="13" fill="none" stroke="#4a5563" stroke-width="4" stroke-dasharray="7 5"/>
+</svg>

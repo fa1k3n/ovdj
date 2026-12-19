@@ -1,0 +1,17 @@
+# Requirements
+
+One file per area. A requirement is never closed or deleted.
+
+| Status | Meaning |
+|---|---|
+| Draft | Written, not yet agreed |
+| Approved | Agreed, not yet built |
+| Implemented | Built, verification not yet passed |
+| Verified | Verification (T, I, D or A) has passed |
+| Deprecated | No longer applies. Keep the row and name the replacement ID if there is one |
+
+IDs are stable. Never reuse an ID. Priority: M must, S should, C could. Verification: T test, I inspection, D demonstration, A analysis.
+
+| File | Area |
+|---|---|
+| [01-se-sessions.md](01-se-sessions.md) | Sessions: saving and loading the setup and game of each team |

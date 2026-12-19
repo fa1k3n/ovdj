@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<!-- RinkDJ UX reference: three views (game, tracks, deck) in three skins (lcars, solarized-dark, solarized-light).
+     Open with ?view=game&theme=lcars. design/shoot.mjs renders every pair to design/ux/<view>-<theme>.png.
+     A skin is a set of tokens (the CSS variables below) plus, optionally, decoration (the LCARS frame):
+     the layout and the components are shared, which is how the QML skins are planned to work. All data is made up. -->
+<html lang="en"><head><meta charset="utf-8">
+<title>RinkDJ – UX reference</title>
+<style>
+:root, [data-theme="lcars"]{
+  --bg:#0b0e12; --panel:#141920; --panel2:#1b222b; --line:#28313c;
+  --ink:#e4d9c4; --strong:#f1e8d6; --mute:#8b8478; --on-acc:#0b0e12;
+  --acc:#b48a5a; --home:#b07a62; --away:#6f8f8c; --pause:#8a7fa3; --blue:#6d7f9c; --pen:#9c6f82;
+  --warn:#c9a46e; --danger:#a85a52; --ok:#7f9a6e; --warm:#a3906e;
+  --ice:#11161c; --boards:#3a4350; --rblue:#55657f; --rred:#8f4d47; --led:#e0b06a; --sb:#05070a;
+  --font:"Liberation Sans Narrow","Nimbus Sans Narrow",sans-serif; --num:"Liberation Sans Narrow",sans-serif;
+  --case:uppercase; --track:.06em; --r:0px; --pill:999px; --gap:6px;
+}
+[data-theme="solarized-dark"]{
+  --bg:#002b36; --panel:#073642; --panel2:#0b4050; --line:#1a4d5a;
+  --ink:#93a1a1; --strong:#eee8d5; --mute:#6c8288; --on-acc:#fdf6e3;
+  --acc:#268bd2; --home:#cb4b16; --away:#2aa198; --pause:#6c71c4; --blue:#268bd2; --pen:#d33682;
+  --warn:#b58900; --danger:#dc322f; --ok:#859900; --warm:#839496;
+  --ice:#05313d; --boards:#2a5d6a; --rblue:#1f6f9f; --rred:#a8392f; --led:#b58900; --sb:#00212b;
+  --font:"Noto Sans",sans-serif; --num:"Noto Sans Mono",monospace;
+  --case:none; --track:0; --r:8px; --pill:8px; --gap:12px;
+}
+[data-theme="solarized-light"]{
+  --bg:#fdf6e3; --panel:#eee8d5; --panel2:#e6dfc8; --line:#d9d1b9;
+  --ink:#586e75; --strong:#073642; --mute:#7d8f94; --on-acc:#fdf6e3;
+  --acc:#268bd2; --home:#cb4b16; --away:#2aa198; --pause:#6c71c4; --blue:#268bd2; --pen:#d33682;
+  --warn:#b58900; --danger:#dc322f; --ok:#859900; --warm:#657b83;
+  --ice:#f7f1df; --boards:#c9bf9f; --rblue:#7fb1d9; --rred:#e39a8f; --led:#e8b417; --sb:#073642;
+  --font:"Noto Sans",sans-serif; --num:"Noto Sans Mono",monospace;
+  --case:none; --track:0; --r:8px; --pill:8px; --gap:12px;
+}
+*{box-sizing:border-box} html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.35 var(--font);overflow:hidden}
+.u{text-transform:var(--case);letter-spacing:var(--track)}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:168px 1fr;grid-template-rows:74px 1fr 30px;height:100vh;gap:0}
+
+/* ---------- shared structure ---------- */
+.nav{grid-row:2;display:flex;flex-direction:column;gap:var(--gap);padding:var(--gap)}
+.nav a{display:block;padding:10px 12px;color:var(--ink);text-decoration:none;border-radius:var(--r)}
+.nav a.on{background:var(--panel2);color:var(--strong);font-weight:600}
+.nav .grow{flex:1}
+.head{grid-column:1/3;display:flex;align-items:center;gap:18px;padding:0 20px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;color:var(--strong)}
+.brand img{width:34px;height:34px}
+.match{display:flex;align-items:center;gap:10px;margin-left:16px;font-size:17px;color:var(--strong)}
+.match .vs{color:var(--mute);font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.status{margin-left:auto;display:flex;gap:16px;font-size:13px;color:var(--mute)}
+.main{grid-row:2;grid-column:2;padding:16px 20px 12px 16px;display:grid;gap:14px;min-height:0}
+.foot{grid-column:1/3;display:flex;align-items:center;gap:18px;padding:0 20px;font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
+.panel{background:var(--panel);border-radius:var(--r);padding:14px 16px;min-height:0}
+.ptitle{font-size:12px;color:var(--mute);margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.btn{border:0;border-radius:var(--pill);padding:9px 16px;font:inherit;font-weight:600;background:var(--panel2);color:var(--strong);cursor:pointer}
+.btn.acc{background:var(--acc);color:var(--on-acc)} .btn.red{background:var(--danger);color:#fff}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:var(--pill);font-weight:700}
+.src-local{background:color-mix(in srgb,var(--ok) 25%,transparent);color:var(--ok)}
+.src-spotify{background:color-mix(in srgb,var(--away) 25%,transparent);color:var(--away)}
+.src-stream{background:color-mix(in srgb,var(--blue) 25%,transparent);color:var(--blue)}
+
+/* now playing */
+.now{display:grid;grid-template-columns:1fr auto;gap:8px 20px;align-items:center}
+.now .title{font-size:22px;font-weight:700;color:var(--strong);display:inline}
+.now .artist{color:var(--mute);display:inline;margin-left:10px}
+.now .ctrl{display:flex;gap:8px;grid-row:1/3;grid-column:2}
+.tl{grid-column:1/3;position:relative;height:26px}
+.tl canvas{width:100%;height:26px;display:block}
+.times{grid-column:1/3;display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:-4px}
+.times b{color:var(--strong);font-size:16px}
+
+/* cue pads */
+.gamegrid{display:grid;grid-template-columns:1fr 340px;gap:14px;min-height:0}
+.pads{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:var(--gap)}
+.pad{--c:var(--acc);position:relative;border-radius:var(--r);padding:10px 14px;overflow:hidden;display:flex;flex-direction:column;
+  background:color-mix(in srgb,var(--c) 16%,var(--panel));border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.pad .name{font-size:19px;font-weight:800;color:var(--c)}
+.pad .next{margin-top:auto;font-size:13px;color:var(--ink)}
+.pad .meta{font-size:11px;color:var(--mute);display:flex;justify-content:space-between;margin-top:4px}
+.pad .key{font-size:11px}
+.pad .ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pad .ph .key{color:var(--mute)}
+.pl{list-style:none;margin:4px 0 0;padding:0;font-size:13px;line-height:1.45}
+.pl li{display:flex;gap:6px;align-items:baseline;white-space:nowrap;color:var(--strong)}
+.pl li .m{width:12px;flex:none;color:var(--mute);text-align:center}
+.pl li .tt{overflow:hidden;text-overflow:ellipsis}
+.pl li.played{color:var(--mute);opacity:.6} .pl li.played .tt{text-decoration:line-through}
+.pl li.playing{font-weight:800;color:var(--c)} .pl li.playing .m{color:var(--c)}
+.pl li.next{font-weight:700}
+.pl li .nx{font-size:10px;font-weight:700;padding:0 6px;border-radius:var(--pill);background:var(--c);color:var(--on-acc);margin-left:2px}
+.pl li.more{color:var(--mute);font-size:11px;padding-left:18px}
+.pad .meta{margin-top:auto}
+.pad.done{background:var(--panel);border-color:var(--line)} .pad.done .name{color:var(--mute)}
+.pads.ingame .pad .name{font-size:26px}
+.pads.ingame .pad .next{font-size:15px;margin-top:auto;color:var(--strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pads.ingame .pad.done .next{color:var(--mute)}
+.pips{display:flex;gap:3px;align-items:center}
+.pip{width:9px;height:9px;border-radius:50%;background:var(--c);display:inline-block}
+.pip.x{background:var(--mute);opacity:.5} .pip.p{box-shadow:0 0 0 2px var(--strong)} .pip.n{outline:2px solid var(--c);outline-offset:1px}
+.upnext{background:var(--panel);border-radius:var(--r);padding:10px 16px;font-size:14px;color:var(--mute);display:flex;gap:6px}
+.upnext b{color:var(--strong)} .upnext span{margin-left:auto}
+.planbar{display:flex;align-items:center;gap:12px}
+.legend{font-size:12px;color:var(--mute)}
+.planwrap{display:grid;grid-template-columns:1fr 330px;gap:14px;min-height:0}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;gap:var(--gap);min-height:0}
+.slot{--c:var(--acc);background:var(--panel);border-radius:var(--r);padding:10px 12px;border-top:4px solid var(--c);min-width:0;overflow:hidden}
+.slot .sh{display:flex;justify-content:space-between;align-items:baseline}
+.slot .name{font-weight:800;font-size:16px;color:var(--c);white-space:nowrap} .slot .key{font-size:11px;color:var(--mute);white-space:nowrap}
+.slot .sm{font-size:11px;color:var(--mute);margin:2px 0 4px;display:flex;justify-content:space-between;gap:6px}
+.slot .pl li{padding:1px 0} .slot .pl li .h{margin-left:auto;color:var(--line);font-size:11px;letter-spacing:-2px}
+.slot .pl li.next{background:color-mix(in srgb,var(--c) 14%,transparent);border-radius:4px}
+.slot.done .name{color:var(--mute)}
+.row.played{opacity:.5} .row.played .t{text-decoration:line-through;color:var(--mute)}
+.row.playing{outline:2px solid var(--acc);outline-offset:-2px} .row.playing .i{color:var(--acc)}
+.row.next .t{font-weight:700}
+.pad.live{box-shadow:0 0 0 3px var(--c) inset}
+.pad.stop{--c:var(--danger)}
+
+/* lists */
+.list{display:flex;flex-direction:column;gap:2px}
+.row{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:7px 8px;border-radius:var(--r);background:var(--panel2)}
+.row .t{color:var(--strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{padding:5px 8px}
+.row .a{font-size:12px;color:var(--mute)}
+.row .i{color:var(--mute);font-size:12px}
+.row.sel{outline:2px solid var(--acc);outline-offset:-2px}
+.row .r{font-size:12px;color:var(--mute);text-align:right}
+.toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.sw{width:30px;height:16px;border-radius:9px;background:var(--acc);position:relative}
+.sw:after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--on-acc)}
+
+/* tracks view */
+.tabs{display:flex;gap:var(--gap);flex-wrap:wrap}
+.tabs span{padding:7px 14px;border-radius:var(--pill);background:var(--panel2);font-size:13px;font-weight:600;color:var(--ink)}
+.tabs span.on{background:var(--c,var(--acc));color:var(--on-acc)}
+.tracks{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;min-height:0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mute);font-weight:600;font-size:11px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);color:var(--ink)} td.t{color:var(--strong);font-weight:600}
+tr.sel td{background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.wave{height:150px;position:relative;margin:6px 0 4px}
+.wave canvas{width:100%;height:150px;display:block}
+.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.field{background:var(--panel2);border-radius:var(--r);padding:8px 10px}
+.field .l{font-size:11px;color:var(--mute)} .field .v{font-size:18px;color:var(--strong)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hint{font-size:12px;color:var(--mute);margin-top:10px}
+
+/* deck view */
+.deckwrap{display:grid;grid-template-columns:auto 1fr;gap:20px;min-height:0;align-items:start}
+.deck{background:#121417;border-radius:22px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.35);border:1px solid #2a2d33}
+.keys{display:grid;grid-template-columns:repeat(5,96px);grid-auto-rows:96px;gap:14px}
+.k{border-radius:12px;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  font:700 13px/1.15 var(--font);text-transform:var(--case);letter-spacing:var(--track);color:#fff;padding:6px;position:relative;overflow:hidden}
+.k small{font-weight:400;font-size:10px;opacity:.8;margin-top:4px}
+.k.sel{outline:3px solid var(--acc);outline-offset:3px}
+.k.empty{background:#16181c;color:#555}
+
+/* cover art */
+.cv{display:block;flex:none;border-radius:calc(var(--r) / 2 + 2px);object-fit:cover}
+.cv.pl{filter:grayscale(1);opacity:.45}
+body.nocovers .cv{display:none}
+.np{display:flex;gap:14px;align-items:center}
+.cvrow{display:flex;gap:10px;align-items:center;min-width:0}
+.ell{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl li .cv{margin:0 2px}
+.upnext .cv{display:inline-block;vertical-align:-5px;margin-right:6px}
+body.nocovers .upnext .cv{display:none}
+.k.cvk{background-size:cover;background-position:center;justify-content:flex-end;padding-bottom:10px}
+.sw.off{background:var(--line)} .sw.off:after{right:auto;left:2px;background:var(--mute)}
+.ph-pads .pp .nx2.cvrow{gap:8px}
+[data-theme="lcars"] .cv{border-radius:2px}
+[data-theme="lcars"] .pad .cv{box-shadow:0 0 0 2px color-mix(in srgb,var(--on-acc) 50%,transparent)}
+
+/* hockey: scoreboard */
+.sb{display:flex;align-items:center;gap:10px;margin:0 auto;font-size:14px}
+.sb .tm{display:flex;align-items:center;gap:6px;color:var(--strong)} .sb .tm b{font-size:18px;letter-spacing:.06em}
+.sb .tm i{font-style:normal;color:var(--mute);font-size:13px}
+.led{background:var(--sb);color:var(--led);font-weight:700;border-radius:6px;padding:2px 10px;letter-spacing:.06em;
+  text-shadow:0 0 6px color-mix(in srgb,var(--led) 45%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--led) 18%,transparent)}
+.sb .sc{font-size:30px;min-width:46px;text-align:center;line-height:1.15}
+.sb .mid{display:flex;flex-direction:column;align-items:center;gap:2px} .sb .per{font-size:10px;color:var(--mute);font-weight:700;letter-spacing:.1em}
+.sb .clk{font-size:17px;padding:0 8px}
+.sb .ppl{font-size:11px;color:var(--mute);margin-left:6px;border:1px solid var(--line);border-radius:var(--pill);padding:2px 8px} .sb .ppl b{color:var(--led)}
+.head .status{margin-left:0}
+.sb.sm{margin:0;gap:8px} .sb.sm .sc{font-size:24px;min-width:38px} .sb.sm .clk{font-size:14px} .sb.sm .tm b{font-size:15px}
+.ic{flex:none;vertical-align:-4px;margin-right:8px;opacity:.9}
+.tabs .ic{margin-right:6px;vertical-align:-3px}
+.k .ic{margin:0 0 5px}
+.teamline{font-size:11px;color:var(--mute);margin-top:1px;font-weight:600}
+
+/* hockey: the pads sit on a rink */
+.rinkbox{background:var(--ice);border:3px solid var(--boards);border-radius:64px;padding:14px 16px;min-height:0;position:relative;overflow:hidden;
+  box-shadow:inset 0 -6px 0 color-mix(in srgb,var(--led) 35%,transparent)}
+.rinkbox .pads{position:relative;height:100%;--g:var(--gap)}
+.pads.ingame{gap:var(--gap)}
+.mk{position:absolute;display:block;pointer-events:none;z-index:0}
+.pads .pad{z-index:1}
+.mk.bl1,.mk.bl2{top:-12px;bottom:-12px;width:var(--g);background:var(--rblue)}
+.mk.bl1{left:calc((100% - 2 * var(--g)) / 3)} .mk.bl2{left:calc((100% - 2 * var(--g)) * 2 / 3 + var(--g))}
+.mk.rl{top:-12px;bottom:-12px;left:calc(50% - 2px);width:4px;background:var(--rred)}
+.mk.cc{left:50%;top:50%;width:150px;height:150px;margin:-75px;border:3px solid var(--rblue);border-radius:50%}
+.mk.gl1,.mk.gl2{top:-12px;bottom:-12px;width:2px;background:var(--rred)} .mk.gl1{left:4%} .mk.gl2{right:4%}
+.mk.cr1,.mk.cr2{top:calc(50% - 40px);width:40px;height:80px;background:color-mix(in srgb,var(--rblue) 40%,transparent);border:2px solid var(--rred)}
+.mk.cr1{left:calc(4% + 1px);border-radius:0 40px 40px 0;border-left:0} .mk.cr2{right:calc(4% + 1px);border-radius:40px 0 0 40px;border-right:0}
+.pads.ingame .pad{background:color-mix(in srgb,var(--c) 15%,var(--ice))}
+.pads.ingame .pad.done{background:var(--panel)}
+.rinkbox.v{border-radius:48px;padding:10px;flex:1;display:flex}
+.rinkbox.v .ph-pads{position:relative;width:100%;--g:var(--gap)}
+.mk.vb1,.mk.vb2,.mk.vrl{left:-10px;right:-10px;height:var(--g)}
+.mk.vb1{top:calc((100% - 3 * var(--g)) / 4);background:var(--rblue)} .mk.vb2{top:calc((100% - 3 * var(--g)) * 3 / 4 + 2 * var(--g));background:var(--rblue)}
+.mk.vrl{top:calc((100% - 3 * var(--g)) / 2 + var(--g));background:var(--rred)}
+.mk.vcc{left:50%;top:50%;width:120px;height:120px;margin:-60px;border:3px solid var(--rblue);border-radius:50%}
+.mk.vgl1,.mk.vgl2{left:-10px;right:-10px;height:2px;background:var(--rred)} .mk.vgl1{top:3%} .mk.vgl2{bottom:3%}
+.ph-pads .pp{z-index:1;background:color-mix(in srgb,var(--c) 15%,var(--ice))}
+.ph-pads .pp.done{background:var(--panel)}
+[data-theme="solarized-dark"] .mk,[data-theme="solarized-light"] .mk{opacity:.8}
+[data-theme="lcars"] .rinkbox{border-radius:64px 0 0 64px;border:0;border-left:10px solid var(--boards);box-shadow:none;background:var(--ice)}
+[data-theme="lcars"] .rinkbox.v{border-radius:40px 40px 0 0;border-left:0;border-top:8px solid var(--boards)}
+[data-theme="lcars"] .pads.ingame .pad{background:var(--c)}
+[data-theme="lcars"] .pads.ingame .pad.done,[data-theme="lcars"] .ph-pads .pp.done{background:var(--panel2)}
+[data-theme="lcars"] .ph-pads .pp{background:var(--c)}
+[data-theme="lcars"] .teamline{color:color-mix(in srgb,var(--on-acc) 70%,var(--c))}
+[data-theme="lcars"] .pad:nth-child(3n+1 of .pad) .teamline{padding-left:18px}
+[data-theme="lcars"] .led{border-radius:0 12px 12px 0;box-shadow:none;text-shadow:none;background:var(--sb);border-left:6px solid var(--led)}
+[data-theme="lcars"] .sb .ppl{border-color:var(--rred);border-radius:var(--pill)}
+
+/* ---------- phone ---------- */
+body.phone .app{display:flex;flex-direction:column;gap:10px;padding:12px;height:100vh}
+.ph-top{display:flex;align-items:center;justify-content:space-between;position:relative}
+.ph-top .brand{font-size:18px} .ph-top .brand img{width:28px;height:28px}
+.ph-st{font-size:12px;color:var(--mute)}
+.ph-match{font-size:14px;color:var(--strong)} .ph-match .vs{color:var(--mute);font-size:12px}
+.ph-now{background:var(--panel);border-radius:var(--r);padding:10px 12px}
+.ph-now .lbl{font-size:11px;color:var(--mute);font-weight:600} .ph-now .t{font-size:20px;font-weight:700;color:var(--strong)}
+.ph-now .bar{height:6px;background:var(--line);border-radius:3px;margin:8px 0 4px;overflow:hidden} .ph-now .bar i{display:block;height:100%;background:var(--acc)}
+.ph-now .tm{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.ph-pads{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap);flex:1;grid-auto-rows:1fr}
+.pp{--c:var(--acc);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;position:relative;
+  background:color-mix(in srgb,var(--c) 16%,var(--panel));border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.pp .name{font-size:17px;font-weight:800;color:var(--c);line-height:1.1}
+.pp .nx2{margin-top:auto;font-size:12.5px;color:var(--strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp .cnt{position:absolute;bottom:11px;right:10px;font-size:11px;color:var(--mute)} .pp .nx2{padding-right:34px}
+.pp.live{box-shadow:0 0 0 3px var(--c) inset} .pp.done{background:var(--panel);border-color:var(--line)} .pp.done .name,.pp.done .nx2{color:var(--mute)}
+.pp:nth-child(-n+2 of .pp){grid-row:span 1}
+.ph-foot{display:flex;gap:8px} .ph-foot .btn{padding:14px 16px;font-size:16px}
+[data-theme="lcars"] body.phone .app,[data-theme="lcars"] .phone .app{gap:8px}
+[data-theme="lcars"] .ph-top{padding:10px 0 6px 0}
+[data-theme="lcars"] .ph-elbow{position:absolute;left:-12px;right:-12px;top:-12px;height:14px;background:linear-gradient(90deg,var(--acc) 0 55%,var(--bg) 55% 56.5%,var(--pause) 56.5% 70%,var(--bg) 70% 71.5%,var(--away) 71.5%)}
+[data-theme="lcars"] .ph-top .brand img{display:none} [data-theme="lcars"] .ph-top .brand{margin-left:0;font-size:22px}
+[data-theme="lcars"] .ph-now{background:transparent;border-left:6px solid var(--line);border-radius:0}
+[data-theme="lcars"] .ph-now .t{color:var(--warn)}
+[data-theme="lcars"] .pp{background:var(--c);border:0;color:var(--on-acc)}
+[data-theme="lcars"] .pp:nth-child(odd of .pp){border-radius:28px 0 0 28px;padding-left:20px} [data-theme="lcars"] .pp:nth-child(even of .pp){border-radius:0 28px 28px 0}
+[data-theme="lcars"] .pp .name,[data-theme="lcars"] .pp .nx2{color:var(--on-acc)} [data-theme="lcars"] .pp .cnt{color:color-mix(in srgb,var(--on-acc) 65%,var(--c));right:18px}
+[data-theme="lcars"] .pp.live{box-shadow:none;outline:4px solid var(--strong);outline-offset:-4px}
+[data-theme="lcars"] .pp.done{background:var(--panel2)} [data-theme="lcars"] .pp.done .name,[data-theme="lcars"] .pp.done .nx2{color:var(--mute)}
+
+/* ---------- LCARS decoration (only this skin) ---------- */
+.lc{display:none}
+[data-theme="lcars"] .lc{display:block}
+[data-theme="lcars"] .app{grid-template-rows:86px 1fr 38px}
+[data-theme="lcars"] .head{border:0;padding:0 20px 0 0;position:relative}
+[data-theme="lcars"] .head .elbow{position:absolute;left:0;top:10px;width:168px;height:76px;background:var(--acc);border-top-left-radius:52px}
+[data-theme="lcars"] .head .elbow:after{content:"";position:absolute;right:0;bottom:0;width:36px;height:52px;background:var(--bg);border-top-left-radius:26px}
+[data-theme="lcars"] .head .elbow b{position:absolute;left:18px;top:14px;color:var(--on-acc);font-size:13px;letter-spacing:.1em}
+[data-theme="lcars"] .head .hbar{position:absolute;left:168px;right:0;top:10px;height:24px;display:flex;gap:6px}
+[data-theme="lcars"] .head .hbar i{display:block;height:24px;background:var(--acc)}
+[data-theme="lcars"] .head .hbar i:last-child{border-radius:0 12px 12px 0}
+[data-theme="lcars"] .head > .brand, [data-theme="lcars"] .head > .match, [data-theme="lcars"] .head > .status{position:relative;top:16px}
+[data-theme="lcars"] .head > .brand{margin-left:146px}
+[data-theme="lcars"] .brand img{display:none}
+[data-theme="lcars"] .brand{font-size:26px;color:var(--warn);letter-spacing:.12em}
+[data-theme="lcars"] .nav{padding:6px 32px 0 0;gap:6px}
+[data-theme="lcars"] .nav a{border-radius:0;background:var(--c,var(--blue));color:var(--on-acc);text-align:right;padding:14px 12px 6px;font-weight:700;font-size:14px}
+[data-theme="lcars"] .nav a.on{background:var(--warn);color:var(--on-acc)}
+[data-theme="lcars"] .nav a i{font-style:normal;opacity:.6;font-size:11px;float:left;margin-top:3px}
+[data-theme="lcars"] .nav .grow{background:var(--blue);opacity:.55}
+[data-theme="lcars"] .foot{border:0;padding:0 20px 0 0;position:relative}
+[data-theme="lcars"] .foot .elbow{position:absolute;left:0;bottom:6px;width:168px;height:44px;background:var(--pause);border-bottom-left-radius:34px;top:-12px}
+[data-theme="lcars"] .foot .elbow:after{content:"";position:absolute;right:0;top:0;width:36px;height:26px;background:var(--bg);border-bottom-left-radius:18px}
+[data-theme="lcars"] .foot .fbar{position:absolute;left:168px;right:0;bottom:6px;height:18px;display:flex;gap:6px}
+[data-theme="lcars"] .foot .fbar i{display:block;height:18px;background:var(--pause)}
+[data-theme="lcars"] .foot .fbar i:last-child{border-radius:0 9px 9px 0}
+[data-theme="lcars"] .foot > span{position:relative;top:-14px}
+[data-theme="lcars"] .foot > span:first-of-type{margin-left:150px}
+[data-theme="lcars"] .panel{background:transparent;border-left:6px solid var(--line);padding:6px 4px 6px 14px}
+[data-theme="lcars"] .ptitle{color:var(--warn);font-size:13px;letter-spacing:.12em}
+[data-theme="lcars"] .pad{background:var(--c);border:0;border-radius:0 40px 40px 0;color:var(--on-acc)}
+[data-theme="lcars"] .pad:nth-child(3n+1 of .pad){border-radius:40px 0 0 40px}
+[data-theme="lcars"] .pad:nth-child(3n+2 of .pad){border-radius:0}
+[data-theme="lcars"] .pad .name,[data-theme="lcars"] .pad .next{color:var(--on-acc)}
+[data-theme="lcars"] .pad .name{font-size:22px}
+[data-theme="lcars"] .pad .meta{color:color-mix(in srgb,var(--on-acc) 70%,var(--c))}
+[data-theme="lcars"] .pad.live{box-shadow:none;outline:4px solid var(--strong);outline-offset:-4px}
+[data-theme="lcars"] .pad:nth-child(3n+1 of .pad) .name,[data-theme="lcars"] .pad:nth-child(3n+1 of .pad) .next,[data-theme="lcars"] .pad:nth-child(3n+1 of .pad) .meta{padding-left:18px}
+[data-theme="lcars"] .pad:nth-child(3n of .pad) .meta{padding-right:22px}
+[data-theme="lcars"] .pad:nth-child(3n+1 of .pad) .pl{padding-left:18px}
+[data-theme="lcars"] .pad:nth-child(3n of .pad) .ph{padding-right:22px}
+[data-theme="lcars"] .pad .ph .key,[data-theme="lcars"] .pl li .m,[data-theme="lcars"] .pl li.more{color:color-mix(in srgb,var(--on-acc) 65%,var(--c))}
+[data-theme="lcars"] .pl li{color:var(--on-acc)}
+[data-theme="lcars"] .pl li.played{color:var(--on-acc);opacity:.45}
+[data-theme="lcars"] .pl li.playing,[data-theme="lcars"] .pl li.playing .m{color:var(--on-acc)}
+[data-theme="lcars"] .pl li .nx{background:var(--on-acc);color:var(--c)}
+[data-theme="lcars"] .pad.done{background:var(--panel2)}
+[data-theme="lcars"] .pad.done .name,[data-theme="lcars"] .pad.done .pl li,[data-theme="lcars"] .pad.done .meta,[data-theme="lcars"] .pad.done .pl li .m{color:var(--mute)}
+[data-theme="lcars"] .row.playing{outline:0;background:color-mix(in srgb,var(--warn) 18%,transparent);border-left:6px solid var(--warn)}
+[data-theme="lcars"] .row.playing .i{color:var(--warn)}
+[data-theme="lcars"] .pip{background:var(--on-acc)} [data-theme="lcars"] .pip.x{background:var(--on-acc);opacity:.3}
+[data-theme="lcars"] .pip.p{box-shadow:0 0 0 2px var(--strong)} [data-theme="lcars"] .pip.n{outline-color:var(--on-acc)}
+[data-theme="lcars"] .pads.ingame .pad .next{color:var(--on-acc)}
+[data-theme="lcars"] .pads.ingame .pad:nth-child(3n+1 of .pad) .next{padding-left:18px}
+[data-theme="lcars"] .pads.ingame .pad.done .next{color:var(--mute)}
+[data-theme="lcars"] .upnext{background:transparent;border-left:6px solid var(--away);border-radius:0}
+[data-theme="lcars"] .slot{background:transparent;border-top:0;border-left:8px solid var(--c);border-radius:0;padding:4px 8px 4px 12px}
+[data-theme="lcars"] .slot .sh{background:var(--c);margin:-4px -8px 6px -12px;padding:4px 10px 2px 12px;border-radius:0 16px 16px 0}
+[data-theme="lcars"] .slot .name,[data-theme="lcars"] .slot .sh .key{color:var(--on-acc)}
+[data-theme="lcars"] .slot.done{border-left-color:var(--line)} [data-theme="lcars"] .slot.done .sh{background:var(--panel2)}
+[data-theme="lcars"] .slot.done .name,[data-theme="lcars"] .slot.done .sh .key{color:var(--mute)}
+[data-theme="lcars"] .slot .pl li{color:var(--ink)} [data-theme="lcars"] .slot .pl li.next{color:var(--strong)}
+[data-theme="lcars"] .slot .pl li .m,[data-theme="lcars"] .slot .pl li.more{color:var(--mute)}
+[data-theme="lcars"] .slot .pl li.played{color:var(--mute);opacity:.6}
+[data-theme="lcars"] .slot .pl li.playing,[data-theme="lcars"] .slot .pl li.playing .m{color:var(--c)}
+[data-theme="lcars"] .slot .pl li .nx{background:var(--c);color:var(--on-acc)}
+[data-theme="lcars"] .btn{padding:9px 13px}
+[data-theme="lcars"] .row{background:transparent;border-bottom:1px solid var(--line);border-radius:0}
+[data-theme="lcars"] .row.sel{outline:0;background:color-mix(in srgb,var(--warn) 18%,transparent);border-left:6px solid var(--warn)}
+[data-theme="lcars"] .field{background:transparent;border-left:4px solid var(--blue)}
+[data-theme="lcars"] .now .title{color:var(--warn);font-size:26px}
+</style></head>
+<body>
+<div class="app" id="app"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const theme = q.get("theme") || "lcars", view = q.get("view") || "game";
+document.documentElement.dataset.theme = theme;
+const covers = q.get("covers") !== "0";
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// made-up teams, songs and artists
+const NAV = [["01","In-game","game","--acc"],["02","Planning","plan","--away"],["03","Tracks","tracks","--pause"],["04","Deck","deck","--home"],["05","Setup","setup","--blue"]];
+// the queue: what has played (grayed), what plays now, what waits
+const QUEUE = [
+  ["Faceoff Fever","Sundby Brass","local","1:58","0:00","played","19:41"],
+  ["Crosscheck","Iron Valley","local","2:15","0:05","played","19:46"],
+  ["Blue Line Blues","Marlow & Fisk","spotify","3:21","0:00","playing"],
+  ["Northern Engine","The Ice Kings","local","2:47","0:12","next"],
+  ["Zamboni Dreams","Pale Harbour","spotify","4:02","0:31"],
+  ["Overtime Heart","Lena Brask","stream","3:48","0:44"],
+];
+// each slot lists its tracks in play order: x = played, p = playing, n = next, w = waiting; then how many more wait (or have played)
+const PADS = [
+  ["Home goal","--home","sequence","F1 · K1",[["x","Goal Horn Anthem"],["x","Light the Lamp"],["n","Top Shelf"]]],
+  ["Away goal","--away","random","F2 · K2",[["x","Polite Applause"],["n","Quiet Clap"]]],
+  ["Pause music","--pause","shuffle","F3 · K3",[["x","Faceoff Fever"],["x","Crosscheck"],["x","Icebreaker"],["x","Neutral Zone"],["p","Blue Line Blues"],["n","Northern Engine"],["w","Zamboni Dreams"],["w","Overtime Heart"]],16],
+  ["Penalty","--pen","random","F4 · K6",[["x","Two Minutes"],["n","Sin Bin Shuffle"],["w","Hooking Blues"],["w","Boarding Pass"],["w","Delay of Game"]]],
+  ["Power play","--warn","sequence","F5 · K7",[["n","Full Strength"],["w","Man Up"],["w","Five on Four"],["w","Extra Skater"]]],
+  ["Timeout","--blue","random","F6 · K8",[["x","Breather"],["n","Catch Your Breath"],["w","Thirty Seconds"],["w","Huddle"],["w","Clipboard"],["w","Regroup"]]],
+  ["Intermission","--ok","playlist · 38 min","F7 · K11",[["n","Long Break Mix"],["w","Ice Resurface"],["w","Hot Dog Line"],["w","Chuck-a-Puck"],["w","Kiss Cam"]],9],
+  ["Warm-up","--warm","playlist · 22 min","F8 · K12",[["x","Skate Out"],["x","Line Rush"],["x","Pucks Out"],["x","Stretch"]],4,true],
+  ["Fade out","--danger","3 s, then stop","Esc · K5",[]],
+];
+// Cover art is made up: an abstract picture drawn from a hash of the title. Played tracks show it in grayscale.
+// ?covers=0 shows the setting off: every .cv is hidden and the layout closes up.
+function coverURI(t){
+  let h=2166136261; for(const ch of t){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0}
+  const a=h%360, b=(a+40+(h>>9)%140)%360, kind=(h>>3)%4, l1=28+(h>>12)%22, l2=48+(h>>16)%22;
+  const c1=`hsl(${a} 32% ${l1}%)`, c2=`hsl(${b} 38% ${l2}%)`, c3=`hsl(${(a+180)%360} 30% ${80-(h>>20)%15}%)`;
+  const art=[`<circle cx="${30+(h>>5)%40}" cy="${35+(h>>7)%30}" r="${22+(h>>11)%14}" fill="${c3}" opacity=".85"/>`,
+    [0,1,2,3,4,5].map(i=>`<rect x="${-40+i*22}" y="-10" width="10" height="140" fill="${c3}" opacity=".5" transform="rotate(35 50 50)"/>`).join(""),
+    `<circle cx="50" cy="62" r="22" fill="${c3}"/><rect y="62" width="100" height="38" fill="${c1}"/>`,
+    [38,28,18,8].map((r,i)=>`<circle cx="50" cy="50" r="${r}" fill="none" stroke="${i%2?c3:c1}" stroke-width="6"/>`).join("")][kind];
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/>${art}</svg>`;
+  return "data:image/svg+xml,"+encodeURIComponent(svg);
+}
+const cover = (t, px, played=false) => `<img class="cv ${played?"pl":""}" src="${coverURI(t)}" width="${px}" height="${px}" alt="">`;
+// Hockey pictograms, drawn in currentColor
+const IC = {
+  goal:`<path d="M3 20V9a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v11"/><path d="M3 20h18"/><path d="M7 8l10 8M17 8L7 16M12 4v16" opacity=".55"/>`,
+  puck:`<ellipse cx="12" cy="9" rx="8" ry="3"/><path d="M4 9v5c0 1.7 3.6 3 8 3s8-1.3 8-3V9"/>`,
+  box:`<circle cx="12" cy="13" r="7.5"/><path d="M12 13V9M10 3h4M12 3v2.5M18 6.5l1.5-1.5"/>`,
+  pp:`<path d="M3 7h5M3 7v4h4a2.5 2.5 0 0 1 0 5H3"/><path d="M10 10l2 6 2-6"/><path d="M20 7l-4 7h5M20 7v10"/>`,
+  timeout:`<path d="M4 5h16M12 5v14"/><path d="M8 19h8" opacity=".55"/>`,
+  zamboni:`<path d="M2 16V9h9l2-4h5v11z"/><path d="M18 16h3v-3h-3"/><circle cx="6" cy="17.5" r="2"/><circle cx="15" cy="17.5" r="2"/>`,
+  skate:`<path d="M5 3h5v8l7 2a3 3 0 0 1 3 3v1H5z"/><path d="M3 20h18"/>`,
+  fade:`<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9l5 6M21 9l-5 6"/>`,
+  whistle:`<circle cx="9" cy="14" r="5"/><path d="M12 10l9-3v4l-7 2"/>`,
+};
+const icon = (k, px=22) => k ? `<svg class="ic" viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>` : "";
+const SLOT_IC = {"Home goal":"goal","Away goal":"goal","Pause music":"puck","Penalty":"box","Power play":"pp","Timeout":"timeout","Intermission":"zamboni","Warm-up":"skate","Fade out":"fade"};
+const TEAM = {"Home goal":"Norrby Lynx","Away goal":"Hammarvik Ravens"};
+// The scoreboard: score, period, clock (set by hand or from the arena clock later) and who is on the power play
+const scoreboard = (small=false) => `<div class="match sb ${small?"sm":""}">
+  <span class="tm h"><span class="dot" style="background:var(--home)"></span><b class="u">NOR</b></span>
+  <span class="led sc num">2</span>
+  <span class="mid"><span class="u per">Period 2</span><span class="led clk num">12:47</span></span>
+  <span class="led sc num">1</span>
+  <span class="tm a"><b class="u">HAM</b><span class="dot" style="background:var(--away)"></span></span>
+  ${small?"":`<span class="ppl u">PP NOR <b class="num">1:24</b></span>`}</div>`;
+// rink markings behind the pads: boards, blue lines in the column gaps, red centre line, centre circle, goal lines and creases
+const rinkMarks = (vertical=false) => vertical
+  ? `<i class="mk vb1"></i><i class="mk vrl"></i><i class="mk vb2"></i>`
+  : `<i class="mk bl1"></i><i class="mk bl2"></i><i class="mk rl"></i><i class="mk gl1"></i><i class="mk gl2"></i>`;
+const MARK = {x:"✓",p:"▶",n:"›",w:"·"};
+const sel = (c) => `class="tag src-${c}"`;
+
+function frame(inner){
+  const nav = NAV.map(([n,l,v,c]) => `<a class="u ${v===view?"on":""}" style="--c:var(${c})"><i class="lc">${n}</i>${l}</a>`).join("");
+  return `
+  <header class="head">
+    <div class="lc elbow"><b>RINK-DJ 2.0</b></div>
+    <div class="lc hbar"><i style="width:38%"></i><i style="width:7%;background:var(--pause)"></i><i style="width:12%;background:var(--away)"></i><i style="flex:1;background:var(--home)"></i></div>
+    <div class="brand u"><img src="../assets/rinkdj.svg" alt="">RinkDJ</div>
+    ${scoreboard()}
+    <div class="status u"><span><span class="dot" style="background:var(--ok)"></span>Engine</span><span><span class="dot" style="background:var(--ok)"></span>Spotify</span><span><span class="dot" style="background:var(--ok)"></span>Deck</span><span><span class="dot" style="background:var(--ok)"></span>1 phone</span></div>
+  </header>
+  <nav class="nav">${nav}<div class="grow lc"></div></nav>
+  <main class="main">${inner}</main>
+  <footer class="foot">
+    <div class="lc elbow"></div><div class="lc fbar"><i style="width:20%"></i><i style="width:9%;background:var(--blue)"></i><i style="flex:1;background:var(--acc)"></i></div>
+    <span class="u">Skin: ${theme}</span><span class="toggle u"><span class="sw ${covers?"":"off"}"></span>Cover art</span><span class="u">Output: PipeWire · Arena PA (USB)</span><span class="u">Latency 21 ms</span><span class="u" style="margin-left:auto">Library 412 tracks</span>
+  </footer>`;
+}
+
+function nowPlaying(){
+  return `<section class="panel now">
+    <div><div class="ptitle u" style="justify-content:flex-start;gap:10px">Now playing <span ${sel("spotify")} class="u">Spotify</span><span class="tag u" style="background:color-mix(in srgb,var(--pause) 25%,transparent);color:var(--pause)">Pause music</span></div>
+      <div class="np">${cover("Blue Line Blues",52)}<div><div class="title u">Blue Line Blues</div><div class="artist u">Marlow &amp; Fisk</div></div></div></div>
+    <div class="ctrl"><button class="btn u">❚❚ Pause</button><button class="btn u">⏭ Next</button><button class="btn red u">Fade out</button></div>
+    <div class="tl"><canvas id="tl"></canvas></div>
+    <div class="times num"><span>Start <b>0:00</b></span><span><b>1:12</b> / 3:21</span><span>Remaining <b>−2:09</b></span></div>
+  </section>`;
+}
+
+const counts = (list, more=0, morePlayed=false) => {
+  const played = list.filter(([st])=>st==="x").length + (morePlayed?more:0);
+  return {played, total: list.length + more};
+};
+
+// In-game: big buttons only. Each shows its next track and one pip per track (gray = played).
+function game(){
+  const pads = PADS.map(([n,c,mode,k,list,more=0,morePlayed],i)=>{
+    const {played,total} = counts(list,more,morePlayed);
+    const done = total && played===total;
+    const playing = list.find(([st])=>st==="p"), next = list.find(([st])=>st==="n");
+    const pips = total ? (total<=12
+      ? list.concat(Array(more).fill([morePlayed?"x":"w"])).map(([st])=>`<i class="pip ${st}"></i>`).join("")
+      : "") : "";
+    return `<div class="pad big ${playing?"live":""} ${done?"done":""} ${n==="Fade out"?"stop":""}" style="--c:var(${c})">
+      <div class="ph"><span class="name u">${icon(SLOT_IC[n],24)}${n}</span><span class="key num">${TEAM[n]?`<b class="u">${TEAM[n].split(" ")[0]}</b> · `:""}${k}</span></div>
+      <div class="next">${n==="Fade out"?"Fades whatever plays, then stops":done?"All played · restarts from the top":
+        `<div class="cvrow">${cover((playing||next)[1],42)}<div class="ell">${playing?`<b>▶ ${playing[1]}</b><br>`:""}Next: <b>${next?next[1]:""}</b></div></div>`}</div>
+      <div class="meta u"><span class="pips">${pips}</span><span>${total?`${played} / ${total} played`:"Esc · panic: hold"}</span></div></div>`}).join("");
+  const up = QUEUE.filter(q=>!q[5]||q[5]==="next").slice(0,3).map(q=>`${cover(q[0],20)}<b>${q[0]}</b>`).join(" · ");
+  return frame(`<div style="display:grid;grid-template-rows:auto 1fr auto;gap:12px;min-height:0">${nowPlaying()}
+    <div class="rinkbox"><div class="pads ingame">${rinkMarks()}${pads}</div></div>
+    <div class="upnext u">Queue up next: ${up} <span>Auto-advance on</span></div></div>`);
+}
+
+// Planning: what waits in which slot, in play order; played tracks grayed until a new game starts.
+function plan(){
+  const cards = PADS.filter(p=>p[4].length).map(([n,c,mode,k,list,more=0,morePlayed])=>{
+    const {played,total} = counts(list,more,morePlayed);
+    const done = played===total;
+    const li = list.map(([st,t])=>`<li class="${{x:"played",p:"playing",n:"next",w:""}[st]}"><span class="m">${MARK[st]}</span>${cover(t,18,st==="x")}<span class="tt">${t}</span><span class="h">⋮⋮</span></li>`).join("")
+      + (more?`<li class="more ${morePlayed?"played":""}">+ ${more} more ${morePlayed?"played":"waiting"}</li>`:"");
+    return `<section class="slot ${done?"done":""}" style="--c:var(${c})">
+      <div class="sh"><span class="name u">${icon(SLOT_IC[n],18)}${n}</span></div>
+      <div class="sm u"><span class="ell">${mode} · ${played}/${total} played</span><span class="key num">${k}</span></div><ul class="pl">${li}</ul></section>`}).join("");
+  const rows = QUEUE.map(([t,a,s,d,st,state,at],i)=>`<div class="row ${state||""}"><span class="i num">${state==="played"?"✓":state==="playing"?"▶":i-1}</span>
+    <div class="cvrow">${cover(t,34,state==="played")}<div class="ell"><div class="t">${t}</div><div class="a">${a} · ${state==="played"?"played "+at:"start "+st}</div></div></div><div class="r"><span ${sel(s)}>${s}</span><div class="num">${d}</div></div></div>`).join("");
+  return frame(`<div style="display:grid;grid-template-rows:auto 1fr;gap:12px;min-height:0">
+    <div class="planbar"><span class="u ptitle" style="margin:0">Slots in play order</span><span class="legend">✓ played · ▶ playing · › next · ⋮⋮ drag to reorder or move to another slot</span>
+      <button class="btn u" style="margin-left:auto">⤮ Reshuffle waiting</button><button class="btn acc u">↺ New game: reset played</button></div>
+    <div class="planwrap"><div class="slots">${cards}</div>
+    <section class="panel" style="display:flex;flex-direction:column"><div class="ptitle u">Queue <span class="toggle u"><span class="sw"></span>Auto-advance</span></div>
+    <div class="list">${rows}</div>
+    <div class="hint">Played tracks stay grayed until a new game starts. A goal interrupts the queue and resumes it after.</div></section></div></div>`);
+}
+
+function tracks(){
+  const tabs = [["Home goal","--home"],["Away goal","--away"],["Pause music","--pause"],["Penalty","--pen"],["Power play","--warn"],["Timeout","--blue"],["Intermission","--ok"],["Warm-up","--warm"]]
+    .map(([n,c],i)=>`<span class="u ${i===0?"on":""}" style="--c:var(${c})">${icon(SLOT_IC[n],16)}${n}</span>`).join("");
+  const T = [["Goal Horn Anthem","The Ice Kings","local","0:42.5","20 s","31"],["Light the Lamp","Norrby Brass","local","1:05.0","18 s","12"],["Top Shelf","Pale Harbour","spotify","0:58.2","22 s","7"]];
+  const rows = T.map(([t,a,s,st,len,p],i)=>`<tr class="${i===0?"sel":""}"><td class="t"><div class="cvrow">${cover(t,34)}<div>${t}<div style="font-weight:400;color:var(--mute)">${a}</div></div></div></td><td><span ${sel(s)} class="u">${s}</span></td><td class="num">${st}</td><td class="num">${len}</td><td class="num">${p}</td></tr>`).join("");
+  return frame(`<div style="display:grid;grid-template-rows:auto 1fr;gap:14px;min-height:0">
+    <div class="tabs">${tabs}</div>
+    <div class="tracks">
+      <section class="panel"><div class="ptitle u">Home goal · pool <span>Play order: <b style="color:var(--strong)">fixed (first)</b></span></div>
+        <table><tr><th class="u">Track</th><th class="u">Source</th><th class="u">Start</th><th class="u">Play</th><th class="u">Plays</th></tr>${rows}</table>
+        <div class="bar"><button class="btn acc u">＋ Local file</button><button class="btn u">＋ Spotify</button><button class="btn u">＋ Stream URL</button></div>
+        <div class="hint">Order modes: fixed · sequence · random · shuffle without repeats. Drag a row onto a pad or the queue.</div></section>
+      <section class="panel"><div class="ptitle u"><span class="cvrow">${cover("Goal Horn Anthem",24)}Start point · Goal Horn Anthem</span> <span ${sel("local")} class="u">local · FLAC</span></div>
+        <div class="wave"><canvas id="wave"></canvas></div>
+        <div class="times num"><span>0:00</span><span>Playhead <b>0:43.1</b></span><span>2:47</span></div>
+        <div class="fields">
+          <div class="field"><div class="l u">Start</div><div class="v num">0:42.5</div></div>
+          <div class="field"><div class="l u">Play length</div><div class="v num">20.0 s</div></div>
+          <div class="field"><div class="l u">Gain</div><div class="v num">−2.0 dB</div></div>
+          <div class="field"><div class="l u">Fade in</div><div class="v num">0 ms</div></div>
+          <div class="field"><div class="l u">Fade out</div><div class="v num">2.5 s</div></div>
+          <div class="field"><div class="l u">Hotkey</div><div class="v num">F1</div></div>
+        </div>
+        <div class="bar"><button class="btn acc u">▶ Preview from start</button><button class="btn u">⇥ Start = playhead</button><button class="btn u num">−0.5 s</button><button class="btn u num">+0.5 s</button></div>
+        <div class="hint">Spotify tracks have no waveform: the timeline shows position only, and start is sent as position_ms.</div></section>
+    </div></div>`);
+}
+
+function deck(){
+  const K = [["Home<br>goal","--home","Goal Horn"],["Away<br>goal","--away","Applause"],["Pause<br>music","--pause","shuffle"],["Next","--blue","queue"],["Fade<br>out","--danger","3 s"],
+             ["Penalty","--pen",""],["Power<br>play","--warn",""],["Timeout","--blue",""],["Vol −","--mute",""],["Vol +","--mute",""],
+             ["Inter-<br>mission","--ok",""],["Warm-up","--warm",""],["",null,""],["Page<br>2","--line",""],["Panic<br>stop","--danger","now"]];
+  const KIC = ["goal","goal","puck",null,"fade","box","pp","timeout",null,null,"zamboni","skate",null,null,"whistle"];
+  const keys = K.map(([l,c,s],i)=> (i===2&&covers) ? `<div class="k cvk" style="background-image:linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.75)),url('${coverURI("Northern Engine")}')">${icon("puck",20)}${l}<small>Northern Engine</small></div>` : c ? `<div class="k ${i===0?"sel":""}" style="background:${theme==="lcars"?`var(${c})`:`color-mix(in srgb,var(${c}) 80%,#000)`};${theme==="lcars"?"color:var(--on-acc)":""}">${icon(KIC[i],22)}${l}${s?`<small>${s}</small>`:""}</div>` : `<div class="k empty">+</div>`).join("");
+  const map = [["K1","Home goal","Play pool “Home goal” (interrupts, resumes queue)"],["K2","Away goal","Play pool “Away goal”"],["K3","Pause music","Next track from “Pause music”"],["K4","Next","Skip to next in queue"],["K5","Fade out","Fade 3 s, then stop"],["K15","Panic stop","Stop everything now"]];
+  const rows = map.map(([k,a,d],i)=>`<div class="row ${i===0?"sel":""}" style="grid-template-columns:44px 1fr"><span class="num i">${k}</span><div><div class="t u">${a}</div><div class="a">${d}</div></div></div>`).join("");
+  return frame(`<div class="deckwrap">
+    <section><div class="ptitle u">Stream Deck MK.2 · 15 keys · page 1 of 2</div><div class="deck"><div class="keys">${keys}</div></div>
+      <div class="hint">Key faces follow the active skin. Keys light up while their pool is playing. A key face shows a label, the cover of its next track (K3), or both.</div></section>
+    <section class="panel"><div class="ptitle u">Key K1 · Home goal</div>
+      <div class="fields" style="grid-template-columns:1fr 1fr;margin:0 0 12px">
+        <div class="field"><div class="l u">Action</div><div class="v">Play pool</div></div>
+        <div class="field"><div class="l u">Pool</div><div class="v" style="color:var(--home)">Home goal</div></div>
+        <div class="field"><div class="l u">On press while playing</div><div class="v">Restart</div></div>
+        <div class="field"><div class="l u">Long press</div><div class="v">Fade out</div></div>
+      </div>
+      <div class="ptitle u">Mapping</div><div class="list">${rows}</div></section></div>`);
+}
+
+// Phone: the in-game view as a remote. Same engine, same state: what any controller plays grays out everywhere.
+function phone(){
+  const pads = PADS.filter(p=>p[0]!=="Fade out").map(([n,c,mode,k,list,more=0,morePlayed])=>{
+    const {played,total} = counts(list,more,morePlayed), done = played===total;
+    const playing = list.find(([st])=>st==="p"), next = list.find(([st])=>st==="n");
+    return `<div class="pp ${playing?"live":""} ${done?"done":""}" style="--c:var(${c})"><div class="name u">${icon(SLOT_IC[n],20)}${n}</div>
+      <div class="nx2 cvrow">${done?"All played":`${cover((playing||next)[1],28)}<span class="ell">${playing?`▶ ${playing[1]}`:next[1]}</span>`}</div><div class="cnt u num">${played}/${total}</div></div>`}).join("");
+  return `<div class="ph-top"><div class="lc ph-elbow"></div><span class="brand u"><img src="../assets/rinkdj.svg" alt="">RinkDJ</span>
+      <span class="ph-st u"><span class="dot" style="background:var(--ok)"></span>Booth PC</span></div>
+    ${scoreboard(true)}
+    <section class="ph-now"><div class="u lbl">Now playing · <span style="color:var(--pause)">Pause music</span></div>
+      <div class="cvrow" style="margin-top:4px">${cover("Blue Line Blues",44)}<div class="t u">Blue Line Blues</div></div><div class="bar"><i style="width:36%"></i></div>
+      <div class="tm num"><span>1:12</span><span>−2:09</span></div></section>
+    <div class="rinkbox v"><div class="ph-pads">${rinkMarks(true)}${pads}</div></div>
+    <div class="ph-foot"><button class="btn u">❚❚</button><button class="btn u">⏭ Next</button><button class="btn red u" style="flex:1">Fade out</button></div>`;
+}
+
+const V = {game, plan, tracks, deck, phone};
+if (view==="phone") document.body.classList.add("phone");
+if (!covers) document.body.classList.add("nocovers");
+document.getElementById("app").innerHTML = (V[view]||game)();
+
+// deterministic pseudo-waveform
+function wave(id, start, play, head, dense){
+  const c = document.getElementById(id); if(!c) return;
+  const w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio; c.width=w*d; c.height=h*d;
+  const g = c.getContext("2d"); g.scale(d,d);
+  let s = 7, rnd = () => (s = (s*16807)%2147483647)/2147483647;
+  const n = dense ? 220 : 160, bw = w/n;
+  const played = css("--acc"), rest = css("--line"), seg = css("--warn"), mark = css("--strong");
+  for(let i=0;i<n;i++){
+    const x=i/n, env = 0.35+0.65*Math.abs(Math.sin(x*9.3))*(0.6+0.4*Math.sin(x*3.1+1));
+    const a = Math.max(.06, env*(0.55+0.45*rnd()))*h*0.9;
+    g.fillStyle = x<head ? played : (x>=start && x<=start+play ? seg : rest);
+    g.fillRect(i*bw+1,(h-a)/2,Math.max(1,bw-2),a);
+  }
+  g.fillStyle = mark; g.fillRect(start*w-1,0,3,h);
+  g.font = "bold 11px "+css("--font"); g.fillText("START", start*w+5, 12);
+  g.fillStyle = css("--danger"); g.fillRect(head*w-1,0,2,h);
+}
+// Spotify gives no audio to analyse: a plain timeline with the start marker and the playhead
+(function(){const c=document.getElementById("tl"); if(!c) return; const w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio;
+ c.width=w*d;c.height=h*d;const g=c.getContext("2d");g.scale(d,d);const y=h/2-5,p=72/201;
+ g.fillStyle=css("--line");g.fillRect(0,y,w,10);g.fillStyle=css("--acc");g.fillRect(0,y,w*p,10);
+ g.fillStyle=css("--danger");g.fillRect(w*p-1,4,3,h-8);})();
+wave("wave", 42.5/167, 20/167, 43.1/167, true);
+</script>
+</body></html>
