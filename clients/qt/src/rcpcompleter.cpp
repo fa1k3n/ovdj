@@ -11,7 +11,7 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [MIX ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms]"},
+    {"LOADBG", "lane clip [SEEK ms] [MIX ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to"},
     {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
     {"START", "lane clip [ms]"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
@@ -88,8 +88,17 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         if (n == 0)
             return lanes(s);
         if (n == 1)
-            return quoted(s.clips) + words({"SEEK", "MIX"});
-        return options(a.mid(1), {"SEEK", "MIX"});
+            return quoted(s.clips) + words({"SEEK", "MIX", "ALONGSIDE"});
+        // SEEK and MIX take a number; ALONGSIDE (mix with the channel instead of covering) stands alone.
+        QStringList done = a.mid(1);
+        const bool alongside = done.contains("ALONGSIDE", Qt::CaseInsensitive);
+        done.removeIf([](const QString &w) { return is(w, "ALONGSIDE"); });
+        if (!done.isEmpty() && QStringList({"SEEK", "MIX"}).contains(done.last().toUpper()))
+            return {};
+        Cands out = options(done, {"SEEK", "MIX"});
+        if (!alongside)
+            out << Candidate{"ALONGSIDE", {}};
+        return out;
     }
     // Playback commands take one lane, as in CasparCG; CLEAR lane n takes entry n off the lane (a number).
     if (c == "PAUSE" || c == "RESUME" || c == "CLEAR" || c == "MOVE")

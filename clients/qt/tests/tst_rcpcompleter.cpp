@@ -59,6 +59,10 @@ private slots:
         QCOMPARE(inserts(at("STOP 1-60 ")), QStringList({"MIX"}));
         QCOMPARE(inserts(at("CLEAR ")).size(), 4);
         QVERIFY(at("CLEAR 1-60 ").candidates.isEmpty()); // an entry number
+        QCOMPARE(at("PLAY 2-10 sfx/make-some-noise A").line, "PLAY 2-10 sfx/make-some-noise ALONGSIDE ");
+        QCOMPARE(inserts(at("PLAY 2-10 sfx/make-some-noise ALONGSIDE ")), QStringList({"SEEK", "MIX"}));
+        QCOMPARE(inserts(at("PLAY 2-10 AL")), QStringList({"ALONGSIDE"}));
+        QVERIFY(at("PLAY 2-10 x MIX ").candidates.isEmpty()); // a number
         QCOMPARE(at("MO").line, "MOVE ");
         QCOMPARE(at("MOVE 1-6").line, "MOVE 1-60 ");
         QVERIFY(at("MOVE 1-60 ").candidates.isEmpty()); // positions

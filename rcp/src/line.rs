@@ -128,11 +128,14 @@ pub enum Command {
         at: Option<usize>,
         replace: bool,
     },
+    /// `PLAY ch-layer [clip] [SEEK ms] [MIX ms] [ALONGSIDE]`. ALONGSIDE mixes with whatever sounds on the
+    /// channel instead of covering it.
     Play {
         addr: Addr,
         clip: Option<String>,
         seek: Option<u64>,
         mix: Option<u64>,
+        alongside: bool,
     },
     /// `START ch-layer clip [ms]`: a song's start point on a lane, read or set.
     Start {
@@ -431,13 +434,16 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "PLAY" => {
             let addr = lane(p, 0)?;
             // A second word that is a keyword starts the options; anything else is a clip.
-            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX")).cloned();
+            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE")).cloned();
             let from = if clip.is_some() { 2 } else { 1 };
-            let o = opts(&p[from.min(p.len())..], &["SEEK", "MIX"])?;
+            let rest = &p[from.min(p.len())..];
+            let alongside = rest.iter().any(|w| w.eq_ignore_ascii_case("ALONGSIDE"));
+            let rest: Vec<String> = rest.iter().filter(|w| !w.eq_ignore_ascii_case("ALONGSIDE")).cloned().collect();
+            let o = opts(&rest, &["SEEK", "MIX"])?;
             if clip.is_none() && o.seek.is_some() {
                 return Err(Refusal::Bad);
             }
-            Command::Play { addr, clip, seek: o.seek, mix: o.mix }
+            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside }
         }
         "PAUSE" => {
             none_after(1)?;
@@ -784,7 +790,7 @@ mod tests {
         assert_eq!(r.req.as_deref(), Some("41"));
         assert_eq!(r.name, "PLAY");
         assert_eq!(r.text, "play 1-60");
-        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None }));
+        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false }));
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
         assert!(valid_req("a-B_9") && !valid_req("") && !valid_req(&"x".repeat(33)));
@@ -806,8 +812,18 @@ mod tests {
             Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: None, replace: true })
         );
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
-        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500) }));
-        assert_eq!(parse("PLAY 1-60 goals/x SEEK 5").cmd, Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None }));
+        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false }));
+        assert_eq!(
+            parse("PLAY 1-60 goals/x SEEK 5").cmd,
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false })
+        );
+        let pad = Addr { channel: 2, layer: Some(20) };
+        assert_eq!(
+            parse("PLAY 2-20 sfx/horn MIX 100 alongside").cmd,
+            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true })
+        );
+        assert_eq!(parse("PLAY 2-20 ALONGSIDE").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true }));
+        assert_eq!(parse("PLAY 2-20 ALONGSIDE MIX 5").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true }));
         assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800) }));
         // Playback commands take one lane, as in CasparCG: a bare channel is no lane.
         for l in ["STOP 1", "STOP 1 MIX 800", "PAUSE 1", "RESUME 1", "CLEAR 1", "LOADBG 1 goals/x"] {

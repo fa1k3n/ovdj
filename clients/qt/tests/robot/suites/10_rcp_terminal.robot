@@ -110,7 +110,7 @@ Tab Lists Candidates And Fills Their Common Beginning
     Text Should Be    term-input    PLAY 1-35${SPACE}
     Type Into    term-input    ${EMPTY}
 
-Tab Completes The Lane Model: LOADBG AT, CLEAR n, MOVE, AUTO And MIX, No QUEUE
+Tab Completes The Lane Model: LOADBG AT, CLEAR n, MOVE, AUTO And MIX, ALONGSIDE, No QUEUE
     [Tags]    DC-20
     Type Into    term-input    LOADBG 1-60 goals/away-horn A
     Press Key    Tab    item=term-input
@@ -127,6 +127,9 @@ Tab Completes The Lane Model: LOADBG AT, CLEAR n, MOVE, AUTO And MIX, No QUEUE
     Type Into    term-input    STOP 1-6
     Press Key    Tab    item=term-input
     Text Should Be    term-input    STOP 1-60${SPACE}
+    Type Into    term-input    PLAY 2-10 sfx/make-some-noise AL
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    PLAY 2-10 sfx/make-some-noise ALONGSIDE${SPACE}
     Type Into    term-input    QU
     Press Key    Tab    item=term-input
     Text Should Be    term-input    QU

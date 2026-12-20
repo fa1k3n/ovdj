@@ -31,4 +31,4 @@ Verification so far (2026-12-19, Fedora 45, Qt 6.12):
 - DC-01 stays Draft: the client has only been built on Fedora so far.
 - DC-12 is checked by inspection: the screenshots in the Robot results.
 - DC-16 to DC-20 (2026-12-20): the unit suites rcpclient, rcpcompleter and rcplog, and the 11 Robot tests of `10_rcp_terminal.robot`, run against a real `rinkdj-rcp`.
-- DC-20 after the RCP lane model (#36): completion has no QUEUE; it offers `LOADBG … AT n` and `REPLACE`, `CLEAR lane n`, `MOVE lane from to`, `LANE ADD|SET … AUTO ON|OFF MIX ms`, and a lane only after `STOP`.
+- DC-20 after the RCP lane model (#36): completion has no QUEUE; it offers `LOADBG … AT n` and `REPLACE`, `CLEAR lane n`, `MOVE lane from to`, `PLAY … ALONGSIDE`, `LANE ADD|SET … AUTO ON|OFF MIX ms`, and a lane only after `STOP`.
