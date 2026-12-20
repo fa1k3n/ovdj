@@ -1781,6 +1781,7 @@ mod tests {
         assert_eq!(fx.events[0].body["reason"], "FAILED");
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn intermission_and_break_music_loop_by_default() {
         let c = core();
@@ -1789,6 +1790,7 @@ mod tests {
         assert_eq!(c.info(Some(at(20)), 0).unwrap()["loop"], true);
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn auto_and_loop_crossfade_from_the_last_song_into_song_1() {
         let mut c = core();
@@ -1812,6 +1814,7 @@ mod tests {
         assert!(c.channels[&1].lanes[&20].played.is_empty(), "Played went back to waiting");
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn auto_off_and_loop_the_press_after_the_last_plays_song_1() {
         let mut c = core();
@@ -1829,6 +1832,7 @@ mod tests {
         assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, "goals/a");
     }
 
+    /// Requirements: RP-57.
     #[test]
     fn stop_on_the_last_song_of_a_loop_wraps_the_cue_and_starts_nothing() {
         let mut c = core();
@@ -1845,6 +1849,7 @@ mod tests {
         assert_eq!(list(&c, 20), ["goals/a", "goals/b"]);
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn a_single_song_with_loop_repeats() {
         let mut c = core();
@@ -1860,6 +1865,7 @@ mod tests {
         assert!(list(&c, 20).is_empty() && c.channels[&1].lanes[&20].played.is_empty());
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn loop_off_still_ends() {
         let mut c = core();
@@ -1871,6 +1877,7 @@ mod tests {
         assert!(c.running(100_000).is_empty() && list(&c, 20).is_empty());
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn loop_turned_on_after_everything_played_starts_over() {
         let mut c = core();
