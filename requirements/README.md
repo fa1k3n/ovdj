@@ -19,3 +19,4 @@ IDs are stable. Never reuse an ID. Priority: M must, S should, C could. Verifica
 | [03-sp-spotify.md](03-sp-spotify.md) | Spotify: playing Spotify tracks in the engine |
 | [04-sd-stream-deck.md](04-sd-stream-deck.md) | Stream Deck: the Stream Deck XL as a controller |
 | [05-rw-rcp-web.md](05-rw-rcp-web.md) | RCP web screen: the browser screen over RCP |
+| [06-rp-rcp-protocol.md](06-rp-rcp-protocol.md) | RCP server: lanes, the lane model, mixer, connections, pairing, saved state, sessions, media, sound output, match and OVR, Spotify |

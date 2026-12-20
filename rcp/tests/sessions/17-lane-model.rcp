@@ -1,3 +1,4 @@
+# Requirements: RP-05, RP-06, RP-07, RP-08, RP-09, RP-10, RP-11, RP-12, RP-14
 # The lane model (#36): LOADBG adds to a lane, AUTO plays a lane back to back, CLEAR n removes an entry, and
 # STOP skips to the next song without starting it.
 setup standard

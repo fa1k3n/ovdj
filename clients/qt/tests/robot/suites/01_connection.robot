@@ -38,8 +38,8 @@ After A Crash Nothing Plays Until Play Is Pressed
     Controller Sends    {"cmd":"play_slot","slot":"pen"}
     Engine State Should Be    now.paused    false
     ${start}=    Engine State    now.pos
-    Sleep    4s
-    ${before}=    Engine Message    tick    pos
+    ${until}=    Evaluate    ${start} + 4
+    ${before}=    Engine Message Should Reach    tick    pos    ${until}    timeout=10s
     Kill Engine
     Client Should Be Disconnected
     Start Engine    demo=False
@@ -51,8 +51,7 @@ After A Crash Nothing Plays Until Play Is Pressed
     ${saved}=    Engine State    now.pos
     Should Be True    ${saved} > ${start}    the playhead was saved while it played
     Should Be True    ${before} - ${saved} < 3.5    and saved close to where it was
-    Sleep    1s
-    Engine State Should Be    now.pos    ${saved}
+    Engine State Should Stay    now.pos    ${saved}    during=1s
     Engine Message Should Be    tick    pos    ${saved}
     Click    btn-pause
     Text Should Be    btn-pause    Pause

@@ -1,3 +1,4 @@
+# Requirements: RP-01, RP-09, RP-10
 # LANE: the lanes themselves. A new lane fits between the default ones; a lane with a song in it stays.
 setup standard
 media goals/save 30000

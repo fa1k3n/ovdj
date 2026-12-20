@@ -338,6 +338,7 @@ mod tests {
         v.iter().map(|(c, _)| c.as_str()).collect()
     }
 
+    /// Requirements: RP-39, RP-41.
     #[test]
     fn add_remove_and_rename_by_content() {
         let dir = tempfile::tempdir().unwrap();
@@ -383,6 +384,7 @@ mod tests {
         assert_eq!(names(&ch.added), ["pause/organ"]);
     }
 
+    /// Requirements: RP-39.
     #[test]
     fn tags_give_title_and_artist() {
         let dir = tempfile::tempdir().unwrap();
@@ -397,6 +399,7 @@ mod tests {
         assert_eq!(ix.clips()["goals/horn"], ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()) });
     }
 
+    /// Requirements: RP-40.
     #[test]
     fn the_cache_spares_reading_files_again() {
         let dir = tempfile::tempdir().unwrap();
@@ -418,6 +421,7 @@ mod tests {
         assert_eq!(ix.clips()["b"].length, 2_000);
     }
 
+    /// Requirements: RP-41.
     #[test]
     fn a_big_file_hashes_its_edges() {
         let dir = tempfile::tempdir().unwrap();
@@ -433,6 +437,7 @@ mod tests {
         assert_ne!(hash(&a, size).unwrap(), hash(&b, size).unwrap());
     }
 
+    /// Requirements: RP-40.
     #[test]
     fn a_new_file_is_seen_within_two_seconds() {
         let dir = tempfile::tempdir().unwrap();

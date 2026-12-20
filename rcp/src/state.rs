@@ -491,6 +491,7 @@ mod tests {
         c
     }
 
+    /// Requirements: RP-32, RP-33.
     #[test]
     fn a_show_goes_round_and_what_played_comes_back_cued() {
         let mut c = core();
@@ -534,6 +535,7 @@ mod tests {
         assert_eq!(show(&fresh, &m), back.show, "the same show again");
     }
 
+    /// Requirements: RP-34.
     #[test]
     fn an_old_file_with_a_queue_loads_and_its_queue_waits() {
         // A state from before the lane model: `queue`, no AUTO; one lane with a queue and nothing cued.
@@ -564,6 +566,7 @@ mod tests {
         assert!(json["lanes"]["1"]["20"].get("queue").is_none());
     }
 
+    /// Requirements: RP-37.
     #[test]
     fn a_saved_state_brings_its_lanes_into_a_venue_with_none_and_a_channel_it_lacks_is_named() {
         // A state from before #47, with the lanes that were built in then; the venue now has channel 1 only.
@@ -590,6 +593,7 @@ mod tests {
         assert_ne!(a, fingerprint(&show(&c, &SavedMatch { score: (1, 0), ..m })));
     }
 
+    /// Requirements: RP-36.
     #[test]
     fn names_and_slugs() {
         assert_eq!(slug("  Final, game 3! "), "final-game-3");
@@ -598,6 +602,7 @@ mod tests {
         assert_eq!(check_name(&"x".repeat(61)), None);
     }
 
+    /// Requirements: RP-35, RP-36.
     #[test]
     fn the_disk_store_keeps_sessions_and_a_damaged_one_comes_from_its_backup() {
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();

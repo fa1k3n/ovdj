@@ -1,3 +1,4 @@
+# Requirements: RP-43, RP-44, RP-48
 # Following a game on OVR: pages read by the fetcher (fake teams and players), turned into MATCH events.
 setup standard
 >> SUBSCRIBE MATCH

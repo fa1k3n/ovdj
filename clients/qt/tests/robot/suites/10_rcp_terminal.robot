@@ -172,17 +172,15 @@ An Idle Connection Stays Up With Keepalive PINGs
     [Tags]    DC-16
     [Documentation]    The server closes a connection that is silent for 15 s: the client PINGs every 5 s, and the terminal hides those PINGs unless asked.
     Click    term-clear
-    Sleep    22s
-    RCP Log Should Not Contain    → PING
     Click    term-keepalive
-    ${log}=    RCP Log
-    ${pings}=    Get Count    ${log}    → PING
-    Should Be True    ${pings} >= 4    only ${pings} keepalive PINGs in 22 s
+    # 4 PINGs at 5 s are over 15 s of what would otherwise be silence, so the server's rule is tested too.
+    RCP Log Should Count    → PING    4    timeout=30s
     RCP Log Should Contain    ← 201 PING OK
     RCP Log Should Not Contain    HELLO
     RCP Log Should Not Contain    lost the connection
     RCP Should Be Connected
     Click    term-keepalive
+    RCP Log Should Not Contain    → PING
 
 The Connection Comes Back With The Server
     [Tags]    DC-16

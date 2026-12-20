@@ -1,3 +1,4 @@
+# Requirements: RP-13, RP-18
 # PLAY … ALONGSIDE (#36): a play that mixes with whatever sounds on its channel. It neither covers nor ends
 # other lanes, and nothing that starts later covers or ends it. STOP, DUCK and the master volume still apply.
 setup standard

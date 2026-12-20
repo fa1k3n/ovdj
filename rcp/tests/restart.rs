@@ -53,6 +53,7 @@ fn state(hub: &mut Hub, id: u64) -> Value {
     serde_json::from_str(&send(hub, id, "INFO")[1]).unwrap()
 }
 
+/// Requirements: RP-33.
 #[test]
 fn a_restarted_hub_has_its_lanes_and_what_they_hold_back_with_nothing_playing() {
     let d = data();
@@ -102,6 +103,7 @@ fn a_restarted_hub_has_its_lanes_and_what_they_hold_back_with_nothing_playing() 
     std::fs::remove_dir_all(d).unwrap();
 }
 
+/// Requirements: RP-35.
 #[test]
 fn a_damaged_state_file_is_kept_aside_and_the_backup_used_with_a_warning() {
     let d = data();

@@ -1256,6 +1256,7 @@ mod tests {
         l.bg.iter().chain(&l.waiting).map(|q| q.clip.clone()).collect()
     }
 
+    /// Requirements: RP-02, RP-03.
     #[test]
     fn a_goal_covers_the_pause_music_and_it_comes_back() {
         let mut c = core();
@@ -1269,6 +1270,7 @@ mod tests {
         assert_eq!(c.running(106_000), [(at(20), 6_000)]);
     }
 
+    /// Requirements: RP-02.
     #[test]
     fn starting_a_lower_lane_ends_the_ones_above() {
         let mut c = core();
@@ -1278,6 +1280,7 @@ mod tests {
         assert_eq!(fx.events[0].body["reason"], "REPLACED");
     }
 
+    /// Requirements: RP-02.
     #[test]
     fn lanes_that_end_when_covered_act_as_equals() {
         let mut c = core();
@@ -1287,6 +1290,7 @@ mod tests {
         assert!(c.running(2_000).iter().all(|(a, _)| a.layer == Some(60)));
     }
 
+    /// Requirements: RP-05.
     #[test]
     fn stop_music_bottom_up_over_a_goal_resumes_nothing() {
         let mut c = core();
@@ -1309,6 +1313,7 @@ mod tests {
         assert!(names(&c.apply(&stop(60, 800), 2_000).unwrap().1).contains(&"RESUME"));
     }
 
+    /// Requirements: RP-13.
     #[test]
     fn alongside_neither_covers_nor_is_covered() {
         let mut c = core();
@@ -1331,6 +1336,7 @@ mod tests {
         assert!(c.running(5_000).is_empty());
     }
 
+    /// Requirements: RP-06.
     #[test]
     fn loadbg_adds_to_the_lane_in_order_and_at_n() {
         let mut c = core();
@@ -1365,6 +1371,7 @@ mod tests {
         assert_eq!(list(&c, 60), ["goals/b", "pause/p", "goals/b", "pause/p", "pause/p", "goals/a"]);
     }
 
+    /// Requirements: RP-08.
     #[test]
     fn clear_n_removes_entry_n() {
         let mut c = core();
@@ -1391,6 +1398,7 @@ mod tests {
         assert!(list(&c, 60).is_empty());
     }
 
+    /// Requirements: RP-09.
     #[test]
     fn move_takes_an_entry_elsewhere_in_one_step() {
         let mut c = core();
@@ -1413,6 +1421,7 @@ mod tests {
         assert_eq!(c.apply(&Command::Move { addr: Addr { channel: 1, layer: Some(99) }, from: 1, to: 1 }, 0).unwrap_err(), 401);
     }
 
+    /// Requirements: RP-08.
     #[test]
     fn clear_drops_the_song_and_the_cue_and_the_next_moves_up() {
         let mut c = core();
@@ -1425,6 +1434,7 @@ mod tests {
         assert!(c.channels[&1].lanes[&60].played.is_empty(), "a cleared song is not Played");
     }
 
+    /// Requirements: RP-07.
     #[test]
     fn playing_the_cue_cues_the_next() {
         let mut c = core();
@@ -1437,6 +1447,7 @@ mod tests {
         assert!(c.apply(&press(60), 1_000).unwrap().1.events.is_empty(), "a double tap starts nothing");
     }
 
+    /// Requirements: RP-10.
     #[test]
     fn auto_off_is_one_press_one_clip() {
         let mut c = core();
@@ -1451,6 +1462,7 @@ mod tests {
         assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, "goals/b");
     }
 
+    /// Requirements: RP-10.
     #[test]
     fn auto_on_with_mix_0_is_gapless() {
         let mut c = core();
@@ -1474,6 +1486,7 @@ mod tests {
         assert!(c.running(190_000).is_empty());
     }
 
+    /// Requirements: RP-10.
     #[test]
     fn auto_on_with_mix_n_crossfades() {
         let mut c = core();
@@ -1494,6 +1507,7 @@ mod tests {
         );
     }
 
+    /// Requirements: RP-11.
     #[test]
     fn stop_skips_to_the_next_song_and_never_starts_it() {
         let mut c = core();
@@ -1515,6 +1529,7 @@ mod tests {
         assert!(c.apply(&stop(60, 0), 0).unwrap().1.events.is_empty());
     }
 
+    /// Requirements: RP-07.
     #[test]
     fn a_preset_play_with_a_clip_keeps_the_cue() {
         let mut c = core();
@@ -1528,6 +1543,7 @@ mod tests {
         assert_eq!(l.played[0].clip, "goals/a");
     }
 
+    /// Requirements: RP-41.
     #[test]
     fn a_renamed_clip_is_followed_by_the_lanes() {
         let mut c = core();
@@ -1549,6 +1565,7 @@ mod tests {
         assert_eq!(c.channels[&1].lanes[&60].played[0].clip, "goals/b2");
     }
 
+    /// Requirements: RP-41.
     #[test]
     fn a_missing_clip_stays_cued_answers_404_and_comes_back() {
         let mut c = core();
@@ -1576,6 +1593,7 @@ mod tests {
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
     }
 
+    /// Requirements: RP-20.
     #[test]
     fn the_curve_is_a_channel_setting() {
         let mut c = core();
@@ -1591,6 +1609,7 @@ mod tests {
         assert_eq!(c.apply(&Command::Curve { channel: 9, curve: None }, 0).unwrap_err(), 401);
     }
 
+    /// Requirements: RP-20.
     #[test]
     fn the_curves_map_levels_to_gain() {
         let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
@@ -1612,6 +1631,7 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-42.
     #[test]
     fn the_output_is_news_once_and_replays_what_should_sound() {
         let mut c = core();
@@ -1628,6 +1648,7 @@ mod tests {
         );
     }
 
+    /// Requirements: RP-15.
     #[test]
     fn a_start_point_is_per_song_per_lane_and_defaults_from_the_last_one() {
         let mut c = core();
@@ -1655,6 +1676,7 @@ mod tests {
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"], json!({"goals/a": 30_000}));
     }
 
+    /// Requirements: RP-01.
     #[test]
     fn lanes_are_added_set_and_removed() {
         let mut c = core();
@@ -1685,6 +1707,7 @@ mod tests {
         assert_eq!(c.apply(&Command::Lane(LaneOp::Remove(at(35))), 0).unwrap_err(), 401);
     }
 
+    /// Requirements: RP-17.
     #[test]
     fn a_failed_song_cues_the_next_without_starting_it() {
         let mut c = core();
@@ -1804,6 +1827,7 @@ mod tests {
         c
     }
 
+    /// Requirements: RP-53.
     #[test]
     fn spotify_after_spotify_is_a_dip() {
         let mut c = spotify_core();
@@ -1824,6 +1848,7 @@ mod tests {
         assert!(fx.audio.contains(&Audio::Start { lane: at(60), clip: "goals/a".into(), from: 0, fade_in: 1000 }));
     }
 
+    /// Requirements: RP-53.
     #[test]
     fn a_spotify_song_replacing_one_in_its_lane_dips_too() {
         let mut c = spotify_core();
@@ -1839,6 +1864,7 @@ mod tests {
         assert_eq!(fx.events[0].body["layer"], "1-60");
     }
 
+    /// Requirements: RP-54.
     #[test]
     fn one_spotify_cue_is_hot() {
         let mut c = spotify_core();
@@ -1862,6 +1888,7 @@ mod tests {
         assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Cue { .. })));
     }
 
+    /// Requirements: RP-55.
     #[test]
     fn a_spotify_failure_ends_the_lanes_playing_it() {
         let mut c = spotify_core();
@@ -1871,6 +1898,7 @@ mod tests {
         assert_eq!(fx.events[0].body["reason"], "FAILED");
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn intermission_and_break_music_loop_by_default() {
         let c = core();
@@ -1879,6 +1907,7 @@ mod tests {
         assert_eq!(c.info(Some(at(20)), 0).unwrap()["loop"], true);
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn auto_and_loop_crossfade_from_the_last_song_into_song_1() {
         let mut c = core();
@@ -1902,6 +1931,7 @@ mod tests {
         assert!(c.channels[&1].lanes[&20].played.is_empty(), "Played went back to waiting");
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn auto_off_and_loop_the_press_after_the_last_plays_song_1() {
         let mut c = core();
@@ -1919,6 +1949,7 @@ mod tests {
         assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, "goals/a");
     }
 
+    /// Requirements: RP-57.
     #[test]
     fn stop_on_the_last_song_of_a_loop_wraps_the_cue_and_starts_nothing() {
         let mut c = core();
@@ -1935,6 +1966,7 @@ mod tests {
         assert_eq!(list(&c, 20), ["goals/a", "goals/b"]);
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn a_single_song_with_loop_repeats() {
         let mut c = core();
@@ -1950,6 +1982,7 @@ mod tests {
         assert!(list(&c, 20).is_empty() && c.channels[&1].lanes[&20].played.is_empty());
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn loop_off_still_ends() {
         let mut c = core();
@@ -1961,6 +1994,7 @@ mod tests {
         assert!(c.running(100_000).is_empty() && list(&c, 20).is_empty());
     }
 
+    /// Requirements: RP-56.
     #[test]
     fn loop_turned_on_after_everything_played_starts_over() {
         let mut c = core();

@@ -83,6 +83,7 @@ impl WsScreen {
     }
 }
 
+/// Requirements: RP-25.
 #[tokio::test]
 async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     let mut core = rcp::script::standard();
@@ -157,6 +158,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
 }
 
 /// Pairing over the network: 127.0.0.1 is the server's own machine, 127.0.0.2 another computer.
+/// Requirements: RP-29, RP-31.
 #[tokio::test]
 async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused() {
     let mut core = rcp::script::standard();
@@ -223,6 +225,7 @@ async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
     at
 }
 
+/// Requirements: RP-26.
 #[tokio::test]
 async fn a_silent_connection_is_closed_and_a_pinging_one_stays() {
     let (tcp_at, ws_at) = start(Hub::new(rcp::script::standard()), Duration::from_millis(400)).await;
@@ -247,6 +250,7 @@ async fn a_silent_connection_is_closed_and_a_pinging_one_stays() {
 }
 
 /// `MATCH GAMES` on a site that never answers: the screen's next command is answered at once.
+/// Requirements: RP-27.
 #[cfg(feature = "ovr")]
 #[tokio::test]
 async fn a_slow_lookup_holds_up_nothing() {
@@ -268,6 +272,7 @@ async fn a_slow_lookup_holds_up_nothing() {
 }
 
 /// A screen on another computer that has not paired may PING, and the 15 s rule holds for it as for the others.
+/// Requirements: RP-26.
 #[tokio::test]
 async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
     let (tcp_at, _) = start(Hub::new(rcp::script::standard()), Duration::from_millis(400)).await;
@@ -284,4 +289,32 @@ async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
     }
     let end = timeout(WAIT, silent.rd.next_line()).await.expect("closed in time");
     assert!(matches!(end, Ok(None) | Err(_)), "{end:?}");
+}
+
+/// A screen whose connection dropped comes back on a new one, says HELLO with its name and resends a
+/// command with the same REQ id: it gets the first reply and the command does not run again.
+/// Requirements: RP-22.
+#[tokio::test]
+async fn a_screen_that_reconnects_and_resends_gets_its_reply_and_the_command_runs_once() {
+    let mut core = Core::new();
+    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
+    let (_, ws_at) = start(Hub::new(core), Duration::from_secs(15)).await;
+    let mut bench = WsScreen::new(ws_at).await;
+    bench.send("HELLO 0.1 bench").await;
+    assert_eq!(bench.next().await, "201 HELLO OK");
+    bench.next().await;
+    bench.send("REQ r1 LOADBG 1-60 goals/a").await;
+    assert_eq!(bench.next().await, "RES r1 202 LOADBG OK");
+    drop(bench);
+    let mut back = WsScreen::new(ws_at).await;
+    back.send("HELLO 0.1 bench").await;
+    assert_eq!(back.next().await, "201 HELLO OK");
+    back.next().await;
+    back.send("REQ r1 LOADBG 1-60 goals/a").await;
+    assert_eq!(back.next().await, "RES r1 202 LOADBG OK");
+    back.send("INFO 1-60").await;
+    assert_eq!(back.next().await, "201 INFO OK");
+    let info: serde_json::Value = serde_json::from_str(&back.next().await).unwrap();
+    assert_eq!(info["background"]["clip"], "goals/a");
+    assert_eq!(info["waiting"], serde_json::json!([]), "the resend did not run again");
 }

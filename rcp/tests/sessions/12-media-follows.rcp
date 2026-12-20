@@ -1,3 +1,4 @@
+# Requirements: RP-41
 # The media scanner: a renamed file is followed by the lane that holds it; a removed one is reported
 # missing, answers 404 when played, and stays cued.
 setup standard

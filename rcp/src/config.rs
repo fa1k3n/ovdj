@@ -151,6 +151,7 @@ fn xdg(var: &str, under_home: &str) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    /// Requirements: RP-28.
     #[test]
     fn the_example_file_parses() {
         let c = Config::parse(include_str!("../default.example.toml")).unwrap();
@@ -161,6 +162,7 @@ mod tests {
         assert!(c.channels.iter().all(|c| c.output == "default"));
     }
 
+    /// Requirements: RP-28.
     #[test]
     fn an_empty_file_is_the_defaults_with_no_channels_and_typos_are_refused() {
         assert_eq!(Config::parse("").unwrap(), Config::default());

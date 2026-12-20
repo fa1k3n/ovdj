@@ -1,3 +1,4 @@
+# Requirements: RP-56, RP-57
 # LOOP per lane (#46): after the last song, the lane starts over. Played goes back to waiting in the order it
 # played (first played, first again) and song 1 is the cue. Intermission and Break music loop by default.
 setup standard
