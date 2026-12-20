@@ -17,7 +17,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"START", "lane clip [ms]"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
     {"MATCH", "INFO|SET|GAME|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
-    {"SPOTIFY", "[LOGIN|CODE url|LOGOUT|LINK url]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
+    {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
     {"REQ", "id command"},
 };
 
@@ -153,8 +153,14 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
             return words({"FRESH"});
         return {};
     }
-    if (c == "SPOTIFY")
-        return n == 0 ? words({"LOGIN", "CODE", "LOGOUT", "LINK"}) : Cands();
+    if (c == "STREAMING") {
+        // The service, then what to ask it; only Spotify is built (#39).
+        if (n == 0)
+            return words({"SPOTIFY", "LINK"});
+        if (n == 1 && is(a[0], "SPOTIFY"))
+            return words({"LOGIN", "CODE", "LOGOUT"});
+        return {};
+    }
     if (c == "MATCH") {
         if (n == 0)
             return words({"INFO", "SET", "GAME", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});

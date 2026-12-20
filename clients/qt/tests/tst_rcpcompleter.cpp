@@ -125,8 +125,13 @@ private slots:
         QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
         QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");
-        QCOMPARE(at("SPOTIFY li").line, "SPOTIFY LINK ");
-        QCOMPARE(inserts(at("SPOTIFY LO")), QStringList({"LOGIN", "LOGOUT"}));
+        QCOMPARE(at("STREAM").line, "STREAMING ");
+        QCOMPARE(inserts(at("STREAMING ")), QStringList({"SPOTIFY", "LINK"}));
+        QCOMPARE(at("STREAMING li").line, "STREAMING LINK ");
+        QCOMPARE(at("STREAMING sp").line, "STREAMING SPOTIFY ");
+        QCOMPARE(inserts(at("STREAMING SPOTIFY LO")), QStringList({"LOGIN", "LOGOUT"}));
+        QVERIFY(at("STREAMING LINK ").candidates.isEmpty()); // a link
+        QVERIFY(at("SPOTIFY ").candidates.isEmpty());        // gone (#39)
     }
 
     void matchEventsAndSessions() {

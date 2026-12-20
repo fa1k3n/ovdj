@@ -31,7 +31,7 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
-- `src/spotify_edge.rs` (feature `spotify`): the SPOTIFY commands and Spotify lengths, done with the
+- `src/spotify_edge.rs` (feature `spotify`): the STREAMING commands for Spotify and Spotify lengths, done with the
   `rinkdj-spotify` crate (shared with the engine), and Spotify's player page served at `/spotify/player` on the
   WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
 
@@ -87,7 +87,7 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
   reconnects and reloads.
 - **Slow lookups.** A command that has to read another site (`MATCH GAMES`, when the day's list is older than
   60 s) is run beside the connection's later commands, with an 8 s limit: they are answered at once, and its
-  reply comes when it is done, possibly after theirs (match by `REQ`). Spotify's lookups (`SPOTIFY LINK`, and a
+  reply comes when it is done, possibly after theirs (match by `REQ`). Spotify's lookups (`STREAMING LINK`, and a
   `spotify:` clip's length) are jobs of the Spotify edge, beside the commands too, with the same 8 s limit (then
   `503`). The OVR poller has its own task and never runs on a connection.
 
@@ -223,7 +223,7 @@ don't put one in front of a server that others can reach.
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `MIXER`/`START` without a value,
-`SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
+`SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -290,23 +290,29 @@ one command or tick gives a screen as one message, so a `101` and its JSON alway
 **Spotify.** `spotify:track:<id>` clips play in lanes like files (fades, duck, volume, curve and pause act on
 them the same way), through Spotify's web player in a browser the server starts, its sound tapped into the lane.
 
+Streaming services are reached with one command, `STREAMING`, the service named in it (#39; it was `SPOTIFY`
+before, which is now `400`). Only Spotify is built; Apple Music and others can come later under their own name.
+
 | Command | Reply |
 |---|---|
-| `SPOTIFY` | `201` and the status, `{"state","user","text","url","redirect","sim"}` |
-| `SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
-| `SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
-| `SPOTIFY LOGOUT` | `202`; the login is forgotten |
-| `SPOTIFY LINK <url\|uri>` | `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` not a Spotify link, `404` nothing found, `503` not logged in or Spotify not reached |
+| `STREAMING` | `201` and every service's status by its name: `{"spotify":{"service","state","user","text","url","redirect","sim"}}` |
+| `STREAMING SPOTIFY` | `201` and Spotify's status, `{"service":"spotify","state","user","text","url","redirect","sim"}` |
+| `STREAMING SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
+| `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
+| `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
+| `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
+| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, e.g. `APPLEMUSIC`) |
 
 `state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
-`ready` or `error`; `text` says why, in words for the operator. The status comes as `101 SPOTIFY` on `STATE`
-when it changes, and is `spotify` in the state of `SUBSCRIBE` and `INFO` (without an address). Every SPOTIFY command
-but the status is `503 SPOTIFY FAILED` when the state is `off`. The server listens on 127.0.0.1:8898 for the
-browser coming back from the sign in, when that browser runs on the server's machine; else a screen catches it
-and passes it on with `SPOTIFY CODE`.
+`ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
+`"service":"spotify"` on `STATE` when it changes, and is under `streaming` (by service) in the state of `SUBSCRIBE`
+and `INFO` (without an address), the same object as the event's. Every Spotify command but the status is
+`503 STREAMING FAILED` when the state is `off`. The server listens on 127.0.0.1:8898 for the browser coming back
+from the sign in, when that browser runs on the server's machine; else a screen catches it and passes it on with
+`STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
 
 A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
-`PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `SPOTIFY LINK` gives (`CINF`
+`PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `STREAMING LINK` gives (`CINF`
 knows them, `CLS` does not list them). A track Spotify does not know is `404`; `503` when Spotify cannot be asked.
 
 Only one Spotify track can sound at a time (one stream per account):

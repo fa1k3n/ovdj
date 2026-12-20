@@ -309,8 +309,11 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
         }
         match["events"] = events;
         m_state["match"] = match;
-    } else if (name == "SPOTIFY") {
-        m_state["spotify"] = body;
+    } else if (name == "STREAMING") {
+        // A streaming service's status (#39), kept under its name as the state has it.
+        QJsonObject streaming = m_state["streaming"].toObject();
+        streaming[body.value("service").toString()] = body;
+        m_state["streaming"] = streaming;
     } else if (name == "MATCHINFO" || name == "OVR") {
         m_state["match"] = merged(m_state["match"].toObject(), body);
     } else if (name == "MEDIA") {
