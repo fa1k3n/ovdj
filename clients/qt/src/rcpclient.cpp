@@ -58,6 +58,8 @@ RcpClient::RcpClient(QObject *parent) : QObject(parent), m_name(defaultName()) {
     setAddress(QString("127.0.0.1:%1").arg(DefaultPort));
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &RcpClient::open);
+    m_ping.setInterval(5000);
+    connect(&m_ping, &QTimer::timeout, this, &RcpClient::keepalive);
     connect(&m_socket, &QTcpSocket::connected, this, &RcpClient::onConnected);
     connect(&m_socket, &QTcpSocket::disconnected, this, &RcpClient::onLost);
     connect(&m_socket, &QTcpSocket::errorOccurred, this, [this] {
@@ -148,9 +150,32 @@ void RcpClient::open() {
     m_socket.connectToHost(m_host, m_port);
 }
 
+void RcpClient::setKeepalive(int everyMs, int deadMs) {
+    m_ping.setInterval(everyMs);
+    m_deadMs = deadMs;
+}
+
+void RcpClient::keepalive() {
+    if (!m_connected)
+        return;
+    if (!m_pingReq.isEmpty()) {
+        if (QDateTime::currentMSecsSinceEpoch() - m_pingSent >= m_deadMs) {
+            // no reply: the server, or the way to it, is gone
+            emit notice(QString("no reply from %1 for %2 s: connecting again").arg(m_address).arg(m_deadMs / 1000.0));
+            m_socket.abort();
+            onLost();
+        }
+        return;
+    }
+    m_pingSent = QDateTime::currentMSecsSinceEpoch();
+    m_pingReq = send("PING", [this](const RcpMessage &) { m_pingReq.clear(); }, true);
+}
+
 void RcpClient::onConnected() {
     m_backoff = 500;
     m_connected = true;
+    m_pingReq.clear();
+    m_ping.start();
     emit notice(QString("connected to %1").arg(m_address));
     emit connectedChanged();
     request("HELLO " + Protocol + " " + RcpLine::quote(m_name));
@@ -167,6 +192,8 @@ void RcpClient::onConnected() {
 }
 
 void RcpClient::onLost() {
+    m_ping.stop();
+    m_pingReq.clear();
     m_pending.clear();
     m_framer.reset();
     if (m_connected) {
@@ -182,7 +209,9 @@ void RcpClient::onLost() {
 
 QString RcpClient::nextReq() { return QString("%1-%2").arg(m_reqPrefix).arg(++m_reqCount); }
 
-QString RcpClient::request(const QString &line, Callback done) {
+QString RcpClient::request(const QString &line, Callback done) { return send(line, std::move(done), false); }
+
+QString RcpClient::send(const QString &line, Callback done, bool keepalive) {
     const QString text = line.trimmed();
     if (text.isEmpty())
         return {};
@@ -201,7 +230,7 @@ QString RcpClient::request(const QString &line, Callback done) {
     }
     m_pending.insert(req, done ? done : Callback([](const RcpMessage &) {}));
     m_socket.write(QString("REQ %1 %2\r\n").arg(req, rest).toUtf8());
-    emit sentLine(rest, req);
+    emit sentLine(rest, req, keepalive);
     return req;
 }
 
@@ -216,7 +245,8 @@ void RcpClient::onReadyRead() {
     }
 }
 
-void RcpClient::handle(const RcpMessage &m) {
+void RcpClient::handle(RcpMessage m) {
+    m.keepalive = !m.req.isEmpty() && m.req == m_pingReq;
     emit received(m);
     if (m.kind == RcpMessage::Event) {
         QJsonObject body = m.json();

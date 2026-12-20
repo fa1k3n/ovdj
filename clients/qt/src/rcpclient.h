@@ -4,6 +4,8 @@
 // server says: the state (lanes, match, session), the clips (CLS) and the sessions (SESSION LIST). Every line sent
 // carries a REQ id, so each reply finds its command; it reconnects by itself. The RCP terminal (DC-17) is a view
 // onto it: it shows sentLine and received, and sends through request.
+// The server closes a connection that is silent for 15 s: a keepalive PING goes every 5 s, and a connection whose
+// PING has no reply within 10 s is taken as dead (dropped, connected again, HELLO and SUBSCRIBE again).
 
 #include <QHash>
 #include <QJsonObject>
@@ -28,6 +30,8 @@ struct RcpMessage {
     QString name;
     /// The lines after the head: the JSON of an event, the one line of a 201, a 200's lines (without the empty end).
     QStringList body;
+    /// The reply to a keepalive PING (the terminal hides those by default).
+    bool keepalive = false;
 
     bool ok() const { return code >= 100 && code < 300; }
     /// The first body line as a JSON object (an event, most 201 replies).
@@ -87,6 +91,8 @@ public:
     /// The next REQ id: a prefix from the start time, so ids are not reused after a restart (the server remembers
     /// replies by name for 60 s and would answer a reused id without running the command).
     QString nextReq();
+    /// The keepalive: a PING every `everyMs`, and the connection dropped when one has no reply within `deadMs`.
+    void setKeepalive(int everyMs, int deadMs);
 
     /// The state from SUBSCRIBE, kept up to date by the events (without seq and rev).
     QJsonObject state() const { return m_state; }
@@ -109,8 +115,8 @@ signals:
     void stateChanged();
     void clipsChanged();
     void sessionsChanged();
-    /// A line written, without its REQ tag; `req` is the tag's id.
-    void sentLine(const QString &line, const QString &req);
+    /// A line written, without its REQ tag; `req` is the tag's id; `keepalive` for the keepalive PING.
+    void sentLine(const QString &line, const QString &req, bool keepalive);
     /// A whole message read.
     void received(const RcpMessage &message);
     /// Something about the connection, in words: connecting, connected, lost.
@@ -122,13 +128,20 @@ private:
     void onConnected();
     void onLost();
     void onReadyRead();
-    void handle(const RcpMessage &m);
+    void handle(RcpMessage m);
     void applyEvent(const QString &name, QJsonObject body);
     void refreshClips();
     void refreshSessions();
+    void keepalive();
+    QString send(const QString &line, Callback done, bool keepalive);
 
     QTcpSocket m_socket;
     QTimer m_retry;
+    QTimer m_ping;
+    int m_deadMs = 10000;
+    /// The keepalive PING waiting for its reply, and since when.
+    QString m_pingReq;
+    qint64 m_pingSent = 0;
     int m_backoff = 500;
     bool m_running = false;
     bool m_connected = false;

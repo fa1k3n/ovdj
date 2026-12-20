@@ -7,15 +7,15 @@
 RcpLog::RcpLog(QObject *parent) : QAbstractListModel(parent) {}
 
 void RcpLog::attach(RcpClient *client) {
-    connect(client, &RcpClient::sentLine, this, [this](const QString &line, const QString &req) {
-        append({QDateTime::currentDateTime(), Sent, line, {}, req.isEmpty() ? QString() : "REQ " + req});
+    connect(client, &RcpClient::sentLine, this, [this](const QString &line, const QString &req, bool keepalive) {
+        append({QDateTime::currentDateTime(), Sent, line, {}, req.isEmpty() ? QString() : "REQ " + req, false, keepalive});
     });
     connect(client, &RcpClient::received, this, [this](const RcpMessage &m) { append(fromMessage(m)); });
     connect(client, &RcpClient::notice, this, [this](const QString &text) { append({QDateTime::currentDateTime(), Note, text, {}, {}}); });
 }
 
 RcpLog::Entry RcpLog::fromMessage(const RcpMessage &m, const QDateTime &at) {
-    Entry e{at, Ok, m.head, m.body, m.req.isEmpty() ? QString() : "RES " + m.req};
+    Entry e{at, Ok, m.head, m.body, m.req.isEmpty() ? QString() : "RES " + m.req, false, m.keepalive};
     if (m.kind == RcpMessage::Event) {
         e.kind = Event;
         e.isTime = m.name == "TIME";
@@ -87,32 +87,48 @@ QVariant RcpLog::data(const QModelIndex &index, int role) const {
     case BodyRole: return e.body;
     case TagRole: return e.tag;
     case IsTimeRole: return e.isTime;
+    case KeepaliveRole: return e.keepalive;
     }
     return {};
 }
 
 QHash<int, QByteArray> RcpLog::roleNames() const {
     return {{TimeRole, "time"}, {ArrowRole, "arrow"}, {KindRole, "kind"}, {HeadRole, "head"},
-            {BodyRole, "body"}, {TagRole, "tag"},     {IsTimeRole, "isTime"}};
+            {BodyRole, "body"}, {TagRole, "tag"},     {IsTimeRole, "isTime"}, {KeepaliveRole, "keepalive"}};
 }
 
 RcpLogView::RcpLogView(RcpLog *log, QObject *parent) : QSortFilterProxyModel(parent), m_log(log) { setSourceModel(log); }
 
+// the flag is already changed: the rows are filtered again
+void RcpLogView::refilter() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else
+    invalidateRowsFilter();
+#endif
+}
+
 void RcpLogView::setHideTime(bool on) {
     if (on == m_hideTime)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-    beginFilterChange();
     m_hideTime = on;
-    endFilterChange(QSortFilterProxyModel::Direction::Rows);
-#else
-    m_hideTime = on;
-    invalidateRowsFilter();
-#endif
+    refilter();
     emit hideTimeChanged();
 }
 
-bool RcpLogView::filterAcceptsRow(int row, const QModelIndex &) const { return !(m_hideTime && m_log->entry(row).isTime); }
+void RcpLogView::setShowKeepalive(bool on) {
+    if (on == m_showKeepalive)
+        return;
+    m_showKeepalive = on;
+    refilter();
+    emit showKeepaliveChanged();
+}
+
+bool RcpLogView::filterAcceptsRow(int row, const QModelIndex &) const {
+    const RcpLog::Entry &e = m_log->entry(row);
+    return !(m_hideTime && e.isTime) && (m_showKeepalive || !e.keepalive);
+}
 
 QString RcpLogView::text(int last) const {
     QStringList out;

@@ -59,6 +59,21 @@ private slots:
         QCOMPARE(view.rowCount(), 0);
     }
 
+    void hidesKeepalivePingsUnlessAsked() {
+        RcpLog log;
+        RcpLogView view(&log);
+        log.append({QDateTime::currentDateTime(), RcpLog::Sent, "PING", {}, "REQ a-1", false, true});
+        RcpMessage pong = msg(RcpMessage::Reply, 201, "201 PING OK", "PING", {"PONG"}, "a-1");
+        pong.keepalive = true;
+        log.append(RcpLog::fromMessage(pong));
+        log.append({QDateTime::currentDateTime(), RcpLog::Sent, "PING", {}, "REQ a-2"}); // typed: shown
+        QCOMPARE(view.rowCount(), 1);
+        QVERIFY(!view.text().contains("REQ a-1"));
+        view.setShowKeepalive(true);
+        QCOMPARE(view.rowCount(), 3);
+        QVERIFY(view.text().contains("RES a-1"));
+    }
+
     void keepsTheLatest() {
         RcpLog log;
         for (int i = 0; i < RcpLog::Max + 10; ++i)
@@ -71,7 +86,7 @@ private slots:
         RcpClient client;
         RcpLog log;
         log.attach(&client);
-        emit client.sentLine("PING", "a-1");
+        emit client.sentLine("PING", "a-1", false);
         emit client.received(msg(RcpMessage::Reply, 201, "201 PING OK", "PING", {"PONG"}, "a-1"));
         emit client.notice("connected to 127.0.0.1:5270");
         QCOMPARE(log.rowCount(), 3);
