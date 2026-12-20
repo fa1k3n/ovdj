@@ -24,9 +24,15 @@ pub const PAGE: &str = include_str!("player.html");
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ToPage {
     /// An access token for the player, when it asks.
-    Token { token: String },
+    Token {
+        token: String,
+    },
     /// Load a track at `ms`; play it, or hold it paused there (cued) when `play` is false.
-    Load { uri: String, ms: u32, play: bool },
+    Load {
+        uri: String,
+        ms: u32,
+        play: bool,
+    },
     Pause,
     Resume,
 }
@@ -36,13 +42,18 @@ pub enum ToPage {
 #[serde(tag = "ev", rename_all = "snake_case")]
 pub enum FromPage {
     /// The player is registered with Spotify as a device.
-    Ready { device: String },
+    Ready {
+        device: String,
+    },
     /// The player lost its connection to Spotify.
     NotReady,
     /// The player wants a fresh access token.
     Token,
     /// A load finished: the track plays (or is cued) after `took` ms.
-    Loaded { uri: String, took: u64 },
+    Loaded {
+        uri: String,
+        took: u64,
+    },
     /// Something failed. `kind`: init (no DRM), auth, account (no Premium), playback or load.
     Error {
         kind: String,
@@ -50,7 +61,9 @@ pub enum FromPage {
         #[serde(default)]
         uri: Option<String>,
     },
-    Log { text: String },
+    Log {
+        text: String,
+    },
 }
 
 /// The browser that runs the player.

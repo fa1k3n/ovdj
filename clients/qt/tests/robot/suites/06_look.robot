@@ -9,13 +9,12 @@ Test Teardown     Screenshot If Failed
 Every Skin Can Be Chosen And Is Remembered
     [Tags]    DC-10
     FOR    ${skin}    IN    solarized-dark    solarized-light    lcars
-        Click    skin-${skin}
-        Client Setting Should Be    skin    ${skin}
+        Choose Skin    ${skin}
         Go To    in-game
         Take Screenshot    ${skin}
         Go To    settings
     END
-    Click    skin-solarized-light
+    Choose Skin    solarized-light
     Stop Client
     Start Client
     Client Should Be Connected
@@ -38,3 +37,14 @@ The Photo Credits Are Shown
     Go To    settings
     Should Be Visible    view-settings
     Take Screenshot    credits
+
+*** Keywords ***
+Choose Skin
+    [Documentation]    Clicks again if the click missed: right after Go To the view can still be moving (flaky on CI).
+    [Arguments]    ${skin}
+    Wait Until Keyword Succeeds    10s    0.5s    Click And Check Skin    ${skin}
+
+Click And Check Skin
+    [Arguments]    ${skin}
+    Click    skin-${skin}
+    Client Setting Should Be    skin    ${skin}    1s

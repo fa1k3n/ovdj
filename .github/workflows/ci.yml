@@ -1,4 +1,5 @@
-# Tests on every push: the engine, the desktop client's unit tests and its Robot tests (requirements/).
+# Tests on every push: the engine, the desktop client's unit tests and its Robot tests (requirements/),
+# rustfmt and clippy, and the engine built with each of its features on its own.
 name: CI
 on:
   push:
@@ -19,8 +20,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Engine
         run: |
-          cargo test --locked
-          cargo build --release --locked
+          cargo test --locked --workspace
+          cargo test --locked -p rinkdj-rcp --all-features
+          cargo build --release --locked -p rinkdj-engine
       - name: Desktop client
         run: |
           cmake -S clients/qt -B clients/qt/build -G Ninja
@@ -34,3 +36,42 @@ jobs:
           name: robot-results
           path: clients/qt/build/tests/robot-results
           if-no-files-found: ignore
+
+  lint:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git cargo rust clippy rustfmt gcc-c++ cmake alsa-lib-devel systemd-devel pkgconf-pkg-config
+      - uses: actions/checkout@v4
+      - name: rustfmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo clippy -p rinkdj-rcp --all-targets --locked --features server,sound,ovr -- -D warnings
+          cargo clippy -p rinkdj-rcp --all-targets --locked --features media -- -D warnings
+
+  # Code behind a feature can break while the default build still works: build each one on its own.
+  features:
+    strategy:
+      fail-fast: false
+      matrix:
+        features:
+          - --no-default-features
+          - --no-default-features --features audio
+          - --no-default-features --features spotify
+          - --no-default-features --features librespot
+          - --no-default-features --features deck
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git cargo rust clippy gcc-c++ cmake alsa-lib-devel systemd-devel pkgconf-pkg-config
+      - uses: actions/checkout@v4
+      - name: Build and clippy (${{ matrix.features }})
+        run: |
+          cargo build -p rinkdj-engine --locked ${{ matrix.features }}
+          cargo clippy -p rinkdj-engine --all-targets --locked ${{ matrix.features }} -- -D warnings

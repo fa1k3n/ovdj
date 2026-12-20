@@ -1,0 +1,17 @@
+# The day's games: read from the site by the OVR edge (here a page with invented teams), at most once a minute.
+> MATCH GAMES
+< 501 MATCH FAILED
+ovr games 2026-12-20 ../ovr/games-by-date.html 14:12
+# By start time; only the games with an events page. `final` has a result (or is long over), `live` has
+# started, `later` has not.
+> MATCH GAMES
+< 201 MATCH OK
+< [{"id":"1195908","time":"09:30","home":"Försöksviks HC","away":"Ritningsbo IF","league":"U13P Grupp A Nord","arena":"Testhallen 1","status":"final"},{"id":"1198283","time":"10:05","home":"Försöksviks HC","away":"Ritningsbo IF 3","league":"U14P Grupp D","arena":"Testhallen 7","status":"final"},{"id":"1196075","time":"12:00","home":"Låtsasvik IK","away":"Exempelfors HF 2","league":"U13P Grupp B nord","arena":"Testhallen 5","status":"final"},{"id":"1196161","time":"12:00","home":"Påhittbo SK","away":"Dummala HC 2","league":"U13P Grupp B syd","arena":"Testhallen 6","status":"final"},{"id":"1196233","time":"12:10","home":"Övningsby HC","away":"Prövinge IF 2","league":"U13P Grupp C nord","arena":"Testhallen 1","status":"final"},{"id":"1198149","time":"12:10","home":"Utkastby IK","away":"Testvalla IF 3","league":"U15P Grupp A","arena":"Testhallen 2","status":"final"},{"id":"1198417","time":"12:15","home":"Fejkhamn IF","away":"Låtsaslunds IK 4","league":"U15P Grupp C","arena":"Testhallen 6","status":"final"},{"id":"1195909","time":"13:00","home":"Skissby SK","away":"Planlunda HC","league":"U13P Grupp A Nord","arena":"Testhallen 2","status":"final"},{"id":"1196697","time":"13:00","home":"Testby HC","away":"Provstads IF 4","league":"U15P Grupp B1","arena":"Testhallen 3","status":"final"},{"id":"1198216","time":"13:10","home":"Skenbro SK","away":"Modellsta HC 4","league":"U15P Grupp C","arena":"Testhallen 1","status":"live"},{"id":"1196989","time":"13:15","home":"Utkastby IK","away":"Testvalla IF 4","league":"U16F Grupp B","arena":"Testhallen 5","status":"live"},{"id":"1198722","time":"13:15","home":"Övningsby HC","away":"Prövinge IF 5","league":"U16P Grupp C","arena":"Testhallen 3","status":"live"},{"id":"1195986","time":"14:00","home":"Utkastby IK","away":"Testvalla IF","league":"U13P Grupp A Syd","arena":"Testhallen 3","status":"live"},{"id":"1196306","time":"14:00","home":"Försöksviks HC","away":"Ritningsbo IF 2","league":"U13P Grupp C syd","arena":"Testhallen 4","status":"live"},{"id":"1198151","time":"14:00","home":"Skissby SK","away":"Planlunda HC 3","league":"U15P Grupp A","arena":"Testhallen 1","status":"live"},{"id":"1198724","time":"14:10","home":"Skenbro SK","away":"Modellsta HC 5","league":"U16P Grupp C","arena":"Testhallen 4","status":"live"},{"id":"1195985","time":"14:15","home":"Testby HC","away":"Provstads IF 2","league":"U13P Grupp A Syd","arena":"Testhallen 4","status":"later"},{"id":"1197465","time":"14:30","home":"Påhittbo SK","away":"Dummala HC 4","league":"U15P Grupp B2 nord","arena":"Testhallen 5","status":"later"}]
+> MATCH GAMES 2026-12-20
+< 201 MATCH OK
+< ...
+# A day not read (the site did not answer): 500.
+> MATCH GAMES 2026-12-21
+< 500 MATCH FAILED
+> MATCH GAMES 2026-13-01
+< 403 MATCH ERROR

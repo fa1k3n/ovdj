@@ -54,7 +54,7 @@ impl Frames {
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<f32> {
         self.rest.extend_from_slice(bytes);
         let whole = self.rest.len() / 8 * 8;
-        let out = self.rest[..whole].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let out = self.rest[..whole].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
         self.rest.drain(..whole);
         out
     }
@@ -99,7 +99,14 @@ mod linux {
 
     fn record() -> std::io::Result<Child> {
         Command::new("parec")
-            .args([&format!("--device={SINK}.monitor"), "--raw", "--format=float32le", &format!("--rate={RATE}"), "--channels=2", "--latency-msec=10"])
+            .args([
+                &format!("--device={SINK}.monitor"),
+                "--raw",
+                "--format=float32le",
+                &format!("--rate={RATE}"),
+                "--channels=2",
+                "--latency-msec=10",
+            ])
             .args(["--client-name=RinkDJ", "--stream-name=Spotify tap"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

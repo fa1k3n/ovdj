@@ -5,19 +5,27 @@
 //! - `> line` sends a line; the lines it gets back follow as `< line`, in order, and must all be listed.
 //! - `>> line` sends a line and ignores what comes back (to set things up).
 //! - `< line` is the next line expected. JSON is compared as JSON, and `seq` and `rev` count only where the
-//!   expected line has them. `<` alone is an empty line, and `< ...` any one line. `< (closed)` means the server closed the connection.
+//!   expected line has them (an array is compared as JSON too). `<` alone is an empty line, and `< ...` any one line. `<~ {json}` is a JSON object
+//!   that has at least these keys, with these values (and so on in the objects within). `< (closed)` means the server closed the connection.
 //! - `@ +ms` moves the clock forward.
 //! - `[name]` talks as another screen from here on (a new connection the first time).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length` puts a clip in the fake media index.
+//! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
+//! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
+//!   for the game followed; `ovr fail`: a fetch failed; `ovr games DATE FILE HH:MM`: the day's list for DATE
+//!   was read, DATE being today and HH:MM the local time (the edge's clock); `ovr poller`: the fetcher runs.
 //! - `#` starts a comment; empty lines are skipped.
 
 use std::collections::{HashMap, VecDeque};
 
 use serde_json::Value;
 
-use crate::core::{ClipInfo, Core};
+use std::path::Path;
+
+use crate::core::{ClipInfo, Core, MediaChange};
 use crate::hub::{Hub, Id, Out};
+use crate::ovr;
 
 struct Screen {
     id: Id,
@@ -26,6 +34,11 @@ struct Screen {
 
 /// Run a session file; the error names the line that failed and why.
 pub fn run(text: &str) -> Result<(), String> {
+    run_in(text, None)
+}
+
+/// Run a session file whose `ovr` pages are read from `dir`.
+pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let mut hub = Hub::new(Core::new());
     let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
@@ -54,8 +67,55 @@ pub fn run(text: &str) -> Result<(), String> {
             hub.disconnect(s.id);
         } else if let Some(rest) = l.strip_prefix("media ") {
             let mut w = rest.split_whitespace();
-            let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else { return Err(at("media takes a clip and a length".into())) };
+            let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else {
+                return Err(at("media takes a clip and a length".into()));
+            };
             hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None });
+        } else if let Some(rest) = l.strip_prefix("rename ").or(l.strip_prefix("missing ")) {
+            ensure_read(&screens[&cur])?;
+            let w: Vec<&str> = rest.split_whitespace().collect();
+            let change = match (l.starts_with("rename"), w.as_slice()) {
+                (true, [old, new]) => {
+                    let info = hub.core.media.get(*old).cloned().ok_or_else(|| at(format!("{old} is not in the index")))?;
+                    MediaChange { added: vec![(new.to_string(), info)], renamed: vec![(old.to_string(), new.to_string())], ..Default::default() }
+                }
+                (false, [clip]) => MediaChange { removed: vec![clip.to_string()], ..Default::default() },
+                _ => return Err(at("rename takes two clips, missing one".into())),
+            };
+            let out = hub.media(&change, now);
+            deliver(out, &mut screens);
+        } else if let Some(rest) = l.strip_prefix("ovr ") {
+            ensure_read(&screens[&cur])?;
+            let game = hub.game.game.clone().unwrap_or_default();
+            let mut w = rest.split_whitespace();
+            let what = w.next().unwrap_or("");
+            let read = |f: Option<&str>| -> Result<String, String> {
+                let (Some(dir), Some(f)) = (dir, f) else { return Err(at("ovr page and lineup take a file, and need a folder".into())) };
+                std::fs::read_to_string(dir.join(f)).map_err(|e| at(format!("{f}: {e}")))
+            };
+            let out = match what {
+                "fail" => hub.ovr_failed(&game),
+                "page" => hub.ovr_page(&game, ovr::parse_events(&read(w.next())?).ok_or_else(|| at("not an events page".into()))?),
+                "games" => {
+                    let (Some(date), file, Some(time)) = (w.next(), w.next(), w.next()) else {
+                        return Err(at("ovr games takes a date, a file and hh:mm".into()));
+                    };
+                    let games = ovr::parse_games(&read(file)?).ok_or_else(|| at("not a games page".into()))?;
+                    hub.game.today = Some(date.into());
+                    hub.game.listed(date, &games, date, time, now);
+                    Out::default()
+                }
+                "poller" => {
+                    hub.game.poller = true;
+                    Out::default()
+                }
+                "lineup" => {
+                    hub.ovr_roster(&game, ovr::parse_lineup(&read(w.next())?).ok_or_else(|| at("not a line-up page".into()))?);
+                    Out::default()
+                }
+                _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
+            };
+            deliver(out, &mut screens);
         } else if let Some(line) = l.strip_prefix(">> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
@@ -67,6 +127,12 @@ pub fn run(text: &str) -> Result<(), String> {
             ensure_read(s)?;
             let out = hub.line(s.id, line, now);
             deliver(out, &mut screens);
+        } else if let Some(want) = l.strip_prefix("<~ ") {
+            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
+            if !has(want, &got) {
+                return Err(at(format!("got: {got}")));
+            }
         } else if l == "<" || l.starts_with("< ") {
             let want = l.get(2..).unwrap_or("");
             let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
@@ -104,6 +170,20 @@ fn deliver(out: Out, screens: &mut HashMap<String, Screen>) {
     }
 }
 
+/// `got` is a JSON object with at least `want`'s keys, with the same values (an object in it: at least its keys).
+fn has(want: &str, got: &str) -> bool {
+    fn within(w: &Value, g: &Value) -> bool {
+        match (w, g) {
+            (Value::Object(w), Value::Object(g)) => w.iter().all(|(k, v)| g.get(k).is_some_and(|x| within(v, x))),
+            _ => w == g,
+        }
+    }
+    match (serde_json::from_str::<Value>(want), serde_json::from_str::<Value>(got)) {
+        (Ok(w @ Value::Object(_)), Ok(g)) => within(&w, &g),
+        _ => false,
+    }
+}
+
 /// Lines match; JSON matches as JSON, with `seq` and `rev` checked only where the expected line has them.
 fn same(want: &str, got: &str) -> bool {
     if want == got || want == "..." {
@@ -118,6 +198,7 @@ fn same(want: &str, got: &str) -> bool {
             }
             w == g
         }
+        (Ok(w @ Value::Array(_)), Ok(g @ Value::Array(_))) => w == g,
         _ => false,
     }
 }
@@ -135,5 +216,8 @@ mod tests {
         assert!(e.contains("line 2") && e.contains("got: 201 PING OK"), "{e}");
         assert!(same(r#"{"a":1}"#, r#"{"seq":4,"rev":9,"a":1}"#));
         assert!(!same(r#"{"seq":3,"a":1}"#, r#"{"seq":4,"a":1}"#));
+        assert!(has(r#"{"a":1}"#, r#"{"a":1,"b":2}"#));
+        assert!(!has(r#"{"a":1,"c":3}"#, r#"{"a":1,"b":2}"#));
+        assert!(has(r#"{"m":{"a":1}}"#, r#"{"m":{"a":1,"b":2}}"#));
     }
 }

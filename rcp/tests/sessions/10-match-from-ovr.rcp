@@ -1,0 +1,92 @@
+# Following a game on OVR: pages read by the fetcher (fake teams and players), turned into MATCH events.
+>> SUBSCRIBE MATCH
+> MATCH SET SCORE 2 0
+< 202 MATCH OK
+< 101 MATCHINFO
+< {"score":{"home":2,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
+> MATCH GAME 1000001
+< 202 MATCH OK
+< 101 OVR
+< {"game":"1000001","polling":false,"connected":false,"last_update":null}
+# Failed fetches before the first page: still not connected, so nothing is sent.
+ovr fail
+ovr fail
+ovr fail
+ovr lineup ../ovr/lineup.html
+ovr page ../ovr/events-live-1.html
+< 101 OVR
+< {"game":"1000001","polling":false,"connected":true,"last_update":"2026-12-20 10:20:00"}
+< 101 MATCH
+< {"id":"0000-gk_in-TBY","type":"gk_in","period":1,"clock":"00:00","team":"TBY","details":{"player":{"number":1,"first":"Greta","last":"Påhittad"}},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"0000-gk_in-PRV","type":"gk_in","period":1,"clock":"00:00","team":"PRV","details":{"player":{"number":30,"first":"Iris","last":"Dummy"}},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"0106-penalty-TBY","type":"penalty","period":1,"clock":"01:06","team":"TBY","details":{"penalty":"2 min","minutes":2,"player":{"number":5,"first":"Dora","last":"Låtsas Berg"},"reason":"Interference","from":"01:06","to":"03:06"},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"0614-penalty-TBY","type":"penalty","period":1,"clock":"06:14","team":"TBY","details":{"penalty":"2 min","minutes":2,"player":null,"reason":"Too many players on the ice","from":"06:14","to":"08:14"},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"0724-goal-PRV","type":"goal","period":1,"clock":"07:24","team":"PRV","details":{"score":[0,1],"situation":"PP1","scorer":{"number":21,"first":"Anna","last":"Testsson"},"assists":[]},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","details":{},"read":false,"changed":false}
+< 101 MATCHINFO
+< {"score":{"home":0,"away":1},"period":1,"clock":"09:30","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+# OVR's data rules while it is connected.
+> MATCH SET HOME 3
+< 403 MATCH ERROR
+> MATCH LOG 2
+< 200 MATCH OK
+< {"id":"0724-goal-PRV","type":"goal","period":1,"clock":"07:24","team":"PRV","details":{"score":[0,1],"situation":"PP1","scorer":{"number":21,"first":"Anna","last":"Testsson"},"assists":[]},"read":false,"changed":false}
+< {"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","details":{},"read":false,"changed":false}
+<
+> MATCH ROSTER
+< 201 MATCH OK
+< ...
+# The same page again: nothing new.
+ovr page ../ovr/events-live-1.html
+# Later: the timeout taken back, the penalty cut short by the goal, the goal's assist added, a new goal, a goalie change.
+ovr page ../ovr/events-live-2.html
+< 101 OVR
+< {"game":"1000001","polling":false,"connected":true,"last_update":"2026-12-20 10:41:12"}
+< 101 MATCH
+< {"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","removed":true,"read":false,"changed":false}
+< 101 MATCH
+< {"id":"0614-penalty-TBY","type":"penalty","period":1,"clock":"06:14","team":"TBY","details":{"penalty":"2 min","minutes":2,"player":null,"reason":"Too many players on the ice","from":"06:14","to":"07:24"},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"0724-goal-PRV","type":"goal","period":1,"clock":"07:24","team":"PRV","details":{"score":[0,1],"situation":"PP1","scorer":{"number":21,"first":"Anna","last":"Testsson"},"assists":[{"number":9,"first":"Beda","last":"Provare"}]},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"1706-goal-PRV","type":"goal","period":1,"clock":"17:06","team":"PRV","details":{"score":[0,2],"situation":"EQ","scorer":{"number":21,"first":"Anna","last":"Testsson"},"assists":[{"number":9,"first":"Beda","last":"Provare"},{"number":17,"first":"Cilla","last":"Exempelsson"}]},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"2000-gk_out-TBY","type":"gk_out","period":2,"clock":"20:00","team":"TBY","details":{"player":{"number":1,"first":"Greta","last":"Påhittad"}},"read":false,"changed":false}
+< 101 MATCH
+< {"id":"2000-gk_in-TBY","type":"gk_in","period":2,"clock":"20:00","team":"TBY","details":{"player":{"number":31,"first":"Hanna","last":"Fejk-Lund"}},"read":false,"changed":false}
+< 101 MATCHINFO
+< {"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+> MATCH INFO
+< 201 MATCH OK
+<~ {"game":"1000001","ovr":true,"polling":false,"connected":true,"last_update":"2026-12-20 10:41:12","home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"penalties":[],"updated":"2026-12-20 10:41:12","stats":null}
+# Two failed fetches are a hiccup; the third means OVR is down, and the score can be set by hand again.
+ovr fail
+ovr fail
+ovr fail
+< 101 OVR
+< {"game":"1000001","polling":false,"connected":false,"last_update":"2026-12-20 10:41:12"}
+> MATCH SET HOME 1
+< 202 MATCH OK
+< 101 MATCHINFO
+< {"score":{"home":1,"away":2},"period":2,"clock":"20:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+# Back: the page is the same as the last one read, so only the link and the score come back.
+ovr page ../ovr/events-live-2.html
+< 101 OVR
+< {"game":"1000001","polling":false,"connected":true,"last_update":"2026-12-20 10:41:12"}
+< 101 MATCHINFO
+< {"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+# Another game: the link is down until its first page, and the old game's pages are dropped.
+> MATCH GAME 1000002
+< 202 MATCH OK
+< 101 OVR
+< {"game":"1000002","polling":false,"connected":false,"last_update":null}
+< 101 MATCHINFO
+< {"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"home":null,"away":null,"penalties":[]}
+> MATCH LOG
+< 200 MATCH OK
+<

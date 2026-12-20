@@ -164,7 +164,13 @@ pub fn faces(g: &Game) -> Vec<KeyFace> {
             let info = |label: &str| KeyFace { label: label.into(), color: color.clone(), ..KeyFace::default() };
             k[NOW_SLOT] = KeyFace {
                 icon: slot.map(|s| s.ic.clone()).filter(|i| !i.is_empty()).unwrap_or_else(|| "play".into()),
-                sub: if n.paused { "Paused".into() } else if n.fade > 0.0 { "Fading".into() } else { "Now playing".into() },
+                sub: if n.paused {
+                    "Paused".into()
+                } else if n.fade > 0.0 {
+                    "Fading".into()
+                } else {
+                    "Now playing".into()
+                },
                 ..info(slot.map(|s| s.name.as_str()).unwrap_or("Queue"))
             };
             k[NOW_TITLE] = KeyFace { sub: "Title".into(), ..info(&t.t) };
@@ -192,12 +198,14 @@ pub fn faces(g: &Game) -> Vec<KeyFace> {
         color: "led".into(),
         ..KeyFace::default()
     };
-    k[CLOCK] = KeyFace { big: mmss(g.clock), sub: if g.clock_run { "Running".into() } else { "Stopped".into() }, lit: g.clock_run, ..face("Clock", "", "blue") };
-    k[PERIOD] = KeyFace {
-        big: if g.period > 3 { "OT".into() } else { format!("P{}", g.period) },
-        sub: "Next ›".into(),
-        ..face("Period", "", "blue")
+    k[CLOCK] = KeyFace {
+        big: mmss(g.clock),
+        sub: if g.clock_run { "Running".into() } else { "Stopped".into() },
+        lit: g.clock_run,
+        ..face("Clock", "", "blue")
     };
+    k[PERIOD] =
+        KeyFace { big: if g.period > 3 { "OT".into() } else { format!("P{}", g.period) }, sub: "Next ›".into(), ..face("Period", "", "blue") };
     k[NEW_GAME] = KeyFace { sub: "Hold 2 s".into(), hold: true, ..face("New game", "whistle", "danger") };
     k
 }

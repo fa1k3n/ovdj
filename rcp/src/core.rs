@@ -10,7 +10,7 @@
 //! - When a song ends for any reason but CLEAR, it goes to Played and the next song from the queue is cued,
 //!   unless one is cued already. `END` is sent when the song starts to fade out.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Map, Value, json};
 
@@ -29,7 +29,9 @@ pub enum Run {
     Running,
     Paused,
     /// Covered by a higher lane; `paused` says how it was when covered.
-    Suspended { paused: bool },
+    Suspended {
+        paused: bool,
+    },
 }
 
 /// The song in a lane's foreground.
@@ -92,7 +94,62 @@ impl Lane {
 pub struct Channel {
     pub master: f64,
     pub duck: f64,
+    /// How the channel's levels map to gain.
+    pub curve: Curve,
     pub lanes: BTreeMap<u32, Lane>,
+    /// How the sound output is, as the audio edge last said; none until an edge says.
+    pub output: Option<OutputState>,
+}
+
+/// How a channel's levels (lane volume, duck, master volume and fades, 0 to 2) map to gain. Each level is
+/// mapped on its own and the gains multiply; a fade moves its level evenly and maps every step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Curve {
+    /// The gain is the level.
+    Linear,
+    /// The gain is the level squared, as the engine does it: 0.5 is a quarter (-12 dB), 2.0 is 4× (+12 dB).
+    #[default]
+    Square,
+    /// Even in dB: 1.0 is 0 dB and each 0.1 below is 6 dB less, down to -60 dB just above 0.0; 0.0 is silence.
+    /// Above 1.0 it is as SQUARE (2.0 is +12 dB), so no level can go further up than with SQUARE.
+    Log,
+}
+
+impl Curve {
+    pub fn parse(w: &str) -> Option<Curve> {
+        match w.to_ascii_uppercase().as_str() {
+            "LINEAR" => Some(Curve::Linear),
+            "SQUARE" => Some(Curve::Square),
+            "LOG" => Some(Curve::Log),
+            _ => None,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Curve::Linear => "LINEAR",
+            Curve::Square => "SQUARE",
+            Curve::Log => "LOG",
+        }
+    }
+    /// The gain for a level.
+    pub fn gain(self, level: f64) -> f64 {
+        let l = level.max(0.0);
+        match self {
+            Curve::Linear => l,
+            Curve::Square => l * l,
+            Curve::Log if l == 0.0 => 0.0,
+            Curve::Log if l <= 1.0 => 10f64.powf(60.0 * (l - 1.0) / 20.0),
+            Curve::Log => l * l,
+        }
+    }
+}
+
+/// The channel's sound output: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no sound
+/// on purpose), and what went wrong last, in words for the operator.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OutputState {
+    pub state: String,
+    pub error: Option<String>,
 }
 
 /// A change for the screens: `101 NAME` and a line of JSON.
@@ -106,11 +163,35 @@ pub struct Event {
 /// What the audio engine should do. The core decides; an edge plays.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Audio {
-    Start { lane: Addr, clip: String, from: u64, fade_in: u64 },
-    Stop { lane: Addr, fade: u64 },
-    Pause { lane: Addr, fade: u64 },
-    Resume { lane: Addr, fade_in: u64 },
-    Level { target: Addr, prop: MixerProp, level: f64, ms: u64 },
+    Start {
+        lane: Addr,
+        clip: String,
+        from: u64,
+        fade_in: u64,
+    },
+    Stop {
+        lane: Addr,
+        fade: u64,
+    },
+    Pause {
+        lane: Addr,
+        fade: u64,
+    },
+    Resume {
+        lane: Addr,
+        fade_in: u64,
+    },
+    Level {
+        target: Addr,
+        prop: MixerProp,
+        level: f64,
+        ms: u64,
+    },
+    /// How the channel's levels map to gain from now.
+    Curve {
+        channel: u32,
+        curve: Curve,
+    },
 }
 
 /// The answer to a command, before the hub adds the code and the command's name.
@@ -137,12 +218,33 @@ impl Fx {
     }
 }
 
+/// What the media scanner saw change in the folder since it last looked.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MediaChange {
+    /// Clips new to the index (new files, files back again, and the new names of renamed files), and clips
+    /// whose file changed.
+    pub added: Vec<(String, ClipInfo)>,
+    /// Clips whose file is gone: now missing.
+    pub removed: Vec<String>,
+    /// Old name → new name: the same content under another path. The old name leaves the index.
+    pub renamed: Vec<(String, String)>,
+}
+
+impl MediaChange {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty() && self.renamed.is_empty()
+    }
+}
+
 /// How long a covered or resumed song fades when no MIX is given.
 pub const FADE: u64 = 800;
 
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
     pub media: BTreeMap<String, ClipInfo>,
+    /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
+    /// under another name.
+    pub missing: BTreeSet<String>,
     /// The one Spotify cue held ready (only one Spotify track can sound at a time).
     hot: Option<Addr>,
 }
@@ -160,10 +262,29 @@ impl Default for Core {
 impl Core {
     /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
     pub fn new() -> Core {
-        let music = [(10, "Intermission", true), (20, "Pause music", true), (30, "Power play", false), (40, "Penalty", false), (50, "Away goal", false), (60, "Home goal", false)];
-        let ch1 = Channel { master: 1.0, duck: 1.0, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
-        let ch2 = Channel { master: 1.0, duck: 1.0, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
-        Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), hot: None }
+        let music = [
+            (10, "Intermission", true),
+            (20, "Pause music", true),
+            (30, "Power play", false),
+            (40, "Penalty", false),
+            (50, "Away goal", false),
+            (60, "Home goal", false),
+        ];
+        let ch1 = Channel {
+            master: 1.0,
+            duck: 1.0,
+            curve: Curve::default(),
+            output: None,
+            lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect(),
+        };
+        let ch2 = Channel {
+            master: 1.0,
+            duck: 1.0,
+            curve: Curve::default(),
+            output: None,
+            lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect(),
+        };
+        Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None }
     }
 
     fn lane(&mut self, a: Addr) -> Result<&mut Lane, u16> {
@@ -209,8 +330,10 @@ impl Core {
                     Some(Run::Running) => {} // a double tap: nothing new to start
                     Some(_) => self.wake(*addr, mix.unwrap_or(FADE), now, &mut fx),
                     None => {
-                        let cue = lane.bg.take().ok_or(404u16)?;
-                        let info = self.clip(&cue.clip).map_err(|_| 404u16)?;
+                        // A missing clip answers 404 and stays cued, so it plays once its file is back.
+                        let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
+                        let info = self.clip(&clip)?;
+                        let cue = self.lane(*addr)?.bg.take().expect("cued");
                         let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running };
                         self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), now, &mut fx);
                     }
@@ -266,6 +389,16 @@ impl Core {
                 Reply::Ok
             }
             Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
+            Command::Curve { channel, curve } => {
+                let ch = self.channels.get_mut(channel).ok_or(401u16)?;
+                let Some(curve) = curve else { return Ok((Reply::One(ch.curve.name().into()), fx)) };
+                if ch.curve != *curve {
+                    ch.curve = *curve;
+                    fx.ev("MIXER", json!({"channel": channel, "property": "CURVE", "curve": curve.name()}));
+                    fx.audio.push(Audio::Curve { channel: *channel, curve: *curve });
+                }
+                Reply::Ok
+            }
             Command::Queue { addr, op } => self.queue(*addr, op, &mut fx)?,
             Command::Cls(folder) => {
                 let prefix = folder.as_deref().map(|f| format!("{}/", f.trim_end_matches('/')));
@@ -293,14 +426,18 @@ impl Core {
     fn cued(&self, a: Addr, fx: &mut Fx) {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
         match &lane.bg {
-            Some(c) => fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)})),
+            Some(c) => {
+                let mut body = json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)});
+                self.mark(&mut body, &c.clip);
+                fx.ev("LOADBG", body)
+            }
             None => fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": null})),
         }
     }
 
     fn queue_event(&self, a: Addr, fx: &mut Fx) {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
-        fx.ev("QUEUE", json!({"layer": a.to_string(), "queue": queue_json(&lane.queue), "history": history_json(&lane.history)}));
+        fx.ev("QUEUE", json!({"layer": a.to_string(), "queue": self.queue_json(&lane.queue), "history": history_json(&lane.history)}));
     }
 
     /// Start `fg` in lane `a`: lanes below it are covered, lanes above it end.
@@ -398,7 +535,10 @@ impl Core {
             .channels
             .iter()
             .flat_map(|(c, ch)| {
-                ch.lanes.iter().filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && f.position(now) >= f.length)).map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
+                ch.lanes
+                    .iter()
+                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && f.position(now) >= f.length))
+                    .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
             })
             .collect();
         for a in done {
@@ -418,11 +558,44 @@ impl Core {
         fx
     }
 
+    /// The sound output of a channel changed (from the audio edge): `OUTPUT` when it is news.
+    pub fn set_output(&mut self, channel: u32, state: &str, error: Option<String>) -> Fx {
+        let mut fx = Fx::default();
+        let Some(ch) = self.channels.get_mut(&channel) else { return fx };
+        let new = OutputState { state: state.into(), error };
+        if ch.output.as_ref() != Some(&new) {
+            fx.ev("OUTPUT", json!({"channel": channel, "output": new.state, "error": new.error}));
+            ch.output = Some(new);
+        }
+        fx
+    }
+
+    /// What the audio engine needs to sound as the core says, after it lost its output: the playing lanes from
+    /// where they are now, and the paused ones paused there. Suspended lanes stay silent.
+    pub fn replay(&self, channel: u32, now: u64) -> Vec<Audio> {
+        let Some(ch) = self.channels.get(&channel) else { return Vec::new() };
+        let mut audio = Vec::new();
+        for (n, l) in &ch.lanes {
+            let Some(fg) = l.fg.as_ref().filter(|f| f.sounding()) else { continue };
+            let lane = Addr { channel, layer: Some(*n) };
+            let paused = fg.run == Run::Paused;
+            audio.push(Audio::Start { lane, clip: fg.clip.clone(), from: fg.position(now), fade_in: if paused { 0 } else { FADE } });
+            if paused {
+                audio.push(Audio::Pause { lane, fade: 0 });
+            }
+        }
+        audio
+    }
+
     /// The lanes playing now and where they are, for `TIME` events.
     pub fn running(&self, now: u64) -> Vec<(Addr, u64)> {
         self.channels
             .iter()
-            .flat_map(|(c, ch)| ch.lanes.iter().filter_map(move |(n, l)| l.fg.as_ref().filter(|f| f.run == Run::Running).map(|f| (Addr { channel: *c, layer: Some(*n) }, f.position(now)))))
+            .flat_map(|(c, ch)| {
+                ch.lanes.iter().filter_map(move |(n, l)| {
+                    l.fg.as_ref().filter(|f| f.run == Run::Running).map(|f| (Addr { channel: *c, layer: Some(*n) }, f.position(now)))
+                })
+            })
             .collect()
     }
 
@@ -541,7 +714,9 @@ impl Core {
 
     fn lane_json(&self, a: Addr, l: &Lane, now: u64) -> Value {
         let fg = |want: bool| {
-            l.fg.as_ref().filter(|f| f.sounding() == want).map(|f| json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running}))
+            l.fg.as_ref()
+                .filter(|f| f.sounding() == want)
+                .map(|f| json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running}))
         };
         json!({
             "name": l.name,
@@ -549,15 +724,117 @@ impl Core {
             "volume": l.volume,
             "foreground": fg(true),
             "suspended": fg(false),
-            "background": l.bg.as_ref().map(|c| json!({"clip": c.clip, "seek": c.seek, "length": self.media.get(&c.clip).map(|i| i.length), "hot": !is_spotify(&c.clip) || self.hot == Some(a)})),
-            "queue": queue_json(&l.queue),
+            "background": l.bg.as_ref().map(|c| {
+                let mut b = json!({"clip": c.clip, "seek": c.seek, "length": self.media.get(&c.clip).map(|i| i.length), "hot": !is_spotify(&c.clip) || self.hot == Some(a)});
+                self.mark(&mut b, &c.clip);
+                b
+            }),
+            "queue": self.queue_json(&l.queue),
             "history": history_json(&l.history),
         })
     }
 
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
-        let layers: Map<String, Value> = ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
-        json!({"mastervolume": ch.master, "duck": ch.duck, "layers": layers})
+        let layers: Map<String, Value> =
+            ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
+        let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "layers": layers});
+        if let Some(o) = &ch.output {
+            v["output"] = json!({"state": o.state, "error": o.error});
+        }
+        v
+    }
+
+    /// `"missing": true` on a cue whose file is gone; nothing otherwise, so the usual JSON stays as it was.
+    fn mark(&self, body: &mut Value, clip: &str) {
+        if self.missing.contains(clip) {
+            body["missing"] = true.into();
+        }
+    }
+
+    fn queue_json(&self, q: &VecDeque<Cue>) -> Value {
+        q.iter()
+            .map(|c| {
+                let mut b = json!({"clip": c.clip, "seek": c.seek});
+                self.mark(&mut b, &c.clip);
+                b
+            })
+            .collect()
+    }
+
+    /// The media scanner saw the folder change: the index follows, a `MEDIA` event tells the screens, and lanes
+    /// holding a clip that was renamed, went missing or came back send `LOADBG` and `QUEUE` again.
+    pub fn media_changed(&mut self, ch: &MediaChange) -> Fx {
+        let mut fx = Fx::default();
+        if ch.is_empty() {
+            return fx;
+        }
+        fx.ev(
+            "MEDIA",
+            json!({
+                "added": ch.added.iter().map(|(c, _)| c).collect::<Vec<_>>(),
+                "removed": ch.removed,
+                "renamed": ch.renamed.iter().map(|(from, to)| json!({"from": from, "to": to})).collect::<Vec<_>>(),
+            }),
+        );
+        let mut touched = BTreeSet::new();
+        for (old, new) in &ch.renamed {
+            self.rename_clip(old, new);
+            touched.insert(new.clone());
+        }
+        for (clip, info) in &ch.added {
+            self.media.insert(clip.clone(), info.clone());
+            if self.missing.remove(clip) {
+                touched.insert(clip.clone());
+            }
+        }
+        for clip in &ch.removed {
+            self.clip_missing(clip);
+            touched.insert(clip.clone());
+        }
+        for (c, ch) in &self.channels {
+            for (n, l) in &ch.lanes {
+                let a = Addr { channel: *c, layer: Some(*n) };
+                if l.bg.as_ref().is_some_and(|b| touched.contains(&b.clip)) {
+                    self.cued(a, &mut fx);
+                }
+                if l.queue.iter().chain(&l.history).any(|q| touched.contains(&q.clip)) {
+                    self.queue_event(a, &mut fx);
+                }
+            }
+        }
+        fx
+    }
+
+    /// A file was renamed or moved: the clip takes the new name, and so does every lane that holds it (playing,
+    /// cued, queued or played). A clip that was missing is found again.
+    pub fn rename_clip(&mut self, old: &str, new: &str) {
+        if let Some(info) = self.media.remove(old) {
+            self.media.insert(new.into(), info);
+        }
+        if self.missing.remove(old) {
+            self.missing.remove(new);
+        }
+        let follow = |clip: &mut String| {
+            if clip == old {
+                *clip = new.into();
+            }
+        };
+        for l in self.channels.values_mut().flat_map(|c| c.lanes.values_mut()) {
+            if let Some(f) = &mut l.fg {
+                follow(&mut f.clip);
+            }
+            for q in l.bg.iter_mut().chain(&mut l.queue).chain(&mut l.history) {
+                follow(&mut q.clip);
+            }
+        }
+    }
+
+    /// A file is gone: the clip leaves the index (CLS, CINF), and lanes that hold it report it missing. Playing
+    /// it answers 404; a song already playing is left to the audio engine.
+    pub fn clip_missing(&mut self, clip: &str) {
+        if self.media.remove(clip).is_some() {
+            self.missing.insert(clip.into());
+        }
     }
 
     /// The state for SUBSCRIBE and INFO: everything, a channel or a lane.
@@ -577,10 +854,6 @@ impl Core {
             }
         }
     }
-}
-
-fn queue_json(q: &VecDeque<Cue>) -> Value {
-    q.iter().map(|c| json!({"clip": c.clip, "seek": c.seek})).collect()
 }
 
 fn history_json(h: &[Cue]) -> Value {
@@ -675,6 +948,105 @@ mod tests {
         assert_eq!(names(&fx), ["LOADBG"]);
         assert_eq!(fx.events[0].body["clip"], Value::Null);
         assert_eq!(c.channels[&1].lanes[&60].queue.len(), 1);
+    }
+
+    #[test]
+    fn a_renamed_clip_is_followed_by_the_lanes() {
+        let mut c = core();
+        let q = |clip: &str| Command::Queue { addr: at(60), op: QueueOp::Add { clip: clip.into(), seek: 0, at: None } };
+        c.apply(&play("goals/b", 60), 0).unwrap();
+        c.apply(&q("goals/a"), 0).unwrap();
+        c.apply(&q("goals/a"), 0).unwrap();
+        let fx = c.media_changed(&MediaChange { renamed: vec![("goals/a".into(), "goals/new".into())], ..Default::default() });
+        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "QUEUE"]);
+        assert_eq!(fx.events[0].body["renamed"], json!([{"from": "goals/a", "to": "goals/new"}]));
+        let lane = &c.channels[&1].lanes[&60];
+        assert_eq!(lane.bg.as_ref().unwrap().clip, "goals/new");
+        assert_eq!(lane.queue[0].clip, "goals/new");
+        assert!(c.media.contains_key("goals/new") && !c.media.contains_key("goals/a"));
+        // The playing song follows too, and goes to Played under its new name.
+        c.rename_clip("goals/b", "goals/b2");
+        c.tick(90_000);
+        assert_eq!(c.channels[&1].lanes[&60].history[0].clip, "goals/b2");
+    }
+
+    #[test]
+    fn a_missing_clip_stays_cued_answers_404_and_comes_back() {
+        let mut c = core();
+        c.apply(&Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: 0, mix: None }, 0).unwrap();
+        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/a".into(), seek: 0, at: None } }, 0).unwrap();
+        let fx = c.media_changed(&MediaChange { removed: vec!["goals/a".into()], ..Default::default() });
+        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "QUEUE"]);
+        assert_eq!(fx.events[1].body["missing"], true);
+        assert_eq!(fx.events[2].body["queue"][0]["missing"], true);
+        assert_eq!(c.apply(&Command::Play { addr: at(60), clip: None, seek: 0, mix: None }, 0).unwrap_err(), 404);
+        assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
+        assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
+        assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
+        // Found again under a new name: no longer missing, and it plays.
+        let info = ClipInfo { length: 100_000, title: None, artist: None };
+        c.media_changed(&MediaChange {
+            added: vec![("goals/a2".into(), info)],
+            renamed: vec![("goals/a".into(), "goals/a2".into())],
+            ..Default::default()
+        });
+        assert!(c.missing.is_empty());
+        let info = c.info(Some(at(60)), 0).unwrap();
+        assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: 0, mix: None }, 0).unwrap();
+        assert_eq!(c.running(1_000), [(at(60), 1_000)]);
+    }
+
+    #[test]
+    fn the_curve_is_a_channel_setting() {
+        let mut c = core();
+        let curve = |curve| Command::Curve { channel: 1, curve };
+        assert_eq!(c.apply(&curve(None), 0).unwrap().0, Reply::One("SQUARE".into()), "SQUARE by default");
+        let (_, fx) = c.apply(&curve(Some(Curve::Log)), 0).unwrap();
+        assert_eq!(fx.events[0].body, *json!({"channel": 1, "property": "CURVE", "curve": "LOG"}).as_object().unwrap());
+        assert_eq!(fx.audio, [Audio::Curve { channel: 1, curve: Curve::Log }]);
+        assert_eq!(c.apply(&curve(None), 0).unwrap().0, Reply::One("LOG".into()));
+        assert!(c.apply(&curve(Some(Curve::Log)), 0).unwrap().1.events.is_empty(), "no news");
+        assert_eq!(c.info(None, 0).unwrap()["channels"]["1"]["curve"], "LOG");
+        assert_eq!(c.info(None, 0).unwrap()["channels"]["2"]["curve"], "SQUARE", "per channel");
+        assert_eq!(c.apply(&Command::Curve { channel: 9, curve: None }, 0).unwrap_err(), 401);
+    }
+
+    #[test]
+    fn the_curves_map_levels_to_gain() {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        for cv in [Curve::Linear, Curve::Square, Curve::Log] {
+            assert_eq!(cv.gain(0.0), 0.0, "{cv:?}: 0 is silence");
+            assert!(close(cv.gain(1.0), 1.0), "{cv:?}: 1 is as recorded");
+        }
+        assert!(close(Curve::Linear.gain(0.5), 0.5) && close(Curve::Linear.gain(2.0), 2.0));
+        assert!(close(Curve::Square.gain(0.5), 0.25) && close(Curve::Square.gain(2.0), 4.0));
+        assert!(close(Curve::Log.gain(0.5), 10f64.powf(-1.5)), "-30 dB");
+        assert!(close(Curve::Log.gain(0.9), 10f64.powf(-0.3)), "-6 dB");
+        assert!(close(Curve::Log.gain(0.001), 10f64.powf(-2.997)), "just above 0 is about -60 dB");
+        assert!(close(Curve::Log.gain(1.5), 2.25) && close(Curve::Log.gain(2.0), 4.0), "above 1 as SQUARE");
+        let mut last = -1.0;
+        for i in 0..=200 {
+            let g = Curve::Log.gain(i as f64 / 100.0);
+            assert!(g > last, "LOG rises all the way, at {i}");
+            last = g;
+        }
+    }
+
+    #[test]
+    fn the_output_is_news_once_and_replays_what_should_sound() {
+        let mut c = core();
+        assert_eq!(names(&c.set_output(1, "ok", None)), ["OUTPUT"]);
+        assert!(c.set_output(1, "ok", None).events.is_empty(), "no news");
+        assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"], json!({"state": "ok", "error": null}));
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&play("goals/a", 60), 1_000).unwrap();
+        c.apply(&Command::Pause(at(60)), 3_000).unwrap();
+        assert_eq!(
+            c.replay(1, 9_000),
+            [Audio::Start { lane: at(60), clip: "goals/a".into(), from: 2_000, fade_in: 0 }, Audio::Pause { lane: at(60), fade: 0 }],
+            "the suspended pause music stays silent"
+        );
     }
 
     #[test]
