@@ -31,6 +31,10 @@ class EngineClient : public QObject {
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
     /// Spotify's status from the engine: state (off, out, login, connecting, ready, error), user, text, url, redirect, sim.
     Q_PROPERTY(QVariantMap spotify READ spotify NOTIFY spotifyChanged)
+    /// The engine's sound output: output (ok, missing, lost, off) and error, the words for the operator.
+    Q_PROPERTY(QVariantMap audio READ audio NOTIFY audioChanged)
+    /// True when the engine has no sound output it should have: show it loudly.
+    Q_PROPERTY(bool silent READ silent NOTIFY audioChanged)
     Q_PROPERTY(double pos READ pos NOTIFY ticked)
     Q_PROPERTY(double fadeLeft READ fadeLeft NOTIFY ticked)
     Q_PROPERTY(double clock READ clock NOTIFY ticked)
@@ -66,6 +70,11 @@ public:
     bool dirty() const;
     QVariantList sessions() const { return m_sessions; }
     QVariantMap spotify() const { return m_spotify; }
+    QVariantMap audio() const { return m_audio; }
+    bool silent() const {
+        const QString o = m_audio.value("output").toString();
+        return m_connected && (o == "missing" || o == "lost");
+    }
     double pos() const { return m_pos; }
     double fadeLeft() const { return m_fade; }
     double clock() const { return m_clock; }
@@ -126,6 +135,7 @@ signals:
     void stateChanged();
     void sessionsChanged();
     void spotifyChanged();
+    void audioChanged();
     void deckChanged();
     void ticked();
     /// A message for the user from the engine, or about the connection.
@@ -148,6 +158,7 @@ private:
     QJsonObject m_state;
     QVariantList m_sessions;
     QVariantMap m_spotify;
+    QVariantMap m_audio;
     QJsonObject m_deck;
     double m_pos = 0, m_fade = 0, m_clock = 0;
 };

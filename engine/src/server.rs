@@ -2,6 +2,7 @@
 //! See docs/protocol.md.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,10 +14,10 @@ use axum::routing::get;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, watch};
 use tower_http::services::ServeDir;
 
-use crate::audio::Audio;
+use crate::audio::{Audio, Health, Output};
 use crate::deck::{Deck, DeckCmd, Press};
 use crate::game::{Command, Effect, Game};
 use crate::sessions::{self, Store};
@@ -28,7 +29,15 @@ pub struct App {
     game: Mutex<Game>,
     tx: broadcast::Sender<String>,
     audio: Audio,
-    save: PathBuf,
+    /// How the sound output is (#1).
+    health: watch::Receiver<Health>,
+    /// The one writer of game.json (#2).
+    saver: crate::save::Saver,
+    /// Something every screen must hear about when it connects, such as a damaged game.json (#2).
+    warning: Mutex<Option<String>>,
+    /// When the ticker last ran, in ms since `born`: /health fails when it stops (#3).
+    beat: AtomicU64,
+    born: Instant,
     store: Store,
     spotify: Arc<Spotify>,
     /// The Stream Deck's keys and settings (requirements/04-sd-stream-deck.md).
@@ -81,12 +90,67 @@ struct StateMsg<'a> {
 }
 
 impl App {
-    pub fn new(game: Game, audio: Audio, save: PathBuf, store: Store, spotify: Arc<Spotify>, fails: mpsc::UnboundedReceiver<Failure>) -> Arc<App> {
+    pub fn new(game: Game, audio: Audio, health: watch::Receiver<Health>, save: PathBuf, store: Store, spotify: Arc<Spotify>, fails: mpsc::UnboundedReceiver<Failure>) -> Arc<App> {
         let (tx, _) = broadcast::channel(64);
         let deck = Deck::new(&game, Some(save.with_file_name("deck.json")));
-        let app = Arc::new(App { game: Mutex::new(game), tx, audio, save, store, spotify, deck });
+        let saver = crate::save::Saver::new(save);
+        let app = Arc::new(App {
+            game: Mutex::new(game), tx, audio, health: health.clone(), saver, warning: Mutex::new(None),
+            beat: AtomicU64::new(0), born: Instant::now(), store, spotify, deck,
+        });
         tokio::spawn(app.clone().spotify_news(fails));
+        tokio::spawn(app.clone().audio_news(health));
         app
+    }
+
+    /// Tell every screen now and on connect, for as long as the engine runs.
+    pub fn warn(&self, text: String) {
+        tracing::error!("{text}");
+        let msg = json!({"type": "error", "code": "warning", "text": text}).to_string();
+        let _ = self.tx.send(msg.clone());
+        *self.warning.lock().unwrap() = Some(msg);
+    }
+
+    /// Write the last snapshot of the game before the engine stops.
+    pub fn flush(&self) {
+        self.saver.flush();
+    }
+
+    fn audio_msg(h: &Health) -> String {
+        let mut v = serde_json::to_value(h).expect("health");
+        v["type"] = "audio".into();
+        v.to_string()
+    }
+
+    /// Tell everyone how the sound output is (#1), and when a device comes back, start what should be playing.
+    async fn audio_news(self: Arc<App>, mut health: watch::Receiver<Health>) {
+        let mut before = health.borrow().clone();
+        while health.changed().await.is_ok() {
+            let now = health.borrow_and_update().clone();
+            let _ = self.tx.send(Self::audio_msg(&now));
+            // Back after a failed try (not the first opening at start, which plays what is queued already).
+            if now.output == Output::Ok && before.output != Output::Ok && before.error.is_some() {
+                tracing::info!("audio: the output is back; restarting what should be playing");
+                self.resume_playback();
+            }
+            before = now;
+        }
+    }
+
+    /// For /health: fails when the game can no longer be locked or the ticker has stopped (#3).
+    pub fn health(&self) -> (axum::http::StatusCode, String) {
+        use axum::http::StatusCode;
+        if self.game.is_poisoned() {
+            return (StatusCode::SERVICE_UNAVAILABLE, "the game state is poisoned by a panic".into());
+        }
+        let age = (self.born.elapsed().as_millis() as u64).saturating_sub(self.beat.load(Ordering::Relaxed));
+        if age > 5_000 {
+            return (StatusCode::SERVICE_UNAVAILABLE, format!("the ticker has not run for {} s", age / 1000));
+        }
+        match self.health.borrow().output {
+            Output::Ok | Output::Off => (StatusCode::OK, "ok".into()),
+            o => (StatusCode::OK, format!("ok, but the sound output is {}", serde_json::to_value(o).unwrap_or_default().as_str().unwrap_or("?"))),
+        }
     }
 
     fn spotify_msg(&self) -> String {
@@ -186,6 +250,10 @@ impl App {
             }
             SessionCmd::SessionLoad { name, fresh } => {
                 let mut loaded = match self.store.load(&name) { Ok(g) => g, Err(e) => return err(e) };
+                let dropped = loaded.check();
+                if !dropped.is_empty() {
+                    tracing::warn!("{name}: dropped {}, as it pointed at nothing", dropped.join(", "));
+                }
                 self.audio.send(Effect::Stop);
                 if fresh {
                     loaded.new_game();
@@ -246,8 +314,8 @@ impl App {
     /// Start whatever the loaded game says is playing.
     pub fn resume_playback(&self) {
         let mut g = self.game.lock().unwrap();
-        if let Some(n) = g.now.clone() {
-            let t = g.track(&n).clone();
+        g.check();
+        if let Some((n, t)) = g.now.clone().and_then(|n| g.track(&n).cloned().map(|t| (n, t))) {
             self.audio.send(crate::game::Effect::Play { src: t.src, path: t.path, title: t.t, start: n.pos });
             if n.paused {
                 self.audio.send(crate::game::Effect::Pause);
@@ -263,6 +331,10 @@ impl App {
             let res = g.apply(cmd);
             if res.is_ok() {
                 g.dirty = true;
+            }
+            let dropped = g.check();
+            if !dropped.is_empty() {
+                tracing::warn!("dropped {} after a command, as it pointed at nothing", dropped.join(", "));
             }
             self.drain(&mut g);
             let toast = match res {
@@ -282,10 +354,7 @@ impl App {
     }
 
     fn write(&self, json: String) {
-        let tmp = self.save.with_extension("json.tmp");
-        if let Err(e) = std::fs::write(&tmp, json).and_then(|_| std::fs::rename(&tmp, &self.save)) {
-            tracing::warn!("cannot save {}: {e}", self.save.display());
-        }
+        self.saver.save(json);
     }
 
     // ---------- Stream Deck (requirements/04-sd-stream-deck.md) ----------
@@ -344,6 +413,7 @@ impl App {
         let mut n = 0u64;
         loop {
             iv.tick().await;
+            self.beat.store(self.born.elapsed().as_millis() as u64, Ordering::Relaxed);
             let dt = last.elapsed().as_secs_f64();
             last = Instant::now();
             n += 1;
@@ -382,7 +452,7 @@ impl App {
 pub fn router(app: Arc<App>, web: PathBuf) -> Router {
     Router::new()
         .route("/ws", get(ws))
-        .route("/health", get(|| async { "ok" }))
+        .route("/health", get(|State(app): State<Arc<App>>| async move { app.health() }))
         .route("/spotify/player", get(spotify_page))
         .route("/spotify/player/ws", get(spotify_page_ws))
         .fallback_service(ServeDir::new(web))
@@ -428,13 +498,21 @@ async fn client(sock: WebSocket, app: Arc<App>) {
     let list = app.sessions_msg();
     let sp = app.spotify_msg();
     let deck = app.deck.msg();
+    let audio = App::audio_msg(&app.health.borrow());
+    let warning = app.warning.lock().unwrap().clone();
     if sink.send(Message::Text(hello.into())).await.is_err()
         || sink.send(Message::Text(state.into())).await.is_err()
         || sink.send(Message::Text(list.into())).await.is_err()
         || sink.send(Message::Text(sp.into())).await.is_err()
         || sink.send(Message::Text(deck.into())).await.is_err()
+        || sink.send(Message::Text(audio.into())).await.is_err()
     {
         return;
+    }
+    if let Some(w) = warning {
+        if sink.send(Message::Text(w.into())).await.is_err() {
+            return;
+        }
     }
     tracing::info!("controller connected");
     let out = tokio::spawn(async move {

@@ -1,0 +1,22 @@
+# Spec example "A goal covers the pause music": the pause lane resumes, so it is suspended under the goal
+# song and comes back where it was when the goal song ends.
+media pause/warmup-mix 240000
+media goals/rock-the-rink 198000
+>> SUBSCRIBE STATE
+>> PLAY 1-20 pause/warmup-mix
+@ +30000
+> PLAY 1-60 goals/rock-the-rink SEEK 24000 MIX 300
+< 202 PLAY OK
+< 101 SUSPEND
+< {"layer":"1-20","clip":"pause/warmup-mix","position":30000}
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/rock-the-rink","position":24000,"length":198000}
+@ +20000
+> STOP 1-60 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED"}
+< 101 QUEUE
+< {"layer":"1-60","queue":[],"history":[{"clip":"goals/rock-the-rink"}]}
+< 101 RESUME
+< {"layer":"1-20","clip":"pause/warmup-mix","position":30000}

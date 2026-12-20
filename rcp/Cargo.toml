@@ -1,0 +1,21 @@
+[package]
+name = "rinkdj-rcp"
+version = "0.1.0"
+edition = "2024"
+description = "RinkDJ Control Protocol (RCP): the parser, the core of lanes and queues, and the test runner; no network, disk or sound"
+license = "GPL-3.0-only"
+
+[lib]
+name = "rcp"
+
+[features]
+# The TCP edge (rinkdj-rcp), for trying RCP by hand from a terminal. The library itself does no I/O.
+server = ["dep:tokio"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
+
+[[bin]]
+name = "rinkdj-rcp"
+required-features = ["server"]

@@ -1,0 +1,19 @@
+# Spec example "Mistakes".
+> LOADBG 1-60 goals/no-such-song
+< 404 LOADBG ERROR
+> PLAY 1-99
+< 401 PLAY ERROR
+> PLYA 1-60
+< 400 ERROR
+< PLYA 1-60
+> PLAY 1-60
+< 404 PLAY ERROR
+> REQ 9 LOADBG 1-60
+< RES 9 402 LOADBG ERROR
+> MIXER 1 DUCK loud
+< 403 MIXER ERROR
+> LANE LIST
+< 501 LANE FAILED
+> PLAY 1-60 "open quote
+< 400 ERROR
+< PLAY 1-60 "open quote

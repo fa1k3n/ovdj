@@ -1,0 +1,691 @@
+//! The core (handover step 2): lanes, queues and mixer levels. It takes a command, the time and its state, and
+//! gives a reply, events and audio instructions. No network, disk or sound: media lengths come from an index that
+//! an edge (the media scanner, or a test) fills in, and the time is a number of milliseconds handed in.
+//!
+//! The rules are the spec's, with the decisions of 2026-12-20:
+//! - A lane is a layer; on a channel a higher layer covers a lower one. Starting a lane covers the playing lanes
+//!   below it (suspended when the lane is set to resume, else ended `REPLACED`) and ends every lane above it.
+//!   When nothing on the channel plays any more, the highest suspended lane resumes.
+//! - A plain PLAY on a playing lane does nothing, whatever is cued.
+//! - When a song ends for any reason but CLEAR, it goes to Played and the next song from the queue is cued,
+//!   unless one is cued already. `END` is sent when the song starts to fade out.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use serde_json::{Map, Value, json};
+
+use crate::line::{Addr, Command, MixerProp, QueueOp, Topic};
+
+/// What the media index knows of a clip.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipInfo {
+    pub length: u64,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Run {
+    Running,
+    Paused,
+    /// Covered by a higher lane; `paused` says how it was when covered.
+    Suspended { paused: bool },
+}
+
+/// The song in a lane's foreground.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fg {
+    pub clip: String,
+    pub length: u64,
+    /// Where it was cued from: its start point, kept in Played.
+    pub start: u64,
+    /// The position at `since`.
+    pub pos: u64,
+    pub since: u64,
+    pub run: Run,
+}
+
+impl Fg {
+    pub fn position(&self, now: u64) -> u64 {
+        match self.run {
+            Run::Running => (self.pos + now.saturating_sub(self.since)).min(self.length),
+            _ => self.pos,
+        }
+    }
+    /// Fix the position at `now`, before the state changes.
+    fn settle(&mut self, now: u64) {
+        self.pos = self.position(now);
+        self.since = now;
+    }
+    fn sounding(&self) -> bool {
+        matches!(self.run, Run::Running | Run::Paused)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cue {
+    pub clip: String,
+    pub seek: u64,
+    pub mix: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lane {
+    pub name: String,
+    /// Suspended, rather than ended, when a higher lane covers it.
+    pub resume: bool,
+    pub volume: f64,
+    pub fg: Option<Fg>,
+    pub bg: Option<Cue>,
+    pub queue: VecDeque<Cue>,
+    /// Played, newest first.
+    pub history: Vec<Cue>,
+}
+
+impl Lane {
+    pub fn new(name: &str, resume: bool) -> Lane {
+        Lane { name: name.into(), resume, volume: 1.0, fg: None, bg: None, queue: VecDeque::new(), history: Vec::new() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Channel {
+    pub master: f64,
+    pub duck: f64,
+    pub lanes: BTreeMap<u32, Lane>,
+}
+
+/// A change for the screens: `101 NAME` and a line of JSON.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    pub name: &'static str,
+    pub topic: Topic,
+    pub body: Map<String, Value>,
+}
+
+/// What the audio engine should do. The core decides; an edge plays.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Audio {
+    Start { lane: Addr, clip: String, from: u64, fade_in: u64 },
+    Stop { lane: Addr, fade: u64 },
+    Pause { lane: Addr, fade: u64 },
+    Resume { lane: Addr, fade_in: u64 },
+    Level { target: Addr, prop: MixerProp, level: f64, ms: u64 },
+}
+
+/// The answer to a command, before the hub adds the code and the command's name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Reply {
+    /// 202
+    Ok,
+    /// 201 and one line
+    One(String),
+    /// 200, lines and an empty line
+    List(Vec<String>),
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Fx {
+    pub events: Vec<Event>,
+    pub audio: Vec<Audio>,
+}
+
+impl Fx {
+    fn ev(&mut self, name: &'static str, body: Value) {
+        let Value::Object(body) = body else { unreachable!("events are objects") };
+        self.events.push(Event { name, topic: Topic::State, body });
+    }
+}
+
+/// How long a covered or resumed song fades when no MIX is given.
+pub const FADE: u64 = 800;
+
+pub struct Core {
+    pub channels: BTreeMap<u32, Channel>,
+    pub media: BTreeMap<String, ClipInfo>,
+    /// The one Spotify cue held ready (only one Spotify track can sound at a time).
+    hot: Option<Addr>,
+}
+
+fn is_spotify(clip: &str) -> bool {
+    clip.starts_with("spotify:")
+}
+
+impl Default for Core {
+    fn default() -> Self {
+        Core::new()
+    }
+}
+
+impl Core {
+    /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
+    pub fn new() -> Core {
+        let music = [(10, "Intermission", true), (20, "Pause music", true), (30, "Power play", false), (40, "Penalty", false), (50, "Away goal", false), (60, "Home goal", false)];
+        let ch1 = Channel { master: 1.0, duck: 1.0, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
+        let ch2 = Channel { master: 1.0, duck: 1.0, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
+        Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), hot: None }
+    }
+
+    fn lane(&mut self, a: Addr) -> Result<&mut Lane, u16> {
+        self.channels.get_mut(&a.channel).and_then(|c| c.lanes.get_mut(&a.layer?)).ok_or(401u16)
+    }
+
+    fn clip(&self, clip: &str) -> Result<ClipInfo, u16> {
+        self.media.get(clip).cloned().ok_or(404u16)
+    }
+
+    pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
+        let mut fx = Fx::default();
+        let reply = match cmd {
+            Command::LoadBg { addr, clip, seek, mix } => {
+                self.lane(*addr)?;
+                let info = self.clip(clip)?;
+                if *seek >= info.length.max(1) {
+                    return Err(403);
+                }
+                if is_spotify(clip) {
+                    self.hot = Some(*addr);
+                }
+                self.lane(*addr)?.bg = Some(Cue { clip: clip.clone(), seek: *seek, mix: *mix });
+                self.cued(*addr, &mut fx);
+                Reply::Ok
+            }
+            Command::Play { addr, clip: Some(clip), seek, mix } => {
+                self.lane(*addr)?;
+                let info = self.clip(clip)?;
+                if *seek >= info.length.max(1) {
+                    return Err(403);
+                }
+                if self.lane(*addr)?.fg.is_some() {
+                    self.end(*addr, "REPLACED", mix.unwrap_or(0), &mut fx);
+                }
+                let fg = Fg { clip: clip.clone(), length: info.length, start: *seek, pos: *seek, since: now, run: Run::Running };
+                self.start(*addr, fg, mix.unwrap_or(0), now, &mut fx);
+                Reply::Ok
+            }
+            Command::Play { addr, clip: None, mix, .. } => {
+                let lane = self.lane(*addr)?;
+                match lane.fg.as_ref().map(|f| f.run) {
+                    Some(Run::Running) => {} // a double tap: nothing new to start
+                    Some(_) => self.wake(*addr, mix.unwrap_or(FADE), now, &mut fx),
+                    None => {
+                        let cue = lane.bg.take().ok_or(404u16)?;
+                        let info = self.clip(&cue.clip).map_err(|_| 404u16)?;
+                        let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running };
+                        self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), now, &mut fx);
+                    }
+                }
+                Reply::Ok
+            }
+            Command::Pause(addr) => {
+                let lane = self.lane(*addr)?;
+                let fg = lane.fg.as_mut().ok_or(403u16)?;
+                if fg.run == Run::Running {
+                    fg.settle(now);
+                    fg.run = Run::Paused;
+                    fx.ev("PAUSE", json!({"layer": addr.to_string(), "position": fg.pos}));
+                    fx.audio.push(Audio::Pause { lane: *addr, fade: 0 });
+                }
+                Reply::Ok
+            }
+            Command::Resume(addr) => {
+                let lane = self.lane(*addr)?;
+                match lane.fg.as_ref().ok_or(403u16)?.run {
+                    Run::Running => {}
+                    _ => self.wake(*addr, 0, now, &mut fx),
+                }
+                Reply::Ok
+            }
+            Command::Stop { addr, mix } => {
+                let fade = mix.unwrap_or(0);
+                match addr.layer {
+                    Some(_) => {
+                        if self.lane(*addr)?.fg.is_some() {
+                            self.end(*addr, "STOPPED", fade, &mut fx);
+                            self.resume_covered(addr.channel, now, &mut fx);
+                        }
+                    }
+                    None => {
+                        let ch = self.channels.get(&addr.channel).ok_or(401u16)?;
+                        let busy: Vec<u32> = ch.lanes.iter().rev().filter(|(_, l)| l.fg.is_some()).map(|(n, _)| *n).collect();
+                        for l in busy {
+                            self.end(Addr { channel: addr.channel, layer: Some(l) }, "STOPPED", fade, &mut fx);
+                        }
+                    }
+                }
+                Reply::Ok
+            }
+            Command::Clear(addr) => {
+                if self.lane(*addr)?.fg.is_some() {
+                    self.end(*addr, "CLEARED", 0, &mut fx);
+                }
+                if self.lane(*addr)?.bg.take().is_some() {
+                    fx.ev("LOADBG", json!({"layer": addr.to_string(), "clip": null}));
+                }
+                self.resume_covered(addr.channel, now, &mut fx);
+                Reply::Ok
+            }
+            Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
+            Command::Queue { addr, op } => self.queue(*addr, op, &mut fx)?,
+            Command::Cls(folder) => {
+                let prefix = folder.as_deref().map(|f| format!("{}/", f.trim_end_matches('/')));
+                Reply::List(
+                    self.media
+                        .iter()
+                        .filter(|(c, _)| !is_spotify(c) && prefix.as_deref().is_none_or(|p| c.starts_with(p)))
+                        .map(|(c, i)| format!("{} {}", crate::line::quote(c), i.length))
+                        .collect(),
+                )
+            }
+            Command::Cinf(clip) => {
+                let i = self.clip(clip)?;
+                let title = i.title.clone().unwrap_or_else(|| clip.rsplit(['/', ':']).next().unwrap_or(clip).to_string());
+                Reply::One(json!({"clip": clip, "title": title, "artist": i.artist, "length": i.length}).to_string())
+            }
+            Command::Info(addr) => Reply::One(self.info(*addr, now)?.to_string()),
+            // Session commands belong to the hub.
+            _ => return Err(400),
+        };
+        Ok((reply, fx))
+    }
+
+    /// The `LOADBG` event for what a lane has cued.
+    fn cued(&self, a: Addr, fx: &mut Fx) {
+        let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
+        match &lane.bg {
+            Some(c) => fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)})),
+            None => fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": null})),
+        }
+    }
+
+    fn queue_event(&self, a: Addr, fx: &mut Fx) {
+        let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
+        fx.ev("QUEUE", json!({"layer": a.to_string(), "queue": queue_json(&lane.queue), "history": history_json(&lane.history)}));
+    }
+
+    /// Start `fg` in lane `a`: lanes below it are covered, lanes above it end.
+    fn start(&mut self, a: Addr, mut fg: Fg, mix: u64, now: u64, fx: &mut Fx) {
+        let layer = a.layer.expect("lane");
+        self.cover(a, mix, now, fx);
+        fg.since = now;
+        fg.run = Run::Running;
+        fx.ev("PLAY", json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos, "length": fg.length}));
+        fx.audio.push(Audio::Start { lane: a, clip: fg.clip.clone(), from: fg.pos, fade_in: mix });
+        self.channels.get_mut(&a.channel).expect("channel").lanes.get_mut(&layer).expect("lane").fg = Some(fg);
+    }
+
+    /// Before lane `a` sounds: end the lanes above it and cover the sounding lanes below it.
+    fn cover(&mut self, a: Addr, mix: u64, now: u64, fx: &mut Fx) {
+        let layer = a.layer.expect("lane");
+        let ch = &self.channels[&a.channel];
+        let others: Vec<(u32, bool, bool)> = ch
+            .lanes
+            .iter()
+            .rev()
+            .filter(|(n, l)| **n != layer && l.fg.is_some())
+            .map(|(n, l)| (*n, l.fg.as_ref().is_some_and(Fg::sounding), l.resume))
+            .collect();
+        for (n, sounding, resume) in others {
+            let other = Addr { channel: a.channel, layer: Some(n) };
+            if n > layer {
+                self.end(other, "REPLACED", mix, fx);
+            } else if sounding && resume {
+                let fg = self.lane(other).expect("lane").fg.as_mut().expect("fg");
+                fg.settle(now);
+                fg.run = Run::Suspended { paused: fg.run == Run::Paused };
+                fx.ev("SUSPEND", json!({"layer": other.to_string(), "clip": fg.clip, "position": fg.pos}));
+                fx.audio.push(Audio::Pause { lane: other, fade: mix.max(FADE) });
+            } else if sounding {
+                self.end(other, "REPLACED", mix, fx);
+            }
+        }
+    }
+
+    /// Let a paused or suspended lane sound again, covering the rest as a start does.
+    fn wake(&mut self, a: Addr, fade_in: u64, now: u64, fx: &mut Fx) {
+        self.cover(a, fade_in, now, fx);
+        let fg = self.lane(a).expect("lane").fg.as_mut().expect("fg");
+        fg.since = now;
+        fg.run = Run::Running;
+        fx.ev("RESUME", json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos}));
+        fx.audio.push(Audio::Resume { lane: a, fade_in });
+    }
+
+    /// End lane `a`'s song: Played and the next cue, except after CLEAR.
+    fn end(&mut self, a: Addr, reason: &str, fade: u64, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        let Some(fg) = lane.fg.take() else { return };
+        fx.ev("END", json!({"layer": a.to_string(), "clip": fg.clip, "reason": reason}));
+        fx.audio.push(Audio::Stop { lane: a, fade });
+        if reason == "CLEARED" {
+            return;
+        }
+        // Played keeps where the song was cued from, not where it stopped.
+        lane.history.insert(0, Cue { clip: fg.clip, seek: fg.start, mix: None });
+        if lane.bg.is_none() {
+            if let Some(next) = lane.queue.pop_front() {
+                lane.bg = Some(next);
+                self.cued(a, fx);
+            }
+        }
+        self.queue_event(a, fx);
+    }
+
+    /// Once nothing on the channel sounds, the highest suspended lane comes back.
+    fn resume_covered(&mut self, channel: u32, now: u64, fx: &mut Fx) {
+        let Some(ch) = self.channels.get(&channel) else { return };
+        if ch.lanes.values().any(|l| l.fg.as_ref().is_some_and(Fg::sounding)) {
+            return;
+        }
+        let top = ch.lanes.iter().rev().find(|(_, l)| matches!(l.fg.as_ref().map(|f| f.run), Some(Run::Suspended { .. }))).map(|(n, _)| *n);
+        if let Some(n) = top {
+            let a = Addr { channel, layer: Some(n) };
+            let fg = self.lane(a).expect("lane").fg.as_mut().expect("fg");
+            let Run::Suspended { paused } = fg.run else { unreachable!() };
+            fg.since = now;
+            fg.run = if paused { Run::Paused } else { Run::Running };
+            fx.ev("RESUME", json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos}));
+            if !paused {
+                fx.audio.push(Audio::Resume { lane: a, fade_in: FADE });
+            }
+        }
+    }
+
+    /// Songs that reached their end by `now`.
+    pub fn tick(&mut self, now: u64) -> Fx {
+        let mut fx = Fx::default();
+        let done: Vec<Addr> = self
+            .channels
+            .iter()
+            .flat_map(|(c, ch)| {
+                ch.lanes.iter().filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && f.position(now) >= f.length)).map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
+            })
+            .collect();
+        for a in done {
+            self.end(a, "FINISHED", 0, &mut fx);
+            self.resume_covered(a.channel, now, &mut fx);
+        }
+        fx
+    }
+
+    /// The song in a lane failed to play (from the audio engine): it ends, and the next is cued but not started.
+    pub fn failed(&mut self, a: Addr, now: u64) -> Fx {
+        let mut fx = Fx::default();
+        if self.lane(a).is_ok_and(|l| l.fg.is_some()) {
+            self.end(a, "FAILED", 0, &mut fx);
+            self.resume_covered(a.channel, now, &mut fx);
+        }
+        fx
+    }
+
+    /// The lanes playing now and where they are, for `TIME` events.
+    pub fn running(&self, now: u64) -> Vec<(Addr, u64)> {
+        self.channels
+            .iter()
+            .flat_map(|(c, ch)| ch.lanes.iter().filter_map(move |(n, l)| l.fg.as_ref().filter(|f| f.run == Run::Running).map(|f| (Addr { channel: *c, layer: Some(*n) }, f.position(now)))))
+            .collect()
+    }
+
+    fn mixer(&mut self, a: Addr, prop: MixerProp, level: Option<f64>, ms: u64, fx: &mut Fx) -> Result<Reply, u16> {
+        let now_level = match prop {
+            MixerProp::Volume => &mut self.lane(a)?.volume,
+            MixerProp::Duck => &mut self.channels.get_mut(&a.channel).ok_or(401u16)?.duck,
+            MixerProp::MasterVolume => &mut self.channels.get_mut(&a.channel).ok_or(401u16)?.master,
+        };
+        let Some(level) = level else { return Ok(Reply::One(format!("{:?}", *now_level))) };
+        *now_level = level;
+        let property = match prop {
+            MixerProp::Duck => "DUCK",
+            MixerProp::Volume => "VOLUME",
+            MixerProp::MasterVolume => "MASTERVOLUME",
+        };
+        let mut body = json!({"channel": a.channel});
+        if a.layer.is_some() {
+            body["layer"] = a.to_string().into();
+        }
+        body["property"] = property.into();
+        body["level"] = level.into();
+        body["duration"] = ms.into();
+        fx.ev("MIXER", body);
+        fx.audio.push(Audio::Level { target: a, prop, level, ms });
+        Ok(Reply::Ok)
+    }
+
+    fn queue(&mut self, a: Addr, op: &QueueOp, fx: &mut Fx) -> Result<Reply, u16> {
+        self.lane(a)?;
+        match op {
+            QueueOp::Add { clip, seek, at } => {
+                let info = self.clip(clip)?;
+                if *seek >= info.length.max(1) {
+                    return Err(403);
+                }
+                let cue = Cue { clip: clip.clone(), seek: *seek, mix: None };
+                let lane = self.lane(a)?;
+                if let Some(n) = at {
+                    if *n < 1 || *n > lane.queue.len() + 1 {
+                        return Err(403);
+                    }
+                }
+                if lane.bg.is_none() {
+                    lane.bg = Some(cue);
+                    if is_spotify(clip) {
+                        self.hot = Some(a);
+                    }
+                    self.cued(a, fx);
+                } else {
+                    let n = at.map(|n| n - 1).unwrap_or(lane.queue.len());
+                    lane.queue.insert(n, cue);
+                    self.queue_event(a, fx);
+                }
+            }
+            QueueOp::Remove(n) => {
+                let lane = self.lane(a)?;
+                if *n < 1 || *n > lane.queue.len() {
+                    return Err(403);
+                }
+                lane.queue.remove(n - 1);
+                self.queue_event(a, fx);
+            }
+            QueueOp::Move(n, m) => {
+                let lane = self.lane(a)?;
+                let len = lane.queue.len();
+                if *n < 1 || *n > len || *m < 1 || *m > len {
+                    return Err(403);
+                }
+                let c = lane.queue.remove(n - 1).expect("in range");
+                lane.queue.insert(m - 1, c);
+                self.queue_event(a, fx);
+            }
+            QueueOp::Next => {
+                let lane = self.lane(a)?;
+                if lane.fg.is_some() {
+                    return Err(403);
+                }
+                if lane.bg.is_none() && lane.queue.is_empty() {
+                    return Err(404);
+                }
+                if let Some(c) = lane.bg.take() {
+                    lane.history.insert(0, c);
+                }
+                lane.bg = lane.queue.pop_front();
+                self.cued(a, fx);
+                self.queue_event(a, fx);
+            }
+            QueueOp::Prev => {
+                let lane = self.lane(a)?;
+                if lane.fg.is_some() {
+                    return Err(403);
+                }
+                if lane.history.is_empty() {
+                    return Err(404);
+                }
+                let back = lane.history.remove(0);
+                if let Some(c) = lane.bg.take() {
+                    lane.queue.push_front(c);
+                }
+                lane.bg = Some(back);
+                self.cued(a, fx);
+                self.queue_event(a, fx);
+            }
+            QueueOp::List => {
+                let lane = self.lane(a)?;
+                return Ok(Reply::List(lane.queue.iter().map(|c| format!("{} {}", crate::line::quote(&c.clip), c.seek)).collect()));
+            }
+            QueueOp::History => {
+                let lane = self.lane(a)?;
+                return Ok(Reply::List(lane.history.iter().map(|c| crate::line::quote(&c.clip)).collect()));
+            }
+        }
+        Ok(Reply::Ok)
+    }
+
+    fn lane_json(&self, a: Addr, l: &Lane, now: u64) -> Value {
+        let fg = |want: bool| {
+            l.fg.as_ref().filter(|f| f.sounding() == want).map(|f| json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running}))
+        };
+        json!({
+            "name": l.name,
+            "resume": l.resume,
+            "volume": l.volume,
+            "foreground": fg(true),
+            "suspended": fg(false),
+            "background": l.bg.as_ref().map(|c| json!({"clip": c.clip, "seek": c.seek, "length": self.media.get(&c.clip).map(|i| i.length), "hot": !is_spotify(&c.clip) || self.hot == Some(a)})),
+            "queue": queue_json(&l.queue),
+            "history": history_json(&l.history),
+        })
+    }
+
+    fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
+        let layers: Map<String, Value> = ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
+        json!({"mastervolume": ch.master, "duck": ch.duck, "layers": layers})
+    }
+
+    /// The state for SUBSCRIBE and INFO: everything, a channel or a lane.
+    pub fn info(&self, a: Option<Addr>, now: u64) -> Result<Value, u16> {
+        match a {
+            None => {
+                let chans: Map<String, Value> = self.channels.iter().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
+                Ok(json!({"channels": chans}))
+            }
+            Some(Addr { channel, layer: None }) => {
+                let ch = self.channels.get(&channel).ok_or(401u16)?;
+                Ok(self.channel_json(channel, ch, now))
+            }
+            Some(a @ Addr { channel, layer: Some(l) }) => {
+                let lane = self.channels.get(&channel).and_then(|c| c.lanes.get(&l)).ok_or(401u16)?;
+                Ok(self.lane_json(a, lane, now))
+            }
+        }
+    }
+}
+
+fn queue_json(q: &VecDeque<Cue>) -> Value {
+    q.iter().map(|c| json!({"clip": c.clip, "seek": c.seek})).collect()
+}
+
+fn history_json(h: &[Cue]) -> Value {
+    h.iter().map(|c| json!({"clip": c.clip})).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn core() -> Core {
+        let mut c = Core::new();
+        for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
+            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
+        }
+        c
+    }
+    fn at(layer: u32) -> Addr {
+        Addr { channel: 1, layer: Some(layer) }
+    }
+    fn names(fx: &Fx) -> Vec<&str> {
+        fx.events.iter().map(|e| e.name).collect()
+    }
+    fn play(clip: &str, layer: u32) -> Command {
+        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: 0, mix: None }
+    }
+
+    #[test]
+    fn a_goal_covers_the_pause_music_and_it_comes_back() {
+        let mut c = core();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        let (_, fx) = c.apply(&play("goals/a", 60), 5_000).unwrap();
+        assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
+        assert!(fx.audio.contains(&Audio::Pause { lane: at(20), fade: FADE }));
+        let fx = c.tick(105_000);
+        assert_eq!(names(&fx), ["END", "QUEUE", "RESUME"]);
+        assert_eq!(fx.events[2].body["position"], 5_000, "the pause music comes back where it was");
+        assert_eq!(c.running(106_000), [(at(20), 6_000)]);
+    }
+
+    #[test]
+    fn starting_a_lower_lane_ends_the_ones_above() {
+        let mut c = core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        let (_, fx) = c.apply(&play("pause/p", 20), 1_000).unwrap();
+        assert_eq!(names(&fx), ["END", "QUEUE", "PLAY"]);
+        assert_eq!(fx.events[0].body["reason"], "REPLACED");
+    }
+
+    #[test]
+    fn lanes_that_end_when_covered_act_as_equals() {
+        let mut c = core();
+        c.apply(&play("goals/a", 40), 0).unwrap();
+        let (_, fx) = c.apply(&play("goals/b", 60), 1_000).unwrap();
+        assert_eq!(names(&fx), ["END", "QUEUE", "PLAY"], "the penalty song ends under the goal song");
+        assert!(c.running(2_000).iter().all(|(a, _)| a.layer == Some(60)));
+    }
+
+    #[test]
+    fn stop_on_the_channel_ends_everything_suspended_too() {
+        let mut c = core();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&play("goals/a", 60), 1_000).unwrap();
+        let (_, fx) = c.apply(&Command::Stop { addr: Addr { channel: 1, layer: None }, mix: Some(800) }, 2_000).unwrap();
+        assert_eq!(fx.events.iter().filter(|e| e.name == "END").count(), 2);
+        assert!(!names(&fx).contains(&"RESUME"));
+        assert!(c.running(3_000).is_empty());
+    }
+
+    #[test]
+    fn queue_next_and_prev() {
+        let mut c = core();
+        let q = |op| Command::Queue { addr: at(60), op };
+        c.apply(&q(QueueOp::Add { clip: "goals/a".into(), seek: 0, at: None }), 0).unwrap();
+        c.apply(&q(QueueOp::Add { clip: "goals/b".into(), seek: 0, at: None }), 0).unwrap();
+        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/a", "the first add is cued at once");
+        c.apply(&q(QueueOp::Next), 0).unwrap();
+        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/b");
+        let (_, fx) = c.apply(&q(QueueOp::Prev), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG", "QUEUE"]);
+        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/a");
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: 0, mix: None }, 0).unwrap();
+        assert_eq!(c.apply(&q(QueueOp::Next), 0).unwrap_err(), 403, "not while playing");
+    }
+
+    #[test]
+    fn clear_sends_an_empty_cue_and_keeps_the_queue() {
+        let mut c = core();
+        c.apply(&Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: 0, mix: None }, 0).unwrap();
+        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/b".into(), seek: 0, at: None } }, 0).unwrap();
+        let (_, fx) = c.apply(&Command::Clear(at(60)), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG"]);
+        assert_eq!(fx.events[0].body["clip"], Value::Null);
+        assert_eq!(c.channels[&1].lanes[&60].queue.len(), 1);
+    }
+
+    #[test]
+    fn a_failed_song_cues_the_next_without_starting_it() {
+        let mut c = core();
+        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/a".into(), seek: 0, at: None } }, 0).unwrap();
+        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/b".into(), seek: 0, at: None } }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: 0, mix: None }, 0).unwrap();
+        let fx = c.failed(at(60), 500);
+        assert_eq!(names(&fx), ["END", "LOADBG", "QUEUE"]);
+        assert_eq!(fx.events[0].body["reason"], "FAILED");
+        assert!(c.running(600).is_empty());
+    }
+}

@@ -94,9 +94,7 @@ impl Store {
     pub fn save(&self, name: &str, game: &Game) -> std::io::Result<()> {
         let f = File { name: name.to_string(), saved: now(), game: game.clone() };
         let path = self.path(name);
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&f)?)?;
-        std::fs::rename(&tmp, &path)
+        crate::save::write_atomic(&path, serde_json::to_string_pretty(&f)?.as_bytes(), false)
     }
 
     pub fn load(&self, name: &str) -> Result<Game, String> {

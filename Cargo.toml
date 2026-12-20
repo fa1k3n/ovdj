@@ -1,6 +1,9 @@
 [workspace]
-members = ["engine"]
+members = ["engine", "rcp"]
 resolver = "3"
 
 [profile.release]
 debug = 1
+# A panic stops the engine at once, and systemd (Restart=on-failure) starts it again, rather than leaving it
+# running with a poisoned lock (#3).
+panic = "abort"

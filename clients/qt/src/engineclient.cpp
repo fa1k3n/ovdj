@@ -16,6 +16,7 @@ EngineClient::EngineClient(QObject *parent) : QObject(parent) {
         if (m_connected) {
             m_connected = false;
             emit connectedChanged();
+            emit audioChanged();
         }
         retryLater();
     });
@@ -121,6 +122,11 @@ void EngineClient::handleMessage(const QString &text) {
         s.remove("type");
         m_spotify = s.toVariantMap();
         emit spotifyChanged();
+    } else if (type == "audio") {
+        QJsonObject a = m;
+        a.remove("type");
+        m_audio = a.toVariantMap();
+        emit audioChanged();
     } else if (type == "deck") {
         m_deck = m;
         emit deckChanged();

@@ -80,3 +80,6 @@ body.phone .app{min-height:0}
 /* Spotify in Tracks */
 .spbox{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 .spbox .bar:empty{display:none}
+
+/* No sound comes out (#1): loud, across the top of the view. */
+.banner{padding:10px 16px;border-radius:var(--r,6px);background:var(--danger);color:var(--bg);font-size:14px;text-align:center}

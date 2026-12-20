@@ -5,6 +5,7 @@ mod deck;
 mod demo;
 mod game;
 mod model;
+mod save;
 mod server;
 mod sessions;
 mod spotify;
@@ -99,14 +100,23 @@ async fn main() -> anyhow::Result<()> {
     let a = args()?;
     std::fs::create_dir_all(&a.data).with_context(|| format!("cannot create {}", a.data.display()))?;
     let save = a.data.join("game.json");
-    let game = match (a.demo, std::fs::read_to_string(&save)) {
-        (false, Ok(s)) => {
-            let mut g: game::Game = serde_json::from_str(&s).with_context(|| format!("cannot read {}", save.display()))?;
-            g.out.clear();
+    // A damaged game.json does not stop the engine: it starts from the backup, or empty, and says so (#2).
+    let mut warning = None;
+    let loaded = if a.demo { save::Loaded::Missing } else { save::load::<game::Game>(&save) };
+    let mut game = match loaded {
+        save::Loaded::Ok(g) => {
             tracing::info!("loaded {}", save.display());
             g
         }
-        _ => {
+        save::Loaded::Recovered(g, why) => {
+            warning = Some(why);
+            g
+        }
+        save::Loaded::Broken(why) => {
+            warning = Some(format!("{why}. Started with an empty game: load a saved session."));
+            game::Game::new(Vec::new(), Vec::new())
+        }
+        save::Loaded::Missing => {
             let dir = a.data.join("demo");
             let g = demo::game(Some(&dir));
             if a.demo_audio {
@@ -114,10 +124,15 @@ async fn main() -> anyhow::Result<()> {
                 let n = demo::generate(&g, &dir)?;
                 tracing::info!("demo library ready ({n} files written)");
             }
-            std::fs::write(&save, serde_json::to_string_pretty(&g)?)?;
+            save::write_atomic(&save, serde_json::to_string_pretty(&g)?.as_bytes(), true)?;
             g
         }
     };
+    game.out.clear();
+    let dropped = game.check();
+    if !dropped.is_empty() {
+        tracing::warn!("{}: dropped {}, as it pointed at nothing", save.display(), dropped.join(", "));
+    }
     let (fails_tx, fails) = tokio::sync::mpsc::unbounded_channel();
     let sp_dir = a.data.join("spotify");
     if let Some(id) = &a.spotify_client_id {
@@ -132,11 +147,14 @@ async fn main() -> anyhow::Result<()> {
         page: Some(format!("http://{}", SocketAddr::new(host, a.listen.port()))),
         window: a.spotify_window,
     };
-    let spotify = spotify::Spotify::new(sp_dir, opts, fails_tx);
+    let spotify = spotify::Spotify::new(sp_dir, opts, fails_tx.clone());
     spotify.start();
-    let audio = audio::Audio::start(a.audio, spotify.clone());
+    let (audio, health) = audio::Audio::start(a.audio, spotify.clone(), fails_tx);
     let store = sessions::Store::new(&a.data).with_context(|| format!("cannot create {}/sessions", a.data.display()))?;
-    let app = server::App::new(game, audio, save, store, spotify.clone(), fails);
+    let app = server::App::new(game, audio, health, save, store, spotify.clone(), fails);
+    if let Some(w) = warning {
+        app.warn(w);
+    }
     app.resume_playback();
     tokio::spawn(app.clone().ticker());
     if a.deck {
@@ -147,9 +165,10 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("controllers: ws://{}/ws · web client http://{}/ (from {})", a.listen, a.listen, web.display());
     // Stop on a signal without waiting for the controllers' WebSockets to close.
     tokio::select! {
-        r = axum::serve(listener, server::router(app, web)) => r?,
+        r = axum::serve(listener, server::router(app.clone(), web)) => r?,
         _ = stopped() => tracing::info!("stopping"),
     }
+    app.flush();
     // The Spotify player's browser and its tap go with the engine.
     spotify.shutdown();
     tracing::info!("stopped");

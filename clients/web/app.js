@@ -72,6 +72,7 @@ function connect(){
       if (S.wantLogin && m.state === "login" && m.url){ S.wantLogin = false; window.open(m.url, "_blank", "noopener"); }
       render();
     }
+    else if (m.type === "audio"){ S.audio = {output:m.output, error:esc(m.error || "")}; render(); }
     else if (m.type === "deck"){
       for (const k of m.keys) for (const f of ["label","sub","big"]) if (k[f]) k[f] = esc(k[f]);
       const was = S.deck.connected; S.deck = m;
@@ -100,6 +101,12 @@ function scoreboard(small=false){
     <span class="led sc num" data-act="score" data-team="away" title="Click +1, right-click −1">${S.score.away}</span>
     <span class="tm a"><b class="u">${S.teams.away.short}</b><span class="dot" style="background:var(--away)"></span></span></div>`;
 }
+// No sound comes out, though the engine runs: every screen must show it (#1).
+function silent(){
+  const o = S.conn && S.audio && S.audio.output;
+  if (o !== "missing" && o !== "lost") return "";
+  return `<div class="banner u" id="sound-banner" role="alert"><b>No sound:</b> ${o === "lost" ? "the output was lost." : "no output device."} ${S.audio.error}</div>`;
+}
 function frame(inner){
   const nav = NAV.map(([n,l,v,c]) => `<a class="u ${v===S.view?"on":""}" style="--c:var(${c})" data-act="nav" data-v="${v}" tabindex="0"><i class="lc">${n}</i>${l}</a>`).join("");
   return `<header class="head">
@@ -110,7 +117,7 @@ function frame(inner){
     <div class="status u"><span><span class="dot" style="background:var(${S.conn?"--ok":"--danger"})"></span>${S.conn?"Engine":"Engine offline"}</span>${spotifyDot()}<span id="status-deck"><span class="dot" style="background:var(${S.deck.connected?"--ok":"--mute"})"></span>${S.deck.connected?"Deck":"No deck"}</span></div>
   </header>
   <nav class="nav">${nav}<div class="grow lc"></div></nav>
-  <main class="main">${inner}</main>
+  <main class="main">${silent()}${inner}</main>
   <footer class="foot">
     <div class="lc elbow"></div><div class="lc fbar"><i style="width:20%"></i><i style="width:9%;background:var(--blue)"></i><i style="flex:1;background:var(--acc)"></i></div>
     <span class="u">Skin <select id="skin" aria-label="Skin">${["lcars","solarized-dark","solarized-light"].map(k=>`<option ${k===S.skin?"selected":""}>${k}</option>`).join("")}</select></span>

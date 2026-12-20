@@ -142,9 +142,24 @@ Window {
                 color: Rink.mix(Rink.danger, Rink.panel, 0.25)
                 Txt { anchors.centerIn: parent; text: qsTr("Connecting to the engine at %1 …").arg(Engine.url); color: Rink.strong; px: 14 }
             }
+            // No sound comes out, though the engine runs: every screen must show it (#1).
+            Rectangle {
+                id: silent
+                objectName: "sound-banner"
+                visible: Engine.silent
+                anchors.top: offline.bottom; anchors.topMargin: offline.visible && visible ? 12 : 0
+                width: parent.width; height: visible ? 40 : 0
+                radius: Rink.radius
+                color: Rink.danger
+                Txt {
+                    anchors.centerIn: parent; width: parent.width - 32; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
+                    text: (Engine.audio.output === "lost" ? qsTr("NO SOUND: the output was lost. ") : qsTr("NO SOUND: no output device. ")) + (Engine.audio.error || "")
+                    color: Rink.bg; px: 14
+                }
+            }
             Loader {
                 id: page
-                anchors.top: offline.bottom; anchors.topMargin: offline.visible ? 12 : 0
+                anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
                 source: ({ "in-game": "InGameView.qml", planning: "PlanningView.qml", tracks: "TracksView.qml",
                            deck: "DeckView.qml", sessions: "SessionsView.qml", settings: "SettingsView.qml" })[win.view]

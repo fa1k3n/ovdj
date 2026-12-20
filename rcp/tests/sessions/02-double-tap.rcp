@@ -1,0 +1,10 @@
+# Spec example "A double tap": the second PLAY has nothing new to start, answers OK and sends no event.
+media goals/rock-the-rink 198000
+>> SUBSCRIBE STATE
+>> LOADBG 1-60 goals/rock-the-rink SEEK 24000
+> REQ 7 PLAY 1-60
+< RES 7 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/rock-the-rink","position":24000,"length":198000}
+> REQ 8 PLAY 1-60
+< RES 8 202 PLAY OK

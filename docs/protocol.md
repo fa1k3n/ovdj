@@ -33,6 +33,12 @@ Each key has `label`, `sub` (a second line, such as a slot's next track), `big` 
 `lit` (the slot that plays, a switch that is on), `gray` (played out, or nothing to act on), `hold` (acts only when held for 2 s)
 and `press` (pressing it does something). Clients draw the keys in their own skin; the deck in the engine's deck skin.
 
+**Message `{"type":"audio","output":"ok|missing|lost|off","error":…}`:** sent on connect and whenever the sound output changes (#1). `missing`: no output device was found; `lost`: it went away while running. In both cases the engine tries again every 2 s, restarts what should be playing when the device is back, and every controller shows a banner. `off`: simulated on purpose (`--no-audio`). `error` is the last device problem, in words for the operator.
+
+**Errors:** a local file that cannot be opened or decoded gives `{"type":"error","code":"unplayable","text":"<title> could not be played: the file is missing"}` (or `…cannot be decoded`), and the engine goes on as for Spotify below. A damaged `game.json` gives `{"type":"error","code":"warning","text":…}` to every controller that connects while the engine runs: the engine started from `game.json.bak` (or empty) and kept the damaged file as `game.json.broken-<time>` (#2).
+
+`GET /health` answers 503 when the game state is poisoned or the ticker has stopped (#3), and `ok, but the sound output is …` when there is no sound.
+
 ## Controller → engine
 
 `{"cmd": NAME, ...}`:

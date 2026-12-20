@@ -1,0 +1,25 @@
+# Spec example "The song ends and the next one is cued": 174 s remain from the start point at 24 s.
+media goals/rock-the-rink 198000
+media goals/glory-days 150000
+>> LOADBG 1-60 goals/rock-the-rink SEEK 24000
+>> QUEUE 1-60 ADD goals/glory-days
+>> SUBSCRIBE STATE
+> PLAY 1-60
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/rock-the-rink","position":24000,"length":198000}
+@ +173999
+@ +1
+< 101 END
+< {"layer":"1-60","clip":"goals/rock-the-rink","reason":"FINISHED"}
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory-days","seek":0,"hot":true}
+< 101 QUEUE
+< {"layer":"1-60","queue":[],"history":[{"clip":"goals/rock-the-rink"}]}
+# Played keeps the start point, so PREV brings the song back cued the same way.
+> QUEUE 1-60 PREV
+< 202 QUEUE OK
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/rock-the-rink","seek":24000,"hot":true}
+< 101 QUEUE
+< {"layer":"1-60","queue":[{"clip":"goals/glory-days","seek":0}],"history":[]}
