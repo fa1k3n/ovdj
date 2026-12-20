@@ -40,7 +40,7 @@ media goals/rock-the-rink 198000
 < {"name":null,"modified":true}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","seek":30000,"length":181000,"hot":true},"waiting":[],"played":[],"starts":{"spotify:track:7ouMYWpwJ422jRcDASZB7P":30000}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","seek":30000,"length":181000,"hot":true},"waiting":[],"played":[],"starts":{"spotify:track:7ouMYWpwJ422jRcDASZB7P":30000}}
 > LOADBG 1-60 spotify:track:0000YWpwJ422jRcDASZB7P
 < 404 LOADBG ERROR
 > LOADBG 1-60 spotify:album:7ouMYWpwJ422jRcDASZB7P

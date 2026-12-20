@@ -1,0 +1,139 @@
+# LOOP per lane (#46): after the last song, the lane starts over. Played goes back to waiting in the order it
+# played (first played, first again) and song 1 is the cue. Intermission and Break music loop by default.
+media loop/a 60000
+media loop/b 50000
+media goals/glory 30000
+media goals/rock 20000
+media sfx/horn 5000
+>> SUBSCRIBE STATE
+> INFO 1-20
+< 201 INFO OK
+<~ {"auto":true,"mix":2000,"loop":true}
+# AUTO + LOOP: an endless playlist. After the last song it crossfades into song 1 with the lane's MIX.
+>> LOADBG 1-20 loop/a
+>> LOADBG 1-20 loop/b
+>> PLAY 1-20
+@ +58000
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/a"}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"loop/b","position":0,"length":50000}
+@ +47999
+@ +1
+< 101 END
+< {"layer":"1-20","clip":"loop/b","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/b"},{"clip":"loop/a"}]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/a","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"loop/b","seek":0}],"played":[]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/b","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[]}
+< 101 PLAY
+< {"layer":"1-20","clip":"loop/a","position":0,"length":60000}
+# STOP on the last song wraps the cue to song 1 and starts nothing, even on an AUTO lane.
+>> STOP 1-20
+>> PLAY 1-20
+@ +1000
+> STOP 1-20 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"1-20","clip":"loop/b","reason":"STOPPED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/b"},{"clip":"loop/a"}]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/a","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"loop/b","seek":0}],"played":[]}
+@ +100000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"loop/a"},"waiting":[{"clip":"loop/b","seek":0}]}
+>> CLEAR 1-20
+>> CLEAR 1-20
+# AUTO OFF + LOOP: one press, one song; the press after the last plays song 1 again.
+> LANE SET 1-60 LOOP ON
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":true,"volume":1.0}
+< 101 SESSION
+< {"name":null,"modified":true}
+>> LOADBG 1-60 goals/glory
+>> LOADBG 1-60 goals/rock
+>> PLAY 1-60
+@ +30000
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/glory"}]}
+>> PLAY 1-60
+@ +20000
+< 101 END
+< {"layer":"1-60","clip":"goals/rock","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/rock"},{"clip":"goals/glory"}]}
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/rock","seek":0}],"played":[]}
+@ +5000
+> PLAY 1-60
+< 202 PLAY OK
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/rock","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[]}
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":0,"length":30000}
+>> STOP 1-60
+# A single song with LOOP ON repeats (gapless with MIX 0). Our LOOP loops the lane's list; with one song
+# that is CasparCG's LOOP of one clip.
+> LANE ADD 2-20 "Horn loop" AUTO ON MIX 0 LOOP ON
+< 202 LANE OK
+< 101 LANE
+< {"layer":"2-20","name":"Horn loop","resume":false,"auto":true,"mix":0,"loop":true,"volume":1.0}
+>> LOADBG 2-20 sfx/horn
+>> PLAY 2-20
+@ +5000
+< 101 END
+< {"layer":"2-20","clip":"sfx/horn","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"2-20","waiting":[],"played":[{"clip":"sfx/horn"}]}
+< 101 LOADBG
+< {"layer":"2-20","clip":"sfx/horn","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"2-20","waiting":[],"played":[]}
+< 101 PLAY
+< {"layer":"2-20","clip":"sfx/horn","position":0,"length":5000}
+@ +5000
+< 101 END
+< ...
+< 101 WAITING
+< ...
+< 101 LOADBG
+< ...
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"2-20","clip":"sfx/horn","position":0,"length":5000}
+# LOOP OFF: the lane still ends after its last song.
+>> LANE SET 2-20 LOOP OFF
+@ +5000
+< 101 END
+< {"layer":"2-20","clip":"sfx/horn","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"2-20","waiting":[],"played":[{"clip":"sfx/horn"}]}
+@ +60000
+> INFO 2-20
+< 201 INFO OK
+<~ {"loop":false,"foreground":null,"background":null}
+> LANE LIST 2
+< 200 LANE OK
+< 2-10 "Crowd SFX" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+< 2-20 "Horn loop" RESUME OFF AUTO ON MIX 0 LOOP OFF
+<

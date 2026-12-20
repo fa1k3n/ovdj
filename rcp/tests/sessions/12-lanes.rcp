@@ -3,12 +3,12 @@ media goals/save 30000
 >> SUBSCRIBE STATE
 > LANE LIST 2
 < 200 LANE OK
-< 2-10 "Crowd SFX" RESUME OFF AUTO OFF MIX 0
+< 2-10 "Crowd SFX" RESUME OFF AUTO OFF MIX 0 LOOP OFF
 <
 > LANE ADD 1-35 "Big save" RESUME ON
 < 202 LANE OK
 < 101 LANE
-< {"layer":"1-35","name":"Big save","resume":true,"auto":false,"mix":0,"volume":1.0}
+< {"layer":"1-35","name":"Big save","resume":true,"auto":false,"mix":0,"loop":false,"volume":1.0}
 < 101 SESSION
 < {"name":null,"modified":true}
 > LANE ADD 1-35 Again
@@ -19,19 +19,19 @@ media goals/save 30000
 < 403 LANE ERROR
 > LANE LIST
 < 200 LANE OK
-< 1-10 Intermission RESUME ON AUTO ON MIX 2000
-< 1-20 "Break music" RESUME ON AUTO ON MIX 2000
-< 1-30 "Power play" RESUME OFF AUTO OFF MIX 0
-< 1-35 "Big save" RESUME ON AUTO OFF MIX 0
-< 1-40 Penalty RESUME OFF AUTO OFF MIX 0
-< 1-50 "Away goal" RESUME OFF AUTO OFF MIX 0
-< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0
-< 2-10 "Crowd SFX" RESUME OFF AUTO OFF MIX 0
+< 1-10 Intermission RESUME ON AUTO ON MIX 2000 LOOP ON
+< 1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON
+< 1-30 "Power play" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+< 1-35 "Big save" RESUME ON AUTO OFF MIX 0 LOOP OFF
+< 1-40 Penalty RESUME OFF AUTO OFF MIX 0 LOOP OFF
+< 1-50 "Away goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+< 2-10 "Crowd SFX" RESUME OFF AUTO OFF MIX 0 LOOP OFF
 <
 > LANE SET 1-35 NAME "Great save" RESUME OFF
 < 202 LANE OK
 < 101 LANE
-< {"layer":"1-35","name":"Great save","resume":false,"auto":false,"mix":0,"volume":1.0}
+< {"layer":"1-35","name":"Great save","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0}
 # Nothing changes, nothing is sent.
 > LANE SET 1-35 RESUME OFF
 < 202 LANE OK
