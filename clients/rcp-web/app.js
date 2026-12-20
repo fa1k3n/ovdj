@@ -234,6 +234,8 @@ function main() {
       $('pairview').hidden = true;
       const st = await send('SUBSCRIBE');
       S.duck = {};
+      // The state as the server has it now, nothing kept from before: the game may have changed meanwhile.
+      resetMatch();
       if (st.line) applyState(JSON.parse(st.line));
       await loadLog();
       pairing = false;
@@ -385,6 +387,17 @@ function main() {
     if ('session' in st) S.session = st.session;
   }
 
+  /** Forget everything of the game followed: events, teams, score, clock, penalties, read marks, OVR's link. */
+  function resetMatch() {
+    S.match = {};
+    S.matchAt = Date.now();
+    S.ovr = {};
+    S.events = new Map();
+    S.seen = new Map();
+    local.hold = null;
+    local.edit = null;   // a score correction was for the old game
+  }
+
   function applyMatch(m, full) {
     S.match = full ? { ...m } : { ...S.match, ...m };
     if ('clock' in m) S.matchAt = Date.now();
@@ -415,6 +428,8 @@ function main() {
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
+      // Another game is followed: drop the old one, take the new one's whole state.
+      case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; render(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];

@@ -51,7 +51,7 @@ const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
 
 const P = (number, first, last) => ({ number, first, last });
-const events = [
+let events = [
   { id: '1240-goal-HAM', type: 'goal', period: 1, clock: '12:40', team: 'HAM', read: true,
     details: { score: [0, 1], situation: 'EQ', scorer: P(23, 'Petter', 'Lund'), assists: [P(4, 'Axel', 'Berg'), P(11, 'Omar', 'Saleh')] } },
   { id: '2405-penalty-NOR', type: 'penalty', period: 2, clock: '24:05', team: 'NOR', read: true,
@@ -71,6 +71,10 @@ const match = {
   polling: true, connected: true, last_update: stamp(new Date(Date.now() - 9000)),
   penalties: [{ team: 'HAM', side: 'away', number: '44', minutes: 2, start: '31:52', end: '33:52' }],
 };
+// Each game's own events and match values: another game starts from nothing (MATCHGAME).
+const fresh = game => ({ game, ovr: false, home: null, away: null, score: [0, 0], period: 0, clock: null, final: false, updated: null,
+  stats: null, polling: game !== null, connected: false, last_update: null, penalties: [] });
+const byGame = {};
 const games = [
   { id: '1195840', time: '08:00', home: 'Testby HC', away: 'Provstads IF', league: 'U12 Grupp A', arena: 'Övningshallen', status: 'final' },
   { id: '1195846', time: '10:30', home: 'Norrtuna HC', away: 'Hamreby IK', league: 'U16 Grupp B', arena: 'Rinkvallen', status: 'live' },
@@ -260,9 +264,14 @@ function run(c, p) {
         return [ok(202)];
       }
       if (op === 'GAME') {
-        if ((p[2] || '').toUpperCase() === 'OFF') { match.polling = false; match.connected = false; match.game = null; }
-        else { match.polling = true; match.connected = p[2] === '1195846'; match.game = p[2]; }
-        setTimeout(() => event('OVR', ovrBody(), 'MATCH'));
+        const g = (p[2] || '').toUpperCase() === 'OFF' ? null : p[2];
+        if (g === match.game) return [ok(202)];
+        if (match.game) byGame[match.game] = { match: { ...match }, events };
+        const kept = byGame[g] || { match: fresh(g), events: [] };
+        for (const k of Object.keys(match)) delete match[k];
+        Object.assign(match, kept.match, { polling: g !== null });
+        events = kept.events;
+        setTimeout(() => { event('MATCHGAME', { ...match, events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
         return [ok(202)];
       }
       return ['400 ERROR', p.join(' ')];
