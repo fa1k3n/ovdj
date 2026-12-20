@@ -96,6 +96,12 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     assert!(tablet.next().await.contains(r#""clip":"goals/a""#));
     assert_eq!(bench.next().await, "101 PLAY");
     assert!(bench.next().await.contains(r#""layer":"1-60""#));
+    // A song played straight away is a change to the session (it would come back cued after a restart).
+    for s in [tablet.next().await, bench.next().await] {
+        assert_eq!(s, "101 SESSION");
+    }
+    assert!(tablet.next().await.contains(r#""modified":true"#));
+    assert!(bench.next().await.contains(r#""modified":true"#));
 
     // The bench stops it; the tablet sees it.
     bench.send("STOP 1-60\r\n").await;

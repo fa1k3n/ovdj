@@ -105,7 +105,7 @@ impl App {
     ) -> Arc<App> {
         let (tx, _) = broadcast::channel(64);
         let deck = Deck::new(&game, Some(save.with_file_name("deck.json")));
-        let saver = crate::save::Saver::new(save);
+        let saver = crate::save::Saver::new(save, |e| tracing::warn!("{e}"));
         let app = Arc::new(App {
             game: Mutex::new(game),
             tx,

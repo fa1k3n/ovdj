@@ -12,6 +12,8 @@
 //! - `media clip length` puts a clip in the fake media index.
 //! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
 //!   for the game followed; `ovr fail`: a fetch failed.
+//! - `restart`: the server stops and starts again from the state it saved (in memory here); every screen's
+//!   connection is closed and the current one connects again, not subscribed.
 //! - `#` starts a comment; empty lines are skipped.
 
 use std::collections::{HashMap, VecDeque};
@@ -23,6 +25,7 @@ use std::path::Path;
 use crate::core::{ClipInfo, Core};
 use crate::hub::{Hub, Id, Out};
 use crate::ovr;
+use crate::state::{MemStore, State};
 
 struct Screen {
     id: Id,
@@ -36,7 +39,8 @@ pub fn run(text: &str) -> Result<(), String> {
 
 /// Run a session file whose `ovr` pages are read from `dir`.
 pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
-    let mut hub = Hub::new(Core::new());
+    let disk = MemStore::default();
+    let mut hub = Hub::new(Core::new()).with_store(Box::new(disk.clone()));
     let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
     let mut now = 0u64;
@@ -58,6 +62,19 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             if !screens.contains_key(&cur) {
                 screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
             }
+        } else if l == "restart" {
+            for s in screens.values() {
+                ensure_read(s)?;
+            }
+            let mut core = Core::new();
+            core.media = std::mem::take(&mut hub.core.media);
+            hub = Hub::new(core).with_store(Box::new(disk.clone()));
+            if let Some(json) = disk.state() {
+                let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
+                hub.restore(st);
+            }
+            screens.clear();
+            screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
         } else if l == "disconnect" {
             let s = screens.remove(&cur).ok_or_else(|| at("no such screen".into()))?;
             ensure_read(&s)?;

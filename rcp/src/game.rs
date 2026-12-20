@@ -47,7 +47,7 @@ impl Game {
         })
     }
 
-    fn info_event(&self) -> Event {
+    pub(crate) fn info_event(&self) -> Event {
         ev("MATCHINFO", json!({"score": [self.score.0, self.score.1], "period": self.period, "clock": self.clock, "final": self.final_}))
     }
 

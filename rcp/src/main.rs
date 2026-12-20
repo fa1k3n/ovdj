@@ -4,19 +4,23 @@
 //!
 //! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
 //! one a screen picks with `MATCH GAME ID`.
+//!
+//! The state (lanes, queues, Played, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
+//! after every change and comes back at the next start, nothing playing; sessions are kept in DATA/sessions.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use rcp::core::{ClipInfo, Core};
-use rcp::hub::Hub;
+use rcp::hub::{Hub, Out};
 use rcp::line::{Command, MatchOp};
 use rcp::server::{AudioOut, Shared, serve};
 use tokio::net::TcpListener;
 
-const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound] [--media DIR] [--ovr] [--game ID]
+const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--data DIR] [--sound] [--media DIR] [--ovr] [--game ID]
   --listen  RCP over TCP (default 127.0.0.1:5270)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271)
+  --data    where the state and the sessions are kept (default ~/.local/share/rinkdj)
   --sound   play through the default sound output (needs the `sound` feature)
   --media   clips are the files in DIR: \"goals/a\" is DIR/goals/a.mp3 (or .flac .ogg .wav .m4a .opus)
   --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
@@ -26,11 +30,17 @@ const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound] [
 async fn main() -> std::io::Result<()> {
     let (mut listen, mut ws, mut sound, mut media) = ("127.0.0.1:5270".to_string(), "127.0.0.1:5271".to_string(), false, None::<PathBuf>);
     let (mut ovr, mut game) = (false, None);
+    let mut data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("rinkdj");
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--listen" => listen = args.next().unwrap_or_else(|| exit_help()),
             "--ws" => ws = args.next().unwrap_or_else(|| exit_help()),
+            "--data" => data = args.next().unwrap_or_else(|| exit_help()).into(),
             "--sound" => sound = true,
             "--media" => media = Some(args.next().unwrap_or_else(|| exit_help()).into()),
             "--ovr" => ovr = true,
@@ -59,7 +69,27 @@ async fn main() -> std::io::Result<()> {
     }
     eprintln!("{} clips", core.media.len());
     let channels: Vec<u32> = core.channels.keys().copied().collect();
-    let mut hub = Hub::new(core);
+    let (store, loaded) = rcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
+        eprintln!("--data {}: {e}", data.display());
+        std::process::exit(2)
+    });
+    let mut hub = Hub::new(core).with_store(Box::new(store));
+    // A damaged state does not stop the server: it starts from the backup, or from the default lanes, and says so.
+    let mut restored = Vec::new();
+    match loaded {
+        rinkdj_store::Loaded::Ok(st) => {
+            eprintln!("state from {}", data.join(rcp::state::STATE_FILE).display());
+            restored = hub.restore(st);
+        }
+        rinkdj_store::Loaded::Recovered(st, why) => {
+            restored = hub.restore(st);
+            hub.warn(why);
+        }
+        rinkdj_store::Loaded::Broken(why) => {
+            hub.warn(format!("{why}. Started with the default lanes: load a saved session."));
+        }
+        rinkdj_store::Loaded::Missing => {}
+    }
     let state = if sound { "missing" } else { "off" };
     for c in &channels {
         hub.output(*c, state, None, 0);
@@ -71,6 +101,9 @@ async fn main() -> std::io::Result<()> {
 
     let (audio, reports) =
         if sound { start_sound(media.clone()) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
+    for a in &restored {
+        audio(a);
+    }
     let shared = Shared::new(hub, audio);
     if ovr {
         follow(shared.clone());
@@ -86,10 +119,17 @@ async fn main() -> std::io::Result<()> {
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
     eprintln!("RCP on {listen} (TCP) and ws://{ws}/rcp; {}", if sound { "sound on the default output" } else { "the audio is fake" });
-    tokio::select! {
-        r = serve(shared, tcp, wsl) => r,
+    let r = tokio::select! {
+        r = serve(shared.clone(), tcp, wsl) => r,
         _ = tokio::signal::ctrl_c() => Ok(()),
-    }
+    };
+    shared
+        .act(|hub, _| {
+            hub.flush();
+            Out::default()
+        })
+        .await;
+    r
 }
 
 #[cfg(feature = "sound")]

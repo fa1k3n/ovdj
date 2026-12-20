@@ -1,0 +1,13 @@
+[package]
+name = "rinkdj-store"
+version = "0.1.0"
+edition = "2024"
+description = "RinkDJ's files on disk kept whole: atomic writes with a backup, one writer per file, damaged files kept aside"
+license = "GPL-3.0-only"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = "1"
+serde_json = "1"

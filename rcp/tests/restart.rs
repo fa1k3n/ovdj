@@ -1,0 +1,125 @@
+//! The hub on real files: its state saved in DATA/rcp-state.json and read back by a new hub, as after a restart;
+//! a damaged state file gives the backup and a warning; sessions are files in DATA/sessions.
+
+use std::path::{Path, PathBuf};
+
+use rcp::core::{ClipInfo, Core};
+use rcp::hub::Hub;
+use rcp::state::{DiskStore, STATE_FILE};
+use rinkdj_store::Loaded;
+use serde_json::Value;
+
+fn data() -> PathBuf {
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    std::env::temp_dir().join(format!("rinkdj-rcp-restart-{}-{n}", std::process::id()))
+}
+
+/// A server starting on DATA, as `main` does it: the hub, and the warning it started with.
+fn start(data: &Path) -> (Hub, Option<String>) {
+    let mut core = Core::new();
+    core.media.insert("goals/glory".into(), ClipInfo { length: 198_000, title: None, artist: None });
+    core.media.insert("pause/organ".into(), ClipInfo { length: 60_000, title: None, artist: None });
+    let (store, loaded) = DiskStore::open(data).unwrap();
+    let mut hub = Hub::new(core).with_store(Box::new(store));
+    let warning = match loaded {
+        Loaded::Ok(st) => {
+            hub.restore(st);
+            None
+        }
+        Loaded::Recovered(st, why) => {
+            hub.restore(st);
+            hub.warn(why.clone());
+            Some(why)
+        }
+        Loaded::Broken(why) => {
+            hub.warn(why.clone());
+            Some(why)
+        }
+        Loaded::Missing => None,
+    };
+    (hub, warning)
+}
+
+fn send(hub: &mut Hub, id: u64, line: &str) -> Vec<String> {
+    hub.line(id, line, 0).lines.into_iter().map(|(_, l)| l).collect()
+}
+
+fn state(hub: &mut Hub, id: u64) -> Value {
+    serde_json::from_str(&send(hub, id, "INFO")[1]).unwrap()
+}
+
+#[test]
+fn a_restarted_hub_has_its_lanes_and_queues_back_with_nothing_playing() {
+    let d = data();
+    let (mut hub, warning) = start(&d);
+    assert_eq!(warning, None);
+    let id = hub.connect();
+    for l in [
+        r#"LANE ADD 1-35 "Big save" RESUME ON"#,
+        "MIXER 1 DUCK 0.4",
+        "QUEUE 1-20 ADD pause/organ SEEK 5000",
+        "QUEUE 1-20 ADD goals/glory",
+        "PLAY 1-20",
+        "MATCH SET SCORE 3 2",
+        r#"SESSION SAVE "Derby""#,
+    ] {
+        let reply = send(&mut hub, id, l);
+        assert!(reply[0].starts_with("20"), "{l}: {reply:?}");
+    }
+    hub.flush();
+    drop(hub);
+    assert!(d.join(STATE_FILE).exists());
+    assert!(d.join("sessions/derby.rcp.json").exists());
+
+    let (mut hub, warning) = start(&d);
+    assert_eq!(warning, None);
+    let id = hub.connect();
+    let st = state(&mut hub, id);
+    let ch = &st["channels"]["1"];
+    assert_eq!(ch["duck"], 0.4);
+    assert_eq!(ch["layers"]["35"]["name"], "Big save");
+    let pause = &ch["layers"]["20"];
+    assert_eq!(pause["foreground"], Value::Null, "nothing plays after a restart");
+    assert_eq!(pause["background"]["clip"], "pause/organ");
+    assert_eq!(pause["background"]["seek"], 5000, "cued again at its start point");
+    assert_eq!(pause["queue"][0]["clip"], "goals/glory");
+    assert_eq!(st["match"]["score"], serde_json::json!([3, 2]));
+    assert_eq!(st["session"], serde_json::json!({"name": "Derby", "modified": false}));
+    assert_eq!(st["warning"], Value::Null);
+    assert!(hub.tick(10_000).audio.is_empty(), "and nothing starts by itself");
+    assert_eq!(send(&mut hub, id, "SESSION LIST").len(), 3);
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_damaged_state_file_is_kept_aside_and_the_backup_used_with_a_warning() {
+    let d = data();
+    let (mut hub, _) = start(&d);
+    let id = hub.connect();
+    send(&mut hub, id, r#"LANE ADD 1-35 "Big save""#);
+    hub.flush();
+    send(&mut hub, id, r#"LANE ADD 1-36 "Line change""#);
+    hub.flush();
+    drop(hub);
+    // Cut off, as by a power cut before this change.
+    std::fs::write(d.join(STATE_FILE), "{\"version\":1,\"sho").unwrap();
+
+    let (mut hub, warning) = start(&d);
+    let why = warning.expect("a warning");
+    assert!(why.contains("damaged") && why.contains("broken-"), "{why}");
+    let id = hub.connect();
+    let st = state(&mut hub, id);
+    assert_eq!(st["warning"], Value::String(why.clone()), "every screen can show it");
+    assert_eq!(st["channels"]["1"]["layers"]["35"]["name"], "Big save", "the last save but one");
+    assert_eq!(st["channels"]["1"]["layers"]["36"], Value::Null);
+    let kept = std::fs::read_dir(&d).unwrap().filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().starts_with("rcp-state.json.broken-"));
+    assert!(kept, "the damaged file is kept aside");
+    // A screen that is connected when it happens gets it as an event.
+    let id2 = hub.connect();
+    send(&mut hub, id2, "SUBSCRIBE STATE");
+    let out = hub.warn("test".into());
+    let lines: Vec<&str> = out.lines.iter().filter(|(i, _)| *i == id2).map(|(_, l)| l.as_str()).collect();
+    assert_eq!(lines[0], "101 WARNING");
+    assert!(lines[1].contains(r#""message":"test""#), "{lines:?}");
+    std::fs::remove_dir_all(d).unwrap();
+}

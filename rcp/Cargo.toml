@@ -21,7 +21,9 @@ workspace = true
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
+rinkdj-store = { path = "../store" }
 rodio = { version = "0.23", optional = true }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }

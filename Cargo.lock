@@ -2661,6 +2661,7 @@ dependencies = [
  "oauth2",
  "reqwest",
  "resvg",
+ "rinkdj-store",
  "rodio",
  "serde",
  "serde_json",
@@ -2677,10 +2678,20 @@ dependencies = [
  "axum",
  "futures-util",
  "reqwest",
+ "rinkdj-store",
  "rodio",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-tungstenite 0.29.0",
+]
+
+[[package]]
+name = "rinkdj-store"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
