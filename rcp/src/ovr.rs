@@ -39,15 +39,30 @@ fn player_json(p: &Option<Player>) -> Value {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// `score` is the score after the goal; `situation` is `EQ`, `PP1`, `SH1`, `EN`… as written.
-    Goal { score: (u32, u32), situation: String, scorer: Option<Player>, assists: Vec<Player> },
+    Goal {
+        score: (u32, u32),
+        situation: String,
+        scorer: Option<Player>,
+        assists: Vec<Player>,
+    },
     /// `penalty` as written (`2 min`, `2+10 min`); `player` is None for a team penalty; `from`/`to` the span,
     /// which OVR shortens when a power-play goal ends it.
-    Penalty { penalty: String, minutes: u32, player: Option<Player>, reason: String, from: Option<String>, to: Option<String> },
+    Penalty {
+        penalty: String,
+        minutes: u32,
+        player: Option<Player>,
+        reason: String,
+        from: Option<String>,
+        to: Option<String>,
+    },
     Timeout,
     GkIn(Option<Player>),
     GkOut(Option<Player>),
     /// Anything else, kept as written.
-    Other { text: String, players: Vec<Player> },
+    Other {
+        text: String,
+        players: Vec<Player>,
+    },
 }
 
 impl Kind {
@@ -424,27 +439,28 @@ pub fn parse_events(html: &str) -> Option<Page> {
         let team = row[2].text();
         let people = &row[3].parts;
         let lead = people.first().and_then(|p| Player::parse(p));
-        let kind = if let Some((sc, sit)) = what.split_once('(').and_then(|(s, sit)| Some((score_of(s)?, sit.trim_end_matches(')').trim().to_string()))) {
-            Kind::Goal { score: sc, situation: sit, scorer: lead, assists: people.iter().skip(1).filter_map(|p| Player::parse(p)).collect() }
-        } else if what.ends_with("min") {
-            let extra = row.get(4).map(|c| c.parts.clone()).unwrap_or_default();
-            let span = extra.iter().find(|p| p.starts_with('(')).map(|p| p.trim_matches(['(', ')']).to_string());
-            let (from, to) = match span.as_deref().and_then(|s| s.split_once('-')) {
-                Some((a, b)) => (Some(a.trim().to_string()), Some(b.trim().to_string())),
-                None => (None, None),
+        let kind =
+            if let Some((sc, sit)) = what.split_once('(').and_then(|(s, sit)| Some((score_of(s)?, sit.trim_end_matches(')').trim().to_string()))) {
+                Kind::Goal { score: sc, situation: sit, scorer: lead, assists: people.iter().skip(1).filter_map(|p| Player::parse(p)).collect() }
+            } else if what.ends_with("min") {
+                let extra = row.get(4).map(|c| c.parts.clone()).unwrap_or_default();
+                let span = extra.iter().find(|p| p.starts_with('(')).map(|p| p.trim_matches(['(', ')']).to_string());
+                let (from, to) = match span.as_deref().and_then(|s| s.split_once('-')) {
+                    Some((a, b)) => (Some(a.trim().to_string()), Some(b.trim().to_string())),
+                    None => (None, None),
+                };
+                let minutes = what.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<u32>().ok()).sum();
+                let reason = extra.iter().filter(|p| !p.starts_with('(')).cloned().collect::<Vec<_>>().join(" ");
+                Kind::Penalty { penalty: what.clone(), minutes, player: lead, reason, from, to }
+            } else if what == "TO" {
+                Kind::Timeout
+            } else if what.eq_ignore_ascii_case("GK In") {
+                Kind::GkIn(lead)
+            } else if what.eq_ignore_ascii_case("GK Out") {
+                Kind::GkOut(lead)
+            } else {
+                Kind::Other { text: what.clone(), players: people.iter().filter_map(|p| Player::parse(p)).collect() }
             };
-            let minutes = what.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<u32>().ok()).sum();
-            let reason = extra.iter().filter(|p| !p.starts_with('(')).cloned().collect::<Vec<_>>().join(" ");
-            Kind::Penalty { penalty: what.clone(), minutes, player: lead, reason, from, to }
-        } else if what == "TO" {
-            Kind::Timeout
-        } else if what.eq_ignore_ascii_case("GK In") {
-            Kind::GkIn(lead)
-        } else if what.eq_ignore_ascii_case("GK Out") {
-            Kind::GkOut(lead)
-        } else {
-            Kind::Other { text: what.clone(), players: people.iter().filter_map(|p| Player::parse(p)).collect() }
-        };
         let p = period.unwrap_or(secs(&first) / 1200 + 1);
         found.push(Event { id: String::new(), period: p, clock: first, team, kind });
     }
@@ -617,7 +633,11 @@ pub fn parse_lineup(html: &str) -> Option<Roster> {
                     }
                 } else if armed {
                     let names = s.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
-                    if officials == Some(true) { r.referees.extend(names) } else { r.linesmen.extend(names) }
+                    if officials == Some(true) {
+                        r.referees.extend(names)
+                    } else {
+                        r.linesmen.extend(names)
+                    }
                     officials = None;
                     armed = false;
                 }
@@ -628,6 +648,127 @@ pub fn parse_lineup(html: &str) -> Option<Roster> {
     Some(r)
 }
 
+// --- The day's games (`/GamesByDate/{date}/ByTime/{district}`) ---
+
+/// A game in the day's list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listed {
+    /// The id for `MATCH GAME`, from the link to its events page.
+    pub id: String,
+    /// The start, `hh:mm`.
+    pub time: String,
+    pub home: String,
+    pub away: String,
+    /// The group heading above it, without the district (`U14F Grupp B`).
+    pub league: String,
+    pub arena: String,
+    /// The final score; the list shows none while the game runs.
+    pub result: Option<(u32, u32)>,
+}
+
+/// How long after its start a game without a result still counts as live.
+const LIVE_FOR: u32 = 3 * 60;
+
+fn minutes_of(hhmm: &str) -> Option<u32> {
+    let (h, m) = hhmm.split_once(':')?;
+    Some(h.trim().parse::<u32>().ok()? * 60 + m.trim().parse::<u32>().ok()?)
+}
+
+impl Listed {
+    /// `final` (a result, an earlier day, or more than 3 hours after the start), `live` (started, no result yet)
+    /// or `later`. `today` and `now` (`hh:mm`) are the local date and time.
+    pub fn status(&self, date: &str, today: &str, now: &str) -> &'static str {
+        if self.result.is_some() || date < today {
+            return "final";
+        }
+        if date > today {
+            return "later";
+        }
+        match (minutes_of(&self.time), minutes_of(now)) {
+            (Some(start), Some(now)) if now >= start + LIVE_FOR => "final",
+            (Some(start), Some(now)) if now >= start => "live",
+            _ => "later",
+        }
+    }
+
+    pub fn json(&self, status: &str) -> Value {
+        json!({"id": self.id, "time": self.time, "home": self.home, "away": self.away, "league": self.league, "arena": self.arena, "status": status})
+    }
+}
+
+/// A row of the day's list: a group heading, or a game.
+fn games_row(c: Vec<(String, Option<String>)>, league: &mut String, out: &mut Vec<Listed>) {
+    if c.len() == 1 && !c[0].0.is_empty() {
+        // `U14F Grupp B, Stockholms Ishockeyförbund`: the district after the last comma goes.
+        let t = &c[0].0;
+        *league = match t.rfind(", ") {
+            Some(i) if t[i..].to_lowercase().contains("förbund") => t[..i].trim().to_string(),
+            _ => t.trim().to_string(),
+        };
+    } else if c.len() >= 4 && minutes_of(&c[0].0).is_some() {
+        let Some(id) = c[2].1.clone() else { return };
+        let Some((home, away)) = c[1].0.split_once(" - ") else { return };
+        out.push(Listed {
+            id,
+            time: c[0].0.clone(),
+            home: home.trim().into(),
+            away: away.trim().into(),
+            league: league.clone(),
+            arena: c[3].0.clone(),
+            result: score_of(&c[2].0),
+        });
+    }
+}
+
+/// The day's list, by start time; None when it is not such a page. Games without a link to an events page
+/// (not reported on the site) are left out: they cannot be followed.
+pub fn parse_games(html: &str) -> Option<Vec<Listed>> {
+    let toks = tokens(html);
+    if !toks.iter().any(|t| matches!(t, Tok::Text(s) if s == "Games By Date")) {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut league = String::new();
+    // The rows, each cell's text and the events id linked from it; nested tables are not used on this page.
+    let mut cells: Vec<(String, Option<String>)> = Vec::new();
+    let mut in_cell = false;
+    for t in &toks {
+        match t {
+            Tok::Open { name, .. } if name == "tr" => {
+                cells.clear();
+                in_cell = false;
+            }
+            Tok::Close(n) if n == "tr" => {
+                games_row(std::mem::take(&mut cells), &mut league, &mut out);
+                in_cell = false;
+            }
+            Tok::Open { name, .. } if name == "td" || name == "th" => {
+                cells.push((String::new(), None));
+                in_cell = name == "td";
+            }
+            Tok::Open { name, attrs, .. } if name == "a" && in_cell => {
+                if let Some(i) = attrs.find("/Game/Events/") {
+                    let id: String = attrs[i + 13..].chars().take_while(char::is_ascii_digit).collect();
+                    if let Some(c) = cells.last_mut().filter(|_| !id.is_empty()) {
+                        c.1 = Some(id);
+                    }
+                }
+            }
+            Tok::Text(s) if in_cell => {
+                if let Some(c) = cells.last_mut() {
+                    if !c.0.is_empty() {
+                        c.0.push(' ');
+                    }
+                    c.0.push_str(s);
+                }
+            }
+            _ => {}
+        }
+    }
+    out.sort_by_key(|g| minutes_of(&g.time));
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,6 +777,7 @@ mod tests {
     const LIVE2: &str = include_str!("../tests/ovr/events-live-2.html");
     const FINAL: &str = include_str!("../tests/ovr/events-final.html");
     const LINEUP: &str = include_str!("../tests/ovr/lineup.html");
+    const GAMES: &str = include_str!("../tests/ovr/games-by-date.html");
 
     fn p(number: u32, first: &str, last: &str) -> Player {
         Player { number, first: first.into(), last: last.into() }
@@ -654,11 +796,21 @@ mod tests {
         let e = &page.events[2];
         assert_eq!(
             e.kind,
-            Kind::Penalty { penalty: "2 min".into(), minutes: 2, player: Some(p(5, "Dora", "Låtsas Berg")), reason: "Interference".into(), from: Some("01:06".into()), to: Some("03:06".into()) }
+            Kind::Penalty {
+                penalty: "2 min".into(),
+                minutes: 2,
+                player: Some(p(5, "Dora", "Låtsas Berg")),
+                reason: "Interference".into(),
+                from: Some("01:06".into()),
+                to: Some("03:06".into())
+            }
         );
         let Kind::Penalty { player, reason, .. } = &page.events[3].kind else { panic!() };
         assert_eq!((player, reason.as_str()), (&None, "Too many players on the ice"));
-        assert_eq!(page.events[4].kind, Kind::Goal { score: (0, 1), situation: "PP1".into(), scorer: Some(p(21, "Anna", "Testsson")), assists: vec![] });
+        assert_eq!(
+            page.events[4].kind,
+            Kind::Goal { score: (0, 1), situation: "PP1".into(), scorer: Some(p(21, "Anna", "Testsson")), assists: vec![] }
+        );
         assert_eq!(page.events[1].kind, Kind::GkIn(Some(p(30, "Iris", "Dummy"))));
         assert_eq!(page.events[5].kind, Kind::Timeout);
         assert!(page.events.iter().all(|e| e.period == 1));
@@ -705,7 +857,10 @@ mod tests {
         let page = parse_events(FINAL).unwrap();
         assert!(page.final_);
         assert_eq!((page.score, page.clock.as_deref()), (Some((3, 3)), None));
-        assert_eq!(page.stats, Some(Stats { shots: [Some(19), Some(11)], saves: [Some(8), Some(16)], pim: [Some(4), Some(0)], pp: ["N/A".into(), "0,00%".into()] }));
+        assert_eq!(
+            page.stats,
+            Some(Stats { shots: [Some(19), Some(11)], saves: [Some(8), Some(16)], pim: [Some(4), Some(0)], pp: ["N/A".into(), "0,00%".into()] })
+        );
         // A goal and a timeout at the same second are two events.
         let at: Vec<&str> = page.events.iter().filter(|e| e.clock == "28:06").map(|e| e.id.as_str()).collect();
         assert_eq!(at, ["2806-goal-TBY", "2806-timeout-PRV"]);
@@ -715,8 +870,10 @@ mod tests {
 
     #[test]
     fn the_same_event_twice_gets_a_count() {
-        let row = |team: &str| format!(r#"<tr><td>12:00</td><td>2 min</td><td>{team}</td><td>4. A, B<td>Holding<br />(12:00 - 14:00)</td></td></tr>"#);
-        let html = format!("<title>X - Y (0-0)</title><h2>Ex - Why</h2><h2>Last update: 2026-12-20 10:00:00</h2><table>{}{}</table>", row("X"), row("X"));
+        let row =
+            |team: &str| format!(r#"<tr><td>12:00</td><td>2 min</td><td>{team}</td><td>4. A, B<td>Holding<br />(12:00 - 14:00)</td></td></tr>"#);
+        let html =
+            format!("<title>X - Y (0-0)</title><h2>Ex - Why</h2><h2>Last update: 2026-12-20 10:00:00</h2><table>{}{}</table>", row("X"), row("X"));
         let page = parse_events(&html).unwrap();
         let ids: Vec<&str> = page.events.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["1200-penalty-X", "1200-penalty-X-2"]);
@@ -760,5 +917,36 @@ mod tests {
     fn entities_and_clocks() {
         assert_eq!(unescape("a &amp; b &#xD;&#xA;&#246; &bogus x"), "a & b \r\nö &bogus x");
         assert!(is_clock("07:24") && is_clock("65:00") && !is_clock("7:60") && !is_clock("TO") && !is_clock("12:3"));
+    }
+
+    #[test]
+    fn the_days_games() {
+        let games = parse_games(GAMES).unwrap();
+        // Only the games with an events page, by start time.
+        assert_eq!(games.len(), 18);
+        assert!(games.windows(2).all(|w| w[0].time <= w[1].time));
+        let g = games.iter().find(|g| g.id == "1195908").unwrap();
+        assert_eq!(
+            g,
+            &Listed {
+                id: "1195908".into(),
+                time: "09:30".into(),
+                home: "Försöksviks HC".into(),
+                away: "Ritningsbo IF".into(),
+                league: "U13P Grupp A Nord".into(),
+                arena: "Testhallen 1".into(),
+                result: Some((4, 2)),
+            }
+        );
+        let later = games.iter().find(|g| g.id == "1198724").unwrap();
+        assert_eq!((later.time.as_str(), later.result), ("14:10", None));
+        assert_eq!(g.status("2026-12-20", "2026-12-20", "14:12"), "final");
+        assert_eq!(later.status("2026-12-20", "2026-12-20", "14:12"), "live");
+        assert_eq!(later.status("2026-12-20", "2026-12-20", "14:09"), "later");
+        assert_eq!(later.status("2026-12-20", "2026-12-20", "17:10"), "final");
+        assert_eq!(later.status("2026-12-20", "2026-12-21", "08:00"), "final");
+        assert_eq!(later.status("2026-12-21", "2026-12-20", "23:00"), "later");
+        assert_eq!(g.json("final")["league"], "U13P Grupp A Nord");
+        assert_eq!(parse_games("<html><body>Something went wrong</body></html>"), None);
     }
 }

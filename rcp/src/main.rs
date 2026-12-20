@@ -14,9 +14,10 @@ use rcp::line::{Command, MatchOp};
 use rcp::server::{AudioOut, Shared, serve};
 use tokio::net::TcpListener;
 
-const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound] [--media DIR] [--ovr] [--game ID]
+const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--media DIR] [--ovr] [--game ID]
   --listen  RCP over TCP (default 127.0.0.1:5270)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271)
+  --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
   --sound   play through the default sound output (needs the `sound` feature)
   --media   clips are the files in DIR: \"goals/a\" is DIR/goals/a.mp3 (or .flac .ogg .wav .m4a .opus)
   --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
@@ -25,7 +26,7 @@ const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound] [
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let (mut listen, mut ws, mut sound, mut media) = ("127.0.0.1:5270".to_string(), "127.0.0.1:5271".to_string(), false, None::<PathBuf>);
-    let (mut ovr, mut game) = (false, None);
+    let (mut ovr, mut game, mut web) = (false, None, None::<PathBuf>);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -34,6 +35,7 @@ async fn main() -> std::io::Result<()> {
             "--sound" => sound = true,
             "--media" => media = Some(args.next().unwrap_or_else(|| exit_help()).into()),
             "--ovr" => ovr = true,
+            "--web" => web = Some(args.next().unwrap_or_else(|| exit_help()).into()),
             "--game" => game = Some(args.next().unwrap_or_else(|| exit_help())),
             _ => exit_help(),
         }
@@ -59,7 +61,13 @@ async fn main() -> std::io::Result<()> {
     }
     eprintln!("{} clips", core.media.len());
     let channels: Vec<u32> = core.channels.keys().copied().collect();
+    if let Some(dir) = web.as_ref().filter(|d| !d.join("index.html").is_file()) {
+        eprintln!("--web: no index.html in {}", dir.display());
+        std::process::exit(2);
+    }
     let mut hub = Hub::new(core);
+    hub.game.poller = ovr;
+    hub.game.lists = cfg!(feature = "ovr");
     let state = if sound { "missing" } else { "off" };
     for c in &channels {
         hub.output(*c, state, None, 0);
@@ -86,8 +94,11 @@ async fn main() -> std::io::Result<()> {
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
     eprintln!("RCP on {listen} (TCP) and ws://{ws}/rcp; {}", if sound { "sound on the default output" } else { "the audio is fake" });
+    if let Some(dir) = &web {
+        eprintln!("the files in {} on http://{ws}/", dir.display());
+    }
     tokio::select! {
-        r = serve(shared, tcp, wsl) => r,
+        r = serve(shared, tcp, wsl, web) => r,
         _ = tokio::signal::ctrl_c() => Ok(()),
     }
 }
