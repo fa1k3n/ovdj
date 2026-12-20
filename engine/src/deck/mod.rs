@@ -1,12 +1,14 @@
 //! The Stream Deck XL (requirements/04-sd-stream-deck.md). The deck is one more controller: the engine works out
 //! its 32 keys from the game (layout), sends them to every client for their Deck views, and to the device thread,
-//! which draws them (render) and sends key presses back (device).
+//! which draws them and sends key presses back (`device` and `render` of the `rinkdj-deck` crate, shared with the
+//! `rinkdj-deck` helper that drives a deck over RCP; the engine's own deck goes with the engine in #23).
+
+pub mod layout;
+#[cfg(all(test, feature = "deck"))]
+mod pictures;
 
 #[cfg(feature = "deck")]
-pub mod device;
-pub mod layout;
-#[cfg(feature = "deck")]
-pub mod render;
+pub use rinkdj_deck::{Event, device};
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -18,10 +20,10 @@ use tokio::sync::watch;
 
 use crate::game::{Command, Game};
 pub use layout::{Action, KeyFace};
+pub use rinkdj_deck::{Frame, SKINS};
 
 /// How long New game must be held (SD-06).
 pub const HOLD: Duration = Duration::from_secs(2);
-pub const SKINS: [&str; 3] = ["lcars", "solarized-dark", "solarized-light"];
 
 fn yes() -> bool {
     true
@@ -41,22 +43,6 @@ pub enum DeckCmd {
     DeckBrightness { value: u8 },
     /// The skin the deck is drawn in.
     DeckSkin { skin: String },
-}
-
-/// What the device thread shows.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Frame {
-    pub keys: Vec<KeyFace>,
-    pub skin: String,
-    pub brightness: u8,
-}
-
-/// From the device thread.
-#[cfg(feature = "deck")]
-#[derive(Debug)]
-pub enum Event {
-    Connected(bool),
-    Key { key: usize, down: bool },
 }
 
 /// What a key press comes to.
