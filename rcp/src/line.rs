@@ -46,18 +46,27 @@ pub enum OutputOp {
     Test,
 }
 
-/// `SPOTIFY …`: the login, the status, and looking up links.
+/// `STREAMING …` (#39): the streaming services' logins and status, and looking up links. Only Spotify is built.
 #[derive(Clone, Debug, PartialEq)]
-pub enum SpotifyOp {
-    /// `SPOTIFY`: the status.
+pub enum StreamingOp {
+    /// `STREAMING`: every service's status.
     Status,
-    /// `SPOTIFY LOGIN`: begin a login; gives the sign-in page.
+    /// `STREAMING <service> [LOGIN | CODE <url> | LOGOUT]`: one service; its name in capitals.
+    Service(String, ServiceOp),
+    /// `STREAMING LINK <url|uri>`: a track's, an album's or a playlist's tracks; the service comes from the link.
+    Link(String),
+}
+
+/// What `STREAMING <service> …` asks of the service.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ServiceOp {
+    /// Nothing more: the service's status.
+    Status,
+    /// `LOGIN`: begin a login; gives the sign-in page.
     Login,
-    /// `SPOTIFY CODE <redirect-url>`: finish it with where the browser ended up.
+    /// `CODE <redirect-url>`: finish it with where the browser ended up.
     Code(String),
     Logout,
-    /// `SPOTIFY LINK <url|uri>`: a track's, an album's or a playlist's tracks.
-    Link(String),
 }
 
 /// `MATCH SET`: what is set by hand; the rest is kept.
@@ -235,7 +244,7 @@ pub enum Command {
     Version,
     Bye,
     Match(MatchOp),
-    Spotify(SpotifyOp),
+    Streaming(StreamingOp),
     /// In the spec, but not built yet: answered 501.
     NotBuilt,
 }
@@ -268,7 +277,7 @@ impl Command {
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
-                Command::Spotify(op) => matches!(op, SpotifyOp::Status),
+                Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,
             }
     }
@@ -638,16 +647,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "VERSION" => Command::Version,
         "BYE" => Command::Bye,
         "MATCH" => Command::Match(match_op(p)?),
-        "SPOTIFY" => Command::Spotify(match p.first().map(|w| w.to_ascii_uppercase()).as_deref() {
-            None => SpotifyOp::Status,
-            Some("LOGIN" | "LOGOUT") if p.len() > 1 => return Err(Refusal::Bad),
-            Some("LOGIN") => SpotifyOp::Login,
-            Some("LOGOUT") => SpotifyOp::Logout,
-            Some("CODE" | "LINK") if p.len() > 2 => return Err(Refusal::Bad),
-            Some("CODE") => SpotifyOp::Code(p.get(1).ok_or(Refusal::Missing)?.clone()),
-            Some("LINK") => SpotifyOp::Link(p.get(1).ok_or(Refusal::Missing)?.clone()),
-            Some(_) => return Err(Refusal::Bad),
-        }),
+        "STREAMING" => Command::Streaming(streaming_op(p)?),
         "START" => {
             let addr = lane(p, 0)?;
             let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
@@ -760,6 +760,34 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
         }
         _ => return Err(Refusal::Bad),
     })
+}
+
+/// `STREAMING [LINK url | <service> [LOGIN | CODE url | LOGOUT]]`. Any word can name a service here; the hub
+/// answers 404 for one it does not have.
+fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
+    let Some(first) = p.first() else { return Ok(StreamingOp::Status) };
+    let first = first.to_ascii_uppercase();
+    if first == "LINK" {
+        return match p {
+            [_] => Err(Refusal::Missing),
+            [_, url] => Ok(StreamingOp::Link(url.clone())),
+            _ => Err(Refusal::Bad),
+        };
+    }
+    let rest = &p[1..];
+    let op = match rest.first().map(|w| w.to_ascii_uppercase()).as_deref() {
+        None => ServiceOp::Status,
+        Some("LOGIN" | "LOGOUT") if rest.len() > 1 => return Err(Refusal::Bad),
+        Some("LOGIN") => ServiceOp::Login,
+        Some("LOGOUT") => ServiceOp::Logout,
+        Some("CODE") => match rest {
+            [_] => return Err(Refusal::Missing),
+            [_, url] => ServiceOp::Code(url.clone()),
+            _ => return Err(Refusal::Bad),
+        },
+        Some(_) => return Err(Refusal::Bad),
+    };
+    Ok(StreamingOp::Service(first, op))
 }
 
 fn session_op(p: &[String]) -> Result<SessionOp, Refusal> {
@@ -997,12 +1025,15 @@ mod tests {
         for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "VERSION", "BYE"] {
             assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
-        for l in ["SUBSCRIBE", "INFO", "CLS", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "SPOTIFY"] {
+        for l in
+            ["SUBSCRIBE", "INFO", "CLS", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "STREAMING", "STREAMING SPOTIFY"]
+        {
             assert!(!cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
         for l in [
-            "SPOTIFY LOGIN",
-            "SPOTIFY LOGOUT",
+            "STREAMING SPOTIFY LOGIN",
+            "STREAMING SPOTIFY LOGOUT",
+            "STREAMING LINK spotify:track:x",
             "PAIR",
             "PAIRED",
             "UNPAIR x",
@@ -1121,7 +1152,6 @@ mod tests {
         assert_eq!(parse("START 1-60 x soon").cmd, Err(Refusal::Bad));
     }
 
-    /// Requirements: RP-52.
     /// Requirements: RP-73, RP-75.
     #[test]
     fn output_commands() {
@@ -1148,19 +1178,29 @@ mod tests {
         assert!(!cmd("MIXER 1 OUTPUT 2 MUTE OFF").reads_only() && !cmd("MIXER 1 TEST").reads_only());
     }
 
+    /// Requirements: RP-52, RP-79.
     #[test]
-    fn spotify_commands() {
-        let sp = |op| Ok(Command::Spotify(op));
-        assert_eq!(parse("SPOTIFY").cmd, sp(SpotifyOp::Status));
-        assert_eq!(parse("spotify login").cmd, sp(SpotifyOp::Login));
-        assert_eq!(parse("SPOTIFY LOGOUT").cmd, sp(SpotifyOp::Logout));
+    fn streaming_commands() {
+        let st = |op| Ok(Command::Streaming(op));
+        let sp = |op| st(StreamingOp::Service("SPOTIFY".into(), op));
+        assert_eq!(parse("STREAMING").cmd, st(StreamingOp::Status));
+        assert_eq!(parse("STREAMING SPOTIFY").cmd, sp(ServiceOp::Status));
+        assert_eq!(parse("streaming spotify login").cmd, sp(ServiceOp::Login));
+        assert_eq!(parse("STREAMING SPOTIFY LOGOUT").cmd, sp(ServiceOp::Logout));
         let url = "http://127.0.0.1:8898/login?code=c&state=s";
-        assert_eq!(parse(&format!("SPOTIFY CODE {url}")).cmd, sp(SpotifyOp::Code(url.into())));
-        assert_eq!(parse("SPOTIFY LINK spotify:track:x").cmd, sp(SpotifyOp::Link("spotify:track:x".into())));
-        assert_eq!(parse("SPOTIFY LINK").cmd, Err(Refusal::Missing));
-        assert_eq!(parse("SPOTIFY LINK a b").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("SPOTIFY PLAY").cmd, Err(Refusal::Bad));
+        assert_eq!(parse(&format!("STREAMING SPOTIFY CODE {url}")).cmd, sp(ServiceOp::Code(url.into())));
+        assert_eq!(parse("STREAMING SPOTIFY CODE").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("STREAMING LINK spotify:track:x").cmd, st(StreamingOp::Link("spotify:track:x".into())));
+        assert_eq!(parse("STREAMING link spotify:track:x").cmd, st(StreamingOp::Link("spotify:track:x".into())));
+        assert_eq!(parse("STREAMING LINK").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("STREAMING LINK a b").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("STREAMING SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("STREAMING SPOTIFY PLAY").cmd, Err(Refusal::Bad));
+        // Another service reads; the hub says it is not available.
+        assert_eq!(parse("STREAMING applemusic login").cmd, st(StreamingOp::Service("APPLEMUSIC".into(), ServiceOp::Login)));
+        // SPOTIFY is gone (#39): not understood.
+        assert_eq!(parse("SPOTIFY").cmd, Err(Refusal::Unknown));
+        assert_eq!(parse("SPOTIFY LINK spotify:track:x").cmd, Err(Refusal::Unknown));
     }
 
     #[test]

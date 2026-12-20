@@ -364,8 +364,8 @@ impl State {
                 self.session = b.get("name").and_then(Value::as_str).map(String::from);
                 false
             }
-            // Read marks, the media folder, Spotify, warnings: nothing on the deck.
-            "MATCH" | "MEDIA" | "SPOTIFY" | "WARNING" | "OUTPUT" | "START" => false,
+            // Read marks, the media folder, streaming (Spotify), warnings: nothing on the deck.
+            "MATCH" | "MEDIA" | "STREAMING" | "WARNING" | "OUTPUT" | "START" => false,
             _ => true,
         }
     }
