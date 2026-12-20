@@ -298,3 +298,5 @@ select.txt{max-width:320px}
 #toast.on{opacity:1}
 
 @media (max-width:1400px){.brand{width:230px}.right{gap:14px}.score{gap:12px}.score .clk{padding:0 18px}}
+/* A tap always lands on the pad, row or button itself, never on a part of it that a redraw may replace (#12) */
+.pad *,.ppad *,.row *,.ann *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}

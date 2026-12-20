@@ -1,6 +1,7 @@
 """Robot Framework keywords for RinkDJ: a fresh engine, the desktop client driven through its
-automation port (DC-15), a second controller on the engine's WebSocket (DC-14), and an RCP server
-(rinkdj-rcp) for the client's RCP connection and its terminal (DC-16 to DC-20)."""
+automation port (DC-15), a second controller on the engine's WebSocket (DC-14), an RCP server
+(rinkdj-rcp) for the client's RCP connection and its terminal (DC-16 to DC-20), and the Stream Deck helper
+(rinkdj-deck) the client starts (SD-11, SD-12)."""
 
 import json
 import os
@@ -176,6 +177,8 @@ class RinkDJ:
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
                    XDG_CONFIG_HOME=f"{self.tmp}/config", LANG="C.UTF-8")
+        # the Stream Deck helper the client starts when its setting is on (build: cargo build --release -p rinkdj-deck)
+        env.setdefault("RINKDJ_DECK", str(ROOT / "target/release/rinkdj-deck"))
         log = open(f"{self.tmp}/client.log", "a")
         rcp = f"127.0.0.1:{self.rcp_port or _free_port()}"
         self.client = subprocess.Popen([exe, "--engine", f"127.0.0.1:{self.engine_port}", "--automation", str(self.auto_port), "--rcp", rcp, *[str(x) for x in extra]],
@@ -202,6 +205,15 @@ class RinkDJ:
                 self.client.wait(5)
             except subprocess.TimeoutExpired:
                 self.client.kill()
+            self.client = None
+            self.conn = None
+
+    @keyword
+    def kill_client(self):
+        """Stop the client as a crash would: SIGKILL, with no chance to stop what it started."""
+        if self.client:
+            self.client.kill()
+            self.client.wait(5)
             self.client = None
             self.conn = None
 
@@ -358,6 +370,48 @@ class RinkDJ:
         logger.info(f'<img src="{fn}" width="800">', html=True)
 
     # ---------- the RCP connection and its terminal ----------
+
+    # ---------- the Stream Deck helper (SD-11, SD-12) ----------
+
+    @keyword
+    def deck_helper(self, key):
+        """A value of the client's Stream Deck helper: enabled, running, pid, rcp, deck, error, program, skin, brightness."""
+        return self._call("deck").get(key)
+
+    @keyword
+    def deck_helper_should_be(self, key, expected, timeout="5s"):
+        def check():
+            v = self.deck_helper(key)
+            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
+        self._wait(f"the deck helper's {key} is not {expected}", check, timeout)
+
+    @keyword
+    def deck_helper_config_should_be(self, key, expected, timeout="3s"):
+        """A value in the helper's own settings file, deck.json."""
+        def check():
+            with open(self.deck_helper("config")) as f:
+                v = json.load(f).get(key)
+            return str(v) == str(expected), v
+        self._wait(f"deck.json's {key} is not {expected}", check, timeout)
+
+    @keyword
+    def process_should_be_gone(self, pid, timeout="5s"):
+        """No process `pid` any more (a zombie waiting to be reaped counts as gone)."""
+        def check():
+            try:
+                with open(f"/proc/{int(pid)}/stat") as f:
+                    state = f.read().rsplit(")", 1)[1].split()[0]
+                return state == "Z", f"state {state}"
+            except (FileNotFoundError, ProcessLookupError):
+                # gone, also when it goes while /proc is read
+                return True, None
+        self._wait(f"process {pid} still runs", check, timeout)
+
+    @keyword
+    def process_command_line(self, pid):
+        """The command line of process `pid`, its arguments separated by spaces."""
+        with open(f"/proc/{int(pid)}/cmdline", "rb") as f:
+            return f.read().replace(b"\0", b" ").decode().strip()
 
     @keyword
     def rcp_should_be_connected(self, timeout="5s"):

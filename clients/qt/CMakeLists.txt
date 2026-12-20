@@ -19,7 +19,8 @@ qt_add_library(rinkdj_core STATIC
     src/rcpline.h src/rcpline.cpp
     src/rcpclient.h src/rcpclient.cpp
     src/rcplog.h src/rcplog.cpp
-    src/rcpcompleter.h src/rcpcompleter.cpp)
+    src/rcpcompleter.h src/rcpcompleter.cpp
+    src/deckhelper.h src/deckhelper.cpp)
 target_include_directories(rinkdj_core PUBLIC src)
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
 target_link_libraries(rinkdj_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets Qt6::Qml Qt6::Quick Qt6::Test)

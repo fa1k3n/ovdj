@@ -13,7 +13,8 @@
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
 //   {"op":"state"}                     the game state the client holds, and whether it is connected; its RCP
 //                                      connection and the latest 200 messages the RCP terminal shows
-//   {"op":"settings"}                  skin, covers, engine
+//   {"op":"settings"}                  skin, covers, engine, deck
+//   {"op":"deck"}                      the Stream Deck helper: enabled, running, pid, rcp, deck, error, program
 //   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
 // Items are found in every window of the client: the main window first, then the others (the RCP terminal).
 //   {"op":"quit"}
@@ -29,6 +30,7 @@ class EngineClient;
 class Settings;
 class RcpClient;
 class RcpLogView;
+class DeckHelper;
 
 class Automation : public QObject {
     Q_OBJECT
@@ -40,6 +42,7 @@ public:
     class Util *util = nullptr;
     RcpClient *rcp = nullptr;
     RcpLogView *rcpLog = nullptr;
+    DeckHelper *deck = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 

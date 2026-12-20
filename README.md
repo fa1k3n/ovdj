@@ -11,7 +11,7 @@ computer, a phone and a Stream Deck.
 - `requirements/`: what RinkDJ must do, one file per area, with the tests that check each requirement.
 - `design/`: the UX reference images and the clickable prototype.
 - Spotify: the engine plays Spotify tracks through its own mix, using Spotify’s web player in a browser it starts without a window. It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI `http://127.0.0.1:8898/login`, then start the engine once with `--spotify-client-id <Client ID>`. See [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
-- Stream Deck: the engine drives a Stream Deck XL; the clients have a Deck view with the same keys. See [requirements/04-sd-stream-deck.md](requirements/04-sd-stream-deck.md).
+- Stream Deck: the engine drives a Stream Deck XL; the clients have a Deck view with the same keys. `rinkdj-deck` ([deck/](deck/README.md)) drives one over RCP instead, started by the desktop app or on its own, next to Bitfocus Companion. See [requirements/04-sd-stream-deck.md](requirements/04-sd-stream-deck.md).
 
 ## Design
 
