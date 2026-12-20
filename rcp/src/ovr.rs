@@ -39,15 +39,30 @@ fn player_json(p: &Option<Player>) -> Value {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// `score` is the score after the goal; `situation` is `EQ`, `PP1`, `SH1`, `EN`… as written.
-    Goal { score: (u32, u32), situation: String, scorer: Option<Player>, assists: Vec<Player> },
+    Goal {
+        score: (u32, u32),
+        situation: String,
+        scorer: Option<Player>,
+        assists: Vec<Player>,
+    },
     /// `penalty` as written (`2 min`, `2+10 min`); `player` is None for a team penalty; `from`/`to` the span,
     /// which OVR shortens when a power-play goal ends it.
-    Penalty { penalty: String, minutes: u32, player: Option<Player>, reason: String, from: Option<String>, to: Option<String> },
+    Penalty {
+        penalty: String,
+        minutes: u32,
+        player: Option<Player>,
+        reason: String,
+        from: Option<String>,
+        to: Option<String>,
+    },
     Timeout,
     GkIn(Option<Player>),
     GkOut(Option<Player>),
     /// Anything else, kept as written.
-    Other { text: String, players: Vec<Player> },
+    Other {
+        text: String,
+        players: Vec<Player>,
+    },
 }
 
 impl Kind {
@@ -424,27 +439,28 @@ pub fn parse_events(html: &str) -> Option<Page> {
         let team = row[2].text();
         let people = &row[3].parts;
         let lead = people.first().and_then(|p| Player::parse(p));
-        let kind = if let Some((sc, sit)) = what.split_once('(').and_then(|(s, sit)| Some((score_of(s)?, sit.trim_end_matches(')').trim().to_string()))) {
-            Kind::Goal { score: sc, situation: sit, scorer: lead, assists: people.iter().skip(1).filter_map(|p| Player::parse(p)).collect() }
-        } else if what.ends_with("min") {
-            let extra = row.get(4).map(|c| c.parts.clone()).unwrap_or_default();
-            let span = extra.iter().find(|p| p.starts_with('(')).map(|p| p.trim_matches(['(', ')']).to_string());
-            let (from, to) = match span.as_deref().and_then(|s| s.split_once('-')) {
-                Some((a, b)) => (Some(a.trim().to_string()), Some(b.trim().to_string())),
-                None => (None, None),
+        let kind =
+            if let Some((sc, sit)) = what.split_once('(').and_then(|(s, sit)| Some((score_of(s)?, sit.trim_end_matches(')').trim().to_string()))) {
+                Kind::Goal { score: sc, situation: sit, scorer: lead, assists: people.iter().skip(1).filter_map(|p| Player::parse(p)).collect() }
+            } else if what.ends_with("min") {
+                let extra = row.get(4).map(|c| c.parts.clone()).unwrap_or_default();
+                let span = extra.iter().find(|p| p.starts_with('(')).map(|p| p.trim_matches(['(', ')']).to_string());
+                let (from, to) = match span.as_deref().and_then(|s| s.split_once('-')) {
+                    Some((a, b)) => (Some(a.trim().to_string()), Some(b.trim().to_string())),
+                    None => (None, None),
+                };
+                let minutes = what.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<u32>().ok()).sum();
+                let reason = extra.iter().filter(|p| !p.starts_with('(')).cloned().collect::<Vec<_>>().join(" ");
+                Kind::Penalty { penalty: what.clone(), minutes, player: lead, reason, from, to }
+            } else if what == "TO" {
+                Kind::Timeout
+            } else if what.eq_ignore_ascii_case("GK In") {
+                Kind::GkIn(lead)
+            } else if what.eq_ignore_ascii_case("GK Out") {
+                Kind::GkOut(lead)
+            } else {
+                Kind::Other { text: what.clone(), players: people.iter().filter_map(|p| Player::parse(p)).collect() }
             };
-            let minutes = what.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<u32>().ok()).sum();
-            let reason = extra.iter().filter(|p| !p.starts_with('(')).cloned().collect::<Vec<_>>().join(" ");
-            Kind::Penalty { penalty: what.clone(), minutes, player: lead, reason, from, to }
-        } else if what == "TO" {
-            Kind::Timeout
-        } else if what.eq_ignore_ascii_case("GK In") {
-            Kind::GkIn(lead)
-        } else if what.eq_ignore_ascii_case("GK Out") {
-            Kind::GkOut(lead)
-        } else {
-            Kind::Other { text: what.clone(), players: people.iter().filter_map(|p| Player::parse(p)).collect() }
-        };
         let p = period.unwrap_or(secs(&first) / 1200 + 1);
         found.push(Event { id: String::new(), period: p, clock: first, team, kind });
     }
@@ -617,7 +633,11 @@ pub fn parse_lineup(html: &str) -> Option<Roster> {
                     }
                 } else if armed {
                     let names = s.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
-                    if officials == Some(true) { r.referees.extend(names) } else { r.linesmen.extend(names) }
+                    if officials == Some(true) {
+                        r.referees.extend(names)
+                    } else {
+                        r.linesmen.extend(names)
+                    }
                     officials = None;
                     armed = false;
                 }
@@ -654,11 +674,21 @@ mod tests {
         let e = &page.events[2];
         assert_eq!(
             e.kind,
-            Kind::Penalty { penalty: "2 min".into(), minutes: 2, player: Some(p(5, "Dora", "Låtsas Berg")), reason: "Interference".into(), from: Some("01:06".into()), to: Some("03:06".into()) }
+            Kind::Penalty {
+                penalty: "2 min".into(),
+                minutes: 2,
+                player: Some(p(5, "Dora", "Låtsas Berg")),
+                reason: "Interference".into(),
+                from: Some("01:06".into()),
+                to: Some("03:06".into())
+            }
         );
         let Kind::Penalty { player, reason, .. } = &page.events[3].kind else { panic!() };
         assert_eq!((player, reason.as_str()), (&None, "Too many players on the ice"));
-        assert_eq!(page.events[4].kind, Kind::Goal { score: (0, 1), situation: "PP1".into(), scorer: Some(p(21, "Anna", "Testsson")), assists: vec![] });
+        assert_eq!(
+            page.events[4].kind,
+            Kind::Goal { score: (0, 1), situation: "PP1".into(), scorer: Some(p(21, "Anna", "Testsson")), assists: vec![] }
+        );
         assert_eq!(page.events[1].kind, Kind::GkIn(Some(p(30, "Iris", "Dummy"))));
         assert_eq!(page.events[5].kind, Kind::Timeout);
         assert!(page.events.iter().all(|e| e.period == 1));
@@ -705,7 +735,10 @@ mod tests {
         let page = parse_events(FINAL).unwrap();
         assert!(page.final_);
         assert_eq!((page.score, page.clock.as_deref()), (Some((3, 3)), None));
-        assert_eq!(page.stats, Some(Stats { shots: [Some(19), Some(11)], saves: [Some(8), Some(16)], pim: [Some(4), Some(0)], pp: ["N/A".into(), "0,00%".into()] }));
+        assert_eq!(
+            page.stats,
+            Some(Stats { shots: [Some(19), Some(11)], saves: [Some(8), Some(16)], pim: [Some(4), Some(0)], pp: ["N/A".into(), "0,00%".into()] })
+        );
         // A goal and a timeout at the same second are two events.
         let at: Vec<&str> = page.events.iter().filter(|e| e.clock == "28:06").map(|e| e.id.as_str()).collect();
         assert_eq!(at, ["2806-goal-TBY", "2806-timeout-PRV"]);
@@ -715,8 +748,10 @@ mod tests {
 
     #[test]
     fn the_same_event_twice_gets_a_count() {
-        let row = |team: &str| format!(r#"<tr><td>12:00</td><td>2 min</td><td>{team}</td><td>4. A, B<td>Holding<br />(12:00 - 14:00)</td></td></tr>"#);
-        let html = format!("<title>X - Y (0-0)</title><h2>Ex - Why</h2><h2>Last update: 2026-12-20 10:00:00</h2><table>{}{}</table>", row("X"), row("X"));
+        let row =
+            |team: &str| format!(r#"<tr><td>12:00</td><td>2 min</td><td>{team}</td><td>4. A, B<td>Holding<br />(12:00 - 14:00)</td></td></tr>"#);
+        let html =
+            format!("<title>X - Y (0-0)</title><h2>Ex - Why</h2><h2>Last update: 2026-12-20 10:00:00</h2><table>{}{}</table>", row("X"), row("X"));
         let page = parse_events(&html).unwrap();
         let ids: Vec<&str> = page.events.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["1200-penalty-X", "1200-penalty-X-2"]);

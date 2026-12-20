@@ -116,7 +116,9 @@ impl Game {
         for c in ovr::diff(&old, &page.events) {
             out.push(match c {
                 Change::New(e) | Change::Corrected(e) => ev("MATCH", e.json()),
-                Change::Removed(e) => ev("MATCH", json!({"id": e.id, "type": e.kind.name(), "period": e.period, "clock": e.clock, "team": e.team, "removed": true})),
+                Change::Removed(e) => {
+                    ev("MATCH", json!({"id": e.id, "type": e.kind.name(), "period": e.period, "clock": e.clock, "team": e.team, "removed": true}))
+                }
             });
         }
         let before = self.shown();
