@@ -76,7 +76,7 @@ cp -a clients/web/. %{buildroot}%{_datadir}/rinkdj/web/
 mkdir -p %{buildroot}%{_datadir}/rinkdj/rcp-web
 cp -a clients/rcp-web/. %{buildroot}%{_datadir}/rinkdj/rcp-web/
 rm -rf %{buildroot}%{_datadir}/rinkdj/rcp-web/dev
-install -Dm644 rcp/rinkdj.example.toml %{buildroot}%{_datadir}/rinkdj/rinkdj.example.toml
+install -Dm644 rcp/default.example.toml %{buildroot}%{_datadir}/rinkdj/default.toml
 install -Dm755 packaging/rinkdj-rcp-start %{buildroot}%{_libexecdir}/rinkdj/rinkdj-rcp-start
 sed -i 's|/usr/share/rinkdj/|%{_datadir}/rinkdj/|' %{buildroot}%{_libexecdir}/rinkdj/rinkdj-rcp-start
 install -Dm644 packaging/rinkdj-rcp.service %{buildroot}%{_userunitdir}/rinkdj-rcp.service

@@ -24,6 +24,7 @@ podman run --rm --security-opt label=disable -v "$root:/src" -v "$HOME/.cargo/re
     strip -o \$out/bin/rinkdj-deck target-fc$release/release/rinkdj-deck
     strip -o \$out/bin/rinkdj-rcp target-fc$release/release/rinkdj-rcp
     cp packaging/rinkdj-rcp-start \$out/bin/
+    cp rcp/default.example.toml \$out/share/rinkdj/default.toml
     strip -o \$out/bin/rinkdj-desktop clients/qt/build-fc$release/rinkdj-desktop
     cp -r clients/web \$out/share/rinkdj/web
     cp -r clients/rcp-web \$out/share/rinkdj/rcp-web && rm -rf \$out/share/rinkdj/rcp-web/dev

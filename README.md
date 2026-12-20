@@ -60,10 +60,11 @@ PipeWire session, so it is a user service, not a system one, and needs linger to
     loginctl enable-linger                   # keep it running after you log out, and start it at boot
     journalctl --user -u rinkdj-rcp          # its log: the media folder, pairing PINs for other computers
 
-Then open http://localhost:5271/. Its settings (`packaging/rinkdj-rcp-start`): with `~/.config/rinkdj/rinkdj.toml`
-(copy and edit `/usr/share/rinkdj/rinkdj.example.toml`) everything comes from that file, such as the media folder and
-`address = "0.0.0.0"` for screens on other computers; without it the media folder is `~/Music`, only this computer
-can connect (ports 5270 and 5271), and it follows the OVR game a screen picks. A one-off option:
+Then open http://localhost:5271/. Its venue (`packaging/rinkdj-rcp-start`): with `~/.config/rinkdj/default.toml`
+(copy and edit `/usr/share/rinkdj/default.toml`) everything comes from that file, such as the channels, the media
+folder and `address = "0.0.0.0"` for screens on other computers; without it the shipped one (channels 1 and 2), the
+media folder `~/Music`, only this computer can connect (ports 5270 and 5271), and it follows the OVR game a screen
+picks. Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
 `systemctl --user edit rinkdj-rcp`, then `ExecStart=` and `ExecStart=/usr/libexec/rinkdj/rinkdj-rcp-start --game ID`.
 
 ## Licence

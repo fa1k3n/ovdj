@@ -3,8 +3,8 @@
 #   systemctl --user enable --now rinkdj-rcp
 #   loginctl enable-linger      # keep it running after you log out, and start it at boot without a login
 # Without linger, systemd stops the server, and the music, when the user logs out.
-# Then open http://localhost:5271/. The settings: ~/.config/rinkdj/rinkdj.toml when it exists
-# (copy /usr/share/rinkdj/rinkdj.example.toml), else ~/Music and this computer only; see rinkdj-rcp-start.
+# Then open http://localhost:5271/. The venue: ~/.config/rinkdj/default.toml when it exists
+# (copy /usr/share/rinkdj/default.toml), else that shipped one, ~/Music and this computer only; see rinkdj-rcp-start.
 # It plays through the same sound output and keeps the same data folder (the Spotify login) as the old engine,
 # so the two do not run together: starting one stops the other.
 [Unit]
