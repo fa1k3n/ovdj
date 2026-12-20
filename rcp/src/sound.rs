@@ -819,6 +819,7 @@ mod tests {
         s.device.log.lock().unwrap().iter().any(|(n, w)| *n == v && w == what)
     }
 
+    /// Requirements: RP-19.
     #[test]
     fn a_fade_in_is_a_ramp() {
         let mut s = sound();
@@ -832,6 +833,7 @@ mod tests {
         assert_eq!(last(&s, 1), "gain 1.00");
     }
 
+    /// Requirements: RP-20.
     #[test]
     fn the_curve_maps_every_level_and_each_fade_step() {
         // SQUARE by default.
@@ -850,6 +852,7 @@ mod tests {
         assert_eq!(last(&s, 1), "gain 0.00", "0 is silence");
     }
 
+    /// Requirements: RP-19.
     #[test]
     fn a_start_without_a_fade_is_at_full_gain() {
         let mut s = sound();
@@ -857,6 +860,7 @@ mod tests {
         assert_eq!(last(&s, 1), "gain 1.00");
     }
 
+    /// Requirements: RP-19.
     #[test]
     fn duck_volume_and_master_multiply() {
         let mut s = sound();
@@ -878,6 +882,7 @@ mod tests {
         assert_eq!(last(&s, 3), "gain 1.00");
     }
 
+    /// Requirements: RP-02.
     #[test]
     fn a_covered_lane_fades_then_pauses_and_comes_back() {
         let mut s = sound();
@@ -896,6 +901,7 @@ mod tests {
         assert_eq!(last(&s, 1), "gain 0.50");
     }
 
+    /// Requirements: RP-03.
     #[test]
     fn a_resume_during_the_fade_out_turns_it_round() {
         let mut s = sound();
@@ -908,6 +914,7 @@ mod tests {
         assert_eq!(last(&s, 1), "gain 0.75", "from 0.5 back up, no jump");
     }
 
+    /// Requirements: RP-11.
     #[test]
     fn a_stopped_song_fades_out_while_the_next_starts() {
         let mut s = sound();
@@ -924,6 +931,7 @@ mod tests {
         assert!(said(&s, 2, "stop"));
     }
 
+    /// Requirements: RP-17.
     #[test]
     fn a_song_that_cannot_play_is_reported() {
         let mut s = sound();
@@ -937,6 +945,7 @@ mod tests {
         assert!(s.apply(&start(60, "goals/a", 0), 0).is_empty());
     }
 
+    /// Requirements: RP-42.
     #[test]
     fn a_lost_output_drops_the_voices_and_is_reported() {
         let mut s = sound();
@@ -949,6 +958,7 @@ mod tests {
         assert_eq!(last(&s, 1), "", "the voice is gone");
     }
 
+    /// Requirements: RP-39.
     #[test]
     fn the_folder_finds_the_first_file_and_stays_inside() {
         let dir = std::env::temp_dir().join(format!("rcp-folder-{}", std::process::id()));
@@ -966,6 +976,7 @@ mod tests {
     const SA: &str = "spotify:track:a";
     const SB: &str = "spotify:track:b";
 
+    /// Requirements: RP-53.
     #[test]
     fn a_spotify_track_waits_for_the_one_that_fades_out() {
         let mut s = sound();
@@ -987,6 +998,7 @@ mod tests {
         assert!(said(&s, 1, "play"));
     }
 
+    /// Requirements: RP-53.
     #[test]
     fn a_spotify_resume_waits_too() {
         let mut s = sound();
@@ -1002,6 +1014,7 @@ mod tests {
         assert!(said(&s, 1, "play") && said(&s, 2, "stop"));
     }
 
+    /// Requirements: RP-54.
     #[test]
     fn the_hot_cue_loads_when_no_spotify_track_sounds() {
         let mut s = sound();
@@ -1018,6 +1031,7 @@ mod tests {
         assert!(!said(&s, 0, &format!("cue {SB} 24000")), "a cue starts once");
     }
 
+    /// Requirements: RP-55.
     #[test]
     fn a_spotify_track_that_cannot_play_is_reported() {
         let mut s = sound();

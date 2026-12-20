@@ -121,6 +121,7 @@ async fn page_ws(ws: WebSocketUpgrade, Query(k): Query<PageKey>, State(sp): Stat
 mod tests {
     use super::*;
 
+    /// Requirements: RP-27, RP-52.
     #[test]
     fn lookup_failures_have_codes() {
         assert_eq!(lookup_code("Log in to Spotify first"), 503);
@@ -128,6 +129,7 @@ mod tests {
         assert_eq!(lookup_code("Cannot get the track: Not found"), 404);
     }
 
+    /// Requirements: RP-51.
     #[tokio::test]
     async fn the_simulation_answers_jobs() {
         let (tx, _rx) = mpsc::unbounded_channel();

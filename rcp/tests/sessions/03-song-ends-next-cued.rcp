@@ -1,3 +1,4 @@
+# Requirements: RP-06, RP-07, RP-14
 # Spec example "The song ends and the next one is cued": 174 s remain from the start point at 24 s.
 # LOADBG adds to the lane: the first is the cue, the next waits behind it. When the cue starts, the next one
 # becomes the cue, so the next press plays it.

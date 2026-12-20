@@ -771,6 +771,7 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
 mod tests {
     use super::*;
 
+    /// Requirements: RP-21.
     #[test]
     fn splitting_quotes_and_escapes() {
         assert_eq!(split("PLAY 1-60  goals/x").unwrap(), ["PLAY", "1-60", "goals/x"]);
@@ -784,6 +785,7 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-22.
     #[test]
     fn req_tags() {
         let r = parse("REQ 41 play 1-60\r\n");
@@ -796,6 +798,7 @@ mod tests {
         assert!(valid_req("a-B_9") && !valid_req("") && !valid_req(&"x".repeat(33)));
     }
 
+    /// Requirements: RP-21.
     #[test]
     fn commands_and_refusals() {
         let a = Addr { channel: 1, layer: Some(60) };
@@ -875,6 +878,7 @@ mod tests {
         assert_eq!(parse("UNPAIR").cmd, Err(Refusal::Missing));
     }
 
+    /// Requirements: RP-29.
     #[test]
     fn what_a_screen_may_send_before_pairing_and_read_only() {
         let cmd = |l: &str| parse(l).cmd.unwrap();
@@ -904,6 +908,7 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-12.
     #[test]
     fn lane_session_and_start_commands() {
         let a = Addr { channel: 1, layer: Some(35) };
@@ -964,6 +969,7 @@ mod tests {
         assert_eq!(parse("START 1-60 x soon").cmd, Err(Refusal::Bad));
     }
 
+    /// Requirements: RP-52.
     #[test]
     fn spotify_commands() {
         let sp = |op| Ok(Command::Spotify(op));

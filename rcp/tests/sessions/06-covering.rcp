@@ -1,3 +1,4 @@
+# Requirements: RP-02, RP-03, RP-14, RP-16
 # Lanes that end when covered act as equals; starting a lower lane ends the lanes above it.
 media pp/power 120000
 media goals/away 20000

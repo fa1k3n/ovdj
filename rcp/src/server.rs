@@ -357,6 +357,7 @@ fn keepalive(sock: &tokio::net::TcpStream) {
 mod tests {
     use super::*;
 
+    /// Requirements: RP-31.
     #[test]
     fn which_web_pages_may_open_the_websocket() {
         let allowed = vec!["http://scoreboard.lan:8080".to_string()];
@@ -383,6 +384,7 @@ mod tests {
         assert!(!ok(Some("http://10.0.0.5:5271"), None));
     }
 
+    /// Requirements: RP-28.
     #[test]
     fn loopback_is_local() {
         assert!(local("127.0.0.1".parse().unwrap()));

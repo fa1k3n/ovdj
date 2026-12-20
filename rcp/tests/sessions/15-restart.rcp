@@ -1,3 +1,4 @@
+# Requirements: RP-33
 # After a restart the lanes and what they hold, start points, mixer and match are back, but nothing plays until someone
 # presses a button. What was playing is cued again at its start point.
 media goals/glory 198000

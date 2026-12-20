@@ -226,6 +226,29 @@ class RinkDJ:
                 raise AssertionError(f"{what}; last seen: {last!r}")
             time.sleep(0.1)
 
+    def _stays(self, what, check, during):
+        """`check` holds for the whole of `during`, polled every 0.1 s: for what must not happen (a key that
+        does nothing, a press not held long enough yet), where there is no event to wait for."""
+        deadline = time.time() + _seconds(during)
+        while True:
+            ok, last = check()
+            if not ok:
+                raise AssertionError(f"{what}; seen: {last!r}")
+            if time.time() > deadline:
+                return
+            time.sleep(0.1)
+
+    @keyword
+    def keyword_should_keep_succeeding(self, during, name, *args):
+        """Run the keyword every 0.1 s for `during`; it must succeed every time."""
+        def check():
+            try:
+                BuiltIn().run_keyword(name, *args)
+                return True, None
+            except AssertionError as e:
+                return False, str(e)
+        self._stays(f"{name} failed within {during}", check, during)
+
     # ---------- what the user sees and does ----------
 
     @keyword
@@ -351,6 +374,12 @@ class RinkDJ:
             raise AssertionError(f"The RCP terminal shows {unexpected!r}: {t[-2000:]}")
 
     @keyword
+    def rcp_log_should_count(self, text, at_least, timeout="3s"):
+        """Wait until the RCP terminal shows `text` at least `at_least` times."""
+        self._wait(f"The RCP terminal does not show {text!r} {at_least} times",
+                   lambda: (lambda n: (n >= int(at_least), n))(self.rcp_log().count(str(text))), timeout)
+
+    @keyword
     def rcp_send(self, line):
         """Type a line into the RCP terminal and press Return."""
         self.type_into("term-input", line)
@@ -437,6 +466,30 @@ class RinkDJ:
             v = self.engine_state(path)
             return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
         self._wait(f"engine {path} is not {expected}", check, timeout)
+
+    @keyword
+    def engine_state_should_stay(self, path, expected, during="1s"):
+        """The value stays `expected` for the whole of `during` (for what must not change)."""
+        def check():
+            v = self.engine_state(path)
+            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
+        self._stays(f"engine {path} did not stay {expected}", check, during)
+
+    @keyword
+    def engine_state_should_change(self, path, before, timeout="3s"):
+        """Wait until the value differs from `before` (a slot's tracks after a reshuffle)."""
+        def check():
+            v = self.engine_state(path)
+            return json.dumps(v) != json.dumps(before), v
+        self._wait(f"engine {path} did not change", check, timeout)
+
+    @keyword
+    def engine_message_should_reach(self, type_, path, minimum, timeout="5s"):
+        """Wait until a number in the engine's last message of a type is at least `minimum` (a playhead)."""
+        def check():
+            v = self.engine_message(type_, path)
+            return v is not None and float(v) >= float(minimum), v
+        return self._wait(f"engine {type_} {path} did not reach {minimum}", check, timeout)
 
     @keyword
     def engine_deck_should_be(self, path, expected, timeout="3s"):

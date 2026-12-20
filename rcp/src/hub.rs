@@ -852,6 +852,7 @@ mod tests {
         out.lines.iter().map(|(_, l)| l.as_str()).collect()
     }
 
+    /// Requirements: RP-17.
     #[test]
     fn a_failure_from_the_audio_engine_ends_the_lane() {
         let (mut h, _) = hub();
@@ -861,6 +862,7 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""reason":"FAILED""#), "{:?}", lines(&out));
     }
 
+    /// Requirements: RP-42.
     #[test]
     fn the_output_is_an_event_and_its_return_replays_the_lanes() {
         let (mut h, id) = hub();
@@ -877,6 +879,7 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""output":{"state":"ok","error":null}"#), "{:?}", lines(&out));
     }
 
+    /// Requirements: RP-11, RP-12.
     #[test]
     fn stop_without_mix_is_instant_and_a_channel_is_no_lane() {
         let (mut h, id) = hub();

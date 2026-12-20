@@ -1,3 +1,4 @@
+# Requirements: RP-18
 # Spec example "A home goal with an announcement": the goal song from its start point, ducked for the speaker.
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
