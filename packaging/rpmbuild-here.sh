@@ -9,7 +9,7 @@ nightly=$2
 version=$(sed -n 's/^Version: *//p' "$root/packaging/rinkdj.spec")
 top=$(mktemp -d)
 mkdir -p "$top/SOURCES"
-tar -C "$root" --exclude=./target --exclude=./dist --exclude=./.git --exclude='./clients/qt/build*' \
+tar -C "$root" --exclude=./target --exclude='./target-*' --exclude=./dist --exclude=./.git --exclude='./clients/qt/build*' \
     --exclude=.venv --exclude=results --exclude=./design/ux \
     --transform "s|^\.|rinkdj-$version|" -czf "$top/SOURCES/rinkdj-$version.tar.gz" .
 if [ -n "$nightly" ]; then
