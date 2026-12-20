@@ -175,10 +175,18 @@ pub enum Command {
     Cls(Option<String>),
     Cinf(String),
     Info(Option<Addr>),
+    /// `HELLO version name [TOKEN token]`: the token a paired screen was given by `PAIR`.
     Hello {
         version: String,
         name: String,
+        token: Option<String>,
     },
+    /// `PAIR`: the PIN to pair another screen with. `PAIR pin "name" [READONLY]`: pair this screen.
+    Pair(Option<PairWith>),
+    /// `PAIRED`: the paired screens.
+    Paired,
+    /// `UNPAIR "name"`: forget a paired screen.
+    Unpair(String),
     Subscribe(Vec<Topic>),
     Unsubscribe,
     Ping(Option<String>),
@@ -188,6 +196,39 @@ pub enum Command {
     Spotify(SpotifyOp),
     /// In the spec, but not built yet: answered 501.
     NotBuilt,
+}
+
+/// `PAIR pin "name" [READONLY]`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PairWith {
+    pub pin: String,
+    pub name: String,
+    pub readonly: bool,
+}
+
+impl Command {
+    /// What a screen that is not paired may send (and a screen on the server's own machine always may):
+    /// saying who it is, pairing, and the framing.
+    pub fn before_pairing(&self) -> bool {
+        matches!(self, Command::Hello { .. } | Command::Pair(Some(_)) | Command::Ping(_) | Command::Version | Command::Bye)
+    }
+
+    /// What a read-only screen (a scoreboard) may send: the above, and everything that changes nothing.
+    pub fn reads_only(&self) -> bool {
+        self.before_pairing()
+            || match self {
+                Command::Subscribe(_) | Command::Unsubscribe | Command::Info(_) | Command::Cls(_) | Command::Cinf(_) => true,
+                Command::Queue { op, .. } => matches!(op, QueueOp::List | QueueOp::History),
+                Command::Mixer { level, .. } => level.is_none(),
+                Command::Curve { curve, .. } => curve.is_none(),
+                Command::Start { ms, .. } => ms.is_none(),
+                Command::Lane(op) => matches!(op, LaneOp::List(_)),
+                Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
+                Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
+                Command::Spotify(op) => matches!(op, SpotifyOp::Status),
+                _ => false,
+            }
+    }
 }
 
 /// Why a line was not taken: the reply's code.
@@ -468,7 +509,37 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "CLS" => Command::Cls(p.first().cloned()),
         "CINF" => Command::Cinf(p.first().ok_or(Refusal::Missing)?.clone()),
         "INFO" => Command::Info(p.first().map(|s| parse_addr(s).ok_or(Refusal::NoLane)).transpose()?),
-        "HELLO" => Command::Hello { version: p.first().ok_or(Refusal::Missing)?.clone(), name: p.get(1).ok_or(Refusal::Missing)?.clone() },
+        "HELLO" => {
+            let version = p.first().ok_or(Refusal::Missing)?.clone();
+            let name = p.get(1).ok_or(Refusal::Missing)?.clone();
+            let token = match &p[2..] {
+                [] => None,
+                [k, t] if k.eq_ignore_ascii_case("TOKEN") => Some(t.clone()),
+                [k] if k.eq_ignore_ascii_case("TOKEN") => return Err(Refusal::Missing),
+                _ => return Err(Refusal::Bad),
+            };
+            Command::Hello { version, name, token }
+        }
+        "PAIR" => match p {
+            [] => Command::Pair(None),
+            [_] => return Err(Refusal::Missing),
+            [pin, name, rest @ ..] => {
+                let readonly = match rest {
+                    [] => false,
+                    [k] if k.eq_ignore_ascii_case("READONLY") => true,
+                    _ => return Err(Refusal::Bad),
+                };
+                Command::Pair(Some(PairWith { pin: pin.clone(), name: name.clone(), readonly }))
+            }
+        },
+        "PAIRED" => {
+            none_after(0)?;
+            Command::Paired
+        }
+        "UNPAIR" => {
+            none_after(1)?;
+            Command::Unpair(p.first().ok_or(Refusal::Missing)?.clone())
+        }
         "SUBSCRIBE" => {
             let mut t = Vec::new();
             for w in p {
@@ -753,6 +824,50 @@ mod tests {
         assert_eq!(parse("MIXER 1 DUCK 7").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MIXER 1-60 DUCK 0.5").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LOCK 1 ACQUIRE x").cmd, Ok(Command::NotBuilt));
+        assert_eq!(parse("HELLO 0.1 tablet").cmd, Ok(Command::Hello { version: "0.1".into(), name: "tablet".into(), token: None }));
+        assert_eq!(
+            parse("HELLO 0.1 tablet token abc").cmd,
+            Ok(Command::Hello { version: "0.1".into(), name: "tablet".into(), token: Some("abc".into()) })
+        );
+        assert_eq!(parse("HELLO 0.1 tablet TOKEN").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("HELLO 0.1 tablet x").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("PAIR").cmd, Ok(Command::Pair(None)));
+        let with = |readonly| Ok(Command::Pair(Some(PairWith { pin: "123456".into(), name: "Score board".into(), readonly })));
+        assert_eq!(parse(r#"PAIR 123456 "Score board""#).cmd, with(false));
+        assert_eq!(parse(r#"pair 123456 "Score board" readonly"#).cmd, with(true));
+        assert_eq!(parse("PAIR 123456").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("PAIR 123456 a WRITE").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("PAIRED").cmd, Ok(Command::Paired));
+        assert_eq!(parse(r#"UNPAIR "Score board""#).cmd, Ok(Command::Unpair("Score board".into())));
+        assert_eq!(parse("UNPAIR").cmd, Err(Refusal::Missing));
+    }
+
+    #[test]
+    fn what_a_screen_may_send_before_pairing_and_read_only() {
+        let cmd = |l: &str| parse(l).cmd.unwrap();
+        for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "VERSION", "BYE"] {
+            assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
+        }
+        for l in ["SUBSCRIBE", "INFO", "CLS", "QUEUE 1-60 LIST", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "SPOTIFY"]
+        {
+            assert!(!cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
+        }
+        for l in [
+            "SPOTIFY LOGIN",
+            "SPOTIFY LOGOUT",
+            "PAIR",
+            "PAIRED",
+            "UNPAIR x",
+            "PLAY 1-60",
+            "MIXER 1 DUCK 0.2",
+            "QUEUE 1-60 ADD a",
+            "MATCH READ x",
+            "SESSION DELETE x",
+            "START 1-60 a 5",
+            "LOCK 1 ACQUIRE x",
+        ] {
+            assert!(!cmd(l).reads_only(), "{l}");
+        }
     }
 
     #[test]

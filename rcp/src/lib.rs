@@ -22,6 +22,7 @@ pub mod media;
 pub mod ovr;
 #[cfg(feature = "ovr")]
 pub mod ovr_fetch;
+pub mod pair;
 pub mod script;
 #[cfg(feature = "server")]
 pub mod server;

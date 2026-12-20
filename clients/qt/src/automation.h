@@ -7,11 +7,15 @@
 //   {"op":"text","name":N}             the item's text, or its first descendant's that has one
 //   {"op":"prop","name":N,"prop":P}
 //   {"op":"type","name":N,"text":T}    sets a text field's text
-//   {"op":"key","key":"F1|Space|Escape|Return|Tab|<letter>"}
+//   {"op":"key","key":"F1|Space|Escape|Return|Tab|Up|Down|<letter>","modifiers":["ctrl","shift","alt"],"name":N}
+//                                      to the window with item N (the main window without it); with modifiers it goes
+//                                      through the window system, as a real key does, so shortcuts see it
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
-//   {"op":"state"}                     the game state the client holds, and whether it is connected
+//   {"op":"state"}                     the game state the client holds, and whether it is connected; its RCP
+//                                      connection and the latest 200 messages the RCP terminal shows
 //   {"op":"settings"}                  skin, covers, engine
-//   {"op":"shot","path":F}             saves a screenshot
+//   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
+// Items are found in every window of the client: the main window first, then the others (the RCP terminal).
 //   {"op":"quit"}
 
 #include <QJsonObject>
@@ -23,6 +27,8 @@ class QQuickItem;
 class QQuickWindow;
 class EngineClient;
 class Settings;
+class RcpClient;
+class RcpLogView;
 
 class Automation : public QObject {
     Q_OBJECT
@@ -32,6 +38,8 @@ public:
     quint16 port() const { return m_server.serverPort(); }
     /// When set, the state op tells the last web page the client would have opened.
     class Util *util = nullptr;
+    RcpClient *rcp = nullptr;
+    RcpLogView *rcpLog = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 
@@ -39,6 +47,7 @@ public:
     QQuickItem *find(const QString &name) const;
 
 private:
+    QList<QQuickWindow *> windows() const;
     QStringList names(const QString &prefix) const;
     static QString textOf(QQuickItem *item);
 
