@@ -1,5 +1,6 @@
 //! `rinkdj-rcp`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
-//! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock.
+//! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock. With it,
+//! songs play on the default output and their positions and ends come from the samples played.
 //! The clips come from the media folder (`--media` or `rinkdj.toml`), scanned and watched; without one, a few
 //! demo clips.
 //!
@@ -92,6 +93,8 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let mut core = Core::new();
+    // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
+    core.audio_timing = sound;
     let index = match &config.paths.media {
         Some(root) => {
             if !root.is_dir() {
@@ -345,6 +348,8 @@ async fn on_report(s: &Shared, r: rcp::sound::Report, channels: &[u32]) {
             eprintln!("sound: {lane}: {error}");
             s.act(|hub, now| hub.failed(lane, now)).await;
         }
+        Report::Position { lane, take, ms, length } => s.act(|hub, now| hub.position(lane, take, ms, length, now)).await,
+        Report::Ended { lane, take } => s.act(|hub, now| hub.ended(lane, take, now)).await,
         // One output for every channel for now.
         Report::Output(h) => {
             eprintln!("sound: output {}{}", h.output.as_str(), h.error.as_deref().map(|e| format!(" ({e})")).unwrap_or_default());
