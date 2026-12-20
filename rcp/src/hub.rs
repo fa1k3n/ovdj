@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, PairWith, QueueOp, Refusal, SessionOp, SpotifyOp, Topic};
+use crate::line::{self, Addr, Command, PairWith, Refusal, SessionOp, SpotifyOp, Topic};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
@@ -588,7 +588,7 @@ impl Hub {
                 let mut show = self.show();
                 for lanes in show.lanes.values_mut() {
                     for l in lanes.values_mut() {
-                        *l = state::SavedLane { cued: None, queue: Vec::new(), played: Vec::new(), starts: Default::default(), ..l.clone() };
+                        *l = state::SavedLane { cued: None, waiting: Vec::new(), played: Vec::new(), starts: Default::default(), ..l.clone() };
                     }
                 }
                 show.match_ = SavedMatch::default();
@@ -817,7 +817,6 @@ fn may(c: &Client, cmd: &Command) -> bool {
 fn new_spotify_clip(cmd: &Command) -> Option<&str> {
     let clip = match cmd {
         Command::LoadBg { clip, .. } | Command::Play { clip: Some(clip), .. } => clip,
-        Command::Queue { op: QueueOp::Add { clip, .. }, .. } => clip,
         _ => return None,
     };
     is_spotify(clip).then_some(clip.as_str())
@@ -879,10 +878,13 @@ mod tests {
     }
 
     #[test]
-    fn stop_on_the_channel_without_mix_is_instant() {
+    fn stop_without_mix_is_instant_and_a_channel_is_no_lane() {
         let (mut h, id) = hub();
         h.line(id, "PLAY 1-60 goals/a", 0);
         let out = h.line(id, "STOP 1", 2_000);
+        assert_eq!(lines(&out), ["401 STOP ERROR"]);
+        assert!(out.audio.is_empty(), "the song plays on");
+        let out = h.line(id, "STOP 1-60", 2_000);
         assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
     }
 

@@ -134,7 +134,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     assert_eq!(bench.next().await, "101 END");
     assert_eq!(tablet.next().await, "101 END");
     assert!(tablet.next().await.contains(r#""reason":"STOPPED""#));
-    assert_eq!(tablet.next().await, "101 QUEUE", "the stopped song went to Played");
+    assert_eq!(tablet.next().await, "101 WAITING", "the stopped song went to Played");
     tablet.next().await;
 
     let lane = Addr { channel: 1, layer: Some(60) };

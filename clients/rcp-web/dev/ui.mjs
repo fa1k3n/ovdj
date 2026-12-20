@@ -76,17 +76,21 @@ try {
     await other.context().close();
   });
 
-  await check('RW-18 Stop music fades, Stop now cuts every channel at once', async () => {
+  await check('RW-18 Stop music fades, Stop now cuts: each sounding or covered lane, the lowest first', async () => {
+    // The break music plays (from the Pause check); a goal song covers it.
+    await hook('/fake/play?lane=1-60');
+    await page.waitForSelector('[data-key="pad:1-60"].playing');
     const n0 = (await log()).ran.length;
     await page.click('#stop');
+    await page.waitForSelector('#pz', { state: 'hidden' });
     await sleep(200);
-    assert.deepEqual((await log()).ran.slice(n0).filter(c => c.startsWith('STOP')), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'every channel, faded');
-    await hook('/fake/play?lane=1-60');
+    assert.deepEqual((await log()).ran.slice(n0).filter(c => /^(STOP|RESUME)/.test(c)), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800'], 'per lane, faded, bottom-up');
+    await hook('/fake/play?lane=2-10');
     await page.waitForSelector('#pz:not([hidden])');
     const n = (await log()).ran.length;
     await page.click('#stopnow');
     await page.waitForSelector('#pz', { state: 'hidden' });
-    assert.deepEqual((await log()).ran.slice(n).filter(c => c.startsWith('STOP')), ['STOP 1', 'STOP 2'], 'every channel, no fade');
+    assert.deepEqual((await log()).ran.slice(n).filter(c => c.startsWith('STOP')), ['STOP 2-10 MIX 0'], 'per lane, no fade');
     const bg = await page.$eval('#stopnow', el => getComputedStyle(el).backgroundColor);
     const bg2 = await page.$eval('#stop', el => getComputedStyle(el).backgroundColor);
     assert.notEqual(bg, bg2, 'Stop now looks different from Stop music');
@@ -142,6 +146,8 @@ try {
   });
 
   await check('RW-18 a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
+    await hook('/fake/play?lane=1-40');
+    await page.waitForSelector('#pz:not([hidden])');
     await hook('/fake/hold?cmd=STOP');
     const n0 = (await log()).ran.length;
     await page.click('#stop');
@@ -151,13 +157,14 @@ try {
     await shot('not-delivered');
     await sleep(1000);
     const stops = () => log().then(l => l.ran.slice(n0).filter(c => c.startsWith('STOP')));
-    assert.deepEqual(await stops(), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'not resent by itself');
+    assert.deepEqual(await stops(), ['STOP 1-40 MIX 800'], 'not resent by itself');
     await hook('/fake/hold?cmd=');
     await page.click('#stop');
     await page.waitForSelector('#stop:not(.undelivered)');
-    const sent = (await log()).received.filter(r => r.cmd === 'STOP 1 MIX 800').slice(-2);
+    const sent = (await log()).received.filter(r => r.cmd === 'STOP 1-40 MIX 800').slice(-2);
+    assert.equal(sent.length, 2, 'sent again, though the lane has stopped since');
     assert.equal(sent[0].req, sent[1].req, 'the same REQ id');
-    assert.deepEqual(await stops(), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'the server ran them once');
+    assert.deepEqual(await stops(), ['STOP 1-40 MIX 800'], 'the server ran it once');
   });
 
   await check('RW-18 a pad whose reply is lost but whose song plays is not marked "not delivered"', async () => {
@@ -366,11 +373,17 @@ try {
     assert.ok((await padCheck()).row);
   });
 
-  await check('RW-06 a sound-effect pad plays its one sound by name and stops on a second tap', async () => {
+  await check('RW-06 a sound-effect pad plays its one sound by name, alongside, and stops on a second tap', async () => {
     const pad = '[data-preset="2-20"]';
+    // Another sound plays on channel 2 first: the horn mixes with it instead of ending it (ALONGSIDE, #36).
+    await page.click('[data-preset="2-30"]');
+    await page.waitForSelector('[data-preset="2-30"].playing');
     await page.click(pad);
     await page.waitForSelector(pad + '.playing');
-    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY 2-20')).at(-1), 'PLAY 2-20 sfx/goal-horn');
+    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY 2-20')).at(-1), 'PLAY 2-20 sfx/goal-horn ALONGSIDE');
+    assert.ok(await page.$('[data-preset="2-30"].playing'), 'both sound');
+    await page.click('[data-preset="2-30"]');
+    await page.waitForSelector('[data-preset="2-30"]:not(.playing)');
     assert.match(await page.textContent(pad), /PLAYING · 0:0\d/);
     await page.click(pad);
     await page.waitForSelector(pad + ':not(.playing)');
@@ -392,10 +405,10 @@ try {
     await page.click('#padd');
     await page.waitForSelector('#presetlist [data-psound="2-110"]');
     const ran = (await log()).ran.filter(c => /^(LANE|LOADBG)/.test(c));
-    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn', 'LOADBG 2-110 sfx/siren']);
+    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn', 'LOADBG 2-110 sfx/siren REPLACE']);
     await page.selectOption('#presetlist [data-psound="2-110"]', 'sfx/buzzer');
     await page.waitForFunction(() => (document.querySelector('#presetlist [data-psound="2-110"]').closest('.srow').textContent).includes('Buzzer'));
-    assert.equal((await log()).ran.filter(c => c.startsWith('LOADBG')).at(-1), 'LOADBG 2-110 sfx/buzzer');
+    assert.equal((await log()).ran.filter(c => c.startsWith('LOADBG')).at(-1), 'LOADBG 2-110 sfx/buzzer REPLACE');
     await page.click('#presetlist [data-premove="2-110"]');
     await page.waitForSelector('#presetlist [data-psound="2-110"]', { state: 'detached' });
     assert.equal((await log()).ran.filter(c => c.startsWith('LANE')).at(-1), 'LANE REMOVE 2-110');

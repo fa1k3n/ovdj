@@ -1,4 +1,4 @@
-# After a restart the lanes, queues, start points, mixer and match are back, but nothing plays until someone
+# After a restart the lanes and what they hold, start points, mixer and match are back, but nothing plays until someone
 # presses a button. What was playing is cued again at its start point.
 media goals/glory 198000
 media pause/organ 60000
@@ -7,8 +7,8 @@ media pause/organ 60000
 >> MIXER 1 CURVE LOG
 >> MIXER 1 MASTERVOLUME 0.8
 >> MIXER 1-20 VOLUME 0.5
->> QUEUE 1-20 ADD pause/organ SEEK 5000
->> QUEUE 1-20 ADD goals/glory
+>> LOADBG 1-20 pause/organ SEEK 5000
+>> LOADBG 1-20 goals/glory
 >> PLAY 1-20
 @ +10000
 >> MATCH SET SCORE 1 0
@@ -17,13 +17,13 @@ media pause/organ 60000
 restart
 > INFO 1-20
 < 201 INFO OK
-< {"name":"Break music","resume":true,"volume":0.5,"foreground":null,"suspended":null,"background":{"clip":"pause/organ","seek":5000,"length":60000,"hot":true},"queue":[{"clip":"goals/glory","seek":0}],"history":[],"starts":{"pause/organ":5000}}
+< {"name":"Break music","resume":true,"auto":true,"mix":2000,"volume":0.5,"foreground":null,"suspended":null,"background":{"clip":"pause/organ","seek":5000,"length":60000,"hot":true},"waiting":[{"clip":"goals/glory","seek":0}],"played":[],"starts":{"pause/organ":5000}}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"goals/glory","seek":24000,"length":198000,"hot":true},"queue":[],"history":[],"starts":{"goals/glory":24000}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"goals/glory","seek":24000,"length":198000,"hot":true},"waiting":[],"played":[],"starts":{"goals/glory":24000}}
 > INFO 1-35
 < 201 INFO OK
-< {"name":"Big save","resume":true,"volume":1.0,"foreground":null,"suspended":null,"background":null,"queue":[],"history":[],"starts":{}}
+< {"name":"Big save","resume":true,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{}}
 > MIXER 1 CURVE
 < 201 MIXER OK
 < LOG
@@ -43,5 +43,9 @@ restart
 @ +2000
 > PLAY 1-20
 < 202 PLAY OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"goals/glory","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[]}
 < 101 PLAY
 < {"layer":"1-20","clip":"pause/organ","position":5000,"length":60000}
