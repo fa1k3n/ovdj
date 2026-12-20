@@ -59,7 +59,9 @@ pub async fn run(s: Shared) {
             Some((read, at)) => (!read || !started) && at.elapsed() >= LINEUP_EVERY,
         };
         if due {
-            let r = get(&client, &format!("/Game/LineUps/{game}")).await.and_then(|b| ovr::parse_lineup(&b).ok_or_else(|| "not a line-up page".to_string()));
+            let r = get(&client, &format!("/Game/LineUps/{game}"))
+                .await
+                .and_then(|b| ovr::parse_lineup(&b).ok_or_else(|| "not a line-up page".to_string()));
             match r {
                 Ok(r) => {
                     let players: usize = r.teams.iter().map(|t| t.players.len()).sum();
@@ -79,7 +81,8 @@ pub async fn run(s: Shared) {
         }
 
         let t0 = Instant::now();
-        let r = get(&client, &format!("/Game/Events/{game}")).await.and_then(|b| ovr::parse_events(&b).ok_or_else(|| "not an events page".to_string()));
+        let r =
+            get(&client, &format!("/Game/Events/{game}")).await.and_then(|b| ovr::parse_events(&b).ok_or_else(|| "not an events page".to_string()));
         match r {
             Ok(page) => {
                 if last.as_ref().is_none_or(|l| l.updated != page.updated) {

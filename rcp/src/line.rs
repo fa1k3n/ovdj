@@ -548,7 +548,8 @@ mod tests {
 
     #[test]
     fn match_commands() {
-        let set = |home, away, period, clock: Option<&str>| Ok(Command::Match(MatchOp::Set(MatchSet { home, away, period, clock: clock.map(Into::into) })));
+        let set =
+            |home, away, period, clock: Option<&str>| Ok(Command::Match(MatchOp::Set(MatchSet { home, away, period, clock: clock.map(Into::into) })));
         assert_eq!(parse("MATCH SET SCORE 2 1 PERIOD 3 CLOCK 5:07").cmd, set(Some(2), Some(1), Some(3), Some("05:07")));
         assert_eq!(parse("match set away 4").cmd, set(None, Some(4), None, None));
         assert_eq!(parse("MATCH SET CLOCK 12:60").cmd, Err(Refusal::Bad));
