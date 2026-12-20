@@ -983,6 +983,7 @@ mod tests {
         assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
     }
 
+    /// Requirements: RP-59.
     #[test]
     fn with_no_channels_the_state_says_so_and_a_lane_on_a_missing_channel_says_why() {
         let mut hub = Hub::new(Core::new());
@@ -1004,6 +1005,7 @@ mod tests {
         assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR"], "only LANE ADD names the channel");
     }
 
+    /// Requirements: RP-33, RP-58.
     #[test]
     fn a_saved_state_with_lanes_on_a_channel_the_venue_lacks_warns() {
         let mut from = Hub::new(crate::script::standard());

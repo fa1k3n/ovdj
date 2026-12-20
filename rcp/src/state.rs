@@ -567,6 +567,7 @@ mod tests {
     }
 
     /// Requirements: RP-37.
+    /// Requirements: RP-33, RP-34.
     #[test]
     fn a_saved_state_brings_its_lanes_into_a_venue_with_none_and_a_channel_it_lacks_is_named() {
         // A state from before #47, with the lanes that were built in then; the venue now has channel 1 only.

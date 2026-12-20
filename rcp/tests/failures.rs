@@ -2,13 +2,13 @@
 //! file cannot be played. Every screen is told, and nothing is started that the operator did not press.
 //! Requirements: RP-17, RP-42.
 
-use rcp::core::{Audio, ClipInfo, Core, FADE};
+use rcp::core::{Audio, ClipInfo, FADE};
 use rcp::hub::{Hub, Id, Out};
 use rcp::line::Addr;
 use serde_json::Value;
 
 fn hub() -> Hub {
-    let mut core = Core::new();
+    let mut core = rcp::script::standard();
     for (clip, length) in [("goals/a", 100_000), ("pause/p", 60_000), ("break/a", 60_000), ("break/b", 50_000), ("sfx/cheer", 20_000)] {
         core.media.insert(clip.into(), ClipInfo { length, title: None, artist: None });
     }

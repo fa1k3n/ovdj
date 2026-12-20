@@ -1,3 +1,4 @@
+# Requirements: RP-01, RP-33, RP-58, RP-59
 # #47: the venue's channels come from default.toml, any number: here channel 3 alone. A new state has no lanes;
 # a lane added on channel 3 works end to end, and the saved state wins at a restart.
 channel 3

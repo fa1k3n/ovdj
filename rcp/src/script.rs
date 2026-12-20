@@ -397,6 +397,7 @@ mod tests {
         assert!(has(r#"{"m":{"a":1}}"#, r#"{"m":{"a":1,"b":2}}"#));
     }
 
+    /// Requirements: RP-59.
     #[test]
     fn the_setup_lines_come_first_and_make_the_venue_and_its_lanes() {
         let c = standard();

@@ -137,6 +137,7 @@ fn a_damaged_state_file_is_kept_aside_and_the_backup_used_with_a_warning() {
     std::fs::remove_dir_all(d).unwrap();
 }
 
+/// Requirements: RP-33, RP-58, RP-59.
 #[test]
 fn a_first_start_has_no_lanes_and_a_venue_with_fewer_channels_keeps_the_rest_of_the_state_with_a_warning() {
     let d = data();

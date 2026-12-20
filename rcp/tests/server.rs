@@ -296,7 +296,7 @@ async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
 /// Requirements: RP-22.
 #[tokio::test]
 async fn a_screen_that_reconnects_and_resends_gets_its_reply_and_the_command_runs_once() {
-    let mut core = Core::new();
+    let mut core = rcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
     let (_, ws_at) = start(Hub::new(core), Duration::from_secs(15)).await;
     let mut bench = WsScreen::new(ws_at).await;

@@ -172,6 +172,7 @@ mod tests {
         assert!(e.contains("medai") && e.contains("line 2"), "{e}");
     }
 
+    /// Requirements: RP-58.
     #[test]
     fn any_number_of_channels_and_a_bad_one_names_its_line_and_key() {
         let three = "[[channel]]\nid = 3\noutput = \"default\"\n\n[[channel]]\nid = 1\noutput = \"default\"\n";
@@ -187,6 +188,7 @@ mod tests {
         assert!(e.contains("line 2"), "{e}");
     }
 
+    /// Requirements: RP-58, RP-59.
     #[test]
     fn a_missing_file_is_no_setup_and_a_given_one_must_be_there() {
         let dir = tempfile::tempdir().unwrap();
