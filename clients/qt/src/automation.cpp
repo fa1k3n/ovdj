@@ -2,9 +2,12 @@
 #include "util.h"
 
 #include "engineclient.h"
+#include "rcpclient.h"
+#include "rcplog.h"
 #include "settings.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeyEvent>
@@ -15,6 +18,7 @@
 #include <QTcpSocket>
 #include <QTimer>
 #include <functional>
+#include <QTest>
 
 Automation::Automation(QQuickWindow *window, EngineClient *client, Settings *settings, QObject *parent)
     : QObject(parent), m_window(window), m_client(client), m_settings(settings) {
@@ -50,25 +54,36 @@ static bool shown(QQuickItem *item) {
     return true;
 }
 
-QQuickItem *Automation::find(const QString &name) const {
+/// The main window, then the client's other windows (the RCP terminal) that are open.
+QList<QQuickWindow *> Automation::windows() const {
+    QList<QQuickWindow *> out;
     if (!m_window)
-        return nullptr;
+        return out;
+    out << m_window;
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        if (auto *q = qobject_cast<QQuickWindow *>(w); q && q != m_window && q->isVisible())
+            out << q;
+    return out;
+}
+
+QQuickItem *Automation::find(const QString &name) const {
     QQuickItem *hidden = nullptr, *found = nullptr;
-    walk(m_window->contentItem(), [&](QQuickItem *it) {
-        if (found || it->objectName() != name)
-            return;
-        if (shown(it))
-            found = it;
-        else if (!hidden)
-            hidden = it;
-    });
+    for (QQuickWindow *w : windows())
+        walk(w->contentItem(), [&](QQuickItem *it) {
+            if (found || it->objectName() != name)
+                return;
+            if (shown(it))
+                found = it;
+            else if (!hidden)
+                hidden = it;
+        });
     return found ? found : hidden;
 }
 
 QStringList Automation::names(const QString &prefix) const {
     QStringList out;
-    if (m_window)
-        walk(m_window->contentItem(), [&](QQuickItem *it) {
+    for (QQuickWindow *w : windows())
+        walk(w->contentItem(), [&](QQuickItem *it) {
             if (it->objectName().startsWith(prefix) && shown(it) && !out.contains(it->objectName()))
                 out << it->objectName();
         });
@@ -92,7 +107,8 @@ QString Automation::textOf(QQuickItem *item) {
 
 static int keyCode(const QString &k, QString *text) {
     static const QHash<QString, int> keys{{"Space", Qt::Key_Space}, {"Escape", Qt::Key_Escape}, {"Return", Qt::Key_Return},
-                                         {"Tab", Qt::Key_Tab}, {"Backspace", Qt::Key_Backspace}};
+                                         {"Tab", Qt::Key_Tab}, {"Backspace", Qt::Key_Backspace},
+                                         {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down}};
     if (keys.contains(k)) {
         *text = k == "Space" ? " " : k == "Return" ? "\r" : k == "Tab" ? "\t" : k == "Escape" ? "\x1b" : "";
         return keys.value(k);
@@ -122,12 +138,22 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         QJsonObject r{{"ok", true}, {"connected", m_client->connected()}, {"state", m_client->stateJson()}};
         r["sessions"] = QJsonArray::fromVariantList(m_client->sessions());
         r["opened"] = util ? util->lastOpened() : QString();
+        if (rcp)
+            r["rcp"] = QJsonObject{{"connected", rcp->connected()}, {"address", rcp->address()}, {"name", rcp->name()},
+                                   {"log", rcpLog ? rcpLog->text(200) : QString()}};
         return r;
     }
     if (op == "settings")
         return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"engine", m_settings->engineUrl()}};
     if (op == "shot") {
-        const bool ok = m_window->grabWindow().save(req.value("path").toString());
+        QQuickWindow *w = m_window;
+        if (req.contains("name")) {
+            QQuickItem *it = find(name);
+            if (!it || !it->window())
+                return fail("no item called " + name);
+            w = it->window();
+        }
+        const bool ok = w->grabWindow().save(req.value("path").toString());
         return ok ? QJsonObject{{"ok", true}} : fail("cannot save the screenshot");
     }
     if (op == "quit") {
@@ -139,10 +165,29 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         const int key = keyCode(req.value("key").toString(), &text);
         if (!key)
             return fail("unknown key " + req.value("key").toString());
+        Qt::KeyboardModifiers mods;
+        for (const QJsonValue &m : req.value("modifiers").toArray()) {
+            const QString k = m.toString().toLower();
+            mods |= k == "ctrl" ? Qt::ControlModifier : k == "shift" ? Qt::ShiftModifier : k == "alt" ? Qt::AltModifier : Qt::NoModifier;
+        }
+        QQuickWindow *w = m_window;
+        if (req.contains("name")) {
+            QQuickItem *it = find(name);
+            if (!it || !it->window())
+                return fail("no item called " + name);
+            it->forceActiveFocus();
+            w = it->window();
+        }
+        if (mods) {
+            // through the window system, as a real key: shortcuts see it (QTest is the public way in)
+            QTest::keyPress(w, Qt::Key(key), mods);
+            QTest::keyRelease(w, Qt::Key(key), mods);
+            return {{"ok", true}};
+        }
         QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text);
         QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, text);
-        QCoreApplication::sendEvent(m_window, &press);
-        QCoreApplication::sendEvent(m_window, &release);
+        QCoreApplication::sendEvent(w, &press);
+        QCoreApplication::sendEvent(w, &release);
         return {{"ok", true}};
     }
 
@@ -173,18 +218,19 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             return fail(name + " is not visible");
         if (!it->isEnabled())
             return fail(name + " is disabled");
+        QQuickWindow *w = it->window();
         const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
-        if (!QRectF(QPointF(0, 0), m_window->size()).contains(p))
+        if (!w || !QRectF(QPointF(0, 0), w->size()).contains(p))
             return fail(name + " is outside the window");
         const Qt::MouseButton b = req.value("button").toString() == "right" ? Qt::RightButton : Qt::LeftButton;
-        const QPointF g = m_window->mapToGlobal(p);
+        const QPointF g = w->mapToGlobal(p);
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         QMouseEvent move(QEvent::MouseMove, p, p, g, Qt::NoButton, Qt::NoButton, Qt::NoModifier, dev);
         QMouseEvent press(QEvent::MouseButtonPress, p, p, g, b, b, Qt::NoModifier, dev);
         QMouseEvent release(QEvent::MouseButtonRelease, p, p, g, b, Qt::NoButton, Qt::NoModifier, dev);
-        QCoreApplication::sendEvent(m_window, &move);
-        QCoreApplication::sendEvent(m_window, &press);
-        QCoreApplication::sendEvent(m_window, &release);
+        QCoreApplication::sendEvent(w, &move);
+        QCoreApplication::sendEvent(w, &press);
+        QCoreApplication::sendEvent(w, &release);
         return {{"ok", true}};
     }
     return fail("unknown op " + op);

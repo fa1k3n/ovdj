@@ -10,13 +10,22 @@ cmake -S clients/qt -B clients/qt/build -G Ninja
 cmake --build clients/qt/build
 clients/qt/build/rinkdj-desktop                       # the engine at ws://127.0.0.1:7878/ws, or as set in Settings
 clients/qt/build/rinkdj-desktop --engine nuc.local    # another engine, for this run only
+clients/qt/build/rinkdj-desktop --rcp nuc.local:5270  # another RCP server, for this run only
 ```
 
-Settings (skin, cover art, the engine's address) are kept in `~/.config/rinkdj/desktop.ini`.
+Settings (skin, cover art, the engine's address) are kept in `~/.config/rinkdj/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`, `off` for none), and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`); no screen shows them yet.
+
+### The RCP terminal
+
+The client is moving to RCP (`rcp/README.md`). `RcpClient` is its one RCP connection: TCP to the RCP server, `HELLO 0.1`, `SUBSCRIBE`, and a cache of the lanes, match events, session, clips and sessions. It reconnects by itself, and every line it sends carries a `REQ` id. A hidden debug console shows that connection's traffic and lets you type RCP commands. Open it with **Ctrl+Shift+T**, or with `--rcp-terminal` at start. No screen shows or mentions it. In the console:
+- → is a line sent, ← a reply, ⇐ an event.
+- Tab completes commands, keywords, lanes (by address or name), clips, match event ids and session names.
+- Up and Down go through the history.
+- "No TIME" hides the TIME events, and Pause stops the scrolling.
 
 ## Layout
 
-- `src/`: C++. `EngineClient` is the connection to the engine (state in, commands out); `Settings`, `Util`, the image providers (`CoverProvider`, `PhotoProvider`) and `Automation` (the test port) are beside it.
+- `src/`: C++. `EngineClient` is the connection to the engine (state in, commands out). `RcpClient` is the RCP connection: `rcpline` (splitting and quoting) and `RcpFramer` (replies, lists, events) are its parts, and `RcpLog` and `RcpCompleter` belong to the RCP terminal. `Settings`, `Util`, the image providers (`CoverProvider`, `PhotoProvider`) and `Automation` (the test port) are beside them.
 - `qml/`: the views. `Rink` is the skin singleton; its tokens are in `skins.json`.
 - `fonts/`: Antonio, the LCARS font (SIL Open Font License, `fonts/OFL.txt`).
 - The slot photos are the web client's (`clients/web/img/slots`), built into the program.
@@ -26,9 +35,10 @@ Settings (skin, cover art, the engine's address) are kept in `~/.config/rinkdj/d
 ```sh
 cd clients/qt/build
 ctest -L unit --output-on-failure    # Qt Test: tests/tst_*.cpp
-ctest -L robot --output-on-failure   # Robot Framework: tests/robot (needs cargo build --release first)
+ctest -L robot --output-on-failure   # Robot Framework: tests/robot (needs cargo build --release -p rinkdj-engine and
+                                     # cargo build --release -p rinkdj-rcp --features server first)
 ```
 
-The unit tests check the engine connection against a fake engine, the helpers, the pictures, the settings, the skins' contrast and the automation port.
+The unit tests check the engine connection against a fake engine, the RCP connection against a fake RCP server, the RCP terminal's completion and log, the helpers, the pictures, the settings, the skins' contrast and the automation port.
 
-The Robot tests start a fresh engine with the demo game (`--demo --no-audio --no-demo-audio`) and the client without a screen (`QT_QPA_PLATFORM=offscreen`), and drive the client through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. A second WebSocket connection plays another controller. Each test is tagged with the requirement IDs it checks, so `tests/robot/run.sh --include DC-09` runs those of one requirement. The first run makes a venv in `tests/robot/.venv` with Robot Framework and websocket-client. Results, with screenshots, end up in `build/tests/robot-results` (via ctest) or `tests/robot/results`.
+The Robot tests start a fresh engine with the demo game (`--demo --no-audio --no-demo-audio`) and the client without a screen (`QT_QPA_PLATFORM=offscreen`), and drive the client through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. A second WebSocket connection plays another controller. The RCP suite also starts `rinkdj-rcp` (demo clips, fake audio) on a free port. Every client gets `--rcp` with that port, or with a free port that nothing listens on, so a test never reaches a real RCP server. Each test is tagged with the requirement IDs it checks, so `tests/robot/run.sh --include DC-09` runs those of one requirement. The first run makes a venv in `tests/robot/.venv` with Robot Framework and websocket-client. Results, with screenshots, end up in `build/tests/robot-results` (via ctest) or `tests/robot/results`.
