@@ -10,7 +10,7 @@
 //! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
 //! one a screen picks with `MATCH GAME ID`.
 //!
-//! The state (lanes, what they hold, Played, AUTO, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
+//! The state (lanes, what they hold, Played, AUTO, LOOP, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
 //! after every change and comes back at the next start, nothing playing; sessions are kept in DATA/sessions.
 
 use std::path::PathBuf;
