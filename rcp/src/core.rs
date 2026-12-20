@@ -13,6 +13,9 @@
 //! - STOP ends the lane's song and never starts the next, so the next press plays the next song.
 //! - A lane set to AUTO starts its cue by itself when its song finishes: at the end with MIX 0, else crossfaded
 //!   over the MIX. A song that is stopped, cleared, replaced or failed does not.
+//! - With real sound ([`Core::audio_timing`]) a song's position and end come from the sound edge ([`Core::heard`],
+//!   [`Core::ended`]): the samples it played, so a slow start or a file longer or shorter than its metadata counts.
+//!   Without it (fake audio, the session files) songs play by the clock.
 //! - A lane set to LOOP starts over once its last song has ended (any end but CLEAR) and nothing waits: Played
 //!   goes back to waiting in the order it played, its first the cue. With AUTO it plays on into song 1.
 
@@ -293,7 +296,13 @@ pub struct Core {
     pub missing: BTreeSet<String>,
     /// The one Spotify cue held ready (only one Spotify track can sound at a time).
     pub(crate) hot: Option<Addr>,
+    /// Positions and ends come from the sound edge rather than the clock (`--sound`).
+    pub audio_timing: bool,
 }
+
+/// With [`Core::audio_timing`], a playing song the sound edge has said nothing of for this long goes by the
+/// clock again (no output, or the edge is stuck), so it still ends.
+pub const HEARD_STALE: u64 = 2_000;
 
 pub fn is_spotify(clip: &str) -> bool {
     clip.starts_with("spotify:")
@@ -344,7 +353,7 @@ impl Core {
     /// No channels and no lanes: nothing is built in (#47). The venue's channels come from `default.toml`
     /// ([`Core::with_channels`]); the lanes from the saved state, or from a game type a screen loads.
     pub fn new() -> Core {
-        Core { channels: BTreeMap::new(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None }
+        Core { channels: BTreeMap::new(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None, audio_timing: false }
     }
 
     /// The venue's channels, each at full level with no lanes. Channels have no priority between them.
@@ -819,7 +828,7 @@ impl Core {
     /// (at most half the song), where the next one starts.
     pub fn tick(&mut self, now: u64) -> Fx {
         let mut fx = Fx::default();
-        let media = &self.media;
+        let (media, timing) = (&self.media, self.audio_timing);
         let done: Vec<(Addr, u64)> = self
             .channels
             .iter()
@@ -828,16 +837,45 @@ impl Core {
                     let f = l.fg.as_ref().filter(|f| f.run == Run::Running)?;
                     let next = l.auto && Core::next_clip(l).is_some_and(|b| media.contains_key(b));
                     let fade = if next { l.mix.min(f.length / 2) } else { 0 };
-                    (f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
+                    // By the audio, a file ends when its sound has run out (`ended`); a Spotify track by its position.
+                    let wait = timing && fade == 0 && !is_spotify(&f.clip) && now.saturating_sub(f.since) < HEARD_STALE;
+                    (!wait && f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
                 })
             })
             .collect();
         for (a, fade) in done {
-            let auto = self.lane(a).is_ok_and(|l| l.auto);
-            if !(auto && self.advance(a, fade, now, &mut fx)) {
-                self.end(a, "FINISHED", 0, &mut fx);
-                self.resume_covered(a.channel, now, &mut fx);
-            }
+            self.finish(a, fade, now, &mut fx);
+        }
+        fx
+    }
+
+    /// Lane `a`'s song finished: on an AUTO lane the cue starts (crossfading over `fade`), else the lane ends.
+    fn finish(&mut self, a: Addr, fade: u64, now: u64, fx: &mut Fx) {
+        let auto = self.lane(a).is_ok_and(|l| l.auto);
+        if !(auto && self.advance(a, fade, now, fx)) {
+            self.end(a, "FINISHED", 0, fx);
+            self.resume_covered(a.channel, now, fx);
+        }
+    }
+
+    /// The sound edge heard lane `a`'s song at `ms` (the samples it played; a Spotify track's slow start does not
+    /// count), and its real length when the file says. Only with [`Core::audio_timing`], and while it plays.
+    pub fn heard(&mut self, a: Addr, ms: u64, length: Option<u64>, now: u64) {
+        let timing = self.audio_timing;
+        let Ok(lane) = self.lane(a) else { return };
+        if let Some(f) = lane.fg.as_mut().filter(|f| timing && f.run == Run::Running) {
+            f.length = length.filter(|l| *l > 0).unwrap_or(f.length);
+            f.pos = ms.min(f.length);
+            f.since = now;
+        }
+    }
+
+    /// The sound of lane `a`'s song ran out: it finished (on an AUTO lane the cue starts at once). Only with
+    /// [`Core::audio_timing`], and while it plays.
+    pub fn ended(&mut self, a: Addr, now: u64) -> Fx {
+        let mut fx = Fx::default();
+        if self.audio_timing && self.lane(a).is_ok_and(|l| l.fg.as_ref().is_some_and(|f| f.run == Run::Running)) {
+            self.finish(a, 0, now, &mut fx);
         }
         fx
     }
@@ -1662,6 +1700,101 @@ mod tests {
 
     const SA: &str = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
     const SB: &str = "spotify:track:7ouMYWpwJ422jRcDASZB7P";
+
+    /// A core that takes the songs' timing from the audio, as with `--sound`.
+    fn audio_core() -> Core {
+        Core { audio_timing: true, ..core() }
+    }
+
+    #[test]
+    fn by_the_audio_a_song_longer_than_its_metadata_ends_on_its_real_end() {
+        let mut c = audio_core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        // The file is 103 s, not the 100 s the index says.
+        c.heard(at(60), 99_000, Some(103_000), 99_000);
+        assert!(c.tick(100_500).events.is_empty(), "past the metadata's end it plays on");
+        assert_eq!(c.info(Some(at(60)), 100_500).unwrap()["foreground"]["length"], 103_000);
+        c.heard(at(60), 102_990, Some(103_000), 102_990);
+        let fx = c.ended(at(60), 103_000);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert_eq!(fx.events[0].body["reason"], "FINISHED");
+        assert!(c.ended(at(60), 103_100).events.is_empty(), "once");
+    }
+
+    #[test]
+    fn by_the_audio_a_song_shorter_than_its_metadata_ends_when_its_sound_runs_out() {
+        let mut c = audio_core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        c.heard(at(60), 95_000, None, 95_000);
+        assert!(c.tick(95_100).events.is_empty());
+        let fx = c.ended(at(60), 95_100);
+        assert_eq!(fx.events[0].body["reason"], "FINISHED");
+        assert!(c.running(95_100).is_empty());
+    }
+
+    #[test]
+    fn by_the_audio_auto_mixes_n_ms_before_the_real_end() {
+        let mut c = audio_core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        // A slow start: 600 ms before the first sound, and the file is 101 s long.
+        c.heard(at(20), 0, Some(101_000), 600);
+        c.heard(at(20), 50_000, Some(101_000), 50_600);
+        assert!(c.tick(100_000 - AUTO_MIX).events.is_empty(), "the clock's moment is too early");
+        assert!(c.tick(101_000 + 600 - AUTO_MIX - 1).events.is_empty());
+        let fx = c.tick(101_000 + 600 - AUTO_MIX);
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: AUTO_MIX }, Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+    }
+
+    #[test]
+    fn by_the_audio_auto_and_loop_crossfade_into_song_1_before_the_real_end() {
+        let mut c = audio_core();
+        assert!(c.channels[&1].lanes[&20].looping);
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        c.heard(at(20), 0, Some(101_000), 600);
+        assert!(c.tick(100_000 - AUTO_MIX).events.is_empty(), "the clock's moment is too early");
+        let fx = c.tick(101_000 + 600 - AUTO_MIX);
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: AUTO_MIX }, Audio::Start { lane: at(20), clip: "goals/a".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+    }
+
+    #[test]
+    fn by_the_audio_an_auto_song_that_ends_early_goes_on_at_once() {
+        let mut c = audio_core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        c.heard(at(20), 80_000, None, 80_000);
+        let fx = c.ended(at(20), 80_000);
+        assert_eq!(fx.audio[1], Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: 0 }, "gapless");
+    }
+
+    #[test]
+    fn by_the_audio_a_song_not_heard_of_goes_by_the_clock() {
+        let mut c = audio_core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        c.heard(at(60), 90_000, None, 90_000);
+        // Nothing more from the audio (no output, say): 2 s on, the clock rules again.
+        assert!(c.tick(90_000 + HEARD_STALE - 1).events.is_empty());
+        assert_eq!(names(&c.tick(100_000)), ["END", "WAITING"]);
+    }
+
+    #[test]
+    fn by_the_clock_what_the_audio_says_is_ignored() {
+        let mut c = core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        c.heard(at(60), 10_000, Some(200_000), 50_000);
+        assert!(c.ended(at(60), 50_000).events.is_empty());
+        assert_eq!(c.running(50_000), [(at(60), 50_000)]);
+        assert_eq!(names(&c.tick(100_000)), ["END", "WAITING"]);
+    }
 
     fn spotify_core() -> Core {
         let mut c = core();

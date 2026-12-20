@@ -22,6 +22,7 @@
 //! - `restart`: the server stops and starts again from the state it saved (in memory here); every screen's
 //!   connection is closed and the current one connects again, not subscribed.
 //! - `spotify fail URI`: Spotify could not play this track after it started.
+//! - `fail ch-layer`: the audio engine could not play the lane's song (no file, cannot be decoded).
 //! - `#` starts a comment; empty lines are skipped.
 //!
 //! Nothing is built in (#47): without setup the server has no channels and no lanes, as one started without a
@@ -233,6 +234,11 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 }
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
             };
+            deliver(out, &mut hub, now, &mut screens);
+        } else if let Some(lane) = l.strip_prefix("fail ") {
+            ensure_read(&screens[&cur])?;
+            let a = crate::line::parse_addr(lane.trim()).filter(|a| a.layer.is_some()).ok_or_else(|| at("fail takes a lane".into()))?;
+            let out = hub.failed(a, now);
             deliver(out, &mut hub, now, &mut screens);
         } else if let Some(uri) = l.strip_prefix("spotify fail ") {
             ensure_read(&screens[&cur])?;

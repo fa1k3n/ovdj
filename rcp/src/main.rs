@@ -1,5 +1,6 @@
 //! `rinkdj-rcp`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
-//! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock.
+//! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock. With it,
+//! songs play on the default output and their positions and ends come from the samples played.
 //! The venue (channels, ports, the media folder, OVR) comes from `default.toml` in `$XDG_CONFIG_HOME/rinkdj`, or
 //! `--config FILE`; nothing is built in, so without one the server has no channels and no lanes (#47). The clips
 //! come from the media folder (`--media` or `default.toml`), scanned and watched; without one, a few demo clips.
@@ -101,6 +102,10 @@ async fn main() -> std::io::Result<()> {
         let list: Vec<String> = config.channels.iter().map(|c| format!("{} on {:?}", c.id.get_ref(), c.output)).collect();
         eprintln!("channels: {}", list.join(", "));
     }
+    // No channels: nothing can play, so no sound device is opened.
+    let sound = sound && !core.channels.is_empty();
+    // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
+    core.audio_timing = sound;
     let index = match &config.paths.media {
         Some(root) => {
             if !root.is_dir() {
@@ -162,8 +167,6 @@ async fn main() -> std::io::Result<()> {
     }
     hub.game.poller = ovr;
     hub.game.lists = cfg!(feature = "ovr");
-    // No channels: nothing can play, so no sound device is opened.
-    let sound = sound && !channels.is_empty();
     let state = if sound { "missing" } else { "off" };
     for c in &channels {
         hub.output(*c, state, None, 0);
@@ -358,6 +361,8 @@ async fn on_report(s: &Shared, r: rcp::sound::Report, channels: &[u32]) {
             eprintln!("sound: {lane}: {error}");
             s.act(|hub, now| hub.failed(lane, now)).await;
         }
+        Report::Position { lane, take, ms, length } => s.act(|hub, now| hub.position(lane, take, ms, length, now)).await,
+        Report::Ended { lane, take } => s.act(|hub, now| hub.ended(lane, take, now)).await,
         // One output for every channel for now.
         Report::Output(h) => {
             eprintln!("sound: output {}{}", h.output.as_str(), h.error.as_deref().map(|e| format!(" ({e})")).unwrap_or_default());

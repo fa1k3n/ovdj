@@ -268,7 +268,9 @@ For now every channel plays on the default output, so every channel reports the 
 device is opened.
 
 **A song that cannot play** (no file, or one that cannot be decoded) ends `END … FAILED` at once, and the next
-song is cued but not started, as the core already does.
+song is cued but not started, as the core already does. That holds on AUTO and LOOP lanes too: a failure never
+starts another song (nor does AUTO start a cue whose file is missing), so a lane whose songs all fail goes silent
+at the first failure with its next song cued (song 1 after the last, on a LOOP lane) and cannot spin.
 
 **WebSocket framing.** A text message holds one or more complete lines (`\r\n` or `\n`). The server sends what
 one command or tick gives a screen as one message, so a `101` and its JSON always arrive together.
