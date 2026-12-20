@@ -6,7 +6,7 @@ setup standard
 < ...
 > MATCH INFO
 < 201 MATCH OK
-< {"game":null,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+< {"game":null,"on":false,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
 > MATCH SET SCORE 1 0 PERIOD 1 CLOCK 5:00
 < 202 MATCH OK
 < 101 MATCHINFO

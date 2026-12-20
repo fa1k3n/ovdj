@@ -153,8 +153,10 @@ pub enum MatchOp {
     /// The latest n events, or all.
     Log(Option<usize>),
     Set(MatchSet),
-    /// Follow a game on OVR, or stop (None).
+    /// Choose the game on OVR, or none (None: its data goes too).
     Game(Option<String>),
+    /// `MATCH OVR ON|OFF`: the OVR connection (polling the game chosen) on or off; the game is kept.
+    Ovr(bool),
     Roster,
     /// `MATCH READ id` / `MATCH UNREAD id`: an event marked read or not, for every screen.
     Read(String, bool),
@@ -870,6 +872,12 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
             [n] => MatchOp::Log(Some(num(n)? as usize)),
             _ => return Err(Refusal::Bad),
         },
+        "OVR" => match rest {
+            [] => return Err(Refusal::Missing),
+            [v] if v.eq_ignore_ascii_case("ON") => MatchOp::Ovr(true),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::Ovr(false),
+            _ => return Err(Refusal::Bad),
+        },
         "GAME" => match rest {
             [] => return Err(Refusal::Missing),
             [g] if g.eq_ignore_ascii_case("OFF") => MatchOp::Game(None),
@@ -1216,6 +1224,10 @@ mod tests {
         assert_eq!(parse("MATCH GAME 1195846").cmd, Ok(Command::Match(MatchOp::Game(Some("1195846".into())))));
         assert_eq!(parse("MATCH GAME off").cmd, Ok(Command::Match(MatchOp::Game(None))));
         assert_eq!(parse("MATCH GAME ../x").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MATCH OVR on").cmd, Ok(Command::Match(MatchOp::Ovr(true))));
+        assert_eq!(parse("MATCH OVR OFF").cmd, Ok(Command::Match(MatchOp::Ovr(false))));
+        assert_eq!(parse("MATCH OVR").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("MATCH OVR MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MATCH LOG 5").cmd, Ok(Command::Match(MatchOp::Log(Some(5)))));
         assert_eq!(parse("MATCH").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH SCORE").cmd, Err(Refusal::Bad));

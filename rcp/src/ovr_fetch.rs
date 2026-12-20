@@ -83,7 +83,8 @@ pub async fn before_line(s: &Shared, line: &str) {
     }
 }
 
-/// Runs for ever: follows whatever game the hub follows (`MATCH GAME`); the screens get the changes.
+/// Runs for ever: follows whatever game the hub has chosen (`MATCH GAME`) while the OVR connection is on
+/// (`MATCH OVR ON`); the screens get the changes. Off, nothing is read.
 pub async fn run(s: Shared) {
     let client = client();
     let mut every = tokio::time::interval(POLL);
@@ -97,8 +98,10 @@ pub async fn run(s: Shared) {
         every.tick().await;
         tick += 1;
         let mut now = (None, 0);
+        let mut polling = false;
         s.act(|hub, _| {
             now = (hub.game.game.clone(), hub.game.switches);
+            polling = hub.game.polling();
             Out::default()
         })
         .await;
@@ -108,7 +111,7 @@ pub async fn run(s: Shared) {
             roster = None;
         }
         let game = now.0;
-        let Some(game) = game else { continue };
+        let Some(game) = game.filter(|_| polling) else { continue };
         let started = last.as_ref().is_some_and(|p| !p.events.is_empty());
         if last.as_ref().is_some_and(|p| p.final_) && !tick.is_multiple_of(FINAL_EVERY) {
             continue;
