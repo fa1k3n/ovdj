@@ -760,6 +760,37 @@ function main() {
   for (const b of document.querySelectorAll('#nav [data-icon]')) b.insertAdjacentHTML('afterbegin', svg(b.dataset.icon, 24));
 
   // ---------- drawing ----------
+  // Redraws never replace what a finger may be on (#12): lists are updated in place, element by element, keyed by
+  // the pad, event or line-up row they show, so a tap that spans a redraw still lands on the same element (and the
+  // elements inside pads, rows and buttons take no pointer events, see style.css).
+  const keyOf = el => el.dataset && (el.dataset.key || el.dataset.id || el.dataset.lu || el.dataset.preset) || null;
+  function syncAttrs(el, n) {
+    for (const a of [...el.attributes]) if (!n.hasAttribute(a.name)) el.removeAttribute(a.name);
+    for (const a of n.attributes) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
+  }
+  function morphChildren(parent, src) {
+    const keyed = new Map();
+    for (const c of parent.children) { const k = keyOf(c); if (k) keyed.set(k, c); }
+    let cur = parent.firstChild;
+    for (const n of [...src.childNodes]) {
+      const k = n.nodeType === 1 ? keyOf(n) : null;
+      let el = n;
+      if (k && keyed.get(k)?.tagName === n.tagName) { el = keyed.get(k); keyed.delete(k); syncAttrs(el, n); morphChildren(el, n); }
+      else if (!k && cur && cur.nodeType === n.nodeType && (n.nodeType !== 1 || (cur.tagName === n.tagName && !keyOf(cur)))) {
+        el = cur;
+        if (n.nodeType === 1) { syncAttrs(el, n); morphChildren(el, n); } else if (el.nodeValue !== n.nodeValue) el.nodeValue = n.nodeValue;
+      }
+      if (el === cur) cur = cur.nextSibling; else parent.insertBefore(el, cur);
+    }
+    while (cur) { const next = cur.nextSibling; cur.remove(); cur = next; }
+  }
+  /** Set an element's content to `html`, keeping the elements that stay. */
+  function morph(parent, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    morphChildren(parent, t.content);
+  }
+
   let frame = 0;
   function render() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); }
 
@@ -831,7 +862,7 @@ function main() {
     const html = slots.map((x, i) => padHtml(x, i === 0)).join('');
     const phtml = pre.map(presetHtml).join('');
     // Drawn only when something changed, so a press in progress is not lost.
-    if (html + phtml !== padsKey) { $('pads').innerHTML = html; $('presets').innerHTML = phtml; padsKey = html + phtml; }
+    if (html + phtml !== padsKey) { morph($('pads'), html); morph($('presets'), phtml); padsKey = html + phtml; }
     // A pad marked "not delivered" whose tap would now send something else: its state changed (the press did
     // land, its reply was lost, or another screen acted), so the mark goes.
     for (const x of slots) {
@@ -909,7 +940,7 @@ function main() {
       <div class="clk">${clk}</div>
       <span class="n">${a ?? 0}</span>${crest(away, true)}<span class="t">${esc(away)}</span>
       <div class="side2">${pens.away.join('')}${pp('away')}</div>`;
-    if (html !== lastScore) { $('score').innerHTML = html; lastScore = html; }   // only when it changed, so a tap is not lost
+    if (html !== lastScore) { morph($('score'), html); lastScore = html; }   // only when it changed, so a tap is not lost
     const d = new Date();
     $('today').textContent = `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${hhmm(d)}`;
   }
@@ -1084,7 +1115,7 @@ function main() {
     const first = list.find(e => !e.read);
     const html = list.length ? list.map(e => rowHtml(e, e === first)).join('')
       : `<div class="empty-rows">${S.ovr.game ? 'No events yet.' : 'Pick a game in Setup › OVR connection to follow its events.'}</div>`;
-    if (html !== rowsKey) { rows.innerHTML = html; rowsKey = html; }
+    if (html !== rowsKey) { morph(rows, html); rowsKey = html; }
     if ((scroll && atBottom) || list.length !== lastCount) rows.scrollTop = rows.scrollHeight;
     lastCount = list.length;
     drawSheetHead();
@@ -1157,7 +1188,7 @@ function main() {
     }
     if (html !== luKeyHtml) {
       const lu = pane.querySelector('.lu'), top = lu ? lu.scrollTop : 0;
-      pane.innerHTML = html; luKeyHtml = html;
+      morph(pane, html); luKeyHtml = html;
       const lu2 = pane.querySelector('.lu'); if (lu2) lu2.scrollTop = top;
     }
   }
