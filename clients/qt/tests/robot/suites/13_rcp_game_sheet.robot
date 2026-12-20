@@ -21,6 +21,12 @@ Row Should Be Struck
     [Arguments]    ${name}    ${struck}=True    ${timeout}=3s
     Wait Until Keyword Succeeds    ${timeout}    0.1s    Property Should Be    ${name}    struck    ${struck}
 
+Mutes
+    [Documentation]    The output mutes the fake server received (#60).
+    ${all}=    Fake Commands    MIXER
+    ${m}=    Evaluate    [c for c in $all if " OUTPUT " in c]
+    RETURN    ${m}
+
 Property Should Be
     [Arguments]    ${name}    ${prop}    ${expected}
     ${v}=    Get Property    ${name}    ${prop}
@@ -111,6 +117,57 @@ The Sound Output Lost Shows Loudly
     Text Should Contain    rcp-sound-banner    Sound output lost — The USB card was pulled
     Text Should Be    rcp-soundstate    Lost
     Take Screenshot    sound-lost
+    Fake    /fake/output?state=ok
+    Should Not Be Visible    rcp-sound-banner
+
+The Standby Output Is Offered When The Sound Is Lost And Switching Back Is One Button
+    [Tags]    DC-34
+    Fake    /fake/output?output=1&state=lost&error=unplugged
+    Text Should Be    rcp-sound-banner    Sound lost on Scarlett 2i2 USB — switch to System default (Built-in Audio)?
+    Text Should Be    rcp-sound-button    Switch to standby: System default (Built-in Audio)
+    ${mutes}=    Mutes
+    Should Be Empty    ${mutes}    Ask (the default): nothing is sent before the press
+    Take Screenshot    standby-lost
+    Click    rcp-sound-button
+    Text Should Be    rcp-sound-banner    Sound on standby: System default (Built-in Audio) (Scarlett 2i2 USB lost)
+    Text Should Be    rcp-soundstate    Standby
+    ${mutes}=    Mutes
+    Should Be Equal    ${mutes}    ${{["MIXER 1 OUTPUT 2 MUTE OFF", "MIXER 1 OUTPUT 1 MUTE ON", "MIXER 2 OUTPUT 2 MUTE OFF", "MIXER 2 OUTPUT 1 MUTE ON"]}}
+    Fake    /fake/output?output=1&state=ok
+    Text Should Be    rcp-sound-banner    Sound on standby: System default (Built-in Audio). Scarlett 2i2 USB is back.
+    Sleep    0.8s
+    ${mutes}=    Mutes
+    Length Should Be    ${mutes}    4    the Scarlett coming back unmutes nothing by itself
+    Take Screenshot    standby-back
+    Click    rcp-sound-button
+    Should Not Be Visible    rcp-sound-banner
+    ${mutes}=    Mutes
+    Should Be Equal    ${mutes}[4:]    ${{["MIXER 1 OUTPUT 1 MUTE OFF", "MIXER 1 OUTPUT 2 MUTE ON", "MIXER 2 OUTPUT 1 MUTE OFF", "MIXER 2 OUTPUT 2 MUTE ON"]}}
+    Text Should Be    rcp-soundstate    Online
+
+Switch At Once Takes The Standby Without Asking
+    [Tags]    DC-34
+    Go To    settings
+    Click    standby-auto
+    Go To    in-game
+    Fake    /fake/output?output=1&state=lost&error=unplugged
+    Text Should Contain    rcp-sound-banner    Sound on standby: System default (Built-in Audio)
+    ${mutes}=    Mutes
+    Should Be Equal    ${mutes}[8:]    ${{["MIXER 1 OUTPUT 2 MUTE OFF", "MIXER 1 OUTPUT 1 MUTE ON", "MIXER 2 OUTPUT 2 MUTE OFF", "MIXER 2 OUTPUT 1 MUTE ON"]}}
+    Fake    /fake/output?output=1&state=ok
+    Text Should Contain    rcp-sound-banner    is back
+    Click    rcp-sound-button
+    Should Not Be Visible    rcp-sound-banner
+    Go To    settings
+    Click    standby-ask
+    Go To    in-game
+
+A Standby That Is Not Ok Is Not Offered
+    [Tags]    DC-34
+    Fake    /fake/output?output=2&state=missing
+    Fake    /fake/output?output=1&state=lost&error=unplugged
+    Text Should Be    rcp-sound-banner    Sound output lost — Scarlett 2i2 USB: unplugged
+    Should Not Be Visible    rcp-sound-button
     Fake    /fake/output?state=ok
     Should Not Be Visible    rcp-sound-banner
 

@@ -83,7 +83,7 @@ QString padCommand(const QString &state, const QString &addr) {
 }
 
 bool resendsItself(const QString &command) {
-    static const QRegularExpression re("^MATCH (UN)?READ ");
+    static const QRegularExpression re("^MATCH (UN)?READ |^MIXER \\d+ OUTPUT \\d+ MUTE (ON|OFF)$");
     return re.match(command).hasMatch();
 }
 
@@ -334,6 +334,87 @@ QPair<QString, QString> presetIcon(const QString &name) {
     if (has(n, "whistle|vissl"))
         return {"whistle", "pink"};
     return {"tracks", "violet"};
+}
+
+StandbyPlan standbyPlan(const QJsonObject &channels) {
+    struct Lost {
+        QJsonObject from, to;
+        QStringList cmds;
+    };
+    struct On {
+        QJsonObject main, on;
+        bool back;
+        QStringList cmds;
+    };
+    QList<Lost> lost;
+    QList<On> standby;
+    const auto mute = [](const QString &c, const QJsonObject &o, bool on) {
+        return QString("MIXER %1 OUTPUT %2 MUTE %3").arg(c).arg(o.value("output").toInt()).arg(on ? "ON" : "OFF");
+    };
+    for (const QString &c : numericKeys(channels)) {
+        const QJsonArray outs = channels.value(c).toObject().value("outputs").toArray();
+        if (outs.isEmpty())
+            continue;
+        QList<QJsonObject> heard, down;
+        QJsonObject to;
+        for (const QJsonValue &v : outs) {
+            const QJsonObject o = v.toObject();
+            const QString st = o.value("state").toString();
+            if (!o.value("muted").toBool()) {
+                heard << o;
+                if (st == "lost" || st == "missing")
+                    down << o;
+            } else if (st == "ok" && to.isEmpty()) {
+                to = o;
+            }
+        }
+        const auto okOf = [](const QJsonObject &o) { return o.value("state").toString() == "ok"; };
+        const auto heardOk = std::find_if(heard.begin(), heard.end(), okOf);
+        if (heardOk == heard.end() && !down.isEmpty()) {
+            Lost x{down.first(), to, {}};
+            if (!to.isEmpty()) {
+                x.cmds << mute(c, to, false);
+                for (const QJsonObject &o : down)
+                    x.cmds << mute(c, o, true);
+            }
+            lost << x;
+        } else if (outs.size() > 1 && outs.first().toObject().value("muted").toBool() && heardOk != heard.end()) {
+            const QJsonObject main = outs.first().toObject();
+            On x{main, *heardOk, okOf(main), {}};
+            if (x.back) {
+                x.cmds << mute(c, main, false);
+                for (const QJsonObject &o : heard)
+                    x.cmds << mute(c, o, true);
+            }
+            standby << x;
+        }
+    }
+    StandbyPlan p;
+    if (!lost.isEmpty()) {
+        const auto f = std::find_if(lost.begin(), lost.end(), [](const Lost &x) { return !x.to.isEmpty(); });
+        const Lost &first = f != lost.end() ? *f : lost.first();
+        p.lost.any = true;
+        p.lost.from = first.from.value("name").toString();
+        p.lost.state = first.from.value("state").toString();
+        p.lost.error = first.from.value("error").toString();
+        p.lost.to = first.to.value("name").toString();
+        for (const Lost &x : lost)
+            if (x.from.value("name") == first.from.value("name") && !x.to.isEmpty())
+                p.lost.cmds << x.cmds;
+    }
+    if (!standby.isEmpty()) {
+        const auto f = std::find_if(standby.begin(), standby.end(), [](const On &x) { return x.back; });
+        const On &first = f != standby.end() ? *f : standby.first();
+        p.standby.any = true;
+        p.standby.main = first.main.value("name").toString();
+        p.standby.mainState = first.main.value("state").toString();
+        p.standby.on = first.on.value("name").toString();
+        p.standby.back = first.back;
+        for (const On &x : standby)
+            if (x.main.value("name") == first.main.value("name") && x.back == first.back)
+                p.standby.cmds << x.cmds;
+    }
+    return p;
 }
 
 } // namespace RcpRules
