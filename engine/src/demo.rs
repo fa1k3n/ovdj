@@ -62,7 +62,7 @@ pub fn game(dir: Option<&Path>) -> Game {
     away.interrupt = true;
     let pause = slot(
         "pause",
-        "Pause music",
+        "Break music",
         "--pause",
         Mode::Shuffle,
         "F3 · K3",

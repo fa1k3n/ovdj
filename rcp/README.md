@@ -268,7 +268,7 @@ the server restarts. A failed save (a full disk) and a damaged session file are 
 
 | Command | Reply |
 |---|---|
-| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Pause music" RESUME ON` (the name quoted when it needs it) |
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON` (the name quoted when it needs it) |
 | `LANE ADD ch-layer "Name" [RESUME ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME is OFF by default |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, Up next and Played go with it) |
 | `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF]` | `202`, one or both |

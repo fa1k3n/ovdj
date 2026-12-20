@@ -308,7 +308,7 @@ impl Core {
     pub fn new() -> Core {
         let music = [
             (10, "Intermission", true),
-            (20, "Pause music", true),
+            (20, "Break music", true),
             (30, "Power play", false),
             (40, "Penalty", false),
             (50, "Away goal", false),
@@ -1117,7 +1117,7 @@ mod tests {
         assert!(fx.audio.contains(&Audio::Pause { lane: at(20), fade: FADE }));
         let fx = c.tick(105_000);
         assert_eq!(names(&fx), ["END", "QUEUE", "RESUME"]);
-        assert_eq!(fx.events[2].body["position"], 5_000, "the pause music comes back where it was");
+        assert_eq!(fx.events[2].body["position"], 5_000, "the break music comes back where it was");
         assert_eq!(c.running(106_000), [(at(20), 6_000)]);
     }
 
@@ -1274,7 +1274,7 @@ mod tests {
         assert_eq!(
             c.replay(1, 9_000),
             [Audio::Start { lane: at(60), clip: "goals/a".into(), from: 2_000, fade_in: 0 }, Audio::Pause { lane: at(60), fade: 0 }],
-            "the suspended pause music stays silent"
+            "the suspended break music stays silent"
         );
     }
 
@@ -1318,7 +1318,7 @@ mod tests {
         let (r, _) = c.apply(&Command::Lane(LaneOp::List(Some(1))), 0).unwrap();
         let Reply::List(lines) = r else { panic!() };
         assert_eq!(lines[3], r#"1-35 Face-off RESUME ON"#);
-        assert_eq!(lines[1], r#"1-20 "Pause music" RESUME ON"#);
+        assert_eq!(lines[1], r#"1-20 "Break music" RESUME ON"#);
         let set = LaneOp::Set { addr: at(35), name: Some("Big save".into()), resume: Some(false) };
         let (_, fx) = c.apply(&Command::Lane(set.clone()), 0).unwrap();
         assert_eq!(names(&fx), ["LANE"]);

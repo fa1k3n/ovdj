@@ -34,7 +34,7 @@ Clicking A Queue Track Plays It
 
 Reshuffle During A Goal Song Keeps What Comes Back
     [Tags]    DC-07
-    # Issue 7: pause music plays, a goal interrupts it, and Reshuffle must not change what comes back.
+    # Issue 7: break music plays, a goal interrupts it, and Reshuffle must not change what comes back.
     Controller Sends    {"cmd":"play_slot","slot":"pause"}
     ${i}=    Engine State    now.i
     ${title}=    Engine State    slots.2.tracks.${i}.t
