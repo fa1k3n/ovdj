@@ -132,6 +132,8 @@ function main() {
         await send(`HELLO 0.1 ${NAME}`);
         const st = await send('SUBSCRIBE');
         S.duck = {};
+        // The state as the server has it now, nothing kept from before: the game may have changed meanwhile.
+        resetMatch();
         if (st.line) applyState(JSON.parse(st.line));
         await loadLog();
         S.up = true; backoff = 500;
@@ -204,6 +206,16 @@ function main() {
     if (st.match) applyMatch(st.match, true);
   }
 
+  /** Forget everything of the game followed: events, teams, score, clock, penalties, read marks, OVR's link. */
+  function resetMatch() {
+    S.match = {};
+    S.matchAt = Date.now();
+    S.ovr = {};
+    S.events = new Map();
+    S.seen = new Map();
+    local.hold = null;
+  }
+
   function applyMatch(m, full) {
     S.match = full ? { ...m } : { ...S.match, ...m };
     if ('clock' in m) S.matchAt = Date.now();
@@ -232,6 +244,8 @@ function main() {
         return;
       }
       case 'MATCHINFO': applyMatch(b, false); render(); return;
+      // Another game is followed: drop the old one, take the new one's whole state.
+      case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; render(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];

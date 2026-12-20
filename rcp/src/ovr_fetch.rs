@@ -72,24 +72,26 @@ pub async fn run(s: Shared) {
     let client = client();
     let mut every = tokio::time::interval(POLL);
     every.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let mut following: Option<String> = None;
+    // The game followed and the hub's count of game changes: a change starts afresh (no page, no line-up).
+    let mut following: (Option<String>, u64) = (None, 0);
     let mut last: Option<ovr::Page> = None;
     let mut roster: Option<(bool, Instant)> = None; // (read, when last tried)
     let mut tick = 0u32;
     loop {
         every.tick().await;
         tick += 1;
-        let mut game = None;
+        let mut now = (None, 0);
         s.act(|hub, _| {
-            game = hub.game.game.clone();
+            now = (hub.game.game.clone(), hub.game.switches);
             Out::default()
         })
         .await;
-        if game != following {
-            following = game.clone();
+        if now != following {
+            following = now.clone();
             last = None;
             roster = None;
         }
+        let game = now.0;
         let Some(game) = game else { continue };
         let started = last.as_ref().is_some_and(|p| !p.events.is_empty());
         if last.as_ref().is_some_and(|p| p.final_) && !tick.is_multiple_of(FINAL_EVERY) {
