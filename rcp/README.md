@@ -28,6 +28,25 @@ LANE/SESSION/MATCH/LOCK/BEGIN (answered 501).
 
 ## Proposed additions to the spec
 
+**The gain curve.** How a channel's levels map to gain is the channel's setting:
+
+    MIXER 1 CURVE                  → 201 MIXER OK, then LINEAR, SQUARE or LOG
+    MIXER 1 CURVE LINEAR|SQUARE|LOG → 202 MIXER OK, and on STATE when it changed:
+    101 MIXER
+    {"seq":3,"rev":5,"channel":1,"property":"CURVE","curve":"LOG"}
+
+The default is `SQUARE`. The MIXER levels stay as given (0 to 2). The curve maps each level (lane volume, duck,
+master volume, and a fade's level from 0 to 1) to a gain, and the gains multiply. A fade moves its level evenly
+and maps every step, so a fade sounds even.
+
+- `LINEAR`: the gain is the level.
+- `SQUARE`: the gain is the level squared, as the engine does it. 0.5 is −12 dB; 2.0 is +12 dB.
+- `LOG`: even in dB. 1.0 is 0 dB, and each 0.1 below it is 6 dB less (gain = 10^(3·(level − 1))), down to
+  −60 dB just above 0.0. 0.0 is silence. Above 1.0 it is as `SQUARE`, so 2.0 is +12 dB and no curve goes higher.
+
+The channel's state in `SUBSCRIBE` and `INFO` has `"curve": "SQUARE"`. A curve is a channel's, not a lane's:
+`MIXER 1-60 CURVE …` is `403`.
+
 **The sound output.** The server says how each channel's sound output is, so every screen can warn the operator:
 
     101 OUTPUT

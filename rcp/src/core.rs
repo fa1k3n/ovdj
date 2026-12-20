@@ -92,9 +92,54 @@ impl Lane {
 pub struct Channel {
     pub master: f64,
     pub duck: f64,
+    /// How the channel's levels map to gain.
+    pub curve: Curve,
     pub lanes: BTreeMap<u32, Lane>,
     /// How the sound output is, as the audio edge last said; none until an edge says.
     pub output: Option<OutputState>,
+}
+
+/// How a channel's levels (lane volume, duck, master volume and fades, 0 to 2) map to gain. Each level is
+/// mapped on its own and the gains multiply; a fade moves its level evenly and maps every step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Curve {
+    /// The gain is the level.
+    Linear,
+    /// The gain is the level squared, as the engine does it: 0.5 is a quarter (-12 dB), 2.0 is 4× (+12 dB).
+    #[default]
+    Square,
+    /// Even in dB: 1.0 is 0 dB and each 0.1 below is 6 dB less, down to -60 dB just above 0.0; 0.0 is silence.
+    /// Above 1.0 it is as SQUARE (2.0 is +12 dB), so no level can go further up than with SQUARE.
+    Log,
+}
+
+impl Curve {
+    pub fn parse(w: &str) -> Option<Curve> {
+        match w.to_ascii_uppercase().as_str() {
+            "LINEAR" => Some(Curve::Linear),
+            "SQUARE" => Some(Curve::Square),
+            "LOG" => Some(Curve::Log),
+            _ => None,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Curve::Linear => "LINEAR",
+            Curve::Square => "SQUARE",
+            Curve::Log => "LOG",
+        }
+    }
+    /// The gain for a level.
+    pub fn gain(self, level: f64) -> f64 {
+        let l = level.max(0.0);
+        match self {
+            Curve::Linear => l,
+            Curve::Square => l * l,
+            Curve::Log if l == 0.0 => 0.0,
+            Curve::Log if l <= 1.0 => 10f64.powf(60.0 * (l - 1.0) / 20.0),
+            Curve::Log => l * l,
+        }
+    }
 }
 
 /// The channel's sound output: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no sound
@@ -121,6 +166,8 @@ pub enum Audio {
     Pause { lane: Addr, fade: u64 },
     Resume { lane: Addr, fade_in: u64 },
     Level { target: Addr, prop: MixerProp, level: f64, ms: u64 },
+    /// How the channel's levels map to gain from now.
+    Curve { channel: u32, curve: Curve },
 }
 
 /// The answer to a command, before the hub adds the code and the command's name.
@@ -171,8 +218,8 @@ impl Core {
     /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
     pub fn new() -> Core {
         let music = [(10, "Intermission", true), (20, "Pause music", true), (30, "Power play", false), (40, "Penalty", false), (50, "Away goal", false), (60, "Home goal", false)];
-        let ch1 = Channel { master: 1.0, duck: 1.0, output: None, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
-        let ch2 = Channel { master: 1.0, duck: 1.0, output: None, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
+        let ch1 = Channel { master: 1.0, duck: 1.0, curve: Curve::default(), output: None, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
+        let ch2 = Channel { master: 1.0, duck: 1.0, curve: Curve::default(), output: None, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
         Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), hot: None }
     }
 
@@ -276,6 +323,16 @@ impl Core {
                 Reply::Ok
             }
             Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
+            Command::Curve { channel, curve } => {
+                let ch = self.channels.get_mut(channel).ok_or(401u16)?;
+                let Some(curve) = curve else { return Ok((Reply::One(ch.curve.name().into()), fx)) };
+                if ch.curve != *curve {
+                    ch.curve = *curve;
+                    fx.ev("MIXER", json!({"channel": channel, "property": "CURVE", "curve": curve.name()}));
+                    fx.audio.push(Audio::Curve { channel: *channel, curve: *curve });
+                }
+                Reply::Ok
+            }
             Command::Queue { addr, op } => self.queue(*addr, op, &mut fx)?,
             Command::Cls(folder) => {
                 let prefix = folder.as_deref().map(|f| format!("{}/", f.trim_end_matches('/')));
@@ -596,7 +653,7 @@ impl Core {
 
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
         let layers: Map<String, Value> = ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
-        let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "layers": layers});
+        let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "layers": layers});
         if let Some(o) = &ch.output {
             v["output"] = json!({"state": o.state, "error": o.error});
         }
@@ -718,6 +775,42 @@ mod tests {
         assert_eq!(names(&fx), ["LOADBG"]);
         assert_eq!(fx.events[0].body["clip"], Value::Null);
         assert_eq!(c.channels[&1].lanes[&60].queue.len(), 1);
+    }
+
+    #[test]
+    fn the_curve_is_a_channel_setting() {
+        let mut c = core();
+        let curve = |curve| Command::Curve { channel: 1, curve };
+        assert_eq!(c.apply(&curve(None), 0).unwrap().0, Reply::One("SQUARE".into()), "SQUARE by default");
+        let (_, fx) = c.apply(&curve(Some(Curve::Log)), 0).unwrap();
+        assert_eq!(fx.events[0].body, *json!({"channel": 1, "property": "CURVE", "curve": "LOG"}).as_object().unwrap());
+        assert_eq!(fx.audio, [Audio::Curve { channel: 1, curve: Curve::Log }]);
+        assert_eq!(c.apply(&curve(None), 0).unwrap().0, Reply::One("LOG".into()));
+        assert!(c.apply(&curve(Some(Curve::Log)), 0).unwrap().1.events.is_empty(), "no news");
+        assert_eq!(c.info(None, 0).unwrap()["channels"]["1"]["curve"], "LOG");
+        assert_eq!(c.info(None, 0).unwrap()["channels"]["2"]["curve"], "SQUARE", "per channel");
+        assert_eq!(c.apply(&Command::Curve { channel: 9, curve: None }, 0).unwrap_err(), 401);
+    }
+
+    #[test]
+    fn the_curves_map_levels_to_gain() {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        for cv in [Curve::Linear, Curve::Square, Curve::Log] {
+            assert_eq!(cv.gain(0.0), 0.0, "{cv:?}: 0 is silence");
+            assert!(close(cv.gain(1.0), 1.0), "{cv:?}: 1 is as recorded");
+        }
+        assert!(close(Curve::Linear.gain(0.5), 0.5) && close(Curve::Linear.gain(2.0), 2.0));
+        assert!(close(Curve::Square.gain(0.5), 0.25) && close(Curve::Square.gain(2.0), 4.0));
+        assert!(close(Curve::Log.gain(0.5), 10f64.powf(-1.5)), "-30 dB");
+        assert!(close(Curve::Log.gain(0.9), 10f64.powf(-0.3)), "-6 dB");
+        assert!(close(Curve::Log.gain(0.001), 10f64.powf(-2.997)), "just above 0 is about -60 dB");
+        assert!(close(Curve::Log.gain(1.5), 2.25) && close(Curve::Log.gain(2.0), 4.0), "above 1 as SQUARE");
+        let mut last = -1.0;
+        for i in 0..=200 {
+            let g = Curve::Log.gain(i as f64 / 100.0);
+            assert!(g > last, "LOG rises all the way, at {i}");
+            last = g;
+        }
     }
 
     #[test]

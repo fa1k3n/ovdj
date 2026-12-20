@@ -1,6 +1,7 @@
 //! The sound edge: carries out the core's [`Audio`] instructions. One voice per lane; all lanes of a channel go
-//! to one output, mixed. Fades, pause and resume, duck, lane volume and master volume are gains multiplied
-//! together and moved in small steps (every 10 ms), so a fade is a smooth ramp, not a jump.
+//! to one output, mixed. Fades, pause and resume, duck, lane volume and master volume are levels moved in small
+//! steps (every 10 ms); each is mapped to a gain through the channel's [`Curve`] and the gains multiply, so a fade
+//! is a smooth ramp that sounds even, not a jump.
 //!
 //! The logic here has no device: [`Sound`] drives a [`Device`] and its [`Voice`]s, which are rodio in the server
 //! (feature `sound`, [`Speakers`]) and a fake in the tests. The time is milliseconds handed in, as in the core.
@@ -14,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use crate::core::Audio;
+use crate::core::{Audio, Curve};
 use crate::line::{Addr, MixerProp};
 
 /// Clip names to files. The media scanner will give `MediaIndex::path(clip)`; until then [`Folder`].
@@ -146,6 +147,7 @@ struct LaneSound {
 struct ChannelSound {
     duck: Ramp,
     master: Ramp,
+    curve: Curve,
 }
 
 pub struct Sound<D: Device> {
@@ -161,7 +163,7 @@ impl<D: Device> Sound<D> {
     }
 
     fn channel(&mut self, c: u32) -> &mut ChannelSound {
-        self.channels.entry(c).or_insert(ChannelSound { duck: Ramp::at(1.0), master: Ramp::at(1.0) })
+        self.channels.entry(c).or_insert(ChannelSound { duck: Ramp::at(1.0), master: Ramp::at(1.0), curve: Curve::default() })
     }
 
     /// Carry out one instruction; a song that cannot play is reported.
@@ -221,6 +223,7 @@ impl<D: Device> Sound<D> {
                     MixerProp::MasterVolume => self.channel(target.channel).master.go(level, *ms, now),
                 }
             }
+            Audio::Curve { channel, curve } => self.channel(*channel).curve = *curve,
         }
         self.step(now);
         reports
@@ -241,9 +244,11 @@ impl<D: Device> Sound<D> {
         }
         for (a, l) in self.lanes.iter_mut() {
             let ch = self.channels.get(&a.channel);
-            let mix = ch.map_or(1.0, |c| c.duck.value(now) * c.master.value(now)) * l.volume.map_or(1.0, |v| v.value(now));
+            let curve = ch.map_or(Curve::default(), |c| c.curve);
+            let g = |level: f32| curve.gain(level as f64) as f32;
+            let mix = ch.map_or(1.0, |c| g(c.duck.value(now)) * g(c.master.value(now))) * l.volume.map_or(1.0, |v| g(v.value(now)));
             for p in l.now.iter_mut().chain(l.leaving.iter_mut()) {
-                p.voice.gain(p.fade.value(now) * mix);
+                p.voice.gain(g(p.fade.value(now)) * mix);
                 if p.fade.done(now) && p.then == Then::Pause && !p.paused {
                     p.voice.pause();
                     p.paused = true;
@@ -520,8 +525,13 @@ mod tests {
         }
     }
 
+    /// With LINEAR curves, so the gains are the levels.
     fn sound() -> Sound<FakeDevice> {
-        Sound::new(FakeDevice::default(), Box::new(Fake))
+        let mut s = Sound::new(FakeDevice::default(), Box::new(Fake));
+        for channel in [1, 2] {
+            s.apply(&Audio::Curve { channel, curve: Curve::Linear }, 0);
+        }
+        s
     }
     fn at(layer: u32) -> Addr {
         Addr { channel: 1, layer: Some(layer) }
@@ -551,6 +561,24 @@ mod tests {
         assert_eq!(last(&s, 1), "gain 0.50");
         s.step(2000);
         assert_eq!(last(&s, 1), "gain 1.00");
+    }
+
+    #[test]
+    fn the_curve_maps_every_level_and_each_fade_step() {
+        // SQUARE by default.
+        let mut s = Sound::new(FakeDevice::default(), Box::new(Fake));
+        s.apply(&start(20, "pause/p", 1000), 0);
+        s.step(500);
+        assert_eq!(last(&s, 1), "gain 0.25", "half way through the fade is a quarter");
+        s.apply(&Audio::Level { target: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: 0.5, ms: 0 }, 1000);
+        s.apply(&Audio::Level { target: Addr { channel: 1, layer: None }, prop: MixerProp::MasterVolume, level: 2.0, ms: 0 }, 1000);
+        assert_eq!(last(&s, 1), "gain 1.00", "0.5² × 2.0²");
+        // LOG: the levels' dB add up.
+        s.apply(&Audio::Curve { channel: 1, curve: Curve::Log }, 1000);
+        s.apply(&Audio::Level { target: Addr { channel: 1, layer: None }, prop: MixerProp::MasterVolume, level: 0.9, ms: 0 }, 1000);
+        assert_eq!(last(&s, 1), "gain 0.02", "-30 dB and -6 dB");
+        s.apply(&Audio::Level { target: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: 0.0, ms: 0 }, 1000);
+        assert_eq!(last(&s, 1), "gain 0.00", "0 is silence");
     }
 
     #[test]
