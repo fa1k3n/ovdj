@@ -1,34 +1,45 @@
-# Requirements: RP-51, RP-52, RP-53, RP-54, RP-55
-# Spotify, simulated: the login, a link's tracks, Spotify clips cued and played (their length from Spotify),
+# Requirements: RP-51, RP-52, RP-53, RP-54, RP-55, RP-79
+# Spotify, simulated, through STREAMING (#39): the login, a link's tracks, Spotify clips cued and played (their length from Spotify),
 # the one hot Spotify cue, a dip from one Spotify track to another, and a track Spotify cannot play.
 setup standard
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
-> SPOTIFY
-< 201 SPOTIFY OK
-< {"state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
-> REQ l1 SPOTIFY LOGIN
-< 101 SPOTIFY
-< {"state":"login","user":null,"text":null,"url":"https://accounts.spotify.com/authorize?client_id=sim&state=sim","redirect":"http://127.0.0.1:8898/login","sim":true}
-< RES l1 201 SPOTIFY OK
+> STREAMING
+< 201 STREAMING OK
+< {"spotify":{"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}}
+> STREAMING SPOTIFY
+< 201 STREAMING OK
+< {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+> REQ l1 STREAMING SPOTIFY LOGIN
+< 101 STREAMING
+< {"service":"spotify","state":"login","user":null,"text":null,"url":"https://accounts.spotify.com/authorize?client_id=sim&state=sim","redirect":"http://127.0.0.1:8898/login","sim":true}
+< RES l1 201 STREAMING OK
 < https://accounts.spotify.com/authorize?client_id=sim&state=sim
 # A resend gets the same reply, and does not log in again.
-> REQ l1 SPOTIFY LOGIN
-< RES l1 201 SPOTIFY OK
+> REQ l1 STREAMING SPOTIFY LOGIN
+< RES l1 201 STREAMING OK
 < https://accounts.spotify.com/authorize?client_id=sim&state=sim
-> SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=old
-< 403 SPOTIFY ERROR
-> SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=sim
-< 101 SPOTIFY
-< {"state":"ready","user":"Test User","text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
-< 202 SPOTIFY OK
-> SPOTIFY LINK https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC?si=x
-< 201 SPOTIFY OK
+> STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=old
+< 403 STREAMING ERROR
+> STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=sim
+< 101 STREAMING
+< {"service":"spotify","state":"ready","user":"Test User","text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+< 202 STREAMING OK
+> STREAMING LINK https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC?si=x
+< 201 STREAMING OK
 < [{"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000},{"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000},{"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000}]
-> SPOTIFY LINK https://example.com/x
-< 403 SPOTIFY ERROR
-> SPOTIFY LINK
-< 402 SPOTIFY ERROR
+> STREAMING LINK https://example.com/x
+< 403 STREAMING ERROR
+# Only Spotify is built; another service is not available, and SPOTIFY is not a command any more.
+> STREAMING APPLEMUSIC LOGIN
+< 404 STREAMING ERROR
+> STREAMING APPLEMUSIC
+< 404 STREAMING ERROR
+> SPOTIFY LOGIN
+< 400 ERROR
+< SPOTIFY LOGIN
+> STREAMING LINK
+< 402 STREAMING ERROR
 # The tracks a link gave are known now.
 > CINF spotify:track:2uLU6hMCjMI75M1A2tKUQC
 < 201 CINF OK
@@ -75,7 +86,7 @@ spotify fail spotify:track:7ouMYWpwJ422jRcDASZB7P
 < {"layer":"1-60","waiting":[],"played":[{"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P"}]}
 < 101 RESUME
 < {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10000}
-> SPOTIFY LOGOUT
-< 101 SPOTIFY
-< {"state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
-< 202 SPOTIFY OK
+> STREAMING SPOTIFY LOGOUT
+< 101 STREAMING
+< {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+< 202 STREAMING OK

@@ -7,7 +7,7 @@
 //! come from the media folder (`--media` or `default.toml`), scanned and watched; without one, a few demo clips.
 //!
 //! With the `spotify` feature, `spotify:track:…` clips play through Spotify's web player in a browser the server
-//! starts (with `--sound`), and the SPOTIFY commands log in and look up links. The login is kept in DATA/spotify,
+//! starts (with `--sound`), and the STREAMING commands (Spotify) log in and look up links. The login is kept in DATA/spotify,
 //! as the engine keeps it, so a login made with the engine works here too.
 //!
 //! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the

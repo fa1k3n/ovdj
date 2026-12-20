@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
 use crate::game::Game;
 use crate::gametype;
-use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, SessionOp, SpotifyOp, Topic};
+use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
@@ -69,9 +69,10 @@ pub enum Done {
     Refused(u16),
 }
 
-/// The status as RCP sends it: every field there, null when unknown.
+/// Spotify's status as RCP sends it (#39: a streaming service's, with `"service":"spotify"`): every field there,
+/// null when unknown.
 pub fn spotify_json(s: &spotify::Status) -> Value {
-    json!({"state": s.state, "user": s.user, "text": s.text, "url": s.url, "redirect": s.redirect, "sim": s.sim})
+    json!({"service": "spotify", "state": s.state, "user": s.user, "text": s.text, "url": s.url, "redirect": s.redirect, "sim": s.sim})
 }
 
 struct Client {
@@ -272,9 +273,14 @@ impl Hub {
         self.game.state(&mut state);
         state.insert("session".into(), self.session_json());
         state.insert("warning".into(), self.warning.clone().into());
-        state.insert("spotify".into(), self.spotify.clone());
+        state.insert("streaming".into(), self.streaming_json());
         state.insert("setup".into(), self.setup_json());
         state
+    }
+
+    /// Every streaming service's status by its name, as `STREAMING` and the state give it (only Spotify is built).
+    fn streaming_json(&self) -> Value {
+        json!({"spotify": self.spotify})
     }
 
     /// The venue as the server read it: the file, and what to tell the operator when it set up no channels.
@@ -370,15 +376,20 @@ impl Hub {
             }
         }
         match cmd {
-            Command::Spotify(SpotifyOp::Status) => vec![ok(201), self.spotify.to_string()],
-            Command::Spotify(_) if !spotify_on => vec![format!("503 {name} FAILED")],
-            Command::Spotify(op) => {
+            Command::Streaming(StreamingOp::Status) => vec![ok(201), self.streaming_json().to_string()],
+            // Only Spotify is built (#39): another service is not available here.
+            Command::Streaming(StreamingOp::Service(s, _)) if s != "SPOTIFY" => vec![format!("404 {name} ERROR")],
+            // A link no service knows.
+            Command::Streaming(StreamingOp::Link(l)) if spotify::parse_link(&l).is_none() => vec![format!("403 {name} ERROR")],
+            Command::Streaming(StreamingOp::Service(_, ServiceOp::Status)) => vec![ok(201), self.spotify.to_string()],
+            Command::Streaming(_) if !spotify_on => vec![format!("503 {name} FAILED")],
+            Command::Streaming(op) => {
                 out.jobs.push(job(match op {
-                    SpotifyOp::Login => JobOp::Login,
-                    SpotifyOp::Code(u) => JobOp::Code(u),
-                    SpotifyOp::Logout => JobOp::Logout,
-                    SpotifyOp::Link(l) => JobOp::Link(l),
-                    SpotifyOp::Status => unreachable!("answered above"),
+                    StreamingOp::Service(_, ServiceOp::Login) => JobOp::Login,
+                    StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u),
+                    StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
+                    StreamingOp::Link(l) => JobOp::Link(l),
+                    StreamingOp::Status | StreamingOp::Service(_, ServiceOp::Status) => unreachable!("answered above"),
                 }));
                 Vec::new()
             }
@@ -757,13 +768,13 @@ impl Hub {
         }
     }
 
-    /// Spotify's status changed: `101 SPOTIFY` on STATE when it is news.
+    /// Spotify's status changed: `101 STREAMING` (with `"service":"spotify"`) on STATE when it is news.
     pub fn spotify_status(&mut self, status: Value, now: u64) -> Out {
         let mut out = self.tick(now);
         if status != self.spotify {
             self.spotify = status.clone();
             let Value::Object(body) = status else { return out };
-            self.send(Fx { events: vec![Event { name: "SPOTIFY", topic: Topic::State, body }], ..Fx::default() }, &mut out);
+            self.send(Fx { events: vec![Event { name: "STREAMING", topic: Topic::State, body }], ..Fx::default() }, &mut out);
         }
         out
     }
@@ -1085,5 +1096,29 @@ mod tests {
             assert_eq!(state["match"]["polling"], false, "{cmd}");
             assert_eq!(state["match"]["ovr"], false, "{cmd}");
         }
+    }
+
+    /// Requirements: RP-52, RP-79.
+    #[test]
+    fn streaming_state_is_by_service() {
+        let (mut h, id) = hub();
+        let state: Value = serde_json::from_str(&h.line(id, "INFO", 0).lines[1].1).unwrap();
+        assert_eq!(state["streaming"]["spotify"]["service"], "spotify");
+        assert_eq!(state["streaming"]["spotify"]["state"], "off");
+        assert!(state.get("spotify").is_none(), "only under streaming");
+        // No Spotify here: the status is read, the rest refused; another service is not available at all.
+        assert_eq!(lines(&h.line(id, "STREAMING SPOTIFY LOGIN", 0)), ["503 STREAMING FAILED"]);
+        assert_eq!(lines(&h.line(id, "STREAMING LINK spotify:track:7ouMYWpwJ422jRcDASZB7P", 0)), ["503 STREAMING FAILED"]);
+        assert_eq!(lines(&h.line(id, "STREAMING TIDAL", 0)), ["404 STREAMING ERROR"]);
+        // A new status is an event with its service, and the state follows it.
+        let mut on = spotify_json(&spotify::Status::off("x"));
+        on["state"] = "ready".into();
+        let out = h.spotify_status(on.clone(), 0);
+        assert_eq!(lines(&out)[0], "101 STREAMING");
+        let event: Value = serde_json::from_str(lines(&out)[1]).unwrap();
+        assert_eq!((event["service"].as_str(), event["state"].as_str()), (Some("spotify"), Some("ready")));
+        let out = h.line(id, "STREAMING", 0);
+        assert_eq!(lines(&out)[0], "201 STREAMING OK");
+        assert_eq!(serde_json::from_str::<Value>(lines(&out)[1]).unwrap(), json!({"spotify": on}));
     }
 }

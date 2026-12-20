@@ -283,8 +283,8 @@ private slots:
         fake->push("101 MATCHINFO\r\n{\"seq\":7,\"score\":{\"home\":1,\"away\":0}}\r\n");
         QVERIFY(QTest::qWaitFor([&] { return client->state()["match"].toObject()["score"].toObject()["home"].toInt() == 1; }, 2000));
         QCOMPARE(client->matchEvents().size(), 1);
-        fake->push("101 SPOTIFY\r\n{\"seq\":8,\"rev\":9,\"state\":\"ready\",\"user\":\"x\"}\r\n");
-        QVERIFY(QTest::qWaitFor([&] { return client->state()["spotify"].toObject()["state"].toString() == "ready"; }, 2000));
+        fake->push("101 STREAMING\r\n{\"seq\":8,\"rev\":9,\"service\":\"spotify\",\"state\":\"ready\",\"user\":\"x\"}\r\n");
+        QVERIFY(QTest::qWaitFor([&] { return client->state()["streaming"].toObject()["spotify"].toObject()["state"].toString() == "ready"; }, 2000));
         QVERIFY(changed.size() >= 7);
 
         // new clips and sessions are asked for again
