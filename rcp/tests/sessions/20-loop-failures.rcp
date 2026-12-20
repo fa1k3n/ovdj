@@ -1,3 +1,4 @@
+# Requirements: RP-17, RP-56
 # A song that cannot play never starts the next one, not even on an AUTO + LOOP lane (#46 follow-up): the lane
 # goes silent at the first failure with its next song cued, so a lane whose songs all fail cannot spin.
 # Lines marked "behaviour changes with the AUTO-skip issue" are the ones that issue will change.

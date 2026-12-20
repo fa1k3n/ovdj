@@ -1,0 +1,95 @@
+# Requirements: RP-22, RP-23, RP-24
+# A screen whose connection drops (a tablet off the Wi-Fi) and comes back: it says HELLO with its name again,
+# a command resent with the same REQ id runs once and gets its first reply, and SUBSCRIBE gives it the whole
+# state again. Each screen's `seq` counts the events it was sent; `rev` counts the changes, the same for all.
+media goals/a 10000
+media goals/b 10000
+[bench]
+> HELLO 0.1 bench
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"seq":0,"rev":1}
+> REQ p1 LOADBG 1-60 goals/a
+< RES p1 202 LOADBG OK
+< 101 LOADBG
+< {"seq":1,"rev":2,"layer":"1-60","clip":"goals/a","seek":0,"hot":true}
+< 101 SESSION
+< {"seq":2,"rev":3,"name":null,"modified":true}
+# A screen that subscribes later starts its own seq from 0, at the same rev.
+[phone]
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"seq":0,"rev":3}
+# The bench tablet drops off the Wi-Fi; its reply had not reached it.
+[bench]
+disconnect
+[phone]
+> LOADBG 1-60 goals/b
+< 202 LOADBG OK
+< 101 WAITING
+< {"seq":1,"rev":4,"layer":"1-60","waiting":[{"clip":"goals/b","seek":0}],"played":[]}
+# It comes back on a new connection, says HELLO with its name and resends: the first reply, and it does not
+# run again (goals/a is cued once).
+[bench back]
+> HELLO 0.1 bench
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+> REQ p1 LOADBG 1-60 goals/a
+< RES p1 202 LOADBG OK
+> INFO 1-60
+< 201 INFO OK
+<~ {"background":{"clip":"goals/a"},"waiting":[{"clip":"goals/b","seek":0}]}
+# It subscribes again and gets the whole state, at the rev it missed; its seq starts again.
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"seq":0,"rev":4,"channels":{"1":{"layers":{"60":{"background":{"clip":"goals/a"},"waiting":[{"clip":"goals/b","seek":0}]}}}}}
+> PLAY 1-60
+< 202 PLAY OK
+< 101 LOADBG
+< {"seq":1,"rev":5,"layer":"1-60","clip":"goals/b","seek":0,"hot":true}
+< 101 WAITING
+< {"seq":2,"rev":6,"layer":"1-60","waiting":[],"played":[]}
+< 101 PLAY
+< {"seq":3,"rev":7,"layer":"1-60","clip":"goals/a","position":0,"length":10000}
+[phone]
+< 101 LOADBG
+< {"seq":2,"rev":5,"layer":"1-60","clip":"goals/b","seek":0,"hot":true}
+< 101 WAITING
+< {"seq":3,"rev":6,"layer":"1-60","waiting":[],"played":[]}
+< 101 PLAY
+< {"seq":4,"rev":7,"layer":"1-60","clip":"goals/a","position":0,"length":10000}
+# A reply is remembered for 60 s: after that the same id is a new command and runs.
+[bench back]
+@ +60000
+< 101 END
+< ...
+< 101 WAITING
+< ...
+> REQ p1 LOADBG 1-60 goals/a
+< RES p1 202 LOADBG OK
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/a","seek":0}],"played":[{"clip":"goals/a"}]}
+[phone]
+< 101 END
+< ...
+< 101 WAITING
+< ...
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/a","seek":0}],"played":[{"clip":"goals/a"}]}
+# A screen that never said HELLO is remembered by its connection only: on a new one the id is new.
+[tablet]
+> REQ t1 CLEAR 1-60 5
+< RES t1 403 CLEAR ERROR
+disconnect
+[tablet again]
+> REQ t1 LOADBG 1-60 goals/b
+< RES t1 202 LOADBG OK
+# It ran: the bench sees goals/b added.
+[bench back]
+< 101 WAITING
+<~ {"waiting":[{"clip":"goals/a","seek":0},{"clip":"goals/b","seek":0}]}
+[phone]
+< 101 WAITING
+< ...

@@ -783,6 +783,7 @@ mod tests {
         Player { number, first: first.into(), last: last.into() }
     }
 
+    /// Requirements: RP-44.
     #[test]
     fn a_live_page() {
         let page = parse_events(LIVE1).unwrap();
@@ -816,6 +817,7 @@ mod tests {
         assert!(page.events.iter().all(|e| e.period == 1));
     }
 
+    /// Requirements: RP-44.
     #[test]
     fn a_later_page_corrects_adds_and_removes() {
         let a = parse_events(LIVE1).unwrap();
@@ -852,6 +854,7 @@ mod tests {
         assert!(diff(&b.events, &b.events).is_empty());
     }
 
+    /// Requirements: RP-46.
     #[test]
     fn a_final_page_has_stats() {
         let page = parse_events(FINAL).unwrap();
@@ -868,6 +871,7 @@ mod tests {
         assert_eq!(situation, "SH1");
     }
 
+    /// Requirements: RP-44.
     #[test]
     fn the_same_event_twice_gets_a_count() {
         let row =
@@ -880,12 +884,14 @@ mod tests {
         assert_eq!(page.events[0].period, 1);
     }
 
+    /// Requirements: RP-44.
     #[test]
     fn not_an_events_page() {
         assert_eq!(parse_events("<html><body>Something went wrong</body></html>"), None);
         assert_eq!(parse_lineup("<html></html>"), None);
     }
 
+    /// Requirements: RP-44.
     #[test]
     fn a_lineup() {
         let r = parse_lineup(LINEUP).unwrap();
@@ -913,12 +919,14 @@ mod tests {
         assert_eq!(r.json()["away"]["players"][0]["position"], "F");
     }
 
+    /// Requirements: RP-44.
     #[test]
     fn entities_and_clocks() {
         assert_eq!(unescape("a &amp; b &#xD;&#xA;&#246; &bogus x"), "a & b \r\nö &bogus x");
         assert!(is_clock("07:24") && is_clock("65:00") && !is_clock("7:60") && !is_clock("TO") && !is_clock("12:3"));
     }
 
+    /// Requirements: RP-49.
     #[test]
     fn the_days_games() {
         let games = parse_games(GAMES).unwrap();

@@ -206,6 +206,7 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    /// Requirements: RP-29.
     #[test]
     fn the_pin_has_six_digits_and_changes_when_due() {
         let mut p = Pairing::fixed();
@@ -220,6 +221,7 @@ mod tests {
         assert_eq!(left, PIN_MS);
     }
 
+    /// Requirements: RP-29, RP-30.
     #[test]
     fn a_pin_pairs_one_screen_and_its_token_is_kept() {
         let mut p = Pairing::fixed();
@@ -250,6 +252,7 @@ mod tests {
         assert!(p.screen(&t2).is_none());
     }
 
+    /// Requirements: RP-29.
     #[test]
     fn wrong_pins_close_pairing_until_the_next_pin() {
         let mut p = Pairing::fixed();
@@ -263,6 +266,7 @@ mod tests {
         assert!(p.pair(&pin.unwrap(), "x", false, PIN_MS, 0).is_ok());
     }
 
+    /// Requirements: RP-29.
     #[test]
     fn a_name_is_one_to_sixty_characters() {
         let mut p = Pairing::fixed();

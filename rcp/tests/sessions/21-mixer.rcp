@@ -1,0 +1,73 @@
+# Requirements: RP-18, RP-24
+# The mixer: DUCK and MASTERVOLUME are a channel's, VOLUME a lane's. Without a level each answers what it is;
+# with one it is set, over the duration given, and every subscribed screen gets MIXER. The levels stay as given.
+media goals/glory 198000
+>> SUBSCRIBE STATE
+[bench]
+>> SUBSCRIBE STATE
+[screen]
+> MIXER 1 DUCK
+< 201 MIXER OK
+< 1.0
+> MIXER 1 MASTERVOLUME
+< 201 MIXER OK
+< 1.0
+> MIXER 1-60 VOLUME
+< 201 MIXER OK
+< 1.0
+>> PLAY 1-60 goals/glory
+> MIXER 1 DUCK 0.3 400
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":1,"property":"DUCK","level":0.3,"duration":400}
+> MIXER 1-60 VOLUME 0.5
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":1,"layer":"1-60","property":"VOLUME","level":0.5,"duration":0}
+> MIXER 2 MASTERVOLUME 1.5
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":2,"property":"MASTERVOLUME","level":1.5,"duration":0}
+[bench]
+< 101 PLAY
+< ...
+< 101 SESSION
+< ...
+< 101 MIXER
+< {"channel":1,"property":"DUCK","level":0.3,"duration":400}
+< 101 MIXER
+< {"channel":1,"layer":"1-60","property":"VOLUME","level":0.5,"duration":0}
+< 101 MIXER
+< {"channel":2,"property":"MASTERVOLUME","level":1.5,"duration":0}
+> MIXER 1 DUCK
+< 201 MIXER OK
+< 0.3
+> MIXER 1-60 VOLUME
+< 201 MIXER OK
+< 0.5
+> MIXER 1 MASTERVOLUME
+< 201 MIXER OK
+< 1.0
+> MIXER 2 MASTERVOLUME
+< 201 MIXER OK
+< 1.5
+# The lane's volume is in its state, as is the channel's duck and master volume.
+> INFO 1-60
+< 201 INFO OK
+<~ {"volume":0.5}
+> INFO 1
+< 201 INFO OK
+<~ {"duck":0.3,"mastervolume":1.0}
+# VOLUME needs a lane; DUCK and MASTERVOLUME are refused on one; a level outside 0 to 2 is refused.
+> MIXER 1 VOLUME 0.5
+< 401 MIXER ERROR
+> MIXER 1-60 DUCK 0.5
+< 403 MIXER ERROR
+> MIXER 1-60 MASTERVOLUME 0.5
+< 403 MIXER ERROR
+> MIXER 1 DUCK 2.5
+< 403 MIXER ERROR
+> MIXER 3 DUCK 0.5
+< 401 MIXER ERROR
+> MIXER 1 LOUDNESS 0.5
+< 403 MIXER ERROR

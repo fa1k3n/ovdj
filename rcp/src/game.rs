@@ -359,6 +359,7 @@ impl Game {
 mod tests {
     use super::*;
 
+    /// Requirements: RP-45.
     #[test]
     fn the_clock_runs_over_the_whole_game() {
         // The site's clock within the 2nd period, and one already over the whole game.
@@ -369,6 +370,7 @@ mod tests {
         assert_eq!((period_label(0), period_label(3), period_label(4), period_label(5)), (json!(0), json!(3), json!("OT"), json!("OT")));
     }
 
+    /// Requirements: RP-47.
     #[test]
     fn read_marks_follow_corrections() {
         let page = |assists: usize| {
@@ -394,6 +396,7 @@ mod tests {
         assert_eq!(g.apply(&MatchOp::Games(None)).err(), Some(501));
     }
 
+    /// Requirements: RP-48.
     #[test]
     fn another_game_starts_from_nothing_with_its_own_marks() {
         let live = || ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();

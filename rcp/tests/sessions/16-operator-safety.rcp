@@ -1,3 +1,4 @@
+# Requirements: RP-05, RP-11, RP-12, RP-16
 # Operator safety (#8). PAUSE and RESUME say what they want, so two screens pressing at once cannot cancel out:
 # the second press finds it done, answers OK and sends nothing.
 media pause/warmup-mix 240000

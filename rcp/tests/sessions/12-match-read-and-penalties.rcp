@@ -1,3 +1,4 @@
+# Requirements: RP-24, RP-45, RP-47
 # Read marks, shared by every screen; the penalties running in MATCHINFO.
 ovr poller
 >> SUBSCRIBE MATCH

@@ -1,3 +1,4 @@
+# Requirements: RP-48
 # Changing game mid-show: nothing of the old game stays, on the server or on the screens (MATCHGAME), and each
 # game keeps its own read marks (event ids repeat between games). Invented teams and players.
 ovr poller
