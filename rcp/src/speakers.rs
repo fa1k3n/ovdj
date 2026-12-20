@@ -1,0 +1,1254 @@
+//! The real sound output (feature `sound`): each channel's mix on each of its outputs (#58).
+//!
+//! A voice is decoded once. Its samples, with the voice's gain ([`Mixed`]), go through a [`Tee`] to one [`Leg`]
+//! per output of its channel: each leg is a source on that output's stream, so every output plays the same voices,
+//! and an output that is lost takes only its own legs with it. A leg of a muted output plays silence (it pulls the
+//! samples as the others do), so the device stays open and in step, and unmuting it makes the song heard there from
+//! where it is. Each output has its own clock: the output that asks first moves the voice on and the others take
+//! the same samples from their queue, a little later; a queue holds half a second at most.
+//!
+//! The devices come from a [`Backend`]: the sound server's (cpal's PulseAudio host, which lists the sinks of
+//! PipeWire or PulseAudio by name, Bluetooth speakers included; ALSA's when there is no sound server) in the server,
+//! a fake in the tests. Channels on the same device share its one stream and are mixed there, each with its own
+//! master volume and duck (in its voices' gain). An output whose device is not there is `missing`, one that goes
+//! away `lost` (its stream says so, or the device is no longer in the list, looked at every [`LIST`] ms); both are
+//! tried again every [`RETRY`] ms. When an output is back, the voices of its channel that still play (on another
+//! output) get a leg on it, from where they are.
+
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::Path;
+use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
+
+use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Levels, Output, Voice, file_problem};
+
+/// How long between tries when a device is not there, ms.
+pub const RETRY: u64 = 2_000;
+/// How often the devices are listed, to see one go that its stream does not tell of, ms.
+pub const LIST: u64 = 500;
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Between a voice and its source on an output's thread.
+#[derive(Default)]
+pub struct Ctl {
+    /// New levels for the source to take.
+    levels: Mutex<Option<Levels>>,
+    /// The time played, in ns (frames over the rate).
+    played: AtomicU64,
+    /// The source ran out: its song played to the end.
+    ended: AtomicBool,
+    /// Not counting until the first sound (a Spotify voice after a start or a resume).
+    gate: AtomicBool,
+}
+
+impl Ctl {
+    pub fn set(&self, l: &Levels) {
+        *lock(&self.levels) = Some(*l);
+    }
+    /// The ms played.
+    pub fn played(&self) -> u64 {
+        self.played.load(Ordering::Relaxed) / 1_000_000
+    }
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::Relaxed)
+    }
+    /// Count again only from the next sound.
+    pub fn gate(&self) {
+        self.gate.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Quieter than this is no sound yet, for the gate (−80 dBFS).
+const SOUND: Sample = 1e-4;
+/// How often, in frames, the source looks for new levels.
+const POLL: u16 = 32;
+
+/// A source with its voice's gain applied to every sample ([`Gain`]), counting the time it played.
+pub struct Mixed<S> {
+    inner: S,
+    ctl: Arc<Ctl>,
+    gain: Gain,
+    /// This frame's gain, and how many of its samples are still to come.
+    g: f32,
+    left: u16,
+    poll: u16,
+    played: u64,
+}
+
+impl<S: Source> Mixed<S> {
+    pub fn new(inner: S, ctl: Arc<Ctl>) -> Mixed<S> {
+        Mixed { inner, ctl, gain: Gain::default(), g: 0.0, left: 0, poll: 0, played: 0 }
+    }
+}
+
+impl<S: Source> Iterator for Mixed<S> {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        let Some(x) = self.inner.next() else {
+            self.ctl.ended.store(true, Ordering::Relaxed);
+            return None;
+        };
+        if self.left == 0 {
+            // A new frame.
+            let rate = self.inner.sample_rate().get();
+            if self.poll == 0 {
+                self.poll = POLL;
+                if let Ok(mut l) = self.ctl.levels.try_lock() {
+                    if let Some(l) = l.take() {
+                        self.gain.set(&l, rate);
+                    }
+                }
+            }
+            self.poll -= 1;
+            self.g = self.gain.frame();
+            self.left = self.inner.channels().get();
+            if self.ctl.gate.load(Ordering::Relaxed) && x.abs() > SOUND {
+                self.ctl.gate.store(false, Ordering::Relaxed);
+            }
+            if !self.ctl.gate.load(Ordering::Relaxed) {
+                self.played += 1_000_000_000 / rate as u64;
+                self.ctl.played.store(self.played, Ordering::Relaxed);
+            }
+        }
+        self.left -= 1;
+        Some(x * self.g)
+    }
+}
+
+impl<S: Source> Source for Mixed<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.inner.current_span_len()
+    }
+    fn channels(&self) -> ChannelCount {
+        self.inner.channels()
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+}
+
+/// Both sides (all channels) of a song to one: the mean of each frame (`mono = true`, for a PA with one input).
+pub struct Mono<S> {
+    inner: S,
+}
+
+impl<S: Source> Mono<S> {
+    pub fn new(inner: S) -> Mono<S> {
+        Mono { inner }
+    }
+}
+
+impl<S: Source> Iterator for Mono<S> {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        let n = self.inner.channels().get();
+        let mut sum = 0.0;
+        for _ in 0..n {
+            sum += self.inner.next()?;
+        }
+        Some(sum / n as Sample)
+    }
+}
+
+impl<S: Source> Source for Mono<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        ChannelCount::new(1).expect("one")
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+}
+
+/// Frames taken from the voice at a time.
+const CHUNK: usize = 64;
+
+/// One voice's samples to each of its legs: whichever leg asks first takes them from the voice, and every leg
+/// gets the same in its own queue.
+pub struct Tee {
+    inner: Mutex<TeeIn>,
+    channels: ChannelCount,
+    rate: SampleRate,
+}
+
+struct TeeIn {
+    src: Box<dyn Source + Send>,
+    /// A queue per leg; `None` once the leg is gone.
+    queues: Vec<Option<VecDeque<Sample>>>,
+    ended: bool,
+}
+
+impl Tee {
+    pub fn new(src: Box<dyn Source + Send>) -> Arc<Tee> {
+        let (channels, rate) = (src.channels(), src.sample_rate());
+        Arc::new(Tee { inner: Mutex::new(TeeIn { src, queues: Vec::new(), ended: false }), channels, rate })
+    }
+
+    /// A queue for a new leg: it gets the samples from now.
+    fn join(&self) -> usize {
+        let mut t = lock(&self.inner);
+        t.queues.push(Some(VecDeque::new()));
+        t.queues.len() - 1
+    }
+
+    fn leave(&self, i: usize) {
+        if let Some(q) = lock(&self.inner).queues.get_mut(i) {
+            *q = None;
+        }
+    }
+
+    /// Up to `n` samples (whole frames) for leg `i`; none when the voice is over and the queue empty.
+    fn take(&self, i: usize, n: usize, out: &mut VecDeque<Sample>) {
+        let ch = self.channels.get() as usize;
+        // At most half a second waits for a leg that is behind (or stalled): the oldest frames go.
+        let cap = (self.rate.get() as usize / 2).max(CHUNK) * ch;
+        let mut t = lock(&self.inner);
+        let TeeIn { src, queues, ended } = &mut *t;
+        while !*ended && queues.get(i).and_then(|q| q.as_ref()).is_some_and(|q| q.len() < n) {
+            let mut frames = Vec::with_capacity(CHUNK * ch);
+            'pull: for _ in 0..CHUNK {
+                for _ in 0..ch {
+                    match src.next() {
+                        Some(x) => frames.push(x),
+                        None => {
+                            *ended = true;
+                            break 'pull;
+                        }
+                    }
+                }
+            }
+            frames.truncate(frames.len() - frames.len() % ch);
+            for q in queues.iter_mut().flatten() {
+                q.extend(&frames);
+                if q.len() > cap {
+                    let over = q.len() - cap;
+                    q.drain(..over.div_ceil(ch) * ch);
+                }
+            }
+        }
+        if let Some(Some(q)) = queues.get_mut(i) {
+            let n = n.min(q.len());
+            out.extend(q.drain(..n));
+        }
+    }
+}
+
+/// A voice on one output: its samples from the [`Tee`], silent while the output is muted. Muting and unmuting
+/// move over [`DECLICK_MS`].
+pub struct Leg {
+    tee: Arc<Tee>,
+    i: usize,
+    mute: Arc<AtomicBool>,
+    local: VecDeque<Sample>,
+    g: f32,
+    step: f32,
+    left: u16,
+}
+
+impl Leg {
+    /// A leg on the tee; `fade_in`: it joins a voice that plays, so it comes up from silence.
+    pub fn new(tee: Arc<Tee>, mute: Arc<AtomicBool>, fade_in: bool) -> Leg {
+        let i = tee.join();
+        let g = if fade_in || mute.load(Ordering::Relaxed) { 0.0 } else { 1.0 };
+        let step = 1.0 / (tee.rate.get() as f32 * DECLICK_MS as f32 / 1000.0).max(1.0);
+        Leg { tee, i, mute, local: VecDeque::new(), g, step, left: 0 }
+    }
+}
+
+impl Drop for Leg {
+    fn drop(&mut self) {
+        self.tee.leave(self.i);
+    }
+}
+
+impl Iterator for Leg {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        if self.local.is_empty() {
+            self.tee.take(self.i, CHUNK * self.tee.channels.get() as usize, &mut self.local);
+        }
+        let x = self.local.pop_front()?;
+        if self.left == 0 {
+            self.left = self.tee.channels.get();
+            let to = if self.mute.load(Ordering::Relaxed) { 0.0 } else { 1.0 };
+            self.g = if self.g < to { (self.g + self.step).min(to) } else { (self.g - self.step).max(to) };
+        }
+        self.left -= 1;
+        Some(x * self.g)
+    }
+}
+
+impl Source for Leg {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.tee.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.tee.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// The test tone (`MIXER ch TEST`): 440 Hz at −12 dBFS for 1.5 s, in and out over 20 ms.
+pub struct Tone {
+    n: u32,
+}
+
+impl Tone {
+    pub const RATE: u32 = 48_000;
+    pub const MS: u32 = 1_500;
+    pub fn new() -> Tone {
+        Tone { n: 0 }
+    }
+}
+
+impl Default for Tone {
+    fn default() -> Self {
+        Tone::new()
+    }
+}
+
+impl Iterator for Tone {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        let total = Tone::RATE * Tone::MS / 1000;
+        if self.n >= total {
+            return None;
+        }
+        let ramp = (Tone::RATE / 50) as f32;
+        let edge = (self.n.min(total - self.n) as f32 / ramp).min(1.0);
+        let t = self.n as f32 / Tone::RATE as f32;
+        self.n += 1;
+        Some(0.25 * edge * (2.0 * std::f32::consts::PI * 440.0 * t).sin())
+    }
+}
+
+impl Source for Tone {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        ChannelCount::new(1).expect("one")
+    }
+    fn sample_rate(&self) -> SampleRate {
+        SampleRate::new(Tone::RATE).expect("a rate")
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        Some(Duration::from_millis(Tone::MS as u64))
+    }
+}
+
+/// Where the output devices come from.
+pub trait Backend {
+    /// The output devices there are now.
+    fn list(&mut self) -> Result<Vec<Found>, String>;
+    /// A stream on a device (`None`: the system's default), and the device's description. The error is words for
+    /// the operator.
+    fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String>;
+}
+
+/// An open output stream: sources added to it are mixed.
+pub trait Stream {
+    /// Play a source here, paused until told.
+    fn add(&self, src: Box<dyn Source + Send>) -> Box<dyn Play>;
+    /// Why the device went away, once it did.
+    fn gone(&self) -> Option<String>;
+}
+
+/// A source on a stream.
+pub trait Play {
+    fn play(&self);
+    fn pause(&self);
+    fn stop(&self);
+}
+
+/// One voice on the outputs of its channel: a leg per output, all paused, played and stopped together. A voice
+/// waits, paused, for its first levels, so the song starts at the gain it should. It stays on the sound thread.
+struct Legs {
+    tee: Arc<Tee>,
+    ctl: Arc<Ctl>,
+    legs: Mutex<Vec<(usize, Box<dyn Play>)>>,
+    /// (it had its first levels, it should play)
+    run: Mutex<(bool, bool)>,
+}
+
+impl Legs {
+    fn new(src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Rc<Legs> {
+        let tee = Tee::new(Box::new(Mixed::new(src, ctl.clone())));
+        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)) })
+    }
+    /// A leg on device `dev`'s stream.
+    fn add(&self, dev: usize, stream: &dyn Stream, mute: Arc<AtomicBool>, fade_in: bool) {
+        let p = stream.add(Box::new(Leg::new(self.tee.clone(), mute, fade_in)));
+        if *lock(&self.run) == (true, true) {
+            p.play();
+        }
+        lock(&self.legs).push((dev, p));
+    }
+    fn drop_dev(&self, dev: usize) {
+        lock(&self.legs).retain(|(d, _)| *d != dev);
+    }
+    fn each(&self, f: impl Fn(&dyn Play)) {
+        lock(&self.legs).iter().for_each(|(_, p)| f(p.as_ref()));
+    }
+    fn levels(&self, l: &Levels) {
+        self.ctl.set(l);
+        let mut run = lock(&self.run);
+        if !std::mem::replace(&mut run.0, true) && run.1 {
+            self.each(|p| p.play());
+        }
+    }
+    fn pause(&self) {
+        lock(&self.run).1 = false;
+        self.each(|p| p.pause());
+    }
+    fn play(&self) {
+        let mut run = lock(&self.run);
+        run.1 = true;
+        if run.0 {
+            self.each(|p| p.play());
+        }
+    }
+    fn stop(&self) {
+        self.each(|p| p.stop());
+    }
+}
+
+/// A file.
+struct FileVoice {
+    legs: Rc<Legs>,
+    from: u64,
+    length: Option<u64>,
+}
+
+impl Voice for FileVoice {
+    fn levels(&mut self, l: &Levels) {
+        self.legs.levels(l);
+    }
+    fn pause(&mut self) {
+        self.legs.pause();
+    }
+    fn play(&mut self) {
+        self.legs.play();
+    }
+    fn stop(&mut self) {
+        self.legs.stop();
+    }
+    fn heard(&self) -> Heard {
+        Heard { position: Some(self.from + self.legs.ctl.played()), length: self.length, ended: self.legs.ctl.ended() }
+    }
+}
+
+impl Drop for FileVoice {
+    fn drop(&mut self) {
+        self.legs.stop();
+    }
+}
+
+/// A Spotify track: the tapped sound of Spotify's player, while this voice has the player. It keeps where it
+/// is (from the samples played, counted from the first sound after each start or resume, so the player's
+/// delay is not counted), so that it can load its track again there when another voice took the player. Its
+/// sound goes to every output of its channel, as a file's does.
+#[cfg(feature = "spotify")]
+struct SpotifyVoice {
+    legs: Rc<Legs>,
+    sp: Arc<spotify::Spotify>,
+    uri: String,
+    take: u64,
+    from: u64,
+}
+
+#[cfg(feature = "spotify")]
+impl SpotifyVoice {
+    fn position(&self) -> u64 {
+        self.from + self.legs.ctl.played()
+    }
+}
+
+#[cfg(feature = "spotify")]
+impl Voice for SpotifyVoice {
+    fn levels(&mut self, l: &Levels) {
+        self.legs.levels(l);
+    }
+    fn pause(&mut self) {
+        self.legs.pause();
+        self.sp.pause_take(self.take);
+    }
+    fn play(&mut self) {
+        match self.sp.resume_take(self.take, &self.uri, self.position()) {
+            Ok(n) => self.take = n,
+            Err(e) => eprintln!("sound: {} {e}", self.uri),
+        }
+        self.legs.ctl.gate();
+        self.legs.play();
+    }
+    fn stop(&mut self) {
+        self.legs.stop();
+        self.sp.stop_take(self.take);
+    }
+    fn heard(&self) -> Heard {
+        Heard { position: Some(self.position()), length: None, ended: false }
+    }
+}
+
+#[cfg(feature = "spotify")]
+impl Drop for SpotifyVoice {
+    fn drop(&mut self) {
+        self.legs.stop();
+        self.sp.stop_take(self.take);
+    }
+}
+
+/// A channel's outputs, as `default.toml` has them: the device ids (`default`, or as [`crate::sound::resolve`]
+/// gives them) and whether each starts muted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Route {
+    pub channel: u32,
+    pub outputs: Vec<(String, bool)>,
+    pub mono: bool,
+}
+
+/// A device, opened once for every output on it.
+struct Dev {
+    id: String,
+    stream: Option<Box<dyn Stream>>,
+    output: Output,
+    error: Option<String>,
+    name: Option<String>,
+    tried: Option<u64>,
+}
+
+/// An output of a channel.
+struct Out {
+    dev: usize,
+    mute: Arc<AtomicBool>,
+    told: Option<Health>,
+}
+
+/// The outputs of every channel.
+pub struct Speakers<B: Backend> {
+    backend: B,
+    devs: Vec<Dev>,
+    outs: BTreeMap<(u32, usize), Out>,
+    mono: Vec<u32>,
+    /// Each channel's voices, to give them a leg on an output that is back.
+    voices: HashMap<u32, Vec<Weak<Legs>>>,
+    /// Test tones that sound, and until when.
+    tones: Vec<(u64, Box<dyn Play>)>,
+    listed: Option<u64>,
+    now: u64,
+    /// Spotify's player, whose sound is one more source (feature `spotify`).
+    #[cfg(feature = "spotify")]
+    spotify: Option<Arc<spotify::Spotify>>,
+}
+
+impl<B: Backend> Speakers<B> {
+    pub fn new(backend: B, routes: &[Route]) -> Speakers<B> {
+        let mut devs: Vec<Dev> = Vec::new();
+        let mut outs = BTreeMap::new();
+        for r in routes {
+            for (n, (id, muted)) in r.outputs.iter().enumerate() {
+                let dev = devs.iter().position(|d| d.id == *id).unwrap_or_else(|| {
+                    devs.push(Dev { id: id.clone(), stream: None, output: Output::Missing, error: None, name: None, tried: None });
+                    devs.len() - 1
+                });
+                outs.insert((r.channel, n + 1), Out { dev, mute: Arc::new(AtomicBool::new(*muted)), told: None });
+            }
+        }
+        Speakers {
+            backend,
+            devs,
+            outs,
+            mono: routes.iter().filter(|r| r.mono).map(|r| r.channel).collect(),
+            voices: HashMap::new(),
+            tones: Vec::new(),
+            listed: None,
+            now: 0,
+            #[cfg(feature = "spotify")]
+            spotify: None,
+        }
+    }
+
+    /// With Spotify tracks played through `sp`.
+    #[cfg(feature = "spotify")]
+    pub fn with_spotify(mut self, sp: Arc<spotify::Spotify>) -> Speakers<B> {
+        self.spotify = Some(sp);
+        self
+    }
+
+    /// A voice on every output of the channel that is open now; `None` when none is.
+    fn voice(&mut self, channel: u32, src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Option<Rc<Legs>> {
+        let src: Box<dyn Source + Send> = if self.mono.contains(&channel) { Box::new(Mono::new(src)) } else { src };
+        let legs = Legs::new(src, ctl);
+        for ((_, _), o) in self.outs.range((channel, 0)..=(channel, usize::MAX)) {
+            if let Some(s) = &self.devs[o.dev].stream {
+                legs.add(o.dev, s.as_ref(), o.mute.clone(), false);
+            }
+        }
+        if lock(&legs.legs).is_empty() {
+            return None;
+        }
+        let list = self.voices.entry(channel).or_default();
+        list.retain(|w| w.strong_count() > 0);
+        list.push(Rc::downgrade(&legs));
+        Some(legs)
+    }
+
+    /// Device `d` is open: the voices of its channels that play on get a leg on it, from where they are.
+    fn dev_up(&mut self, d: usize) {
+        let Some(stream) = &self.devs[d].stream else { return };
+        for ((c, _), o) in self.outs.iter().filter(|(_, o)| o.dev == d) {
+            for legs in self.voices.get(c).into_iter().flatten().filter_map(Weak::upgrade) {
+                legs.add(d, stream.as_ref(), o.mute.clone(), true);
+            }
+        }
+    }
+
+    fn dev_down(&mut self, d: usize, why: String) {
+        let dev = &mut self.devs[d];
+        dev.stream = None;
+        dev.output = Output::Lost;
+        dev.error = Some(why);
+        dev.tried = Some(self.now);
+        for legs in self.voices.values().flatten().filter_map(Weak::upgrade) {
+            legs.drop_dev(d);
+        }
+    }
+}
+
+impl<B: Backend> Device for Speakers<B> {
+    fn open(&mut self, channel: u32, path: &Path, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
+        // The file is checked even without a device, so a missing file shows before the match.
+        let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
+        let mut dec = Decoder::try_from(file).map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
+        let length = dec.total_duration().map(|d| d.as_millis() as u64);
+        if from > 0 {
+            if let Err(e) = dec.try_seek(Duration::from_millis(from)) {
+                eprintln!("sound: {}: cannot seek to {from} ms: {e}", path.display());
+            }
+        }
+        let Some(legs) = self.voice(channel, Box::new(dec), Arc::default()) else { return Ok(None) };
+        Ok(Some(Box::new(FileVoice { legs, from, length })))
+    }
+
+    #[cfg(feature = "spotify")]
+    fn open_spotify(&mut self, channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
+        let Some(sp) = self.spotify.clone() else { return Err("could not be played: this server plays no Spotify".into()) };
+        let up = self.outs.iter().any(|((c, _), o)| *c == channel && self.devs[o.dev].stream.is_some());
+        if !up {
+            return Ok(None);
+        }
+        let take = sp.take(uri, from)?;
+        let ctl = Arc::new(Ctl::default());
+        ctl.gate();
+        let legs = self.voice(channel, Box::new(spotify::PcmSource::new(sp.pcm())), ctl).expect("an output is open");
+        Ok(Some(Box::new(SpotifyVoice { legs, sp, uri: uri.to_string(), take, from })))
+    }
+
+    #[cfg(feature = "spotify")]
+    fn cue_spotify(&mut self, uri: &str, from: u64) {
+        if let Some(sp) = &self.spotify {
+            sp.cue(uri, from);
+        }
+    }
+
+    fn mute(&mut self, channel: u32, output: usize, muted: bool) {
+        if let Some(o) = self.outs.get(&(channel, output)) {
+            o.mute.store(muted, Ordering::Relaxed);
+        }
+    }
+
+    fn test(&mut self, channel: u32, output: Option<usize>) {
+        for ((_, n), o) in self.outs.range((channel, 0)..=(channel, usize::MAX)) {
+            let wanted = output.map_or(!o.mute.load(Ordering::Relaxed), |w| w == *n);
+            if let Some(s) = self.devs[o.dev].stream.as_ref().filter(|_| wanted) {
+                let p = s.add(Box::new(Tone::new()));
+                p.play();
+                self.tones.push((self.now + Tone::MS as u64 + 500, p));
+            }
+        }
+    }
+
+    fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)> {
+        self.now = now;
+        self.tones.retain(|(until, _)| *until > now);
+        // A stream that says its device went away.
+        for d in 0..self.devs.len() {
+            if let Some(why) = self.devs[d].stream.as_ref().and_then(|s| s.gone()) {
+                eprintln!("sound: the output {} is gone ({why}); trying again every 2 s", self.devs[d].id);
+                self.dev_down(d, format!("The sound output stopped: {why}"));
+            }
+        }
+        // A device no longer in the list: the sound server may have moved its stream elsewhere without a word.
+        let named = self.devs.iter().any(|d| d.stream.is_some() && d.id != "default");
+        if named && self.listed.is_none_or(|t| now.saturating_sub(t) >= LIST) {
+            self.listed = Some(now);
+            if let Ok(found) = self.backend.list() {
+                for d in 0..self.devs.len() {
+                    let dev = &self.devs[d];
+                    if dev.stream.is_some() && dev.id != "default" && !found.iter().any(|f| f.id == dev.id) {
+                        eprintln!("sound: the output {} is gone; trying again every 2 s", dev.id);
+                        self.dev_down(d, "The sound output stopped: the device is gone (unplugged or switched off?)".into());
+                    }
+                }
+            }
+        }
+        // Devices not open: tried again every 2 s.
+        for d in 0..self.devs.len() {
+            let dev = &mut self.devs[d];
+            if dev.stream.is_some() || dev.tried.is_some_and(|t| now.saturating_sub(t) < RETRY) {
+                continue;
+            }
+            dev.tried = Some(now);
+            let id = (dev.id != "default").then_some(dev.id.as_str());
+            match self.backend.open(id) {
+                Ok((s, name)) => {
+                    eprintln!("sound: playing on {name} ({})", dev.id);
+                    dev.stream = Some(s);
+                    dev.output = Output::Ok;
+                    dev.error = None;
+                    dev.name = Some(name);
+                    self.dev_up(d);
+                }
+                // A lost device stays "lost" until it is back.
+                Err(_) if dev.output == Output::Lost => {}
+                Err(e) => {
+                    dev.output = Output::Missing;
+                    dev.error = Some(format!("No sound output: {e}"));
+                }
+            }
+        }
+        let mut changed = Vec::new();
+        for ((c, n), o) in self.outs.iter_mut() {
+            let d = &self.devs[o.dev];
+            let h = Health { output: d.output, error: d.error.clone(), name: d.name.clone() };
+            if o.told.as_ref() != Some(&h) {
+                o.told = Some(h.clone());
+                changed.push((*c, *n, h));
+            }
+        }
+        changed
+    }
+}
+
+/// The devices of the sound server through cpal: its PulseAudio host when there is a sound server (PipeWire or
+/// PulseAudio, Bluetooth speakers included), else ALSA's.
+pub struct Cpal {
+    host: Option<rodio::cpal::Host>,
+}
+
+impl Cpal {
+    pub fn new() -> Cpal {
+        Cpal { host: None }
+    }
+
+    fn host(&mut self) -> &rodio::cpal::Host {
+        self.host.get_or_insert_with(rodio::cpal::default_host)
+    }
+
+    /// The host's name (`PulseAudio`, `ALSA`).
+    pub fn host_name(&mut self) -> String {
+        self.host().id().name().to_string()
+    }
+
+    fn find(&mut self, id: Option<&str>) -> Result<rodio::Device, String> {
+        use rodio::DeviceTrait;
+        use rodio::cpal::traits::HostTrait;
+        let host = self.host();
+        let dev = match id {
+            None => host.default_output_device(),
+            Some(id) => host.output_devices().map_err(|e| e.to_string())?.find(|d| d.id().is_ok_and(|x| x.id() == id)),
+        };
+        dev.ok_or_else(|| match id {
+            None => "no default output device".to_string(),
+            Some(id) => format!("{id} is not there"),
+        })
+    }
+}
+
+impl Default for Cpal {
+    fn default() -> Self {
+        Cpal::new()
+    }
+}
+
+fn describe(d: &rodio::Device) -> String {
+    use rodio::DeviceTrait;
+    d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| "an output".into())
+}
+
+impl Backend for Cpal {
+    fn list(&mut self) -> Result<Vec<Found>, String> {
+        use rodio::DeviceTrait;
+        use rodio::cpal::traits::HostTrait;
+        let r = self
+            .host()
+            .output_devices()
+            .map_err(|e| e.to_string())
+            .map(|ds| ds.filter_map(|d| d.id().ok().map(|id| Found { id: id.id().to_string(), description: describe(&d) })).collect());
+        if r.is_err() {
+            // The sound server may have restarted: connect again next time.
+            self.host = None;
+        }
+        r
+    }
+
+    fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String> {
+        use rodio::{CpalErrorKind, DeviceSinkBuilder};
+        let d = self.find(id)?;
+        let name = match id {
+            None => format!("System default ({})", describe(&d)),
+            Some(_) => describe(&d),
+        };
+        let gone: Arc<Mutex<Option<String>>> = Arc::default();
+        let g = gone.clone();
+        let mut s = DeviceSinkBuilder::from_device(d)
+            .map_err(|e| e.to_string())?
+            .with_error_callback(move |e: rodio::CpalError| match e.kind() {
+                CpalErrorKind::DeviceNotAvailable | CpalErrorKind::HostUnavailable | CpalErrorKind::StreamInvalidated => {
+                    *lock(&g) = Some(e.to_string());
+                }
+                CpalErrorKind::Xrun => {}
+                _ => eprintln!("sound: {e}"),
+            })
+            .open_stream()
+            .map_err(|e| {
+                self.host = None;
+                e.to_string()
+            })?;
+        s.log_on_drop(false);
+        Ok((Box::new(RodioStream { sink: s, gone }), name))
+    }
+}
+
+struct RodioStream {
+    sink: rodio::MixerDeviceSink,
+    gone: Arc<Mutex<Option<String>>>,
+}
+
+impl Stream for RodioStream {
+    fn add(&self, src: Box<dyn Source + Send>) -> Box<dyn Play> {
+        let p = rodio::Player::connect_new(self.sink.mixer());
+        p.pause();
+        p.append(src);
+        Box::new(p)
+    }
+    fn gone(&self) -> Option<String> {
+        lock(&self.gone).take()
+    }
+}
+
+impl Play for rodio::Player {
+    fn play(&self) {
+        rodio::Player::play(self);
+    }
+    fn pause(&self) {
+        rodio::Player::pause(self);
+    }
+    fn stop(&self) {
+        rodio::Player::stop(self);
+    }
+}
+
+/// `rinkdj-rcp --list-outputs`: the outputs to put in `default.toml`.
+pub fn list_outputs() -> Result<String, String> {
+    let mut c = Cpal::new();
+    let host = c.host_name();
+    let found = c.list()?;
+    let mut s = format!("Sound outputs ({host}); put the id in default.toml as an output's name:\n\n  default  (the system's default output)\n");
+    for f in &found {
+        s += &format!("  {}  ({})\n", f.id, f.description);
+    }
+    if found.is_empty() {
+        s += "  (no output devices found)\n";
+    }
+    Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::num::NonZero;
+    use std::sync::atomic::AtomicU8;
+
+    use rodio::buffer::SamplesBuffer;
+
+    use super::*;
+    use crate::core::Curve;
+    use crate::sound::Move;
+
+    // The fake sound server: devices that come and go, and streams whose sources the test plays itself, as an
+    // output's thread would.
+
+    const PAUSED: u8 = 0;
+    const PLAYING: u8 = 1;
+    const STOPPED: u8 = 2;
+
+    struct FakeSrc {
+        src: Box<dyn Source + Send>,
+        state: Arc<AtomicU8>,
+    }
+
+    #[derive(Default)]
+    struct FakeStreamIn {
+        gone: Mutex<Option<String>>,
+        srcs: Mutex<Vec<FakeSrc>>,
+    }
+
+    #[derive(Default)]
+    struct World {
+        found: Vec<Found>,
+        /// Every open, by id ("default" for the default).
+        opened: Vec<String>,
+        streams: HashMap<String, Arc<FakeStreamIn>>,
+    }
+
+    #[derive(Clone, Default)]
+    struct Fake(Arc<Mutex<World>>);
+
+    impl Fake {
+        fn with(ids: &[&str]) -> Fake {
+            let f = Fake::default();
+            for id in ids {
+                f.plug(id);
+            }
+            f
+        }
+        fn plug(&self, id: &str) {
+            lock(&self.0).found.push(Found { id: id.into(), description: format!("{id} speaker") });
+        }
+        fn unplug(&self, id: &str) {
+            lock(&self.0).found.retain(|f| f.id != id);
+        }
+        /// The device's stream says it is gone.
+        fn fail(&self, id: &str) {
+            *lock(&lock(&self.0).streams[id].gone) = Some("unplugged".into());
+        }
+        fn opened(&self, id: &str) -> usize {
+            lock(&self.0).opened.iter().filter(|o| *o == id).count()
+        }
+        fn stream(&self, id: &str) -> Arc<FakeStreamIn> {
+            lock(&self.0).streams[id].clone()
+        }
+        /// The sources on a device: (channels, playing).
+        fn sources(&self, id: &str) -> Vec<(u16, u8)> {
+            lock(&self.stream(id).srcs).iter().map(|s| (s.src.channels().get(), s.state.load(Ordering::Relaxed))).collect()
+        }
+        /// `n` samples of the device's mix, as its thread would ask for them.
+        fn pull(&self, id: &str, n: usize) -> Vec<f32> {
+            let st = self.stream(id);
+            let mut srcs = lock(&st.srcs);
+            let mut out = vec![0.0; n];
+            for s in srcs.iter_mut().filter(|s| s.state.load(Ordering::Relaxed) == PLAYING) {
+                for x in out.iter_mut() {
+                    *x += s.src.next().unwrap_or(0.0);
+                }
+            }
+            out
+        }
+    }
+
+    struct FakeStream(Arc<FakeStreamIn>);
+    struct FakePlay(Arc<AtomicU8>);
+
+    impl Play for FakePlay {
+        fn play(&self) {
+            let _ = self.0.compare_exchange(PAUSED, PLAYING, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        fn pause(&self) {
+            let _ = self.0.compare_exchange(PLAYING, PAUSED, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        fn stop(&self) {
+            self.0.store(STOPPED, Ordering::Relaxed);
+        }
+    }
+
+    impl Drop for FakePlay {
+        fn drop(&mut self) {
+            self.stop();
+        }
+    }
+
+    impl Stream for FakeStream {
+        fn add(&self, src: Box<dyn Source + Send>) -> Box<dyn Play> {
+            let state = Arc::new(AtomicU8::new(PAUSED));
+            lock(&self.0.srcs).push(FakeSrc { src, state: state.clone() });
+            Box::new(FakePlay(state))
+        }
+        fn gone(&self) -> Option<String> {
+            lock(&self.0.gone).take()
+        }
+    }
+
+    impl Backend for Fake {
+        fn list(&mut self) -> Result<Vec<Found>, String> {
+            Ok(lock(&self.0).found.clone())
+        }
+        fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String> {
+            let mut w = lock(&self.0);
+            let key = id.unwrap_or("default").to_string();
+            w.opened.push(key.clone());
+            let name = match id {
+                None => "System default (Built-in)".to_string(),
+                Some(id) => w.found.iter().find(|f| f.id == id).map(|f| f.description.clone()).ok_or(format!("{id} is not there"))?,
+            };
+            let st = Arc::new(FakeStreamIn::default());
+            w.streams.insert(key, st.clone());
+            Ok((Box::new(FakeStream(st)), name))
+        }
+    }
+
+    /// A WAV file of `frames` stereo frames at 8 kHz: frame i is (i/10000, -i/10000), so where a song is shows in
+    /// its samples.
+    fn wav(frames: u32) -> tempfile::NamedTempFile {
+        let mut b = Vec::new();
+        let data = frames * 4;
+        b.extend(b"RIFF");
+        b.extend((36 + data).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend(1u16.to_le_bytes());
+        b.extend(2u16.to_le_bytes());
+        b.extend(8000u32.to_le_bytes());
+        b.extend((8000u32 * 4).to_le_bytes());
+        b.extend(4u16.to_le_bytes());
+        b.extend(16u16.to_le_bytes());
+        b.extend(b"data");
+        b.extend(data.to_le_bytes());
+        for i in 0..frames {
+            let v = (i as f32 / 10_000.0 * 32_768.0) as i16;
+            b.extend(v.to_le_bytes());
+            b.extend((-v).to_le_bytes());
+        }
+        let f = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+        std::fs::write(f.path(), b).unwrap();
+        f
+    }
+
+    fn full() -> Levels {
+        Levels { curve: Curve::Linear, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0) }
+    }
+
+    fn route(channel: u32, outputs: &[(&str, bool)]) -> Route {
+        Route { channel, outputs: outputs.iter().map(|(n, m)| (n.to_string(), *m)).collect(), mono: false }
+    }
+
+    fn states(h: &[(u32, usize, Health)]) -> Vec<(u32, usize, &'static str)> {
+        h.iter().map(|(c, n, h)| (*c, *n, h.output.as_str())).collect()
+    }
+
+    /// The left side of frame `f` of [`wav`].
+    fn at(f: usize) -> f32 {
+        f as f32 / 10_000.0
+    }
+
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 2e-4
+    }
+
+    /// Requirements: RP-71.
+    #[test]
+    fn every_output_of_a_channel_plays_the_same_voices_and_a_device_is_opened_once() {
+        let fake = Fake::with(&["usb", "bt"]);
+        let routes = [route(1, &[("usb", false), ("bt", false)]), route(2, &[("usb", false)])];
+        let mut s = Speakers::new(fake.clone(), &routes);
+        let h = s.check(0);
+        assert_eq!(states(&h), [(1, 1, "ok"), (1, 2, "ok"), (2, 1, "ok")]);
+        assert_eq!(h[1].2.name.as_deref(), Some("bt speaker"), "the description, for people");
+        assert_eq!((fake.opened("usb"), fake.opened("bt")), (1, 1), "channels 1 and 2 share the usb stream");
+        let f = wav(8000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        assert!(fake.pull("usb", 4).iter().all(|x| *x == 0.0), "silent until its first levels");
+        v.levels(&full());
+        let (a, b) = (fake.pull("usb", 200), fake.pull("bt", 200));
+        assert_eq!(a, b, "the same samples on both");
+        assert!(near(a[0], at(0)) && near(a[198], at(99)) && near(a[199], -at(99)), "{} {}", a[198], a[199]);
+        // Channel 2's voice is mixed into the same stream.
+        let mut v2 = s.open(2, f.path(), 0).unwrap().unwrap();
+        v2.levels(&full());
+        assert_eq!(fake.sources("usb").len(), 2);
+        assert_eq!(fake.sources("bt").len(), 1, "channel 2 is not on bt");
+        // Paused and stopped on every output.
+        v.pause();
+        assert_eq!(fake.sources("bt"), [(2, PAUSED)]);
+        v.play();
+        v.stop();
+        assert_eq!(fake.sources("bt"), [(2, STOPPED)]);
+    }
+
+    /// Requirements: RP-73.
+    #[test]
+    fn a_muted_output_plays_silence_and_unmuted_goes_on_from_where_the_song_is() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
+        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (1, 2, "ok")], "the muted output is opened too");
+        let f = wav(8000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        v.levels(&full());
+        assert_eq!(fake.sources("default"), [(2, PLAYING)], "it plays, silent");
+        assert_eq!(fake.pull("usb", 1000).len(), 1000);
+        assert!(fake.pull("default", 1000).iter().all(|x| *x == 0.0));
+        s.mute(1, 2, false);
+        let (a, b) = (fake.pull("usb", 1000), fake.pull("default", 1000));
+        assert!(b[0].abs() < a[0], "it comes up over the declick: {} {}", b[0], a[0]);
+        assert!(near(a[998], at(999)) && near(b[998], a[998]), "the same place in the song, no restart: {} {}", a[998], b[998]);
+        let ms = v.heard().position.unwrap();
+        assert!((125..=135).contains(&ms), "1000 frames at 8 kHz, and a chunk read ahead: {ms}");
+        s.mute(1, 1, true);
+        let a = fake.pull("usb", 200);
+        assert!(a[100..].iter().all(|x| *x == 0.0), "muted after the declick");
+    }
+
+    /// Requirements: RP-72, RP-74.
+    #[test]
+    fn each_output_has_its_health_and_a_lost_one_comes_back_on_the_same_device() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
+        s.check(0);
+        let f = wav(16_000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        v.levels(&full());
+        fake.pull("usb", 400);
+        fake.pull("default", 400);
+        // The stream says the usb device is gone: only its output is lost; the voice plays on on the other.
+        fake.fail("usb");
+        let h = s.check(100);
+        assert_eq!(states(&h), [(1, 1, "lost")]);
+        assert!(h[0].2.error.as_deref().is_some_and(|e| e.contains("unplugged")), "{h:?}");
+        fake.unplug("usb");
+        assert!(s.check(1000).is_empty() && fake.opened("usb") == 1, "tried again every 2 s, not sooner");
+        assert!(s.check(2100).is_empty(), "not there: still lost, no news");
+        // Nothing unmutes the standby by itself.
+        assert!(fake.pull("default", 400).iter().all(|x| *x == 0.0), "the standby stays muted");
+        // Plugged in again: back on the same device, the song joining from where it is.
+        fake.plug("usb");
+        assert_eq!(states(&s.check(4100)), [(1, 1, "ok")]);
+        assert_eq!(fake.opened("usb"), 3);
+        let a = fake.pull("usb", 400);
+        let d = fake.pull("default", 400);
+        assert!(d.iter().all(|x| *x == 0.0), "and stays muted");
+        // It was lost at frame 200; the standby moved the song on to frame 400 meanwhile: the usb output joins
+        // there, not where it left nor at the start.
+        assert!(a[398] > at(599) && a[398] < at(700), "from where the song is: {}", a[398]);
+        // A device that goes from the list while its stream says nothing is lost too, within LIST ms.
+        fake.unplug("usb");
+        assert_eq!(states(&s.check(4100 + LIST)), [(1, 1, "lost")]);
+    }
+
+    /// Requirements: RP-72.
+    #[test]
+    fn a_device_not_there_at_the_start_is_missing_and_tried_every_2_s() {
+        let fake = Fake::with(&[]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("bluez_output.speaker", false)])]);
+        let h = s.check(0);
+        assert_eq!(states(&h), [(1, 1, "missing")]);
+        assert_eq!(h[0].2.error.as_deref(), Some("No sound output: bluez_output.speaker is not there"));
+        let f = wav(800);
+        assert!(s.open(1, f.path(), 0).unwrap().is_none(), "no output: no voice (the hub plays it when one is there)");
+        assert!(s.open(1, Path::new("/no/such.wav"), 0).is_err(), "a missing file still shows");
+        s.check(1999);
+        assert_eq!(fake.opened("bluez_output.speaker"), 1);
+        fake.plug("bluez_output.speaker");
+        assert_eq!(states(&s.check(2000)), [(1, 1, "ok")]);
+    }
+
+    /// Requirements: RP-76.
+    #[test]
+    fn a_mono_channel_plays_both_sides_as_one() {
+        let fake = Fake::with(&[]);
+        let mut r = route(1, &[("default", false)]);
+        r.mono = true;
+        let mut s = Speakers::new(fake.clone(), &[r, route(2, &[("default", false)])]);
+        s.check(0);
+        let f = wav(8000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        v.levels(&full());
+        assert_eq!(fake.sources("default"), [(1, PLAYING)], "one channel");
+        let m = fake.pull("default", 100);
+        assert!(m.iter().all(|x| x.abs() < 1e-6), "left and right of this file cancel out: {:?}", &m[..4]);
+        // The mean of each frame, on a source of its own.
+        let buf = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), vec![0.5, 0.1, 1.0, 0.0]);
+        assert_eq!(Mono::new(buf).collect::<Vec<_>>(), [0.3, 0.5]);
+        // Channel 2 is not mono.
+        let mut v2 = s.open(2, f.path(), 0).unwrap().unwrap();
+        v2.levels(&full());
+        assert_eq!(fake.sources("default")[1], (2, PLAYING));
+    }
+
+    /// Requirements: RP-75.
+    #[test]
+    fn the_test_tone_plays_on_the_unmuted_outputs_or_on_the_one_asked() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
+        s.check(0);
+        s.test(1, None);
+        assert_eq!((fake.sources("usb"), fake.sources("default")), (vec![(1, PLAYING)], vec![]));
+        assert!(fake.pull("usb", 2000).iter().any(|x| x.abs() > 0.2), "a tone");
+        s.test(1, Some(2));
+        assert_eq!(fake.sources("default"), [(1, PLAYING)], "output 2 asked for, muted or not");
+        assert_eq!(Tone::new().count() as u32, Tone::RATE * Tone::MS / 1000);
+    }
+
+    /// Two legs of one voice: the one asked first moves the voice on, the other gets the same samples later; one
+    /// that falls more than half a second behind loses the oldest.
+    #[test]
+    fn the_tee_gives_every_leg_the_same_samples() {
+        let samples: Vec<f32> = (0..20_000).map(|i| i as f32).collect();
+        let tee = Tee::new(Box::new(SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), samples)));
+        let mute = Arc::new(AtomicBool::new(false));
+        let mut a = Leg::new(tee.clone(), mute.clone(), false);
+        let mut b = Leg::new(tee.clone(), mute.clone(), false);
+        let x: Vec<f32> = a.by_ref().take(300).collect();
+        let y: Vec<f32> = b.by_ref().take(300).collect();
+        assert_eq!(x, y);
+        a.by_ref().take(2000).count();
+        let rest: Vec<f32> = b.by_ref().take(200).collect();
+        assert!(rest.windows(2).any(|w| w[1] - w[0] > 1000.0), "b lost what was more than half a second old");
+        assert!(rest[199] >= 1800.0);
+        drop(b);
+        assert_eq!(a.by_ref().count(), 20_000 - 2300, "a plays to the end");
+    }
+
+    /// The source on the output's thread: the gain on every sample of every channel, and the time played.
+    #[test]
+    fn the_mixed_source_applies_the_gain_and_counts_what_it_played() {
+        let ctl = Arc::new(Ctl::default());
+        // One second of stereo at 1000 Hz, all ones.
+        let buf = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 2000]);
+        let mut m = Mixed::new(buf, ctl.clone());
+        ctl.set(&Levels { fade: Move { from: 0.0, to: 1.0, ms: 1000 }, ..full() });
+        let v: Vec<f32> = m.by_ref().take(1000).collect();
+        assert_eq!(v[0], v[1], "both channels of a frame have its gain");
+        assert!((v[500] - 0.25).abs() < 1e-6, "frame 250 is a quarter up: {}", v[500]);
+        assert_eq!(ctl.played(), 500);
+        assert!(!ctl.ended());
+        assert_eq!(m.by_ref().count(), 1000);
+        assert!(ctl.ended() && ctl.played() == 1000, "it ran out after one second");
+        // A gated source counts from its first sound.
+        let ctl = Arc::new(Ctl::default());
+        ctl.gate();
+        let mut sound = vec![0.0; 400];
+        sound.extend([0.5; 1600]);
+        let mut m = Mixed::new(SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), sound), ctl.clone());
+        assert_eq!(m.by_ref().count(), 2000);
+        assert_eq!(ctl.played(), 800, "the 200 ms of silence before it are not counted");
+    }
+}
