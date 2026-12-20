@@ -1,0 +1,15 @@
+{
+  "format": "rinkdj-game-type",
+  "version": 1,
+  "name": "Standard",
+  "description": "The lanes of a normal match: intermission and break music round and round, power play, penalty, both goals and crowd sound effects. No songs yet: add them in Tracks.",
+  "lanes": [
+    {"lane": "1-10", "name": "Intermission", "color": "#4ad07a", "icon": "loop", "resume": true, "auto": true, "mix": 2000, "loop": true, "pad": false, "clips": []},
+    {"lane": "1-20", "name": "Break music", "color": "#a99cf0", "icon": "pause", "resume": true, "auto": true, "mix": 2000, "loop": true, "pad": false, "clips": []},
+    {"lane": "1-30", "name": "Power play", "color": "#f0c94a", "icon": "bolt", "resume": false, "auto": false, "mix": 0, "loop": false, "pad": false, "clips": []},
+    {"lane": "1-40", "name": "Penalty", "color": "#e58bb7", "icon": "whistle", "resume": false, "auto": false, "mix": 0, "loop": false, "pad": false, "clips": []},
+    {"lane": "1-50", "name": "Away goal", "color": "#5fe0d4", "icon": "net", "resume": false, "auto": false, "mix": 0, "loop": false, "pad": false, "clips": []},
+    {"lane": "1-60", "name": "Home goal", "color": "#f0a050", "icon": "puck", "resume": false, "auto": false, "mix": 0, "loop": false, "pad": false, "clips": []},
+    {"lane": "2-10", "name": "Crowd SFX", "color": "#f08a6a", "icon": "crowd", "resume": false, "auto": false, "mix": 0, "loop": false, "pad": true, "clips": []}
+  ]
+}

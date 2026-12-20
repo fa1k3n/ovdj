@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- #49 mockup: Setup › Game type (load with a preview, save, the standard one), and the suggestion on an empty
+     server. Open with ?state=setup|preview|empty|ingame. Fictional data. Uses the web screen's own style.css. -->
+<html lang="en"><head><meta charset="utf-8"><title>RinkDJ · Game type (#49 mockup)</title>
+<link rel="stylesheet" href="../../clients/rcp-web/style.css">
+<style>
+.gt-now{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 16px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 9px;border-radius:999px;background:var(--panel2);font-size:14.5px;font-weight:600}
+.chip svg{flex:none}.chip.fx{border:1.5px dashed var(--line);background:transparent}
+.chip.add{box-shadow:inset 0 0 0 1.5px var(--ok)}.chip.del{opacity:.55;text-decoration:line-through}
+.gtlist .srow .lbl b{font-size:17px}
+.prev{border:1.5px solid var(--acc);border-radius:14px;padding:14px 22px 18px;margin-bottom:16px;background:var(--panel)}
+.prev h3{margin:4px 0 2px;font-size:21px}.prev .d{color:var(--mute);font-size:15px;margin-bottom:12px}
+.prev .gh{margin:10px 0 2px;color:var(--mute);font-size:13px;letter-spacing:.06em;font-weight:700}
+.prev .miss{color:var(--yellow);font-size:15px;margin:12px 0 0}
+.prev .miss small{display:block;color:var(--mute);font-weight:400}
+.prev .acts{display:flex;gap:12px;margin-top:16px}
+.btnx.go{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
+.banner.nosetup .btnx{margin-left:14px;border-color:#2e2717;color:#2e2717;padding:5px 12px}
+.empty{flex:1;display:grid;place-items:center;color:var(--mute);font-size:18px;text-align:center}
+.empty .btnx{margin-top:14px;font-size:17px;padding:11px 20px}
+</style></head>
+<body>
+<div id="nosetup" class="banner nosetup" hidden>No pads set up yet<button class="btnx">Load the standard game type</button></div>
+<header class="top">
+  <div class="brand"><img src="../../clients/rcp-web/rinkdj.svg" alt=""><div><b>RinkDJ</b><small>Hockey music planner</small></div></div>
+  <div class="score" id="score"></div>
+  <div class="right"><span class="today">Sun 20 Dec</span><span class="conn ok">Connected</span><span class="corner"><button class="dots">⋯</button></span></div>
+</header>
+<nav class="nav" id="nav">
+  <button id="nav-game">In-game</button><button id="nav-songs">Tracks</button><button id="nav-setup" class="on">Setup</button>
+  <div class="foot">Arena sound<br><span class="ok">Online</span></div>
+</nav>
+<main class="stage" id="stage">
+  <div class="empty" id="ingame" hidden><div>No pads yet.<br><button class="btnx go">Load the standard game type</button><br><small>or Setup › Game type for another one</small></div></div>
+  <div class="setup" id="setup">
+    <div class="subnav">
+      <button class="on">Game type</button><button>Game</button><button>OVR connection</button><button>Sound effects</button><button>Screen</button>
+    </div>
+    <div class="pages"><section class="page">
+      <div class="sp-h">Game type</div>
+      <div class="sp-s">The pads of a game and the songs prepared on them. Load one before the game, save yours to use again next week.</div>
+      <div id="preview"></div>
+      <div class="card setcard">
+        <div class="srow"><div class="lbl"><b>Now</b><span id="nowtxt">Saturday · 7 pads, 2 sound effects</span></div></div>
+        <div class="gt-now" id="now"></div>
+      </div>
+      <div class="card setcard gtlist">
+        <div class="srow"><div class="lbl"><b>Standard</b><span>Intermission, break music, power play, penalty, both goals and crowd sound effects. No songs yet.</span></div><button class="btnx">Load…</button></div>
+        <div class="srow"><div class="lbl"><b>Normal match</b><span>An example: the standard pads, plus warm-up, face-off, timeout and a row of sound effects.</span></div><button class="btnx">Load…</button></div>
+        <div class="srow"><div class="lbl"><b>F10 poolspel</b><span>An example for pool play: match music round and round, start/stop signal, team change, medals. No goals.</span></div><button class="btnx">Load…</button></div>
+        <div class="srow"><div class="lbl"><b>From a file</b><span>A game type saved here or shared by another club (.json).</span></div><button class="btnx">Choose a file…</button></div>
+      </div>
+      <div class="card setcard">
+        <div class="srow"><div class="lbl"><b>Save this setup</b><span>The pads, their colours and settings, and the songs on them, as a file.</span></div>
+          <input class="txt" value="Saturday" maxlength="60"><button class="btnx">Save file</button></div>
+      </div>
+    </section></div>
+  </div>
+</main>
+<script>
+const I = {
+  loop:'<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4"/>',
+  pause:'<path d="M9 5v14M15 5v14"/>', bolt:'<path d="M13 2 5 14h6l-1 8 8-12h-6l1-8Z"/>',
+  whistle:'<path d="M3 10h9a5 5 0 1 1-5 5"/><circle cx="12" cy="15" r="1.4"/><path d="M8 10V7h4"/>',
+  net:'<path d="M4 19V6h16v13M4 10h16M4 14h16M9 6v13M15 6v13"/>',
+  puck:'<ellipse cx="12" cy="9" rx="7" ry="3"/><path d="M5 9v4c0 1.7 3.1 3 7 3s7-1.3 7-3V9"/><path d="M14 4l6-1"/>',
+  crowd:'<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M16 14c2.4 0 4 1.5 4.5 4.3"/>',
+  horn:'<path d="M3 10v4h3l9 5V5L6 10H3Z"/><path d="M18 9a4 4 0 0 1 0 6M20.5 6.5a8 8 0 0 1 0 11"/>',
+  music:'<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  swap:'<path d="M4 8h14l-3-3M20 16H6l3 3"/>', bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/>',
+};
+const svg = (k, c, w = 18) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
+const chip = ([n, k, c, cls = '']) => `<span class="chip ${cls}">${svg(k, c)}${n}</span>`;
+const now = [['Intermission','loop','#4ad07a'],['Break music','pause','#a99cf0'],['Power play','bolt','#f0c94a'],['Penalty','whistle','#e58bb7'],['Away goal','net','#5fe0d4'],['Home goal','puck','#f0a050'],['Big save','puck','#f0a050'],['Crowd SFX','crowd','#f08a6a','fx'],['Goal horn','horn','#f0a050','fx']];
+document.getElementById('now').innerHTML = now.map(chip).join('');
+const st = new URLSearchParams(location.search).get('state') || 'setup';
+if (st === 'preview') {
+  document.getElementById('preview').innerHTML = `<div class="prev">
+    <div class="gh">LOAD THIS GAME TYPE?</div><h3>F10 poolspel</h3>
+    <div class="d">An example for pool play: match music round and round, start/stop signal, team change, medals. No goals.</div>
+    <div class="gh">THE PADS AFTER</div><div class="gt-now">${[['Warm-up','loop','#4ad07a','add'],['Match music','music','#a99cf0','add'],['Team change','swap','#f0c94a','add'],['Start/stop signal','bell','#e58bb7','add'],['Medals','trophy','#f0a050','add']].map(chip).join('')}</div>
+    <div class="gh">GONE</div><div class="gt-now">${now.map(x => chip([x[0], x[1], x[2], 'del ' + (x[3] || '')])).join('')}</div>
+    <div class="miss">2 songs are not in this computer's music folder: they show as missing on their pads.<small>Warm-up: warmup/arena-anthem · Start/stop signal: sfx/buzzer</small></div>
+    <div class="acts"><button class="btnx go">Load F10 poolspel</button><button class="btnx">Cancel</button></div></div>`;
+  document.querySelector('.gtlist .srow:nth-child(3) .btnx').classList.add('go');
+}
+if (st === 'empty' || st === 'ingame') {
+  document.getElementById('nosetup').hidden = false;
+  document.getElementById('now').innerHTML = '';
+  document.getElementById('nowtxt').textContent = 'No pads yet: load a game type.';
+  document.querySelector('.gtlist .srow .btnx').outerHTML = '<button class="btnx go">Load</button>';
+}
+if (st === 'ingame') {
+  document.getElementById('setup').hidden = true; document.getElementById('ingame').hidden = false;
+  document.getElementById('nav-setup').classList.remove('on'); document.getElementById('nav-game').classList.add('on');
+  document.getElementById('nosetup').hidden = true;
+}
+</script></body></html>

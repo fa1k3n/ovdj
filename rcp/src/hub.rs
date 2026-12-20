@@ -10,7 +10,8 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, LaneOp, PairWith, Refusal, SessionOp, SpotifyOp, Topic};
+use crate::gametype;
+use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, SessionOp, SpotifyOp, Topic};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
@@ -52,6 +53,8 @@ pub enum JobOp {
         clip: String,
         then: Command,
     },
+    /// A Spotify track's length, kept in the media index, with no reply: a game type loaded it (#49).
+    Learn(String),
 }
 
 /// What the Spotify edge gives back for a job.
@@ -503,6 +506,10 @@ impl Hub {
                 vec![ok(201), Value::Object(state).to_string()]
             }
             Command::Info(None) => vec![ok(201), Value::Object(self.full_state(now)).to_string()],
+            Command::GameType(op) => match self.gametype_op(op, id, now, fx, out) {
+                Ok(json) => vec![ok(201), json.to_string()],
+                Err(r) => vec![format!("{} {name} ERROR {}", r.code, r.why).trim_end().to_string()],
+            },
             Command::Session(op) => match self.session_op(op, now, fx, out) {
                 Ok(reply) => reply_lines(name, reply),
                 Err(500) => vec![format!("500 {name} FAILED")],
@@ -648,6 +655,35 @@ impl Hub {
         }
     }
 
+    /// `GAMETYPE`: a game type checked, loaded (every screen gets the whole state again, as after SESSION LOAD), or
+    /// the lanes as one.
+    fn gametype_op(&mut self, op: GameTypeOp, id: Id, now: u64, fx: &mut Fx, out: &mut Out) -> Result<Value, gametype::Refused> {
+        let spotify_on = self.spotify["state"] != "off";
+        let bad = |why: String| gametype::Refused { code: 403, why };
+        match op {
+            GameTypeOp::Get(name) => {
+                let name = name.or_else(|| self.session.clone()).unwrap_or_default();
+                Ok(gametype::to_json(&gametype::from_core(&self.core, &name)))
+            }
+            GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?, spotify_on),
+            GameTypeOp::Load(json) => {
+                let gt = gametype::parse(&json).map_err(bad)?;
+                let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
+                fx.audio.extend(loaded.audio);
+                for clip in loaded.learn {
+                    out.jobs.push(Job { client: id, req: None, name: "GAMETYPE".into(), op: JobOp::Learn(clip) });
+                }
+                let mut st = match self.core.info(None, now) {
+                    Ok(Value::Object(m)) => m,
+                    _ => Map::new(),
+                };
+                self.game.state(&mut st);
+                fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
+                Ok(json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing}))
+            }
+        }
+    }
+
     /// Whether any lane has a song playing, paused or covered.
     fn playing(&self) -> bool {
         self.core.channels.values().any(|c| c.lanes.values().any(|l| l.fg.is_some()))
@@ -754,6 +790,8 @@ impl Hub {
         let refused = |code: u16| vec![format!("{code} {name} {}", if code >= 500 { "FAILED" } else { "ERROR" })];
         let mut fx = Fx::default();
         let mut reply = match (job.op, done) {
+            // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
+            (JobOp::Learn(_), _) => Vec::new(),
             (_, Done::Refused(code)) => refused(code),
             (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
                 Ok((r, f)) => {
@@ -771,7 +809,7 @@ impl Hub {
             (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
-        if self.clients.contains_key(&job.client) {
+        if self.clients.contains_key(&job.client) && !reply.is_empty() {
             if let Some(req) = &job.req {
                 reply[0] = format!("RES {req} {}", reply[0]);
                 let key = self.key(job.client);

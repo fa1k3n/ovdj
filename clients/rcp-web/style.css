@@ -300,3 +300,18 @@ select.txt{max-width:320px}
 @media (max-width:1400px){.brand{width:230px}.right{gap:14px}.score{gap:12px}.score .clk{padding:0 18px}}
 /* A tap always lands on the pad, row or button itself, never on a part of it that a redraw may replace (#12) */
 .pad *,.ppad *,.row *,.ann *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}
+/* Setup › Game type (#49, design/ux/49-gametype-*.png) */
+.gt-now{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 16px}.gt-now:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 9px;border-radius:999px;background:var(--panel2);font-size:14.5px;font-weight:600}
+.chip svg{flex:none}.chip.fx{border:1.5px dashed var(--line);background:transparent}
+.chip.add{box-shadow:inset 0 0 0 1.5px var(--ok)}.chip.del{opacity:.55;text-decoration:line-through}
+.gtlist .srow .lbl b{font-size:17px}
+.prev{border:1.5px solid var(--acc);border-radius:14px;padding:14px 22px 18px;margin-bottom:16px;background:var(--panel)}
+.prev.bad{border-color:var(--danger)}
+.prev h3{margin:4px 0 2px;font-size:21px}.prev .d{color:var(--mute);font-size:15px;margin-bottom:12px}
+.prev .gh{margin:10px 0 2px;color:var(--mute);font-size:13px;letter-spacing:.06em;font-weight:700}
+.prev .miss{color:var(--yellow);font-size:15px;margin:12px 0 0}.prev .miss small{display:block;color:var(--mute);font-weight:400}
+.prev .err{color:var(--danger);font-size:15.5px;margin:8px 0 0}
+.prev .acts{display:flex;gap:12px;margin-top:16px}
+.btnx.go{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
+.banner.nosetup .btnx{margin-left:14px;border-color:#2e2717;color:#2e2717;padding:5px 12px;font-size:15px}
