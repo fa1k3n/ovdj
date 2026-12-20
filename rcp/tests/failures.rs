@@ -1,6 +1,7 @@
 //! When the sound cannot come out: a sound output missing at the start or lost while running, and a song whose
-//! file cannot be played. Every screen is told, and nothing is started that the operator did not press.
-//! Requirements: RP-17, RP-42.
+//! file cannot be played. Every screen is told; nothing is started that the operator did not press, but an AUTO
+//! lane skips a song that fails and goes on with the next.
+//! Requirements: RP-17, RP-42, RP-60.
 
 use rcp::core::{Audio, ClipInfo, FADE};
 use rcp::hub::{Hub, Id, Out};
@@ -98,14 +99,14 @@ fn a_lost_output_keeps_the_clock_and_its_return_picks_up_where_the_songs_are() {
 }
 
 #[test]
-fn a_song_that_cannot_be_played_ends_failed_and_the_next_waits_for_a_press_even_on_an_auto_lane() {
+fn a_song_that_cannot_be_played_ends_failed_and_an_auto_lane_goes_on_with_the_next() {
     let mut h = hub();
     let (bench, phone) = two_screens(&mut h);
     // Break music (1-20) is an AUTO lane.
     send(&mut h, bench, "LOADBG 1-20 break/a", 0);
     send(&mut h, bench, "LOADBG 1-20 break/b", 0);
     send(&mut h, bench, "PLAY 1-20", 0);
-    // The audio engine cannot open break/a (a missing or undecodable file).
+    // The audio engine cannot open break/a (a missing or undecodable file): it is skipped, break/b starts.
     let out = h.failed(lane(1, 20), 300);
     for s in [bench, phone] {
         let ev = events(&out, s);
@@ -113,13 +114,15 @@ fn a_song_that_cannot_be_played_ends_failed_and_the_next_waits_for_a_press_even_
         assert_eq!(ev[0].1["reason"], "FAILED");
         assert_eq!(ev[0].1["clip"], "break/a");
     }
-    assert!(!out.audio.iter().any(|a| matches!(a, Audio::Start { .. })), "nothing starts: {:?}", out.audio);
-    // Time passes and nothing starts by itself; break/b is cued for the next press.
-    let out = h.tick(120_000);
-    assert!(names(&out, phone).is_empty() && out.audio.is_empty(), "{:?}", out.lines);
-    let info: Value = serde_json::from_str(&send(&mut h, phone, "INFO 1-20", 120_000)[1]).unwrap();
-    assert_eq!(info["foreground"], Value::Null);
-    assert_eq!(info["background"]["clip"], "break/b");
-    let out = h.line(bench, "PLAY 1-20", 120_000);
     assert!(out.audio.iter().any(|a| matches!(a, Audio::Start { clip, .. } if clip == "break/b")), "{:?}", out.audio);
+    // On an AUTO OFF lane a failure only cues the next: nothing starts by itself.
+    send(&mut h, bench, "LOADBG 1-60 goals/a", 300);
+    send(&mut h, bench, "LOADBG 1-60 pause/p", 300);
+    send(&mut h, bench, "PLAY 1-60", 300);
+    let out = h.failed(lane(1, 60), 400);
+    assert_eq!(events(&out, phone)[0].1["reason"], "FAILED");
+    assert!(!out.audio.iter().any(|a| matches!(a, Audio::Start { lane: l, .. } if *l == lane(1, 60))), "{:?}", out.audio);
+    let info: Value = serde_json::from_str(&send(&mut h, phone, "INFO 1-60", 500)[1]).unwrap();
+    assert_eq!(info["foreground"], Value::Null);
+    assert_eq!(info["background"]["clip"], "pause/p");
 }

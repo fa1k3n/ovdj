@@ -686,7 +686,7 @@ impl Hub {
 
     fn events(&mut self, events: Vec<Event>) -> Out {
         let mut out = Out::default();
-        self.send(Fx { events, audio: Vec::new() }, &mut out);
+        self.send(Fx { events, ..Fx::default() }, &mut out);
         out
     }
 
@@ -697,6 +697,9 @@ impl Hub {
         for e in fx.events {
             self.rev += 1;
             self.broadcast(&e, true, out);
+        }
+        for w in fx.warnings {
+            self.warn_into(w, out);
         }
         if changed {
             self.persist(out);
@@ -724,7 +727,7 @@ impl Hub {
         if status != self.spotify {
             self.spotify = status.clone();
             let Value::Object(body) = status else { return out };
-            self.send(Fx { events: vec![Event { name: "SPOTIFY", topic: Topic::State, body }], audio: Vec::new() }, &mut out);
+            self.send(Fx { events: vec![Event { name: "SPOTIFY", topic: Topic::State, body }], ..Fx::default() }, &mut out);
         }
         out
     }
@@ -781,7 +784,7 @@ impl Hub {
     }
 
     /// The audio engine could not play the song in `lane` (a missing file, one it cannot decode): it ends
-    /// `FAILED` and the next song is cued.
+    /// `FAILED` and the next song is cued; an AUTO lane starts it (and warns after a whole round of failures).
     pub fn failed(&mut self, lane: Addr, now: u64) -> Out {
         let mut out = self.tick(now);
         let fx = self.core.failed(lane, now);

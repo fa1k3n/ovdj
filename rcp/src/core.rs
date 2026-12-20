@@ -12,7 +12,10 @@
 //! - When a song ends for any reason but CLEAR, it goes to Played. `END` is sent when the song starts to fade out.
 //! - STOP ends the lane's song and never starts the next, so the next press plays the next song.
 //! - A lane set to AUTO starts its cue by itself when its song finishes: at the end with MIX 0, else crossfaded
-//!   over the MIX. A song that is stopped, cleared, replaced or failed does not.
+//!   over the MIX. A song that is stopped, cleared or replaced does not.
+//! - On an AUTO lane a song that fails (or a cue whose file is missing) is skipped: the next one starts with the
+//!   lane's MIX. After one full round of failures in a row on a LOOP lane, the lane stops with song 1 cued and
+//!   the screens are warned.
 //! - With real sound ([`Core::audio_timing`]) a song's position and end come from the sound edge ([`Core::heard`],
 //!   [`Core::ended`]): the samples it played, so a slow start or a file longer or shorter than its metadata counts.
 //!   Without it (fake audio, the session files) songs play by the clock.
@@ -102,6 +105,8 @@ pub struct Lane {
     pub mix: u64,
     /// LOOP: after the last song, Played goes back to waiting and the lane starts over.
     pub looping: bool,
+    /// Songs that failed in a row since the last one that played (AUTO skips them; a full round stops it).
+    pub fails: usize,
     /// Each song's start point on this lane (the last one used), in ms; a song not here starts at 0.
     pub starts: BTreeMap<String, u64>,
 }
@@ -119,6 +124,7 @@ impl Lane {
             auto: false,
             mix: 0,
             looping: false,
+            fails: 0,
             starts: BTreeMap::new(),
         }
     }
@@ -255,6 +261,8 @@ pub enum Reply {
 pub struct Fx {
     pub events: Vec<Event>,
     pub audio: Vec<Audio>,
+    /// Things the operator should know, in plain words: the hub sends them as `WARNING`.
+    pub warnings: Vec<String>,
 }
 
 impl Fx {
@@ -399,6 +407,7 @@ impl Core {
             Command::Play { addr, clip: Some(clip), seek, mix, alongside } => {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
+                self.lane(*addr)?.fails = 0;
                 let seek = self.seek_for(*addr, clip, *seek, info.length)?;
                 let dip = self.dips(*addr, clip, true);
                 let mix = mix.unwrap_or(0);
@@ -423,6 +432,7 @@ impl Core {
                         // A missing clip answers 404 and stays cued, so it plays once its file is back.
                         let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
                         let info = self.clip(&clip)?;
+                        self.lane(*addr)?.fails = 0; // a press tries a whole round again
                         let cue = self.take_cue(*addr, &mut fx);
                         let dip = self.dips(*addr, &cue.clip, false);
                         let fg = Fg {
@@ -757,6 +767,8 @@ impl Core {
         if reason == "CLEARED" {
             return;
         }
+        // A song that sounded resets the count of failures in a row.
+        lane.fails = if reason == "FAILED" { lane.fails + 1 } else { 0 };
         // Played keeps where the song was cued from, not where it stopped.
         lane.played.insert(0, Cue { clip: fg.clip, seek: fg.start, mix: None });
         self.waiting_event(a, fx);
@@ -788,19 +800,61 @@ impl Core {
         }
     }
 
-    /// On an AUTO lane whose song finishes: start the cue, crossfading over `fade` (0: at the end). False when
-    /// there is nothing to start (no cue, or its file is missing).
-    /// On a LOOP lane with nothing cued, the song ending wraps the lane first (in `end`), and song 1 starts.
-    fn advance(&mut self, a: Addr, fade: u64, now: u64, fx: &mut Fx) -> bool {
-        let Some(clip) = Core::next_clip(self.lane(a).expect("lane")).map(str::to_string) else { return false };
-        let Ok(info) = self.clip(&clip) else { return false };
-        let dip = self.dips(a, &clip, true);
-        let alongside = self.lane(a).expect("lane").fg.as_ref().is_some_and(|f| f.alongside);
-        self.end(a, "FINISHED", if dip { fade / 2 } else { fade }, fx);
-        let cue = self.take_cue(a, fx);
-        let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running, alongside };
-        self.start(a, fg, fade, dip, now, fx);
-        true
+    /// On an AUTO lane whose song ends (`reason`: it finished, or it failed): end it and start the next song,
+    /// crossfading over `fade` (0: at the end). Cues whose file is missing are skipped (to Played, as failed
+    /// ones). On a LOOP lane with nothing cued the song ending wraps the lane first (in `end`), and song 1 starts.
+    /// After one full round of failures in a row on a LOOP lane, the lane stops with song 1 cued and a warning.
+    /// With nothing left to start (a lane without LOOP at its end) the lane simply ends.
+    fn advance(&mut self, a: Addr, reason: &str, fade: u64, now: u64, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        let alongside = lane.fg.as_ref().is_some_and(|f| f.alongside);
+        let first = Core::next_clip(lane).map(str::to_string);
+        let dip = first.is_some_and(|c| self.media.contains_key(&c) && self.dips(a, &c, true));
+        self.end(a, reason, if dip { fade / 2 } else { fade }, fx);
+        loop {
+            let lane = self.lane(a).expect("lane");
+            if lane.looping && lane.fails > 0 && lane.fails >= lane.entries() + lane.played.len() {
+                self.give_up(a, fx);
+                break;
+            }
+            let Some(clip) = lane.bg.as_ref().map(|c| c.clip.clone()) else { break };
+            let cue = self.take_cue(a, fx);
+            let Ok(info) = self.clip(&clip) else {
+                // Its file is missing: skipped, as a song that failed.
+                let lane = self.lane(a).expect("lane");
+                lane.fails += 1;
+                lane.played.insert(0, cue);
+                if lane.bg.is_none() {
+                    self.loadbg_event(a, fx); // it was the last: nothing is cued now
+                }
+                self.waiting_event(a, fx);
+                self.wrap(a, fx);
+                continue;
+            };
+            let fade = if reason == "FAILED" { self.lane(a).expect("lane").mix } else { fade };
+            let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running, alongside };
+            self.start(a, fg, fade, dip, now, fx);
+            return;
+        }
+        self.resume_covered(a.channel, now, fx);
+    }
+
+    /// A LOOP lane whose songs all failed, a whole round in a row: it stops with song 1 cued (what played this
+    /// round goes back in front), and the operator is told in plain words.
+    fn give_up(&mut self, a: Addr, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        lane.fails = 0;
+        let name = lane.name.clone();
+        if !lane.played.is_empty() {
+            let mut list: VecDeque<Cue> = lane.played.drain(..).rev().collect();
+            list.extend(lane.bg.take());
+            list.extend(lane.waiting.drain(..));
+            lane.bg = list.pop_front();
+            lane.waiting = list;
+            self.cued(a, false, fx);
+            self.waiting_event(a, fx);
+        }
+        fx.warnings.push(format!("{name} stopped: none of its songs can be played"));
     }
 
     /// Once nothing on the channel sounds (lanes playing alongside do not count), the highest suspended lane
@@ -851,8 +905,9 @@ impl Core {
 
     /// Lane `a`'s song finished: on an AUTO lane the cue starts (crossfading over `fade`), else the lane ends.
     fn finish(&mut self, a: Addr, fade: u64, now: u64, fx: &mut Fx) {
-        let auto = self.lane(a).is_ok_and(|l| l.auto);
-        if !(auto && self.advance(a, fade, now, fx)) {
+        if self.lane(a).is_ok_and(|l| l.auto) {
+            self.advance(a, "FINISHED", fade, now, fx);
+        } else {
             self.end(a, "FINISHED", 0, fx);
             self.resume_covered(a.channel, now, fx);
         }
@@ -880,12 +935,18 @@ impl Core {
         fx
     }
 
-    /// The song in a lane failed to play (from the audio engine): it ends, and the next is cued but not started.
+    /// The song in a lane failed to play (from the audio engine): it ends. On an AUTO lane where it was playing
+    /// the next one starts (see [`Core::advance`]); otherwise the next is cued but not started.
     pub fn failed(&mut self, a: Addr, now: u64) -> Fx {
         let mut fx = Fx::default();
-        if self.lane(a).is_ok_and(|l| l.fg.is_some()) {
-            self.end(a, "FAILED", 0, &mut fx);
-            self.resume_covered(a.channel, now, &mut fx);
+        let Ok(lane) = self.lane(a) else { return fx };
+        match lane.fg.as_ref().map(|f| f.run) {
+            Some(Run::Running) if lane.auto => self.advance(a, "FAILED", 0, now, &mut fx),
+            Some(_) => {
+                self.end(a, "FAILED", 0, &mut fx);
+                self.resume_covered(a.channel, now, &mut fx);
+            }
+            None => {}
         }
         fx
     }
@@ -907,6 +968,7 @@ impl Core {
             let f = self.failed(a, now);
             fx.events.extend(f.events);
             fx.audio.extend(f.audio);
+            fx.warnings.extend(f.warnings);
         }
         fx
     }
@@ -1709,16 +1771,112 @@ mod tests {
 
     /// Requirements: RP-17.
     #[test]
-    fn a_failed_song_cues_the_next_without_starting_it() {
+    fn a_failed_song_on_an_auto_off_lane_cues_the_next_without_starting_it() {
         let mut c = core();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        c.apply(&press(60), 0).unwrap();
+        let fx = c.failed(at(60), 500);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert_eq!(fx.events[0].body["reason"], "FAILED");
+        assert!(c.running(600).is_empty());
+        assert_eq!(list(&c, 60), ["goals/b"]);
+    }
+
+    /// Requirements: RP-60.
+    #[test]
+    fn an_auto_lane_skips_a_failed_song_with_its_mix() {
+        let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
         c.apply(&load("goals/a", 20), 0).unwrap();
         c.apply(&load("goals/b", 20), 0).unwrap();
         c.apply(&press(20), 0).unwrap();
         let fx = c.failed(at(20), 500);
+        assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
+        assert_eq!(fx.events[2].body["clip"], "goals/b");
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: 0 }, Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+        // Without LOOP, the last one failing ends the lane: nothing is left to skip to.
+        let fx = c.failed(at(20), 1_000);
         assert_eq!(names(&fx), ["END", "WAITING"]);
-        assert_eq!(fx.events[0].body["reason"], "FAILED");
-        assert!(c.running(600).is_empty(), "not even on an AUTO lane");
-        assert_eq!(list(&c, 20), ["goals/b"]);
+        assert!(c.running(2_000).is_empty() && fx.warnings.is_empty());
+    }
+
+    /// Requirements: RP-60.
+    #[test]
+    fn an_auto_lane_skips_a_cue_whose_file_is_missing() {
+        let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None });
+        for clip in ["goals/a", "goals/b", "goals/c"] {
+            c.apply(&load(clip, 20), 0).unwrap();
+        }
+        c.apply(&press(20), 0).unwrap();
+        c.clip_missing("goals/b");
+        // a finishes at its end (no crossfade into a missing song); b is skipped, c starts.
+        let fx = c.tick(100_000);
+        assert_eq!(names(&fx), ["END", "WAITING", "LOADBG", "WAITING", "WAITING", "PLAY"]);
+        assert_eq!(fx.events[2].body["clip"], "goals/c", "b is taken off the lane: c is the cue");
+        assert_eq!(fx.events[5].body["clip"], "goals/c");
+        assert_eq!(c.channels[&1].lanes[&20].played[0].clip, "goals/b", "the skipped song is in Played");
+    }
+
+    /// Requirements: RP-61.
+    #[test]
+    fn a_loop_lane_whose_songs_all_fail_stops_after_one_round_with_a_warning() {
+        let mut c = core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        assert_eq!(names(&c.failed(at(20), 100)).last(), Some(&"PLAY"), "a fails: b starts");
+        let fx = c.failed(at(20), 200);
+        assert!(c.running(300).is_empty(), "b fails too: a whole round, so the lane stops");
+        assert_eq!(fx.warnings, ["Break music stopped: none of its songs can be played"]);
+        assert_eq!(list(&c, 20), ["goals/a", "goals/b"], "song 1 cued");
+        assert!(c.channels[&1].lanes[&20].played.is_empty());
+        // A press tries a whole round again.
+        c.apply(&press(20), 1_000).unwrap();
+        assert_eq!(names(&c.failed(at(20), 1_100)).last(), Some(&"PLAY"));
+    }
+
+    /// Requirements: RP-61.
+    #[test]
+    fn one_good_song_among_failing_ones_keeps_a_loop_lane_going() {
+        let mut c = core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        let mut now = 0;
+        for _ in 0..3 {
+            // a fails, b plays to its end and wraps into a, which fails again …
+            now += 100;
+            let fx = c.failed(at(20), now);
+            assert!(fx.warnings.is_empty());
+            assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().clip, "goals/b");
+            now += 90_000 - AUTO_MIX;
+            c.tick(now);
+            assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().clip, "goals/a", "b played: the count starts again");
+        }
+    }
+
+    /// Requirements: RP-61.
+    #[test]
+    fn a_loop_lane_whose_middle_round_fails_stops_with_song_1_cued() {
+        let mut c = core();
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None });
+        for clip in ["goals/a", "goals/b", "goals/c"] {
+            c.apply(&load(clip, 20), 0).unwrap();
+        }
+        c.apply(&press(20), 0).unwrap();
+        c.tick(100_000 - AUTO_MIX); // a played; b starts
+        c.failed(at(20), 100_000); // b
+        c.failed(at(20), 100_100); // c, then the wrap: a
+        let fx = c.failed(at(20), 100_200); // a: b, c and a failed in a row
+        assert_eq!(fx.warnings.len(), 1);
+        assert!(c.running(100_300).is_empty());
+        assert_eq!(list(&c, 20), ["goals/a", "goals/b", "goals/c"]);
     }
 
     const SA: &str = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
