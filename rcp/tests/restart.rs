@@ -83,7 +83,7 @@ fn a_restarted_hub_has_its_lanes_and_queues_back_with_nothing_playing() {
     assert_eq!(pause["background"]["clip"], "pause/organ");
     assert_eq!(pause["background"]["seek"], 5000, "cued again at its start point");
     assert_eq!(pause["queue"][0]["clip"], "goals/glory");
-    assert_eq!(st["match"]["score"], serde_json::json!([3, 2]));
+    assert_eq!(st["match"]["score"], serde_json::json!({"home": 3, "away": 2}));
     assert_eq!(st["session"], serde_json::json!({"name": "Derby", "modified": false}));
     assert_eq!(st["warning"], Value::Null);
     assert!(hub.tick(10_000).audio.is_empty(), "and nothing starts by itself");

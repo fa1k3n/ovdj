@@ -107,6 +107,10 @@ pub enum MatchOp {
     /// Follow a game on OVR, or stop (None).
     Game(Option<String>),
     Roster,
+    /// `MATCH READ id` / `MATCH UNREAD id`: an event marked read or not, for every screen.
+    Read(String, bool),
+    /// `MATCH GAMES [YYYY-MM-DD]`: the day's games on the site (today without a date).
+    Games(Option<String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -589,11 +593,35 @@ fn clock(s: &str) -> Result<String, Refusal> {
     Ok(format!("{m:02}:{sec:02}"))
 }
 
+/// `YYYY-MM-DD`, month 01–12 and day 01–31.
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && digits(0..4)
+        && digits(5..7)
+        && digits(8..10)
+        && (1..=12).contains(&s[5..7].parse::<u32>().unwrap_or(0))
+        && (1..=31).contains(&s[8..10].parse::<u32>().unwrap_or(0))
+}
+
 fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
     let sub = p.first().ok_or(Refusal::Missing)?.to_ascii_uppercase();
     let rest = &p[1..];
     Ok(match sub.as_str() {
         "INFO" | "ROSTER" if !rest.is_empty() => return Err(Refusal::Bad),
+        "READ" | "UNREAD" => match rest {
+            [] => return Err(Refusal::Missing),
+            [id] if !id.is_empty() && id.len() <= 64 => MatchOp::Read(id.clone(), sub == "READ"),
+            _ => return Err(Refusal::Bad),
+        },
+        "GAMES" => match rest {
+            [] => MatchOp::Games(None),
+            [d] if is_date(d) => MatchOp::Games(Some(d.clone())),
+            _ => return Err(Refusal::Bad),
+        },
         "INFO" => MatchOp::Info,
         "ROSTER" => MatchOp::Roster,
         "LOG" => match rest {
@@ -764,5 +792,14 @@ mod tests {
         assert_eq!(parse("MATCH LOG 5").cmd, Ok(Command::Match(MatchOp::Log(Some(5)))));
         assert_eq!(parse("MATCH").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH SCORE").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MATCH READ 0724-goal-PRV").cmd, Ok(Command::Match(MatchOp::Read("0724-goal-PRV".into(), true))));
+        assert_eq!(parse("match unread 1200-penalty-X-2").cmd, Ok(Command::Match(MatchOp::Read("1200-penalty-X-2".into(), false))));
+        assert_eq!(parse("MATCH READ").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("MATCH READ a b").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MATCH GAMES").cmd, Ok(Command::Match(MatchOp::Games(None))));
+        assert_eq!(parse("MATCH GAMES 2026-12-20").cmd, Ok(Command::Match(MatchOp::Games(Some("2026-12-20".into())))));
+        for bad in ["MATCH GAMES 2026-13-01", "MATCH GAMES 20261220", "MATCH GAMES ../x", "MATCH GAMES 2026-12-20 x"] {
+            assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
     }
 }

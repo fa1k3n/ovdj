@@ -35,7 +35,7 @@ restart
 < {"name":"Derby","modified":true}
 > MATCH INFO
 < 201 MATCH OK
-< {"game":null,"ovr":false,"home":null,"away":null,"score":[1,0],"period":0,"clock":null,"final":false,"updated":null,"stats":null}
+< {"game":null,"ovr":false,"score":{"home":1,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
 # Nothing plays by itself; a button press starts the cued song from its start point.
 > SUBSCRIBE STATE TIME
 < 201 SUBSCRIBE OK

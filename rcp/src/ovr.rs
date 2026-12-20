@@ -648,6 +648,127 @@ pub fn parse_lineup(html: &str) -> Option<Roster> {
     Some(r)
 }
 
+// --- The day's games (`/GamesByDate/{date}/ByTime/{district}`) ---
+
+/// A game in the day's list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listed {
+    /// The id for `MATCH GAME`, from the link to its events page.
+    pub id: String,
+    /// The start, `hh:mm`.
+    pub time: String,
+    pub home: String,
+    pub away: String,
+    /// The group heading above it, without the district (`U14F Grupp B`).
+    pub league: String,
+    pub arena: String,
+    /// The final score; the list shows none while the game runs.
+    pub result: Option<(u32, u32)>,
+}
+
+/// How long after its start a game without a result still counts as live.
+const LIVE_FOR: u32 = 3 * 60;
+
+fn minutes_of(hhmm: &str) -> Option<u32> {
+    let (h, m) = hhmm.split_once(':')?;
+    Some(h.trim().parse::<u32>().ok()? * 60 + m.trim().parse::<u32>().ok()?)
+}
+
+impl Listed {
+    /// `final` (a result, an earlier day, or more than 3 hours after the start), `live` (started, no result yet)
+    /// or `later`. `today` and `now` (`hh:mm`) are the local date and time.
+    pub fn status(&self, date: &str, today: &str, now: &str) -> &'static str {
+        if self.result.is_some() || date < today {
+            return "final";
+        }
+        if date > today {
+            return "later";
+        }
+        match (minutes_of(&self.time), minutes_of(now)) {
+            (Some(start), Some(now)) if now >= start + LIVE_FOR => "final",
+            (Some(start), Some(now)) if now >= start => "live",
+            _ => "later",
+        }
+    }
+
+    pub fn json(&self, status: &str) -> Value {
+        json!({"id": self.id, "time": self.time, "home": self.home, "away": self.away, "league": self.league, "arena": self.arena, "status": status})
+    }
+}
+
+/// A row of the day's list: a group heading, or a game.
+fn games_row(c: Vec<(String, Option<String>)>, league: &mut String, out: &mut Vec<Listed>) {
+    if c.len() == 1 && !c[0].0.is_empty() {
+        // `U14F Grupp B, Stockholms Ishockeyförbund`: the district after the last comma goes.
+        let t = &c[0].0;
+        *league = match t.rfind(", ") {
+            Some(i) if t[i..].to_lowercase().contains("förbund") => t[..i].trim().to_string(),
+            _ => t.trim().to_string(),
+        };
+    } else if c.len() >= 4 && minutes_of(&c[0].0).is_some() {
+        let Some(id) = c[2].1.clone() else { return };
+        let Some((home, away)) = c[1].0.split_once(" - ") else { return };
+        out.push(Listed {
+            id,
+            time: c[0].0.clone(),
+            home: home.trim().into(),
+            away: away.trim().into(),
+            league: league.clone(),
+            arena: c[3].0.clone(),
+            result: score_of(&c[2].0),
+        });
+    }
+}
+
+/// The day's list, by start time; None when it is not such a page. Games without a link to an events page
+/// (not reported on the site) are left out: they cannot be followed.
+pub fn parse_games(html: &str) -> Option<Vec<Listed>> {
+    let toks = tokens(html);
+    if !toks.iter().any(|t| matches!(t, Tok::Text(s) if s == "Games By Date")) {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut league = String::new();
+    // The rows, each cell's text and the events id linked from it; nested tables are not used on this page.
+    let mut cells: Vec<(String, Option<String>)> = Vec::new();
+    let mut in_cell = false;
+    for t in &toks {
+        match t {
+            Tok::Open { name, .. } if name == "tr" => {
+                cells.clear();
+                in_cell = false;
+            }
+            Tok::Close(n) if n == "tr" => {
+                games_row(std::mem::take(&mut cells), &mut league, &mut out);
+                in_cell = false;
+            }
+            Tok::Open { name, .. } if name == "td" || name == "th" => {
+                cells.push((String::new(), None));
+                in_cell = name == "td";
+            }
+            Tok::Open { name, attrs, .. } if name == "a" && in_cell => {
+                if let Some(i) = attrs.find("/Game/Events/") {
+                    let id: String = attrs[i + 13..].chars().take_while(char::is_ascii_digit).collect();
+                    if let Some(c) = cells.last_mut().filter(|_| !id.is_empty()) {
+                        c.1 = Some(id);
+                    }
+                }
+            }
+            Tok::Text(s) if in_cell => {
+                if let Some(c) = cells.last_mut() {
+                    if !c.0.is_empty() {
+                        c.0.push(' ');
+                    }
+                    c.0.push_str(s);
+                }
+            }
+            _ => {}
+        }
+    }
+    out.sort_by_key(|g| minutes_of(&g.time));
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -656,6 +777,7 @@ mod tests {
     const LIVE2: &str = include_str!("../tests/ovr/events-live-2.html");
     const FINAL: &str = include_str!("../tests/ovr/events-final.html");
     const LINEUP: &str = include_str!("../tests/ovr/lineup.html");
+    const GAMES: &str = include_str!("../tests/ovr/games-by-date.html");
 
     fn p(number: u32, first: &str, last: &str) -> Player {
         Player { number, first: first.into(), last: last.into() }
@@ -795,5 +917,36 @@ mod tests {
     fn entities_and_clocks() {
         assert_eq!(unescape("a &amp; b &#xD;&#xA;&#246; &bogus x"), "a & b \r\nö &bogus x");
         assert!(is_clock("07:24") && is_clock("65:00") && !is_clock("7:60") && !is_clock("TO") && !is_clock("12:3"));
+    }
+
+    #[test]
+    fn the_days_games() {
+        let games = parse_games(GAMES).unwrap();
+        // Only the games with an events page, by start time.
+        assert_eq!(games.len(), 18);
+        assert!(games.windows(2).all(|w| w[0].time <= w[1].time));
+        let g = games.iter().find(|g| g.id == "1195908").unwrap();
+        assert_eq!(
+            g,
+            &Listed {
+                id: "1195908".into(),
+                time: "09:30".into(),
+                home: "Försöksviks HC".into(),
+                away: "Ritningsbo IF".into(),
+                league: "U13P Grupp A Nord".into(),
+                arena: "Testhallen 1".into(),
+                result: Some((4, 2)),
+            }
+        );
+        let later = games.iter().find(|g| g.id == "1198724").unwrap();
+        assert_eq!((later.time.as_str(), later.result), ("14:10", None));
+        assert_eq!(g.status("2026-12-20", "2026-12-20", "14:12"), "final");
+        assert_eq!(later.status("2026-12-20", "2026-12-20", "14:12"), "live");
+        assert_eq!(later.status("2026-12-20", "2026-12-20", "14:09"), "later");
+        assert_eq!(later.status("2026-12-20", "2026-12-20", "17:10"), "final");
+        assert_eq!(later.status("2026-12-20", "2026-12-21", "08:00"), "final");
+        assert_eq!(later.status("2026-12-21", "2026-12-20", "23:00"), "later");
+        assert_eq!(g.json("final")["league"], "U13P Grupp A Nord");
+        assert_eq!(parse_games("<html><body>Something went wrong</body></html>"), None);
     }
 }

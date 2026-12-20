@@ -11,22 +11,25 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/ovr.rs`: OVR's public pages (stats.swehockey.se) parsed into events and a line-up, and two parses compared.
   No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
-  (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `ovr page|lineup FILE` and `ovr fail` for the
-  OVR fetcher, `restart` for a restart from the saved state). The OVR pages in `tests/ovr/` have the site's structure with invented teams and people.
+  (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
+  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state). The OVR pages in `tests/ovr/` have the site's
+  structure with invented teams and people.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
-  (`Folder` for now; the media scanner's index later). The device is behind a trait: rodio with feature `sound`,
+  (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
   a fake in the tests.
 - `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
   save rules of the `rinkdj-store` crate (`store/`, shared with the engine). The hub reaches the disk through a
   `Store`: `DiskStore` in the server, `MemStore` in the tests.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub.
+- `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
+- `src/config.rs` (feature `server`): `rinkdj.toml`.
 
 Try it by hand (fake audio, demo clips):
 
     cargo run -p rinkdj-rcp --features server     # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp
 
-With sound, the clips being the files in a folder (`goals/a` is `DIR/goals/a.mp3`, or `.flac .ogg .wav .m4a .opus`):
+With sound, the clips being the files in the media folder (`goals/a` is `DIR/goals/a.mp3`; see below):
 
     cargo run -p rinkdj-rcp --features server,sound -- --sound --media DIR
 
@@ -34,10 +37,71 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
-The state and the sessions are kept in `--data DIR` (default `$XDG_DATA_HOME/rinkdj`, as the engine).
+Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
+`--ovr`, `--game ID`. They override the config file. Without a media folder, a few demo clips.
 
-Not built yet: the media scanner (#6), Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
+A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
+`DIR/index.html` while `ws://host:5271/rcp` stays RCP:
+
+    cargo run -p rinkdj-rcp --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
+
+The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, as the
+engine).
+
+Not built yet: Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
 LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
+
+## The media folder
+
+As in CasparCG, songs are files in one folder on the server, and the server indexes it by itself:
+
+- Every file under the folder ending in `.mp3`, `.flac`, `.ogg`, `.oga`, `.wav`, `.m4a`, `.aac` or `.opus` is a
+  clip, named by its path without the extension: `goals/rock-the-rink.mp3` is `goals/rock-the-rink`. Hidden
+  files and folders (a leading `.`) are skipped. When two files give the same name, the first in order is used.
+- Title, artist and length come from the tags; a file without a title is named after the file. A file that
+  can't be read is left out and tried again at the next scan (it may still be being copied).
+- The index is cached in the data folder (`media-index.json`), keyed by path, size and modification time, so a
+  restart reads only new and changed files.
+- The folder is watched: a new, changed or removed file shows within 2 s (scanned once the folder has been
+  quiet for 0.3 s, at most 1.5 s after the first change).
+- A removed file's clip leaves `CLS`, and lanes that hold it report it `"missing": true`; `PLAY` of it answers
+  404 and it stays cued. A file with the same content under another name (now or later) is the same clip,
+  renamed: lanes and queues follow it to the new name. Content means SHA-256 over the size and the first and
+  last 64 KiB, so it is cheap on big files and network shares.
+- The sound edge finds a clip's file through the index (`MediaIndex::path`, its `Locate`).
+
+### Proposed spec addition: the `MEDIA` event
+
+Topic `STATE`. Sent when the media folder changed:
+
+    101 MEDIA
+    {"seq":7,"rev":12,"added":["goals/2027/rock-the-rink"],"removed":["pause/old"],"renamed":[{"from":"goals/rock-the-rink","to":"goals/2027/rock-the-rink"}]}
+
+- `added`: clips new in `CLS` (new files, files back again, the new names of renamed files) and clips whose
+  file changed (ask `CINF` again).
+- `removed`: clips whose file is gone; they are missing now.
+- `renamed`: the old name has left `CLS`; everything that held it now holds the new name.
+
+After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `QUEUE` again.
+A cue or queue entry whose file is gone carries `"missing": true` in `LOADBG`, `QUEUE` and `INFO`; the key is
+left out otherwise.
+
+## rinkdj.toml
+
+The server's settings, in the spirit of `casparcg.config`. Every key may be left out; command-line options
+override the file. `rinkdj.example.toml` shows them all. Unknown keys are an error, so typos don't pass.
+
+| Key | Default | |
+|---|---|---|
+| `paths.media` | none | The media folder. None: a few demo clips. `--media` |
+| `paths.data` | `$XDG_DATA_HOME/rinkdj` or `~/.local/share/rinkdj` | The server's own files (the media index cache). `--data` |
+| `rcp.address` | `127.0.0.1` | The address TCP and WebSocket listen on; `0.0.0.0` for other computers. `--listen`, `--ws` |
+| `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
+| `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
+| `[[channel]]` `id`, `output` | none | The sound output of each channel (not used yet). |
+| `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
+| `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
+| `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
 
 ## Proposed additions to the spec
 
@@ -147,7 +211,7 @@ with its `.bak`.
 | Command | Reply |
 |---|---|
 | `SESSION INFO` | `201` and `{"name","modified"}` |
-| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":[2,1]}` |
+| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1}}` |
 | `SESSION SAVE "name" [OVERWRITE]` | `202`; `403` when a session of that name exists (without OVERWRITE) or the name is not 1–60 characters with a letter or digit; `500 SESSION FAILED` when it cannot be written |
 | `SESSION SAVE` | `202`: saves the current session again; `402` when it has no name yet |
 | `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
@@ -179,7 +243,7 @@ Commands (all on topic MATCH):
 
 | Command | Reply |
 |---|---|
-| `MATCH INFO` | `201` and `{"game","ovr","home","away","score":[h,a],"period","clock","final","updated","stats"}` |
+| `MATCH INFO` | `201` and the match state (below) |
 | `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss]` | `202`; `403` while OVR is connected (its data rules) |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
@@ -194,10 +258,9 @@ Events:
   by a power-play goal) comes again with the same `id`; an event taken back comes with `"removed":true` and no
   details. The `id` is the clock, the type and the team (and a count when they repeat), so it does not change
   when players are added.
-- `MATCHINFO`: `{"score","period","clock","final"}` when one of them changes, by hand or from OVR.
-  From OVR the clock is what the site shows over the score: the time within the period at the last report, not a
-  running clock (the event clocks run over the whole game). The site sometimes leaves it out; the last one is kept.
-- `OVR`: `{"connected":true|false}`: true at the first page read, false after 3 failed fetches in a row.
+- `MATCHINFO`: see below, when one of its fields changes, by hand or from OVR.
+- `OVR`: see below, when one of its fields changes. `connected` is true at the first page read, false after 3
+  failed fetches in a row.
 
 `SUBSCRIBE` and `INFO` (without an address) include the `MATCH INFO` object as `match`. The read-out text, in
 Swedish or English, is built by the screen from these fields, not by the server.
@@ -212,3 +275,58 @@ and are never written to disk or to a log; the fetcher logs counts, times, event
 use invented names only. Ask the federation (Svenska Ishockeyförbundet; the site is made with Impleo IT Solutions)
 before spreading an app that reads the site automatically.
 
+### Proposed additions to the spec: the first RCP screen
+
+Not in the spec doc yet; built so a browser screen can follow a game with RCP alone.
+
+**Read marks**, shared by every screen, in memory only like the names:
+
+    MATCH READ <event id>     → 202 MATCH OK; 404 MATCH ERROR for an id not in the game
+    MATCH UNREAD <event id>   → 202 MATCH OK
+
+Every MATCH event object (the `MATCH` event, `MATCH LOG`, the state's `events`) has `"read"` (false when new)
+and `"changed"`. READ and UNREAD send the event again as `101 MATCH` with the new `read` (same id, the rest as
+before) to every screen subscribed to MATCH. A correction of a read event keeps `"read":true` and has
+`"changed":true` (the screen shows "ASSIST ADDED"/"CHANGED"); the next READ clears `changed`, as does UNREAD.
+A correction of an unread event stays unread. A removed event has `read` as it was and `changed` false. The marks
+go when another game is followed.
+
+**The day's games:**
+
+    MATCH GAMES [YYYY-MM-DD]  → 201 MATCH OK, then one JSON line:
+    [{"id":"1195846","time":"10:30","home":"…","away":"…","league":"U14F Grupp B","arena":"…","status":"final|live|later"}]
+
+Today (local time) without a date. Read from `/GamesByDate/{date}/ByTime/15` (15 is Stockholm) when asked and
+the list is older than 60 s; by start time. `league` is the group heading without the district. Only games with
+an events page are listed (the others cannot be followed). The list shows a result only for a finished game, so
+`status` is `final` with a result (or for an earlier day, or 3 hours after the start), `live` once the start
+time has passed, `later` before. `501 MATCH FAILED` without the `ovr` feature; `500 MATCH FAILED` when the site
+could not be read; `403` for a date that is not one.
+
+**The poller.** `MATCH GAME <id>` starts following a game, `MATCH GAME OFF` stops. `OVR` and the state carry
+
+    {"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
+
+`polling` is true when a game is set and the fetcher runs (`--ovr`); `last_update` is the site's "Last update"
+of the last page read. `OVR` is sent when one of them changes (so at every new "Last update").
+
+**MATCHINFO** is
+
+    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","final":false,
+     "home":{"name":"Testby HC","code":"TBY"},"away":{…},
+     "penalties":[{"team":"TBY","side":"home|away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]}
+
+`clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
+shows the time within the period over the score, and the periods before are added; it is never before the last
+event. It moves only when the site reports (or by hand), and is null after the game. `period` is 1–3, `"OT"` from
+the 4th on, 0 before the game. `home`/`away` are null until a page is read. `penalties` are the penalties that have
+started and whose `end` (the event's span, as OVR shortens it after a power-play goal) is after `clock`; none
+after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The screen
+counts down from `end`. `MATCH SET CLOCK` sets the total game time.
+
+**The match state** (`MATCH INFO`, `match` in `SUBSCRIBE`/`INFO`) is MATCHINFO's fields and OVR's, and
+`"ovr"` (= `connected`), `"updated"` (= `last_update`), `"stats"` (on a final page) and `"events"` (every event,
+oldest first, with `read` and `changed`).
+
+**Web files.** `rinkdj-rcp --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
+`/rcp` stays the WebSocket.
