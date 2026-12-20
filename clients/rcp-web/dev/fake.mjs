@@ -12,7 +12,7 @@
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
-// /fake/timeout (a new event).
+// /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -335,6 +335,7 @@ function run(c, p) {
   }
 }
 
+let storm = null;
 let silentUntil = 0, hold = '', lastStop = null;
 const received = [], ran = [];
 const remembered = new Map();   // HELLO name (else the connection) → Map(REQ id → {reply, at})
@@ -455,6 +456,28 @@ const server = http.createServer((req, res) => {
         const n = events.filter(x => x.type === 'timeout').length;
         const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };
         events.push(e); event('MATCH', e, 'MATCH');
+        break;
+      }
+      // A storm of redraws: every ?ms= (50) for ?for= ms (10000), a cue changes (LOADBG and the whole STATE), an
+      // event changes (MATCH) and TIME goes out; ?keep=1-20 starts that lane again whenever it stops. ?for=0 ends it.
+      case '/fake/storm': {
+        clearInterval(storm);
+        const until = Date.now() + (q.for === undefined ? 10000 : +q.for), keep = q.keep;
+        let flip = false;
+        if (+q.for !== 0) storm = setInterval(() => {
+          if (Date.now() > until) { clearInterval(storm); return; }
+          flip = !flip;
+          const ln = channels[1].layers[10];
+          ln.background = { clip: flip ? 'pause/organ-loop' : 'intermission/warm-up-mix', seek: 0 };
+          event('LOADBG', { layer: '1-10', ...ln.background });
+          if (events[0]) { events[0].changed = flip; event('MATCH', events[0], 'MATCH'); }
+          if (keep) {
+            const [c, l] = keep.split('-'), k = channels[c].layers[l];
+            if (!k.foreground && !k.suspended) { if (!k.background) k.background = { clip: 'pause/breathe-instrumental', seek: 0 }; run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', keep]); }
+          }
+          event('STATE', { channels: snapshot(), match: { ...match, events } });
+          for (const [a, t] of Object.entries(started)) event('TIME', { layer: a, position: Date.now() - t }, 'TIME');
+        }, +q.ms || 50);
         break;
       }
       case '/fake/assist': {

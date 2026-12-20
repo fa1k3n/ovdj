@@ -45,8 +45,8 @@ the desktop client (Qt) and the web client the engine serves to phones.
 cp clients/qt/README.md README-desktop.md
 
 %build
-# only the engine: the workspace's other member (rcp) is a library the engine does not ship
-cargo build --release --locked -p rinkdj-engine
+# the engine, and the Stream Deck helper the desktop app starts (rinkdj-rcp is not shipped yet)
+cargo build --release --locked -p rinkdj-engine -p rinkdj-deck
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
 
@@ -57,6 +57,7 @@ QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
 
 %install
 install -Dm755 target/release/rinkdj-engine %{buildroot}%{_bindir}/rinkdj-engine
+install -Dm755 target/release/rinkdj-deck %{buildroot}%{_bindir}/rinkdj-deck
 %cmake_install
 mkdir -p %{buildroot}%{_datadir}/rinkdj/web
 cp -a clients/web/. %{buildroot}%{_datadir}/rinkdj/web/
@@ -74,6 +75,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.deskto
 %doc README.md README-desktop.md docs/protocol.md
 %{_bindir}/rinkdj-engine
 %{_bindir}/rinkdj-desktop
+%{_bindir}/rinkdj-deck
 %{_datadir}/rinkdj/
 %{_datadir}/applications/rinkdj-desktop.desktop
 %{_datadir}/icons/hicolor/*/apps/rinkdj.*

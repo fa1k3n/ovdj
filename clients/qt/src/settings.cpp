@@ -8,6 +8,7 @@ Settings::Settings(QObject *parent)
     if (!skins().contains(m_skin))
         m_skin = "lcars";
     m_covers = m_store.value("covers", true).toBool();
+    m_deck = m_store.value("deck", false).toBool();
     m_url = normalizeUrl(m_store.value("engine", DefaultUrl).toString());
     if (m_url.isEmpty())
         m_url = DefaultUrl;
@@ -29,6 +30,14 @@ void Settings::setCovers(bool on) {
     m_covers = on;
     m_store.setValue("covers", on);
     emit coversChanged();
+}
+
+void Settings::setDeck(bool on) {
+    if (on == m_deck)
+        return;
+    m_deck = on;
+    m_store.setValue("deck", on);
+    emit deckChanged();
 }
 
 void Settings::setEngineUrl(const QString &text) {

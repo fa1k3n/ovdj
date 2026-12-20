@@ -16,7 +16,7 @@ spotify = ["audio", "rinkdj-spotify/browser"]
 # A fallback player inside the engine, through librespot (--spotify-player librespot).
 librespot = ["spotify", "rinkdj-spotify/librespot"]
 # A Stream Deck XL on USB (hidapi), and its key pictures (resvg). Without it the Deck views still work.
-deck = ["dep:elgato-streamdeck", "dep:image", "dep:resvg"]
+deck = ["rinkdj-deck/device"]
 
 [lints]
 workspace = true
@@ -24,9 +24,7 @@ workspace = true
 [dependencies]
 anyhow = "1"
 rinkdj-store = { path = "../store" }
-elgato-streamdeck = { version = "0.14", optional = true }
-image = { version = "0.25", default-features = false, optional = true }
-resvg = { version = "0.51", optional = true }
+rinkdj-deck = { path = "../deck", default-features = false }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 rinkdj-spotify = { path = "../spotify", features = ["service"] }

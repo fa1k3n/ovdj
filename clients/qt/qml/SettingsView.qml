@@ -1,7 +1,7 @@
 import QtQuick
 import RinkDJ.Core
 
-// Where the engine is, the Spotify login, the skin, cover art, and the photo credits (DC-02, DC-10, DC-11, DC-12, SP-03, SP-05).
+// Where the engine is, the Spotify login, the Stream Deck, the skin, cover art, and the photo credits (DC-02, DC-10, DC-11, DC-12, SP-03, SP-05, SD-12).
 Item {
     id: v
     objectName: "view-settings"
@@ -82,6 +82,43 @@ Item {
                         Field { id: paste; objectName: "spotify-paste"; width: parent.width - pasteBtn.width - 8; placeholderText: (v.sp.redirect || "") + "?code=…"; onAccepted: pasteBtn.clicked() }
                         Btn { id: pasteBtn; objectName: "spotify-paste-done"; height: 40; text: qsTr("Done"); enabled: paste.text.trim() !== ""
                               onClicked: Engine.spotifyCode(paste.text) } } }
+            }
+        }
+        Panel {
+            width: parent.width; height: deckCol.height + 60
+            title: qsTr("Stream Deck")
+            accent: Rink.home
+            Column {
+                id: deckCol
+                width: parent.width; spacing: 10
+                Toggle { objectName: "toggle-deck"; on: AppSettings.deck; text: qsTr("Stream Deck"); onToggled: AppSettings.deck = !AppSettings.deck }
+                Txt { objectName: "deck-helper-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
+                      color: !AppSettings.deck ? Rink.mute : DeckHelper.error ? Rink.warn : DeckHelper.rcpConnected ? Rink.ok : Rink.ink
+                      text: {
+                          if (!AppSettings.deck) return qsTr("Off")
+                          if (DeckHelper.error) return DeckHelper.error
+                          if (!DeckHelper.running) return qsTr("Starting …")
+                          if (!DeckHelper.rcpConnected) return qsTr("Connecting …")
+                          return DeckHelper.deckConnected ? qsTr("Connected · Stream Deck ready") : qsTr("Connected · no Stream Deck plugged in")
+                      } }
+                Row { spacing: 8
+                    visible: AppSettings.deck
+                    Repeater {
+                        model: [["lcars", qsTr("LCARS")], ["solarized-dark", qsTr("Solarized Dark")], ["solarized-light", qsTr("Solarized Light")]]
+                        Btn { required property var modelData
+                              objectName: "deckhelper-skin-" + modelData[0]; text: modelData[1]; height: 32
+                              kind: DeckHelper.skin === modelData[0] ? "acc" : ""
+                              onClicked: DeckHelper.skin = modelData[0] } } }
+                Row { spacing: 8
+                    visible: AppSettings.deck
+                    Repeater {
+                        model: [30, 50, 70, 100]
+                        Btn { required property var modelData
+                              objectName: "deckhelper-bright-" + modelData; text: modelData + " %"; height: 32
+                              kind: DeckHelper.brightness === modelData ? "acc" : ""
+                              onClicked: DeckHelper.brightness = modelData } } }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("Drives a Stream Deck XL plugged into this computer. Only one program can use the deck: start the engine with --no-deck while this is on.") }
             }
         }
         Panel {
