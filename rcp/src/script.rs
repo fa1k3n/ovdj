@@ -17,7 +17,12 @@
 //!   was read, DATE being today and HH:MM the local time (the edge's clock); `ovr poller`: the fetcher runs.
 //! - `restart`: the server stops and starts again from the state it saved (in memory here); every screen's
 //!   connection is closed and the current one connects again, not subscribed.
+//! - `spotify fail URI`: Spotify could not play this track after it started.
 //! - `#` starts a comment; empty lines are skipped.
+//!
+//! Spotify is simulated, as `--spotify-sim` does it: any login works (the sign-in page's state is `sim`), a link
+//! gives made-up tracks (a track is 181 000 ms long, an album or a playlist has three), and a track whose ID starts
+//! with 0000 is not found.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -26,7 +31,7 @@ use serde_json::Value;
 use std::path::Path;
 
 use crate::core::{ClipInfo, Core, MediaChange};
-use crate::hub::{Hub, Id, Out};
+use crate::hub::{Done, Hub, Id, Job, JobOp, Out, spotify_json};
 use crate::ovr;
 use crate::state::{MemStore, State};
 
@@ -44,6 +49,7 @@ pub fn run(text: &str) -> Result<(), String> {
 pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let disk = MemStore::default();
     let mut hub = Hub::new(Core::new()).with_store(Box::new(disk.clone()));
+    hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
     let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
     let mut now = 0u64;
@@ -76,6 +82,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
                 hub.restore(st);
             }
+            hub.spotify_status(spotify_json(&sim_status("out", None, None)), now);
             screens.clear();
             screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
         } else if l == "disconnect" {
@@ -100,7 +107,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 _ => return Err(at("rename takes two clips, missing one".into())),
             };
             let out = hub.media(&change, now);
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
         } else if let Some(rest) = l.strip_prefix("ovr ") {
             ensure_read(&screens[&cur])?;
             let game = hub.game.game.clone().unwrap_or_default();
@@ -132,18 +139,22 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 }
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
             };
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
+        } else if let Some(uri) = l.strip_prefix("spotify fail ") {
+            ensure_read(&screens[&cur])?;
+            let out = hub.spotify_failed(uri.trim(), now);
+            deliver(out, &mut hub, now, &mut screens);
         } else if let Some(line) = l.strip_prefix(">> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
             let out = hub.line(s.id, line, now);
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
             screens.get_mut(&cur).expect("screen").got.clear();
         } else if let Some(line) = l.strip_prefix("> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
             let out = hub.line(s.id, line, now);
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
         } else if let Some(want) = l.strip_prefix("<~ ") {
             let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
@@ -161,7 +172,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             ensure_read(&screens[&cur])?;
             now += ms.trim().parse::<u64>().map_err(|_| at("@ takes +milliseconds".into()))?;
             let out = hub.tick(now);
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
         } else {
             return Err(at("not an instruction".into()));
         }
@@ -174,7 +185,55 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     Ok(())
 }
 
-fn deliver(out: Out, screens: &mut HashMap<String, Screen>) {
+/// Hand the lines to the screens, and do the Spotify jobs as the simulation does (their replies follow).
+fn deliver(out: Out, hub: &mut Hub, now: u64, screens: &mut HashMap<String, Screen>) {
+    let jobs = out.jobs.clone();
+    hand(out, screens);
+    for job in jobs {
+        let done = sim_job(hub, &job, now, screens);
+        let out = hub.spotify_done(job, done, now);
+        hand(out, screens);
+    }
+}
+
+fn sim_status(state: &'static str, user: Option<&str>, url: Option<String>) -> spotify::Status {
+    spotify::Status { state, user: user.map(String::from), text: None, url, redirect: spotify::REDIRECT, sim: true }
+}
+
+/// A Spotify job, simulated.
+fn sim_job(hub: &mut Hub, job: &Job, now: u64, screens: &mut HashMap<String, Screen>) -> Done {
+    let mut status = |hub: &mut Hub, s: spotify::Status| {
+        let out = hub.spotify_status(spotify_json(&s), now);
+        hand(out, screens);
+    };
+    let tracks = |link: &str| match spotify::parse_link(link) {
+        None => Done::Refused(403),
+        Some(l) if l.id.starts_with("0000") => Done::Refused(404),
+        Some(l) => Done::Tracks(spotify::sim_tracks(&l)),
+    };
+    match &job.op {
+        JobOp::Login => {
+            let url = format!("{}?client_id=sim&state=sim", spotify::AUTH);
+            status(hub, sim_status("login", None, Some(url.clone())));
+            Done::Url(url)
+        }
+        JobOp::Code(u) => match spotify::code_from_redirect(u) {
+            Ok((_, state)) if state == "sim" => {
+                status(hub, sim_status("ready", Some("Test User"), None));
+                Done::Ok
+            }
+            _ => Done::Refused(403),
+        },
+        JobOp::Logout => {
+            status(hub, sim_status("out", None, None));
+            Done::Ok
+        }
+        JobOp::Link(l) => tracks(l),
+        JobOp::Length { clip, .. } => tracks(clip),
+    }
+}
+
+fn hand(out: Out, screens: &mut HashMap<String, Screen>) {
     for (id, line) in out.lines {
         if let Some(s) = screens.values_mut().find(|s| s.id == id) {
             s.got.push_back(line);

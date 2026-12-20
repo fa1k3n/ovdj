@@ -189,6 +189,13 @@ pub enum Audio {
         level: f64,
         ms: u64,
     },
+    /// Hold a Spotify track ready at `from`, so that its `Start` begins in ms: the one hot Spotify cue. Only one
+    /// Spotify track can sound at a time, so the edge loads it when no Spotify track sounds.
+    Cue {
+        lane: Addr,
+        clip: String,
+        from: u64,
+    },
     /// How the channel's levels map to gain from now.
     Curve {
         channel: u32,
@@ -251,7 +258,7 @@ pub struct Core {
     pub(crate) hot: Option<Addr>,
 }
 
-fn is_spotify(clip: &str) -> bool {
+pub fn is_spotify(clip: &str) -> bool {
     clip.starts_with("spotify:")
 }
 
@@ -339,22 +346,21 @@ impl Core {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
                 let seek = self.seek_for(*addr, clip, *seek, info.length)?;
-                if is_spotify(clip) {
-                    self.hot = Some(*addr);
-                }
                 self.lane(*addr)?.bg = Some(Cue { clip: clip.clone(), seek, mix: *mix });
-                self.cued(*addr, &mut fx);
+                self.cued(*addr, true, &mut fx);
                 Reply::Ok
             }
             Command::Play { addr, clip: Some(clip), seek, mix } => {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
                 let seek = self.seek_for(*addr, clip, *seek, info.length)?;
+                let dip = self.dips(*addr, clip, true);
+                let mix = mix.unwrap_or(0);
                 if self.lane(*addr)?.fg.is_some() {
-                    self.end(*addr, "REPLACED", mix.unwrap_or(0), &mut fx);
+                    self.end(*addr, "REPLACED", if dip { mix / 2 } else { mix }, &mut fx);
                 }
                 let fg = Fg { clip: clip.clone(), length: info.length, start: seek, pos: seek, since: now, run: Run::Running };
-                self.start(*addr, fg, mix.unwrap_or(0), now, &mut fx);
+                self.start(*addr, fg, mix, dip, now, &mut fx);
                 Reply::Ok
             }
             Command::Play { addr, clip: None, mix, .. } => {
@@ -367,8 +373,9 @@ impl Core {
                         let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
                         let info = self.clip(&clip)?;
                         let cue = self.lane(*addr)?.bg.take().expect("cued");
+                        let dip = self.dips(*addr, &cue.clip, false);
                         let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running };
-                        self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), now, &mut fx);
+                        self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), dip, now, &mut fx);
                     }
                 }
                 Reply::Ok
@@ -416,7 +423,7 @@ impl Core {
                     self.end(*addr, "CLEARED", 0, &mut fx);
                 }
                 if self.lane(*addr)?.bg.take().is_some() {
-                    fx.ev("LOADBG", json!({"layer": addr.to_string(), "clip": null}));
+                    self.cued(*addr, false, &mut fx);
                 }
                 self.resume_covered(addr.channel, now, &mut fx);
                 Reply::Ok
@@ -457,7 +464,7 @@ impl Core {
                     queued = true;
                 }
                 if cued {
-                    self.cued(*addr, &mut fx);
+                    self.cued(*addr, false, &mut fx);
                 }
                 if queued {
                     self.queue_event(*addr, &mut fx);
@@ -487,8 +494,26 @@ impl Core {
         Ok((reply, fx))
     }
 
-    /// The `LOADBG` event for what a lane has cued.
-    fn cued(&self, a: Addr, fx: &mut Fx) {
+    /// The `LOADBG` event for what a lane has cued. A Spotify cue that the operator cued (`take`), or that came
+    /// from the queue while no other Spotify cue is hot, becomes the hot one: the audio edge holds it ready. The
+    /// lane that was hot before hears that it no longer is.
+    fn cued(&mut self, a: Addr, take: bool, fx: &mut Fx) {
+        let bg = self.channels[&a.channel].lanes[&a.layer.expect("lane")].bg.clone();
+        let mut cooled = None;
+        if let Some(c) = bg.as_ref().filter(|c| is_spotify(&c.clip)) {
+            let free = self.hot.is_none_or(|h| h == a || !self.spotify_cue(h));
+            if take || free {
+                cooled = self.hot.replace(a).filter(|h| *h != a && self.spotify_cue(*h));
+                fx.audio.push(Audio::Cue { lane: a, clip: c.clip.clone(), from: c.seek });
+            }
+        }
+        self.loadbg_event(a, fx);
+        if let Some(h) = cooled {
+            self.loadbg_event(h, fx);
+        }
+    }
+
+    fn loadbg_event(&self, a: Addr, fx: &mut Fx) {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
         match &lane.bg {
             Some(c) => {
@@ -500,34 +525,79 @@ impl Core {
         }
     }
 
+    /// Has lane `a` a Spotify cue?
+    fn spotify_cue(&self, a: Addr) -> bool {
+        self.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)).and_then(|l| l.bg.as_ref()).is_some_and(|c| is_spotify(&c.clip))
+    }
+
+    /// Would starting `clip` in lane `a` dip? Only one Spotify track can sound at a time, so a Spotify track that
+    /// starts while another plays (in this lane too, when `here`) cannot mix with it: the other fades out over
+    /// half the MIX, then the new one fades in over the other half.
+    fn dips(&self, a: Addr, clip: &str, here: bool) -> bool {
+        is_spotify(clip)
+            && self.channels.iter().any(|(c, ch)| {
+                ch.lanes.iter().any(|(n, l)| {
+                    let other = Addr { channel: *c, layer: Some(*n) } != a;
+                    (here || other) && l.fg.as_ref().is_some_and(|f| f.run == Run::Running && is_spotify(&f.clip))
+                })
+            })
+    }
+
+    /// For a dip: a Spotify track playing on another channel ends, as covering does on this one.
+    fn end_spotify_elsewhere(&mut self, a: Addr, fade: u64, fx: &mut Fx) {
+        let others: Vec<Addr> = self
+            .channels
+            .iter()
+            .filter(|(c, _)| **c != a.channel)
+            .flat_map(|(c, ch)| {
+                ch.lanes
+                    .iter()
+                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && is_spotify(&f.clip)))
+                    .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
+            })
+            .collect();
+        for o in others {
+            self.end(o, "REPLACED", fade, fx);
+        }
+    }
+
     fn queue_event(&self, a: Addr, fx: &mut Fx) {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
         fx.ev("QUEUE", json!({"layer": a.to_string(), "queue": self.queue_json(&lane.queue), "history": history_json(&lane.history)}));
     }
 
     /// Start `fg` in lane `a`: lanes below it are covered, lanes above it end.
-    fn start(&mut self, a: Addr, mut fg: Fg, mix: u64, now: u64, fx: &mut Fx) {
+    /// With `dip`, the MIX is halved: the others fade out over one half, this one fades in over the other.
+    fn start(&mut self, a: Addr, mut fg: Fg, mix: u64, dip: bool, now: u64, fx: &mut Fx) {
         let layer = a.layer.expect("lane");
-        self.cover(a, mix, now, fx);
+        let mix = if dip { mix / 2 } else { mix };
+        self.cover(a, mix, dip, now, fx);
+        if dip {
+            self.end_spotify_elsewhere(a, mix, fx);
+        }
         fg.since = now;
         fg.run = Run::Running;
-        fx.ev("PLAY", json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos, "length": fg.length}));
+        let mut ev = json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos, "length": fg.length});
+        if dip {
+            ev["mix"] = "dip".into();
+        }
+        fx.ev("PLAY", ev);
         fx.audio.push(Audio::Start { lane: a, clip: fg.clip.clone(), from: fg.pos, fade_in: mix });
         self.channels.get_mut(&a.channel).expect("channel").lanes.get_mut(&layer).expect("lane").fg = Some(fg);
     }
 
     /// Before lane `a` sounds: end the lanes above it and cover the sounding lanes below it.
-    fn cover(&mut self, a: Addr, mix: u64, now: u64, fx: &mut Fx) {
+    fn cover(&mut self, a: Addr, mix: u64, dip: bool, now: u64, fx: &mut Fx) {
         let layer = a.layer.expect("lane");
         let ch = &self.channels[&a.channel];
-        let others: Vec<(u32, bool, bool)> = ch
+        let others: Vec<(u32, bool, bool, bool)> = ch
             .lanes
             .iter()
             .rev()
             .filter(|(n, l)| **n != layer && l.fg.is_some())
-            .map(|(n, l)| (*n, l.fg.as_ref().is_some_and(Fg::sounding), l.resume))
+            .map(|(n, l)| (*n, l.fg.as_ref().is_some_and(Fg::sounding), l.resume, l.fg.as_ref().is_some_and(|f| is_spotify(&f.clip))))
             .collect();
-        for (n, sounding, resume) in others {
+        for (n, sounding, resume, spotify) in others {
             let other = Addr { channel: a.channel, layer: Some(n) };
             if n > layer {
                 self.end(other, "REPLACED", mix, fx);
@@ -536,7 +606,8 @@ impl Core {
                 fg.settle(now);
                 fg.run = Run::Suspended { paused: fg.run == Run::Paused };
                 fx.ev("SUSPEND", json!({"layer": other.to_string(), "clip": fg.clip, "position": fg.pos}));
-                fx.audio.push(Audio::Pause { lane: other, fade: mix.max(FADE) });
+                // In a dip the Spotify track must be out of the way quickly: no longer than the dip's half.
+                fx.audio.push(Audio::Pause { lane: other, fade: if dip && spotify { mix } else { mix.max(FADE) } });
             } else if sounding {
                 self.end(other, "REPLACED", mix, fx);
             }
@@ -545,11 +616,21 @@ impl Core {
 
     /// Let a paused or suspended lane sound again, covering the rest as a start does.
     fn wake(&mut self, a: Addr, fade_in: u64, now: u64, fx: &mut Fx) {
-        self.cover(a, fade_in, now, fx);
+        let clip = self.lane(a).expect("lane").fg.as_ref().expect("fg").clip.clone();
+        let dip = self.dips(a, &clip, false);
+        let fade_in = if dip { fade_in / 2 } else { fade_in };
+        self.cover(a, fade_in, dip, now, fx);
+        if dip {
+            self.end_spotify_elsewhere(a, fade_in, fx);
+        }
         let fg = self.lane(a).expect("lane").fg.as_mut().expect("fg");
         fg.since = now;
         fg.run = Run::Running;
-        fx.ev("RESUME", json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos}));
+        let mut ev = json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos});
+        if dip {
+            ev["mix"] = "dip".into();
+        }
+        fx.ev("RESUME", ev);
         fx.audio.push(Audio::Resume { lane: a, fade_in });
     }
 
@@ -567,7 +648,7 @@ impl Core {
         if lane.bg.is_none() {
             if let Some(next) = lane.queue.pop_front() {
                 lane.bg = Some(next);
-                self.cued(a, fx);
+                self.cued(a, false, fx);
             }
         }
         self.queue_event(a, fx);
@@ -619,6 +700,27 @@ impl Core {
         if self.lane(a).is_ok_and(|l| l.fg.is_some()) {
             self.end(a, "FAILED", 0, &mut fx);
             self.resume_covered(a.channel, now, &mut fx);
+        }
+        fx
+    }
+
+    /// A Spotify track could not play (Spotify said so after it started): the lanes playing it fail.
+    pub fn spotify_failed(&mut self, clip: &str, now: u64) -> Fx {
+        let lanes: Vec<Addr> = self
+            .channels
+            .iter()
+            .flat_map(|(c, ch)| {
+                ch.lanes
+                    .iter()
+                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.clip == clip && f.sounding()))
+                    .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
+            })
+            .collect();
+        let mut fx = Fx::default();
+        for a in lanes {
+            let f = self.failed(a, now);
+            fx.events.extend(f.events);
+            fx.audio.extend(f.audio);
         }
         fx
     }
@@ -705,10 +807,7 @@ impl Core {
                 let lane = self.lane(a)?;
                 if lane.bg.is_none() {
                     lane.bg = Some(cue);
-                    if is_spotify(clip) {
-                        self.hot = Some(a);
-                    }
-                    self.cued(a, fx);
+                    self.cued(a, true, fx);
                 } else {
                     let n = at.map(|n| n - 1).unwrap_or(lane.queue.len());
                     lane.queue.insert(n, cue);
@@ -745,7 +844,7 @@ impl Core {
                     lane.history.insert(0, c);
                 }
                 lane.bg = lane.queue.pop_front();
-                self.cued(a, fx);
+                self.cued(a, true, fx);
                 self.queue_event(a, fx);
             }
             QueueOp::Prev => {
@@ -761,7 +860,7 @@ impl Core {
                     lane.queue.push_front(c);
                 }
                 lane.bg = Some(back);
-                self.cued(a, fx);
+                self.cued(a, true, fx);
                 self.queue_event(a, fx);
             }
             QueueOp::List => {
@@ -919,7 +1018,7 @@ impl Core {
             for (n, l) in &ch.lanes {
                 let a = Addr { channel: *c, layer: Some(*n) };
                 if l.bg.as_ref().is_some_and(|b| touched.contains(&b.clip)) {
-                    self.cued(a, &mut fx);
+                    self.loadbg_event(a, &mut fx);
                 }
                 if l.queue.iter().chain(&l.history).any(|q| touched.contains(&q.clip)) {
                     self.queue_event(a, &mut fx);
@@ -1244,5 +1343,80 @@ mod tests {
         assert_eq!(names(&fx), ["END", "LOADBG", "QUEUE"]);
         assert_eq!(fx.events[0].body["reason"], "FAILED");
         assert!(c.running(600).is_empty());
+    }
+
+    const SA: &str = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
+    const SB: &str = "spotify:track:7ouMYWpwJ422jRcDASZB7P";
+
+    fn spotify_core() -> Core {
+        let mut c = core();
+        for n in [SA, SB] {
+            c.media.insert(n.into(), ClipInfo { length: 200_000, title: None, artist: None });
+        }
+        c
+    }
+
+    #[test]
+    fn spotify_after_spotify_is_a_dip() {
+        let mut c = spotify_core();
+        c.apply(&play(SA, 20), 0).unwrap();
+        let (_, fx) = c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000) }, 5_000).unwrap();
+        assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
+        assert_eq!(fx.events[1].body["mix"], "dip");
+        assert_eq!(
+            fx.audio,
+            [Audio::Pause { lane: at(20), fade: 500 }, Audio::Start { lane: at(60), clip: SB.into(), from: 0, fade_in: 500 }],
+            "half the MIX out, without the cover's 800 ms floor, and half in"
+        );
+        // A local song over Spotify mixes as before.
+        let (_, fx) = c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000) }, 6_000).unwrap();
+        assert!(fx.events.iter().all(|e| e.body.get("mix").is_none()));
+        assert!(fx.audio.contains(&Audio::Start { lane: at(60), clip: "goals/a".into(), from: 0, fade_in: 1000 }));
+    }
+
+    #[test]
+    fn a_spotify_song_replacing_one_in_its_lane_dips_too() {
+        let mut c = spotify_core();
+        c.apply(&play(SA, 60), 0).unwrap();
+        let (_, fx) = c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600) }, 1_000).unwrap();
+        assert_eq!(fx.audio[0], Audio::Stop { lane: at(60), fade: 300 });
+        assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["mix"], "dip");
+        // Spotify on another channel ends.
+        let ch2 = Addr { channel: 2, layer: Some(10) };
+        let (_, fx) = c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None }, 2_000).unwrap();
+        assert_eq!(names(&fx), ["END", "QUEUE", "PLAY"]);
+        assert_eq!(fx.events[0].body["layer"], "1-60");
+    }
+
+    #[test]
+    fn one_spotify_cue_is_hot() {
+        let mut c = spotify_core();
+        let (_, fx) = c.apply(&Command::LoadBg { addr: at(60), clip: SA.into(), seek: Some(24_000), mix: None }, 0).unwrap();
+        assert_eq!(fx.audio, [Audio::Cue { lane: at(60), clip: SA.into(), from: 24_000 }]);
+        assert_eq!(fx.events[0].body["hot"], true);
+        // The operator cues another: it is hot, and the first hears it no longer is.
+        let (_, fx) = c.apply(&Command::LoadBg { addr: at(20), clip: SB.into(), seek: Some(0), mix: None }, 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG", "LOADBG"]);
+        assert_eq!((fx.events[0].body["layer"].as_str(), fx.events[0].body["hot"].as_bool()), (Some("1-20"), Some(true)));
+        assert_eq!((fx.events[1].body["layer"].as_str(), fx.events[1].body["hot"].as_bool()), (Some("1-60"), Some(false)));
+        // A cue from the queue does not take the hot cue from another lane.
+        c.apply(&Command::LoadBg { addr: at(60), clip: SA.into(), seek: Some(0), mix: None }, 0).unwrap();
+        let add = |clip: &str| Command::Queue { addr: at(30), op: QueueOp::Add { clip: clip.into(), seek: Some(0), at: None } };
+        c.apply(&add("goals/b"), 0).unwrap();
+        c.apply(&add(SB), 0).unwrap();
+        c.apply(&Command::Play { addr: at(30), clip: None, seek: Some(0), mix: None }, 0).unwrap();
+        let fx = c.tick(90_000);
+        let cue = fx.events.iter().find(|e| e.name == "LOADBG").unwrap();
+        assert_eq!((cue.body["layer"].as_str(), cue.body["hot"].as_bool()), (Some("1-30"), Some(false)));
+        assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Cue { .. })));
+    }
+
+    #[test]
+    fn a_spotify_failure_ends_the_lanes_playing_it() {
+        let mut c = spotify_core();
+        c.apply(&play(SA, 60), 0).unwrap();
+        assert!(c.spotify_failed(SB, 100).events.is_empty());
+        let fx = c.spotify_failed(SA, 100);
+        assert_eq!(fx.events[0].body["reason"], "FAILED");
     }
 }
