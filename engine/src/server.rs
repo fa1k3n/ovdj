@@ -383,8 +383,36 @@ pub fn router(app: Arc<App>, web: PathBuf) -> Router {
     Router::new()
         .route("/ws", get(ws))
         .route("/health", get(|| async { "ok" }))
+        .route("/spotify/player", get(spotify_page))
+        .route("/spotify/player/ws", get(spotify_page_ws))
         .fallback_service(ServeDir::new(web))
         .with_state(app)
+}
+
+/// Spotify's web player page, which the engine's own browser opens (SP-11).
+async fn spotify_page() -> impl IntoResponse {
+    #[cfg(feature = "spotify")]
+    return axum::response::Html(spotify::browser::PAGE).into_response();
+    #[cfg(not(feature = "spotify"))]
+    return axum::http::StatusCode::NOT_FOUND.into_response();
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(not(feature = "spotify"), allow(dead_code))]
+struct PageKey {
+    #[serde(default)]
+    key: String,
+}
+
+/// The player page's connection; only with the key the engine gave its own browser.
+async fn spotify_page_ws(ws: WebSocketUpgrade, axum::extract::Query(k): axum::extract::Query<PageKey>, State(app): State<Arc<App>>) -> axum::response::Response {
+    #[cfg(feature = "spotify")]
+    if app.spotify.page_key_ok(&k.key) {
+        let sp = app.spotify.clone();
+        return ws.on_upgrade(move |sock| sp.page_connected(sock)).into_response();
+    }
+    let _ = (ws, k, app);
+    axum::http::StatusCode::FORBIDDEN.into_response()
 }
 
 async fn ws(ws: WebSocketUpgrade, State(app): State<Arc<App>>) -> impl IntoResponse {

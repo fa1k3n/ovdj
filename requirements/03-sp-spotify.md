@@ -1,6 +1,8 @@
 # SP: Spotify
 
-The engine plays Spotify tracks itself, as it plays local files. It uses librespot, an open-source Spotify client, so the music comes out of the same sound output with the same fades, volume, start points and play lengths. Spotify Premium is needed.
+The engine plays Spotify tracks through its own mix, as it plays local files: the same sound output, fades, volume, start points and play lengths. It runs Spotify’s own web player (the Web Playback SDK) in a browser it starts itself, without a window, and takes that browser’s sound into its mix, much as CasparCG’s HTML producer runs a browser as a source. Spotify Premium and the owner’s own Spotify app (a free developer app) are needed.
+
+librespot, an open-source Spotify client inside the engine, is kept as a fallback (`--spotify-player librespot`). Spotify refuses it the keys to the audio on many accounts (“audio key error”), so it is not the default.
 
 | ID | Requirement | Pri | Ver | Status |
 |----|-------------|-----|-----|--------|
@@ -14,6 +16,10 @@ The engine plays Spotify tracks itself, as it plays local files. It uses libresp
 | SP-08 | When a Spotify track cannot play (not logged in, no network, not available), the engine tells every controller, marks nothing as played and goes on as when the track ends. | M | T | Implemented |
 | SP-09 | A Spotify track starts playing within 2 seconds of the button press on the arena's network. The next track of the slot is fetched in advance. | S | D | Draft |
 | SP-10 | The tests run without a Spotify account, against a simulated Spotify. | M | I | Implemented |
+| SP-11 | Spotify tracks play through Spotify’s web player in a browser that the engine starts, stops and restarts by itself, with no window. The browser’s sound reaches the speakers only through the engine’s mix. | M | D | Implemented |
+| SP-12 | The engine logs in with the owner’s own Spotify app, given once with `--spotify-client-id` and kept in the data folder. Without it, the login explains how to create one. | M | T | Implemented |
+
+**Verification (2026-12-20, Fedora 44 laptop):** with a real Spotify Premium account through the web player: the login, the player starting without a window, a track starting in 150–550 ms, fade, pause and resume through the engine’s mix (SP-01, SP-02, SP-04, SP-11, SP-12). Engine unit tests: `spotify/webapi.rs`, `spotify/browser.rs` and `spotify/tap.rs`. Only Linux (PipeWire) is built so far; see `spotify/tap.rs` for Windows and macOS.
 
 **Verification (2026-12-19, Fedora 45):**
 - Engine unit tests (`spotify.rs`, `game.rs`): links, the login check, the sample buffer and failed tracks, against the simulation.

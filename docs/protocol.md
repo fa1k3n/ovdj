@@ -74,7 +74,7 @@ the package) only root can open the deck; the engine then logs that it found a d
 
 ## Spotify
 
-See requirements/03-sp-spotify.md. The engine plays Spotify tracks itself, through librespot, into its own sound output. Fades, volume and pausing therefore work as for local files.
+See requirements/03-sp-spotify.md. The engine plays Spotify tracks through its own mix: Spotify’s web player runs in a browser the engine starts, and its sound is taken into the engine (librespot is a fallback). Fades, volume and pausing therefore work as for local files. While the browser starts, `state` is `connecting`; it is `ready` once the player is registered with Spotify. The player page and its WebSocket (`/spotify/player`, `/spotify/player/ws?key=…`) are internal to the engine, not for controllers.
 
 **Message `{"type":"spotify", …}`:** sent on connect and whenever the status changes.
 | Field | Meaning |
@@ -94,7 +94,7 @@ See requirements/03-sp-spotify.md. The engine plays Spotify tracks itself, throu
 | `{"cmd":"spotify_logout"}` | Logs out and forgets the login. |
 | `{"cmd":"add_link","slot":"pause","link":"https://open.spotify.com/track/…"}` | Adds a track, or every track of an album or playlist, to a slot. Without `slot`, it adds to the queue. |
 
-**Errors:** a track that cannot play gives `{"type":"error","code":"unplayable","text":"<title> is not available on Spotify"}`. The engine then goes on as if the track had ended, without marking it as played.
+**Errors:** a track that cannot play gives `{"type":"error","code":"unplayable","text":"<title> could not be played: Spotify refused to stream it"}`. The engine then goes on as if the track had ended, without marking it as played.
 
 **Login storage:** the login is kept in `DATA/spotify/credentials.json`, readable by the engine's user only.
 

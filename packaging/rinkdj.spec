@@ -27,6 +27,9 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  systemd-rpm-macros
 # the Stream Deck's Solarized keys are drawn in Noto Sans
 Recommends:     google-noto-sans-vf-fonts
+# Spotify plays through its web player in Firefox, tapped into the mix with pactl and parec
+Recommends:     firefox
+Recommends:     pulseaudio-utils
 
 %description
 RinkDJ plays the music at hockey games: goal songs for the home and away

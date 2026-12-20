@@ -99,7 +99,7 @@ A Track That Cannot Play Is Skipped And Not Marked As Played
     ${queue}=    Engine State    queue
     ${gone}=    Evaluate    len($queue) - 2
     Controller Sends    {"cmd":"queue_row","i":${gone}}
-    Text Should Contain    toast    is not available on Spotify
+    Text Should Contain    toast    could not be played: Spotify refused to stream it
     Engine State Should Be    queue.${gone}.st    w
     Engine State Should Be    now.i    ${gone + 1}
     Go To    in-game

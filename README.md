@@ -10,7 +10,7 @@ computer, a phone and a Stream Deck.
 - `clients/qt/`: the desktop client (Qt 6, C++ and QML), with its unit and Robot tests. See [clients/qt/README.md](clients/qt/README.md).
 - `requirements/`: what RinkDJ must do, one file per area, with the tests that check each requirement.
 - `design/`: the UX reference images and the clickable prototype.
-- Spotify: the engine plays Spotify tracks itself, through librespot (Spotify Premium needed). See [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
+- Spotify: the engine plays Spotify tracks through its own mix, using Spotify’s web player in a browser it starts without a window. It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI `http://127.0.0.1:8898/login`, then start the engine once with `--spotify-client-id <Client ID>`. See [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
 - Stream Deck: the engine drives a Stream Deck XL; the clients have a Deck view with the same keys. See [requirements/04-sd-stream-deck.md](requirements/04-sd-stream-deck.md).
 
 ## Design

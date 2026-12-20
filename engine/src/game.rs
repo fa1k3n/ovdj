@@ -655,14 +655,14 @@ mod tests {
         g.queue_row(i).unwrap();
         assert_eq!(title(&g).as_deref(), Some("Sp bad"));
         assert!(!g.track_failed("spotify:track:other", "x"), "only the track that plays");
-        assert!(g.track_failed("spotify:track:bad", "is not available on Spotify"));
+        assert!(g.track_failed("spotify:track:bad", "could not be played: Spotify refused to stream it"));
         assert_eq!(g.queue[i].st, Played::W, "not marked as played");
-        assert_eq!(g.toast.take().as_deref(), Some("Sp bad is not available on Spotify"));
+        assert_eq!(g.toast.take().as_deref(), Some("Sp bad could not be played: Spotify refused to stream it"));
         assert!(g.now.is_none() || title(&g).is_some_and(|t| t != "Sp bad"), "it does not play the failed track again");
         g.add_tracks(None, vec![sp("bad2"), sp("good")]).unwrap();
         let j = g.queue.len() - 2;
         g.queue_row(j).unwrap();
-        assert!(g.track_failed("spotify:track:bad2", "is not available on Spotify"));
+        assert!(g.track_failed("spotify:track:bad2", "could not be played: Spotify refused to stream it"));
         assert_eq!(title(&g).as_deref(), Some("Sp good"), "auto-advance plays the entry after it");
     }
 

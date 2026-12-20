@@ -1,5 +1,12 @@
-//! Spotify (requirements/03-sp-spotify.md): logging in, looking up links, and playing tracks into the
-//! engine's own sound output through librespot, so that fades, volume and pausing work as for local files.
+//! Spotify (requirements/03-sp-spotify.md): logging in, looking up links, and playing tracks through the
+//! engine's own mix, so that fades, volume and pausing work as for local files.
+//!
+//! Two players:
+//! - **The web player** (the default, SP-11): Spotify's Web Playback SDK in a browser the engine starts
+//!   ([browser]), logged in with the owner's own developer app ([webapi]), its sound taken into the engine
+//!   through the [tap]. This is what plays: Spotify refuses librespot its audio keys on many accounts.
+//! - **librespot** (`--spotify-player librespot`, the `librespot` feature): plays inside the engine. Kept for when
+//!   Spotify lets it play again.
 //! With `--spotify-sim` a simulation stands in for Spotify (SP-10): any login works, links give made-up
 //! tracks, and a track whose ID starts with 0000 is not available. The demo's Spotify tracks
 //! (`spotify:track:demo-…`) are stand-ins: they play silently, logged in or not.
@@ -17,13 +24,62 @@ use tokio::sync::{mpsc, watch};
 
 use crate::model::{Played, Source, Track};
 
-/// librespot's client ID: Spotify lets it play audio, which a developer app's ID may not.
-const CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
+#[cfg(feature = "spotify")]
+pub mod browser;
+#[cfg(feature = "spotify")]
+pub mod tap;
+#[cfg(feature = "spotify")]
+pub mod webapi;
+
+/// Which player plays Spotify tracks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerKind {
+    /// Spotify's web player in a browser, tapped into the engine's mix (SP-11).
+    Browser,
+    /// librespot inside the engine.
+    Librespot,
+}
+
+/// How the engine plays Spotify.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(feature = "spotify"), allow(dead_code))]
+pub struct Options {
+    /// `--spotify-sim`: a simulation stands in for Spotify (SP-10).
+    pub sim: bool,
+    pub player: PlayerKind,
+    /// The owner's Spotify app, for the web player.
+    pub client_id: Option<String>,
+    /// Where the browser finds the engine, such as http://127.0.0.1:7878.
+    pub page: Option<String>,
+    /// Show the player's browser window (`--spotify-window`), for looking into problems.
+    pub window: bool,
+}
+
+impl Options {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn new(sim: bool) -> Options {
+        Options { sim, player: PlayerKind::Browser, client_id: None, page: None, window: false }
+    }
+}
+
+/// The client ID kept from `--spotify-client-id` (DATA/spotify/app.json).
+pub fn saved_client_id(dir: &std::path::Path) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("app.json")).ok()?).ok()?;
+    v["client_id"].as_str().map(String::from)
+}
+
+pub fn save_client_id(dir: &std::path::Path, id: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(dir.join("app.json"), serde_json::json!({ "client_id": id }).to_string())
+}
+
+/// librespot's client ID, for the librespot player.
+const LIBRESPOT_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
 /// Where Spotify sends the browser after the sign in; the engine (or the desktop client) listens there.
 pub const REDIRECT: &str = "http://127.0.0.1:8898/login";
 const AUTH: &str = "https://accounts.spotify.com/authorize";
 const TOKEN: &str = "https://accounts.spotify.com/api/token";
-const SCOPES: &[&str] = &["streaming"];
+const LIBRESPOT_SCOPES: &[&str] = &["streaming"];
 /// Tracks one playlist or album adds at most.
 #[cfg(feature = "spotify")]
 const MAX_TRACKS: usize = 200;
@@ -44,6 +100,7 @@ pub struct Link {
 }
 
 impl Link {
+    #[cfg_attr(not(feature = "librespot"), allow(dead_code))]
     pub fn uri(&self) -> String {
         let k = match self.kind {
             Kind::Track => "track",
@@ -140,6 +197,16 @@ pub struct Status {
     pub sim: bool,
 }
 
+/// Shown when Spotify will not stream a track, for example when it refuses the audio key.
+pub const UNPLAYABLE: &str = "could not be played: Spotify refused to stream it";
+
+/// Log what Spotify says about the account: the plan decides whether it may stream.
+#[cfg(feature = "librespot")]
+fn log_account(s: &librespot_core::session::Session) {
+    let a = |k: &str| s.get_user_attribute(k).unwrap_or_else(|| "?".into());
+    tracing::info!("spotify: account plan {} (catalogue {}, streaming {}), country {}", a("type"), a("catalogue"), a("streaming"), s.country());
+}
+
 /// A track that could not play: `path` is its URI.
 #[derive(Debug, Clone)]
 pub struct Failure {
@@ -159,6 +226,7 @@ impl Pcm {
         Arc::new(Pcm { q: Mutex::new(VecDeque::new()), cv: Condvar::new(), epoch: AtomicU64::new(0) })
     }
     /// Add samples; wait while it is full. Dropped if `clear` comes meanwhile.
+    #[cfg_attr(not(feature = "librespot"), allow(dead_code))]
     pub fn push(&self, s: &[f64]) {
         let epoch = self.epoch.load(Ordering::SeqCst);
         let mut q = self.q.lock().unwrap();
@@ -169,6 +237,15 @@ impl Pcm {
             }
         }
         q.extend(s.iter().map(|&x| x as f32));
+    }
+    /// Add live samples without waiting: the oldest go when more than `keep` wait (the tap, SP-11).
+    #[cfg_attr(not(feature = "spotify"), allow(dead_code))]
+    pub fn push_live(&self, s: &[f32], keep: usize) {
+        let mut q = self.q.lock().unwrap();
+        q.extend(s);
+        let over = q.len().saturating_sub(keep);
+        let n = (over + over % 2).min(q.len());
+        q.drain(..n);
     }
     /// Take up to `n` samples.
     pub fn take(&self, n: usize, into: &mut VecDeque<f32>) {
@@ -225,9 +302,26 @@ impl rodio::Source for PcmSource {
 struct Pending {
     csrf: String,
     verifier: String,
+    client_id: String,
+}
+
+/// The web player's browser and tap, while they run.
+#[cfg(feature = "spotify")]
+struct Running {
+    child: std::process::Child,
+    tap: Box<dyn tap::Tap>,
 }
 
 #[cfg(feature = "spotify")]
+impl Running {
+    fn end(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        self.tap.close();
+    }
+}
+
+#[cfg(feature = "librespot")]
 struct Live {
     session: librespot_core::session::Session,
     player: Arc<librespot_playback::player::Player>,
@@ -235,7 +329,10 @@ struct Live {
 
 pub struct Spotify {
     sim: bool,
+    opts: Options,
     dir: PathBuf,
+    /// Who is logged in, for the status.
+    who: Mutex<Option<String>>,
     status: watch::Sender<Status>,
     fails: mpsc::UnboundedSender<Failure>,
     pending: Mutex<Option<Pending>>,
@@ -244,14 +341,32 @@ pub struct Spotify {
     pcm: Arc<Pcm>,
     /// The URI that plays.
     playing: Mutex<Option<String>>,
+    /// The last load: URI, start in ms, and whether it has been retried after the stream failed.
+    #[cfg(feature = "librespot")]
+    loaded: Mutex<Option<(String, u32, bool)>>,
     rt: tokio::runtime::Handle,
-    #[cfg(feature = "spotify")]
+    #[cfg(feature = "librespot")]
     live: Mutex<Option<Live>>,
+    /// The web player's login (SP-11).
+    #[cfg(feature = "spotify")]
+    web: tokio::sync::Mutex<Option<(webapi::Saved, Option<webapi::Token>)>>,
+    #[cfg(feature = "spotify")]
+    http: reqwest::Client,
+    /// The player page's connection, its key, and its device once Spotify knows it.
+    #[cfg(feature = "spotify")]
+    page: Mutex<Option<mpsc::UnboundedSender<String>>>,
+    #[cfg(feature = "spotify")]
+    page_key: String,
+    #[cfg(feature = "spotify")]
+    device: Mutex<Option<String>>,
+    #[cfg(feature = "spotify")]
+    running: Mutex<Option<Running>>,
 }
 
 impl Spotify {
     /// `dir` keeps the login (SP-04). Must be called inside the engine's runtime.
-    pub fn new(dir: PathBuf, sim: bool, fails: mpsc::UnboundedSender<Failure>) -> Arc<Spotify> {
+    pub fn new(dir: PathBuf, opts: Options, fails: mpsc::UnboundedSender<Failure>) -> Arc<Spotify> {
+        let sim = opts.sim;
         let st = if sim || cfg!(feature = "spotify") {
             Status { state: "out", user: None, text: None, url: None, redirect: REDIRECT, sim }
         } else {
@@ -259,16 +374,32 @@ impl Spotify {
         };
         Arc::new(Spotify {
             sim,
+            opts,
             dir,
+            who: Mutex::new(None),
             status: watch::channel(st).0,
             fails,
             pending: Mutex::new(None),
             catching: std::sync::atomic::AtomicBool::new(false),
             pcm: Pcm::new(),
             playing: Mutex::new(None),
+            #[cfg(feature = "librespot")]
+            loaded: Mutex::new(None),
             rt: tokio::runtime::Handle::current(),
-            #[cfg(feature = "spotify")]
+            #[cfg(feature = "librespot")]
             live: Mutex::new(None),
+            #[cfg(feature = "spotify")]
+            web: tokio::sync::Mutex::new(None),
+            #[cfg(feature = "spotify")]
+            http: webapi::http(),
+            #[cfg(feature = "spotify")]
+            page: Mutex::new(None),
+            #[cfg(feature = "spotify")]
+            page_key: CsrfToken::new_random().secret().clone(),
+            #[cfg(feature = "spotify")]
+            device: Mutex::new(None),
+            #[cfg(feature = "spotify")]
+            running: Mutex::new(None),
         })
     }
 
@@ -290,6 +421,19 @@ impl Spotify {
     /// Log in with the login kept from last time, if there is one.
     pub fn start(self: &Arc<Self>) {
         #[cfg(feature = "spotify")]
+        if !self.sim && self.opts.player == PlayerKind::Browser {
+            if let Some(saved) = webapi::load(&self.dir) {
+                if self.opts.client_id.as_deref().is_some_and(|c| c != saved.client_id) {
+                    tracing::info!("spotify: the kept login is for another Spotify app; log in again");
+                    return;
+                }
+                let me = self.clone();
+                self.set("connecting", saved.user.clone(), None, None);
+                self.rt.spawn(async move { me.web_login(saved, None).await });
+            }
+            return;
+        }
+        #[cfg(feature = "librespot")]
         if !self.sim {
             if let Some(c) = self.cache().and_then(|c| c.credentials()) {
                 let me = self.clone();
@@ -303,17 +447,18 @@ impl Spotify {
         if self.status().state == "off" {
             return Err("This engine is built without Spotify".into());
         }
-        let client = BasicClient::new(ClientId::new(CLIENT_ID.into()))
+        let (client_id, scopes) = self.app()?;
+        let client = BasicClient::new(ClientId::new(client_id.clone()))
             .set_auth_uri(AuthUrl::new(AUTH.into()).map_err(|e| e.to_string())?)
             .set_token_uri(TokenUrl::new(TOKEN.into()).map_err(|e| e.to_string())?)
             .set_redirect_uri(RedirectUrl::new(REDIRECT.into()).map_err(|e| e.to_string())?);
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
         let (url, csrf) = client
             .authorize_url(CsrfToken::new_random)
-            .add_scopes(SCOPES.iter().map(|s| Scope::new(s.to_string())))
+            .add_scopes(scopes.iter().map(|s| Scope::new(s.to_string())))
             .set_pkce_challenge(challenge)
             .url();
-        *self.pending.lock().unwrap() = Some(Pending { csrf: csrf.secret().clone(), verifier: verifier.secret().clone() });
+        *self.pending.lock().unwrap() = Some(Pending { csrf: csrf.secret().clone(), verifier: verifier.secret().clone(), client_id });
         self.set("login", None, None, Some(url.to_string()));
         if !self.catching.swap(true, Ordering::SeqCst) {
             let me = self.clone();
@@ -343,14 +488,14 @@ impl Spotify {
         self.set("connecting", None, None, None);
         let me = self.clone();
         self.rt.spawn(async move {
-            let client = BasicClient::new(ClientId::new(CLIENT_ID.into()))
+            let client = BasicClient::new(ClientId::new(p.client_id.clone()))
                 .set_auth_uri(AuthUrl::new(AUTH.into()).expect("auth url"))
                 .set_token_uri(TokenUrl::new(TOKEN.into()).expect("token url"))
                 .set_redirect_uri(RedirectUrl::new(REDIRECT.into()).expect("redirect url"));
             let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().expect("http client");
             let token = client.exchange_code(AuthorizationCode::new(code)).set_pkce_verifier(PkceCodeVerifier::new(p.verifier)).request_async(&http).await;
             match token {
-                Ok(t) => me.with_token(t.access_token().secret().clone()).await,
+                Ok(t) => me.logged_in(p.client_id, t).await,
                 Err(e) => {
                     tracing::warn!("spotify: the login failed: {e}");
                     me.set("error", None, Some("Spotify did not accept the login. Try again.".into()), None);
@@ -360,12 +505,37 @@ impl Spotify {
         Ok(())
     }
 
-    #[cfg(feature = "spotify")]
-    async fn with_token(self: Arc<Self>, token: String) {
-        self.connect(librespot_core::authentication::Credentials::with_access_token(token)).await
+    /// The app to log in with, and what to ask for.
+    fn app(&self) -> Result<(String, &'static [&'static str]), String> {
+        if self.sim || self.opts.player == PlayerKind::Librespot {
+            return Ok((LIBRESPOT_CLIENT_ID.into(), LIBRESPOT_SCOPES));
+        }
+        #[cfg(feature = "spotify")]
+        if let Some(id) = &self.opts.client_id {
+            return Ok((id.clone(), webapi::SCOPES));
+        }
+        Err("RinkDJ needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start the engine once with --spotify-client-id <its Client ID>.".into())
     }
-    #[cfg(not(feature = "spotify"))]
-    async fn with_token(self: Arc<Self>, _token: String) {}
+
+    async fn logged_in(self: Arc<Self>, client_id: String, t: oauth2::basic::BasicTokenResponse) {
+        let access = t.access_token().secret().clone();
+        #[cfg(feature = "spotify")]
+        if self.opts.player == PlayerKind::Browser {
+            let Some(refresh) = t.refresh_token().map(|r| r.secret().clone()) else {
+                self.set("error", None, Some("Spotify sent no lasting login. Try again.".into()), None);
+                return;
+            };
+            let until = std::time::Instant::now() + t.expires_in().unwrap_or(Duration::from_secs(3600));
+            let saved = webapi::Saved { client_id, refresh, user: None };
+            self.web_login(saved, Some(webapi::Token { access, until })).await;
+            return;
+        }
+        let _ = client_id;
+        #[cfg(feature = "librespot")]
+        self.connect(librespot_core::authentication::Credentials::with_access_token(access)).await;
+        #[cfg(not(feature = "librespot"))]
+        let _ = access;
+    }
 
     /// Wait on 127.0.0.1:8898 for the browser that comes back from the sign in, while a login is pending.
     async fn catch_redirect(self: Arc<Self>) {
@@ -397,7 +567,16 @@ impl Spotify {
     pub fn logout(&self) {
         *self.pending.lock().unwrap() = None;
         self.stop();
+        *self.who.lock().unwrap() = None;
         #[cfg(feature = "spotify")]
+        {
+            self.stop_player();
+            if let Ok(mut w) = self.web.try_lock() {
+                *w = None;
+            }
+            webapi::forget(&self.dir);
+        }
+        #[cfg(feature = "librespot")]
         if let Some(l) = self.live.lock().unwrap().take() {
             l.player.stop();
             l.session.shutdown();
@@ -406,7 +585,7 @@ impl Spotify {
         self.set("out", None, None, None);
     }
 
-    #[cfg(feature = "spotify")]
+    #[cfg(feature = "librespot")]
     fn cache(&self) -> Option<librespot_core::cache::Cache> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::create_dir_all(&self.dir).ok()?;
@@ -414,7 +593,7 @@ impl Spotify {
         librespot_core::cache::Cache::new(Some(&self.dir), None, None, None).ok()
     }
 
-    #[cfg(feature = "spotify")]
+    #[cfg(feature = "librespot")]
     async fn connect(self: Arc<Self>, creds: librespot_core::authentication::Credentials) {
         use librespot_core::config::SessionConfig;
         use librespot_core::session::Session;
@@ -439,14 +618,40 @@ impl Spotify {
             while let Some(e) = events.recv().await {
                 if let PlayerEvent::Unavailable { track_id, .. } = e {
                     let path = track_id.to_uri().unwrap_or_default();
-                    me.fail(&path, "is not available on Spotify");
+                    if me.retry(&path) {
+                        continue;
+                    }
+                    me.fail(&path, UNPLAYABLE);
                 }
             }
         });
         let user = session.username();
         tracing::info!("spotify: logged in");
+        // Spotify sends the account attributes shortly after the login.
+        let s2 = session.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            log_account(&s2);
+        });
         *self.live.lock().unwrap() = Some(Live { session, player });
         self.set("ready", Some(user), None, None);
+    }
+
+    /// Load the failed track once more, as the stream can fail once and work the second time.
+    #[cfg(feature = "librespot")]
+    fn retry(&self, path: &str) -> bool {
+        let mut loaded = self.loaded.lock().unwrap();
+        let Some((uri, start, retried)) = loaded.as_mut() else { return false };
+        if uri != path || *retried || self.playing.lock().unwrap().as_deref() != Some(path) {
+            return false;
+        }
+        *retried = true;
+        let live = self.live.lock().unwrap();
+        let (Some(l), Ok(u)) = (live.as_ref(), librespot_core::SpotifyUri::from_uri(path)) else { return false };
+        tracing::warn!("spotify: {path} failed to stream, trying once more");
+        log_account(&l.session);
+        l.player.load(u, true, *start);
+        true
     }
 
     fn fail(&self, path: &str, why: &str) {
@@ -463,6 +668,11 @@ impl Spotify {
             return Ok(sim_tracks(link));
         }
         #[cfg(feature = "spotify")]
+        if self.opts.player == PlayerKind::Browser {
+            let token = self.access().await?;
+            return webapi::lookup(&self.http, &token, link).await;
+        }
+        #[cfg(feature = "librespot")]
         {
             let session = match self.live.lock().unwrap().as_ref() {
                 Some(l) => l.session.clone(),
@@ -484,11 +694,21 @@ impl Spotify {
         }
         if self.sim {
             if uri.rsplit(':').next().is_some_and(|id| id.starts_with("0000")) {
-                self.fail(uri, "is not available on Spotify");
+                self.fail(uri, UNPLAYABLE);
             }
             return None;
         }
         #[cfg(feature = "spotify")]
+        if self.opts.player == PlayerKind::Browser {
+            let ms = (start.max(0.0) * 1000.0) as u32;
+            if !self.to_page(&browser::ToPage::Load { uri: uri.to_string(), ms, play: true }) {
+                let why = if self.who().is_none() { "cannot play: Spotify is not logged in" } else { "cannot play: the Spotify player is not running yet" };
+                self.fail(uri, why);
+                return None;
+            }
+            return Some(PcmSource { pcm: self.pcm.clone(), local: VecDeque::new() });
+        }
+        #[cfg(feature = "librespot")]
         {
             let live = self.live.lock().unwrap();
             let Some(l) = live.as_ref() else {
@@ -497,7 +717,11 @@ impl Spotify {
                 return None;
             };
             match librespot_core::SpotifyUri::from_uri(uri) {
-                Ok(u) => l.player.load(u, true, (start.max(0.0) * 1000.0) as u32),
+                Ok(u) => {
+                    let ms = (start.max(0.0) * 1000.0) as u32;
+                    *self.loaded.lock().unwrap() = Some((uri.to_string(), ms, false));
+                    l.player.load(u, true, ms)
+                }
                 Err(_) => {
                     drop(live);
                     self.fail(uri, "is not a Spotify track");
@@ -523,7 +747,7 @@ impl Spotify {
         if !self.sim {
             self.fail(uri, "cannot play: this engine is built without Spotify");
         } else if uri.rsplit(':').next().is_some_and(|id| id.starts_with("0000")) {
-            self.fail(uri, "is not available on Spotify");
+            self.fail(uri, UNPLAYABLE);
         }
         None
     }
@@ -531,6 +755,8 @@ impl Spotify {
     #[cfg_attr(not(feature = "audio"), allow(dead_code))]
     pub fn pause(&self) {
         #[cfg(feature = "spotify")]
+        self.to_page(&browser::ToPage::Pause);
+        #[cfg(feature = "librespot")]
         if let Some(l) = self.live.lock().unwrap().as_ref() {
             l.player.pause();
         }
@@ -538,13 +764,23 @@ impl Spotify {
     #[cfg_attr(not(feature = "audio"), allow(dead_code))]
     pub fn resume(&self) {
         #[cfg(feature = "spotify")]
+        if self.opts.player == PlayerKind::Browser {
+            self.pcm.clear();
+            self.to_page(&browser::ToPage::Resume);
+        }
+        #[cfg(feature = "librespot")]
         if let Some(l) = self.live.lock().unwrap().as_ref() {
             l.player.play();
         }
     }
     pub fn stop(&self) {
-        *self.playing.lock().unwrap() = None;
+        let was = self.playing.lock().unwrap().take();
         #[cfg(feature = "spotify")]
+        if was.is_some() {
+            self.to_page(&browser::ToPage::Pause);
+        }
+        let _ = was;
+        #[cfg(feature = "librespot")]
         if let Some(l) = self.live.lock().unwrap().as_ref() {
             l.player.stop();
         }
@@ -552,10 +788,235 @@ impl Spotify {
     }
 }
 
+/// The web player (SP-11): its login, its browser, and talking to its page.
 #[cfg(feature = "spotify")]
+impl Spotify {
+    /// Use a login (new, or kept from last time), then start the player.
+    async fn web_login(self: Arc<Self>, mut saved: webapi::Saved, token: Option<webapi::Token>) {
+        let token = match token {
+            Some(t) => t,
+            None => match webapi::refresh(&self.http, &mut saved).await {
+                Ok(t) => t,
+                Err(e) => {
+                    tracing::warn!("spotify: {e}");
+                    self.set("error", saved.user.clone(), Some(e), None);
+                    return;
+                }
+            },
+        };
+        if let Some(u) = webapi::user(&self.http, &token.access).await {
+            saved.user = Some(u);
+        }
+        if let Err(e) = webapi::save(&self.dir, &saved) {
+            tracing::warn!("spotify: cannot keep the login: {e}");
+        }
+        tracing::info!("spotify: logged in as {}", saved.user.as_deref().unwrap_or("?"));
+        *self.who.lock().unwrap() = saved.user.clone();
+        *self.web.lock().await = Some((saved, Some(token)));
+        self.set("connecting", self.who(), Some("Starting the Spotify player".into()), None);
+        self.start_player();
+    }
+
+    fn who(&self) -> Option<String> {
+        self.who.lock().unwrap().clone()
+    }
+
+    /// A fresh access token, renewed when it is about to run out.
+    async fn access(&self) -> Result<String, String> {
+        let mut w = self.web.lock().await;
+        let Some((saved, token)) = w.as_mut() else { return Err("Log in to Spotify first".into()) };
+        if let Some(t) = token.as_ref().filter(|t| t.fresh()) {
+            return Ok(t.access.clone());
+        }
+        let t = webapi::refresh(&self.http, saved).await?;
+        let _ = webapi::save(&self.dir, saved);
+        let access = t.access.clone();
+        *token = Some(t);
+        Ok(access)
+    }
+
+    /// Start the browser with the player page, its sound going into the tap; start it again if it stops.
+    fn start_player(self: &Arc<Self>) {
+        let mut run = self.running.lock().unwrap();
+        if run.is_some() {
+            return;
+        }
+        let Some(base) = self.opts.page.clone() else {
+            tracing::warn!("spotify: no address for the player page");
+            return;
+        };
+        let Some(bin) = browser::find() else {
+            self.set("error", self.who(), Some("Firefox is needed to play Spotify. Install it and restart RinkDJ.".into()), None);
+            return;
+        };
+        let tap = match tap::open(self.pcm.clone()) {
+            Ok(t) => t,
+            Err(e) => {
+                tracing::warn!("spotify: {e}");
+                self.set("error", self.who(), Some(format!("Cannot take in Spotify's sound: {e}")), None);
+                return;
+            }
+        };
+        let profile = self.dir.join("player-profile");
+        if let Err(e) = browser::prepare(&profile) {
+            tap.close();
+            self.set("error", self.who(), Some(format!("Cannot prepare the player's browser profile: {e}")), None);
+            return;
+        }
+        let url = format!("{base}/spotify/player?key={}", self.page_key);
+        match browser::spawn(&bin, &profile, &url, self.opts.window, &tap.browser_env()) {
+            Ok(child) => {
+                tap.watch_pid(child.id());
+                tracing::info!("spotify: started the player in {} (pid {}{})", bin.display(), child.id(), if self.opts.window { "" } else { ", no window" });
+                *run = Some(Running { child, tap });
+            }
+            Err(e) => {
+                tap.close();
+                self.set("error", self.who(), Some(format!("Cannot start {}: {e}", bin.display())), None);
+                return;
+            }
+        }
+        drop(run);
+        let me = self.clone();
+        self.rt.spawn(async move { me.watch_player().await });
+    }
+
+    /// Start the browser again when it stops while logged in, a few times at most.
+    async fn watch_player(self: Arc<Self>) {
+        let mut restarts = 0;
+        loop {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            let exited = {
+                let mut run = self.running.lock().unwrap();
+                match run.as_mut() {
+                    None => return, // logged out or shut down
+                    Some(r) => matches!(r.child.try_wait(), Ok(Some(_))),
+                }
+            };
+            if !exited {
+                continue;
+            }
+            if let Some(r) = self.running.lock().unwrap().take() {
+                r.end();
+            }
+            *self.device.lock().unwrap() = None;
+            restarts += 1;
+            if restarts > 5 {
+                self.set("error", self.who(), Some("The Spotify player keeps stopping. Log in again to retry.".into()), None);
+                return;
+            }
+            tracing::warn!("spotify: the player's browser stopped; starting it again");
+            self.set("connecting", self.who(), Some("Starting the Spotify player again".into()), None);
+            self.start_player();
+            return; // start_player watches the new one
+        }
+    }
+
+    fn stop_player(&self) {
+        if let Some(r) = self.running.lock().unwrap().take() {
+            r.end();
+        }
+        *self.page.lock().unwrap() = None;
+        *self.device.lock().unwrap() = None;
+    }
+
+    /// Send to the player page; false when it is not connected.
+    fn to_page(&self, m: &browser::ToPage) -> bool {
+        let page = self.page.lock().unwrap();
+        page.as_ref().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok())
+    }
+
+    /// Is this the key the engine gave its own player page?
+    pub fn page_key_ok(&self, key: &str) -> bool {
+        !key.is_empty() && key == self.page_key
+    }
+
+    /// The player page connected at /spotify/player/ws.
+    pub async fn page_connected(self: Arc<Self>, sock: axum::extract::ws::WebSocket) {
+        use axum::extract::ws::Message;
+        use futures_util::{SinkExt, StreamExt};
+        let (mut sink, mut stream) = sock.split();
+        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+        *self.page.lock().unwrap() = Some(tx.clone());
+        tracing::info!("spotify: the player page connected");
+        let out = tokio::spawn(async move {
+            while let Some(m) = rx.recv().await {
+                if sink.send(Message::Text(m.into())).await.is_err() {
+                    break;
+                }
+            }
+        });
+        while let Some(Ok(msg)) = stream.next().await {
+            let Message::Text(text) = msg else { continue };
+            match serde_json::from_str::<browser::FromPage>(text.as_str()) {
+                Ok(ev) => self.clone().from_page(ev).await,
+                Err(e) => tracing::warn!("spotify: the player page sent something odd: {e}"),
+            }
+        }
+        out.abort();
+        let mine = self.page.lock().unwrap().as_ref().is_some_and(|p| p.same_channel(&tx));
+        if mine {
+            *self.page.lock().unwrap() = None;
+            *self.device.lock().unwrap() = None;
+            if self.running.lock().unwrap().is_some() {
+                self.set("connecting", self.who(), Some("Waiting for the Spotify player".into()), None);
+            }
+        }
+        tracing::info!("spotify: the player page went away");
+    }
+
+    async fn from_page(self: Arc<Self>, ev: browser::FromPage) {
+        use browser::FromPage as P;
+        match ev {
+            P::Ready { device } => {
+                tracing::info!("spotify: the player is ready (device {device})");
+                *self.device.lock().unwrap() = Some(device);
+                self.set("ready", self.who(), None, None);
+            }
+            P::NotReady => self.set("connecting", self.who(), Some("The Spotify player lost its connection to Spotify".into()), None),
+            P::Token => match self.access().await {
+                Ok(token) => {
+                    self.to_page(&browser::ToPage::Token { token });
+                }
+                Err(e) => {
+                    tracing::warn!("spotify: {e}");
+                    self.set("error", self.who(), Some(e), None);
+                }
+            },
+            P::Loaded { uri, took } => tracing::info!("spotify: {uri} plays after {took} ms"),
+            P::Log { text } => tracing::info!("spotify player: {text}"),
+            P::Error { kind, message, uri } => {
+                tracing::warn!("spotify player: {kind}: {message}");
+                match kind.as_str() {
+                    "init" => self.set("error", self.who(), Some(format!("The player's browser cannot play Spotify: {message}")), None),
+                    "account" => self.set("error", self.who(), Some("Spotify Premium is needed to play tracks".into()), None),
+                    "auth" => {} // the player asks for a new token by itself
+                    _ => {
+                        let playing = self.playing.lock().unwrap().clone();
+                        if let Some(path) = uri.or(playing) {
+                            self.fail(&path, UNPLAYABLE);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Stop the player's browser and remove the tap (when the engine stops).
+    pub fn shutdown(&self) {
+        self.stop_player();
+    }
+}
+
+#[cfg(not(feature = "spotify"))]
+impl Spotify {
+    pub fn shutdown(&self) {}
+}
+
+#[cfg(feature = "librespot")]
 struct PcmSink(Arc<Pcm>);
 
-#[cfg(feature = "spotify")]
+#[cfg(feature = "librespot")]
 impl librespot_playback::audio_backend::Sink for PcmSink {
     fn write(&mut self, packet: librespot_playback::decoder::AudioPacket, _: &mut librespot_playback::convert::Converter) -> librespot_playback::audio_backend::SinkResult<()> {
         if let librespot_playback::decoder::AudioPacket::Samples(s) = packet {
@@ -565,7 +1026,7 @@ impl librespot_playback::audio_backend::Sink for PcmSink {
     }
 }
 
-#[cfg(feature = "spotify")]
+#[cfg(feature = "librespot")]
 async fn lookup_real(session: &librespot_core::session::Session, link: &Link) -> Result<Vec<Track>, String> {
     use librespot_core::SpotifyUri;
     use librespot_metadata::{Album, Metadata, Playlist, Track as SpTrack};
@@ -666,6 +1127,36 @@ mod tests {
     }
 
     #[test]
+    fn pcm_push_live_keeps_only_the_newest_whole_frames() {
+        let p = Pcm::new();
+        p.push_live(&[1.0, 2.0, 3.0, 4.0], 10);
+        assert_eq!(p.len(), 4);
+        p.push_live(&[5.0, 6.0, 7.0, 8.0], 5);
+        let mut got = VecDeque::new();
+        p.take(10, &mut got);
+        assert_eq!(got, [5.0, 6.0, 7.0, 8.0], "dropped in whole frames, oldest first");
+    }
+
+    #[test]
+    fn the_web_player_needs_the_owners_app() {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let _g = rt.enter();
+        let dir = std::env::temp_dir().join("rinkdj-test-spotify-app");
+        let s = Spotify::new(dir.clone(), Options::new(false), tx.clone());
+        if cfg!(feature = "spotify") {
+            assert!(s.login().unwrap_err().contains("--spotify-client-id"));
+            let s = Spotify::new(dir.clone(), Options { client_id: Some("abc".into()), ..Options::new(false) }, tx);
+            let url = s.login().unwrap();
+            assert!(url.contains("client_id=abc") && url.contains("user-modify-playback-state"), "{url}");
+            *s.pending.lock().unwrap() = None;
+        }
+        save_client_id(&dir, "xyz").unwrap();
+        assert_eq!(saved_client_id(&dir).as_deref(), Some("xyz"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn pcm_push_waits_while_full_and_a_clear_releases_it() {
         let p = Pcm::new();
         p.push(&vec![0.0; RATE + 1]);
@@ -681,7 +1172,7 @@ mod tests {
     #[tokio::test]
     async fn sim_login_needs_the_state_from_its_own_login() {
         let (tx, _rx) = mpsc::unbounded_channel();
-        let s = Spotify::new(std::env::temp_dir().join("rinkdj-test-spotify"), true, tx);
+        let s = Spotify::new(std::env::temp_dir().join("rinkdj-test-spotify"), Options::new(true), tx);
         assert_eq!(s.status().state, "out");
         assert!(s.code("http://127.0.0.1:8898/login?code=c&state=x").unwrap_err().contains("Log in first"));
         let url = s.login().unwrap();
@@ -699,7 +1190,7 @@ mod tests {
     #[tokio::test]
     async fn sim_lookup_and_unavailable_tracks() {
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let s = Spotify::new(std::env::temp_dir().join("rinkdj-test-spotify2"), true, tx);
+        let s = Spotify::new(std::env::temp_dir().join("rinkdj-test-spotify2"), Options::new(true), tx);
         let t = s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap();
         assert_eq!(t.len(), 1);
         assert_eq!(t[0].src, Source::Spotify);
@@ -714,7 +1205,7 @@ mod tests {
     #[tokio::test]
     async fn the_demos_spotify_tracks_play_silently_without_a_login() {
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let s = Spotify::new(std::env::temp_dir().join("rinkdj-test-spotify3"), false, tx);
+        let s = Spotify::new(std::env::temp_dir().join("rinkdj-test-spotify3"), Options::new(false), tx);
         s.play("spotify:track:demo-blue-line-blues", 0.0);
         assert!(rx.try_recv().is_err(), "no failure for a demo track");
         s.play(&format!("spotify:track:{ID}"), 0.0);
