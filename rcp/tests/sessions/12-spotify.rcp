@@ -1,0 +1,77 @@
+# Spotify, simulated: the login, a link's tracks, Spotify clips cued and played (their length from Spotify),
+# the one hot Spotify cue, a dip from one Spotify track to another, and a track Spotify cannot play.
+media goals/rock-the-rink 198000
+>> SUBSCRIBE STATE
+> SPOTIFY
+< 201 SPOTIFY OK
+< {"state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+> REQ l1 SPOTIFY LOGIN
+< 101 SPOTIFY
+< {"state":"login","user":null,"text":null,"url":"https://accounts.spotify.com/authorize?client_id=sim&state=sim","redirect":"http://127.0.0.1:8898/login","sim":true}
+< RES l1 201 SPOTIFY OK
+< https://accounts.spotify.com/authorize?client_id=sim&state=sim
+# A resend gets the same reply, and does not log in again.
+> REQ l1 SPOTIFY LOGIN
+< RES l1 201 SPOTIFY OK
+< https://accounts.spotify.com/authorize?client_id=sim&state=sim
+> SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=old
+< 403 SPOTIFY ERROR
+> SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=sim
+< 101 SPOTIFY
+< {"state":"ready","user":"Test User","text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+< 202 SPOTIFY OK
+> SPOTIFY LINK https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC?si=x
+< 201 SPOTIFY OK
+< [{"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000},{"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000},{"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000}]
+> SPOTIFY LINK https://example.com/x
+< 403 SPOTIFY ERROR
+> SPOTIFY LINK
+< 402 SPOTIFY ERROR
+# The tracks a link gave are known now.
+> CINF spotify:track:2uLU6hMCjMI75M1A2tKUQC
+< 201 CINF OK
+< {"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000}
+# A track not looked up yet: its length comes from Spotify first. It is the hot cue.
+> LOADBG 1-60 spotify:track:7ouMYWpwJ422jRcDASZB7P SEEK 30000
+< 202 LOADBG OK
+< 101 LOADBG
+< {"layer":"1-60","clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","seek":30000,"hot":true}
+> INFO 1-60
+< 201 INFO OK
+< {"name":"Home goal","resume":false,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","seek":30000,"length":181000,"hot":true},"queue":[],"history":[]}
+> LOADBG 1-60 spotify:track:0000YWpwJ422jRcDASZB7P
+< 404 LOADBG ERROR
+> LOADBG 1-60 spotify:album:7ouMYWpwJ422jRcDASZB7P
+< 404 LOADBG ERROR
+# Pause music from Spotify on another lane takes the hot cue (the operator cued it last).
+> LOADBG 1-20 spotify:track:1uLU6hMCjMI75M1A2tKUQC
+< 202 LOADBG OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","seek":0,"hot":true}
+< 101 LOADBG
+< {"layer":"1-60","clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","seek":30000,"hot":false}
+> PLAY 1-20
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":0,"length":181000}
+@ +10000
+# The goal song is Spotify too: one Spotify track at a time, so the pause music dips out and the goal song in.
+> PLAY 1-60 MIX 600
+< 202 PLAY OK
+< 101 SUSPEND
+< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10000}
+< 101 PLAY
+< {"layer":"1-60","clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","position":30000,"length":181000,"mix":"dip"}
+@ +5000
+# Spotify stops streaming the goal song: it fails, and the pause music comes back.
+spotify fail spotify:track:7ouMYWpwJ422jRcDASZB7P
+< 101 END
+< {"layer":"1-60","clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","reason":"FAILED"}
+< 101 QUEUE
+< {"layer":"1-60","queue":[],"history":[{"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P"}]}
+< 101 RESUME
+< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10000}
+> SPOTIFY LOGOUT
+< 101 SPOTIFY
+< {"state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+< 202 SPOTIFY OK

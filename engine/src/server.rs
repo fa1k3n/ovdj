@@ -230,7 +230,7 @@ impl App {
                     return err("That is not a Spotify track, album or playlist link".into());
                 };
                 let tracks = match self.spotify.lookup(&l).await {
-                    Ok(t) => t,
+                    Ok(t) => t.into_iter().map(spotify::track).collect(),
                     Err(e) => return err(e),
                 };
                 let toast = {

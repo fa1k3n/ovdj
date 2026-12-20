@@ -7,8 +7,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Kind, Link, MAX_TRACKS, TOKEN};
-use crate::model::{Played, Source, Track};
+use crate::{Kind, Link, MAX_TRACKS, TOKEN, Track};
 
 /// What the web player needs: playing, and reading the account's name.
 pub const SCOPES: &[&str] = &["streaming", "user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state"];
@@ -116,14 +115,10 @@ pub fn track(v: &Value) -> Option<Track> {
         return None;
     }
     Some(Track {
-        t: v["name"].as_str()?.to_string(),
-        a: v["artists"][0]["name"].as_str().unwrap_or_default().to_string(),
-        src: Source::Spotify,
-        path: Some(v["uri"].as_str()?.to_string()),
-        dur: v["duration_ms"].as_f64().unwrap_or(0.0) / 1000.0,
-        start: 0.0,
-        len: 0.0,
-        st: Played::W,
+        title: v["name"].as_str()?.to_string(),
+        artist: v["artists"][0]["name"].as_str().unwrap_or_default().to_string(),
+        uri: v["uri"].as_str()?.to_string(),
+        ms: v["duration_ms"].as_u64().unwrap_or(0),
     })
 }
 
@@ -199,8 +194,8 @@ mod tests {
     #[test]
     fn tracks_from_the_web_api() {
         let got = track(&t("JUMP")).unwrap();
-        assert_eq!((got.t.as_str(), got.a.as_str(), got.dur), ("JUMP", "BLACKPINK", 182.5));
-        assert_eq!(got.path.as_deref(), Some("spotify:track:JUMP"));
+        assert_eq!((got.title.as_str(), got.artist.as_str(), got.ms), ("JUMP", "BLACKPINK", 182_500));
+        assert_eq!(got.uri, "spotify:track:JUMP");
         assert!(track(&json!({"type": "episode", "name": "x", "uri": "spotify:episode:x"})).is_none());
         assert!(track(&json!({"type": "track", "name": "x", "uri": "spotify:local:x", "is_local": true})).is_none());
         assert!(track(&Value::Null).is_none());
@@ -212,7 +207,7 @@ mod tests {
         assert_eq!(a.len(), 2);
         assert!(next.unwrap().contains("offset=50"));
         let (p, next) = page(&json!({"items": [{"track": t("p1")}, {"item": t("p2")}, {"track": null}], "next": null}));
-        assert_eq!(p.iter().map(|x| x.t.as_str()).collect::<Vec<_>>(), ["p1", "p2"]);
+        assert_eq!(p.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["p1", "p2"]);
         assert!(next.is_none());
     }
 

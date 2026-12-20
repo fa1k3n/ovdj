@@ -50,7 +50,7 @@ pub async fn run(s: Shared) {
         }
         let Some(game) = game else { continue };
         let started = last.as_ref().is_some_and(|p| !p.events.is_empty());
-        if last.as_ref().is_some_and(|p| p.final_) && tick % FINAL_EVERY != 0 {
+        if last.as_ref().is_some_and(|p| p.final_) && !tick.is_multiple_of(FINAL_EVERY) {
             continue;
         }
 

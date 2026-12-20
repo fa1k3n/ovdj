@@ -15,9 +15,9 @@
 
 use std::sync::Arc;
 
-use super::Pcm;
+use crate::Pcm;
 
-/// Samples are interleaved stereo at this rate, as [`super::PcmSource`] expects.
+/// Samples are interleaved stereo at this rate, as [`crate::RATE`].
 pub const RATE: u32 = 44_100;
 /// At most this many samples wait in the engine (0.1 s of stereo), so the tap adds little delay.
 pub const KEEP: usize = 8_820;
@@ -68,7 +68,8 @@ mod linux {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{Frames, KEEP, Pcm, RATE, Tap};
+    use super::{Frames, KEEP, RATE, Tap};
+    use crate::Pcm;
 
     const SINK: &str = "rinkdj_spotify";
 

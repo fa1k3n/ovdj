@@ -2655,12 +2655,8 @@ dependencies = [
  "elgato-streamdeck",
  "futures-util",
  "image",
- "librespot-core",
- "librespot-metadata",
- "librespot-playback",
- "oauth2",
- "reqwest",
  "resvg",
+ "rinkdj-spotify",
  "rodio",
  "serde",
  "serde_json",
@@ -2677,10 +2673,30 @@ dependencies = [
  "axum",
  "futures-util",
  "reqwest",
+ "rinkdj-spotify",
  "rodio",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-tungstenite 0.29.0",
+]
+
+[[package]]
+name = "rinkdj-spotify"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "librespot-core",
+ "librespot-metadata",
+ "librespot-playback",
+ "oauth2",
+ "reqwest",
+ "rodio",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

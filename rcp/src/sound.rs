@@ -6,6 +6,11 @@
 //! The logic here has no device: [`Sound`] drives a [`Device`] and its [`Voice`]s, which are rodio in the server
 //! (feature `sound`, [`Speakers`]) and a fake in the tests. The time is milliseconds handed in, as in the core.
 //!
+//! Spotify tracks (`spotify:track:…`) are voices too ([`Device::open_spotify`]): their sound comes from Spotify's
+//! one player, so only one can sound at a time. A Spotify voice that would start (or resume) while another still
+//! sounds waits until that one's fade is over: the core's dip makes those fades short. The hot cue
+//! ([`Audio::Cue`]) is loaded into the player, paused, whenever no Spotify voice sounds.
+//!
 //! A song that cannot play (no file, cannot be decoded) goes back as [`Report::Failed`], so the core ends the
 //! lane `FAILED`. The output's health goes back as [`Report::Output`], as in the engine: `missing` (no device
 //! yet), `lost` (gone while running), `ok`; a missing or lost device is tried again every 2 s.
@@ -56,6 +61,13 @@ pub trait Device {
     fn open(&mut self, channel: u32, path: &Path, from: u64) -> Result<Option<Box<dyn Voice>>, String>;
     /// Called every few ms: the output's health when it changed. Voices are gone once it is not `ok`.
     fn check(&mut self, now: u64) -> Option<Health>;
+    /// A voice for a Spotify track from `from` ms, at gain 0: it takes Spotify's one player. A voice that lost the
+    /// player to another, then is told to play, loads its track again where it was.
+    fn open_spotify(&mut self, _channel: u32, _uri: &str, _from: u64) -> Result<Option<Box<dyn Voice>>, String> {
+        Err("could not be played: this server plays no Spotify".into())
+    }
+    /// Hold a Spotify track paused at `from` in the player, so that opening it starts it in ms.
+    fn cue_spotify(&mut self, _uri: &str, _from: u64) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +142,25 @@ struct Playing {
     fade: Ramp,
     then: Then,
     paused: bool,
+    spotify: bool,
+    /// A paused Spotify voice told to resume while another still sounds: when, and its fade in.
+    wait: Option<(u64, u64)>,
+}
+
+impl Playing {
+    /// A Spotify voice that has the player's sound now, or until its fade out is over.
+    fn sounds_spotify(&self) -> bool {
+        self.spotify && !self.paused && self.wait.is_none()
+    }
+}
+
+/// A Spotify track waiting to start until the one that sounds has faded out.
+struct Held {
+    clip: String,
+    from: u64,
+    fade_in: u64,
+    until: u64,
+    paused: bool,
 }
 
 #[derive(Default)]
@@ -138,6 +169,15 @@ struct LaneSound {
     now: Option<Playing>,
     /// Voices fading out to stop, while a new song may already start in the lane.
     leaving: Vec<Playing>,
+    held: Option<Held>,
+}
+
+/// The hot Spotify cue, and whether it is in the player.
+struct Hot {
+    lane: Addr,
+    clip: String,
+    from: u64,
+    loaded: bool,
 }
 
 struct ChannelSound {
@@ -151,11 +191,85 @@ pub struct Sound<D: Device> {
     locate: Box<dyn Locate>,
     lanes: HashMap<Addr, LaneSound>,
     channels: HashMap<u32, ChannelSound>,
+    hot: Option<Hot>,
+    /// The output is there (as `check` last said).
+    up: bool,
 }
 
 impl<D: Device> Sound<D> {
     pub fn new(device: D, locate: Box<dyn Locate>) -> Sound<D> {
-        Sound { device, locate, lanes: HashMap::new(), channels: HashMap::new() }
+        Sound { device, locate, lanes: HashMap::new(), channels: HashMap::new(), hot: None, up: true }
+    }
+
+    /// When the Spotify voices that sound (but in lane `except`'s `now`) are silent: `None` when none sounds, `MAX`
+    /// when one plays on with no end.
+    fn spotify_busy(&self, except: Addr, now: u64) -> Option<u64> {
+        let mut until = None;
+        for (a, l) in &self.lanes {
+            let mine = l.now.iter().filter(|_| *a != except);
+            for p in mine.chain(l.leaving.iter()).filter(|p| p.sounds_spotify()) {
+                let end = if p.then == Then::Play { u64::MAX } else { p.fade.t0 + p.fade.ms };
+                until = Some(until.unwrap_or(0).max(end.max(now)));
+            }
+        }
+        until
+    }
+
+    /// Silence at once the Spotify voices that still sound, but lane `except`'s: they lose the player.
+    fn cut_spotify(&mut self, except: Addr, now: u64) {
+        for (a, l) in self.lanes.iter_mut() {
+            if let Some(p) = l.now.as_mut().filter(|p| *a != except && p.sounds_spotify()) {
+                p.voice.gain(0.0);
+                p.voice.pause();
+                p.fade = Ramp::at(0.0);
+                p.paused = true;
+                if p.then == Then::Play {
+                    p.then = Then::Pause;
+                }
+            }
+            l.leaving.retain_mut(|p| {
+                if p.sounds_spotify() {
+                    p.voice.stop();
+                    return false;
+                }
+                true
+            });
+        }
+        let _ = now;
+    }
+
+    /// A Spotify voice takes the player: the hot cue is used up when it is this track, else it must load again.
+    fn took_player(&mut self, lane: Addr, clip: Option<(&str, u64)>) {
+        if let Some(h) = &mut self.hot {
+            if clip.is_some_and(|(c, f)| h.lane == lane && h.clip == c && h.from == f) {
+                self.hot = None;
+            } else {
+                h.loaded = false;
+            }
+        }
+    }
+
+    /// Open a Spotify voice in `lane` now; a failure is reported.
+    #[allow(clippy::too_many_arguments)]
+    fn open_spotify(&mut self, lane: Addr, clip: &str, from: u64, fade_in: u64, paused: bool, now: u64, reports: &mut Vec<Report>) {
+        self.cut_spotify(lane, now);
+        self.took_player(lane, Some((clip, from)));
+        match self.device.open_spotify(lane.channel, clip, from) {
+            Ok(Some(mut voice)) => {
+                let mut fade = Ramp::at(0.0);
+                let then = if paused {
+                    voice.pause();
+                    Then::Pause
+                } else {
+                    fade.go(1.0, fade_in, now);
+                    Then::Play
+                };
+                let p = Playing { voice, fade, then, paused, spotify: true, wait: None };
+                self.lanes.entry(lane).or_default().now = Some(p);
+            }
+            Ok(None) => {}
+            Err(e) => reports.push(Report::Failed { lane, error: format!("{clip} {e}") }),
+        }
     }
 
     fn channel(&mut self, c: u32) -> &mut ChannelSound {
@@ -168,10 +282,22 @@ impl<D: Device> Sound<D> {
         match a {
             Audio::Start { lane, clip, from, fade_in } => {
                 let l = self.lanes.entry(*lane).or_default();
+                l.held = None;
                 if let Some(mut old) = l.now.take() {
                     old.fade.go(0.0, 0, now);
                     old.then = Then::Stop;
                     l.leaving.push(old);
+                }
+                if crate::core::is_spotify(clip) {
+                    match self.spotify_busy(*lane, now) {
+                        Some(until) if until > now && until != u64::MAX => {
+                            let held = Held { clip: clip.clone(), from: *from, fade_in: *fade_in, until, paused: false };
+                            self.lanes.get_mut(lane).expect("lane").held = Some(held);
+                        }
+                        _ => self.open_spotify(*lane, clip, *from, *fade_in, false, now, &mut reports),
+                    }
+                    reports.extend(self.step(now));
+                    return reports;
                 }
                 let opened = match self.locate.path(clip) {
                     None => Err(format!("{clip} could not be played: no such file")),
@@ -181,7 +307,8 @@ impl<D: Device> Sound<D> {
                     Ok(Some(voice)) => {
                         let mut fade = Ramp::at(0.0);
                         fade.go(1.0, *fade_in, now);
-                        self.lanes.get_mut(lane).expect("lane").now = Some(Playing { voice, fade, then: Then::Play, paused: false });
+                        let p = Playing { voice, fade, then: Then::Play, paused: false, spotify: false, wait: None };
+                        self.lanes.get_mut(lane).expect("lane").now = Some(p);
                     }
                     Ok(None) => {} // no output now; the hub replays it when the output is back
                     Err(error) => reports.push(Report::Failed { lane: *lane, error }),
@@ -189,7 +316,9 @@ impl<D: Device> Sound<D> {
             }
             Audio::Stop { lane, fade } => {
                 if let Some(l) = self.lanes.get_mut(lane) {
+                    l.held = None;
                     if let Some(mut p) = l.now.take() {
+                        p.wait = None;
                         p.fade.go(0.0, *fade, now);
                         p.then = Then::Stop;
                         l.leaving.push(p);
@@ -197,19 +326,44 @@ impl<D: Device> Sound<D> {
                 }
             }
             Audio::Pause { lane, fade } => {
+                if let Some(h) = self.lanes.get_mut(lane).and_then(|l| l.held.as_mut()) {
+                    h.paused = true;
+                }
                 if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
+                    p.wait = None;
                     p.fade.go(0.0, *fade, now);
                     p.then = Then::Pause;
                 }
             }
             Audio::Resume { lane, fade_in } => {
-                if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
-                    if std::mem::take(&mut p.paused) {
-                        p.voice.play();
-                    }
-                    p.fade.go(1.0, *fade_in, now);
-                    p.then = Then::Play;
+                if let Some(h) = self.lanes.get_mut(lane).and_then(|l| l.held.as_mut()) {
+                    h.paused = false;
+                    h.fade_in = *fade_in;
                 }
+                let spotify_paused = self.lanes.get(lane).and_then(|l| l.now.as_ref()).is_some_and(|p| p.spotify && p.paused);
+                let busy = if spotify_paused { self.spotify_busy(*lane, now) } else { None };
+                if let Some(until) = busy.filter(|u| *u > now && *u != u64::MAX) {
+                    // Another Spotify track still fades out: this one goes on when it is silent.
+                    if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
+                        p.wait = Some((until, *fade_in));
+                        p.then = Then::Play;
+                    }
+                } else {
+                    if spotify_paused {
+                        self.cut_spotify(*lane, now);
+                        self.took_player(*lane, None);
+                    }
+                    if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
+                        if std::mem::take(&mut p.paused) {
+                            p.voice.play();
+                        }
+                        p.fade.go(1.0, *fade_in, now);
+                        p.then = Then::Play;
+                    }
+                }
+            }
+            Audio::Cue { lane, clip, from } => {
+                self.hot = Some(Hot { lane: *lane, clip: clip.clone(), from: *from, loaded: false });
             }
             Audio::Level { target, prop, level, ms } => {
                 let level = *level as f32;
@@ -221,23 +375,70 @@ impl<D: Device> Sound<D> {
             }
             Audio::Curve { channel, curve } => self.channel(*channel).curve = *curve,
         }
-        self.step(now);
+        reports.extend(self.step(now));
         reports
+    }
+
+    /// Spotify voices whose turn has come, now that the one before is silent; and the hot cue, when no Spotify voice
+    /// sounds.
+    fn spotify_turns(&mut self, now: u64, reports: &mut Vec<Report>) {
+        let due: Vec<Addr> = self.lanes.iter().filter(|(_, l)| l.held.as_ref().is_some_and(|h| h.until <= now)).map(|(a, _)| *a).collect();
+        for a in due {
+            match self.spotify_busy(a, now) {
+                Some(u) if u > now && u != u64::MAX => self.lanes.get_mut(&a).expect("lane").held.as_mut().expect("held").until = u,
+                _ => {
+                    let h = self.lanes.get_mut(&a).expect("lane").held.take().expect("held");
+                    self.open_spotify(a, &h.clip, h.from, h.fade_in, h.paused, now, reports);
+                }
+            }
+        }
+        let waking: Vec<Addr> =
+            self.lanes.iter().filter(|(_, l)| l.now.as_ref().and_then(|p| p.wait).is_some_and(|(u, _)| u <= now)).map(|(a, _)| *a).collect();
+        for a in waking {
+            match self.spotify_busy(a, now) {
+                Some(u) if u > now && u != u64::MAX => {
+                    let p = self.lanes.get_mut(&a).and_then(|l| l.now.as_mut()).expect("voice");
+                    p.wait = p.wait.map(|(_, f)| (u, f));
+                }
+                _ => {
+                    self.cut_spotify(a, now);
+                    self.took_player(a, None);
+                    let p = self.lanes.get_mut(&a).and_then(|l| l.now.as_mut()).expect("voice");
+                    let (_, fade_in) = p.wait.take().expect("wait");
+                    p.paused = false;
+                    p.voice.play();
+                    p.fade.go(1.0, fade_in, now);
+                }
+            }
+        }
+        let quiet = self.up
+            && self.spotify_busy(Addr { channel: 0, layer: None }, now).is_none_or(|u| u <= now)
+            && self.lanes.values().all(|l| l.held.is_none());
+        if let Some(h) = self.hot.as_mut().filter(|h| quiet && !h.loaded) {
+            h.loaded = true;
+            self.device.cue_spotify(&h.clip, h.from);
+        }
     }
 
     /// Move the gains to where they are at `now`, pause or stop voices whose fade is over, and look at the device.
     pub fn step(&mut self, now: u64) -> Vec<Report> {
         let mut reports = Vec::new();
         if let Some(h) = self.device.check(now) {
-            if h.output != Output::Ok {
+            self.up = h.output == Output::Ok;
+            if !self.up {
                 // The voices went with the device.
                 for l in self.lanes.values_mut() {
                     l.now = None;
                     l.leaving.clear();
+                    l.held = None;
+                }
+                if let Some(h) = &mut self.hot {
+                    h.loaded = false;
                 }
             }
             reports.push(Report::Output(h));
         }
+        self.spotify_turns(now, &mut reports);
         for (a, l) in self.lanes.iter_mut() {
             let ch = self.channels.get(&a.channel);
             let curve = ch.map_or(Curve::default(), |c| c.curve);
@@ -334,6 +535,9 @@ mod speakers {
     /// The default output device. Every channel plays on it for now (channel 2 shares it with channel 1).
     pub struct Speakers {
         sink: Option<MixerDeviceSink>,
+        /// Spotify's player, whose sound is one more source (feature `spotify`).
+        #[cfg(feature = "spotify")]
+        spotify: Option<Arc<spotify::Spotify>>,
         /// Set by the device's error callback when the device is gone.
         gone: Arc<Mutex<Option<String>>>,
         tried: Option<u64>,
@@ -342,7 +546,74 @@ mod speakers {
 
     impl Default for Speakers {
         fn default() -> Self {
-            Speakers { sink: None, gone: Arc::default(), tried: None, health: Health { output: Output::Missing, error: None } }
+            Speakers {
+                sink: None,
+                #[cfg(feature = "spotify")]
+                spotify: None,
+                gone: Arc::default(),
+                tried: None,
+                health: Health { output: Output::Missing, error: None },
+            }
+        }
+    }
+
+    #[cfg(feature = "spotify")]
+    impl Speakers {
+        /// The default output, with Spotify tracks played through `sp`.
+        pub fn with_spotify(sp: Arc<spotify::Spotify>) -> Speakers {
+            Speakers { spotify: Some(sp), ..Speakers::default() }
+        }
+    }
+
+    /// A Spotify track: the tapped sound of Spotify's player, while this voice has the player. It keeps where it
+    /// is, so that it can load its track again there when another voice took the player meanwhile.
+    #[cfg(feature = "spotify")]
+    struct SpotifyVoice {
+        player: Player,
+        sp: Arc<spotify::Spotify>,
+        uri: String,
+        take: u64,
+        /// The position at `since`, and whether it runs from then.
+        pos: u64,
+        since: Option<std::time::Instant>,
+    }
+
+    #[cfg(feature = "spotify")]
+    impl SpotifyVoice {
+        fn position(&self) -> u64 {
+            self.pos + self.since.map_or(0, |t| t.elapsed().as_millis() as u64)
+        }
+    }
+
+    #[cfg(feature = "spotify")]
+    impl Voice for SpotifyVoice {
+        fn gain(&mut self, g: f32) {
+            self.player.set_volume(g);
+        }
+        fn pause(&mut self) {
+            self.pos = self.position();
+            self.since = None;
+            self.player.pause();
+            self.sp.pause_take(self.take);
+        }
+        fn play(&mut self) {
+            match self.sp.resume_take(self.take, &self.uri, self.position()) {
+                Ok(n) => self.take = n,
+                Err(e) => eprintln!("sound: {} {e}", self.uri),
+            }
+            self.since = Some(std::time::Instant::now());
+            self.player.play();
+        }
+        fn stop(&mut self) {
+            self.player.stop();
+            self.sp.stop_take(self.take);
+        }
+    }
+
+    #[cfg(feature = "spotify")]
+    impl Drop for SpotifyVoice {
+        fn drop(&mut self) {
+            self.sp.stop_take(self.take);
         }
     }
 
@@ -406,6 +677,25 @@ mod speakers {
             p.set_volume(0.0);
             p.append(dec);
             Ok(Some(Box::new(RodioVoice(p))))
+        }
+
+        #[cfg(feature = "spotify")]
+        fn open_spotify(&mut self, _channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
+            let Some(sp) = &self.spotify else { return Err("could not be played: this server plays no Spotify".into()) };
+            let Some(sink) = &self.sink else { return Ok(None) };
+            let take = sp.take(uri, from)?;
+            let p = Player::connect_new(sink.mixer());
+            p.set_volume(0.0);
+            p.append(spotify::PcmSource::new(sp.pcm()));
+            let v = SpotifyVoice { player: p, sp: sp.clone(), uri: uri.to_string(), take, pos: from, since: Some(std::time::Instant::now()) };
+            Ok(Some(Box::new(v)))
+        }
+
+        #[cfg(feature = "spotify")]
+        fn cue_spotify(&mut self, uri: &str, from: u64) {
+            if let Some(sp) = &self.spotify {
+                sp.cue(uri, from);
+            }
         }
 
         fn check(&mut self, now: u64) -> Option<Health> {
@@ -514,6 +804,17 @@ mod tests {
         }
         fn check(&mut self, _now: u64) -> Option<Health> {
             self.health.take()
+        }
+        fn open_spotify(&mut self, _channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
+            if uri.ends_with(":bad") {
+                return Err("could not be played: Spotify refused to stream it".into());
+            }
+            self.voices += 1;
+            self.log.lock().unwrap().push((self.voices, format!("open {uri} {from}")));
+            Ok(Some(Box::new(FakeVoice(self.voices, self.log.clone()))))
+        }
+        fn cue_spotify(&mut self, uri: &str, from: u64) {
+            self.log.lock().unwrap().push((0, format!("cue {uri} {from}")));
         }
     }
 
@@ -692,5 +993,79 @@ mod tests {
         assert_eq!(f.path("../goals/a"), None);
         assert_eq!(f.path("/etc/passwd"), None);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    const SA: &str = "spotify:track:a";
+    const SB: &str = "spotify:track:b";
+
+    #[test]
+    fn a_spotify_track_waits_for_the_one_that_fades_out() {
+        let mut s = sound();
+        s.apply(&start(20, SA, 0), 0);
+        assert!(said(&s, 1, &format!("open {SA} 0")));
+        // The dip: lane 20 fades out over 500 ms, then lane 60's track takes the player.
+        s.apply(&Audio::Pause { lane: at(20), fade: 500 }, 1000);
+        s.apply(&Audio::Start { lane: at(60), clip: SB.into(), from: 0, fade_in: 500 }, 1000);
+        s.step(1250);
+        assert_eq!(s.device.voices, 1, "not yet: lane 20 still sounds");
+        s.step(1500);
+        assert!(said(&s, 1, "pause") && said(&s, 2, &format!("open {SB} 0")));
+        last(&s, 2);
+        s.step(1750);
+        assert_eq!(last(&s, 2), "gain 0.50", "then it fades in");
+        // When lane 60 ends, lane 20 comes back (its voice loads its track again where it was).
+        s.apply(&Audio::Stop { lane: at(60), fade: 0 }, 3000);
+        s.apply(&Audio::Resume { lane: at(20), fade_in: 800 }, 3000);
+        assert!(said(&s, 1, "play"));
+    }
+
+    #[test]
+    fn a_spotify_resume_waits_too() {
+        let mut s = sound();
+        s.apply(&start(20, SA, 0), 0);
+        s.apply(&Audio::Pause { lane: at(20), fade: 0 }, 0);
+        s.apply(&start(60, SB, 0), 100);
+        s.apply(&Audio::Stop { lane: at(60), fade: 1000 }, 1000);
+        s.apply(&Audio::Resume { lane: at(20), fade_in: 800 }, 1000);
+        last(&s, 1);
+        s.step(1500);
+        assert!(!said(&s, 1, "play"), "lane 60 still fades out");
+        s.step(2000);
+        assert!(said(&s, 1, "play") && said(&s, 2, "stop"));
+    }
+
+    #[test]
+    fn the_hot_cue_loads_when_no_spotify_track_sounds() {
+        let mut s = sound();
+        s.apply(&start(20, SA, 0), 0);
+        s.apply(&Audio::Cue { lane: at(60), clip: SB.into(), from: 24_000 }, 0);
+        assert!(!said(&s, 0, &format!("cue {SB} 24000")), "lane 20's track has the player");
+        s.apply(&Audio::Stop { lane: at(20), fade: 0 }, 1000);
+        assert!(said(&s, 0, &format!("cue {SB} 24000")));
+        last(&s, 0);
+        s.step(1100);
+        assert!(!said(&s, 0, &format!("cue {SB} 24000")), "loaded once");
+        s.apply(&Audio::Start { lane: at(60), clip: SB.into(), from: 24_000, fade_in: 0 }, 2000);
+        s.apply(&Audio::Stop { lane: at(60), fade: 0 }, 3000);
+        assert!(!said(&s, 0, &format!("cue {SB} 24000")), "a cue starts once");
+    }
+
+    #[test]
+    fn a_spotify_track_that_cannot_play_is_reported() {
+        let mut s = sound();
+        let r = s.apply(&start(60, "spotify:track:bad", 0), 0);
+        assert!(matches!(&r[..], [Report::Failed { lane, error }] if *lane == at(60) && error.contains("refused")), "{r:?}");
+        // Without Spotify in the device, every Spotify track fails.
+        struct NoSpotify;
+        impl Device for NoSpotify {
+            fn open(&mut self, _: u32, _: &Path, _: u64) -> Result<Option<Box<dyn Voice>>, String> {
+                Ok(None)
+            }
+            fn check(&mut self, _: u64) -> Option<Health> {
+                None
+            }
+        }
+        let r = Sound::new(NoSpotify, Box::new(Fake)).apply(&start(60, SA, 0), 0);
+        assert!(matches!(&r[..], [Report::Failed { error, .. }] if error.contains("no Spotify")), "{r:?}");
     }
 }

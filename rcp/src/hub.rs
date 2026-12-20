@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, Core, Event, Fx, Reply};
+use crate::core::{Audio, ClipInfo, Core, Event, Fx, Reply, is_spotify};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, Refusal, Topic};
+use crate::line::{self, Addr, Command, QueueOp, Refusal, SpotifyOp, Topic};
 use crate::ovr;
 
 pub type Id = u64;
@@ -24,6 +24,48 @@ pub struct Out {
     pub audio: Vec<Audio>,
     /// Connections to close: after BYE, or taken over by a screen with the same name.
     pub close: Vec<Id>,
+    /// Work for the Spotify edge; its answer comes back through [`Hub::spotify_done`].
+    pub jobs: Vec<Job>,
+}
+
+/// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Job {
+    pub client: Id,
+    pub req: Option<String>,
+    /// The command's name, for the reply.
+    pub name: String,
+    pub op: JobOp,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum JobOp {
+    Login,
+    Code(String),
+    Logout,
+    Link(String),
+    /// A Spotify track's length (and title) before `then` can run: the Web API's answer is kept in the media index.
+    Length {
+        clip: String,
+        then: Command,
+    },
+}
+
+/// What the Spotify edge gives back for a job.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Done {
+    Ok,
+    /// The sign-in page.
+    Url(String),
+    Tracks(Vec<spotify::Track>),
+    /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
+    /// cannot be reached, or is not logged in, or no Spotify app is set up).
+    Refused(u16),
+}
+
+/// The status as RCP sends it: every field there, null when unknown.
+pub fn spotify_json(s: &spotify::Status) -> Value {
+    json!({"state": s.state, "user": s.user, "text": s.text, "url": s.url, "redirect": s.redirect, "sim": s.sim})
 }
 
 struct Client {
@@ -41,11 +83,22 @@ pub struct Hub {
     /// Per screen (its HELLO name, else its connection): REQ ID → the reply's lines and when.
     replies: HashMap<String, HashMap<String, (Vec<String>, u64)>>,
     last_time: u64,
+    /// Spotify's status, as the Spotify edge last said; `off` without one.
+    spotify: Value,
 }
 
 impl Hub {
     pub fn new(core: Core) -> Hub {
-        Hub { core, game: Game::default(), clients: BTreeMap::new(), next: 1, rev: 0, replies: HashMap::new(), last_time: 0 }
+        Hub {
+            core,
+            game: Game::default(),
+            clients: BTreeMap::new(),
+            next: 1,
+            rev: 0,
+            replies: HashMap::new(),
+            last_time: 0,
+            spotify: spotify_json(&spotify::Status::off("This server plays no Spotify")),
+        }
     }
 
     pub fn connect(&mut self) -> Id {
@@ -86,8 +139,12 @@ impl Hub {
         let mut reply: Vec<String> = match r.cmd {
             Err(Refusal::Unknown) => vec!["400 ERROR".into(), r.text.clone()],
             Err(e) => vec![format!("{} {} ERROR", e.code(), r.name)],
-            Ok(cmd) => self.run(id, &r.name, cmd, now, &mut fx, &mut out),
+            Ok(cmd) => self.run(id, &r.req, &r.name, cmd, now, &mut fx, &mut out),
         };
+        if reply.is_empty() {
+            // Waiting for Spotify: the reply comes with `spotify_done`.
+            return out;
+        }
         if let Some(req) = &r.req {
             reply[0] = format!("RES {req} {}", reply[0]);
             let key = self.key(id);
@@ -98,9 +155,32 @@ impl Hub {
         out
     }
 
-    fn run(&mut self, id: Id, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+    /// Run a command; no lines when it waits for Spotify.
+    #[allow(clippy::too_many_arguments)]
+    fn run(&mut self, id: Id, req: &Option<String>, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
         let ok = |code: u16| format!("{code} {name} OK");
+        let spotify_on = self.spotify["state"] != "off";
+        let job = |op| Job { client: id, req: req.clone(), name: name.to_string(), op };
+        // A Spotify track not yet in the media index: its length comes from Spotify first.
+        if let Some(clip) = new_spotify_clip(&cmd).filter(|c| spotify_on && !self.core.media.contains_key(*c)) {
+            if spotify::parse_link(clip).is_some_and(|l| l.kind == spotify::Kind::Track && l.uri() == clip) {
+                out.jobs.push(job(JobOp::Length { clip: clip.to_string(), then: cmd.clone() }));
+                return Vec::new();
+            }
+        }
         match cmd {
+            Command::Spotify(SpotifyOp::Status) => vec![ok(201), self.spotify.to_string()],
+            Command::Spotify(_) if !spotify_on => vec![format!("503 {name} FAILED")],
+            Command::Spotify(op) => {
+                out.jobs.push(job(match op {
+                    SpotifyOp::Login => JobOp::Login,
+                    SpotifyOp::Code(u) => JobOp::Code(u),
+                    SpotifyOp::Logout => JobOp::Logout,
+                    SpotifyOp::Link(l) => JobOp::Link(l),
+                    SpotifyOp::Status => unreachable!("answered above"),
+                }));
+                Vec::new()
+            }
             Command::Hello { version, name: who } => {
                 if version != crate::PROTOCOL {
                     return vec![format!("403 {name} ERROR")];
@@ -127,6 +207,7 @@ impl Hub {
                     state.extend(m);
                 }
                 self.game.state(&mut state);
+                state.insert("spotify".into(), self.spotify.clone());
                 vec![ok(201), Value::Object(state).to_string()]
             }
             Command::Info(None) => {
@@ -135,6 +216,7 @@ impl Hub {
                     _ => Map::new(),
                 };
                 self.game.state(&mut state);
+                state.insert("spotify".into(), self.spotify.clone());
                 vec![ok(201), Value::Object(state).to_string()]
             }
             Command::Match(op) => match self.game.apply(&op) {
@@ -217,6 +299,68 @@ impl Hub {
         }
     }
 
+    /// Spotify's status changed: `101 SPOTIFY` on STATE when it is news.
+    pub fn spotify_status(&mut self, status: Value, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if status != self.spotify {
+            self.spotify = status.clone();
+            let Value::Object(body) = status else { return out };
+            self.send(Fx { events: vec![Event { name: "SPOTIFY", topic: Topic::State, body }], audio: Vec::new() }, &mut out);
+        }
+        out
+    }
+
+    /// Spotify could not play a track after it started: the lanes playing it end `FAILED`.
+    pub fn spotify_failed(&mut self, clip: &str, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.spotify_failed(clip, now);
+        self.send(fx, &mut out);
+        out
+    }
+
+    /// The Spotify edge finished a job: the reply goes to the screen that asked (remembered for its `REQ`).
+    /// Tracks it found go into the media index, so their lengths are known from now on.
+    pub fn spotify_done(&mut self, job: Job, done: Done, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if let Done::Tracks(ts) = &done {
+            for t in ts {
+                let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()) };
+                self.core.media.insert(t.uri.clone(), info);
+            }
+        }
+        let name = job.name.as_str();
+        let refused = |code: u16| vec![format!("{code} {name} {}", if code >= 500 { "FAILED" } else { "ERROR" })];
+        let mut fx = Fx::default();
+        let mut reply = match (job.op, done) {
+            (_, Done::Refused(code)) => refused(code),
+            (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
+                Ok((r, f)) => {
+                    fx = f;
+                    reply_lines(name, r)
+                }
+                Err(code) => refused(code),
+            },
+            (JobOp::Length { .. }, _) => refused(404),
+            (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
+            (JobOp::Link(_), Done::Tracks(ts)) => {
+                let list: Vec<Value> = ts.iter().map(|t| json!({"clip": t.uri, "title": t.title, "artist": t.artist, "length": t.ms})).collect();
+                vec![format!("201 {name} OK"), Value::Array(list).to_string()]
+            }
+            (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
+            _ => refused(500),
+        };
+        if self.clients.contains_key(&job.client) {
+            if let Some(req) = &job.req {
+                reply[0] = format!("RES {req} {}", reply[0]);
+                let key = self.key(job.client);
+                self.replies.entry(key).or_default().insert(req.clone(), (reply.clone(), now));
+            }
+            out.lines.extend(reply.into_iter().map(|l| (job.client, l)));
+        }
+        self.send(fx, &mut out);
+        out
+    }
+
     /// The audio engine could not play the song in `lane` (a missing file, one it cannot decode): it ends
     /// `FAILED` and the next song is cued.
     pub fn failed(&mut self, lane: Addr, now: u64) -> Out {
@@ -259,6 +403,16 @@ impl Hub {
         }
         out
     }
+}
+
+/// The Spotify clip a command would cue or start, if any.
+fn new_spotify_clip(cmd: &Command) -> Option<&str> {
+    let clip = match cmd {
+        Command::LoadBg { clip, .. } | Command::Play { clip: Some(clip), .. } => clip,
+        Command::Queue { op: QueueOp::Add { clip, .. }, .. } => clip,
+        _ => return None,
+    };
+    is_spotify(clip).then_some(clip.as_str())
 }
 
 fn reply_lines(name: &str, reply: Reply) -> Vec<String> {
