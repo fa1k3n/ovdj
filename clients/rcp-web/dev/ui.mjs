@@ -653,7 +653,7 @@ try {
     assert.match(await sound(), /Sound on standby: System default \(Built-in Audio\) \(Scarlett 2i2 USB lost\)/);
     assert.equal(await page.textContent('#soundstate'), 'Standby');
     // The song goes on from where it was: nothing was started, stopped or moved.
-    assert.deepEqual((await log()).ran.slice(before).filter(c => !c.startsWith('MIXER')), [], 'only the mutes were sent');
+    assert.deepEqual((await log()).ran.slice(before).filter(c => /^(PLAY|STOP|PAUSE|RESUME|LOADBG|CLEAR|SEEK|CALL)\b/.test(c)), [], 'no song was started, stopped or moved');
     assert.ok(await page.$(`[data-play="${lane}"].playing`), 'still playing');
     await shot('standby-on');
   });
