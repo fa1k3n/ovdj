@@ -11,7 +11,8 @@
 // /fake/play?lane=1-60&at=86000, /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run),
-// /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0).
+// /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
+// /fake/timeout (a new event).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -438,6 +439,12 @@ const server = http.createServer((req, res) => {
         // Start a lane as a screen would, then move it to ?at= ms.
         run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', q.lane]);
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
+        break;
+      }
+      case '/fake/timeout': {
+        const n = events.filter(x => x.type === 'timeout').length;
+        const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };
+        events.push(e); event('MATCH', e, 'MATCH');
         break;
       }
       case '/fake/assist': {

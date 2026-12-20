@@ -958,14 +958,19 @@ function main() {
   }
 
   // ---------- the Game sheet ----------
-  const polling = () => S.ovr.polling ?? (S.ovr.game != null);
+  // OVR on or off. Today a game followed is OVR on (MATCH GAME id / OFF); issue #40 makes it the server's own state
+  // (MATCH OVR ON|OFF): these two functions are all that changes then.
+  /** Is OVR on (the Game sheet shown, the server fetching)? */
+  const ovrOn = () => S.ovr.game != null;
+  /** Turn OVR on (following `game`) or off. */
+  const setOvr = (on, game) => act(on ? `MATCH GAME ${quote(game)}` : 'MATCH GAME OFF', on ? 'Follow game' : 'OVR off');
   function sheetHeight() {
     const max = Math.max(170, $('stage').clientHeight - 230);
     return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
   }
   function drawSheet() {
     const dock = $('dock');
-    const show = polling() && local.view !== 'setup';
+    const show = ovrOn() && local.view !== 'setup';
     dock.hidden = !show;
     if (!show) return;
     const mode = local.sheet.mode;
@@ -1103,7 +1108,7 @@ function main() {
       // Maximized: two columns, split where the rows are about even.
       let cols = [groups];
       if (local.sheet.mode === 'max' && groups.length > 1) {
-        let best = 1, half = all.length / 2, acc = 0, diff = Infinity;
+        let best = 1, half = (all.length + groups.length) / 2, acc = 0, diff = Infinity;
         for (let i = 0; i < groups.length - 1; i++) { acc += groups[i].rows.length + 1; if (Math.abs(acc - half) < diff) { diff = Math.abs(acc - half); best = i + 1; } }
         cols = [groups.slice(0, best), groups.slice(best)];
       }
@@ -1270,7 +1275,7 @@ function main() {
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
     // OVR connection: one switch, and the game.
-    const on = !!polling();
+    const on = !!ovrOn();
     $('ovrsw').classList.toggle('on', on);
     $('ovrsw').setAttribute('aria-checked', on);
     $('ovrswl').textContent = on ? 'On' : 'Off';
@@ -1282,9 +1287,9 @@ function main() {
   }
 
   $('ovrsw').onclick = () => {
-    if (polling()) return act('MATCH GAME OFF', 'OVR off');
+    if (ovrOn()) return setOvr(false);
     const g = S.ovr.game || local.lastGame;
-    if (g) act(`MATCH GAME ${quote(g)}`, 'OVR on'); else openGames();
+    if (g) setOvr(true, g); else openGames();
   };
   $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
   async function openGames() {
@@ -1303,7 +1308,7 @@ function main() {
     if (!b) return;
     local.lastGame = b.dataset.game; localStorage.setItem('rinkdj.lastGame', local.lastGame);
     $('gamelist').hidden = true;
-    act(`MATCH GAME ${quote(b.dataset.game)}`, 'Follow game');
+    setOvr(true, b.dataset.game);
   });
   $('skin').addEventListener('click', e => {
     const b = e.target.closest('[data-skin]');

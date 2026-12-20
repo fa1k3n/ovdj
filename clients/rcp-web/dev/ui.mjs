@@ -221,6 +221,202 @@ try {
     assert.deepEqual((await log()).ran.filter(c => c.startsWith('MATCH READ')), ['MATCH READ 3405-goal-NOR']);
   });
   await shot('main');
+
+  // ---------- #14: the Game sheet, sound-effect pads, Setup ----------
+  const dockH = async () => { await sleep(80); return page.$eval('#dock', el => el.getBoundingClientRect().height); };
+  await check('RW-09 RW-10 the Game sheet collapses, maximizes, comes back at its default size, and a dragged size is kept', async () => {
+    await page.click('#dock [data-size=open]'); await sleep(80);
+    assert.equal(Math.round(await dockH()), 300, 'default: 5 rows on a 900 px tall window');
+    await page.click('#dock [data-size=collapsed]'); await sleep(80);
+    assert.ok(await dockH() < 50, 'collapsed: the tabs only');
+    assert.ok(await page.$eval('#pane-events', el => el.offsetParent === null), 'no rows when collapsed');
+    await page.click('#dock [data-size=max]'); await sleep(80);
+    const stage = await page.$eval('#stage', el => el.getBoundingClientRect().height);
+    assert.equal(Math.round(await dockH()), Math.round(stage), 'maximized: the whole stage');
+    await shot('sheet-max');
+    await page.click('#dock [data-size=open]'); await sleep(80);
+    const g = await (await page.$('#grip')).boundingBox();
+    await page.mouse.move(g.x + g.width / 2, g.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2, g.y - 92, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(Math.round(await dockH()), 400, 'dragged 100 px up');
+    await page.reload();
+    await page.waitForSelector('#conn.ok');
+    await page.waitForSelector('#dock:not([hidden])');
+    assert.equal(Math.round(await dockH()), 400, 'kept over a reload');
+    await page.click('#dock [data-size=open]'); await sleep(80);
+    assert.equal(Math.round(await dockH()), 300, 'the default size again');
+  });
+
+  await check('RW-11 a new event while another tab is shown puts a count on Events', async () => {
+    await page.click('#tabs [data-tab=home]'); await sleep(80);
+    await hook('/fake/timeout');
+    await page.waitForSelector('#badge:not([hidden])');
+    assert.equal(await page.textContent('#badge'), '1');
+    await hook('/fake/timeout');
+    await page.waitForFunction(() => document.getElementById('badge').textContent === '2');
+    await shot('sheet-badge');
+    await page.click('#tabs [data-tab=events]'); await sleep(80);
+    await page.waitForSelector('#badge', { state: 'hidden' });
+    const last = await page.$eval('#rows', el => { const r = el.lastElementChild.getBoundingClientRect(), b = el.getBoundingClientRect(); return r.bottom <= b.bottom + 1; });
+    assert.ok(last, 'the newest row is in view');
+  });
+
+  await check('RW-12 RW-14 line-ups in read-out order; a click strikes a row, a 3 s hold undoes it with a ring around the pointer', async () => {
+    await page.click('#tabs [data-tab=home]'); await sleep(80);
+    await page.waitForSelector('#pane-lu .lrow');
+    assert.deepEqual(await page.$$eval('#pane-lu .grp', els => els.map(e => e.textContent)), ['GOALIES', 'LINE 1', 'LINE 2', 'LINE 3', 'LINE 4', 'COACHES']);
+    assert.match(await page.textContent('#pane-lu .lrow'), /#1\s*Hugo Ekström\s*G/);
+    assert.match(await page.$$eval('#pane-lu .lrow', els => els.at(-2).textContent), /Mats Ekdahl\s*Head coach/, 'coaches last, "Last, First" turned around');
+    const first = '#pane-lu .lrow >> nth=0';
+    await page.click(first);
+    await page.waitForSelector('#pane-lu .lrow.read');
+    assert.ok(await page.$eval('#pane-lu .lrow:nth-child(3)', el => el.classList.contains('next')), 'the next row is marked');
+    // A 3 s hold, with a mouse: a 26 px ring around the pointer, filling.
+    const b = await (await page.$(first)).boundingBox();
+    await page.mouse.move(b.x + 300, b.y + b.height / 2);
+    await page.mouse.down();
+    await sleep(1500);
+    const ring = await page.$eval('#ring', el => ({ shown: !el.hidden, w: +el.firstChild.getAttribute('width'), r: +el.querySelector('.fg').getAttribute('r'), x: el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2 }));
+    assert.ok(ring.shown && ring.r === 26, JSON.stringify(ring));
+    assert.ok(Math.abs(ring.x - (b.x + 300)) < 2, 'centred on the pointer');
+    await shot('ring-mouse');
+    assert.ok(await page.$eval('#pane-lu .lrow', el => el.classList.contains('read')), 'still struck at 1.5 s');
+    await sleep(1700);
+    await page.mouse.up();
+    assert.ok(!(await page.$eval('#pane-lu .lrow', el => el.classList.contains('read'))), 'undone after 3 s');
+    assert.ok(await page.$eval('#ring', el => el.hidden), 'the ring goes');
+    // Letting go early changes nothing.
+    await page.click(first);
+    await page.mouse.move(b.x + 300, b.y + b.height / 2);
+    await page.mouse.down(); await sleep(1000); await page.mouse.up(); await sleep(2300);
+    assert.ok(await page.$eval('#pane-lu .lrow', el => el.classList.contains('read')), 'an early release keeps the mark');
+    // With a finger: a 56 px ring.
+    await page.$eval('#pane-lu .lrow', el => { const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: r.left + 300, clientY: r.top + 20, isPrimary: true })); });
+    await sleep(300);
+    assert.equal(await page.$eval('#ring .fg', el => +el.getAttribute('r')), 56);
+    await shot('ring-touch');
+    await page.$eval('#pane-lu .lrow', el => window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' })));
+    // The marks are this screen's, by number, and stay over a reload.
+    const keys = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('rinkdj.lu.')).map(k => localStorage.getItem(k)).join());
+    assert.match(keys, /home:#1/);
+    assert.doesNotMatch(keys, /Hugo|Ekström/, 'no names kept');
+    await page.click('#dock [data-size=max]'); await sleep(80);
+    assert.equal(await page.$$eval('#pane-lu .lu .col', els => els.length), 2, 'maximized: two columns');
+    await shot('sheet-max-home');
+    await page.click('#dock [data-size=open]'); await sleep(80);
+    // The 3 s undo on Events has the same ring and sends MATCH UNREAD.
+    await page.click('#tabs [data-tab=events]'); await sleep(80);
+    const row = await (await page.$('#rows .row.read')).boundingBox();
+    const id = await page.$eval('#rows .row.read', el => el.dataset.id);
+    await page.mouse.move(row.x + 400, row.y + row.height / 2);
+    await page.mouse.down(); await sleep(800);
+    assert.ok(await page.$eval('#ring', el => !el.hidden), 'the ring on Events too');
+    await sleep(2400); await page.mouse.up();
+    await page.waitForFunction(i => !document.querySelector(`#rows .row[data-id="${i}"]`).classList.contains('read'), id);
+    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH UNREAD')).at(-1), `MATCH UNREAD ${id}`);
+  });
+
+  await check('RW-13 a line-up not in OVR: "not published yet" early, "still missing · N min to start" from 10 min before', async () => {
+    await hook('/fake/roster?away=none&officials=none');
+    await hook('/fake/pregame?mins=30');
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    await page.click('#tabs [data-tab=away]'); await sleep(80);
+    await page.waitForFunction(() => /Line-up not published yet · game starts \d\d:\d\d/.test(document.getElementById('pane-lu').textContent));
+    assert.match(await page.textContent('#score .clk'), /Puck drop/);
+    await hook('/fake/pregame?mins=8');
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    await page.waitForFunction(() => /Line-up still missing · [78] min to start/.test(document.getElementById('pane-lu').textContent));
+    assert.ok(await page.$eval('#tabs [data-tab=away] .dot', el => !el.hidden), 'a dot on the tab');
+    assert.match(await page.textContent('#sheetlive'), /line-ups pending/);
+    await shot('away-missing');
+    await page.click('#tabs [data-tab=officials]'); await sleep(80);
+    await page.waitForFunction(() => /Line-up not published yet/.test(document.getElementById('pane-lu').textContent));
+    await shot('officials-not-published');
+    await page.click('#tabs [data-tab=home]'); await sleep(80);
+    await page.waitForSelector('#pane-lu .lrow');
+    await hook('/fake/roster');
+    await page.click('#tabs [data-tab=events]'); await sleep(80);
+  });
+
+  // The preset row shows only when the slot pads keep 130 px a row; the slot pads are at most 245 px a row.
+  const padCheck = () => page.evaluate(() => {
+    const col = document.getElementById('padcol'), pads = document.getElementById('pads'), row = document.getElementById('presets');
+    return { col: col.clientHeight, pads: pads.getBoundingClientRect().height, row: !row.hidden, n: [...row.children].filter(e => !e.hidden).length,
+      ann: document.getElementById('ann').getBoundingClientRect().height };
+  });
+  await check('RW-05 the sound-effect row shows only when there is room; the slot pads and Announce are capped', async () => {
+    for (const [w, h, mode] of [[1456, 816, 'open'], [1456, 816, 'collapsed'], [1366, 768, 'open'], [1366, 768, 'collapsed'], [1920, 1080, 'open'], [1920, 1080, 'collapsed']]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.click(`#dock [data-size=${mode}]`); await sleep(80);
+      await sleep(150);
+      const c = await padCheck();
+      const room = c.col >= 2 * 130 + 12 + 12 + 54;
+      assert.equal(c.row, room, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
+      assert.ok(c.pads <= 2 * 245 + 12 + 1, `${w}×${h} ${mode}: slot pads capped`);
+      assert.ok(c.ann <= Math.max(110, c.pads) + 1, `${w}×${h} ${mode}: Announce no taller than the pads`);
+      if (room) assert.equal(c.n, Math.max(4, Math.floor(await page.$eval('#padcol', el => el.clientWidth) / 160)), 'as many as fit');
+      await shot(`pads-${w}x${h}-${mode}`);
+    }
+    await page.setViewportSize({ width: 1456, height: 816 });
+    await page.click('#dock [data-size=open]'); await sleep(80);
+    // At 1456×816 with the sheet open there is no room (as in the mockups); collapsed there is.
+    await page.click('#dock [data-size=collapsed]'); await sleep(80);
+    assert.ok((await padCheck()).row);
+  });
+
+  await check('RW-06 a sound-effect pad plays its one sound by name and stops on a second tap', async () => {
+    const pad = '[data-preset="2-20"]';
+    await page.click(pad);
+    await page.waitForSelector(pad + '.playing');
+    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY 2-20')).at(-1), 'PLAY 2-20 sfx/goal-horn');
+    assert.match(await page.textContent(pad), /PLAYING · 0:0\d/);
+    await page.click(pad);
+    await page.waitForSelector(pad + ':not(.playing)');
+    assert.equal((await log()).ran.filter(c => c.startsWith('STOP')).at(-1), 'STOP 2-20 MIX 800');
+    assert.match(await page.textContent(pad), /Goal horn\s*0:06/, 'the sound stays: its length shows again');
+    await page.click(pad);
+    await page.waitForSelector(pad + '.playing');
+    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY 2-20')).length, 2, 'plays again');
+    await page.click(pad);
+  });
+
+  await check('RW-07 Setup › Sound effects adds a pad with a sound, changes its sound and removes it', async () => {
+    await page.click('#nav-setup');
+    await page.click('[data-page=presets]');
+    await page.waitForSelector('#presetlist [data-psound="2-20"]');
+    await shot('settings-presets');
+    await page.fill('#pname', 'Test horn');
+    await page.selectOption('#pclip', 'sfx/siren');
+    await page.click('#padd');
+    await page.waitForSelector('#presetlist [data-psound="2-110"]');
+    const ran = (await log()).ran.filter(c => /^(LANE|LOADBG)/.test(c));
+    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn', 'LOADBG 2-110 sfx/siren']);
+    await page.selectOption('#presetlist [data-psound="2-110"]', 'sfx/buzzer');
+    await page.waitForFunction(() => (document.querySelector('#presetlist [data-psound="2-110"]').closest('.srow').textContent).includes('Buzzer'));
+    assert.equal((await log()).ran.filter(c => c.startsWith('LOADBG')).at(-1), 'LOADBG 2-110 sfx/buzzer');
+    await page.click('#presetlist [data-premove="2-110"]');
+    await page.waitForSelector('#presetlist [data-psound="2-110"]', { state: 'detached' });
+    assert.equal((await log()).ran.filter(c => c.startsWith('LANE')).at(-1), 'LANE REMOVE 2-110');
+    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
+  });
+
+  await check('RW-03 Setup › Screen: Solarized light, kept on this screen', async () => {
+    await page.click('[data-page=screen]');
+    await page.click('[data-skin=light]');
+    await page.waitForFunction(() => document.body.classList.contains('light'));
+    await page.click('#nav-game');
+    await shot('light');
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    assert.ok(await page.evaluate(() => document.body.classList.contains('light')));
+    await page.click('#nav-setup'); await page.click('[data-page=screen]'); await page.click('[data-skin=dark]'); await page.click('#nav-game');
+  });
+
+  await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
+    const text = await page.evaluate(() => document.querySelector('.play').innerText + document.getElementById('dock').innerText);
+    assert.doesNotMatch(text, /\b[12]-\d0\b|channel|layer|LOADBG|QUEUE|MATCH /i);
+  });
 } finally {
   await browser.close();
   fake.kill();

@@ -1,7 +1,9 @@
 // Unit tests of the screen's RCP line parsing and framing: node dev/test.mjs
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands } = createRequire(import.meta.url)('../app.js');
+const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+  isPreset, nextPresetLayer, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  lineupState, startOf, waveBars } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -44,4 +46,58 @@ assert.ok(resendsItself('MATCH READ "3152-penalty-HAM"') && resendsItself('MATCH
 for (const c of ['PLAY 1-60', 'STOP 1', 'STOP 1 MIX 800', 'PAUSE 1-20', 'MIXER 1 DUCK 0.20 300', 'MATCH SET HOME 2', 'SESSION NEW']) assert.ok(!resendsItself(c), c);
 // Stop now cuts every channel, without a fade.
 assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), ['STOP 1', 'STOP 2']);
-console.log('rcp-web: parser, framing, stop, announce, pad taps and operator rules ok');
+
+// RW-06: sound-effect pads are lanes 2-20 and up; 2-10 is the Crowd SFX slot pad.
+assert.ok(isPreset(2, 20) && isPreset('2', '90'));
+assert.ok(!isPreset(2, 10) && !isPreset(1, 60) && !isPreset(1, 20));
+assert.equal(nextPresetLayer(['10']), 20);
+assert.equal(nextPresetLayer(['10', '20', '40']), 50);
+// A preset plays its one sound by name (so the cue stays): its cue, else the last it played; a tap while it plays stops it.
+assert.equal(presetCommand({ background: { clip: 'sfx/goal-horn' }, history: [] }, '2-20'), 'PLAY 2-20 sfx/goal-horn');
+assert.equal(presetCommand({ background: null, history: [{ clip: 'sfx/a' }, { clip: 'sfx/air horn' }] }, '2-30'), 'PLAY 2-30 "sfx/air horn"');
+assert.equal(presetCommand({ foreground: { clip: 'sfx/a', paused: false }, background: { clip: 'sfx/a' } }, '2-20'), 'STOP 2-20 MIX 800');
+assert.equal(presetCommand({ background: null, history: [] }, '2-20'), null, 'no sound: nothing to send');
+assert.equal(presetClip(null), null);
+// RW-08: every lane operation in one place.
+assert.equal(addToLane('1-60', 'goals/a b'), 'QUEUE 1-60 ADD "goals/a b"');
+assert.equal(removeFromLane('1-60', 2), 'QUEUE 1-60 REMOVE 2');
+assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x');
+// RW-05: slot pads 130–245 px a row; the preset row (54 px) only when the slot pads keep 130 px.
+let L = padLayout(300, 984, 2, 6);
+assert.deepEqual([L.show, L.slotH], [false, 272 + 0 + 28], 'no room: slot pads take it all');
+L = padLayout(2 * 130 + 12 + 12 + 54, 984, 2, 6);
+assert.deepEqual([L.show, L.slotH, L.across], [true, 272, 6], 'just room');
+L = padLayout(2 * 130 + 12 + 12 + 53, 984, 2, 6);
+assert.equal(L.show, false, 'one px short');
+L = padLayout(1000, 1448, 2, 9);
+assert.deepEqual([L.show, L.slotH, L.across], [true, 2 * 245 + 12, 9], 'capped at 245 px a row');
+assert.equal(padLayout(1000, 500, 2, 3).across, 4, 'at least 4 across');
+assert.equal(padLayout(1000, 984, 2, 0).show, false, 'no presets: no row');
+// RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
+assert.equal(sheetDefaultHeight(816), 300);
+assert.equal(sheetDefaultHeight(768), 254);
+// RW-12: line-ups in read-out order (goalies, lines, coaches last), forwards before defence, keys by number.
+const P = (number, position, line) => ({ number, first: 'A', last: 'B' + number, position, line });
+const order = readoutOrder({ players: [P(5, 'D', 1), P(19, 'F', 1), P(30, 'G', null), P(14, 'F', 2), P(1, 'G', null), P(8, 'F', 1)],
+  coaches: [{ role: 'Head coach', name: 'Tränarsson, Kalle' }] });
+assert.deepEqual(order.map(g => g.label), ['GOALIES', 'LINE 1', 'LINE 2', 'COACHES']);
+assert.deepEqual(order[0].rows.map(r => r.number), [30, 1]);
+assert.deepEqual(order[1].rows.map(r => r.number), [19, 8, 5]);
+assert.deepEqual(order[3].rows[0], { key: 'c0', number: null, name: 'Kalle Tränarsson', pos: 'Head coach' });
+assert.equal(order[1].rows[0].key, '#19');
+assert.deepEqual(readoutOrder(null), []);
+assert.equal(personName('Domarsson, Anna'), 'Anna Domarsson');
+assert.equal(personName('Anna Domarsson'), 'Anna Domarsson');
+// RW-13: not published early; missing from 10 min before the start.
+const now = new Date(2026, 11, 20, 18, 22).getTime();
+const start = startOf('18:30', now);
+assert.equal(start - now, 8 * 60000);
+assert.equal(startOf('', now), null);
+assert.equal(lineupState(null, start, now), 'missing');
+assert.equal(lineupState({ players: [] }, startOf('18:40', now), now), 'pending');
+assert.equal(lineupState(null, null, now), 'pending', 'no start time: never "missing"');
+assert.equal(lineupState({ players: [P(1, 'G', null)] }, start, now), 'ready');
+// The waveform is the same for the same song.
+assert.deepEqual(waveBars('goals/a', 10), waveBars('goals/a', 10));
+assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
+console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups ok');
