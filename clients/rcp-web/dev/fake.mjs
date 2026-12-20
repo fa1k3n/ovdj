@@ -59,7 +59,7 @@ const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
 
 const P = (number, first, last) => ({ number, first, last });
-const events = [
+let events = [
   { id: '1240-goal-HAM', type: 'goal', period: 1, clock: '12:40', team: 'HAM', read: true,
     details: { score: [0, 1], situation: 'EQ', scorer: P(23, 'Petter', 'Lund'), assists: [P(4, 'Axel', 'Berg'), P(11, 'Omar', 'Saleh')] } },
   { id: '2405-penalty-NOR', type: 'penalty', period: 2, clock: '24:05', team: 'NOR', read: true,
@@ -95,6 +95,10 @@ const rosterFull = () => ({
 });
 let roster = rosterFull();
 
+// Each game's own events and match values: another game starts from nothing (MATCHGAME).
+const fresh = game => ({ game, ovr: false, home: null, away: null, score: [0, 0], period: 0, clock: null, final: false, updated: null,
+  stats: null, polling: game !== null, connected: false, last_update: null, penalties: [] });
+const byGame = {};
 const games = [
   { id: '1195840', time: '08:00', home: 'Testby HC', away: 'Provstads IF', league: 'U12 Grupp A', arena: 'Övningshallen', status: 'final' },
   { id: '1195846', time: '10:30', home: 'Norrtuna HC', away: 'Hamreby IK', league: 'U16 Grupp B', arena: 'Rinkvallen', status: 'live' },
@@ -307,7 +311,7 @@ function run(c, p) {
       }
       if (op === 'LOG') return [ok(200), ...events.map(e => JSON.stringify(e)), ''];
       if (op === 'GAMES') return [ok(201), JSON.stringify(games)];
-      if (op === 'ROSTER') return roster ? [ok(201), JSON.stringify(roster)] : ['404 MATCH ERROR'];
+      if (op === 'ROSTER') return roster && match.game === '1195846' ? [ok(201), JSON.stringify(roster)] : ['404 MATCH ERROR'];   // the one game with a line-up
       if (op === 'READ' || op === 'UNREAD') {
         const e = events.find(x => x.id === p[2]); if (!e) return ['404 MATCH ERROR'];
         e.read = op === 'READ'; if (op === 'READ') delete e.changed;
@@ -315,9 +319,14 @@ function run(c, p) {
         return [ok(202)];
       }
       if (op === 'GAME') {
-        if ((p[2] || '').toUpperCase() === 'OFF') { match.polling = false; match.connected = false; match.game = null; }
-        else { match.polling = true; match.connected = p[2] === '1195846'; match.game = p[2]; }
-        setTimeout(() => event('OVR', ovrBody(), 'MATCH'));
+        const g = (p[2] || '').toUpperCase() === 'OFF' ? null : p[2];
+        if (g === match.game) return [ok(202)];
+        if (match.game) byGame[match.game] = { match: { ...match }, events };
+        const kept = byGame[g] || { match: fresh(g), events: [] };
+        for (const k of Object.keys(match)) delete match[k];
+        Object.assign(match, kept.match, { polling: g !== null });
+        events = kept.events;
+        setTimeout(() => { event('MATCHGAME', { ...match, events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
         return [ok(202)];
       }
       return ['400 ERROR', p.join(' ')];
@@ -422,8 +431,10 @@ const server = http.createServer((req, res) => {
       case '/fake/pregame': {
         const d = new Date(Date.now() + (+q.mins || 8) * 60000), p2 = n => String(n).padStart(2, '0');
         const g = games.find(x => x.id === match.game); if (g) { g.time = `${p2(d.getHours())}:${p2(d.getMinutes())}`; g.status = 'later'; }
-        Object.assign(match, { score: [0, 0], period: 0, clock: null, penalties: [] });
-        event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [] }, 'MATCH');
+        Object.assign(match, { score: [0, 0], period: 0, clock: null, penalties: [], connected: true, last_update: stamp(new Date()),
+          home: match.home || { name: 'Norrtuna HC', code: 'NOR' }, away: match.away || { name: 'Hamreby IK', code: 'HAM' } });
+        event('OVR', ovrBody(), 'MATCH');
+        event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [], home: match.home, away: match.away }, 'MATCH');
         break;
       }
       case '/fake/ovr': match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); break;

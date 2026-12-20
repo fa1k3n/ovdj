@@ -763,7 +763,7 @@ mod tests {
         let n = g.slots.iter().find(|s| s.id == "pause").unwrap().tracks.len();
         g.add_tracks(Some("pause"), vec![sp("a"), sp("b")]).unwrap();
         assert_eq!(g.slots.iter().find(|s| s.id == "pause").unwrap().tracks.len(), n + 2);
-        assert_eq!(g.toast.take().as_deref(), Some("Added 2 tracks to Pause music"));
+        assert_eq!(g.toast.take().as_deref(), Some("Added 2 tracks to Break music"));
         let q = g.queue.len();
         g.add_tracks(None, vec![sp("c")]).unwrap();
         assert_eq!(g.queue.len(), q + 1);
@@ -824,10 +824,10 @@ mod tests {
 
     #[test]
     fn reshuffle_during_a_goal_song_brings_back_the_interrupted_track() {
-        // #7: Pause music (Shuffle) plays, a goal interrupts it, and the operator reshuffles.
+        // #7: Break music (Shuffle) plays, a goal interrupts it, and the operator reshuffles.
         let mut g = game();
         g.rng = Rng(42);
-        let before = title(&g).expect("demo starts playing pause music");
+        let before = title(&g).expect("demo starts playing break music");
         run(&mut g, 5.0);
         let pos = g.now.as_ref().unwrap().pos;
         g.play_slot("home").unwrap();

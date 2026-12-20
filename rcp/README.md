@@ -300,7 +300,7 @@ the server restarts. A failed save (a full disk) and a damaged session file are 
 
 | Command | Reply |
 |---|---|
-| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Pause music" RESUME ON` (the name quoted when it needs it) |
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON` (the name quoted when it needs it) |
 | `LANE ADD ch-layer "Name" [RESUME ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME is OFF by default |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, Up next and Played go with it) |
 | `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF]` | `202`, one or both |
@@ -375,7 +375,7 @@ Commands (all on topic MATCH):
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
 | `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss]` | `202`; `403` while OVR is connected (its data rules) |
-| `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none |
+| `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none; another game starts from nothing (see `MATCHGAME`) |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
 | `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
 
@@ -389,6 +389,13 @@ Events:
   details. The `id` is the clock, the type and the team (and a count when they repeat), so it does not change
   when players are added.
 - `MATCHINFO`: see below, when one of its fields changes, by hand or from OVR.
+- `MATCHGAME`: another game is followed (`MATCH GAME id`, `MATCH GAME OFF`, a session loaded with another game).
+  The body is the whole match state (as `MATCH INFO`, below) for the new game: a screen drops everything it had
+  of the old game (its events, teams, score, clock, penalties, read marks) and takes this. Nothing of the old game
+  stays on the server either: its events, line-up, teams, score, period, clock and penalties go, and so do the
+  values set by hand with `MATCH SET` (the new game starts 0–0, period 0, no clock, until OVR reports or they are
+  set again); the saved state keeps only the new game's id and those values. `OVR` and `MATCHINFO` follow, as
+  they changed. The new game's events come as `MATCH` events from its first page read.
 - `OVR`: see below, when one of its fields changes. `connected` is true at the first page read, false after 3
   failed fetches in a row.
 
@@ -419,7 +426,9 @@ and `"changed"`. READ and UNREAD send the event again as `101 MATCH` with the ne
 before) to every screen subscribed to MATCH. A correction of a read event keeps `"read":true` and has
 `"changed":true` (the screen shows "ASSIST ADDED"/"CHANGED"); the next READ clears `changed`, as does UNREAD.
 A correction of an unread event stays unread. A removed event has `read` as it was and `changed` false. The marks
-go when another game is followed.
+are kept per game id: when another game is followed they are put aside, and following that game again brings back
+its own marks (and `changed`) on its events still there, never another game's (event ids repeat between games). A
+game never followed before has none. They are in memory only, so none after a restart.
 
 **The day's games:**
 

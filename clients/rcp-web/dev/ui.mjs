@@ -36,7 +36,7 @@ try {
   await page.waitForSelector('#conn.ok');
   const shot = async n => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n + '.png') }); };
 
-  await check('the HELLO name is kept per browser, over a reload', async () => {
+  await check('RW-18 the HELLO name is kept per browser, over a reload', async () => {
     const name = await page.evaluate(() => localStorage.getItem('rinkdj.name'));
     assert.match(name, /^web-/);
     await page.reload();
@@ -45,7 +45,7 @@ try {
     assert.deepEqual(hellos, [`HELLO 0.1 ${name}`, `HELLO 0.1 ${name}`]);
   });
 
-  await check('a second tab of the same browser takes another name', async () => {
+  await check('RW-18 a second tab of the same browser takes another name', async () => {
     const p2 = await ctx.newPage();
     await p2.goto(BASE + '/');
     await p2.waitForSelector('#conn.ok');
@@ -57,7 +57,7 @@ try {
     assert.equal(await page.textContent('#conn'), 'Connected', 'the first tab was not taken over');
   });
 
-  await check('Pause and Resume are explicit: two screens pressing at once leave it paused', async () => {
+  await check('RW-18 Pause and Resume are explicit: two screens pressing at once leave it paused', async () => {
     await hook('/fake/play?lane=1-20&at=30000');
     await page.waitForSelector('#pz:not([hidden])');
     assert.equal(await page.textContent('#pz'), '❚❚ Pause');
@@ -76,7 +76,7 @@ try {
     await other.context().close();
   });
 
-  await check('Stop music fades, Stop now cuts every channel at once', async () => {
+  await check('RW-18 Stop music fades, Stop now cuts every channel at once', async () => {
     const n0 = (await log()).ran.length;
     await page.click('#stop');
     await sleep(200);
@@ -92,7 +92,7 @@ try {
     assert.notEqual(bg, bg2, 'Stop now looks different from Stop music');
   });
 
-  await check('the score cannot be changed while OVR is connected, and says why', async () => {
+  await check('RW-18 the score cannot be changed while OVR is connected, and says why', async () => {
     await page.click('#score');
     await page.waitForSelector('#scoreedit:not([hidden])');
     assert.match(await page.textContent('#scoreedit'), /comes from OVR/);
@@ -100,7 +100,7 @@ try {
     await page.click('#scoreedit [data-edit=close]');
   });
 
-  await check('the score by hand when OVR is not connected', async () => {
+  await check('RW-18 the score by hand when OVR is not connected', async () => {
     await hook('/fake/ovr?connected=false');
     await page.click('#score');
     await page.waitForSelector('#scoreedit .pm');
@@ -114,7 +114,7 @@ try {
     await page.click('#scoreedit [data-edit=close]');
   });
 
-  await check('New game needs a second press, and says to stop the music first', async () => {
+  await check('RW-17 New game needs a second press, and says to stop the music first', async () => {
     await hook('/fake/play?lane=1-60');
     await page.waitForSelector('#pz:not([hidden])');
     await page.click('#nav-setup');
@@ -134,14 +134,14 @@ try {
     assert.equal((await log()).ran.filter(c => c.startsWith('SESSION')).pop(), 'SESSION LOAD Saturday FRESH');
   });
 
-  await check('an unarmed New game goes back after 4 s', async () => {
+  await check('RW-17 an unarmed New game goes back after 4 s', async () => {
     await page.click('#newgame');
     await sleep(4300);
     assert.equal(await page.textContent('#newgame'), 'New game');
     await page.click('#nav-game');
   });
 
-  await check('a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
+  await check('RW-18 a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
     await hook('/fake/hold?cmd=STOP');
     const n0 = (await log()).ran.length;
     await page.click('#stop');
@@ -160,7 +160,7 @@ try {
     assert.deepEqual(await stops(), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'the server ran them once');
   });
 
-  await check('a pad whose reply is lost but whose song plays is not marked "not delivered"', async () => {
+  await check('RW-18 a pad whose reply is lost but whose song plays is not marked "not delivered"', async () => {
     await hook('/fake/hold?cmd=PLAY');
     const pad = '[data-key="pad:1-50"]';
     await page.click(pad);
@@ -172,7 +172,7 @@ try {
     await page.waitForSelector('#pz', { state: 'hidden' });
   });
 
-  await check('a pulled connection shows "Offline — reconnecting" within 5 s, then reconnects and subscribes again', async () => {
+  await check('RW-18 a pulled connection shows "Offline — reconnecting" within 5 s, then reconnects and subscribes again', async () => {
     await page.waitForSelector('#down', { state: 'hidden' });
     const before = (await log()).received.length;
     await hook('/fake/silence?ms=7000');
@@ -189,7 +189,7 @@ try {
     console.log(`   (banner after ${took} ms)`);
   });
 
-  await check('Setup › OVR connection: the switch on (with a game picked) shows the Game sheet; off hides it', async () => {
+  await check('RW-15 Setup › OVR connection: the switch on (with a game picked) shows the Game sheet; off hides it', async () => {
     // New game above left OVR off: no Game sheet.
     assert.ok(await page.$eval('#dock', el => el.hidden), 'hidden while OVR is off');
     await page.click('#nav-setup');
@@ -210,7 +210,7 @@ try {
     await page.waitForSelector('#dock:not([hidden])');
   });
 
-  await check('a read mark that was not delivered is sent again by itself after the reconnect', async () => {
+  await check('RW-11 RW-18 a read mark that was not delivered is sent again by itself after the reconnect', async () => {
     await hook('/fake/goal');
     await page.waitForSelector('.row:not(.read)');
     await hook('/fake/silence?ms=6000');
@@ -411,6 +411,24 @@ try {
     await page.reload(); await page.waitForSelector('#conn.ok');
     assert.ok(await page.evaluate(() => document.body.classList.contains('light')));
     await page.click('#nav-setup'); await page.click('[data-page=screen]'); await page.click('[data-skin=dark]'); await page.click('#nav-game');
+  });
+
+  await check('RW-12 RW-18 another game followed: the events and line-ups of the old one go', async () => {
+    await page.click('#tabs [data-tab=home]'); await sleep(80);
+    await page.waitForSelector('#pane-lu .lrow');
+    await page.click('#nav-setup'); await page.click('[data-page=ovr]');
+    await page.click('#gamebtn');
+    await page.waitForSelector('#gamelist [data-game="1195851"]');
+    await page.click('#gamelist [data-game="1195851"]');
+    await page.click('#nav-game'); await sleep(200);
+    await page.waitForFunction(() => /Line-up (not published yet|still missing)/.test(document.getElementById('pane-lu').textContent));
+    await page.click('#tabs [data-tab=events]'); await sleep(80);
+    assert.match(await page.textContent('#rows'), /No events yet/);
+    await page.click('#nav-setup'); await page.click('#gamebtn');
+    await page.waitForSelector('#gamelist [data-game="1195846"]');
+    await page.click('#gamelist [data-game="1195846"]');
+    await page.click('#nav-game');
+    await page.waitForSelector('#rows .row');
   });
 
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
