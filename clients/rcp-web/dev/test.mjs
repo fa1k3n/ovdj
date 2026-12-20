@@ -1,7 +1,7 @@
 // Unit tests of the screen's RCP line parsing and framing: node dev/test.mjs
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { split, quote, Framer } = createRequire(import.meta.url)('../app.js');
+const { split, quote, Framer, anyDucked, announceCommands, stopCommands } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -24,4 +24,11 @@ assert.deepEqual(replies[1].list, ['goals/a 10000', 'goals/b 1']);
 assert.deepEqual(replies[2].list, []);
 assert.equal(replies[5].line, 'FOO bar');
 assert.deepEqual(events, [['PLAY', { layer: '1-60' }], ['MATCH', { id: 'x', read: true }]]);
-console.log('rcp-web: parser and framing ok');
+// Stop and Announce act on every channel, so a song on the Crowd SFX lane (channel 2) is stopped and ducked too.
+const chans = { 1: { duck: 1 }, 2: { duck: 1 } };
+assert.deepEqual(stopCommands(chans), ['STOP 1 MIX 800', 'STOP 2 MIX 800']);
+assert.equal(anyDucked(chans), false);
+assert.deepEqual(announceCommands(chans, 20), ['MIXER 1 DUCK 0.20 300', 'MIXER 2 DUCK 0.20 300']);
+assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked channel counts');
+assert.deepEqual(announceCommands({ 1: { duck: 1 }, 2: { duck: 0.2 } }, 20), ['MIXER 1 DUCK 1.0 800', 'MIXER 2 DUCK 1.0 800']);
+console.log('rcp-web: parser, framing, stop and announce ok');
