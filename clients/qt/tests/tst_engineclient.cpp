@@ -189,6 +189,17 @@ private slots:
         QVERIFY(!client->spotify().contains("type"));
     }
 
+    void showsTheSoundOutput() {
+        QSignalSpy changed(client, &EngineClient::audioChanged);
+        fake->broadcast(R"({"type":"audio","output":"lost","error":"The sound output stopped: gone"})");
+        QTRY_COMPARE(changed.count(), 1);
+        QCOMPARE(client->audio().value("output").toString(), "lost");
+        QVERIFY(client->silent());
+        fake->broadcast(R"({"type":"audio","output":"ok","error":null})");
+        QTRY_COMPARE(changed.count(), 2);
+        QVERIFY(!client->silent());
+    }
+
     void passesOnToastsAndErrors() {
         QSignalSpy toast(client, &EngineClient::toast);
         QSignalSpy error(client, &EngineClient::engineError);

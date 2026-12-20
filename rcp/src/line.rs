@@ -1,0 +1,415 @@
+//! RCP lines (handover step 1): splitting a line into parameters, with quotes and escapes; `REQ` tags; and
+//! reading a command. Commands and keywords are case-insensitive; parameters are not.
+
+use std::fmt;
+
+/// `channel` or `channel-layer`, such as `1` or `1-60`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Addr {
+    pub channel: u32,
+    pub layer: Option<u32>,
+}
+
+impl fmt::Display for Addr {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self.layer {
+            Some(l) => write!(f, "{}-{}", self.channel, l),
+            None => write!(f, "{}", self.channel),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Topic {
+    State,
+    Time,
+    Match,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum QueueOp {
+    Add { clip: String, seek: u64, at: Option<usize> },
+    Remove(usize),
+    Move(usize, usize),
+    Next,
+    Prev,
+    List,
+    History,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MixerProp {
+    Duck,
+    Volume,
+    MasterVolume,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    LoadBg { addr: Addr, clip: String, seek: u64, mix: Option<u64> },
+    Play { addr: Addr, clip: Option<String>, seek: u64, mix: Option<u64> },
+    Pause(Addr),
+    Resume(Addr),
+    Stop { addr: Addr, mix: Option<u64> },
+    Clear(Addr),
+    Mixer { addr: Addr, prop: MixerProp, level: Option<f64>, ms: u64 },
+    Queue { addr: Addr, op: QueueOp },
+    Cls(Option<String>),
+    Cinf(String),
+    Info(Option<Addr>),
+    Hello { version: String, name: String },
+    Subscribe(Vec<Topic>),
+    Unsubscribe,
+    Ping(Option<String>),
+    Version,
+    Bye,
+    /// In the spec, but not built yet: answered 501.
+    NotBuilt,
+}
+
+/// Why a line was not taken: the reply's code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// 400: not understood; the line is echoed back.
+    Unknown,
+    /// 401: no such channel or lane.
+    NoLane,
+    /// 402: a parameter is missing.
+    Missing,
+    /// 403: a parameter is not allowed.
+    Bad,
+}
+
+impl Refusal {
+    pub fn code(self) -> u16 {
+        match self {
+            Refusal::Unknown => 400,
+            Refusal::NoLane => 401,
+            Refusal::Missing => 402,
+            Refusal::Bad => 403,
+        }
+    }
+}
+
+/// One line read: its `REQ` ID, its command's name in capitals (for the reply), and the command or why not.
+#[derive(Debug, PartialEq)]
+pub struct Request {
+    pub req: Option<String>,
+    pub name: String,
+    pub cmd: Result<Command, Refusal>,
+    /// The line without its `REQ` tag, echoed after a 400.
+    pub text: String,
+}
+
+/// Split a line into parameters: spaces separate them, double quotes hold spaces, and inside a parameter
+/// `\"` is a quote, `\\` a backslash and `\n` a new line. None when a quote is left open.
+pub fn split(line: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut have = false;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                match chars.next() {
+                    Some('n') => cur.push('\n'),
+                    Some(x) => cur.push(x),
+                    None => cur.push('\\'),
+                }
+                have = true;
+            }
+            '"' => {
+                quoted = !quoted;
+                have = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if have {
+                    out.push(std::mem::take(&mut cur));
+                    have = false;
+                }
+            }
+            c => {
+                cur.push(c);
+                have = true;
+            }
+        }
+    }
+    if quoted {
+        return None;
+    }
+    if have {
+        out.push(cur);
+    }
+    Some(out)
+}
+
+/// Quote a parameter when it needs it, so that `split` reads it back.
+pub fn quote(p: &str) -> String {
+    if !p.is_empty() && !p.chars().any(|c| c.is_whitespace() || c == '"' || c == '\\') {
+        return p.to_string();
+    }
+    let mut s = String::from("\"");
+    for c in p.chars() {
+        match c {
+            '"' => s.push_str("\\\""),
+            '\\' => s.push_str("\\\\"),
+            '\n' => s.push_str("\\n"),
+            c => s.push(c),
+        }
+    }
+    s.push('"');
+    s
+}
+
+/// A `REQ` ID: 1 to 32 letters, digits, `-` or `_`.
+pub fn valid_req(id: &str) -> bool {
+    (1..=32).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+pub fn parse_addr(s: &str) -> Option<Addr> {
+    let (c, l) = match s.split_once('-') {
+        Some((c, l)) => (c, Some(l)),
+        None => (s, None),
+    };
+    let channel = c.parse().ok()?;
+    let layer = match l {
+        Some(l) => Some(l.parse().ok()?),
+        None => None,
+    };
+    Some(Addr { channel, layer })
+}
+
+/// Read one line.
+pub fn parse(line: &str) -> Request {
+    let line = line.trim_end_matches(['\r', '\n']);
+    let Some(mut p) = split(line) else {
+        return Request { req: None, name: String::new(), cmd: Err(Refusal::Unknown), text: line.to_string() };
+    };
+    let mut req = None;
+    let mut text = line.trim().to_string();
+    if p.first().is_some_and(|w| w.eq_ignore_ascii_case("REQ")) {
+        if p.len() < 3 || !valid_req(&p[1]) {
+            return Request { req: None, name: String::new(), cmd: Err(Refusal::Unknown), text };
+        }
+        req = Some(p[1].clone());
+        // The text after the tag, as typed.
+        let mut rest = text.as_str();
+        for _ in 0..2 {
+            rest = rest.trim_start();
+            rest = rest.split_once(char::is_whitespace).map(|x| x.1).unwrap_or("");
+        }
+        text = rest.trim().to_string();
+        p.drain(..2);
+    }
+    let Some(first) = p.first() else {
+        return Request { req, name: String::new(), cmd: Err(Refusal::Unknown), text };
+    };
+    let name = first.to_ascii_uppercase();
+    let cmd = command(&name, &p[1..]);
+    Request { req, name, cmd, text }
+}
+
+fn num(s: &str) -> Result<u64, Refusal> {
+    s.parse().map_err(|_| Refusal::Bad)
+}
+
+fn level(s: &str) -> Result<f64, Refusal> {
+    let v: f64 = s.parse().map_err(|_| Refusal::Bad)?;
+    if (0.0..=2.0).contains(&v) { Ok(v) } else { Err(Refusal::Bad) }
+}
+
+/// `SEEK n`, `MIX n` and `AT n` after the positional parameters, in any order.
+struct Opts {
+    seek: Option<u64>,
+    mix: Option<u64>,
+    at: Option<u64>,
+}
+
+fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
+    let mut o = Opts { seek: None, mix: None, at: None };
+    let mut i = 0;
+    while i < p.len() {
+        let k = p[i].to_ascii_uppercase();
+        if !allowed.contains(&k.as_str()) {
+            return Err(Refusal::Bad);
+        }
+        let v = num(p.get(i + 1).ok_or(Refusal::Missing)?)?;
+        match k.as_str() {
+            "SEEK" => o.seek = Some(v),
+            "MIX" => o.mix = Some(v),
+            _ => o.at = Some(v),
+        }
+        i += 2;
+    }
+    Ok(o)
+}
+
+fn addr(p: &[String], i: usize) -> Result<Addr, Refusal> {
+    parse_addr(p.get(i).ok_or(Refusal::Missing)?).ok_or(Refusal::NoLane)
+}
+
+/// A lane's address: a channel alone is not a lane.
+fn lane(p: &[String], i: usize) -> Result<Addr, Refusal> {
+    let a = addr(p, i)?;
+    if a.layer.is_none() {
+        return Err(Refusal::NoLane);
+    }
+    Ok(a)
+}
+
+fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
+    let none_after = |n: usize| if p.len() > n { Err(Refusal::Bad) } else { Ok(()) };
+    Ok(match name {
+        "LOADBG" => {
+            let addr = lane(p, 0)?;
+            let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
+            let o = opts(&p[2..], &["SEEK", "MIX"])?;
+            Command::LoadBg { addr, clip, seek: o.seek.unwrap_or(0), mix: o.mix }
+        }
+        "PLAY" => {
+            let addr = lane(p, 0)?;
+            // A second word that is a keyword starts the options; anything else is a clip.
+            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX")).cloned();
+            let from = if clip.is_some() { 2 } else { 1 };
+            let o = opts(&p[from.min(p.len())..], &["SEEK", "MIX"])?;
+            if clip.is_none() && o.seek.is_some() {
+                return Err(Refusal::Bad);
+            }
+            Command::Play { addr, clip, seek: o.seek.unwrap_or(0), mix: o.mix }
+        }
+        "PAUSE" => {
+            none_after(1)?;
+            Command::Pause(lane(p, 0)?)
+        }
+        "RESUME" => {
+            none_after(1)?;
+            Command::Resume(lane(p, 0)?)
+        }
+        "STOP" => {
+            let addr = addr(p, 0)?;
+            let o = opts(&p[1..], &["MIX"])?;
+            Command::Stop { addr, mix: o.mix }
+        }
+        "CLEAR" => {
+            none_after(1)?;
+            Command::Clear(lane(p, 0)?)
+        }
+        "MIXER" => {
+            let addr = addr(p, 0)?;
+            let prop = match p.get(1).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
+                "DUCK" => MixerProp::Duck,
+                "VOLUME" => MixerProp::Volume,
+                "MASTERVOLUME" => MixerProp::MasterVolume,
+                _ => return Err(Refusal::Bad),
+            };
+            match (prop, addr.layer) {
+                (MixerProp::Volume, None) => return Err(Refusal::NoLane),
+                (MixerProp::Duck | MixerProp::MasterVolume, Some(_)) => return Err(Refusal::Bad),
+                _ => {}
+            }
+            let lv = p.get(2).map(|s| level(s)).transpose()?;
+            let ms = p.get(3).map(|s| num(s)).transpose()?.unwrap_or(0);
+            if prop == MixerProp::MasterVolume && p.len() > 3 || p.len() > 4 {
+                return Err(Refusal::Bad);
+            }
+            Command::Mixer { addr, prop, level: lv, ms }
+        }
+        "QUEUE" => {
+            let addr = lane(p, 0)?;
+            let op = p.get(1).ok_or(Refusal::Missing)?.to_ascii_uppercase();
+            let pos = |i: usize| -> Result<usize, Refusal> { num(p.get(i).ok_or(Refusal::Missing)?).map(|n| n as usize) };
+            let op = match op.as_str() {
+                "ADD" => {
+                    let clip = p.get(2).ok_or(Refusal::Missing)?.clone();
+                    let o = opts(&p[3..], &["SEEK", "AT"])?;
+                    QueueOp::Add { clip, seek: o.seek.unwrap_or(0), at: o.at.map(|n| n as usize) }
+                }
+                "REMOVE" => QueueOp::Remove(pos(2)?),
+                "MOVE" => QueueOp::Move(pos(2)?, pos(3)?),
+                "NEXT" => QueueOp::Next,
+                "PREV" => QueueOp::Prev,
+                "LIST" => QueueOp::List,
+                "HISTORY" => QueueOp::History,
+                _ => return Err(Refusal::Bad),
+            };
+            Command::Queue { addr, op }
+        }
+        "CLS" => Command::Cls(p.first().cloned()),
+        "CINF" => Command::Cinf(p.first().ok_or(Refusal::Missing)?.clone()),
+        "INFO" => Command::Info(p.first().map(|s| parse_addr(s).ok_or(Refusal::NoLane)).transpose()?),
+        "HELLO" => Command::Hello { version: p.first().ok_or(Refusal::Missing)?.clone(), name: p.get(1).ok_or(Refusal::Missing)?.clone() },
+        "SUBSCRIBE" => {
+            let mut t = Vec::new();
+            for w in p {
+                t.push(match w.to_ascii_uppercase().as_str() {
+                    "STATE" => Topic::State,
+                    "TIME" => Topic::Time,
+                    "MATCH" => Topic::Match,
+                    _ => return Err(Refusal::Bad),
+                });
+            }
+            if t.is_empty() {
+                t = vec![Topic::State, Topic::Time, Topic::Match];
+            }
+            Command::Subscribe(t)
+        }
+        "UNSUBSCRIBE" => Command::Unsubscribe,
+        "PING" => Command::Ping(p.first().cloned()),
+        "VERSION" => Command::Version,
+        "BYE" => Command::Bye,
+        "MATCH" | "LANE" | "SESSION" | "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
+        _ => return Err(Refusal::Unknown),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splitting_quotes_and_escapes() {
+        assert_eq!(split("PLAY 1-60  goals/x").unwrap(), ["PLAY", "1-60", "goals/x"]);
+        assert_eq!(split(r#"HELLO 0.1 "bench tablet""#).unwrap(), ["HELLO", "0.1", "bench tablet"]);
+        assert_eq!(split(r#"X "a \"b\" \\ c\nd""#).unwrap(), ["X", "a \"b\" \\ c\nd"]);
+        assert_eq!(split(r#"X """#).unwrap(), ["X", ""]);
+        assert_eq!(split(r#"X "open"#), None);
+        assert!(split("   ").unwrap().is_empty());
+        for p in ["plain", "with space", "q\"uote", "back\\slash", "new\nline", ""] {
+            assert_eq!(split(&quote(p)).unwrap(), [p], "{p:?}");
+        }
+    }
+
+    #[test]
+    fn req_tags() {
+        let r = parse("REQ 41 play 1-60\r\n");
+        assert_eq!(r.req.as_deref(), Some("41"));
+        assert_eq!(r.name, "PLAY");
+        assert_eq!(r.text, "play 1-60");
+        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: 0, mix: None }));
+        assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
+        assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
+        assert!(valid_req("a-B_9") && !valid_req("") && !valid_req(&"x".repeat(33)));
+    }
+
+    #[test]
+    fn commands_and_refusals() {
+        let a = Addr { channel: 1, layer: Some(60) };
+        assert_eq!(parse("LOADBG 1-60 goals/x seek 24000 MIX 300").cmd, Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: 24000, mix: Some(300) }));
+        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: 0, mix: Some(500) }));
+        assert_eq!(parse("PLAY 1-60 goals/x SEEK 5").cmd, Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: 5, mix: None }));
+        assert_eq!(parse("STOP 1 MIX 800").cmd, Ok(Command::Stop { addr: Addr { channel: 1, layer: None }, mix: Some(800) }));
+        assert_eq!(parse("QUEUE 1-60 ADD goals/y AT 2").cmd, Ok(Command::Queue { addr: a, op: QueueOp::Add { clip: "goals/y".into(), seek: 0, at: Some(2) } }));
+        assert_eq!(parse("MIXER 1 DUCK 0.2 300").cmd, Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 }));
+        assert_eq!(parse("SUBSCRIBE").cmd, Ok(Command::Subscribe(vec![Topic::State, Topic::Time, Topic::Match])));
+        assert_eq!(parse("PLYA 1-60").cmd, Err(Refusal::Unknown));
+        assert_eq!(parse("PLAY").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("LOADBG 1-60").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("PLAY 1").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("PLAY one-60").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("LOADBG 1-60 x SEEK soon").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MIXER 1 DUCK 7").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MIXER 1-60 DUCK 0.5").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("LANE LIST").cmd, Ok(Command::NotBuilt));
+    }
+}

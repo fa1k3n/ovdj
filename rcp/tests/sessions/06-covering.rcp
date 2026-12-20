@@ -1,0 +1,44 @@
+# Lanes that end when covered act as equals; starting a lower lane ends the lanes above it.
+media pp/power 120000
+media goals/away 20000
+media pause/organ 60000
+>> SUBSCRIBE STATE
+>> PLAY 1-30 pp/power
+> PLAY 1-50 goals/away
+< 202 PLAY OK
+< 101 END
+< {"layer":"1-30","clip":"pp/power","reason":"REPLACED"}
+< 101 QUEUE
+< {"layer":"1-30","queue":[],"history":[{"clip":"pp/power"}]}
+< 101 PLAY
+< {"layer":"1-50","clip":"goals/away","position":0,"length":20000}
+> PLAY 1-20 pause/organ
+< 202 PLAY OK
+< 101 END
+< {"layer":"1-50","clip":"goals/away","reason":"REPLACED"}
+< 101 QUEUE
+< {"layer":"1-50","queue":[],"history":[{"clip":"goals/away"}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"pause/organ","position":0,"length":60000}
+# A paused pause lane stays paused when it comes back.
+> PAUSE 1-20
+< 202 PAUSE OK
+< 101 PAUSE
+< {"layer":"1-20","position":0}
+>> PLAY 1-50 goals/away
+@ +20000
+< 101 END
+< {"layer":"1-50","clip":"goals/away","reason":"FINISHED"}
+< 101 QUEUE
+< {"layer":"1-50","queue":[],"history":[{"clip":"goals/away"},{"clip":"goals/away"}]}
+< 101 RESUME
+< {"layer":"1-20","clip":"pause/organ","position":0}
+> INFO 1-20
+< 201 INFO OK
+< {"name":"Pause music","resume":true,"volume":1.0,"foreground":{"clip":"pause/organ","position":0,"length":60000,"paused":true},"suspended":null,"background":null,"queue":[],"history":[]}
+# Crowd SFX on channel 2 do not touch channel 1.
+media sfx/noise 4000
+> PLAY 2-10 sfx/noise
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"2-10","clip":"sfx/noise","position":0,"length":4000}

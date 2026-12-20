@@ -1,0 +1,139 @@
+//! The test runner (handover step 3): plays a session file against the hub with a fake clock and fake audio,
+//! so a whole match takes milliseconds. The spec's example sessions are such files.
+//!
+//! A session file, one instruction per line:
+//! - `> line` sends a line; the lines it gets back follow as `< line`, in order, and must all be listed.
+//! - `>> line` sends a line and ignores what comes back (to set things up).
+//! - `< line` is the next line expected. JSON is compared as JSON, and `seq` and `rev` count only where the
+//!   expected line has them. `<` alone is an empty line, and `< ...` any one line. `< (closed)` means the server closed the connection.
+//! - `@ +ms` moves the clock forward.
+//! - `[name]` talks as another screen from here on (a new connection the first time).
+//! - `disconnect` drops the current screen's connection.
+//! - `media clip length` puts a clip in the fake media index.
+//! - `#` starts a comment; empty lines are skipped.
+
+use std::collections::{HashMap, VecDeque};
+
+use serde_json::Value;
+
+use crate::core::{ClipInfo, Core};
+use crate::hub::{Hub, Id, Out};
+
+struct Screen {
+    id: Id,
+    got: VecDeque<String>,
+}
+
+/// Run a session file; the error names the line that failed and why.
+pub fn run(text: &str) -> Result<(), String> {
+    let mut hub = Hub::new(Core::new());
+    let mut screens: HashMap<String, Screen> = HashMap::new();
+    let mut cur = String::from("screen");
+    let mut now = 0u64;
+    screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
+
+    for (n, raw) in text.lines().enumerate() {
+        let at = |msg: String| format!("line {}: {}\n    {}", n + 1, raw, msg);
+        let l = raw.trim_end();
+        if l.trim().is_empty() || l.trim_start().starts_with('#') {
+            continue;
+        }
+        let ensure_read = |s: &Screen| match s.got.front() {
+            Some(x) => Err(at(format!("{} line(s) not expected, first: {x}", s.got.len()))),
+            None => Ok(()),
+        };
+        if let Some(name) = l.strip_prefix('[').and_then(|x| x.strip_suffix(']')) {
+            ensure_read(&screens[&cur])?;
+            cur = name.to_string();
+            if !screens.contains_key(&cur) {
+                screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
+            }
+        } else if l == "disconnect" {
+            let s = screens.remove(&cur).ok_or_else(|| at("no such screen".into()))?;
+            ensure_read(&s)?;
+            hub.disconnect(s.id);
+        } else if let Some(rest) = l.strip_prefix("media ") {
+            let mut w = rest.split_whitespace();
+            let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else { return Err(at("media takes a clip and a length".into())) };
+            hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None });
+        } else if let Some(line) = l.strip_prefix(">> ") {
+            let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            ensure_read(s)?;
+            let out = hub.line(s.id, line, now);
+            deliver(out, &mut screens);
+            screens.get_mut(&cur).expect("screen").got.clear();
+        } else if let Some(line) = l.strip_prefix("> ") {
+            let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            ensure_read(s)?;
+            let out = hub.line(s.id, line, now);
+            deliver(out, &mut screens);
+        } else if l == "<" || l.starts_with("< ") {
+            let want = l.get(2..).unwrap_or("");
+            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
+            if !same(want, &got) {
+                return Err(at(format!("got: {got}")));
+            }
+        } else if let Some(ms) = l.strip_prefix("@ +") {
+            ensure_read(&screens[&cur])?;
+            now += ms.trim().parse::<u64>().map_err(|_| at("@ takes +milliseconds".into()))?;
+            let out = hub.tick(now);
+            deliver(out, &mut screens);
+        } else {
+            return Err(at("not an instruction".into()));
+        }
+    }
+    for (name, s) in &screens {
+        if let Some(x) = s.got.front() {
+            return Err(format!("at the end, {name} has {} line(s) not expected, first: {x}", s.got.len()));
+        }
+    }
+    Ok(())
+}
+
+fn deliver(out: Out, screens: &mut HashMap<String, Screen>) {
+    for (id, line) in out.lines {
+        if let Some(s) = screens.values_mut().find(|s| s.id == id) {
+            s.got.push_back(line);
+        }
+    }
+    for id in out.close {
+        if let Some(s) = screens.values_mut().find(|s| s.id == id) {
+            s.got.push_back("(closed)".into());
+        }
+    }
+}
+
+/// Lines match; JSON matches as JSON, with `seq` and `rev` checked only where the expected line has them.
+fn same(want: &str, got: &str) -> bool {
+    if want == got || want == "..." {
+        return true;
+    }
+    match (serde_json::from_str::<Value>(want), serde_json::from_str::<Value>(got)) {
+        (Ok(Value::Object(w)), Ok(Value::Object(mut g))) => {
+            for k in ["seq", "rev"] {
+                if !w.contains_key(k) {
+                    g.remove(k);
+                }
+            }
+            w == g
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_runner_reports_what_differs() {
+        assert!(run("> PING x\n< 201 PING OK\n< PONG x\n").is_ok());
+        let e = run("> PING x\n< 201 PING OK\n").unwrap_err();
+        assert!(e.contains("not expected") && e.contains("PONG x"), "{e}");
+        let e = run("> PING x\n< 202 PING OK\n").unwrap_err();
+        assert!(e.contains("line 2") && e.contains("got: 201 PING OK"), "{e}");
+        assert!(same(r#"{"a":1}"#, r#"{"seq":4,"rev":9,"a":1}"#));
+        assert!(!same(r#"{"seq":3,"a":1}"#, r#"{"seq":4,"a":1}"#));
+    }
+}

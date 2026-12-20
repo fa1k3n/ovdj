@@ -157,9 +157,8 @@ pub fn faces(g: &Game) -> Vec<KeyFace> {
     k[AUTO].lit = g.auto;
 
     // Now playing, over four keys.
-    match now {
-        Some(n) => {
-            let t = g.track(n);
+    match now.and_then(|n| g.track(n).map(|t| (n, t))) {
+        Some((n, t)) => {
             let slot = n.id.as_deref().and_then(|id| g.slots.iter().find(|s| s.id == id));
             let color = slot.map(|s| token(&s.c)).unwrap_or_else(|| "acc".into());
             let info = |label: &str| KeyFace { label: label.into(), color: color.clone(), ..KeyFace::default() };
@@ -271,7 +270,7 @@ mod tests {
         g.apply(Command::PlaySlot { slot: "pen".into() }).unwrap();
         let k = faces(&g);
         assert!(k[3].lit && !k[2].lit);
-        assert_eq!(k[NOW_TITLE].label, g.track(g.now.as_ref().unwrap()).t);
+        assert_eq!(k[NOW_TITLE].label, g.track(g.now.as_ref().unwrap()).unwrap().t);
         assert_eq!(k[NOW_SLOT].label, "Penalty");
 
         for t in &mut g.slots[1].tracks {

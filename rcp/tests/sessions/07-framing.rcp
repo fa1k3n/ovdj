@@ -1,0 +1,68 @@
+# Framing: PING, VERSION, HELLO, REQ resends, lists, the TIME topic, HELLO takeover and BYE.
+> PING
+< 201 PING OK
+< PONG
+> ping "a b"
+< 201 PING OK
+< PONG "a b"
+> VERSION
+< 201 VERSION OK
+< RinkDJ 0.1
+> HELLO 0.9 bench
+< 403 HELLO ERROR
+> HELLO 0.1 bench
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1"}
+media goals/a 10000
+media goals/b 10000
+media pause/p 60000
+> CLS goals
+< 200 CLS OK
+< goals/a 10000
+< goals/b 10000
+<
+> REQ q1 QUEUE 1-60 ADD goals/a
+< RES q1 202 QUEUE OK
+> REQ q2 QUEUE 1-60 ADD goals/b
+< RES q2 202 QUEUE OK
+# A resend gets the same reply and does not run again: b is in the queue once.
+> REQ q2 QUEUE 1-60 ADD goals/b
+< RES q2 202 QUEUE OK
+> QUEUE 1-60 LIST
+< 200 QUEUE OK
+< goals/b 0
+<
+# The bench tablet reconnects: the old connection is closed and the remembered replies carry over.
+[bench again]
+> HELLO 0.1 bench
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1"}
+[screen]
+< (closed)
+[bench again]
+> REQ q2 QUEUE 1-60 ADD goals/b
+< RES q2 202 QUEUE OK
+> QUEUE 1-60 LIST
+< 200 QUEUE OK
+< goals/b 0
+<
+# The queue empties: a list is still ended by an empty line.
+> QUEUE 1-60 REMOVE 1
+< 202 QUEUE OK
+> QUEUE 1-60 LIST
+< 200 QUEUE OK
+<
+> SUBSCRIBE TIME
+< 201 SUBSCRIBE OK
+< ...
+>> PLAY 1-60
+@ +999
+@ +1
+< 101 TIME
+< {"layer":"1-60","position":1000}
+@ +1000
+< 101 TIME
+< {"seq":2,"layer":"1-60","position":2000}
+> BYE
+< 202 BYE OK
+< (closed)

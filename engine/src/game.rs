@@ -188,20 +188,42 @@ impl Game {
             Kind::Slot => n.id.as_deref().and_then(|id| self.slot_ix(id)).is_some_and(|s| n.i < self.slots[s].tracks.len()),
         }
     }
-    pub fn track(&self, n: &Now) -> &Track {
+    /// The track `n` points at; none when it points at nothing, as after a hand-edited file (#3).
+    pub fn track(&self, n: &Now) -> Option<&Track> {
         match n.kind {
-            Kind::Queue => &self.queue[n.i],
-            Kind::Slot => &self.slots[self.slot_ix(n.id.as_deref().unwrap_or_default()).expect("slot")].tracks[n.i],
+            Kind::Queue => self.queue.get(n.i),
+            Kind::Slot => self.slots.get(self.slot_ix(n.id.as_deref()?)?)?.tracks.get(n.i),
         }
     }
-    fn track_mut(&mut self, n: &Now) -> &mut Track {
+    fn track_mut(&mut self, n: &Now) -> Option<&mut Track> {
         match n.kind {
-            Kind::Queue => &mut self.queue[n.i],
+            Kind::Queue => self.queue.get_mut(n.i),
             Kind::Slot => {
-                let s = self.slot_ix(n.id.as_deref().unwrap_or_default()).expect("slot");
-                &mut self.slots[s].tracks[n.i]
+                let s = self.slot_ix(n.id.as_deref()?)?;
+                self.slots[s].tracks.get_mut(n.i)
             }
         }
+    }
+
+    /// Drop what points at nothing: what plays, what a goal interrupted, and a slot's next track (#3).
+    /// Run after loading and after every change. Says what was dropped.
+    pub fn check(&mut self) -> Vec<String> {
+        let mut dropped = Vec::new();
+        if self.now.as_ref().is_some_and(|n| !self.valid(n)) {
+            self.now = None;
+            dropped.push("what was playing".to_string());
+        }
+        if self.resume.as_ref().is_some_and(|n| !self.valid(n)) {
+            self.resume = None;
+            dropped.push("what to play after the goal song".to_string());
+        }
+        for si in 0..self.slots.len() {
+            if self.slots[si].next.is_some_and(|i| i >= self.slots[si].tracks.len()) {
+                dropped.push(format!("the next track of {}", self.slots[si].name));
+                self.pick_next(si);
+            }
+        }
+        dropped
     }
     fn is_now(&self, kind: Kind, id: Option<&str>, i: usize) -> bool {
         self.now.as_ref().is_some_and(|n| n.kind == kind && (kind == Kind::Queue || n.id.as_deref() == id) && n.i == i)
@@ -225,12 +247,18 @@ impl Game {
         };
     }
     fn mark_played(&mut self, n: &Now) {
-        if !n.preview && self.valid(n) {
-            self.track_mut(n).st = Played::X;
+        if !n.preview {
+            if let Some(t) = self.track_mut(n) {
+                t.st = Played::X;
+            }
         }
     }
     fn begin(&mut self, mut n: Now, at: Option<f64>) {
-        let t = self.track(&n).clone();
+        let Some(t) = self.track(&n).cloned() else {
+            self.now = None;
+            self.out.push(Effect::Stop);
+            return;
+        };
         n.pos = at.unwrap_or(t.start);
         n.paused = false;
         n.fade = 0.0;
@@ -248,7 +276,7 @@ impl Game {
         let name = self.slots[si].name.clone();
         // pressed again while it plays: restart it
         if let Some(n) = self.now.clone().filter(|n| n.kind == Kind::Slot && n.id.as_deref() == Some(id) && !n.preview) {
-            let start = self.track(&n).start;
+            let start = self.track(&n).map_or(0.0, |t| t.start);
             self.begin(n, Some(start));
             self.toast = Some(format!("{name}: restarted"));
             return Ok(());
@@ -302,7 +330,7 @@ impl Game {
     /// The track that plays could not (SP-08): nothing is marked as played, and what follows plays as when it ends.
     pub fn track_failed(&mut self, path: &str, why: &str) -> bool {
         let Some(n) = self.now.clone() else { return false };
-        let t = self.track(&n);
+        let Some(t) = self.track(&n) else { return false };
         if t.path.as_deref() != Some(path) {
             return false;
         }
@@ -338,7 +366,7 @@ impl Game {
             self.mark_played(&n);
         }
         if let Some(r) = self.resume.take().filter(|r| self.valid(r)) {
-            self.toast = Some(format!("Back to {}", self.track(&r).t));
+            self.toast = self.track(&r).map(|t| format!("Back to {}", t.t));
             let pos = r.pos;
             self.begin(r, Some(pos));
             return;
@@ -439,7 +467,7 @@ impl Game {
                 continue;
             }
             let id = self.slots[si].id.clone();
-            let playing = self.now.as_ref().filter(|n| n.kind == Kind::Slot && n.id.as_deref() == Some(&id)).map(|n| self.slots[si].tracks[n.i].clone());
+            let playing = self.now.as_ref().filter(|n| n.kind == Kind::Slot && n.id.as_deref() == Some(&id)).and_then(|n| self.slots[si].tracks.get(n.i).cloned());
             let (mut keep, mut wait): (Vec<Track>, Vec<Track>) = (Vec::new(), Vec::new());
             for (i, t) in self.slots[si].tracks.iter().enumerate() {
                 if t.st == Played::W && !self.is_now(Kind::Slot, Some(&id), i) { wait.push(t.clone()) } else { keep.push(t.clone()) }
@@ -577,7 +605,7 @@ impl Game {
                 self.out.push(Effect::Volume(1.0));
                 return true;
             }
-            let now = self.now.as_mut().expect("now");
+            let Some(now) = self.now.as_mut() else { return changed };
             now.fade = left;
             now.pos += dt;
             self.out.push(Effect::Volume((left / FADE) as f32));
@@ -586,8 +614,12 @@ impl Game {
         if n.paused {
             return changed;
         }
-        let end = self.track(&n).end();
-        let now = self.now.as_mut().expect("now");
+        let Some(end) = self.track(&n).map(Track::end) else {
+            self.now = None;
+            self.out.push(Effect::Stop);
+            return true;
+        };
+        let Some(now) = self.now.as_mut() else { return changed };
         now.pos += dt;
         if now.pos >= end {
             self.finish();
@@ -606,7 +638,7 @@ mod tests {
         demo::game(None)
     }
     fn title(g: &Game) -> Option<String> {
-        g.now.as_ref().map(|n| g.track(n).t.clone())
+        g.now.as_ref().and_then(|n| g.track(n)).map(|t| t.t.clone())
     }
     fn run(g: &mut Game, secs: f64) {
         for _ in 0..(secs * 10.0) as usize {
@@ -673,7 +705,7 @@ mod tests {
         let home = g.score.home;
         g.play_slot("home").unwrap();
         assert_eq!(g.score.home, home + 1);
-        assert_eq!(g.resume.as_ref().map(|r| g.track(r).t.clone()), Some(before.clone()));
+        assert_eq!(g.resume.as_ref().and_then(|r| g.track(r)).map(|t| t.t.clone()), Some(before.clone()));
         run(&mut g, 30.0);
         assert_eq!(title(&g), Some(before), "the interrupted track plays again");
         assert!(g.resume.is_none());
@@ -704,8 +736,32 @@ mod tests {
         assert!(g.now.is_some());
         run(&mut g, 1.5);
         assert!(g.now.is_none());
-        assert_eq!(g.track(&n).st, Played::X);
+        assert_eq!(g.track(&n).unwrap().st, Played::X);
         assert!(g.out.contains(&Effect::Stop));
+    }
+
+    #[test]
+    fn a_game_pointing_at_nothing_is_checked_and_keeps_working() {
+        // As from a hand-edited game.json or session file (#3).
+        let mut g = game();
+        let mut n = Now::queue(9_999);
+        n.pos = 3.0;
+        g.now = Some(n.clone());
+        g.resume = Some(Now::slot("no-such-slot", 0));
+        g.slots[0].next = Some(9_999);
+        let dropped = g.check();
+        assert_eq!(dropped.len(), 3, "{dropped:?}");
+        assert!(g.now.is_none() && g.resume.is_none());
+        assert!(g.slots[0].next.is_some_and(|i| i < g.slots[0].tracks.len()));
+        assert!(g.check().is_empty());
+        // Even unchecked, nothing panics: the bad entry is dropped as it is met.
+        g.now = Some(n);
+        assert!(g.tick(0.1));
+        assert!(g.now.is_none());
+        let id = g.slots[0].id.clone();
+        g.apply(Command::PlaySlot { slot: id }).unwrap();
+        run(&mut g, 1.0);
+        assert!(title(&g).is_some());
     }
 
     #[test]
