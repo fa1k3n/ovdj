@@ -77,9 +77,10 @@ try {
   });
 
   await check('Stop music fades, Stop now cuts every channel at once', async () => {
+    const n0 = (await log()).ran.length;
     await page.click('#stop');
     await sleep(200);
-    assert.equal((await log()).lastStop, 'STOP 1 MIX 800');
+    assert.deepEqual((await log()).ran.slice(n0).filter(c => c.startsWith('STOP')), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'every channel, faded');
     await hook('/fake/play?lane=1-60');
     await page.waitForSelector('#pz:not([hidden])');
     const n = (await log()).ran.length;

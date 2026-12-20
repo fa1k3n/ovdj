@@ -96,7 +96,22 @@ function stopNowCommands(channels) {
 /** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
 const REMEMBER_MS = 55000;
 
-if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, newGameCommand, resendsItself, stopNowCommands }; }
+// Stop and Announce act on every channel: music can play on any lane, crowd sound effects included (channel 2).
+/** Is any channel ducked? `channels` is the state's channel map. */
+function anyDucked(channels) {
+  return Object.values(channels).some(c => c && c.duck !== undefined && c.duck < 0.999);
+}
+/** The commands for the Announce button: duck every channel to `pct` %, or bring every channel back. */
+function announceCommands(channels, pct) {
+  const all = Object.keys(channels);
+  return anyDucked(channels) ? all.map(c => `MIXER ${c} DUCK 1.0 800`) : all.map(c => `MIXER ${c} DUCK ${(pct / 100).toFixed(2)} 300`);
+}
+/** The commands for Stop music: fade out every channel. */
+function stopCommands(channels) {
+  return Object.keys(channels).map(c => `STOP ${c} MIX 800`);
+}
+
+if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, newGameCommand, resendsItself, stopNowCommands }; }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
 function main() {
@@ -434,9 +449,8 @@ function main() {
   }
 
   function drawAnn() {
-    const ch = S.channels[1];
-    const duck = ch ? ch.duck : 1;
-    const on = duck !== undefined && duck < 0.999;
+    const on = anyDucked(S.channels);
+    const duck = Math.min(1, ...Object.values(S.channels).map(c => c.duck ?? 1));
     const a = $('ann');
     a.classList.toggle('on', on);
     a.innerHTML = on ? `<b>Announcing</b>Music at ${Math.round(duck * 100)}%. Tap to bring it back` : `<b>Announce</b>Tap to lower the music to ${local.duck}%`;
@@ -623,14 +637,12 @@ function main() {
     if (!e.target.closest('.games')) $('gamelist').hidden = true;
     if (local.edit && !e.target.closest('#scoreedit, #score')) { local.edit = null; render(); }
   });
-  $('ann').onclick = () => {
-    const duck = S.channels[1] ? S.channels[1].duck : 1;
-    act(duck < 0.999 ? 'MIXER 1 DUCK 1.0 800' : `MIXER 1 DUCK ${(local.duck / 100).toFixed(2)} 300`, 'Announce', 'ann');
-  };
+  // Every channel (one command each, each with its own mark on the one button).
+  const markOf = (key, c) => `${key}#${c.split(' ')[1]}`;
+  $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c, 'Announce', markOf('ann', c)); };
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
-  $('stop').onclick = () => act('STOP 1 MIX 800', 'Stop music', 'stop');
-  // One command per channel, each with its own mark ("stopnow#1"…), shown on the one button.
-  $('stopnow').onclick = () => { for (const c of stopNowCommands(S.channels)) act(c, 'Stop now', `stopnow#${c.split(' ')[1]}`); };
+  $('stop').onclick = () => { for (const c of stopCommands(S.channels)) act(c, 'Stop music', markOf('stop', c)); };
+  $('stopnow').onclick = () => { for (const c of stopNowCommands(S.channels)) act(c, 'Stop now', markOf('stopnow', c)); };
   $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? 'Pause' : 'Resume', 'pause'); };
   $('newgame').onclick = async () => {
     if (Date.now() - local.armed >= ARM_MS) {

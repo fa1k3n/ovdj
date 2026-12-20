@@ -13,6 +13,9 @@ name = "rcp"
 server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "media"]
 # Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
 sound = ["dep:rodio"]
+# Spotify in the sound edge: Spotify's web player in a browser the server starts, its sound tapped into the lanes
+# (rinkdj-rcp --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
+spotify = ["server", "sound", "axum/query", "rinkdj-spotify/browser", "rinkdj-spotify/audio"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
 media = ["dep:lofty", "dep:notify", "dep:sha2"]
 # Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
@@ -24,6 +27,7 @@ workspace = true
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+rinkdj-spotify = { path = "../spotify" }
 rinkdj-store = { path = "../store" }
 rodio = { version = "0.23", optional = true }
 serde = { version = "1", features = ["derive"] }

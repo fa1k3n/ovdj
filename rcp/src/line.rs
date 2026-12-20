@@ -51,6 +51,20 @@ pub enum MixerProp {
     MasterVolume,
 }
 
+/// `SPOTIFY …`: the login, the status, and looking up links.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SpotifyOp {
+    /// `SPOTIFY`: the status.
+    Status,
+    /// `SPOTIFY LOGIN`: begin a login; gives the sign-in page.
+    Login,
+    /// `SPOTIFY CODE <redirect-url>`: finish it with where the browser ended up.
+    Code(String),
+    Logout,
+    /// `SPOTIFY LINK <url|uri>`: a track's, an album's or a playlist's tracks.
+    Link(String),
+}
+
 /// `MATCH SET`: what is set by hand; the rest is kept.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MatchSet {
@@ -171,6 +185,7 @@ pub enum Command {
     Version,
     Bye,
     Match(MatchOp),
+    Spotify(SpotifyOp),
     /// In the spec, but not built yet: answered 501.
     NotBuilt,
 }
@@ -474,6 +489,16 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "VERSION" => Command::Version,
         "BYE" => Command::Bye,
         "MATCH" => Command::Match(match_op(p)?),
+        "SPOTIFY" => Command::Spotify(match p.first().map(|w| w.to_ascii_uppercase()).as_deref() {
+            None => SpotifyOp::Status,
+            Some("LOGIN" | "LOGOUT") if p.len() > 1 => return Err(Refusal::Bad),
+            Some("LOGIN") => SpotifyOp::Login,
+            Some("LOGOUT") => SpotifyOp::Logout,
+            Some("CODE" | "LINK") if p.len() > 2 => return Err(Refusal::Bad),
+            Some("CODE") => SpotifyOp::Code(p.get(1).ok_or(Refusal::Missing)?.clone()),
+            Some("LINK") => SpotifyOp::Link(p.get(1).ok_or(Refusal::Missing)?.clone()),
+            Some(_) => return Err(Refusal::Bad),
+        }),
         "START" => {
             let addr = lane(p, 0)?;
             let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
@@ -774,6 +799,21 @@ mod tests {
         );
         assert_eq!(parse("START 1-60").cmd, Err(Refusal::Missing));
         assert_eq!(parse("START 1-60 x soon").cmd, Err(Refusal::Bad));
+    }
+
+    #[test]
+    fn spotify_commands() {
+        let sp = |op| Ok(Command::Spotify(op));
+        assert_eq!(parse("SPOTIFY").cmd, sp(SpotifyOp::Status));
+        assert_eq!(parse("spotify login").cmd, sp(SpotifyOp::Login));
+        assert_eq!(parse("SPOTIFY LOGOUT").cmd, sp(SpotifyOp::Logout));
+        let url = "http://127.0.0.1:8898/login?code=c&state=s";
+        assert_eq!(parse(&format!("SPOTIFY CODE {url}")).cmd, sp(SpotifyOp::Code(url.into())));
+        assert_eq!(parse("SPOTIFY LINK spotify:track:x").cmd, sp(SpotifyOp::Link("spotify:track:x".into())));
+        assert_eq!(parse("SPOTIFY LINK").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("SPOTIFY LINK a b").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("SPOTIFY PLAY").cmd, Err(Refusal::Bad));
     }
 
     #[test]
