@@ -1,0 +1,82 @@
+# Requirements: RP-62, RP-63, RP-64, RP-65, RP-66, RP-67, RP-68, RP-69
+# GAMETYPE (#49): a game type replaces every lane in one command, all or nothing. A bad file, an unsafe icon or a
+# channel the venue lacks loads nothing; nothing loads while a song plays; a song the media folder lacks loads,
+# shown missing, and is listed. GET gives the lanes back as a game type, and loading that gives the same again.
+channel 1
+channel 2
+lane 1-35 "Big save"
+media goals/a 100000
+media pause/a 200000
+media pause/b 200000
+media sfx/horn 3000
+>> SUBSCRIBE STATE
+# A bad file: refused whole, naming the lane and the field.
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break music","color":"red"}]}
+< 403 GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break music","auto":"yes"}]}
+< 403 GAMETYPE ERROR lane 1-20 ("Break music"): "auto" must be true or false
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"20","name":"Break music"}]}
+< 403 GAMETYPE ERROR lane 1 in the file: "lane" must be an address like 1-20, not "20"
+> GAMETYPE LOAD {"lanes":[]}
+< 403 GAMETYPE ERROR not a game type file: "format" must be "rinkdj-game-type"
+# An unsafe icon: a built-in name or path data only, never markup.
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break music","icon":"<svg onload=alert(1)>"}]}
+< 403 GAMETYPE ERROR lane 1-20 ("Break music"): "icon" must be a built-in icon (music, crowd, mic, puck, net, pause, whistle, bolt, burst, horn, drum, bell, loop, trophy, swap, flag, star, clock) or SVG path data, not "<svg onload=alert(1)>"
+> LANE SET 1-35 ICON "<script>alert(1)</script>"
+< 403 LANE ERROR
+# A channel the venue lacks: nothing loads, and the channel is named.
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break music"},{"lane":"3-10","name":"Bells"}]}
+< 401 GAMETYPE ERROR channel 3 is not in this server's setup (default.toml)
+> LANE LIST
+< 200 LANE OK
+< 1-35 "Big save" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+<
+# What it would do, changing nothing.
+> GAMETYPE CHECK {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break music","color":"#7A6FA8","icon":"pause","resume":true,"auto":true,"loop":true,"clips":["pause/a",{"clip":"pause/b","seek":5000}]},{"lane":"1-60","name":"Home goal","icon":"M4 4h16v16H4z","clips":["goals/a","goals/gone"]},{"lane":"2-20","name":"Horn","pad":true,"clips":["sfx/horn"]}]}
+< 201 GAMETYPE OK
+< {"name":"Game","description":null,"added":[{"lane":"1-20","name":"Break music"},{"lane":"1-60","name":"Home goal"},{"lane":"2-20","name":"Horn"}],"replaced":[],"removed":[{"lane":"1-35","name":"Big save"}],"missing":[{"lane":"1-60","clip":"goals/gone"}],"playing":[]}
+# Not while a song plays.
+>> LOADBG 1-35 goals/a
+>> PLAY 1-35
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break music","color":"#7A6FA8","icon":"pause","resume":true,"auto":true,"loop":true,"clips":["pause/a",{"clip":"pause/b","seek":5000}]},{"lane":"1-60","name":"Home goal","icon":"M4 4h16v16H4z","clips":["goals/a","goals/gone"]},{"lane":"2-20","name":"Horn","pad":true,"clips":["sfx/horn"]}]}
+< 403 GAMETYPE ERROR stop the music first: 1-35 is playing, paused or covered
+>> STOP 1-35
+# Another screen.
+[bench]
+>> SUBSCRIBE STATE
+[screen]
+# Loaded: every lane replaced; the missing song is in its lane, shown missing, and listed; every screen hears it.
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break music","color":"#7A6FA8","icon":"pause","resume":true,"auto":true,"loop":true,"clips":["pause/a",{"clip":"pause/b","seek":5000}]},{"lane":"1-60","name":"Home goal","icon":"M4 4h16v16H4z","clips":["goals/a","goals/gone"]},{"lane":"2-20","name":"Horn","pad":true,"clips":["sfx/horn"]}]}
+< 201 GAMETYPE OK
+< {"name":"Game","lanes":3,"missing":[{"lane":"1-60","clip":"goals/gone"}]}
+< 101 STATE
+<~ {"channels":{"1":{"layers":{"20":{"name":"Break music","color":"#7a6fa8","icon":"pause","resume":true,"auto":true,"mix":2000,"loop":true,"background":{"clip":"pause/a","seek":0},"waiting":[{"clip":"pause/b","seek":5000}]},"60":{"icon":"M4 4h16v16H4z","background":{"clip":"goals/a","seek":0},"waiting":[{"clip":"goals/gone","seek":0,"missing":true}]}}},"2":{"layers":{"20":{"name":"Horn","pad":true}}}}}
+[bench]
+< 101 STATE
+<~ {"channels":{"2":{"layers":{"20":{"name":"Horn","pad":true}}}}}
+[screen]
+> LANE LIST
+< 200 LANE OK
+< 1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON COLOR #7a6fa8 ICON pause
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF ICON "M4 4h16v16H4z"
+< 2-20 Horn RESUME OFF AUTO OFF MIX 0 LOOP OFF PAD ON
+<
+# Saved as a game type, and loaded again: the same lanes and playlists.
+> GAMETYPE GET "Next week"
+< 201 GAMETYPE OK
+< {"format":"rinkdj-game-type","version":1,"name":"Next week","lanes":[{"lane":"1-20","name":"Break music","color":"#7a6fa8","icon":"pause","resume":true,"auto":true,"mix":2000,"loop":true,"pad":false,"clips":["pause/a",{"clip":"pause/b","seek":5000}]},{"lane":"1-60","name":"Home goal","icon":"M4 4h16v16H4z","resume":false,"auto":false,"mix":0,"loop":false,"pad":false,"clips":["goals/a","goals/gone"]},{"lane":"2-20","name":"Horn","resume":false,"auto":false,"mix":0,"loop":false,"pad":true,"clips":["sfx/horn"]}]}
+> GAMETYPE GET "Next week"
+< 201 GAMETYPE OK
+<= saved
+> GAMETYPE LOAD $saved
+< 201 GAMETYPE OK
+< {"name":"Next week","lanes":3,"missing":[{"lane":"1-60","clip":"goals/gone"}]}
+< 101 STATE
+< ...
+[bench]
+< 101 STATE
+< ...
+[screen]
+> GAMETYPE GET "Next week"
+< 201 GAMETYPE OK
+< $saved

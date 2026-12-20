@@ -109,6 +109,12 @@ pub struct Lane {
     pub fails: usize,
     /// Each song's start point on this lane (the last one used), in ms; a song not here starts at 0.
     pub starts: BTreeMap<String, u64>,
+    /// `#rrggbb`, the same on every screen (#49); None: the screen picks one.
+    pub color: Option<String>,
+    /// A built-in icon's name or SVG path data (never markup, see [`crate::gametype::icon`]); None: the screen picks.
+    pub icon: Option<String>,
+    /// A sound-effect pad: screens show it with the sound effects and play it ALONGSIDE.
+    pub pad: bool,
 }
 
 impl Lane {
@@ -126,6 +132,35 @@ impl Lane {
             looping: false,
             fails: 0,
             starts: BTreeMap::new(),
+            color: None,
+            icon: None,
+            pad: false,
+        }
+    }
+
+    /// The look's keys for a lane's JSON: `color` and `icon` when set, `pad` when on (left out otherwise, as
+    /// `missing` and `alongside` are).
+    pub fn look_json(&self, v: &mut Value) {
+        if let Some(c) = &self.color {
+            v["color"] = c.clone().into();
+        }
+        if let Some(i) = &self.icon {
+            v["icon"] = i.clone().into();
+        }
+        if self.pad {
+            v["pad"] = true.into();
+        }
+    }
+
+    fn set_look(&mut self, look: &crate::line::LaneLook) {
+        if let Some(c) = &look.color {
+            self.color = c.clone();
+        }
+        if let Some(i) = &look.icon {
+            self.icon = i.clone();
+        }
+        if let Some(p) = look.pad {
+            self.pad = p;
         }
     }
 
@@ -1041,7 +1076,9 @@ impl Core {
 
     fn lane_op(&mut self, op: &LaneOp, fx: &mut Fx) -> Result<Reply, u16> {
         let lane_event = |a: Addr, l: &Lane, fx: &mut Fx| {
-            fx.ev("LANE", json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "loop": l.looping, "volume": l.volume}));
+            let mut v = json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "loop": l.looping, "volume": l.volume});
+            l.look_json(&mut v);
+            fx.ev("LANE", v);
         };
         let on = |b: bool| if b { "ON" } else { "OFF" };
         match op {
@@ -1052,26 +1089,39 @@ impl Core {
                 let mut lines = Vec::new();
                 for (c, ch) in self.channels.iter().filter(|(c, _)| channel.is_none_or(|w| w == **c)) {
                     for (n, l) in &ch.lanes {
-                        lines.push(format!(
+                        let mut line = format!(
                             "{c}-{n} {} RESUME {} AUTO {} MIX {} LOOP {}",
                             crate::line::quote(&l.name),
                             on(l.resume),
                             on(l.auto),
                             l.mix,
                             on(l.looping)
-                        ));
+                        );
+                        // The look only when set, so a plain lane's line stays as it was.
+                        if let Some(c) = &l.color {
+                            line += &format!(" COLOR {c}");
+                        }
+                        if let Some(i) = &l.icon {
+                            line += &format!(" ICON {}", crate::line::quote(i));
+                        }
+                        if l.pad {
+                            line += " PAD ON";
+                        }
+                        lines.push(line);
                     }
                 }
                 Ok(Reply::List(lines))
             }
-            LaneOp::Add { addr, name, resume, auto, mix, looping } => {
+            LaneOp::Add { addr, name, resume, auto, mix, looping, look } => {
                 let name = Core::lane_name(name)?;
                 let layer = addr.layer.expect("a lane");
                 let ch = self.channels.get_mut(&addr.channel).ok_or(401u16)?;
                 if layer == 0 || ch.lanes.contains_key(&layer) {
                     return Err(403);
                 }
-                let l = Lane { auto: *auto, mix: mix.unwrap_or(if *auto { AUTO_MIX } else { 0 }), looping: *looping, ..Lane::new(&name, *resume) };
+                let mut l =
+                    Lane { auto: *auto, mix: mix.unwrap_or(if *auto { AUTO_MIX } else { 0 }), looping: *looping, ..Lane::new(&name, *resume) };
+                l.set_look(look);
                 lane_event(*addr, &l, fx);
                 ch.lanes.insert(layer, l);
                 Ok(Reply::Ok)
@@ -1088,10 +1138,12 @@ impl Core {
                 fx.ev("LANE", json!({"layer": addr.to_string(), "removed": true}));
                 Ok(Reply::Ok)
             }
-            LaneOp::Set { addr, name, resume, auto, mix, looping } => {
+            LaneOp::Set { addr, name, resume, auto, mix, looping, look } => {
                 let name = name.as_deref().map(Core::lane_name).transpose()?;
                 let lane = self.lane(*addr)?;
-                let before = (lane.name.clone(), lane.resume, lane.auto, lane.mix, lane.looping);
+                let looks = |l: &Lane| (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.pad);
+                let before = looks(lane);
+                lane.set_look(look);
                 if let Some(n) = name {
                     lane.name = n;
                 }
@@ -1107,7 +1159,7 @@ impl Core {
                 if let Some(x) = looping {
                     lane.looping = *x;
                 }
-                if (lane.name.clone(), lane.resume, lane.auto, lane.mix, lane.looping) != before {
+                if looks(lane) != before {
                     lane_event(*addr, lane, fx);
                 }
                 // LOOP turned on for a lane that has played everything: it starts over now.
@@ -1127,7 +1179,7 @@ impl Core {
                 v
             })
         };
-        json!({
+        let mut v = json!({
             "name": l.name,
             "resume": l.resume,
             "auto": l.auto,
@@ -1144,7 +1196,9 @@ impl Core {
             "waiting": self.waiting_json(&l.waiting),
             "played": played_json(&l.played),
             "starts": l.starts,
-        })
+        });
+        l.look_json(&mut v);
+        v
     }
 
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
@@ -1307,10 +1361,10 @@ mod tests {
         Command::Stop { addr: at(layer), mix: Some(mix) }
     }
     fn set_auto(layer: u32, auto: bool, mix: Option<u64>) -> Command {
-        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: Some(auto), mix, looping: None })
+        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: Some(auto), mix, looping: None, look: Default::default() })
     }
     fn set_loop(layer: u32, on: bool) -> Command {
-        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: None, mix: None, looping: Some(on) })
+        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: None, mix: None, looping: Some(on), look: Default::default() })
     }
     /// The lane's list: the cue, then the waiting ones.
     fn list(c: &Core, layer: u32) -> Vec<String> {
@@ -1742,24 +1796,42 @@ mod tests {
     #[test]
     fn lanes_are_added_set_and_removed() {
         let mut c = core();
-        let add = LaneOp::Add { addr: at(35), name: "Face-off".into(), resume: true, auto: false, mix: None, looping: false };
+        let add =
+            LaneOp::Add { addr: at(35), name: "Face-off".into(), resume: true, auto: false, mix: None, looping: false, look: Default::default() };
         let (_, fx) = c.apply(&Command::Lane(add.clone()), 0).unwrap();
         assert_eq!(
             fx.events[0].body,
             *json!({"layer": "1-35", "name": "Face-off", "resume": true, "auto": false, "mix": 0, "loop": false, "volume": 1.0}).as_object().unwrap()
         );
         assert_eq!(c.apply(&Command::Lane(add), 0).unwrap_err(), 403, "taken");
-        let bad = LaneOp::Add { addr: Addr { channel: 9, layer: Some(1) }, name: "X".into(), resume: false, auto: false, mix: None, looping: false };
+        let bad = LaneOp::Add {
+            addr: Addr { channel: 9, layer: Some(1) },
+            name: "X".into(),
+            resume: false,
+            auto: false,
+            mix: None,
+            looping: false,
+            look: Default::default(),
+        };
         assert_eq!(c.apply(&Command::Lane(bad), 0).unwrap_err(), 401);
         let (r, _) = c.apply(&Command::Lane(LaneOp::List(Some(1))), 0).unwrap();
         let Reply::List(lines) = r else { panic!() };
         assert_eq!(lines[3], r#"1-35 Face-off RESUME ON AUTO OFF MIX 0 LOOP OFF"#);
         assert_eq!(lines[1], r#"1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON"#);
-        let set = LaneOp::Set { addr: at(35), name: Some("Big save".into()), resume: Some(false), auto: None, mix: None, looping: None };
+        let set = LaneOp::Set {
+            addr: at(35),
+            name: Some("Big save".into()),
+            resume: Some(false),
+            auto: None,
+            mix: None,
+            looping: None,
+            look: Default::default(),
+        };
         let (_, fx) = c.apply(&Command::Lane(set.clone()), 0).unwrap();
         assert_eq!(names(&fx), ["LANE"]);
         assert!(c.apply(&Command::Lane(set), 0).unwrap().1.events.is_empty(), "no news");
-        let blank = LaneOp::Set { addr: at(35), name: Some("  ".into()), resume: None, auto: None, mix: None, looping: None };
+        let blank =
+            LaneOp::Set { addr: at(35), name: Some("  ".into()), resume: None, auto: None, mix: None, looping: None, look: Default::default() };
         assert_eq!(c.apply(&Command::Lane(blank), 0).unwrap_err(), 403);
         c.apply(&play("goals/a", 35), 0).unwrap();
         assert_eq!(c.apply(&Command::Lane(LaneOp::Remove(at(35))), 0).unwrap_err(), 403, "not while playing");

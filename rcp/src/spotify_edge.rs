@@ -81,9 +81,9 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
             sp.logout();
             Done::Ok
         }
-        JobOp::Link(l) | JobOp::Length { clip: l, .. } => {
+        JobOp::Link(l) | JobOp::Length { clip: l, .. } | JobOp::Learn(l) => {
             let Some(link) = spotify::parse_link(l) else { return refused(403, format!("{l}: not a Spotify track, album or playlist")) };
-            if matches!(op, JobOp::Length { .. }) && link.kind != Kind::Track {
+            if matches!(op, JobOp::Length { .. } | JobOp::Learn(_)) && link.kind != Kind::Track {
                 return refused(404, format!("{l}: not a track"));
             }
             match sp.lookup(&link).await {

@@ -9,8 +9,8 @@
 // With --pair every screen is taken as one on another computer: it must pair with the PIN 123456 first.
 //
 // With --proxy it serves the files only and passes /rcp through to a real rinkdj-rcp WebSocket.
-// Test hooks (GET): /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…,
-// /fake/play?lane=1-60&at=86000, /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
+// Test hooks (GET): /fake/nolanes (lanes gone, as on a fresh server; ?back=1), /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…,
+// /fake/play?lane=1-60&at=86000[&clip=…], /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
@@ -33,7 +33,7 @@ const PAIRING = args.includes('--pair');
 const TCP = opt('--tcp', null);
 const PIN = '123456';
 const tokens = new Map();   // token → {name, readonly}
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json' };
 
 // ---------- the fake state ----------
 const t0 = Date.now();
@@ -51,16 +51,16 @@ const channels = {
     10: lane('Intermission', true, 'intermission/warm-up-mix', true), 20: lane('Break music', true, 'pause/breathe-instrumental', true),
     30: lane('Power play', false, 'pp/power-play'), 40: lane('Penalty', false, 'penalty/pressure-drop'),
     50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
-  2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: { 10: lane('Crowd SFX', false, 'sfx/crowd-eruption') } },
+  2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: { 10: { ...lane('Crowd SFX', false, 'sfx/crowd-eruption'), pad: true } } },
 };
-// The sound-effect pads: lanes 2-20 and up, one sound each.
+// The sound-effect pads (PAD ON, #49): lanes 2-20 and up, one sound each.
 [['Goal horn', 'sfx/goal-horn'], ['Drumline', 'sfx/drumline'], ['Cheer', 'sfx/cheer'], ['Charge!', 'sfx/charge'], ['Let\'s go', 'sfx/lets-go'],
   ['Buzzer', 'sfx/buzzer'], ['Air horn', 'sfx/air-horn'], ['Clap clap', 'sfx/clap-clap'], ['Chant', 'sfx/chant']]
-  .forEach(([n, c], i) => { channels[2].layers[20 + 10 * i] = lane(n, false, c); });
+  .forEach(([n, c], i) => { channels[2].layers[20 + 10 * i] = { ...lane(n, false, c), pad: true }; });
 channels[1].layers[60].waiting.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
-let noChannels = null;   // the channels while /fake/nochannels has them gone
+let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
 
 const P = (number, first, last) => ({ number, first, last });
 let events = [
@@ -155,6 +155,59 @@ function endLane(a, reason) {
       event('RESUME', { layer: `${c}-${ll}`, clip: low.foreground.clip, position: low.foreground.position });
     }
   }
+}
+
+// ---------- game types (#49), as rcp/src/gametype.rs does them (the checks the screen meets) ----------
+const ICON_NAMES = ['music', 'crowd', 'mic', 'puck', 'net', 'pause', 'whistle', 'bolt', 'burst', 'horn', 'drum', 'bell', 'loop', 'trophy', 'swap', 'flag', 'star', 'clock'];
+const iconOk = i => ICON_NAMES.includes(i) || /^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,+\-eE ]{1,1999}$/.test(i);
+function readGameType(json) {
+  let g;
+  try { g = JSON.parse(json); } catch (e) { return { err: `not a game type file: ${e.message}` }; }
+  if (!g || g.format !== 'rinkdj-game-type') return { err: 'not a game type file: "format" must be "rinkdj-game-type"' };
+  if (g.version !== 1) return { err: '"version" must be 1' };
+  for (const [i, l] of (g.lanes || []).entries()) {
+    if (!/^\d+-\d+$/.test(l.lane || '')) return { err: `lane ${i + 1} in the file: "lane" must be an address like 1-20, not ${JSON.stringify(l.lane)}` };
+    const who = `lane ${l.lane} (${JSON.stringify(l.name)})`;
+    if (l.color != null && !/^#[0-9a-fA-F]{6}$/.test(l.color)) return { err: `${who}: "color" must be a colour like #4a7bd0, not ${JSON.stringify(l.color)}` };
+    if (l.icon != null && !iconOk(l.icon)) return { err: `${who}: "icon" must be a built-in icon (${ICON_NAMES.join(', ')}) or SVG path data, not ${JSON.stringify(String(l.icon).slice(0, 40))}` };
+  }
+  return { g };
+}
+function gameType(c, op, rawJson) {
+  if (op === 'GET') {
+    const lanesOut = [];
+    for (const [ch, x] of Object.entries(channels)) for (const [l, ln] of Object.entries(x.layers)) {
+      const clipsOf = [...(ln.played || []).slice().reverse(), ...(ln.foreground ? [ln.foreground] : []), ...(ln.background ? [ln.background] : []), ...(ln.waiting || [])].map(q => q.clip);
+      lanesOut.push({ lane: `${ch}-${l}`, name: ln.name, ...(ln.color ? { color: ln.color } : {}), ...(ln.icon ? { icon: ln.icon } : {}), resume: !!ln.resume, auto: !!ln.auto, mix: ln.mix || 0, loop: !!ln.loop, pad: !!ln.pad, clips: [...new Set(clipsOf)] });
+    }
+    return ['201 GAMETYPE OK', JSON.stringify({ format: 'rinkdj-game-type', version: 1, name: rawJson || 'My game type', lanes: lanesOut })];
+  }
+  const { g, err } = readGameType(c.raw || '');
+  if (err) return [`403 GAMETYPE ERROR ${err}`];
+  const lacking = [...new Set(g.lanes.map(l => +l.lane.split('-')[0]).filter(ch => !channels[ch]))];
+  if (lacking.length) return [`401 GAMETYPE ERROR channel ${lacking[0]} is not in this server's setup (default.toml)`];
+  const missing = g.lanes.flatMap(l => (l.clips || []).map(x => typeof x === 'string' ? x : x.clip).filter(x => !(x in clips)).map(clip => ({ lane: l.lane, clip })));
+  const now = Object.entries(channels).flatMap(([ch, x]) => Object.entries(x.layers).map(([l, ln]) => ({ lane: `${ch}-${l}`, name: ln.name, ln })));
+  const playing = now.filter(x => x.ln.foreground || x.ln.suspended).map(x => x.lane);
+  if (op === 'CHECK') {
+    const has = a => now.some(x => x.lane === a);
+    return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, description: g.description ?? null,
+      added: g.lanes.filter(l => !has(l.lane)).map(l => ({ lane: l.lane, name: l.name })),
+      replaced: g.lanes.filter(l => has(l.lane)).map(l => ({ lane: l.lane, name: l.name, was: now.find(x => x.lane === l.lane).name })),
+      removed: now.filter(x => !g.lanes.some(l => l.lane === x.lane)).map(x => ({ lane: x.lane, name: x.name })), missing, playing })];
+  }
+  if (op !== 'LOAD') return ['403 GAMETYPE ERROR'];
+  if (playing.length) return [`403 GAMETYPE ERROR stop the music first: ${playing.join(', ')} is playing, paused or covered`];
+  for (const x of Object.values(channels)) x.layers = {};
+  for (const l of g.lanes) {
+    const [ch, n] = l.lane.split('-');
+    const list = (l.clips || []).map(x => typeof x === 'string' ? { clip: x, seek: 0 } : { clip: x.clip, seek: x.seek || 0 })
+      .map(q => missing.some(m => m.lane === l.lane && m.clip === q.clip) ? { ...q, missing: true } : q);
+    channels[ch].layers[n] = { ...lane(l.name, !!l.resume, null, !!l.auto), mix: l.mix ?? (l.auto ? 2000 : 0), loop: !!l.loop,
+      ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), ...(l.pad ? { pad: true } : {}), background: list[0] || null, waiting: list.slice(1) };
+  }
+  setTimeout(() => event('STATE', { channels: snapshot(), match: { ...match, events } }));
+  return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, lanes: g.lanes.length, missing })];
 }
 
 function run(c, p) {
@@ -281,8 +334,9 @@ function run(c, p) {
       if (!channels[ch]) return ['401 LANE ERROR'];
       if (op === 'ADD') {
         if (!(+l > 0) || channels[ch].layers[l] || !p[3]) return ['403 LANE ERROR'];
-        channels[ch].layers[l] = lane(p[3], false, null);
-        setTimeout(() => event('LANE', { layer: a, name: p[3], resume: false, auto: false, mix: 0, volume: 1.0 }));
+        const pad = p.slice(4).join(' ').toUpperCase().includes('PAD ON');
+        channels[ch].layers[l] = { ...lane(p[3], false, null), ...(pad ? { pad: true } : {}) };
+        setTimeout(() => event('LANE', { layer: a, name: p[3], resume: false, auto: false, mix: 0, volume: 1.0, ...(pad ? { pad: true } : {}) }));
         return [ok(202)];
       }
       if (op === 'REMOVE') {
@@ -294,6 +348,7 @@ function run(c, p) {
       }
       return ['400 ERROR', p.join(' ')];
     }
+    case 'GAMETYPE': return gameType(c, (p[1] || '').toUpperCase(), p[2]);
     case 'MIXER': {
       const ch = channels[p[1]]; if (!ch) return ['404 MIXER ERROR'];
       if ((p[2] || '').toUpperCase() === 'DUCK') { ch.duck = +p[3]; setTimeout(() => event('MIXER', { channel: +p[1], property: 'DUCK', level: ch.duck, duration: +p[4] || 0 })); return [ok(202)]; }
@@ -351,6 +406,9 @@ function onLine(c, line) {
   if (!line.trim() || silent()) return;
   let p = split(line), req = null;
   if ((p[0] || '').toUpperCase() === 'REQ') { req = p[1]; p = p.slice(2); }
+  // A game type is JSON, the rest of the line as it is.
+  const gt = /^(?:REQ \S+ )?GAMETYPE (?:LOAD|CHECK) (.*)$/i.exec(line.trim());
+  c.raw = gt ? gt[1] : null;
   received.push({ req, cmd: p.join(' ') });
   if ((p[0] || '').toUpperCase() === 'HELLO') {
     c.name = p[2] || null;
@@ -424,6 +482,13 @@ const server = http.createServer((req, res) => {
       case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
       case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
       case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;
+      // A server with channels and no lanes (#47: a fresh one, before a game type is loaded), and back (?back=1).
+      case '/fake/nolanes': {
+        if (q.back) { Object.assign(channels, JSON.parse(noLanes || '{}')); noLanes = null; }
+        else { noLanes = noLanes || JSON.stringify(channels); for (const x of Object.values(channels)) x.layers = {}; }
+        event('STATE', { channels: snapshot(), match: { ...match, events } });
+        break;
+      }
       // A server with no channels set up (no default.toml, #47), and back (?back=1).
       case '/fake/nochannels': {
         if (q.back) { Object.assign(channels, JSON.parse(noChannels || '{}')); noChannels = null; }
@@ -460,7 +525,8 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/play': {
-        // Start a lane as a screen would, then move it to ?at= ms.
+        // Start a lane as a screen would (?clip= cued first), then move it to ?at= ms.
+        if (q.clip) run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip]);
         run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', q.lane]);
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
         break;

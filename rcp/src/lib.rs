@@ -15,6 +15,7 @@
 pub mod config;
 pub mod core;
 pub mod game;
+pub mod gametype;
 pub mod hub;
 pub mod line;
 #[cfg(feature = "media")]

@@ -61,6 +61,13 @@ pub struct SavedLane {
     /// Each song's start point on the lane, in ms.
     #[serde(default)]
     pub starts: BTreeMap<String, u64>,
+    /// The lane's look (#49): left out when not set, so older files and their fingerprints stay as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pad: bool,
 }
 
 fn one() -> f64 {
@@ -151,6 +158,9 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         waiting,
         played: l.played.iter().map(cue).collect(),
         starts: l.starts.clone(),
+        color: l.color.clone(),
+        icon: l.icon.clone(),
+        pad: l.pad,
     }
 }
 
@@ -196,6 +206,10 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 }
                 l.played = s.played.iter().map(unsave).collect();
                 l.starts = s.starts.clone();
+                // A look from a file is untrusted too: what is not a colour or a safe icon is left out.
+                l.color = s.color.as_deref().and_then(crate::gametype::color);
+                l.icon = s.icon.as_deref().and_then(crate::gametype::icon);
+                l.pad = s.pad;
                 (*n, l)
             })
             .collect();
@@ -500,10 +514,45 @@ mod tests {
         c.apply(&load(60, "goals/b", None), 0).unwrap();
         c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false }, 0).unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: Some(true), mix: Some(0), looping: None }), 0).unwrap();
-        c.apply(&Command::Lane(LaneOp::Set { addr: at(20), name: None, resume: None, auto: Some(false), mix: None, looping: Some(false) }), 0)
-            .unwrap();
-        c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: None, mix: None, looping: Some(true) }), 0).unwrap();
+        c.apply(
+            &Command::Lane(LaneOp::Set {
+                addr: at(60),
+                name: None,
+                resume: None,
+                auto: Some(true),
+                mix: Some(0),
+                looping: None,
+                look: Default::default(),
+            }),
+            0,
+        )
+        .unwrap();
+        c.apply(
+            &Command::Lane(LaneOp::Set {
+                addr: at(20),
+                name: None,
+                resume: None,
+                auto: Some(false),
+                mix: None,
+                looping: Some(false),
+                look: Default::default(),
+            }),
+            0,
+        )
+        .unwrap();
+        c.apply(
+            &Command::Lane(LaneOp::Set {
+                addr: at(60),
+                name: None,
+                resume: None,
+                auto: None,
+                mix: None,
+                looping: Some(true),
+                look: Default::default(),
+            }),
+            0,
+        )
+        .unwrap();
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };

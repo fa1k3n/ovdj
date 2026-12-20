@@ -77,6 +77,9 @@ mkdir -p %{buildroot}%{_datadir}/rinkdj/rcp-web
 cp -a clients/rcp-web/. %{buildroot}%{_datadir}/rinkdj/rcp-web/
 rm -rf %{buildroot}%{_datadir}/rinkdj/rcp-web/dev
 install -Dm644 rcp/default.example.toml %{buildroot}%{_datadir}/rinkdj/default.toml
+# the game types (#49): the standard one and the examples, for every screen (the web screen has them in gametypes/ too)
+mkdir -p %{buildroot}%{_datadir}/rinkdj/gametypes
+install -m644 clients/rcp-web/gametypes/*.json %{buildroot}%{_datadir}/rinkdj/gametypes/
 install -Dm755 packaging/rinkdj-rcp-start %{buildroot}%{_libexecdir}/rinkdj/rinkdj-rcp-start
 sed -i 's|/usr/share/rinkdj/|%{_datadir}/rinkdj/|' %{buildroot}%{_libexecdir}/rinkdj/rinkdj-rcp-start
 install -Dm644 packaging/rinkdj-rcp.service %{buildroot}%{_userunitdir}/rinkdj-rcp.service
@@ -108,6 +111,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.deskto
 %changelog
 * Sun Dec 20 2026 RinkDJ <noreply@users.noreply.github.com> - 0.1.0-1
 - The RCP server rinkdj-rcp, its web screen and the user service rinkdj-rcp (not enabled)
+- Game types in /usr/share/rinkdj/gametypes: standard, a normal match, F10 poolspel
 
 * Sat Dec 19 2026 RinkDJ <noreply@users.noreply.github.com> - 0.1.0-1
 - First package: engine, desktop client, web client

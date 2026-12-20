@@ -12,6 +12,14 @@ These go beyond what RinkDJ does today; the requirements for the new parts are s
 
 `rcp-terminal.html`, rendered to `ux/rcp-terminal.png` (as built: `ux/rcp-terminal-qt.png`): the desktop app's hidden debug console for RCP (#28). It has times, the arrows → sent, ← reply and ⇐ event, a colour per kind, a filter for TIME events, and a completion list over the input line.
 
+## Game types (#49, 2026-12-20)
+
+`mockup-49/index.html`, rendered by `mockup-49/shoot.mjs` to `ux/49-gametype-setup.png`, `-preview.png` and `-empty.png`:
+Setup › Game type on the web screen. The pads now (with their colours and icons, sound effects dashed), the shipped
+game types and "From a file" to load, each through a preview (the pads after, the pads gone, songs missing from the
+music folder) and a confirm; "Save this setup" as a file. A server with no pads shows a banner on every view with
+one button: "Load the standard game type". No lanes, channels or RCP words on screen.
+
 ## The earlier mock-up
 
 `mockup.html` shows five views (game = in-game, plan = planning, tracks, deck, phone = in-game as a phone remote) in three skins (lcars, solarized-dark, solarized-light).
