@@ -69,7 +69,8 @@ async fn main() -> std::io::Result<()> {
         hub.game.apply(&op).expect("a game id");
     }
 
-    let (audio, reports) = if sound { start_sound(media.clone()) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
+    let (audio, reports) =
+        if sound { start_sound(media.clone()) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
     let shared = Shared::new(hub, audio);
     if ovr {
         follow(shared.clone());

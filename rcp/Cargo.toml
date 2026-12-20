@@ -16,6 +16,9 @@ sound = ["dep:rodio"]
 # Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
 ovr = ["server", "dep:reqwest"]
 
+[lints]
+workspace = true
+
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
 rodio = { version = "0.23", optional = true }

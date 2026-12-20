@@ -64,7 +64,9 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             hub.disconnect(s.id);
         } else if let Some(rest) = l.strip_prefix("media ") {
             let mut w = rest.split_whitespace();
-            let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else { return Err(at("media takes a clip and a length".into())) };
+            let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else {
+                return Err(at("media takes a clip and a length".into()));
+            };
             hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None });
         } else if let Some(rest) = l.strip_prefix("ovr ") {
             ensure_read(&screens[&cur])?;

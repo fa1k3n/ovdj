@@ -29,7 +29,9 @@ pub enum Run {
     Running,
     Paused,
     /// Covered by a higher lane; `paused` says how it was when covered.
-    Suspended { paused: bool },
+    Suspended {
+        paused: bool,
+    },
 }
 
 /// The song in a lane's foreground.
@@ -161,13 +163,35 @@ pub struct Event {
 /// What the audio engine should do. The core decides; an edge plays.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Audio {
-    Start { lane: Addr, clip: String, from: u64, fade_in: u64 },
-    Stop { lane: Addr, fade: u64 },
-    Pause { lane: Addr, fade: u64 },
-    Resume { lane: Addr, fade_in: u64 },
-    Level { target: Addr, prop: MixerProp, level: f64, ms: u64 },
+    Start {
+        lane: Addr,
+        clip: String,
+        from: u64,
+        fade_in: u64,
+    },
+    Stop {
+        lane: Addr,
+        fade: u64,
+    },
+    Pause {
+        lane: Addr,
+        fade: u64,
+    },
+    Resume {
+        lane: Addr,
+        fade_in: u64,
+    },
+    Level {
+        target: Addr,
+        prop: MixerProp,
+        level: f64,
+        ms: u64,
+    },
     /// How the channel's levels map to gain from now.
-    Curve { channel: u32, curve: Curve },
+    Curve {
+        channel: u32,
+        curve: Curve,
+    },
 }
 
 /// The answer to a command, before the hub adds the code and the command's name.
@@ -217,9 +241,28 @@ impl Default for Core {
 impl Core {
     /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
     pub fn new() -> Core {
-        let music = [(10, "Intermission", true), (20, "Pause music", true), (30, "Power play", false), (40, "Penalty", false), (50, "Away goal", false), (60, "Home goal", false)];
-        let ch1 = Channel { master: 1.0, duck: 1.0, curve: Curve::default(), output: None, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
-        let ch2 = Channel { master: 1.0, duck: 1.0, curve: Curve::default(), output: None, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
+        let music = [
+            (10, "Intermission", true),
+            (20, "Pause music", true),
+            (30, "Power play", false),
+            (40, "Penalty", false),
+            (50, "Away goal", false),
+            (60, "Home goal", false),
+        ];
+        let ch1 = Channel {
+            master: 1.0,
+            duck: 1.0,
+            curve: Curve::default(),
+            output: None,
+            lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect(),
+        };
+        let ch2 = Channel {
+            master: 1.0,
+            duck: 1.0,
+            curve: Curve::default(),
+            output: None,
+            lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect(),
+        };
         Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), hot: None }
     }
 
@@ -360,7 +403,9 @@ impl Core {
     fn cued(&self, a: Addr, fx: &mut Fx) {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
         match &lane.bg {
-            Some(c) => fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)})),
+            Some(c) => {
+                fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)}))
+            }
             None => fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": null})),
         }
     }
@@ -465,7 +510,10 @@ impl Core {
             .channels
             .iter()
             .flat_map(|(c, ch)| {
-                ch.lanes.iter().filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && f.position(now) >= f.length)).map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
+                ch.lanes
+                    .iter()
+                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && f.position(now) >= f.length))
+                    .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
             })
             .collect();
         for a in done {
@@ -518,7 +566,11 @@ impl Core {
     pub fn running(&self, now: u64) -> Vec<(Addr, u64)> {
         self.channels
             .iter()
-            .flat_map(|(c, ch)| ch.lanes.iter().filter_map(move |(n, l)| l.fg.as_ref().filter(|f| f.run == Run::Running).map(|f| (Addr { channel: *c, layer: Some(*n) }, f.position(now)))))
+            .flat_map(|(c, ch)| {
+                ch.lanes.iter().filter_map(move |(n, l)| {
+                    l.fg.as_ref().filter(|f| f.run == Run::Running).map(|f| (Addr { channel: *c, layer: Some(*n) }, f.position(now)))
+                })
+            })
             .collect()
     }
 
@@ -637,7 +689,9 @@ impl Core {
 
     fn lane_json(&self, a: Addr, l: &Lane, now: u64) -> Value {
         let fg = |want: bool| {
-            l.fg.as_ref().filter(|f| f.sounding() == want).map(|f| json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running}))
+            l.fg.as_ref()
+                .filter(|f| f.sounding() == want)
+                .map(|f| json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running}))
         };
         json!({
             "name": l.name,
@@ -652,7 +706,8 @@ impl Core {
     }
 
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
-        let layers: Map<String, Value> = ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
+        let layers: Map<String, Value> =
+            ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
         let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "layers": layers});
         if let Some(o) = &ch.output {
             v["output"] = json!({"state": o.state, "error": o.error});

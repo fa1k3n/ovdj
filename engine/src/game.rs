@@ -57,25 +57,51 @@ pub enum Effect {
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
-    PlaySlot { slot: String },
+    PlaySlot {
+        slot: String,
+    },
     Next,
     Pause,
     Fade,
     Panic,
     /// Make a slot's waiting track next, or mark a played one as not played.
-    SetNext { slot: String, i: usize },
+    SetNext {
+        slot: String,
+        i: usize,
+    },
     /// Play a queue entry now, or mark a played one as not played.
-    QueueRow { i: usize },
+    QueueRow {
+        i: usize,
+    },
     Reshuffle,
     NewGame,
-    Score { team: Team, delta: i32 },
+    Score {
+        team: Team,
+        delta: i32,
+    },
     ClockToggle,
     PeriodNext,
-    Auto { on: bool },
-    NudgeStart { slot: String, i: usize, delta: f64 },
-    SetStart { slot: String, i: usize, start: f64 },
-    Preview { slot: String, i: usize },
-    Teams { home: TeamInfo, away: TeamInfo },
+    Auto {
+        on: bool,
+    },
+    NudgeStart {
+        slot: String,
+        i: usize,
+        delta: f64,
+    },
+    SetStart {
+        slot: String,
+        i: usize,
+        start: f64,
+    },
+    Preview {
+        slot: String,
+        i: usize,
+    },
+    Teams {
+        home: TeamInfo,
+        away: TeamInfo,
+    },
 }
 
 /// A team's name, and the short form the scoreboard shows.
@@ -172,9 +198,21 @@ pub struct Game {
 impl Game {
     pub fn new(slots: Vec<Slot>, queue: Vec<Track>) -> Game {
         Game {
-            teams: Teams::default(), session: None, dirty: false,
-            score: Score::default(), period: 1, clock: 1200.0, clock_run: false, auto: true, slots, queue,
-            now: None, resume: None, out: Vec::new(), toast: None, rng: Rng::seeded(),
+            teams: Teams::default(),
+            session: None,
+            dirty: false,
+            score: Score::default(),
+            period: 1,
+            clock: 1200.0,
+            clock_run: false,
+            auto: true,
+            slots,
+            queue,
+            now: None,
+            resume: None,
+            out: Vec::new(),
+            toast: None,
+            rng: Rng::seeded(),
         }
     }
 
@@ -228,6 +266,10 @@ impl Game {
     fn is_now(&self, kind: Kind, id: Option<&str>, i: usize) -> bool {
         self.now.as_ref().is_some_and(|n| n.kind == kind && (kind == Kind::Queue || n.id.as_deref() == id) && n.i == i)
     }
+    /// The track plays now, or waits to play again after the goal song: it must not be picked as next (#7).
+    fn is_held(&self, id: &str, i: usize) -> bool {
+        self.is_now(Kind::Slot, Some(id), i) || self.resume.as_ref().is_some_and(|r| r.kind == Kind::Slot && r.id.as_deref() == Some(id) && r.i == i)
+    }
     fn now_slot(&self) -> Option<usize> {
         self.now.as_ref().filter(|n| n.kind == Kind::Slot).and_then(|n| n.id.as_deref()).and_then(|id| self.slot_ix(id))
     }
@@ -236,9 +278,8 @@ impl Game {
     /// Choose a slot's next track among the waiting ones, by its mode.
     pub fn pick_next(&mut self, si: usize) {
         let id = self.slots[si].id.clone();
-        let waiting: Vec<usize> = (0..self.slots[si].tracks.len())
-            .filter(|&i| self.slots[si].tracks[i].st == Played::W && !self.is_now(Kind::Slot, Some(&id), i))
-            .collect();
+        let waiting: Vec<usize> =
+            (0..self.slots[si].tracks.len()).filter(|&i| self.slots[si].tracks[i].st == Played::W && !self.is_held(&id, i)).collect();
         let random = matches!(self.slots[si].mode, crate::model::Mode::Random | crate::model::Mode::Shuffle);
         self.slots[si].next = match (waiting.is_empty(), random) {
             (true, _) => None,
@@ -467,19 +508,24 @@ impl Game {
                 continue;
             }
             let id = self.slots[si].id.clone();
-            let playing = self.now.as_ref().filter(|n| n.kind == Kind::Slot && n.id.as_deref() == Some(&id)).and_then(|n| self.slots[si].tracks.get(n.i).cloned());
-            let (mut keep, mut wait): (Vec<Track>, Vec<Track>) = (Vec::new(), Vec::new());
+            // The new order as old indices: played and held tracks first, then the waiting ones shuffled.
+            // What plays and what waits to resume stay out of the shuffle, and both follow their track (#7).
+            let (mut order, mut wait): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
             for (i, t) in self.slots[si].tracks.iter().enumerate() {
-                if t.st == Played::W && !self.is_now(Kind::Slot, Some(&id), i) { wait.push(t.clone()) } else { keep.push(t.clone()) }
+                if t.st == Played::W && !self.is_held(&id, i) { wait.push(i) } else { order.push(i) }
             }
             for i in (1..wait.len()).rev() {
                 let j = self.rng.below(i + 1);
                 wait.swap(i, j);
             }
-            keep.extend(wait);
-            self.slots[si].tracks = keep;
-            if let (Some(p), Some(n)) = (playing, self.now.as_mut()) {
-                n.i = self.slots[si].tracks.iter().position(|t| *t == p).unwrap_or(0);
+            order.extend(wait);
+            let old = std::mem::take(&mut self.slots[si].tracks);
+            self.slots[si].tracks = order.iter().map(|&i| old[i].clone()).collect();
+            for n in self.now.iter_mut().chain(self.resume.iter_mut()) {
+                if n.kind == Kind::Slot && n.id.as_deref() == Some(&id) {
+                    // an index past the end stays so, for check() to drop
+                    n.i = order.iter().position(|&i| i == n.i).unwrap_or(usize::MAX);
+                }
             }
             self.pick_next(si);
         }
@@ -493,6 +539,10 @@ impl Game {
         }
         if self.is_now(Kind::Slot, Some(id), i) {
             self.toast = Some("That one is playing".into());
+            return Ok(());
+        }
+        if self.is_held(id, i) {
+            self.toast = Some("That one plays again after the goal song".into());
             return Ok(());
         }
         let s = &mut self.slots[si];
@@ -543,7 +593,10 @@ impl Game {
             Command::Reshuffle => self.reshuffle(),
             Command::NewGame => self.new_game(),
             Command::Score { team, delta } => {
-                let s = match team { Team::Home => &mut self.score.home, Team::Away => &mut self.score.away };
+                let s = match team {
+                    Team::Home => &mut self.score.home,
+                    Team::Away => &mut self.score.away,
+                };
                 *s = (*s as i64 + delta as i64).max(0) as u32;
             }
             Command::ClockToggle => self.clock_run = !self.clock_run,
@@ -647,7 +700,16 @@ mod tests {
     }
 
     fn sp(id: &str) -> Track {
-        Track { t: format!("Sp {id}"), a: "A".into(), src: Source::Spotify, path: Some(format!("spotify:track:{id}")), dur: 120.0, start: 0.0, len: 0.0, st: Played::W }
+        Track {
+            t: format!("Sp {id}"),
+            a: "A".into(),
+            src: Source::Spotify,
+            path: Some(format!("spotify:track:{id}")),
+            dur: 120.0,
+            start: 0.0,
+            len: 0.0,
+            st: Played::W,
+        }
     }
 
     #[test]
@@ -709,6 +771,62 @@ mod tests {
         run(&mut g, 30.0);
         assert_eq!(title(&g), Some(before), "the interrupted track plays again");
         assert!(g.resume.is_none());
+    }
+
+    fn resume_title(g: &Game) -> Option<String> {
+        g.resume.as_ref().and_then(|r| g.track(r)).map(|t| t.t.clone())
+    }
+
+    #[test]
+    fn reshuffle_during_a_goal_song_brings_back_the_interrupted_track() {
+        // #7: Pause music (Shuffle) plays, a goal interrupts it, and the operator reshuffles.
+        let mut g = game();
+        g.rng = Rng(42);
+        let before = title(&g).expect("demo starts playing pause music");
+        run(&mut g, 5.0);
+        let pos = g.now.as_ref().unwrap().pos;
+        g.play_slot("home").unwrap();
+        let pause = g.slot_ix("pause").unwrap();
+        for _ in 0..10 {
+            g.reshuffle();
+            assert_eq!(resume_title(&g), Some(before.clone()), "resume follows its track");
+            assert_ne!(g.slots[pause].next, g.resume.as_ref().map(|r| r.i), "the waiting track is not also next");
+        }
+        while g.resume.is_some() {
+            g.tick(0.1);
+        }
+        assert_eq!(title(&g), Some(before));
+        assert_eq!(g.now.as_ref().unwrap().pos, pos, "at the position it had");
+    }
+
+    #[test]
+    fn reshuffle_keeps_what_plays() {
+        let mut g = game();
+        g.rng = Rng(7);
+        let before = title(&g).unwrap();
+        for _ in 0..10 {
+            g.reshuffle();
+            assert_eq!(title(&g), Some(before.clone()));
+        }
+        let pause = &g.slots[g.slot_ix("pause").unwrap()];
+        assert_eq!(pause.tracks.len(), 12, "every track is kept");
+        assert_eq!(pause.tracks.iter().take_while(|t| t.st == Played::X).count(), 4, "played tracks first");
+    }
+
+    #[test]
+    fn the_track_that_waits_to_resume_is_never_picked_as_next() {
+        let mut g = game();
+        g.rng = Rng(3);
+        g.play_slot("home").unwrap();
+        let pause = g.slot_ix("pause").unwrap();
+        let held = g.resume.as_ref().unwrap().i;
+        for _ in 0..50 {
+            g.pick_next(pause);
+            assert_ne!(g.slots[pause].next, Some(held));
+        }
+        g.set_next("pause", held).unwrap();
+        assert_ne!(g.slots[pause].next, Some(held), "nor made next by hand");
+        assert_eq!(g.toast.take().as_deref(), Some("That one plays again after the goal song"));
     }
 
     #[test]

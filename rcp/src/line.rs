@@ -68,20 +68,47 @@ pub enum MatchOp {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    LoadBg { addr: Addr, clip: String, seek: u64, mix: Option<u64> },
-    Play { addr: Addr, clip: Option<String>, seek: u64, mix: Option<u64> },
+    LoadBg {
+        addr: Addr,
+        clip: String,
+        seek: u64,
+        mix: Option<u64>,
+    },
+    Play {
+        addr: Addr,
+        clip: Option<String>,
+        seek: u64,
+        mix: Option<u64>,
+    },
     Pause(Addr),
     Resume(Addr),
-    Stop { addr: Addr, mix: Option<u64> },
+    Stop {
+        addr: Addr,
+        mix: Option<u64>,
+    },
     Clear(Addr),
-    Mixer { addr: Addr, prop: MixerProp, level: Option<f64>, ms: u64 },
+    Mixer {
+        addr: Addr,
+        prop: MixerProp,
+        level: Option<f64>,
+        ms: u64,
+    },
     /// `MIXER channel CURVE [LINEAR|SQUARE|LOG]`: how the channel's levels map to gain.
-    Curve { channel: u32, curve: Option<Curve> },
-    Queue { addr: Addr, op: QueueOp },
+    Curve {
+        channel: u32,
+        curve: Option<Curve>,
+    },
+    Queue {
+        addr: Addr,
+        op: QueueOp,
+    },
     Cls(Option<String>),
     Cinf(String),
     Info(Option<Addr>),
-    Hello { version: String, name: String },
+    Hello {
+        version: String,
+        name: String,
+    },
     Subscribe(Vec<Topic>),
     Unsubscribe,
     Ping(Option<String>),
@@ -487,12 +514,21 @@ mod tests {
     #[test]
     fn commands_and_refusals() {
         let a = Addr { channel: 1, layer: Some(60) };
-        assert_eq!(parse("LOADBG 1-60 goals/x seek 24000 MIX 300").cmd, Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: 24000, mix: Some(300) }));
+        assert_eq!(
+            parse("LOADBG 1-60 goals/x seek 24000 MIX 300").cmd,
+            Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: 24000, mix: Some(300) })
+        );
         assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: 0, mix: Some(500) }));
         assert_eq!(parse("PLAY 1-60 goals/x SEEK 5").cmd, Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: 5, mix: None }));
         assert_eq!(parse("STOP 1 MIX 800").cmd, Ok(Command::Stop { addr: Addr { channel: 1, layer: None }, mix: Some(800) }));
-        assert_eq!(parse("QUEUE 1-60 ADD goals/y AT 2").cmd, Ok(Command::Queue { addr: a, op: QueueOp::Add { clip: "goals/y".into(), seek: 0, at: Some(2) } }));
-        assert_eq!(parse("MIXER 1 DUCK 0.2 300").cmd, Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 }));
+        assert_eq!(
+            parse("QUEUE 1-60 ADD goals/y AT 2").cmd,
+            Ok(Command::Queue { addr: a, op: QueueOp::Add { clip: "goals/y".into(), seek: 0, at: Some(2) } })
+        );
+        assert_eq!(
+            parse("MIXER 1 DUCK 0.2 300").cmd,
+            Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 })
+        );
         assert_eq!(parse("MIXER 1 CURVE").cmd, Ok(Command::Curve { channel: 1, curve: None }));
         assert_eq!(parse("MIXER 2 curve log").cmd, Ok(Command::Curve { channel: 2, curve: Some(Curve::Log) }));
         assert_eq!(parse("MIXER 1 CURVE CUBIC").cmd, Err(Refusal::Bad));

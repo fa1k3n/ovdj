@@ -148,10 +148,13 @@ impl Hub {
                 self.clients.get_mut(&id).expect("client").topics.clear();
                 vec![ok(202)]
             }
-            Command::Ping(tok) => vec![ok(201), match tok {
-                Some(t) => format!("PONG {}", line::quote(&t)),
-                None => "PONG".into(),
-            }],
+            Command::Ping(tok) => vec![
+                ok(201),
+                match tok {
+                    Some(t) => format!("PONG {}", line::quote(&t)),
+                    None => "PONG".into(),
+                },
+            ],
             Command::Version => vec![ok(201), crate::SERVER.into()],
             Command::Bye => {
                 out.close.push(id);
@@ -242,7 +245,11 @@ impl Hub {
         self.send(fx, &mut out);
         if now / 1000 > self.last_time / 1000 {
             for (a, pos) in self.core.running(now) {
-                let e = Event { name: "TIME", topic: Topic::Time, body: json!({"layer": a.to_string(), "position": pos}).as_object().expect("object").clone() };
+                let e = Event {
+                    name: "TIME",
+                    topic: Topic::Time,
+                    body: json!({"layer": a.to_string(), "position": pos}).as_object().expect("object").clone(),
+                };
                 self.broadcast(&e, false, &mut out);
             }
         }
@@ -301,7 +308,10 @@ mod tests {
         assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":2,"rev":2,"channel":1,"output":"lost","error":"unplugged"}"#]);
         assert!(out.audio.is_empty());
         let out = h.output(1, "ok", None, 4_000);
-        assert_eq!(out.audio, [Audio::Start { lane: Addr { channel: 1, layer: Some(60) }, clip: "goals/a".into(), from: 4_000, fade_in: crate::core::FADE }]);
+        assert_eq!(
+            out.audio,
+            [Audio::Start { lane: Addr { channel: 1, layer: Some(60) }, clip: "goals/a".into(), from: 4_000, fade_in: crate::core::FADE }]
+        );
         let out = h.line(id, "SUBSCRIBE", 4_000);
         assert!(lines(&out)[1].contains(r#""output":{"state":"ok","error":null}"#), "{:?}", lines(&out));
     }

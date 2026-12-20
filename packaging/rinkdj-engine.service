@@ -1,4 +1,6 @@
 # A user service: systemctl --user enable --now rinkdj-engine
+# A user service stops when that user logs out. To keep the engine running, and start it at boot without a login:
+#   loginctl enable-linger
 [Unit]
 Description=RinkDJ engine (hockey game music)
 After=pipewire.service pipewire-pulse.service
