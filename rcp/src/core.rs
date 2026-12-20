@@ -93,6 +93,16 @@ pub struct Channel {
     pub master: f64,
     pub duck: f64,
     pub lanes: BTreeMap<u32, Lane>,
+    /// How the sound output is, as the audio edge last said; none until an edge says.
+    pub output: Option<OutputState>,
+}
+
+/// The channel's sound output: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no sound
+/// on purpose), and what went wrong last, in words for the operator.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OutputState {
+    pub state: String,
+    pub error: Option<String>,
 }
 
 /// A change for the screens: `101 NAME` and a line of JSON.
@@ -161,8 +171,8 @@ impl Core {
     /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
     pub fn new() -> Core {
         let music = [(10, "Intermission", true), (20, "Pause music", true), (30, "Power play", false), (40, "Penalty", false), (50, "Away goal", false), (60, "Home goal", false)];
-        let ch1 = Channel { master: 1.0, duck: 1.0, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
-        let ch2 = Channel { master: 1.0, duck: 1.0, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
+        let ch1 = Channel { master: 1.0, duck: 1.0, output: None, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
+        let ch2 = Channel { master: 1.0, duck: 1.0, output: None, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
         Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), hot: None }
     }
 
@@ -418,6 +428,35 @@ impl Core {
         fx
     }
 
+    /// The sound output of a channel changed (from the audio edge): `OUTPUT` when it is news.
+    pub fn set_output(&mut self, channel: u32, state: &str, error: Option<String>) -> Fx {
+        let mut fx = Fx::default();
+        let Some(ch) = self.channels.get_mut(&channel) else { return fx };
+        let new = OutputState { state: state.into(), error };
+        if ch.output.as_ref() != Some(&new) {
+            fx.ev("OUTPUT", json!({"channel": channel, "output": new.state, "error": new.error}));
+            ch.output = Some(new);
+        }
+        fx
+    }
+
+    /// What the audio engine needs to sound as the core says, after it lost its output: the playing lanes from
+    /// where they are now, and the paused ones paused there. Suspended lanes stay silent.
+    pub fn replay(&self, channel: u32, now: u64) -> Vec<Audio> {
+        let Some(ch) = self.channels.get(&channel) else { return Vec::new() };
+        let mut audio = Vec::new();
+        for (n, l) in &ch.lanes {
+            let Some(fg) = l.fg.as_ref().filter(|f| f.sounding()) else { continue };
+            let lane = Addr { channel, layer: Some(*n) };
+            let paused = fg.run == Run::Paused;
+            audio.push(Audio::Start { lane, clip: fg.clip.clone(), from: fg.position(now), fade_in: if paused { 0 } else { FADE } });
+            if paused {
+                audio.push(Audio::Pause { lane, fade: 0 });
+            }
+        }
+        audio
+    }
+
     /// The lanes playing now and where they are, for `TIME` events.
     pub fn running(&self, now: u64) -> Vec<(Addr, u64)> {
         self.channels
@@ -557,7 +596,11 @@ impl Core {
 
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
         let layers: Map<String, Value> = ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
-        json!({"mastervolume": ch.master, "duck": ch.duck, "layers": layers})
+        let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "layers": layers});
+        if let Some(o) = &ch.output {
+            v["output"] = json!({"state": o.state, "error": o.error});
+        }
+        v
     }
 
     /// The state for SUBSCRIBE and INFO: everything, a channel or a lane.
@@ -675,6 +718,22 @@ mod tests {
         assert_eq!(names(&fx), ["LOADBG"]);
         assert_eq!(fx.events[0].body["clip"], Value::Null);
         assert_eq!(c.channels[&1].lanes[&60].queue.len(), 1);
+    }
+
+    #[test]
+    fn the_output_is_news_once_and_replays_what_should_sound() {
+        let mut c = core();
+        assert_eq!(names(&c.set_output(1, "ok", None)), ["OUTPUT"]);
+        assert!(c.set_output(1, "ok", None).events.is_empty(), "no news");
+        assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"], json!({"state": "ok", "error": null}));
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&play("goals/a", 60), 1_000).unwrap();
+        c.apply(&Command::Pause(at(60)), 3_000).unwrap();
+        assert_eq!(
+            c.replay(1, 9_000),
+            [Audio::Start { lane: at(60), clip: "goals/a".into(), from: 2_000, fade_in: 0 }, Audio::Pause { lane: at(60), fade: 0 }],
+            "the suspended pause music stays silent"
+        );
     }
 
     #[test]

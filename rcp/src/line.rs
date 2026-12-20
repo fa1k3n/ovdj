@@ -4,7 +4,7 @@
 use std::fmt;
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Addr {
     pub channel: u32,
     pub layer: Option<u32>,
