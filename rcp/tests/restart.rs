@@ -49,7 +49,7 @@ fn state(hub: &mut Hub, id: u64) -> Value {
 }
 
 #[test]
-fn a_restarted_hub_has_its_lanes_and_queues_back_with_nothing_playing() {
+fn a_restarted_hub_has_its_lanes_and_what_they_hold_back_with_nothing_playing() {
     let d = data();
     let (mut hub, warning) = start(&d);
     assert_eq!(warning, None);
@@ -57,8 +57,10 @@ fn a_restarted_hub_has_its_lanes_and_queues_back_with_nothing_playing() {
     for l in [
         r#"LANE ADD 1-35 "Big save" RESUME ON"#,
         "MIXER 1 DUCK 0.4",
-        "QUEUE 1-20 ADD pause/organ SEEK 5000",
-        "QUEUE 1-20 ADD goals/glory",
+        "LOADBG 1-20 pause/organ SEEK 5000",
+        "LOADBG 1-20 goals/glory",
+        "LANE SET 1-60 AUTO ON MIX 0",
+        "LANE SET 1-20 AUTO OFF",
         "PLAY 1-20",
         "MATCH SET SCORE 3 2",
         r#"SESSION SAVE "Derby""#,
@@ -82,7 +84,10 @@ fn a_restarted_hub_has_its_lanes_and_queues_back_with_nothing_playing() {
     assert_eq!(pause["foreground"], Value::Null, "nothing plays after a restart");
     assert_eq!(pause["background"]["clip"], "pause/organ");
     assert_eq!(pause["background"]["seek"], 5000, "cued again at its start point");
-    assert_eq!(pause["queue"][0]["clip"], "goals/glory");
+    assert_eq!(pause["waiting"][0]["clip"], "goals/glory");
+    assert_eq!((pause["auto"].as_bool(), pause["mix"].as_u64()), (Some(false), Some(2000)), "AUTO is saved");
+    assert_eq!((ch["layers"]["60"]["auto"].as_bool(), ch["layers"]["60"]["mix"].as_u64()), (Some(true), Some(0)));
+    assert_eq!(ch["layers"]["10"]["auto"], true, "Intermission is AUTO by default");
     assert_eq!(st["match"]["score"], serde_json::json!({"home": 3, "away": 2}));
     assert_eq!(st["session"], serde_json::json!({"name": "Derby", "modified": false}));
     assert_eq!(st["warning"], Value::Null);

@@ -16,7 +16,7 @@ media goals/rock-the-rink 198000
 < 202 STOP OK
 < 101 END
 < {"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED"}
-< 101 QUEUE
-< {"layer":"1-60","queue":[],"history":[{"clip":"goals/rock-the-rink"}]}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/rock-the-rink"}]}
 < 101 RESUME
 < {"layer":"1-20","clip":"pause/warmup-mix","position":30000}

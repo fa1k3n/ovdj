@@ -2,12 +2,12 @@
 //! (DATA/sessions/NAME.rcp.json). The files follow the save rules of `rinkdj-store` (#2): written whole through a
 //! temporary file, a `.bak` of the last but one, and a damaged file kept aside with the backup used instead.
 //!
-//! A session (a [`Show`]) holds the lanes (names, resume, volume), what each has cued, Up next, Played, the start
-//! points, and the match's manual values and the OVR game followed; never names read from OVR. The state is a
+//! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, volume), what each has cued, what
+//! waits behind the cue, Played, the start points, and the match's manual values and the OVR game followed; never names read from OVR. The state is a
 //! show plus the mixer (master volume, duck, curve per channel) and which session it came from.
 //!
 //! Nothing plays after a restart or a SESSION LOAD: a song that was playing goes back to its lane as cued, at its
-//! start point (what was cued before it goes first in Up next).
+//! start point (what was cued before it goes first among the waiting ones).
 //!
 //! The hub reaches the disk through a [`Store`]: [`DiskStore`] for the server, [`MemStore`] for tests.
 
@@ -41,10 +41,16 @@ pub struct SavedLane {
     pub resume: bool,
     #[serde(default = "one")]
     pub volume: f64,
+    /// Back to back; a file from before AUTO has none, and the lane gets the default lane's (OFF for others).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix: Option<u64>,
     #[serde(default)]
     pub cued: Option<SavedCue>,
-    #[serde(default)]
-    pub queue: Vec<SavedCue>,
+    /// What waits behind the cue. Files from before the lane model call it `queue`.
+    #[serde(default, alias = "queue")]
+    pub waiting: Vec<SavedCue>,
     /// Newest first.
     #[serde(default)]
     pub played: Vec<SavedCue>,
@@ -123,20 +129,22 @@ fn unsave(c: &SavedCue) -> Cue {
 /// A lane as saved: the song playing (or paused, or covered) is cued again at its start point.
 pub fn save_lane(l: &Lane) -> SavedLane {
     let mut cued = l.bg.as_ref().map(cue);
-    let mut queue: Vec<SavedCue> = l.queue.iter().map(cue).collect();
+    let mut waiting: Vec<SavedCue> = l.waiting.iter().map(cue).collect();
     if let Some(fg) = &l.fg {
         if let Some(c) = cued.take() {
-            queue.insert(0, c);
+            waiting.insert(0, c);
         }
         cued = Some(SavedCue { clip: fg.clip.clone(), seek: fg.start, mix: None });
     }
     SavedLane {
         name: l.name.clone(),
         resume: l.resume,
+        auto: Some(l.auto),
+        mix: Some(l.mix),
         volume: l.volume,
         cued,
-        queue,
-        played: l.history.iter().map(cue).collect(),
+        waiting,
+        played: l.played.iter().map(cue).collect(),
         starts: l.starts.clone(),
     }
 }
@@ -153,16 +161,24 @@ pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
 /// show does not have keeps its lanes. Gives what the audio engine must hear: every lane's volume.
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
+    let defaults = Core::new();
     for (c, lanes) in &show.lanes {
         let Some(ch) = core.channels.get_mut(c) else { continue };
         ch.lanes = lanes
             .iter()
             .map(|(n, s)| {
                 let mut l = Lane::new(&s.name, s.resume);
+                let default = defaults.channels.get(c).and_then(|ch| ch.lanes.get(n));
+                l.auto = s.auto.unwrap_or_else(|| default.is_some_and(|d| d.auto));
+                l.mix = s.mix.unwrap_or_else(|| default.filter(|d| d.auto == l.auto).map_or(0, |d| d.mix));
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
-                l.queue = s.queue.iter().map(unsave).collect();
-                l.history = s.played.iter().map(unsave).collect();
+                l.waiting = s.waiting.iter().map(unsave).collect();
+                // The first is the cue: an old file may have a queue and nothing cued.
+                if l.bg.is_none() {
+                    l.bg = l.waiting.pop_front();
+                }
+                l.played = s.played.iter().map(unsave).collect();
                 l.starts = s.starts.clone();
                 (*n, l)
             })
@@ -445,7 +461,7 @@ impl Store for MemStore {
 mod tests {
     use super::*;
     use crate::core::ClipInfo;
-    use crate::line::{Command, QueueOp};
+    use crate::line::{Command, LaneOp};
 
     fn at(layer: u32) -> Addr {
         Addr { channel: 1, layer: Some(layer) }
@@ -462,10 +478,13 @@ mod tests {
     #[test]
     fn a_show_goes_round_and_what_played_comes_back_cued() {
         let mut c = core();
-        c.apply(&Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: Some(24_000), mix: None }, 0).unwrap();
-        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/b".into(), seek: None, at: None } }, 0).unwrap();
-        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None }, 0).unwrap();
-        c.apply(&Command::LoadBg { addr: at(20), clip: "goals/b".into(), seek: None, mix: None }, 0).unwrap();
+        let load = |layer, clip: &str, seek| Command::LoadBg { addr: at(layer), clip: clip.into(), seek, mix: None, at: None, replace: false };
+        c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
+        c.apply(&load(60, "goals/b", None), 0).unwrap();
+        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false }, 0).unwrap();
+        c.apply(&load(20, "goals/b", None), 0).unwrap();
+        c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: Some(true), mix: Some(0) }), 0).unwrap();
+        c.apply(&Command::Lane(LaneOp::Set { addr: at(20), name: None, resume: None, auto: Some(false), mix: None }), 0).unwrap();
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };
@@ -482,13 +501,42 @@ mod tests {
         assert!(fresh.running(1_000).is_empty(), "nothing plays");
         let pause = &fresh.channels[&1].lanes[&20];
         assert_eq!(pause.bg, Some(Cue { clip: "pause/p".into(), seek: 5_000, mix: None }), "what played is cued at its start point");
-        assert_eq!(pause.queue[0].clip, "goals/b", "what was cued goes first in Up next");
+        assert_eq!(pause.waiting[0].clip, "goals/b", "what was cued goes first among the waiting");
+        assert!(!pause.auto, "AUTO OFF is kept");
+        assert_eq!(pause.mix, crate::core::AUTO_MIX, "and its MIX");
         let goal = &fresh.channels[&1].lanes[&60];
         assert_eq!(goal.bg.as_ref().unwrap().seek, 24_000);
-        assert_eq!(goal.queue[0].clip, "goals/b");
+        assert_eq!(goal.waiting[0].clip, "goals/b");
+        assert!(goal.auto && goal.mix == 0, "AUTO ON MIX 0 is kept");
         assert_eq!(goal.starts["goals/a"], 24_000);
         assert_eq!(fresh.channels[&1].curve, Curve::Log);
         assert_eq!(show(&fresh, &m), back.show, "the same show again");
+    }
+
+    #[test]
+    fn an_old_file_with_a_queue_loads_and_its_queue_waits() {
+        // A state from before the lane model: `queue`, no AUTO; one lane with a queue and nothing cued.
+        let old = r#"{"version":1,"show":{"lanes":{"1":{
+            "20":{"name":"Break music","resume":true,"cued":{"clip":"pause/p"},"queue":[{"clip":"goals/a","seek":0},{"clip":"goals/b"}],"played":[]},
+            "35":{"name":"Big save","cued":null,"queue":[{"clip":"goals/b"},{"clip":"goals/a"}]},
+            "60":{"name":"Home goal","queue":[]}}}}}"#;
+        let st: State = serde_json::from_str(old).unwrap();
+        let mut c = core();
+        apply_show(&mut c, &st.show);
+        let pause = &c.channels[&1].lanes[&20];
+        assert_eq!(pause.bg.as_ref().unwrap().clip, "pause/p");
+        assert_eq!(pause.waiting.iter().map(|q| q.clip.as_str()).collect::<Vec<_>>(), ["goals/a", "goals/b"], "the queue waits");
+        assert!(pause.auto && pause.mix == crate::core::AUTO_MIX, "Break music gets its default AUTO");
+        let save = &c.channels[&1].lanes[&35];
+        assert_eq!(save.bg.as_ref().unwrap().clip, "goals/b", "the first is the cue");
+        assert_eq!(save.waiting.len(), 1);
+        assert!(!save.auto && save.mix == 0, "a lane of its own is OFF");
+        assert!(!c.channels[&1].lanes[&60].auto);
+        // Saved again, it says `waiting` and AUTO.
+        let json = serde_json::to_value(show(&c, &SavedMatch::default())).unwrap();
+        assert_eq!(json["lanes"]["1"]["20"]["waiting"][0]["clip"], "goals/a");
+        assert_eq!(json["lanes"]["1"]["20"]["auto"], true);
+        assert!(json["lanes"]["1"]["20"].get("queue").is_none());
     }
 
     #[test]
