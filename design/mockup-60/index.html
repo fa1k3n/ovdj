@@ -64,7 +64,7 @@
 const st = new URLSearchParams(location.search).get('state') || 'lost';
 const b = document.getElementById('sound'), ss = document.getElementById('ss');
 const show = (cls, html) => { b.className = 'banner ' + cls; b.innerHTML = html; b.hidden = false; };
-if (st === 'lost') { show('sound', '<span>Sound lost on the Scarlett 2i2 — switch to laptop output?</span><button class="btnx">Switch to standby: laptop output</button>'); ss.className = 'bad'; ss.textContent = 'Lost'; }
+if (st === 'lost') { show('sound', '<span>Sound lost on the Scarlett 2i2 — switch to laptop output?</span><button class="btnx">Switch to standby</button>'); ss.className = 'bad'; ss.textContent = 'Lost'; }
 if (st === 'nostandby') { show('sound', '<span>Sound output lost — Scarlett 2i2: the sound output stopped</span>'); ss.className = 'bad'; ss.textContent = 'Lost'; }
 if (st === 'standby') { show('standby', '<span>Sound on standby: laptop output (Scarlett 2i2 lost)</span>'); ss.className = 'warn'; ss.textContent = 'Standby'; }
 if (st === 'back') { show('standby', '<span>Sound on standby: laptop output. The Scarlett 2i2 is back.</span><button class="btnx">Switch back to Scarlett 2i2</button>'); ss.className = 'warn'; ss.textContent = 'Standby'; }

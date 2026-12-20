@@ -114,7 +114,7 @@ The Game Sheet Collapses, Opens And Maximizes
 The Sound Output Lost Shows Loudly
     [Tags]    DC-33
     Fake    /fake/output?state=lost&error=The+USB+card+was+pulled
-    Text Should Contain    rcp-sound-banner    Sound output lost — The USB card was pulled
+    Text Should Contain    rcp-sound-banner    Sound output lost — Scarlett 2i2 USB: The USB card was pulled
     Text Should Be    rcp-soundstate    Lost
     Take Screenshot    sound-lost
     Fake    /fake/output?state=ok
@@ -124,7 +124,7 @@ The Standby Output Is Offered When The Sound Is Lost And Switching Back Is One B
     [Tags]    DC-34
     Fake    /fake/output?output=1&state=lost&error=unplugged
     Text Should Be    rcp-sound-banner    Sound lost on Scarlett 2i2 USB — switch to System default (Built-in Audio)?
-    Text Should Be    rcp-sound-button    Switch to standby: System default (Built-in Audio)
+    Text Should Be    rcp-sound-button    Switch to standby
     ${mutes}=    Mutes
     Should Be Empty    ${mutes}    Ask (the default): nothing is sent before the press
     Take Screenshot    standby-lost
@@ -147,23 +147,33 @@ The Standby Output Is Offered When The Sound Is Lost And Switching Back Is One B
 
 Switch At Once Takes The Standby Without Asking
     [Tags]    DC-34
+    Resize Window    1366    1000
     Go To    settings
     Click    standby-auto
+    Take Screenshot    standby-setting
+    Wait Until Keyword Succeeds    3s    0.1s    Property Should Be    standby-auto    kind    acc
     Go To    in-game
+    Resize Window    1366    768
     Fake    /fake/output?output=1&state=lost&error=unplugged
     Text Should Contain    rcp-sound-banner    Sound on standby: System default (Built-in Audio)
     ${mutes}=    Mutes
-    Should Be Equal    ${mutes}[8:]    ${{["MIXER 1 OUTPUT 2 MUTE OFF", "MIXER 1 OUTPUT 1 MUTE ON", "MIXER 2 OUTPUT 2 MUTE OFF", "MIXER 2 OUTPUT 1 MUTE ON"]}}
+    ${new}=    Evaluate    $mutes[8:]
+    Should Be Equal    ${{sorted($new)}}    ${{sorted(["MIXER 1 OUTPUT 2 MUTE OFF", "MIXER 1 OUTPUT 1 MUTE ON", "MIXER 2 OUTPUT 2 MUTE OFF", "MIXER 2 OUTPUT 1 MUTE ON"])}}
+    Should Be True    $new.index("MIXER 1 OUTPUT 2 MUTE OFF") < $new.index("MIXER 1 OUTPUT 1 MUTE ON")    each channel's standby is unmuted first
+    Should Be True    $new.index("MIXER 2 OUTPUT 2 MUTE OFF") < $new.index("MIXER 2 OUTPUT 1 MUTE ON")
     Fake    /fake/output?output=1&state=ok
     Text Should Contain    rcp-sound-banner    is back
     Click    rcp-sound-button
     Should Not Be Visible    rcp-sound-banner
+    Resize Window    1366    1000
     Go To    settings
     Click    standby-ask
     Go To    in-game
+    Resize Window    1366    768
 
 A Standby That Is Not Ok Is Not Offered
     [Tags]    DC-34
+    Fake    /fake/output?count=2
     Fake    /fake/output?output=2&state=missing
     Fake    /fake/output?output=1&state=lost&error=unplugged
     Text Should Be    rcp-sound-banner    Sound output lost — Scarlett 2i2 USB: unplugged

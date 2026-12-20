@@ -191,8 +191,7 @@ private:
     int m_duckPct = 20;
     QString m_padText;
     QString m_standbyMode = "ask";
-    QString m_autoKey;      // "Switch at once": the switch sent last, and when (sent again after 5 s if it did not take)
-    qint64 m_autoAt = 0;
+    QHash<QString, qint64> m_autoAt; // "Switch at once": each mute sent, and when (not sent again for 5 s)
     void sendAll(const QStringList &cmds, const QString &what, const QString &key, std::function<void()> done = {});
     QString m_mode = "open", m_tab = "events";
     int m_sheetH = 0; // 0: the default

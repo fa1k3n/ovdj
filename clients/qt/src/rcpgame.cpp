@@ -981,15 +981,21 @@ void RcpGame::rebuild() {
     QString banner = !bad.isEmpty() ? bad.section('|', 0, 0) : QString(), button, press, kind = "lost";
     if (plan.lost.any && !plan.lost.to.isEmpty()) {
         banner = QString("Sound %1 %2 — switch to %3?").arg(plan.lost.state == "lost" ? "lost on" : "not found:", plan.lost.from, plan.lost.to);
-        button = "Switch to standby: " + plan.lost.to;
+        button = "Switch to standby";
         press = "switch";
         if (m_up && m_standbyMode == "auto") {
-            const QString key = plan.lost.cmds.join('|');
-            if (key != m_autoKey || nowMs() - m_autoAt > 5000) {
-                m_autoKey = key;
-                m_autoAt = nowMs();
+            // The channels' OUTPUT events come one by one, so a later rebuild may see more of them: only the mutes
+            // not sent yet go.
+            QStringList cmds;
+            const qint64 t = nowMs();
+            for (const QString &c : plan.lost.cmds)
+                if (t - m_autoAt.value(c, 0) >= 5000) {
+                    cmds << c;
+                    m_autoAt.insert(c, t);
+                }
+            if (!cmds.isEmpty()) {
                 const QString from = plan.lost.from, to = plan.lost.to;
-                sendAll(plan.lost.cmds, "Switch to standby", QString(), [this, from, to] { emit toast(QString("Sound lost on %1 — switched to %2").arg(from, to)); });
+                sendAll(cmds, "Switch to standby", QString(), [this, from, to] { emit toast(QString("Sound lost on %1 — switched to %2").arg(from, to)); });
             }
         }
     } else if (bad.isEmpty() && plan.standby.any) {

@@ -926,7 +926,8 @@ function main() {
 
   // The sound outputs (#60): the lost banner offers the standby (or switches at once, as set in Setup › Screen); on
   // standby a calm banner says so and, once the main output is back, offers switching back. Never back by itself.
-  let soundKey = '', autoSent = { key: '', at: 0 };
+  let soundKey = '';
+  const autoAt = new Map();   // "Switch at once": each mute sent, and when (not sent again for 5 s)
   function drawSound() {
     let bad = null, any = null;
     for (const [c, ch] of Object.entries(S.channels)) {
@@ -940,7 +941,7 @@ function main() {
     let cls = '', html = '';
     if (L && L.to) {
       cls = 'sound';
-      html = `<span>Sound ${L.state === 'lost' ? 'lost on' : 'not found:'} ${esc(L.from)} — switch to ${esc(L.to)}?</span><button class="btnx" data-standby="switch" data-key="standby">Switch to standby: ${esc(L.to)}</button>`;
+      html = `<span>Sound ${L.state === 'lost' ? 'lost on' : 'not found:'} ${esc(L.from)} — switch to ${esc(L.to)}?</span><button class="btnx" data-standby="switch" data-key="standby">Switch to standby</button>`;
     } else if (bad) {
       cls = 'sound';
       html = esc((bad.state === 'lost' ? 'Sound output lost' : 'No sound output found') + (bad.error ? ` — ${bad.error}` : ' — trying again'));
@@ -957,12 +958,14 @@ function main() {
     ss.textContent = bad ? (bad.state === 'lost' ? 'Lost' : 'Missing') : B ? 'Standby' : any === 'ok' ? 'Online' : any === 'off' ? 'Off' : '–';
     ss.className = bad ? 'bad' : B ? 'warn' : any === 'ok' ? 'ok' : 'mute';
   }
-  /** "Switch at once": send the switch once for this loss (again after 5 s if it did not take). */
+  /** "Switch at once": send each mute of the switch once (again after 5 s if it did not take). The channels'
+   * OUTPUT events come one by one, so a later draw may see more of them: only the mutes not sent yet go. */
   function autoSwitch(L) {
-    const key = L.cmds.join('|');
-    if (autoSent.key === key && Date.now() - autoSent.at < 5000) return;
-    autoSent = { key, at: Date.now() };
-    sendAll(L.cmds, 'Switch to standby').then(ok => { if (ok) toast(`Sound lost on ${L.from} — switched to ${L.to}`); });
+    const now = Date.now();
+    const cmds = L.cmds.filter(c => !(now - (autoAt.get(c) || 0) < 5000));
+    if (!cmds.length) return;
+    for (const c of cmds) autoAt.set(c, now);
+    sendAll(cmds, 'Switch to standby').then(ok => { if (ok) toast(`Sound lost on ${L.from} — switched to ${L.to}`); });
   }
   /** Send the switch's commands in order (the standby is unmuted before the lost output is muted). */
   async function sendAll(cmds, what, key) {

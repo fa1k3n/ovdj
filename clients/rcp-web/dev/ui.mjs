@@ -638,7 +638,7 @@ try {
     const before = (await log()).ran.length;
     await hook('/fake/output?output=1&state=lost&error=The+sound+output+stopped');
     await page.waitForSelector('#sound [data-standby="switch"]');
-    assert.match(await sound(), /sound: Sound lost on Scarlett 2i2 USB — switch to System default \(Built-in Audio\)\?\s*Switch to standby: System default/);
+    assert.match(await sound(), /sound: Sound lost on Scarlett 2i2 USB — switch to System default \(Built-in Audio\)\?\s*Switch to standby$/);
     assert.doesNotMatch(await sound(), /channel|MIXER|OUTPUT|layer|\b[12]-\d0\b/i, 'RW-01');
     assert.equal(await page.textContent('#soundstate'), 'Lost');
     assert.deepEqual(await mutes(), [], 'Ask (the default): nothing sent before the press');
@@ -677,8 +677,11 @@ try {
     await page.click('#nav-game');
     await hook('/fake/output?output=1&state=lost&error=unplugged');
     await page.waitForFunction(() => document.getElementById('sound').classList.contains('standby'));
-    assert.deepEqual((await mutes()).slice(8), ['MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON']);
     await page.waitForFunction(() => /switched to System default/.test(document.getElementById('toast').textContent));
+    const sent = (await mutes()).slice(8);
+    // The channels' OUTPUT events come one by one, so the channels may switch in either order; each unmutes first.
+    assert.deepEqual([...sent].sort(), ['MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF']);
+    for (const c of [1, 2]) assert.ok(sent.indexOf(`MIXER ${c} OUTPUT 2 MUTE OFF`) < sent.indexOf(`MIXER ${c} OUTPUT 1 MUTE ON`), 'the standby is unmuted first');
     // Back is still the operator's, even with "Switch at once".
     await hook('/fake/output?output=1&state=ok');
     await page.waitForSelector('#sound [data-standby="back"]');
