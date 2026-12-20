@@ -77,7 +77,7 @@ impl Track {
     }
 }
 
-/// A button's worth of tracks: home goal, pause music, penalty, …
+/// A button's worth of tracks: home goal, break music, penalty, …
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Slot {
     pub id: String,

@@ -41,7 +41,7 @@ const clips = {
 const lane = (name, resume, bg) => ({ name, resume, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, queue: [], history: [] });
 const channels = {
   1: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: {
-    10: lane('Intermission', true, 'intermission/warm-up-mix'), 20: lane('Pause music', true, 'pause/breathe-instrumental'),
+    10: lane('Intermission', true, 'intermission/warm-up-mix'), 20: lane('Break music', true, 'pause/breathe-instrumental'),
     30: lane('Power play', false, 'pp/power-play'), 40: lane('Penalty', false, 'penalty/pressure-drop'),
     50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
   2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: { 10: lane('Crowd SFX', false, 'sfx/crowd-eruption') } },

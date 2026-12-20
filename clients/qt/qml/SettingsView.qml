@@ -112,7 +112,7 @@ Item {
                     model: [
                         [qsTr("Home goal"), "240112-F-XS730-1006.jpg", "Trevor Cokley (U.S. Air Force Academy)", qsTr("public domain")],
                         [qsTr("Away goal"), "Empty net goal (3376907373).jpg", "mark6mauno", "CC BY 2.0"],
-                        [qsTr("Pause music"), "Opening faceoff (458097127).jpg", "mark6mauno", "CC BY-SA 2.0"],
+                        [qsTr("Break music"), "Opening faceoff (458097127).jpg", "mark6mauno", "CC BY-SA 2.0"],
                         [qsTr("Penalty"), "Mora IK vs Leksand in Stockholm 2013-01-05 10.jpg", "Arild Vågen", "CC BY-SA 3.0"],
                         [qsTr("Power play"), "NCAA Hockey- Sacred Heart University at Army (8200644031).jpg", "Tommy Gilligan (U.S. Army)", qsTr("public domain")],
                         [qsTr("Intermission"), "2015 C1C - Ice resurfacer at VTB Ice Palace.JPG", "Voltmetro", "CC0"]

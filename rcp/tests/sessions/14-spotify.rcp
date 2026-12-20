@@ -45,7 +45,7 @@ media goals/rock-the-rink 198000
 < 404 LOADBG ERROR
 > LOADBG 1-60 spotify:album:7ouMYWpwJ422jRcDASZB7P
 < 404 LOADBG ERROR
-# Pause music from Spotify on another lane takes the hot cue (the operator cued it last).
+# Break music from Spotify on another lane takes the hot cue (the operator cued it last).
 > LOADBG 1-20 spotify:track:1uLU6hMCjMI75M1A2tKUQC
 < 202 LOADBG OK
 < 101 LOADBG
@@ -57,7 +57,7 @@ media goals/rock-the-rink 198000
 < 101 PLAY
 < {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":0,"length":181000}
 @ +10000
-# The goal song is Spotify too: one Spotify track at a time, so the pause music dips out and the goal song in.
+# The goal song is Spotify too: one Spotify track at a time, so the break music dips out and the goal song in.
 > PLAY 1-60 MIX 600
 < 202 PLAY OK
 < 101 SUSPEND
@@ -65,7 +65,7 @@ media goals/rock-the-rink 198000
 < 101 PLAY
 < {"layer":"1-60","clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","position":30000,"length":181000,"mix":"dip"}
 @ +5000
-# Spotify stops streaming the goal song: it fails, and the pause music comes back.
+# Spotify stops streaming the goal song: it fails, and the break music comes back.
 spotify fail spotify:track:7ouMYWpwJ422jRcDASZB7P
 < 101 END
 < {"layer":"1-60","clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","reason":"FAILED"}

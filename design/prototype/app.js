@@ -47,7 +47,7 @@ function seed(){
         T("Goal Horn Anthem","The Ice Kings","local",167,42.5,20,"x"),T("Light the Lamp","Norrby Brass","local",150,65,18,"x"),T("Top Shelf","Pale Harbour","spotify",201,58.2,22)]},
       {id:"away",name:"Away goal",c:"--away",mode:"random",keys:"F2 · K2",ic:"goal",team:"away",interrupt:true,next:1,tracks:[
         T("Polite Applause","Sundby Brass","local",95,3,15,"x"),T("Quiet Clap","Marlow & Fisk","spotify",120,10,15)]},
-      {id:"pause",name:"Pause music",c:"--pause",mode:"shuffle",keys:"F3 · K3",ic:"puck",next:5,tracks:[
+      {id:"pause",name:"Break music",c:"--pause",mode:"shuffle",keys:"F3 · K3",ic:"puck",next:5,tracks:[
         T("Faceoff Fever","Sundby Brass","local",118,0,0,"x"),T("Crosscheck","Iron Valley","local",135,5,0,"x"),T("Icebreaker","Lena Brask","spotify",190,12,0,"x"),
         T("Neutral Zone","Pale Harbour","spotify",204,0,0,"x"),T("Blue Line Blues","Marlow & Fisk","spotify",201),T("Northern Engine","The Ice Kings","local",167,12),
         T("Zamboni Dreams","Pale Harbour","spotify",242,31),T("Overtime Heart","Lena Brask","stream",228,44),T("Slapshot Swing","Norrby Brass","local",176),
@@ -257,7 +257,7 @@ function tracks(){
     </div></div>`);
 }
 
-const KEYS = [["Home<br>goal","--home","goal","slot:home","Play pool “Home goal”, +1 home score, then resume"],["Away<br>goal","--away","goal","slot:away","Play pool “Away goal”, +1 away score"],["Pause<br>music","--pause","puck","slot:pause","Next track from “Pause music”"],["Next","--blue","next","next","Skip to the next track"],["Fade<br>out","--danger","fade","fade","Fade 3 s, then stop"],
+const KEYS = [["Home<br>goal","--home","goal","slot:home","Play pool “Home goal”, +1 home score, then resume"],["Away<br>goal","--away","goal","slot:away","Play pool “Away goal”, +1 away score"],["Pause<br>music","--pause","puck","slot:pause","Next track from “Break music”"],["Next","--blue","next","next","Skip to the next track"],["Fade<br>out","--danger","fade","fade","Fade 3 s, then stop"],
   ["Penalty","--pen","box","slot:pen","Play pool “Penalty”"],["Power<br>play","--warn","pp","slot:pp","Play pool “Power play”"],["Timeout","--blue","timeout","slot:to","Play pool “Timeout”"],["Vol −","--mute","vol","vol","Volume down"],["Vol +","--mute","vol","vol","Volume up"],
   ["Inter-<br>mission","--ok","zamboni","slot:int","Start the intermission playlist"],["Warm-up","--warm","skate","slot:warm","Start the warm-up playlist"],[null],["Page<br>2","--line",null,"page","Next page of keys"],["Panic<br>stop","--danger","whistle","panic","Stop everything now"]];
 function deck(){

@@ -2,7 +2,7 @@
 
 # RinkDJ
 
-Music for hockey games: goal songs, pause music, penalties and intermissions on big buttons, controlled at the same time from a
+Music for hockey games: goal songs, break music, penalties and intermissions on big buttons, controlled at the same time from a
 computer, a phone and a Stream Deck.
 
 - `engine/`: the engine, in Rust. It owns the game, plays the audio and serves every controller over a WebSocket ([docs/protocol.md](docs/protocol.md)).

@@ -550,7 +550,7 @@ function main() {
 
   function drawPads() {
     const all = lanes();
-    const ch1 = all.filter(x => x.ch === 1 && x.layer > 10);   // goal, penalty, power play, pause music: the main pads
+    const ch1 = all.filter(x => x.ch === 1 && x.layer > 10);   // goal, penalty, power play, break music: the main pads
     const rest = all.filter(x => !ch1.includes(x));             // intermission, sound effects: the side column
     $('pads').innerHTML = ch1.map((x, i) => padHtml(x, i === 0 ? 'big' : '')).join('');
     $('sidepads').innerHTML = rest.map(x => padHtml(x)).join('');

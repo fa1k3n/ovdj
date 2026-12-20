@@ -17,7 +17,7 @@ class TestRcpCompleter : public QObject {
 
 private slots:
     void initTestCase() {
-        s.lanes = {{"1-10", "Intermission"}, {"1-20", "Pause music"}, {"1-60", "Home goal"}, {"2-10", "Crowd SFX"}};
+        s.lanes = {{"1-10", "Intermission"}, {"1-20", "Break music"}, {"1-60", "Home goal"}, {"2-10", "Crowd SFX"}};
         s.channels = {"1", "2"};
         s.clips = {"goals/rock-the-rink", "goals/away-horn", "pause/warm up", "sfx/make-some-noise"};
         s.events = {{"0724-goal-TBY", "goal"}, {"1200-penalty-HAM", "penalty"}};

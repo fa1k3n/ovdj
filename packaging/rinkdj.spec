@@ -35,7 +35,7 @@ Recommends:     pipewire-pulseaudio
 
 %description
 RinkDJ plays the music at hockey games: goal songs for the home and away
-teams, pause music, a queue and start points for every track. The engine
+teams, break music, a queue and start points for every track. The engine
 plays the music and serves every controller; this package holds the engine,
 the desktop client (Qt) and the web client the engine serves to phones.
 
