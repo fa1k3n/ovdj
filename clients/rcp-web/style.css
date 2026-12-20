@@ -172,3 +172,6 @@ body.hidden .ovr{display:none}body.hidden .main{grid-template-rows:auto minmax(0
 @media (max-width:1400px){
   .brand{width:220px}.right{width:250px;gap:10px}.side2{width:160px}.score{gap:16px}.score .clk{padding:0 16px;min-width:140px}
 }
+
+/* A playing pad: a tap stops it. */
+.pad .tapstop{font-weight:700;letter-spacing:.02em;opacity:.9}

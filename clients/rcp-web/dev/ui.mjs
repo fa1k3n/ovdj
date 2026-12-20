@@ -138,24 +138,34 @@ try {
   });
 
   await check('a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
-    await hook('/fake/hold?cmd=PLAY');
-    const pad = '[data-key="play:1-50"]';
-    await page.click(pad);
+    await hook('/fake/hold?cmd=STOP');
+    const n0 = (await log()).ran.length;
+    await page.click('#stop');
     const t0 = Date.now();
-    await page.waitForSelector(pad + '.undelivered', { timeout: 4000 });
+    await page.waitForSelector('#stop.undelivered', { timeout: 4000 });
     assert.ok(Date.now() - t0 > 2500, 'not before 3 s');
     await shot('not-delivered');
     await sleep(1000);
-    assert.equal((await log()).ran.filter(c => c === 'PLAY 1-50').length, 1, 'not resent by itself');
+    const stops = () => log().then(l => l.ran.slice(n0).filter(c => c.startsWith('STOP')));
+    assert.deepEqual(await stops(), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'not resent by itself');
     await hook('/fake/hold?cmd=');
+    await page.click('#stop');
+    await page.waitForSelector('#stop:not(.undelivered)');
+    const sent = (await log()).received.filter(r => r.cmd === 'STOP 1 MIX 800').slice(-2);
+    assert.equal(sent[0].req, sent[1].req, 'the same REQ id');
+    assert.deepEqual(await stops(), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'the server ran them once');
+  });
+
+  await check('a pad whose reply is lost but whose song plays is not marked "not delivered"', async () => {
+    await hook('/fake/hold?cmd=PLAY');
+    const pad = '[data-key="pad:1-50"]';
     await page.click(pad);
-    await page.waitForSelector(pad + ':not(.undelivered)');
-    const l = await log();
-    const plays = l.received.filter(r => r.cmd === 'PLAY 1-50');
-    assert.equal(plays.length, 2);
-    assert.equal(plays[0].req, plays[1].req, 'the same REQ id');
-    assert.equal(l.ran.filter(c => c === 'PLAY 1-50').length, 1, 'the server ran it once');
+    await page.waitForSelector(pad + '.playing');
+    await sleep(3500);
+    assert.ok(!(await page.$(pad + '.undelivered')), 'it plays: nothing to press again');
+    await hook('/fake/hold?cmd=');
     await page.click('#stopnow');
+    await page.waitForSelector('#pz', { state: 'hidden' });
   });
 
   await check('a pulled connection shows "Offline — reconnecting" within 5 s, then reconnects and subscribes again', async () => {

@@ -1,7 +1,7 @@
 // Unit tests of the screen's RCP line parsing and framing: node dev/test.mjs
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { split, quote, Framer, anyDucked, announceCommands, stopCommands, newGameCommand, resendsItself, stopNowCommands } = createRequire(import.meta.url)('../app.js');
+const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -31,6 +31,9 @@ assert.equal(anyDucked(chans), false);
 assert.deepEqual(announceCommands(chans, 20), ['MIXER 1 DUCK 0.20 300', 'MIXER 2 DUCK 0.20 300']);
 assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked channel counts');
 assert.deepEqual(announceCommands({ 1: { duck: 1 }, 2: { duck: 0.2 } }, 20), ['MIXER 1 DUCK 1.0 800', 'MIXER 2 DUCK 1.0 800']);
+// A tap on a playing pad stops it; on a covered, paused, cued or empty pad it plays.
+assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
+for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
 
 // New game: the session loaded, fresh; else a new one.
 assert.equal(newGameCommand({ name: 'Final 3', modified: true }), 'SESSION LOAD "Final 3" FRESH');
@@ -41,4 +44,4 @@ assert.ok(resendsItself('MATCH READ "3152-penalty-HAM"') && resendsItself('MATCH
 for (const c of ['PLAY 1-60', 'STOP 1', 'STOP 1 MIX 800', 'PAUSE 1-20', 'MIXER 1 DUCK 0.20 300', 'MATCH SET HOME 2', 'SESSION NEW']) assert.ok(!resendsItself(c), c);
 // Stop now cuts every channel, without a fade.
 assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), ['STOP 1', 'STOP 2']);
-console.log('rcp-web: parser, framing, stop, announce and operator rules ok');
+console.log('rcp-web: parser, framing, stop, announce, pad taps and operator rules ok');

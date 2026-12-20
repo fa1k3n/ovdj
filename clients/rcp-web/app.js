@@ -111,7 +111,12 @@ function stopCommands(channels) {
   return Object.keys(channels).map(c => `STOP ${c} MIX 800`);
 }
 
-if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, newGameCommand, resendsItself, stopNowCommands }; }
+/** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
+function padCommand(state, addr) {
+  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
+}
+
+if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands }; }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
 function main() {
@@ -435,9 +440,11 @@ function main() {
 
   function padHtml(x, cls) {
     const v = laneView(x);
-    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}" data-key="play:${x.addr}">
+    // A playing pad says that a tap stops it; the song's title stays in the now-playing card.
+    const sub = v.st === 'playing' ? '<small class="tapstop">■ Tap to stop</small>' : `<small>${esc(v.clip ? title(v.clip) : 'Nothing cued')}</small>`;
+    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}">
       <span class="fill"></span><span class="st">${esc(v.label)} <span class="left" data-left="${v.st === 'playing' || v.st === 'suspended' ? x.addr : ''}"></span></span>
-      <b>${esc(x.lane.name || x.addr)}</b><small>${esc(v.clip ? title(v.clip) : 'Nothing cued')}</small></button>`;
+      <b>${esc(x.lane.name || x.addr)}</b>${sub}</button>`;
   }
 
   function drawPads() {
@@ -446,6 +453,12 @@ function main() {
     const rest = all.filter(x => !ch1.includes(x));             // intermission, sound effects: the side column
     $('pads').innerHTML = ch1.map((x, i) => padHtml(x, i === 0 ? 'big' : '')).join('');
     $('sidepads').innerHTML = rest.map(x => padHtml(x)).join('');
+    // A pad marked "not delivered" whose tap would now send something else: its state changed (the press did
+    // land, its reply was lost, or another screen acted), so the mark goes.
+    for (const x of all) {
+      const nd = ND.get(`pad:${x.addr}`);
+      if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr)) ND.delete(`pad:${x.addr}`);
+    }
   }
 
   function drawAnn() {
@@ -631,7 +644,7 @@ function main() {
   document.addEventListener('click', e => {
     const pad = e.target.closest('[data-play]');
     if (pad) {
-      act(`PLAY ${pad.dataset.play}`, `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
+      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
       return;
     }
     if (!e.target.closest('.games')) $('gamelist').hidden = true;
