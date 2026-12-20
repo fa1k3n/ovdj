@@ -8,16 +8,16 @@ media pause/organ 60000
 < 202 PLAY OK
 < 101 END
 < {"layer":"1-30","clip":"pp/power","reason":"REPLACED"}
-< 101 QUEUE
-< {"layer":"1-30","queue":[],"history":[{"clip":"pp/power"}]}
+< 101 WAITING
+< {"layer":"1-30","waiting":[],"played":[{"clip":"pp/power"}]}
 < 101 PLAY
 < {"layer":"1-50","clip":"goals/away","position":0,"length":20000}
 > PLAY 1-20 pause/organ
 < 202 PLAY OK
 < 101 END
 < {"layer":"1-50","clip":"goals/away","reason":"REPLACED"}
-< 101 QUEUE
-< {"layer":"1-50","queue":[],"history":[{"clip":"goals/away"}]}
+< 101 WAITING
+< {"layer":"1-50","waiting":[],"played":[{"clip":"goals/away"}]}
 < 101 PLAY
 < {"layer":"1-20","clip":"pause/organ","position":0,"length":60000}
 # A paused pause lane stays paused when it comes back.
@@ -29,13 +29,13 @@ media pause/organ 60000
 @ +20000
 < 101 END
 < {"layer":"1-50","clip":"goals/away","reason":"FINISHED"}
-< 101 QUEUE
-< {"layer":"1-50","queue":[],"history":[{"clip":"goals/away"},{"clip":"goals/away"}]}
+< 101 WAITING
+< {"layer":"1-50","waiting":[],"played":[{"clip":"goals/away"},{"clip":"goals/away"}]}
 < 101 RESUME
 < {"layer":"1-20","clip":"pause/organ","position":0}
 > INFO 1-20
 < 201 INFO OK
-< {"name":"Break music","resume":true,"volume":1.0,"foreground":{"clip":"pause/organ","position":0,"length":60000,"paused":true},"suspended":null,"background":null,"queue":[],"history":[],"starts":{}}
+< {"name":"Break music","resume":true,"auto":true,"mix":2000,"volume":1.0,"foreground":{"clip":"pause/organ","position":0,"length":60000,"paused":true},"suspended":null,"background":null,"waiting":[],"played":[],"starts":{}}
 # Crowd SFX on channel 2 do not touch channel 1.
 media sfx/noise 4000
 > PLAY 2-10 sfx/noise

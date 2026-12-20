@@ -88,9 +88,23 @@ function resendsItself(cmd) {
   return /^MATCH (UN)?READ /.test(cmd);
 }
 
-/** Stop now: every channel at once, no fade (a wrong song is cut at once, crowd sound effects on channel 2 too). */
+/**
+ * The lanes that sound or are covered, as `ch-layer`, the lowest layer first on each channel. Stop music and Stop
+ * now stop them one by one in this order: a covered lane is gone before the lane above it stops, so it never comes
+ * back for a moment in between (a STOP takes one lane, as in CasparCG).
+ */
+function stoppableLanes(channels) {
+  const out = [];
+  for (const c of Object.keys(channels).sort((a, b) => a - b)) {
+    const layers = (channels[c] && channels[c].layers) || {};
+    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended) out.push(`${c}-${l}`);
+  }
+  return out;
+}
+
+/** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, crowd sound effects on channel 2 too). */
 function stopNowCommands(channels) {
-  return Object.keys(channels).map(c => `STOP ${c}`);
+  return stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
 }
 
 /** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
@@ -106,9 +120,26 @@ function announceCommands(channels, pct) {
   const all = Object.keys(channels);
   return anyDucked(channels) ? all.map(c => `MIXER ${c} DUCK 1.0 800`) : all.map(c => `MIXER ${c} DUCK ${(pct / 100).toFixed(2)} 300`);
 }
-/** The commands for Stop music: fade out every channel. */
+/** STOP commands once each, a lane's first one kept, the lowest layer first on each channel. */
+function stopOrder(cmds) {
+  const lane = c => c.split(' ')[1].split('-').map(Number);
+  const seen = new Set(), out = [];
+  for (const c of cmds) { const a = c.split(' ')[1]; if (!seen.has(a)) { seen.add(a); out.push(c); } }
+  return out.sort((x, y) => { const [a, b] = [lane(x), lane(y)]; return a[0] - b[0] || a[1] - b[1]; });
+}
+
+/** The commands for Stop music: fade out every sounding or covered lane, the lowest first (as a tap on a playing pad does). */
 function stopCommands(channels) {
-  return Object.keys(channels).map(c => `STOP ${c} MIX 800`);
+  return stoppableLanes(channels).map(a => `STOP ${a} MIX 800`);
+}
+
+/** Songs drawer: add a song to a lane (the first is the cue, later ones wait behind it). */
+function addToLane(lane, clip) {
+  return `LOADBG ${lane} ${quote(clip)}`;
+}
+/** Songs drawer: take entry n off a lane (1 is the cue, 2… wait behind it). */
+function removeFromLane(lane, n) {
+  return `CLEAR ${lane} ${n}`;
 }
 
 /** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
@@ -116,7 +147,7 @@ function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
 
-if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands }; }
+if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, stoppableLanes, stopOrder, addToLane, removeFromLane }; }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
 function main() {
@@ -443,11 +474,11 @@ function main() {
         else refresh();
         return;
       }
-      default: refresh();   // PLAY, LOADBG, QUEUE, END, SUSPEND, RESUME, PAUSE, …: read the lanes again
+      default: refresh();   // PLAY, LOADBG, WAITING, END, SUSPEND, RESUME, PAUSE, …: read the lanes again
     }
   }
 
-  /** Many events come at once (an END, a LOADBG, a QUEUE): read the state once after them. */
+  /** Many events come at once (an END, a LOADBG, a WAITING): read the state once after them. */
   function refresh() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(async () => {
@@ -491,7 +522,7 @@ function main() {
     if (lane.foreground && lane.foreground.paused) return { st: 'suspended', clip: lane.foreground.clip, label: 'Paused' };
     if (lane.suspended) return { st: 'suspended', clip: lane.suspended.clip, label: 'Covered' };
     if (lane.background && lane.background.clip) return { st: 'cued', clip: lane.background.clip, label: 'Cued' };
-    if (lane.queue && lane.queue.length) return { st: 'cued', clip: lane.queue[0].clip, label: 'Queued' };
+    if (lane.waiting && lane.waiting.length) return { st: 'cued', clip: lane.waiting[0].clip, label: 'Queued' };
     return { st: 'empty', clip: null, label: 'Empty' };
   }
   let toastT;
@@ -755,8 +786,10 @@ function main() {
   const markOf = (key, c) => `${key}#${c.split(' ')[1]}`;
   $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c, 'Announce', markOf('ann', c)); };
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
-  $('stop').onclick = () => { for (const c of stopCommands(S.channels)) act(c, 'Stop music', markOf('stop', c)); };
-  $('stopnow').onclick = () => { for (const c of stopNowCommands(S.channels)) act(c, 'Stop now', markOf('stopnow', c)); };
+  /** A press again sends a button's undelivered commands again too (same REQ id), even for lanes that stopped since. */
+  const withUndelivered = (key, cmds) => stopOrder([...[...ND].filter(([k]) => k.startsWith(key + '#')).map(([, v]) => v.cmd), ...cmds]);
+  $('stop').onclick = () => { for (const c of withUndelivered('stop', stopCommands(S.channels))) act(c, 'Stop music', markOf('stop', c)); };
+  $('stopnow').onclick = () => { for (const c of withUndelivered('stopnow', stopNowCommands(S.channels))) act(c, 'Stop now', markOf('stopnow', c)); };
   $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? 'Pause' : 'Resume', 'pause'); };
   $('newgame').onclick = async () => {
     if (Date.now() - local.armed >= ARM_MS) {
@@ -851,8 +884,8 @@ function main() {
   $('nav-game').onclick = $('dclose').onclick = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); $('nav-game').classList.add('on'); };
   $('dlane').onchange = e => { local.lane = e.target.value; localStorage.setItem('rinkdj.songLane', local.lane); drawDrawer(); };
   $('dfilter').oninput = e => { local.filter = e.target.value.toLowerCase(); drawDrawer(); };
-  $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(`QUEUE ${local.lane} ADD ${quote(b.dataset.add)}`, 'Add'); });
-  $('dqueue').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) act(`QUEUE ${local.lane} REMOVE ${b.dataset.rm}`, 'Remove'); });
+  $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(addToLane(local.lane, b.dataset.add), 'Add'); });
+  $('dqueue').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) act(removeFromLane(local.lane, b.dataset.rm), 'Remove'); });
 
   function drawDrawer() {
     const all = lanes();
@@ -865,8 +898,9 @@ function main() {
       const l = x.lane;
       if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? 'Paused' : 'Playing'}</span><span>${esc(title(l.foreground.clip))}</span></li>`);
       if (l.suspended) items.push(`<li><span class="n">Covered</span><span>${esc(title(l.suspended.clip))}</span></li>`);
-      if (l.background && l.background.clip) items.push(`<li><span class="n">Cued</span><span>${esc(title(l.background.clip))}</span></li>`);
-      (l.queue || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${esc(title(q.clip))}</span><button data-rm="${i + 1}">Remove</button></li>`));
+      // Entry 1 is the cue, 2… wait behind it (CLEAR lane n takes entry n off).
+      if (l.background && l.background.clip) items.push(`<li><span class="n">Cued</span><span>${esc(title(l.background.clip))}</span><button data-rm="1">Remove</button></li>`);
+      (l.waiting || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${esc(title(q.clip))}</span><button data-rm="${i + 2}">Remove</button></li>`));
     }
     $('dqueue').innerHTML = items.join('') || '<li class="none">Nothing cued or queued.</li>';
     $('dclips').innerHTML = S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))

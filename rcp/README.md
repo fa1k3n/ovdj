@@ -5,7 +5,7 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 
 - `src/line.rs`: lines to commands (quotes, escapes, `REQ`).
 - `src/core.rs`: lanes as layers (a higher layer covers a lower one; resume lanes are suspended and come back),
-  queues, Played, mixer levels. No network, disk or sound: it takes the time and gives events and audio instructions.
+  what each lane holds (the cue, the songs waiting behind it, Played), AUTO, mixer levels. No network, disk or sound: it takes the time and gives events and audio instructions.
 - `src/hub.rs`: replies and framing, `REQ` replies remembered for 60 s, subscriptions, `seq` and `rev`, `HELLO` takeover.
 - `src/game.rs`: the match (score, period, clock, the OVR game followed) and the MATCH commands and events.
 - `src/ovr.rs`: OVR's public pages (stats.swehockey.se) parsed into events and a line-up, and two parses compared.
@@ -88,11 +88,11 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
 - `PAUSE` and `RESUME` say what they want: `PAUSE` of a paused lane and `RESUME` of a playing one answer `202`
   and change nothing (no event). Two screens pressing Pause at once cannot cancel out, as a toggle would.
-- **Stop now:** `STOP c` (a channel, no `MIX`) ends every lane of it at once, covered ones too; `STOP c MIX 800`
-  is the fade. Screens offer both for every channel, the instant one set apart.
-- **Next with an empty queue never stops the music.** `QUEUE ch-layer NEXT` only moves the cue: while a song
-  plays (or is paused or covered) on the lane it is `403` and the song goes on; with nothing cued and nothing in
-  Up next it is `404` and nothing changes. A song that ends with nothing after it leaves the lane empty.
+- **Stop music and Stop now** are one `STOP` per lane (a STOP takes one lane, see "The lane model"): `STOP
+  ch-layer MIX 800` on every sounding or covered lane for Stop music, `MIX 0` for Stop now, the lowest layer
+  first. Screens offer both, the instant one set apart.
+- **STOP never starts anything.** It ends the lane's song and leaves the next one cued for the next press, also
+  on an AUTO lane, so Stop music leaves silence. A song that ends with nothing after it leaves the lane empty.
 - **The score by hand:** `MATCH SET HOME n` / `AWAY n` (absolute, so two screens correcting at once agree), refused
   with `403` while OVR is connected (its data rules then).
 - **New game:** `SESSION LOAD "current" FRESH`, or `SESSION NEW` when no session is loaded; both `403` while a
@@ -113,7 +113,7 @@ As in CasparCG, songs are files in one folder on the server, and the server inde
   quiet for 0.3 s, at most 1.5 s after the first change).
 - A removed file's clip leaves `CLS`, and lanes that hold it report it `"missing": true`; `PLAY` of it answers
   404 and it stays cued. A file with the same content under another name (now or later) is the same clip,
-  renamed: lanes and queues follow it to the new name. Content means SHA-256 over the size and the first and
+  renamed: lanes follow it to the new name. Content means SHA-256 over the size and the first and
   last 64 KiB, so it is cheap on big files and network shares.
 - The sound edge finds a clip's file through the index (`MediaIndex::path`, its `Locate`).
 
@@ -129,8 +129,8 @@ Topic `STATE`. Sent when the media folder changed:
 - `removed`: clips whose file is gone; they are missing now.
 - `renamed`: the old name has left `CLS`; everything that held it now holds the new name.
 
-After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `QUEUE` again.
-A cue or queue entry whose file is gone carries `"missing": true` in `LOADBG`, `QUEUE` and `INFO`; the key is
+After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
+A cue or waiting entry whose file is gone carries `"missing": true` in `LOADBG`, `WAITING` and `INFO`; the key is
 left out otherwise.
 
 ## rinkdj.toml
@@ -187,7 +187,7 @@ don't put one in front of a server that others can reach.
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
-`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `QUEUE … LIST|HISTORY`, `MIXER`/`START` without a value,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `MIXER`/`START` without a value,
 `SESSION INFO|LIST`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
@@ -257,8 +257,8 @@ but the status is `503 SPOTIFY FAILED` when the state is `off`. The server liste
 browser coming back from the sign in, when that browser runs on the server's machine; else a screen catches it
 and passes it on with `SPOTIFY CODE`.
 
-A Spotify track's length comes from Spotify the first time it is cued, queued or played (`LOADBG`, `PLAY`,
-`QUEUE ADD`), so that reply waits for Spotify; then it is kept, as are the tracks `SPOTIFY LINK` gives (`CINF`
+A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
+`PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `SPOTIFY LINK` gives (`CINF`
 knows them, `CLS` does not list them). A track Spotify does not know is `404`; `503` when Spotify cannot be asked.
 
 Only one Spotify track can sound at a time (one stream per account):
@@ -269,23 +269,27 @@ Only one Spotify track can sound at a time (one stream per account):
   `REPLACED`. A RESUME of a Spotify lane while another plays dips the same way (`"mix":"dip"` in `RESUME`).
 - **The hot cue.** One Spotify cue is hot (`"hot":true` in `LOADBG` and the lane's `background`): the server holds
   it loaded and paused at its point whenever no Spotify track sounds, so its `PLAY` starts in a few ms rather than
-  150–550 ms. A Spotify cue made by `LOADBG`, `QUEUE ADD`, `NEXT` or `PREV` becomes the hot one, and the lane that
-  was hot gets a `LOADBG` with `"hot":false`; a cue from the queue after a song ends becomes hot only when no other
-  lane holds a hot Spotify cue. Local clips are always hot.
+  150–550 ms. A Spotify cue made by `LOADBG` (as entry 1) becomes the hot one, and the lane that
+  was hot gets a `LOADBG` with `"hot":false`; a cue that moves up the lane (its cue started or was taken off)
+  becomes hot only when no other lane holds a hot Spotify cue. Local clips are always hot.
 - A Spotify track that cannot play ends `FAILED` as a file does, also when Spotify stops it later.
 
 ## Saved state
 
 The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
-each has cued, Up next, Played, the start points, the mixer (master volume, duck, curve per channel), the match's
+each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, the start points, the mixer (master volume, duck, curve per channel), the match's
 own values (the OVR game followed; score, period and clock as last set by hand; never names or events from OVR),
 and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
 and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
 latest snapshot, so an older one never lands over a newer one.
 
-After a restart the lanes and queues are back, but nothing plays until someone presses a button: a song that
-was playing (or paused, or covered) is back in its lane as cued at its start point, and what was cued then goes
-first in Up next.
+After a restart the lanes and what they hold are back, but nothing plays until someone presses a button (an AUTO
+lane too): a song that was playing (or paused, or covered) is back in its lane as cued at its start point, and
+what was cued then goes first among the waiting ones.
+
+Files from before the lane model still load: a lane's `queue` becomes its waiting songs (the first of them the
+cue when nothing was cued), and a lane without `auto` gets the default lane's setting (Intermission and Break
+music ON, others OFF).
 
 **A damaged file** is kept aside as `rcp-state.json.broken-TIME` and the backup used; with no usable backup the
 server starts with the default lanes. Either way every screen is told:
@@ -296,34 +300,70 @@ server starts with the default lanes. Either way every screen is told:
 on topic `STATE`, and the state in `SUBSCRIBE` and `INFO` has `"warning": "…"` (the last warning, or null) until
 the server restarts. A failed save (a full disk) and a damaged session file are warned about the same way.
 
+## The lane model (#36)
+
+QUEUE is gone (ADD, REMOVE, MOVE, NEXT, PREV, LIST, HISTORY: `400`); a lane's own `MOVE` takes the place of
+QUEUE MOVE, NEXT and PREV. A lane holds a list of songs: entry 1 is
+the cue, entries 2, 3, … wait behind it in order. Playback commands take one lane, as in CasparCG: `LOADBG`,
+`PLAY`, `PAUSE`, `RESUME`, `STOP` and `CLEAR` take `ch-layer`, and a bare channel is `401` (`STOP 1` too).
+`MIXER` keeps its channel form (`MIXER 1 DUCK`, `MASTERVOLUME`, `CURVE`).
+
+| Command | Reply |
+|---|---|
+| `LOADBG ch-layer clip [SEEK ms] [MIX ms] [AT n] [REPLACE]` | `202`. **Adds** the song to the lane: the first is the cue, later ones wait behind it in order. `AT n` puts it at entry n (1 is the cue, up to one past the last). `REPLACE` takes the place of the cue (with `AT n`, of entry n), as LOADBG does in CasparCG. `403` for an `AT` out of range, `404` for no such clip |
+| `CLEAR ch-layer` | `202`: the lane's song ends (`END … CLEARED`, not to Played) and the cue goes; what waits stays, its first now the cue |
+| `CLEAR ch-layer n` | `202`: entry n goes (1 is the cue; the next moves up); a playing song is left alone. `403` for no entry n |
+| `MOVE ch-layer from to` | `202`: the entry at position `from` moves to `to` in one step (1 is the cue: moving to 1 makes it the next one played, as NEXT/PREV did; moving the cue away moves the next one up). `LOADBG` when the cue changed and `WAITING` when what waits did, so every screen updates. `403` for a position out of range, `402` for one missing, `401` for a bare channel or no such lane. One command, so it cannot race with another screen or a song ending, as CLEAR and LOADBG AT could |
+| `STOP ch-layer [MIX ms]` | `202`: the song ends (`END … STOPPED`) and goes to Played. The cue stays, so the next press plays the next song, never the same one again. STOP never starts the next song, even on an AUTO lane. A covered lane that is stopped stays gone; a lane below comes back only when nothing else sounds |
+| `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
+| `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
+| `LANE SET ch-layer AUTO ON\|OFF [MIX ms]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared, replaced or failed does not |
+
+This differs from CasparCG on purpose: there `LOADBG` replaces the background; here it adds to the lane, and
+`REPLACE` gives CasparCG's behaviour. A move (Planning's drag) is `MOVE ch-layer from to`.
+
+What waits and Played come as an event on topic STATE when they change (the cue keeps its `LOADBG` event):
+
+    101 WAITING
+    {"seq":9,"rev":21,"layer":"1-20","waiting":[{"clip":"break/c","seek":0}],"played":[{"clip":"break/a"}]}
+
+`played` is newest first. A lane's state in `SUBSCRIBE` and `INFO` has `"background"` (the cue), `"waiting"`,
+`"played"`, `"auto"` and `"mix"`, so no list command is needed.
+
+**Stop music, bottom-up.** A screen that stops "everything" sends one `STOP` per sounding or covered lane, the
+lowest layer first on each channel (`MIX 800` for Stop music, `MIX 0` for Stop now). Stopping the top lane first
+would leave nothing sounding on the channel, so a covered lane (the break music under a goal song) would resume
+for a moment before its own STOP arrived; bottom-up, it is gone first and nothing resumes.
+
 ## Lanes
 
 | Command | Reply |
 |---|---|
-| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON` (the name quoted when it needs it) |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME is OFF by default |
-| `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, Up next and Played go with it) |
-| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF]` | `202`, one or both |
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000` (the name quoted when it needs it) |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME and AUTO are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, waiting songs and Played go with it) |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms]` | `202`, any of them |
 
 Names are 1 to 60 characters. Events, on topic STATE, when something changed:
 
     101 LANE
-    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"volume":1.0}
+    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"auto":false,"mix":0,"volume":1.0}
     101 LANE
     {"seq":6,"rev":13,"layer":"1-35","removed":true}
 
-The default lanes (1-10 … 1-60, 2-10) are the lanes of a new state; the channels are fixed (1 and 2).
+The default lanes (1-10 … 1-60, 2-10) are the lanes of a new state; the channels are fixed (1 and 2). Intermission
+(1-10) and Break music (1-20) are AUTO ON with MIX 2000; the others are AUTO OFF.
 
 ## Start points
 
-A start point is per song per lane. `LOADBG`, `QUEUE ADD` and `PLAY lane clip` without `SEEK` use the song's last
+A start point is per song per lane. `LOADBG` and `PLAY lane clip` without `SEEK` use the song's last
 start point on that lane (0 the first time); with `SEEK` they set it. The command's own event says it (`seek` in
-LOADBG and QUEUE, `position` in PLAY).
+LOADBG and WAITING, `position` in PLAY).
 
     START ch-layer clip       → 201 START OK, then the start point in ms
     START ch-layer clip ms    → 202 START OK; 403 past the song's end, 404 for no such clip
 
-Setting one moves it wherever the song waits on that lane (cued, Up next), with `LOADBG` and `QUEUE` events, and
+Setting one moves it wherever the song waits on that lane (cued, waiting), with `LOADBG` and `WAITING` events, and
 sends, when it changed:
 
     101 START
@@ -333,7 +373,7 @@ Each lane's state in `SUBSCRIBE` and `INFO` has `"starts": {"goals/glory": 30000
 
 ## Sessions
 
-A session is a saved show: the lanes, what is cued, Up next, Played, the start points and the match's own
+A session is a saved show: the lanes (with AUTO and its MIX), what is cued, what waits, Played, the start points and the match's own
 values (as in the saved state, without the mixer). Sessions are files in `DATA/sessions/` (`NAME.rcp.json`,
 the name in lower case with dashes, so they do not collide with the engine's), written by the same rules, each
 with its `.bak`.
@@ -345,7 +385,7 @@ with its `.bak`.
 | `SESSION SAVE "name" [OVERWRITE]` | `202`; `403` when a session of that name exists (without OVERWRITE) or the name is not 1–60 characters with a letter or digit; `500 SESSION FAILED` when it cannot be written |
 | `SESSION SAVE` | `202`: saves the current session again; `402` when it has no name yet |
 | `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
-| `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, Up next, Played, start points), the match from 0–0; `403` while a song plays |
+| `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, waiting songs, Played, start points), the match from 0–0; `403` while a song plays |
 | `SESSION DELETE "name"` | `202`; `404` for no such session |
 
 Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).

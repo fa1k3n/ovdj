@@ -2,7 +2,7 @@
 //! the RinkDJ server. The spec is the "RinkDJ Control Protocol (RCP) specification" doc.
 //!
 //! Three layers, kept apart (the handover's main point):
-//! - [`core`]: lanes, queues and the mixer levels. It takes a command, the time and the state, and gives a reply,
+//! - [`core`]: lanes, what they hold and the mixer levels. It takes a command, the time and the state, and gives a reply,
 //!   events and audio instructions. No network, disk or sound.
 //! - [`line`] and [`hub`]: lines to commands, and replies and events to lines; who is subscribed, `seq`, `REQ`
 //!   replies remembered for a resend. Still no I/O: the hub is handed lines and the time, and gives lines back.

@@ -154,14 +154,14 @@ private slots:
         QCOMPARE(m.head, "200 CLS OK");
         QCOMPARE(m.body, QStringList({"goals/a 10000", "goals/b 10000"}));
 
-        QVERIFY(!f.feed("200 QUEUE OK", &m));
+        QVERIFY(!f.feed("200 LANE OK", &m));
         QVERIFY(f.feed("", &m));
         QVERIFY(m.body.isEmpty());
 
-        QVERIFY(f.feed("RES q2 202 QUEUE OK", &m));
+        QVERIFY(f.feed("RES q2 202 LOADBG OK", &m));
         QCOMPARE(m.req, "q2");
         QCOMPARE(m.code, 202);
-        QCOMPARE(m.name, "QUEUE");
+        QCOMPARE(m.name, "LOADBG");
 
         QVERIFY(!f.feed("101 PLAY", &m));
         QVERIFY(f.feed(R"({"seq":3,"layer":"1-60","clip":"goals/a"})", &m));

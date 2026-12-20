@@ -28,22 +28,6 @@ pub enum Topic {
     Match,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum QueueOp {
-    /// Without SEEK the song's start point on the lane.
-    Add {
-        clip: String,
-        seek: Option<u64>,
-        at: Option<usize>,
-    },
-    Remove(usize),
-    Move(usize, usize),
-    Next,
-    Prev,
-    List,
-    History,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixerProp {
     Duck,
@@ -79,17 +63,22 @@ pub struct MatchSet {
 pub enum LaneOp {
     /// Every lane, or a channel's.
     List(Option<u32>),
+    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms]`.
     Add {
         addr: Addr,
         name: String,
         resume: bool,
+        auto: bool,
+        mix: Option<u64>,
     },
     Remove(Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF]`, one or both.
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms]`, any of them.
     Set {
         addr: Addr,
         name: Option<String>,
         resume: Option<bool>,
+        auto: Option<bool>,
+        mix: Option<u64>,
     },
 }
 
@@ -129,12 +118,15 @@ pub enum MatchOp {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Without SEEK, the song's start point on the lane.
+    /// Adds to the lane's list: the first is the cue, later ones wait. Without SEEK, the song's start point on
+    /// the lane. `AT n` puts it at entry n (1 is the cue); `REPLACE` takes the place of the cue (or of entry n).
     LoadBg {
         addr: Addr,
         clip: String,
         seek: Option<u64>,
         mix: Option<u64>,
+        at: Option<usize>,
+        replace: bool,
     },
     Play {
         addr: Addr,
@@ -156,7 +148,14 @@ pub enum Command {
         addr: Addr,
         mix: Option<u64>,
     },
-    Clear(Addr),
+    /// `CLEAR ch-layer`: the song and the cue go; `CLEAR ch-layer n`: entry n of the lane's list goes.
+    Clear(Addr, Option<usize>),
+    /// `MOVE ch-layer from to`: the entry at `from` moves to `to` in one step (1 is the cue).
+    Move {
+        addr: Addr,
+        from: usize,
+        to: usize,
+    },
     Mixer {
         addr: Addr,
         prop: MixerProp,
@@ -167,10 +166,6 @@ pub enum Command {
     Curve {
         channel: u32,
         curve: Option<Curve>,
-    },
-    Queue {
-        addr: Addr,
-        op: QueueOp,
     },
     Cls(Option<String>),
     Cinf(String),
@@ -218,7 +213,6 @@ impl Command {
         self.before_pairing()
             || match self {
                 Command::Subscribe(_) | Command::Unsubscribe | Command::Info(_) | Command::Cls(_) | Command::Cinf(_) => true,
-                Command::Queue { op, .. } => matches!(op, QueueOp::List | QueueOp::History),
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Start { ms, .. } => ms.is_none(),
@@ -428,8 +422,11 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "LOADBG" => {
             let addr = lane(p, 0)?;
             let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
-            let o = opts(&p[2..], &["SEEK", "MIX"])?;
-            Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix }
+            let rest: Vec<String> = p[2..].to_vec();
+            let replace = rest.iter().any(|w| w.eq_ignore_ascii_case("REPLACE"));
+            let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("REPLACE")).collect();
+            let o = opts(&rest, &["SEEK", "MIX", "AT"])?;
+            Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix, at: o.at.map(|n| n as usize), replace }
         }
         "PLAY" => {
             let addr = lane(p, 0)?;
@@ -451,13 +448,20 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             Command::Resume(lane(p, 0)?)
         }
         "STOP" => {
-            let addr = addr(p, 0)?;
+            let addr = lane(p, 0)?;
             let o = opts(&p[1..], &["MIX"])?;
             Command::Stop { addr, mix: o.mix }
         }
         "CLEAR" => {
-            none_after(1)?;
-            Command::Clear(lane(p, 0)?)
+            none_after(2)?;
+            Command::Clear(lane(p, 0)?, p.get(1).map(|s| num(s).map(|n| n as usize)).transpose()?)
+        }
+        "MOVE" => {
+            let addr = lane(p, 0)?;
+            let pos = |i: usize| -> Result<usize, Refusal> { num(p.get(i).ok_or(Refusal::Missing)?).map(|n| n as usize) };
+            let (from, to) = (pos(1)?, pos(2)?);
+            none_after(3)?;
+            Command::Move { addr, from, to }
         }
         "MIXER" => {
             let addr = addr(p, 0)?;
@@ -485,26 +489,6 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 return Err(Refusal::Bad);
             }
             Command::Mixer { addr, prop, level: lv, ms }
-        }
-        "QUEUE" => {
-            let addr = lane(p, 0)?;
-            let op = p.get(1).ok_or(Refusal::Missing)?.to_ascii_uppercase();
-            let pos = |i: usize| -> Result<usize, Refusal> { num(p.get(i).ok_or(Refusal::Missing)?).map(|n| n as usize) };
-            let op = match op.as_str() {
-                "ADD" => {
-                    let clip = p.get(2).ok_or(Refusal::Missing)?.clone();
-                    let o = opts(&p[3..], &["SEEK", "AT"])?;
-                    QueueOp::Add { clip, seek: o.seek, at: o.at.map(|n| n as usize) }
-                }
-                "REMOVE" => QueueOp::Remove(pos(2)?),
-                "MOVE" => QueueOp::Move(pos(2)?, pos(3)?),
-                "NEXT" => QueueOp::Next,
-                "PREV" => QueueOp::Prev,
-                "LIST" => QueueOp::List,
-                "HISTORY" => QueueOp::History,
-                _ => return Err(Refusal::Bad),
-            };
-            Command::Queue { addr, op }
         }
         "CLS" => Command::Cls(p.first().cloned()),
         "CINF" => Command::Cinf(p.first().ok_or(Refusal::Missing)?.clone()),
@@ -591,6 +575,33 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
     }
 }
 
+/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`.
+#[derive(Default)]
+struct LaneSettings {
+    name: Option<String>,
+    resume: Option<bool>,
+    auto: Option<bool>,
+    mix: Option<u64>,
+}
+
+fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
+    let mut s = LaneSettings::default();
+    for pair in p.chunks(2) {
+        let k = pair[0].to_ascii_uppercase();
+        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX") {
+            return Err(Refusal::Bad);
+        }
+        let v = pair.get(1).ok_or(Refusal::Missing)?;
+        match k.as_str() {
+            "NAME" => s.name = Some(v.clone()),
+            "RESUME" => s.resume = Some(on_off(v)?),
+            "AUTO" => s.auto = Some(on_off(v)?),
+            _ => s.mix = Some(num(v)?),
+        }
+    }
+    Ok(s)
+}
+
 fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
     let sub = p.first().ok_or(Refusal::Missing)?.to_ascii_uppercase();
     let rest = &p[1..];
@@ -609,13 +620,11 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
         "ADD" => {
             let addr = lane(rest, 0)?;
             let name = rest.get(1).ok_or(Refusal::Missing)?.clone();
-            let resume = match &rest[2..] {
-                [] => false,
-                [k, v] if k.eq_ignore_ascii_case("RESUME") => on_off(v)?,
-                [k] if k.eq_ignore_ascii_case("RESUME") => return Err(Refusal::Missing),
-                _ => return Err(Refusal::Bad),
-            };
-            LaneOp::Add { addr, name, resume }
+            let s = lane_settings(&rest[2..])?;
+            if s.name.is_some() {
+                return Err(Refusal::Bad);
+            }
+            LaneOp::Add { addr, name, resume: s.resume.unwrap_or(false), auto: s.auto.unwrap_or(false), mix: s.mix }
         }
         "REMOVE" => {
             if rest.len() > 1 {
@@ -625,21 +634,11 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
         }
         "SET" => {
             let addr = lane(rest, 0)?;
-            let (mut name, mut resume) = (None, None);
-            let mut i = 1;
             if rest.len() < 2 {
                 return Err(Refusal::Missing);
             }
-            while i < rest.len() {
-                let v = rest.get(i + 1).ok_or(Refusal::Missing)?;
-                match rest[i].to_ascii_uppercase().as_str() {
-                    "NAME" => name = Some(v.clone()),
-                    "RESUME" => resume = Some(on_off(v)?),
-                    _ => return Err(Refusal::Bad),
-                }
-                i += 2;
-            }
-            LaneOp::Set { addr, name, resume }
+            let s = lane_settings(&rest[1..])?;
+            LaneOp::Set { addr, name: s.name, resume: s.resume, auto: s.auto, mix: s.mix }
         }
         _ => return Err(Refusal::Bad),
     })
@@ -796,15 +795,33 @@ mod tests {
         let a = Addr { channel: 1, layer: Some(60) };
         assert_eq!(
             parse("LOADBG 1-60 goals/x seek 24000 MIX 300").cmd,
-            Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: Some(24000), mix: Some(300) })
+            Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: Some(24000), mix: Some(300), at: None, replace: false })
         );
+        assert_eq!(
+            parse("LOADBG 1-60 goals/y AT 2").cmd,
+            Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: Some(2), replace: false })
+        );
+        assert_eq!(
+            parse("loadbg 1-60 goals/y replace").cmd,
+            Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: None, replace: true })
+        );
+        assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
         assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500) }));
         assert_eq!(parse("PLAY 1-60 goals/x SEEK 5").cmd, Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None }));
-        assert_eq!(parse("STOP 1 MIX 800").cmd, Ok(Command::Stop { addr: Addr { channel: 1, layer: None }, mix: Some(800) }));
-        assert_eq!(
-            parse("QUEUE 1-60 ADD goals/y AT 2").cmd,
-            Ok(Command::Queue { addr: a, op: QueueOp::Add { clip: "goals/y".into(), seek: None, at: Some(2) } })
-        );
+        assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800) }));
+        // Playback commands take one lane, as in CasparCG: a bare channel is no lane.
+        for l in ["STOP 1", "STOP 1 MIX 800", "PAUSE 1", "RESUME 1", "CLEAR 1", "LOADBG 1 goals/x"] {
+            assert_eq!(parse(l).cmd, Err(Refusal::NoLane), "{l}");
+        }
+        assert_eq!(parse("CLEAR 1-60").cmd, Ok(Command::Clear(a, None)));
+        assert_eq!(parse("CLEAR 1-60 2").cmd, Ok(Command::Clear(a, Some(2))));
+        assert_eq!(parse("CLEAR 1-60 two").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("QUEUE 1-60 ADD goals/y").cmd, Err(Refusal::Unknown), "QUEUE is gone");
+        assert_eq!(parse("move 1-60 3 1").cmd, Ok(Command::Move { addr: a, from: 3, to: 1 }));
+        assert_eq!(parse("MOVE 1-60 3").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("MOVE 1 3 1").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("MOVE 1-60 x 1").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MOVE 1-60 3 1 2").cmd, Err(Refusal::Bad));
         assert_eq!(
             parse("MIXER 1 DUCK 0.2 300").cmd,
             Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 })
@@ -848,8 +865,7 @@ mod tests {
         for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "VERSION", "BYE"] {
             assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
-        for l in ["SUBSCRIBE", "INFO", "CLS", "QUEUE 1-60 LIST", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "SPOTIFY"]
-        {
+        for l in ["SUBSCRIBE", "INFO", "CLS", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "SPOTIFY"] {
             assert!(!cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
         for l in [
@@ -860,7 +876,9 @@ mod tests {
             "UNPAIR x",
             "PLAY 1-60",
             "MIXER 1 DUCK 0.2",
-            "QUEUE 1-60 ADD a",
+            "LOADBG 1-60 a",
+            "CLEAR 1-60 1",
+            "MOVE 1-60 2 1",
             "MATCH READ x",
             "SESSION DELETE x",
             "START 1-60 a 5",
@@ -878,9 +896,16 @@ mod tests {
         assert_eq!(parse("LANE LIST 1-10").cmd, Err(Refusal::Bad));
         assert_eq!(
             parse(r#"LANE ADD 1-35 "Face-off" RESUME on"#).cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Face-off".into(), resume: true }))
+            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Face-off".into(), resume: true, auto: false, mix: None }))
         );
-        assert_eq!(parse("LANE ADD 1-35 Warm-up").cmd, Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false })));
+        assert_eq!(
+            parse("LANE ADD 1-35 Warm-up").cmd,
+            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: false, mix: None }))
+        );
+        assert_eq!(
+            parse("LANE ADD 1-35 Warm-up AUTO ON MIX 0").cmd,
+            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: true, mix: Some(0) }))
+        );
         assert_eq!(parse("LANE ADD 1 X").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("LANE ADD 1-35").cmd, Err(Refusal::Missing));
         assert_eq!(parse("LANE ADD 1-35 X RESUME").cmd, Err(Refusal::Missing));
@@ -888,8 +913,15 @@ mod tests {
         assert_eq!(parse("LANE REMOVE 1-35").cmd, Ok(Command::Lane(LaneOp::Remove(a))));
         assert_eq!(
             parse(r#"LANE SET 1-35 NAME "Big save" RESUME OFF"#).cmd,
-            Ok(Command::Lane(LaneOp::Set { addr: a, name: Some("Big save".into()), resume: Some(false) }))
+            Ok(Command::Lane(LaneOp::Set { addr: a, name: Some("Big save".into()), resume: Some(false), auto: None, mix: None }))
         );
+        assert_eq!(
+            parse("LANE SET 1-35 auto on mix 1500").cmd,
+            Ok(Command::Lane(LaneOp::Set { addr: a, name: None, resume: None, auto: Some(true), mix: Some(1500) }))
+        );
+        assert_eq!(parse("LANE SET 1-35 AUTO MAYBE").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("LANE SET 1-35 AUTO ON MIX").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("LANE SET 1-35 MIX soon").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LANE SET 1-35").cmd, Err(Refusal::Missing));
         assert_eq!(parse("LANE SET 1-35 COLOUR red").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LANE").cmd, Err(Refusal::Missing));

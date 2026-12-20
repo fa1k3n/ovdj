@@ -1,0 +1,228 @@
+# The lane model (#36): LOADBG adds to a lane, AUTO plays a lane back to back, CLEAR n removes an entry, and
+# STOP skips to the next song without starting it.
+media break/a 60000
+media break/b 50000
+media break/c 40000
+media goals/glory 30000
+media sfx/horn 5000
+media sfx/noise 4000
+>> SUBSCRIBE STATE
+# LOADBG adds: the first is the cue, later ones wait in order; AT n puts it at entry n (1 is the cue).
+> LOADBG 1-20 break/a
+< 202 LOADBG OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/a","seek":0,"hot":true}
+< 101 SESSION
+< {"name":null,"modified":true}
+> LOADBG 1-20 break/c
+< 202 LOADBG OK
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"break/c","seek":0}],"played":[]}
+> LOADBG 1-20 break/b AT 2
+< 202 LOADBG OK
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"break/b","seek":0},{"clip":"break/c","seek":0}],"played":[]}
+> LOADBG 1-20 break/a AT 5
+< 403 LOADBG ERROR
+> INFO 1-20
+< 201 INFO OK
+<~ {"auto":true,"mix":2000,"background":{"clip":"break/a"},"waiting":[{"clip":"break/b","seek":0},{"clip":"break/c","seek":0}]}
+# CLEAR n removes entry n.
+> CLEAR 1-20 3
+< 202 CLEAR OK
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"break/b","seek":0}],"played":[]}
+> CLEAR 1-20 3
+< 403 CLEAR ERROR
+>> LOADBG 1-20 break/c
+# Break music is AUTO ON with a short MIX by default: its songs play back to back, crossfaded over 2 s.
+> PLAY 1-20
+< 202 PLAY OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/b","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"break/c","seek":0}],"played":[]}
+< 101 PLAY
+< {"layer":"1-20","clip":"break/a","position":0,"length":60000}
+@ +57999
+@ +1
+< 101 END
+< {"layer":"1-20","clip":"break/a","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"break/c","seek":0}],"played":[{"clip":"break/a"}]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/c","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"break/a"}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"break/b","position":0,"length":50000}
+# STOP skips to the next song: the song goes to Played, the next is the cue, and nothing starts, even on an
+# AUTO lane. A tap on the playing pad sends the same as Stop music does: STOP lane MIX 800.
+@ +10000
+> STOP 1-20 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"1-20","clip":"break/b","reason":"STOPPED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"break/b"},{"clip":"break/a"}]}
+@ +100000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"break/c"}}
+# The next press plays the next song, not the same one again.
+> PLAY 1-20
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-20","clip":"break/c","position":0,"length":40000}
+# AUTO ON MIX 0 is gapless: the next starts as the song ends.
+> LANE SET 1-20 AUTO ON MIX 0
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-20","name":"Break music","resume":true,"auto":true,"mix":0,"volume":1.0}
+>> LOADBG 1-20 break/a
+@ +39999
+@ +1
+< 101 END
+< {"layer":"1-20","clip":"break/c","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"break/c"},{"clip":"break/b"},{"clip":"break/a"}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"break/a","position":0,"length":60000}
+# AUTO OFF: one press, one clip.
+> LANE SET 1-20 AUTO OFF
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-20","name":"Break music","resume":true,"auto":false,"mix":0,"volume":1.0}
+>> LOADBG 1-20 break/b
+@ +60000
+< 101 END
+< {"layer":"1-20","clip":"break/a","reason":"FINISHED"}
+< 101 WAITING
+< ...
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"break/b"}}
+> LANE LIST 1
+< 200 LANE OK
+< 1-10 Intermission RESUME ON AUTO ON MIX 2000
+< 1-20 "Break music" RESUME ON AUTO OFF MIX 0
+< ...
+< ...
+< ...
+< ...
+<
+# Stop music over a goal song that covers the break music: the screen stops each sounding or covered lane, the
+# lowest layer first. The covered break music is gone before the goal song stops, so nothing comes back.
+>> LANE SET 1-20 AUTO ON MIX 2000
+>> PLAY 1-20
+>> LOADBG 1-20 break/c
+> PLAY 1-60 goals/glory
+< 202 PLAY OK
+< 101 SUSPEND
+< {"layer":"1-20","clip":"break/b","position":0}
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":0,"length":30000}
+> STOP 1-20 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"1-20","clip":"break/b","reason":"STOPPED"}
+< 101 WAITING
+< ...
+> STOP 1-60 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED"}
+< 101 WAITING
+< ...
+@ +100000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"suspended":null,"background":{"clip":"break/c"}}
+# One lane at a time: a bare channel is no lane.
+> STOP 1
+< 401 STOP ERROR
+> STOP 1 MIX 800
+< 401 STOP ERROR
+# Presets (#14) are ordinary lanes on channel 2: the pad plays its clip by name, and the lane's cue stays.
+>> LANE ADD 2-20 Horn
+>> LOADBG 2-20 sfx/noise
+> PLAY 2-20 sfx/horn
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"2-20","clip":"sfx/horn","position":0,"length":5000}
+@ +5000
+< 101 END
+< {"layer":"2-20","clip":"sfx/horn","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"2-20","waiting":[],"played":[{"clip":"sfx/horn"}]}
+> INFO 2-20
+< 201 INFO OK
+<~ {"background":{"clip":"sfx/noise"},"auto":false}
+# MOVE from to: one step, so it cannot race with another screen or a song ending. Position 1 is the cue.
+>> CLEAR 1-20
+>> CLEAR 1-20
+>> LOADBG 1-20 break/a
+>> LOADBG 1-20 break/b
+>> LOADBG 1-20 break/c
+# To 1: the next one played.
+> MOVE 1-20 3 1
+< 202 MOVE OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/c","seek":0,"hot":true}
+< 101 WAITING
+<~ {"layer":"1-20","waiting":[{"clip":"break/a","seek":0},{"clip":"break/b","seek":0}]}
+# The cue moved away from 1: the next moves up.
+> MOVE 1-20 1 3
+< 202 MOVE OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/a","seek":0,"hot":true}
+< 101 WAITING
+<~ {"layer":"1-20","waiting":[{"clip":"break/b","seek":0},{"clip":"break/c","seek":0}]}
+> MOVE 1-20 4 1
+< 403 MOVE ERROR
+> MOVE 1-20 1 0
+< 403 MOVE ERROR
+> MOVE 1-20 1
+< 402 MOVE ERROR
+> MOVE 1 1 2
+< 401 MOVE ERROR
+# A move racing with a song ending on an AUTO lane: whichever comes first, the state is whole. Here the move
+# lands 1 ms before the end, so the song it moved to 1 is the one that starts.
+>> LANE SET 1-20 AUTO ON MIX 0
+> PLAY 1-20 break/b
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-20","clip":"break/b","position":0,"length":50000}
+@ +49999
+> MOVE 1-20 3 1
+< 202 MOVE OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/c","seek":0,"hot":true}
+< 101 WAITING
+<~ {"layer":"1-20","waiting":[{"clip":"break/a","seek":0},{"clip":"break/b","seek":0}]}
+@ +1
+< 101 END
+< {"layer":"1-20","clip":"break/b","reason":"FINISHED"}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/a","seek":0,"hot":true}
+< 101 WAITING
+<~ {"layer":"1-20","waiting":[{"clip":"break/b","seek":0}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"break/c","position":0,"length":40000}
+# And a move just after the end moves what is left: the playing song is not in the list.
+> MOVE 1-20 2 1
+< 202 MOVE OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"break/b","seek":0,"hot":true}
+< 101 WAITING
+<~ {"layer":"1-20","waiting":[{"clip":"break/a","seek":0}]}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/c"},"background":{"clip":"break/b"},"waiting":[{"clip":"break/a","seek":0}]}
+>> STOP 1-20
+# QUEUE is gone.
+> QUEUE 1-20 ADD break/a
+< 400 ERROR
+< QUEUE 1-20 ADD break/a

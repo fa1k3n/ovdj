@@ -31,8 +31,8 @@ media goals/glory 198000
 < 202 STOP OK
 < 101 END
 < {"layer":"1-60","clip":"goals/glory","reason":"STOPPED"}
-< 101 QUEUE
-< {"layer":"1-60","queue":[],"history":[{"clip":"goals/glory"}]}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/glory"}]}
 < 101 SESSION
 < {"name":"Final 3","modified":true}
 > SESSION SAVE
@@ -52,7 +52,7 @@ media goals/glory 198000
 < {"name":null,"modified":false}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"queue":[],"history":[],"starts":{}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{}}
 > SESSION LOAD "final 3"
 < 202 SESSION OK
 < 101 STATE
@@ -61,7 +61,7 @@ media goals/glory 198000
 < {"name":"Final 3","modified":false}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"queue":[],"history":[{"clip":"goals/glory"}],"starts":{"goals/glory":24000}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"goals/glory"}],"starts":{"goals/glory":24000}}
 > MATCH INFO
 < 201 MATCH OK
 < {"game":null,"ovr":false,"score":{"home":2,"away":1},"period":2,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
@@ -72,9 +72,9 @@ media goals/glory 198000
 < ...
 < 101 SESSION
 < {"name":"Final 3","modified":true}
-> QUEUE 1-60 HISTORY
-< 200 QUEUE OK
-<
+> INFO 1-60
+< 201 INFO OK
+<~ {"played":[]}
 > MATCH INFO
 < 201 MATCH OK
 < {"game":null,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}

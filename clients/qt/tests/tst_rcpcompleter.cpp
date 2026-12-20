@@ -36,7 +36,9 @@ private slots:
         QCOMPARE(r.line, "SESSION ");
         r = at("");
         QVERIFY(r.candidates.size() > 15);
-        QCOMPARE(r.candidates[0].hint, "lane clip [SEEK ms] [MIX ms]");
+        QCOMPARE(r.candidates[0].hint, "lane clip [SEEK ms] [MIX ms] [AT n] [REPLACE]");
+        // QUEUE is gone: LOADBG adds to a lane, CLEAR lane n takes an entry off.
+        QVERIFY(at("QU").candidates.isEmpty());
     }
 
     void laneAddresses() {
@@ -51,8 +53,15 @@ private slots:
         QCOMPARE(r.start, 5);
         r = at("PLAY ");
         QCOMPARE(r.candidates.size(), 4);
-        // a channel too where a channel may go
-        QCOMPARE(inserts(at("STOP ")), QStringList({"1", "2", "1-10", "1-20", "1-60", "2-10"}));
+        // a channel too where a channel may go; STOP takes a lane only
+        QCOMPARE(inserts(at("INFO ")), QStringList({"1", "2", "1-10", "1-20", "1-60", "2-10"}));
+        QCOMPARE(inserts(at("STOP ")), QStringList({"1-10", "1-20", "1-60", "2-10"}));
+        QCOMPARE(inserts(at("STOP 1-60 ")), QStringList({"MIX"}));
+        QCOMPARE(inserts(at("CLEAR ")).size(), 4);
+        QVERIFY(at("CLEAR 1-60 ").candidates.isEmpty()); // an entry number
+        QCOMPARE(at("MO").line, "MOVE ");
+        QCOMPARE(at("MOVE 1-6").line, "MOVE 1-60 ");
+        QVERIFY(at("MOVE 1-60 ").candidates.isEmpty()); // positions
     }
 
     void clipsQuotedWhenNeeded() {
@@ -60,11 +69,14 @@ private slots:
         QCOMPARE(r.line, "LOADBG 1-60 goals/");
         QCOMPARE(inserts(r), QStringList({"goals/rock-the-rink", "goals/away-horn"}));
         QCOMPARE(at("LOADBG 1-60 goals/r").line, "LOADBG 1-60 goals/rock-the-rink ");
-        QCOMPARE(at("QUEUE 1-20 ADD pau").line, "QUEUE 1-20 ADD \"pause/warm up\" ");
-        QCOMPARE(at("QUEUE 1-20 ADD \"pause/w").line, "QUEUE 1-20 ADD \"pause/warm up\" ");
-        QCOMPARE(inserts(at("LOADBG 1-60 goals/x ")), QStringList({"SEEK", "MIX"}));
+        QCOMPARE(at("LOADBG 1-20 pau").line, "LOADBG 1-20 \"pause/warm up\" ");
+        QCOMPARE(at("LOADBG 1-20 \"pause/w").line, "LOADBG 1-20 \"pause/warm up\" ");
+        QCOMPARE(inserts(at("LOADBG 1-60 goals/x ")), QStringList({"SEEK", "MIX", "AT", "REPLACE"}));
         QVERIFY(at("LOADBG 1-60 goals/x SEEK ").candidates.isEmpty()); // a number
-        QCOMPARE(inserts(at("QUEUE 1-20 ADD goals/x ")), QStringList({"SEEK", "AT"}));
+        QVERIFY(at("LOADBG 1-60 goals/x AT ").candidates.isEmpty());
+        QCOMPARE(at("LOADBG 1-60 goals/x A").line, "LOADBG 1-60 goals/x AT ");
+        QCOMPARE(inserts(at("LOADBG 1-60 goals/x REPLACE ")), QStringList({"SEEK", "MIX", "AT"}));
+        QCOMPARE(inserts(at("LOADBG 1-60 goals/x AT 2 ")), QStringList({"SEEK", "MIX", "AT", "REPLACE"}));
     }
 
     void keywords() {
@@ -75,8 +87,13 @@ private slots:
         QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH"}));
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME o")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 RESUME of").line, "LANE SET 1-20 RESUME OFF ");
-        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX"}));
+        QCOMPARE(at("LANE SET 1-20 AU").line, "LANE SET 1-20 AUTO ");
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ")), QStringList({"ON", "OFF"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX"}));
+        QVERIFY(at("LANE SET 1-20 AUTO ON MIX ").candidates.isEmpty()); // a number
         QCOMPARE(at("LANE ADD 1-35 x RES").line, "LANE ADD 1-35 x RESUME ");
+        QCOMPARE(inserts(at("LANE ADD 1-35 x RESUME ON ")), QStringList({"AUTO", "MIX"}));
         QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
         QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");

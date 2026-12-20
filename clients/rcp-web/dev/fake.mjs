@@ -1,5 +1,5 @@
 // A fake RinkDJ server for working on the screen without the engine: it serves clients/rcp-web/ and speaks enough
-// RCP on ws://HOST:PORT/rcp to drive every state of the screen (lanes, queue, duck, sound output, the match from
+// RCP on ws://HOST:PORT/rcp to drive every state of the screen (lanes, what they hold, duck, sound output, the match from
 // OVR with read marks, corrections, running penalties and the game list). No dependencies.
 //
 //   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271] [--pair]
@@ -38,15 +38,15 @@ const clips = {
   'pause/organ-loop': 60000, 'penalty/pressure-drop': 120000, 'pp/power-play': 140000, 'intermission/warm-up-mix': 600000,
   'sfx/crowd-eruption': 6000, 'sfx/make-some-noise': 4000,
 };
-const lane = (name, resume, bg) => ({ name, resume, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, queue: [], history: [] });
+const lane = (name, resume, bg, auto = false) => ({ name, resume, auto, mix: auto ? 2000 : 0, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, waiting: [], played: [] });
 const channels = {
   1: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: {
-    10: lane('Intermission', true, 'intermission/warm-up-mix'), 20: lane('Break music', true, 'pause/breathe-instrumental'),
+    10: lane('Intermission', true, 'intermission/warm-up-mix', true), 20: lane('Break music', true, 'pause/breathe-instrumental', true),
     30: lane('Power play', false, 'pp/power-play'), 40: lane('Penalty', false, 'penalty/pressure-drop'),
     50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
   2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: { 10: lane('Crowd SFX', false, 'sfx/crowd-eruption') } },
 };
-channels[1].layers[60].queue.push({ clip: 'goals/glory-days', seek: 0 });
+channels[1].layers[60].waiting.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
 
@@ -118,9 +118,8 @@ function endLane(a, reason) {
   const [c, l] = a.split('-'); const ln = channels[c].layers[l];
   if (!ln.foreground) return;
   event('END', { layer: a, clip: ln.foreground.clip, reason });
-  ln.history.push({ clip: ln.foreground.clip }); ln.foreground = null; delete started[a];
-  if (!ln.background && ln.queue.length) { ln.background = ln.queue.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); }
-  event('QUEUE', { layer: a, queue: ln.queue, history: ln.history });
+  ln.played.unshift({ clip: ln.foreground.clip }); ln.foreground = null; delete started[a];
+  event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played });
   // A covered lane comes back.
   for (const [ll, low] of Object.entries(channels[c].layers)) {
     if (low.suspended && +ll < +l && !Object.entries(channels[c].layers).some(([h, x]) => +h > +ll && x.foreground)) {
@@ -179,7 +178,7 @@ function run(c, p) {
       if (op !== 'NEW' && op !== 'LOAD') return ['400 ERROR', p.join(' ')];
       if (Object.values(channels).some(c => Object.values(c.layers).some(l => l.foreground || l.suspended))) return ['403 SESSION ERROR'];
       if (op === 'LOAD' && p[2] !== session.name) return ['404 SESSION ERROR'];
-      for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { l.history = []; if (op === 'NEW') { l.background = null; l.queue = []; } }
+      for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { l.played = []; if (op === 'NEW') { l.background = null; l.waiting = []; } }
       Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false });
       events.length = 0;
       if (op === 'NEW') session = { name: null, modified: false };
@@ -194,7 +193,6 @@ function run(c, p) {
     case 'PLAY': {
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
       if (!ln) return ['404 PLAY ERROR'];
-      if (!ln.background && ln.queue.length) ln.background = ln.queue.shift();
       if (!ln.background) return ['404 PLAY ERROR'];
       // Cover the lower lanes of the channel: resume lanes are suspended, the others end.
       const out = [ok(202)];
@@ -209,15 +207,20 @@ function run(c, p) {
         const clip = ln.background.clip;
         ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false }; ln.background = null; started[a] = Date.now();
         event('PLAY', { layer: a, clip, position: 0, length: ln.foreground.length });
-        if (ln.queue.length) { ln.background = ln.queue.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); }
-        event('QUEUE', { layer: a, queue: ln.queue, history: ln.history });
+        // The next one moves up to the cue.
+        if (ln.waiting.length) { ln.background = ln.waiting.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
       });
       return out;
     }
     case 'STOP': {
-      const ch = (p[1] || '').split('-')[0];
+      // One lane, as the real server (a bare channel is 401): the song goes to Played, the cue stays.
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['401 STOP ERROR'];
       lastStop = p.join(' ');
-      setTimeout(() => { for (const l of Object.keys(channels[ch]?.layers || {})) { const ln = channels[ch].layers[l]; if (ln.suspended) { ln.history.push({ clip: ln.suspended.clip }); ln.suspended = null; } endLane(`${ch}-${l}`, 'STOPPED'); } });
+      setTimeout(() => {
+        if (ln.suspended) { event('END', { layer: a, clip: ln.suspended.clip, reason: 'STOPPED' }); ln.played.unshift({ clip: ln.suspended.clip }); ln.suspended = null; event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
+        else endLane(a, 'STOPPED');
+      });
       return [ok(202)];
     }
     case 'MIXER': {
@@ -225,19 +228,21 @@ function run(c, p) {
       if ((p[2] || '').toUpperCase() === 'DUCK') { ch.duck = +p[3]; setTimeout(() => event('MIXER', { channel: +p[1], property: 'DUCK', level: ch.duck, duration: +p[4] || 0 })); return [ok(202)]; }
       return ['403 MIXER ERROR'];
     }
-    case 'QUEUE': {
-      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l]; if (!ln) return ['404 QUEUE ERROR'];
-      const op = (p[2] || '').toUpperCase();
-      if (op === 'ADD') {
-        if (!(p[3] in clips)) return ['404 QUEUE ERROR'];
-        if (!ln.background) { ln.background = { clip: p[3], seek: 0 }; setTimeout(() => event('LOADBG', { layer: a, clip: p[3], seek: 0, hot: true })); }
-        else ln.queue.push({ clip: p[3], seek: 0 });
-      } else if (op === 'REMOVE') {
-        const n = +p[3]; if (!(n >= 1 && n <= ln.queue.length)) return ['404 QUEUE ERROR'];
-        ln.queue.splice(n - 1, 1);
-      } else if (op === 'LIST') return [ok(200), ...ln.queue.map(q => `${q.clip} ${q.seek}`), ''];
-      else return ['400 ERROR', p.join(' ')];
-      setTimeout(() => event('QUEUE', { layer: a, queue: ln.queue, history: ln.history }));
+    case 'LOADBG': {
+      // Adds to the lane: the first is the cue, later ones wait behind it.
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l]; if (!ln) return ['401 LOADBG ERROR'];
+      if (!(p[2] in clips)) return ['404 LOADBG ERROR'];
+      if (!ln.background) { ln.background = { clip: p[2], seek: 0 }; setTimeout(() => event('LOADBG', { layer: a, clip: p[2], seek: 0, hot: true })); }
+      else { ln.waiting.push({ clip: p[2], seek: 0 }); setTimeout(() => event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played })); }
+      return [ok(202)];
+    }
+    case 'CLEAR': {
+      // CLEAR lane n: entry n goes (1 is the cue, the next moves up).
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l]; if (!ln) return ['401 CLEAR ERROR'];
+      const list = [ln.background, ...ln.waiting].filter(Boolean); const n = +p[2];
+      if (!(n >= 1 && n <= list.length)) return ['403 CLEAR ERROR'];
+      list.splice(n - 1, 1); ln.background = list.shift() || null; ln.waiting = list;
+      setTimeout(() => { if (n === 1) event('LOADBG', ln.background ? { layer: a, ...ln.background, hot: true } : { layer: a, clip: null }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); });
       return [ok(202)];
     }
     case 'MATCH': {

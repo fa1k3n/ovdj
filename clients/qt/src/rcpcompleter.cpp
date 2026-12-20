@@ -11,9 +11,9 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [MIX ms]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms]"},
-    {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "channel|lane [MIX ms]"}, {"CLEAR", "lane"},
-    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"}, {"QUEUE", "lane ADD|REMOVE|MOVE|NEXT|PREV|LIST|HISTORY"},
+    {"LOADBG", "lane clip [SEEK ms] [MIX ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms]"},
+    {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to"},
+    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
     {"START", "lane clip [ms]"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
     {"MATCH", "INFO|SET|GAME|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
@@ -53,12 +53,37 @@ Cands options(const QStringList &done, const QStringList &opts) {
     return words(opts);
 }
 
+/// A lane's settings after LANE ADD's name or LANE SET's lane: keyword and value pairs, each keyword once.
+Cands laneSettings(const QStringList &done, const QStringList &keys) {
+    if (done.size() % 2 == 1)
+        return is(done.last(), "RESUME") || is(done.last(), "AUTO") ? words({"ON", "OFF"}) : Cands(); // a value comes next
+    Cands out;
+    for (const QString &k : keys)
+        if (!done.contains(k, Qt::CaseInsensitive))
+            out << Candidate{k, {}};
+    return out;
+}
+
 /// The candidates for parameter number `a.size()` of a command, `a` being the parameters before it.
 Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources &s) {
     const qsizetype n = a.size();
     const QString c = cmd.toUpper();
-    if (c == "LOADBG" || c == "START")
-        return n == 0 ? lanes(s) : n == 1 ? quoted(s.clips) : c == "LOADBG" ? options(a.mid(2), {"SEEK", "MIX"}) : Cands();
+    if (c == "START")
+        return n == 0 ? lanes(s) : n == 1 ? quoted(s.clips) : Cands();
+    if (c == "LOADBG") {
+        if (n < 2)
+            return n == 0 ? lanes(s) : quoted(s.clips);
+        // SEEK, MIX and AT take a number; REPLACE stands alone.
+        QStringList done = a.mid(2);
+        const bool replace = done.contains("REPLACE", Qt::CaseInsensitive);
+        done.removeIf([](const QString &w) { return is(w, "REPLACE"); });
+        if (!done.isEmpty() && QStringList({"SEEK", "MIX", "AT"}).contains(done.last().toUpper()))
+            return {};
+        Cands out = options(done, {"SEEK", "MIX", "AT"});
+        if (!replace)
+            out << Candidate{"REPLACE", {}};
+        return out;
+    }
     if (c == "PLAY") {
         if (n == 0)
             return lanes(s);
@@ -66,10 +91,11 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
             return quoted(s.clips) + words({"SEEK", "MIX"});
         return options(a.mid(1), {"SEEK", "MIX"});
     }
-    if (c == "PAUSE" || c == "RESUME" || c == "CLEAR")
+    // Playback commands take one lane, as in CasparCG; CLEAR lane n takes entry n off the lane (a number).
+    if (c == "PAUSE" || c == "RESUME" || c == "CLEAR" || c == "MOVE")
         return n == 0 ? lanes(s) : Cands();
     if (c == "STOP")
-        return n == 0 ? addrs(s) : options(a.mid(1), {"MIX"});
+        return n == 0 ? lanes(s) : options(a.mid(1), {"MIX"});
     if (c == "INFO")
         return n == 0 ? addrs(s) : Cands();
     if (c == "CLS" || c == "CINF")
@@ -92,15 +118,6 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
             return words({"LINEAR", "SQUARE", "LOG"});
         return {};
     }
-    if (c == "QUEUE") {
-        if (n == 0)
-            return lanes(s);
-        if (n == 1)
-            return words({"ADD", "REMOVE", "MOVE", "NEXT", "PREV", "LIST", "HISTORY"});
-        if (is(a[1], "ADD"))
-            return n == 2 ? quoted(s.clips) : options(a.mid(3), {"SEEK", "AT"});
-        return {};
-    }
     if (c == "LANE") {
         if (n == 0)
             return words({"LIST", "ADD", "REMOVE", "SET"});
@@ -110,19 +127,9 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         if (sub == "REMOVE")
             return n == 1 ? lanes(s) : Cands();
         if (sub == "ADD")
-            return n == 3 ? words({"RESUME"}) : n == 4 && is(a[3], "RESUME") ? words({"ON", "OFF"}) : Cands();
-        if (sub == "SET") {
-            if (n == 1)
-                return lanes(s);
-            if (n % 2 == 0) {
-                Cands out;
-                for (const QString &k : {QString("NAME"), QString("RESUME")})
-                    if (!a.mid(2).contains(k, Qt::CaseInsensitive))
-                        out << Candidate{k, {}};
-                return out;
-            }
-            return is(a[n - 1], "RESUME") ? words({"ON", "OFF"}) : Cands();
-        }
+            return n < 3 ? Cands() : laneSettings(a.mid(3), {"RESUME", "AUTO", "MIX"});
+        if (sub == "SET")
+            return n == 1 ? lanes(s) : laneSettings(a.mid(2), {"NAME", "RESUME", "AUTO", "MIX"});
         return {};
     }
     if (c == "SESSION") {

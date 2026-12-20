@@ -1,5 +1,5 @@
 // The screen in a headless Chromium against the fake server (dev/fake.mjs): heartbeat and reconnect, "not
-// delivered", Pause/Resume, Stop now, New game behind a second press, the score by hand.
+// delivered", Pause/Resume, Stop music and Stop now per lane, New game behind a second press, the score by hand.
 //
 //   node dev/ui.mjs [--shots DIR]
 //
@@ -76,17 +76,21 @@ try {
     await other.context().close();
   });
 
-  await check('Stop music fades, Stop now cuts every channel at once', async () => {
+  await check('Stop music fades, Stop now cuts: each sounding or covered lane, the lowest first', async () => {
+    // The break music plays (from the Pause check); a goal song covers it.
+    await hook('/fake/play?lane=1-60');
+    await page.waitForSelector('[data-key="pad:1-60"].playing');
     const n0 = (await log()).ran.length;
     await page.click('#stop');
+    await page.waitForSelector('#pz', { state: 'hidden' });
     await sleep(200);
-    assert.deepEqual((await log()).ran.slice(n0).filter(c => c.startsWith('STOP')), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'every channel, faded');
-    await hook('/fake/play?lane=1-60');
+    assert.deepEqual((await log()).ran.slice(n0).filter(c => /^(STOP|RESUME)/.test(c)), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800'], 'per lane, faded, bottom-up');
+    await hook('/fake/play?lane=2-10');
     await page.waitForSelector('#pz:not([hidden])');
     const n = (await log()).ran.length;
     await page.click('#stopnow');
     await page.waitForSelector('#pz', { state: 'hidden' });
-    assert.deepEqual((await log()).ran.slice(n).filter(c => c.startsWith('STOP')), ['STOP 1', 'STOP 2'], 'every channel, no fade');
+    assert.deepEqual((await log()).ran.slice(n).filter(c => c.startsWith('STOP')), ['STOP 2-10 MIX 0'], 'per lane, no fade');
     const bg = await page.$eval('#stopnow', el => getComputedStyle(el).backgroundColor);
     const bg2 = await page.$eval('#stop', el => getComputedStyle(el).backgroundColor);
     assert.notEqual(bg, bg2, 'Stop now looks different from Stop music');
@@ -138,6 +142,8 @@ try {
   });
 
   await check('a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
+    await hook('/fake/play?lane=1-40');
+    await page.waitForSelector('#pz:not([hidden])');
     await hook('/fake/hold?cmd=STOP');
     const n0 = (await log()).ran.length;
     await page.click('#stop');
@@ -147,13 +153,14 @@ try {
     await shot('not-delivered');
     await sleep(1000);
     const stops = () => log().then(l => l.ran.slice(n0).filter(c => c.startsWith('STOP')));
-    assert.deepEqual(await stops(), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'not resent by itself');
+    assert.deepEqual(await stops(), ['STOP 1-40 MIX 800'], 'not resent by itself');
     await hook('/fake/hold?cmd=');
     await page.click('#stop');
     await page.waitForSelector('#stop:not(.undelivered)');
-    const sent = (await log()).received.filter(r => r.cmd === 'STOP 1 MIX 800').slice(-2);
+    const sent = (await log()).received.filter(r => r.cmd === 'STOP 1-40 MIX 800').slice(-2);
+    assert.equal(sent.length, 2, 'sent again, though the lane has stopped since');
     assert.equal(sent[0].req, sent[1].req, 'the same REQ id');
-    assert.deepEqual(await stops(), ['STOP 1 MIX 800', 'STOP 2 MIX 800'], 'the server ran them once');
+    assert.deepEqual(await stops(), ['STOP 1-40 MIX 800'], 'the server ran it once');
   });
 
   await check('a pad whose reply is lost but whose song plays is not marked "not delivered"', async () => {

@@ -1,25 +1,34 @@
 # Spec example "The song ends and the next one is cued": 174 s remain from the start point at 24 s.
+# LOADBG adds to the lane: the first is the cue, the next waits behind it. When the cue starts, the next one
+# becomes the cue, so the next press plays it.
 media goals/rock-the-rink 198000
 media goals/glory-days 150000
 >> LOADBG 1-60 goals/rock-the-rink SEEK 24000
->> QUEUE 1-60 ADD goals/glory-days
+>> LOADBG 1-60 goals/glory-days
 >> SUBSCRIBE STATE
 > PLAY 1-60
 < 202 PLAY OK
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory-days","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[]}
 < 101 PLAY
 < {"layer":"1-60","clip":"goals/rock-the-rink","position":24000,"length":198000}
 @ +173999
 @ +1
+# The Home goal lane is AUTO OFF: one press, one clip.
 < 101 END
 < {"layer":"1-60","clip":"goals/rock-the-rink","reason":"FINISHED"}
-< 101 LOADBG
-< {"layer":"1-60","clip":"goals/glory-days","seek":0,"hot":true}
-< 101 QUEUE
-< {"layer":"1-60","queue":[],"history":[{"clip":"goals/rock-the-rink"}]}
-# Played keeps the start point, so PREV brings the song back cued the same way.
-> QUEUE 1-60 PREV
-< 202 QUEUE OK
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/rock-the-rink"}]}
+@ +60000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/glory-days"},"waiting":[],"played":[{"clip":"goals/rock-the-rink"}],"auto":false}
+# Played keeps the start point: adding the song again cues it the same way.
+> LOADBG 1-60 goals/rock-the-rink AT 1
+< 202 LOADBG OK
 < 101 LOADBG
 < {"layer":"1-60","clip":"goals/rock-the-rink","seek":24000,"hot":true}
-< 101 QUEUE
-< {"layer":"1-60","queue":[{"clip":"goals/glory-days","seek":0}],"history":[]}
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/glory-days","seek":0}],"played":[{"clip":"goals/rock-the-rink"}]}
