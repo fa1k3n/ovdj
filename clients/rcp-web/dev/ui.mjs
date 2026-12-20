@@ -17,9 +17,13 @@ const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 const PORT = 18000 + Math.floor(Math.random() * 2000);
 const BASE = `http://127.0.0.1:${PORT}`;
+// The fake and the browser run in a zone where it is now 12:xx, so a game "in 30 min" never crosses midnight
+// (the games list gives today's "HH:MM"). Etc/GMT-N is UTC+N.
+const off = ((12 - new Date().getUTCHours() + 36) % 24) - 12;
+const TZ = `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}`;
 const { chromium } = await import(PW);
 
-const fake = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake.mjs'), '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
+const fake = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake.mjs'), '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TZ } });
 await new Promise(r => fake.stdout.once('data', r));
 const hook = async (p) => (await fetch(BASE + p)).text();
 const log = async () => JSON.parse(await hook('/fake/log'));
@@ -29,7 +33,7 @@ let passed = 0;
 const check = async (name, f) => { await f(); passed++; console.log('ok', name); };
 
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
   const page = await ctx.newPage();
   page.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
   await page.goto(BASE + '/');
@@ -61,7 +65,7 @@ try {
     await hook('/fake/play?lane=1-20&at=30000');
     await page.waitForSelector('#pz:not([hidden])');
     assert.equal(await page.textContent('#pz'), '❚❚ Pause');
-    const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ })).newPage();
     await other.goto(BASE + '/');
     await other.waitForSelector('#pz:not([hidden])');
     await Promise.all([page.click('#pz'), other.click('#pz')]);
