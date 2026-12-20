@@ -109,6 +109,9 @@ pub struct Hub {
     pub pairing: Pairing,
     /// Unix seconds at the hub's time 0, for when a screen was last seen.
     pub epoch: u64,
+    /// How many songs each lane was told to start (`Audio::Start`): the sound edge counts them too, so a report
+    /// about a song that has since been replaced is known for what it is.
+    takes: HashMap<Addr, u64>,
 }
 
 impl Hub {
@@ -132,6 +135,7 @@ impl Hub {
             warning: None,
             pairing: Pairing::fixed(),
             epoch: 0,
+            takes: HashMap::new(),
         };
         h.base = state::fingerprint(&h.show());
         h
@@ -660,7 +664,7 @@ impl Hub {
 
     /// Send events to the screens subscribed to their topics, with their `seq` and the server's `rev`.
     fn send(&mut self, fx: Fx, out: &mut Out) {
-        out.audio.extend(fx.audio);
+        self.audio(fx.audio, out);
         let changed = !fx.events.is_empty();
         for e in fx.events {
             self.rev += 1;
@@ -757,6 +761,35 @@ impl Hub {
         out
     }
 
+    /// Audio instructions out, each lane's starts counted (see [`Hub::position`]).
+    fn audio(&mut self, audio: Vec<Audio>, out: &mut Out) {
+        for a in &audio {
+            if let Audio::Start { lane, .. } = a {
+                *self.takes.entry(*lane).or_default() += 1;
+            }
+        }
+        out.audio.extend(audio);
+    }
+
+    /// The sound edge says where the song it started as lane `lane`'s `take`-th is: `ms` from the samples played,
+    /// and the file's real length when it knows it. A report about an earlier song in the lane is dropped.
+    pub fn position(&mut self, lane: Addr, take: u64, ms: u64, length: Option<u64>, now: u64) -> Out {
+        if self.takes.get(&lane) == Some(&take) {
+            self.core.heard(lane, ms, length, now);
+        }
+        self.tick(now)
+    }
+
+    /// The sound of lane `lane`'s `take`-th song ran out: it finished (see [`Core::ended`]).
+    pub fn ended(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if self.takes.get(&lane) == Some(&take) {
+            let fx = self.core.ended(lane, now);
+            self.send(fx, &mut out);
+        }
+        out
+    }
+
     /// The media scanner saw the folder change (see [`Core::media_changed`]).
     pub fn media(&mut self, change: &MediaChange, now: u64) -> Out {
         let mut out = self.tick(now);
@@ -772,7 +805,8 @@ impl Hub {
         let fx = self.core.set_output(channel, state, error);
         self.send(fx, &mut out);
         if state == "ok" && was.as_deref() != Some("ok") {
-            out.audio.extend(self.core.replay(channel, now));
+            let replay = self.core.replay(channel, now);
+            self.audio(replay, &mut out);
         }
         out
     }
@@ -850,6 +884,36 @@ mod tests {
     }
     fn lines(out: &Out) -> Vec<&str> {
         out.lines.iter().map(|(_, l)| l.as_str()).collect()
+    }
+
+    #[test]
+    fn the_audio_reports_a_song_and_a_report_about_an_earlier_one_is_dropped() {
+        let (mut h, _) = hub();
+        h.core.audio_timing = true;
+        let lane = Addr { channel: 1, layer: Some(60) };
+        h.line(1, "PLAY 1-60 goals/a", 0);
+        h.position(lane, 1, 1_000, Some(103_000), 1_500);
+        assert_eq!(h.core.running(2_000), [(lane, 1_500)], "where the audio is, not the clock");
+        // The song is played again: a late report about take 1 changes nothing.
+        h.line(1, "STOP 1-60", 3_000);
+        h.line(1, "PLAY 1-60 goals/a", 3_000);
+        h.position(lane, 1, 90_000, None, 3_100);
+        assert!(h.ended(lane, 1, 3_100).lines.is_empty());
+        assert_eq!(h.core.running(3_100), [(lane, 100)]);
+        h.position(lane, 2, 50, None, 3_100);
+        let out = h.ended(lane, 2, 3_200);
+        assert_eq!(lines(&out)[0], "101 END");
+        assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
+    }
+
+    #[test]
+    fn a_replayed_lane_counts_as_a_take() {
+        let (mut h, _) = hub();
+        h.line(1, "PLAY 1-60 goals/a", 0);
+        h.output(1, "lost", None, 1_000);
+        let out = h.output(1, "ok", None, 2_000);
+        assert_eq!(out.audio.len(), 1);
+        assert_eq!(h.takes[&Addr { channel: 1, layer: Some(60) }], 2);
     }
 
     #[test]
