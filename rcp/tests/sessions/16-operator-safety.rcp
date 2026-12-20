@@ -1,0 +1,46 @@
+# Operator safety (#8). PAUSE and RESUME say what they want, so two screens pressing at once cannot cancel out:
+# the second press finds it done, answers OK and sends nothing.
+media pause/warmup-mix 240000
+media goals/rock-the-rink 198000
+>> SUBSCRIBE STATE
+>> PLAY 1-20 pause/warmup-mix
+@ +10000
+> PAUSE 1-20
+< 202 PAUSE OK
+< 101 PAUSE
+< {"layer":"1-20","position":10000}
+[bench]
+> PAUSE 1-20
+< 202 PAUSE OK
+[screen]
+@ +5000
+> RESUME 1-20
+< 202 RESUME OK
+< 101 RESUME
+< ...
+[bench]
+> RESUME 1-20
+< 202 RESUME OK
+[screen]
+# Next with an empty queue never stops the music: while a song plays QUEUE NEXT is refused (403) and the song
+# goes on; with nothing playing and nothing cued or queued it is 404 and nothing changes.
+> QUEUE 1-20 NEXT
+< 403 QUEUE ERROR
+@ +1000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/warmup-mix","position":11000}}
+> QUEUE 1-60 NEXT
+< 404 QUEUE ERROR
+# Stop now: STOP on the channel without MIX ends every lane at once (the fade is 0); covered lanes too.
+>> PLAY 1-60 goals/rock-the-rink
+> STOP 1
+< 202 STOP OK
+< 101 END
+< {"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED"}
+< 101 QUEUE
+< ...
+< 101 END
+< {"layer":"1-20","clip":"pause/warmup-mix","reason":"STOPPED"}
+< 101 QUEUE
+< ...

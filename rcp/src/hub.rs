@@ -575,6 +575,14 @@ mod tests {
     }
 
     #[test]
+    fn stop_on_the_channel_without_mix_is_instant() {
+        let (mut h, id) = hub();
+        h.line(id, "PLAY 1-60 goals/a", 0);
+        let out = h.line(id, "STOP 1", 2_000);
+        assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
+    }
+
+    #[test]
     fn the_state_has_the_match() {
         let mut hub = Hub::new(Core::new());
         let id = hub.connect();

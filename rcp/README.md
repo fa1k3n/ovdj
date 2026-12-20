@@ -51,6 +51,35 @@ engine).
 Not built yet: Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
 LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
+## Connections: heartbeat, acknowledgements, slow lookups
+
+- **Silence closes.** A connection that sends nothing for 15 s (not a line, not a WebSocket frame) is closed, so a
+  half-open socket (a phone gone off the Wi-Fi) does not linger as a screen that is "there". A screen sends
+  `PING` every few seconds (the web screen every 2 s); by hand with `nc`, send a line now and then. Accepted
+  sockets (TCP and WebSocket) also have TCP keepalive on (5 s idle, then every 2 s).
+- **Acknowledgements.** Every command a screen sends should carry `REQ id`; its reply is `RES id …`. The reply to
+  each id is remembered for 60 s per screen (its `HELLO` name, else its connection), so a command resent with
+  the same id after a reconnect runs once and gets the first reply again. A screen keeps its `HELLO` name over
+  reconnects and reloads.
+- **Slow lookups.** A command that has to read another site (`MATCH GAMES`, when the day's list is older than
+  60 s) is run beside the connection's later commands, with an 8 s limit: they are answered at once, and its
+  reply comes when it is done, possibly after theirs (match by `REQ`). The OVR poller has its own task and never
+  runs on a connection. (There is no `SPOTIFY LINK` in RCP yet; when there is, it goes the same way.)
+
+## Operator safety
+
+- `PAUSE` and `RESUME` say what they want: `PAUSE` of a paused lane and `RESUME` of a playing one answer `202`
+  and change nothing (no event). Two screens pressing Pause at once cannot cancel out, as a toggle would.
+- **Stop now:** `STOP c` (a channel, no `MIX`) ends every lane of it at once, covered ones too; `STOP c MIX 800`
+  is the fade. Screens offer both for every channel, the instant one set apart.
+- **Next with an empty queue never stops the music.** `QUEUE ch-layer NEXT` only moves the cue: while a song
+  plays (or is paused or covered) on the lane it is `403` and the song goes on; with nothing cued and nothing in
+  Up next it is `404` and nothing changes. A song that ends with nothing after it leaves the lane empty.
+- **The score by hand:** `MATCH SET HOME n` / `AWAY n` (absolute, so two screens correcting at once agree), refused
+  with `403` while OVR is connected (its data rules then).
+- **New game:** `SESSION LOAD "current" FRESH`, or `SESSION NEW` when no session is loaded; both `403` while a
+  song plays (stop first).
+
 ## The media folder
 
 As in CasparCG, songs are files in one folder on the server, and the server indexes it by itself:

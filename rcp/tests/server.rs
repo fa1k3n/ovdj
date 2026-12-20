@@ -134,3 +134,57 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     assert!(got.contains("<title>screen</title>"), "{got}");
     let _ = std::fs::remove_dir_all(&web);
 }
+
+/// A server on free ports, closing connections silent for `idle`.
+async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
+    let shared = Shared::new(hub, Arc::new(|_: &Audio| {})).with_idle(idle);
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
+    tokio::spawn(serve(shared, tcp, ws, None));
+    at
+}
+
+#[tokio::test]
+async fn a_silent_connection_is_closed_and_a_pinging_one_stays() {
+    let (tcp_at, ws_at) = start(Hub::new(Core::new()), Duration::from_millis(400)).await;
+    let mut silent = TcpScreen::new(tcp_at).await;
+    let mut talking = TcpScreen::new(tcp_at).await;
+    let mut ws_silent = WsScreen::new(ws_at).await;
+    let mut ws_talking = WsScreen::new(ws_at).await;
+    for _ in 0..8 {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        talking.send("PING\r\n").await;
+        assert_eq!(talking.next().await, "201 PING OK");
+        assert_eq!(talking.next().await, "PONG");
+        ws_talking.send("PING").await;
+        assert_eq!(ws_talking.next().await, "201 PING OK");
+        assert_eq!(ws_talking.next().await, "PONG");
+    }
+    // 1.2 s on: the silent ones were closed after 0.4 s.
+    let end = timeout(WAIT, silent.rd.next_line()).await.expect("closed in time");
+    assert!(matches!(end, Ok(None) | Err(_)), "{end:?}");
+    let end = timeout(WAIT, ws_silent.sock.next()).await.expect("closed in time");
+    assert!(matches!(end, None | Some(Ok(Message::Close(_))) | Some(Err(_))), "{end:?}");
+}
+
+/// `MATCH GAMES` on a site that never answers: the screen's next command is answered at once.
+#[cfg(feature = "ovr")]
+#[tokio::test]
+async fn a_slow_lookup_holds_up_nothing() {
+    let site = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    rcp::ovr_fetch::use_base(&format!("http://{}", site.local_addr().unwrap()));
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((sock, _)) = site.accept().await {
+            held.push(sock); // accepted, never answered
+        }
+    });
+    let mut hub = Hub::new(Core::new());
+    hub.game.lists = true;
+    let (tcp_at, _) = start(hub, Duration::from_secs(15)).await;
+    let mut bench = TcpScreen::new(tcp_at).await;
+    bench.send("REQ g MATCH GAMES\r\nREQ p PING\r\n").await;
+    let first = timeout(Duration::from_secs(1), bench.rd.next_line()).await.expect("the PING answered at once").unwrap();
+    assert_eq!(first.as_deref(), Some("RES p 201 PING OK"));
+}

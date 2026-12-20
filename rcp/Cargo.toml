@@ -10,7 +10,7 @@ name = "rcp"
 
 [features]
 # The network edges (rinkdj-rcp): TCP for trying RCP by hand from a terminal, and WebSocket; rinkdj.toml.
-server = ["dep:tokio", "dep:axum", "dep:toml", "dep:tower-http", "media"]
+server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "media"]
 # Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
 sound = ["dep:rodio"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
@@ -34,6 +34,7 @@ sha2 = { version = "0.10", optional = true }
 toml = { version = "1", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
+socket2 = { version = "0.6", optional = true }
 tower-http = { version = "0.6", default-features = false, features = ["fs"], optional = true }
 
 [dev-dependencies]
