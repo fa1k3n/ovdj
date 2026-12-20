@@ -1,0 +1,35 @@
+# The media scanner: a renamed file is followed by the lane that cues and queues it; a removed one is reported
+# missing, answers 404 when played, and stays cued.
+media goals/rock-the-rink 198000
+media goals/away-horn 8000
+>> SUBSCRIBE STATE
+>> LOADBG 1-60 goals/rock-the-rink
+>> QUEUE 1-60 ADD goals/away-horn
+>> QUEUE 1-60 ADD goals/rock-the-rink
+rename goals/rock-the-rink goals/2027/rock-the-rink
+< 101 MEDIA
+< {"added":["goals/2027/rock-the-rink"],"removed":[],"renamed":[{"from":"goals/rock-the-rink","to":"goals/2027/rock-the-rink"}]}
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/2027/rock-the-rink","seek":0,"hot":true}
+< 101 QUEUE
+< {"layer":"1-60","queue":[{"clip":"goals/away-horn","seek":0},{"clip":"goals/2027/rock-the-rink","seek":0}],"history":[]}
+> CLS goals
+< 200 CLS OK
+< goals/2027/rock-the-rink 198000
+< goals/away-horn 8000
+<
+missing goals/2027/rock-the-rink
+< 101 MEDIA
+< {"added":[],"removed":["goals/2027/rock-the-rink"],"renamed":[]}
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/2027/rock-the-rink","seek":0,"hot":true,"missing":true}
+< 101 QUEUE
+< {"layer":"1-60","queue":[{"clip":"goals/away-horn","seek":0},{"clip":"goals/2027/rock-the-rink","seek":0,"missing":true}],"history":[]}
+> PLAY 1-60
+< 404 PLAY ERROR
+> QUEUE 1-60 NEXT
+< 202 QUEUE OK
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/away-horn","seek":0,"hot":true}
+< 101 QUEUE
+< {"layer":"1-60","queue":[{"clip":"goals/2027/rock-the-rink","seek":0,"missing":true}],"history":[{"clip":"goals/2027/rock-the-rink"}]}

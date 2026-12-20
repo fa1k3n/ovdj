@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, Core, Event, Fx, Reply};
+use crate::core::{Audio, Core, Event, Fx, MediaChange, Reply};
 use crate::line::{self, Command, Refusal, Topic};
 
 pub type Id = u64;
@@ -180,6 +180,14 @@ impl Hub {
             out.lines.push((*id, format!("101 {}", e.name)));
             out.lines.push((*id, Value::Object(body).to_string()));
         }
+    }
+
+    /// The media scanner saw the folder change (see [`Core::media_changed`]).
+    pub fn media(&mut self, change: &MediaChange, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.media_changed(change);
+        self.send(fx, &mut out);
+        out
     }
 
     /// Time passes: songs that end, `TIME` once a second, and replies too old to keep.

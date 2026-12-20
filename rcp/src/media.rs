@@ -1,0 +1,445 @@
+//! The media folder (feature `media`), as in CasparCG: songs are files in one folder on the server, and this
+//! scanner indexes it by itself. Clients don't import files.
+//!
+//! - A clip's name is its path in the folder without the extension: `goals/rock-the-rink.mp3` is
+//!   `goals/rock-the-rink`. Subfolders group the songs.
+//! - Title, artist and length come from the tags (lofty); a file without a title is named after the file.
+//! - The index is cached as JSON in the data folder, keyed by path, size and modification time, so a restart
+//!   reads only the files that changed.
+//! - A file that is gone stays in the index, missing, with its hash. A file that turns up with the same content
+//!   under another name, now or later, is the same clip renamed, and the lanes follow it.
+//! - The content hash is SHA-256 over the size and the first and last 64 KiB: cheap on large files and on
+//!   network shares, and enough to tell songs apart.
+//! - [`watch`] scans again a moment after the folder changes, so a copied file shows in CLS within 2 s.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+use lofty::prelude::*;
+use notify::Watcher as _;
+use notify::event::{AccessKind, AccessMode, EventKind, MetadataKind, ModifyKind};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::core::{ClipInfo, MediaChange};
+
+/// The files that are songs, by extension (any case).
+pub const EXTENSIONS: &[&str] = &["mp3", "flac", "ogg", "oga", "wav", "m4a", "aac", "opus"];
+/// The cache's file name in the data folder.
+pub const CACHE_FILE: &str = "media-index.json";
+/// How long the folder must be quiet before it is scanned again.
+pub const QUIET: Duration = Duration::from_millis(300);
+/// The longest a scan waits for the folder to be quiet (a long copy still shows its finished files).
+pub const MAX_WAIT: Duration = Duration::from_millis(1500);
+
+const EDGE: u64 = 64 * 1024;
+const CACHE_VERSION: u32 = 1;
+
+/// One file in the index.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Entry {
+    /// The path in the media folder, with `/`.
+    pub file: String,
+    pub size: u64,
+    /// Modification time, nanoseconds since 1970.
+    pub mtime: u64,
+    pub hash: String,
+    /// Milliseconds.
+    pub length: u64,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missing: bool,
+}
+
+impl Entry {
+    fn info(&self) -> ClipInfo {
+        ClipInfo { length: self.length, title: self.title.clone(), artist: self.artist.clone() }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Cache {
+    version: u32,
+    clips: BTreeMap<String, Entry>,
+}
+
+/// The index of the media folder: clip name → file and what its tags say.
+pub struct MediaIndex {
+    root: PathBuf,
+    cache: Option<PathBuf>,
+    clips: BTreeMap<String, Entry>,
+    /// How many files the last scan read; the rest came from the cache.
+    pub reads: usize,
+}
+
+impl MediaIndex {
+    /// The index of `root`, from the cache in `data` when there is one. [`MediaIndex::scan`] looks at the files.
+    pub fn open(root: &Path, data: Option<&Path>) -> MediaIndex {
+        let cache = data.map(|d| d.join(CACHE_FILE));
+        let clips = cache
+            .as_ref()
+            .and_then(|c| fs::read(c).ok())
+            .and_then(|b| serde_json::from_slice::<Cache>(&b).ok())
+            .filter(|c| c.version == CACHE_VERSION)
+            .map(|c| c.clips)
+            .unwrap_or_default();
+        MediaIndex { root: root.into(), cache, clips, reads: 0 }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The clips there are, for `Core.media`.
+    pub fn clips(&self) -> BTreeMap<String, ClipInfo> {
+        self.clips.iter().filter(|(_, e)| !e.missing).map(|(c, e)| (c.clone(), e.info())).collect()
+    }
+
+    /// The clips whose file is gone, for `Core.missing`.
+    pub fn missing(&self) -> impl Iterator<Item = &str> {
+        self.clips.iter().filter(|(_, e)| e.missing).map(|(c, _)| c.as_str())
+    }
+
+    pub fn entry(&self, clip: &str) -> Option<&Entry> {
+        self.clips.get(clip)
+    }
+
+    /// The file a clip plays from, for the sound edge. None for a missing clip.
+    pub fn path(&self, clip: &str) -> Option<PathBuf> {
+        self.clips.get(clip).filter(|e| !e.missing).map(|e| self.root.join(&e.file))
+    }
+
+    /// Look at the folder again, save the cache, and say what changed since the last look.
+    pub fn scan(&mut self) -> MediaChange {
+        let mut found = Vec::new();
+        walk(&self.root, &self.root, &mut found);
+        found.sort();
+        let old = std::mem::take(&mut self.clips);
+        let by_file: HashMap<&str, &Entry> = old.values().map(|e| (e.file.as_str(), e)).collect();
+        let mut now: BTreeMap<String, Entry> = BTreeMap::new();
+        let mut reads = 0;
+        for f in found {
+            if let Some(e) = now.get(&f.clip) {
+                eprintln!("media: {} and {} are both clip {}; {} is left out", e.file, f.file, f.clip, f.file);
+                continue;
+            }
+            let e = match by_file.get(f.file.as_str()) {
+                Some(e) if e.size == f.size && e.mtime == f.mtime => Entry { missing: false, ..(*e).clone() },
+                _ => match read(&self.root.join(&f.file), &f) {
+                    Ok(e) => {
+                        reads += 1;
+                        e
+                    }
+                    Err(err) => {
+                        // Maybe still being copied: tried again at the next scan.
+                        eprintln!("media: {} left out: {err}", f.file);
+                        continue;
+                    }
+                },
+            };
+            now.insert(f.clip, e);
+        }
+        drop(by_file);
+        self.reads = reads;
+
+        // Clips that are gone now, then those gone before: a new file with the same content is one of them.
+        let mut lost: Vec<(&String, &Entry)> = old.iter().filter(|(c, e)| !e.missing && !now.contains_key(*c)).collect();
+        let gone = lost.len();
+        lost.extend(old.iter().filter(|(c, e)| e.missing && !now.contains_key(*c)));
+        let mut found_again = vec![false; lost.len()];
+        let mut change = MediaChange::default();
+        for (clip, e) in &now {
+            match old.get(clip) {
+                Some(o) if !o.missing && o == e => {}
+                Some(o) if !o.missing => change.added.push((clip.clone(), e.info())),
+                _ => {
+                    let same = lost.iter().enumerate().position(|(i, (_, o))| !found_again[i] && o.hash == e.hash);
+                    if let Some(i) = same {
+                        found_again[i] = true;
+                        change.renamed.push((lost[i].0.clone(), clip.clone()));
+                    }
+                    change.added.push((clip.clone(), e.info()));
+                }
+            }
+        }
+        for (i, (clip, e)) in lost.iter().enumerate() {
+            if !found_again[i] {
+                if i < gone {
+                    change.removed.push((*clip).clone());
+                }
+                now.insert((*clip).clone(), Entry { missing: true, ..(*e).clone() });
+            }
+        }
+        self.clips = now;
+        if let Err(e) = self.save() {
+            eprintln!("media: the cache was not saved: {e}");
+        }
+        change
+    }
+
+    fn save(&self) -> io::Result<()> {
+        let Some(path) = &self.cache else { return Ok(()) };
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let cache = Cache { version: CACHE_VERSION, clips: self.clips.clone() };
+        // Written aside and renamed, so a crash never leaves half a cache.
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, serde_json::to_vec_pretty(&cache)?)?;
+        fs::rename(&tmp, path)
+    }
+}
+
+/// A song file seen in the folder.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Found {
+    file: String,
+    clip: String,
+    size: u64,
+    mtime: u64,
+}
+
+/// The song files under `dir`. Hidden files and folders (a leading `.`) are skipped: partial downloads and
+/// the like. Links to files are followed, links to folders are not (no loops).
+fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for d in rd.flatten() {
+        let name = d.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = d.path();
+        let Ok(ft) = d.file_type() else { continue };
+        if ft.is_dir() {
+            walk(root, &path, out);
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else { continue };
+        if !EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        let Some(file) = path.strip_prefix(root).ok().and_then(|r| r.to_str()).map(|r| r.replace(std::path::MAIN_SEPARATOR, "/")) else {
+            eprintln!("media: {} left out: the name is not UTF-8", path.display());
+            continue;
+        };
+        let clip = file[..file.len() - ext.len() - 1].to_string();
+        let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+        out.push(Found { file, clip, size: meta.len(), mtime });
+    }
+}
+
+/// Read a file's tags and properties, and hash it.
+fn read(path: &Path, f: &Found) -> Result<Entry, String> {
+    let tagged = lofty::read_from_path(path).map_err(|e| e.to_string())?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
+    let text = |s: Option<std::borrow::Cow<'_, str>>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let title = text(tag.and_then(|t| t.title())).or_else(|| Some(f.clip.rsplit('/').next().unwrap_or(&f.clip).to_string()));
+    let artist = text(tag.and_then(|t| t.artist()));
+    let length = tagged.properties().duration().as_millis() as u64;
+    let hash = hash(path, f.size).map_err(|e| e.to_string())?;
+    Ok(Entry { file: f.file.clone(), size: f.size, mtime: f.mtime, hash, length, title, artist, missing: false })
+}
+
+/// SHA-256 over the size and the first and last 64 KiB (the whole file when it is smaller), 128 bits in hex.
+pub fn hash(path: &Path, size: u64) -> io::Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut h = Sha256::new();
+    h.update(size.to_le_bytes());
+    let mut buf = vec![0; EDGE.min(size) as usize];
+    file.read_exact(&mut buf)?;
+    h.update(&buf);
+    if size > EDGE {
+        let from = size.saturating_sub(EDGE).max(EDGE);
+        let mut tail = vec![0; (size - from) as usize];
+        file.seek(SeekFrom::Start(from))?;
+        file.read_exact(&mut tail)?;
+        h.update(&tail);
+    }
+    Ok(h.finalize()[..16].iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Watch the folder: once it has been quiet for [`QUIET`] (at most [`MAX_WAIT`] after the first change), the
+/// index scans again and `on_change` gets what changed. The watch lasts as long as the returned watcher.
+pub fn watch(index: Arc<Mutex<MediaIndex>>, mut on_change: impl FnMut(MediaChange) + Send + 'static) -> notify::Result<notify::RecommendedWatcher> {
+    let (tx, rx) = mpsc::channel::<()>();
+    let root = index.lock().expect("index").root.clone();
+    let mut w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
+        let Ok(e) = e else { return };
+        // Reading files (the scan itself, or a player) changes nothing; a finished write does.
+        let reading = match e.kind {
+            EventKind::Access(AccessKind::Close(AccessMode::Write)) => false,
+            EventKind::Access(_) | EventKind::Modify(ModifyKind::Metadata(MetadataKind::AccessTime)) => true,
+            _ => false,
+        };
+        let hidden = e.paths.iter().all(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')));
+        if !reading && !hidden {
+            let _ = tx.send(());
+        }
+    })?;
+    w.watch(&root, notify::RecursiveMode::Recursive)?;
+    std::thread::spawn(move || {
+        while rx.recv().is_ok() {
+            let first = Instant::now();
+            while first.elapsed() < MAX_WAIT && rx.recv_timeout(QUIET).is_ok() {}
+            let change = index.lock().expect("index").scan();
+            if !change.is_empty() {
+                on_change(change);
+            }
+        }
+    });
+    Ok(w)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A mono 16-bit WAV of `ms` milliseconds at 8 kHz; `seed` makes its content its own.
+    fn wav(path: &Path, ms: u32, seed: u8) {
+        let rate = 8_000u32;
+        let n = rate * ms / 1000;
+        let mut b = Vec::new();
+        b.extend(b"RIFF");
+        b.extend((36 + n * 2).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend(1u16.to_le_bytes()); // PCM
+        b.extend(1u16.to_le_bytes()); // mono
+        b.extend(rate.to_le_bytes());
+        b.extend((rate * 2).to_le_bytes());
+        b.extend(2u16.to_le_bytes());
+        b.extend(16u16.to_le_bytes());
+        b.extend(b"data");
+        b.extend((n * 2).to_le_bytes());
+        for i in 0..n {
+            b.extend(((i as u16).wrapping_mul(seed as u16 + 1)).to_le_bytes());
+        }
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b).unwrap();
+    }
+
+    fn names(v: &[(String, ClipInfo)]) -> Vec<&str> {
+        v.iter().map(|(c, _)| c.as_str()).collect()
+    }
+
+    #[test]
+    fn add_remove_and_rename_by_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("media");
+        wav(&root.join("goals/rock.wav"), 2_000, 1);
+        wav(&root.join("pause/organ.wav"), 1_000, 2);
+        fs::write(root.join("goals/notes.txt"), "not a song").unwrap();
+        wav(&root.join("goals/.partial.wav"), 500, 3);
+        let mut ix = MediaIndex::open(&root, None);
+        let ch = ix.scan();
+        assert_eq!(names(&ch.added), ["goals/rock", "pause/organ"]);
+        let rock = &ch.added[0].1;
+        assert_eq!((rock.length, rock.title.as_deref(), rock.artist.as_deref()), (2_000, Some("rock"), None));
+        assert_eq!(ix.path("goals/rock"), Some(root.join("goals/rock.wav")));
+
+        // Nothing changed: nothing to say.
+        assert_eq!(ix.scan(), MediaChange::default());
+
+        // Moved to another folder: the same clip under a new name.
+        fs::create_dir_all(root.join("goals/2027")).unwrap();
+        fs::rename(root.join("goals/rock.wav"), root.join("goals/2027/rock.wav")).unwrap();
+        let ch = ix.scan();
+        assert_eq!(ch.renamed, [("goals/rock".to_string(), "goals/2027/rock".to_string())]);
+        assert_eq!(names(&ch.added), ["goals/2027/rock"]);
+        assert!(ch.removed.is_empty());
+        assert_eq!(ix.path("goals/rock"), None);
+
+        // Removed: missing, and found again under a third name later.
+        fs::remove_file(root.join("pause/organ.wav")).unwrap();
+        let ch = ix.scan();
+        assert_eq!(ch.removed, ["pause/organ"]);
+        assert_eq!(ix.missing().collect::<Vec<_>>(), ["pause/organ"]);
+        assert!(!ix.clips().contains_key("pause/organ"));
+        wav(&root.join("pause/organ-loop.wav"), 1_000, 2);
+        let ch = ix.scan();
+        assert_eq!(ch.renamed, [("pause/organ".to_string(), "pause/organ-loop".to_string())]);
+        assert_eq!(ix.missing().count(), 0);
+
+        // A new file with other content is just new.
+        wav(&root.join("pause/organ.wav"), 1_000, 9);
+        let ch = ix.scan();
+        assert!(ch.renamed.is_empty());
+        assert_eq!(names(&ch.added), ["pause/organ"]);
+    }
+
+    #[test]
+    fn tags_give_title_and_artist() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("goals/horn.wav");
+        wav(&f, 1_500, 4);
+        let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::RiffInfo);
+        tag.set_title("Goal Horn".into());
+        tag.set_artist("The Rink".into());
+        tag.save_to_path(&f, lofty::config::WriteOptions::default()).unwrap();
+        let mut ix = MediaIndex::open(dir.path(), None);
+        ix.scan();
+        assert_eq!(ix.clips()["goals/horn"], ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()) });
+    }
+
+    #[test]
+    fn the_cache_spares_reading_files_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, data) = (dir.path().join("media"), dir.path().join("data"));
+        wav(&root.join("a.wav"), 1_000, 1);
+        wav(&root.join("b.wav"), 1_000, 2);
+        let mut ix = MediaIndex::open(&root, Some(&data));
+        ix.scan();
+        assert_eq!(ix.reads, 2);
+        assert!(data.join(CACHE_FILE).exists());
+
+        // A restart: the index comes from the cache, and only the changed file is read.
+        wav(&root.join("b.wav"), 2_000, 2);
+        let mut ix = MediaIndex::open(&root, Some(&data));
+        assert_eq!(ix.clips().len(), 2, "known before the scan");
+        let ch = ix.scan();
+        assert_eq!(ix.reads, 1);
+        assert_eq!(names(&ch.added), ["b"]);
+        assert_eq!(ix.clips()["b"].length, 2_000);
+    }
+
+    #[test]
+    fn a_big_file_hashes_its_edges() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a.wav"), dir.path().join("b.wav"));
+        wav(&a, 30_000, 5); // 480 KB
+        fs::copy(&a, &b).unwrap();
+        let size = fs::metadata(&a).unwrap().len();
+        assert_eq!(hash(&a, size).unwrap(), hash(&b, size).unwrap());
+        let mut bytes = fs::read(&b).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        fs::write(&b, bytes).unwrap();
+        assert_ne!(hash(&a, size).unwrap(), hash(&b, size).unwrap());
+    }
+
+    #[test]
+    fn a_new_file_is_seen_within_two_seconds() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ix = MediaIndex::open(dir.path(), None);
+        ix.scan();
+        let (tx, rx) = mpsc::channel();
+        let _w = watch(Arc::new(Mutex::new(ix)), move |ch| tx.send(ch).unwrap()).unwrap();
+        let t = Instant::now();
+        wav(&dir.path().join("sfx/noise.wav"), 500, 6);
+        let ch = rx.recv_timeout(Duration::from_secs(5)).expect("a change");
+        assert_eq!(names(&ch.added), ["sfx/noise"]);
+        assert!(t.elapsed() < Duration::from_secs(2), "took {:?}", t.elapsed());
+        fs::remove_file(dir.path().join("sfx/noise.wav")).unwrap();
+        let ch = rx.recv_timeout(Duration::from_secs(5)).expect("a change");
+        assert_eq!(ch.removed, ["sfx/noise"]);
+    }
+}

@@ -2,20 +2,30 @@
 name = "rinkdj-rcp"
 version = "0.1.0"
 edition = "2024"
-description = "RinkDJ Control Protocol (RCP): the parser, the core of lanes and queues, and the test runner; no network, disk or sound"
+description = "RinkDJ Control Protocol (RCP): the parser, the core of lanes and queues, and the test runner (no network, disk or sound); the media scanner and a TCP server behind features"
 license = "GPL-3.0-only"
 
 [lib]
 name = "rcp"
 
 [features]
-# The TCP edge (rinkdj-rcp), for trying RCP by hand from a terminal. The library itself does no I/O.
-server = ["dep:tokio"]
+# The TCP edge (rinkdj-rcp), for trying RCP by hand from a terminal, and rinkdj.toml. Without features the library does no I/O.
+server = ["dep:tokio", "dep:toml", "media"]
+# The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
+media = ["dep:lofty", "dep:notify", "dep:serde", "dep:sha2"]
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+lofty = { version = "0.26", optional = true }
+notify = { version = "9", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+sha2 = { version = "0.10", optional = true }
+toml = { version = "1", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
 
 [[bin]]
 name = "rinkdj-rcp"
 required-features = ["server"]
+
+[dev-dependencies]
+tempfile = "3"

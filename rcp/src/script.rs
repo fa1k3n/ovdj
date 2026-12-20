@@ -10,13 +10,14 @@
 //! - `[name]` talks as another screen from here on (a new connection the first time).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length` puts a clip in the fake media index.
+//! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
 //! - `#` starts a comment; empty lines are skipped.
 
 use std::collections::{HashMap, VecDeque};
 
 use serde_json::Value;
 
-use crate::core::{ClipInfo, Core};
+use crate::core::{ClipInfo, Core, MediaChange};
 use crate::hub::{Hub, Id, Out};
 
 struct Screen {
@@ -56,6 +57,19 @@ pub fn run(text: &str) -> Result<(), String> {
             let mut w = rest.split_whitespace();
             let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else { return Err(at("media takes a clip and a length".into())) };
             hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None });
+        } else if let Some(rest) = l.strip_prefix("rename ").or(l.strip_prefix("missing ")) {
+            ensure_read(&screens[&cur])?;
+            let w: Vec<&str> = rest.split_whitespace().collect();
+            let change = match (l.starts_with("rename"), w.as_slice()) {
+                (true, [old, new]) => {
+                    let info = hub.core.media.get(*old).cloned().ok_or_else(|| at(format!("{old} is not in the index")))?;
+                    MediaChange { added: vec![(new.to_string(), info)], renamed: vec![(old.to_string(), new.to_string())], ..Default::default() }
+                }
+                (false, [clip]) => MediaChange { removed: vec![clip.to_string()], ..Default::default() },
+                _ => return Err(at("rename takes two clips, missing one".into())),
+            };
+            let out = hub.media(&change, now);
+            deliver(out, &mut screens);
         } else if let Some(line) = l.strip_prefix(">> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;

@@ -7,11 +7,16 @@
 //! - [`line`] and [`hub`]: lines to commands, and replies and events to lines; who is subscribed, `seq`, `REQ`
 //!   replies remembered for a resend. Still no I/O: the hub is handed lines and the time, and gives lines back.
 //! - Edges, outside this library's core: the TCP server (`rinkdj-rcp`, feature `server`), and later WebSocket,
-//!   the real audio engine, the media scanner and OVR. Each can be replaced by a fake, as [`script`] does.
+//!   the real audio engine, the media scanner ([`media`], feature `media`) and OVR. Each can be replaced by a
+//!   fake, as [`script`] does.
 
+#[cfg(feature = "server")]
+pub mod config;
 pub mod core;
 pub mod hub;
 pub mod line;
+#[cfg(feature = "media")]
+pub mod media;
 pub mod script;
 
 /// The protocol version that HELLO accepts.

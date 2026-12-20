@@ -1,0 +1,31 @@
+# rinkdj.toml: the RinkDJ server's settings. Every key may be left out (the defaults are shown);
+# command-line options override this file. Start the server with: rinkdj-rcp --config rinkdj.toml
+
+[paths]
+# The media folder: every song file under it is a clip, named by its path without the extension
+# (goals/rock-the-rink.mp3 is goals/rock-the-rink). Copy files in, or use a network share.
+# Left out: the server runs with a few demo clips.
+media = "/srv/rinkdj/media"
+# Where the server keeps its own files, such as the media index cache.
+# Default: $XDG_DATA_HOME/rinkdj, or ~/.local/share/rinkdj.
+data = "/var/lib/rinkdj"
+
+[rcp]
+# The address to listen on; 0.0.0.0 lets the other computers in the rink in.
+address = "127.0.0.1"
+tcp_port = 5270
+# Not used yet: the WebSocket port for browser screens.
+ws_port = 5271
+
+# Not used yet: the sound output of each channel, for the audio engine.
+[[channel]]
+id = 1
+output = "default"
+
+[[channel]]
+id = 2
+output = "default"
+
+[spotify]
+# Not used yet: the client id of the Spotify app the server plays through.
+# client_id = "0123456789abcdef0123456789abcdef"
