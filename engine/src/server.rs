@@ -291,7 +291,7 @@ impl App {
                 loaded.dirty = false;
                 *self.game.lock().unwrap() = loaded;
                 if !fresh {
-                    self.resume_playback();
+                    self.cue_saved();
                 }
                 if fresh { format!("{name}: new game") } else { format!("Loaded {name}") }
             }
@@ -338,17 +338,31 @@ impl App {
         }
     }
 
-    /// Start whatever the loaded game says is playing.
+    /// After a restart or a loaded session: what was playing waits, paused at its position; nothing
+    /// plays until the operator presses Play (#9, SE-17). Tells everyone and keeps it on disk.
+    pub fn cue_saved(&self) {
+        {
+            let mut g = self.game.lock().unwrap();
+            g.check();
+            g.cue();
+            g.out.clear();
+        }
+        self.publish();
+    }
+
+    /// The sound output is back: start again what was playing. A paused track is only cued, so
+    /// Play starts it at its position, and nothing is sent now (no Play then Pause blip).
     pub fn resume_playback(&self) {
         let mut g = self.game.lock().unwrap();
         g.check();
+        g.out.clear();
         if let Some((n, t)) = g.now.clone().and_then(|n| g.track(&n).cloned().map(|t| (n, t))) {
-            self.audio.send(crate::game::Effect::Play { src: t.src, path: t.path, title: t.t, start: n.pos });
             if n.paused {
-                self.audio.send(crate::game::Effect::Pause);
+                g.cue();
+            } else {
+                self.audio.send(crate::game::Effect::Play { src: t.src, path: t.path, title: t.t, start: n.pos });
             }
         }
-        g.out.clear();
     }
 
     /// Apply a client's command; tell everyone the new state and keep it on disk. Returns a message for that client.
@@ -452,7 +466,8 @@ impl App {
                 let tick = json!({"type": "tick", "pos": g.now.as_ref().map(|x| x.pos), "fade": g.now.as_ref().map(|x| x.fade), "clock": g.clock})
                     .to_string();
                 let (deck, hold) = (self.deck.sync(&g), self.deck.hold_due(&g));
-                (changed.then(|| Self::state_msg(&g)), tick, toast, changed.then(|| serde_json::to_string_pretty(&*g).ok()).flatten(), deck, hold)
+                let save = changed || save_due(&g, n);
+                (changed.then(|| Self::state_msg(&g)), tick, toast, save.then(|| serde_json::to_string_pretty(&*g).ok()).flatten(), deck, hold)
             };
             if let Some(d) = deck {
                 let _ = self.tx.send(d);
@@ -475,6 +490,14 @@ impl App {
             }
         }
     }
+}
+
+/// Ticks (of 100 ms) between saves of the playhead while a track plays, so a restart cues it close to where it was (#9).
+const SAVE_POS_EVERY: u64 = 30;
+
+/// Whether the ticker's `n`th tick saves the game although nothing but the playhead and the clock changed.
+fn save_due(g: &Game, n: u64) -> bool {
+    g.playing() && n.is_multiple_of(SAVE_POS_EVERY)
 }
 
 pub fn router(app: Arc<App>, web: PathBuf) -> Router {
@@ -596,4 +619,22 @@ async fn client(sock: WebSocket, app: Arc<App>) {
     }
     out.abort();
     tracing::info!("controller disconnected");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_playhead_is_saved_every_few_seconds_while_a_track_plays() {
+        // #9, SE-17: a restart cues the track close to where it was.
+        let mut g = crate::demo::game(None);
+        let due = |g: &Game| (1..=10 * SAVE_POS_EVERY).filter(|&n| save_due(g, n)).count();
+        assert_eq!(due(&g), 10);
+        assert!((1..=50).any(|n| save_due(&g, n)), "at least every 5 s");
+        g.pause();
+        assert_eq!(due(&g), 0, "a paused track does not move");
+        g.panic();
+        assert_eq!(due(&g), 0, "nothing plays");
+    }
 }
