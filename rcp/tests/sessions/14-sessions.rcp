@@ -1,0 +1,91 @@
+# SESSION: saved shows. A session keeps the lanes, what is cued, Up next, Played, the start points and the
+# match's own values; the state says its name and whether it has unsaved changes.
+media goals/glory 198000
+>> SUBSCRIBE STATE
+> SESSION INFO
+< 201 SESSION OK
+< {"name":null,"modified":false}
+# No name yet to save under.
+> SESSION SAVE
+< 402 SESSION ERROR
+>> LOADBG 1-60 goals/glory SEEK 24000
+>> MATCH SET SCORE 2 1 PERIOD 2
+> SESSION SAVE "Final 3"
+< 202 SESSION OK
+< 101 SESSION
+< {"name":"Final 3","modified":false}
+> SESSION SAVE "final 3"
+< 403 SESSION ERROR
+> SESSION SAVE "--"
+< 403 SESSION ERROR
+# Playing the cued song changes nothing to save; its end does (Played).
+> PLAY 1-60
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":24000,"length":198000}
+> SESSION LOAD "Final 3"
+< 403 SESSION ERROR
+> SESSION NEW
+< 403 SESSION ERROR
+> STOP 1-60
+< 202 STOP OK
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED"}
+< 101 QUEUE
+< {"layer":"1-60","queue":[],"history":[{"clip":"goals/glory"}]}
+< 101 SESSION
+< {"name":"Final 3","modified":true}
+> SESSION SAVE
+< 202 SESSION OK
+< 101 SESSION
+< {"name":"Final 3","modified":false}
+> SESSION LIST
+< 200 SESSION OK
+< {"name":"Final 3","saved":2,"game":null,"score":{"home":2,"away":1}}
+<
+# A new session keeps the lanes and empties them.
+> SESSION NEW
+< 202 SESSION OK
+< 101 STATE
+< ...
+< 101 SESSION
+< {"name":null,"modified":false}
+> INFO 1-60
+< 201 INFO OK
+< {"name":"Home goal","resume":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"queue":[],"history":[],"starts":{}}
+> SESSION LOAD "final 3"
+< 202 SESSION OK
+< 101 STATE
+< ...
+< 101 SESSION
+< {"name":"Final 3","modified":false}
+> INFO 1-60
+< 201 INFO OK
+< {"name":"Home goal","resume":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"queue":[],"history":[{"clip":"goals/glory"}],"starts":{"goals/glory":24000}}
+> MATCH INFO
+< 201 MATCH OK
+< {"game":null,"ovr":false,"score":{"home":2,"away":1},"period":2,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+# FRESH: a new game with the session's music.
+> SESSION LOAD "Final 3" FRESH
+< 202 SESSION OK
+< 101 STATE
+< ...
+< 101 SESSION
+< {"name":"Final 3","modified":true}
+> QUEUE 1-60 HISTORY
+< 200 QUEUE OK
+<
+> MATCH INFO
+< 201 MATCH OK
+< {"game":null,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+> SESSION LOAD nothing
+< 404 SESSION ERROR
+> SESSION DELETE "Final 3"
+< 202 SESSION OK
+< 101 SESSION
+< {"name":null,"modified":true}
+> SESSION DELETE "Final 3"
+< 404 SESSION ERROR
+> SESSION LIST
+< 200 SESSION OK
+<

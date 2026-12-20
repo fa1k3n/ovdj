@@ -1,0 +1,62 @@
+# LANE: the lanes themselves. A new lane fits between the default ones; a lane with a song in it stays.
+media goals/save 30000
+>> SUBSCRIBE STATE
+> LANE LIST 2
+< 200 LANE OK
+< 2-10 "Crowd SFX" RESUME OFF
+<
+> LANE ADD 1-35 "Big save" RESUME ON
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-35","name":"Big save","resume":true,"volume":1.0}
+< 101 SESSION
+< {"name":null,"modified":true}
+> LANE ADD 1-35 Again
+< 403 LANE ERROR
+> LANE ADD 3-10 Nowhere
+< 401 LANE ERROR
+> LANE ADD 1-36 "   "
+< 403 LANE ERROR
+> LANE LIST
+< 200 LANE OK
+< 1-10 Intermission RESUME ON
+< 1-20 "Pause music" RESUME ON
+< 1-30 "Power play" RESUME OFF
+< 1-35 "Big save" RESUME ON
+< 1-40 Penalty RESUME OFF
+< 1-50 "Away goal" RESUME OFF
+< 1-60 "Home goal" RESUME OFF
+< 2-10 "Crowd SFX" RESUME OFF
+<
+> LANE SET 1-35 NAME "Great save" RESUME OFF
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-35","name":"Great save","resume":false,"volume":1.0}
+# Nothing changes, nothing is sent.
+> LANE SET 1-35 RESUME OFF
+< 202 LANE OK
+> LANE SET 1-99 NAME x
+< 401 LANE ERROR
+> PLAY 1-35 goals/save
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-35","clip":"goals/save","position":0,"length":30000}
+> LANE REMOVE 1-35
+< 403 LANE ERROR
+> STOP 1-35
+< 202 STOP OK
+< 101 END
+< {"layer":"1-35","clip":"goals/save","reason":"STOPPED"}
+< 101 QUEUE
+< {"layer":"1-35","queue":[],"history":[{"clip":"goals/save"}]}
+> LANE REMOVE 1-35
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-35","removed":true}
+# The lanes are the default ones again: nothing to save.
+< 101 SESSION
+< {"name":null,"modified":false}
+> PLAY 1-35 goals/save
+< 401 PLAY ERROR
+> LANE REMOVE 1-35
+< 401 LANE ERROR

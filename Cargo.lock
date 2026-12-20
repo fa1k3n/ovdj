@@ -2782,6 +2782,7 @@ dependencies = [
  "oauth2",
  "reqwest",
  "resvg",
+ "rinkdj-store",
  "rodio",
  "serde",
  "serde_json",
@@ -2801,6 +2802,7 @@ dependencies = [
  "lofty",
  "notify",
  "reqwest",
+ "rinkdj-store",
  "rodio",
  "serde",
  "serde_json",
@@ -2810,6 +2812,14 @@ dependencies = [
  "tokio-tungstenite 0.29.0",
  "toml",
  "tower-http 0.6.11",
+]
+
+[[package]]
+name = "rinkdj-store"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

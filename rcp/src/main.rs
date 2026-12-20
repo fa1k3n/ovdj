@@ -5,13 +5,16 @@
 //!
 //! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
 //! one a screen picks with `MATCH GAME ID`.
+//!
+//! The state (lanes, queues, Played, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
+//! after every change and comes back at the next start, nothing playing; sessions are kept in DATA/sessions.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use rcp::config::Config;
 use rcp::core::{ClipInfo, Core};
-use rcp::hub::Hub;
+use rcp::hub::{Hub, Out};
 use rcp::line::{Command, MatchOp};
 use rcp::media::{self, MediaIndex};
 use rcp::server::{AudioOut, Shared, serve};
@@ -22,7 +25,7 @@ const HELP: &str =
     "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
   --config  settings (see rinkdj.example.toml); the options below override it
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
-  --data    where the media index is cached (default ~/.local/share/rinkdj)
+  --data    where the state, the sessions and the media index are kept (default ~/.local/share/rinkdj)
   --listen  RCP over TCP (default 127.0.0.1:5270)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
@@ -100,7 +103,28 @@ async fn main() -> std::io::Result<()> {
         eprintln!("--web: no index.html in {}", dir.display());
         std::process::exit(2);
     }
-    let mut hub = Hub::new(core);
+    let data = config.data().unwrap_or_else(|| PathBuf::from("."));
+    let (store, loaded) = rcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
+        eprintln!("--data {}: {e}", data.display());
+        std::process::exit(2)
+    });
+    let mut hub = Hub::new(core).with_store(Box::new(store));
+    // A damaged state does not stop the server: it starts from the backup, or from the default lanes, and says so.
+    let mut restored = Vec::new();
+    match loaded {
+        rinkdj_store::Loaded::Ok(st) => {
+            eprintln!("state from {}", data.join(rcp::state::STATE_FILE).display());
+            restored = hub.restore(st);
+        }
+        rinkdj_store::Loaded::Recovered(st, why) => {
+            restored = hub.restore(st);
+            hub.warn(why);
+        }
+        rinkdj_store::Loaded::Broken(why) => {
+            hub.warn(format!("{why}. Started with the default lanes: load a saved session."));
+        }
+        rinkdj_store::Loaded::Missing => {}
+    }
     hub.game.poller = ovr;
     hub.game.lists = cfg!(feature = "ovr");
     let state = if sound { "missing" } else { "off" };
@@ -117,6 +141,9 @@ async fn main() -> std::io::Result<()> {
         None => Box::new(rcp::sound::Folder(".".into())),
     };
     let (audio, reports) = if sound { start_sound(locate) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
+    for a in &restored {
+        audio(a);
+    }
     let shared = Shared::new(hub, audio);
     // The watcher lasts as long as the server; what it sees goes to the hub.
     let _watch = index.map(|ix| {
@@ -151,10 +178,17 @@ async fn main() -> std::io::Result<()> {
     if let Some(dir) = &web {
         eprintln!("the files in {} on http://{ws}/", dir.display());
     }
-    tokio::select! {
-        r = serve(shared, tcp, wsl, web) => r,
+    let r = tokio::select! {
+        r = serve(shared.clone(), tcp, wsl, web) => r,
         _ = tokio::signal::ctrl_c() => Ok(()),
-    }
+    };
+    shared
+        .act(|hub, _| {
+            hub.flush();
+            Out::default()
+        })
+        .await;
+    r
 }
 
 #[cfg(feature = "sound")]

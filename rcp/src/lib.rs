@@ -26,6 +26,7 @@ pub mod script;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod sound;
+pub mod state;
 
 /// The protocol version that HELLO accepts.
 pub const PROTOCOL: &str = "0.1";

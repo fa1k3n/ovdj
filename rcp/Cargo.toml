@@ -14,7 +14,7 @@ server = ["dep:tokio", "dep:axum", "dep:toml", "dep:tower-http", "media"]
 # Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
 sound = ["dep:rodio"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
-media = ["dep:lofty", "dep:notify", "dep:serde", "dep:sha2"]
+media = ["dep:lofty", "dep:notify", "dep:sha2"]
 # Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
 ovr = ["server", "dep:reqwest", "dep:chrono"]
 
@@ -24,11 +24,12 @@ workspace = true
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+rinkdj-store = { path = "../store" }
 rodio = { version = "0.23", optional = true }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 lofty = { version = "0.26", optional = true }
 notify = { version = "9", optional = true }
-serde = { version = "1", features = ["derive"], optional = true }
 sha2 = { version = "0.10", optional = true }
 toml = { version = "1", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }

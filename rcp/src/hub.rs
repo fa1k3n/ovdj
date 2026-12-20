@@ -1,7 +1,8 @@
 //! The hub: between the screens' lines and the core. It reads lines, answers in RCP's framing, remembers the
 //! replies to each screen's `REQ` IDs for 60 seconds (a resent command runs once), keeps who is subscribed to
-//! what with each one's `seq`, and counts `rev` over all changes. No I/O: an edge hands it lines and the time
-//! and sends back what it returns.
+//! what with each one's `seq`, and counts `rev` over all changes. No I/O of its own: an edge hands it lines and
+//! the time and sends back what it returns, and the disk is behind a [`Store`] (after every change the state is
+//! handed to it; the SESSION commands read and write sessions through it).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -9,8 +10,9 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, Core, Event, Fx, MediaChange, Reply};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, Refusal, Topic};
+use crate::line::{self, Addr, Command, Refusal, SessionOp, Topic};
 use crate::ovr;
+use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
 
 pub type Id = u64;
 
@@ -41,11 +43,139 @@ pub struct Hub {
     /// Per screen (its HELLO name, else its connection): REQ ID → the reply's lines and when.
     replies: HashMap<String, HashMap<String, (Vec<String>, u64)>>,
     last_time: u64,
+    store: Box<dyn Store>,
+    /// The state last handed to the store.
+    saved: String,
+    /// The session loaded or saved last, and the fingerprint of its show then.
+    session: Option<String>,
+    base: String,
+    /// The session's name and "unsaved changes" as the screens last heard.
+    told: (Option<String>, bool),
+    /// The match's values as last set by hand (OVR's are not saved).
+    manual: SavedMatch,
+    /// The last warning for the operator (a damaged file, a failed save), until the server restarts.
+    warning: Option<String>,
 }
 
 impl Hub {
+    /// A hub with its state in memory only (tests, and trying it by hand); see [`Hub::with_store`].
     pub fn new(core: Core) -> Hub {
-        Hub { core, game: Game::default(), clients: BTreeMap::new(), next: 1, rev: 0, replies: HashMap::new(), last_time: 0 }
+        let mut h = Hub {
+            core,
+            game: Game::default(),
+            clients: BTreeMap::new(),
+            next: 1,
+            rev: 0,
+            replies: HashMap::new(),
+            last_time: 0,
+            store: Box::new(MemStore::default()),
+            saved: String::new(),
+            session: None,
+            base: String::new(),
+            told: (None, false),
+            manual: SavedMatch::default(),
+            warning: None,
+        };
+        h.base = state::fingerprint(&h.show());
+        h
+    }
+
+    /// Keep the state and the sessions in `store`.
+    pub fn with_store(mut self, store: Box<dyn Store>) -> Hub {
+        self.store = store;
+        self
+    }
+
+    /// Start from a saved state, nothing playing. Gives the audio instructions for its levels and curves.
+    pub fn restore(&mut self, st: state::State) -> Vec<Audio> {
+        let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
+        audio.extend(state::apply_show(&mut self.core, &st.show));
+        state::apply_match(&mut self.game, &st.show.match_);
+        self.manual = st.show.match_.clone();
+        self.session = st.session;
+        self.base = st.base;
+        self.told = (self.session.clone(), self.modified());
+        self.saved = self.state_json();
+        audio
+    }
+
+    /// Tell every screen something the operator should know (topic STATE), and keep it in the state.
+    pub fn warn(&mut self, message: String) -> Out {
+        let mut out = Out::default();
+        self.warn_into(message, &mut out);
+        out
+    }
+
+    fn warn_into(&mut self, message: String, out: &mut Out) {
+        eprintln!("warning: {message}");
+        self.warning = Some(message.clone());
+        self.rev += 1;
+        let e = Event { name: "WARNING", topic: Topic::State, body: json!({"message": message}).as_object().expect("object").clone() };
+        self.broadcast(&e, true, out);
+    }
+
+    /// Write the state to disk now: before the server stops.
+    pub fn flush(&mut self) {
+        self.store.flush();
+    }
+
+    /// The show as it is: what a session holds.
+    fn show(&mut self) -> state::Show {
+        if !self.game.connected {
+            self.manual =
+                SavedMatch { game: self.game.game.clone(), score: self.game.score, period: self.game.period, clock: self.game.clock.clone() };
+        } else {
+            self.manual.game = self.game.game.clone();
+        }
+        state::show(&self.core, &self.manual)
+    }
+
+    fn modified(&mut self) -> bool {
+        state::fingerprint(&self.show()) != self.base
+    }
+
+    fn state_json(&mut self) -> String {
+        let st = state::State {
+            version: state::VERSION,
+            session: self.session.clone(),
+            base: self.base.clone(),
+            mixer: state::mixer(&self.core),
+            show: self.show(),
+        };
+        serde_json::to_string_pretty(&st).expect("the state as JSON")
+    }
+
+    /// After a change: the state to the store when it is new, and `SESSION` when the session's name or "unsaved
+    /// changes" is news.
+    fn persist(&mut self, out: &mut Out) {
+        let json = self.state_json();
+        if json != self.saved {
+            self.saved = json.clone();
+            self.store.put_state(json);
+        }
+        let now = (self.session.clone(), self.modified());
+        if now != self.told {
+            self.told = now;
+            self.rev += 1;
+            let e = Event { name: "SESSION", topic: Topic::State, body: self.session_json().as_object().expect("object").clone() };
+            self.broadcast(&e, true, out);
+        }
+    }
+
+    fn session_json(&mut self) -> Value {
+        json!({"name": self.session, "modified": self.modified()})
+    }
+
+    /// The whole state, as SUBSCRIBE and INFO give it.
+    fn full_state(&mut self, now: u64) -> Map<String, Value> {
+        let mut state = match self.core.info(None, now) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        };
+        self.game.state(&mut state);
+        state.insert("session".into(), self.session_json());
+        state.insert("warning".into(), self.warning.clone().into());
+        state
     }
 
     pub fn connect(&mut self) -> Id {
@@ -95,6 +225,7 @@ impl Hub {
         }
         out.lines.extend(reply.into_iter().map(|l| (id, l)));
         self.send(fx, &mut out);
+        self.persist(&mut out);
         out
     }
 
@@ -123,20 +254,15 @@ impl Hub {
                 let mut state = Map::new();
                 state.insert("seq".into(), seq.into());
                 state.insert("rev".into(), self.rev.into());
-                if let Ok(Value::Object(m)) = self.core.info(None, now) {
-                    state.extend(m);
-                }
-                self.game.state(&mut state);
+                state.extend(self.full_state(now));
                 vec![ok(201), Value::Object(state).to_string()]
             }
-            Command::Info(None) => {
-                let mut state = match self.core.info(None, now) {
-                    Ok(Value::Object(m)) => m,
-                    _ => Map::new(),
-                };
-                self.game.state(&mut state);
-                vec![ok(201), Value::Object(state).to_string()]
-            }
+            Command::Info(None) => vec![ok(201), Value::Object(self.full_state(now)).to_string()],
+            Command::Session(op) => match self.session_op(op, now, fx, out) {
+                Ok(reply) => reply_lines(name, reply),
+                Err(500) => vec![format!("500 {name} FAILED")],
+                Err(code) => vec![format!("{code} {name} ERROR")],
+            },
             Command::Match(op) => match self.game.apply(&op) {
                 Ok((reply, events)) => {
                     fx.events = events;
@@ -173,6 +299,121 @@ impl Hub {
         }
     }
 
+    fn session_op(&mut self, op: SessionOp, now: u64, fx: &mut Fx, out: &mut Out) -> Result<Reply, u16> {
+        match op {
+            SessionOp::Info => Ok(Reply::One(self.session_json().to_string())),
+            SessionOp::List => Ok(Reply::List(
+                self.store
+                    .list()
+                    .into_iter()
+                    .map(|f| json!({"name": f.name, "saved": f.saved, "game": f.show.match_.game, "score": {"home": f.show.match_.score.0, "away": f.show.match_.score.1}}).to_string())
+                    .collect(),
+            )),
+            SessionOp::Save { name, overwrite } => {
+                let name = match name {
+                    Some(n) => state::check_name(&n).ok_or(403u16)?,
+                    None => self.session.clone().ok_or(402u16)?,
+                };
+                if !overwrite && self.store.exists(&name) {
+                    return Err(403);
+                }
+                let show = self.show();
+                let base = state::fingerprint(&show);
+                if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show }) {
+                    self.warn_into(e, out);
+                    return Err(500);
+                }
+                self.session = Some(name);
+                self.base = base;
+                Ok(Reply::Ok)
+            }
+            SessionOp::Load { name, fresh } => {
+                if self.playing() {
+                    return Err(403);
+                }
+                let mut file = match self.store.read(&name) {
+                    rinkdj_store::Loaded::Ok(f) => f,
+                    rinkdj_store::Loaded::Missing => return Err(404),
+                    rinkdj_store::Loaded::Recovered(f, why) => {
+                        self.warn_into(why, out);
+                        f
+                    }
+                    rinkdj_store::Loaded::Broken(why) => {
+                        self.warn_into(why, out);
+                        return Err(500);
+                    }
+                };
+                let base = state::fingerprint(&file.show);
+                if fresh {
+                    // A new game with this session's music: Played cleared, the match from 0–0.
+                    for lanes in file.show.lanes.values_mut() {
+                        for l in lanes.values_mut() {
+                            l.played.clear();
+                        }
+                    }
+                    file.show.match_ = SavedMatch::default();
+                }
+                self.replace(&file.show, now, fx);
+                self.session = Some(file.name);
+                self.base = base;
+                Ok(Reply::Ok)
+            }
+            SessionOp::New => {
+                if self.playing() {
+                    return Err(403);
+                }
+                // The lanes stay as they are; what is in them goes, and the match starts from 0–0.
+                let mut show = self.show();
+                for lanes in show.lanes.values_mut() {
+                    for l in lanes.values_mut() {
+                        *l = state::SavedLane { cued: None, queue: Vec::new(), played: Vec::new(), starts: Default::default(), ..l.clone() };
+                    }
+                }
+                show.match_ = SavedMatch::default();
+                self.replace(&show, now, fx);
+                self.session = None;
+                self.base = state::fingerprint(&self.show());
+                Ok(Reply::Ok)
+            }
+            SessionOp::Delete(name) => {
+                match self.store.delete(&name) {
+                    Ok(true) => {}
+                    Ok(false) => return Err(404),
+                    Err(e) => {
+                        self.warn_into(e, out);
+                        return Err(500);
+                    }
+                }
+                if self.session.as_deref().is_some_and(|s| state::slug(s) == state::slug(&name)) {
+                    // What was this session is not saved anywhere now.
+                    self.session = None;
+                    self.base = String::new();
+                }
+                Ok(Reply::Ok)
+            }
+        }
+    }
+
+    /// Whether any lane has a song playing, paused or covered.
+    fn playing(&self) -> bool {
+        self.core.channels.values().any(|c| c.lanes.values().any(|l| l.fg.is_some()))
+    }
+
+    /// Put a show in place of the one running (nothing plays): the screens get the whole state again as `STATE`,
+    /// and `MATCHINFO`.
+    fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx) {
+        fx.audio.extend(state::apply_show(&mut self.core, show));
+        fx.events.extend(state::apply_match(&mut self.game, &show.match_));
+        self.manual = show.match_.clone();
+        let mut st = match self.core.info(None, now) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        };
+        self.game.state(&mut st);
+        fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
+        fx.events.push(self.game.info_event());
+    }
+
     /// A page read from OVR for `game`: its changes go to the screens subscribed to MATCH.
     pub fn ovr_page(&mut self, game: &str, page: ovr::Page) -> Out {
         let events = self.game.page(game, page);
@@ -198,9 +439,13 @@ impl Hub {
     /// Send events to the screens subscribed to their topics, with their `seq` and the server's `rev`.
     fn send(&mut self, fx: Fx, out: &mut Out) {
         out.audio.extend(fx.audio);
+        let changed = !fx.events.is_empty();
         for e in fx.events {
             self.rev += 1;
             self.broadcast(&e, true, out);
+        }
+        if changed {
+            self.persist(out);
         }
     }
 
@@ -253,6 +498,9 @@ impl Hub {
         let mut out = Out::default();
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
+        while let Some(w) = self.store.take_warning() {
+            self.warn_into(w, &mut out);
+        }
         if now / 1000 > self.last_time / 1000 {
             for (a, pos) in self.core.running(now) {
                 let e = Event {
@@ -315,7 +563,7 @@ mod tests {
         let (mut h, id) = hub();
         h.line(id, "PLAY 1-60 goals/a", 0);
         let out = h.output(1, "lost", Some("unplugged".into()), 1_000);
-        assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":2,"rev":2,"channel":1,"output":"lost","error":"unplugged"}"#]);
+        assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":3,"rev":3,"channel":1,"output":"lost","error":"unplugged"}"#]);
         assert!(out.audio.is_empty());
         let out = h.output(1, "ok", None, 4_000);
         assert_eq!(

@@ -1,17 +1,17 @@
-//! Keeping game.json and the sessions safe on disk (#2).
+//! Keeping RinkDJ's files safe on disk (#2): the engine's game.json and sessions, and the RCP server's
+//! rcp-state.json and sessions.
 //! - A file is written to its own temporary name, flushed to the disk, then renamed over the old one, and the
 //!   folder is flushed too: after a crash or a power cut the file is the old one or the new one, never half.
-//! - game.json keeps the previous version as game.json.bak.
+//! - A file written with a backup keeps the previous version as `NAME.bak`.
 //! - One writer per file: the latest snapshot wins, and an older one is never renamed over a newer one.
 //! - A file that cannot be read is moved aside as `NAME.broken-TIME`, and the backup is used instead.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use serde::de::DeserializeOwned;
-use tokio::sync::watch;
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
@@ -108,16 +108,19 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Loaded<T> {
     }
 }
 
-/// The one writer of a file: `save` hands it the latest snapshot, and a task writes it when it can.
+/// The one writer of a file: `save` hands it the latest snapshot, and a thread of its own writes it when it can.
 pub struct Saver {
-    tx: watch::Sender<(u64, String)>,
     inner: Arc<Inner>,
 }
 
 struct Inner {
     path: PathBuf,
+    /// The latest snapshot, its number, and whether the Saver is gone.
+    latest: Mutex<(u64, String, bool)>,
+    news: Condvar,
     /// The number of the snapshot last written; also keeps two writes from running at once.
     written: Mutex<u64>,
+    report: Box<dyn Fn(String) + Send + Sync>,
 }
 
 impl Inner {
@@ -128,38 +131,66 @@ impl Inner {
         }
         match write_atomic(&self.path, json.as_bytes(), true) {
             Ok(()) => *w = n,
-            Err(e) => tracing::warn!("cannot save {}: {e}", self.path.display()),
+            Err(e) => (self.report)(format!("cannot save {}: {e}", self.path.display())),
         }
     }
 }
 
 impl Saver {
-    /// Start the writer task (needs a tokio runtime).
-    pub fn new(path: PathBuf) -> Saver {
-        let (tx, mut rx) = watch::channel((0u64, String::new()));
-        let inner = Arc::new(Inner { path, written: Mutex::new(0) });
-        let i = inner.clone();
-        tokio::spawn(async move {
-            while rx.changed().await.is_ok() {
-                let (n, json) = rx.borrow_and_update().clone();
-                let i = i.clone();
-                let _ = tokio::task::spawn_blocking(move || i.write(n, &json)).await;
-            }
+    /// Start the writer thread. A failed write is told to `report`, in words for the operator.
+    pub fn new(path: PathBuf, report: impl Fn(String) + Send + Sync + 'static) -> Saver {
+        let inner = Arc::new(Inner {
+            path,
+            latest: Mutex::new((0, String::new(), false)),
+            news: Condvar::new(),
+            written: Mutex::new(0),
+            report: Box::new(report),
         });
-        Saver { tx, inner }
+        let i = inner.clone();
+        std::thread::Builder::new()
+            .name("saver".into())
+            .spawn(move || {
+                let mut seen = 0;
+                loop {
+                    let (n, json) = {
+                        let mut l = i.latest.lock().unwrap_or_else(|p| p.into_inner());
+                        while l.0 == seen && !l.2 {
+                            l = i.news.wait(l).unwrap_or_else(|p| p.into_inner());
+                        }
+                        if l.0 == seen {
+                            return; // the Saver is gone and everything is written
+                        }
+                        (l.0, l.1.clone())
+                    };
+                    seen = n;
+                    i.write(n, &json);
+                }
+            })
+            .expect("a thread for the saver");
+        Saver { inner }
     }
 
     pub fn save(&self, json: String) {
-        self.tx.send_modify(|(n, j)| {
-            *n += 1;
-            *j = json;
-        });
+        let mut l = self.inner.latest.lock().unwrap_or_else(|p| p.into_inner());
+        l.0 += 1;
+        l.1 = json;
+        self.inner.news.notify_one();
     }
 
-    /// Write the latest snapshot now, if it is not on disk yet: before the engine stops.
+    /// Write the latest snapshot now, if it is not on disk yet: before the program stops.
     pub fn flush(&self) {
-        let (n, json) = self.tx.borrow().clone();
+        let (n, json) = {
+            let l = self.inner.latest.lock().unwrap_or_else(|p| p.into_inner());
+            (l.0, l.1.clone())
+        };
         self.inner.write(n, &json);
+    }
+}
+
+impl Drop for Saver {
+    fn drop(&mut self) {
+        self.inner.latest.lock().unwrap_or_else(|p| p.into_inner()).2 = true;
+        self.inner.news.notify_one();
     }
 }
 
@@ -169,7 +200,7 @@ mod tests {
 
     fn dir() -> PathBuf {
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("rinkdj-save-{}-{n}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("rinkdj-store-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -242,18 +273,30 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
-    #[tokio::test]
-    async fn the_saver_writes_the_latest() {
+    #[test]
+    fn the_saver_writes_the_latest() {
         let d = dir();
         let path = d.join("game.json");
-        let s = Saver::new(path.clone());
+        let s = Saver::new(path.clone(), |e| panic!("{e}"));
         for i in 0..100 {
             s.save(format!("[{i}]"));
         }
         s.flush();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[99]");
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        std::thread::sleep(std::time::Duration::from_millis(100));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[99]", "an older snapshot never lands after a newer one");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_is_reported() {
+        let d = dir();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = Mutex::new(tx);
+        let s = Saver::new(d.join("no-such-folder/state.json"), move |e| tx.lock().unwrap().send(e).unwrap());
+        s.save("[1]".into());
+        let e = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert!(e.contains("cannot save"), "{e}");
         std::fs::remove_dir_all(d).unwrap();
     }
 }

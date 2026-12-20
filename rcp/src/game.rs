@@ -148,7 +148,7 @@ impl Game {
             .collect()
     }
 
-    fn info_event(&self) -> Event {
+    pub(crate) fn info_event(&self) -> Event {
         ev("MATCHINFO", self.info())
     }
 

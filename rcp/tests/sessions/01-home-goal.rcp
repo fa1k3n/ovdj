@@ -5,6 +5,8 @@ media goals/rock-the-rink 198000
 < 202 LOADBG OK
 < 101 LOADBG
 < {"layer":"1-60","clip":"goals/rock-the-rink","seek":24000,"hot":true}
+< 101 SESSION
+< {"name":null,"modified":true}
 > PLAY 1-60
 < 202 PLAY OK
 < 101 PLAY
@@ -21,4 +23,4 @@ media goals/rock-the-rink 198000
 < {"channel":1,"property":"DUCK","level":1.0,"duration":800}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"volume":1.0,"foreground":{"clip":"goals/rock-the-rink","position":37000,"length":198000,"paused":false},"suspended":null,"background":null,"queue":[],"history":[]}
+< {"name":"Home goal","resume":false,"volume":1.0,"foreground":{"clip":"goals/rock-the-rink","position":37000,"length":198000,"paused":false},"suspended":null,"background":null,"queue":[],"history":[],"starts":{"goals/rock-the-rink":24000}}
