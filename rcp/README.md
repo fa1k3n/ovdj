@@ -13,8 +13,11 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
   (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
   `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state,
-  `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). The OVR pages in `tests/ovr/` have the site's
-  structure with invented teams and people.
+  `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). Nothing is built in, so a
+  file starts with its setup: `channel N` (a channel of the venue), `lane ch-layer "Name" [RESUME|AUTO|MIX|LOOP …]`
+  (a lane there at the start, as `LANE ADD` takes it), or `setup standard` (channels 1 and 2 and the lanes of a
+  normal match, the ones built in before #47); none is a server with no channels. The OVR pages in `tests/ovr/`
+  have the site's structure with invented teams and people.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
@@ -25,14 +28,16 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
-- `src/config.rs` (feature `server`): `rinkdj.toml`.
+- `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
 - `src/spotify_edge.rs` (feature `spotify`): the SPOTIFY commands and Spotify lengths, done with the
   `rinkdj-spotify` crate (shared with the engine), and Spotify's player page served at `/spotify/player` on the
   WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
 
-Try it by hand (fake audio, demo clips):
+Try it by hand (fake audio, demo clips; the venue from `default.example.toml`, channels 1 and 2 with no lanes):
 
-    cargo run -p rinkdj-rcp --features server     # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp
+    cargo run -p rinkdj-rcp --features server -- --config rcp/default.example.toml
+    # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp, and add lanes:
+    # LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON
 
 With sound, the clips being the files in the media folder (`goals/a` is `DIR/goals/a.mp3`; see below):
 
@@ -43,7 +48,7 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
 Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
-`--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override the config file. Without a media folder, a few demo clips.
+`--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override `default.toml`. Without a media folder, a few demo clips.
 
 A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
 `DIR/index.html` while `ws://host:5271/rcp` stays RCP:
@@ -133,10 +138,38 @@ After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (
 A cue or waiting entry whose file is gone carries `"missing": true` in `LOADBG`, `WAITING` and `INFO`; the key is
 left out otherwise.
 
-## rinkdj.toml
+## default.toml: the venue
 
-The server's settings, in the spirit of `casparcg.config`. Every key may be left out; command-line options
-override the file. `rinkdj.example.toml` shows them all. Unknown keys are an error, so typos don't pass.
+As in CasparCG, the server's setup describes the **venue**, and nothing is built in. The **game type** (the lanes
+and what is prepared in them) is not a server setting: a screen loads it as ordinary RCP (`LANE ADD`, `LANE SET`,
+`LOADBG`; #49), and the server keeps it in its saved state.
+
+| | What | Where | How it changes |
+|---|---|---|---|
+| Venue | Channels and their outputs, ports, the media folder, OVR, the Spotify app | `default.toml` on the server | Edit the file and restart the server |
+| Game type | Lanes, what they hold, AUTO/MIX/LOOP/RESUME | Loaded from a screen | RCP commands while the server runs |
+
+- The server reads `$XDG_CONFIG_HOME/rinkdj/default.toml` (`~/.config/rinkdj/default.toml`) at startup;
+  `--config FILE` reads another file instead (which must be there). There is no RCP command to load a setup:
+  changing channels or outputs needs a restart.
+- **Nothing built in.** Without the file, or with a file that has no `[[channel]]`, the server starts with no
+  channels and no lanes, opens no sound device, and says so in its log and in the state (`setup`, below).
+- `[[channel]]` tables make the channels: `id` (1 and up, each once) and `output` (the sound output by name;
+  `default` is the system's, and for now every channel plays on it). Any number of channels: channel 3 and up work.
+- **No lanes in the file.** They come from the game type, or from the saved state: a saved state's lanes win over
+  a fresh start, so after a restart the lanes are back; only a new state starts with none. Lanes saved on a
+  channel the venue no longer has are left out, with a `WARNING`.
+- **Channels have no priority between them.** Priority is between the layers within a channel. Channels on the
+  same output are mixed, each with its own master volume and duck. The one exception: Spotify plays one track at
+  a time, so a Spotify track on one channel ends one on another (see "Spotify").
+- An invalid file stops the server at start with an error that names the line and the key. Unknown keys are an
+  error, so typos don't pass. Every key may be left out; command-line options override the file.
+  `default.example.toml` shows them all (channels 1 and 2 on the default output), and can be used as it is.
+
+The state in `SUBSCRIBE` and `INFO` has `"setup": {"file": "/home/op/.config/rinkdj/default.toml", "message": null}`:
+the file the venue came from (null: none), and, when it set up no channels, a message for the screens to show
+instead of an empty page (`"No channels set up: add [[channel]] to … and restart the server"`). `LANE ADD` on a
+channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's setup (default.toml)`.
 
 | Key | Default | |
 |---|---|---|
@@ -146,7 +179,7 @@ override the file. `rinkdj.example.toml` shows them all. Unknown keys are an err
 | `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `output` | none | The sound output of each channel (not used yet). |
+| `[[channel]]` `id`, `output` | none | The venue's channels and their sound outputs (the output is not used yet: every channel plays on the default). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
@@ -231,7 +264,8 @@ on topic `STATE`, when it changes. `output` is `ok`, `missing` (no device found 
 output comes back, the lanes that were playing start again where the clock says they are; paused lanes come back
 paused, covered lanes stay covered.
 
-For now every channel plays on the default output, so channel 2 reports the same as channel 1.
+For now every channel plays on the default output, so every channel reports the same. With no channels no sound
+device is opened.
 
 **A song that cannot play** (no file, or one that cannot be decoded) ends `END … FAILED` at once, and the next
 song is cued but not started, as the core already does.
@@ -288,11 +322,11 @@ lane too): a song that was playing (or paused, or covered) is back in its lane a
 what was cued then goes first among the waiting ones.
 
 Files from before the lane model still load: a lane's `queue` becomes its waiting songs (the first of them the
-cue when nothing was cued), and a lane without `auto` gets the default lane's setting (Intermission and Break
-music ON, others OFF). A lane without `loop` (a file from before #46) gets the default lane's LOOP the same way.
+cue when nothing was cued), and a lane without `auto` gets what the lanes built in then had (Intermission 1-10 and
+Break music 1-20 ON with MIX 2000, others OFF). A lane without `loop` (a file from before #46) gets LOOP the same way.
 
 **A damaged file** is kept aside as `rcp-state.json.broken-TIME` and the backup used; with no usable backup the
-server starts with the default lanes. Either way every screen is told:
+server starts with no lanes. Either way every screen is told:
 
     101 WARNING
     {"seq":4,"rev":9,"message":"rcp-state.json was damaged (…), kept as rcp-state.json.broken-1766230000; started from the backup of the last save but one"}
@@ -334,7 +368,7 @@ What waits and Played come as an event on topic STATE when they change (the cue 
 
 **LOOP is the lane's list, not one clip.** CasparCG's `LOOP` repeats one clip; ours starts the lane's list over.
 With one song in the lane that is the same thing: the song repeats (gapless with `MIX 0`, else crossfaded into
-itself). Intermission (1-10) and Break music (1-20) are LOOP ON by default.
+itself). In a normal match (`setup standard` in the session files) Intermission (1-10) and Break music (1-20) are LOOP ON.
 
 **Stop music, bottom-up.** A screen that stops "everything" sends one `STOP` per sounding or covered lane, the
 lowest layer first on each channel (`MIX 800` for Stop music, `MIX 0` for Stop now). Stopping the top lane first
@@ -346,7 +380,7 @@ for a moment before its own STOP arrived; bottom-up, it is gone first and nothin
 | Command | Reply |
 |---|---|
 | `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it) |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME, AUTO and LOOP are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO and LOOP are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, waiting songs and Played go with it) |
 | `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF]` | `202`, any of them |
 
@@ -357,8 +391,10 @@ Names are 1 to 60 characters. Events, on topic STATE, when something changed:
     101 LANE
     {"seq":6,"rev":13,"layer":"1-35","removed":true}
 
-The default lanes (1-10 … 1-60, 2-10) are the lanes of a new state; the channels are fixed (1 and 2). Intermission
-(1-10) and Break music (1-20) are AUTO ON with MIX 2000 and LOOP ON; the others are AUTO OFF and LOOP OFF.
+Nothing is built in (#47): a new state has no lanes, and the channels are the venue's (`default.toml`). A `LANE
+ADD` on a channel the venue lacks is `401`, its error text naming the channel. The lanes of a normal match, the
+ones built in before, are the session files' `setup standard`: 1-10 Intermission and 1-20 Break music (RESUME ON,
+AUTO ON with MIX 2000, LOOP ON), 1-30 Power play, 1-40 Penalty, 1-50 Away goal, 1-60 Home goal, 2-10 Crowd SFX.
 
 ## Start points
 

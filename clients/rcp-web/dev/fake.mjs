@@ -57,6 +57,7 @@ const channels = {
 channels[1].layers[60].waiting.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
+let noChannels = null;   // the channels while /fake/nochannels has them gone
 
 const P = (number, first, last) => ({ number, first, last });
 let events = [
@@ -417,6 +418,13 @@ const server = http.createServer((req, res) => {
       case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
       case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
       case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;
+      // A server with no channels set up (no default.toml, #47), and back (?back=1).
+      case '/fake/nochannels': {
+        if (q.back) { Object.assign(channels, JSON.parse(noChannels || '{}')); noChannels = null; }
+        else { noChannels = noChannels || JSON.stringify(channels); for (const c of Object.keys(channels)) delete channels[c]; }
+        event('STATE', { channels: snapshot(), match: { ...match, events } });
+        break;
+      }
       case '/fake/output': for (const ch of [1, 2]) { channels[ch].output = { state: q.state || 'ok', error: q.error || null }; event('OUTPUT', { channel: ch, output: channels[ch].output.state, error: channels[ch].output.error }); } break;
       // ?home=none|missing&away=none&officials=none: a line-up not published (MATCH ROSTER 404 when all are), else all.
       case '/fake/roster': {

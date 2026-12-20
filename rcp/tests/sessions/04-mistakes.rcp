@@ -1,4 +1,5 @@
 # Spec example "Mistakes".
+setup standard
 > LOADBG 1-60 goals/no-such-song
 < 404 LOADBG ERROR
 > PLAY 1-99

@@ -1,5 +1,6 @@
 # Spotify, simulated: the login, a link's tracks, Spotify clips cued and played (their length from Spotify),
 # the one hot Spotify cue, a dip from one Spotify track to another, and a track Spotify cannot play.
+setup standard
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
 > SPOTIFY

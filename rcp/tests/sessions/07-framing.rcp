@@ -1,4 +1,5 @@
 # Framing: PING, VERSION, HELLO, REQ resends, lists, the TIME topic, HELLO takeover and BYE.
+setup standard
 > PING
 < 201 PING OK
 < PONG

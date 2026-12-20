@@ -1,4 +1,5 @@
 # A finished game: the final flag and the stats, in MATCH INFO.
+setup standard
 >> SUBSCRIBE MATCH
 >> MATCH GAME 1000003
 ovr page ../ovr/events-final.html

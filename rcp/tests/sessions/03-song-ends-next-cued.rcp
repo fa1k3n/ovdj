@@ -1,6 +1,7 @@
 # Spec example "The song ends and the next one is cued": 174 s remain from the start point at 24 s.
 # LOADBG adds to the lane: the first is the cue, the next waits behind it. When the cue starts, the next one
 # becomes the cue, so the next press plays it.
+setup standard
 media goals/rock-the-rink 198000
 media goals/glory-days 150000
 >> LOADBG 1-60 goals/rock-the-rink SEEK 24000

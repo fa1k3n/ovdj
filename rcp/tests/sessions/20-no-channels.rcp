@@ -1,0 +1,19 @@
+# #47: nothing is built in. A server started without default.toml (or with no [[channel]] in it) has no channels
+# and no lanes, and the state says so, so a screen can show it instead of an empty page.
+>> SUBSCRIBE STATE
+> INFO
+< 201 INFO OK
+<~ {"channels":{},"setup":{"file":null,"message":"No channels set up: add [[channel]] to default.toml and restart the server"}}
+> LANE LIST
+< 200 LANE OK
+<
+> INFO 1
+< 401 INFO ERROR
+# A lane on a channel the venue lacks: 401, and the text says why.
+> LANE ADD 1-10 "Intermission"
+< 401 LANE ERROR channel 1 is not in this server's setup (default.toml)
+# Nothing changed, so a restart is the same: still nothing.
+restart
+> LANE LIST
+< 200 LANE OK
+<

@@ -1,5 +1,6 @@
 # Spec example "A goal covers the break music": the pause lane resumes, so it is suspended under the goal
 # song and comes back where it was when the goal song ends.
+setup standard
 media pause/warmup-mix 240000
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE

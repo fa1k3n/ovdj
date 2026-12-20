@@ -1,4 +1,5 @@
 # Following a game on OVR: pages read by the fetcher (fake teams and players), turned into MATCH events.
+setup standard
 >> SUBSCRIBE MATCH
 > MATCH SET SCORE 2 0
 < 202 MATCH OK

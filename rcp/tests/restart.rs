@@ -14,9 +14,14 @@ fn data() -> PathBuf {
     std::env::temp_dir().join(format!("rinkdj-rcp-restart-{}-{n}", std::process::id()))
 }
 
-/// A server starting on DATA, as `main` does it: the hub, and the warning it started with.
+/// A server starting on DATA, as `main` does it, with the venue's channels 1 and 2 and no lanes (#47): the hub, and
+/// the warning it started with.
 fn start(data: &Path) -> (Hub, Option<String>) {
-    let mut core = Core::new();
+    start_with(data, Core::with_channels([1, 2]))
+}
+
+/// The same, with lanes there at the start (as after a game type was loaded): the first start of a test.
+fn start_with(data: &Path, mut core: Core) -> (Hub, Option<String>) {
     core.media.insert("goals/glory".into(), ClipInfo { length: 198_000, title: None, artist: None });
     core.media.insert("pause/organ".into(), ClipInfo { length: 60_000, title: None, artist: None });
     let (store, loaded) = DiskStore::open(data).unwrap();
@@ -51,7 +56,7 @@ fn state(hub: &mut Hub, id: u64) -> Value {
 #[test]
 fn a_restarted_hub_has_its_lanes_and_what_they_hold_back_with_nothing_playing() {
     let d = data();
-    let (mut hub, warning) = start(&d);
+    let (mut hub, warning) = start_with(&d, rcp::script::standard());
     assert_eq!(warning, None);
     let id = hub.connect();
     for l in [
@@ -87,7 +92,8 @@ fn a_restarted_hub_has_its_lanes_and_what_they_hold_back_with_nothing_playing() 
     assert_eq!(pause["waiting"][0]["clip"], "goals/glory");
     assert_eq!((pause["auto"].as_bool(), pause["mix"].as_u64()), (Some(false), Some(2000)), "AUTO is saved");
     assert_eq!((ch["layers"]["60"]["auto"].as_bool(), ch["layers"]["60"]["mix"].as_u64()), (Some(true), Some(0)));
-    assert_eq!(ch["layers"]["10"]["auto"], true, "Intermission is AUTO by default");
+    assert_eq!(ch["layers"]["10"]["auto"], true, "Intermission is AUTO in the standard setup, and the saved state wins");
+    assert_eq!(st["channels"]["2"]["layers"]["10"]["name"], "Crowd SFX");
     assert_eq!(st["match"]["score"], serde_json::json!({"home": 3, "away": 2}));
     assert_eq!(st["session"], serde_json::json!({"name": "Derby", "modified": false}));
     assert_eq!(st["warning"], Value::Null);
@@ -99,7 +105,7 @@ fn a_restarted_hub_has_its_lanes_and_what_they_hold_back_with_nothing_playing() 
 #[test]
 fn a_damaged_state_file_is_kept_aside_and_the_backup_used_with_a_warning() {
     let d = data();
-    let (mut hub, _) = start(&d);
+    let (mut hub, _) = start_with(&d, rcp::script::standard());
     let id = hub.connect();
     send(&mut hub, id, r#"LANE ADD 1-35 "Big save""#);
     hub.flush();
@@ -126,5 +132,28 @@ fn a_damaged_state_file_is_kept_aside_and_the_backup_used_with_a_warning() {
     let lines: Vec<&str> = out.lines.iter().filter(|(i, _)| *i == id2).map(|(_, l)| l.as_str()).collect();
     assert_eq!(lines[0], "101 WARNING");
     assert!(lines[1].contains(r#""message":"test""#), "{lines:?}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_first_start_has_no_lanes_and_a_venue_with_fewer_channels_keeps_the_rest_of_the_state_with_a_warning() {
+    let d = data();
+    let (mut hub, warning) = start(&d);
+    assert_eq!(warning, None);
+    let id = hub.connect();
+    let st = state(&mut hub, id);
+    assert_eq!(st["channels"], serde_json::json!({"1": st["channels"]["1"], "2": st["channels"]["2"]}));
+    assert_eq!(st["channels"]["1"]["layers"], serde_json::json!({}), "a new state has no lanes");
+    assert_eq!(send(&mut hub, id, r#"LANE ADD 1-20 "Break music""#)[0], "202 LANE OK");
+    assert_eq!(send(&mut hub, id, r#"LANE ADD 2-10 "Crowd SFX""#)[0], "202 LANE OK");
+    hub.flush();
+    drop(hub);
+    // The venue now has channel 1 only: its lanes come back, channel 2's are left out and every screen is told.
+    let (mut hub, _) = start_with(&d, Core::with_channels([1]));
+    let id = hub.connect();
+    let st = state(&mut hub, id);
+    assert_eq!(st["channels"]["1"]["layers"]["20"]["name"], "Break music");
+    assert_eq!(st["channels"]["2"], Value::Null);
+    assert!(st["warning"].as_str().is_some_and(|w| w.contains("channel 2,")), "{}", st["warning"]);
     std::fs::remove_dir_all(d).unwrap();
 }

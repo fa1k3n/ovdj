@@ -87,9 +87,22 @@ class RinkDJ:
 
     # ---------- the RCP server ----------
 
+    # The lanes of a normal match, as a screen loading a game type sends them (#47: nothing is built in).
+    STANDARD_LANES = [
+        'LANE ADD 1-10 "Intermission" RESUME ON AUTO ON LOOP ON',
+        'LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON',
+        'LANE ADD 1-30 "Power play"',
+        'LANE ADD 1-40 "Penalty"',
+        'LANE ADD 1-50 "Away goal"',
+        'LANE ADD 1-60 "Home goal"',
+        'LANE ADD 2-10 "Crowd SFX"',
+    ]
+
     @keyword
     def start_rcp_server(self):
-        """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder.
+        """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder and a
+        default.toml with channels 1 and 2. The first start adds the lanes of a normal match, as a screen loading a
+        game type does; a restart gets them back from the saved state.
 
         Restarting keeps the port and the data folder, so the client can reconnect.
 
@@ -98,8 +111,13 @@ class RinkDJ:
             self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
         if self.rcp_port is None:
             self.rcp_port = _free_port()
+        first = not os.path.exists(f"{self.tmp}/rcp-data")
+        config = f"{self.tmp}/default.toml"
+        with open(config, "w") as f:
+            f.write('[[channel]]\nid = 1\noutput = "default"\n\n[[channel]]\nid = 2\noutput = "default"\n')
         exe = os.environ.get("RINKDJ_RCP", str(ROOT / "target/release/rinkdj-rcp"))
-        args = [exe, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}", "--data", f"{self.tmp}/rcp-data"]
+        args = [exe, "--config", config, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
+                "--data", f"{self.tmp}/rcp-data"]
         log = open(f"{self.tmp}/rcp.log", "a")
         self.rcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 15
@@ -107,11 +125,25 @@ class RinkDJ:
             if self.rcp.poll() is not None:
                 raise AssertionError("The RCP server stopped: " + self._tail("rcp.log"))
             try:
-                socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1).close()
-                return
+                conn = socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1)
             except OSError:
                 time.sleep(0.1)
+                continue
+            with conn:
+                if first:
+                    self._rcp_lines(conn, self.STANDARD_LANES)
+            return
         raise AssertionError("The RCP server did not start: " + self._tail("rcp.log"))
+
+    def _rcp_lines(self, conn, lines):
+        """Send RCP lines on a connection and check each is answered 202."""
+        conn.settimeout(5)
+        replies = conn.makefile("r", encoding="utf-8", newline="\r\n")
+        for line in lines:
+            conn.sendall((line + "\r\n").encode())
+            got = replies.readline().strip()
+            if not got.startswith("202"):
+                raise AssertionError(f"{line}: {got}")
 
     @keyword
     def stop_rcp_server(self):

@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, PairWith, Refusal, SessionOp, SpotifyOp, Topic};
+use crate::line::{self, Addr, Command, LaneOp, PairWith, Refusal, SessionOp, SpotifyOp, Topic};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
@@ -109,6 +109,8 @@ pub struct Hub {
     pub pairing: Pairing,
     /// Unix seconds at the hub's time 0, for when a screen was last seen.
     pub epoch: u64,
+    /// The file the venue (the channels) came from, for `setup` in the state; None: no file.
+    pub setup_file: Option<String>,
 }
 
 impl Hub {
@@ -132,6 +134,7 @@ impl Hub {
             warning: None,
             pairing: Pairing::fixed(),
             epoch: 0,
+            setup_file: None,
         };
         h.base = state::fingerprint(&h.show());
         h
@@ -167,6 +170,14 @@ impl Hub {
 
     /// Start from a saved state, nothing playing. Gives the audio instructions for its levels and curves.
     pub fn restore(&mut self, st: state::State) -> Vec<Audio> {
+        let lost = state::channels_missing(&self.core, &st.show);
+        if !lost.is_empty() {
+            let list = lost.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+            let (s, have) = if lost.len() == 1 { ("", "is") } else { ("s", "are") };
+            self.warn(format!(
+                "The saved state has lanes on channel{s} {list}, which {have} not in this server's setup (default.toml): those lanes are left out"
+            ));
+        }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
         audio.extend(state::apply_show(&mut self.core, &st.show));
         state::apply_match(&mut self.game, &st.show.match_);
@@ -255,7 +266,15 @@ impl Hub {
         state.insert("session".into(), self.session_json());
         state.insert("warning".into(), self.warning.clone().into());
         state.insert("spotify".into(), self.spotify.clone());
+        state.insert("setup".into(), self.setup_json());
         state
+    }
+
+    /// The venue as the server read it: the file, and what to tell the operator when it set up no channels.
+    fn setup_json(&self) -> Value {
+        let file = self.setup_file.as_deref().unwrap_or("default.toml");
+        let message = self.core.channels.is_empty().then(|| format!("No channels set up: add [[channel]] to {file} and restart the server"));
+        json!({"file": self.setup_file, "message": message})
     }
 
     /// A screen on the server's own machine: trusted.
@@ -516,7 +535,16 @@ impl Hub {
                     *fx = f;
                     reply_lines(name, reply)
                 }
-                Err(code) => vec![format!("{code} {name} ERROR")],
+                Err(code) => {
+                    // A lane on a channel the venue lacks: the reason, for the one setting it up.
+                    let why = match &cmd {
+                        Command::Lane(LaneOp::Add { addr, .. }) if code == 401 && !self.core.channels.contains_key(&addr.channel) => {
+                            format!(" channel {} is not in this server's setup (default.toml)", addr.channel)
+                        }
+                        _ => String::new(),
+                    };
+                    vec![format!("{code} {name} ERROR{why}")]
+                }
             },
         }
     }
@@ -841,7 +869,7 @@ mod tests {
     use crate::core::ClipInfo;
 
     fn hub() -> (Hub, Id) {
-        let mut core = Core::new();
+        let mut core = crate::script::standard();
         core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
         let mut h = Hub::new(core);
         let id = h.connect();
@@ -886,6 +914,40 @@ mod tests {
         assert!(out.audio.is_empty(), "the song plays on");
         let out = h.line(id, "STOP 1-60", 2_000);
         assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
+    }
+
+    #[test]
+    fn with_no_channels_the_state_says_so_and_a_lane_on_a_missing_channel_says_why() {
+        let mut hub = Hub::new(Core::new());
+        let id = hub.connect();
+        let out = hub.line(id, "INFO", 0);
+        let state: Value = serde_json::from_str(&out.lines[1].1).unwrap();
+        assert_eq!(state["channels"], json!({}));
+        assert_eq!(state["setup"]["file"], Value::Null);
+        assert!(state["setup"]["message"].as_str().unwrap().starts_with("No channels set up"), "{state}");
+        let out = hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0);
+        assert_eq!(lines(&out), ["401 LANE ERROR channel 3 is not in this server's setup (default.toml)"]);
+
+        let mut hub = Hub::new(Core::with_channels([1, 3]));
+        hub.setup_file = Some("/etc/rinkdj/default.toml".into());
+        let id = hub.connect();
+        let state: Value = serde_json::from_str(&hub.line(id, "INFO", 0).lines[1].1).unwrap();
+        assert_eq!(state["setup"], json!({"file": "/etc/rinkdj/default.toml", "message": null}));
+        assert_eq!(lines(&hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0)), ["202 LANE OK"]);
+        assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR"], "only LANE ADD names the channel");
+    }
+
+    #[test]
+    fn a_saved_state_with_lanes_on_a_channel_the_venue_lacks_warns() {
+        let mut from = Hub::new(crate::script::standard());
+        let id = from.connect();
+        from.line(id, "MIXER 1 DUCK 0.5", 0);
+        let st: state::State = serde_json::from_str(&from.state_json()).unwrap();
+        let mut hub = Hub::new(Core::with_channels([1]));
+        hub.restore(st);
+        assert_eq!(hub.core.channels[&1].lanes.len(), 6, "the saved lanes win");
+        let w = hub.warning.clone().expect("a warning");
+        assert!(w.contains("channel 2,") && w.contains("left out"), "{w}");
     }
 
     #[test]

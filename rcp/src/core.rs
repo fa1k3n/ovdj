@@ -282,7 +282,7 @@ impl MediaChange {
 /// How long a covered or resumed song fades when no MIX is given.
 pub const FADE: u64 = 800;
 
-/// The crossfade of the lanes that are AUTO by default (Intermission, Break music).
+/// The crossfade of a lane made AUTO ON without a MIX.
 pub const AUTO_MIX: u64 = 2000;
 
 pub struct Core {
@@ -341,35 +341,19 @@ impl Core {
         }
     }
 
-    /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2. The one
-    /// place the defaults live (a lane's defaults when an old file has no setting are these too); #47 moves them
-    /// to a config file.
+    /// No channels and no lanes: nothing is built in (#47). The venue's channels come from `default.toml`
+    /// ([`Core::with_channels`]); the lanes from the saved state, or from a game type a screen loads.
     pub fn new() -> Core {
-        // Layer, name, resume, AUTO and LOOP: background music plays back to back, round and round.
-        let music = [
-            (10, "Intermission", true, true),
-            (20, "Break music", true, true),
-            (30, "Power play", false, false),
-            (40, "Penalty", false, false),
-            (50, "Away goal", false, false),
-            (60, "Home goal", false, false),
-        ];
-        let lane = |n: &str, r: bool, bg: bool| Lane { auto: bg, mix: if bg { AUTO_MIX } else { 0 }, looping: bg, ..Lane::new(n, r) };
-        let ch1 = Channel {
-            master: 1.0,
-            duck: 1.0,
-            curve: Curve::default(),
-            output: None,
-            lanes: music.iter().map(|&(l, n, r, auto)| (l, lane(n, r, auto))).collect(),
-        };
-        let ch2 = Channel {
-            master: 1.0,
-            duck: 1.0,
-            curve: Curve::default(),
-            output: None,
-            lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect(),
-        };
-        Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None }
+        Core { channels: BTreeMap::new(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None }
+    }
+
+    /// The venue's channels, each at full level with no lanes. Channels have no priority between them.
+    pub fn with_channels(ids: impl IntoIterator<Item = u32>) -> Core {
+        let mut c = Core::new();
+        for id in ids {
+            c.channels.insert(id, Channel { master: 1.0, duck: 1.0, curve: Curve::default(), lanes: BTreeMap::new(), output: None });
+        }
+        c
     }
 
     fn lane(&mut self, a: Addr) -> Result<&mut Lane, u16> {
@@ -1198,7 +1182,7 @@ mod tests {
     use super::*;
 
     fn core() -> Core {
-        let mut c = Core::new();
+        let mut c = crate::script::standard();
         for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
             c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
         }

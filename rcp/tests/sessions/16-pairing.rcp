@@ -1,5 +1,6 @@
 # Pairing (#5): a screen from another computer does nothing until it is paired; one on the server's own machine
 # (every screen in the other session files) is trusted.
+setup standard
 media goals/a 10000
 pin 123456
 # The server's own screen sees the PIN.

@@ -1,4 +1,5 @@
 # Read marks, shared by every screen; the penalties running in MATCHINFO.
+setup standard
 ovr poller
 >> SUBSCRIBE MATCH
 [tablet]

@@ -486,6 +486,16 @@ try {
     await page.waitForSelector('#rows .row');
   });
 
+  await check('RW-21 a server with no channels set up: the screen says so, and the note goes once it has them', async () => {
+    assert.ok(await page.isHidden('#nosetup'));
+    await hook('/fake/nochannels');
+    await page.waitForSelector('#nosetup:not([hidden])');
+    assert.equal(await page.textContent('#nosetup'), 'No channels set up — see default.toml on the server');
+    await shot('no-channels');
+    await hook('/fake/nochannels?back=1');
+    await page.waitForSelector('#nosetup', { state: 'hidden' });
+  });
+
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
     const text = await page.evaluate(() => document.querySelector('.play').innerText + document.getElementById('dock').innerText);
     assert.doesNotMatch(text, /\b[12]-\d0\b|channel|layer|LOADBG|QUEUE|MATCH /i);

@@ -68,6 +68,24 @@ private slots:
         QVERIFY(at("MOVE 1-60 ").candidates.isEmpty()); // positions
     }
 
+    // A server with no channels or no lanes yet (#47): nothing to offer where a lane goes, the rest as usual.
+    void noChannelsOrLanes() {
+        RcpCompleter::Sources none;
+        auto at0 = [&](const QString &line) { return RcpCompleter::complete(line, int(line.size()), none); };
+        QVERIFY(at0("PLAY ").candidates.isEmpty());
+        QVERIFY(at0("PLAY 1-").candidates.isEmpty());
+        QCOMPARE(at0("PLAY 1-6").line, "PLAY 1-6");
+        QVERIFY(at0("INFO ").candidates.isEmpty());
+        QVERIFY(at0("LANE LIST ").candidates.isEmpty());
+        QCOMPARE(at0("LANE A").line, "LANE ADD ");
+        QVERIFY(at0("LANE ADD ").candidates.isEmpty()); // an address of a lane to be
+        QCOMPARE(at0("LANE ADD 3-10 Bells AU").line, "LANE ADD 3-10 Bells AUTO ");
+        QVERIFY(at0("LOADBG 1-60 go").candidates.isEmpty()); // no clips either
+        none.channels = {"3"};
+        QCOMPARE(inserts(at0("INFO ")), QStringList({"3"}));
+        QCOMPARE(inserts(at0("MIXER ")), QStringList({"3"}));
+    }
+
     void clipsQuotedWhenNeeded() {
         auto r = at("LOADBG 1-60 go");
         QCOMPARE(r.line, "LOADBG 1-60 goals/");

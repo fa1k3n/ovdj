@@ -1,4 +1,5 @@
 # Spec example "A home goal with an announcement": the goal song from its start point, ducked for the speaker.
+setup standard
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
 > LOADBG 1-60 goals/rock-the-rink SEEK 24000

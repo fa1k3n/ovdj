@@ -1,5 +1,6 @@
 # The lane model (#36): LOADBG adds to a lane, AUTO plays a lane back to back, CLEAR n removes an entry, and
 # STOP skips to the next song without starting it.
+setup standard
 media break/a 60000
 media break/b 50000
 media break/c 40000

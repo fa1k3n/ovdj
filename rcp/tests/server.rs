@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use rcp::core::{Audio, ClipInfo, Core};
+use rcp::core::{Audio, ClipInfo};
 use rcp::hub::Hub;
 use rcp::line::Addr;
 use rcp::server::{Shared, serve};
@@ -85,7 +85,7 @@ impl WsScreen {
 
 #[tokio::test]
 async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
-    let mut core = Core::new();
+    let mut core = rcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
     let played: Arc<Mutex<Vec<Audio>>> = Arc::default();
     let p = played.clone();
@@ -159,7 +159,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
 /// Pairing over the network: 127.0.0.1 is the server's own machine, 127.0.0.2 another computer.
 #[tokio::test]
 async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused() {
-    let mut core = Core::new();
+    let mut core = rcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
     let shared = Shared::new(Hub::new(core), Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -225,7 +225,7 @@ async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
 
 #[tokio::test]
 async fn a_silent_connection_is_closed_and_a_pinging_one_stays() {
-    let (tcp_at, ws_at) = start(Hub::new(Core::new()), Duration::from_millis(400)).await;
+    let (tcp_at, ws_at) = start(Hub::new(rcp::script::standard()), Duration::from_millis(400)).await;
     let mut silent = TcpScreen::new(tcp_at).await;
     let mut talking = TcpScreen::new(tcp_at).await;
     let mut ws_silent = WsScreen::new(ws_at).await;
@@ -258,7 +258,7 @@ async fn a_slow_lookup_holds_up_nothing() {
             held.push(sock); // accepted, never answered
         }
     });
-    let mut hub = Hub::new(Core::new());
+    let mut hub = Hub::new(rcp::script::standard());
     hub.game.lists = true;
     let (tcp_at, _) = start(hub, Duration::from_secs(15)).await;
     let mut bench = TcpScreen::new(tcp_at).await;
@@ -270,7 +270,7 @@ async fn a_slow_lookup_holds_up_nothing() {
 /// A screen on another computer that has not paired may PING, and the 15 s rule holds for it as for the others.
 #[tokio::test]
 async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
-    let (tcp_at, _) = start(Hub::new(Core::new()), Duration::from_millis(400)).await;
+    let (tcp_at, _) = start(Hub::new(rcp::script::standard()), Duration::from_millis(400)).await;
     let mut silent = TcpScreen::over(from_elsewhere(tcp_at).await);
     let mut talking = TcpScreen::over(from_elsewhere(tcp_at).await);
     talking.send("HELLO 0.1 phone\r\n").await;

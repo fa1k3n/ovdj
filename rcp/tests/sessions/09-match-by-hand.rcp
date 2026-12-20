@@ -1,4 +1,5 @@
 # Score, period and clock set by hand before OVR is connected.
+setup standard
 > SUBSCRIBE MATCH
 < 201 SUBSCRIBE OK
 < ...

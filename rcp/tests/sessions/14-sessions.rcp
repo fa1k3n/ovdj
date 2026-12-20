@@ -1,5 +1,6 @@
 # SESSION: saved shows. A session keeps the lanes, what is cued, Up next, Played, the start points and the
 # match's own values; the state says its name and whether it has unsaved changes.
+setup standard
 media goals/glory 198000
 >> SUBSCRIBE STATE
 > SESSION INFO
