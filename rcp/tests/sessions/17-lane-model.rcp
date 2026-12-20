@@ -79,7 +79,7 @@ media sfx/noise 4000
 > LANE SET 1-20 AUTO ON MIX 0
 < 202 LANE OK
 < 101 LANE
-< {"layer":"1-20","name":"Break music","resume":true,"auto":true,"mix":0,"volume":1.0}
+< {"layer":"1-20","name":"Break music","resume":true,"auto":true,"mix":0,"loop":true,"volume":1.0}
 >> LOADBG 1-20 break/a
 @ +39999
 @ +1
@@ -93,7 +93,7 @@ media sfx/noise 4000
 > LANE SET 1-20 AUTO OFF
 < 202 LANE OK
 < 101 LANE
-< {"layer":"1-20","name":"Break music","resume":true,"auto":false,"mix":0,"volume":1.0}
+< {"layer":"1-20","name":"Break music","resume":true,"auto":false,"mix":0,"loop":true,"volume":1.0}
 >> LOADBG 1-20 break/b
 @ +60000
 < 101 END
@@ -105,8 +105,8 @@ media sfx/noise 4000
 <~ {"foreground":null,"background":{"clip":"break/b"}}
 > LANE LIST 1
 < 200 LANE OK
-< 1-10 Intermission RESUME ON AUTO ON MIX 2000
-< 1-20 "Break music" RESUME ON AUTO OFF MIX 0
+< 1-10 Intermission RESUME ON AUTO ON MIX 2000 LOOP ON
+< 1-20 "Break music" RESUME ON AUTO OFF MIX 0 LOOP ON
 < ...
 < ...
 < ...

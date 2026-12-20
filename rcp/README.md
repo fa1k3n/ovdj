@@ -277,7 +277,7 @@ Only one Spotify track can sound at a time (one stream per account):
 ## Saved state
 
 The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
-each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, the start points, the mixer (master volume, duck, curve per channel), the match's
+each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, LOOP, the start points, the mixer (master volume, duck, curve per channel), the match's
 own values (the OVR game followed; score, period and clock as last set by hand; never names or events from OVR),
 and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
 and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
@@ -289,7 +289,7 @@ what was cued then goes first among the waiting ones.
 
 Files from before the lane model still load: a lane's `queue` becomes its waiting songs (the first of them the
 cue when nothing was cued), and a lane without `auto` gets the default lane's setting (Intermission and Break
-music ON, others OFF).
+music ON, others OFF). A lane without `loop` (a file from before #46) gets the default lane's LOOP the same way.
 
 **A damaged file** is kept aside as `rcp-state.json.broken-TIME` and the backup used; with no usable backup the
 server starts with the default lanes. Either way every screen is told:
@@ -319,6 +319,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
 | `PLAY ch-layer [clip] [SEEK ms] [MIX ms] ALONGSIDE` | That play **mixes** with whatever sounds on the channel: it neither covers, suspends nor ends the other lanes, and a lane that starts later (higher or lower) neither covers nor ends it. It does not count as sounding over a covered lane, so that lane comes back as usual when the plain play above it stops. DUCK, VOLUME, MASTERVOLUME, CURVE and STOP apply as usual, and Stop music's per-lane STOPs stop it too. `PLAY` and `INFO` show `"alongside": true` on it (the key is left out otherwise). For preset pads and crowd sound effects (a horn over a cheer). A plain PLAY keeps the covering model. Only one Spotify track can sound at a time still (the dip) |
 | `LANE SET ch-layer AUTO ON\|OFF [MIX ms]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared, replaced or failed does not |
+| `LANE SET ch-layer LOOP ON\|OFF` | `202`. OFF (the default): the lane ends after its last song. ON: once the last song has ended (nothing cued or waiting), the lane starts over: Played goes back to waiting in the order it played (first played, first again) and the first becomes the cue (`LOADBG`, `WAITING`). With AUTO ON the lane plays on into song 1 with its MIX, an endless playlist; with AUTO OFF the next press plays song 1. STOP on the last song wraps the cue to song 1 and starts nothing, as STOP never does. Any end but CLEAR wraps (finished, stopped, replaced, failed); a song played with `PLAY lane clip` is in Played and so comes round too. Turning LOOP ON on a lane that has played everything and plays nothing wraps it at once |
 
 This differs from CasparCG on purpose: there `LOADBG` replaces the background; here it adds to the lane, and
 `REPLACE` gives CasparCG's behaviour. A move (Planning's drag) is `MOVE ch-layer from to`.
@@ -329,7 +330,11 @@ What waits and Played come as an event on topic STATE when they change (the cue 
     {"seq":9,"rev":21,"layer":"1-20","waiting":[{"clip":"break/c","seek":0}],"played":[{"clip":"break/a"}]}
 
 `played` is newest first. A lane's state in `SUBSCRIBE` and `INFO` has `"background"` (the cue), `"waiting"`,
-`"played"`, `"auto"` and `"mix"`, so no list command is needed.
+`"played"`, `"auto"`, `"mix"` and `"loop"`, so no list command is needed.
+
+**LOOP is the lane's list, not one clip.** CasparCG's `LOOP` repeats one clip; ours starts the lane's list over.
+With one song in the lane that is the same thing: the song repeats (gapless with `MIX 0`, else crossfaded into
+itself). Intermission (1-10) and Break music (1-20) are LOOP ON by default.
 
 **Stop music, bottom-up.** A screen that stops "everything" sends one `STOP` per sounding or covered lane, the
 lowest layer first on each channel (`MIX 800` for Stop music, `MIX 0` for Stop now). Stopping the top lane first
@@ -340,20 +345,20 @@ for a moment before its own STOP arrived; bottom-up, it is gone first and nothin
 
 | Command | Reply |
 |---|---|
-| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000` (the name quoted when it needs it) |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME and AUTO are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it) |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME, AUTO and LOOP are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, waiting songs and Played go with it) |
-| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms]` | `202`, any of them |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF]` | `202`, any of them |
 
 Names are 1 to 60 characters. Events, on topic STATE, when something changed:
 
     101 LANE
-    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"auto":false,"mix":0,"volume":1.0}
+    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"auto":false,"mix":0,"loop":false,"volume":1.0}
     101 LANE
     {"seq":6,"rev":13,"layer":"1-35","removed":true}
 
 The default lanes (1-10 … 1-60, 2-10) are the lanes of a new state; the channels are fixed (1 and 2). Intermission
-(1-10) and Break music (1-20) are AUTO ON with MIX 2000; the others are AUTO OFF.
+(1-10) and Break music (1-20) are AUTO ON with MIX 2000 and LOOP ON; the others are AUTO OFF and LOOP OFF.
 
 ## Start points
 
@@ -374,7 +379,7 @@ Each lane's state in `SUBSCRIBE` and `INFO` has `"starts": {"goals/glory": 30000
 
 ## Sessions
 
-A session is a saved show: the lanes (with AUTO and its MIX), what is cued, what waits, Played, the start points and the match's own
+A session is a saved show: the lanes (with AUTO and its MIX, and LOOP), what is cued, what waits, Played, the start points and the match's own
 values (as in the saved state, without the mixer). Sessions are files in `DATA/sessions/` (`NAME.rcp.json`,
 the name in lower case with dashes, so they do not collide with the engine's), written by the same rules, each
 with its `.bak`.

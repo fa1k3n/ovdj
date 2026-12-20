@@ -2,7 +2,7 @@
 //! (DATA/sessions/NAME.rcp.json). The files follow the save rules of `rinkdj-store` (#2): written whole through a
 //! temporary file, a `.bak` of the last but one, and a damaged file kept aside with the backup used instead.
 //!
-//! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, volume), what each has cued, what
+//! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, LOOP, volume), what each has cued, what
 //! waits behind the cue, Played, the start points, and the match's manual values and the OVR game followed; never names read from OVR. The state is a
 //! show plus the mixer (master volume, duck, curve per channel) and which session it came from.
 //!
@@ -46,6 +46,9 @@ pub struct SavedLane {
     pub auto: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<u64>,
+    /// LOOP; a file from before LOOP has none, and the lane gets the default lane's (OFF for others).
+    #[serde(rename = "loop", default, skip_serializing_if = "Option::is_none")]
+    pub looping: Option<bool>,
     #[serde(default)]
     pub cued: Option<SavedCue>,
     /// What waits behind the cue. Files from before the lane model call it `queue`.
@@ -141,6 +144,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         resume: l.resume,
         auto: Some(l.auto),
         mix: Some(l.mix),
+        looping: Some(l.looping),
         volume: l.volume,
         cued,
         waiting,
@@ -171,6 +175,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 let default = defaults.channels.get(c).and_then(|ch| ch.lanes.get(n));
                 l.auto = s.auto.unwrap_or_else(|| default.is_some_and(|d| d.auto));
                 l.mix = s.mix.unwrap_or_else(|| default.filter(|d| d.auto == l.auto).map_or(0, |d| d.mix));
+                l.looping = s.looping.unwrap_or_else(|| default.is_some_and(|d| d.looping));
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
                 l.waiting = s.waiting.iter().map(unsave).collect();
@@ -484,8 +489,10 @@ mod tests {
         c.apply(&load(60, "goals/b", None), 0).unwrap();
         c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false }, 0).unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: Some(true), mix: Some(0) }), 0).unwrap();
-        c.apply(&Command::Lane(LaneOp::Set { addr: at(20), name: None, resume: None, auto: Some(false), mix: None }), 0).unwrap();
+        c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: Some(true), mix: Some(0), looping: None }), 0).unwrap();
+        c.apply(&Command::Lane(LaneOp::Set { addr: at(20), name: None, resume: None, auto: Some(false), mix: None, looping: Some(false) }), 0)
+            .unwrap();
+        c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: None, mix: None, looping: Some(true) }), 0).unwrap();
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };
@@ -505,6 +512,9 @@ mod tests {
         assert_eq!(pause.waiting[0].clip, "goals/b", "what was cued goes first among the waiting");
         assert!(!pause.auto, "AUTO OFF is kept");
         assert_eq!(pause.mix, crate::core::AUTO_MIX, "and its MIX");
+        assert!(!pause.looping, "LOOP OFF is kept");
+        assert!(fresh.channels[&1].lanes[&60].looping, "LOOP ON is kept");
+        assert!(fresh.channels[&1].lanes[&10].looping, "Intermission keeps its default LOOP");
         let goal = &fresh.channels[&1].lanes[&60];
         assert_eq!(goal.bg.as_ref().unwrap().seek, 24_000);
         assert_eq!(goal.waiting[0].clip, "goals/b");
@@ -534,10 +544,14 @@ mod tests {
         assert_eq!(save.waiting.len(), 1);
         assert!(!save.auto && save.mix == 0, "a lane of its own is OFF");
         assert!(!c.channels[&1].lanes[&60].auto);
+        assert!(pause.looping, "Break music gets its default LOOP");
+        assert!(!save.looping && !c.channels[&1].lanes[&60].looping, "the others are LOOP OFF");
         // Saved again, it says `waiting` and AUTO.
         let json = serde_json::to_value(show(&c, &SavedMatch::default())).unwrap();
         assert_eq!(json["lanes"]["1"]["20"]["waiting"][0]["clip"], "goals/a");
         assert_eq!(json["lanes"]["1"]["20"]["auto"], true);
+        assert_eq!(json["lanes"]["1"]["20"]["loop"], true);
+        assert_eq!(json["lanes"]["1"]["35"]["loop"], false);
         assert!(json["lanes"]["1"]["20"].get("queue").is_none());
     }
 

@@ -63,22 +63,24 @@ pub struct MatchSet {
 pub enum LaneOp {
     /// Every lane, or a channel's.
     List(Option<u32>),
-    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms]`.
+    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF]`.
     Add {
         addr: Addr,
         name: String,
         resume: bool,
         auto: bool,
         mix: Option<u64>,
+        looping: bool,
     },
     Remove(Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms]`, any of them.
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF]`, any of them.
     Set {
         addr: Addr,
         name: Option<String>,
         resume: Option<bool>,
         auto: Option<bool>,
         mix: Option<u64>,
+        looping: Option<bool>,
     },
 }
 
@@ -581,20 +583,21 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
     }
 }
 
-/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`.
+/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`.
 #[derive(Default)]
 struct LaneSettings {
     name: Option<String>,
     resume: Option<bool>,
     auto: Option<bool>,
     mix: Option<u64>,
+    looping: Option<bool>,
 }
 
 fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
     for pair in p.chunks(2) {
         let k = pair[0].to_ascii_uppercase();
-        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX") {
+        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP") {
             return Err(Refusal::Bad);
         }
         let v = pair.get(1).ok_or(Refusal::Missing)?;
@@ -602,6 +605,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "NAME" => s.name = Some(v.clone()),
             "RESUME" => s.resume = Some(on_off(v)?),
             "AUTO" => s.auto = Some(on_off(v)?),
+            "LOOP" => s.looping = Some(on_off(v)?),
             _ => s.mix = Some(num(v)?),
         }
     }
@@ -630,7 +634,14 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
             if s.name.is_some() {
                 return Err(Refusal::Bad);
             }
-            LaneOp::Add { addr, name, resume: s.resume.unwrap_or(false), auto: s.auto.unwrap_or(false), mix: s.mix }
+            LaneOp::Add {
+                addr,
+                name,
+                resume: s.resume.unwrap_or(false),
+                auto: s.auto.unwrap_or(false),
+                mix: s.mix,
+                looping: s.looping.unwrap_or(false),
+            }
         }
         "REMOVE" => {
             if rest.len() > 1 {
@@ -644,7 +655,7 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
                 return Err(Refusal::Missing);
             }
             let s = lane_settings(&rest[1..])?;
-            LaneOp::Set { addr, name: s.name, resume: s.resume, auto: s.auto, mix: s.mix }
+            LaneOp::Set { addr, name: s.name, resume: s.resume, auto: s.auto, mix: s.mix, looping: s.looping }
         }
         _ => return Err(Refusal::Bad),
     })
@@ -917,15 +928,15 @@ mod tests {
         assert_eq!(parse("LANE LIST 1-10").cmd, Err(Refusal::Bad));
         assert_eq!(
             parse(r#"LANE ADD 1-35 "Face-off" RESUME on"#).cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Face-off".into(), resume: true, auto: false, mix: None }))
+            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Face-off".into(), resume: true, auto: false, mix: None, looping: false }))
         );
         assert_eq!(
             parse("LANE ADD 1-35 Warm-up").cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: false, mix: None }))
+            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: false, mix: None, looping: false }))
         );
         assert_eq!(
             parse("LANE ADD 1-35 Warm-up AUTO ON MIX 0").cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: true, mix: Some(0) }))
+            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: true, mix: Some(0), looping: false }))
         );
         assert_eq!(parse("LANE ADD 1 X").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("LANE ADD 1-35").cmd, Err(Refusal::Missing));
@@ -934,11 +945,11 @@ mod tests {
         assert_eq!(parse("LANE REMOVE 1-35").cmd, Ok(Command::Lane(LaneOp::Remove(a))));
         assert_eq!(
             parse(r#"LANE SET 1-35 NAME "Big save" RESUME OFF"#).cmd,
-            Ok(Command::Lane(LaneOp::Set { addr: a, name: Some("Big save".into()), resume: Some(false), auto: None, mix: None }))
+            Ok(Command::Lane(LaneOp::Set { addr: a, name: Some("Big save".into()), resume: Some(false), auto: None, mix: None, looping: None }))
         );
         assert_eq!(
             parse("LANE SET 1-35 auto on mix 1500").cmd,
-            Ok(Command::Lane(LaneOp::Set { addr: a, name: None, resume: None, auto: Some(true), mix: Some(1500) }))
+            Ok(Command::Lane(LaneOp::Set { addr: a, name: None, resume: None, auto: Some(true), mix: Some(1500), looping: None }))
         );
         assert_eq!(parse("LANE SET 1-35 AUTO MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LANE SET 1-35 AUTO ON MIX").cmd, Err(Refusal::Missing));
