@@ -10,14 +10,19 @@
 //! - `[name]` talks as another screen from here on (a new connection the first time).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length` puts a clip in the fake media index.
+//! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
+//!   for the game followed; `ovr fail`: a fetch failed.
 //! - `#` starts a comment; empty lines are skipped.
 
 use std::collections::{HashMap, VecDeque};
 
 use serde_json::Value;
 
+use std::path::Path;
+
 use crate::core::{ClipInfo, Core};
 use crate::hub::{Hub, Id, Out};
+use crate::ovr;
 
 struct Screen {
     id: Id,
@@ -26,6 +31,11 @@ struct Screen {
 
 /// Run a session file; the error names the line that failed and why.
 pub fn run(text: &str) -> Result<(), String> {
+    run_in(text, None)
+}
+
+/// Run a session file whose `ovr` pages are read from `dir`.
+pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let mut hub = Hub::new(Core::new());
     let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
@@ -56,6 +66,25 @@ pub fn run(text: &str) -> Result<(), String> {
             let mut w = rest.split_whitespace();
             let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else { return Err(at("media takes a clip and a length".into())) };
             hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None });
+        } else if let Some(rest) = l.strip_prefix("ovr ") {
+            ensure_read(&screens[&cur])?;
+            let game = hub.game.game.clone().unwrap_or_default();
+            let mut w = rest.split_whitespace();
+            let what = w.next().unwrap_or("");
+            let read = |f: Option<&str>| -> Result<String, String> {
+                let (Some(dir), Some(f)) = (dir, f) else { return Err(at("ovr page and lineup take a file, and need a folder".into())) };
+                std::fs::read_to_string(dir.join(f)).map_err(|e| at(format!("{f}: {e}")))
+            };
+            let out = match what {
+                "fail" => hub.ovr_failed(&game),
+                "page" => hub.ovr_page(&game, ovr::parse_events(&read(w.next())?).ok_or_else(|| at("not an events page".into()))?),
+                "lineup" => {
+                    hub.ovr_roster(&game, ovr::parse_lineup(&read(w.next())?).ok_or_else(|| at("not a line-up page".into()))?);
+                    Out::default()
+                }
+                _ => return Err(at("ovr takes page, lineup or fail".into())),
+            };
+            deliver(out, &mut screens);
         } else if let Some(line) = l.strip_prefix(">> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;

@@ -11,9 +11,12 @@ name = "rcp"
 [features]
 # The TCP edge (rinkdj-rcp), for trying RCP by hand from a terminal. The library itself does no I/O.
 server = ["dep:tokio"]
+# Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
+ovr = ["server", "dep:reqwest"]
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
 
 [[bin]]
