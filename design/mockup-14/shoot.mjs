@@ -15,7 +15,7 @@ const shots = [
   ['14-5-undo-ring', 'dock=open&tab=events&undo=1'],
   ['14-6-settings-ovr', 'view=settings'],
   ['14-7-ovr-off', 'ovr=0'],
-  ['14-8-collapsed-sound-effects', 'dock=collapsed&page=sfx'],
+  ['14-8-dock-events-1920x1080', 'dock=open&tab=events', 1920, 1080],
 ];
 const browser = await chromium.launch({ executablePath: `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell` });
 for (const [name, qs, w = 1456, h = 816] of shots) {

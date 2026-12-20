@@ -9,7 +9,7 @@
 <!--
   Mockup for issue #14: the reference look with the OVR dock. Static; the state comes from the URL:
     ?dock=collapsed|open|max  &tab=events|home|away|officials  &pre=1 (before puck drop)  &undo=1 (undo ring inset)
-    ?view=settings   ?ovr=0 (OVR connection off: no Game sheet)  &page=sfx (the Sound effects pad page)   &coverArt=0 (the per-controller Cover art switch off: pads without art)
+    ?view=settings   ?ovr=0 (OVR connection off: no Game sheet)   &coverArt=0 (the per-controller Cover art switch off: pads without art)
   The dock is the "Game sheet" (Swedish "Matchprotokoll").
   All teams, players, officials and tracks are invented.
 -->
@@ -113,11 +113,13 @@ if (view === 'play') {
   const pad = (ic, col, t, s, cls = '', fill = 0, state = 'CUED', before = false) => `<div class="card pad ${cls} ${s?'':'empty'}">${fill ? `<div class="fill" style="width:${fill}%"></div>` : ''}
     <div class="ptop"><span class="ic" style="color:${col}">${S(I[ic],30)}</span>${s ? `<span class="st ${state==='CUED'?'':'pl'}">${state}</span>${art(s, before)}` : ''}</div>
     <b>${t}</b><span class="tr">${s || 'Nothing cued'}</span></div>`;
-  // the "Sound effects" preset page: always loaded, one sound per pad
-  const sfx = (ic, col, t, len, playing) => `<div class="card pad sfx ${playing?'playing':''}">${playing?'<div class="fill" style="width:40%"></div>':''}
-    <div class="ptop"><span class="ic" style="color:${col}">${S(I[ic],28)}</span>${playing?'<span class="st pl">PLAYING</span>':''}</div><b>${t}</b><span class="tr">${len}</span></div>`;
-  const page = q.get('page') || 'game';
-  const ptabs = `<div class="ptabs"><span class="${page==='game'?'on':''}">Game</span><span class="${page==='sfx'?'on':''}">Sound effects</span></div>`;
+  // one row of smaller preset pads: always-loaded sound effects, one sound per pad, tap plays it.
+  // Shown only when the Game sheet leaves room for it under the slot pads (see layoutPresets below).
+  var pre1 = (ic, col, t, len, playing) => `<div class="card ppad ${playing?'playing':''}">${playing?'<div class="fill" style="width:40%"></div>':''}
+    <span class="ic" style="color:${col}">${S(I[ic],22)}</span><span class="tx"><b>${t}</b><span class="len">${playing?'PLAYING · 0:04':len}</span></span></div>`;
+  var presets = [['horn','var(--home)','Goal horn','0:06',!pre],['drum','var(--acc)','Drumline','0:08'],['ingame','#f08a6a','Cheer','0:08'],
+    ['tracks','var(--violet)','Charge!','0:05'],['tracks','var(--violet)','Let\'s go','0:04'],['bell','var(--pink)','Buzzer','0:02'],['horn','var(--yellow)','Air horn','0:02'],
+    ['drum','var(--acc)','Clap clap','0:03'],['ingame','#f08a6a','Chant','0:10'],['loop','var(--ok)','Siren','0:05'],['whistle','var(--pink)','Whistle','0:01']];
   const gamePads = `<section class="pads">
     ${pad('puck','var(--home)','Home goal','Rock The Rink','wide' + (pre?'':' playing'), pre?0:43, pre?'CUED':'PLAYING · 1:52')}
     ${pad('net','var(--acc)','Away goal','Unstoppable')}
@@ -127,17 +129,12 @@ if (view === 'play') {
     ${pad('burst','#f08a6a','Crowd SFX','Crowd Eruption')}
     ${pad('loop','var(--ok)','Intermission', pre ? 'Glacier Drive' : 'Sand Between Songs', pre ? 'playing' : '', pre ? 18 : 0, pre ? 'PLAYING · 3:51' : 'CUED')}
   </section>`;
-  const sfxPads = `<section class="pads sfxp">
-    ${sfx('horn','var(--home)','Goal horn','0:06',true)}${sfx('horn','var(--yellow)','Air horn','0:02')}${sfx('tracks','var(--violet)','Organ: Charge!','0:05')}${sfx('tracks','var(--violet)','Organ: Let\'s go','0:04')}
-    ${sfx('ingame','#f08a6a','Crowd cheer','0:08')}${sfx('ingame','#f08a6a','Crowd chant','0:10')}${sfx('drum','var(--acc)','Drum roll','0:04')}${sfx('drum','var(--acc)','Clap clap','0:03')}
-    ${sfx('bell','var(--pink)','Buzzer','0:02')}${sfx('whistle','var(--pink)','Whistle','0:01')}${sfx('loop','var(--ok)','Siren','0:05')}${sfx('drum','var(--yellow)','Stomp stomp clap','0:06')}
-  </section>`;
   const play = document.createElement('div'); play.className = 'play';
   play.innerHTML = `
   <section class="card np"><div class="cover ${pre?'warm':'crowd'}"></div><div class="info">
     <div class="t"><b>${pre ? 'Glacier Drive' : 'Rock The Rink'}</b><i>${pre ? 'Intermission' : 'Home goal'}</i><span class="tm">${pre ? '0:51 / 4:42' : '1:26 / 3:18'}</span></div>
     <div class="wave">${bars.join('')}<span class="ph" style="left:${playedTo*100}%"></span></div></div></section>
-  ${ptabs}${page==='sfx' ? sfxPads : gamePads}
+  <div class="padcol">${gamePads}<section class="presets"></section></div>
   <aside class="side">
     <div class="ann">${S(I.mic,46,'stroke-width="1.6"')}<b>Announce</b><span>Lowers music to 20%</span></div>
     <div class="card slider"><div class="l"><span>Music during announcements</span><b>20%</b></div><div class="trk"><i></i></div></div>
@@ -204,6 +201,21 @@ if (view === 'play') {
       <div class="srow big"><div class="lbl"><b>OVR connection</b><span>On: the Game sheet shows at the bottom of In-game (events, line-ups, officials) and RinkDJ keeps fetching from OVR. Off: the Game sheet is hidden and fetching stops.</span></div><span class="swl">On</span><span class="sw on"></span></div>
       <div class="srow sub"><div class="lbl"><b>Game</b><span>Norrvik Polar Bears – Hamnö Tigers · today 18:30 · Norrvik Arena</span></div><span class="btnx">Change…</span></div>
     </div></div>`;
+}
+
+// ---------- preset row: only when there is room ----------
+// Slot pads get up to SLOT_MAX; the preset row shows only if the slot pads can still have SLOT_MIN.
+if (view === 'play') {
+  const col = document.querySelector('.padcol'), slot = col.querySelector('.pads'), row = col.querySelector('.presets');
+  const SLOT_MIN = 2 * 130 + 12, SLOT_MAX = 2 * 210 + 12, ROW = 54, GAP = 12;
+  const H = col.clientHeight;
+  const show = H >= SLOT_MIN + GAP + ROW;
+  if (show) {
+    const n = Math.max(4, Math.floor(col.clientWidth / 160));
+    row.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`;
+    row.innerHTML = presets.slice(0, n).map(p => pre1(...p)).join('');
+  } else row.remove();
+  slot.style.height = Math.min(SLOT_MAX, H - (show ? GAP + ROW : 0)) + 'px';
 }
 
 // ---------- undo ring (inset) ----------
