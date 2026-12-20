@@ -1,0 +1,46 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+:root{--bg:#002b36;--panel:#073642;--line:#1a4d5a;--ink:#99a7a7;--strong:#eee8d5;--mute:#5f7a80;--acc:#2075b0;--sent:#93a1a1;--ok:#859900;--err:#dc322f;--ev:#2aa198;--time:#586e75;--warn:#b58900;--blue:#268bd2}
+*{box-sizing:border-box}body{margin:0;background:#00161c;font:13px "Noto Sans",sans-serif;color:var(--ink)}
+.win{width:980px;height:620px;margin:20px;background:var(--bg);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px #0008}
+.bar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.dot{width:8px;height:8px;border-radius:4px;background:var(--ok)}
+.title{color:var(--strong);font-weight:600}.addr{color:var(--mute);font-family:"Noto Sans Mono",monospace;font-size:12px}
+.sp{flex:1}.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg span{padding:4px 10px;font-size:12px}.seg .on{background:var(--acc);color:#fdf6e3}
+.btn{padding:4px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px}.btn.on{border-color:var(--warn);color:var(--warn)}
+.log{flex:1;padding:8px 0;font:12.5px/1.55 "Noto Sans Mono",monospace;overflow:hidden}
+.r{display:flex;gap:10px;padding:0 12px;white-space:pre}.t{color:var(--time)}.a{width:16px;text-align:center;font:bold 15px "Noto Sans",sans-serif}
+.s{color:var(--sent)}.s .a{color:var(--blue)}.ok{color:var(--ok)}.er{color:var(--err)}.ev{color:var(--ev)}.ev .b{color:#4e8f8a}
+.rq{color:var(--mute)}.b{color:var(--ink)}
+.inp{position:relative;border-top:1px solid var(--line);background:var(--panel);padding:8px 12px;font:13px "Noto Sans Mono",monospace;color:var(--strong);display:flex;gap:8px}
+.pr{color:var(--acc)}.cur{display:inline-block;width:8px;height:15px;background:var(--strong);vertical-align:-3px}
+.pop{position:absolute;left:92px;bottom:40px;width:300px;background:#0b4050;border:1px solid var(--line);border-radius:6px;padding:4px 0;font-size:12.5px;box-shadow:0 6px 20px #0009}
+.pop div{display:flex;justify-content:space-between;padding:3px 10px}.pop .sel{background:var(--acc);color:#fdf6e3}.pop .h{color:var(--mute)}.pop .sel .h{color:#d7e6f0}
+.foot{padding:4px 12px;font-size:11px;color:var(--mute);background:var(--panel)}
+</style></head><body><div class="win">
+<div class="bar"><span class="dot"></span><span class="title">RCP</span><span class="addr">127.0.0.1:5270 · desktop-nuc</span><span class="sp"></span>
+<div class="seg"><span>All</span><span class="on">No TIME</span></div><span class="btn on">Paused ⏸</span><span class="btn">Copy</span><span class="btn">Clear</span></div>
+<div class="log">
+<div class="r s"><span class="t">21:04:12.031</span><span class="a">→</span><span>HELLO 0.1 desktop-nuc <span class="rq">REQ k3x1-1</span></span></div>
+<div class="r ok"><span class="t">21:04:12.034</span><span class="a">←</span><span>201 HELLO OK  <span class="b">{"server":"RinkDJ 0.1","protocol":"0.1"}</span></span></div>
+<div class="r s"><span class="t">21:04:12.035</span><span class="a">→</span><span>SUBSCRIBE <span class="rq">REQ k3x1-2</span></span></div>
+<div class="r ok"><span class="t">21:04:12.041</span><span class="a">←</span><span>201 SUBSCRIBE OK  <span class="b">{"seq":0,"rev":42,"channels":{"1":{"mastervolume":1.0,…</span></span></div>
+<div class="r s"><span class="t">21:04:12.042</span><span class="a">→</span><span>CLS <span class="rq">REQ k3x1-3</span></span></div>
+<div class="r ok"><span class="t">21:04:12.049</span><span class="a">←</span><span>200 CLS OK  <span class="b">(38 lines)</span></span></div>
+<div class="r s"><span class="t">21:05:40.517</span><span class="a">→</span><span>PING <span class="rq">REQ k3x1-4</span></span></div>
+<div class="r ok"><span class="t">21:05:40.519</span><span class="a">←</span><span>201 PING OK  <span class="b">PONG</span></span></div>
+<div class="r s"><span class="t">21:06:02.200</span><span class="a">→</span><span>LOADBG 1-60 goals/rock-the-rink SEEK 24000 <span class="rq">REQ k3x1-5</span></span></div>
+<div class="r ok"><span class="t">21:06:02.204</span><span class="a">←</span><span>202 LOADBG OK</span></div>
+<div class="r ev"><span class="t">21:06:02.204</span><span class="a">⇐</span><span>101 LOADBG  <span class="b">{"seq":7,"rev":43,"layer":"1-60","clip":"goals/rock-the-rink","seek":24000,"hot":true}</span></span></div>
+<div class="r ev"><span class="t">21:06:02.205</span><span class="a">⇐</span><span>101 SESSION  <span class="b">{"seq":8,"rev":44,"name":"Final 3","modified":true}</span></span></div>
+<div class="r s"><span class="t">21:06:09.880</span><span class="a">→</span><span>PLAY 1-61 <span class="rq">REQ k3x1-6</span></span></div>
+<div class="r er"><span class="t">21:06:09.882</span><span class="a">←</span><span>401 PLAY ERROR</span></div>
+<div class="r s"><span class="t">21:06:15.002</span><span class="a">→</span><span>PLAY 1-60 <span class="rq">REQ k3x1-7</span></span></div>
+<div class="r ok"><span class="t">21:06:15.004</span><span class="a">←</span><span>202 PLAY OK</span></div>
+<div class="r ev"><span class="t">21:06:15.004</span><span class="a">⇐</span><span>101 PLAY  <span class="b">{"seq":9,"rev":45,"layer":"1-60","clip":"goals/rock-the-rink","position":24000,"length":198000}</span></span></div>
+<div class="r ev"><span class="t">21:06:31.140</span><span class="a">⇐</span><span>101 MATCH  <span class="b">{"seq":10,"id":"0724-goal-TBY","type":"goal","period":1,"clock":"07:24",…}</span></span></div>
+</div>
+<div class="inp"><span class="pr">rcp&gt;</span><span>PLAY 1-<span class="cur"></span></span>
+<div class="pop"><div class="sel"><span>1-60</span><span class="h">Home goal</span></div><div><span>1-50</span><span class="h">Away goal</span></div><div><span>1-40</span><span class="h">Penalty</span></div><div><span>1-30</span><span class="h">Power play</span></div><div><span>1-20</span><span class="h">Pause music</span></div><div><span>1-10</span><span class="h">Intermission</span></div></div></div>
+<div class="foot">Tab complete · ↑↓ history · Enter send · Esc close popup · Ctrl+Shift+T hide</div>
+</div></body></html>

@@ -1,0 +1,307 @@
+#include "rcpcompleter.h"
+#include "rcpclient.h"
+#include "rcpline.h"
+
+#include <QVariantList>
+
+using Candidate = RcpCompleter::Candidate;
+using Cands = QList<Candidate>;
+
+namespace {
+
+/// Commands and their parameters, for the hints.
+const QList<QPair<QString, QString>> Commands = {
+    {"LOADBG", "lane clip [SEEK ms] [MIX ms]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms]"},
+    {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "channel|lane [MIX ms]"}, {"CLEAR", "lane"},
+    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"}, {"QUEUE", "lane ADD|REMOVE|MOVE|NEXT|PREV|LIST|HISTORY"},
+    {"START", "lane clip [ms]"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
+    {"MATCH", "INFO|SET|GAME|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"},
+    {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
+    {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""}, {"REQ", "id command"},
+};
+
+Cands words(const QStringList &w) {
+    Cands c;
+    for (const QString &x : w)
+        c << Candidate{x, {}};
+    return c;
+}
+
+bool is(const QString &a, const char *b) { return a.compare(QLatin1String(b), Qt::CaseInsensitive) == 0; }
+
+Cands lanes(const RcpCompleter::Sources &s) {
+    Cands c;
+    for (const auto &l : s.lanes)
+        c << Candidate{l.first, l.second};
+    return c;
+}
+
+Cands addrs(const RcpCompleter::Sources &s) { return words(s.channels) + lanes(s); }
+
+Cands quoted(const QStringList &values) {
+    Cands c;
+    for (const QString &v : values)
+        c << Candidate{RcpLine::quote(v), {}};
+    return c;
+}
+
+/// The keywords that may come next among `opts` (each with one number after it), given the parameters so far.
+Cands options(const QStringList &done, const QStringList &opts) {
+    if (!done.isEmpty() && opts.contains(done.last().toUpper()))
+        return {}; // a number comes next
+    return words(opts);
+}
+
+/// The candidates for parameter number `a.size()` of a command, `a` being the parameters before it.
+Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources &s) {
+    const qsizetype n = a.size();
+    const QString c = cmd.toUpper();
+    if (c == "LOADBG" || c == "START")
+        return n == 0 ? lanes(s) : n == 1 ? quoted(s.clips) : c == "LOADBG" ? options(a.mid(2), {"SEEK", "MIX"}) : Cands();
+    if (c == "PLAY") {
+        if (n == 0)
+            return lanes(s);
+        if (n == 1)
+            return quoted(s.clips) + words({"SEEK", "MIX"});
+        return options(a.mid(1), {"SEEK", "MIX"});
+    }
+    if (c == "PAUSE" || c == "RESUME" || c == "CLEAR")
+        return n == 0 ? lanes(s) : Cands();
+    if (c == "STOP")
+        return n == 0 ? addrs(s) : options(a.mid(1), {"MIX"});
+    if (c == "INFO")
+        return n == 0 ? addrs(s) : Cands();
+    if (c == "CLS" || c == "CINF")
+        return n == 0 ? quoted(s.clips) : Cands();
+    if (c == "HELLO")
+        return n == 0 ? words({RcpClient::Protocol}) : Cands();
+    if (c == "SUBSCRIBE") {
+        Cands out;
+        for (const QString &t : {QString("STATE"), QString("TIME"), QString("MATCH")})
+            if (!a.contains(t, Qt::CaseInsensitive))
+                out << Candidate{t, {}};
+        return out;
+    }
+    if (c == "MIXER") {
+        if (n == 0)
+            return addrs(s);
+        if (n == 1)
+            return a[0].contains('-') ? words({"VOLUME"}) : words({"DUCK", "MASTERVOLUME", "CURVE"});
+        if (n == 2 && is(a[1], "CURVE"))
+            return words({"LINEAR", "SQUARE", "LOG"});
+        return {};
+    }
+    if (c == "QUEUE") {
+        if (n == 0)
+            return lanes(s);
+        if (n == 1)
+            return words({"ADD", "REMOVE", "MOVE", "NEXT", "PREV", "LIST", "HISTORY"});
+        if (is(a[1], "ADD"))
+            return n == 2 ? quoted(s.clips) : options(a.mid(3), {"SEEK", "AT"});
+        return {};
+    }
+    if (c == "LANE") {
+        if (n == 0)
+            return words({"LIST", "ADD", "REMOVE", "SET"});
+        const QString sub = a[0].toUpper();
+        if (sub == "LIST")
+            return n == 1 ? words(s.channels) : Cands();
+        if (sub == "REMOVE")
+            return n == 1 ? lanes(s) : Cands();
+        if (sub == "ADD")
+            return n == 3 ? words({"RESUME"}) : n == 4 && is(a[3], "RESUME") ? words({"ON", "OFF"}) : Cands();
+        if (sub == "SET") {
+            if (n == 1)
+                return lanes(s);
+            if (n % 2 == 0) {
+                Cands out;
+                for (const QString &k : {QString("NAME"), QString("RESUME")})
+                    if (!a.mid(2).contains(k, Qt::CaseInsensitive))
+                        out << Candidate{k, {}};
+                return out;
+            }
+            return is(a[n - 1], "RESUME") ? words({"ON", "OFF"}) : Cands();
+        }
+        return {};
+    }
+    if (c == "SESSION") {
+        if (n == 0)
+            return words({"INFO", "LIST", "SAVE", "LOAD", "NEW", "DELETE"});
+        const QString sub = a[0].toUpper();
+        if ((sub == "SAVE" || sub == "LOAD" || sub == "DELETE") && n == 1)
+            return quoted(s.sessions);
+        if (sub == "SAVE" && n == 2)
+            return words({"OVERWRITE"});
+        if (sub == "LOAD" && n == 2)
+            return words({"FRESH"});
+        return {};
+    }
+    if (c == "MATCH") {
+        if (n == 0)
+            return words({"INFO", "SET", "GAME", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});
+        const QString sub = a[0].toUpper();
+        if ((sub == "READ" || sub == "UNREAD") && n == 1) {
+            Cands out;
+            for (const auto &e : s.events)
+                out << Candidate{e.first, e.second};
+            return out;
+        }
+        if (sub == "GAME" && n == 1)
+            return words({"OFF"});
+        if (sub == "SET") {
+            // keyword, value (SCORE has two)
+            qsizetype i = 1;
+            while (i < n) {
+                const qsizetype take = is(a[i], "SCORE") ? 3 : 2;
+                if (i + take > n)
+                    return {}; // a value comes next
+                i += take;
+            }
+            return words({"SCORE", "HOME", "AWAY", "PERIOD", "CLOCK"});
+        }
+        return {};
+    }
+    return {};
+}
+
+struct Word {
+    QString value;
+    int start;
+};
+
+/// The parameters before the cursor, each with where it starts, and whether the last one is still being typed.
+QList<Word> words(const QString &text, bool *open) {
+    QList<Word> out;
+    QString cur;
+    int start = 0;
+    bool quoted = false, have = false;
+    for (int i = 0; i < text.size(); ++i) {
+        const QChar c = text[i];
+        if (!have && !(c.isSpace() && !quoted))
+            start = i;
+        if (c == '\\') {
+            if (i + 1 < text.size()) {
+                const QChar x = text[++i];
+                cur += x == 'n' ? QChar('\n') : x;
+            }
+            have = true;
+        } else if (c == '"') {
+            quoted = !quoted;
+            have = true;
+        } else if (c.isSpace() && !quoted) {
+            if (have)
+                out << Word{cur, start};
+            cur.clear();
+            have = false;
+        } else {
+            cur += c;
+            have = true;
+        }
+    }
+    *open = have;
+    if (have)
+        out << Word{cur, start};
+    return out;
+}
+
+bool fits(const Candidate &c, const QString &typed) {
+    if (typed.isEmpty())
+        return true;
+    const QStringList p = RcpLine::split(c.insert);
+    const QString value = p.isEmpty() ? QString() : p.first();
+    // a lane by its name, too
+    return value.startsWith(typed, Qt::CaseInsensitive) || (c.insert.contains('-') && c.hint.startsWith(typed, Qt::CaseInsensitive));
+}
+
+} // namespace
+
+RcpCompleter::RcpCompleter(RcpClient *client, QObject *parent) : QObject(parent), m_client(client) {}
+
+QPair<QString, int> RcpCompleter::apply(const QString &line, int cursor, int start, const QString &insert) {
+    const QString before = line.left(start) + insert + ' ';
+    QString after = line.mid(cursor);
+    if (after.startsWith(' '))
+        after.remove(0, 1);
+    return {before + after, int(before.size())};
+}
+
+RcpCompleter::Result RcpCompleter::complete(const QString &line, int cursor, const Sources &s) {
+    cursor = qBound(0, cursor, int(line.size()));
+    Result r{line, cursor, {}, cursor};
+    bool open = false;
+    QList<Word> w = words(line.left(cursor), &open);
+    QString typed;
+    if (open) {
+        typed = w.last().value;
+        r.start = w.last().start;
+        w.removeLast();
+    }
+    QStringList done;
+    for (const Word &x : w)
+        done << x.value;
+    // REQ id first: complete what comes after it
+    if (!done.isEmpty() && is(done[0], "REQ")) {
+        if (done.size() < 2)
+            return r;
+        done = done.mid(2);
+    }
+    Cands all;
+    if (done.isEmpty()) {
+        for (const auto &c : Commands)
+            all << Candidate{c.first, c.second};
+    } else {
+        all = next(done[0], done.mid(1), s);
+    }
+    for (const Candidate &c : all)
+        if (fits(c, typed))
+            r.candidates << c;
+    if (r.candidates.isEmpty())
+        return r;
+    if (r.candidates.size() == 1) {
+        const auto [l, at] = apply(line, cursor, r.start, r.candidates.first().insert);
+        r.line = l;
+        r.cursor = at;
+        return r;
+    }
+    // the candidates' common beginning, when it is longer than what is typed
+    QString common = r.candidates.first().insert;
+    for (const Candidate &c : r.candidates) {
+        int k = 0;
+        while (k < common.size() && k < c.insert.size() && common[k].toUpper() == c.insert[k].toUpper())
+            ++k;
+        common.truncate(k);
+    }
+    const QString typedRaw = line.mid(r.start, cursor - r.start);
+    if (common.size() > typedRaw.size()) {
+        r.line = line.left(r.start) + common + line.mid(cursor);
+        r.cursor = r.start + int(common.size());
+    }
+    return r;
+}
+
+RcpCompleter::Sources RcpCompleter::sources() const {
+    Sources s;
+    if (!m_client)
+        return s;
+    for (const RcpClient::Lane &l : m_client->lanes())
+        s.lanes << qMakePair(l.address, l.name);
+    s.channels = m_client->channels();
+    s.clips = m_client->clips();
+    s.events = m_client->matchEvents();
+    s.sessions = m_client->sessions();
+    return s;
+}
+
+static QVariantMap toMap(const RcpCompleter::Result &r) {
+    QVariantList cands;
+    for (const Candidate &c : r.candidates)
+        cands << QVariantMap{{"insert", c.insert}, {"hint", c.hint}};
+    return {{"line", r.line}, {"cursor", r.cursor}, {"start", r.start}, {"candidates", cands}};
+}
+
+QVariantMap RcpCompleter::completeLine(const QString &line, int cursor) const { return toMap(complete(line, cursor, sources())); }
+
+QVariantMap RcpCompleter::applyCandidate(const QString &line, int cursor, int start, const QString &insert) const {
+    const auto [l, at] = apply(line, cursor, start, insert);
+    return {{"line", l}, {"cursor", at}};
+}

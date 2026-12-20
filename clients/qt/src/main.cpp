@@ -3,6 +3,9 @@
 #include "automation.h"
 #include "spotifycatcher.h"
 #include "engineclient.h"
+#include "rcpclient.h"
+#include "rcpcompleter.h"
+#include "rcplog.h"
 #include "images.h"
 #include "settings.h"
 #include "util.h"
@@ -29,7 +32,10 @@ int main(int argc, char **argv) {
     cli.addVersionOption();
     QCommandLineOption engineOpt("engine", "The engine to connect to, for this run only (host, host:port or ws:// URL).", "url");
     QCommandLineOption autoOpt("automation", "Let tests drive the client from 127.0.0.1 on this port.", "port");
-    cli.addOptions({engineOpt, autoOpt});
+    QCommandLineOption rcpOpt("rcp", "The RCP server, for this run only (host or host:port; default 127.0.0.1:5270).", "address");
+    QCommandLineOption termOpt("rcp-terminal", "Open the RCP terminal at start.");
+    termOpt.setFlags(QCommandLineOption::HiddenFromHelp); // hidden, as the terminal is (DC-17)
+    cli.addOptions({engineOpt, autoOpt, rcpOpt, termOpt});
     cli.process(app);
 
     QFontDatabase::addApplicationFont(":/fonts/Antonio.ttf");
@@ -54,9 +60,32 @@ int main(int argc, char **argv) {
         util.browser = false; // tests: never open a browser
     QObject::connect(&settings, &Settings::engineUrlChanged, &client, [&] { client.setUrl(QUrl(settings.engineUrl())); });
 
+    // the app's one RCP connection (DC-16), the log of its lines and the completion of the hidden terminal (DC-17 to DC-20)
+    RcpClient rcp;
+    RcpLog rcpLog;
+    rcpLog.attach(&rcp);
+    RcpLogView rcpView(&rcpLog);
+    RcpCompleter completer(&rcp);
+    QString rcpAddress = settings.rcpAddress();
+    if (cli.isSet(rcpOpt)) {
+        rcpAddress = cli.value(rcpOpt);
+        if (!RcpClient::parseAddress(rcpAddress)) {
+            qCritical("--rcp: not an RCP server address: %s", qPrintable(rcpAddress));
+            return 2;
+        }
+    } else if (rcpAddress != "off" && !RcpClient::parseAddress(rcpAddress)) {
+        rcpAddress = Settings::DefaultRcp;
+    }
+    rcp.setAddress(rcpAddress);
+    if (!settings.rcpName().isEmpty())
+        rcp.setName(settings.rcpName());
+
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Engine", &client);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Util", &util);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Rcp", &rcp);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpLog", &rcpView);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpCompletion", &completer);
 
     QQmlApplicationEngine qml;
     qml.addImageProvider("cover", new CoverProvider);
@@ -72,6 +101,8 @@ int main(int argc, char **argv) {
         const quint16 port = cli.value(autoOpt).toUShort(&ok);
         automation = std::make_unique<Automation>(window, &client, &settings);
         automation->util = &util;
+        automation->rcp = &rcp;
+        automation->rcpLog = &rcpView;
         if (!ok || !automation->listen(port)) {
             qCritical("--automation: cannot listen on 127.0.0.1:%s", qPrintable(cli.value(autoOpt)));
             return 2;
@@ -81,5 +112,9 @@ int main(int argc, char **argv) {
 
     client.setUrl(QUrl(url));
     client.start();
+    if (rcpAddress != "off")
+        rcp.start();
+    if (cli.isSet(termOpt))
+        QMetaObject::invokeMethod(window, "toggleTerminal");
     return app.exec();
 }

@@ -23,6 +23,7 @@ jobs:
           cargo test --locked --workspace
           cargo test --locked -p rinkdj-rcp --all-features
           cargo build --release --locked -p rinkdj-engine
+          cargo build --release --locked -p rinkdj-rcp --features server
       - name: Desktop client
         run: |
           cmake -S clients/qt -B clients/qt/build -G Ninja

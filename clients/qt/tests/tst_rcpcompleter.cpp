@@ -1,0 +1,122 @@
+// Tab completion in the RCP terminal (DC-20).
+#include "rcpcompleter.h"
+
+#include <QTest>
+
+class TestRcpCompleter : public QObject {
+    Q_OBJECT
+    RcpCompleter::Sources s;
+
+    RcpCompleter::Result at(const QString &line) { return RcpCompleter::complete(line, int(line.size()), s); }
+    QStringList inserts(const RcpCompleter::Result &r) {
+        QStringList out;
+        for (const auto &c : r.candidates)
+            out << c.insert;
+        return out;
+    }
+
+private slots:
+    void initTestCase() {
+        s.lanes = {{"1-10", "Intermission"}, {"1-20", "Pause music"}, {"1-60", "Home goal"}, {"2-10", "Crowd SFX"}};
+        s.channels = {"1", "2"};
+        s.clips = {"goals/rock-the-rink", "goals/away-horn", "pause/warm up", "sfx/make-some-noise"};
+        s.events = {{"0724-goal-TBY", "goal"}, {"1200-penalty-HAM", "penalty"}};
+        s.sessions = {"Final 3", "Cup"};
+    }
+
+    void commandNames() {
+        auto r = at("pl");
+        QCOMPARE(r.line, "PLAY ");
+        QCOMPARE(r.cursor, 5);
+        QVERIFY(r.candidates.size() == 1);
+        r = at("P");
+        QCOMPARE(inserts(r), QStringList({"PLAY", "PAUSE", "PING"}));
+        QCOMPARE(r.line, "P"); // no longer common beginning
+        r = at("SE");
+        QCOMPARE(r.line, "SESSION ");
+        r = at("");
+        QVERIFY(r.candidates.size() > 15);
+        QCOMPARE(r.candidates[0].hint, "lane clip [SEEK ms] [MIX ms]");
+    }
+
+    void laneAddresses() {
+        auto r = at("PLAY 1-6");
+        QCOMPARE(r.line, "PLAY 1-60 ");
+        r = at("PLAY Hom"); // by the lane's name
+        QCOMPARE(r.line, "PLAY 1-60 ");
+        r = at("PLAY 1-");
+        QCOMPARE(inserts(r), QStringList({"1-10", "1-20", "1-60"}));
+        QCOMPARE(r.candidates[2].hint, "Home goal");
+        QCOMPARE(r.line, "PLAY 1-");
+        QCOMPARE(r.start, 5);
+        r = at("PLAY ");
+        QCOMPARE(r.candidates.size(), 4);
+        // a channel too where a channel may go
+        QCOMPARE(inserts(at("STOP ")), QStringList({"1", "2", "1-10", "1-20", "1-60", "2-10"}));
+    }
+
+    void clipsQuotedWhenNeeded() {
+        auto r = at("LOADBG 1-60 go");
+        QCOMPARE(r.line, "LOADBG 1-60 goals/");
+        QCOMPARE(inserts(r), QStringList({"goals/rock-the-rink", "goals/away-horn"}));
+        QCOMPARE(at("LOADBG 1-60 goals/r").line, "LOADBG 1-60 goals/rock-the-rink ");
+        QCOMPARE(at("QUEUE 1-20 ADD pau").line, "QUEUE 1-20 ADD \"pause/warm up\" ");
+        QCOMPARE(at("QUEUE 1-20 ADD \"pause/w").line, "QUEUE 1-20 ADD \"pause/warm up\" ");
+        QCOMPARE(inserts(at("LOADBG 1-60 goals/x ")), QStringList({"SEEK", "MIX"}));
+        QVERIFY(at("LOADBG 1-60 goals/x SEEK ").candidates.isEmpty()); // a number
+        QCOMPARE(inserts(at("QUEUE 1-20 ADD goals/x ")), QStringList({"SEEK", "AT"}));
+    }
+
+    void keywords() {
+        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "CURVE"}));
+        QCOMPARE(inserts(at("MIXER 1-60 ")), QStringList({"VOLUME"}));
+        QCOMPARE(at("MIXER 1 CURVE s").line, "MIXER 1 CURVE SQUARE ");
+        QCOMPARE(inserts(at("MIXER 1 CURVE L")), QStringList({"LINEAR", "LOG"}));
+        QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 RESUME o")), QStringList({"ON", "OFF"}));
+        QCOMPARE(at("LANE SET 1-20 RESUME of").line, "LANE SET 1-20 RESUME OFF ");
+        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME"}));
+        QCOMPARE(at("LANE ADD 1-35 x RES").line, "LANE ADD 1-35 x RESUME ");
+        QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
+        QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
+        QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");
+    }
+
+    void matchEventsAndSessions() {
+        auto r = at("MATCH READ ");
+        QCOMPARE(inserts(r), QStringList({"0724-goal-TBY", "1200-penalty-HAM"}));
+        QCOMPARE(r.candidates[1].hint, "penalty");
+        QCOMPARE(at("match unread 12").line, "match unread 1200-penalty-HAM ");
+        QCOMPARE(at("SESSION LOAD F").line, "SESSION LOAD \"Final 3\" ");
+        QCOMPARE(at("SESSION LOAD \"Final 3\" ").line, "SESSION LOAD \"Final 3\" FRESH ");
+        QCOMPARE(at("SESSION DELETE c").line, "SESSION DELETE Cup ");
+    }
+
+    void afterAReqTagAndInTheMiddle() {
+        QCOMPARE(at("REQ 7 PI").line, "REQ 7 PING ");
+        QVERIFY(at("REQ 7").candidates.isEmpty());
+        // the cursor in the middle: the rest of the line stays
+        const QString line = "PLAY 1-6 goals/x";
+        const auto r = RcpCompleter::complete(line, 8, s);
+        QCOMPARE(r.line, "PLAY 1-60 goals/x");
+        QCOMPARE(r.cursor, 10);
+    }
+
+    void nothingFits() {
+        auto r = at("XYZ ");
+        QVERIFY(r.candidates.isEmpty());
+        QCOMPARE(r.line, "XYZ ");
+        r = at("PLAY 9-");
+        QCOMPARE(r.line, "PLAY 9-");
+        QVERIFY(at("PING ").candidates.isEmpty());
+    }
+
+    void applyingACandidate() {
+        const auto [line, cursor] = RcpCompleter::apply("PLAY 1- MIX 300", 7, 5, "1-60");
+        QCOMPARE(line, "PLAY 1-60 MIX 300");
+        QCOMPARE(cursor, 10);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestRcpCompleter)
+#include "tst_rcpcompleter.moc"
