@@ -18,3 +18,4 @@ IDs are stable. Never reuse an ID. Priority: M must, S should, C could. Verifica
 | [02-dc-desktop-client.md](02-dc-desktop-client.md) | Desktop client: the Qt controller |
 | [03-sp-spotify.md](03-sp-spotify.md) | Spotify: playing Spotify tracks in the engine |
 | [04-sd-stream-deck.md](04-sd-stream-deck.md) | Stream Deck: the Stream Deck XL as a controller |
+| [05-rw-rcp-web.md](05-rw-rcp-web.md) | RCP web screen: the browser screen over RCP |

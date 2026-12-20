@@ -102,6 +102,14 @@ function stoppableLanes(channels) {
   return out;
 }
 
+/** STOP commands once each, a lane's first one kept, the lowest layer first on each channel. */
+function stopOrder(cmds) {
+  const lane = c => c.split(' ')[1].split('-').map(Number);
+  const seen = new Set(), out = [];
+  for (const c of cmds) { const a = c.split(' ')[1]; if (!seen.has(a)) { seen.add(a); out.push(c); } }
+  return out.sort((x, y) => { const [a, b] = [lane(x), lane(y)]; return a[0] - b[0] || a[1] - b[1]; });
+}
+
 /** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, crowd sound effects on channel 2 too). */
 function stopNowCommands(channels) {
   return stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
@@ -120,35 +128,138 @@ function announceCommands(channels, pct) {
   const all = Object.keys(channels);
   return anyDucked(channels) ? all.map(c => `MIXER ${c} DUCK 1.0 800`) : all.map(c => `MIXER ${c} DUCK ${(pct / 100).toFixed(2)} 300`);
 }
-/** STOP commands once each, a lane's first one kept, the lowest layer first on each channel. */
-function stopOrder(cmds) {
-  const lane = c => c.split(' ')[1].split('-').map(Number);
-  const seen = new Set(), out = [];
-  for (const c of cmds) { const a = c.split(' ')[1]; if (!seen.has(a)) { seen.add(a); out.push(c); } }
-  return out.sort((x, y) => { const [a, b] = [lane(x), lane(y)]; return a[0] - b[0] || a[1] - b[1]; });
-}
-
-/** The commands for Stop music: fade out every sounding or covered lane, the lowest first (as a tap on a playing pad does). */
+/** The commands for Stop music: fade out every channel. */
 function stopCommands(channels) {
   return stoppableLanes(channels).map(a => `STOP ${a} MIX 800`);
 }
 
-/** Songs drawer: add a song to a lane (the first is the cue, later ones wait behind it). */
-function addToLane(lane, clip) {
-  return `LOADBG ${lane} ${quote(clip)}`;
-}
-/** Songs drawer: take entry n off a lane (1 is the cue, 2… wait behind it). */
-function removeFromLane(lane, n) {
-  return `CLEAR ${lane} ${n}`;
-}
-
 /** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
 function padCommand(state, addr) {
-  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
+  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}${alongside(addr)}`;
+}
+/** Sound effects (channel 2: Crowd SFX and the presets) play ALONGSIDE: they mix with what sounds, a horn over a cheer. */
+function alongside(addr) { return +String(addr).split('-')[0] === PRESET_CHANNEL ? ' ALONGSIDE' : ''; }
+
+
+// ---------- lanes: slot pads and sound-effect pads ----------
+
+/**
+ * Which lanes are sound-effect pads (presets). Convention: channel 2 is the sound-effects channel; its lane 2-10
+ * is the Crowd SFX slot (a big pad), and its lanes from 2-20 up are the presets, one sound each. Every other lane
+ * is a slot pad.
+ */
+const PRESET_CHANNEL = 2, PRESET_FROM = 20;
+function isPreset(ch, layer) { return +ch === PRESET_CHANNEL && +layer >= PRESET_FROM; }
+/** The layer for a new preset: 10 above the highest preset (or 2-20 for the first). */
+function nextPresetLayer(layers) {
+  const ps = layers.map(Number).filter(l => l >= PRESET_FROM);
+  return ps.length ? Math.max(...ps) + 10 : PRESET_FROM;
+}
+/** A preset's one sound: what its lane has cued, else the last it played. */
+function presetClip(lane) {
+  if (!lane) return null;
+  if (lane.background && lane.background.clip) return lane.background.clip;
+  const h = lane.played || [];   // newest first
+  if (h.length) return h[0].clip;
+  if (lane.foreground) return lane.foreground.clip;
+  return null;
+}
+/** What a tap on a preset sends: stop it while it plays, else play its one sound by name, so the cue stays. */
+function presetCommand(lane, addr) {
+  if (lane && lane.foreground && !lane.foreground.paused) return `STOP ${addr} MIX 800`;
+  const clip = presetClip(lane);
+  return clip ? `PLAY ${addr} ${quote(clip)} ALONGSIDE` : null;
 }
 
-if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, stoppableLanes, stopOrder, addToLane, removeFromLane }; }
+// The lane operations the screen uses that touch what a lane holds. Kept here, and only here, so changing how a
+// lane takes songs (issue #36: QUEUE went, LOADBG adds to a lane) changes these and nothing else.
+/** Add a song to a lane (cued if the lane has nothing cued, else after what is there). */
+function addToLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)}`; }
+/** Take entry n off a lane: 1 is the cue, 2… wait behind it. */
+function removeFromLane(lane, n) { return `CLEAR ${lane} ${n}`; }
+/** Make a song the lane's cue in place of the one there (a preset's one sound). */
+function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
+
+/**
+ * The pad column: slot pads get 130 to 245 px a row; one row of sound-effect pads (54 px) shows under them only
+ * when the slot pads can still have their 130 px. `h`, `w`: the column's size; `rows`: slot pad rows; `presets`:
+ * how many there are. Gives whether the row shows, the slot grid's height, and how many presets fit across.
+ */
+const SLOT_MIN = 130, SLOT_MAX = 245, PRESET_ROW = 54, PAD_GAP = 12, PRESET_W = 160;
+function padLayout(h, w, rows, presets) {
+  const min = rows * SLOT_MIN + (rows - 1) * PAD_GAP, max = rows * SLOT_MAX + (rows - 1) * PAD_GAP;
+  const show = presets > 0 && h >= min + PAD_GAP + PRESET_ROW;
+  return { show, slotH: Math.max(0, Math.min(max, h - (show ? PAD_GAP + PRESET_ROW : 0))), across: Math.max(4, Math.floor(w / PRESET_W)) };
+}
+
+// ---------- the Game sheet ----------
+
+/** The Game sheet's default height: 5 event rows, 4 on windows under 800 px tall. */
+function sheetDefaultHeight(winH) { return winH >= 800 ? 300 : 254; }
+
+/** "Lastname, First" (as OVR writes coaches and officials) → "First Lastname". */
+function personName(n) {
+  const m = /^\s*([^,]+),\s*(.+?)\s*$/.exec(n || '');
+  return m ? `${m[2]} ${m[1]}` : String(n || '').trim();
+}
+
+/**
+ * A team's line-up in read-out order: goalies, line 1, 2, 3…, players without a line, coaches last. Within a line
+ * the forwards come before the defence. Each row has a `key` for its read mark (a number, never a name).
+ */
+function readoutOrder(team) {
+  if (!team) return [];
+  const players = team.players || [];
+  const groups = [];
+  const g = players.filter(p => p.position === 'G');
+  if (g.length) groups.push({ label: 'GOALIES', rows: g });
+  const lines = [...new Set(players.filter(p => p.position !== 'G' && p.line != null).map(p => p.line))].sort((a, b) => a - b);
+  const fwdFirst = (a, b) => (a.position === 'D') - (b.position === 'D');
+  for (const l of lines) groups.push({ label: `LINE ${l}`, rows: players.filter(p => p.position !== 'G' && p.line === l).sort(fwdFirst) });
+  const rest = players.filter(p => p.position !== 'G' && p.line == null);
+  if (rest.length) groups.push({ label: 'PLAYERS', rows: rest.sort(fwdFirst) });
+  const out = groups.map(x => ({ label: x.label, rows: x.rows.map(p => ({ key: `#${p.number}`, number: p.number, name: [p.first, p.last].filter(Boolean).join(' '), pos: p.position })) }));
+  const c = team.coaches || [];
+  if (c.length) out.push({ label: 'COACHES', rows: c.map((x, i) => ({ key: `c${i}`, number: null, name: personName(x.name), pos: x.role || '' })) });
+  return out;
+}
+
+/**
+ * A line-up tab's state: `ready` when OVR has it; else `missing` from 10 min before the start (start time known),
+ * `pending` before that. `start`: the start in ms, or null.
+ */
+const MISSING_MS = 10 * 60000;
+function lineupState(team, start, now) {
+  if (team && ((team.players && team.players.length) || (team.coaches && team.coaches.length))) return 'ready';
+  return start != null && start - now <= MISSING_MS ? 'missing' : 'pending';
+}
+/** A game's start today from the games list's "HH:MM", in ms. */
+function startOf(hhmm, now) {
+  const m = /^(\d{1,2}):(\d\d)$/.exec(hhmm || '');
+  if (!m) return null;
+  const d = new Date(now); d.setHours(+m[1], +m[2], 0, 0);
+  return d.getTime();
+}
+
+// ---------- look ----------
+/** A small stable hash of a string. */
+function hash(s) { let h = 2166136261; for (const c of String(s || '')) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+/** The now-playing waveform: n bar heights (18–90 %), the same for the same clip. */
+function waveBars(clip, n) {
+  let seed = hash(clip) % 233280;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(18 + Math.round(rnd() * 72 * (0.55 + 0.45 * Math.sin(i / 6) ** 2)));
+  return out;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+    stoppableLanes, stopOrder, alongside, isPreset, nextPresetLayer, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    lineupState, startOf, waveBars, SLOT_MIN, SLOT_MAX };
+}
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
+
 
 function main() {
   // ---------- state, from the server only ----------
@@ -162,15 +273,24 @@ function main() {
     seen: new Map(),       // id → assist count first seen, for "ASSIST ADDED"
     pos: {},               // "1-60" → {pos, at, length, running}
     duck: {},              // channel → the DUCK level last given in a MIXER event (INFO gives the level mid-fade)
-    clips: [],
-    games: null,
+    clips: [],             // [{clip, length}] from CLS
+    clipLen: {},           // clip → length (ms)
+    games: null,           // the day's games (MATCH GAMES), for the game's start time
+    roster: null,          // MATCH ROSTER, or null before OVR has the line-up
+    rosterAt: 0,           // when the line-up was read last
   };
+  let sheet = null;
+  try { sheet = JSON.parse(localStorage.getItem('rinkdj.sheet') || 'null'); } catch (e) { /* the default */ }
   const local = {
-    hidden: localStorage.getItem('rinkdj.ovrHidden') === '1',
+    sheet: sheet && ['open', 'collapsed', 'max'].includes(sheet.mode) ? sheet : { mode: 'open', h: null },   // the Game sheet's size
+    tab: localStorage.getItem('rinkdj.sheetTab') || 'events',
+    badge: 0,              // events that came while the Events tab was not shown
+    view: 'game',          // game or setup
+    page: 'game',          // the Setup page shown
+    skin: localStorage.getItem('rinkdj.skin') || 'dark',
     duck: +(localStorage.getItem('rinkdj.duck') || 20),
     lastGame: localStorage.getItem('rinkdj.lastGame') || null,
     lane: localStorage.getItem('rinkdj.songLane') || '1-60',
-    hold: null,            // {id, t0}
     filter: '',
     armed: 0,              // New game: when the first press was (a second within 4 s starts it)
     edit: null,            // the score being corrected: {home, away}, or null when the editor is closed
@@ -245,7 +365,10 @@ function main() {
 
   setInterval(() => {
     if (!ws) return;
-    if (ws.readyState === 1 && heard) send('PING').catch(() => {});
+    if (ws.readyState === 1 && heard) {
+      const t = performance.now();
+      send('PING').then(() => { $('lat').textContent = `${Math.round(performance.now() - t)} ms`; }).catch(() => {});
+    }
   }, PING_MS);
   setInterval(() => {
     if (!ws) return;
@@ -269,6 +392,7 @@ function main() {
       resetMatch();
       if (st.line) applyState(JSON.parse(st.line));
       await loadLog();
+      loadRoster(); loadGames(); loadClips();
       pairing = false;
       S.up = true; wasUp = true; backoff = 500;
       render();
@@ -395,6 +519,47 @@ function main() {
     setEvents(list);
   }
 
+  /** The line-up of the game followed (404 before OVR has it). */
+  async function loadRoster() {
+    const game = S.ovr.game;
+    if (!game) { S.roster = null; return; }
+    try {
+      const r = await send('MATCH ROSTER');
+      if (game !== S.ovr.game) return;
+      S.roster = r.code === 201 && r.line ? JSON.parse(r.line) : null;
+      S.rosterAt = Date.now();
+      render();
+    } catch (e) { /* the next try */ }
+  }
+  /** The day's games, once per game followed: the start time for "Puck drop" and the line-up tabs. */
+  let gamesFor = null;
+  async function loadGames() {
+    if (!S.ovr.game || gamesFor === S.ovr.game) return;
+    gamesFor = S.ovr.game;
+    try {
+      const r = await send('MATCH GAMES');
+      if (r.code === 201 && r.line) { S.games = JSON.parse(r.line); render(); } else gamesFor = null;
+    } catch (e) { gamesFor = null; }
+  }
+  /** The library (CLS): lengths for the sound-effect pads, sfx/ for Setup, the Tracks drawer. */
+  async function loadClips() {
+    try {
+      const r = await send('CLS');
+      if (!r.ok) return;
+      S.clips = r.list.map(l => split(l) || []).filter(p => p.length).map(p => ({ clip: p[0], length: +p[1] || 0 }));
+      S.clipLen = Object.fromEntries(S.clips.map(c => [c.clip, c.length]));
+      render();
+    } catch (e) { /* the next try */ }
+  }
+  /** The game followed changed: its line-up and start time are read again. */
+  let lastGame = undefined;
+  function gameChanged() {
+    if (S.ovr.game === lastGame) return;
+    lastGame = S.ovr.game;
+    S.roster = null; S.rosterAt = 0; local.badge = 0;
+    if (S.up) { loadRoster(); loadGames(); }
+  }
+
   function setEvents(list) {
     S.events = new Map();
     for (const e of list) if (!e.removed) { S.events.set(e.id, e); if (!S.seen.has(e.id)) S.seen.set(e.id, assists(e)); }
@@ -425,7 +590,7 @@ function main() {
     S.ovr = {};
     S.events = new Map();
     S.seen = new Map();
-    local.hold = null;
+    endHold();           // a 3 s undo in progress was for the old game
     local.edit = null;   // a score correction was for the old game
   }
 
@@ -438,6 +603,7 @@ function main() {
     if (!('connected' in o) && typeof m.ovr === 'boolean') S.ovr.connected = m.ovr;
     if (!('last_update' in o) && 'updated' in m) S.ovr.last_update = m.updated;
     if (Array.isArray(m.events)) setEvents(m.events);
+    gameChanged();
   }
 
   function onEvent(name, b) {
@@ -450,10 +616,13 @@ function main() {
       case 'MATCH': {
         if (b.removed) S.events.delete(b.id);
         else {
+          // A new event while the Events tab is not in view: a count on the tab.
+          if (!S.events.has(b.id) && (local.tab !== 'events' || local.sheet.mode === 'collapsed')) local.badge++;
           if (!S.seen.has(b.id)) S.seen.set(b.id, assists(b));
           S.events.set(b.id, { ...S.events.get(b.id), ...b });
         }
         renderOvr(true);
+        render();
         return;
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
@@ -461,7 +630,8 @@ function main() {
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
-      case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; render(); return;
+      case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
+      case 'MEDIA': loadClips(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
         if (ch) ch.output = { state: b.output, error: b.error };
@@ -474,7 +644,7 @@ function main() {
         else refresh();
         return;
       }
-      default: refresh();   // PLAY, LOADBG, WAITING, END, SUSPEND, RESUME, PAUSE, …: read the lanes again
+      default: refresh();   // PLAY, LOADBG, WAITING, END, SUSPEND, RESUME, PAUSE, LANE, …: read the lanes again
     }
   }
 
@@ -492,12 +662,14 @@ function main() {
   // ---------- helpers ----------
   const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const secs = t => { if (!t) return null; const m = /^(\d+):(\d\d)$/.exec(t); return m ? +m[1] * 60 + +m[2] : null; };
+  const hhmm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const title = clip => {
     if (!clip) return '';
     const base = clip.replace(/^spotify:.*/, 'Spotify track').split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
-    return base.charAt(0).toUpperCase() + base.slice(1);
+    return base.replace(/(^|\s)(\p{Ll})/gu, (m, a, c) => a + c.toUpperCase());
   };
   const teamCode = t => (t && typeof t === 'object') ? (t.code || t.name || '') : (t || '');
+  const teamName = t => (t && typeof t === 'object') ? (t.name || t.code || '') : (t || '');
   const scoreOf = m => {
     const s = m.score;
     if (Array.isArray(s)) return [s[0], s[1]];
@@ -509,6 +681,7 @@ function main() {
     if (!p) return 0;
     return p.pos + (p.running ? Date.now() - p.at : 0);
   };
+  const lenOf = (a, clip) => S.pos[a]?.length || (clip && S.clipLen[clip]) || 0;
   function lanes() {
     const out = [];
     for (const [c, ch] of Object.entries(S.channels)) {
@@ -516,37 +689,100 @@ function main() {
     }
     return out.sort((a, b) => a.ch - b.ch || b.layer - a.layer);
   }
+  const slotLanes = () => lanes().filter(x => !isPreset(x.ch, x.layer));
+  const presetLanes = () => lanes().filter(x => isPreset(x.ch, x.layer)).sort((a, b) => a.layer - b.layer);
   function laneView(x) {
     const { lane } = x;
     if (lane.foreground && !lane.foreground.paused) return { st: 'playing', clip: lane.foreground.clip, label: 'Playing' };
     if (lane.foreground && lane.foreground.paused) return { st: 'suspended', clip: lane.foreground.clip, label: 'Paused' };
     if (lane.suspended) return { st: 'suspended', clip: lane.suspended.clip, label: 'Covered' };
     if (lane.background && lane.background.clip) return { st: 'cued', clip: lane.background.clip, label: 'Cued' };
-    if (lane.waiting && lane.waiting.length) return { st: 'cued', clip: lane.waiting[0].clip, label: 'Queued' };
-    return { st: 'empty', clip: null, label: 'Empty' };
+    if (lane.waiting && lane.waiting.length) return { st: 'cued', clip: lane.waiting[0].clip, label: 'Cued' };
+    return { st: 'empty', clip: null, label: '' };
   }
+  const played = (lane, clip) => !!clip && (lane.played || []).some(h => h.clip === clip);
   let toastT;
   function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
+
+  // ---------- pictograms, cover art, team crests ----------
+  const ICONS = {
+    ingame: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M16 14c2.4 0 4 1.5 4.5 4.3"/>',
+    tracks: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+    puck: '<ellipse cx="12" cy="9" rx="7" ry="3"/><path d="M5 9v4c0 1.7 3.1 3 7 3s7-1.3 7-3V9"/><path d="M14 4l6-1"/>',
+    net: '<path d="M4 19V6h16v13M4 10h16M4 14h16M9 6v13M15 6v13"/>',
+    pause: '<path d="M9 5v14M15 5v14"/>',
+    whistle: '<path d="M3 10h9a5 5 0 1 1-5 5"/><circle cx="12" cy="15" r="1.4"/><path d="M8 10V7h4"/>',
+    bolt: '<path d="M13 2 5 14h6l-1 8 8-12h-6l1-8Z"/>',
+    burst: '<circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    horn: '<path d="M3 10v4h3l9 5V5L6 10H3Z"/><path d="M18 9a4 4 0 0 1 0 6M20.5 6.5a8 8 0 0 1 0 11"/>',
+    drum: '<ellipse cx="12" cy="9" rx="8" ry="3"/><path d="M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M6 4l5 4M18 4l-5 4"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    loop: '<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4"/>',
+  };
+  const svg = (k, w = 22, extra = '') => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${ICONS[k]}</svg>`;
+  /** A slot pad's pictogram and colour, by the lane's name. */
+  function slotIcon(name) {
+    const n = (name || '').toLowerCase();
+    if (/away/.test(n)) return ['net', 'var(--acc)'];
+    if (/goal|mål/.test(n)) return ['puck', 'var(--home)'];
+    if (/pause|break|paus/.test(n)) return ['pause', 'var(--violet)'];
+    if (/penalt|utvisning/.test(n)) return ['whistle', 'var(--pink)'];
+    if (/power/.test(n)) return ['bolt', 'var(--yellow)'];
+    if (/crowd|sfx|publik/.test(n)) return ['burst', 'var(--coral)'];
+    if (/interm|warm|period/.test(n)) return ['loop', 'var(--ok)'];
+    return ['tracks', 'var(--violet)'];
+  }
+  /** A sound-effect pad's pictogram and colour, by its name. */
+  function presetIcon(name) {
+    const n = (name || '').toLowerCase();
+    if (/horn|air/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
+    if (/drum|clap|trum/.test(n)) return ['drum', 'var(--acc)'];
+    if (/cheer|chant|crowd|fans/.test(n)) return ['ingame', 'var(--coral)'];
+    if (/buzz|bell|klock/.test(n)) return ['bell', 'var(--pink)'];
+    if (/siren/.test(n)) return ['loop', 'var(--ok)'];
+    if (/whistle|vissl/.test(n)) return ['whistle', 'var(--pink)'];
+    return ['tracks', 'var(--violet)'];
+  }
+  /** Cover art: the server has none yet, so each song gets an abstract picture of its own, the same every time. */
+  function art(clip) {
+    const h = hash(clip), a = h % 360, b = (a + 40 + (h >> 9) % 140) % 360, x = 20 + (h >> 3) % 60, y = 15 + (h >> 6) % 50;
+    return `background:radial-gradient(30px 26px at ${x}% ${y}%,hsl(${a} 90% 85%),transparent 70%),radial-gradient(60px 46px at ${100 - x}% ${100 - y / 2}%,hsl(${b} 60% 45%),transparent 70%),linear-gradient(${h % 180}deg,hsl(${a} 45% 22%),hsl(${b} 40% 10%))`;
+  }
+  /** A team's crest: the server has no logos, so a shield (home) or a badge (away) in a colour of its own. */
+  function crest(code, away) {
+    const h = hash(code) % 360, ch = esc((code || '?').charAt(0));
+    const shape = away ? '<circle cx="22" cy="22" r="20"' : '<path d="M22 2 39 8v13c0 10-7.5 17-17 21C12.5 38 5 31 5 21V8Z"';
+    return `<svg class="logo" viewBox="0 0 44 44">${shape} fill="hsl(${h} 50% 30%)" stroke="hsl(${h} 55% 72%)" stroke-width="2"/>
+      <text x="22" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="#f3f7f8" font-family="Barlow,sans-serif">${ch}</text></svg>`;
+  }
+  for (const b of document.querySelectorAll('#nav [data-icon]')) b.insertAdjacentHTML('afterbegin', svg(b.dataset.icon, 24));
 
   // ---------- drawing ----------
   let frame = 0;
   function render() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); }
 
   function draw() {
-    document.body.classList.toggle('hidden', local.hidden);
+    document.body.classList.toggle('light', local.skin === 'light');
     $('down').hidden = S.up || pairing;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to RinkDJ… The screen shows what it last knew.';
     const conn = $('conn');
-    conn.textContent = S.up ? '● Connected' : wasUp ? '○ Offline' : '○ Connecting…';
+    conn.textContent = S.up ? 'Connected' : wasUp ? 'Offline' : 'Connecting…';
     conn.className = 'conn' + (S.up ? ' ok' : '');
+    const setup = local.view === 'setup';
+    $('play').hidden = setup; $('setup').hidden = !setup;
+    $('nav-game').classList.toggle('on', !setup && $('drawer').hidden);
+    $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
     drawPads();
     drawAnn();
     drawEdit();
-    drawNewGame();
-    renderOvr(false);
+    drawSheet();
+    if (setup) drawSetup();
     if (!$('drawer').hidden) drawDrawer();
+    layout();
     tick();
     const nd = [...ND.keys()];
     for (const el of document.querySelectorAll('[data-key]')) {
@@ -570,27 +806,58 @@ function main() {
     ss.className = bad ? 'bad' : any === 'ok' ? 'ok' : 'mute';
   }
 
-  function padHtml(x, cls) {
-    const v = laneView(x);
-    // A playing pad says that a tap stops it; the song's title stays in the now-playing card.
-    const sub = v.st === 'playing' ? '<small class="tapstop">■ Tap to stop</small>' : `<small>${esc(v.clip ? title(v.clip) : 'Nothing cued')}</small>`;
-    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}">
-      <span class="fill"></span><span class="st">${esc(v.label)} <span class="left" data-left="${v.st === 'playing' || v.st === 'suspended' ? x.addr : ''}"></span></span>
-      <b>${esc(x.lane.name || x.addr)}</b>${sub}</button>`;
+  function padHtml(x, wide) {
+    const v = laneView(x), name = x.lane.name || 'Pad';
+    const [ic, col] = slotIcon(name);
+    const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}">${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
+    const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${art(v.clip)}"></span>` : '';
+    return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}" title="${v.st === 'playing' ? 'Tap to stop' : ''}">
+      <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>
+      <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : 'Nothing cued')}</span></button>`;
   }
 
+  function presetHtml(x) {
+    const clip = presetClip(x.lane), on = !!(x.lane.foreground && !x.lane.foreground.paused);
+    const [ic, col] = presetIcon(x.lane.name);
+    const len = lenOf(x.addr, clip);
+    return `<button class="card ppad ${on ? 'playing' : ''} ${clip ? '' : 'empty'}" data-preset="${x.addr}" data-key="pad:${x.addr}" title="${on ? 'Tap to stop' : ''}">
+      <span class="fill"></span><span class="ic" style="color:${col}">${svg(ic, 22)}</span>
+      <span class="tx"><b>${esc(x.lane.name || 'Sound')}</b><span class="len" ${on ? `data-left="${x.addr}" data-lbl="PLAYING"` : ''}>${on ? 'PLAYING' : clip ? (len ? mmss(len) : '') : 'No sound set'}</span></span></button>`;
+  }
+
+  let padsKey = '';
   function drawPads() {
-    const all = lanes();
-    const ch1 = all.filter(x => x.ch === 1 && x.layer > 10);   // goal, penalty, power play, break music: the main pads
-    const rest = all.filter(x => !ch1.includes(x));             // intermission, sound effects: the side column
-    $('pads').innerHTML = ch1.map((x, i) => padHtml(x, i === 0 ? 'big' : '')).join('');
-    $('sidepads').innerHTML = rest.map(x => padHtml(x)).join('');
+    const slots = slotLanes(), pre = presetLanes();
+    const html = slots.map((x, i) => padHtml(x, i === 0)).join('');
+    const phtml = pre.map(presetHtml).join('');
+    // Drawn only when something changed, so a press in progress is not lost.
+    if (html + phtml !== padsKey) { $('pads').innerHTML = html; $('presets').innerHTML = phtml; padsKey = html + phtml; }
     // A pad marked "not delivered" whose tap would now send something else: its state changed (the press did
     // land, its reply was lost, or another screen acted), so the mark goes.
-    for (const x of all) {
+    for (const x of slots) {
       const nd = ND.get(`pad:${x.addr}`);
       if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr)) ND.delete(`pad:${x.addr}`);
     }
+    for (const x of pre) {
+      const nd = ND.get(`pad:${x.addr}`);
+      if (nd && nd.cmd !== presetCommand(x.lane, x.addr)) ND.delete(`pad:${x.addr}`);
+    }
+  }
+
+  /** The slot pads' height and the preset row: only when there is room (see padLayout). */
+  function layout() {
+    if (local.view === 'setup') return;
+    const col = $('padcol'), n = slotLanes().length, pre = presetLanes().length;
+    const rows = Math.max(1, Math.ceil((n + 1) / 4));
+    const L = padLayout(col.clientHeight, col.clientWidth, rows, pre);
+    const pads = $('pads'), row = $('presets');
+    pads.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
+    pads.style.height = L.slotH + 'px';
+    row.hidden = !L.show;
+    row.style.gridTemplateColumns = `repeat(${L.across},minmax(0,1fr))`;
+    [...row.children].forEach((el, i) => { el.hidden = i >= L.across; });
+    // Announce is never taller than the slot pads; the slider and the stops sit right under it.
+    $('ann').style.maxHeight = Math.max(110, L.slotH) + 'px';
   }
 
   function drawAnn() {
@@ -598,10 +865,15 @@ function main() {
     const duck = Math.min(1, ...Object.values(S.channels).map(c => c.duck ?? 1));
     const a = $('ann');
     a.classList.toggle('on', on);
-    a.innerHTML = on ? `<b>Announcing</b>Music at ${Math.round(duck * 100)}%. Tap to bring it back` : `<b>Announce</b>Tap to lower the music to ${local.duck}%`;
+    const html = svg('mic', 46, 'stroke-width="1.6"') + (on ? `<b>Announcing</b><span>Music at ${Math.round(duck * 100)}%. Tap to bring it back</span>` : `<b>Announce</b><span>Lowers music to ${local.duck}%</span>`);
+    if (a.dataset.html !== html) { a.innerHTML = html; a.dataset.html = html; }
     $('duck').value = local.duck;
     $('duckpct').textContent = local.duck + '%';
   }
+
+  /** The game's start (ms) from the day's games list, or null. */
+  const gameOf = () => (S.games || []).find(x => x.id === S.ovr.game);
+  const gameStart = () => { const g = gameOf(); return g ? startOf(g.time, Date.now()) : null; };
 
   function drawScore() {
     const m = S.match;
@@ -615,8 +887,10 @@ function main() {
       const start = per === 'OT' ? 60 * 60 : (typeof per === 'number' && per > 1 ? (per - 1) * 20 * 60 : 0);
       clock = mmss((c - (c >= start ? start : 0)) * 1000);
     }
-    const perTxt = m.final ? 'Final' : per === 'OT' ? 'Overtime' : per ? `Period ${per}` : 'Not started';
     const src = S.ovr.connected ? ' · from OVR' : '';
+    const st = gameStart();
+    const pre = !m.final && !per && !m.clock && st != null;
+    const perTxt = m.final ? 'Final' : per === 'OT' ? 'Overtime' : per ? `Period ${per}` : 'Not started';
     // Running penalties, counted down here between updates.
     const gone = (Date.now() - S.matchAt) / 1000;
     const now = secs(m.clock);
@@ -629,34 +903,53 @@ function main() {
       (pens[p.side] || pens.home).push(`<span class="pen">${p.number ? '#' + esc(p.number) : 'Bench'} · ${mmss(left * 1000)}</span>`);
     }
     const pp = side => (pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? '<span class="pen pp">POWER PLAY</span>' : '';
+    const clk = pre ? `<small>Puck drop</small><span class="pre">${hhmm(st)}</span>` : `<small>${perTxt}${src}</small><span>${esc(clock)}</span>`;
     const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
-      <span class="t">${esc(home)}</span><span class="n">${h ?? 0}</span>
-      <div class="clk"><small>${perTxt}${src}</small>${esc(clock)}</div>
-      <span class="n">${a ?? 0}</span><span class="t">${esc(away)}</span>
+      <span class="t">${esc(home)}</span>${crest(home, false)}<span class="n">${h ?? 0}</span>
+      <div class="clk">${clk}</div>
+      <span class="n">${a ?? 0}</span>${crest(away, true)}<span class="t">${esc(away)}</span>
       <div class="side2">${pens.away.join('')}${pp('away')}</div>`;
     if (html !== lastScore) { $('score').innerHTML = html; lastScore = html; }   // only when it changed, so a tap is not lost
+    const d = new Date();
+    $('today').textContent = `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${hhmm(d)}`;
   }
   let lastScore = '';
 
   /** Now playing: the top lane with a song playing or paused, and its Pause or Resume (never a toggle: the
    * button sends what it says, so two screens pressing at once agree). Drawn in place, so a press is not lost. */
+  let waveKey = '';
   function drawNow() {
     const all = lanes();
     const top = all.find(x => x.lane.foreground && !x.lane.foreground.paused) || all.find(x => x.lane.foreground);
-    const pz = $('pz');
+    const pz = $('pz'), wave = $('wave');
+    const n = Math.max(20, Math.floor(wave.clientWidth / 13));
+    const clip = top ? top.lane.foreground.clip : '';
+    if (waveKey !== clip + n) {
+      waveKey = clip + n;
+      wave.innerHTML = waveBars(clip || 'idle', n).map(h => `<i style="height:${h}%"></i>`).join('') + '<span class="ph"></span>';
+      $('npcover').setAttribute('style', clip ? art(clip) : '');
+    }
+    wave.classList.toggle('idle', !top);
     $('npcover').className = 'cover' + (top ? '' : ' idle');
+    const ph = wave.querySelector('.ph');
     if (!top) {
       $('nptitle').className = 'idle'; $('nptitle').textContent = 'Nothing playing';
-      $('npbar').style.width = '0'; $('nptm').textContent = '';
+      $('nplane').textContent = ''; $('nptm').textContent = '';
+      ph.hidden = true;
+      for (const i of wave.querySelectorAll('i.p')) i.classList.remove('p');
       pz.hidden = true;
       return;
     }
     const fg = top.lane.foreground;
-    const pos = posNow(top.addr), len = fg.length || S.pos[top.addr]?.length || 0;
+    const pos = posNow(top.addr), len = fg.length || lenOf(top.addr, fg.clip);
+    const f = len ? Math.min(1, pos / len) : 0;
     $('nptitle').className = '';
-    $('nptitle').innerHTML = `${esc(title(fg.clip))}<span>${esc(top.lane.name || top.addr)}${fg.paused ? ' · Paused' : ''}</span>`;
-    $('npbar').style.width = (len ? Math.min(100, pos / len * 100) : 0) + '%';
+    $('nptitle').textContent = title(fg.clip);
+    $('nplane').textContent = (top.lane.name || '') + (fg.paused ? ' · Paused' : '');
     $('nptm').textContent = `${mmss(pos)} / ${mmss(len)}`;
+    const bars = wave.querySelectorAll('i');
+    bars.forEach((b, i) => b.classList.toggle('p', (i + 0.5) / bars.length < f));
+    ph.hidden = false; ph.style.left = `calc(${f * 100}% - 1px)`;
     pz.hidden = false;
     pz.textContent = fg.paused ? '▶ Resume' : '❚❚ Pause';
     pz.dataset.cmd = `${fg.paused ? 'RESUME' : 'PAUSE'} ${top.addr}`;
@@ -683,58 +976,82 @@ function main() {
   function drawNewGame() {
     const b = $('newgame'), armed = Date.now() - local.armed < ARM_MS;
     b.classList.toggle('armed', armed);
-    b.innerHTML = armed ? 'Press again<small>New game: 0–0</small>' : 'New game';
+    const html = armed ? 'Press again<small>New game: 0–0</small>' : 'New game';
+    if (b.innerHTML !== html) b.innerHTML = html;
   }
 
-  /** What changes by the second: clocks, progress, "updated N s ago", the hold bar. */
+  /** What changes by the second: clocks, progress, "updated N s ago". */
   function tick() {
     drawScore();
     drawNow();
+    drawNewGame();
     for (const el of document.querySelectorAll('[data-left]')) {
       const a = el.dataset.left;
-      if (!a) { el.textContent = ''; continue; }
       const p = S.pos[a], pos = posNow(a), len = p ? p.length : 0;
-      el.textContent = len ? '· ' + mmss(len - pos) + ' left' : '';
-      const pad = el.closest('.pad'), fill = pad.querySelector('.fill');
-      if (pad.classList.contains('playing') && len) fill.style.width = Math.min(100, pos / len * 100) + '%';
+      const pad = el.closest('.pad, .ppad'), fill = pad && pad.querySelector('.fill');
+      const st = el.dataset.lbl || 'PLAYING';
+      el.textContent = len ? `${st} · ${mmss(len - pos)}` : st;
+      if (fill && pad.classList.contains('playing') && len) fill.style.width = Math.min(100, pos / len * 100) + '%';
     }
-    drawOvrHead();
-    if (local.hold) {
-      const row = document.querySelector(`.row[data-id="${CSS.escape(local.hold.id)}"]`);
-      const f = Math.min(1, (Date.now() - local.hold.t0) / 3000);
-      if (row) row.querySelector('.hold').style.width = (f * 100) + '%';
-      if (f >= 1) { const id = local.hold.id; local.hold = null; act(`MATCH UNREAD ${quote(id)}`, 'Undo'); }
-    }
+    drawSheetHead();
   }
 
-  function drawOvrHead() {
-    const o = S.ovr, m = S.match;
-    const polling = o.polling ?? (o.game != null);
-    const live = $('ovrlive');
-    const state = !polling ? 'off' : o.connected ? 'live' : 'wait';
-    live.innerHTML = `<span class="d ${state === 'live' ? '' : state}"></span>${state === 'live' ? 'OVR LIVE' : state === 'wait' ? 'OVR WAITING' : 'OVR OFF'}`;
-    const g = (S.games || []).find(x => x.id === o.game);
-    const parts = [];
-    if (m.home || m.away) parts.push(`${teamCode(m.home)} – ${teamCode(m.away)}`);
-    if (g && g.league) parts.push(g.league);
-    if (o.game) parts.push(`match ${o.game}`);
-    if (o.last_update) {
-      const t = new Date(o.last_update.replace(' ', 'T'));
-      const ago = Math.max(0, Math.round((Date.now() - t) / 1000));
-      if (!isNaN(ago)) parts.push(`updated ${ago < 120 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago`);
+  // ---------- the Game sheet ----------
+  // OVR on or off. Today a game followed is OVR on (MATCH GAME id / OFF); issue #40 makes it the server's own state
+  // (MATCH OVR ON|OFF): these two functions are all that changes then.
+  /** Is OVR on (the Game sheet shown, the server fetching)? */
+  const ovrOn = () => S.ovr.game != null;
+  /** Turn OVR on (following `game`) or off. */
+  const setOvr = (on, game) => act(on ? `MATCH GAME ${quote(game)}` : 'MATCH GAME OFF', on ? 'Follow game' : 'OVR off');
+  function sheetHeight() {
+    const max = Math.max(170, $('stage').clientHeight - 230);
+    return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
+  }
+  function drawSheet() {
+    const dock = $('dock');
+    const show = ovrOn() && local.view !== 'setup';
+    dock.hidden = !show;
+    if (!show) return;
+    const mode = local.sheet.mode;
+    dock.className = 'dock ' + mode;
+    dock.style.height = mode === 'open' ? sheetHeight() + 'px' : '';
+    for (const b of dock.querySelectorAll('.wb')) b.classList.toggle('on', b.dataset.size === mode);
+    const tab = mode === 'collapsed' ? null : local.tab;
+    if (tab === 'events') local.badge = 0;
+    for (const t of dock.querySelectorAll('.tab')) t.classList.toggle('on', t.dataset.tab === tab);
+    $('tabhome').textContent = teamCode(S.match.home);
+    $('tabaway').textContent = teamCode(S.match.away);
+    const b = $('badge'); b.hidden = !local.badge; b.textContent = local.badge;
+    const st = gameStart(), now = Date.now();
+    for (const side of ['home', 'away']) {
+      const t = dock.querySelector(`.tab[data-tab="${side}"] .dot`);
+      t.hidden = lineupState(S.roster && S.roster[side], st, now) === 'ready' || !!S.match.period;
     }
-    if (!parts.length) parts.push('no game chosen');
-    $('ovrmeta').textContent = parts.join(' · ');
-    const p = $('poller');
-    p.classList.toggle('on', !!polling);
-    $('pollertxt').textContent = polling ? 'On' : 'Off';
+    $('pane-events').hidden = tab !== 'events';
+    if (tab === 'events') renderOvr(false);
+    $('pane-lu').hidden = !tab || tab === 'events';
+    if (tab && tab !== 'events') drawLineup(tab);
+  }
+
+  function drawSheetHead() {
+    const o = S.ovr, el = $('sheetlive');
+    if (!el || $('dock').hidden) return;
+    let cls = 'live', txt;
+    const st = gameStart(), now = Date.now();
+    const pending = !S.match.period && !S.match.final && ['home', 'away'].some(s => lineupState(S.roster && S.roster[s], st, now) !== 'ready');
+    if (!o.connected) { cls = 'live wait'; txt = 'Waiting for OVR'; }
+    else if (pending) { cls = 'live wait'; txt = 'Live · line-ups pending'; }
+    else {
+      txt = 'Live';
+      if (o.last_update) {
+        const t = new Date(o.last_update.replace(' ', 'T'));
+        const ago = Math.max(0, Math.round((now - t) / 1000));
+        if (!isNaN(ago)) txt += ` · updated ${ago < 120 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago`;
+      }
+    }
+    el.className = cls; el.textContent = txt;
     const unread = [...S.events.values()].filter(e => !e.read).length;
     $('unread').textContent = `${unread} not read`;
-    const chip = $('ovrchip');
-    chip.hidden = !local.hidden;
-    chip.innerHTML = polling
-      ? `<span class="d ${state === 'live' ? '' : state}"></span>OVR ${state === 'live' ? 'live' : 'waiting'}<span class="cnt">${unread}</span><span class="mute">Show</span>`
-      : `<span class="d off"></span>OVR off<span class="mute">Show</span>`;
   }
 
   const TYPES = { goal: 'GOAL', penalty: 'PENALTY', timeout: 'TIMEOUT', gk_in: 'GK IN', gk_out: 'GK OUT', other: 'OTHER' };
@@ -756,32 +1073,113 @@ function main() {
       who += `<span class="tag ch">${added ? 'ASSIST ADDED' : 'CHANGED'}</span>`;
     }
     const cls = ['row', e.read ? 'read' : '', next ? 'next' : ''].join(' ');
-    return `<div class="${cls}" data-id="${esc(e.id)}"><span class="hold"></span><span>${esc(e.clock || '')}</span><span class="ty">${TYPES[e.type] || esc(String(e.type).toUpperCase())}</span><span>${esc(e.team || '')}</span><span class="who">${who}</span></div>`;
+    return `<div class="${cls}" data-id="${esc(e.id)}"><span>${esc(e.clock || '')}</span><span class="ty">${TYPES[e.type] || esc(String(e.type).toUpperCase())}</span><span>${esc(e.team || '')}</span><span class="who">${who}</span></div>`;
   }
 
-  let lastCount = 0;
+  let lastCount = 0, rowsKey = '';
   function renderOvr(scroll) {
     const rows = $('rows');
     const list = [...S.events.values()];
     const atBottom = rows.scrollTop + rows.clientHeight >= rows.scrollHeight - 8;
     const first = list.find(e => !e.read);
-    rows.innerHTML = list.length ? list.map(e => rowHtml(e, e === first)).join('')
-      : `<div class="empty-rows">${S.ovr.game ? 'No events yet.' : 'Pick a game to follow its events on OVR.'}</div>`;
+    const html = list.length ? list.map(e => rowHtml(e, e === first)).join('')
+      : `<div class="empty-rows">${S.ovr.game ? 'No events yet.' : 'Pick a game in Setup › OVR connection to follow its events.'}</div>`;
+    if (html !== rowsKey) { rows.innerHTML = html; rowsKey = html; }
     if ((scroll && atBottom) || list.length !== lastCount) rows.scrollTop = rows.scrollHeight;
     lastCount = list.length;
-    drawOvrHead();
+    drawSheetHead();
+  }
+
+  // Line-up read marks are this screen's own (the server marks events only), kept per game by number, never by name.
+  const luKey = () => `rinkdj.lu.${S.ovr.game || ''}`;
+  let luRead = new Set(), luGame = null;
+  function luMarks() {
+    if (luGame !== (S.ovr.game || null)) {
+      luGame = S.ovr.game || null;
+      try { luRead = new Set(JSON.parse(localStorage.getItem(luKey()) || '[]')); } catch (e) { luRead = new Set(); }
+    }
+    return luRead;
+  }
+  function luMark(key, read) {
+    const m = luMarks();
+    if (read) m.add(key); else m.delete(key);
+    localStorage.setItem(luKey(), JSON.stringify([...m]));
+    render();
+  }
+
+  function luGroups(tab) {
+    if (tab === 'officials') {
+      const r = S.roster || {}, out = [];
+      if ((r.referees || []).length) out.push({ label: 'REFEREES', rows: r.referees.map((n, i) => ({ key: `r${i}`, number: null, name: personName(n), pos: 'Referee' })) });
+      if ((r.linesmen || []).length) out.push({ label: 'LINESMEN', rows: r.linesmen.map((n, i) => ({ key: `l${i}`, number: null, name: personName(n), pos: 'Linesman' })) });
+      return out;
+    }
+    return readoutOrder(S.roster && S.roster[tab]);
+  }
+
+  let luKeyHtml = '';
+  function drawLineup(tab) {
+    const pane = $('pane-lu'), st = gameStart(), now = Date.now();
+    const groups = luGroups(tab), marks = luMarks();
+    const checked = S.rosterAt ? `Line-up from OVR · checked ${hhmm(S.rosterAt)}` : 'Line-up from OVR';
+    const drop = st != null ? `Puck drop ${hhmm(st)}` : '';
+    let html;
+    if (!groups.length) {
+      const team = tab === 'officials' ? null : S.roster && S.roster[tab];
+      const state = tab === 'officials' ? 'pending' : lineupState(team, st, now);
+      const code = teamCode(S.match[tab]), name = teamName(S.match[tab]) || (tab === 'home' ? 'The home team' : 'The away team');
+      if (state === 'missing') {
+        const mins = Math.ceil((st - now) / 60000);
+        html = `<div class="msg miss"><b><span class="k">${esc(code)}</span>Line-up still missing${mins > 0 ? ` · ${mins} min to start` : ''}</b>
+          <p>${esc(name)} ${/s$/i.test(name) ? 'have' : 'has'} not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it.</p></div>`;
+      } else {
+        html = `<div class="msg"><b>Line-up not published yet${st != null ? ` · game starts ${hhmm(st)}` : ''}</b>
+          <p>${tab === 'officials' ? 'The referees and linesmen show' : 'The players and coaches show'} here when OVR has them.</p></div>`;
+      }
+      html += `<div class="foot2"><span>${checked}</span><span>${drop}</span></div>`;
+    } else {
+      const all = groups.flatMap(g => g.rows);
+      const next = all.find(r => !marks.has(`${tab}:${r.key}`));
+      const rowsOf = g => `<div class="grp">${esc(g.label)}</div>` + g.rows.map(r => {
+        const k = `${tab}:${r.key}`;
+        return `<div class="row lrow ${marks.has(k) ? 'read' : ''} ${r === next ? 'next' : ''}" data-lu="${esc(k)}"><span>${r.number != null ? '#' + esc(r.number) : ''}</span><span class="nm">${esc(r.name)}</span><span class="pos">${esc(r.pos)}</span></div>`;
+      }).join('');
+      // Maximized: two columns, split where the rows are about even.
+      let cols = [groups];
+      if (local.sheet.mode === 'max' && groups.length > 1) {
+        let best = 1, half = (all.length + groups.length) / 2, acc = 0, diff = Infinity;
+        for (let i = 0; i < groups.length - 1; i++) { acc += groups[i].rows.length + 1; if (Math.abs(acc - half) < diff) { diff = Math.abs(acc - half); best = i + 1; } }
+        cols = [groups.slice(0, best), groups.slice(best)];
+      }
+      const unread = all.filter(r => !marks.has(`${tab}:${r.key}`)).length;
+      html = `<div class="lu" style="--cols:${cols.length}">${cols.map(c => `<div class="col">${c.map(rowsOf).join('')}</div>`).join('')}</div>
+        <div class="foot2"><span>Click a row when it has been read out · hold 3 s to undo.</span><span>${unread} not read</span></div>`;
+    }
+    if (html !== luKeyHtml) {
+      const lu = pane.querySelector('.lu'), top = lu ? lu.scrollTop : 0;
+      pane.innerHTML = html; luKeyHtml = html;
+      const lu2 = pane.querySelector('.lu'); if (lu2) lu2.scrollTop = top;
+    }
   }
 
   // ---------- presses ----------
   document.addEventListener('click', e => {
     const pad = e.target.closest('[data-play]');
     if (pad) {
-      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
+      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
-    if (!e.target.closest('.games')) $('gamelist').hidden = true;
+    const pre = e.target.closest('[data-preset]');
+    if (pre) {
+      const x = presetLanes().find(y => y.addr === pre.dataset.preset);
+      const cmd = x && presetCommand(x.lane, x.addr);
+      if (!cmd) { toast(`${pre.querySelector('b').textContent}: no sound set (Setup › Sound effects)`); flash(pre); return; }
+      act(cmd, pre.querySelector('b').textContent, pre.dataset.key).then(r => { if (r && !r.ok) flash(pre); });
+      return;
+    }
     if (local.edit && !e.target.closest('#scoreedit, #score')) { local.edit = null; render(); }
   });
+  const flash = el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
   // Every channel (one command each, each with its own mark on the one button).
   const markOf = (key, c) => `${key}#${c.split(' ')[1]}`;
   $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c, 'Announce', markOf('ann', c)); };
@@ -816,24 +1214,133 @@ function main() {
     if (r && r.code === 403) toast('OVR is connected: the score comes from OVR');
     if (r && local.edit && !editing) { local.edit = scoreDraft(); render(); }
   });
-  $('hide').onclick = () => { local.hidden = true; localStorage.setItem('rinkdj.ovrHidden', '1'); render(); };
-  $('ovrchip').onclick = () => { local.hidden = false; localStorage.setItem('rinkdj.ovrHidden', '0'); render(); };
-  $('poller').onclick = () => {
-    const polling = S.ovr.polling ?? (S.ovr.game != null);
-    if (polling) return act('MATCH GAME OFF');
+  addEventListener('resize', render);
+
+  // The Game sheet's tabs, its sizes, and dragging its top edge.
+  const saveSheet = () => localStorage.setItem('rinkdj.sheet', JSON.stringify(local.sheet));
+  $('tabs').addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]');
+    if (!t) return;
+    local.tab = t.dataset.tab; localStorage.setItem('rinkdj.sheetTab', local.tab);
+    if (local.sheet.mode === 'collapsed') local.sheet.mode = 'open';
+    if (local.tab === 'events') { local.badge = 0; requestAnimationFrame(() => { $('rows').scrollTop = $('rows').scrollHeight; }); }
+    saveSheet(); render();
+  });
+  for (const b of document.querySelectorAll('#dock .wb')) {
+    b.onclick = () => {
+      const m = b.dataset.size;
+      if (m === 'open') local.sheet.h = null;   // the default size
+      local.sheet.mode = m; saveSheet(); render();
+      if (m !== 'collapsed') requestAnimationFrame(() => { $('rows').scrollTop = $('rows').scrollHeight; });
+    };
+  }
+  $('paper').insertAdjacentHTML('beforebegin', '<div class="edge" id="edge"></div>');
+  for (const el of [$('grip'), $('edge')]) {
+    el.addEventListener('pointerdown', e => {
+      if (local.sheet.mode !== 'open') return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      const y0 = e.clientY, h0 = sheetHeight();
+      const move = ev => { local.sheet.h = Math.round(h0 - (ev.clientY - y0)); local.sheet.h = sheetHeight(); render(); };
+      const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); saveSheet(); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    });
+  }
+
+  // Rows (events and line-ups): a click strikes a row through; holding a struck row 3 s undoes it, with a ring
+  // filling around the pointer (letting go early, or moving off the row, changes nothing).
+  const HOLD_MS = 3000;
+  let held = null, heldDone = 0;
+  const rowState = row => row.dataset.id ? !!S.events.get(row.dataset.id)?.read : luMarks().has(row.dataset.lu);
+  function ring(x, y, f) {
+    const el = $('ring'), touch = held && held.touch;
+    const r = touch ? 56 : 26, w = touch ? 8 : 5, s = 2 * (r + w), c = 2 * Math.PI * r;
+    el.hidden = false;
+    el.style.left = (x - r - w) + 'px'; el.style.top = (y - r - w) + 'px';
+    const sv = el.firstChild; sv.setAttribute('width', s); sv.setAttribute('height', s);
+    for (const ci of sv.children) { ci.setAttribute('cx', r + w); ci.setAttribute('cy', r + w); ci.setAttribute('r', r); ci.setAttribute('stroke-width', w); }
+    const fg = sv.lastChild;
+    fg.setAttribute('stroke-dasharray', `${c * f} ${c}`);
+    fg.setAttribute('transform', `rotate(-90 ${r + w} ${r + w})`);
+  }
+  function endHold() {
+    if (!held) return;
+    cancelAnimationFrame(held.raf);
+    held = null;
+    $('ring').hidden = true;
+  }
+  function holdFrame() {
+    if (!held) return;
+    const f = Math.min(1, (Date.now() - held.t0) / HOLD_MS);
+    ring(held.x, held.y, f);
+    if (f >= 1) {
+      const h = held; endHold(); heldDone = Date.now();
+      if (h.id) act(`MATCH UNREAD ${quote(h.id)}`, 'Undo'); else luMark(h.lu, false);
+      return;
+    }
+    held.raf = requestAnimationFrame(holdFrame);
+  }
+  $('paper').addEventListener('pointerdown', e => {
+    const row = e.target.closest('.row');
+    if (!row || !rowState(row) || e.button > 0) return;
+    held = { row, id: row.dataset.id, lu: row.dataset.lu, t0: Date.now(), x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+    holdFrame();
+  });
+  addEventListener('pointermove', e => {
+    if (!held) return;
+    const over = document.elementFromPoint(e.clientX, e.clientY);
+    if (!over || over.closest('.row') !== held.row) { endHold(); return; }
+    held.x = e.clientX; held.y = e.clientY;
+  });
+  addEventListener('pointerup', endHold);
+  addEventListener('pointercancel', endHold);
+  $('paper').addEventListener('click', e => {
+    const row = e.target.closest('.row');
+    if (!row || Date.now() - heldDone < 600 || rowState(row)) return;
+    if (row.dataset.id) act(`MATCH READ ${quote(row.dataset.id)}`, 'Mark read');
+    else if (row.dataset.lu) luMark(row.dataset.lu, true);
+  });
+
+  // ---------- views: In-game, Tracks (a drawer), Setup ----------
+  const closeDrawer = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); };
+  $('nav-game').onclick = () => { closeDrawer(); local.view = 'game'; render(); };
+  $('nav-setup').onclick = () => { closeDrawer(); local.view = 'setup'; loadClips(); render(); };
+  $('subnav').addEventListener('click', e => {
+    const b = e.target.closest('[data-page]');
+    if (!b) return;
+    local.page = b.dataset.page; render();
+    if (local.page === 'presets') loadClips();
+  });
+
+  function drawSetup() {
+    for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
+    for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
+    // OVR connection: one switch, and the game.
+    const on = !!ovrOn();
+    $('ovrsw').classList.toggle('on', on);
+    $('ovrsw').setAttribute('aria-checked', on);
+    $('ovrswl').textContent = on ? 'On' : 'Off';
+    const g = gameOf(), id = S.ovr.game || local.lastGame;
+    $('ovrgame').textContent = g ? `${g.home} – ${g.away} · today ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : 'The game last followed') : 'No game chosen';
+    // Skin.
+    for (const b of $('skin').children) b.classList.toggle('on', b.dataset.skin === local.skin);
+    if (local.page === 'presets') drawPresetSetup();
+  }
+
+  $('ovrsw').onclick = () => {
+    if (ovrOn()) return setOvr(false);
     const g = S.ovr.game || local.lastGame;
-    if (g) act(`MATCH GAME ${quote(g)}`); else openGames();
+    if (g) setOvr(true, g); else openGames();
   };
   $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
-
   async function openGames() {
     const gl = $('gamelist');
     gl.hidden = false;
-    gl.innerHTML = '<div class="msg">Reading today\'s games…</div>';
+    gl.innerHTML = '<div class="msg2">Reading today\'s games…</div>';
     const r = await act('MATCH GAMES', 'Games', null, 10000).catch(() => null);   // the server may read the site for up to 8 s
-    if (!r || !r.ok) { gl.innerHTML = `<div class="msg">${r && r.code === 501 ? 'This server reads no game list (built without OVR).' : `No game list (${r ? r.code + ' ' + r.text : 'not connected'}).`}</div>`; return; }
+    if (!r || !r.ok) { gl.innerHTML = `<div class="msg2">${r && r.code === 501 ? 'This server reads no game list (built without OVR).' : `No game list (${r ? r.code + ' ' + r.text : 'not connected'}).`}</div>`; return; }
     try { S.games = JSON.parse(r.line); } catch (e) { S.games = []; }
-    if (!S.games.length) { gl.innerHTML = '<div class="msg">No games today.</div>'; return; }
+    if (!S.games.length) { gl.innerHTML = '<div class="msg2">No games today.</div>'; return; }
     gl.innerHTML = S.games.map(g => `<button data-game="${esc(g.id)}" class="${g.id === S.ovr.game ? 'cur' : ''}"><span>${esc(g.time)}</span>
       <span>${esc(g.home)} – ${esc(g.away)}<small>${esc(g.league)} · ${esc(g.arena)}</small></span><span class="st ${g.status === 'live' ? 'live' : ''}">${esc(g.status)}</span></button>`).join('');
   }
@@ -842,72 +1349,100 @@ function main() {
     if (!b) return;
     local.lastGame = b.dataset.game; localStorage.setItem('rinkdj.lastGame', local.lastGame);
     $('gamelist').hidden = true;
-    act(`MATCH GAME ${quote(b.dataset.game)}`, 'Follow game');
+    setOvr(true, b.dataset.game);
+  });
+  $('skin').addEventListener('click', e => {
+    const b = e.target.closest('[data-skin]');
+    if (!b) return;
+    local.skin = b.dataset.skin; localStorage.setItem('rinkdj.skin', local.skin); render();
   });
 
-  // Prompter rows: a click marks read; holding a read row 3 s marks it unread (letting go early cancels).
-  const rowsEl = $('rows');
-  rowsEl.addEventListener('pointerdown', e => {
-    const row = e.target.closest('.row');
-    if (!row) return;
-    const ev = S.events.get(row.dataset.id);
-    if (ev && ev.read) { local.hold = { id: ev.id, t0: Date.now() }; row.classList.add('holding'); }
-  });
-  const endHold = () => {
-    if (!local.hold) return;
-    const row = document.querySelector(`.row[data-id="${CSS.escape(local.hold.id)}"]`);
-    if (row) row.querySelector('.hold').style.width = '0';
-    local.hold = null;
+  // Sound effects: each a lane of its own on channel 2 with one sound, picked here (never shown as lanes).
+  const sfxClips = () => S.clips.filter(c => /^sfx\//i.test(c.clip));
+  let presetKey = '';
+  function drawPresetSetup() {
+    const pre = presetLanes(), sfx = sfxClips(), others = S.clips.filter(c => !/^sfx\//i.test(c.clip));
+    const opts = sel => `<option value="">Pick a sound…</option><optgroup label="Sound effects">${sfx.map(c => `<option value="${esc(c.clip)}" ${c.clip === sel ? 'selected' : ''}>${esc(title(c.clip))} · ${mmss(c.length)}</option>`).join('')}</optgroup>
+      <optgroup label="All songs">${others.map(c => `<option value="${esc(c.clip)}" ${c.clip === sel ? 'selected' : ''}>${esc(title(c.clip))} · ${mmss(c.length)}</option>`).join('')}</optgroup>`;
+    const html = pre.length ? pre.map(x => {
+      const clip = presetClip(x.lane), [ic, col] = presetIcon(x.lane.name);
+      return `<div class="srow prow"><span class="ic" style="color:${col}">${svg(ic, 26)}</span><div class="lbl"><b>${esc(x.lane.name)}</b><span>${clip ? esc(title(clip)) : 'No sound set'}</span></div>
+        <select class="txt" data-psound="${x.addr}">${opts(clip)}</select><button class="btnx danger" data-premove="${x.addr}">Remove</button></div>`;
+    }).join('') : '<div class="srow"><div class="lbl"><span>No sound effects yet.</span></div></div>';
+    if (html !== presetKey) { $('presetlist').innerHTML = html; presetKey = html; }
+    const pc = $('pclip'), want = opts(pc.value);
+    if (pc.dataset.k !== want) { const v = pc.value; pc.innerHTML = want; pc.value = v; pc.dataset.k = want; }
+    const used = new Set(pre.map(x => presetClip(x.lane)));
+    const fresh = sfx.filter(c => !used.has(c.clip));
+    $('pdefaults').hidden = !fresh.length;
+    $('pdefaultstxt').textContent = `${fresh.length} sound${fresh.length === 1 ? '' : 's'} in the media folder's sfx folder ${pre.length ? 'not used yet' : ''}: one pad each.`;
+  }
+  async function addPreset(name, clip) {
+    const ch = S.channels[PRESET_CHANNEL];
+    if (!ch) { toast('No sound-effects channel on this server'); return false; }
+    const addr = `${PRESET_CHANNEL}-${nextPresetLayer(Object.keys(ch.layers || {}))}`;
+    const r = await act(`LANE ADD ${addr} ${quote(name)}`, 'Add sound effect');
+    if (!r || !r.ok) return false;
+    (ch.layers = ch.layers || {})[addr.split('-')[1]] = { name, played: [], waiting: [] };   // until the server's state comes
+    if (clip) await act(cueOnLane(addr, clip), 'Sound');
+    return true;
+  }
+  $('padd').onclick = async () => {
+    const name = $('pname').value.trim(), clip = $('pclip').value;
+    if (!name) { toast('Give the sound effect a name'); return; }
+    if (await addPreset(name, clip)) { $('pname').value = ''; $('pclip').value = ''; }
   };
-  rowsEl.addEventListener('pointerup', endHold);
-  rowsEl.addEventListener('pointerleave', endHold);
-  rowsEl.addEventListener('pointercancel', endHold);
-  rowsEl.addEventListener('click', e => {
-    const row = e.target.closest('.row');
-    if (!row) return;
-    const ev = S.events.get(row.dataset.id);
-    if (ev && !ev.read) act(`MATCH READ ${quote(ev.id)}`, 'Mark read');
+  $('pfromsfx').onclick = async () => {
+    const used = new Set(presetLanes().map(x => presetClip(x.lane)));
+    for (const c of sfxClips().filter(c => !used.has(c.clip)).slice(0, 12)) if (!(await addPreset(title(c.clip), c.clip))) break;
+  };
+  $('presetlist').addEventListener('change', e => {
+    const s = e.target.closest('[data-psound]');
+    if (s && s.value) act(cueOnLane(s.dataset.psound, s.value), 'Sound');
+  });
+  $('presetlist').addEventListener('click', e => {
+    const b = e.target.closest('[data-premove]');
+    if (b) act(`LANE REMOVE ${b.dataset.premove}`, 'Remove').then(r => { if (r && r.code === 403) toast('Stop it first: it is playing'); });
   });
 
-  // ---------- songs drawer ----------
+  // ---------- Tracks drawer ----------
   $('nav-songs').onclick = async () => {
     const d = $('drawer');
     d.hidden = !d.hidden;
     $('nav-songs').classList.toggle('on', !d.hidden);
-    $('nav-game').classList.toggle('on', d.hidden);
-    if (!d.hidden) {
-      const r = await act('CLS', 'Library').catch(() => null);
-      if (r && r.ok) S.clips = r.list.map(l => split(l) || []).filter(p => p.length).map(p => ({ clip: p[0], length: +p[1] || 0 }));
-      drawDrawer();
-    }
+    render();
+    if (!d.hidden) { await loadClips(); drawDrawer(); }
   };
-  $('nav-game').onclick = $('dclose').onclick = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); $('nav-game').classList.add('on'); };
+  $('dclose').onclick = () => { closeDrawer(); render(); };
   $('dlane').onchange = e => { local.lane = e.target.value; localStorage.setItem('rinkdj.songLane', local.lane); drawDrawer(); };
   $('dfilter').oninput = e => { local.filter = e.target.value.toLowerCase(); drawDrawer(); };
   $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(addToLane(local.lane, b.dataset.add), 'Add'); });
   $('dqueue').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) act(removeFromLane(local.lane, b.dataset.rm), 'Remove'); });
 
   function drawDrawer() {
-    const all = lanes();
+    const all = slotLanes();
     if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
     const sel = $('dlane');
-    sel.innerHTML = all.map(x => `<option value="${x.addr}" ${x.addr === local.lane ? 'selected' : ''}>${esc(x.lane.name || x.addr)} (${x.addr})</option>`).join('');
+    const opts = all.map(x => `<option value="${x.addr}" ${x.addr === local.lane ? 'selected' : ''}>${esc(x.lane.name || 'Pad')}</option>`).join('');
+    if (sel.dataset.k !== opts) { sel.innerHTML = opts; sel.dataset.k = opts; }
     const x = all.find(y => y.addr === local.lane);
     const items = [];
     if (x) {
       const l = x.lane;
       if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? 'Paused' : 'Playing'}</span><span>${esc(title(l.foreground.clip))}</span></li>`);
       if (l.suspended) items.push(`<li><span class="n">Covered</span><span>${esc(title(l.suspended.clip))}</span></li>`);
-      // Entry 1 is the cue, 2… wait behind it (CLEAR lane n takes entry n off).
+      // Entry 1 is the cue, 2… wait behind it (removeFromLane takes entry n off).
       if (l.background && l.background.clip) items.push(`<li><span class="n">Cued</span><span>${esc(title(l.background.clip))}</span><button data-rm="1">Remove</button></li>`);
       (l.waiting || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${esc(title(q.clip))}</span><button data-rm="${i + 2}">Remove</button></li>`));
     }
-    $('dqueue').innerHTML = items.join('') || '<li class="none">Nothing cued or queued.</li>';
+    $('dqueue').innerHTML = items.join('') || '<li class="none">Nothing cued or coming up.</li>';
     $('dclips').innerHTML = S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
       .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ Add</button></li>`).join('');
   }
 
-  setInterval(() => { if (S.up) tick(); else drawOvrHead(); }, 250);
+  setInterval(() => { if (S.up) tick(); else drawSheetHead(); }, 250);
+  // The line-up has no event: read it again every 30 s while a game is followed (the server re-reads OVR's page).
+  setInterval(() => { if (S.up && S.ovr.game) loadRoster(); }, 30000);
   render();
   claimName().then(connect);
 }
