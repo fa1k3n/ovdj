@@ -44,6 +44,28 @@ Without linger, systemd stops the engine, and the music, when the user logs out.
 Spotify runs on Linux only so far. On Windows the tap would need WASAPI process loopback and the player Edge or
 Chrome (`spotify/src/tap.rs`, `spotify/src/browser.rs`).
 
+## The RCP server and its web screen
+
+`rinkdj-rcp` is the engine's successor: the RinkDJ Control Protocol server ([rcp/README.md](rcp/README.md)), which
+also serves the new web screen (`clients/rcp-web`). From a checkout:
+
+    cargo run --release -p rinkdj-rcp --features server,sound,media,ovr,spotify -- \
+        --sound --media ~/Music --web clients/rcp-web --ovr     # then open http://localhost:5271/
+
+The RPM installs it as `/usr/bin/rinkdj-rcp`, the web screen in `/usr/share/rinkdj/rcp-web` and the user service
+`rinkdj-rcp` (`packaging/rinkdj-rcp.service`), which it does not enable. The server plays through the user's
+PipeWire session, so it is a user service, not a system one, and needs linger to run without a login:
+
+    systemctl --user enable --now rinkdj-rcp # stops rinkdj-engine: they share the sound output and the data folder
+    loginctl enable-linger                   # keep it running after you log out, and start it at boot
+    journalctl --user -u rinkdj-rcp          # its log: the media folder, pairing PINs for other computers
+
+Then open http://localhost:5271/. Its settings (`packaging/rinkdj-rcp-start`): with `~/.config/rinkdj/rinkdj.toml`
+(copy and edit `/usr/share/rinkdj/rinkdj.example.toml`) everything comes from that file, such as the media folder and
+`address = "0.0.0.0"` for screens on other computers; without it the media folder is `~/Music`, only this computer
+can connect (ports 5270 and 5271), and it follows the OVR game a screen picks. A one-off option:
+`systemctl --user edit rinkdj-rcp`, then `ExecStart=` and `ExecStart=/usr/libexec/rinkdj/rinkdj-rcp-start --game ID`.
+
 ## Licence
 
 RinkDJ is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)).

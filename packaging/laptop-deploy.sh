@@ -1,14 +1,15 @@
 #!/bin/sh
 # Runs on the development machine: build this checkout for the laptop's Fedora, copy it to the laptop's
-# ~/.local/opt/rinkdj-dev and start it there: the engine (on the laptop's speakers) and the desktop client.
+# ~/.local/opt/rinkdj-dev and start it there: the engine (on the laptop's speakers), the desktop client and the
+# RCP server with its web screen (rinkdj-dev-rcp, http://localhost:5271/; it replaces a rinkdj-rcp-preview service).
 # The laptop needs sshd and this machine's key; RINKDJ_LAPTOP names it (default: laptop, from ~/.ssh/config).
 #   packaging/laptop-deploy.sh [--no-client]
-#   packaging/laptop-deploy.sh --stop      stops both on the laptop
+#   packaging/laptop-deploy.sh --stop      stops them all on the laptop
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 laptop=${RINKDJ_LAPTOP:-laptop}
 if [ "$1" = --stop ]; then
-    exec ssh "$laptop" systemctl --user stop rinkdj-dev-desktop rinkdj-dev-engine
+    exec ssh "$laptop" systemctl --user stop rinkdj-dev-desktop rinkdj-dev-engine rinkdj-dev-rcp
 fi
 rel=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "$laptop" "rpm -E %fedora") || {
     echo "Cannot reach the laptop as $laptop over ssh. On the laptop: sudo systemctl enable --now sshd, and add this machine's key." >&2

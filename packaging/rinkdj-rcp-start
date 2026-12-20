@@ -1,0 +1,24 @@
+#!/bin/sh
+# Starts the RinkDJ server (rinkdj-rcp) for the user service rinkdj-rcp.service. Options given to this script
+# are added at the end, so they win (in rinkdj-rcp the last option counts, and options beat the config file).
+#
+# With ~/.config/rinkdj/rinkdj.toml (copy /usr/share/rinkdj/rinkdj.example.toml): the settings come from that file
+#   (media folder, data folder, addresses and ports, OVR); this script adds only --sound and --web.
+# Without it: the media folder ~/Music (when it exists; else a few demo clips), this computer only
+#   (127.0.0.1:5270 and :5271), and following the OVR game a screen picks.
+# The web screen is then at http://localhost:5271/.
+#
+# RINKDJ_RCP and RINKDJ_RCP_WEB name the program and the web screen's folder (the development build sets them).
+rcp=${RINKDJ_RCP:-rinkdj-rcp}
+web=${RINKDJ_RCP_WEB:-/usr/share/rinkdj/rcp-web}
+config=${XDG_CONFIG_HOME:-$HOME/.config}/rinkdj/rinkdj.toml
+if [ -f "$config" ]; then
+    echo "settings from $config" >&2
+    exec "$rcp" --config "$config" --sound --web "$web" "$@"
+fi
+music=$HOME/Music
+if [ -d "$music" ]; then
+    exec "$rcp" --sound --media "$music" --ws 127.0.0.1:5271 --web "$web" --ovr "$@"
+fi
+echo "no $music folder and no $config: a few demo clips" >&2
+exec "$rcp" --sound --ws 127.0.0.1:5271 --web "$web" --ovr "$@"
