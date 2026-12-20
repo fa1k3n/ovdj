@@ -626,6 +626,97 @@ try {
     await page.waitForSelector('[data-key="pad:1-60"]');
   });
 
+  // ---------- #60: a channel's standby output ----------
+  let lane = null;   // the pad playing through the loss
+  const mutes = async () => (await log()).ran.filter(c => / OUTPUT \d+ MUTE /.test(c));
+  const sound = () => page.evaluate(() => { const b = document.getElementById('sound'); return b.hidden ? '' : b.className + ': ' + b.innerText; });
+  await check('RW-25 the Scarlett is lost while a song plays: the standby is offered, and taking it unmutes it', async () => {
+    await page.click('#nav-game');
+    lane = await page.getAttribute('#pads .pad', 'data-play');
+    await hook(`/fake/play?lane=${lane}&clip=goals/glory-days&at=30000`);
+    await page.waitForSelector(`[data-play="${lane}"].playing`);
+    const before = (await log()).ran.length;
+    await hook('/fake/output?output=1&state=lost&error=The+sound+output+stopped');
+    await page.waitForSelector('#sound [data-standby="switch"]');
+    assert.match(await sound(), /sound: Sound lost on Scarlett 2i2 USB — switch to System default \(Built-in Audio\)\?\s*Switch to standby: System default/);
+    assert.doesNotMatch(await sound(), /channel|MIXER|OUTPUT|layer|\b[12]-\d0\b/i, 'RW-01');
+    assert.equal(await page.textContent('#soundstate'), 'Lost');
+    assert.deepEqual(await mutes(), [], 'Ask (the default): nothing sent before the press');
+    await shot('standby-lost');
+    await page.click('#sound [data-standby="switch"]');
+    await page.waitForFunction(() => document.getElementById('sound').classList.contains('standby'));
+    assert.deepEqual(await mutes(), ['MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON'], 'the standby is unmuted before the lost one is muted');
+    assert.match(await sound(), /Sound on standby: System default \(Built-in Audio\) \(Scarlett 2i2 USB lost\)/);
+    assert.equal(await page.textContent('#soundstate'), 'Standby');
+    // The song goes on from where it was: nothing was started, stopped or moved.
+    assert.deepEqual((await log()).ran.slice(before).filter(c => !c.startsWith('MIXER')), [], 'only the mutes were sent');
+    assert.ok(await page.$(`[data-play="${lane}"].playing`), 'still playing');
+    await shot('standby-on');
+  });
+
+  await check('RW-25 switching back is one button, never done by itself', async () => {
+    await hook('/fake/output?output=1&state=ok');
+    await page.waitForSelector('#sound [data-standby="back"]');
+    assert.match(await sound(), /standby: Sound on standby: System default \(Built-in Audio\)\. Scarlett 2i2 USB is back\.\s*Switch back to Scarlett 2i2 USB/);
+    await sleep(800);
+    assert.equal((await mutes()).length, 4, 'the Scarlett coming back unmutes nothing');
+    await shot('standby-back');
+    await page.click('#sound [data-standby="back"]');
+    await page.waitForSelector('#sound', { state: 'hidden' });
+    assert.deepEqual((await mutes()).slice(4), ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON', 'MIXER 2 OUTPUT 1 MUTE OFF', 'MIXER 2 OUTPUT 2 MUTE ON']);
+    assert.equal(await page.textContent('#soundstate'), 'Online');
+  });
+
+  await check('RW-25 Setup › Screen "Switch at once" unmutes the standby without asking', async () => {
+    await page.click('#nav-setup');
+    await page.click('#subnav [data-page="screen"]');
+    assert.equal(await page.getAttribute('#standbyset .on', 'data-standby'), 'ask', 'Ask is the default');
+    await shot('standby-setting');
+    await page.click('#standbyset [data-standby="auto"]');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rinkdj.standby')), 'auto');
+    await page.click('#nav-game');
+    await hook('/fake/output?output=1&state=lost&error=unplugged');
+    await page.waitForFunction(() => document.getElementById('sound').classList.contains('standby'));
+    assert.deepEqual((await mutes()).slice(8), ['MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON']);
+    await page.waitForFunction(() => /switched to System default/.test(document.getElementById('toast').textContent));
+    // Back is still the operator's, even with "Switch at once".
+    await hook('/fake/output?output=1&state=ok');
+    await page.waitForSelector('#sound [data-standby="back"]');
+    await sleep(800);
+    assert.equal((await mutes()).length, 12, 'nothing switches back by itself');
+    await page.click('#sound [data-standby="back"]');
+    await page.waitForSelector('#sound', { state: 'hidden' });
+    // Kept over a reload.
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rinkdj.standby')), 'auto');
+    await page.click('#nav-setup'); await page.click('#subnav [data-page="screen"]');
+    assert.equal(await page.getAttribute('#standbyset .on', 'data-standby'), 'auto');
+    await page.click('#standbyset [data-standby="ask"]');
+    await page.click('#nav-game');
+  });
+
+  await check('RW-25 a standby that is missing or lost is not offered; with no standby the usual lost banner shows', async () => {
+    for (const st of ['missing', 'lost']) {
+      await hook(`/fake/output?output=2&state=${st}`);
+      await hook('/fake/output?output=1&state=lost&error=unplugged');
+      await page.waitForFunction(() => /Sound output lost/.test(document.getElementById('sound').textContent));
+      assert.ok(!(await page.$('#sound [data-standby]')), `a ${st} standby: no button`);
+      assert.match(await sound(), /sound: Sound output lost — Scarlett 2i2 USB: unplugged/);
+      await hook('/fake/output?state=ok');
+      await page.waitForSelector('#sound', { state: 'hidden' });
+    }
+    await hook('/fake/output?count=1');
+    await hook('/fake/output?state=lost&error=unplugged');
+    await page.waitForFunction(() => /Sound output lost — unplugged/.test(document.getElementById('sound').textContent));
+    assert.ok(!(await page.$('#sound [data-standby]')), 'no standby: no button');
+    await shot('standby-none');
+    await hook('/fake/output?count=2');
+    await page.waitForSelector('#sound', { state: 'hidden' });
+    assert.equal((await mutes()).length, 16, 'nothing was sent');
+    await page.click(`[data-play="${lane}"]`);   // stop the song again
+    await page.waitForSelector(`[data-play="${lane}"]:not(.playing)`);
+  });
+
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
     const text = await page.evaluate(() => document.querySelector('.play').innerText + document.getElementById('dock').innerText);
     assert.doesNotMatch(text, /\b[12]-\d0\b|channel|layer|LOADBG|QUEUE|MATCH /i);

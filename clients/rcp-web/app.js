@@ -85,7 +85,7 @@ function newGameCommand(session) {
  * a goal song 20 s late is worse than none, so their button says "not delivered" and the operator presses again.
  */
 function resendsItself(cmd) {
-  return /^MATCH (UN)?READ /.test(cmd);
+  return /^MATCH (UN)?READ /.test(cmd) || /^MIXER \d+ OUTPUT \d+ MUTE (ON|OFF)$/.test(cmd);
 }
 
 /**
@@ -294,10 +294,53 @@ function waveBars(clip, n) {
   return out;
 }
 
+// ---------- the sound outputs: a channel's standby (#60) ----------
+/**
+ * What the screen says and offers about the channels' sound outputs (#58, #60). `channels` is the state's channel
+ * map; each channel's `outputs` is [{output, name, state, muted, error}] (a server before #58 has none: then
+ * nothing is offered). The first output of a channel is its main one, the others its standbys (default.toml's order).
+ * - `lost`: a channel is not heard because its unmuted outputs are lost or missing. `to` is the first muted output
+ *   that is `ok` (null: no standby, the usual lost banner); `cmds` unmute it first and then mute the lost ones, so a
+ *   returning cable never makes the sound jump back by itself. Channels losing the same output switch together.
+ * - `standby`: a channel is heard on a standby while its main output is muted. `back` is true once the main output
+ *   is `ok` again; `cmds` unmute it first and then mute the standby. Never sent by the screen on its own.
+ * Null for either when there is nothing to say.
+ */
+function standbyPlan(channels) {
+  const lost = [], standby = [];
+  for (const [c, ch] of Object.entries(channels || {}).sort((a, b) => a[0] - b[0])) {
+    const outs = (ch && Array.isArray(ch.outputs)) ? ch.outputs : [];
+    if (!outs.length) continue;
+    const heard = outs.filter(o => !o.muted);
+    const down = heard.filter(o => o.state === 'lost' || o.state === 'missing');
+    if (!heard.some(o => o.state === 'ok') && down.length) {
+      const to = outs.find(o => o.muted && o.state === 'ok') || null;
+      lost.push({ c, from: down[0], to, cmds: to ? [`MIXER ${c} OUTPUT ${to.output} MUTE OFF`, ...down.map(o => `MIXER ${c} OUTPUT ${o.output} MUTE ON`)] : [] });
+    } else if (outs.length > 1 && outs[0].muted && heard.some(o => o.state === 'ok')) {
+      const main = outs[0], on = heard.find(o => o.state === 'ok');
+      const back = main.state === 'ok';
+      standby.push({ c, main, on, back, cmds: back ? [`MIXER ${c} OUTPUT ${main.output} MUTE OFF`, ...heard.map(o => `MIXER ${c} OUTPUT ${o.output} MUTE ON`)] : [] });
+    }
+  }
+  let L = null, B = null;
+  if (lost.length) {
+    // The first lost output that has a standby, else the first lost one; every channel losing the same output goes too.
+    const first = lost.find(x => x.to) || lost[0];
+    const same = lost.filter(x => x.from.name === first.from.name && x.to);
+    L = { from: first.from.name, state: first.from.state, error: first.from.error, to: first.to ? first.to.name : null, cmds: same.flatMap(x => x.cmds) };
+  }
+  if (standby.length) {
+    const first = standby.find(x => x.back) || standby[0];
+    const same = standby.filter(x => x.main.name === first.main.name && x.back === first.back);
+    B = { main: first.main.name, mainState: first.main.state, on: first.on.name, back: first.back, cmds: same.flatMap(x => x.cmds) };
+  }
+  return { lost: L, standby: B };
+}
+
 if (typeof module !== 'undefined') {
   module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, SLOT_MIN, SLOT_MAX };
+    lineupState, startOf, waveBars, setupNote, standbyPlan, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
@@ -332,6 +375,7 @@ function main() {
     duck: +(localStorage.getItem('rinkdj.duck') || 20),
     lastGame: localStorage.getItem('rinkdj.lastGame') || null,
     lane: localStorage.getItem('rinkdj.songLane') || '1-60',
+    standby: localStorage.getItem('rinkdj.standby') === 'auto' ? 'auto' : 'ask',   // #60: when the sound is lost, ask or switch at once
     filter: '',
     armed: 0,              // New game: when the first press was (a second within 4 s starts it)
     edit: null,            // the score being corrected: {home, away}, or null when the editor is closed
@@ -676,7 +720,7 @@ function main() {
       case 'MEDIA': loadClips(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
-        if (ch) ch.output = { state: b.output, error: b.error };
+        if (ch) { ch.output = { state: b.output, error: b.error }; if (Array.isArray(b.outputs)) ch.outputs = b.outputs; }
         render();
         return;
       }
@@ -880,6 +924,9 @@ function main() {
     }
   }
 
+  // The sound outputs (#60): the lost banner offers the standby (or switches at once, as set in Setup › Screen); on
+  // standby a calm banner says so and, once the main output is back, offers switching back. Never back by itself.
+  let soundKey = '', autoSent = { key: '', at: 0 };
   function drawSound() {
     let bad = null, any = null;
     for (const [c, ch] of Object.entries(S.channels)) {
@@ -887,13 +934,48 @@ function main() {
       any = any || o.state;
       if ((o.state === 'missing' || o.state === 'lost') && !bad) bad = { c, ...o };
     }
+    const plan = standbyPlan(S.channels);
+    const L = plan.lost, B = plan.standby;
+    if (S.up && L && L.to && local.standby === 'auto') autoSwitch(L);
+    let cls = '', html = '';
+    if (L && L.to) {
+      cls = 'sound';
+      html = `<span>Sound ${L.state === 'lost' ? 'lost on' : 'not found:'} ${esc(L.from)} — switch to ${esc(L.to)}?</span><button class="btnx" data-standby="switch" data-key="standby">Switch to standby: ${esc(L.to)}</button>`;
+    } else if (bad) {
+      cls = 'sound';
+      html = esc((bad.state === 'lost' ? 'Sound output lost' : 'No sound output found') + (bad.error ? ` — ${bad.error}` : ' — trying again'));
+    } else if (B) {
+      cls = 'standby';
+      html = B.back
+        ? `<span>Sound on standby: ${esc(B.on)}. ${esc(B.main)} is back.</span><button class="btnx" data-standby="back" data-key="standby-back">Switch back to ${esc(B.main)}</button>`
+        : `<span>Sound on standby: ${esc(B.on)} (${esc(B.main)} ${B.mainState === 'lost' ? 'lost' : B.mainState === 'missing' ? 'not found' : B.mainState})</span>`;
+    }
     const el = $('sound');
-    el.hidden = !bad || !S.up;
-    if (bad) el.textContent = (bad.state === 'lost' ? 'Sound output lost' : 'No sound output found') + (bad.error ? ` — ${bad.error}` : ' — trying again');
+    el.hidden = !cls || !S.up;
+    if (cls + html !== soundKey) { el.className = 'banner ' + cls; el.innerHTML = html; soundKey = cls + html; }
     const ss = $('soundstate');
-    ss.textContent = bad ? (bad.state === 'lost' ? 'Lost' : 'Missing') : any === 'ok' ? 'Online' : any === 'off' ? 'Off' : '–';
-    ss.className = bad ? 'bad' : any === 'ok' ? 'ok' : 'mute';
+    ss.textContent = bad ? (bad.state === 'lost' ? 'Lost' : 'Missing') : B ? 'Standby' : any === 'ok' ? 'Online' : any === 'off' ? 'Off' : '–';
+    ss.className = bad ? 'bad' : B ? 'warn' : any === 'ok' ? 'ok' : 'mute';
   }
+  /** "Switch at once": send the switch once for this loss (again after 5 s if it did not take). */
+  function autoSwitch(L) {
+    const key = L.cmds.join('|');
+    if (autoSent.key === key && Date.now() - autoSent.at < 5000) return;
+    autoSent = { key, at: Date.now() };
+    sendAll(L.cmds, 'Switch to standby').then(ok => { if (ok) toast(`Sound lost on ${L.from} — switched to ${L.to}`); });
+  }
+  /** Send the switch's commands in order (the standby is unmuted before the lost output is muted). */
+  async function sendAll(cmds, what, key) {
+    for (const cmd of cmds) { const r = await act(cmd, what, key); if (!r || !r.ok) return false; }
+    return true;
+  }
+  $('sound').addEventListener('click', e => {
+    const b = e.target.closest('[data-standby]');
+    if (!b) return;
+    const plan = standbyPlan(S.channels);
+    const x = b.dataset.standby === 'back' ? plan.standby : plan.lost;
+    if (x && x.cmds.length) sendAll(x.cmds, b.textContent, b.dataset.key);
+  });
 
   function padHtml(x, wide) {
     const v = laneView(x), name = x.lane.name || 'Pad';
@@ -1414,6 +1496,7 @@ function main() {
     $('ovrgame').textContent = g ? `${g.home} – ${g.away} · today ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : 'The game last followed') : 'No game chosen';
     // Skin.
     for (const b of $('skin').children) b.classList.toggle('on', b.dataset.skin === local.skin);
+    for (const b of $('standbyset').children) b.classList.toggle('on', b.dataset.standby === local.standby);
     if (local.page === 'presets') drawPresetSetup();
     if (local.page === 'gametype') drawGameType();
   }
@@ -1446,6 +1529,12 @@ function main() {
     const b = e.target.closest('[data-skin]');
     if (!b) return;
     local.skin = b.dataset.skin; localStorage.setItem('rinkdj.skin', local.skin); render();
+  });
+  // When the sound is lost (#60): ask (the default) or switch to the standby at once, kept on this screen.
+  $('standbyset').addEventListener('click', e => {
+    const b = e.target.closest('[data-standby]');
+    if (!b) return;
+    local.standby = b.dataset.standby; localStorage.setItem('rinkdj.standby', local.standby); render();
   });
   // Pad text: Small, Medium or Large, kept on this screen (the pads' font sizes in style.css follow it).
   function padText(v) {
