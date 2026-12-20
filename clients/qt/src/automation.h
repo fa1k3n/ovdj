@@ -4,6 +4,7 @@
 //
 //   {"op":"find","name":N}             exists, visible, enabled, text
 //   {"op":"click","name":N,"button":"left|right"}
+//   {"op":"press","name":N} / {"op":"release","name":N}   a mouse button held down on N and let go (a 3 s hold)
 //   {"op":"text","name":N}             the item's text, or its first descendant's that has one
 //   {"op":"prop","name":N,"prop":P}
 //   {"op":"type","name":N,"text":T}    sets a text field's text
@@ -17,6 +18,7 @@
 //   {"op":"deck"}                      the Stream Deck helper: enabled, running, pid, rcp, deck, error, program
 //   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
 // Items are found in every window of the client: the main window first, then the others (the RCP terminal).
+//   {"op":"resize","w":W,"h":H}         the main window's size
 //   {"op":"quit"}
 
 #include <QJsonObject>

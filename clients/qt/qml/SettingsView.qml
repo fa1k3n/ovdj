@@ -1,7 +1,7 @@
 import QtQuick
 import RinkDJ.Core
 
-// Where the engine is, the Spotify login, the Stream Deck, the skin, cover art, and the photo credits (DC-02, DC-10, DC-11, DC-12, SP-03, SP-05, SD-12).
+// Where the engine is, the Spotify login, the Stream Deck, the skin, cover art, pad text, and the photo credits (DC-02, DC-10, DC-11, DC-12, DC-32, SP-03, SP-05, SD-12).
 Item {
     id: v
     objectName: "view-settings"
@@ -122,7 +122,7 @@ Item {
             }
         }
         Panel {
-            width: parent.width; height: 150
+            width: parent.width; height: RcpGame.enabled ? 200 : 150
             title: qsTr("Look")
             accent: Rink.pause
             Column {
@@ -135,6 +135,15 @@ Item {
                               kind: AppSettings.skin === modelData[0] ? "acc" : ""
                               onClicked: AppSettings.skin = modelData[0] } } }
                 Toggle { objectName: "toggle-covers"; on: AppSettings.covers; text: qsTr("Cover art"); onToggled: AppSettings.covers = !AppSettings.covers }
+                // the size of the names and songs on In-game's pads (DC-32), with an RCP server
+                Row { spacing: 8; visible: RcpGame.enabled
+                    Txt { text: qsTr("Pad text"); anchors.verticalCenter: parent.verticalCenter; width: 90 }
+                    Repeater {
+                        model: [["small", qsTr("Small")], ["medium", qsTr("Medium")], ["large", qsTr("Large")]]
+                        Btn { required property var modelData
+                              objectName: "padtext-" + modelData[0]; text: modelData[1]; height: 32
+                              kind: RcpGame.padText === modelData[0] ? "acc" : ""
+                              onClicked: RcpGame.padText = modelData[0] } } }
             }
         }
         Panel {

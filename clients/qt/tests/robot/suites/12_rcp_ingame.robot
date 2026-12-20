@@ -1,0 +1,113 @@
+*** Settings ***
+Documentation     In-game on RCP (#14) against a real rinkdj-rcp (fake audio, demo clips): the pads, the sound-effect pads,
+...               Announce, Stop music, Stop now, the keys, and the screen while the server is away. What the client sent
+...               is read from its RCP terminal.
+Resource          ../resources/common.resource
+Suite Setup       Start RinkDJ On RCP
+Suite Teardown    Stop RinkDJ
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start RinkDJ On RCP
+    Start Engine
+    Start RCP Server
+    Start Client    --rcp-terminal
+    RCP Should Be Connected
+    Resize Window    1366    768
+    Should Be Visible    rcp-ingame
+    Text Should Be    rcp-conn    Connected
+
+*** Test Cases ***
+With An RCP Server In-game Is The RCP Screen
+    [Tags]    DC-21    DC-22
+    Should Be Visible    rcp-pad-1-60
+    # the lanes by their names; no layer numbers
+    Text Should Be    rcp-pad-name-1-60    Home goal
+    Text Should Be    rcp-pad-name-2-10    Crowd SFX
+    ${name}=    Get Text    rcp-pad-name-1-50
+    Should Not Contain    ${name}    1-
+    Text Should Be    rcp-np-title    Nothing playing
+    # the other views are the engine's for now
+    Go To    planning
+    Go To    in-game
+    Should Be Visible    rcp-pad-1-60
+
+A Tap Plays A Pad And A Tap While It Plays Stops It
+    [Tags]    DC-24
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
+    Text Should Be    rcp-pad-state-1-60    CUED
+    Click    rcp-pad-1-60
+    RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
+    Text Should Contain    rcp-pad-state-1-60    PLAYING ·
+    Text Should Be    rcp-np-title    Rock The Rink
+    Take Screenshot    playing
+    Click    rcp-pad-1-60
+    RCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+
+A Sound-effect Pad Plays Its One Sound Alongside
+    [Tags]    DC-25
+    RCP Send    LANE ADD 2-20 "Goal horn"
+    RCP Send    LOADBG 2-20 sfx/make-some-noise
+    Should Be Visible    rcp-preset-2-20
+    Click    rcp-preset-2-20
+    RCP Log Should Contain    → PLAY 2-20 sfx/make-some-noise ALONGSIDE
+
+Announce Ducks Every Channel And Brings It Back
+    [Tags]    DC-24
+    Click    rcp-announce
+    RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
+    RCP Log Should Contain    → MIXER 2 DUCK 0.20 300
+    Text Should Be    rcp-announce    Announcing
+    Click    rcp-announce
+    RCP Log Should Contain    → MIXER 1 DUCK 1.0 800
+    Text Should Be    rcp-announce    Announce    timeout=5s
+
+Stop Music Fades Every Lane And Stop Now Cuts
+    [Tags]    DC-24
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Click    rcp-stop
+    RCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Click    rcp-stopnow
+    RCP Log Should Contain    → STOP 1-60 MIX 0
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+
+F1 To F8 Play The Pads And Esc Stops The Music
+    [Tags]    DC-24
+    RCP Send    LOADBG 1-30 goals/away-horn
+    Text Should Be    rcp-pad-state-1-30    CUED
+    # the pads in order: Home goal, Away goal, Penalty, Power play…
+    Press Key    F4    item=rcp-ingame
+    RCP Log Should Contain    → PLAY 1-30${SPACE}${SPACE}\[REQ
+    Text Should Contain    rcp-pad-state-1-30    PLAYING
+    Press Key    Escape    item=rcp-ingame
+    RCP Log Should Contain    → STOP 1-30 MIX 800
+
+Pad Text Can Be Larger And Names Stay Whole
+    [Tags]    DC-32
+    Go To    settings
+    Click    padtext-large
+    Go To    in-game
+    FOR    ${lane}    IN    1-60    1-50    1-40    1-30    1-20    1-10    2-10
+        ${cut}=    Get Property    rcp-pad-name-${lane}    truncated
+        Should Not Be True    ${cut}    the name of ${lane} is cut
+    END
+    Take Screenshot    pad-text-large
+    Go To    settings
+    Click    padtext-medium
+    Go To    in-game
+
+While The Server Is Away The Screen Says So And Comes Back
+    [Tags]    DC-21    DC-33
+    Stop RCP Server
+    Should Be Visible    rcp-offline    timeout=5s
+    Text Should Contain    rcp-offline    Offline — reconnecting
+    Text Should Be    rcp-conn    Offline
+    Take Screenshot    offline
+    Start RCP Server
+    Should Not Be Visible    rcp-offline    timeout=15s
+    Text Should Be    rcp-conn    Connected

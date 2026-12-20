@@ -97,6 +97,8 @@ public:
     /// The state from SUBSCRIBE, kept up to date by the events (without seq and rev).
     QJsonObject state() const { return m_state; }
     QStringList clips() const { return m_clips; }
+    /// A clip's length in ms from CLS, 0 when unknown.
+    qint64 clipLength(const QString &clip) const { return m_clipLen.value(clip); }
     QStringList sessions() const { return m_sessions; }
 
     struct Lane {
@@ -122,6 +124,8 @@ signals:
     /// Something about the connection, in words: connecting, connected, lost.
     void notice(const QString &text);
     void event(const QString &name, const QJsonObject &body);
+    /// The SUBSCRIBE reply's state (without seq and rev): after every (re)connect.
+    void subscribed(const QJsonObject &state);
 
 private:
     void open();
@@ -153,4 +157,5 @@ private:
     QHash<QString, Callback> m_pending;
     QJsonObject m_state;
     QStringList m_clips, m_sessions;
+    QHash<QString, qint64> m_clipLen;
 };

@@ -2,7 +2,9 @@
 // RCP on ws://HOST:PORT/rcp to drive every state of the screen (lanes, what they hold, duck, sound output, the match from
 // OVR with read marks, corrections, running penalties and the game list). No dependencies.
 //
-//   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271] [--pair]
+//   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271] [--pair] [--tcp 5270]
+//
+// With --tcp it also speaks RCP over TCP on that port (as rinkdj-rcp's 5270), for the desktop app's RCP screen.
 //
 // With --pair every screen is taken as one on another computer: it must pair with the PIN 123456 first.
 //
@@ -28,6 +30,7 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const PORT = +opt('--port', 8080);
 const PROXY = opt('--proxy', null);
 const PAIRING = args.includes('--pair');
+const TCP = opt('--tcp', null);
 const PIN = '123456';
 const tokens = new Map();   // token → {name, readonly}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf' };
@@ -233,6 +236,8 @@ function run(c, p) {
             else endLane(`${ch}-${ll}`, 'COVERED');
           }
         }
+        // two taps at once: the first took the cue, the second has nothing left to play
+        if (!named && !ln.background) return;
         if (ln.foreground) endLane(a, 'STOPPED');
         const clip = named || ln.background.clip;
         ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false, ...(along ? { alongside: true } : {}) }; if (!named) ln.background = null; started[a] = Date.now();
@@ -523,3 +528,19 @@ server.on('upgrade', (req, sock, head) => {
   upgrade(req, sock);
 });
 server.listen(PORT, () => console.log(`rcp-web on http://127.0.0.1:${PORT}/ ${PROXY ? `(RCP from ${PROXY})` : '(fake RCP)'}`));
+// RCP over TCP: one line at a time, as rinkdj-rcp's TCP port.
+if (TCP) {
+  net.createServer(sock => {
+    if (Date.now() < refuseUntil) { sock.destroy(); return; }
+    const c = { topics: new Set(), seq: 0, sock, send: text => { if (!sock.destroyed) sock.write(text); } };
+    clients.add(c);
+    let buf = '';
+    sock.on('data', d => {
+      buf += d.toString();
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); onLine(c, l.replace(/\r$/, '')); }
+    });
+    const gone = () => clients.delete(c);
+    sock.on('close', gone); sock.on('error', gone);
+  }).listen(+TCP, '127.0.0.1', () => console.log(`fake RCP on tcp 127.0.0.1:${TCP}`));
+}

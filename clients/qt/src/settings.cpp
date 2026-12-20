@@ -13,6 +13,7 @@ Settings::Settings(QObject *parent)
     if (m_url.isEmpty())
         m_url = DefaultUrl;
     m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
+    m_rcpSet = m_store.contains("rcp") && m_rcp != "off";
     m_rcpName = m_store.value("rcp-name").toString().trimmed();
 }
 

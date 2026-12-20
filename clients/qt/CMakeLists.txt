@@ -20,6 +20,10 @@ qt_add_library(rinkdj_core STATIC
     src/rcpclient.h src/rcpclient.cpp
     src/rcplog.h src/rcplog.cpp
     src/rcpcompleter.h src/rcpcompleter.cpp
+    src/rcprules.h src/rcprules.cpp
+    src/keyedmodel.h src/keyedmodel.cpp
+    src/rcpgame.h src/rcpgame.cpp
+    src/rcpart.h src/rcpart.cpp
     src/deckhelper.h src/deckhelper.cpp)
 target_include_directories(rinkdj_core PUBLIC src)
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
@@ -32,7 +36,7 @@ qt_add_resources(rinkdj_core "photos" PREFIX "/photos" BASE ../web/img/slots FIL
 qt_add_executable(rinkdj-desktop src/main.cpp)
 target_link_libraries(rinkdj-desktop PRIVATE rinkdj_core Qt6::QuickControls2)
 target_compile_definitions(rinkdj-desktop PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}")
-set_source_files_properties(qml/Rink.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Rink.qml qml/RcpLook.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(rinkdj-desktop
     URI RinkDJ
     VERSION 1.0
@@ -40,9 +44,14 @@ qt_add_qml_module(rinkdj-desktop
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Cover.qml qml/Panel.qml
         qml/Toggle.qml qml/Field.qml qml/Scoreboard.qml qml/NowPlaying.qml qml/Pad.qml qml/Toast.qml
         qml/InGameView.qml qml/PlanningView.qml qml/TracksView.qml qml/DeckView.qml qml/SessionsView.qml qml/SettingsView.qml
-        qml/RcpTerminal.qml)
+        qml/RcpTerminal.qml
+        qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml qml/RcpPreset.qml
+        qml/RcpScore.qml qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml)
 qt_add_resources(rinkdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/rinkdj-64.png ../../assets/rinkdj-256.png)
 qt_add_resources(rinkdj-desktop "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
+# The RCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/rcp-web, CREDITS.md)
+qt_add_resources(rinkdj-desktop "rcplook" PREFIX "/rcp" BASE ../rcp-web FILES ../rcp-web/bg-arena.jpg
+    ../rcp-web/fonts/Barlow-Regular.ttf ../rcp-web/fonts/Barlow-Medium.ttf ../rcp-web/fonts/Barlow-SemiBold.ttf ../rcp-web/fonts/Barlow-Bold.ttf)
 
 install(TARGETS rinkdj-desktop RUNTIME DESTINATION bin)
 

@@ -186,6 +186,7 @@ void RcpClient::onConnected() {
         m_state.remove("seq");
         m_state.remove("rev");
         emit stateChanged();
+        emit subscribed(m_state);
     });
     refreshClips();
     refreshSessions();
@@ -326,9 +327,12 @@ void RcpClient::refreshClips() {
         if (m.code != 200)
             return;
         QStringList clips;
+        m_clipLen.clear();
         for (const QString &l : m.body)
-            if (const QStringList p = RcpLine::split(l); !p.isEmpty())
+            if (const QStringList p = RcpLine::split(l); !p.isEmpty()) {
                 clips << p.first();
+                m_clipLen.insert(p.first(), p.value(1).toLongLong());
+            }
         m_clips = clips;
         emit clipsChanged();
     });

@@ -165,6 +165,10 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         const bool ok = w->grabWindow().save(req.value("path").toString());
         return ok ? QJsonObject{{"ok", true}} : fail("cannot save the screenshot");
     }
+    if (op == "resize") {
+        m_window->resize(req.value("w").toInt(m_window->width()), req.value("h").toInt(m_window->height()));
+        return {{"ok", true}};
+    }
     if (op == "quit") {
         QTimer::singleShot(0, qApp, &QCoreApplication::quit);
         return {{"ok", true}};
@@ -184,8 +188,11 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             QQuickItem *it = find(name);
             if (!it || !it->window())
                 return fail("no item called " + name);
-            it->forceActiveFocus();
             w = it->window();
+            // the item's window gets the key: make it the active one (another window, such as the RCP terminal, may be)
+            w->requestActivate();
+            QCoreApplication::processEvents();
+            it->forceActiveFocus();
         }
         if (mods) {
             // through the window system, as a real key: shortcuts see it (QTest is the public way in)
@@ -220,6 +227,19 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         it->forceActiveFocus();
         if (!it->setProperty("text", req.value("text").toString()))
             return fail(name + " takes no text");
+        return {{"ok", true}};
+    }
+    if (op == "press" || op == "release") {
+        if (!shown(it))
+            return fail(name + " is not visible");
+        QQuickWindow *w = it->window();
+        const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        const QPointF g = w->mapToGlobal(p);
+        const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
+        const bool down = op == "press";
+        QMouseEvent e(down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, p, p, g, Qt::LeftButton, down ? Qt::LeftButton : Qt::NoButton,
+                      Qt::NoModifier, dev);
+        QCoreApplication::sendEvent(w, &e);
         return {{"ok", true}};
     }
     if (op == "click") {

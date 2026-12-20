@@ -164,6 +164,52 @@ class RinkDJ:
             self.engine.wait(5)
             self.engine = None
 
+    # ---------- the fake RCP server (clients/rcp-web/dev/fake.mjs): a game from OVR with invented names ----------
+
+    @keyword
+    def start_fake_rcp(self):
+        """Start the web screen's fake RCP server with RCP over TCP: lanes, sound-effect pads, a game followed from OVR
+        with events, line-ups and penalties (invented names), and test hooks (`Fake`)."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+        self.fake_http, self.rcp_port = _free_port(), _free_port()
+        log = open(f"{self.tmp}/fake.log", "a")
+        self.fake_proc = subprocess.Popen(["node", str(ROOT / "clients/rcp-web/dev/fake.mjs"), "--port", str(self.fake_http), "--tcp", str(self.rcp_port)],
+                                     stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.time() + 10
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1).close()
+                return
+            except OSError:
+                if time.time() > deadline:
+                    raise AssertionError("The fake RCP server did not start: " + self._tail("fake.log"))
+                time.sleep(0.1)
+
+    @keyword
+    def stop_fake_rcp(self):
+        if getattr(self, "fake_proc", None):
+            self.fake_proc.terminate()
+            self.fake_proc.wait(5)
+            self.fake_proc = None
+
+    @keyword
+    def fake(self, path):
+        """A test hook of the fake server, such as /fake/goal or /fake/storm?ms=50&for=10000."""
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.fake_http}{path}", timeout=5) as r:
+            r.read()
+
+    @keyword
+    def fake_commands(self, prefix=""):
+        """The commands the fake server received (without REQ tags) that start with `prefix`."""
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.fake_http}/fake/log", timeout=5) as r:
+            got = json.loads(r.read())["received"]
+        return [x["cmd"] for x in got if x["cmd"].startswith(prefix)]
+
+    @keyword
+    def fake_should_have_received(self, command, timeout="3s"):
+        self._wait(f"The fake server did not receive {command!r}", lambda: (command in self.fake_commands(), self.fake_commands()[-5:]), timeout)
+
     # ---------- the desktop client ----------
 
     @keyword
@@ -171,8 +217,8 @@ class RinkDJ:
         """Start rinkdj-desktop headless, connected to the engine, with its own settings folder; `extra` are more
         options, such as --rcp-terminal.
 
-        Its RCP connection goes to the RCP server when one was started, else to a port nobody listens on, so a
-        test never reaches a real server on this computer."""
+        Its RCP connection goes to the RCP server (or the fake one) when one was started, and In-game is then the RCP
+        screen (#14); else it has none (`--rcp off`), so a test never reaches a real server on this computer."""
         exe = os.environ.get("RINKDJ_DESKTOP", str(ROOT / "clients/qt/build/rinkdj-desktop"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
@@ -180,7 +226,7 @@ class RinkDJ:
         # the Stream Deck helper the client starts when its setting is on (build: cargo build --release -p rinkdj-deck)
         env.setdefault("RINKDJ_DECK", str(ROOT / "target/release/rinkdj-deck"))
         log = open(f"{self.tmp}/client.log", "a")
-        rcp = f"127.0.0.1:{self.rcp_port or _free_port()}"
+        rcp = f"127.0.0.1:{self.rcp_port}" if self.rcp_port else "off"
         self.client = subprocess.Popen([exe, "--engine", f"127.0.0.1:{self.engine_port}", "--automation", str(self.auto_port), "--rcp", rcp, *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
@@ -226,10 +272,11 @@ class RinkDJ:
             self.controller = None
         self.stop_engine()
         self.stop_rcp_server()
+        self.stop_fake_rcp()
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
-            for name in ("engine.log", "client.log", "rcp.log"):
+            for name in ("engine.log", "client.log", "rcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             shutil.rmtree(self.tmp, ignore_errors=True)
@@ -299,6 +346,18 @@ class RinkDJ:
     def click(self, name, button="left"):
         """Click the item with this objectName, waiting up to 5 s for it to be there."""
         self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button) is not None, None), 5)
+
+    @keyword
+    def press_and_hold(self, name, seconds):
+        """Hold the mouse button down on the item for `seconds`, then let go (the 3 s undo)."""
+        self._call("press", name=name)
+        time.sleep(_seconds(seconds))
+        self._call("release", name=name)
+
+    @keyword
+    def resize_window(self, width, height):
+        self._call("resize", w=int(width), h=int(height))
+        time.sleep(0.5)
 
     @keyword
     def right_click(self, name):
