@@ -867,13 +867,19 @@ impl Hub {
         out
     }
 
-    /// The sound output of a channel changed. When it is back, the audio engine is told again what should sound.
+    /// The channel's first sound output changed (see [`Hub::output_of`]).
     pub fn output(&mut self, channel: u32, state: &str, error: Option<String>, now: u64) -> Out {
+        self.output_of(channel, 1, state, error, None, now)
+    }
+
+    /// Output `n` (from 1) of a channel changed; `name` is the device's description when the edge found it. When
+    /// the channel had no output left and one is back, the audio engine is told again what should sound.
+    pub fn output_of(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>, now: u64) -> Out {
         let mut out = self.tick(now);
-        let was = self.core.channels.get(&channel).and_then(|c| c.output.as_ref()).map(|o| o.state.clone());
-        let fx = self.core.set_output(channel, state, error);
+        let was = self.core.output_up(channel);
+        let fx = self.core.set_output(channel, n, state, error, name);
         self.send(fx, &mut out);
-        if state == "ok" && was.as_deref() != Some("ok") {
+        if !was && self.core.output_up(channel) {
             let replay = self.core.replay(channel, now);
             self.audio(replay, &mut out);
         }
@@ -1001,7 +1007,13 @@ mod tests {
         let (mut h, id) = hub();
         h.line(id, "PLAY 1-60 goals/a", 0);
         let out = h.output(1, "lost", Some("unplugged".into()), 1_000);
-        assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":3,"rev":3,"channel":1,"output":"lost","error":"unplugged"}"#]);
+        assert_eq!(
+            lines(&out),
+            [
+                "101 OUTPUT",
+                r#"{"seq":3,"rev":3,"channel":1,"output":"lost","error":"unplugged","outputs":[{"output":1,"name":"default","state":"lost","muted":false,"error":"unplugged"}]}"#
+            ]
+        );
         assert!(out.audio.is_empty());
         let out = h.output(1, "ok", None, 4_000);
         assert_eq!(

@@ -1,5 +1,5 @@
-//! The sound edge: carries out the core's [`Audio`] instructions. One voice per lane; all lanes of a channel go
-//! to one output, mixed. Fades, pause and resume, duck, lane volume and master volume are levels; each moves in a
+//! The sound edge: carries out the core's [`Audio`] instructions. One voice per lane; the lanes of a channel are
+//! mixed and go to each of the channel's outputs (`[[channel]] outputs`, #58). Fades, pause and resume, duck, lane volume and master volume are levels; each moves in a
 //! straight line, and the voice works out its gain for every sample ([`Gain`]): each level mapped to a gain through
 //! the channel's [`Curve`], the gains multiplied. So a fade, a MIX crossfade or a duck is a smooth ramp with no
 //! steps in it. A level set without a time still moves, over 5 ms, so it does not click.
@@ -10,7 +10,7 @@
 //! resume, so Spotify's start delay is not counted as played.
 //!
 //! The logic here has no device: [`Sound`] drives a [`Device`] and its [`Voice`]s, which are rodio in the server
-//! (feature `sound`, [`Speakers`]) and a fake in the tests. The time is milliseconds handed in, as in the core.
+//! (feature `sound`, [`crate::speakers::Speakers`]) and a fake in the tests. The time is milliseconds handed in, as in the core.
 //!
 //! Spotify tracks (`spotify:track:…`) are voices too ([`Device::open_spotify`]): their sound comes from Spotify's
 //! one player, so only one can sound at a time. A Spotify voice that would start (or resume) while another still
@@ -18,8 +18,10 @@
 //! ([`Audio::Cue`]) is loaded into the player, paused, whenever no Spotify voice sounds.
 //!
 //! A song that cannot play (no file, cannot be decoded) goes back as [`Report::Failed`], so the core ends the
-//! lane `FAILED`. The output's health goes back as [`Report::Output`], as in the engine: `missing` (no device
-//! yet), `lost` (gone while running), `ok`; a missing or lost device is tried again every 2 s.
+//! lane `FAILED`. Each output's health goes back as [`Report::Output`], as in the engine: `missing` (no device
+//! yet), `lost` (gone while running), `ok`; a missing or lost device is tried again every 2 s. A channel's voices
+//! play on while one of its outputs is `ok`, muted or not; when none is, they go, and the hub starts them again
+//! where the clock says when one is back. Nothing here mutes, unmutes or moves an output by itself.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -79,8 +81,13 @@ pub trait Device {
     /// A voice for the file, from `from` ms, silent until its first levels. `Ok(None)`: the file is good but there is no output now.
     /// The error is words for the operator.
     fn open(&mut self, channel: u32, path: &Path, from: u64) -> Result<Option<Box<dyn Voice>>, String>;
-    /// Called every few ms: the output's health when it changed. Voices are gone once it is not `ok`.
-    fn check(&mut self, now: u64) -> Option<Health>;
+    /// Called every few ms: the outputs whose health changed, as (channel, output from 1, health). A channel's
+    /// voices are gone once none of its outputs is `ok`.
+    fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)>;
+    /// Silence on output `output` of the channel, or sound again (`MIXER ch OUTPUT n MUTE`).
+    fn mute(&mut self, _channel: u32, _output: usize, _muted: bool) {}
+    /// A test tone on the channel's unmuted outputs, or on one output (`MIXER ch TEST`).
+    fn test(&mut self, _channel: u32, _output: Option<usize>) {}
     /// A voice for a Spotify track from `from` ms, silent until its first levels: it takes Spotify's one player. A voice that lost the
     /// player to another, then is told to play, loads its track again where it was.
     fn open_spotify(&mut self, _channel: u32, _uri: &str, _from: u64) -> Result<Option<Box<dyn Voice>>, String> {
@@ -113,6 +120,37 @@ impl Output {
 pub struct Health {
     pub output: Output,
     pub error: Option<String>,
+    /// The device's description for people (`Scarlett 2i2 USB`), once found.
+    pub name: Option<String>,
+}
+
+/// An output device the sound server has: its id (stable over reboots and re-plugging: what to put in
+/// `default.toml`) and its description for people.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub id: String,
+    pub description: String,
+}
+
+/// An output's name in `default.toml` to the device id to open: `default`, a device's id, or its description
+/// (case is ignored). A name that is no device now is taken as an id when it looks like one (`alsa_output.…`,
+/// `bluez_output.…`: a device that is not plugged in yet is `missing`), else it is an error that lists the outputs
+/// found.
+pub fn resolve(name: &str, found: &[Found]) -> Result<String, String> {
+    if name == "default" || found.iter().any(|f| f.id == name) {
+        return Ok(name.into());
+    }
+    if let Some(f) = found.iter().find(|f| f.description.eq_ignore_ascii_case(name.trim())) {
+        return Ok(f.id.clone());
+    }
+    if !name.contains(char::is_whitespace) && (name.contains('.') || name.contains('_')) {
+        return Ok(name.into());
+    }
+    let list: Vec<String> = found.iter().map(|f| format!("  {}  ({})", f.id, f.description)).collect();
+    Err(format!(
+        "no sound output is called {name:?}. The outputs found (put the first word, the id, in default.toml; \"default\" is the system's):\n{}",
+        if list.is_empty() { "  none".into() } else { list.join("\n") }
+    ))
 }
 
 /// What goes back to the hub. `take` counts the lane's `Audio::Start`s, as the hub does, so a report about a song
@@ -121,8 +159,8 @@ pub struct Health {
 pub enum Report {
     /// The song in this lane cannot play; the core ends it `FAILED`.
     Failed { lane: Addr, error: String },
-    /// The output changed (one output for every channel for now).
-    Output(Health),
+    /// Output `output` (from 1) of the channel changed.
+    Output { channel: u32, output: usize, health: Health },
     /// Where the lane's playing song is (every [`REPORT`] ms), and the file's real length when known.
     Position { lane: Addr, take: u64, ms: u64, length: Option<u64> },
     /// The lane's song played to its end.
@@ -351,15 +389,21 @@ pub struct Sound<D: Device> {
     lanes: HashMap<Addr, LaneSound>,
     channels: HashMap<u32, ChannelSound>,
     hot: Option<Hot>,
-    /// The output is there (as `check` last said).
-    up: bool,
+    /// Each output that `check` told of, (channel, output): whether it is `ok`.
+    up: HashMap<(u32, usize), bool>,
     /// When the positions last went back.
     reported: Option<u64>,
 }
 
 impl<D: Device> Sound<D> {
     pub fn new(device: D, locate: Box<dyn Locate>) -> Sound<D> {
-        Sound { device, locate, lanes: HashMap::new(), channels: HashMap::new(), hot: None, up: true, reported: None }
+        Sound { device, locate, lanes: HashMap::new(), channels: HashMap::new(), hot: None, up: HashMap::new(), reported: None }
+    }
+
+    /// The channel has an output that is `ok` (or none was told of yet).
+    fn channel_up(&self, channel: u32) -> bool {
+        let mut outs = self.up.iter().filter(|((c, _), _)| *c == channel).peekable();
+        outs.peek().is_none() || outs.any(|(_, ok)| *ok)
     }
 
     /// When the Spotify voices that sound (but in lane `except`'s `now`) are silent: `None` when none sounds, `MAX`
@@ -533,6 +577,8 @@ impl<D: Device> Sound<D> {
                 }
             }
             Audio::Curve { channel, curve } => self.channel(*channel).curve = *curve,
+            Audio::Mute { channel, output, muted } => self.device.mute(*channel, *output, *muted),
+            Audio::Test { channel, output } => self.device.test(*channel, *output),
         }
         reports.extend(self.step(now));
         reports
@@ -570,7 +616,8 @@ impl<D: Device> Sound<D> {
                 }
             }
         }
-        let quiet = self.up
+        let hot_up = self.hot.as_ref().is_some_and(|h| self.channel_up(h.lane.channel));
+        let quiet = hot_up
             && self.spotify_busy(Addr { channel: 0, layer: None }, now).is_none_or(|u| u <= now)
             && self.lanes.values().all(|l| l.held.is_none());
         if let Some(h) = self.hot.as_mut().filter(|h| quiet && !h.loaded) {
@@ -582,20 +629,21 @@ impl<D: Device> Sound<D> {
     /// Move the gains to where they are at `now`, pause or stop voices whose fade is over, and look at the device.
     pub fn step(&mut self, now: u64) -> Vec<Report> {
         let mut reports = Vec::new();
-        if let Some(h) = self.device.check(now) {
-            self.up = h.output == Output::Ok;
-            if !self.up {
-                // The voices went with the device.
-                for l in self.lanes.values_mut() {
+        for (channel, output, h) in self.device.check(now) {
+            let was = self.channel_up(channel);
+            self.up.insert((channel, output), h.output == Output::Ok);
+            if was && !self.channel_up(channel) {
+                // The voices went with the channel's last output.
+                for (_, l) in self.lanes.iter_mut().filter(|(a, _)| a.channel == channel) {
                     l.now = None;
                     l.leaving.clear();
                     l.held = None;
                 }
-                if let Some(h) = &mut self.hot {
+                if let Some(h) = self.hot.as_mut().filter(|h| h.lane.channel == channel) {
                     h.loaded = false;
                 }
             }
-            reports.push(Report::Output(h));
+            reports.push(Report::Output { channel, output, health: h });
         }
         self.spotify_turns(now, &mut reports);
         let report = self.reported.is_none_or(|t| now.saturating_sub(t) >= REPORT);
@@ -697,357 +745,6 @@ pub fn file_problem(e: &std::io::Error) -> String {
     }
 }
 
-#[cfg(feature = "sound")]
-pub use speakers::{Ctl, Mixed, Speakers};
-
-/// The real output through rodio: the default device, as the engine does it.
-#[cfg(feature = "sound")]
-mod speakers {
-    use std::path::Path;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
-    use rodio::{CpalErrorKind, Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Sample, Source};
-
-    use super::{Device, Gain, Health, Heard, Levels, Output, Voice, file_problem};
-
-    /// Between a voice and its source on the output's thread.
-    #[derive(Default)]
-    pub struct Ctl {
-        /// New levels for the source to take.
-        levels: Mutex<Option<Levels>>,
-        /// The time played, in ns (frames over the rate).
-        played: AtomicU64,
-        /// The source ran out: its song played to the end.
-        ended: AtomicBool,
-        /// Not counting until the first sound (a Spotify voice after a start or a resume).
-        gate: AtomicBool,
-    }
-
-    impl Ctl {
-        pub fn set(&self, l: &Levels) {
-            *self.levels.lock().unwrap_or_else(|p| p.into_inner()) = Some(*l);
-        }
-        /// The ms played.
-        pub fn played(&self) -> u64 {
-            self.played.load(Ordering::Relaxed) / 1_000_000
-        }
-        pub fn ended(&self) -> bool {
-            self.ended.load(Ordering::Relaxed)
-        }
-        /// Count again only from the next sound.
-        pub fn gate(&self) {
-            self.gate.store(true, Ordering::Relaxed);
-        }
-    }
-
-    /// Quieter than this is no sound yet, for the gate (−80 dBFS).
-    const SOUND: Sample = 1e-4;
-    /// How often, in frames, the source looks for new levels.
-    const POLL: u16 = 32;
-
-    /// A source with its voice's gain applied to every sample ([`Gain`]), counting the time it played.
-    pub struct Mixed<S> {
-        inner: S,
-        ctl: Arc<Ctl>,
-        gain: Gain,
-        /// This frame's gain, and how many of its samples are still to come.
-        g: f32,
-        left: u16,
-        poll: u16,
-        played: u64,
-    }
-
-    impl<S: Source> Mixed<S> {
-        pub fn new(inner: S, ctl: Arc<Ctl>) -> Mixed<S> {
-            Mixed { inner, ctl, gain: Gain::default(), g: 0.0, left: 0, poll: 0, played: 0 }
-        }
-    }
-
-    impl<S: Source> Iterator for Mixed<S> {
-        type Item = Sample;
-        fn next(&mut self) -> Option<Sample> {
-            let Some(x) = self.inner.next() else {
-                self.ctl.ended.store(true, Ordering::Relaxed);
-                return None;
-            };
-            if self.left == 0 {
-                // A new frame.
-                let rate = self.inner.sample_rate().get();
-                if self.poll == 0 {
-                    self.poll = POLL;
-                    if let Ok(mut l) = self.ctl.levels.try_lock() {
-                        if let Some(l) = l.take() {
-                            self.gain.set(&l, rate);
-                        }
-                    }
-                }
-                self.poll -= 1;
-                self.g = self.gain.frame();
-                self.left = self.inner.channels().get();
-                if self.ctl.gate.load(Ordering::Relaxed) && x.abs() > SOUND {
-                    self.ctl.gate.store(false, Ordering::Relaxed);
-                }
-                if !self.ctl.gate.load(Ordering::Relaxed) {
-                    self.played += 1_000_000_000 / rate as u64;
-                    self.ctl.played.store(self.played, Ordering::Relaxed);
-                }
-            }
-            self.left -= 1;
-            Some(x * self.g)
-        }
-    }
-
-    impl<S: Source> Source for Mixed<S> {
-        fn current_span_len(&self) -> Option<usize> {
-            self.inner.current_span_len()
-        }
-        fn channels(&self) -> rodio::ChannelCount {
-            self.inner.channels()
-        }
-        fn sample_rate(&self) -> rodio::SampleRate {
-            self.inner.sample_rate()
-        }
-        fn total_duration(&self) -> Option<Duration> {
-            self.inner.total_duration()
-        }
-    }
-
-    /// A player that waits, paused, for its voice's first levels, so the song starts at the gain it should.
-    struct Run {
-        player: Player,
-        ctl: Arc<Ctl>,
-        started: bool,
-        playing: bool,
-    }
-
-    impl Run {
-        fn new<S: Source + Send + 'static>(sink: &MixerDeviceSink, source: S, ctl: Arc<Ctl>) -> Run {
-            let player = Player::connect_new(sink.mixer());
-            player.pause();
-            player.append(Mixed::new(source, ctl.clone()));
-            Run { player, ctl, started: false, playing: true }
-        }
-        fn levels(&mut self, l: &Levels) {
-            self.ctl.set(l);
-            if !std::mem::replace(&mut self.started, true) && self.playing {
-                self.player.play();
-            }
-        }
-        fn pause(&mut self) {
-            self.playing = false;
-            self.player.pause();
-        }
-        fn play(&mut self) {
-            self.playing = true;
-            if self.started {
-                self.player.play();
-            }
-        }
-    }
-
-    /// How long between tries when there is no device.
-    const RETRY: u64 = 2_000;
-
-    /// The default output device. Every channel plays on it for now (channel 2 shares it with channel 1).
-    pub struct Speakers {
-        sink: Option<MixerDeviceSink>,
-        /// Spotify's player, whose sound is one more source (feature `spotify`).
-        #[cfg(feature = "spotify")]
-        spotify: Option<Arc<spotify::Spotify>>,
-        /// Set by the device's error callback when the device is gone.
-        gone: Arc<Mutex<Option<String>>>,
-        tried: Option<u64>,
-        health: Health,
-    }
-
-    impl Default for Speakers {
-        fn default() -> Self {
-            Speakers {
-                sink: None,
-                #[cfg(feature = "spotify")]
-                spotify: None,
-                gone: Arc::default(),
-                tried: None,
-                health: Health { output: Output::Missing, error: None },
-            }
-        }
-    }
-
-    #[cfg(feature = "spotify")]
-    impl Speakers {
-        /// The default output, with Spotify tracks played through `sp`.
-        pub fn with_spotify(sp: Arc<spotify::Spotify>) -> Speakers {
-            Speakers { spotify: Some(sp), ..Speakers::default() }
-        }
-    }
-
-    /// A Spotify track: the tapped sound of Spotify's player, while this voice has the player. It keeps where it
-    /// is (from the samples played, counted from the first sound after each start or resume, so the player's
-    /// delay is not counted), so that it can load its track again there when another voice took the player.
-    #[cfg(feature = "spotify")]
-    struct SpotifyVoice {
-        run: Run,
-        sp: Arc<spotify::Spotify>,
-        uri: String,
-        take: u64,
-        from: u64,
-    }
-
-    #[cfg(feature = "spotify")]
-    impl SpotifyVoice {
-        fn position(&self) -> u64 {
-            self.from + self.run.ctl.played()
-        }
-    }
-
-    #[cfg(feature = "spotify")]
-    impl Voice for SpotifyVoice {
-        fn levels(&mut self, l: &Levels) {
-            self.run.levels(l);
-        }
-        fn pause(&mut self) {
-            self.run.pause();
-            self.sp.pause_take(self.take);
-        }
-        fn play(&mut self) {
-            match self.sp.resume_take(self.take, &self.uri, self.position()) {
-                Ok(n) => self.take = n,
-                Err(e) => eprintln!("sound: {} {e}", self.uri),
-            }
-            self.run.ctl.gate();
-            self.run.play();
-        }
-        fn stop(&mut self) {
-            self.run.player.stop();
-            self.sp.stop_take(self.take);
-        }
-        fn heard(&self) -> Heard {
-            Heard { position: Some(self.position()), length: None, ended: false }
-        }
-    }
-
-    #[cfg(feature = "spotify")]
-    impl Drop for SpotifyVoice {
-        fn drop(&mut self) {
-            self.sp.stop_take(self.take);
-        }
-    }
-
-    impl Speakers {
-        fn open_sink(&self) -> Result<MixerDeviceSink, String> {
-            let g = self.gone.clone();
-            let mut s = DeviceSinkBuilder::from_default_device()
-                .map_err(|e| e.to_string())?
-                .with_error_callback(move |e: rodio::CpalError| match e.kind() {
-                    CpalErrorKind::DeviceNotAvailable | CpalErrorKind::HostUnavailable | CpalErrorKind::StreamInvalidated => {
-                        *g.lock().unwrap_or_else(|p| p.into_inner()) = Some(e.to_string());
-                    }
-                    CpalErrorKind::Xrun => {}
-                    _ => eprintln!("sound: {e}"),
-                })
-                .open_stream()
-                .map_err(|e| e.to_string())?;
-            s.log_on_drop(false);
-            Ok(s)
-        }
-
-        fn set(&mut self, output: Output, error: Option<String>) -> Option<Health> {
-            let error = error.or_else(|| if output == Output::Ok { None } else { self.health.error.clone() });
-            let new = Health { output, error };
-            (new != self.health).then(|| {
-                self.health = new.clone();
-                new
-            })
-        }
-    }
-
-    /// A file.
-    struct RodioVoice {
-        run: Run,
-        from: u64,
-        length: Option<u64>,
-    }
-
-    impl Voice for RodioVoice {
-        fn levels(&mut self, l: &Levels) {
-            self.run.levels(l);
-        }
-        fn pause(&mut self) {
-            self.run.pause();
-        }
-        fn play(&mut self) {
-            self.run.play();
-        }
-        fn stop(&mut self) {
-            self.run.player.stop();
-        }
-        fn heard(&self) -> Heard {
-            Heard { position: Some(self.from + self.run.ctl.played()), length: self.length, ended: self.run.ctl.ended() }
-        }
-    }
-
-    impl Device for Speakers {
-        fn open(&mut self, _channel: u32, path: &Path, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
-            // The file is checked even without a device, so a missing file shows before the match.
-            let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
-            let mut dec = Decoder::try_from(file).map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
-            let Some(sink) = &self.sink else { return Ok(None) };
-            let length = dec.total_duration().map(|d| d.as_millis() as u64);
-            if from > 0 {
-                if let Err(e) = dec.try_seek(Duration::from_millis(from)) {
-                    eprintln!("sound: {}: cannot seek to {from} ms: {e}", path.display());
-                }
-            }
-            Ok(Some(Box::new(RodioVoice { run: Run::new(sink, dec, Arc::default()), from, length })))
-        }
-
-        #[cfg(feature = "spotify")]
-        fn open_spotify(&mut self, _channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
-            let Some(sp) = &self.spotify else { return Err("could not be played: this server plays no Spotify".into()) };
-            let Some(sink) = &self.sink else { return Ok(None) };
-            let take = sp.take(uri, from)?;
-            let ctl = Arc::new(Ctl::default());
-            ctl.gate();
-            let run = Run::new(sink, spotify::PcmSource::new(sp.pcm()), ctl);
-            Ok(Some(Box::new(SpotifyVoice { run, sp: sp.clone(), uri: uri.to_string(), take, from })))
-        }
-
-        #[cfg(feature = "spotify")]
-        fn cue_spotify(&mut self, uri: &str, from: u64) {
-            if let Some(sp) = &self.spotify {
-                sp.cue(uri, from);
-            }
-        }
-
-        fn check(&mut self, now: u64) -> Option<Health> {
-            let gone = self.gone.lock().unwrap_or_else(|p| p.into_inner()).take();
-            if let Some(why) = gone {
-                if self.sink.take().is_some() {
-                    eprintln!("sound: the output device is gone ({why}); trying again every 2 s");
-                    self.tried = Some(now);
-                    return self.set(Output::Lost, Some(format!("The sound output stopped: {why}")));
-                }
-            }
-            if self.sink.is_some() || self.tried.is_some_and(|t| now.saturating_sub(t) < RETRY) {
-                return None;
-            }
-            self.tried = Some(now);
-            match self.open_sink() {
-                Ok(s) => {
-                    eprintln!("sound: playing on the default output");
-                    self.sink = Some(s);
-                    self.set(Output::Ok, None)
-                }
-                // A lost device stays "lost" until it is back.
-                Err(_) if self.health.output == Output::Lost => None,
-                Err(e) => self.set(Output::Missing, Some(format!("No sound output: {e}"))),
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
@@ -1112,8 +809,10 @@ mod tests {
         bad: Vec<PathBuf>,
         /// No output now.
         none: bool,
-        /// The next health to report.
-        health: Option<Health>,
+        /// The next healths to report: (channel, output, health).
+        health: Vec<(u32, usize, Health)>,
+        /// Outputs with no voices: the channels whose every output is down.
+        down: Vec<u32>,
     }
     impl FakeDevice {
         fn voice(&mut self) -> Box<dyn Voice> {
@@ -1127,14 +826,20 @@ mod tests {
             if self.bad.iter().any(|b| b == path) {
                 return Err("could not be played: the file cannot be decoded".into());
             }
-            if self.none {
+            if self.none || self.down.contains(&_channel) {
                 return Ok(None);
             }
             Ok(Some(self.voice()))
         }
-        fn check(&mut self, now: u64) -> Option<Health> {
+        fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)> {
             *self.clock.lock().unwrap() = now;
-            self.health.take()
+            std::mem::take(&mut self.health)
+        }
+        fn mute(&mut self, channel: u32, output: usize, muted: bool) {
+            self.log.lock().unwrap().push((0, format!("mute {channel} {output} {muted}")));
+        }
+        fn test(&mut self, channel: u32, output: Option<usize>) {
+            self.log.lock().unwrap().push((0, format!("test {channel} {output:?}")));
         }
         fn open_spotify(&mut self, _channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
             if uri.ends_with(":bad") {
@@ -1323,17 +1028,69 @@ mod tests {
         assert!(s.apply(&start(60, "goals/a", 0), 0).is_empty());
     }
 
+    /// Requirements: RP-77.
+    #[test]
+    fn an_output_is_named_by_its_id_or_its_description_and_a_bad_name_lists_the_outputs() {
+        let found = [
+            Found { id: "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo".into(), description: "Scarlett 2i2 USB".into() },
+            Found { id: "bluez_output.00_11_22_33_44_55.1".into(), description: "JBL Charge 5".into() },
+        ];
+        assert_eq!(resolve("default", &found).unwrap(), "default");
+        assert_eq!(resolve("bluez_output.00_11_22_33_44_55.1", &found).unwrap(), "bluez_output.00_11_22_33_44_55.1");
+        assert_eq!(resolve("scarlett 2i2 usb", &found).unwrap(), found[0].id, "the description is kept as the stable id");
+        assert_eq!(resolve("alsa_output.usb-Other", &found).unwrap(), "alsa_output.usb-Other", "an id not plugged in now is missing, not an error");
+        let e = resolve("Scarlet 2i2", &found).unwrap_err();
+        assert!(e.contains("\"Scarlet 2i2\"") && e.contains("bluez_output.00_11_22_33_44_55.1  (JBL Charge 5)"), "{e}");
+        assert!(resolve("Speaker", &[]).unwrap_err().contains("none"));
+    }
+
+    fn health(output: Output) -> Health {
+        Health { output, error: (output != Output::Ok).then(|| "gone".into()), name: Some("Scarlett 2i2 USB".into()) }
+    }
+
     /// Requirements: RP-42.
     #[test]
     fn a_lost_output_drops_the_voices_and_is_reported() {
         let mut s = sound();
         s.apply(&start(60, "goals/a", 0), 0);
-        let lost = Health { output: Output::Lost, error: Some("gone".into()) };
-        s.device.health = Some(lost.clone());
-        assert_eq!(s.step(10), [Report::Output(lost)]);
+        let lost = health(Output::Lost);
+        s.device.health = vec![(1, 1, lost.clone())];
+        assert_eq!(s.step(10), [Report::Output { channel: 1, output: 1, health: lost }]);
         last(&s, 1);
         s.step(20);
         assert_eq!(last(&s, 1), "", "the voice is gone");
+    }
+
+    /// Requirements: RP-72, RP-74.
+    #[test]
+    fn the_voices_play_on_while_one_output_of_the_channel_is_ok() {
+        let mut s = sound();
+        s.device.health = vec![(1, 1, health(Output::Ok)), (1, 2, health(Output::Ok)), (2, 1, health(Output::Ok))];
+        s.step(0);
+        s.apply(&start(60, "goals/a", 0), 0);
+        s.apply(&Audio::Start { lane: Addr { channel: 2, layer: Some(10) }, clip: "sfx/x".into(), from: 0, fade_in: 0 }, 0);
+        // Output 1 of channel 1 goes: each output is reported on its own, and the voice plays on (on output 2).
+        s.device.health = vec![(1, 1, health(Output::Lost))];
+        assert_eq!(s.step(10), [Report::Output { channel: 1, output: 1, health: health(Output::Lost) }]);
+        s.apply(&Audio::Pause { lane: at(60), fade: 0 }, 20);
+        s.step(20 + GRACE);
+        assert!(said(&s, 1, "pause"), "the voice is still there");
+        // Its last output goes too: channel 1's voices go, channel 2's play on.
+        s.device.health = vec![(1, 2, health(Output::Lost))];
+        s.step(100);
+        last(&s, 1);
+        s.apply(&Audio::Resume { lane: at(60), fade_in: 0 }, 200);
+        s.apply(&Audio::Stop { lane: Addr { channel: 2, layer: Some(10) }, fade: 0 }, 200);
+        assert!(!said(&s, 1, "play") && said(&s, 2, "stop"), "channel 1's voice is gone, channel 2's is not");
+    }
+
+    /// Requirements: RP-73, RP-75.
+    #[test]
+    fn mute_and_the_test_tone_go_to_the_device() {
+        let mut s = sound();
+        s.apply(&Audio::Mute { channel: 1, output: 2, muted: false }, 0);
+        s.apply(&Audio::Test { channel: 2, output: None }, 0);
+        assert!(said(&s, 0, "mute 1 2 false") && said(&s, 0, "test 2 None"));
     }
 
     /// Requirements: RP-39.
@@ -1443,8 +1200,8 @@ mod tests {
             fn open(&mut self, _: u32, _: &Path, _: u64) -> Result<Option<Box<dyn Voice>>, String> {
                 Ok(None)
             }
-            fn check(&mut self, _: u64) -> Option<Health> {
-                None
+            fn check(&mut self, _: u64) -> Vec<(u32, usize, Health)> {
+                Vec::new()
             }
         }
         let r = Sound::new(NoSpotify, Box::new(Fake)).apply(&start(60, SA, 0), 0);
@@ -1521,35 +1278,5 @@ mod tests {
         g.set(&levels(Curve::Linear, Move { from: 1.0, to: 0.0, ms: 0 }), 1000);
         let v = frames(&mut g, 7);
         assert_eq!(v[..6].iter().map(|x| (x * 10.0).round() / 10.0).collect::<Vec<_>>(), [1.0, 0.8, 0.6, 0.4, 0.2, 0.0]);
-    }
-
-    /// The source on the output's thread: the gain on every sample of every channel, and the time played.
-    #[cfg(feature = "sound")]
-    #[test]
-    fn the_mixed_source_applies_the_gain_and_counts_what_it_played() {
-        use std::num::NonZero;
-
-        use rodio::buffer::SamplesBuffer;
-
-        let ctl = Arc::new(Ctl::default());
-        // One second of stereo at 1000 Hz, all ones.
-        let buf = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 2000]);
-        let mut m = Mixed::new(buf, ctl.clone());
-        ctl.set(&levels(Curve::Linear, Move { from: 0.0, to: 1.0, ms: 1000 }));
-        let v: Vec<f32> = m.by_ref().take(1000).collect();
-        assert_eq!(v[0], v[1], "both channels of a frame have its gain");
-        assert!((v[500] - 0.25).abs() < 1e-6, "frame 250 is a quarter up: {}", v[500]);
-        assert_eq!(ctl.played(), 500);
-        assert!(!ctl.ended());
-        assert_eq!(m.by_ref().count(), 1000);
-        assert!(ctl.ended() && ctl.played() == 1000, "it ran out after one second");
-        // A gated source counts from its first sound.
-        let ctl = Arc::new(Ctl::default());
-        ctl.gate();
-        let mut sound = vec![0.0; 400];
-        sound.extend([0.5; 1600]);
-        let mut m = Mixed::new(SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), sound), ctl.clone());
-        assert_eq!(m.by_ref().count(), 2000);
-        assert_eq!(ctl.played(), 800, "the 200 ms of silence before it are not counted");
     }
 }
