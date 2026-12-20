@@ -1,0 +1,309 @@
+// A fake RinkDJ server for working on the screen without the engine: it serves clients/rcp-web/ and speaks enough
+// RCP on ws://HOST:PORT/rcp to drive every state of the screen (lanes, queue, duck, sound output, the match from
+// OVR with read marks, corrections, running penalties and the game list). No dependencies.
+//
+//   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271]
+//
+// With --proxy it serves the files only and passes /rcp through to a real rinkdj-rcp WebSocket.
+// Test hooks (GET): /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…,
+// /fake/play?lane=1-60&at=86000, /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false.
+// The players are invented.
+import http from 'node:http';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const PORT = +opt('--port', 8080);
+const PROXY = opt('--proxy', null);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+// ---------- the fake state ----------
+const t0 = Date.now();
+let rev = 10;
+const clips = {
+  'goals/rock-the-rink': 198000, 'goals/glory-days': 150000, 'goals/unstoppable': 170000, 'pause/breathe-instrumental': 240000,
+  'pause/organ-loop': 60000, 'penalty/pressure-drop': 120000, 'pp/power-play': 140000, 'intermission/warm-up-mix': 600000,
+  'sfx/crowd-eruption': 6000, 'sfx/make-some-noise': 4000,
+};
+const lane = (name, resume, bg) => ({ name, resume, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, queue: [], history: [] });
+const channels = {
+  1: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: {
+    10: lane('Intermission', true, 'intermission/warm-up-mix'), 20: lane('Pause music', true, 'pause/breathe-instrumental'),
+    30: lane('Power play', false, 'pp/power-play'), 40: lane('Penalty', false, 'penalty/pressure-drop'),
+    50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
+  2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: { 10: lane('Crowd SFX', false, 'sfx/crowd-eruption') } },
+};
+channels[1].layers[60].queue.push({ clip: 'goals/glory-days', seek: 0 });
+const started = {};   // "1-60" → ms when its position was 0
+
+const P = (number, first, last) => ({ number, first, last });
+const events = [
+  { id: '1240-goal-HAM', type: 'goal', period: 1, clock: '12:40', team: 'HAM', read: true,
+    details: { score: [0, 1], situation: 'EQ', scorer: P(23, 'Petter', 'Lund'), assists: [P(4, 'Axel', 'Berg'), P(11, 'Omar', 'Saleh')] } },
+  { id: '2405-penalty-NOR', type: 'penalty', period: 2, clock: '24:05', team: 'NOR', read: true,
+    details: { penalty: '2 min', minutes: 2, player: P(5, 'Albin', 'Forsgård'), reason: 'Tripping', from: '24:05', to: '26:05' } },
+  { id: '2610-goal-NOR', type: 'goal', period: 2, clock: '26:10', team: 'NOR', read: true,
+    details: { score: [1, 1], situation: 'EQ', scorer: P(19, 'Elias', 'Norrby'), assists: [P(8, 'Viktor', 'Hallén')] } },
+  { id: '2830-timeout-NOR', type: 'timeout', period: 2, clock: '28:30', team: 'NOR', read: true, details: {} },
+  { id: '3152-penalty-HAM', type: 'penalty', period: 2, clock: '31:52', team: 'HAM', read: false,
+    details: { penalty: '2 min', minutes: 2, player: P(44, 'Jonas', 'Brandell'), reason: 'Hooking', from: '31:52', to: '33:52' } },
+  { id: '3247-goal-NOR', type: 'goal', period: 2, clock: '32:47', team: 'NOR', read: false,
+    details: { score: [2, 1], situation: 'PP1', scorer: P(19, 'Elias', 'Norrby'), assists: [P(8, 'Viktor', 'Hallén'), P(27, 'Oskar', 'Lidman')] } },
+];
+const stamp = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+const match = {
+  game: '1195846', ovr: true, home: { name: 'Norrtuna HC', code: 'NOR' }, away: { name: 'Hamreby IK', code: 'HAM' },
+  score: [2, 1], period: 2, clock: '32:47', final: false, updated: stamp(new Date(Date.now() - 9000)), stats: null,
+  polling: true, connected: true, last_update: stamp(new Date(Date.now() - 9000)),
+  penalties: [{ team: 'HAM', side: 'away', number: '44', minutes: 2, start: '31:52', end: '33:52' }],
+};
+const games = [
+  { id: '1195840', time: '08:00', home: 'Testby HC', away: 'Provstads IF', league: 'U12 Grupp A', arena: 'Övningshallen', status: 'final' },
+  { id: '1195846', time: '10:30', home: 'Norrtuna HC', away: 'Hamreby IK', league: 'U16 Grupp B', arena: 'Rinkvallen', status: 'live' },
+  { id: '1195851', time: '13:15', home: 'Låtsasby IF', away: 'Exempelvik HK', league: 'U14F Grupp B', arena: 'Rinkvallen', status: 'later' },
+];
+
+// ---------- RCP ----------
+const clients = new Set();
+let refuseUntil = 0;
+function split(line) {
+  const out = []; let cur = '', q = false, have = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\') { i++; cur += line[i] === 'n' ? '\n' : (line[i] ?? '\\'); have = true; }
+    else if (c === '"') { q = !q; have = true; }
+    else if (/\s/.test(c) && !q) { if (have) { out.push(cur); cur = ''; have = false; } }
+    else { cur += c; have = true; }
+  }
+  if (have) out.push(cur);
+  return out;
+}
+const pos = a => started[a] !== undefined ? Date.now() - started[a] : 0;
+function snapshot() {
+  const ch = JSON.parse(JSON.stringify(channels));
+  for (const [c, x] of Object.entries(ch)) for (const [l, ln] of Object.entries(x.layers)) {
+    if (ln.foreground && !ln.foreground.paused) ln.foreground.position = pos(`${c}-${l}`);
+  }
+  return ch;
+}
+function state(c) {
+  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, events } };
+}
+function event(name, body, topic = 'STATE') {
+  rev++;
+  for (const c of clients) if (c.topics.has(topic)) { c.seq++; c.send(`101 ${name}\r\n${JSON.stringify({ seq: c.seq, rev, ...body })}\r\n`); }
+}
+const ovrBody = () => ({ game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
+
+function endLane(a, reason) {
+  const [c, l] = a.split('-'); const ln = channels[c].layers[l];
+  if (!ln.foreground) return;
+  event('END', { layer: a, clip: ln.foreground.clip, reason });
+  ln.history.push({ clip: ln.foreground.clip }); ln.foreground = null; delete started[a];
+  if (!ln.background && ln.queue.length) { ln.background = ln.queue.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); }
+  event('QUEUE', { layer: a, queue: ln.queue, history: ln.history });
+  // A covered lane comes back.
+  for (const [ll, low] of Object.entries(channels[c].layers)) {
+    if (low.suspended && +ll < +l && !Object.entries(channels[c].layers).some(([h, x]) => +h > +ll && x.foreground)) {
+      low.foreground = low.suspended; low.suspended = null; started[`${c}-${ll}`] = Date.now() - low.foreground.position;
+      event('RESUME', { layer: `${c}-${ll}`, clip: low.foreground.clip, position: low.foreground.position });
+    }
+  }
+}
+
+function run(c, p) {
+  const cmd = (p[0] || '').toUpperCase();
+  const ok = code => `${code} ${cmd} OK`;
+  switch (cmd) {
+    case 'HELLO': return [ok(201), JSON.stringify({ server: 'RinkDJ 0.1 (fake)', protocol: '0.1' })];
+    case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
+    case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, events } })];
+    case 'PING': return [ok(201), 'PONG'];
+    case 'CLS': return [ok(200), ...Object.entries(clips).map(([k, v]) => `${k} ${v}`), ''];
+    case 'PLAY': {
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['404 PLAY ERROR'];
+      if (!ln.background && ln.queue.length) ln.background = ln.queue.shift();
+      if (!ln.background) return ['404 PLAY ERROR'];
+      // Cover the lower lanes of the channel: resume lanes are suspended, the others end.
+      const out = [ok(202)];
+      setTimeout(() => {
+        for (const [ll, low] of Object.entries(channels[ch].layers)) {
+          if (+ll < +l && low.foreground) {
+            if (low.resume) { low.foreground.position = pos(`${ch}-${ll}`); low.suspended = low.foreground; low.foreground = null; delete started[`${ch}-${ll}`]; event('SUSPEND', { layer: `${ch}-${ll}`, clip: low.suspended.clip, position: low.suspended.position }); }
+            else endLane(`${ch}-${ll}`, 'COVERED');
+          }
+        }
+        if (ln.foreground) endLane(a, 'STOPPED');
+        const clip = ln.background.clip;
+        ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false }; ln.background = null; started[a] = Date.now();
+        event('PLAY', { layer: a, clip, position: 0, length: ln.foreground.length });
+        if (ln.queue.length) { ln.background = ln.queue.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); }
+        event('QUEUE', { layer: a, queue: ln.queue, history: ln.history });
+      });
+      return out;
+    }
+    case 'STOP': {
+      const ch = (p[1] || '').split('-')[0];
+      setTimeout(() => { for (const l of Object.keys(channels[ch]?.layers || {})) { const ln = channels[ch].layers[l]; if (ln.suspended) { ln.history.push({ clip: ln.suspended.clip }); ln.suspended = null; } endLane(`${ch}-${l}`, 'STOPPED'); } });
+      return [ok(202)];
+    }
+    case 'MIXER': {
+      const ch = channels[p[1]]; if (!ch) return ['404 MIXER ERROR'];
+      if ((p[2] || '').toUpperCase() === 'DUCK') { ch.duck = +p[3]; setTimeout(() => event('MIXER', { channel: +p[1], property: 'DUCK', level: ch.duck, duration: +p[4] || 0 })); return [ok(202)]; }
+      return ['403 MIXER ERROR'];
+    }
+    case 'QUEUE': {
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l]; if (!ln) return ['404 QUEUE ERROR'];
+      const op = (p[2] || '').toUpperCase();
+      if (op === 'ADD') {
+        if (!(p[3] in clips)) return ['404 QUEUE ERROR'];
+        if (!ln.background) { ln.background = { clip: p[3], seek: 0 }; setTimeout(() => event('LOADBG', { layer: a, clip: p[3], seek: 0, hot: true })); }
+        else ln.queue.push({ clip: p[3], seek: 0 });
+      } else if (op === 'REMOVE') {
+        const n = +p[3]; if (!(n >= 1 && n <= ln.queue.length)) return ['404 QUEUE ERROR'];
+        ln.queue.splice(n - 1, 1);
+      } else if (op === 'LIST') return [ok(200), ...ln.queue.map(q => `${q.clip} ${q.seek}`), ''];
+      else return ['400 ERROR', p.join(' ')];
+      setTimeout(() => event('QUEUE', { layer: a, queue: ln.queue, history: ln.history }));
+      return [ok(202)];
+    }
+    case 'MATCH': {
+      const op = (p[1] || '').toUpperCase();
+      if (op === 'INFO') return [ok(201), JSON.stringify(match)];
+      if (op === 'LOG') return [ok(200), ...events.map(e => JSON.stringify(e)), ''];
+      if (op === 'GAMES') return [ok(201), JSON.stringify(games)];
+      if (op === 'READ' || op === 'UNREAD') {
+        const e = events.find(x => x.id === p[2]); if (!e) return ['404 MATCH ERROR'];
+        e.read = op === 'READ'; if (op === 'READ') delete e.changed;
+        setTimeout(() => event('MATCH', e, 'MATCH'));
+        return [ok(202)];
+      }
+      if (op === 'GAME') {
+        if ((p[2] || '').toUpperCase() === 'OFF') { match.polling = false; match.connected = false; match.game = null; }
+        else { match.polling = true; match.connected = p[2] === '1195846'; match.game = p[2]; }
+        setTimeout(() => event('OVR', ovrBody(), 'MATCH'));
+        return [ok(202)];
+      }
+      return ['400 ERROR', p.join(' ')];
+    }
+    case 'BYE': return [ok(202)];
+    default: return ['400 ERROR', p.join(' ')];
+  }
+}
+
+function onLine(c, line) {
+  if (!line.trim()) return;
+  let p = split(line), req = null;
+  if ((p[0] || '').toUpperCase() === 'REQ') { req = p[1]; p = p.slice(2); }
+  const reply = run(c, p);
+  if (req) reply[0] = `RES ${req} ${reply[0]}`;
+  c.send(reply.map(l => l + '\r\n').join(''));
+}
+
+// TIME once a second, and songs that end.
+setInterval(() => {
+  for (const [a, s] of Object.entries(started)) {
+    const [c, l] = a.split('-'); const fg = channels[c].layers[l].foreground;
+    if (!fg) continue;
+    if (Date.now() - s >= fg.length) { endLane(a, 'FINISHED'); continue; }
+    for (const cl of clients) if (cl.topics.has('TIME')) { cl.seq++; cl.send(`101 TIME\r\n${JSON.stringify({ seq: cl.seq, layer: a, position: Date.now() - s })}\r\n`); }
+  }
+}, 1000);
+
+// ---------- a minimal WebSocket (RFC 6455: text frames, close, ping) ----------
+function upgrade(req, sock) {
+  const key = req.headers['sec-websocket-key'];
+  const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  const c = { topics: new Set(), seq: 0, sock, send: text => {
+    const b = Buffer.from(text); let h;
+    if (b.length < 126) h = Buffer.from([0x81, b.length]);
+    else if (b.length < 65536) { h = Buffer.alloc(4); h[0] = 0x81; h[1] = 126; h.writeUInt16BE(b.length, 2); }
+    else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(b.length), 2); }
+    if (!sock.destroyed) sock.write(Buffer.concat([h, b]));
+  } };
+  clients.add(c);
+  let buf = Buffer.alloc(0);
+  sock.on('data', d => {
+    buf = Buffer.concat([buf, d]);
+    for (;;) {
+      if (buf.length < 2) return;
+      const op = buf[0] & 15; let len = buf[1] & 127, o = 2;
+      if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); o = 4; }
+      else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); o = 10; }
+      const masked = buf[1] & 128; const mask = masked ? buf.subarray(o, o + 4) : null; if (masked) o += 4;
+      if (buf.length < o + len) return;
+      const data = Buffer.from(buf.subarray(o, o + len)); buf = buf.subarray(o + len);
+      if (mask) for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+      if (op === 8) { sock.end(Buffer.from([0x88, 0])); return; }
+      if (op === 9) { sock.write(Buffer.concat([Buffer.from([0x8a, data.length]), data])); continue; }
+      if (op === 1) for (const l of data.toString().split(/\r?\n/)) onLine(c, l);
+    }
+  });
+  const gone = () => clients.delete(c);
+  sock.on('close', gone); sock.on('error', gone);
+}
+
+// ---------- HTTP ----------
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (u.pathname.startsWith('/fake/')) {
+    const q = Object.fromEntries(u.searchParams);
+    switch (u.pathname) {
+      case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;
+      case '/fake/output': for (const ch of [1, 2]) { channels[ch].output = { state: q.state || 'ok', error: q.error || null }; event('OUTPUT', { channel: ch, output: channels[ch].output.state, error: channels[ch].output.error }); } break;
+      case '/fake/ovr': match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); break;
+      case '/fake/read': { const e = events.find(x => x.id === q.id); if (e) { e.read = q.read !== 'false'; event('MATCH', e, 'MATCH'); } break; }
+      case '/fake/goal': {
+        const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
+          details: { score: [3, 1], situation: 'EQ', scorer: P(14, 'Måns', 'Exempelsson'), assists: [] } };
+        events.push(e); match.score = [3, 1]; match.clock = '34:05'; match.last_update = stamp(new Date());
+        event('MATCH', e, 'MATCH'); event('MATCHINFO', { score: match.score, period: 2, clock: match.clock, final: false, penalties: match.penalties }, 'MATCH');
+        break;
+      }
+      case '/fake/play': {
+        // Start a lane as a screen would, then move it to ?at= ms.
+        run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', q.lane]);
+        setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
+        break;
+      }
+      case '/fake/assist': {
+        const e = events.find(x => x.id === q.id) || [...events].reverse().find(x => x.type === 'goal');
+        e.details.assists.push(P(3, 'Kalle', 'Påhittad')); if (e.read) e.changed = true;
+        event('MATCH', e, 'MATCH'); break;
+      }
+    }
+    res.end('ok\n');
+    return;
+  }
+  let f = path.normalize(path.join(ROOT, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
+  if (!f.startsWith(ROOT)) { res.writeHead(403); res.end(); return; }
+  fs.readFile(f, (err, data) => {
+    if (err) { res.writeHead(404); res.end('not found'); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(data);
+  });
+});
+server.on('upgrade', (req, sock, head) => {
+  if (!req.url.startsWith('/rcp')) { sock.destroy(); return; }
+  if (PROXY) {
+    // Pass the upgrade through to the real server as it is.
+    const [h, p] = PROXY.split(':');
+    const up = net.connect(+p, h, () => {
+      up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n');
+      if (head && head.length) up.write(head);
+      sock.pipe(up); up.pipe(sock);
+    });
+    up.on('error', () => sock.destroy()); sock.on('error', () => up.destroy());
+    return;
+  }
+  if (Date.now() < refuseUntil) { sock.destroy(); return; }
+  upgrade(req, sock);
+});
+server.listen(PORT, () => console.log(`rcp-web on http://127.0.0.1:${PORT}/ ${PROXY ? `(RCP from ${PROXY})` : '(fake RCP)'}`));

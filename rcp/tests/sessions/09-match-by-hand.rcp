@@ -4,15 +4,15 @@
 < ...
 > MATCH INFO
 < 201 MATCH OK
-< {"game":null,"ovr":false,"home":null,"away":null,"score":[0,0],"period":0,"clock":null,"final":false,"updated":null,"stats":null}
+< {"game":null,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
 > MATCH SET SCORE 1 0 PERIOD 1 CLOCK 5:00
 < 202 MATCH OK
 < 101 MATCHINFO
-< {"seq":1,"score":[1,0],"period":1,"clock":"05:00","final":false}
+< {"seq":1,"score":{"home":1,"away":0},"period":1,"clock":"05:00","final":false,"home":null,"away":null,"penalties":[]}
 > MATCH SET AWAY 1
 < 202 MATCH OK
 < 101 MATCHINFO
-< {"score":[1,1],"period":1,"clock":"05:00","final":false}
+< {"score":{"home":1,"away":1},"period":1,"clock":"05:00","final":false,"home":null,"away":null,"penalties":[]}
 # Nothing changes, nothing is sent.
 > MATCH SET HOME 1
 < 202 MATCH OK

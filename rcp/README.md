@@ -34,8 +34,13 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
-Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--sound`, `--ovr`,
-`--game ID`. They override the config file. Without a media folder, a few demo clips.
+Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
+`--ovr`, `--game ID`. They override the config file. Without a media folder, a few demo clips.
+
+A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
+`DIR/index.html` while `ws://host:5271/rcp` stays RCP:
+
+    cargo run -p rinkdj-rcp --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
 Not built yet: Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
 LANE/SESSION/LOCK/BEGIN (answered 501).
@@ -143,7 +148,7 @@ Commands (all on topic MATCH):
 
 | Command | Reply |
 |---|---|
-| `MATCH INFO` | `201` and `{"game","ovr","home","away","score":[h,a],"period","clock","final","updated","stats"}` |
+| `MATCH INFO` | `201` and the match state (below) |
 | `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss]` | `202`; `403` while OVR is connected (its data rules) |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
@@ -158,10 +163,9 @@ Events:
   by a power-play goal) comes again with the same `id`; an event taken back comes with `"removed":true` and no
   details. The `id` is the clock, the type and the team (and a count when they repeat), so it does not change
   when players are added.
-- `MATCHINFO`: `{"score","period","clock","final"}` when one of them changes, by hand or from OVR.
-  From OVR the clock is what the site shows over the score: the time within the period at the last report, not a
-  running clock (the event clocks run over the whole game). The site sometimes leaves it out; the last one is kept.
-- `OVR`: `{"connected":true|false}`: true at the first page read, false after 3 failed fetches in a row.
+- `MATCHINFO`: see below, when one of its fields changes, by hand or from OVR.
+- `OVR`: see below, when one of its fields changes. `connected` is true at the first page read, false after 3
+  failed fetches in a row.
 
 `SUBSCRIBE` and `INFO` (without an address) include the `MATCH INFO` object as `match`. The read-out text, in
 Swedish or English, is built by the screen from these fields, not by the server.
@@ -176,3 +180,58 @@ and are never written to disk or to a log; the fetcher logs counts, times, event
 use invented names only. Ask the federation (Svenska Ishockeyförbundet; the site is made with Impleo IT Solutions)
 before spreading an app that reads the site automatically.
 
+### Proposed additions to the spec: the first RCP screen
+
+Not in the spec doc yet; built so a browser screen can follow a game with RCP alone.
+
+**Read marks**, shared by every screen, in memory only like the names:
+
+    MATCH READ <event id>     → 202 MATCH OK; 404 MATCH ERROR for an id not in the game
+    MATCH UNREAD <event id>   → 202 MATCH OK
+
+Every MATCH event object (the `MATCH` event, `MATCH LOG`, the state's `events`) has `"read"` (false when new)
+and `"changed"`. READ and UNREAD send the event again as `101 MATCH` with the new `read` (same id, the rest as
+before) to every screen subscribed to MATCH. A correction of a read event keeps `"read":true` and has
+`"changed":true` (the screen shows "ASSIST ADDED"/"CHANGED"); the next READ clears `changed`, as does UNREAD.
+A correction of an unread event stays unread. A removed event has `read` as it was and `changed` false. The marks
+go when another game is followed.
+
+**The day's games:**
+
+    MATCH GAMES [YYYY-MM-DD]  → 201 MATCH OK, then one JSON line:
+    [{"id":"1195846","time":"10:30","home":"…","away":"…","league":"U14F Grupp B","arena":"…","status":"final|live|later"}]
+
+Today (local time) without a date. Read from `/GamesByDate/{date}/ByTime/15` (15 is Stockholm) when asked and
+the list is older than 60 s; by start time. `league` is the group heading without the district. Only games with
+an events page are listed (the others cannot be followed). The list shows a result only for a finished game, so
+`status` is `final` with a result (or for an earlier day, or 3 hours after the start), `live` once the start
+time has passed, `later` before. `501 MATCH FAILED` without the `ovr` feature; `500 MATCH FAILED` when the site
+could not be read; `403` for a date that is not one.
+
+**The poller.** `MATCH GAME <id>` starts following a game, `MATCH GAME OFF` stops. `OVR` and the state carry
+
+    {"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
+
+`polling` is true when a game is set and the fetcher runs (`--ovr`); `last_update` is the site's "Last update"
+of the last page read. `OVR` is sent when one of them changes (so at every new "Last update").
+
+**MATCHINFO** is
+
+    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","final":false,
+     "home":{"name":"Testby HC","code":"TBY"},"away":{…},
+     "penalties":[{"team":"TBY","side":"home|away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]}
+
+`clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
+shows the time within the period over the score, and the periods before are added; it is never before the last
+event. It moves only when the site reports (or by hand), and is null after the game. `period` is 1–3, `"OT"` from
+the 4th on, 0 before the game. `home`/`away` are null until a page is read. `penalties` are the penalties that have
+started and whose `end` (the event's span, as OVR shortens it after a power-play goal) is after `clock`; none
+after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The screen
+counts down from `end`. `MATCH SET CLOCK` sets the total game time.
+
+**The match state** (`MATCH INFO`, `match` in `SUBSCRIBE`/`INFO`) is MATCHINFO's fields and OVR's, and
+`"ovr"` (= `connected`), `"updated"` (= `last_update`), `"stats"` (on a final page) and `"events"` (every event,
+oldest first, with `read` and `changed`).
+
+**Web files.** `rinkdj-rcp --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
+`/rcp` stays the WebSocket.

@@ -142,6 +142,8 @@ impl Hub {
                     fx.events = events;
                     reply_lines(name, reply)
                 }
+                // 5xx: the server could not (not built, the site not read).
+                Err(code) if code >= 500 => vec![format!("{code} {name} FAILED")],
                 Err(code) => vec![format!("{code} {name} ERROR")],
             },
             Command::Unsubscribe => {
@@ -332,7 +334,9 @@ mod tests {
             let out = hub.line(id, cmd, 0);
             let state: Value = serde_json::from_str(&out.lines[1].1).unwrap();
             assert!(state["channels"].is_object(), "{cmd}");
-            assert_eq!(state["match"]["score"], json!([0, 0]), "{cmd}");
+            assert_eq!(state["match"]["score"], json!({"home": 0, "away": 0}), "{cmd}");
+            assert_eq!(state["match"]["penalties"], json!([]), "{cmd}");
+            assert_eq!(state["match"]["polling"], false, "{cmd}");
             assert_eq!(state["match"]["ovr"], false, "{cmd}");
         }
     }
