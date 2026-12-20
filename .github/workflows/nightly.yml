@@ -44,6 +44,8 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           packaging/rpmbuild-here.sh dist "$(date -u +%Y%m%d)git$(git rev-parse --short HEAD)"
+      - name: The RPM holds the engine, the RCP server, both web screens and both services
+        run: packaging/check-rpm.sh dist/rinkdj-[0-9]*.x86_64.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: rpms-fc${{ matrix.fedora }}
