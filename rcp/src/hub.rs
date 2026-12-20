@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, ClipInfo, Core, Event, Fx, Reply, is_spotify};
+use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
 use crate::game::Game;
 use crate::line::{self, Addr, Command, QueueOp, Refusal, SpotifyOp, Topic};
 use crate::ovr;
@@ -224,6 +224,8 @@ impl Hub {
                     fx.events = events;
                     reply_lines(name, reply)
                 }
+                // 5xx: the server could not (not built, the site not read).
+                Err(code) if code >= 500 => vec![format!("{code} {name} FAILED")],
                 Err(code) => vec![format!("{code} {name} ERROR")],
             },
             Command::Unsubscribe => {
@@ -370,6 +372,14 @@ impl Hub {
         out
     }
 
+    /// The media scanner saw the folder change (see [`Core::media_changed`]).
+    pub fn media(&mut self, change: &MediaChange, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.media_changed(change);
+        self.send(fx, &mut out);
+        out
+    }
+
     /// The sound output of a channel changed. When it is back, the audio engine is told again what should sound.
     pub fn output(&mut self, channel: u32, state: &str, error: Option<String>, now: u64) -> Out {
         let mut out = self.tick(now);
@@ -478,7 +488,9 @@ mod tests {
             let out = hub.line(id, cmd, 0);
             let state: Value = serde_json::from_str(&out.lines[1].1).unwrap();
             assert!(state["channels"].is_object(), "{cmd}");
-            assert_eq!(state["match"]["score"], json!([0, 0]), "{cmd}");
+            assert_eq!(state["match"]["score"], json!({"home": 0, "away": 0}), "{cmd}");
+            assert_eq!(state["match"]["penalties"], json!([]), "{cmd}");
+            assert_eq!(state["match"]["polling"], false, "{cmd}");
             assert_eq!(state["match"]["ovr"], false, "{cmd}");
         }
     }

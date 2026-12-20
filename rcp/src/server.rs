@@ -1,8 +1,10 @@
 //! The network edges (feature `server`): RCP over TCP (5270, a line per line) and over WebSocket (5271, path
 //! `/rcp`, a text message holds one or more complete lines). Both share one hub, so a screen on one sees the
-//! events of a screen on the other.
+//! events of a screen on the other. With a web folder, the WebSocket port also serves its files (`/` is its
+//! `index.html`), so a browser screen loads from the server it talks to.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -101,18 +103,22 @@ impl Shared {
     /// Lines from a screen, one at a time; empty lines are skipped.
     async fn lines(&self, id: Id, text: &str) {
         for l in text.split('\n').map(|l| l.trim_end_matches('\r')).filter(|l| !l.trim().is_empty()) {
+            // `MATCH GAMES` reads the site first, outside the hub, unless the list is fresh.
+            #[cfg(feature = "ovr")]
+            crate::ovr_fetch::before_line(self, l).await;
             self.act(|hub, now| hub.line(id, l, now)).await;
         }
     }
 }
 
-/// Serve RCP on both listeners until the process ends: TCP, WebSocket, and the clock (every 50 ms).
-pub async fn serve(s: Shared, tcp: TcpListener, ws: TcpListener) -> std::io::Result<()> {
-    serve_with(s, tcp, ws, Router::new()).await
+/// Serve RCP on both listeners until the process ends: TCP, WebSocket, and the clock (every 50 ms). With `web`,
+/// the WebSocket port serves that folder's files on every path but `/rcp`.
+pub async fn serve(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>) -> std::io::Result<()> {
+    serve_with(s, tcp, ws, web, Router::new()).await
 }
 
 /// As [`serve`], with more routes on the WebSocket's port (Spotify's player page).
-pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, more: Router) -> std::io::Result<()> {
+pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>, more: Router) -> std::io::Result<()> {
     {
         let s = s.clone();
         tokio::spawn(async move {
@@ -123,7 +129,11 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, more: Rout
             }
         });
     }
-    let app = Router::new().route("/rcp", get(upgrade)).with_state(s.clone()).merge(more);
+    let mut app = Router::new().route("/rcp", get(upgrade));
+    if let Some(dir) = web {
+        app = app.fallback_service(tower_http::services::ServeDir::new(dir));
+    }
+    let app = app.with_state(s.clone()).merge(more);
     tokio::spawn(async move {
         if let Err(e) = axum::serve(ws, app).await {
             eprintln!("websocket: {e}");

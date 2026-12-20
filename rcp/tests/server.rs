@@ -72,7 +72,11 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
-    tokio::spawn(serve(shared, tcp, ws));
+    // The screen's files on the WebSocket port.
+    let web = std::env::temp_dir().join(format!("rinkdj-rcp-web-{}", std::process::id()));
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::write(web.join("index.html"), "<!DOCTYPE html><title>screen</title>").unwrap();
+    tokio::spawn(serve(shared, tcp, ws, Some(web.clone())));
 
     let mut bench = TcpScreen::new(tcp_at).await;
     bench.send("HELLO 0.1 bench\r\nSUBSCRIBE STATE\r\n").await;
@@ -114,4 +118,13 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     assert_eq!(tablet.next().await, "202 BYE OK");
     let end = timeout(WAIT, tablet.sock.next()).await.expect("closed in time");
     assert!(matches!(end, None | Some(Ok(Message::Close(_))) | Some(Err(_))), "{end:?}");
+
+    // `/` is the web folder's index.html, next to `/rcp`.
+    let mut http = TcpStream::connect(ws_at).await.unwrap();
+    http.write_all(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.unwrap();
+    let mut got = String::new();
+    timeout(WAIT, tokio::io::AsyncReadExt::read_to_string(&mut http, &mut got)).await.expect("in time").unwrap();
+    assert!(got.starts_with("HTTP/1.1 200"), "{got}");
+    assert!(got.contains("<title>screen</title>"), "{got}");
+    let _ = std::fs::remove_dir_all(&web);
 }

@@ -1,0 +1,588 @@
+// RinkDJ's first RCP screen: the in-game view and the OVR prompter, over RCP on a WebSocket.
+// It draws only from the server's state (SUBSCRIBE, INFO, MATCH LOG) and its events, never from its own presses.
+'use strict';
+
+// ---------- RCP lines (as rcp/src/line.rs) ----------
+
+/** Split a line into parameters: whitespace separates, "…" quotes, \ escapes (\n is a newline). null: an open quote. */
+function split(line) {
+  const out = [];
+  let cur = '', quoted = false, have = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\') {
+      i++;
+      if (i >= line.length) cur += '\\';
+      else cur += line[i] === 'n' ? '\n' : line[i];
+      have = true;
+    } else if (c === '"') { quoted = !quoted; have = true; }
+    else if (/\s/.test(c) && !quoted) { if (have) { out.push(cur); cur = ''; have = false; } }
+    else { cur += c; have = true; }
+  }
+  if (quoted) return null;
+  if (have) out.push(cur);
+  return out;
+}
+
+/** A parameter as it goes on a line: quoted when it has whitespace, quotes or backslashes, or is empty. */
+function quote(p) {
+  p = String(p);
+  if (p !== '' && !/[\s"\\]/.test(p)) return p;
+  return '"' + p.replace(/[\\"]/g, m => '\\' + m).replace(/\n/g, '\\n') + '"';
+}
+
+/**
+ * Reply and event framing. Feed it text as it comes; it calls onReply({req, code, name, ok, line, list, text})
+ * and onEvent(name, body). 101 is followed by one JSON line, 201 (and 400) by one line, 200 by lines up to an empty one.
+ */
+class Framer {
+  constructor(onReply, onEvent) { this.buf = ''; this.want = null; this.onReply = onReply; this.onEvent = onEvent; }
+  feed(text) {
+    this.buf += text;
+    let i;
+    while ((i = this.buf.indexOf('\n')) >= 0) {
+      const line = this.buf.slice(0, i).replace(/\r$/, '');
+      this.buf = this.buf.slice(i + 1);
+      this.line(line);
+    }
+  }
+  line(line) {
+    const w = this.want;
+    if (w) {
+      if (w.kind === 'event') {
+        this.want = null;
+        let body = null;
+        try { body = JSON.parse(line); } catch (e) { console.warn('RCP: bad event JSON', w.name, line); return; }
+        this.onEvent(w.name, body);
+      } else if (w.kind === 'one') {
+        this.want = null; w.r.line = line; this.onReply(w.r);
+      } else if (line === '') {
+        this.want = null; this.onReply(w.r);
+      } else w.r.list.push(line);
+      return;
+    }
+    const m = /^(?:RES (\S+) )?(\d{3})(?: (.*))?$/.exec(line);
+    if (!m) { console.warn('RCP: unexpected line', line); return; }
+    const code = +m[2], rest = m[3] || '';
+    if (code === 101 && !m[1]) { this.want = { kind: 'event', name: rest.trim() }; return; }
+    const r = { req: m[1] || null, code, name: rest.split(' ')[0], ok: code < 300, text: rest, line: null, list: [] };
+    if (code === 201 || code === 400) this.want = { kind: 'one', r };
+    else if (code === 200) this.want = { kind: 'list', r };
+    else this.onReply(r);
+  }
+}
+
+if (typeof module !== 'undefined') { module.exports = { split, quote, Framer }; }
+if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
+
+function main() {
+  // ---------- state, from the server only ----------
+  const S = {
+    up: false,
+    channels: {},          // channel → {duck, layers: {n: lane}, output}
+    match: {},             // MATCH INFO object, merged with MATCHINFO events
+    matchAt: Date.now(),   // when the match's clock was last given
+    ovr: {},               // {game, polling, connected, last_update}
+    events: new Map(),     // id → MATCH event, kept in the order given
+    seen: new Map(),       // id → assist count first seen, for "ASSIST ADDED"
+    pos: {},               // "1-60" → {pos, at, length, running}
+    duck: {},              // channel → the DUCK level last given in a MIXER event (INFO gives the level mid-fade)
+    clips: [],
+    games: null,
+  };
+  const local = {
+    hidden: localStorage.getItem('rinkdj.ovrHidden') === '1',
+    duck: +(localStorage.getItem('rinkdj.duck') || 20),
+    lastGame: localStorage.getItem('rinkdj.lastGame') || null,
+    lane: localStorage.getItem('rinkdj.songLane') || '1-60',
+    hold: null,            // {id, t0}
+    filter: '',
+  };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NAME = sessionStorage.getItem('rinkdj.name') || ('web-' + Math.random().toString(36).slice(2, 8));
+  sessionStorage.setItem('rinkdj.name', NAME);
+
+  // ---------- connection ----------
+  let ws = null, backoff = 500, reqN = 0, refreshTimer = null;
+  const pending = new Map();
+  const framer = new Framer(onReply, onEvent);
+
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/rcp`);
+    framer.buf = ''; framer.want = null;
+    ws.onopen = async () => {
+      try {
+        await send(`HELLO 0.1 ${NAME}`);
+        const st = await send('SUBSCRIBE');
+        S.duck = {};
+        if (st.line) applyState(JSON.parse(st.line));
+        await loadLog();
+        S.up = true; backoff = 500;
+        render();
+      } catch (e) { console.warn('RCP: start failed', e); ws.close(); }
+    };
+    ws.onmessage = e => framer.feed(e.data);
+    ws.onclose = () => {
+      S.up = false;
+      for (const p of pending.values()) p.rej(new Error('disconnected'));
+      pending.clear();
+      render();
+      setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 8000);
+    };
+  }
+
+  /** Send a command with a REQ id; resolves with the reply (ok or not), rejects when the connection drops. */
+  function send(cmd) {
+    return new Promise((res, rej) => {
+      if (!ws || ws.readyState !== 1) return rej(new Error('not connected'));
+      const id = 'w' + (++reqN);
+      pending.set(id, { res, rej, cmd });
+      ws.send(`REQ ${id} ${cmd}\r\n`);
+    });
+  }
+  /** Send, and say so when the server refuses. */
+  async function act(cmd, what) {
+    try {
+      const r = await send(cmd);
+      if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? `${what}: nothing cued` : `${what || cmd}: ${r.code} ${r.text}`);
+      return r;
+    } catch (e) { toast('Not connected'); return null; }
+  }
+
+  function onReply(r) {
+    const p = r.req && pending.get(r.req);
+    if (!p) return;
+    pending.delete(r.req);
+    p.res(r);
+  }
+
+  async function loadLog() {
+    const r = await send('MATCH LOG');
+    if (!r.ok) return;
+    const list = [];
+    for (const l of r.list) { try { list.push(JSON.parse(l)); } catch (e) { /* skip */ } }
+    setEvents(list);
+  }
+
+  function setEvents(list) {
+    S.events = new Map();
+    for (const e of list) if (!e.removed) { S.events.set(e.id, e); if (!S.seen.has(e.id)) S.seen.set(e.id, assists(e)); }
+  }
+  const assists = e => (e.details && Array.isArray(e.details.assists)) ? e.details.assists.length : 0;
+
+  function applyState(st) {
+    if (st.channels) {
+      S.channels = st.channels;
+      for (const [c, d] of Object.entries(S.duck)) if (S.channels[c]) S.channels[c].duck = d;
+      const now = Date.now();
+      S.pos = {};
+      for (const [c, ch] of Object.entries(S.channels)) {
+        for (const [l, lane] of Object.entries(ch.layers || {})) {
+          const fg = lane.foreground || lane.suspended;
+          if (fg) S.pos[`${c}-${l}`] = { pos: fg.position || 0, at: now, length: fg.length || 0, running: !!lane.foreground && !lane.foreground.paused };
+        }
+      }
+    }
+    if (st.match) applyMatch(st.match, true);
+  }
+
+  function applyMatch(m, full) {
+    S.match = full ? { ...m } : { ...S.match, ...m };
+    if ('clock' in m) S.matchAt = Date.now();
+    // OVR's link: in the match as an object, or as fields of the match.
+    const o = (m.ovr && typeof m.ovr === 'object') ? m.ovr : m;
+    for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in o) S.ovr[k] = o[k];
+    if (!('connected' in o) && typeof m.ovr === 'boolean') S.ovr.connected = m.ovr;
+    if (!('last_update' in o) && 'updated' in m) S.ovr.last_update = m.updated;
+    if (Array.isArray(m.events)) setEvents(m.events);
+  }
+
+  function onEvent(name, b) {
+    switch (name) {
+      case 'TIME': {
+        const p = S.pos[b.layer] || (S.pos[b.layer] = { length: 0 });
+        p.pos = b.position; p.at = Date.now(); p.running = true;
+        return;   // the tick draws it
+      }
+      case 'MATCH': {
+        if (b.removed) S.events.delete(b.id);
+        else {
+          if (!S.seen.has(b.id)) S.seen.set(b.id, assists(b));
+          S.events.set(b.id, { ...S.events.get(b.id), ...b });
+        }
+        renderOvr(true);
+        return;
+      }
+      case 'MATCHINFO': applyMatch(b, false); render(); return;
+      case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; render(); return;
+      case 'OUTPUT': {
+        const ch = S.channels[b.channel];
+        if (ch) ch.output = { state: b.output, error: b.error };
+        render();
+        return;
+      }
+      case 'MIXER': {
+        const ch = S.channels[b.channel];
+        if (b.property === 'DUCK' && b.layer === undefined) { S.duck[b.channel] = b.level; if (ch) ch.duck = b.level; render(); }
+        else refresh();
+        return;
+      }
+      default: refresh();   // PLAY, LOADBG, QUEUE, END, SUSPEND, RESUME, PAUSE, …: read the lanes again
+    }
+  }
+
+  /** Many events come at once (an END, a LOADBG, a QUEUE): read the state once after them. */
+  function refresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async () => {
+      try {
+        const r = await send('INFO');
+        if (r.ok && r.line) { const st = JSON.parse(r.line); applyState({ channels: st.channels }); render(); }
+      } catch (e) { /* reconnect reads it all */ }
+    }, 40);
+  }
+
+  // ---------- helpers ----------
+  const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const secs = t => { if (!t) return null; const m = /^(\d+):(\d\d)$/.exec(t); return m ? +m[1] * 60 + +m[2] : null; };
+  const title = clip => {
+    if (!clip) return '';
+    const base = clip.replace(/^spotify:.*/, 'Spotify track').split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  };
+  const teamCode = t => (t && typeof t === 'object') ? (t.code || t.name || '') : (t || '');
+  const scoreOf = m => {
+    const s = m.score;
+    if (Array.isArray(s)) return [s[0], s[1]];
+    if (s && typeof s === 'object') return [s.home, s.away];
+    return [0, 0];
+  };
+  const posNow = a => {
+    const p = S.pos[a];
+    if (!p) return 0;
+    return p.pos + (p.running ? Date.now() - p.at : 0);
+  };
+  function lanes() {
+    const out = [];
+    for (const [c, ch] of Object.entries(S.channels)) {
+      for (const [l, lane] of Object.entries(ch.layers || {})) out.push({ addr: `${c}-${l}`, ch: +c, layer: +l, lane });
+    }
+    return out.sort((a, b) => a.ch - b.ch || b.layer - a.layer);
+  }
+  function laneView(x) {
+    const { lane } = x;
+    if (lane.foreground && !lane.foreground.paused) return { st: 'playing', clip: lane.foreground.clip, label: 'Playing' };
+    if (lane.foreground && lane.foreground.paused) return { st: 'suspended', clip: lane.foreground.clip, label: 'Paused' };
+    if (lane.suspended) return { st: 'suspended', clip: lane.suspended.clip, label: 'Covered' };
+    if (lane.background && lane.background.clip) return { st: 'cued', clip: lane.background.clip, label: 'Cued' };
+    if (lane.queue && lane.queue.length) return { st: 'cued', clip: lane.queue[0].clip, label: 'Queued' };
+    return { st: 'empty', clip: null, label: 'Empty' };
+  }
+  let toastT;
+  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
+
+  // ---------- drawing ----------
+  let frame = 0;
+  function render() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); }
+
+  function draw() {
+    document.body.classList.toggle('hidden', local.hidden);
+    $('down').hidden = S.up;
+    document.body.classList.toggle('offline', !S.up);
+    const conn = $('conn');
+    conn.textContent = S.up ? '● Connected' : '○ Connecting…';
+    conn.className = 'conn' + (S.up ? ' ok' : '');
+    drawSound();
+    drawPads();
+    drawAnn();
+    renderOvr(false);
+    if (!$('drawer').hidden) drawDrawer();
+    tick();
+  }
+
+  function drawSound() {
+    let bad = null, any = null;
+    for (const [c, ch] of Object.entries(S.channels)) {
+      const o = ch.output; if (!o) continue;
+      any = any || o.state;
+      if ((o.state === 'missing' || o.state === 'lost') && !bad) bad = { c, ...o };
+    }
+    const el = $('sound');
+    el.hidden = !bad || !S.up;
+    if (bad) el.textContent = (bad.state === 'lost' ? 'Sound output lost' : 'No sound output found') + (bad.error ? ` — ${bad.error}` : ' — trying again');
+    const ss = $('soundstate');
+    ss.textContent = bad ? (bad.state === 'lost' ? 'Lost' : 'Missing') : any === 'ok' ? 'Online' : any === 'off' ? 'Off' : '–';
+    ss.className = bad ? 'bad' : any === 'ok' ? 'ok' : 'mute';
+  }
+
+  function padHtml(x, cls) {
+    const v = laneView(x);
+    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}">
+      <span class="fill"></span><span class="st">${esc(v.label)} <span class="left" data-left="${v.st === 'playing' || v.st === 'suspended' ? x.addr : ''}"></span></span>
+      <b>${esc(x.lane.name || x.addr)}</b><small>${esc(v.clip ? title(v.clip) : 'Nothing cued')}</small></button>`;
+  }
+
+  function drawPads() {
+    const all = lanes();
+    const ch1 = all.filter(x => x.ch === 1 && x.layer > 10);   // goal, penalty, power play, pause music: the main pads
+    const rest = all.filter(x => !ch1.includes(x));             // intermission, sound effects: the side column
+    $('pads').innerHTML = ch1.map((x, i) => padHtml(x, i === 0 ? 'big' : '')).join('');
+    $('sidepads').innerHTML = rest.map(x => padHtml(x)).join('');
+  }
+
+  function drawAnn() {
+    const ch = S.channels[1];
+    const duck = ch ? ch.duck : 1;
+    const on = duck !== undefined && duck < 0.999;
+    const a = $('ann');
+    a.classList.toggle('on', on);
+    a.innerHTML = on ? `<b>Announcing</b>Music at ${Math.round(duck * 100)}%. Tap to bring it back` : `<b>Announce</b>Tap to lower the music to ${local.duck}%`;
+    $('duck').value = local.duck;
+    $('duckpct').textContent = local.duck + '%';
+  }
+
+  function drawScore() {
+    const m = S.match;
+    const [h, a] = scoreOf(m);
+    const home = teamCode(m.home) || 'HOME', away = teamCode(m.away) || 'AWAY';
+    // The game clock is the total time (mm:ss); shown within the period.
+    let clock = m.clock || '––:––';
+    const per = m.period;
+    const c = secs(m.clock);
+    if (c !== null) {
+      const start = per === 'OT' ? 60 * 60 : (typeof per === 'number' && per > 1 ? (per - 1) * 20 * 60 : 0);
+      clock = mmss((c - (c >= start ? start : 0)) * 1000);
+    }
+    const perTxt = m.final ? 'Final' : per === 'OT' ? 'Overtime' : per ? `Period ${per}` : 'Not started';
+    const src = S.ovr.connected ? ' · from OVR' : '';
+    // Running penalties, counted down here between updates.
+    const gone = (Date.now() - S.matchAt) / 1000;
+    const now = secs(m.clock);
+    const pens = { home: [], away: [] };
+    for (const p of (m.penalties || [])) {
+      const end = secs(p.end);
+      let left = end !== null && now !== null ? end - now : (p.minutes || 2) * 60;
+      left -= gone;
+      if (left <= 0) continue;
+      (pens[p.side] || pens.home).push(`<span class="pen">${p.number ? '#' + esc(p.number) : 'Bench'} · ${mmss(left * 1000)}</span>`);
+    }
+    const pp = side => (pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? '<span class="pen pp">POWER PLAY</span>' : '';
+    $('score').innerHTML = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
+      <span class="t">${esc(home)}</span><span class="n">${h ?? 0}</span>
+      <div class="clk"><small>${perTxt}${src}</small>${esc(clock)}</div>
+      <span class="n">${a ?? 0}</span><span class="t">${esc(away)}</span>
+      <div class="side2">${pens.away.join('')}${pp('away')}</div>`;
+  }
+
+  function drawNow() {
+    const playing = lanes().find(x => x.lane.foreground && !x.lane.foreground.paused);
+    const np = $('np');
+    if (!playing) {
+      np.innerHTML = `<div class="cover idle"></div><div class="what"><h2 class="idle">Nothing playing</h2><div class="wave"><i style="width:0"></i></div></div><div class="tm"></div>`;
+      return;
+    }
+    const fg = playing.lane.foreground;
+    const pos = posNow(playing.addr), len = fg.length || S.pos[playing.addr]?.length || 0;
+    const pct = len ? Math.min(100, pos / len * 100) : 0;
+    np.innerHTML = `<div class="cover"></div><div class="what"><h2>${esc(title(fg.clip))}<span>${esc(playing.lane.name || playing.addr)}</span></h2>
+      <div class="wave"><i style="width:${pct}%"></i></div></div><div class="tm">${mmss(pos)} / ${mmss(len)}</div>`;
+  }
+
+  /** What changes by the second: clocks, progress, "updated N s ago", the hold bar. */
+  function tick() {
+    drawScore();
+    drawNow();
+    for (const el of document.querySelectorAll('[data-left]')) {
+      const a = el.dataset.left;
+      if (!a) { el.textContent = ''; continue; }
+      const p = S.pos[a], pos = posNow(a), len = p ? p.length : 0;
+      el.textContent = len ? '· ' + mmss(len - pos) + ' left' : '';
+      const pad = el.closest('.pad'), fill = pad.querySelector('.fill');
+      if (pad.classList.contains('playing') && len) fill.style.width = Math.min(100, pos / len * 100) + '%';
+    }
+    drawOvrHead();
+    if (local.hold) {
+      const row = document.querySelector(`.row[data-id="${CSS.escape(local.hold.id)}"]`);
+      const f = Math.min(1, (Date.now() - local.hold.t0) / 3000);
+      if (row) row.querySelector('.hold').style.width = (f * 100) + '%';
+      if (f >= 1) { const id = local.hold.id; local.hold = null; act(`MATCH UNREAD ${quote(id)}`, 'Undo'); }
+    }
+  }
+
+  function drawOvrHead() {
+    const o = S.ovr, m = S.match;
+    const polling = o.polling ?? (o.game != null);
+    const live = $('ovrlive');
+    const state = !polling ? 'off' : o.connected ? 'live' : 'wait';
+    live.innerHTML = `<span class="d ${state === 'live' ? '' : state}"></span>${state === 'live' ? 'OVR LIVE' : state === 'wait' ? 'OVR WAITING' : 'OVR OFF'}`;
+    const g = (S.games || []).find(x => x.id === o.game);
+    const parts = [];
+    if (m.home || m.away) parts.push(`${teamCode(m.home)} – ${teamCode(m.away)}`);
+    if (g && g.league) parts.push(g.league);
+    if (o.game) parts.push(`match ${o.game}`);
+    if (o.last_update) {
+      const t = new Date(o.last_update.replace(' ', 'T'));
+      const ago = Math.max(0, Math.round((Date.now() - t) / 1000));
+      if (!isNaN(ago)) parts.push(`updated ${ago < 120 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago`);
+    }
+    if (!parts.length) parts.push('no game chosen');
+    $('ovrmeta').textContent = parts.join(' · ');
+    const p = $('poller');
+    p.classList.toggle('on', !!polling);
+    $('pollertxt').textContent = polling ? 'On' : 'Off';
+    const unread = [...S.events.values()].filter(e => !e.read).length;
+    $('unread').textContent = `${unread} not read`;
+    const chip = $('ovrchip');
+    chip.hidden = !local.hidden;
+    chip.innerHTML = polling
+      ? `<span class="d ${state === 'live' ? '' : state}"></span>OVR ${state === 'live' ? 'live' : 'waiting'}<span class="cnt">${unread}</span><span class="mute">Show</span>`
+      : `<span class="d off"></span>OVR off<span class="mute">Show</span>`;
+  }
+
+  const TYPES = { goal: 'GOAL', penalty: 'PENALTY', timeout: 'TIMEOUT', gk_in: 'GK IN', gk_out: 'GK OUT', other: 'OTHER' };
+  const player = p => p ? `#${esc(p.number)} ${esc([p.first, p.last].filter(Boolean).join(' '))}` : '';
+
+  function rowHtml(e, next) {
+    const d = e.details || {};
+    let who = '';
+    if (e.type === 'goal') {
+      who = player(d.scorer);
+      if (d.assists && d.assists.length) who += ` <em>ass ${d.assists.map(player).join(', ')}</em>`;
+      if (d.situation && d.situation !== 'EQ') who += `<span class="tag">${esc(d.situation)}</span>`;
+    } else if (e.type === 'penalty') {
+      who = (d.player ? player(d.player) : 'Team penalty') + ` <em>${esc([d.penalty || (d.minutes ? d.minutes + ' min' : ''), d.reason].filter(Boolean).join(', '))}</em>`;
+    } else if (d.player) who = player(d.player);
+    else if (e.type === 'other' && d.text) who = `<em>${esc(d.text)}</em>`;
+    if (e.changed) {
+      const added = e.type === 'goal' && assists(e) > (S.seen.get(e.id) ?? assists(e));
+      who += `<span class="tag ch">${added ? 'ASSIST ADDED' : 'CHANGED'}</span>`;
+    }
+    const cls = ['row', e.read ? 'read' : '', next ? 'next' : ''].join(' ');
+    return `<div class="${cls}" data-id="${esc(e.id)}"><span class="hold"></span><span>${esc(e.clock || '')}</span><span class="ty">${TYPES[e.type] || esc(String(e.type).toUpperCase())}</span><span>${esc(e.team || '')}</span><span class="who">${who}</span></div>`;
+  }
+
+  let lastCount = 0;
+  function renderOvr(scroll) {
+    const rows = $('rows');
+    const list = [...S.events.values()];
+    const atBottom = rows.scrollTop + rows.clientHeight >= rows.scrollHeight - 8;
+    const first = list.find(e => !e.read);
+    rows.innerHTML = list.length ? list.map(e => rowHtml(e, e === first)).join('')
+      : `<div class="empty-rows">${S.ovr.game ? 'No events yet.' : 'Pick a game to follow its events on OVR.'}</div>`;
+    if ((scroll && atBottom) || list.length !== lastCount) rows.scrollTop = rows.scrollHeight;
+    lastCount = list.length;
+    drawOvrHead();
+  }
+
+  // ---------- presses ----------
+  document.addEventListener('click', e => {
+    const pad = e.target.closest('[data-play]');
+    if (pad) {
+      act(`PLAY ${pad.dataset.play}`, `${pad.querySelector('b').textContent}`).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
+      return;
+    }
+    if (!e.target.closest('.games')) $('gamelist').hidden = true;
+  });
+  $('ann').onclick = () => {
+    const duck = S.channels[1] ? S.channels[1].duck : 1;
+    act(duck < 0.999 ? 'MIXER 1 DUCK 1.0 800' : `MIXER 1 DUCK ${(local.duck / 100).toFixed(2)} 300`);
+  };
+  $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
+  $('stop').onclick = () => act('STOP 1 MIX 800');
+  $('hide').onclick = () => { local.hidden = true; localStorage.setItem('rinkdj.ovrHidden', '1'); render(); };
+  $('ovrchip').onclick = () => { local.hidden = false; localStorage.setItem('rinkdj.ovrHidden', '0'); render(); };
+  $('poller').onclick = () => {
+    const polling = S.ovr.polling ?? (S.ovr.game != null);
+    if (polling) return act('MATCH GAME OFF');
+    const g = S.ovr.game || local.lastGame;
+    if (g) act(`MATCH GAME ${quote(g)}`); else openGames();
+  };
+  $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
+
+  async function openGames() {
+    const gl = $('gamelist');
+    gl.hidden = false;
+    gl.innerHTML = '<div class="msg">Reading today\'s games…</div>';
+    const r = await act('MATCH GAMES', 'Games').catch(() => null);
+    if (!r || !r.ok) { gl.innerHTML = `<div class="msg">${r && r.code === 501 ? 'This server reads no game list (built without OVR).' : `No game list (${r ? r.code + ' ' + r.text : 'not connected'}).`}</div>`; return; }
+    try { S.games = JSON.parse(r.line); } catch (e) { S.games = []; }
+    if (!S.games.length) { gl.innerHTML = '<div class="msg">No games today.</div>'; return; }
+    gl.innerHTML = S.games.map(g => `<button data-game="${esc(g.id)}" class="${g.id === S.ovr.game ? 'cur' : ''}"><span>${esc(g.time)}</span>
+      <span>${esc(g.home)} – ${esc(g.away)}<small>${esc(g.league)} · ${esc(g.arena)}</small></span><span class="st ${g.status === 'live' ? 'live' : ''}">${esc(g.status)}</span></button>`).join('');
+  }
+  $('gamelist').addEventListener('click', e => {
+    const b = e.target.closest('[data-game]');
+    if (!b) return;
+    local.lastGame = b.dataset.game; localStorage.setItem('rinkdj.lastGame', local.lastGame);
+    $('gamelist').hidden = true;
+    act(`MATCH GAME ${quote(b.dataset.game)}`, 'Follow game');
+  });
+
+  // Prompter rows: a click marks read; holding a read row 3 s marks it unread (letting go early cancels).
+  const rowsEl = $('rows');
+  rowsEl.addEventListener('pointerdown', e => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    const ev = S.events.get(row.dataset.id);
+    if (ev && ev.read) { local.hold = { id: ev.id, t0: Date.now() }; row.classList.add('holding'); }
+  });
+  const endHold = () => {
+    if (!local.hold) return;
+    const row = document.querySelector(`.row[data-id="${CSS.escape(local.hold.id)}"]`);
+    if (row) row.querySelector('.hold').style.width = '0';
+    local.hold = null;
+  };
+  rowsEl.addEventListener('pointerup', endHold);
+  rowsEl.addEventListener('pointerleave', endHold);
+  rowsEl.addEventListener('pointercancel', endHold);
+  rowsEl.addEventListener('click', e => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    const ev = S.events.get(row.dataset.id);
+    if (ev && !ev.read) act(`MATCH READ ${quote(ev.id)}`, 'Mark read');
+  });
+
+  // ---------- songs drawer ----------
+  $('nav-songs').onclick = async () => {
+    const d = $('drawer');
+    d.hidden = !d.hidden;
+    $('nav-songs').classList.toggle('on', !d.hidden);
+    $('nav-game').classList.toggle('on', d.hidden);
+    if (!d.hidden) {
+      const r = await act('CLS', 'Library').catch(() => null);
+      if (r && r.ok) S.clips = r.list.map(l => split(l) || []).filter(p => p.length).map(p => ({ clip: p[0], length: +p[1] || 0 }));
+      drawDrawer();
+    }
+  };
+  $('nav-game').onclick = $('dclose').onclick = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); $('nav-game').classList.add('on'); };
+  $('dlane').onchange = e => { local.lane = e.target.value; localStorage.setItem('rinkdj.songLane', local.lane); drawDrawer(); };
+  $('dfilter').oninput = e => { local.filter = e.target.value.toLowerCase(); drawDrawer(); };
+  $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(`QUEUE ${local.lane} ADD ${quote(b.dataset.add)}`, 'Add'); });
+  $('dqueue').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) act(`QUEUE ${local.lane} REMOVE ${b.dataset.rm}`, 'Remove'); });
+
+  function drawDrawer() {
+    const all = lanes();
+    if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
+    const sel = $('dlane');
+    sel.innerHTML = all.map(x => `<option value="${x.addr}" ${x.addr === local.lane ? 'selected' : ''}>${esc(x.lane.name || x.addr)} (${x.addr})</option>`).join('');
+    const x = all.find(y => y.addr === local.lane);
+    const items = [];
+    if (x) {
+      const l = x.lane;
+      if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? 'Paused' : 'Playing'}</span><span>${esc(title(l.foreground.clip))}</span></li>`);
+      if (l.suspended) items.push(`<li><span class="n">Covered</span><span>${esc(title(l.suspended.clip))}</span></li>`);
+      if (l.background && l.background.clip) items.push(`<li><span class="n">Cued</span><span>${esc(title(l.background.clip))}</span></li>`);
+      (l.queue || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${esc(title(q.clip))}</span><button data-rm="${i + 1}">Remove</button></li>`));
+    }
+    $('dqueue').innerHTML = items.join('') || '<li class="none">Nothing cued or queued.</li>';
+    $('dclips').innerHTML = S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
+      .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ Add</button></li>`).join('');
+  }
+
+  setInterval(() => { if (S.up) tick(); else drawOvrHead(); }, 250);
+  render();
+  connect();
+}

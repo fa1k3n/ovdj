@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use crate::core::{Audio, Curve};
 use crate::line::{Addr, MixerProp};
 
-/// Clip names to files. The media scanner will give `MediaIndex::path(clip)`; until then [`Folder`].
+/// Clip names to files: the media scanner's index (`MediaIndex`), or [`Folder`] without it.
 pub trait Locate: Send {
     fn path(&self, clip: &str) -> Option<PathBuf>;
 }
@@ -514,20 +514,18 @@ pub fn file_problem(e: &std::io::Error) -> String {
 }
 
 #[cfg(feature = "sound")]
-pub use speakers::{Speakers, lengths};
+pub use speakers::Speakers;
 
 /// The real output through rodio: the default device, as the engine does it.
 #[cfg(feature = "sound")]
 mod speakers {
-    use std::collections::BTreeMap;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use rodio::{CpalErrorKind, Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source as _};
 
-    use super::{Device, EXTENSIONS, Health, Output, Voice, file_problem};
-    use crate::core::ClipInfo;
+    use super::{Device, Health, Output, Voice, file_problem};
 
     /// How long between tries when there is no device.
     const RETRY: u64 = 2_000;
@@ -722,36 +720,6 @@ mod speakers {
                 Err(e) => self.set(Output::Missing, Some(format!("No sound output: {e}"))),
             }
         }
-    }
-
-    /// Clips and their lengths in a folder and below it, read with the decoder (until the media scanner, #6).
-    /// A file whose length cannot be read is left out.
-    pub fn lengths(dir: &Path) -> BTreeMap<String, ClipInfo> {
-        let mut found = BTreeMap::new();
-        let mut todo = vec![dir.to_path_buf()];
-        while let Some(d) = todo.pop() {
-            let Ok(rd) = std::fs::read_dir(&d) else { continue };
-            for e in rd.flatten() {
-                let p = e.path();
-                if p.is_dir() {
-                    todo.push(p);
-                    continue;
-                }
-                let Some(ext) = p.extension().and_then(|x| x.to_str()) else { continue };
-                if !EXTENSIONS.contains(&ext) {
-                    continue;
-                }
-                let Ok(rel) = p.with_extension("").strip_prefix(dir).map(|r| r.to_string_lossy().replace('\\', "/")) else { continue };
-                let length = std::fs::File::open(&p).ok().and_then(|f| Decoder::try_from(f).ok()).and_then(|d| d.total_duration());
-                match length {
-                    Some(l) => {
-                        found.entry(rel).or_insert(ClipInfo { length: l.as_millis() as u64, title: None, artist: None });
-                    }
-                    None => eprintln!("media: {}: length unknown, left out", p.display()),
-                }
-            }
-        }
-        found
     }
 }
 
