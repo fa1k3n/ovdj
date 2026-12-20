@@ -6,6 +6,11 @@
 //! A connection from the server's own machine (loopback) is trusted; any other must pair first (see
 //! [`crate::pair`]). A browser's WebSocket is taken only from this server's own pages, pages on the server's
 //! machine, or the origins listed in `rcp.origins`, so another web page open on a tablet cannot drive it.
+//!
+//! A connection that sends nothing for [`IDLE`] (15 s) is closed, so a half-open socket (a phone gone off the
+//! Wi-Fi) does not linger; screens send `PING` every few seconds. Accepted sockets also have TCP keepalive on.
+//! A command that waits on another site (`MATCH GAMES`) runs beside the connection's later commands, with a
+//! time limit, so it never holds them up; its reply comes when it is done (use `REQ` to match replies).
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -25,6 +30,11 @@ use tokio::sync::{Mutex, mpsc};
 
 use crate::core::Audio;
 use crate::hub::{Hub, Id, Job, Out};
+
+/// How long a connection may stay silent (not a line, not a frame) before it is closed.
+pub const IDLE: Duration = Duration::from_secs(15);
+/// The longest a lookup on another site may hold a command (`MATCH GAMES`).
+pub const LOOKUP: Duration = Duration::from_secs(8);
 
 /// A connection's lines for one turn; `None` closes it.
 type Tx = mpsc::UnboundedSender<Option<Vec<String>>>;
@@ -49,6 +59,8 @@ pub struct Shared {
     names: Arc<Vec<String>>,
     /// Which peers are the server's own machine: loopback.
     trusted: fn(IpAddr) -> bool,
+    /// How long a connection may stay silent before it is closed.
+    idle: Duration,
 }
 
 impl Shared {
@@ -62,7 +74,14 @@ impl Shared {
             origins: Arc::default(),
             names: Arc::new(host_names()),
             trusted: local,
+            idle: IDLE,
         }
+    }
+
+    /// Close connections silent for `idle` instead of [`IDLE`] (the tests).
+    pub fn with_idle(mut self, idle: Duration) -> Shared {
+        self.idle = idle;
+        self
     }
 
     /// Which peers count as the server's own machine (loopback; a test can pretend another loopback address is
@@ -137,11 +156,18 @@ impl Shared {
     /// Lines from a screen, one at a time; empty lines are skipped.
     async fn lines(&self, id: Id, text: &str) {
         for l in text.split('\n').map(|l| l.trim_end_matches('\r')).filter(|l| !l.trim().is_empty()) {
-            // `MATCH GAMES` reads the site first, outside the hub, unless the list is fresh (and only for a
-            // screen that may ask).
+            // `MATCH GAMES` reads the site first (unless the list is fresh; only for a screen that may ask), outside
+            // the hub and beside this connection's later commands, so a slow site holds up nothing else.
             #[cfg(feature = "ovr")]
-            if self.hub.lock().await.allowed(id, l) {
-                crate::ovr_fetch::before_line(self, l).await;
+            if crate::ovr_fetch::looks_up(l) && self.hub.lock().await.allowed(id, l) {
+                let (s, l) = (self.clone(), l.to_string());
+                tokio::spawn(async move {
+                    if tokio::time::timeout(LOOKUP, crate::ovr_fetch::before_line(&s, &l)).await.is_err() {
+                        eprintln!("#{id}: the lookup took over {} s", LOOKUP.as_secs());
+                    }
+                    s.act(|hub, now| hub.line(id, &l, now)).await;
+                });
+                continue;
             }
             self.act(|hub, now| hub.line(id, l, now)).await;
         }
@@ -187,6 +213,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
     let app = app.with_state(s.clone()).merge(more).into_make_service_with_connect_info::<SocketAddr>();
+    let ws = axum::serve::ListenerExt::tap_io(ws, |sock| keepalive(sock));
     tokio::spawn(async move {
         if let Err(e) = axum::serve(ws, app).await {
             eprintln!("websocket: {e}");
@@ -194,6 +221,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
     });
     loop {
         let (sock, peer) = tcp.accept().await?;
+        keepalive(&sock);
         let s = s.clone();
         tokio::spawn(async move {
             let (rd, mut wr) = sock.into_split();
@@ -210,8 +238,15 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
                 let _ = wr.shutdown().await;
             });
             let mut lines = BufReader::new(rd).lines();
-            while let Ok(Some(l)) = lines.next_line().await {
-                s.lines(id, &l).await;
+            loop {
+                match tokio::time::timeout(s.idle, lines.next_line()).await {
+                    Ok(Ok(Some(l))) => s.lines(id, &l).await,
+                    Ok(_) => break,
+                    Err(_) => {
+                        eprintln!("#{id} silent for {} s: closed", s.idle.as_secs());
+                        break;
+                    }
+                }
             }
             s.disconnect(id).await;
             writer.abort();
@@ -275,13 +310,21 @@ fn hostname(authority: &str) -> &str {
 async fn websocket(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
     let (id, mut rx) = s.connect(peer).await;
     eprintln!("#{id} {peer} connected (WebSocket)");
+    let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
-            m = sock.recv() => match m {
-                Some(Ok(Message::Text(t))) => s.lines(id, t.as_str()).await,
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
-                Some(Ok(_)) => {} // ping, pong and binary: nothing for RCP
-            },
+            m = sock.recv() => {
+                heard = tokio::time::Instant::now();
+                match m {
+                    Some(Ok(Message::Text(t))) => s.lines(id, t.as_str()).await,
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                    Some(Ok(_)) => {} // ping, pong and binary: nothing for RCP, but the screen is there
+                }
+            }
+            _ = tokio::time::sleep_until(heard + s.idle) => {
+                eprintln!("#{id} silent for {} s: closed", s.idle.as_secs());
+                break;
+            }
             l = rx.recv() => match l {
                 Some(Some(lines)) => {
                     let text: String = lines.iter().map(|l| format!("{l}\r\n")).collect();
@@ -298,6 +341,16 @@ async fn websocket(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
     }
     s.disconnect(id).await;
     eprintln!("#{id} disconnected");
+}
+
+/// TCP keepalive on an accepted socket: the system notices a peer that is gone even when nothing is sent.
+fn keepalive(sock: &tokio::net::TcpStream) {
+    let ka = socket2::TcpKeepalive::new().with_time(Duration::from_secs(5)).with_interval(Duration::from_secs(2));
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let ka = ka.with_retries(3);
+    if let Err(e) = socket2::SockRef::from(sock).set_tcp_keepalive(&ka) {
+        eprintln!("TCP keepalive: {e}");
+    }
 }
 
 #[cfg(test)]

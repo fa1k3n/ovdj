@@ -24,6 +24,11 @@ try {
   await page.waitForSelector('#pairview:not([hidden])', { timeout: 5000 });
   check(await page.isVisible('#pin'), 'a screen not paired shows "Pair this screen"');
   await page.screenshot({ path: `${OUT}/rcp-web-pair.png` });
+  // The heartbeat goes on while the screen waits for its PIN: PING is allowed before pairing, so no reconnects.
+  await page.waitForTimeout(6500);
+  const log = await (await fetch(`http://127.0.0.1:${PORT}/fake/log`)).json();
+  check(log.received.filter(r => r.cmd.startsWith('HELLO')).length === 1 && log.received.some(r => r.cmd === 'PING'), 'the pairing view keeps its connection with PING (no reconnects)');
+  check(await page.isHidden('#down'), 'no "Offline" banner over the pairing view');
 
   await page.fill('#pin', '000000');
   await page.fill('#pairname', 'Bench tablet');

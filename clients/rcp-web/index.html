@@ -13,7 +13,8 @@
 
 <header class="top">
   <div class="brand"><div class="logo">♪</div><div><b>RinkDJ</b><small>Hockey music planner</small></div></div>
-  <div class="score" id="score"></div>
+  <div class="score" id="score" title="Tap to correct the score"></div>
+  <div class="scoreedit" id="scoreedit" hidden></div>
   <div class="right">
     <button class="chip" id="ovrchip" hidden></button>
     <span id="conn" class="conn">○ Connecting</span>
@@ -29,17 +30,23 @@
 <nav class="nav">
   <button class="on" id="nav-game">In-game</button>
   <button id="nav-songs">Songs</button>
+  <button class="newgame" id="newgame" data-key="newgame">New game</button>
   <div class="foot">Arena sound<br><span id="soundstate" class="mute">–</span></div>
 </nav>
 
 <main class="main">
-  <section class="card np" id="np"></section>
+  <section class="card np" id="np"><div class="cover idle" id="npcover"></div>
+    <div class="what"><h2 class="idle" id="nptitle">Nothing playing</h2><div class="wave"><i id="npbar" style="width:0"></i></div></div>
+    <div class="tm" id="nptm"></div><button class="pz" id="pz" data-key="pause" hidden></button></section>
   <section class="pads" id="pads"></section>
   <aside class="side">
     <button class="ann" id="ann"></button>
     <div class="card slider"><label for="duck">Music during announcements</label> <span id="duckpct">20%</span>
       <input type="range" id="duck" min="0" max="60" step="5" value="20"></div>
-    <button class="card stop" id="stop">■ Stop music</button>
+    <div class="stops">
+      <button class="card stop" id="stop" data-key="stop">■ Stop music<small>fades out</small></button>
+      <button class="card stopnow" id="stopnow" data-key="stopnow">✕ Stop now<small>cuts at once</small></button>
+    </div>
     <div class="sidepads" id="sidepads"></div>
   </aside>
 

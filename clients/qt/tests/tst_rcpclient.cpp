@@ -5,6 +5,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -22,6 +23,8 @@ public:
     QStringList clips{"goals/rock-the-rink 95000", "\"pause/warm up\" 240000"};
     QStringList sessions{R"({"name":"Final 3","saved":1})"};
     bool hold = false;
+    /// No reply to PING: a server, or a way to it, that is gone without closing.
+    bool pingSilent = false;
     QList<QPair<QTcpSocket *, QByteArray>> held;
 
     FakeRcp() {
@@ -75,6 +78,8 @@ public:
             out = res + "200 CLS OK\r\n" + clips.join("\r\n") + (clips.isEmpty() ? "" : "\r\n") + "\r\n";
         else if (cmd == "SESSION LIST")
             out = res + "200 SESSION OK\r\n" + sessions.join("\r\n") + (sessions.isEmpty() ? "" : "\r\n") + "\r\n";
+        else if (cmd.startsWith("PING") && pingSilent)
+            return;
         else if (cmd.startsWith("PING"))
             out = res + "201 PING OK\r\nPONG" + cmd.mid(4) + "\r\n";
         else if (cmd.startsWith("SESSION SAVE"))
@@ -304,6 +309,39 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return client->connected(); }, 8000));
         QVERIFY(QTest::qWaitFor([&] { return fake->lines.size() >= 2; }, 2000));
         QCOMPARE(fake->lines.value(0).section(' ', 2), "HELLO 0.1 desktop-test");
+    }
+
+    void pingsSoTheServerKeepsTheConnection() {
+        ready();
+        QSignalSpy conn(client, &RcpClient::connectedChanged);
+        QSignalSpy sent(client, &RcpClient::sentLine);
+        QSignalSpy got(client, &RcpClient::received);
+        client->setKeepalive(100, 1000);
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.filter(QRegularExpression(" PING$")).size() >= 3; }, 3000));
+        QVERIFY(conn.isEmpty());
+        QVERIFY(client->connected());
+        // marked, so the terminal can hide them
+        QVERIFY(sent.first().value(2).toBool());
+        QVERIFY(QTest::qWaitFor([&] { return !got.isEmpty(); }, 2000));
+        QVERIFY(got.first().value(0).value<RcpMessage>().keepalive);
+        // a PING typed is not one
+        client->send("PING");
+        QVERIFY(!sent.last().value(2).toBool());
+    }
+
+    void aPingWithoutReplyDropsTheConnection() {
+        ready();
+        QSignalSpy notice(client, &RcpClient::notice);
+        fake->pingSilent = true;
+        client->setKeepalive(100, 400);
+        // dropped, connected again, HELLO and SUBSCRIBE again
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.filter(QRegularExpression(" HELLO 0.1 desktop-test$")).size() >= 2; }, 5000));
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.filter(QRegularExpression(" SUBSCRIBE$")).size() >= 2; }, 2000));
+        QVERIFY(QTest::qWaitFor([&] { return client->connected(); }, 2000));
+        bool told = false;
+        for (const auto &n : notice)
+            told = told || n.value(0).toString().startsWith("no reply from");
+        QVERIFY(told);
     }
 
     void followsANewAddress() {
