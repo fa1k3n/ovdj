@@ -12,6 +12,9 @@ name = "rcp"
 # The TCP edge (rinkdj-rcp), for trying RCP by hand from a terminal. The library itself does no I/O.
 server = ["dep:tokio"]
 
+[lints]
+workspace = true
+
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }

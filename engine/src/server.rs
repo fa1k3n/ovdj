@@ -436,7 +436,7 @@ impl App {
             }
             if let Some(s) = state {
                 let _ = self.tx.send(s);
-            } else if n % 2 == 0 {
+            } else if n.is_multiple_of(2) {
                 let _ = self.tx.send(tick);
             }
             if let Some(t) = toast {

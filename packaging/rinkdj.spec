@@ -27,9 +27,11 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  systemd-rpm-macros
 # the Stream Deck's Solarized keys are drawn in Noto Sans
 Recommends:     google-noto-sans-vf-fonts
-# Spotify plays through its web player in Firefox, tapped into the mix with pactl and parec
+# Spotify plays through its web player in Firefox, tapped into the mix with pactl and parec, which talk to
+# PipeWire through its PulseAudio server. Recommends, not Requires: without them only local files play.
 Recommends:     firefox
 Recommends:     pulseaudio-utils
+Recommends:     pipewire-pulseaudio
 
 %description
 RinkDJ plays the music at hockey games: goal songs for the home and away
@@ -41,12 +43,13 @@ the desktop client (Qt) and the web client the engine serves to phones.
 %autosetup
 
 %build
-cargo build --release --locked
+# only the engine: the workspace's other member (rcp) is a library the engine does not ship
+cargo build --release --locked -p rinkdj-engine
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
 
 %check
-cargo test --release --locked
+cargo test --release --locked --workspace
 cd %{__cmake_builddir}
 QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
 

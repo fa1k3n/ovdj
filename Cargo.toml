@@ -2,6 +2,13 @@
 members = ["engine", "rcp"]
 resolver = "3"
 
+# Lints for CI (cargo clippy -- -D warnings). These three are style choices the code makes on purpose:
+# nested ifs over let chains, names that match the protocol, and index loops over the Deck's key grid.
+[workspace.lints.clippy]
+collapsible_if = "allow"
+enum_variant_names = "allow"
+needless_range_loop = "allow"
+
 [profile.release]
 debug = 1
 # A panic stops the engine at once, and systemd (Restart=on-failure) starts it again, rather than leaving it

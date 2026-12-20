@@ -7,6 +7,7 @@
 //!   through the [tap]. This is what plays: Spotify refuses librespot its audio keys on many accounts.
 //! - **librespot** (`--spotify-player librespot`, the `librespot` feature): plays inside the engine. Kept for when
 //!   Spotify lets it play again.
+//!
 //! With `--spotify-sim` a simulation stands in for Spotify (SP-10): any login works, links give made-up
 //! tracks, and a track whose ID starts with 0000 is not available. The demo's Spotify tracks
 //! (`spotify:track:demo-…`) are stand-ins: they play silently, logged in or not.
@@ -248,6 +249,7 @@ impl Pcm {
         q.drain(..n);
     }
     /// Take up to `n` samples.
+    #[cfg_attr(not(feature = "audio"), allow(dead_code))]
     pub fn take(&self, n: usize, into: &mut VecDeque<f32>) {
         let mut q = self.q.lock().unwrap();
         let n = n.min(q.len());
@@ -419,6 +421,8 @@ impl Spotify {
     }
 
     /// Log in with the login kept from last time, if there is one.
+    // the early return is needed when the librespot block below is built
+    #[cfg_attr(not(feature = "librespot"), allow(clippy::needless_return))]
     pub fn start(self: &Arc<Self>) {
         #[cfg(feature = "spotify")]
         if !self.sim && self.opts.player == PlayerKind::Browser {

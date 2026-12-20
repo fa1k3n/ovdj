@@ -213,7 +213,7 @@ pub fn svg(face: &KeyFace, skin_name: &str) -> String {
         text(&mut s, sk, &face.sub, 48.0, 84.0, small, 400, sub, 84.0);
     } else if !face.big.is_empty() {
         text(&mut s, sk, &face.label, 48.0, 31.0, label, w, if face.press { ink } else { sub }, 84.0);
-        let bigcol = if face.lit || face.gray { ink } else if face.press { ink } else { color };
+        let bigcol = if face.lit || face.gray || face.press { ink } else { color };
         text(&mut s, sk, &face.big, 48.0, 66.0, big, 600, bigcol, 84.0);
         text(&mut s, sk, &face.sub, 48.0, 84.0, small, 400, sub, 84.0);
     } else {
