@@ -30,3 +30,4 @@ Verification so far (2026-12-19, Fedora 45, Qt 6.12):
 - `ctest` in `clients/qt/build` passes. That is 6 unit test suites and 36 Robot tests, tagged with the IDs DC-02 to DC-15 and SE-01, SE-03 to SE-07, SE-09, SE-11 to SE-13 and SE-16.
 - DC-01 stays Draft: the client has only been built on Fedora so far.
 - DC-12 is checked by inspection: the screenshots in the Robot results.
+- DC-16 to DC-20 (2026-12-20): the unit suites rcpclient, rcpcompleter and rcplog, and the 9 Robot tests of `10_rcp_terminal.robot`, run against a real `rinkdj-rcp`.

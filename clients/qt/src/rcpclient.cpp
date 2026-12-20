@@ -278,6 +278,8 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
         }
         match["events"] = events;
         m_state["match"] = match;
+    } else if (name == "SPOTIFY") {
+        m_state["spotify"] = body;
     } else if (name == "MATCHINFO" || name == "OVR") {
         m_state["match"] = merged(m_state["match"].toObject(), body);
     } else if (name == "MEDIA") {

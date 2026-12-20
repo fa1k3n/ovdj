@@ -80,6 +80,8 @@ private slots:
         QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
         QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");
+        QCOMPARE(at("SPOTIFY li").line, "SPOTIFY LINK ");
+        QCOMPARE(inserts(at("SPOTIFY LO")), QStringList({"LOGIN", "LOGOUT"}));
     }
 
     void matchEventsAndSessions() {

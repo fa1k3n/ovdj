@@ -32,6 +32,8 @@ Window {
         if (t.visible) { t.raise(); t.requestActivate() }
     }
     Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.ApplicationShortcut; onActivated: win.toggleTerminal() }
+    // closing the main window ends the app, also with the terminal open
+    onClosing: terminal.active = false
     Loader { id: terminal; active: false; sourceComponent: Component { RcpTerminal { } } }
 
     Connections {
