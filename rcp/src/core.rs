@@ -1,4 +1,4 @@
-//! The core (handover step 2): lanes, queues and mixer levels. It takes a command, the time and its state, and
+//! The core (handover step 2): lanes, what they hold and mixer levels. It takes a command, the time and its state, and
 //! gives a reply, events and audio instructions. No network, disk or sound: media lengths come from an index that
 //! an edge (the media scanner, or a test) fills in, and the time is a number of milliseconds handed in.
 //!
@@ -7,14 +7,18 @@
 //!   below it (suspended when the lane is set to resume, else ended `REPLACED`) and ends every lane above it.
 //!   When nothing on the channel plays any more, the highest suspended lane resumes.
 //! - A plain PLAY on a playing lane does nothing, whatever is cued.
-//! - When a song ends for any reason but CLEAR, it goes to Played and the next song from the queue is cued,
-//!   unless one is cued already. `END` is sent when the song starts to fade out.
+//! - A lane holds a list of songs: the first is the cue, the others wait behind it in order (`LOADBG` adds,
+//!   `LOADBG … AT n` inserts, `CLEAR lane n` removes, `MOVE lane from to` moves). When the cue starts, the next one becomes the cue.
+//! - When a song ends for any reason but CLEAR, it goes to Played. `END` is sent when the song starts to fade out.
+//! - STOP ends the lane's song and never starts the next, so the next press plays the next song.
+//! - A lane set to AUTO starts its cue by itself when its song finishes: at the end with MIX 0, else crossfaded
+//!   over the MIX. A song that is stopped, cleared, replaced or failed does not.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Map, Value, json};
 
-use crate::line::{Addr, Command, LaneOp, MixerProp, QueueOp, Topic};
+use crate::line::{Addr, Command, LaneOp, MixerProp, Topic};
 
 /// What the media index knows of a clip.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +49,9 @@ pub struct Fg {
     pub pos: u64,
     pub since: u64,
     pub run: Run,
+    /// Played with ALONGSIDE: it mixes with whatever sounds on the channel. It neither covers nor ends other
+    /// lanes, and is neither covered nor ended when another lane starts.
+    pub alongside: bool,
 }
 
 impl Fg {
@@ -78,17 +85,39 @@ pub struct Lane {
     pub resume: bool,
     pub volume: f64,
     pub fg: Option<Fg>,
+    /// The cue: entry 1 of the lane's list. Empty only when nothing waits.
     pub bg: Option<Cue>,
-    pub queue: VecDeque<Cue>,
+    /// The songs waiting behind the cue, in order: entries 2, 3, …
+    pub waiting: VecDeque<Cue>,
     /// Played, newest first.
-    pub history: Vec<Cue>,
+    pub played: Vec<Cue>,
+    /// Back to back: the cue starts by itself when the song finishes.
+    pub auto: bool,
+    /// With AUTO, the crossfade into the next song in ms; 0 is gapless.
+    pub mix: u64,
     /// Each song's start point on this lane (the last one used), in ms; a song not here starts at 0.
     pub starts: BTreeMap<String, u64>,
 }
 
 impl Lane {
     pub fn new(name: &str, resume: bool) -> Lane {
-        Lane { name: name.into(), resume, volume: 1.0, fg: None, bg: None, queue: VecDeque::new(), history: Vec::new(), starts: BTreeMap::new() }
+        Lane {
+            name: name.into(),
+            resume,
+            volume: 1.0,
+            fg: None,
+            bg: None,
+            waiting: VecDeque::new(),
+            played: Vec::new(),
+            auto: false,
+            mix: 0,
+            starts: BTreeMap::new(),
+        }
+    }
+
+    /// How many songs the lane's list holds: the cue and the waiting ones.
+    pub fn entries(&self) -> usize {
+        self.bg.iter().count() + self.waiting.len()
     }
 }
 
@@ -248,6 +277,9 @@ impl MediaChange {
 /// How long a covered or resumed song fades when no MIX is given.
 pub const FADE: u64 = 800;
 
+/// The crossfade of the lanes that are AUTO by default (Intermission, Break music).
+pub const AUTO_MIX: u64 = 2000;
+
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
     pub media: BTreeMap<String, ClipInfo>,
@@ -277,7 +309,7 @@ impl Core {
 
     /// The start point for `clip` on lane `a`: `seek` when given (and it becomes the lane's start point for the
     /// song), else the last one used there. Checked against the song's length. A SEEK sends no `START`: the
-    /// command's own event (`seek` in LOADBG and QUEUE, `position` in PLAY) says it.
+    /// command's own event (`seek` in LOADBG and WAITING, `position` in PLAY) says it.
     fn seek_for(&mut self, a: Addr, clip: &str, seek: Option<u64>, length: u64) -> Result<u64, u16> {
         let lane = self.lane(a)?;
         let ms = seek.unwrap_or_else(|| lane.starts.get(clip).copied().unwrap_or(0));
@@ -306,20 +338,22 @@ impl Core {
 
     /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
     pub fn new() -> Core {
+        // Layer, name, resume, AUTO: background music plays back to back.
         let music = [
-            (10, "Intermission", true),
-            (20, "Break music", true),
-            (30, "Power play", false),
-            (40, "Penalty", false),
-            (50, "Away goal", false),
-            (60, "Home goal", false),
+            (10, "Intermission", true, true),
+            (20, "Break music", true, true),
+            (30, "Power play", false, false),
+            (40, "Penalty", false, false),
+            (50, "Away goal", false, false),
+            (60, "Home goal", false, false),
         ];
+        let lane = |n: &str, r: bool, auto: bool| Lane { auto, mix: if auto { AUTO_MIX } else { 0 }, ..Lane::new(n, r) };
         let ch1 = Channel {
             master: 1.0,
             duck: 1.0,
             curve: Curve::default(),
             output: None,
-            lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect(),
+            lanes: music.iter().map(|&(l, n, r, auto)| (l, lane(n, r, auto))).collect(),
         };
         let ch2 = Channel {
             master: 1.0,
@@ -342,15 +376,27 @@ impl Core {
     pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
         let mut fx = Fx::default();
         let reply = match cmd {
-            Command::LoadBg { addr, clip, seek, mix } => {
-                self.lane(*addr)?;
+            Command::LoadBg { addr, clip, seek, mix, at, replace } => {
+                let len = self.lane(*addr)?.entries();
                 let info = self.clip(clip)?;
+                // AT n: 1 to one past the end (to add); with REPLACE an entry that is there.
+                let last = if *replace { len.max(1) } else { len + 1 };
+                if at.is_some_and(|n| n < 1 || n > last) {
+                    return Err(403);
+                }
                 let seek = self.seek_for(*addr, clip, *seek, info.length)?;
-                self.lane(*addr)?.bg = Some(Cue { clip: clip.clone(), seek, mix: *mix });
-                self.cued(*addr, true, &mut fx);
+                let cue = Cue { clip: clip.clone(), seek, mix: *mix };
+                let mut list = self.list(*addr)?;
+                let n = at.unwrap_or(if *replace { 1 } else { len + 1 }) - 1;
+                if *replace && n < list.len() {
+                    list[n] = cue;
+                } else {
+                    list.insert(n, cue);
+                }
+                self.put_list(*addr, list, n == 0, &mut fx);
                 Reply::Ok
             }
-            Command::Play { addr, clip: Some(clip), seek, mix } => {
+            Command::Play { addr, clip: Some(clip), seek, mix, alongside } => {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
                 let seek = self.seek_for(*addr, clip, *seek, info.length)?;
@@ -359,22 +405,35 @@ impl Core {
                 if self.lane(*addr)?.fg.is_some() {
                     self.end(*addr, "REPLACED", if dip { mix / 2 } else { mix }, &mut fx);
                 }
-                let fg = Fg { clip: clip.clone(), length: info.length, start: seek, pos: seek, since: now, run: Run::Running };
+                let fg = Fg { clip: clip.clone(), length: info.length, start: seek, pos: seek, since: now, run: Run::Running, alongside: *alongside };
                 self.start(*addr, fg, mix, dip, now, &mut fx);
                 Reply::Ok
             }
-            Command::Play { addr, clip: None, mix, .. } => {
+            Command::Play { addr, clip: None, mix, alongside, .. } => {
                 let lane = self.lane(*addr)?;
                 match lane.fg.as_ref().map(|f| f.run) {
                     Some(Run::Running) => {} // a double tap: nothing new to start
-                    Some(_) => self.wake(*addr, mix.unwrap_or(FADE), now, &mut fx),
+                    Some(_) => {
+                        if *alongside {
+                            lane.fg.as_mut().expect("fg").alongside = true;
+                        }
+                        self.wake(*addr, mix.unwrap_or(FADE), now, &mut fx)
+                    }
                     None => {
                         // A missing clip answers 404 and stays cued, so it plays once its file is back.
                         let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
                         let info = self.clip(&clip)?;
-                        let cue = self.lane(*addr)?.bg.take().expect("cued");
+                        let cue = self.take_cue(*addr, &mut fx);
                         let dip = self.dips(*addr, &cue.clip, false);
-                        let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running };
+                        let fg = Fg {
+                            clip: cue.clip,
+                            length: info.length,
+                            start: cue.seek,
+                            pos: cue.seek,
+                            since: now,
+                            run: Run::Running,
+                            alongside: *alongside,
+                        };
                         self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), dip, now, &mut fx);
                     }
                 }
@@ -399,31 +458,44 @@ impl Core {
                 }
                 Reply::Ok
             }
+            // One lane, as in CasparCG: the song goes to Played and the cue (the next song) stays for the next
+            // press. Never starts the next, even on an AUTO lane.
             Command::Stop { addr, mix } => {
-                let fade = mix.unwrap_or(0);
-                match addr.layer {
-                    Some(_) => {
-                        if self.lane(*addr)?.fg.is_some() {
-                            self.end(*addr, "STOPPED", fade, &mut fx);
-                            self.resume_covered(addr.channel, now, &mut fx);
-                        }
-                    }
-                    None => {
-                        let ch = self.channels.get(&addr.channel).ok_or(401u16)?;
-                        let busy: Vec<u32> = ch.lanes.iter().rev().filter(|(_, l)| l.fg.is_some()).map(|(n, _)| *n).collect();
-                        for l in busy {
-                            self.end(Addr { channel: addr.channel, layer: Some(l) }, "STOPPED", fade, &mut fx);
-                        }
-                    }
+                if self.lane(*addr)?.fg.is_some() {
+                    self.end(*addr, "STOPPED", mix.unwrap_or(0), &mut fx);
+                    self.resume_covered(addr.channel, now, &mut fx);
                 }
                 Reply::Ok
             }
-            Command::Clear(addr) => {
+            Command::Clear(addr, Some(n)) => {
+                let mut list = self.list(*addr)?;
+                if *n < 1 || *n > list.len() {
+                    return Err(403);
+                }
+                list.remove(n - 1);
+                self.put_list(*addr, list, false, &mut fx);
+                Reply::Ok
+            }
+            // One step, so it cannot race with another screen or a song ending as CLEAR and LOADBG AT could.
+            Command::Move { addr, from, to } => {
+                let mut list = self.list(*addr)?;
+                let len = list.len();
+                if *from < 1 || *from > len || *to < 1 || *to > len {
+                    return Err(403);
+                }
+                let c = list.remove(from - 1).expect("in range");
+                list.insert(to - 1, c);
+                self.put_list(*addr, list, *to == 1, &mut fx);
+                Reply::Ok
+            }
+            Command::Clear(addr, None) => {
                 if self.lane(*addr)?.fg.is_some() {
                     self.end(*addr, "CLEARED", 0, &mut fx);
                 }
-                if self.lane(*addr)?.bg.take().is_some() {
-                    self.cued(*addr, false, &mut fx);
+                // The cue goes; what waits stays, its first now the cue.
+                let mut list = self.list(*addr)?;
+                if list.pop_front().is_some() {
+                    self.put_list(*addr, list, false, &mut fx);
                 }
                 self.resume_covered(addr.channel, now, &mut fx);
                 Reply::Ok
@@ -439,7 +511,6 @@ impl Core {
                 }
                 Reply::Ok
             }
-            Command::Queue { addr, op } => self.queue(*addr, op, &mut fx)?,
             Command::Start { addr, clip, ms: None } => {
                 let lane = self.lane(*addr)?;
                 Reply::One(lane.starts.get(clip).copied().unwrap_or(0).to_string())
@@ -458,16 +529,16 @@ impl Core {
                     c.seek = *ms;
                     cued = true;
                 }
-                let mut queued = false;
-                for c in lane.queue.iter_mut().filter(|c| c.clip == *clip && c.seek != *ms) {
+                let mut waits = false;
+                for c in lane.waiting.iter_mut().filter(|c| c.clip == *clip && c.seek != *ms) {
                     c.seek = *ms;
-                    queued = true;
+                    waits = true;
                 }
                 if cued {
                     self.cued(*addr, false, &mut fx);
                 }
-                if queued {
-                    self.queue_event(*addr, &mut fx);
+                if waits {
+                    self.waiting_event(*addr, &mut fx);
                 }
                 Reply::Ok
             }
@@ -494,8 +565,43 @@ impl Core {
         Ok((reply, fx))
     }
 
-    /// The `LOADBG` event for what a lane has cued. A Spotify cue that the operator cued (`take`), or that came
-    /// from the queue while no other Spotify cue is hot, becomes the hot one: the audio edge holds it ready. The
+    /// The lane's list: the cue, then what waits behind it (entries 1, 2, …).
+    fn list(&mut self, a: Addr) -> Result<VecDeque<Cue>, u16> {
+        let lane = self.lane(a)?;
+        Ok(lane.bg.iter().chain(&lane.waiting).cloned().collect())
+    }
+
+    /// Put a lane's list back: its first is the cue. `LOADBG` when the cue changed (`take`: the operator chose
+    /// it), `WAITING` when what waits did.
+    fn put_list(&mut self, a: Addr, mut list: VecDeque<Cue>, take: bool, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        let bg = list.pop_front();
+        let (cue_changed, waits_changed) = (lane.bg != bg, lane.waiting != list);
+        lane.bg = bg;
+        lane.waiting = list;
+        if cue_changed {
+            self.cued(a, take, fx);
+        }
+        if waits_changed {
+            self.waiting_event(a, fx);
+        }
+    }
+
+    /// Take the cue to play it: the next one becomes the cue (`LOADBG`). With nothing after it the lane's cue is
+    /// simply gone, as a background is in CasparCG once it plays: its `PLAY` says so.
+    fn take_cue(&mut self, a: Addr, fx: &mut Fx) -> Cue {
+        let mut list = self.list(a).expect("lane");
+        let cue = list.pop_front().expect("cued");
+        if list.is_empty() {
+            self.lane(a).expect("lane").bg = None;
+        } else {
+            self.put_list(a, list, false, fx);
+        }
+        cue
+    }
+
+    /// The `LOADBG` event for what a lane has cued. A Spotify cue that the operator cued (`take`), or that moved
+    /// up the lane while no other Spotify cue is hot, becomes the hot one: the audio edge holds it ready. The
     /// lane that was hot before hears that it no longer is.
     fn cued(&mut self, a: Addr, take: bool, fx: &mut Fx) {
         let bg = self.channels[&a.channel].lanes[&a.layer.expect("lane")].bg.clone();
@@ -561,17 +667,19 @@ impl Core {
         }
     }
 
-    fn queue_event(&self, a: Addr, fx: &mut Fx) {
+    fn waiting_event(&self, a: Addr, fx: &mut Fx) {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
-        fx.ev("QUEUE", json!({"layer": a.to_string(), "queue": self.queue_json(&lane.queue), "history": history_json(&lane.history)}));
+        fx.ev("WAITING", json!({"layer": a.to_string(), "waiting": self.waiting_json(&lane.waiting), "played": played_json(&lane.played)}));
     }
 
-    /// Start `fg` in lane `a`: lanes below it are covered, lanes above it end.
+    /// Start `fg` in lane `a`: lanes below it are covered, lanes above it end (not when it plays alongside).
     /// With `dip`, the MIX is halved: the others fade out over one half, this one fades in over the other.
     fn start(&mut self, a: Addr, mut fg: Fg, mix: u64, dip: bool, now: u64, fx: &mut Fx) {
         let layer = a.layer.expect("lane");
         let mix = if dip { mix / 2 } else { mix };
-        self.cover(a, mix, dip, now, fx);
+        if !fg.alongside {
+            self.cover(a, mix, dip, now, fx);
+        }
         if dip {
             self.end_spotify_elsewhere(a, mix, fx);
         }
@@ -581,12 +689,16 @@ impl Core {
         if dip {
             ev["mix"] = "dip".into();
         }
+        if fg.alongside {
+            ev["alongside"] = true.into();
+        }
         fx.ev("PLAY", ev);
         fx.audio.push(Audio::Start { lane: a, clip: fg.clip.clone(), from: fg.pos, fade_in: mix });
         self.channels.get_mut(&a.channel).expect("channel").lanes.get_mut(&layer).expect("lane").fg = Some(fg);
     }
 
-    /// Before lane `a` sounds: end the lanes above it and cover the sounding lanes below it.
+    /// Before lane `a` sounds: end the lanes above it and cover the sounding lanes below it. Lanes playing
+    /// alongside are left alone.
     fn cover(&mut self, a: Addr, mix: u64, dip: bool, now: u64, fx: &mut Fx) {
         let layer = a.layer.expect("lane");
         let ch = &self.channels[&a.channel];
@@ -594,7 +706,7 @@ impl Core {
             .lanes
             .iter()
             .rev()
-            .filter(|(n, l)| **n != layer && l.fg.is_some())
+            .filter(|(n, l)| **n != layer && l.fg.as_ref().is_some_and(|f| !f.alongside))
             .map(|(n, l)| (*n, l.fg.as_ref().is_some_and(Fg::sounding), l.resume, l.fg.as_ref().is_some_and(|f| is_spotify(&f.clip))))
             .collect();
         for (n, sounding, resume, spotify) in others {
@@ -619,7 +731,9 @@ impl Core {
         let clip = self.lane(a).expect("lane").fg.as_ref().expect("fg").clip.clone();
         let dip = self.dips(a, &clip, false);
         let fade_in = if dip { fade_in / 2 } else { fade_in };
-        self.cover(a, fade_in, dip, now, fx);
+        if !self.lane(a).expect("lane").fg.as_ref().expect("fg").alongside {
+            self.cover(a, fade_in, dip, now, fx);
+        }
         if dip {
             self.end_spotify_elsewhere(a, fade_in, fx);
         }
@@ -634,7 +748,7 @@ impl Core {
         fx.audio.push(Audio::Resume { lane: a, fade_in });
     }
 
-    /// End lane `a`'s song: Played and the next cue, except after CLEAR.
+    /// End lane `a`'s song: to Played, except after CLEAR. The cue (the next song) is left as it is.
     fn end(&mut self, a: Addr, reason: &str, fade: u64, fx: &mut Fx) {
         let lane = self.lane(a).expect("lane");
         let Some(fg) = lane.fg.take() else { return };
@@ -644,20 +758,29 @@ impl Core {
             return;
         }
         // Played keeps where the song was cued from, not where it stopped.
-        lane.history.insert(0, Cue { clip: fg.clip, seek: fg.start, mix: None });
-        if lane.bg.is_none() {
-            if let Some(next) = lane.queue.pop_front() {
-                lane.bg = Some(next);
-                self.cued(a, false, fx);
-            }
-        }
-        self.queue_event(a, fx);
+        lane.played.insert(0, Cue { clip: fg.clip, seek: fg.start, mix: None });
+        self.waiting_event(a, fx);
     }
 
-    /// Once nothing on the channel sounds, the highest suspended lane comes back.
+    /// On an AUTO lane whose song finishes: start the cue, crossfading over `fade` (0: at the end). False when
+    /// there is nothing to start (no cue, or its file is missing).
+    fn advance(&mut self, a: Addr, fade: u64, now: u64, fx: &mut Fx) -> bool {
+        let Some(clip) = self.lane(a).expect("lane").bg.as_ref().map(|c| c.clip.clone()) else { return false };
+        let Ok(info) = self.clip(&clip) else { return false };
+        let dip = self.dips(a, &clip, true);
+        let alongside = self.lane(a).expect("lane").fg.as_ref().is_some_and(|f| f.alongside);
+        self.end(a, "FINISHED", if dip { fade / 2 } else { fade }, fx);
+        let cue = self.take_cue(a, fx);
+        let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running, alongside };
+        self.start(a, fg, fade, dip, now, fx);
+        true
+    }
+
+    /// Once nothing on the channel sounds (lanes playing alongside do not count), the highest suspended lane
+    /// comes back.
     fn resume_covered(&mut self, channel: u32, now: u64, fx: &mut Fx) {
         let Some(ch) = self.channels.get(&channel) else { return };
-        if ch.lanes.values().any(|l| l.fg.as_ref().is_some_and(Fg::sounding)) {
+        if ch.lanes.values().any(|l| l.fg.as_ref().is_some_and(|f| f.sounding() && !f.alongside)) {
             return;
         }
         let top = ch.lanes.iter().rev().find(|(_, l)| matches!(l.fg.as_ref().map(|f| f.run), Some(Run::Suspended { .. }))).map(|(n, _)| *n);
@@ -674,22 +797,29 @@ impl Core {
         }
     }
 
-    /// Songs that reached their end by `now`.
+    /// Songs that reached their end by `now`; on an AUTO lane with a cue, the end of the song less its MIX
+    /// (at most half the song), where the next one starts.
     pub fn tick(&mut self, now: u64) -> Fx {
         let mut fx = Fx::default();
-        let done: Vec<Addr> = self
+        let media = &self.media;
+        let done: Vec<(Addr, u64)> = self
             .channels
             .iter()
             .flat_map(|(c, ch)| {
-                ch.lanes
-                    .iter()
-                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && f.position(now) >= f.length))
-                    .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
+                ch.lanes.iter().filter_map(move |(n, l)| {
+                    let f = l.fg.as_ref().filter(|f| f.run == Run::Running)?;
+                    let next = l.auto && l.bg.as_ref().is_some_and(|b| media.contains_key(&b.clip));
+                    let fade = if next { l.mix.min(f.length / 2) } else { 0 };
+                    (f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
+                })
             })
             .collect();
-        for a in done {
-            self.end(a, "FINISHED", 0, &mut fx);
-            self.resume_covered(a.channel, now, &mut fx);
+        for (a, fade) in done {
+            let auto = self.lane(a).is_ok_and(|l| l.auto);
+            if !(auto && self.advance(a, fade, now, &mut fx)) {
+                self.end(a, "FINISHED", 0, &mut fx);
+                self.resume_covered(a.channel, now, &mut fx);
+            }
         }
         fx
     }
@@ -791,94 +921,11 @@ impl Core {
         Ok(Reply::Ok)
     }
 
-    fn queue(&mut self, a: Addr, op: &QueueOp, fx: &mut Fx) -> Result<Reply, u16> {
-        self.lane(a)?;
-        match op {
-            QueueOp::Add { clip, seek, at } => {
-                let info = self.clip(clip)?;
-                if let Some(n) = at {
-                    let len = self.lane(a)?.queue.len();
-                    if *n < 1 || *n > len + 1 {
-                        return Err(403);
-                    }
-                }
-                let seek = self.seek_for(a, clip, *seek, info.length)?;
-                let cue = Cue { clip: clip.clone(), seek, mix: None };
-                let lane = self.lane(a)?;
-                if lane.bg.is_none() {
-                    lane.bg = Some(cue);
-                    self.cued(a, true, fx);
-                } else {
-                    let n = at.map(|n| n - 1).unwrap_or(lane.queue.len());
-                    lane.queue.insert(n, cue);
-                    self.queue_event(a, fx);
-                }
-            }
-            QueueOp::Remove(n) => {
-                let lane = self.lane(a)?;
-                if *n < 1 || *n > lane.queue.len() {
-                    return Err(403);
-                }
-                lane.queue.remove(n - 1);
-                self.queue_event(a, fx);
-            }
-            QueueOp::Move(n, m) => {
-                let lane = self.lane(a)?;
-                let len = lane.queue.len();
-                if *n < 1 || *n > len || *m < 1 || *m > len {
-                    return Err(403);
-                }
-                let c = lane.queue.remove(n - 1).expect("in range");
-                lane.queue.insert(m - 1, c);
-                self.queue_event(a, fx);
-            }
-            QueueOp::Next => {
-                let lane = self.lane(a)?;
-                if lane.fg.is_some() {
-                    return Err(403);
-                }
-                if lane.bg.is_none() && lane.queue.is_empty() {
-                    return Err(404);
-                }
-                if let Some(c) = lane.bg.take() {
-                    lane.history.insert(0, c);
-                }
-                lane.bg = lane.queue.pop_front();
-                self.cued(a, true, fx);
-                self.queue_event(a, fx);
-            }
-            QueueOp::Prev => {
-                let lane = self.lane(a)?;
-                if lane.fg.is_some() {
-                    return Err(403);
-                }
-                if lane.history.is_empty() {
-                    return Err(404);
-                }
-                let back = lane.history.remove(0);
-                if let Some(c) = lane.bg.take() {
-                    lane.queue.push_front(c);
-                }
-                lane.bg = Some(back);
-                self.cued(a, true, fx);
-                self.queue_event(a, fx);
-            }
-            QueueOp::List => {
-                let lane = self.lane(a)?;
-                return Ok(Reply::List(lane.queue.iter().map(|c| format!("{} {}", crate::line::quote(&c.clip), c.seek)).collect()));
-            }
-            QueueOp::History => {
-                let lane = self.lane(a)?;
-                return Ok(Reply::List(lane.history.iter().map(|c| crate::line::quote(&c.clip)).collect()));
-            }
-        }
-        Ok(Reply::Ok)
-    }
-
     fn lane_op(&mut self, op: &LaneOp, fx: &mut Fx) -> Result<Reply, u16> {
         let lane_event = |a: Addr, l: &Lane, fx: &mut Fx| {
-            fx.ev("LANE", json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "volume": l.volume}));
+            fx.ev("LANE", json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "volume": l.volume}));
         };
+        let on = |b: bool| if b { "ON" } else { "OFF" };
         match op {
             LaneOp::List(channel) => {
                 if let Some(c) = channel {
@@ -887,19 +934,19 @@ impl Core {
                 let mut lines = Vec::new();
                 for (c, ch) in self.channels.iter().filter(|(c, _)| channel.is_none_or(|w| w == **c)) {
                     for (n, l) in &ch.lanes {
-                        lines.push(format!("{c}-{n} {} RESUME {}", crate::line::quote(&l.name), if l.resume { "ON" } else { "OFF" }));
+                        lines.push(format!("{c}-{n} {} RESUME {} AUTO {} MIX {}", crate::line::quote(&l.name), on(l.resume), on(l.auto), l.mix));
                     }
                 }
                 Ok(Reply::List(lines))
             }
-            LaneOp::Add { addr, name, resume } => {
+            LaneOp::Add { addr, name, resume, auto, mix } => {
                 let name = Core::lane_name(name)?;
                 let layer = addr.layer.expect("a lane");
                 let ch = self.channels.get_mut(&addr.channel).ok_or(401u16)?;
                 if layer == 0 || ch.lanes.contains_key(&layer) {
                     return Err(403);
                 }
-                let l = Lane::new(&name, *resume);
+                let l = Lane { auto: *auto, mix: mix.unwrap_or(if *auto { AUTO_MIX } else { 0 }), ..Lane::new(&name, *resume) };
                 lane_event(*addr, &l, fx);
                 ch.lanes.insert(layer, l);
                 Ok(Reply::Ok)
@@ -916,17 +963,23 @@ impl Core {
                 fx.ev("LANE", json!({"layer": addr.to_string(), "removed": true}));
                 Ok(Reply::Ok)
             }
-            LaneOp::Set { addr, name, resume } => {
+            LaneOp::Set { addr, name, resume, auto, mix } => {
                 let name = name.as_deref().map(Core::lane_name).transpose()?;
                 let lane = self.lane(*addr)?;
-                let before = (lane.name.clone(), lane.resume);
+                let before = (lane.name.clone(), lane.resume, lane.auto, lane.mix);
                 if let Some(n) = name {
                     lane.name = n;
                 }
                 if let Some(r) = resume {
                     lane.resume = *r;
                 }
-                if (lane.name.clone(), lane.resume) != before {
+                if let Some(x) = auto {
+                    lane.auto = *x;
+                }
+                if let Some(m) = mix {
+                    lane.mix = *m;
+                }
+                if (lane.name.clone(), lane.resume, lane.auto, lane.mix) != before {
                     lane_event(*addr, lane, fx);
                 }
                 Ok(Reply::Ok)
@@ -936,13 +989,19 @@ impl Core {
 
     fn lane_json(&self, a: Addr, l: &Lane, now: u64) -> Value {
         let fg = |want: bool| {
-            l.fg.as_ref()
-                .filter(|f| f.sounding() == want)
-                .map(|f| json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running}))
+            l.fg.as_ref().filter(|f| f.sounding() == want).map(|f| {
+                let mut v = json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running});
+                if f.alongside {
+                    v["alongside"] = true.into();
+                }
+                v
+            })
         };
         json!({
             "name": l.name,
             "resume": l.resume,
+            "auto": l.auto,
+            "mix": l.mix,
             "volume": l.volume,
             "foreground": fg(true),
             "suspended": fg(false),
@@ -951,8 +1010,8 @@ impl Core {
                 self.mark(&mut b, &c.clip);
                 b
             }),
-            "queue": self.queue_json(&l.queue),
-            "history": history_json(&l.history),
+            "waiting": self.waiting_json(&l.waiting),
+            "played": played_json(&l.played),
             "starts": l.starts,
         })
     }
@@ -974,7 +1033,7 @@ impl Core {
         }
     }
 
-    fn queue_json(&self, q: &VecDeque<Cue>) -> Value {
+    fn waiting_json(&self, q: &VecDeque<Cue>) -> Value {
         q.iter()
             .map(|c| {
                 let mut b = json!({"clip": c.clip, "seek": c.seek});
@@ -985,7 +1044,7 @@ impl Core {
     }
 
     /// The media scanner saw the folder change: the index follows, a `MEDIA` event tells the screens, and lanes
-    /// holding a clip that was renamed, went missing or came back send `LOADBG` and `QUEUE` again.
+    /// holding a clip that was renamed, went missing or came back send `LOADBG` and `WAITING` again.
     pub fn media_changed(&mut self, ch: &MediaChange) -> Fx {
         let mut fx = Fx::default();
         if ch.is_empty() {
@@ -1020,8 +1079,8 @@ impl Core {
                 if l.bg.as_ref().is_some_and(|b| touched.contains(&b.clip)) {
                     self.loadbg_event(a, &mut fx);
                 }
-                if l.queue.iter().chain(&l.history).any(|q| touched.contains(&q.clip)) {
-                    self.queue_event(a, &mut fx);
+                if l.waiting.iter().chain(&l.played).any(|q| touched.contains(&q.clip)) {
+                    self.waiting_event(a, &mut fx);
                 }
             }
         }
@@ -1029,7 +1088,7 @@ impl Core {
     }
 
     /// A file was renamed or moved: the clip takes the new name, and so does every lane that holds it (playing,
-    /// cued, queued or played). A clip that was missing is found again.
+    /// cued, waiting or played). A clip that was missing is found again.
     pub fn rename_clip(&mut self, old: &str, new: &str) {
         if let Some(info) = self.media.remove(old) {
             self.media.insert(new.into(), info);
@@ -1046,7 +1105,7 @@ impl Core {
             if let Some(f) = &mut l.fg {
                 follow(&mut f.clip);
             }
-            for q in l.bg.iter_mut().chain(&mut l.queue).chain(&mut l.history) {
+            for q in l.bg.iter_mut().chain(&mut l.waiting).chain(&mut l.played) {
                 follow(&mut q.clip);
             }
             // The start point goes with the song.
@@ -1083,7 +1142,7 @@ impl Core {
     }
 }
 
-fn history_json(h: &[Cue]) -> Value {
+fn played_json(h: &[Cue]) -> Value {
     h.iter().map(|c| json!({"clip": c.clip})).collect()
 }
 
@@ -1105,7 +1164,24 @@ mod tests {
         fx.events.iter().map(|e| e.name).collect()
     }
     fn play(clip: &str, layer: u32) -> Command {
-        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None }
+        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: false }
+    }
+    fn press(layer: u32) -> Command {
+        Command::Play { addr: at(layer), clip: None, seek: None, mix: None, alongside: false }
+    }
+    fn load(clip: &str, layer: u32) -> Command {
+        Command::LoadBg { addr: at(layer), clip: clip.into(), seek: None, mix: None, at: None, replace: false }
+    }
+    fn stop(layer: u32, mix: u64) -> Command {
+        Command::Stop { addr: at(layer), mix: Some(mix) }
+    }
+    fn set_auto(layer: u32, auto: bool, mix: Option<u64>) -> Command {
+        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: Some(auto), mix })
+    }
+    /// The lane's list: the cue, then the waiting ones.
+    fn list(c: &Core, layer: u32) -> Vec<String> {
+        let l = &c.channels[&1].lanes[&layer];
+        l.bg.iter().chain(&l.waiting).map(|q| q.clip.clone()).collect()
     }
 
     #[test]
@@ -1116,7 +1192,7 @@ mod tests {
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert!(fx.audio.contains(&Audio::Pause { lane: at(20), fade: FADE }));
         let fx = c.tick(105_000);
-        assert_eq!(names(&fx), ["END", "QUEUE", "RESUME"]);
+        assert_eq!(names(&fx), ["END", "WAITING", "RESUME"]);
         assert_eq!(fx.events[2].body["position"], 5_000, "the break music comes back where it was");
         assert_eq!(c.running(106_000), [(at(20), 6_000)]);
     }
@@ -1126,7 +1202,7 @@ mod tests {
         let mut c = core();
         c.apply(&play("goals/a", 60), 0).unwrap();
         let (_, fx) = c.apply(&play("pause/p", 20), 1_000).unwrap();
-        assert_eq!(names(&fx), ["END", "QUEUE", "PLAY"]);
+        assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
         assert_eq!(fx.events[0].body["reason"], "REPLACED");
     }
 
@@ -1135,80 +1211,277 @@ mod tests {
         let mut c = core();
         c.apply(&play("goals/a", 40), 0).unwrap();
         let (_, fx) = c.apply(&play("goals/b", 60), 1_000).unwrap();
-        assert_eq!(names(&fx), ["END", "QUEUE", "PLAY"], "the penalty song ends under the goal song");
+        assert_eq!(names(&fx), ["END", "WAITING", "PLAY"], "the penalty song ends under the goal song");
         assert!(c.running(2_000).iter().all(|(a, _)| a.layer == Some(60)));
     }
 
     #[test]
-    fn stop_on_the_channel_ends_everything_suspended_too() {
+    fn stop_music_bottom_up_over_a_goal_resumes_nothing() {
         let mut c = core();
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&play("goals/a", 60), 1_000).unwrap();
-        let (_, fx) = c.apply(&Command::Stop { addr: Addr { channel: 1, layer: None }, mix: Some(800) }, 2_000).unwrap();
-        assert_eq!(fx.events.iter().filter(|e| e.name == "END").count(), 2);
-        assert!(!names(&fx).contains(&"RESUME"));
+        // The screen's Stop music: each sounding or covered lane, lowest layer first.
+        let (_, fx) = c.apply(&stop(20, 800), 2_000).unwrap();
+        assert_eq!(names(&fx), ["END", "WAITING"], "the covered break music goes; the goal song plays on");
+        let (_, fx) = c.apply(&stop(60, 800), 2_000).unwrap();
+        assert_eq!(names(&fx), ["END", "WAITING"], "nothing comes back");
         assert!(c.running(3_000).is_empty());
+        // Top down, the covered lane would come back for a moment: why the order matters.
+        let mut c = core();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&play("goals/a", 60), 1_000).unwrap();
+        assert!(names(&c.apply(&stop(60, 800), 2_000).unwrap().1).contains(&"RESUME"));
     }
 
     #[test]
-    fn queue_next_and_prev() {
+    fn alongside_neither_covers_nor_is_covered() {
         let mut c = core();
-        let q = |op| Command::Queue { addr: at(60), op };
-        c.apply(&q(QueueOp::Add { clip: "goals/a".into(), seek: None, at: None }), 0).unwrap();
-        c.apply(&q(QueueOp::Add { clip: "goals/b".into(), seek: None, at: None }), 0).unwrap();
-        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/a", "the first add is cued at once");
-        c.apply(&q(QueueOp::Next), 0).unwrap();
-        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/b");
-        let (_, fx) = c.apply(&q(QueueOp::Prev), 0).unwrap();
-        assert_eq!(names(&fx), ["LOADBG", "QUEUE"]);
-        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/a");
-        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None }, 0).unwrap();
-        assert_eq!(c.apply(&q(QueueOp::Next), 0).unwrap_err(), 403, "not while playing");
+        let along = |clip: &str, layer| Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: true };
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        let (_, fx) = c.apply(&along("goals/a", 60), 1_000).unwrap();
+        assert_eq!(names(&fx), ["PLAY"], "the break music plays on under it");
+        assert_eq!(fx.events[0].body["alongside"], true);
+        let (_, fx) = c.apply(&play("goals/b", 40), 2_000).unwrap();
+        assert_eq!(names(&fx), ["SUSPEND", "PLAY"], "a plain play covers the break music, not the alongside one above it");
+        assert_eq!(c.running(3_000).len(), 2);
+        assert_eq!(c.info(Some(at(60)), 3_000).unwrap()["foreground"]["alongside"], true);
+        assert!(c.info(Some(at(40)), 3_000).unwrap()["foreground"].get("alongside").is_none());
+        // Stopping the plain one brings the break music back though the alongside one sounds.
+        let (_, fx) = c.apply(&stop(40, 0), 4_000).unwrap();
+        assert_eq!(names(&fx), ["END", "WAITING", "RESUME"]);
+        // STOP still stops it.
+        c.apply(&stop(20, 0), 5_000).unwrap();
+        c.apply(&stop(60, 0), 5_000).unwrap();
+        assert!(c.running(5_000).is_empty());
     }
 
     #[test]
-    fn clear_sends_an_empty_cue_and_keeps_the_queue() {
+    fn loadbg_adds_to_the_lane_in_order_and_at_n() {
         let mut c = core();
-        c.apply(&Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: None, mix: None }, 0).unwrap();
-        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/b".into(), seek: None, at: None } }, 0).unwrap();
-        let (_, fx) = c.apply(&Command::Clear(at(60)), 0).unwrap();
+        let (_, fx) = c.apply(&load("goals/a", 60), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG"], "the first is the cue");
+        let (_, fx) = c.apply(&load("goals/b", 60), 0).unwrap();
+        assert_eq!(names(&fx), ["WAITING"], "the next waits behind it");
+        assert_eq!(fx.events[0].body["waiting"], json!([{"clip": "goals/b", "seek": 0}]));
+        c.apply(&load("pause/p", 60), 0).unwrap();
+        assert_eq!(list(&c, 60), ["goals/a", "goals/b", "pause/p"]);
+        let at_n = |clip: &str, n, replace| Command::LoadBg { addr: at(60), clip: clip.into(), seek: None, mix: None, at: Some(n), replace };
+        c.apply(&at_n("pause/p", 2, false), 0).unwrap();
+        assert_eq!(list(&c, 60), ["goals/a", "pause/p", "goals/b", "pause/p"]);
+        let (_, fx) = c.apply(&at_n("goals/b", 1, false), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG", "WAITING"], "AT 1 is a new cue");
+        assert_eq!(list(&c, 60), ["goals/b", "goals/a", "pause/p", "goals/b", "pause/p"]);
+        c.apply(&at_n("goals/a", 6, false), 0).unwrap();
+        assert_eq!(c.apply(&at_n("goals/a", 8, false), 0).unwrap_err(), 403, "past one after the end");
+        assert_eq!(c.apply(&at_n("goals/a", 0, false), 0).unwrap_err(), 403);
+        // REPLACE takes the place of the cue, as LOADBG does in CasparCG; with AT, of entry n.
+        let replace = Command::LoadBg { addr: at(60), clip: "pause/p".into(), seek: None, mix: None, at: None, replace: true };
+        let (_, fx) = c.apply(&replace, 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG"]);
+        assert_eq!(list(&c, 60), ["pause/p", "goals/a", "pause/p", "goals/b", "pause/p", "goals/a"]);
+        c.apply(&at_n("goals/b", 2, true), 0).unwrap();
+        assert_eq!(list(&c, 60)[..3], ["pause/p", "goals/b", "pause/p"]);
+        assert_eq!(c.apply(&at_n("goals/b", 7, true), 0).unwrap_err(), 403, "no entry 7 to replace");
+        assert_eq!(c.apply(&load("nope", 60), 0).unwrap_err(), 404);
+        // A move is CLEAR n and LOADBG AT m.
+        c.apply(&Command::Clear(at(60), Some(4)), 0).unwrap();
+        c.apply(&at_n("goals/b", 1, false), 0).unwrap();
+        assert_eq!(list(&c, 60), ["goals/b", "pause/p", "goals/b", "pause/p", "pause/p", "goals/a"]);
+    }
+
+    #[test]
+    fn clear_n_removes_entry_n() {
+        let mut c = core();
+        for clip in ["goals/a", "goals/b", "pause/p"] {
+            c.apply(&load(clip, 60), 0).unwrap();
+        }
+        let (_, fx) = c.apply(&Command::Clear(at(60), Some(2)), 0).unwrap();
+        assert_eq!(names(&fx), ["WAITING"]);
+        assert_eq!(list(&c, 60), ["goals/a", "pause/p"]);
+        let (_, fx) = c.apply(&Command::Clear(at(60), Some(1)), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG", "WAITING"], "the next moves up to the cue");
+        assert_eq!(fx.events[0].body["clip"], "pause/p");
+        assert_eq!(c.apply(&Command::Clear(at(60), Some(2)), 0).unwrap_err(), 403);
+        assert_eq!(c.apply(&Command::Clear(at(60), Some(0)), 0).unwrap_err(), 403);
+        let (_, fx) = c.apply(&Command::Clear(at(60), Some(1)), 0).unwrap();
         assert_eq!(names(&fx), ["LOADBG"]);
         assert_eq!(fx.events[0].body["clip"], Value::Null);
-        assert_eq!(c.channels[&1].lanes[&60].queue.len(), 1);
+        // It leaves a playing song alone.
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        c.apply(&press(60), 0).unwrap();
+        c.apply(&Command::Clear(at(60), Some(1)), 0).unwrap();
+        assert_eq!(c.running(1_000), [(at(60), 1_000)]);
+        assert!(list(&c, 60).is_empty());
+    }
+
+    #[test]
+    fn move_takes_an_entry_elsewhere_in_one_step() {
+        let mut c = core();
+        for clip in ["goals/a", "goals/b", "pause/p"] {
+            c.apply(&load(clip, 60), 0).unwrap();
+        }
+        let mv = |from, to| Command::Move { addr: at(60), from, to };
+        let (_, fx) = c.apply(&mv(3, 1), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG", "WAITING"], "to 1: the next one played");
+        assert_eq!(fx.events[0].body["clip"], "pause/p");
+        assert_eq!(list(&c, 60), ["pause/p", "goals/a", "goals/b"]);
+        c.apply(&mv(1, 3), 0).unwrap();
+        assert_eq!(list(&c, 60), ["goals/a", "goals/b", "pause/p"], "the cue moved away; the next moves up");
+        let (_, fx) = c.apply(&mv(2, 3), 0).unwrap();
+        assert_eq!(names(&fx), ["WAITING"]);
+        assert!(c.apply(&mv(2, 2), 0).unwrap().1.events.is_empty(), "no news");
+        for (from, to) in [(0, 1), (4, 1), (1, 4), (1, 0)] {
+            assert_eq!(c.apply(&mv(from, to), 0).unwrap_err(), 403, "{from} {to}");
+        }
+        assert_eq!(c.apply(&Command::Move { addr: Addr { channel: 1, layer: Some(99) }, from: 1, to: 1 }, 0).unwrap_err(), 401);
+    }
+
+    #[test]
+    fn clear_drops_the_song_and_the_cue_and_the_next_moves_up() {
+        let mut c = core();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        let (_, fx) = c.apply(&Command::Clear(at(60), None), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG", "WAITING"]);
+        assert_eq!(fx.events[0].body["clip"], "goals/b");
+        assert_eq!(list(&c, 60), ["goals/b"]);
+        assert!(c.channels[&1].lanes[&60].played.is_empty(), "a cleared song is not Played");
+    }
+
+    #[test]
+    fn playing_the_cue_cues_the_next() {
+        let mut c = core();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        let (_, fx) = c.apply(&press(60), 0).unwrap();
+        assert_eq!(names(&fx), ["LOADBG", "WAITING", "PLAY"]);
+        assert_eq!(fx.events[0].body["clip"], "goals/b");
+        assert_eq!(list(&c, 60), ["goals/b"]);
+        assert!(c.apply(&press(60), 1_000).unwrap().1.events.is_empty(), "a double tap starts nothing");
+    }
+
+    #[test]
+    fn auto_off_is_one_press_one_clip() {
+        let mut c = core();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        c.apply(&press(60), 0).unwrap();
+        let fx = c.tick(100_000);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert!(c.running(100_000).is_empty(), "the next waits for a press");
+        c.apply(&press(60), 200_000).unwrap();
+        assert_eq!(c.running(201_000), [(at(60), 1_000)]);
+        assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, "goals/b");
+    }
+
+    #[test]
+    fn auto_on_with_mix_0_is_gapless() {
+        let mut c = core();
+        let (_, fx) = c.apply(&set_auto(20, true, Some(0)), 0).unwrap();
+        assert_eq!(fx.events[0].body["auto"], true);
+        assert_eq!(fx.events[0].body["mix"], 0);
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        assert!(c.tick(99_999).events.is_empty());
+        let fx = c.tick(100_000);
+        assert_eq!(names(&fx), ["END", "WAITING", "PLAY"], "nothing after it: the cue is simply gone");
+        assert_eq!(fx.events[0].body["reason"], "FINISHED");
+        assert_eq!(fx.events[2].body["clip"], "goals/b");
+        assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 0 }, Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: 0 }]);
+        assert_eq!(c.running(101_000), [(at(20), 1_000)]);
+        // The last one ends, and the lane is empty.
+        let fx = c.tick(190_000);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert!(c.running(190_000).is_empty());
+    }
+
+    #[test]
+    fn auto_on_with_mix_n_crossfades() {
+        let mut c = core();
+        assert!(c.channels[&1].lanes[&10].auto && c.channels[&1].lanes[&20].auto, "Intermission and Break music are AUTO");
+        assert_eq!(c.channels[&1].lanes[&20].mix, AUTO_MIX);
+        assert!(!c.channels[&1].lanes[&60].auto && !c.channels[&2].lanes[&10].auto);
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        assert!(c.tick(100_000 - AUTO_MIX - 1).events.is_empty());
+        c.apply(&load("pause/p", 20), 0).unwrap();
+        let fx = c.tick(100_000 - AUTO_MIX);
+        assert_eq!(names(&fx), ["END", "WAITING", "LOADBG", "WAITING", "PLAY"]);
+        assert_eq!(fx.events[2].body["clip"], "pause/p", "the next one is the cue");
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: AUTO_MIX }, Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+    }
+
+    #[test]
+    fn stop_skips_to_the_next_song_and_never_starts_it() {
+        let mut c = core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        // A tap on the playing pad, or Stop music: the same STOP with MIX 800, on an AUTO lane.
+        let (_, fx) = c.apply(&stop(20, 800), 5_000).unwrap();
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert_eq!(fx.events[0].body["reason"], "STOPPED");
+        assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 800 }]);
+        assert!(c.running(5_000).is_empty(), "silence: STOP never starts the next");
+        assert!(c.tick(500_000).events.is_empty());
+        assert_eq!(list(&c, 20), ["goals/b"], "the next song is the cue");
+        assert_eq!(c.channels[&1].lanes[&20].played[0].clip, "goals/a");
+        c.apply(&press(20), 600_000).unwrap();
+        assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().clip, "goals/b", "the next press plays the next song");
+        // STOP of a lane with nothing playing changes nothing.
+        assert!(c.apply(&stop(60, 0), 0).unwrap().1.events.is_empty());
+    }
+
+    #[test]
+    fn a_preset_play_with_a_clip_keeps_the_cue() {
+        let mut c = core();
+        let pad = Addr { channel: 2, layer: Some(10) };
+        c.apply(&Command::LoadBg { addr: pad, clip: "goals/b".into(), seek: None, mix: None, at: None, replace: false }, 0).unwrap();
+        let (_, fx) = c.apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false }, 0).unwrap();
+        assert_eq!(names(&fx), ["PLAY"], "the cue is not touched");
+        c.tick(100_000);
+        let l = &c.channels[&2].lanes[&10];
+        assert_eq!(l.bg.as_ref().unwrap().clip, "goals/b");
+        assert_eq!(l.played[0].clip, "goals/a");
     }
 
     #[test]
     fn a_renamed_clip_is_followed_by_the_lanes() {
         let mut c = core();
-        let q = |clip: &str| Command::Queue { addr: at(60), op: QueueOp::Add { clip: clip.into(), seek: None, at: None } };
         c.apply(&play("goals/b", 60), 0).unwrap();
-        c.apply(&q("goals/a"), 0).unwrap();
-        c.apply(&q("goals/a"), 0).unwrap();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/a", 60), 0).unwrap();
         c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
         let fx = c.media_changed(&MediaChange { renamed: vec![("goals/a".into(), "goals/new".into())], ..Default::default() });
-        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "QUEUE"]);
+        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "WAITING"]);
         assert_eq!(fx.events[0].body["renamed"], json!([{"from": "goals/a", "to": "goals/new"}]));
         let lane = &c.channels[&1].lanes[&60];
         assert_eq!(lane.bg.as_ref().unwrap().clip, "goals/new");
-        assert_eq!(lane.queue[0].clip, "goals/new");
+        assert_eq!(lane.waiting[0].clip, "goals/new");
         assert!(c.media.contains_key("goals/new") && !c.media.contains_key("goals/a"));
         assert_eq!(lane.starts, BTreeMap::from([("goals/new".to_string(), 5_000)]), "the start point goes with the song");
         // The playing song follows too, and goes to Played under its new name.
         c.rename_clip("goals/b", "goals/b2");
         c.tick(90_000);
-        assert_eq!(c.channels[&1].lanes[&60].history[0].clip, "goals/b2");
+        assert_eq!(c.channels[&1].lanes[&60].played[0].clip, "goals/b2");
     }
 
     #[test]
     fn a_missing_clip_stays_cued_answers_404_and_comes_back() {
         let mut c = core();
-        c.apply(&Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: None, mix: None }, 0).unwrap();
-        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/a".into(), seek: None, at: None } }, 0).unwrap();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/a", 60), 0).unwrap();
         let fx = c.media_changed(&MediaChange { removed: vec!["goals/a".into()], ..Default::default() });
-        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "QUEUE"]);
+        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "WAITING"]);
         assert_eq!(fx.events[1].body["missing"], true);
-        assert_eq!(fx.events[2].body["queue"][0]["missing"], true);
-        assert_eq!(c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None }, 0).unwrap_err(), 404);
+        assert_eq!(fx.events[2].body["waiting"][0]["missing"], true);
+        assert_eq!(c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false }, 0).unwrap_err(), 404);
         assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
         assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
         assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
@@ -1222,7 +1495,7 @@ mod tests {
         assert!(c.missing.is_empty());
         let info = c.info(Some(at(60)), 0).unwrap();
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
-        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
     }
 
@@ -1281,27 +1554,26 @@ mod tests {
     #[test]
     fn a_start_point_is_per_song_per_lane_and_defaults_from_the_last_one() {
         let mut c = core();
-        let load = |layer, seek| Command::LoadBg { addr: at(layer), clip: "goals/a".into(), seek, mix: None };
-        let (_, fx) = c.apply(&load(60, Some(24_000)), 0).unwrap();
+        let load_at = |layer, seek| Command::LoadBg { addr: at(layer), clip: "goals/a".into(), seek, mix: None, at: None, replace: false };
+        let (_, fx) = c.apply(&load_at(60, Some(24_000)), 0).unwrap();
         assert_eq!(names(&fx), ["LOADBG"], "the cue says the start point");
-        c.apply(&Command::Clear(at(60)), 0).unwrap();
-        let (_, fx) = c.apply(&load(60, None), 0).unwrap();
+        c.apply(&Command::Clear(at(60), None), 0).unwrap();
+        let (_, fx) = c.apply(&load_at(60, None), 0).unwrap();
         assert_eq!(names(&fx), ["LOADBG"]);
         assert_eq!(fx.events[0].body["seek"], 24_000, "from the last one used on this lane");
-        c.apply(&load(50, None), 0).unwrap();
+        c.apply(&load_at(50, None), 0).unwrap();
         assert_eq!(c.channels[&1].lanes[&50].bg.as_ref().unwrap().seek, 0, "another lane has its own");
-        let q = Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/a".into(), seek: None, at: None } };
-        c.apply(&q, 0).unwrap();
-        assert_eq!(c.channels[&1].lanes[&60].queue[0].seek, 24_000);
+        c.apply(&load_at(60, None), 0).unwrap();
+        assert_eq!(c.channels[&1].lanes[&60].waiting[0].seek, 24_000);
         // START moves it, and the song where it waits on the lane.
         let start = |ms| Command::Start { addr: at(60), clip: "goals/a".into(), ms };
         let (_, fx) = c.apply(&start(Some(30_000)), 0).unwrap();
-        assert_eq!(names(&fx), ["START", "LOADBG", "QUEUE"]);
+        assert_eq!(names(&fx), ["START", "LOADBG", "WAITING"]);
         assert_eq!(c.apply(&start(None), 0).unwrap().0, Reply::One("30000".into()));
         assert_eq!(c.apply(&start(Some(100_000)), 0).unwrap_err(), 403, "past the end");
         assert_eq!(c.apply(&Command::Start { addr: at(60), clip: "nope".into(), ms: Some(1) }, 0).unwrap_err(), 404);
         // PLAY with a clip and no SEEK starts there too.
-        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 31_000)]);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"], json!({"goals/a": 30_000}));
     }
@@ -1309,21 +1581,24 @@ mod tests {
     #[test]
     fn lanes_are_added_set_and_removed() {
         let mut c = core();
-        let add = LaneOp::Add { addr: at(35), name: "Face-off".into(), resume: true };
+        let add = LaneOp::Add { addr: at(35), name: "Face-off".into(), resume: true, auto: false, mix: None };
         let (_, fx) = c.apply(&Command::Lane(add.clone()), 0).unwrap();
-        assert_eq!(fx.events[0].body, *json!({"layer": "1-35", "name": "Face-off", "resume": true, "volume": 1.0}).as_object().unwrap());
+        assert_eq!(
+            fx.events[0].body,
+            *json!({"layer": "1-35", "name": "Face-off", "resume": true, "auto": false, "mix": 0, "volume": 1.0}).as_object().unwrap()
+        );
         assert_eq!(c.apply(&Command::Lane(add), 0).unwrap_err(), 403, "taken");
-        let bad = LaneOp::Add { addr: Addr { channel: 9, layer: Some(1) }, name: "X".into(), resume: false };
+        let bad = LaneOp::Add { addr: Addr { channel: 9, layer: Some(1) }, name: "X".into(), resume: false, auto: false, mix: None };
         assert_eq!(c.apply(&Command::Lane(bad), 0).unwrap_err(), 401);
         let (r, _) = c.apply(&Command::Lane(LaneOp::List(Some(1))), 0).unwrap();
         let Reply::List(lines) = r else { panic!() };
-        assert_eq!(lines[3], r#"1-35 Face-off RESUME ON"#);
-        assert_eq!(lines[1], r#"1-20 "Break music" RESUME ON"#);
-        let set = LaneOp::Set { addr: at(35), name: Some("Big save".into()), resume: Some(false) };
+        assert_eq!(lines[3], r#"1-35 Face-off RESUME ON AUTO OFF MIX 0"#);
+        assert_eq!(lines[1], r#"1-20 "Break music" RESUME ON AUTO ON MIX 2000"#);
+        let set = LaneOp::Set { addr: at(35), name: Some("Big save".into()), resume: Some(false), auto: None, mix: None };
         let (_, fx) = c.apply(&Command::Lane(set.clone()), 0).unwrap();
         assert_eq!(names(&fx), ["LANE"]);
         assert!(c.apply(&Command::Lane(set), 0).unwrap().1.events.is_empty(), "no news");
-        let blank = LaneOp::Set { addr: at(35), name: Some("  ".into()), resume: None };
+        let blank = LaneOp::Set { addr: at(35), name: Some("  ".into()), resume: None, auto: None, mix: None };
         assert_eq!(c.apply(&Command::Lane(blank), 0).unwrap_err(), 403);
         c.apply(&play("goals/a", 35), 0).unwrap();
         assert_eq!(c.apply(&Command::Lane(LaneOp::Remove(at(35))), 0).unwrap_err(), 403, "not while playing");
@@ -1336,13 +1611,14 @@ mod tests {
     #[test]
     fn a_failed_song_cues_the_next_without_starting_it() {
         let mut c = core();
-        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/a".into(), seek: None, at: None } }, 0).unwrap();
-        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/b".into(), seek: None, at: None } }, 0).unwrap();
-        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None }, 0).unwrap();
-        let fx = c.failed(at(60), 500);
-        assert_eq!(names(&fx), ["END", "LOADBG", "QUEUE"]);
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        let fx = c.failed(at(20), 500);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
         assert_eq!(fx.events[0].body["reason"], "FAILED");
-        assert!(c.running(600).is_empty());
+        assert!(c.running(600).is_empty(), "not even on an AUTO lane");
+        assert_eq!(list(&c, 20), ["goals/b"]);
     }
 
     const SA: &str = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
@@ -1360,7 +1636,8 @@ mod tests {
     fn spotify_after_spotify_is_a_dip() {
         let mut c = spotify_core();
         c.apply(&play(SA, 20), 0).unwrap();
-        let (_, fx) = c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000) }, 5_000).unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false }, 5_000).unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["mix"], "dip");
         assert_eq!(
@@ -1369,7 +1646,8 @@ mod tests {
             "half the MIX out, without the cover's 800 ms floor, and half in"
         );
         // A local song over Spotify mixes as before.
-        let (_, fx) = c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000) }, 6_000).unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000), alongside: false }, 6_000).unwrap();
         assert!(fx.events.iter().all(|e| e.body.get("mix").is_none()));
         assert!(fx.audio.contains(&Audio::Start { lane: at(60), clip: "goals/a".into(), from: 0, fade_in: 1000 }));
     }
@@ -1378,34 +1656,35 @@ mod tests {
     fn a_spotify_song_replacing_one_in_its_lane_dips_too() {
         let mut c = spotify_core();
         c.apply(&play(SA, 60), 0).unwrap();
-        let (_, fx) = c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600) }, 1_000).unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false }, 1_000).unwrap();
         assert_eq!(fx.audio[0], Audio::Stop { lane: at(60), fade: 300 });
         assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["mix"], "dip");
         // Spotify on another channel ends.
         let ch2 = Addr { channel: 2, layer: Some(10) };
-        let (_, fx) = c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None }, 2_000).unwrap();
-        assert_eq!(names(&fx), ["END", "QUEUE", "PLAY"]);
+        let (_, fx) = c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false }, 2_000).unwrap();
+        assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
         assert_eq!(fx.events[0].body["layer"], "1-60");
     }
 
     #[test]
     fn one_spotify_cue_is_hot() {
         let mut c = spotify_core();
-        let (_, fx) = c.apply(&Command::LoadBg { addr: at(60), clip: SA.into(), seek: Some(24_000), mix: None }, 0).unwrap();
+        let cue =
+            |layer, clip: &str, seek| Command::LoadBg { addr: at(layer), clip: clip.into(), seek: Some(seek), mix: None, at: None, replace: false };
+        let (_, fx) = c.apply(&cue(60, SA, 24_000), 0).unwrap();
         assert_eq!(fx.audio, [Audio::Cue { lane: at(60), clip: SA.into(), from: 24_000 }]);
         assert_eq!(fx.events[0].body["hot"], true);
         // The operator cues another: it is hot, and the first hears it no longer is.
-        let (_, fx) = c.apply(&Command::LoadBg { addr: at(20), clip: SB.into(), seek: Some(0), mix: None }, 0).unwrap();
+        let (_, fx) = c.apply(&cue(20, SB, 0), 0).unwrap();
         assert_eq!(names(&fx), ["LOADBG", "LOADBG"]);
         assert_eq!((fx.events[0].body["layer"].as_str(), fx.events[0].body["hot"].as_bool()), (Some("1-20"), Some(true)));
         assert_eq!((fx.events[1].body["layer"].as_str(), fx.events[1].body["hot"].as_bool()), (Some("1-60"), Some(false)));
-        // A cue from the queue does not take the hot cue from another lane.
-        c.apply(&Command::LoadBg { addr: at(60), clip: SA.into(), seek: Some(0), mix: None }, 0).unwrap();
-        let add = |clip: &str| Command::Queue { addr: at(30), op: QueueOp::Add { clip: clip.into(), seek: Some(0), at: None } };
-        c.apply(&add("goals/b"), 0).unwrap();
-        c.apply(&add(SB), 0).unwrap();
-        c.apply(&Command::Play { addr: at(30), clip: None, seek: Some(0), mix: None }, 0).unwrap();
-        let fx = c.tick(90_000);
+        // A cue that moves up the lane does not take the hot cue from another lane.
+        c.apply(&Command::LoadBg { addr: at(60), clip: SA.into(), seek: Some(0), mix: None, at: None, replace: true }, 0).unwrap();
+        c.apply(&cue(30, "goals/b", 0), 0).unwrap();
+        c.apply(&cue(30, SB, 0), 0).unwrap();
+        let (_, fx) = c.apply(&press(30), 0).unwrap();
         let cue = fx.events.iter().find(|e| e.name == "LOADBG").unwrap();
         assert_eq!((cue.body["layer"].as_str(), cue.body["hot"].as_bool()), (Some("1-30"), Some(false)));
         assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Cue { .. })));

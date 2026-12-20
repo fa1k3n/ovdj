@@ -22,25 +22,25 @@ media goals/rock-the-rink 198000
 > RESUME 1-20
 < 202 RESUME OK
 [screen]
-# Next with an empty queue never stops the music: while a song plays QUEUE NEXT is refused (403) and the song
-# goes on; with nothing playing and nothing cued or queued it is 404 and nothing changes.
-> QUEUE 1-20 NEXT
-< 403 QUEUE ERROR
+# STOP on a bare channel is no lane (401), as PLAY 1 is: playback commands take one lane, and the song goes on.
+> STOP 1
+< 401 STOP ERROR
 @ +1000
 > INFO 1-20
 < 201 INFO OK
 <~ {"foreground":{"clip":"pause/warmup-mix","position":11000}}
-> QUEUE 1-60 NEXT
-< 404 QUEUE ERROR
-# Stop now: STOP on the channel without MIX ends every lane at once (the fade is 0); covered lanes too.
+# Stop now: the screen sends STOP with MIX 0 to every sounding or covered lane, the lowest layer first, so the
+# covered break music is gone before the goal song stops and nothing comes back in between.
 >> PLAY 1-60 goals/rock-the-rink
-> STOP 1
+> STOP 1-20 MIX 0
+< 202 STOP OK
+< 101 END
+< {"layer":"1-20","clip":"pause/warmup-mix","reason":"STOPPED"}
+< 101 WAITING
+< ...
+> STOP 1-60 MIX 0
 < 202 STOP OK
 < 101 END
 < {"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED"}
-< 101 QUEUE
-< ...
-< 101 END
-< {"layer":"1-20","clip":"pause/warmup-mix","reason":"STOPPED"}
-< 101 QUEUE
+< 101 WAITING
 < ...

@@ -1,0 +1,89 @@
+# PLAY … ALONGSIDE (#36): a play that mixes with whatever sounds on its channel. It neither covers nor ends
+# other lanes, and nothing that starts later covers or ends it. STOP, DUCK and the master volume still apply.
+media sfx/cheer 20000
+media sfx/horn 5000
+media sfx/drums 10000
+media goals/glory 30000
+media break/a 60000
+>> LANE ADD 2-20 Horn
+>> LANE ADD 2-30 Drums
+>> SUBSCRIBE STATE
+# The horn over the crowd cheer: both sound.
+> PLAY 2-10 sfx/cheer ALONGSIDE
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"2-10","clip":"sfx/cheer","position":0,"length":20000,"alongside":true}
+@ +1000
+> PLAY 2-20 sfx/horn ALONGSIDE
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"2-20","clip":"sfx/horn","position":0,"length":5000,"alongside":true}
+> INFO 2-10
+< 201 INFO OK
+<~ {"foreground":{"clip":"sfx/cheer","position":1000,"paused":false,"alongside":true}}
+# A goal song on channel 1 does not touch channel 2's plays.
+> PLAY 1-60 goals/glory
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":0,"length":30000}
+# A later plain PLAY on 2-30, above both, ends neither.
+> PLAY 2-30 sfx/drums
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"2-30","clip":"sfx/drums","position":0,"length":10000}
+> INFO 2
+< 201 INFO OK
+<~ {"layers":{"10":{"foreground":{"clip":"sfx/cheer","alongside":true}},"20":{"foreground":{"clip":"sfx/horn","alongside":true}},"30":{"foreground":{"clip":"sfx/drums","paused":false}}}}
+# The horn ends by itself; nothing comes back, nothing else changes.
+@ +5000
+< 101 END
+< {"layer":"2-20","clip":"sfx/horn","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"2-20","waiting":[],"played":[{"clip":"sfx/horn"}]}
+# Stop music, bottom-up per lane, silences them all.
+> STOP 1-60 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED"}
+< 101 WAITING
+< ...
+> STOP 2-10 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"2-10","clip":"sfx/cheer","reason":"STOPPED"}
+< 101 WAITING
+< ...
+> STOP 2-30 MIX 800
+< 202 STOP OK
+< 101 END
+< {"layer":"2-30","clip":"sfx/drums","reason":"STOPPED"}
+< 101 WAITING
+< ...
+@ +100000
+> INFO 2
+< 201 INFO OK
+<~ {"layers":{"10":{"foreground":null},"20":{"foreground":null},"30":{"foreground":null}}}
+# Plain plays cover as before. An alongside play on channel 1 does not count as sounding over a covered lane:
+# when the goal song stops, the break music comes back while the horn plays on.
+>> PLAY 1-20 break/a
+> PLAY 1-60 goals/glory
+< 202 PLAY OK
+< 101 SUSPEND
+< {"layer":"1-20","clip":"break/a","position":0}
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":0,"length":30000}
+> PLAY 1-30 sfx/horn ALONGSIDE
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-30","clip":"sfx/horn","position":0,"length":5000,"alongside":true}
+> STOP 1-60
+< 202 STOP OK
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED"}
+< 101 WAITING
+< ...
+< 101 RESUME
+< {"layer":"1-20","clip":"break/a","position":0}
+> INFO 1-30
+< 201 INFO OK
+<~ {"foreground":{"clip":"sfx/horn","alongside":true}}

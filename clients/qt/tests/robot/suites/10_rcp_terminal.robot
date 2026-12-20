@@ -110,6 +110,46 @@ Tab Lists Candidates And Fills Their Common Beginning
     Text Should Be    term-input    PLAY 1-35${SPACE}
     Type Into    term-input    ${EMPTY}
 
+Tab Completes The Lane Model: LOADBG AT, CLEAR n, MOVE, AUTO And MIX, ALONGSIDE, No QUEUE
+    [Tags]    DC-20
+    Type Into    term-input    LOADBG 1-60 goals/away-horn A
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    LOADBG 1-60 goals/away-horn AT${SPACE}
+    Type Into    term-input    LOADBG 1-60 goals/away-horn R
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    LOADBG 1-60 goals/away-horn REPLACE${SPACE}
+    Type Into    term-input    LANE SET 1-20 AU
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    LANE SET 1-20 AUTO${SPACE}
+    Type Into    term-input    LANE SET 1-20 AUTO ON M
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    LANE SET 1-20 AUTO ON MIX${SPACE}
+    Type Into    term-input    STOP 1-6
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    STOP 1-60${SPACE}
+    Type Into    term-input    PLAY 2-10 sfx/make-some-noise AL
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    PLAY 2-10 sfx/make-some-noise ALONGSIDE${SPACE}
+    Type Into    term-input    QU
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    QU
+    RCP Send    LOADBG 1-60 goals/away-horn
+    RCP Send    LOADBG 1-60 goals/rock-the-rink AT 1
+    RCP Log Should Contain    ⇐ 101 WAITING
+    RCP Send    CLEAR 1-60 2
+    RCP Log Should Contain    ← 202 CLEAR OK
+    Type Into    term-input    MO
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    MOVE${SPACE}
+    RCP Send    LOADBG 1-60 goals/away-horn
+    RCP Send    MOVE 1-60 2 1
+    RCP Log Should Contain    ← 202 MOVE OK
+    RCP Send    LANE SET 1-20 AUTO ON MIX 1500
+    RCP Log Should Contain    ← 202 LANE OK
+    RCP Send    STOP 1
+    RCP Log Should Contain    ← 401 STOP ERROR
+    Type Into    term-input    ${EMPTY}
+
 Events Show And TIME Events Can Be Hidden
     [Tags]    DC-18
     RCP Send    PLAY 1-60 goals/rock-the-rink

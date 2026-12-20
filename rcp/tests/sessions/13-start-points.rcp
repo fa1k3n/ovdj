@@ -9,14 +9,14 @@ media goals/glory 198000
 < 101 LOADBG
 < {"layer":"1-60","clip":"goals/glory","seek":24000,"hot":true}
 # Another lane has its own.
-> QUEUE 1-50 ADD goals/glory
-< 202 QUEUE OK
+> LOADBG 1-50 goals/glory
+< 202 LOADBG OK
 < 101 LOADBG
 < {"layer":"1-50","clip":"goals/glory","seek":0,"hot":true}
-> QUEUE 1-60 ADD goals/glory
-< 202 QUEUE OK
-< 101 QUEUE
-< {"layer":"1-60","queue":[{"clip":"goals/glory","seek":24000}],"history":[]}
+> LOADBG 1-60 goals/glory
+< 202 LOADBG OK
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/glory","seek":24000}],"played":[]}
 > START 1-60 goals/glory
 < 201 START OK
 < 24000
@@ -29,8 +29,8 @@ media goals/glory 198000
 < {"layer":"1-60","clip":"goals/glory","seek":30000}
 < 101 LOADBG
 < {"layer":"1-60","clip":"goals/glory","seek":30000,"hot":true}
-< 101 QUEUE
-< {"layer":"1-60","queue":[{"clip":"goals/glory","seek":30000}],"history":[]}
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/glory","seek":30000}],"played":[]}
 # The same again: no news.
 > START 1-60 goals/glory 30000
 < 202 START OK
@@ -40,8 +40,11 @@ media goals/glory 198000
 < 404 START ERROR
 > START 1-99 goals/glory 1000
 < 401 START ERROR
+# The same song waits behind it: the cue looks the same, so only what waits is news.
 > PLAY 1-60
 < 202 PLAY OK
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[]}
 < 101 PLAY
 < {"layer":"1-60","clip":"goals/glory","position":30000,"length":198000}
 # PLAY with a song and no SEEK starts at its start point too.
@@ -49,9 +52,7 @@ media goals/glory 198000
 < 202 PLAY OK
 < 101 END
 < {"layer":"1-60","clip":"goals/glory","reason":"REPLACED"}
-< 101 LOADBG
-< {"layer":"1-60","clip":"goals/glory","seek":30000,"hot":true}
-< 101 QUEUE
-< {"layer":"1-60","queue":[],"history":[{"clip":"goals/glory"}]}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/glory"}]}
 < 101 PLAY
 < {"layer":"1-60","clip":"goals/glory","position":30000,"length":198000}

@@ -21,17 +21,16 @@ media pause/p 60000
 < goals/a 10000
 < goals/b 10000
 <
-> REQ q1 QUEUE 1-60 ADD goals/a
-< RES q1 202 QUEUE OK
-> REQ q2 QUEUE 1-60 ADD goals/b
-< RES q2 202 QUEUE OK
-# A resend gets the same reply and does not run again: b is in the queue once.
-> REQ q2 QUEUE 1-60 ADD goals/b
-< RES q2 202 QUEUE OK
-> QUEUE 1-60 LIST
-< 200 QUEUE OK
-< goals/b 0
-<
+> REQ q1 LOADBG 1-60 goals/a
+< RES q1 202 LOADBG OK
+> REQ q2 LOADBG 1-60 goals/b
+< RES q2 202 LOADBG OK
+# A resend gets the same reply and does not run again: b waits on the lane once.
+> REQ q2 LOADBG 1-60 goals/b
+< RES q2 202 LOADBG OK
+> INFO 1-60
+< 201 INFO OK
+<~ {"background":{"clip":"goals/a"},"waiting":[{"clip":"goals/b","seek":0}]}
 # The bench tablet reconnects: the old connection is closed and the remembered replies carry over.
 [bench again]
 > HELLO 0.1 bench
@@ -40,17 +39,16 @@ media pause/p 60000
 [screen]
 < (closed)
 [bench again]
-> REQ q2 QUEUE 1-60 ADD goals/b
-< RES q2 202 QUEUE OK
-> QUEUE 1-60 LIST
-< 200 QUEUE OK
-< goals/b 0
-<
-# The queue empties: a list is still ended by an empty line.
-> QUEUE 1-60 REMOVE 1
-< 202 QUEUE OK
-> QUEUE 1-60 LIST
-< 200 QUEUE OK
+> REQ q2 LOADBG 1-60 goals/b
+< RES q2 202 LOADBG OK
+> INFO 1-60
+< 201 INFO OK
+<~ {"waiting":[{"clip":"goals/b","seek":0}]}
+> CLEAR 1-60 2
+< 202 CLEAR OK
+# An empty list is still ended by an empty line.
+> CLS nothing
+< 200 CLS OK
 <
 > SUBSCRIBE TIME
 < 201 SUBSCRIBE OK
