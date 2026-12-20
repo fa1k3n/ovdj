@@ -10,7 +10,9 @@
 // Test hooks (GET): /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…,
 // /fake/play?lane=1-60&at=86000, /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
-// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run).
+// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run),
+// /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
+// /fake/timeout (a new event).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -28,7 +30,7 @@ const PROXY = opt('--proxy', null);
 const PAIRING = args.includes('--pair');
 const PIN = '123456';
 const tokens = new Map();   // token → {name, readonly}
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf' };
 
 // ---------- the fake state ----------
 const t0 = Date.now();
@@ -37,6 +39,8 @@ const clips = {
   'goals/rock-the-rink': 198000, 'goals/glory-days': 150000, 'goals/unstoppable': 170000, 'pause/breathe-instrumental': 240000,
   'pause/organ-loop': 60000, 'penalty/pressure-drop': 120000, 'pp/power-play': 140000, 'intermission/warm-up-mix': 600000,
   'sfx/crowd-eruption': 6000, 'sfx/make-some-noise': 4000,
+  'sfx/goal-horn': 6000, 'sfx/drumline': 8000, 'sfx/cheer': 8000, 'sfx/charge': 5000, 'sfx/lets-go': 4000, 'sfx/buzzer': 2000,
+  'sfx/air-horn': 2000, 'sfx/clap-clap': 3000, 'sfx/chant': 10000, 'sfx/siren': 5000,
 };
 const lane = (name, resume, bg) => ({ name, resume, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, queue: [], history: [] });
 const channels = {
@@ -46,6 +50,10 @@ const channels = {
     50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
   2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: { 10: lane('Crowd SFX', false, 'sfx/crowd-eruption') } },
 };
+// The sound-effect pads: lanes 2-20 and up, one sound each.
+[['Goal horn', 'sfx/goal-horn'], ['Drumline', 'sfx/drumline'], ['Cheer', 'sfx/cheer'], ['Charge!', 'sfx/charge'], ['Let\'s go', 'sfx/lets-go'],
+  ['Buzzer', 'sfx/buzzer'], ['Air horn', 'sfx/air-horn'], ['Clap clap', 'sfx/clap-clap'], ['Chant', 'sfx/chant']]
+  .forEach(([n, c], i) => { channels[2].layers[20 + 10 * i] = lane(n, false, c); });
 channels[1].layers[60].queue.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
@@ -71,6 +79,22 @@ const match = {
   polling: true, connected: true, last_update: stamp(new Date(Date.now() - 9000)),
   penalties: [{ team: 'HAM', side: 'away', number: '44', minutes: 2, start: '31:52', end: '33:52' }],
 };
+// The line-ups (MATCH ROSTER); null for a team that has not published it. Invented names.
+const L = (number, first, last, position, line) => ({ number, first, last, position, line });
+const rosterFull = () => ({
+  home: { name: 'Norrtuna HC', players: [L(1, 'Hugo', 'Ekström', 'G', null), L(30, 'Liam', 'Bergkvist', 'G', null),
+    L(5, 'Albin', 'Forsgård', 'D', 1), L(3, 'Kalle', 'Påhittad', 'D', 1), L(19, 'Elias', 'Norrby', 'F', 1), L(8, 'Viktor', 'Hallén', 'F', 1), L(27, 'Oskar', 'Lidman', 'F', 1),
+    L(14, 'Nils', 'Åkerlund', 'F', 2), L(22, 'Theo', 'Sandvik', 'F', 2), L(11, 'Leo', 'Brandt', 'F', 2), L(4, 'Isak', 'Holmqvist', 'D', 2), L(6, 'Arvid', 'Lönn', 'D', 2),
+    L(17, 'Filip', 'Ståhl', 'F', 3), L(21, 'Melvin', 'Roos', 'F', 3), L(10, 'Ludvig', 'Tamm', 'F', 3), L(2, 'Sixten', 'Vall', 'D', 3), L(7, 'Edvin', 'Krantz', 'D', 3),
+    L(16, 'Love', 'Ahlgren', 'F', 4), L(23, 'Valter', 'Nyby', 'F', 4), L(12, 'Alvin', 'Rask', 'F', 4)],
+    coaches: [{ role: 'Head coach', name: 'Ekdahl, Mats' }, { role: 'Assistant', name: 'Lindqvist, Petra' }] },
+  away: { name: 'Hamreby IK', players: [L(35, 'Oliver', 'Grahn', 'G', null), L(44, 'Jonas', 'Brandell', 'D', 1), L(23, 'Petter', 'Lund', 'F', 1),
+    L(4, 'Axel', 'Berg', 'D', 1), L(11, 'Omar', 'Saleh', 'F', 1), L(9, 'Ruben', 'Falk', 'F', 1)],
+    coaches: [{ role: 'Head coach', name: 'Tränarsson, Kalle' }] },
+  referees: ['Domarsson, Anna'], linesmen: ['Linjesson, Bo', 'Flaggström, Eva'],
+});
+let roster = rosterFull();
+
 // Each game's own events and match values: another game starts from nothing (MATCHGAME).
 const fresh = game => ({ game, ovr: false, home: null, away: null, score: [0, 0], period: 0, clock: null, final: false, updated: null,
   stats: null, polling: game !== null, connected: false, last_update: null, penalties: [] });
@@ -194,8 +218,11 @@ function run(c, p) {
     case 'PLAY': {
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
       if (!ln) return ['404 PLAY ERROR'];
-      if (!ln.background && ln.queue.length) ln.background = ln.queue.shift();
-      if (!ln.background) return ['404 PLAY ERROR'];
+      // PLAY lane clip plays that clip and leaves the cue as it is.
+      const named = p[2] && !/^(SEEK|MIX)$/i.test(p[2]) ? p[2] : null;
+      if (named && !(named in clips)) return ['404 PLAY ERROR'];
+      if (!named && !ln.background && ln.queue.length) ln.background = ln.queue.shift();
+      if (!named && !ln.background) return ['404 PLAY ERROR'];
       // Cover the lower lanes of the channel: resume lanes are suspended, the others end.
       const out = [ok(202)];
       setTimeout(() => {
@@ -206,19 +233,46 @@ function run(c, p) {
           }
         }
         if (ln.foreground) endLane(a, 'STOPPED');
-        const clip = ln.background.clip;
-        ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false }; ln.background = null; started[a] = Date.now();
+        const clip = named || ln.background.clip;
+        ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false }; if (!named) ln.background = null; started[a] = Date.now();
         event('PLAY', { layer: a, clip, position: 0, length: ln.foreground.length });
-        if (ln.queue.length) { ln.background = ln.queue.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); }
+        if (!named && ln.queue.length) { ln.background = ln.queue.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); }
         event('QUEUE', { layer: a, queue: ln.queue, history: ln.history });
       });
       return out;
     }
     case 'STOP': {
-      const ch = (p[1] || '').split('-')[0];
+      const [ch, one] = (p[1] || '').split('-');
       lastStop = p.join(' ');
+      if (one) { setTimeout(() => endLane(p[1], 'STOPPED')); return [ok(202)]; }
       setTimeout(() => { for (const l of Object.keys(channels[ch]?.layers || {})) { const ln = channels[ch].layers[l]; if (ln.suspended) { ln.history.push({ clip: ln.suspended.clip }); ln.suspended = null; } endLane(`${ch}-${l}`, 'STOPPED'); } });
       return [ok(202)];
+    }
+    case 'LOADBG': {
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['401 LOADBG ERROR'];
+      if (!(p[2] in clips)) return ['404 LOADBG ERROR'];
+      ln.background = { clip: p[2], seek: 0 };
+      setTimeout(() => event('LOADBG', { layer: a, clip: p[2], seek: 0 }));
+      return [ok(202)];
+    }
+    case 'LANE': {
+      const op = (p[1] || '').toUpperCase(), a = p[2] || ''; const [ch, l] = a.split('-');
+      if (!channels[ch]) return ['401 LANE ERROR'];
+      if (op === 'ADD') {
+        if (!(+l > 0) || channels[ch].layers[l] || !p[3]) return ['403 LANE ERROR'];
+        channels[ch].layers[l] = lane(p[3], false, null);
+        setTimeout(() => event('LANE', { layer: a, name: p[3], resume: false, volume: 1.0 }));
+        return [ok(202)];
+      }
+      if (op === 'REMOVE') {
+        const ln = channels[ch].layers[l]; if (!ln) return ['404 LANE ERROR'];
+        if (ln.foreground || ln.suspended) return ['403 LANE ERROR'];
+        delete channels[ch].layers[l];
+        setTimeout(() => event('LANE', { layer: a, removed: true }));
+        return [ok(202)];
+      }
+      return ['400 ERROR', p.join(' ')];
     }
     case 'MIXER': {
       const ch = channels[p[1]]; if (!ch) return ['404 MIXER ERROR'];
@@ -257,6 +311,7 @@ function run(c, p) {
       }
       if (op === 'LOG') return [ok(200), ...events.map(e => JSON.stringify(e)), ''];
       if (op === 'GAMES') return [ok(201), JSON.stringify(games)];
+      if (op === 'ROSTER') return roster && match.game === '1195846' ? [ok(201), JSON.stringify(roster)] : ['404 MATCH ERROR'];   // the one game with a line-up
       if (op === 'READ' || op === 'UNREAD') {
         const e = events.find(x => x.id === p[2]); if (!e) return ['404 MATCH ERROR'];
         e.read = op === 'READ'; if (op === 'READ') delete e.changed;
@@ -364,6 +419,24 @@ const server = http.createServer((req, res) => {
       case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
       case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;
       case '/fake/output': for (const ch of [1, 2]) { channels[ch].output = { state: q.state || 'ok', error: q.error || null }; event('OUTPUT', { channel: ch, output: channels[ch].output.state, error: channels[ch].output.error }); } break;
+      // ?home=none|missing&away=none&officials=none: a line-up not published (MATCH ROSTER 404 when all are), else all.
+      case '/fake/roster': {
+        roster = rosterFull();
+        for (const k of ['home', 'away']) if (q[k] === 'none') roster[k] = null;
+        if (q.officials === 'none') { roster.referees = []; roster.linesmen = []; }
+        if (!roster.home && !roster.away && !roster.referees.length) roster = null;
+        break;
+      }
+      // Before puck drop: the game followed starts in ?mins= minutes, nothing played yet.
+      case '/fake/pregame': {
+        const d = new Date(Date.now() + (+q.mins || 8) * 60000), p2 = n => String(n).padStart(2, '0');
+        const g = games.find(x => x.id === match.game); if (g) { g.time = `${p2(d.getHours())}:${p2(d.getMinutes())}`; g.status = 'later'; }
+        Object.assign(match, { score: [0, 0], period: 0, clock: null, penalties: [], connected: true, last_update: stamp(new Date()),
+          home: match.home || { name: 'Norrtuna HC', code: 'NOR' }, away: match.away || { name: 'Hamreby IK', code: 'HAM' } });
+        event('OVR', ovrBody(), 'MATCH');
+        event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [], home: match.home, away: match.away }, 'MATCH');
+        break;
+      }
       case '/fake/ovr': match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); break;
       case '/fake/read': { const e = events.find(x => x.id === q.id); if (e) { e.read = q.read !== 'false'; event('MATCH', e, 'MATCH'); } break; }
       case '/fake/goal': {
@@ -377,6 +450,12 @@ const server = http.createServer((req, res) => {
         // Start a lane as a screen would, then move it to ?at= ms.
         run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', q.lane]);
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
+        break;
+      }
+      case '/fake/timeout': {
+        const n = events.filter(x => x.type === 'timeout').length;
+        const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };
+        events.push(e); event('MATCH', e, 'MATCH');
         break;
       }
       case '/fake/assist': {
