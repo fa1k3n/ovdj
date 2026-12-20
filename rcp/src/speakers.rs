@@ -17,8 +17,9 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
+use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
@@ -381,7 +382,7 @@ pub trait Play {
 }
 
 /// One voice on the outputs of its channel: a leg per output, all paused, played and stopped together. A voice
-/// waits, paused, for its first levels, so the song starts at the gain it should.
+/// waits, paused, for its first levels, so the song starts at the gain it should. It stays on the sound thread.
 struct Legs {
     tee: Arc<Tee>,
     ctl: Arc<Ctl>,
@@ -391,9 +392,9 @@ struct Legs {
 }
 
 impl Legs {
-    fn new(src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Arc<Legs> {
+    fn new(src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Rc<Legs> {
         let tee = Tee::new(Box::new(Mixed::new(src, ctl.clone())));
-        Arc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)) })
+        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)) })
     }
     /// A leg on device `dev`'s stream.
     fn add(&self, dev: usize, stream: &dyn Stream, mute: Arc<AtomicBool>, fade_in: bool) {
@@ -434,7 +435,7 @@ impl Legs {
 
 /// A file.
 struct FileVoice {
-    legs: Arc<Legs>,
+    legs: Rc<Legs>,
     from: u64,
     length: Option<u64>,
 }
@@ -469,7 +470,7 @@ impl Drop for FileVoice {
 /// sound goes to every output of its channel, as a file's does.
 #[cfg(feature = "spotify")]
 struct SpotifyVoice {
-    legs: Arc<Legs>,
+    legs: Rc<Legs>,
     sp: Arc<spotify::Spotify>,
     uri: String,
     take: u64,
@@ -595,7 +596,7 @@ impl<B: Backend> Speakers<B> {
     }
 
     /// A voice on every output of the channel that is open now; `None` when none is.
-    fn voice(&mut self, channel: u32, src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Option<Arc<Legs>> {
+    fn voice(&mut self, channel: u32, src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Option<Rc<Legs>> {
         let src: Box<dyn Source + Send> = if self.mono.contains(&channel) { Box::new(Mono::new(src)) } else { src };
         let legs = Legs::new(src, ctl);
         for ((_, _), o) in self.outs.range((channel, 0)..=(channel, usize::MAX)) {
@@ -608,7 +609,7 @@ impl<B: Backend> Speakers<B> {
         }
         let list = self.voices.entry(channel).or_default();
         list.retain(|w| w.strong_count() > 0);
-        list.push(Arc::downgrade(&legs));
+        list.push(Rc::downgrade(&legs));
         Some(legs)
     }
 

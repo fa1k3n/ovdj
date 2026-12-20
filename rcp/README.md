@@ -154,8 +154,9 @@ and what is prepared in them) is not a server setting: a screen loads it as ordi
   changing channels or outputs needs a restart.
 - **Nothing built in.** Without the file, or with a file that has no `[[channel]]`, the server starts with no
   channels and no lanes, opens no sound device, and says so in its log and in the state (`setup`, below).
-- `[[channel]]` tables make the channels: `id` (1 and up, each once) and `output` (the sound output by name;
-  `default` is the system's, and for now every channel plays on it). Any number of channels: channel 3 and up work.
+- `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
+  `outputs = [{ name = "…", muted = true }, …]`; see "Sound outputs" below) and `mono`. Any number of channels:
+  channel 3 and up work.
 - **No lanes in the file.** They come from the game type, or from the saved state: a saved state's lanes win over
   a fresh start, so after a restart the lanes are back; only a new state starts with none. Lanes saved on a
   channel the venue no longer has are left out, with a `WARNING`.
@@ -179,10 +180,74 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `output` | none | The venue's channels and their sound outputs (the output is not used yet: every channel plays on the default). No channels: no lanes |
+| `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
+
+## Sound outputs (#58)
+
+Each channel plays on one or more outputs, as CasparCG's consumers: its mix goes to every one of them.
+
+```toml
+[[channel]]
+id = 1
+mono = true            # both sides of a song to one: for a PA that takes one cable
+outputs = [
+  { name = "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo" },
+  { name = "default", muted = true },     # a standby: open and in step, but silent
+]
+
+[[channel]]
+id = 2
+output = "default"     # one output: the same as outputs = [{ name = "default" }]
+```
+
+- **Names.** `default` is the system's default output. Any other is a device as `rinkdj-rcp --list-outputs`
+  prints it: its id (first, stable over reboots and re-plugging: use this one) or its description in brackets
+  (`Scarlett 2i2 USB`; the server keeps the id it stands for). The list comes from the sound server (PipeWire or
+  PulseAudio, through cpal's PulseAudio host), so a connected Bluetooth speaker is there (`bluez_output.…`); on a
+  machine without a sound server it is ALSA's devices. A name that is no output stops the server at start with
+  the list of outputs found, unless it looks like an id (`alsa_output.…`, `bluez_output.…`): a device that is
+  not plugged in yet starts `missing`.
+- **Every output is opened at start**, so a missing standby shows before the game. Channels that name the same
+  device are mixed into one stream there, each with its own master volume and duck.
+- **A muted output gets silence, not nothing**: its stream stays open (a Bluetooth speaker stays connected) and
+  the song moves on there too, so unmuting it makes the music heard from where it is, with no restart.
+- **Health per output**: `ok`, `missing`, `lost`; a missing or lost output is tried again every 2 s and comes back on
+  the same device. A device that goes from the sound server's list is `lost` within half a second, even when the
+  sound server moved its stream elsewhere without a word. The channel is heard while one unmuted output is `ok`.
+- **No automatic fallback.** The server never unmutes, mutes or moves an output by itself: a screen does (#60).
+- **Drift.** Each device has its own clock, so two outputs of a channel drift apart a little over a game (a few
+  ms): fine for a standby, not meant for two speaker systems in step. A Bluetooth output is about 0.2 s behind a
+  wired one.
+- **Spotify** plays on its channel's outputs as a file does: its tapped sound is one more voice of the channel.
+- **The server's own sound only.** Other programs and system notifications are not RinkDJ's business: keep them
+  off the PA's output (another default output, or notifications off).
+- Changing outputs means editing `default.toml` and restarting; a mute set over RCP lasts until the next start.
+
+Over RCP (`MIXER` keeps its channel form):
+
+    MIXER 1 OUTPUT                → 200 MIXER OK, a line per output, then an empty line:
+                                    1 "Scarlett 2i2 USB" ok MUTE OFF
+                                    2 "System default (Built-in Audio)" ok MUTE ON
+    MIXER 1 OUTPUT 2 MUTE         → 201 MIXER OK, then ON or OFF
+    MIXER 1 OUTPUT 2 MUTE ON|OFF  → 202 MIXER OK, and OUTPUT to every screen when it changed
+    MIXER 1 TEST                  → 202 MIXER OK: a test tone (440 Hz, 1.5 s) on the channel's unmuted outputs
+    MIXER 1 OUTPUT 2 TEST         → 202 MIXER OK: the tone on output 2 alone, muted or not
+
+Outputs count from 1 in the file's order; one that is not there is `403`. The test tone is `403` while a lane of
+the channel plays (a paused song is fine), so it cannot sound over a song. Read-only screens may list the outputs
+and ask for a mute.
+
+**Bluetooth.** Ask the venue for an AUX or microphone input first: a cable is safer.
+- The delay is about 100–250 ms with SBC: fine for music, barely noticeable on a horn.
+- Pair and trust the speaker once (`bluetoothctl`: `pair`, `trust`, `connect`); the server then finds it by name
+  whenever it is connected. Another phone that connects to a venue's speaker takes it over: say so to the venue.
+- On a server without a screen, WirePlumber's seat monitoring must be off, or Bluetooth audio does not work
+  without a desktop login: `~/.config/wireplumber/wireplumber.conf.d/51-bluez-no-seat.conf` with
+  `wireplumber.profiles = { main = { monitor.bluez.seat-monitoring = disabled } }`, and user lingering
+  (`loginctl enable-linger`, #13).
 
 ## Pairing
 
@@ -252,20 +317,25 @@ and maps every step, so a fade sounds even.
 The channel's state in `SUBSCRIBE` and `INFO` has `"curve": "SQUARE"`. A curve is a channel's, not a lane's:
 `MIXER 1-60 CURVE …` is `403`.
 
-**The sound output.** The server says how each channel's sound output is, so every screen can warn the operator:
+**The sound output.** The server says how each output of each channel is (#58, "Sound outputs" above), so every
+screen can warn the operator:
 
     101 OUTPUT
-    {"seq":7,"rev":12,"channel":1,"output":"lost","error":"The sound output stopped: …"}
+    {"seq":7,"rev":12,"channel":1,"output":"lost","error":"Scarlett 2i2 USB: The sound output stopped: …",
+     "outputs":[{"output":1,"name":"Scarlett 2i2 USB","state":"lost","muted":false,"error":"The sound output stopped: …"},
+                {"output":2,"name":"System default (Built-in Audio)","state":"ok","muted":true,"error":null}]}
 
-on topic `STATE`, when it changes. `output` is `ok`, `missing` (no device found yet; tried again every 2 s),
-`lost` (the device went away while running; tried again every 2 s) or `off` (no sound on purpose, as without
-`--sound`). `error` is what went wrong last, in words for the operator, or null. The channel's state in
-`SUBSCRIBE` and `INFO` (all, or a channel) has the same as `"output": {"state": "ok", "error": null}`. When the
-output comes back, the lanes that were playing start again where the clock says they are; paused lanes come back
-paused, covered lanes stay covered.
-
-For now every channel plays on the default output, so every channel reports the same. With no channels no sound
-device is opened.
+on topic `STATE`, when an output's state, name or mute changes. In `outputs`, each output's `state` is `ok`,
+`missing` (no device found yet; tried again every 2 s), `lost` (the device went away while running; tried again
+every 2 s) or `off` (no sound on purpose, as without `--sound`); `name` is the device's description once found
+(else the name in `default.toml`); `error` is what went wrong last, in words for the operator, or null. `output`
+and `error` are the channel as a whole, as before #58: `ok` while an unmuted output is `ok` (the channel is
+heard), else the state of its unmuted outputs (`lost` before `missing` before `off`) with that output's error
+(named when the channel has more than one), or `muted` when every output is muted. The channel's state in
+`SUBSCRIBE` and `INFO` (all, or a channel) has the same as `"output": {"state": "ok", "error": null}` and
+`"outputs": […]`. While one output of a channel is `ok` (muted or not) its songs play on; when the last one goes
+and one comes back, the lanes that were playing start again where the clock says they are; paused lanes come
+back paused, covered lanes stay covered. With no channels no sound device is opened.
 
 **A song that cannot play** (no file, one that cannot be decoded, a track Spotify refuses) ends `END … FAILED` at
 once. On an AUTO OFF lane the next song is cued but not started. **An AUTO lane skips it** (#52), so one broken
