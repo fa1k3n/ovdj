@@ -54,7 +54,7 @@ try {
     assert.equal(last, `HELLO 0.1 ${name}-2`);
     await p2.close();
     await sleep(300);
-    assert.equal(await page.textContent('#conn'), '● Connected', 'the first tab was not taken over');
+    assert.equal(await page.textContent('#conn'), 'Connected', 'the first tab was not taken over');
   });
 
   await check('Pause and Resume are explicit: two screens pressing at once leave it paused', async () => {
@@ -117,14 +117,17 @@ try {
   await check('New game needs a second press, and says to stop the music first', async () => {
     await hook('/fake/play?lane=1-60');
     await page.waitForSelector('#pz:not([hidden])');
+    await page.click('#nav-setup');
     await page.click('#newgame');
     await page.waitForFunction(() => /Press again/.test(document.getElementById('newgame').textContent));
     await shot('newgame-armed');
     assert.ok(!(await log()).received.some(r => r.cmd.startsWith('SESSION')), 'one press sends nothing');
     await page.click('#newgame');
     await page.waitForFunction(() => /Stop the music first/.test(document.getElementById('toast').textContent));
+    await page.click('#nav-game');
     await page.click('#stopnow');
     await page.waitForSelector('#pz', { state: 'hidden' });
+    await page.click('#nav-setup');
     await page.click('#newgame');
     await page.click('#newgame');
     await page.waitForFunction(() => [...document.querySelectorAll('#score .n')].map(e => e.textContent).join('-') === '0-0');
@@ -135,6 +138,7 @@ try {
     await page.click('#newgame');
     await sleep(4300);
     assert.equal(await page.textContent('#newgame'), 'New game');
+    await page.click('#nav-game');
   });
 
   await check('a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
@@ -183,6 +187,27 @@ try {
     const after = (await log()).received.slice(before).map(r => r.cmd);
     assert.ok(after.includes(`HELLO 0.1 ${name}`) && after.includes('SUBSCRIBE'), after.join(', '));
     console.log(`   (banner after ${took} ms)`);
+  });
+
+  await check('Setup › OVR connection: the switch on (with a game picked) shows the Game sheet; off hides it', async () => {
+    // New game above left OVR off: no Game sheet.
+    assert.ok(await page.$eval('#dock', el => el.hidden), 'hidden while OVR is off');
+    await page.click('#nav-setup');
+    await page.click('[data-page=ovr]');
+    await shot('settings-ovr-off');
+    await page.click('#ovrsw');
+    await page.waitForSelector('#gamelist [data-game="1195846"]');
+    await page.click('#gamelist [data-game="1195846"]');
+    await page.waitForSelector('#ovrsw.on');
+    assert.equal(await page.textContent('#ovrswl'), 'On');
+    await shot('settings-ovr');
+    await page.click('#ovrsw');
+    await page.waitForSelector('#ovrsw:not(.on)');
+    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH GAME ')).slice(-2).join(', '), 'MATCH GAME 1195846, MATCH GAME OFF');
+    await page.click('#ovrsw');   // on again: the game last picked, without asking
+    await page.waitForSelector('#ovrsw.on');
+    await page.click('#nav-game');
+    await page.waitForSelector('#dock:not([hidden])');
   });
 
   await check('a read mark that was not delivered is sent again by itself after the reconnect', async () => {
