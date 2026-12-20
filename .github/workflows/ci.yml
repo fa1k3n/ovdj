@@ -49,7 +49,7 @@ jobs:
       - name: clippy
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo clippy -p rinkdj-rcp --all-targets --locked --features server -- -D warnings
+          cargo clippy -p rinkdj-rcp --all-targets --locked --features server,sound -- -D warnings
 
   # Code behind a feature can break while the default build still works: build each one on its own.
   features:

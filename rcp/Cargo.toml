@@ -2,22 +2,35 @@
 name = "rinkdj-rcp"
 version = "0.1.0"
 edition = "2024"
-description = "RinkDJ Control Protocol (RCP): the parser, the core of lanes and queues, and the test runner; no network, disk or sound"
+description = "RinkDJ Control Protocol (RCP): the parser, the core of lanes and queues, the test runner, and its edges (TCP, WebSocket, sound) behind features"
 license = "GPL-3.0-only"
 
 [lib]
 name = "rcp"
 
 [features]
-# The TCP edge (rinkdj-rcp), for trying RCP by hand from a terminal. The library itself does no I/O.
-server = ["dep:tokio"]
+# The network edges (rinkdj-rcp): TCP for trying RCP by hand from a terminal, and WebSocket.
+server = ["dep:tokio", "dep:axum"]
+# Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
+sound = ["dep:rodio"]
 
 [lints]
 workspace = true
 
 [dependencies]
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
+rodio = { version = "0.23", optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
+
+[dev-dependencies]
+futures-util = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect"] }
+
+[[test]]
+name = "server"
+required-features = ["server"]
 
 [[bin]]
 name = "rinkdj-rcp"
