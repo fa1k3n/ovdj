@@ -20,7 +20,7 @@ How each requirement is checked: the unit tests in `clients/qt/tests` and the Ro
 | DC-13 | Text from the engine, such as titles and names, is shown as text, never as markup (SE-16). | M | T | Implemented |
 | DC-14 | A change made on another controller shows in the client within a second. | M | T | Implemented |
 | DC-15 | The client can be driven by tests only when started with `--automation PORT`, and then only from the same computer (127.0.0.1). | M | T | Implemented |
-| DC-16 | The client has one RCP connection to the RCP server, at an address set by `--rcp HOST:PORT` for one run or in its settings (default `127.0.0.1:5270`). It says `HELLO 0.1` with a name that stays the same on that computer, subscribes, keeps the lanes, match events, session, clips and sessions it is told, and reconnects by itself. Its `REQ` ids are never reused, not even after a restart. | M | T | Implemented |
+| DC-16 | The client has one RCP connection to the RCP server, at an address set by `--rcp HOST:PORT` for one run or in its settings (default `127.0.0.1:5270`). It says `HELLO 0.1` with a name that stays the same on that computer, subscribes, keeps the lanes, match events, session, clips and sessions it is told, and reconnects by itself. It sends a PING every 5 s, so the server keeps an idle connection, and takes a connection whose PING has no reply within 10 s as lost. Its `REQ` ids are never reused, not even after a restart. | M | T | Implemented |
 | DC-17 | A hidden RCP terminal opens and closes with Ctrl+Shift+T, or opens at start with `--rcp-terminal`. It is a window of its own, and nothing on the operator screens shows or hints at it. | S | T | Implemented |
 | DC-18 | The RCP terminal shows every line of the client's RCP connection, with its time and its direction: → sent, ← reply, ⇐ event, in a colour per kind (sent, OK, error, event). It can hide TIME events, pause scrolling, copy what it shows and clear. | S | T | Implemented |
 | DC-19 | A line typed in the RCP terminal is sent on the client's RCP connection with a `REQ` tag, and its reply shows under it. Up and Down go through the lines typed before. | S | T | Implemented |
@@ -30,4 +30,4 @@ Verification so far (2026-12-19, Fedora 45, Qt 6.12):
 - `ctest` in `clients/qt/build` passes. That is 6 unit test suites and 36 Robot tests, tagged with the IDs DC-02 to DC-15 and SE-01, SE-03 to SE-07, SE-09, SE-11 to SE-13 and SE-16.
 - DC-01 stays Draft: the client has only been built on Fedora so far.
 - DC-12 is checked by inspection: the screenshots in the Robot results.
-- DC-16 to DC-20 (2026-12-20): the unit suites rcpclient, rcpcompleter and rcplog, and the 9 Robot tests of `10_rcp_terminal.robot`, run against a real `rinkdj-rcp`.
+- DC-16 to DC-20 (2026-12-20): the unit suites rcpclient, rcpcompleter and rcplog, and the 10 Robot tests of `10_rcp_terminal.robot`, run against a real `rinkdj-rcp`.
