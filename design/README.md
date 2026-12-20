@@ -10,7 +10,7 @@ These go beyond what RinkDJ does today; the requirements for the new parts are s
 
 ## The RCP terminal (2026-12-20)
 
-`rcp-terminal.html`, rendered to `ux/rcp-terminal.png`: the desktop app's hidden debug console for RCP (#28). It has times, the arrows → sent, ← reply and ⇐ event, a colour per kind, a filter for TIME events, and a completion list over the input line.
+`rcp-terminal.html`, rendered to `ux/rcp-terminal.png` (as built: `ux/rcp-terminal-qt.png`): the desktop app's hidden debug console for RCP (#28). It has times, the arrows → sent, ← reply and ⇐ event, a colour per kind, a filter for TIME events, and a completion list over the input line.
 
 ## The earlier mock-up
 
