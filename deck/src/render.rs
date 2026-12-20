@@ -5,15 +5,16 @@ use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
 
-use resvg::{tiny_skia, usvg};
+pub use resvg::tiny_skia;
+use resvg::usvg;
 
-use super::layout::KeyFace;
+use crate::face::KeyFace;
 
 /// The pixel size of a Stream Deck XL key.
 pub const SIZE: u32 = 96;
 
-const SKINS_JSON: &str = include_str!("../../../clients/qt/skins.json");
-const ANTONIO: &[u8] = include_bytes!("../../../clients/qt/fonts/Antonio.ttf");
+const SKINS_JSON: &str = include_str!("../../clients/qt/skins.json");
+const ANTONIO: &[u8] = include_bytes!("../../clients/qt/fonts/Antonio.ttf");
 pub const DEFAULT_SKIN: &str = "lcars";
 
 /// The pictograms, as in clients/qt/qml/Icon.qml: strokes on a 24 × 24 grid.
@@ -47,7 +48,7 @@ impl Skin {
     pub fn color(&self, token: &str) -> &str {
         self.tokens.get(token).and_then(|v| v.as_str()).filter(|s| s.starts_with('#')).unwrap_or_else(|| self.color("acc"))
     }
-    #[cfg(test)]
+    /// A colour token as RGB.
     pub fn rgb(&self, token: &str) -> [u8; 3] {
         hex(self.color(token))
     }
@@ -62,7 +63,7 @@ impl Skin {
     }
 }
 
-#[cfg(test)]
+/// #rrggbb as RGB.
 pub fn hex(s: &str) -> [u8; 3] {
     let v = u32::from_str_radix(s.trim_start_matches('#'), 16).unwrap_or(0);
     [(v >> 16) as u8, (v >> 8) as u8, v as u8]
@@ -249,7 +250,6 @@ pub fn image(face: &KeyFace, skin_name: &str) -> image::RgbaImage {
 }
 
 /// A key face as PNG bytes, for looking at.
-#[cfg(test)]
 pub fn png(face: &KeyFace, skin_name: &str) -> Vec<u8> {
     pixmap(face, skin_name).encode_png().expect("png")
 }
@@ -257,9 +257,7 @@ pub fn png(face: &KeyFace, skin_name: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deck::SKINS;
-    use crate::deck::layout::{self, faces};
-    use crate::demo;
+    use crate::SKINS;
 
     fn px(pm: &tiny_skia::Pixmap, x: u32, y: u32) -> [u8; 3] {
         let p = pm.pixel(x, y).unwrap().demultiply();
@@ -277,59 +275,38 @@ mod tests {
         }
         assert_eq!(skin("lcars").color("home"), "#b07a62");
         assert_eq!(skin("nope").color("home"), "#b07a62", "unknown skins fall back to LCARS");
-        let qml = include_str!("../../../clients/qt/qml/Icon.qml");
+        let qml = include_str!("../../clients/qt/qml/Icon.qml");
         for name in ["goal", "puck", "box", "pp", "timeout", "zamboni", "skate", "fade", "whistle", "next", "pause", "play", "shuffle", "auto"] {
             let p = icon_path(name).unwrap();
             assert!(qml.contains(p), "Icon.qml draws {name} the same way");
         }
     }
 
-    /// SD-04, SD-07, SD-10: a slot key has its colour along the top; the playing slot is lit; a played-out slot is gray.
+    /// SD-04, SD-07, SD-10: a key that presses has its colour along the top; a lit one is filled with it; a gray one is gray.
     #[test]
-    fn slot_keys_render_in_their_colours() {
-        let g = demo::game(None);
-        let k = faces(&g);
+    fn keys_render_in_their_colours() {
+        let key =
+            KeyFace { label: "Home goal".into(), sub: "Cued".into(), icon: "goal".into(), color: "home".into(), press: true, ..KeyFace::default() };
         for name in SKINS {
             let sk = skin(name);
-            let home = pixmap(&k[0], name);
-            assert!(near(px(&home, 48, 9), sk.rgb("home")), "{name}: the home goal key has the home colour on top");
-            assert!(near(px(&home, 6, 50), sk.rgb("panel")), "{name}: and the panel colour as its body");
-            assert!(near(px(&home, 0, 0), sk.rgb("bg")), "{name}: the background around the key");
-
-            let lit = pixmap(&k[2], name);
-            assert!(k[2].lit);
-            assert!(near(px(&lit, 6, 50), sk.rgb("pause")), "{name}: the playing slot is lit in its colour");
-
-            let gray = pixmap(&k[7], name);
-            assert!(k[7].gray);
-            assert!(near(px(&gray, 48, 9), sk.rgb("mute")), "{name}: a played-out slot is gray");
-            assert!(!near(px(&gray, 48, 9), sk.rgb("warm")));
+            let pm = pixmap(&key, name);
+            assert!(near(px(&pm, 48, 9), sk.rgb("home")), "{name}: the colour on top");
+            assert!(near(px(&pm, 6, 50), sk.rgb("panel")), "{name}: the panel colour as its body");
+            assert!(near(px(&pm, 0, 0), sk.rgb("bg")), "{name}: the background around the key");
+            let lit = pixmap(&KeyFace { lit: true, color: "pause".into(), ..key.clone() }, name);
+            assert!(near(px(&lit, 6, 50), sk.rgb("pause")), "{name}: lit in its colour");
+            let gray = pixmap(&KeyFace { gray: true, ..key.clone() }, name);
+            assert!(near(px(&gray, 48, 9), sk.rgb("mute")), "{name}: gray");
         }
     }
 
     #[test]
     fn blank_keys_are_the_background() {
-        let g = demo::game(None);
-        let k = faces(&g);
         for name in SKINS {
-            let pm = pixmap(&k[layout::MORE_SLOTS], name);
+            let pm = pixmap(&KeyFace::default(), name);
             let bg = skin(name).rgb("bg");
             assert!(pm.pixels().iter().all(|p| near([p.red(), p.green(), p.blue()], bg)), "{name}");
-        }
-    }
-
-    /// Every key of the demo renders in every skin, with something drawn on it.
-    #[test]
-    fn every_key_renders() {
-        let g = demo::game(None);
-        for name in SKINS {
-            for (i, f) in faces(&g).iter().enumerate() {
-                let pm = pixmap(f, name);
-                assert_eq!((pm.width(), pm.height()), (SIZE, SIZE));
-                let colours: std::collections::HashSet<_> = pm.pixels().iter().map(|p| (p.red(), p.green(), p.blue())).collect();
-                assert!(f.is_blank() || colours.len() > 3, "{name} key {i} has something on it");
-                assert_eq!(image(f, name).dimensions(), (SIZE, SIZE));
-            }
+            assert_eq!(image(&KeyFace::default(), name).dimensions(), (SIZE, SIZE));
         }
     }
 
@@ -354,26 +331,5 @@ mod tests {
         let short = |l: &str| l.len() <= 10;
         assert_eq!(wrap(short, "Blue Line Blues", 3), vec!["Blue Line", "Blues"]);
         assert_eq!(wrap(|l: &str| l.len() <= 1, "a b c d e f", 2), vec!["a", "b c d e f"]);
-    }
-
-    /// With RINKDJ_DECK_PNG=DIR, writes every key of the demo in every skin to DIR, to look at.
-    #[test]
-    fn write_pngs_when_asked() {
-        let Some(dir) = std::env::var_os("RINKDJ_DECK_PNG") else { return };
-        let dir = std::path::PathBuf::from(dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut g = demo::game(None);
-        for name in SKINS {
-            for (i, f) in faces(&g).iter().enumerate() {
-                std::fs::write(dir.join(format!("{name}-{i:02}.png")), png(f, name)).unwrap();
-            }
-        }
-        g.apply(crate::game::Command::Pause).unwrap();
-        g.apply(crate::game::Command::ClockToggle).unwrap();
-        for name in SKINS {
-            for i in [layout::PAUSE, layout::CLOCK, layout::NOW_SLOT] {
-                std::fs::write(dir.join(format!("{name}-{i:02}-b.png")), png(&faces(&g)[i], name)).unwrap();
-            }
-        }
     }
 }
