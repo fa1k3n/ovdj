@@ -21,6 +21,7 @@ jobs:
       - name: Engine
         run: |
           cargo test --locked --workspace
+          cargo test --locked -p rinkdj-rcp --all-features
           cargo build --release --locked -p rinkdj-engine
       - name: Desktop client
         run: |
