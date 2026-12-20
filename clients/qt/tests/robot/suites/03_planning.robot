@@ -32,6 +32,27 @@ Clicking A Queue Track Plays It
     Engine State Should Be    now.kind    queue
     Engine State Should Be    now.i    3
 
+Reshuffle During A Goal Song Keeps What Comes Back
+    [Tags]    DC-07
+    # Issue 7: pause music plays, a goal interrupts it, and Reshuffle must not change what comes back.
+    Controller Sends    {"cmd":"play_slot","slot":"pause"}
+    ${i}=    Engine State    now.i
+    ${title}=    Engine State    slots.2.tracks.${i}.t
+    Controller Sends    {"cmd":"play_slot","slot":"home"}
+    Engine State Should Be    now.id    home
+    Click    btn-reshuffle
+    Sleep    0.3s
+    ${i}=    Engine State    resume.i
+    Engine State Should Be    slots.2.tracks.${i}.t    ${title}
+    ${next}=    Engine State    slots.2.next
+    Should Not Be Equal As Integers    ${next}    ${i}
+    Go To    in-game
+    Text Should Contain    np-resume    ${title}
+    # leave the game as the next tests expect it, also when this one fails
+    [Teardown]    Run Keywords    Screenshot If Failed    AND    Go To    planning
+    ...    AND    Controller Sends    {"cmd":"score","team":"home","delta":-1}
+    ...    AND    Controller Sends    {"cmd":"panic"}
+
 Reshuffle Keeps Every Track
     [Tags]    DC-07
     Click    btn-reshuffle
