@@ -12,7 +12,8 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
   No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
   (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
-  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state). The OVR pages in `tests/ovr/` have the site's
+  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state,
+  `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). The OVR pages in `tests/ovr/` have the site's
   structure with invented teams and people.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
@@ -21,7 +22,8 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
   save rules of the `rinkdj-store` crate (`store/`, shared with the engine). The hub reaches the disk through a
   `Store`: `DiskStore` in the server, `MemStore` in the tests.
-- `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub.
+- `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
+- `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `rinkdj.toml`.
 - `src/spotify_edge.rs` (feature `spotify`): the SPOTIFY commands and Spotify lengths, done with the
@@ -48,6 +50,7 @@ A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
+A screen on another computer must then be paired once: the server prints a PIN in its log (see "Pairing").
 
 The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, as the
 engine).
@@ -110,10 +113,58 @@ override the file. `rinkdj.example.toml` shows them all. Unknown keys are an err
 | `rcp.address` | `127.0.0.1` | The address TCP and WebSocket listen on; `0.0.0.0` for other computers. `--listen`, `--ws` |
 | `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
+| `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
 | `[[channel]]` `id`, `output` | none | The sound output of each channel (not used yet). |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
+
+## Pairing
+
+Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or start a new game (#5). So:
+
+- **The server listens on 127.0.0.1 only** unless told otherwise (`--listen 0.0.0.0:5270`, `--ws 0.0.0.0:5271`, or
+  `rcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
+- **A screen on another computer pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
+  pairing, and prints it in its log while it listens beyond loopback; a trusted or paired screen shows it too
+  (the web screen's corner menu ⋯, "Pair another screen"). The new screen shows "Pair this screen", the operator
+  types the PIN and a name, and the screen gets a token that it keeps (the web screen in `localStorage`) and
+  sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
+  PIN cannot be guessed.
+- **The tokens** are kept in `DATA/rcp-screens.json` (mode 0600), with each screen's name, whether it is read
+  only, and when it was paired and last seen; `PAIRED` lists them (never the tokens) and `UNPAIR` forgets one.
+- **The WebSocket checks the Origin** of a browser page: the server's own pages (`--web`, reached by an IP address
+  or the machine's own name, `NAME` or `NAME.local`), pages on the server's machine (`localhost`, 127.x, ::1), and
+  the pages listed in `rcp.origins`; any other page is refused at the upgrade with 403. A page of another name
+  that is the same as the Host could be a web site whose name was pointed at the server (DNS rebinding), so it
+  needs `rcp.origins` too. A client with no Origin (not a browser) is let through: pairing covers it. TCP has no
+  Origin.
+
+A proxy on the server's machine (as `clients/rcp-web/dev/fake.mjs --proxy`) makes every screen behind it local:
+don't put one in front of a server that others can reach.
+
+### Proposed additions to the spec: pairing
+
+| Command | Reply |
+|---|---|
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair). A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
+| `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
+| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
+| `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds) |
+| `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
+
+**What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
+`503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `QUEUE … LIST|HISTORY`, `MIXER`/`START` without a value,
+`SESSION INFO|LIST`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
+
+**LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
+are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
+fight. Pairing is the step before that: whether a computer is let in at all. Both refuse with the same `503 …
+FAILED`, so a screen treats them alike ("not allowed now"). The spec's open question of "a password beyond LOCK"
+is answered by pairing instead of a password: a PIN that is shown only on the server and changes, a token per
+screen that can be taken back one at a time (`UNPAIR`), and nothing for the operator to remember or type during a
+game. When LOCK is built, a read-only screen cannot take a lock.
 
 ## Proposed additions to the spec
 

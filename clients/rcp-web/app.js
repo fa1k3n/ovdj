@@ -122,27 +122,24 @@ function main() {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const NAME = sessionStorage.getItem('rinkdj.name') || ('web-' + Math.random().toString(36).slice(2, 8));
   sessionStorage.setItem('rinkdj.name', NAME);
+  // A screen on another computer is paired once: the server's token, under the name it was paired with.
+  let paired = null;
+  try { paired = JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { /* none */ }
+  let access = null;   // full, readonly or none, as HELLO said
 
   // ---------- connection ----------
   let ws = null, backoff = 500, reqN = 0, refreshTimer = null;
   const pending = new Map();
+  // REQ ids new for each page load: the server remembers a screen's replies by its name for 60 s, so after a
+  // reload "w1" would get the old page's reply.
+  const REQ = 'w' + Math.random().toString(36).slice(2, 8) + '-';
   const framer = new Framer(onReply, onEvent);
 
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/rcp`);
     framer.buf = ''; framer.want = null;
-    ws.onopen = async () => {
-      try {
-        await send(`HELLO 0.1 ${NAME}`);
-        const st = await send('SUBSCRIBE');
-        S.duck = {};
-        if (st.line) applyState(JSON.parse(st.line));
-        await loadLog();
-        S.up = true; backoff = 500;
-        render();
-      } catch (e) { console.warn('RCP: start failed', e); ws.close(); }
-    };
+    ws.onopen = () => start();
     ws.onmessage = e => framer.feed(e.data);
     ws.onclose = () => {
       S.up = false;
@@ -154,11 +151,94 @@ function main() {
     };
   }
 
+  /** Say who this screen is; a screen the server does not know from another computer pairs first. */
+  async function start() {
+    try {
+      const h = await send(`HELLO 0.1 ${quote(paired ? paired.name : NAME)}` + (paired ? ` TOKEN ${paired.token}` : ''));
+      // The server forgot this screen (UNPAIR): pair again.
+      if (h.code === 503) { forgetLocally(); return showPair(); }
+      access = 'full';
+      try { access = JSON.parse(h.line).access || 'full'; } catch (e) { /* an older server */ }
+      if (access === 'none') return showPair();
+      $('pairview').hidden = true;
+      const st = await send('SUBSCRIBE');
+      S.duck = {};
+      if (st.line) applyState(JSON.parse(st.line));
+      await loadLog();
+      S.up = true; backoff = 500;
+      render();
+    } catch (e) { console.warn('RCP: start failed', e); ws.close(); }
+  }
+
+  // ---------- pairing (setup: shown only on a screen the server does not know yet) ----------
+  function showPair() {
+    backoff = 500;
+    const v = $('pairview');
+    if (v.hidden) {
+      v.hidden = false;
+      $('pairerr').textContent = '';
+      $('pairgo').disabled = false;
+      $('pin').value = '';
+      $('pin').focus();
+    }
+  }
+  function forgetLocally() { paired = null; localStorage.removeItem('rinkdj.pairing'); }
+  $('pin').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); };
+  $('pairform').onsubmit = async e => {
+    e.preventDefault();
+    const pin = $('pin').value, name = $('pairname').value.trim();
+    const err = $('pairerr');
+    if (!/^\d{6}$/.test(pin)) { err.textContent = 'The PIN has 6 digits.'; return; }
+    if (!name) { err.textContent = 'Give this screen a name, such as "Bench tablet".'; return; }
+    $('pairgo').disabled = true;
+    try {
+      const r = await send(`PAIR ${pin} ${quote(name)}${$('pairro').checked ? ' READONLY' : ''}`);
+      if (r.code === 201) {
+        const p = JSON.parse(r.line);
+        paired = { name: p.name, token: p.token };
+        localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
+        err.textContent = '';
+        await start();
+      } else if (r.code === 503) err.textContent = 'Too many wrong PINs. Wait for the next PIN on the RinkDJ computer (at most 5 minutes).';
+      else err.textContent = 'Wrong PIN. It changes every 5 minutes and after each pairing: check the RinkDJ computer.';
+    } catch (x) { err.textContent = 'Not connected to RinkDJ. Trying again…'; }
+    $('pairgo').disabled = false;
+  };
+
+  // The corner menu: pair another screen (its PIN), forget this one.
+  $('menubtn').onclick = () => {
+    const m = $('menu');
+    m.hidden = !m.hidden;
+    $('pinout').hidden = true;
+    $('forget').hidden = !paired;
+    $('pairother').hidden = access !== 'full';
+  };
+  $('pairother').onclick = async () => {
+    const out = $('pinout');
+    out.hidden = false;
+    out.textContent = 'Asking RinkDJ…';
+    try {
+      const r = await send('PAIR');
+      const p = r.code === 201 ? JSON.parse(r.line) : null;
+      const mins = p ? Math.max(1, Math.ceil(p.seconds / 60)) : 0;
+      out.innerHTML = !p ? 'Only a paired screen can show the PIN.'
+        : p.pin ? `Type this PIN on the new screen<b>${esc(p.pin)}</b>Good for ${mins} min, and for one screen.`
+          : `Pairing is closed after wrong PINs. A new PIN in ${mins} min.`;
+    } catch (x) { out.textContent = 'Not connected.'; }
+  };
+  $('forget').onclick = async () => {
+    if (!paired) return;
+    try { await send(`UNPAIR ${quote(paired.name)}`); } catch (x) { /* forgotten here anyway */ }
+    forgetLocally();
+    location.reload();
+  };
+  document.addEventListener('click', e => { if (!e.target.closest('.corner')) $('menu').hidden = true; });
+
   /** Send a command with a REQ id; resolves with the reply (ok or not), rejects when the connection drops. */
   function send(cmd) {
     return new Promise((res, rej) => {
       if (!ws || ws.readyState !== 1) return rej(new Error('not connected'));
-      const id = 'w' + (++reqN);
+      const id = REQ + (++reqN);
       pending.set(id, { res, rej, cmd });
       ws.send(`REQ ${id} ${cmd}\r\n`);
     });
@@ -167,6 +247,7 @@ function main() {
   async function act(cmd, what) {
     try {
       const r = await send(cmd);
+      if (r.code === 503) { toast(access === 'readonly' ? 'This screen is view only' : 'Not allowed: this screen is not paired'); return r; }
       if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? `${what}: nothing cued` : `${what || cmd}: ${r.code} ${r.text}`);
       return r;
     } catch (e) { toast('Not connected'); return null; }

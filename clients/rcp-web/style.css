@@ -154,5 +154,28 @@ body.hidden .ovr{display:none}body.hidden .main{grid-template-rows:auto minmax(0
   .brand{width:220px}.right{width:250px;gap:10px}.side2{width:160px}.score{gap:16px}.score .clk{padding:0 16px;min-width:140px}
 }
 
+/* the corner menu, and pairing (shown only until a screen on another computer is paired) */
+.corner{position:relative}
+.dots{font-size:22px;line-height:1;padding:2px 8px;border-radius:8px;color:var(--mute)}.dots:hover{background:var(--panel2);color:var(--text)}
+.menu{position:absolute;right:0;top:36px;z-index:30;min-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.menu button{padding:10px 12px;border-radius:8px;color:var(--text);font-size:14px}.menu button:hover{background:var(--panel2)}
+.pinout{padding:6px 12px 10px;color:var(--mute);font-size:13px}.pinout b{display:block;color:var(--acc);font-size:30px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.pairview{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(1200px 600px at 60% 30%,#13303a,#0b1a20)}
+.paircard{width:440px;padding:30px 34px;display:flex;flex-direction:column;gap:14px}
+.paircard .logo{margin-bottom:4px}
+.paircard h1{font-size:26px}
+.paircard p{color:var(--mute);line-height:1.45}
+.paircard label{display:flex;flex-direction:column;gap:6px;color:var(--mute);font-size:13px}
+.paircard input{font:inherit;color:var(--text);background:#0b1d23;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.paircard input:focus{outline:2px solid var(--acc);outline-offset:1px}
+.paircard .pin{font-size:34px;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+.paircard .pin::placeholder{color:#2c4a52}
+.paircard label.ro{flex-direction:row;align-items:center;gap:10px;font-size:14px}
+.paircard label.ro input{width:18px;height:18px;accent-color:var(--acc)}
+.primary{background:var(--acc);color:#06302d;font-weight:700;font-size:18px;text-align:center;border-radius:10px;padding:12px}
+.primary:disabled{opacity:.5;cursor:default}
+.paircard .err{color:var(--danger);min-height:20px;font-size:14px}
+
 /* A playing pad: a tap stops it. */
 .pad .tapstop{font-weight:700;letter-spacing:.02em;opacity:.9}

@@ -1,0 +1,155 @@
+# Pairing (#5): a screen from another computer does nothing until it is paired; one on the server's own machine
+# (every screen in the other session files) is trusted.
+media goals/a 10000
+pin 123456
+# The server's own screen sees the PIN.
+> PAIR
+< 201 PAIR OK
+< {"pin":"123456","seconds":300}
+> PAIRED
+< 200 PAIRED OK
+<
+
+[tablet] remote
+# Not paired: HELLO, PING, VERSION and BYE work; anything else is 503, as under LOCK.
+> HELLO 0.1 tablet
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"none"}
+> PING
+< 201 PING OK
+< PONG
+> PLAY 1-60 goals/a
+< 503 PLAY FAILED
+> SUBSCRIBE
+< 503 SUBSCRIBE FAILED
+> REQ r1 SESSION DELETE x
+< RES r1 503 SESSION FAILED
+> PAIR
+< 503 PAIR FAILED
+> PAIRED
+< 503 PAIRED FAILED
+> UNPAIR tablet
+< 503 UNPAIR FAILED
+# Lines that do not parse are still answered as such.
+> FOO
+< 400 ERROR
+< FOO
+# Not paired, it does not take the name of a screen that is: the server's screen keeps its connection.
+[screen]
+> HELLO 0.1 bench
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+[intruder] remote
+> HELLO 0.1 bench
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"none"}
+# A wrong PIN.
+[tablet]
+> PAIR 654321 "Tablet"
+< 403 PAIR ERROR
+# The right one: a token, and the screen may do everything.
+> PAIR 123456 "Tablet"
+< 201 PAIR OK
+<$ token
+> HELLO 0.1 Tablet TOKEN $token
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+> PLAY 1-60 goals/a
+< 202 PLAY OK
+# A PIN pairs one screen.
+[scoreboard] remote
+> PAIR 123456 "Scoreboard" READONLY
+< 403 PAIR ERROR
+pin 222222
+> PAIR 222222 "Scoreboard" READONLY
+< 201 PAIR OK
+<~ {"name":"Scoreboard","readonly":true}
+# Read only: it may follow the game, not change it; it may forget itself.
+> HELLO 0.1 Scoreboard
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"readonly"}
+> SUBSCRIBE MATCH
+< 201 SUBSCRIBE OK
+< ...
+> MATCH INFO
+< 201 MATCH OK
+< ...
+> CLS
+< 200 CLS OK
+< goals/a 10000
+<
+> PLAY 1-60 goals/a
+< 503 PLAY FAILED
+> MATCH SET SCORE 1 0
+< 503 MATCH FAILED
+> PAIR
+< 503 PAIR FAILED
+> UNPAIR Tablet
+< 503 UNPAIR FAILED
+
+# The server's screen sees who is paired (never their tokens), and forgets the tablet: its connection closes.
+[screen]
+> PAIRED
+< 200 PAIRED OK
+< {"name":"Tablet","readonly":false,"paired":0,"last_seen":0,"connected":true}
+< {"name":"Scoreboard","readonly":true,"paired":0,"last_seen":0,"connected":true}
+<
+> UNPAIR Nobody
+< 404 UNPAIR ERROR
+> UNPAIR Tablet
+< 202 UNPAIR OK
+[tablet]
+< (closed)
+# Its token is no good now: pair again.
+[tablet again] remote
+> HELLO 0.1 Tablet TOKEN $token
+< 503 HELLO FAILED
+> PLAY 1-60 goals/a
+< 503 PLAY FAILED
+
+# The scoreboard forgets itself.
+[scoreboard]
+> UNPAIR Scoreboard
+< 202 UNPAIR OK
+< (closed)
+
+# On the server's own machine a token is not needed, and a stale one does no harm.
+[local]
+> HELLO 0.1 local TOKEN nonsense
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+
+# Five wrong PINs close pairing until the next PIN is due (5 minutes), even for the right PIN.
+[guesser] remote
+pin 333333
+> PAIR 000001 g
+< 403 PAIR ERROR
+> PAIR 000002 g
+< 403 PAIR ERROR
+> PAIR 000003 g
+< 403 PAIR ERROR
+> PAIR 000004 g
+< 403 PAIR ERROR
+> PAIR 000005 g
+< 403 PAIR ERROR
+> PAIR 333333 g
+< 503 PAIR FAILED
+[screen]
+> PAIR
+< 201 PAIR OK
+< {"pin":null,"seconds":300}
+@ +300000
+pin 444444
+> PAIR
+< 201 PAIR OK
+< {"pin":"444444","seconds":300}
+
+# A paired screen stays paired after a restart.
+[phone] remote
+> PAIR 444444 Phone
+< 201 PAIR OK
+<$ token
+restart
+> HELLO 0.1 Phone TOKEN $token
+< 201 HELLO OK
+< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
