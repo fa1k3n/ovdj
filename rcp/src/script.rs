@@ -8,7 +8,11 @@
 //!   expected line has them (an array is compared as JSON too). `<` alone is an empty line, and `< ...` any one line. `<~ {json}` is a JSON object
 //!   that has at least these keys, with these values (and so on in the objects within). `< (closed)` means the server closed the connection.
 //! - `@ +ms` moves the clock forward.
-//! - `[name]` talks as another screen from here on (a new connection the first time).
+//! - `[name]` talks as another screen from here on (a new connection the first time, from the server's own
+//!   machine); `[name] remote` connects it from another computer, so it must pair first.
+//! - `pin 123456` sets the pairing PIN.
+//! - `<$ key`: the next line is a JSON object; its `key` is kept, and `$key` in a later `>` line is replaced
+//!   by it (a token from `PAIR`).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length` puts a clip in the fake media index.
 //! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
@@ -33,6 +37,8 @@ use crate::state::{MemStore, State};
 struct Screen {
     id: Id,
     got: VecDeque<String>,
+    /// Connected from another computer.
+    remote: bool,
 }
 
 /// Run a session file; the error names the line that failed and why.
@@ -47,7 +53,8 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
     let mut now = 0u64;
-    screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
+    let mut vars: Vec<(String, String)> = Vec::new();
+    screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new(), remote: false });
 
     for (n, raw) in text.lines().enumerate() {
         let at = |msg: String| format!("line {}: {}\n    {}", n + 1, raw, msg);
@@ -59,12 +66,26 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             Some(x) => Err(at(format!("{} line(s) not expected, first: {x}", s.got.len()))),
             None => Ok(()),
         };
-        if let Some(name) = l.strip_prefix('[').and_then(|x| x.strip_suffix(']')) {
-            ensure_read(&screens[&cur])?;
+        let sub = |line: &str| vars.iter().fold(line.to_string(), |l, (k, v)| l.replace(&format!("${k}"), v));
+        if let Some((name, remote)) =
+            l.strip_prefix('[').and_then(|x| x.strip_suffix(']').map(|n| (n, false)).or_else(|| x.strip_suffix("] remote").map(|n| (n, true))))
+        {
+            if let Some(s) = screens.get(&cur) {
+                ensure_read(s)?;
+            }
             cur = name.to_string();
             if !screens.contains_key(&cur) {
-                screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
+                screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
             }
+        } else if let Some(pin) = l.strip_prefix("pin ") {
+            hub.pairing.set_pin(pin.trim(), now);
+        } else if let Some(key) = l.strip_prefix("<$ ") {
+            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
+            let v = serde_json::from_str::<Value>(&got).ok().and_then(|j| j.get(key.trim()).and_then(Value::as_str).map(String::from));
+            let v = v.ok_or_else(|| at(format!("got: {got}")))?;
+            vars.retain(|(k, _)| k != key.trim());
+            vars.push((key.trim().to_string(), v));
         } else if l == "restart" {
             for s in screens.values() {
                 ensure_read(s)?;
@@ -76,8 +97,9 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
                 hub.restore(st);
             }
+            let remote = screens.get(&cur).is_some_and(|s| s.remote);
             screens.clear();
-            screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
+            screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
         } else if l == "disconnect" {
             let s = screens.remove(&cur).ok_or_else(|| at("no such screen".into()))?;
             ensure_read(&s)?;
@@ -136,13 +158,13 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
         } else if let Some(line) = l.strip_prefix(">> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
-            let out = hub.line(s.id, line, now);
+            let out = hub.line(s.id, &sub(line), now);
             deliver(out, &mut screens);
             screens.get_mut(&cur).expect("screen").got.clear();
         } else if let Some(line) = l.strip_prefix("> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
-            let out = hub.line(s.id, line, now);
+            let out = hub.line(s.id, &sub(line), now);
             deliver(out, &mut screens);
         } else if let Some(want) = l.strip_prefix("<~ ") {
             let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;

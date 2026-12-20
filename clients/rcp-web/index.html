@@ -17,6 +17,12 @@
   <div class="right">
     <button class="chip" id="ovrchip" hidden></button>
     <span id="conn" class="conn">○ Connecting</span>
+    <span class="corner"><button class="dots" id="menubtn" aria-label="Screen menu">⋯</button>
+      <div class="menu" id="menu" hidden>
+        <button id="pairother">Pair another screen</button>
+        <div class="pinout" id="pinout" hidden></div>
+        <button id="forget">Forget this screen</button>
+      </div></span>
   </div>
 </header>
 
@@ -58,6 +64,19 @@
   <ol class="queue" id="dqueue"></ol>
   <div class="dsub">Library <input id="dfilter" placeholder="Filter"></div>
   <ul class="clips" id="dclips"></ul>
+</div>
+
+<div class="pairview" id="pairview" hidden>
+  <form class="card paircard" id="pairform" autocomplete="off">
+    <div class="logo">♪</div>
+    <h1>Pair this screen</h1>
+    <p>Type the PIN shown on the RinkDJ computer. This is needed once per screen.</p>
+    <input id="pin" class="pin" inputmode="numeric" maxlength="6" placeholder="000000" aria-label="PIN" required>
+    <label>Name of this screen<input id="pairname" maxlength="60" placeholder="Bench tablet" required></label>
+    <label class="ro"><input type="checkbox" id="pairro"> View only (a scoreboard: it cannot change anything)</label>
+    <button class="primary" type="submit" id="pairgo">Pair</button>
+    <div class="err" id="pairerr" role="alert"></div>
+  </form>
 </div>
 
 <div id="toast"></div>

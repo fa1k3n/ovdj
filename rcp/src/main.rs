@@ -26,8 +26,8 @@ const HELP: &str =
   --config  settings (see rinkdj.example.toml); the options below override it
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
   --data    where the state, the sessions and the media index are kept (default ~/.local/share/rinkdj)
-  --listen  RCP over TCP (default 127.0.0.1:5270)
-  --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271)
+  --listen  RCP over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
+  --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271; 0.0.0.0:5271 for other computers)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
   --sound   play through the default sound output (needs the `sound` feature)
   --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
@@ -108,7 +108,10 @@ async fn main() -> std::io::Result<()> {
         eprintln!("--data {}: {e}", data.display());
         std::process::exit(2)
     });
-    let mut hub = Hub::new(core).with_store(Box::new(store));
+    let mut hub =
+        Hub::new(core).with_pairing(rcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
+    hub = hub.with_store(Box::new(store));
+    hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     // A damaged state does not stop the server: it starts from the backup, or from the default lanes, and says so.
     let mut restored = Vec::new();
     match loaded {
@@ -144,7 +147,7 @@ async fn main() -> std::io::Result<()> {
     for a in &restored {
         audio(a);
     }
-    let shared = Shared::new(hub, audio);
+    let shared = Shared::new(hub, audio).with_origins(config.rcp.origins.clone());
     // The watcher lasts as long as the server; what it sees goes to the hub.
     let _watch = index.map(|ix| {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -175,6 +178,12 @@ async fn main() -> std::io::Result<()> {
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
     eprintln!("RCP on {listen} (TCP) and ws://{ws}/rcp; {}", if sound { "sound on the default output" } else { "the audio is fake" });
+    if [&tcp, &wsl].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback())) {
+        eprintln!(
+            "screens on other computers must pair: they ask for the PIN shown below (paired screens are in {})",
+            data.join(rcp::state::SCREENS_FILE).display()
+        );
+    }
     if let Some(dir) = &web {
         eprintln!("the files in {} on http://{ws}/", dir.display());
     }

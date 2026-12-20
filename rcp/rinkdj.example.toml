@@ -12,10 +12,13 @@ data = "/var/lib/rinkdj"
 
 [rcp]
 # The address TCP and WebSocket listen on; 0.0.0.0 lets the other computers in the rink in.
+# A screen on another computer must then be paired once: it asks for the PIN in the server's log.
 address = "127.0.0.1"
 tcp_port = 5270
 # RCP over WebSocket (path /rcp), for browser screens.
 ws_port = 5271
+# Web pages that may open the WebSocket besides the server's own (--web) and pages on its machine.
+origins = []
 
 # Not used yet: the sound output of each channel, for the audio engine.
 [[channel]]

@@ -10,8 +10,9 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, Core, Event, Fx, MediaChange, Reply};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, Refusal, SessionOp, Topic};
+use crate::line::{self, Addr, Command, PairWith, Refusal, SessionOp, Topic};
 use crate::ovr;
+use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
 
 pub type Id = u64;
@@ -30,6 +31,11 @@ pub struct Out {
 
 struct Client {
     name: Option<String>,
+    access: Access,
+    /// Whether it connected from the server's own machine.
+    trusted: bool,
+    /// The paired screen it is, by its token.
+    screen: Option<String>,
     topics: HashSet<Topic>,
     seq: u64,
 }
@@ -55,6 +61,10 @@ pub struct Hub {
     manual: SavedMatch,
     /// The last warning for the operator (a damaged file, a failed save), until the server restarts.
     warning: Option<String>,
+    /// The paired screens and the PIN.
+    pub pairing: Pairing,
+    /// Unix seconds at the hub's time 0, for when a screen was last seen.
+    pub epoch: u64,
 }
 
 impl Hub {
@@ -75,6 +85,8 @@ impl Hub {
             told: (None, false),
             manual: SavedMatch::default(),
             warning: None,
+            pairing: Pairing::fixed(),
+            epoch: 0,
         };
         h.base = state::fingerprint(&h.show());
         h
@@ -83,7 +95,29 @@ impl Hub {
     /// Keep the state and the sessions in `store`.
     pub fn with_store(mut self, store: Box<dyn Store>) -> Hub {
         self.store = store;
+        // A damaged file: nobody is paired, and the operator is told.
+        if let Err(e) = self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(()))) {
+            self.warn(format!("{e}: pair the screens again"));
+        }
         self
+    }
+
+    /// Pair with these: the operating system's random bytes in the server.
+    pub fn with_pairing(mut self, pairing: Pairing) -> Hub {
+        let screens = self.pairing.to_json();
+        self.pairing = pairing;
+        self.pairing.load(&screens).expect("our own JSON");
+        self
+    }
+
+    fn wall(&self, now: u64) -> u64 {
+        self.epoch + now / 1000
+    }
+
+    fn save_screens(&mut self, out: &mut Out) {
+        if let Err(e) = self.store.put_screens(self.pairing.to_json()) {
+            self.warn_into(e, out);
+        }
     }
 
     /// Start from a saved state, nothing playing. Gives the audio instructions for its levels and curves.
@@ -178,11 +212,26 @@ impl Hub {
         state
     }
 
+    /// A screen on the server's own machine: trusted.
     pub fn connect(&mut self) -> Id {
+        self.connect_from(true)
+    }
+
+    /// A screen from another computer (not `trusted`) may do nothing until it is paired.
+    pub fn connect_from(&mut self, trusted: bool) -> Id {
         let id = self.next;
         self.next += 1;
-        self.clients.insert(id, Client { name: None, topics: HashSet::new(), seq: 0 });
+        let access = if trusted { Access::Full } else { Access::None };
+        self.clients.insert(id, Client { name: None, access, trusted, screen: None, topics: HashSet::new(), seq: 0 });
         id
+    }
+
+    /// Whether this screen may send this line now (lines that do not parse are answered by the hub).
+    pub fn allowed(&self, id: Id, text: &str) -> bool {
+        match line::parse(text).cmd {
+            Ok(cmd) => self.clients.get(&id).is_some_and(|c| may(c, &cmd)),
+            Err(_) => true,
+        }
     }
 
     pub fn disconnect(&mut self, id: Id) {
@@ -216,6 +265,8 @@ impl Hub {
         let mut reply: Vec<String> = match r.cmd {
             Err(Refusal::Unknown) => vec!["400 ERROR".into(), r.text.clone()],
             Err(e) => vec![format!("{} {} ERROR", e.code(), r.name)],
+            // Not paired, or a read-only screen: as the spec's LOCK refuses a command, 503.
+            Ok(cmd) if !may(&self.clients[&id], &cmd) => vec![format!("503 {} FAILED", r.name)],
             Ok(cmd) => self.run(id, &r.name, cmd, now, &mut fx, &mut out),
         };
         if let Some(req) = &r.req {
@@ -232,9 +283,33 @@ impl Hub {
     fn run(&mut self, id: Id, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
         let ok = |code: u16| format!("{code} {name} OK");
         match cmd {
-            Command::Hello { version, name: who } => {
+            Command::Hello { version, name: who, token } => {
                 if version != crate::PROTOCOL {
                     return vec![format!("403 {name} ERROR")];
+                }
+                let c = &self.clients[&id];
+                let hello = |access: Access| {
+                    vec![ok(201), json!({"server": crate::SERVER, "protocol": crate::PROTOCOL, "access": access.as_str()}).to_string()]
+                };
+                match token.as_deref().map(|t| self.pairing.screen(t).map(|s| (s.name.clone(), s.readonly))) {
+                    // A paired screen: its token, under its own name.
+                    Some(Some((paired, readonly))) if paired == who => {
+                        let wall = self.wall(now);
+                        self.pairing.seen(&paired, wall);
+                        self.save_screens(out);
+                        let c = self.clients.get_mut(&id).expect("client");
+                        c.screen = Some(paired);
+                        if !c.trusted {
+                            c.access = if readonly { Access::ReadOnly } else { Access::Full };
+                        }
+                    }
+                    // On the server's own machine a token is not needed.
+                    _ if c.trusted => {}
+                    // A token not known (forgotten with UNPAIR), or another screen's: pair again.
+                    Some(_) => return vec![format!("503 {name} FAILED")],
+                    // Not paired: it may pair, but not take a name (nor a screen's place, nor its replies).
+                    None if c.access == Access::None => return hello(Access::None),
+                    None => {}
                 }
                 // The same screen again: the older connection is closed, its remembered replies carry over.
                 let older: Vec<Id> = self.clients.iter().filter(|(i, c)| **i != id && c.name.as_deref() == Some(&who)).map(|(i, _)| *i).collect();
@@ -244,8 +319,82 @@ impl Hub {
                 }
                 let mine = self.replies.remove(&format!("#{id}")).unwrap_or_default();
                 self.replies.entry(format!("@{who}")).or_default().extend(mine);
-                self.clients.get_mut(&id).expect("client").name = Some(who);
-                vec![ok(201), json!({"server": crate::SERVER, "protocol": crate::PROTOCOL}).to_string()]
+                let c = self.clients.get_mut(&id).expect("client");
+                c.name = Some(who);
+                hello(c.access)
+            }
+            Command::Pair(None) => match self.pairing.pin(now) {
+                (Some(pin), left) => vec![ok(201), json!({"pin": pin, "seconds": left.div_ceil(1000)}).to_string()],
+                // Closed after wrong PINs: when the next one comes.
+                (None, left) => vec![ok(201), json!({"pin": null, "seconds": left.div_ceil(1000)}).to_string()],
+            },
+            Command::Pair(Some(PairWith { pin, name: screen, readonly })) => {
+                let wall = self.wall(now);
+                match self.pairing.pair(&pin, &screen, readonly, now, wall) {
+                    Ok(token) => {
+                        eprintln!("paired the screen {screen:?}{}", if readonly { " (read only)" } else { "" });
+                        self.save_screens(out);
+                        // A screen paired again under this name: its old token is gone, and so is its connection.
+                        for (i, c) in self.clients.iter_mut() {
+                            if *i != id && c.screen.as_deref() == Some(&screen) {
+                                c.screen = None;
+                                if !c.trusted {
+                                    c.access = Access::None;
+                                    out.close.push(*i);
+                                }
+                            }
+                        }
+                        let c = self.clients.get_mut(&id).expect("client");
+                        c.screen = Some(screen.clone());
+                        if !c.trusted {
+                            c.access = if readonly { Access::ReadOnly } else { Access::Full };
+                        }
+                        vec![ok(201), json!({"name": screen, "token": token, "readonly": readonly}).to_string()]
+                    }
+                    Err(e) => {
+                        eprintln!("pairing refused: {}", if e.code() == 503 { "closed after wrong PINs" } else { "a wrong PIN or name" });
+                        vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
+                    }
+                }
+            }
+            Command::Paired => {
+                let connected: HashSet<&str> = self.clients.values().filter_map(|c| c.screen.as_deref()).collect();
+                reply_lines(
+                    name,
+                    Reply::List(
+                        self.pairing
+                            .screens()
+                            .iter()
+                            .map(|s| {
+                                json!({"name": s.name, "readonly": s.readonly, "paired": s.paired, "last_seen": s.last_seen, "connected": connected.contains(s.name.as_str())})
+                                    .to_string()
+                            })
+                            .collect(),
+                    ),
+                )
+            }
+            Command::Unpair(screen) => {
+                if !self.pairing.unpair(&screen) {
+                    return vec![format!("404 {name} ERROR")];
+                }
+                eprintln!("forgot the screen {screen:?}");
+                self.save_screens(out);
+                // Its connections end; from another computer it must pair again.
+                for (i, c) in &self.clients {
+                    if c.screen.as_deref() == Some(&screen) && !c.trusted {
+                        out.close.push(*i);
+                    }
+                }
+                for c in self.clients.values_mut() {
+                    if c.screen.as_deref() == Some(&screen) {
+                        c.screen = None;
+                        // Nothing more from it, even what it sends before the connection is gone.
+                        if !c.trusted {
+                            c.access = Access::None;
+                        }
+                    }
+                }
+                vec![ok(202)]
             }
             Command::Subscribe(topics) => {
                 let c = self.clients.get_mut(&id).expect("client");
@@ -516,6 +665,16 @@ impl Hub {
             m.retain(|_, (_, at)| now.saturating_sub(*at) < REMEMBER_MS);
         }
         out
+    }
+}
+
+/// Whether a screen may send this command: everything when trusted or paired; a read-only screen what changes
+/// nothing; one not paired only what pairs it. A paired screen may always forget itself.
+fn may(c: &Client, cmd: &Command) -> bool {
+    match c.access {
+        Access::Full => true,
+        Access::ReadOnly => cmd.reads_only() || matches!(cmd, Command::Unpair(n) if c.screen.as_deref() == Some(n)),
+        Access::None => cmd.before_pairing(),
     }
 }
 

@@ -1,7 +1,7 @@
 //! RCP over TCP and WebSocket at once, on one hub: a screen on each sees what the other does.
 
 use std::collections::VecDeque;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,6 +15,7 @@ use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -24,9 +25,19 @@ struct TcpScreen {
     wr: OwnedWriteHalf,
 }
 
+/// A connection from 127.0.0.2, which the pairing tests take for another computer.
+async fn from_elsewhere(at: SocketAddr) -> TcpStream {
+    let sock = tokio::net::TcpSocket::new_v4().unwrap();
+    sock.bind(SocketAddr::new(Ipv4Addr::new(127, 0, 0, 2).into(), 0)).unwrap();
+    sock.connect(at).await.unwrap()
+}
+
 impl TcpScreen {
     async fn new(at: SocketAddr) -> TcpScreen {
-        let (rd, wr) = TcpStream::connect(at).await.unwrap().into_split();
+        TcpScreen::over(TcpStream::connect(at).await.unwrap())
+    }
+    fn over(s: TcpStream) -> TcpScreen {
+        let (rd, wr) = s.into_split();
         TcpScreen { rd: BufReader::new(rd).lines(), wr }
     }
     async fn send(&mut self, text: &str) {
@@ -46,6 +57,16 @@ impl WsScreen {
     async fn new(at: SocketAddr) -> WsScreen {
         let (sock, _) = tokio_tungstenite::connect_async(format!("ws://{at}/rcp")).await.unwrap();
         WsScreen { sock, got: VecDeque::new() }
+    }
+    /// From 127.0.0.2, as a browser page of this origin.
+    async fn from_elsewhere(at: SocketAddr, origin: Option<&str>) -> Result<WsScreen, String> {
+        let mut req = format!("ws://{at}/rcp").into_client_request().unwrap();
+        if let Some(o) = origin {
+            req.headers_mut().insert("origin", o.parse().unwrap());
+        }
+        let stream = MaybeTlsStream::Plain(from_elsewhere(at).await);
+        let (sock, _) = tokio_tungstenite::client_async(req, stream).await.map_err(|e| e.to_string())?;
+        Ok(WsScreen { sock, got: VecDeque::new() })
     }
     async fn send(&mut self, text: &str) {
         self.sock.send(Message::text(text)).await.unwrap();
@@ -133,4 +154,60 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     assert!(got.starts_with("HTTP/1.1 200"), "{got}");
     assert!(got.contains("<title>screen</title>"), "{got}");
     let _ = std::fs::remove_dir_all(&web);
+}
+
+/// Pairing over the network: 127.0.0.1 is the server's own machine, 127.0.0.2 another computer.
+#[tokio::test]
+async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused() {
+    let mut core = Core::new();
+    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
+    let shared = Shared::new(Hub::new(core), Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
+    tokio::spawn(serve(shared, tcp, ws, None));
+
+    // The server's own machine: trusted, and it can see the PIN.
+    let mut local = TcpScreen::new(tcp_at).await;
+    local.send("HELLO 0.1 bench\r\nPAIR\r\n").await;
+    assert_eq!(local.next().await, "201 HELLO OK");
+    assert!(local.next().await.contains(r#""access":"full""#));
+    assert_eq!(local.next().await, "201 PAIR OK");
+    let pin: serde_json::Value = serde_json::from_str(&local.next().await).unwrap();
+    let pin = pin["pin"].as_str().unwrap().to_string();
+    assert_eq!(pin.len(), 6);
+
+    // Another computer over TCP: refused until paired.
+    let mut far = TcpScreen::over(from_elsewhere(tcp_at).await);
+    far.send("HELLO 0.1 laptop\r\nPLAY 1-60 goals/a\r\nPAIR 000000 laptop\r\n").await;
+    assert_eq!(far.next().await, "201 HELLO OK");
+    assert!(far.next().await.contains(r#""access":"none""#));
+    assert_eq!(far.next().await, "503 PLAY FAILED");
+    assert_eq!(far.next().await, if pin == "000000" { "201 PAIR OK" } else { "403 PAIR ERROR" });
+
+    // A browser on another computer: a page of another web site is refused at the upgrade.
+    let e = WsScreen::from_elsewhere(ws_at, Some("https://example.com")).await.err().expect("refused");
+    assert!(e.contains("403"), "{e}");
+    // The server's own page: it pairs, and then it may play.
+    let own = format!("http://{ws_at}");
+    let mut tablet = WsScreen::from_elsewhere(ws_at, Some(&own)).await.unwrap();
+    tablet.send("PLAY 1-60 goals/a").await;
+    assert_eq!(tablet.next().await, "503 PLAY FAILED");
+    tablet.send(&format!("PAIR {pin} \"Tablet\"")).await;
+    assert_eq!(tablet.next().await, "201 PAIR OK");
+    let paired: serde_json::Value = serde_json::from_str(&tablet.next().await).unwrap();
+    let token = paired["token"].as_str().unwrap().to_string();
+    tablet.send("PLAY 1-60 goals/a").await;
+    assert_eq!(tablet.next().await, "202 PLAY OK");
+
+    // Next time it says who it is with the token.
+    let mut again = WsScreen::from_elsewhere(ws_at, Some(&own)).await.unwrap();
+    again.send(&format!("HELLO 0.1 Tablet TOKEN {token}\r\nSTOP 1-60")).await;
+    assert_eq!(again.next().await, "201 HELLO OK");
+    assert!(again.next().await.contains(r#""access":"full""#));
+    assert_eq!(again.next().await, "202 STOP OK");
+    // A wrong token is refused.
+    let mut forged = TcpScreen::over(from_elsewhere(tcp_at).await);
+    forged.send(&format!("HELLO 0.1 Tablet TOKEN {}\r\n", "0".repeat(64))).await;
+    assert_eq!(forged.next().await, "503 HELLO FAILED");
 }
