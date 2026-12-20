@@ -87,7 +87,12 @@ function stopCommands(channels) {
   return Object.keys(channels).map(c => `STOP ${c} MIX 800`);
 }
 
-if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands }; }
+/** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
+function padCommand(state, addr) {
+  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
+}
+
+if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand }; }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
 function main() {
@@ -416,9 +421,11 @@ function main() {
 
   function padHtml(x, cls) {
     const v = laneView(x);
-    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}">
+    // A playing pad says that a tap stops it; the song's title stays in the now-playing card.
+    const sub = v.st === 'playing' ? '<small class="tapstop">■ Tap to stop</small>' : `<small>${esc(v.clip ? title(v.clip) : 'Nothing cued')}</small>`;
+    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}">
       <span class="fill"></span><span class="st">${esc(v.label)} <span class="left" data-left="${v.st === 'playing' || v.st === 'suspended' ? x.addr : ''}"></span></span>
-      <b>${esc(x.lane.name || x.addr)}</b><small>${esc(v.clip ? title(v.clip) : 'Nothing cued')}</small></button>`;
+      <b>${esc(x.lane.name || x.addr)}</b>${sub}</button>`;
   }
 
   function drawPads() {
@@ -576,7 +583,7 @@ function main() {
   document.addEventListener('click', e => {
     const pad = e.target.closest('[data-play]');
     if (pad) {
-      act(`PLAY ${pad.dataset.play}`, `${pad.querySelector('b').textContent}`).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
+      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
       return;
     }
     if (!e.target.closest('.games')) $('gamelist').hidden = true;
