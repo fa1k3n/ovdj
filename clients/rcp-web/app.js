@@ -72,7 +72,22 @@ class Framer {
   }
 }
 
-if (typeof module !== 'undefined') { module.exports = { split, quote, Framer }; }
+// Stop and Announce act on every channel: music can play on any lane, crowd sound effects included (channel 2).
+/** Is any channel ducked? `channels` is the state's channel map. */
+function anyDucked(channels) {
+  return Object.values(channels).some(c => c && c.duck !== undefined && c.duck < 0.999);
+}
+/** The commands for the Announce button: duck every channel to `pct` %, or bring every channel back. */
+function announceCommands(channels, pct) {
+  const all = Object.keys(channels);
+  return anyDucked(channels) ? all.map(c => `MIXER ${c} DUCK 1.0 800`) : all.map(c => `MIXER ${c} DUCK ${(pct / 100).toFixed(2)} 300`);
+}
+/** The commands for Stop music: fade out every channel. */
+function stopCommands(channels) {
+  return Object.keys(channels).map(c => `STOP ${c} MIX 800`);
+}
+
+if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands }; }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
 function main() {
@@ -415,9 +430,8 @@ function main() {
   }
 
   function drawAnn() {
-    const ch = S.channels[1];
-    const duck = ch ? ch.duck : 1;
-    const on = duck !== undefined && duck < 0.999;
+    const on = anyDucked(S.channels);
+    const duck = Math.min(1, ...Object.values(S.channels).map(c => c.duck ?? 1));
     const a = $('ann');
     a.classList.toggle('on', on);
     a.innerHTML = on ? `<b>Announcing</b>Music at ${Math.round(duck * 100)}%. Tap to bring it back` : `<b>Announce</b>Tap to lower the music to ${local.duck}%`;
@@ -567,12 +581,9 @@ function main() {
     }
     if (!e.target.closest('.games')) $('gamelist').hidden = true;
   });
-  $('ann').onclick = () => {
-    const duck = S.channels[1] ? S.channels[1].duck : 1;
-    act(duck < 0.999 ? 'MIXER 1 DUCK 1.0 800' : `MIXER 1 DUCK ${(local.duck / 100).toFixed(2)} 300`);
-  };
+  $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c); };
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
-  $('stop').onclick = () => act('STOP 1 MIX 800');
+  $('stop').onclick = () => { for (const c of stopCommands(S.channels)) act(c); };
   $('hide').onclick = () => { local.hidden = true; localStorage.setItem('rinkdj.ovrHidden', '1'); render(); };
   $('ovrchip').onclick = () => { local.hidden = false; localStorage.setItem('rinkdj.ovrHidden', '0'); render(); };
   $('poller').onclick = () => {

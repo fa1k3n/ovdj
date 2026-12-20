@@ -7,9 +7,9 @@
 //! - [`line`] and [`hub`]: lines to commands, and replies and events to lines; who is subscribed, `seq`, `REQ`
 //!   replies remembered for a resend. Still no I/O: the hub is handed lines and the time, and gives lines back.
 //! - Edges, outside this library's core: [`server`] (TCP and WebSocket, feature `server`), [`sound`] (the audio
-//!   engine; rodio with feature `sound`), the media scanner ([`media`], feature `media`), and the OVR fetcher
-//!   ([`ovr_fetch`], feature `ovr`; [`ovr`] is its pure parser). Each can be replaced by a fake, as [`script`]
-//!   and the sound tests do.
+//!   engine; rodio with feature `sound`), the media scanner ([`media`], feature `media`), the OVR fetcher
+//!   ([`ovr_fetch`], feature `ovr`; [`ovr`] is its pure parser), and Spotify ([`spotify_edge`], feature `spotify`;
+//!   the hub's side is its jobs). Each can be replaced by a fake, as [`script`] and the sound tests do.
 
 #[cfg(feature = "server")]
 pub mod config;
@@ -27,6 +27,8 @@ pub mod script;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod sound;
+#[cfg(feature = "spotify")]
+pub mod spotify_edge;
 pub mod state;
 
 /// The protocol version that HELLO accepts.

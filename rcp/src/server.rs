@@ -24,7 +24,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Mutex, mpsc};
 
 use crate::core::Audio;
-use crate::hub::{Hub, Id, Out};
+use crate::hub::{Hub, Id, Job, Out};
 
 /// A connection's lines for one turn; `None` closes it.
 type Tx = mpsc::UnboundedSender<Option<Vec<String>>>;
@@ -32,12 +32,16 @@ type Tx = mpsc::UnboundedSender<Option<Vec<String>>>;
 /// Where the audio instructions go: the sound edge, or a print.
 pub type AudioOut = Arc<dyn Fn(&Audio) + Send + Sync>;
 
+/// Where the hub's Spotify jobs go: the Spotify edge, which answers through [`Hub::spotify_done`].
+pub type JobOut = Arc<dyn Fn(Job) + Send + Sync>;
+
 /// The hub and the connections, shared by every edge.
 #[derive(Clone)]
 pub struct Shared {
     hub: Arc<Mutex<Hub>>,
     senders: Arc<std::sync::Mutex<HashMap<Id, Tx>>>,
     audio: AudioOut,
+    jobs: Arc<std::sync::OnceLock<JobOut>>,
     t0: Instant,
     /// Web pages allowed to open the WebSocket besides the server's own and its machine's.
     origins: Arc<Vec<String>>,
@@ -53,6 +57,7 @@ impl Shared {
             hub: Arc::new(Mutex::new(hub)),
             senders: Arc::default(),
             audio,
+            jobs: Arc::default(),
             t0: Instant::now(),
             origins: Arc::default(),
             names: Arc::new(host_names()),
@@ -73,6 +78,11 @@ impl Shared {
         self
     }
 
+    /// Where the Spotify jobs go, once (the Spotify edge). Without it the hub makes none: Spotify is `off`.
+    pub fn set_jobs(&self, f: JobOut) {
+        let _ = self.jobs.set(f);
+    }
+
     /// The hub's clock, in ms.
     pub fn now(&self) -> u64 {
         self.t0.elapsed().as_millis() as u64
@@ -85,6 +95,12 @@ impl Shared {
         let out = f(&mut hub, self.now());
         for a in &out.audio {
             (self.audio)(a);
+        }
+        for j in out.jobs {
+            match self.jobs.get() {
+                Some(f) => f(j),
+                None => eprintln!("spotify: no Spotify edge for {:?}", j.op),
+            }
         }
         let senders = self.senders.lock().unwrap_or_else(|p| p.into_inner());
         let mut each: Vec<(Id, Vec<String>)> = Vec::new();
@@ -135,6 +151,11 @@ impl Shared {
 /// Serve RCP on both listeners until the process ends: TCP, WebSocket, and the clock (every 50 ms). With `web`,
 /// the WebSocket port serves that folder's files on every path but `/rcp`.
 pub async fn serve(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>) -> std::io::Result<()> {
+    serve_with(s, tcp, ws, web, Router::new()).await
+}
+
+/// As [`serve`], with more routes on the WebSocket's port (Spotify's player page).
+pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>, more: Router) -> std::io::Result<()> {
     // Screens from other computers can connect: the operator needs the PIN, so it goes to the log as it changes.
     let remote = [&tcp, &ws].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback()));
     {
@@ -165,7 +186,7 @@ pub async fn serve(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<Pat
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
-    let app = app.with_state(s.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    let app = app.with_state(s.clone()).merge(more).into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move {
         if let Err(e) = axum::serve(ws, app).await {
             eprintln!("websocket: {e}");

@@ -3,6 +3,10 @@
 //! The clips come from the media folder (`--media` or `rinkdj.toml`), scanned and watched; without one, a few
 //! demo clips.
 //!
+//! With the `spotify` feature, `spotify:track:…` clips play through Spotify's web player in a browser the server
+//! starts (with `--sound`), and the SPOTIFY commands log in and look up links. The login is kept in DATA/spotify,
+//! as the engine keeps it, so a login made with the engine works here too.
+//!
 //! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
 //! one a screen picks with `MATCH GAME ID`.
 //!
@@ -17,26 +21,40 @@ use rcp::core::{ClipInfo, Core};
 use rcp::hub::{Hub, Out};
 use rcp::line::{Command, MatchOp};
 use rcp::media::{self, MediaIndex};
-use rcp::server::{AudioOut, Shared, serve};
+use rcp::server::{AudioOut, Shared, serve_with};
 use rcp::sound::Locate;
 use tokio::net::TcpListener;
 
 const HELP: &str =
     "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
+           [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
   --config  settings (see rinkdj.example.toml); the options below override it
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
-  --data    where the state, the sessions and the media index are kept (default ~/.local/share/rinkdj)
+  --data    where the state, the sessions, the media index, the Spotify login and the paired screens are kept
+            (default ~/.local/share/rinkdj)
   --listen  RCP over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271; 0.0.0.0:5271 for other computers)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
   --sound   play through the default sound output (needs the `sound` feature)
   --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
-  --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)";
+  --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)
+  --spotify-sim        simulate Spotify: any login works and links give made-up tracks (needs the `spotify` feature)
+  --spotify-client-id  your Spotify app's Client ID (kept in DATA/spotify/app.json for later starts)
+  --spotify-window     show the Spotify player's browser window";
+
+/// The Spotify options.
+#[derive(Default)]
+struct Sp {
+    sim: bool,
+    client_id: Option<String>,
+    window: bool,
+}
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let (mut config_file, mut media_dir, mut data_dir, mut listen, mut ws, mut sound) = (None, None, None, None, None, false);
     let (mut ovr, mut game, mut web) = (false, None, None::<PathBuf>);
+    let mut sp = Sp::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_else(|| exit_help());
@@ -50,6 +68,9 @@ async fn main() -> std::io::Result<()> {
             "--ovr" => ovr = true,
             "--web" => web = Some(PathBuf::from(value())),
             "--game" => game = Some(value()),
+            "--spotify-sim" => sp.sim = true,
+            "--spotify-client-id" => sp.client_id = Some(value()),
+            "--spotify-window" => sp.window = true,
             _ => exit_help(),
         }
     }
@@ -143,11 +164,19 @@ async fn main() -> std::io::Result<()> {
         Some(ix) => Box::new(ix.clone()),
         None => Box::new(rcp::sound::Folder(".".into())),
     };
-    let (audio, reports) = if sound { start_sound(locate) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
+    if (sp.sim || sp.client_id.is_some() || sp.window) && !cfg!(feature = "spotify") {
+        eprintln!("--spotify-…: this rinkdj-rcp is built without the `spotify` feature");
+        std::process::exit(2);
+    }
+    let player = start_spotify(&sp, config.data(), &ws);
+    let (audio, reports) =
+        if sound { start_sound(locate, sp_ref(&player)) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
     for a in &restored {
         audio(a);
     }
     let shared = Shared::new(hub, audio).with_origins(config.rcp.origins.clone());
+    let spotify = sp_ref(&player);
+    let more = spotify_edge(&shared, player);
     // The watcher lasts as long as the server; what it sees goes to the hub.
     let _watch = index.map(|ix| {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -188,7 +217,7 @@ async fn main() -> std::io::Result<()> {
         eprintln!("the files in {} on http://{ws}/", dir.display());
     }
     let r = tokio::select! {
-        r = serve(shared.clone(), tcp, wsl, web) => r,
+        r = serve_with(shared.clone(), tcp, wsl, web, more) => r,
         _ = tokio::signal::ctrl_c() => Ok(()),
     };
     shared
@@ -197,7 +226,81 @@ async fn main() -> std::io::Result<()> {
             Out::default()
         })
         .await;
+    // The Spotify player's browser and its tap go with the server.
+    shutdown(spotify);
     r
+}
+
+#[cfg(feature = "spotify")]
+type SpRef = Option<Arc<spotify::Spotify>>;
+#[cfg(not(feature = "spotify"))]
+type SpRef = Option<()>;
+
+#[cfg(feature = "spotify")]
+fn sp_ref(p: &Player) -> SpRef {
+    p.as_ref().map(|(sp, _)| sp.clone())
+}
+#[cfg(not(feature = "spotify"))]
+fn sp_ref(_p: &Player) -> SpRef {
+    None
+}
+
+#[cfg(feature = "spotify")]
+fn shutdown(sp: SpRef) {
+    if let Some(sp) = sp {
+        sp.shutdown();
+    }
+}
+#[cfg(not(feature = "spotify"))]
+fn shutdown(_sp: SpRef) {}
+
+#[cfg(feature = "spotify")]
+type Player = Option<(Arc<spotify::Spotify>, tokio::sync::mpsc::UnboundedReceiver<spotify::Failure>)>;
+#[cfg(not(feature = "spotify"))]
+type Player = Option<()>;
+
+/// Spotify, logged in with the login kept from last time. Its player page is served on the WebSocket's port.
+#[cfg(feature = "spotify")]
+fn start_spotify(o: &Sp, data: Option<PathBuf>, ws: &str) -> Player {
+    let dir = data.unwrap_or_else(|| ".".into()).join("spotify");
+    if let Some(id) = &o.client_id {
+        if let Err(e) = spotify::save_client_id(&dir, id) {
+            eprintln!("cannot write {}: {e}", dir.display());
+            std::process::exit(2);
+        }
+    }
+    // The player's browser runs on this computer: it reaches the server on the loopback address.
+    let addr: std::net::SocketAddr = ws.parse().unwrap_or_else(|_| exit_help());
+    let host = if addr.ip().is_unspecified() { std::net::IpAddr::from([127, 0, 0, 1]) } else { addr.ip() };
+    let opts = spotify::Options {
+        sim: o.sim,
+        player: spotify::PlayerKind::Browser,
+        client_id: o.client_id.clone().or_else(|| spotify::saved_client_id(&dir)),
+        page: Some(format!("http://{}", std::net::SocketAddr::new(host, addr.port()))),
+        window: o.window,
+    };
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let sp = spotify::Spotify::new(dir, opts, tx);
+    sp.start();
+    eprintln!("spotify: {}{}", sp.status().state, if o.sim { " (simulated)" } else { "" });
+    Some((sp, rx))
+}
+
+#[cfg(not(feature = "spotify"))]
+fn start_spotify(_o: &Sp, _data: Option<PathBuf>, _ws: &str) -> Player {
+    None
+}
+
+#[cfg(feature = "spotify")]
+fn spotify_edge(s: &Shared, p: Player) -> axum::Router {
+    let Some((sp, fails)) = p else { return axum::Router::new() };
+    rcp::spotify_edge::start(s, sp.clone(), fails);
+    rcp::spotify_edge::routes(sp)
+}
+
+#[cfg(not(feature = "spotify"))]
+fn spotify_edge(_s: &Shared, _p: Player) -> axum::Router {
+    axum::Router::new()
 }
 
 #[cfg(feature = "sound")]
@@ -207,10 +310,17 @@ type Reports = Option<tokio::sync::mpsc::UnboundedReceiver<()>>;
 
 /// The sound thread; what it reports comes back on the channel.
 #[cfg(feature = "sound")]
-fn start_sound(locate: Box<dyn Locate>) -> (AudioOut, Reports) {
+fn start_sound(locate: Box<dyn Locate>, player: SpRef) -> (AudioOut, Reports) {
     use rcp::sound::{Speakers, spawn};
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let h = spawn(Speakers::default, locate, move |r| {
+    #[cfg(feature = "spotify")]
+    let speakers = move || player.map(Speakers::with_spotify).unwrap_or_default();
+    #[cfg(not(feature = "spotify"))]
+    let speakers = {
+        let _ = player;
+        Speakers::default
+    };
+    let h = spawn(speakers, locate, move |r| {
         let _ = tx.send(r);
     });
     (
@@ -223,7 +333,7 @@ fn start_sound(locate: Box<dyn Locate>) -> (AudioOut, Reports) {
 }
 
 #[cfg(not(feature = "sound"))]
-fn start_sound(_locate: Box<dyn Locate>) -> (AudioOut, Reports) {
+fn start_sound(_locate: Box<dyn Locate>, _player: SpRef) -> (AudioOut, Reports) {
     unreachable!("checked in main")
 }
 

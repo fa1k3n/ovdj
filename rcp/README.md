@@ -26,6 +26,9 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `rinkdj.toml`.
+- `src/spotify_edge.rs` (feature `spotify`): the SPOTIFY commands and Spotify lengths, done with the
+  `rinkdj-spotify` crate (shared with the engine), and Spotify's player page served at `/spotify/player` on the
+  WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
 
 Try it by hand (fake audio, demo clips):
 
@@ -40,7 +43,7 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
 Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
-`--ovr`, `--game ID`. They override the config file. Without a media folder, a few demo clips.
+`--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override the config file. Without a media folder, a few demo clips.
 
 A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
 `DIR/index.html` while `ws://host:5271/rcp` stays RCP:
@@ -52,8 +55,16 @@ A screen on another computer must then be paired once: the server prints a PIN i
 The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, as the
 engine).
 
-Not built yet: Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
-LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
+With Spotify (feature `spotify`; the login is kept in DATA/spotify as the engine keeps it, DATA being
+`~/.local/share/rinkdj`, `--data` or the config's data path, so an engine's login works here too):
+
+    cargo run -p rinkdj-rcp --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
+    cargo run -p rinkdj-rcp --features spotify -- --spotify-sim                                 # simulated, no sound
+
+Don't run the engine and rinkdj-rcp with Spotify at the same time: they share the login folder, the player's
+browser profile, the `rinkdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
+
+Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
 ## The media folder
 
@@ -145,7 +156,7 @@ don't put one in front of a server that others can reach.
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `QUEUE … LIST|HISTORY`, `MIXER`/`START` without a value,
-`SESSION INFO|LIST`, `MATCH INFO|LOG|ROSTER|GAMES`. Paired, or on the server's machine: everything.
+`SESSION INFO|LIST`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -195,6 +206,41 @@ song is cued but not started, as the core already does.
 
 **WebSocket framing.** A text message holds one or more complete lines (`\r\n` or `\n`). The server sends what
 one command or tick gives a screen as one message, so a `101` and its JSON always arrive together.
+
+**Spotify.** `spotify:track:<id>` clips play in lanes like files (fades, duck, volume, curve and pause act on
+them the same way), through Spotify's web player in a browser the server starts, its sound tapped into the lane.
+
+| Command | Reply |
+|---|---|
+| `SPOTIFY` | `201` and the status, `{"state","user","text","url","redirect","sim"}` |
+| `SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
+| `SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
+| `SPOTIFY LOGOUT` | `202`; the login is forgotten |
+| `SPOTIFY LINK <url\|uri>` | `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` not a Spotify link, `404` nothing found, `503` not logged in or Spotify not reached |
+
+`state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
+`ready` or `error`; `text` says why, in words for the operator. The status comes as `101 SPOTIFY` on `STATE`
+when it changes, and is `spotify` in the state of `SUBSCRIBE` and `INFO` (without an address). Every SPOTIFY command
+but the status is `503 SPOTIFY FAILED` when the state is `off`. The server listens on 127.0.0.1:8898 for the
+browser coming back from the sign in, when that browser runs on the server's machine; else a screen catches it
+and passes it on with `SPOTIFY CODE`.
+
+A Spotify track's length comes from Spotify the first time it is cued, queued or played (`LOADBG`, `PLAY`,
+`QUEUE ADD`), so that reply waits for Spotify; then it is kept, as are the tracks `SPOTIFY LINK` gives (`CINF`
+knows them, `CLS` does not list them). A track Spotify does not know is `404`; `503` when Spotify cannot be asked.
+
+Only one Spotify track can sound at a time (one stream per account):
+
+- **The dip.** A Spotify track that starts while another plays (in any lane, also its own) cannot mix with it: the
+  other fades out over half the MIX (a covered resume lane too, without the usual 800 ms at least), then the new one
+  fades in over the other half. Its `PLAY` event has `"mix":"dip"`. A Spotify track playing on another channel ends
+  `REPLACED`. A RESUME of a Spotify lane while another plays dips the same way (`"mix":"dip"` in `RESUME`).
+- **The hot cue.** One Spotify cue is hot (`"hot":true` in `LOADBG` and the lane's `background`): the server holds
+  it loaded and paused at its point whenever no Spotify track sounds, so its `PLAY` starts in a few ms rather than
+  150–550 ms. A Spotify cue made by `LOADBG`, `QUEUE ADD`, `NEXT` or `PREV` becomes the hot one, and the lane that
+  was hot gets a `LOADBG` with `"hot":false`; a cue from the queue after a song ends becomes hot only when no other
+  lane holds a hot Spotify cue. Local clips are always hot.
+- A Spotify track that cannot play ends `FAILED` as a file does, also when Spotify stops it later.
 
 ## Saved state
 

@@ -69,12 +69,15 @@ Loading As A New Game Asks Again While Music Plays
     Text Should Be    sb-home-short    U16
 
 Continue Loads A Session As It Was Saved
-    [Tags]    DC-09    SE-04
+    [Tags]    DC-09    SE-04    SE-17
     ${i}=    Row Of Session    Other
     Click    session-${i}-continue
     Click    session-${i}-continue
     Text Should Be    session-current    Other
     Engine State Should Be    score.home    2
+    # what played when it was saved waits, paused, until Play is pressed
+    Engine State Should Be    now.id    pp
+    Engine State Should Be    now.paused    true
 
 Deleting Asks For A Second Click
     [Tags]    DC-09    SE-07

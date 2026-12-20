@@ -1,0 +1,376 @@
+//! RinkDJ's Spotify (requirements/03-sp-spotify.md), shared by the engine and the RCP server: logging in,
+//! looking up links, and playing tracks through the program's own mix, so that fades, volume and pausing work as
+//! for local files.
+//!
+//! Without features this crate is only the parts without I/O: links, the login's redirect, the status, the
+//! simulation's tracks and the PCM buffer. The features add the rest:
+//! - `service`: [`Spotify`], the login (PKCE) and the status as it changes; `--spotify-sim` works with this alone.
+//! - `browser`: **the web player** (SP-11): Spotify's Web Playback SDK in a browser the program starts
+//!   ([browser]), logged in with the owner's own developer app ([webapi]), its sound taken in through the [tap].
+//!   This is what plays: Spotify refuses librespot its audio keys on many accounts.
+//! - `audio`: the samples as a rodio source ([`PcmSource`]).
+//! - `librespot`: a fallback player inside the program (`--spotify-player librespot` in the engine).
+//!
+//! With `--spotify-sim` a simulation stands in for Spotify (SP-10): any login works, links give made-up
+//! tracks, and a track whose ID starts with 0000 is not available. The demo's Spotify tracks
+//! (`spotify:track:demo-…`) are stand-ins: they play silently, logged in or not.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
+
+use serde::Serialize;
+
+#[cfg(feature = "browser")]
+pub mod browser;
+#[cfg(feature = "service")]
+mod service;
+#[cfg(feature = "browser")]
+pub mod tap;
+#[cfg(feature = "browser")]
+pub mod webapi;
+
+#[cfg(feature = "service")]
+pub use service::*;
+
+/// Where Spotify sends the browser after the sign in; the program (or the desktop client) listens there.
+pub const REDIRECT: &str = "http://127.0.0.1:8898/login";
+pub const AUTH: &str = "https://accounts.spotify.com/authorize";
+pub const TOKEN: &str = "https://accounts.spotify.com/api/token";
+/// Tracks one playlist or album adds at most.
+pub const MAX_TRACKS: usize = 200;
+/// Samples are interleaved stereo at this rate.
+pub const RATE: usize = 44_100;
+/// Shown when Spotify will not stream a track, for example when it refuses the audio key.
+pub const UNPLAYABLE: &str = "could not be played: Spotify refused to stream it";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Track,
+    Album,
+    Playlist,
+}
+
+/// A Spotify link: `https://open.spotify.com/track/ID?si=…`, `spotify:track:ID`, and so on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub kind: Kind,
+    pub id: String,
+}
+
+impl Link {
+    pub fn uri(&self) -> String {
+        let k = match self.kind {
+            Kind::Track => "track",
+            Kind::Album => "album",
+            Kind::Playlist => "playlist",
+        };
+        format!("spotify:{k}:{}", self.id)
+    }
+}
+
+/// Read a pasted Spotify link (SP-06, SP-07).
+pub fn parse_link(s: &str) -> Option<Link> {
+    let s = s.trim();
+    let parts: Vec<&str> = if let Some(rest) = s.strip_prefix("spotify:") {
+        rest.split(':').collect()
+    } else {
+        let rest = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")).unwrap_or(s);
+        let path = rest.strip_prefix("open.spotify.com/")?.split(['?', '#']).next()?;
+        path.split('/').filter(|p| !p.is_empty() && !p.starts_with("intl-")).collect()
+    };
+    let [.., kind, id] = parts.as_slice() else { return None };
+    let kind = match *kind {
+        "track" => Kind::Track,
+        "album" => Kind::Album,
+        "playlist" => Kind::Playlist,
+        _ => return None,
+    };
+    (id.len() == 22 && id.chars().all(|c| c.is_ascii_alphanumeric())).then(|| Link { kind, id: id.to_string() })
+}
+
+/// The code and state from where Spotify sent the browser: the whole address, or only its query.
+pub fn code_from_redirect(pasted: &str) -> Result<(String, String), String> {
+    let q = pasted.trim().split_once('?').map(|x| x.1).unwrap_or(pasted.trim());
+    let q = q.split('#').next().unwrap_or(q);
+    let (mut code, mut state, mut error) = (None, None, None);
+    for kv in q.split('&') {
+        let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+        let v = percent_decode(v);
+        match k {
+            "code" => code = Some(v),
+            "state" => state = Some(v),
+            "error" => error = Some(v),
+            _ => {}
+        }
+    }
+    if let Some(e) = error {
+        return Err(if e == "access_denied" { "The Spotify login was cancelled".into() } else { format!("Spotify said: {e}") });
+    }
+    match (code, state) {
+        (Some(c), Some(s)) if !c.is_empty() => Ok((c, s)),
+        _ => Err("That is not the address Spotify sent the browser to. It starts with http://127.0.0.1:8898/login?code=".into()),
+    }
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                Ok(x) => {
+                    out.push(x);
+                    i += 3;
+                    continue;
+                }
+                Err(_) => out.push(b'%'),
+            },
+            b'+' => out.push(b' '),
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// A track that a link gave.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    /// `spotify:track:ID`
+    pub uri: String,
+    pub title: String,
+    pub artist: String,
+    /// Its length in ms.
+    pub ms: u64,
+}
+
+/// One of the demo game's made-up Spotify tracks.
+pub fn is_demo(uri: &str) -> bool {
+    uri.starts_with("spotify:track:demo-")
+}
+
+/// Made-up tracks for the simulation: a track gives one, an album or a playlist three.
+pub fn sim_tracks(link: &Link) -> Vec<Track> {
+    let one = |id: &str, n: usize| Track {
+        uri: format!("spotify:track:{id}"),
+        title: format!("Sim {} {}", &id[..6], n),
+        artist: "Spotify (simulated)".into(),
+        ms: 180_000 + n as u64 * 1000,
+    };
+    match link.kind {
+        Kind::Track => vec![one(&link.id, 1)],
+        _ => (1..=3).map(|n| one(&format!("{n}{}", &link.id[1..]), n)).collect(),
+    }
+}
+
+/// In the simulation, a track whose ID starts with 0000 is not available.
+pub fn sim_unavailable(uri: &str) -> bool {
+    uri.rsplit(':').next().is_some_and(|id| id.starts_with("0000"))
+}
+
+/// What every controller shows about Spotify (SP-05).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Status {
+    /// off: built without Spotify · out: not logged in · login: waiting for the sign in · connecting · ready · error
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// Why it is off or failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The sign-in page, while the state is login.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Where the browser ends up, for the controllers that catch it themselves.
+    pub redirect: &'static str,
+    pub sim: bool,
+}
+
+impl Status {
+    pub fn off(text: &str) -> Status {
+        Status { state: "off", user: None, text: Some(text.into()), url: None, redirect: REDIRECT, sim: false }
+    }
+}
+
+/// Samples on their way to the program's output: from the tap, or from librespot (which waits while it holds
+/// half a second).
+pub struct Pcm {
+    q: Mutex<VecDeque<f32>>,
+    cv: Condvar,
+    epoch: AtomicU64,
+}
+
+impl Pcm {
+    pub fn new() -> Arc<Pcm> {
+        Arc::new(Pcm { q: Mutex::new(VecDeque::new()), cv: Condvar::new(), epoch: AtomicU64::new(0) })
+    }
+    /// Add samples; wait while it is full. Dropped if `clear` comes meanwhile.
+    pub fn push(&self, s: &[f64]) {
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        let mut q = self.q.lock().unwrap();
+        while q.len() > RATE {
+            q = self.cv.wait_timeout(q, Duration::from_millis(50)).unwrap().0;
+            if self.epoch.load(Ordering::SeqCst) != epoch {
+                return;
+            }
+        }
+        q.extend(s.iter().map(|&x| x as f32));
+    }
+    /// Add live samples without waiting: the oldest go when more than `keep` wait (the tap, SP-11).
+    pub fn push_live(&self, s: &[f32], keep: usize) {
+        let mut q = self.q.lock().unwrap();
+        q.extend(s);
+        let over = q.len().saturating_sub(keep);
+        let n = (over + over % 2).min(q.len());
+        q.drain(..n);
+    }
+    /// Take up to `n` samples.
+    pub fn take(&self, n: usize, into: &mut VecDeque<f32>) {
+        let mut q = self.q.lock().unwrap();
+        let n = n.min(q.len());
+        into.extend(q.drain(..n));
+        self.cv.notify_all();
+    }
+    pub fn clear(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.q.lock().unwrap().clear();
+        self.cv.notify_all();
+    }
+    pub fn len(&self) -> usize {
+        self.q.lock().unwrap().len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// The output reads Spotify's samples from this; silence while none have come.
+#[cfg(feature = "audio")]
+pub struct PcmSource {
+    pcm: Arc<Pcm>,
+    local: VecDeque<f32>,
+    /// The buffer's clears seen: what was taken before a clear is dropped too.
+    epoch: u64,
+}
+
+#[cfg(feature = "audio")]
+impl PcmSource {
+    pub fn new(pcm: Arc<Pcm>) -> PcmSource {
+        let epoch = pcm.epoch.load(Ordering::Relaxed);
+        PcmSource { pcm, local: VecDeque::new(), epoch }
+    }
+}
+
+#[cfg(feature = "audio")]
+impl Iterator for PcmSource {
+    type Item = f32;
+    fn next(&mut self) -> Option<f32> {
+        let e = self.pcm.epoch.load(Ordering::Relaxed);
+        if e != self.epoch {
+            self.epoch = e;
+            self.local.clear();
+        }
+        if self.local.is_empty() {
+            self.pcm.take(2048, &mut self.local);
+        }
+        Some(self.local.pop_front().unwrap_or(0.0))
+    }
+}
+
+#[cfg(feature = "audio")]
+impl rodio::Source for PcmSource {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> rodio::ChannelCount {
+        std::num::NonZero::new(2).unwrap()
+    }
+    fn sample_rate(&self) -> rodio::SampleRate {
+        std::num::NonZero::new(RATE as u32).unwrap()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "4uLU6hMCjMI75M1A2tKUQC";
+
+    #[test]
+    fn links() {
+        let t = Some(Link { kind: Kind::Track, id: ID.into() });
+        assert_eq!(parse_link(&format!("https://open.spotify.com/track/{ID}?si=abc123")), t);
+        assert_eq!(parse_link(&format!("  open.spotify.com/intl-sv/track/{ID}  ")), t);
+        assert_eq!(parse_link(&format!("spotify:track:{ID}")), t);
+        assert_eq!(parse_link(&format!("https://open.spotify.com/embed/track/{ID}")), t);
+        assert_eq!(parse_link(&format!("https://open.spotify.com/album/{ID}")).unwrap().kind, Kind::Album);
+        assert_eq!(parse_link(&format!("spotify:user:someone:playlist:{ID}")).unwrap().kind, Kind::Playlist);
+        assert_eq!(parse_link(&format!("https://open.spotify.com/artist/{ID}")), None);
+        assert_eq!(parse_link("https://example.com/track/4uLU6hMCjMI75M1A2tKUQC"), None);
+        assert_eq!(parse_link("spotify:track:short"), None);
+        assert_eq!(parse_link(""), None);
+        assert_eq!(parse_link(&format!("spotify:track:{ID}")).unwrap().uri(), format!("spotify:track:{ID}"));
+    }
+
+    #[test]
+    fn redirects() {
+        assert_eq!(code_from_redirect("http://127.0.0.1:8898/login?code=AQ%2Bx_y&state=s1").unwrap(), ("AQ+x_y".to_string(), "s1".to_string()));
+        assert_eq!(code_from_redirect("/login?state=s2&code=c").unwrap(), ("c".to_string(), "s2".to_string()));
+        assert!(code_from_redirect("http://127.0.0.1:8898/login?error=access_denied&state=s").unwrap_err().contains("cancelled"));
+        assert!(code_from_redirect("hello").is_err());
+        assert!(code_from_redirect("http://127.0.0.1:8898/login?code=&state=s").is_err());
+    }
+
+    #[test]
+    fn sim_tracks_and_unavailable_ones() {
+        let t = sim_tracks(&parse_link(&format!("spotify:track:{ID}")).unwrap());
+        assert_eq!(
+            t,
+            [Track { uri: format!("spotify:track:{ID}"), title: "Sim 4uLU6h 1".into(), artist: "Spotify (simulated)".into(), ms: 181_000 }]
+        );
+        assert_eq!(sim_tracks(&parse_link(&format!("spotify:album:{ID}")).unwrap()).len(), 3);
+        assert!(sim_unavailable("spotify:track:0000U6hMCjMI75M1A2tKUQ") && !sim_unavailable(&t[0].uri));
+    }
+
+    #[test]
+    fn pcm_takes_what_was_pushed_and_clear_empties_it() {
+        let p = Pcm::new();
+        p.push(&[0.5, -0.5, 0.25]);
+        let mut got = VecDeque::new();
+        p.take(2, &mut got);
+        assert_eq!(got, [0.5, -0.5]);
+        assert_eq!(p.len(), 1);
+        p.clear();
+        assert!(p.is_empty());
+    }
+
+    #[test]
+    fn pcm_push_live_keeps_only_the_newest_whole_frames() {
+        let p = Pcm::new();
+        p.push_live(&[1.0, 2.0, 3.0, 4.0], 10);
+        assert_eq!(p.len(), 4);
+        p.push_live(&[5.0, 6.0, 7.0, 8.0], 5);
+        let mut got = VecDeque::new();
+        p.take(10, &mut got);
+        assert_eq!(got, [5.0, 6.0, 7.0, 8.0], "dropped in whole frames, oldest first");
+    }
+
+    #[test]
+    fn pcm_push_waits_while_full_and_a_clear_releases_it() {
+        let p = Pcm::new();
+        p.push(&vec![0.0; RATE + 1]);
+        let q = p.clone();
+        let t = std::thread::spawn(move || q.push(&[1.0; 10]));
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(!t.is_finished(), "push waits while full");
+        p.clear();
+        t.join().unwrap();
+        assert_eq!(p.len(), 0, "samples pushed before the clear are dropped");
+    }
+}
