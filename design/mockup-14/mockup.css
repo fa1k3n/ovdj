@@ -171,3 +171,17 @@ svg{display:block}
 .stopnow{background:transparent;border:1.5px solid rgba(224,96,90,.75);border-radius:11px;padding:9px 16px;display:flex;align-items:baseline;justify-content:center;gap:10px;color:#f0b0ab}
 .stopnow b{font-size:16px;font-weight:700;color:#f3a29c}.stopnow span{font-size:13.5px;color:#c99894}
 @media (max-height:799px){.stop{padding:10px 16px}}
+/* cover art on the pads; played = grayscale */
+.pad{justify-content:space-between}
+.pad .ic{position:static}
+.ptop{display:flex;align-items:flex-start;gap:10px;position:relative}
+.ptop .st{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--acc);margin-top:7px}
+.ptop .st.pl{color:var(--home)}.ptop .st.pd{color:var(--mute)}
+.cover.pa{width:58px;height:58px;border-radius:8px;margin-left:auto;box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.08)}
+.cover.played{filter:grayscale(1) brightness(.75)}
+.pad b{margin-top:auto}
+.pad .tr{color:var(--mute);font-size:16px;position:relative}
+.pad.playing .tr{color:#e8d6c4}
+.ctl .dname{font-weight:700;font-size:14px;color:var(--brownt);margin-right:6px;padding-right:12px;border-right:1px solid #6d6243}
+@media (max-height:799px){.pad{padding:12px 16px}.pad b{font-size:24px}.cover.pa{width:50px;height:50px}}
+.ptop .st{white-space:nowrap}

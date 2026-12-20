@@ -9,7 +9,8 @@
 <!--
   Mockup for issue #14: the reference look with the OVR dock. Static; the state comes from the URL:
     ?dock=collapsed|open|max  &tab=events|home|away|officials  &pre=1 (before puck drop)  &undo=1 (undo ring inset)
-    ?view=settings   ?ovr=0 (OVR off: no dock)
+    ?view=settings   ?ovr=0 (OVR off: no dock)   &coverArt=0 (the per-controller Cover art switch off: pads without art)
+  The dock is called the "Game sheet" (Swedish "Matchprotokoll"), provisionally.
   All teams, players, officials and tracks are invented.
 -->
 <script>
@@ -92,20 +93,35 @@ if (view === 'play') {
   const bars = []; let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
   const N = 74, playedTo = pre ? 0.18 : 0.43;
   for (let i = 0; i < N; i++) { const h = 18 + Math.round(rnd() * 72 * (0.55 + 0.45 * Math.sin(i / 6) ** 2)); bars.push(`<i class="${i / N < playedTo ? 'p' : ''}" style="height:${h}%"></i>`); }
-  const pad = (ic, col, t, s, cls = '', fill = 0) => `<div class="card pad ${cls}">${fill ? `<div class="fill" style="width:${fill}%"></div>` : ''}<span class="ic" style="color:${col}">${S(I[ic],30)}</span><b>${t}</b><span>${s}</span></div>`;
+  // cover art per track (made up, abstract); a played track shows it in grayscale. coverArt=0 hides all art.
+  const ART = {
+    'Rock The Rink': 'crowd',
+    'Unstoppable': 'background:radial-gradient(30px 18px at 70% 30%,#c6fbff,transparent 70%),repeating-linear-gradient(120deg,#0f3a5c 0 8px,#1b6d8f 8px 14px,#0b2236 14px 22px)',
+    'Breathe (Instrumental)': 'background:radial-gradient(34px 34px at 40% 45%,#e9e0ff,transparent 70%),radial-gradient(60px 50px at 70% 80%,#7a5bd0,transparent 70%),linear-gradient(160deg,#2d2357,#141029)',
+    'Pressure Drop': 'background:radial-gradient(22px 22px at 50% 50%,#ffe0d8 20%,#e0605a 45%,transparent 70%),linear-gradient(135deg,#3a0f14,#120607)',
+    'Power Play': 'background:conic-gradient(from 200deg at 50% 60%,#f0c94a,#3a2c08,#f0a050,#1a1404,#f0c94a)',
+    'Crowd Eruption': 'background:radial-gradient(40px 26px at 50% 100%,#ffb46a,transparent 70%),radial-gradient(10px 10px at 30% 30%,#fff3c4,transparent 70%),radial-gradient(8px 8px at 70% 22%,#fff3c4,transparent 70%),linear-gradient(180deg,#1a1028,#5a2416)',
+    'Sand Between Songs': 'background:radial-gradient(26px 26px at 72% 28%,#fff2cc,transparent 70%),linear-gradient(180deg,#9fc3c9 0 45%,#d9b98a 45% 100%)',
+    'Glacier Drive': 'warm',
+  };
+  const covers = q.get('coverArt') !== '0';
+  const art = (t, played) => { if (!covers) return ''; const a = ART[t] || ''; const cls = a === 'crowd' || a === 'warm' ? a : ''; return `<div class="cover pa ${cls} ${played?'played':''}" style="${cls?'':a}"></div>`; };
+  const pad = (ic, col, t, s, cls = '', fill = 0, state = 'CUED') => `<div class="card pad ${cls}">${fill ? `<div class="fill" style="width:${fill}%"></div>` : ''}
+    <div class="ptop"><span class="ic" style="color:${col}">${S(I[ic],30)}</span><span class="st ${state==='CUED'?'':state.startsWith('PLAYING')?'pl':'pd'}">${state}</span>${art(s, state==='PLAYED')}</div>
+    <b>${t}</b><span class="tr">${s}</span></div>`;
   const play = document.createElement('div'); play.className = 'play';
   play.innerHTML = `
   <section class="card np"><div class="cover ${pre?'warm':'crowd'}"></div><div class="info">
     <div class="t"><b>${pre ? 'Glacier Drive' : 'Rock The Rink'}</b><i>${pre ? 'Intermission' : 'Home goal'}</i><span class="tm">${pre ? '0:51 / 4:42' : '1:26 / 3:18'}</span></div>
     <div class="wave">${bars.join('')}<span class="ph" style="left:${playedTo*100}%"></span></div></div></section>
   <section class="pads">
-    ${pad('puck','var(--home)','Home goal','Rock The Rink','wide' + (pre?'':' playing'), pre?0:43)}
+    ${pad('puck','var(--home)','Home goal','Rock The Rink','wide' + (pre?'':' playing'), pre?0:43, pre?'CUED':'PLAYING · 1:52')}
     ${pad('net','var(--acc)','Away goal','Unstoppable')}
     ${pad('pause','var(--violet)','Pause music','Breathe (Instrumental)')}
-    ${pad('whistle','var(--pink)','Penalty','Pressure Drop')}
+    ${pad('whistle','var(--pink)','Penalty','Pressure Drop','',0,pre?'CUED':'PLAYED')}
     ${pad('bolt','var(--yellow)','Power play','Power Play')}
     ${pad('burst','#f08a6a','Crowd SFX','Crowd Eruption')}
-    ${pad('loop','var(--ok)','Intermission', pre ? 'Glacier Drive' : 'Sand Between Songs', pre ? 'playing' : '', pre ? 18 : 0)}
+    ${pad('loop','var(--ok)','Intermission', pre ? 'Glacier Drive' : 'Sand Between Songs', pre ? 'playing' : '', pre ? 18 : 0, pre ? 'PLAYING · 3:51' : 'CUED')}
   </section>
   <aside class="side">
     <div class="ann">${S(I.mic,46,'stroke-width="1.6"')}<b>Announce</b><span>Lowers music to 20%</span></div>
@@ -129,10 +145,10 @@ if (view === 'play') {
     dock.innerHTML = `<div class="strip">
       ${tabs.map(([k,l]) => `<div class="tab ${on===k?'on':''}">${l}${k==='events'&&badge?`<span class="badge">${badge}</span>`:''}${pre&&k==='away'?'<span class="dot"></span>':''}</div>`).join('')}
       <span class="sp"></span>${dockState === 'collapsed' ? '' : '<div class="grip" title="Drag to resize"><i></i><i></i></div>'}
-      <div class="ctl">${live}
-        <span class="wb ${size===0?'on':''}" title="Collapse">${box(0)}</span>
-        <span class="wb ${size===1?'on':''}" title="Default size">${box(6)}</span>
-        <span class="wb ${size===2?'on':''}" title="Maximize">${box(14)}</span></div></div>
+      <div class="ctl" title="Game sheet"><span class="dname">Game sheet</span>${live}
+        <span class="wb ${size===0?'on':''}" title="Collapse the game sheet">${box(0)}</span>
+        <span class="wb ${size===1?'on':''}" title="Game sheet at default size">${box(6)}</span>
+        <span class="wb ${size===2?'on':''}" title="Maximize the game sheet">${box(14)}</span></div></div>
       <div class="paper"></div>`;
     stage.append(dock);
     const paper = dock.querySelector('.paper');
@@ -170,7 +186,7 @@ if (view === 'play') {
     <div class="sp-h">Match data</div>
     <div class="sp-s">Match events and line-ups from the league's game service (OVR).</div>
     <div class="card setcard">
-      <div class="srow big"><div class="lbl"><b>OVR</b><span>Shows the OVR dock at the bottom of In-game: events, home and away line-ups, officials. Off hides the whole dock, tabs included.</span></div><span class="swl">On</span><span class="sw on"></span></div>
+      <div class="srow big"><div class="lbl"><b>Game sheet</b><span>Show the game sheet dock at the bottom of In-game: events, home and away line-ups and officials from OVR. Off hides the whole dock, tabs included.</span></div><span class="swl">On</span><span class="sw on"></span></div>
       <div class="srow sub"><div class="lbl"><b>Game</b><span>Norrvik Polar Bears – Hamnö Tigers · today 18:30 · Norrvik Arena</span></div><span class="btnx">Change…</span></div>
       <div class="srow sub"><div class="lbl"><b>Live updates</b><span>Fetch new events and line-up changes while the game runs.</span></div><span class="swl">On</span><span class="sw on"></span></div>
     </div>
