@@ -6,6 +6,9 @@
 #include "engineclient.h"
 #include "rcpclient.h"
 #include "rcpcompleter.h"
+#include "rcpart.h"
+#include "rcpgame.h"
+#include "keyedmodel.h"
 #include "rcplog.h"
 #include "images.h"
 #include "settings.h"
@@ -33,13 +36,15 @@ int main(int argc, char **argv) {
     cli.addVersionOption();
     QCommandLineOption engineOpt("engine", "The engine to connect to, for this run only (host, host:port or ws:// URL).", "url");
     QCommandLineOption autoOpt("automation", "Let tests drive the client from 127.0.0.1 on this port.", "port");
-    QCommandLineOption rcpOpt("rcp", "The RCP server, for this run only (host or host:port; default 127.0.0.1:5270).", "address");
+    QCommandLineOption rcpOpt("rcp", "The RCP server, for this run only (host or host:port; off for none). With one, In-game is the RCP screen.", "address");
     QCommandLineOption termOpt("rcp-terminal", "Open the RCP terminal at start.");
     termOpt.setFlags(QCommandLineOption::HiddenFromHelp); // hidden, as the terminal is (DC-17)
     cli.addOptions({engineOpt, autoOpt, rcpOpt, termOpt});
     cli.process(app);
 
     QFontDatabase::addApplicationFont(":/fonts/Antonio.ttf");
+    for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"})
+        QFontDatabase::addApplicationFont(QString(":/rcp/fonts/Barlow-%1.ttf").arg(w));
     QQuickStyle::setStyle("Basic");
 
     Settings settings;
@@ -68,9 +73,11 @@ int main(int argc, char **argv) {
     RcpLogView rcpView(&rcpLog);
     RcpCompleter completer(&rcp);
     QString rcpAddress = settings.rcpAddress();
+    bool rcpConfigured = settings.rcpConfigured();
     if (cli.isSet(rcpOpt)) {
-        rcpAddress = cli.value(rcpOpt);
-        if (!RcpClient::parseAddress(rcpAddress)) {
+        rcpAddress = cli.value(rcpOpt).trimmed();
+        rcpConfigured = rcpAddress != "off";
+        if (rcpConfigured && !RcpClient::parseAddress(rcpAddress)) {
             qCritical("--rcp: not an RCP server address: %s", qPrintable(rcpAddress));
             return 2;
         }
@@ -80,6 +87,8 @@ int main(int argc, char **argv) {
     rcp.setAddress(rcpAddress);
     if (!settings.rcpName().isEmpty())
         rcp.setName(settings.rcpName());
+    // In-game on RCP (#14) when an RCP server is configured; else the engine's In-game
+    RcpGame rcpGame(&rcp, rcpConfigured);
 
     // the Stream Deck helper, an RCP client of the same server, when the setting is on (SD-11, SD-12)
     DeckHelper deck;
@@ -94,10 +103,15 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "DeckHelper", &deck);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpLog", &rcpView);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpCompletion", &completer);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpGame", &rcpGame);
+    qmlRegisterUncreatableType<KeyedModel>("RinkDJ.Core", 1, 0, "KeyedModel", "made by RcpGame");
 
     QQmlApplicationEngine qml;
     qml.addImageProvider("cover", new CoverProvider);
     qml.addImageProvider("photo", new PhotoProvider);
+    qml.addImageProvider("rcpart", new RcpArtProvider);
+    qml.addImageProvider("rcpcrest", new RcpCrestProvider);
+    qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
     qml.loadFromModule("RinkDJ", "Main");
     if (qml.rootObjects().isEmpty())
         return 1;

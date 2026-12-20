@@ -1,0 +1,27 @@
+// The pictograms of the RCP In-game screen: the web screen's (clients/rcp-web/app.js ICONS), as SVG paths on a
+// 24 × 24 grid, drawn with a 1.8 px round stroke. Circles and rectangles are written as paths.
+.pragma library
+
+function circle(cx, cy, r) { return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`; }
+function ellipse(cx, cy, rx, ry) { return `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0`; }
+
+var paths = {
+    ingame: circle(9, 8, 3.2) + "M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" + circle(16.5, 9, 2.6) + "M16 14c2.4 0 4 1.5 4.5 4.3",
+    tracks: "M9 18V6l11-2v12" + circle(6.5, 18, 2.5) + circle(17.5, 16, 2.5),
+    setup: "M4 7h9M17 7h3M4 17h3M11 17h9" + circle(15, 7, 2) + circle(9, 17, 2),
+    planning: "M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4",
+    deck: circle(12, 12, 8) + circle(12, 12, 2.5),
+    mic: "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
+    puck: ellipse(12, 9, 7, 3) + "M5 9v4c0 1.7 3.1 3 7 3s7-1.3 7-3V9M14 4l6-1",
+    net: "M4 19V6h16v13M4 10h16M4 14h16M9 6v13M15 6v13",
+    pause: "M9 5v14M15 5v14",
+    whistle: "M3 10h9a5 5 0 1 1-5 5" + circle(12, 15, 1.4) + "M8 10V7h4",
+    bolt: "M13 2 5 14h6l-1 8 8-12h-6l1-8Z",
+    burst: circle(12, 12, 3.5) + "M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
+    horn: "M3 10v4h3l9 5V5L6 10H3ZM18 9a4 4 0 0 1 0 6M20.5 6.5a8 8 0 0 1 0 11",
+    drum: ellipse(12, 9, 8, 3) + "M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M6 4l5 4M18 4l-5 4",
+    bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0",
+    loop: "M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4"
+};
+
+function path(name) { return paths[name] || paths.tracks; }

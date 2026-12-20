@@ -36,6 +36,16 @@ Window {
     onClosing: terminal.active = false
     Loader { id: terminal; active: false; sourceComponent: Component { RcpTerminal { } } }
 
+    // In-game on RCP (#14): with an RCP server configured, In-game is the RCP screen in the reference look, over the
+    // whole window; the other views stay the engine's for now (#23).
+    Loader {
+        id: rcpScreen
+        anchors.fill: parent; z: 100
+        active: RcpGame.enabled && win.view === "in-game"
+        sourceComponent: Component { RcpInGame { onGo: (v) => win.go(v) } }
+        onLoaded: item.forceActiveFocus()
+    }
+
     Connections {
         target: Engine
         function onToast(text) { toast.show(text) }

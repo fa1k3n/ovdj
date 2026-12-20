@@ -16,7 +16,7 @@ jobs:
         run: >
           dnf -y -q install git cargo rust gcc-c++ cmake ninja-build alsa-lib-devel systemd-devel pkgconf-pkg-config
           qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebsockets-devel
-          python3 google-noto-sans-fonts google-noto-sans-mono-fonts
+          python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts
       - uses: actions/checkout@v4
       - name: Engine
         run: |

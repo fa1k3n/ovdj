@@ -34,6 +34,8 @@ public:
     void setDeck(bool on);
     /// The RCP server, "host:port" (key `rcp` in desktop.ini; `off` for none). No screen shows it yet.
     QString rcpAddress() const { return m_rcp; }
+    /// An RCP server is set in desktop.ini (not `off`): In-game is the RCP one (#14).
+    bool rcpConfigured() const { return m_rcpSet; }
     /// The name the client says HELLO with (key `rcp-name`); empty for the default, desktop-<hostname>.
     QString rcpName() const { return m_rcpName; }
 
@@ -54,4 +56,5 @@ private:
     QString m_url;
     QString m_rcp;
     QString m_rcpName;
+    bool m_rcpSet = false;
 };

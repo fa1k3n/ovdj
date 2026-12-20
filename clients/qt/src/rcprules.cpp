@@ -1,0 +1,339 @@
+#include "rcprules.h"
+#include "rcpline.h"
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <QRegularExpression>
+#include <algorithm>
+#include <cmath>
+
+namespace RcpRules {
+
+static QStringList numericKeys(const QJsonObject &o) {
+    QStringList k = o.keys();
+    std::sort(k.begin(), k.end(), [](const QString &a, const QString &b) { return a.toInt() < b.toInt(); });
+    return k;
+}
+
+bool anyDucked(const QJsonObject &channels) {
+    for (const QJsonValue &c : channels) {
+        const QJsonObject ch = c.toObject();
+        if (ch.contains("duck") && ch.value("duck").toDouble(1) < 0.999)
+            return true;
+    }
+    return false;
+}
+
+QStringList announceCommands(const QJsonObject &channels, int pct) {
+    QStringList out;
+    const bool on = anyDucked(channels);
+    for (const QString &c : numericKeys(channels))
+        out << (on ? QString("MIXER %1 DUCK 1.0 800").arg(c) : QString("MIXER %1 DUCK %2 300").arg(c).arg(pct / 100.0, 0, 'f', 2));
+    return out;
+}
+
+QStringList stoppableLanes(const QJsonObject &channels) {
+    QStringList out;
+    for (const QString &c : numericKeys(channels)) {
+        const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
+        for (const QString &l : numericKeys(layers)) {
+            const QJsonObject lane = layers.value(l).toObject();
+            if (lane.value("foreground").isObject() || lane.value("suspended").isObject())
+                out << c + "-" + l;
+        }
+    }
+    return out;
+}
+
+QStringList stopCommands(const QJsonObject &channels) {
+    QStringList out;
+    for (const QString &a : stoppableLanes(channels))
+        out << "STOP " + a + " MIX 800";
+    return out;
+}
+
+QStringList stopNowCommands(const QJsonObject &channels) {
+    QStringList out;
+    for (const QString &a : stoppableLanes(channels))
+        out << "STOP " + a + " MIX 0";
+    return out;
+}
+
+QStringList stopOrder(const QStringList &commands) {
+    QStringList seen, out;
+    for (const QString &c : commands) {
+        const QString a = c.section(' ', 1, 1);
+        if (!seen.contains(a)) {
+            seen << a;
+            out << c;
+        }
+    }
+    auto lane = [](const QString &c) {
+        const QString a = c.section(' ', 1, 1);
+        return qMakePair(a.section('-', 0, 0).toInt(), a.section('-', 1, 1).toInt());
+    };
+    std::stable_sort(out.begin(), out.end(), [&](const QString &x, const QString &y) { return lane(x) < lane(y); });
+    return out;
+}
+
+QString alongside(const QString &addr) { return addr.section('-', 0, 0).toInt() == PresetChannel ? " ALONGSIDE" : ""; }
+
+QString padCommand(const QString &state, const QString &addr) {
+    return state == "playing" ? "STOP " + addr + " MIX 800" : "PLAY " + addr + alongside(addr);
+}
+
+bool resendsItself(const QString &command) {
+    static const QRegularExpression re("^MATCH (UN)?READ ");
+    return re.match(command).hasMatch();
+}
+
+QString newGameCommand(const QJsonObject &session) {
+    const QString name = session.value("name").toString();
+    return name.isEmpty() ? "SESSION NEW" : "SESSION LOAD " + RcpLine::quote(name) + " FRESH";
+}
+
+bool isPreset(int channel, int layer) { return channel == PresetChannel && layer >= PresetFrom; }
+
+QString presetClip(const QJsonObject &lane) {
+    if (lane.isEmpty())
+        return {};
+    const QString bg = lane.value("background").toObject().value("clip").toString();
+    if (!bg.isEmpty())
+        return bg;
+    const QJsonArray h = lane.value("played").toArray();
+    if (!h.isEmpty())
+        return h.first().toObject().value("clip").toString();
+    return lane.value("foreground").toObject().value("clip").toString();
+}
+
+QString presetCommand(const QJsonObject &lane, const QString &addr) {
+    const QJsonObject fg = lane.value("foreground").toObject();
+    if (!fg.isEmpty() && !fg.value("paused").toBool())
+        return "STOP " + addr + " MIX 800";
+    const QString clip = presetClip(lane);
+    return clip.isEmpty() ? QString() : "PLAY " + addr + " " + RcpLine::quote(clip) + " ALONGSIDE";
+}
+
+PadLayout padLayout(int h, int w, int rows, int presets) {
+    const int min = rows * SlotMin + (rows - 1) * PadGap, max = rows * SlotMax + (rows - 1) * PadGap;
+    const bool show = presets > 0 && h >= min + PadGap + PresetRow;
+    return {show, std::max(0, std::min(max, h - (show ? PadGap + PresetRow : 0))), std::max(4, w / PresetW)};
+}
+
+int sheetDefaultHeight(int windowHeight) { return windowHeight >= 800 ? 300 : 254; }
+
+QString personName(const QString &name) {
+    static const QRegularExpression re(R"(^\s*([^,]+),\s*(.+?)\s*$)");
+    const auto m = re.match(name);
+    return m.hasMatch() ? m.captured(2) + " " + m.captured(1) : name.trimmed();
+}
+
+static QString numberText(const QJsonValue &v) {
+    if (v.isDouble())
+        return QString::number(v.toInteger());
+    return v.toString();
+}
+
+QList<LineupGroup> readoutOrder(const QJsonObject &team) {
+    QList<LineupGroup> out;
+    if (team.isEmpty())
+        return out;
+    QList<QJsonObject> players;
+    for (const QJsonValue &p : team.value("players").toArray())
+        players << p.toObject();
+    auto row = [](const QJsonObject &p) {
+        QStringList n;
+        for (const char *k : {"first", "last"})
+            if (!p.value(k).toString().isEmpty())
+                n << p.value(k).toString();
+        const QString num = numberText(p.value("number"));
+        return LineupRow{"#" + num, num, n.join(' '), p.value("position").toString()};
+    };
+    auto fwdFirst = [](QList<QJsonObject> rows) {
+        std::stable_sort(rows.begin(), rows.end(), [](const QJsonObject &a, const QJsonObject &b) {
+            return (a.value("position").toString() == "D") < (b.value("position").toString() == "D");
+        });
+        return rows;
+    };
+    auto group = [&](const QString &label, const QList<QJsonObject> &rows) {
+        LineupGroup g{label, {}};
+        for (const QJsonObject &p : rows)
+            g.rows << row(p);
+        out << g;
+    };
+    QList<QJsonObject> goalies, rest;
+    QList<int> lines;
+    for (const QJsonObject &p : players) {
+        if (p.value("position").toString() == "G")
+            goalies << p;
+        else if (p.value("line").isNull() || p.value("line").isUndefined())
+            rest << p;
+        else if (!lines.contains(p.value("line").toInt()))
+            lines << p.value("line").toInt();
+    }
+    std::sort(lines.begin(), lines.end());
+    if (!goalies.isEmpty())
+        group("GOALIES", goalies);
+    for (int l : lines) {
+        QList<QJsonObject> rows;
+        for (const QJsonObject &p : players)
+            if (p.value("position").toString() != "G" && !p.value("line").isNull() && !p.value("line").isUndefined() && p.value("line").toInt() == l)
+                rows << p;
+        group(QString("LINE %1").arg(l), fwdFirst(rows));
+    }
+    if (!rest.isEmpty())
+        group("PLAYERS", fwdFirst(rest));
+    const QJsonArray coaches = team.value("coaches").toArray();
+    if (!coaches.isEmpty()) {
+        LineupGroup g{"COACHES", {}};
+        for (int i = 0; i < coaches.size(); ++i) {
+            const QJsonObject c = coaches[i].toObject();
+            g.rows << LineupRow{QString("c%1").arg(i), {}, personName(c.value("name").toString()), c.value("role").toString()};
+        }
+        out << g;
+    }
+    return out;
+}
+
+QString lineupState(const QJsonObject &team, qint64 start, qint64 now) {
+    if (!team.value("players").toArray().isEmpty() || !team.value("coaches").toArray().isEmpty())
+        return "ready";
+    return start >= 0 && start - now <= 10 * 60000 ? "missing" : "pending";
+}
+
+qint64 startOf(const QString &hhmm, qint64 now) {
+    static const QRegularExpression re(R"(^(\d{1,2}):(\d\d)$)");
+    const auto m = re.match(hhmm);
+    if (!m.hasMatch())
+        return -1;
+    QDateTime d = QDateTime::fromMSecsSinceEpoch(now);
+    d.setTime(QTime(m.captured(1).toInt(), m.captured(2).toInt()));
+    return d.toMSecsSinceEpoch();
+}
+
+quint32 hash(const QString &s) {
+    quint32 h = 2166136261u;
+    for (const char32_t c : s.toUcs4()) {
+        h ^= quint32(c);
+        h *= 16777619u;
+    }
+    return h;
+}
+
+QList<int> waveBars(const QString &clip, int n) {
+    double seed = hash(clip) % 233280;
+    auto rnd = [&] {
+        seed = std::fmod(seed * 9301 + 49297, 233280);
+        return seed / 233280;
+    };
+    QList<int> out;
+    for (int i = 0; i < n; ++i) {
+        const double s = std::sin(i / 6.0);
+        out << 18 + int(std::floor(rnd() * 72 * (0.55 + 0.45 * s * s) + 0.5));
+    }
+    return out;
+}
+
+QString title(const QString &clip) {
+    if (clip.isEmpty())
+        return {};
+    QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.section('/', -1);
+    base.remove(QRegularExpression(R"(\.[a-z0-9]{2,4}$)", QRegularExpression::CaseInsensitiveOption));
+    base.replace(QRegularExpression("[-_]+"), " ");
+    base = base.trimmed();
+    bool start = true;
+    for (QChar &c : base) {
+        if (start && c.isLower())
+            c = c.toUpper();
+        start = c.isSpace();
+    }
+    return base;
+}
+
+QString mmss(qint64 ms) {
+    const qint64 s = std::max<qint64>(0, (ms + 500) / 1000);
+    return QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+}
+
+LaneView laneView(const QJsonObject &lane) {
+    const QJsonObject fg = lane.value("foreground").toObject(), sus = lane.value("suspended").toObject();
+    if (!fg.isEmpty())
+        return fg.value("paused").toBool() ? LaneView{"suspended", fg.value("clip").toString(), "Paused"}
+                                           : LaneView{"playing", fg.value("clip").toString(), "Playing"};
+    if (!sus.isEmpty())
+        return {"suspended", sus.value("clip").toString(), "Covered"};
+    const QString bg = lane.value("background").toObject().value("clip").toString();
+    if (!bg.isEmpty())
+        return {"cued", bg, "Cued"};
+    const QJsonArray w = lane.value("waiting").toArray();
+    if (!w.isEmpty())
+        return {"cued", w.first().toObject().value("clip").toString(), "Cued"};
+    return {"empty", {}, {}};
+}
+
+bool played(const QJsonObject &lane, const QString &clip) {
+    if (clip.isEmpty())
+        return false;
+    for (const QJsonValue &h : lane.value("played").toArray())
+        if (h.toObject().value("clip").toString() == clip)
+            return true;
+    return false;
+}
+
+int seconds(const QString &t) {
+    static const QRegularExpression re(R"(^(\d+):(\d\d)$)");
+    const auto m = re.match(t);
+    return m.hasMatch() ? m.captured(1).toInt() * 60 + m.captured(2).toInt() : -1;
+}
+
+QString clockInPeriod(const QString &clock, const QJsonValue &period) {
+    const int c = seconds(clock);
+    if (c < 0)
+        return clock.isEmpty() ? QString("––:––") : clock;
+    int start = 0;
+    if (period.toString() == "OT")
+        start = 60 * 60;
+    else if (period.isDouble() && period.toInt() > 1)
+        start = (period.toInt() - 1) * 20 * 60;
+    return mmss(qint64(c - (c >= start ? start : 0)) * 1000);
+}
+
+static bool has(const QString &n, const char *re) { return QRegularExpression(re).match(n).hasMatch(); }
+
+QPair<QString, QString> slotIcon(const QString &name) {
+    const QString n = name.toLower();
+    if (has(n, "away"))
+        return {"net", "acc"};
+    if (has(n, "goal|mål"))
+        return {"puck", "home"};
+    if (has(n, "pause|break|paus"))
+        return {"pause", "violet"};
+    if (has(n, "penalt|utvisning"))
+        return {"whistle", "pink"};
+    if (has(n, "power"))
+        return {"bolt", "yellow"};
+    if (has(n, "crowd|sfx|publik"))
+        return {"burst", "coral"};
+    if (has(n, "interm|warm|period"))
+        return {"loop", "ok"};
+    return {"tracks", "violet"};
+}
+
+QPair<QString, QString> presetIcon(const QString &name) {
+    const QString n = name.toLower();
+    if (has(n, "horn|air"))
+        return {"horn", has(n, "air") ? "yellow" : "home"};
+    if (has(n, "drum|clap|trum"))
+        return {"drum", "acc"};
+    if (has(n, "cheer|chant|crowd|fans"))
+        return {"ingame", "coral"};
+    if (has(n, "buzz|bell|klock"))
+        return {"bell", "pink"};
+    if (has(n, "siren"))
+        return {"loop", "ok"};
+    if (has(n, "whistle|vissl"))
+        return {"whistle", "pink"};
+    return {"tracks", "violet"};
+}
+
+} // namespace RcpRules
