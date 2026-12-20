@@ -3,8 +3,10 @@
 
 use std::fmt;
 
+use crate::core::Curve;
+
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Addr {
     pub channel: u32,
     pub layer: Option<u32>,
@@ -53,6 +55,8 @@ pub enum Command {
     Stop { addr: Addr, mix: Option<u64> },
     Clear(Addr),
     Mixer { addr: Addr, prop: MixerProp, level: Option<f64>, ms: u64 },
+    /// `MIXER channel CURVE [LINEAR|SQUARE|LOG]`: how the channel's levels map to gain.
+    Curve { channel: u32, curve: Option<Curve> },
     Queue { addr: Addr, op: QueueOp },
     Cls(Option<String>),
     Cinf(String),
@@ -297,6 +301,13 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "MIXER" => {
             let addr = addr(p, 0)?;
+            if p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("CURVE")) {
+                if addr.layer.is_some() || p.len() > 3 {
+                    return Err(Refusal::Bad);
+                }
+                let curve = p.get(2).map(|w| Curve::parse(w).ok_or(Refusal::Bad)).transpose()?;
+                return Ok(Command::Curve { channel: addr.channel, curve });
+            }
             let prop = match p.get(1).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
                 "DUCK" => MixerProp::Duck,
                 "VOLUME" => MixerProp::Volume,
@@ -401,6 +412,11 @@ mod tests {
         assert_eq!(parse("STOP 1 MIX 800").cmd, Ok(Command::Stop { addr: Addr { channel: 1, layer: None }, mix: Some(800) }));
         assert_eq!(parse("QUEUE 1-60 ADD goals/y AT 2").cmd, Ok(Command::Queue { addr: a, op: QueueOp::Add { clip: "goals/y".into(), seek: 0, at: Some(2) } }));
         assert_eq!(parse("MIXER 1 DUCK 0.2 300").cmd, Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 }));
+        assert_eq!(parse("MIXER 1 CURVE").cmd, Ok(Command::Curve { channel: 1, curve: None }));
+        assert_eq!(parse("MIXER 2 curve log").cmd, Ok(Command::Curve { channel: 2, curve: Some(Curve::Log) }));
+        assert_eq!(parse("MIXER 1 CURVE CUBIC").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MIXER 1-60 CURVE LINEAR").cmd, Err(Refusal::Bad), "a channel's, not a lane's");
+        assert_eq!(parse("MIXER 1 CURVE LINEAR 300").cmd, Err(Refusal::Bad), "no duration");
         assert_eq!(parse("SUBSCRIBE").cmd, Ok(Command::Subscribe(vec![Topic::State, Topic::Time, Topic::Match])));
         assert_eq!(parse("PLYA 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("PLAY").cmd, Err(Refusal::Missing));
