@@ -41,6 +41,8 @@ the desktop client (Qt) and the web client the engine serves to phones.
 
 %prep
 %autosetup
+# two README.md would land on the same path in the doc folder
+cp clients/qt/README.md README-desktop.md
 
 %build
 # only the engine: the workspace's other member (rcp) is a library the engine does not ship
@@ -69,7 +71,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.deskto
 
 %files
 %license LICENSE clients/qt/fonts/OFL.txt
-%doc README.md docs/protocol.md clients/qt/README.md
+%doc README.md README-desktop.md docs/protocol.md
 %{_bindir}/rinkdj-engine
 %{_bindir}/rinkdj-desktop
 %{_datadir}/rinkdj/
