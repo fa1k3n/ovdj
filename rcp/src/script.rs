@@ -11,8 +11,8 @@
 //! - `[name]` talks as another screen from here on (a new connection the first time, from the server's own
 //!   machine); `[name] remote` connects it from another computer, so it must pair first.
 //! - `pin 123456` sets the pairing PIN.
-//! - `<$ key`: the next line is a JSON object; its `key` is kept, and `$key` in a later `>` line is replaced
-//!   by it (a token from `PAIR`).
+//! - `<$ key`: the next line is a JSON object; its `key` is kept, and `$key` in a later `>` or `<` line is replaced
+//!   by it (a token from `PAIR`). `<= name`: the next line is kept whole as `$name` (a game type from `GAMETYPE GET`).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length` puts a clip in the fake media index.
 //! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
@@ -165,6 +165,11 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let v = v.ok_or_else(|| at(format!("got: {got}")))?;
             vars.retain(|(k, _)| k != key.trim());
             vars.push((key.trim().to_string(), v));
+        } else if let Some(key) = l.strip_prefix("<= ") {
+            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
+            vars.retain(|(k, _)| k != key.trim());
+            vars.push((key.trim().to_string(), got));
         } else if l == "restart" {
             for s in screens.values() {
                 ensure_read(s)?;
@@ -262,7 +267,8 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 return Err(at(format!("got: {got}")));
             }
         } else if l == "<" || l.starts_with("< ") {
-            let want = l.get(2..).unwrap_or("");
+            let want = sub(l.get(2..).unwrap_or(""));
+            let want = want.as_str();
             let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
             if !same(want, &got) {
@@ -329,7 +335,7 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, screens: &mut HashMap<String, Scr
             Done::Ok
         }
         JobOp::Link(l) => tracks(l),
-        JobOp::Length { clip, .. } => tracks(clip),
+        JobOp::Length { clip, .. } | JobOp::Learn(clip) => tracks(clip),
     }
 }
 

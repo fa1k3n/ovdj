@@ -1,0 +1,8 @@
+[
+  {"file": "standard.json", "name": "Standard", "standard": true,
+   "description": "Intermission, break music, power play, penalty, both goals and crowd sound effects. No songs yet."},
+  {"file": "normal-match.json", "name": "Normal match",
+   "description": "An example: the standard pads, plus warm-up, face-off, timeout and a row of sound effects."},
+  {"file": "f10-poolspel.json", "name": "F10 poolspel",
+   "description": "An example for pool play: warm-up, match music round and round, start/stop signal, team change, medals. No goals."}
+]

@@ -84,13 +84,32 @@
   <!-- Setup: everything that is set before a game -->
   <div class="setup" id="setup" hidden>
     <div class="subnav" id="subnav">
-      <button data-page="game" class="on">Game</button>
+      <button data-page="gametype" class="on">Game type</button>
+      <button data-page="game">Game</button>
       <button data-page="ovr">OVR connection</button>
       <button data-page="presets">Sound effects</button>
       <button data-page="screen">Screen</button>
     </div>
     <div class="pages">
-      <section class="page" data-page="game">
+      <section class="page" data-page="gametype">
+        <div class="sp-h">Game type</div>
+        <div class="sp-s">The pads of a game and the songs prepared on them. Load one before the game, save yours to use again next week.</div>
+        <div id="gtprev"></div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>Now</b><span id="gtnowtxt"></span></div></div>
+          <div class="gt-now" id="gtnow"></div>
+        </div>
+        <div class="card setcard gtlist" id="gtlist"></div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>From a file</b><span>A game type saved here or shared by another club (.json).</span></div>
+            <input type="file" id="gtfile" accept=".json,application/json" hidden><button class="btnx" id="gtchoose">Choose a file…</button></div>
+        </div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>Save this setup</b><span>The pads, their colours and settings, and the songs on them, as a file.</span></div>
+            <input class="txt" id="gtname" maxlength="60" placeholder="My game type"><button class="btnx" id="gtsave">Save file</button></div>
+        </div>
+      </section>
+      <section class="page" data-page="game" hidden>
         <div class="sp-h">Game</div>
         <div class="sp-s">Between games: start the next one from 0–0.</div>
         <div class="card setcard">

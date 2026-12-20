@@ -121,7 +121,7 @@ try {
   await check('RW-17 New game needs a second press, and says to stop the music first', async () => {
     await hook('/fake/play?lane=1-60');
     await page.waitForSelector('#pz:not([hidden])');
-    await page.click('#nav-setup');
+    await page.click('#nav-setup'); await page.click('[data-page=game]');
     await page.click('#newgame');
     await page.waitForFunction(() => /Press again/.test(document.getElementById('newgame').textContent));
     await shot('newgame-armed');
@@ -131,7 +131,7 @@ try {
     await page.click('#nav-game');
     await page.click('#stopnow');
     await page.waitForSelector('#pz', { state: 'hidden' });
-    await page.click('#nav-setup');
+    await page.click('#nav-setup'); await page.click('[data-page=game]');
     await page.click('#newgame');
     await page.click('#newgame');
     await page.waitForFunction(() => [...document.querySelectorAll('#score .n')].map(e => e.textContent).join('-') === '0-0');
@@ -447,7 +447,7 @@ try {
     await page.click('#padd');
     await page.waitForSelector('#presetlist [data-psound="2-110"]');
     const ran = (await log()).ran.filter(c => /^(LANE|LOADBG)/.test(c));
-    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn', 'LOADBG 2-110 sfx/siren REPLACE']);
+    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn PAD ON', 'LOADBG 2-110 sfx/siren REPLACE'], 'RW-24 a sound effect is a PAD ON lane');
     await page.selectOption('#presetlist [data-psound="2-110"]', 'sfx/buzzer');
     await page.waitForFunction(() => (document.querySelector('#presetlist [data-psound="2-110"]').closest('.srow').textContent).includes('Buzzer'));
     assert.equal((await log()).ran.filter(c => c.startsWith('LOADBG')).at(-1), 'LOADBG 2-110 sfx/buzzer REPLACE');
@@ -562,6 +562,68 @@ try {
     assert.deepEqual(lost, [], 'taps lost');
     if (await page.$eval('#ann', el => el.classList.contains('on'))) await page.click('#ann');
     await page.click('#stopnow');
+  });
+
+  await check('RW-21 RW-22 a server with no pads offers the standard game type, which loads with one click', async () => {
+    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.click('#nav-game');
+    await hook('/fake/nolanes');
+    await page.waitForSelector('#nosetup:not([hidden]) [data-loadstd]');
+    assert.match(await page.textContent('#nosetup'), /^No pads set up yet/);
+    await shot('gametype-empty');
+    await page.click('[data-loadstd]');
+    await page.waitForSelector('[data-key="pad:1-60"]');
+    assert.ok((await log()).ran.some(c => c.startsWith('GAMETYPE LOAD')), 'one GAMETYPE LOAD');
+    await page.waitForSelector('#nosetup', { state: 'hidden' });
+    assert.equal(await page.$$eval('#pads .pad', els => els.length), 6, 'six slot pads; Crowd SFX is a sound effect');
+    assert.ok(await page.$('[data-preset="2-10"]'), 'Crowd SFX in the sound-effect row');
+    // RW-23 the pad's colour and icon are the lane's own, from the game type.
+    assert.equal(await page.$eval('[data-key="pad:1-30"] .ic', el => getComputedStyle(el).color), 'rgb(240, 201, 74)');
+    await shot('gametype-standard-loaded');
+  });
+
+  await check('RW-22 Setup › Game type: a preview, then load; refused while music plays; save as a file; a bad file says why', async () => {
+    await page.click('#nav-setup'); await page.click('[data-page=gametype]');
+    await page.waitForSelector('[data-gtload="f10-poolspel.json"]');
+    assert.match(await page.textContent('#gtnowtxt'), /6 pads, 1 sound effect/);
+    // The music plays: the preview says to stop it first, and Load is off.
+    await hook('/fake/play?lane=1-20&clip=pause/organ-loop');
+    await sleep(300);
+    await page.click('[data-gtload="f10-poolspel.json"]');
+    await page.waitForSelector('#gtprev .prev [data-gtconfirm]');
+    assert.match(await page.textContent('#gtprev'), /Stop the music first/);
+    assert.ok(await page.$eval('[data-gtconfirm]', b => b.disabled));
+    await page.click('#nav-game'); await page.click('#stopnow'); await sleep(200);
+    await page.click('#nav-setup');
+    await page.click('[data-gtcancel]');
+    await page.click('[data-gtload="f10-poolspel.json"]');
+    await page.waitForSelector('#gtprev .prev [data-gtconfirm]:not([disabled])');
+    const prev = await page.textContent('#gtprev');
+    assert.match(prev, /F10 poolspel/); assert.match(prev, /Medals/); assert.match(prev, /GONE/); assert.match(prev, /Home goal/); assert.match(prev, /GONE.*Intermission/s);
+    assert.match(prev, /1 song is not in this computer's music folder/); assert.match(prev, /warmup\/arena-anthem/);
+    assert.ok((await log()).ran.some(c => c.startsWith('GAMETYPE CHECK')), 'the server says what it would do');
+    await shot('gametype-preview');
+    await page.click('[data-gtconfirm]');
+    await page.waitForFunction(() => /LOADED/.test(document.getElementById('gtprev').textContent));
+    assert.match(await page.textContent('#gtprev'), /warmup\/arena-anthem/);
+    await page.waitForFunction(() => /5 pads, 0 sound effects/.test(document.getElementById('gtnowtxt').textContent));
+    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer|GAMETYPE/i, 'RW-01: no lanes, channels or RCP words on show');
+    // Save this setup: the server's GAMETYPE GET, kept as a file.
+    await page.fill('#gtname', 'Pool day');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#gtsave')]);
+    assert.equal(dl.suggestedFilename(), 'pool-day.json');
+    const saved = JSON.parse(await (await import('node:fs')).promises.readFile(await dl.path(), 'utf8'));
+    assert.equal(saved.format, 'rinkdj-game-type'); assert.equal(saved.name, 'Pool day');
+    assert.deepEqual(saved.lanes.map(l => l.name), ['Warm-up', 'Match music', 'Team change', 'Start/stop signal', 'Medals']);
+    // A file from elsewhere with an unsafe icon: refused, with the reason, and nothing changes.
+    const bad = { ...saved, lanes: [{ lane: '1-20', name: 'Break music', icon: '<svg onload=alert(1)>' }] };
+    await page.setInputFiles('#gtfile', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bad)) });
+    await page.waitForSelector('#gtprev .prev.bad');
+    assert.match(await page.textContent('#gtprev'), /lane 1-20 \("Break music"\): "icon" must be a built-in icon/);
+    await page.click('[data-gtcancel]');
+    await hook('/fake/nolanes?back=1');
+    await page.click('#nav-game');
+    await page.waitForSelector('[data-key="pad:1-60"]');
   });
 
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {

@@ -58,12 +58,22 @@ pub struct MatchSet {
     pub clock: Option<String>,
 }
 
+/// How a lane looks on every screen (#49): `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`. None:
+/// not given; `Some(None)` for COLOR and ICON: NONE, taken off.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LaneLook {
+    pub color: Option<Option<String>>,
+    pub icon: Option<Option<String>>,
+    /// A sound-effect pad: screens show it with the sound effects and play it ALONGSIDE.
+    pub pad: Option<bool>,
+}
+
 /// `LANE …`: the lanes themselves.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LaneOp {
     /// Every lane, or a channel's.
     List(Option<u32>),
-    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF]`.
+    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`.
     Add {
         addr: Addr,
         name: String,
@@ -71,9 +81,11 @@ pub enum LaneOp {
         auto: bool,
         mix: Option<u64>,
         looping: bool,
+        look: LaneLook,
     },
     Remove(Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF]`, any of them.
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`,
+    /// any of them.
     Set {
         addr: Addr,
         name: Option<String>,
@@ -81,7 +93,19 @@ pub enum LaneOp {
         auto: Option<bool>,
         mix: Option<u64>,
         looping: Option<bool>,
+        look: LaneLook,
     },
+}
+
+/// `GAMETYPE …`: a game type (#49), the lanes of a game and what is prepared in them, as one JSON file.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GameTypeOp {
+    /// `GAMETYPE CHECK {json}`: what loading it would do, changing nothing.
+    Check(String),
+    /// `GAMETYPE LOAD {json}`: every lane replaced by the file's, all or nothing.
+    Load(String),
+    /// `GAMETYPE GET ["name"]`: the lanes as they are, as a game type file.
+    Get(Option<String>),
 }
 
 /// `SESSION …`: saved shows in DATA/sessions.
@@ -147,6 +171,7 @@ pub enum Command {
     },
     Lane(LaneOp),
     Session(SessionOp),
+    GameType(GameTypeOp),
     Pause(Addr),
     Resume(Addr),
     Stop {
@@ -223,6 +248,7 @@ impl Command {
                 Command::Start { ms, .. } => ms.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
+                Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
                 Command::Spotify(op) => matches!(op, SpotifyOp::Status),
                 _ => false,
@@ -369,8 +395,28 @@ pub fn parse(line: &str) -> Request {
         return Request { req, name: String::new(), cmd: Err(Refusal::Unknown), text };
     };
     let name = first.to_ascii_uppercase();
+    // A game type is JSON: the rest of the line as it was typed, not split.
+    if name == "GAMETYPE" && p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("LOAD") || w.eq_ignore_ascii_case("CHECK")) {
+        let json = words_after(&text, 2).to_string();
+        let load = p[1].eq_ignore_ascii_case("LOAD");
+        let cmd = if json.is_empty() {
+            Err(Refusal::Missing)
+        } else {
+            Ok(Command::GameType(if load { GameTypeOp::Load(json) } else { GameTypeOp::Check(json) }))
+        };
+        return Request { req, name, cmd, text };
+    }
     let cmd = command(&name, &p[1..]);
     Request { req, name, cmd, text }
+}
+
+/// `text` without its first `n` words, as typed.
+fn words_after(text: &str, n: usize) -> &str {
+    let mut rest = text.trim_start();
+    for _ in 0..n {
+        rest = rest.split_once(char::is_whitespace).map(|x| x.1).unwrap_or("").trim_start();
+    }
+    rest.trim_end()
 }
 
 fn num(s: &str) -> Result<u64, Refusal> {
@@ -570,6 +616,11 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "LANE" => Command::Lane(lane_op(p)?),
         "SESSION" => Command::Session(session_op(p)?),
+        "GAMETYPE" => Command::GameType(match p.first().map(|w| w.to_ascii_uppercase()).as_deref() {
+            None => return Err(Refusal::Missing),
+            Some("GET") if p.len() <= 2 => GameTypeOp::Get(p.get(1).cloned()),
+            Some(_) => return Err(Refusal::Bad),
+        }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
     })
@@ -583,7 +634,8 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
     }
 }
 
-/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`.
+/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`,
+/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`.
 #[derive(Default)]
 struct LaneSettings {
     name: Option<String>,
@@ -591,21 +643,29 @@ struct LaneSettings {
     auto: Option<bool>,
     mix: Option<u64>,
     looping: Option<bool>,
+    look: LaneLook,
 }
 
 fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
     for pair in p.chunks(2) {
         let k = pair[0].to_ascii_uppercase();
-        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP") {
+        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "COLOR" | "ICON" | "PAD") {
             return Err(Refusal::Bad);
         }
         let v = pair.get(1).ok_or(Refusal::Missing)?;
+        let none = v.eq_ignore_ascii_case("NONE");
         match k.as_str() {
             "NAME" => s.name = Some(v.clone()),
             "RESUME" => s.resume = Some(on_off(v)?),
             "AUTO" => s.auto = Some(on_off(v)?),
             "LOOP" => s.looping = Some(on_off(v)?),
+            "PAD" => s.look.pad = Some(on_off(v)?),
+            "COLOR" if none => s.look.color = Some(None),
+            "COLOR" => s.look.color = Some(Some(crate::gametype::color(v).ok_or(Refusal::Bad)?)),
+            "ICON" if none => s.look.icon = Some(None),
+            // Untrusted: a built-in name or path data only, never markup.
+            "ICON" => s.look.icon = Some(Some(crate::gametype::icon(v).ok_or(Refusal::Bad)?)),
             _ => s.mix = Some(num(v)?),
         }
     }
@@ -641,6 +701,7 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
                 auto: s.auto.unwrap_or(false),
                 mix: s.mix,
                 looping: s.looping.unwrap_or(false),
+                look: s.look,
             }
         }
         "REMOVE" => {
@@ -655,7 +716,7 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
                 return Err(Refusal::Missing);
             }
             let s = lane_settings(&rest[1..])?;
-            LaneOp::Set { addr, name: s.name, resume: s.resume, auto: s.auto, mix: s.mix, looping: s.looping }
+            LaneOp::Set { addr, name: s.name, resume: s.resume, auto: s.auto, mix: s.mix, looping: s.looping, look: s.look }
         }
         _ => return Err(Refusal::Bad),
     })
@@ -928,15 +989,39 @@ mod tests {
         assert_eq!(parse("LANE LIST 1-10").cmd, Err(Refusal::Bad));
         assert_eq!(
             parse(r#"LANE ADD 1-35 "Face-off" RESUME on"#).cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Face-off".into(), resume: true, auto: false, mix: None, looping: false }))
+            Ok(Command::Lane(LaneOp::Add {
+                addr: a,
+                name: "Face-off".into(),
+                resume: true,
+                auto: false,
+                mix: None,
+                looping: false,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(
             parse("LANE ADD 1-35 Warm-up").cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: false, mix: None, looping: false }))
+            Ok(Command::Lane(LaneOp::Add {
+                addr: a,
+                name: "Warm-up".into(),
+                resume: false,
+                auto: false,
+                mix: None,
+                looping: false,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(
             parse("LANE ADD 1-35 Warm-up AUTO ON MIX 0").cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: true, mix: Some(0), looping: false }))
+            Ok(Command::Lane(LaneOp::Add {
+                addr: a,
+                name: "Warm-up".into(),
+                resume: false,
+                auto: true,
+                mix: Some(0),
+                looping: false,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(parse("LANE ADD 1 X").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("LANE ADD 1-35").cmd, Err(Refusal::Missing));
@@ -945,11 +1030,27 @@ mod tests {
         assert_eq!(parse("LANE REMOVE 1-35").cmd, Ok(Command::Lane(LaneOp::Remove(a))));
         assert_eq!(
             parse(r#"LANE SET 1-35 NAME "Big save" RESUME OFF"#).cmd,
-            Ok(Command::Lane(LaneOp::Set { addr: a, name: Some("Big save".into()), resume: Some(false), auto: None, mix: None, looping: None }))
+            Ok(Command::Lane(LaneOp::Set {
+                addr: a,
+                name: Some("Big save".into()),
+                resume: Some(false),
+                auto: None,
+                mix: None,
+                looping: None,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(
             parse("LANE SET 1-35 auto on mix 1500").cmd,
-            Ok(Command::Lane(LaneOp::Set { addr: a, name: None, resume: None, auto: Some(true), mix: Some(1500), looping: None }))
+            Ok(Command::Lane(LaneOp::Set {
+                addr: a,
+                name: None,
+                resume: None,
+                auto: Some(true),
+                mix: Some(1500),
+                looping: None,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(parse("LANE SET 1-35 AUTO MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LANE SET 1-35 AUTO ON MIX").cmd, Err(Refusal::Missing));

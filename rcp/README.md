@@ -7,11 +7,13 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/core.rs`: lanes as layers (a higher layer covers a lower one; resume lanes are suspended and come back),
   what each lane holds (the cue, the songs waiting behind it, Played), AUTO, mixer levels. No network, disk or sound: it takes the time and gives events and audio instructions.
 - `src/hub.rs`: replies and framing, `REQ` replies remembered for 60 s, subscriptions, `seq` and `rev`, `HELLO` takeover.
+- `src/gametype.rs`: game types (#49), the lanes of a game and their playlists as a JSON file: read, checked,
+  loaded all or nothing, and made from the lanes as they are.
 - `src/game.rs`: the match (score, period, clock, the OVR game followed) and the MATCH commands and events.
 - `src/ovr.rs`: OVR's public pages (stats.swehockey.se) parsed into events and a line-up, and two parses compared.
   No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
-  (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
+  (`>` send, `<` expect, `<= name` keep a line as `$name`, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
   `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state,
   `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). Nothing is built in, so a
   file starts with its setup: `channel N` (a channel of the venue), `lane ch-layer "Name" [RESUME|AUTO|MIX|LOOP …]`
@@ -141,8 +143,8 @@ left out otherwise.
 ## default.toml: the venue
 
 As in CasparCG, the server's setup describes the **venue**, and nothing is built in. The **game type** (the lanes
-and what is prepared in them) is not a server setting: a screen loads it as ordinary RCP (`LANE ADD`, `LANE SET`,
-`LOADBG`; #49), and the server keeps it in its saved state.
+and what is prepared in them) is not a server setting: a screen loads it (`GAMETYPE LOAD`, see "Game types"), and
+the server keeps it in its saved state.
 
 | | What | Where | How it changes |
 |---|---|---|---|
@@ -221,7 +223,7 @@ don't put one in front of a server that others can reach.
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `MIXER`/`START` without a value,
-`SESSION INFO|LIST`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
+`SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -391,10 +393,19 @@ for a moment before its own STOP arrived; bottom-up, it is gone first and nothin
 
 | Command | Reply |
 |---|---|
-| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it) |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO and LOOP are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause` and ` PAD ON` when set |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [COLOR #rrggbb] [ICON i] [PAD ON\|OFF]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, waiting songs and Played go with it) |
-| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF]` | `202`, any of them |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [PAD ON\|OFF]` | `202`, any of them |
+
+**The lane's look** (#49), the same on every screen and the Stream Deck: `COLOR` is `#rrggbb`; `ICON` is a built-in
+name (`music`, `crowd`, `mic`, `puck`, `net`, `pause`, `whistle`, `bolt`, `burst`, `horn`, `drum`, `bell`, `loop`,
+`trophy`, `swap`, `flag`, `star`, `clock`) or SVG path data for a 24×24 box, quoted (`ICON "M4 4h16v16H4z"`: path
+command letters, digits, `.,+-` and spaces only, so never markup or script); `NONE` takes either off and the screen
+picks its own. `PAD ON` makes the lane a sound-effect pad: screens show it with the sound effects (not as a slot) and
+play it `ALONGSIDE`, so it mixes with the music. The server keeps them (saved state, sessions, game types) but plays
+a pad lane as any other: the screen sends `ALONGSIDE`. In the lane's JSON `color` and `icon` are there when set and
+`pad` when on (left out otherwise, as `missing` and `alongside` are).
 
 Names are 1 to 60 characters. Events, on topic STATE, when something changed:
 
@@ -407,6 +418,48 @@ Nothing is built in (#47): a new state has no lanes, and the channels are the ve
 ADD` on a channel the venue lacks is `401`, its error text naming the channel. The lanes of a normal match, the
 ones built in before, are the session files' `setup standard`: 1-10 Intermission and 1-20 Break music (RESUME ON,
 AUTO ON with MIX 2000, LOOP ON), 1-30 Power play, 1-40 Penalty, 1-50 Away goal, 1-60 Home goal, 2-10 Crowd SFX.
+
+## Game types (#49)
+
+A **game type** is the lanes of a game and what is prepared in them: a plain JSON file a club can keep, copy and
+share. A screen loads it (the web screen's Setup › Game type); the server's `default.toml` only describes the venue.
+
+    {"format": "rinkdj-game-type", "version": 1, "name": "Standard", "description": "…",
+     "lanes": [{"lane": "1-20", "name": "Break music", "color": "#a99cf0", "icon": "pause",
+                "resume": true, "auto": true, "mix": 2000, "loop": true, "pad": false,
+                "clips": ["pause/organ-loop", {"clip": "pause/breathe", "seek": 12000}]}]}
+
+`lane` and `name` are needed; `resume`, `auto`, `loop` and `pad` are false and `mix` as `LANE ADD` makes it when left
+out. `clips` is the prepared playlist in order (the first is the cue): media-folder names or `spotify:track:` links,
+with a start point (`seek`, ms) when not 0. An unknown field is an error, so a typo does not pass.
+
+| Command | Reply |
+|---|---|
+| `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
+| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD` |
+| `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
+
+The JSON is the rest of the line as it is (one line; not quoted). Refusals name what is wrong, and nothing changes:
+
+- `403 GAMETYPE ERROR stop the music first: 1-20 is playing, paused or covered`: nothing loads while a song plays,
+  is paused or is covered.
+- `401 GAMETYPE ERROR channel 3 is not in this server's setup (default.toml)`: a lane on a channel the venue lacks.
+- `403 GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"`: a bad file is
+  refused whole, naming the lane and the field (a lane without a good address by its place: `lane 3 in the file`).
+  An icon that is not a built-in name or path data is a bad file too.
+
+A song the media folder lacks still goes in its lane, shown `"missing": true` (as a file that went away is) until
+it turns up, and the reply lists it. A Spotify track the server has not looked up yet goes in as it is, and the
+server asks Spotify for its length in the background; without Spotify in the server it is missing.
+
+`GAMETYPE GET` gives each lane's whole playlist in the order it plays from the start (Played oldest first, the song
+playing, the cue, what waits; each song once), with its start point, so a prepared game can be saved after it was
+played and loaded again next week. Loading what GET gave gives the same lanes and playlists again.
+
+The package ships game types in `/usr/share/rinkdj/gametypes/` (the web screen's `gametypes/` too, listed in
+`index.json`): `standard.json`, the lanes of a normal match (the ones built in before #47 and the session files'
+`setup standard`, with colours and icons, Crowd SFX a pad), and the examples `normal-match.json` and
+`f10-poolspel.json`. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
 ## Start points
 
