@@ -185,3 +185,27 @@ svg{display:block}
 .ctl .dname{font-weight:700;font-size:14px;color:var(--brownt);margin-right:6px;padding-right:12px;border-right:1px solid #6d6243}
 @media (max-height:799px){.pad{padding:12px 16px}.pad b{font-size:24px}.cover.pa{width:50px;height:50px}}
 .ptop .st{white-space:nowrap}
+/* pad pages + capped pad height */
+.play{grid-template-rows:auto auto minmax(0,1fr)}
+.side{grid-row:1/4}
+.ptabs{display:flex;gap:6px;margin-bottom:-4px}
+.ptabs span{padding:6px 16px;border-radius:8px;font-weight:600;font-size:15px;color:#c4d3d6;border:1.5px solid var(--line)}
+.ptabs span.on{background:#17414a;color:var(--acc);border-color:#2b6b72}
+.pads{grid-template-rows:repeat(2,minmax(0,180px));align-content:start}
+.pads.sfxp{grid-template-rows:repeat(3,minmax(0,1fr))}
+.pad.empty .tr{font-style:italic;opacity:.75}
+.pad.empty b{color:#b7c6c9}
+.pad.sfx b{font-size:24px}
+.ctl .sep{margin:0 8px 0 -4px;color:#b8aa80}
+.ctl .dname{border-right:0;padding-right:0}
+.ctl .ovrl{font-weight:700;font-size:13.5px;margin-right:8px;color:var(--brownt)}
+@media (max-height:799px){.ptabs span{padding:4px 14px;font-size:14px}.play{gap:10px 16px}}
+.ctl .dname{margin-right:0}.ctl .sep{margin:0 9px}
+/* compact pads so name + track always fit when the Game sheet is open */
+.play{row-gap:10px}
+.pad{padding:11px 16px 12px}
+.cover.pa{width:46px;height:46px}
+.pad b{font-size:25px;line-height:1.15}
+.ptop .st{margin-top:5px}
+.pads{gap:12px}
+@media (max-height:799px){.pad{padding:10px 14px}.pad b{font-size:23px}.cover.pa{width:44px;height:44px}}
