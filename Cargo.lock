@@ -2674,9 +2674,13 @@ dependencies = [
 name = "rinkdj-rcp"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "futures-util",
  "reqwest",
+ "rodio",
  "serde_json",
  "tokio",
+ "tokio-tungstenite 0.29.0",
 ]
 
 [[package]]

@@ -9,14 +9,13 @@
 //! Players' names are children's names: they stay in the hub's memory. The log here has counts, event types,
 //! times and the game's id, never names.
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tokio::sync::{Mutex, mpsc};
 use tokio::time::MissedTickBehavior;
 
-use crate::hub::{Hub, Out};
+use crate::hub::Out;
 use crate::ovr::{self, Change};
+use crate::server::Shared;
 
 pub const BASE: &str = "https://stats.swehockey.se";
 pub const POLL: Duration = Duration::from_secs(10);
@@ -26,9 +25,8 @@ const FINAL_EVERY: u32 = 6;
 /// A plain name, nothing about the person running it.
 const AGENT: &str = "RinkDJ/0.1";
 
-/// Runs for ever: follows whatever game the hub follows (`MATCH GAME`), and sends what the screens should get
-/// to `out`.
-pub async fn run(hub: Arc<Mutex<Hub>>, out: mpsc::UnboundedSender<Out>) {
+/// Runs for ever: follows whatever game the hub follows (`MATCH GAME`); the screens get the changes.
+pub async fn run(s: Shared) {
     let client = reqwest::Client::builder().user_agent(AGENT).timeout(Duration::from_secs(8)).build().expect("an HTTP client");
     let mut every = tokio::time::interval(POLL);
     every.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -39,7 +37,12 @@ pub async fn run(hub: Arc<Mutex<Hub>>, out: mpsc::UnboundedSender<Out>) {
     loop {
         every.tick().await;
         tick += 1;
-        let game = hub.lock().await.game.game.clone();
+        let mut game = None;
+        s.act(|hub, _| {
+            game = hub.game.game.clone();
+            Out::default()
+        })
+        .await;
         if game != following {
             following = game.clone();
             last = None;
@@ -61,7 +64,11 @@ pub async fn run(hub: Arc<Mutex<Hub>>, out: mpsc::UnboundedSender<Out>) {
                 Ok(r) => {
                     let players: usize = r.teams.iter().map(|t| t.players.len()).sum();
                     eprintln!("ovr: game {game}: line-up, {} teams, {players} players", r.teams.len());
-                    hub.lock().await.ovr_roster(&game, r);
+                    s.act(|hub, _| {
+                        hub.ovr_roster(&game, r);
+                        Out::default()
+                    })
+                    .await;
                     roster = Some((true, Instant::now()));
                 }
                 Err(e) => {
@@ -73,21 +80,18 @@ pub async fn run(hub: Arc<Mutex<Hub>>, out: mpsc::UnboundedSender<Out>) {
 
         let t0 = Instant::now();
         let r = get(&client, &format!("/Game/Events/{game}")).await.and_then(|b| ovr::parse_events(&b).ok_or_else(|| "not an events page".to_string()));
-        let o = match r {
+        match r {
             Ok(page) => {
                 if last.as_ref().is_none_or(|l| l.updated != page.updated) {
                     eprintln!("ovr: game {game}: {} ({} ms)", summary(last.as_ref(), &page), t0.elapsed().as_millis());
                 }
                 last = Some(page.clone());
-                hub.lock().await.ovr_page(&game, page)
+                s.act(|hub, _| hub.ovr_page(&game, page)).await;
             }
             Err(e) => {
                 eprintln!("ovr: game {game}: {e}");
-                hub.lock().await.ovr_failed(&game)
+                s.act(|hub, _| hub.ovr_failed(&game)).await;
             }
-        };
-        if out.send(o).is_err() {
-            return;
         }
     }
 }

@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, Core, Event, Fx, Reply};
 use crate::game::Game;
-use crate::line::{self, Command, Refusal, Topic};
+use crate::line::{self, Addr, Command, Refusal, Topic};
 use crate::ovr;
 
 pub type Id = u64;
@@ -214,6 +214,27 @@ impl Hub {
         }
     }
 
+    /// The audio engine could not play the song in `lane` (a missing file, one it cannot decode): it ends
+    /// `FAILED` and the next song is cued.
+    pub fn failed(&mut self, lane: Addr, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.failed(lane, now);
+        self.send(fx, &mut out);
+        out
+    }
+
+    /// The sound output of a channel changed. When it is back, the audio engine is told again what should sound.
+    pub fn output(&mut self, channel: u32, state: &str, error: Option<String>, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let was = self.core.channels.get(&channel).and_then(|c| c.output.as_ref()).map(|o| o.state.clone());
+        let fx = self.core.set_output(channel, state, error);
+        self.send(fx, &mut out);
+        if state == "ok" && was.as_deref() != Some("ok") {
+            out.audio.extend(self.core.replay(channel, now));
+        }
+        out
+    }
+
     /// Time passes: songs that end, `TIME` once a second, and replies too old to keep.
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
@@ -249,6 +270,41 @@ fn reply_lines(name: &str, reply: Reply) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::ClipInfo;
+
+    fn hub() -> (Hub, Id) {
+        let mut core = Core::new();
+        core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
+        let mut h = Hub::new(core);
+        let id = h.connect();
+        h.line(id, "SUBSCRIBE STATE", 0);
+        (h, id)
+    }
+    fn lines(out: &Out) -> Vec<&str> {
+        out.lines.iter().map(|(_, l)| l.as_str()).collect()
+    }
+
+    #[test]
+    fn a_failure_from_the_audio_engine_ends_the_lane() {
+        let (mut h, _) = hub();
+        h.line(1, "PLAY 1-60 goals/a", 0);
+        let out = h.failed(Addr { channel: 1, layer: Some(60) }, 500);
+        assert_eq!(lines(&out)[0], "101 END");
+        assert!(lines(&out)[1].contains(r#""reason":"FAILED""#), "{:?}", lines(&out));
+    }
+
+    #[test]
+    fn the_output_is_an_event_and_its_return_replays_the_lanes() {
+        let (mut h, id) = hub();
+        h.line(id, "PLAY 1-60 goals/a", 0);
+        let out = h.output(1, "lost", Some("unplugged".into()), 1_000);
+        assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":2,"rev":2,"channel":1,"output":"lost","error":"unplugged"}"#]);
+        assert!(out.audio.is_empty());
+        let out = h.output(1, "ok", None, 4_000);
+        assert_eq!(out.audio, [Audio::Start { lane: Addr { channel: 1, layer: Some(60) }, clip: "goals/a".into(), from: 4_000, fade_in: crate::core::FADE }]);
+        let out = h.line(id, "SUBSCRIBE", 4_000);
+        assert!(lines(&out)[1].contains(r#""output":{"state":"ok","error":null}"#), "{:?}", lines(&out));
+    }
 
     #[test]
     fn the_state_has_the_match() {

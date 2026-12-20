@@ -230,10 +230,16 @@ class RinkDJ:
         return self._call("names", prefix=prefix)["names"]
 
     @keyword
-    def client_setting_should_be(self, key, expected):
-        got = self._call("settings")[key]
-        if str(got).lower() != str(expected).lower():
-            raise AssertionError(f"setting {key} is {got!r}, not {expected!r}")
+    def client_setting_should_be(self, key, expected, timeout="3s"):
+        """Waits a moment: a click is handled after the automation call returns, so the setting can lag (flaky on CI)."""
+        last = {}
+        def check():
+            last["got"] = self._call("settings")[key]
+            return (str(last["got"]).lower() == str(expected).lower(), None)
+        try:
+            self._wait(f"setting {key} is not {expected!r}", check, timeout)
+        except AssertionError:
+            raise AssertionError(f"setting {key} is {last.get("got")!r}, not {expected!r}") from None
 
     @keyword
     def client_should_be_connected(self, timeout="5s"):
