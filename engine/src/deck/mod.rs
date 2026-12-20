@@ -2,9 +2,9 @@
 //! its 32 keys from the game (layout), sends them to every client for their Deck views, and to the device thread,
 //! which draws them (render) and sends key presses back (device).
 
-pub mod layout;
 #[cfg(feature = "deck")]
 pub mod device;
+pub mod layout;
 #[cfg(feature = "deck")]
 pub mod render;
 

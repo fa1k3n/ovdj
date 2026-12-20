@@ -46,10 +46,7 @@ impl Audio {
     pub fn start(real: bool, spotify: Arc<Spotify>, fails: UnboundedSender<Failure>) -> (Audio, watch::Receiver<Health>) {
         let (tx, rx) = mpsc::channel::<Effect>();
         let (health_tx, health) = watch::channel(Health { output: if real { Output::Missing } else { Output::Off }, error: None });
-        std::thread::Builder::new()
-            .name("audio".into())
-            .spawn(move || run(rx, real, spotify, fails, health_tx))
-            .expect("audio thread");
+        std::thread::Builder::new().name("audio".into()).spawn(move || run(rx, real, spotify, fails, health_tx)).expect("audio thread");
         (Audio { tx }, health)
     }
     pub fn send(&self, e: Effect) {

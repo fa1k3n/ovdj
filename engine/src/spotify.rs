@@ -162,16 +162,14 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         match b[i] {
-            b'%' if i + 2 < b.len() => {
-                match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
-                    Ok(x) => {
-                        out.push(x);
-                        i += 3;
-                        continue;
-                    }
-                    Err(_) => out.push(b'%'),
+            b'%' if i + 2 < b.len() => match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                Ok(x) => {
+                    out.push(x);
+                    i += 3;
+                    continue;
                 }
-            }
+                Err(_) => out.push(b'%'),
+            },
             b'+' => out.push(b' '),
             c => out.push(c),
         }
@@ -497,7 +495,8 @@ impl Spotify {
                 .set_token_uri(TokenUrl::new(TOKEN.into()).expect("token url"))
                 .set_redirect_uri(RedirectUrl::new(REDIRECT.into()).expect("redirect url"));
             let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().expect("http client");
-            let token = client.exchange_code(AuthorizationCode::new(code)).set_pkce_verifier(PkceCodeVerifier::new(p.verifier)).request_async(&http).await;
+            let token =
+                client.exchange_code(AuthorizationCode::new(code)).set_pkce_verifier(PkceCodeVerifier::new(p.verifier)).request_async(&http).await;
             match token {
                 Ok(t) => me.logged_in(p.client_id, t).await,
                 Err(e) => {
@@ -563,8 +562,19 @@ impl Spotify {
                 Ok(()) => "You are logged in to Spotify. You can close this page and go back to RinkDJ.".to_string(),
                 Err(e) => e,
             };
-            let body = format!("<!doctype html><meta charset=utf-8><title>RinkDJ</title><body style=\"font:18px sans-serif;margin:3em\"><p>{}</p>", text.replace('<', "&lt;"));
-            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+            let body = format!(
+                "<!doctype html><meta charset=utf-8><title>RinkDJ</title><body style=\"font:18px sans-serif;margin:3em\"><p>{}</p>",
+                text.replace('<', "&lt;")
+            );
+            let _ = s
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                )
+                .await;
         }
     }
 
@@ -706,7 +716,8 @@ impl Spotify {
         if self.opts.player == PlayerKind::Browser {
             let ms = (start.max(0.0) * 1000.0) as u32;
             if !self.to_page(&browser::ToPage::Load { uri: uri.to_string(), ms, play: true }) {
-                let why = if self.who().is_none() { "cannot play: Spotify is not logged in" } else { "cannot play: the Spotify player is not running yet" };
+                let why =
+                    if self.who().is_none() { "cannot play: Spotify is not logged in" } else { "cannot play: the Spotify player is not running yet" };
                 self.fail(uri, why);
                 return None;
             }
@@ -871,7 +882,12 @@ impl Spotify {
         match browser::spawn(&bin, &profile, &url, self.opts.window, &tap.browser_env()) {
             Ok(child) => {
                 tap.watch_pid(child.id());
-                tracing::info!("spotify: started the player in {} (pid {}{})", bin.display(), child.id(), if self.opts.window { "" } else { ", no window" });
+                tracing::info!(
+                    "spotify: started the player in {} (pid {}{})",
+                    bin.display(),
+                    child.id(),
+                    if self.opts.window { "" } else { ", no window" }
+                );
                 *run = Some(Running { child, tap });
             }
             Err(e) => {
@@ -1022,7 +1038,11 @@ struct PcmSink(Arc<Pcm>);
 
 #[cfg(feature = "librespot")]
 impl librespot_playback::audio_backend::Sink for PcmSink {
-    fn write(&mut self, packet: librespot_playback::decoder::AudioPacket, _: &mut librespot_playback::convert::Converter) -> librespot_playback::audio_backend::SinkResult<()> {
+    fn write(
+        &mut self,
+        packet: librespot_playback::decoder::AudioPacket,
+        _: &mut librespot_playback::convert::Converter,
+    ) -> librespot_playback::audio_backend::SinkResult<()> {
         if let librespot_playback::decoder::AudioPacket::Samples(s) = packet {
             self.0.push(&s);
         }

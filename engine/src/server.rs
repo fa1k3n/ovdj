@@ -51,7 +51,9 @@ enum SpotifyCmd {
     /// Begin a login: everyone gets the sign-in page in the spotify message (SP-03).
     SpotifyLogin,
     /// Finish it with the address the browser ended up at.
-    SpotifyCode { url: String },
+    SpotifyCode {
+        url: String,
+    },
     SpotifyLogout,
     /// Add a Spotify track, album or playlist to a slot, or to the queue without a slot (SP-06, SP-07).
     AddLink {
@@ -78,7 +80,9 @@ enum SessionCmd {
         #[serde(default)]
         fresh: bool,
     },
-    SessionDelete { name: String },
+    SessionDelete {
+        name: String,
+    },
 }
 
 #[derive(Serialize)]
@@ -90,13 +94,30 @@ struct StateMsg<'a> {
 }
 
 impl App {
-    pub fn new(game: Game, audio: Audio, health: watch::Receiver<Health>, save: PathBuf, store: Store, spotify: Arc<Spotify>, fails: mpsc::UnboundedReceiver<Failure>) -> Arc<App> {
+    pub fn new(
+        game: Game,
+        audio: Audio,
+        health: watch::Receiver<Health>,
+        save: PathBuf,
+        store: Store,
+        spotify: Arc<Spotify>,
+        fails: mpsc::UnboundedReceiver<Failure>,
+    ) -> Arc<App> {
         let (tx, _) = broadcast::channel(64);
         let deck = Deck::new(&game, Some(save.with_file_name("deck.json")));
         let saver = crate::save::Saver::new(save);
         let app = Arc::new(App {
-            game: Mutex::new(game), tx, audio, health: health.clone(), saver, warning: Mutex::new(None),
-            beat: AtomicU64::new(0), born: Instant::now(), store, spotify, deck,
+            game: Mutex::new(game),
+            tx,
+            audio,
+            health: health.clone(),
+            saver,
+            warning: Mutex::new(None),
+            beat: AtomicU64::new(0),
+            born: Instant::now(),
+            store,
+            spotify,
+            deck,
         });
         tokio::spawn(app.clone().spotify_news(fails));
         tokio::spawn(app.clone().audio_news(health));
@@ -237,7 +258,10 @@ impl App {
             SessionCmd::SessionSave { name, overwrite } => {
                 let mut g = self.game.lock().unwrap();
                 let Some(name) = name.or_else(|| g.session.clone()) else { return err("Give the session a name".into()) };
-                let name = match sessions::check_name(&name) { Ok(n) => n, Err(e) => return err(e) };
+                let name = match sessions::check_name(&name) {
+                    Ok(n) => n,
+                    Err(e) => return err(e),
+                };
                 if !overwrite && self.store.taken(&name, g.session.as_deref()) {
                     return Some(json!({"type": "error", "code": "exists", "name": name, "text": format!("A session called {name} exists. Save again to replace it.")}).to_string());
                 }
@@ -249,7 +273,10 @@ impl App {
                 format!("Saved {name}")
             }
             SessionCmd::SessionLoad { name, fresh } => {
-                let mut loaded = match self.store.load(&name) { Ok(g) => g, Err(e) => return err(e) };
+                let mut loaded = match self.store.load(&name) {
+                    Ok(g) => g,
+                    Err(e) => return err(e),
+                };
                 let dropped = loaded.check();
                 if !dropped.is_empty() {
                     tracing::warn!("{name}: dropped {}, as it pointed at nothing", dropped.join(", "));
@@ -422,7 +449,8 @@ impl App {
                 let changed = g.tick(dt);
                 self.drain(&mut g);
                 let toast = g.toast.take();
-                let tick = json!({"type": "tick", "pos": g.now.as_ref().map(|x| x.pos), "fade": g.now.as_ref().map(|x| x.fade), "clock": g.clock}).to_string();
+                let tick = json!({"type": "tick", "pos": g.now.as_ref().map(|x| x.pos), "fade": g.now.as_ref().map(|x| x.fade), "clock": g.clock})
+                    .to_string();
                 let (deck, hold) = (self.deck.sync(&g), self.deck.hold_due(&g));
                 (changed.then(|| Self::state_msg(&g)), tick, toast, changed.then(|| serde_json::to_string_pretty(&*g).ok()).flatten(), deck, hold)
             };
@@ -475,7 +503,11 @@ struct PageKey {
 }
 
 /// The player page's connection; only with the key the engine gave its own browser.
-async fn spotify_page_ws(ws: WebSocketUpgrade, axum::extract::Query(k): axum::extract::Query<PageKey>, State(app): State<Arc<App>>) -> axum::response::Response {
+async fn spotify_page_ws(
+    ws: WebSocketUpgrade,
+    axum::extract::Query(k): axum::extract::Query<PageKey>,
+    State(app): State<Arc<App>>,
+) -> axum::response::Response {
     #[cfg(feature = "spotify")]
     if app.spotify.page_key_ok(&k.key) {
         let sp = app.spotify.clone();
@@ -532,7 +564,10 @@ async fn client(sock: WebSocket, app: Arc<App>) {
     });
     while let Some(Ok(msg)) = stream.next().await {
         let Message::Text(text) = msg else { continue };
-        let cmd = serde_json::from_str::<serde_json::Value>(text.as_str()).ok().and_then(|v| v.get("cmd").and_then(|c| c.as_str()).map(String::from)).unwrap_or_default();
+        let cmd = serde_json::from_str::<serde_json::Value>(text.as_str())
+            .ok()
+            .and_then(|v| v.get("cmd").and_then(|c| c.as_str()).map(String::from))
+            .unwrap_or_default();
         let is_session = cmd.starts_with("session_");
         let reply = if cmd.starts_with("spotify_") || cmd == "add_link" {
             match serde_json::from_str::<SpotifyCmd>(text.as_str()) {

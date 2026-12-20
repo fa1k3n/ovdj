@@ -129,10 +129,13 @@ impl Hub {
                 self.clients.get_mut(&id).expect("client").topics.clear();
                 vec![ok(202)]
             }
-            Command::Ping(tok) => vec![ok(201), match tok {
-                Some(t) => format!("PONG {}", line::quote(&t)),
-                None => "PONG".into(),
-            }],
+            Command::Ping(tok) => vec![
+                ok(201),
+                match tok {
+                    Some(t) => format!("PONG {}", line::quote(&t)),
+                    None => "PONG".into(),
+                },
+            ],
             Command::Version => vec![ok(201), crate::SERVER.into()],
             Command::Bye => {
                 out.close.push(id);
@@ -189,7 +192,11 @@ impl Hub {
         self.send(fx, &mut out);
         if now / 1000 > self.last_time / 1000 {
             for (a, pos) in self.core.running(now) {
-                let e = Event { name: "TIME", topic: Topic::Time, body: json!({"layer": a.to_string(), "position": pos}).as_object().expect("object").clone() };
+                let e = Event {
+                    name: "TIME",
+                    topic: Topic::Time,
+                    body: json!({"layer": a.to_string(), "position": pos}).as_object().expect("object").clone(),
+                };
                 self.broadcast(&e, false, &mut out);
             }
         }

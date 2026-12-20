@@ -99,7 +99,14 @@ mod linux {
 
     fn record() -> std::io::Result<Child> {
         Command::new("parec")
-            .args([&format!("--device={SINK}.monitor"), "--raw", "--format=float32le", &format!("--rate={RATE}"), "--channels=2", "--latency-msec=10"])
+            .args([
+                &format!("--device={SINK}.monitor"),
+                "--raw",
+                "--format=float32le",
+                &format!("--rate={RATE}"),
+                "--channels=2",
+                "--latency-msec=10",
+            ])
             .args(["--client-name=RinkDJ", "--stream-name=Spotify tap"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

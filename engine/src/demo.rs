@@ -15,51 +15,164 @@ use Source::{Local as L, Spotify as S, Stream as N};
 
 #[allow(clippy::too_many_arguments)]
 fn slot(id: &str, name: &str, c: &str, mode: Mode, keys: &str, ic: &str, next: Option<usize>, tracks: Vec<Track>) -> Slot {
-    Slot { id: id.into(), name: name.into(), c: c.into(), mode, keys: keys.into(), ic: ic.into(), team: None, interrupt: false, continuous: false, next, tracks }
+    Slot {
+        id: id.into(),
+        name: name.into(),
+        c: c.into(),
+        mode,
+        keys: keys.into(),
+        ic: ic.into(),
+        team: None,
+        interrupt: false,
+        continuous: false,
+        next,
+        tracks,
+    }
 }
 
 /// The demo game, mid second period. With `dir`, local tracks point at generated files there.
 pub fn game(dir: Option<&Path>) -> Game {
-    let mut home = slot("home", "Home goal", "--home", Mode::Sequence, "F1 · K1", "goal", Some(2), vec![
-        t("Goal Horn Anthem", "The Ice Kings", L, 60.0, 12.5, 20.0, true), t("Light the Lamp", "Norrby Brass", L, 55.0, 6.0, 18.0, true),
-        t("Top Shelf", "Pale Harbour", S, 201.0, 58.2, 22.0, false)]);
+    let mut home = slot(
+        "home",
+        "Home goal",
+        "--home",
+        Mode::Sequence,
+        "F1 · K1",
+        "goal",
+        Some(2),
+        vec![
+            t("Goal Horn Anthem", "The Ice Kings", L, 60.0, 12.5, 20.0, true),
+            t("Light the Lamp", "Norrby Brass", L, 55.0, 6.0, 18.0, true),
+            t("Top Shelf", "Pale Harbour", S, 201.0, 58.2, 22.0, false),
+        ],
+    );
     home.team = Some(Team::Home);
     home.interrupt = true;
-    let mut away = slot("away", "Away goal", "--away", Mode::Random, "F2 · K2", "goal", Some(1), vec![
-        t("Polite Applause", "Sundby Brass", L, 40.0, 3.0, 15.0, true), t("Quiet Clap", "Marlow & Fisk", L, 45.0, 4.0, 15.0, false)]);
+    let mut away = slot(
+        "away",
+        "Away goal",
+        "--away",
+        Mode::Random,
+        "F2 · K2",
+        "goal",
+        Some(1),
+        vec![t("Polite Applause", "Sundby Brass", L, 40.0, 3.0, 15.0, true), t("Quiet Clap", "Marlow & Fisk", L, 45.0, 4.0, 15.0, false)],
+    );
     away.team = Some(Team::Away);
     away.interrupt = true;
-    let pause = slot("pause", "Pause music", "--pause", Mode::Shuffle, "F3 · K3", "puck", Some(5), vec![
-        t("Faceoff Fever", "Sundby Brass", L, 90.0, 0.0, 0.0, true), t("Crosscheck", "Iron Valley", L, 100.0, 5.0, 0.0, true),
-        t("Icebreaker", "Lena Brask", S, 190.0, 12.0, 0.0, true), t("Neutral Zone", "Pale Harbour", S, 204.0, 0.0, 0.0, true),
-        t("Blue Line Blues", "Marlow & Fisk", L, 120.0, 0.0, 0.0, false), t("Northern Engine", "The Ice Kings", L, 110.0, 12.0, 0.0, false),
-        t("Zamboni Dreams", "Pale Harbour", S, 242.0, 31.0, 0.0, false), t("Overtime Heart", "Lena Brask", N, 228.0, 44.0, 0.0, false),
-        t("Slapshot Swing", "Norrby Brass", L, 95.0, 0.0, 0.0, false), t("Glass Rattle", "Iron Valley", L, 100.0, 8.0, 0.0, false),
-        t("Bench Clearer", "The Ice Kings", S, 188.0, 0.0, 0.0, false), t("Odd-Man Rush", "Sundby Brass", L, 90.0, 4.0, 0.0, false)]);
-    let pen = slot("pen", "Penalty", "--pen", Mode::Random, "F4 · K6", "box", Some(1), vec![
-        t("Two Minutes", "Iron Valley", L, 60.0, 10.0, 25.0, true), t("Sin Bin Shuffle", "Norrby Brass", L, 60.0, 15.0, 25.0, false),
-        t("Hooking Blues", "Marlow & Fisk", S, 210.0, 40.0, 25.0, false), t("Boarding Pass", "Pale Harbour", S, 188.0, 22.0, 25.0, false),
-        t("Delay of Game", "Lena Brask", L, 60.0, 9.0, 25.0, false)]);
-    let pp = slot("pp", "Power play", "--warn", Mode::Sequence, "F5 · K7", "pp", Some(0), vec![
-        t("Full Strength", "The Ice Kings", L, 70.0, 10.0, 30.0, false), t("Man Up", "Iron Valley", S, 199.0, 12.0, 30.0, false),
-        t("Five on Four", "Sundby Brass", L, 60.0, 0.0, 30.0, false), t("Extra Skater", "Pale Harbour", S, 211.0, 48.0, 30.0, false)]);
-    let to = slot("to", "Timeout", "--blue", Mode::Random, "F6 · K8", "timeout", Some(1), vec![
-        t("Breather", "Lena Brask", L, 50.0, 0.0, 30.0, true), t("Catch Your Breath", "Marlow & Fisk", S, 203.0, 35.0, 30.0, false),
-        t("Thirty Seconds", "Norrby Brass", L, 45.0, 0.0, 30.0, false), t("Huddle", "Iron Valley", L, 60.0, 14.0, 30.0, false),
-        t("Clipboard", "Pale Harbour", S, 176.0, 20.0, 30.0, false), t("Regroup", "The Ice Kings", L, 60.0, 6.0, 30.0, false)]);
-    let mut int = slot("int", "Intermission", "--ok", Mode::Playlist, "F7 · K11", "zamboni", Some(0), vec![
-        t("Long Break Mix", "Various", N, 612.0, 0.0, 0.0, false), t("Ice Resurface", "Pale Harbour", S, 233.0, 0.0, 0.0, false),
-        t("Hot Dog Line", "Sundby Brass", L, 100.0, 0.0, 0.0, false), t("Chuck-a-Puck", "Norrby Brass", L, 90.0, 0.0, 0.0, false),
-        t("Kiss Cam", "Lena Brask", S, 214.0, 0.0, 0.0, false), t("Fifty-Fifty Draw", "Iron Valley", L, 95.0, 0.0, 0.0, false)]);
+    let pause = slot(
+        "pause",
+        "Pause music",
+        "--pause",
+        Mode::Shuffle,
+        "F3 · K3",
+        "puck",
+        Some(5),
+        vec![
+            t("Faceoff Fever", "Sundby Brass", L, 90.0, 0.0, 0.0, true),
+            t("Crosscheck", "Iron Valley", L, 100.0, 5.0, 0.0, true),
+            t("Icebreaker", "Lena Brask", S, 190.0, 12.0, 0.0, true),
+            t("Neutral Zone", "Pale Harbour", S, 204.0, 0.0, 0.0, true),
+            t("Blue Line Blues", "Marlow & Fisk", L, 120.0, 0.0, 0.0, false),
+            t("Northern Engine", "The Ice Kings", L, 110.0, 12.0, 0.0, false),
+            t("Zamboni Dreams", "Pale Harbour", S, 242.0, 31.0, 0.0, false),
+            t("Overtime Heart", "Lena Brask", N, 228.0, 44.0, 0.0, false),
+            t("Slapshot Swing", "Norrby Brass", L, 95.0, 0.0, 0.0, false),
+            t("Glass Rattle", "Iron Valley", L, 100.0, 8.0, 0.0, false),
+            t("Bench Clearer", "The Ice Kings", S, 188.0, 0.0, 0.0, false),
+            t("Odd-Man Rush", "Sundby Brass", L, 90.0, 4.0, 0.0, false),
+        ],
+    );
+    let pen = slot(
+        "pen",
+        "Penalty",
+        "--pen",
+        Mode::Random,
+        "F4 · K6",
+        "box",
+        Some(1),
+        vec![
+            t("Two Minutes", "Iron Valley", L, 60.0, 10.0, 25.0, true),
+            t("Sin Bin Shuffle", "Norrby Brass", L, 60.0, 15.0, 25.0, false),
+            t("Hooking Blues", "Marlow & Fisk", S, 210.0, 40.0, 25.0, false),
+            t("Boarding Pass", "Pale Harbour", S, 188.0, 22.0, 25.0, false),
+            t("Delay of Game", "Lena Brask", L, 60.0, 9.0, 25.0, false),
+        ],
+    );
+    let pp = slot(
+        "pp",
+        "Power play",
+        "--warn",
+        Mode::Sequence,
+        "F5 · K7",
+        "pp",
+        Some(0),
+        vec![
+            t("Full Strength", "The Ice Kings", L, 70.0, 10.0, 30.0, false),
+            t("Man Up", "Iron Valley", S, 199.0, 12.0, 30.0, false),
+            t("Five on Four", "Sundby Brass", L, 60.0, 0.0, 30.0, false),
+            t("Extra Skater", "Pale Harbour", S, 211.0, 48.0, 30.0, false),
+        ],
+    );
+    let to = slot(
+        "to",
+        "Timeout",
+        "--blue",
+        Mode::Random,
+        "F6 · K8",
+        "timeout",
+        Some(1),
+        vec![
+            t("Breather", "Lena Brask", L, 50.0, 0.0, 30.0, true),
+            t("Catch Your Breath", "Marlow & Fisk", S, 203.0, 35.0, 30.0, false),
+            t("Thirty Seconds", "Norrby Brass", L, 45.0, 0.0, 30.0, false),
+            t("Huddle", "Iron Valley", L, 60.0, 14.0, 30.0, false),
+            t("Clipboard", "Pale Harbour", S, 176.0, 20.0, 30.0, false),
+            t("Regroup", "The Ice Kings", L, 60.0, 6.0, 30.0, false),
+        ],
+    );
+    let mut int = slot(
+        "int",
+        "Intermission",
+        "--ok",
+        Mode::Playlist,
+        "F7 · K11",
+        "zamboni",
+        Some(0),
+        vec![
+            t("Long Break Mix", "Various", N, 612.0, 0.0, 0.0, false),
+            t("Ice Resurface", "Pale Harbour", S, 233.0, 0.0, 0.0, false),
+            t("Hot Dog Line", "Sundby Brass", L, 100.0, 0.0, 0.0, false),
+            t("Chuck-a-Puck", "Norrby Brass", L, 90.0, 0.0, 0.0, false),
+            t("Kiss Cam", "Lena Brask", S, 214.0, 0.0, 0.0, false),
+            t("Fifty-Fifty Draw", "Iron Valley", L, 95.0, 0.0, 0.0, false),
+        ],
+    );
     int.continuous = true;
-    let mut warm = slot("warm", "Warm-up", "--warm", Mode::Playlist, "F8 · K12", "skate", None, vec![
-        t("Skate Out", "The Ice Kings", L, 90.0, 0.0, 0.0, true), t("Line Rush", "Iron Valley", L, 90.0, 0.0, 0.0, true),
-        t("Pucks Out", "Pale Harbour", S, 205.0, 0.0, 0.0, true), t("Stretch", "Lena Brask", L, 80.0, 0.0, 0.0, true)]);
+    let mut warm = slot(
+        "warm",
+        "Warm-up",
+        "--warm",
+        Mode::Playlist,
+        "F8 · K12",
+        "skate",
+        None,
+        vec![
+            t("Skate Out", "The Ice Kings", L, 90.0, 0.0, 0.0, true),
+            t("Line Rush", "Iron Valley", L, 90.0, 0.0, 0.0, true),
+            t("Pucks Out", "Pale Harbour", S, 205.0, 0.0, 0.0, true),
+            t("Stretch", "Lena Brask", L, 80.0, 0.0, 0.0, true),
+        ],
+    );
     warm.continuous = true;
     let queue = vec![
-        t("Rink Rat Rock", "Iron Valley", L, 90.0, 0.0, 0.0, true), t("Twig and Twine", "Lena Brask", S, 196.0, 6.0, 0.0, true),
-        t("Mezzanine Lights", "Pale Harbour", S, 224.0, 12.0, 0.0, false), t("Last Shift", "The Ice Kings", L, 100.0, 0.0, 0.0, false),
-        t("Sweater Weather Waltz", "Sundby Brass", N, 205.0, 20.0, 0.0, false), t("Backcheck Boogie", "Norrby Brass", L, 85.0, 4.0, 0.0, false)];
+        t("Rink Rat Rock", "Iron Valley", L, 90.0, 0.0, 0.0, true),
+        t("Twig and Twine", "Lena Brask", S, 196.0, 6.0, 0.0, true),
+        t("Mezzanine Lights", "Pale Harbour", S, 224.0, 12.0, 0.0, false),
+        t("Last Shift", "The Ice Kings", L, 100.0, 0.0, 0.0, false),
+        t("Sweater Weather Waltz", "Sundby Brass", N, 205.0, 20.0, 0.0, false),
+        t("Backcheck Boogie", "Norrby Brass", L, 85.0, 4.0, 0.0, false),
+    ];
     let mut g = Game::new(vec![home, away, pause, pen, pp, to, int, warm], queue);
     g.teams = crate::game::Teams {
         home: crate::game::TeamInfo { name: "Norrby Lynx".into(), short: "NOR".into() },
@@ -85,7 +198,17 @@ pub fn game(dir: Option<&Path>) -> Game {
 }
 
 fn slug(t: &str) -> String {
-    t.chars().filter_map(|c| if c.is_ascii_alphanumeric() { Some(c.to_ascii_lowercase()) } else if c == ' ' { Some('-') } else { None }).collect()
+    t.chars()
+        .filter_map(|c| {
+            if c.is_ascii_alphanumeric() {
+                Some(c.to_ascii_lowercase())
+            } else if c == ' ' {
+                Some('-')
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 fn file_name(t: &str) -> String {
     format!("{}.wav", slug(t))

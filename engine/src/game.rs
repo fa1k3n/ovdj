@@ -57,25 +57,51 @@ pub enum Effect {
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
-    PlaySlot { slot: String },
+    PlaySlot {
+        slot: String,
+    },
     Next,
     Pause,
     Fade,
     Panic,
     /// Make a slot's waiting track next, or mark a played one as not played.
-    SetNext { slot: String, i: usize },
+    SetNext {
+        slot: String,
+        i: usize,
+    },
     /// Play a queue entry now, or mark a played one as not played.
-    QueueRow { i: usize },
+    QueueRow {
+        i: usize,
+    },
     Reshuffle,
     NewGame,
-    Score { team: Team, delta: i32 },
+    Score {
+        team: Team,
+        delta: i32,
+    },
     ClockToggle,
     PeriodNext,
-    Auto { on: bool },
-    NudgeStart { slot: String, i: usize, delta: f64 },
-    SetStart { slot: String, i: usize, start: f64 },
-    Preview { slot: String, i: usize },
-    Teams { home: TeamInfo, away: TeamInfo },
+    Auto {
+        on: bool,
+    },
+    NudgeStart {
+        slot: String,
+        i: usize,
+        delta: f64,
+    },
+    SetStart {
+        slot: String,
+        i: usize,
+        start: f64,
+    },
+    Preview {
+        slot: String,
+        i: usize,
+    },
+    Teams {
+        home: TeamInfo,
+        away: TeamInfo,
+    },
 }
 
 /// A team's name, and the short form the scoreboard shows.
@@ -172,9 +198,21 @@ pub struct Game {
 impl Game {
     pub fn new(slots: Vec<Slot>, queue: Vec<Track>) -> Game {
         Game {
-            teams: Teams::default(), session: None, dirty: false,
-            score: Score::default(), period: 1, clock: 1200.0, clock_run: false, auto: true, slots, queue,
-            now: None, resume: None, out: Vec::new(), toast: None, rng: Rng::seeded(),
+            teams: Teams::default(),
+            session: None,
+            dirty: false,
+            score: Score::default(),
+            period: 1,
+            clock: 1200.0,
+            clock_run: false,
+            auto: true,
+            slots,
+            queue,
+            now: None,
+            resume: None,
+            out: Vec::new(),
+            toast: None,
+            rng: Rng::seeded(),
         }
     }
 
@@ -230,8 +268,7 @@ impl Game {
     }
     /// The track plays now, or waits to play again after the goal song: it must not be picked as next (#7).
     fn is_held(&self, id: &str, i: usize) -> bool {
-        self.is_now(Kind::Slot, Some(id), i)
-            || self.resume.as_ref().is_some_and(|r| r.kind == Kind::Slot && r.id.as_deref() == Some(id) && r.i == i)
+        self.is_now(Kind::Slot, Some(id), i) || self.resume.as_ref().is_some_and(|r| r.kind == Kind::Slot && r.id.as_deref() == Some(id) && r.i == i)
     }
     fn now_slot(&self) -> Option<usize> {
         self.now.as_ref().filter(|n| n.kind == Kind::Slot).and_then(|n| n.id.as_deref()).and_then(|id| self.slot_ix(id))
@@ -241,9 +278,8 @@ impl Game {
     /// Choose a slot's next track among the waiting ones, by its mode.
     pub fn pick_next(&mut self, si: usize) {
         let id = self.slots[si].id.clone();
-        let waiting: Vec<usize> = (0..self.slots[si].tracks.len())
-            .filter(|&i| self.slots[si].tracks[i].st == Played::W && !self.is_held(&id, i))
-            .collect();
+        let waiting: Vec<usize> =
+            (0..self.slots[si].tracks.len()).filter(|&i| self.slots[si].tracks[i].st == Played::W && !self.is_held(&id, i)).collect();
         let random = matches!(self.slots[si].mode, crate::model::Mode::Random | crate::model::Mode::Shuffle);
         self.slots[si].next = match (waiting.is_empty(), random) {
             (true, _) => None,
@@ -557,7 +593,10 @@ impl Game {
             Command::Reshuffle => self.reshuffle(),
             Command::NewGame => self.new_game(),
             Command::Score { team, delta } => {
-                let s = match team { Team::Home => &mut self.score.home, Team::Away => &mut self.score.away };
+                let s = match team {
+                    Team::Home => &mut self.score.home,
+                    Team::Away => &mut self.score.away,
+                };
                 *s = (*s as i64 + delta as i64).max(0) as u32;
             }
             Command::ClockToggle => self.clock_run = !self.clock_run,
@@ -661,7 +700,16 @@ mod tests {
     }
 
     fn sp(id: &str) -> Track {
-        Track { t: format!("Sp {id}"), a: "A".into(), src: Source::Spotify, path: Some(format!("spotify:track:{id}")), dur: 120.0, start: 0.0, len: 0.0, st: Played::W }
+        Track {
+            t: format!("Sp {id}"),
+            a: "A".into(),
+            src: Source::Spotify,
+            path: Some(format!("spotify:track:{id}")),
+            dur: 120.0,
+            start: 0.0,
+            len: 0.0,
+            st: Played::W,
+        }
     }
 
     #[test]
