@@ -366,6 +366,48 @@ try {
     assert.ok((await padCheck()).row);
   });
 
+  await check('RW-19 Setup › Screen › Pad text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
+    const fit = () => page.evaluate(() => {
+      const bad = [];
+      for (const pad of document.querySelectorAll('#pads .pad, #presets:not([hidden]) .ppad:not([hidden])')) {
+        const r = pad.getBoundingClientRect(), name = pad.querySelector('b'), n = name.getBoundingClientRect();
+        const top = pad.querySelector('.ptop'), t = top && top.getBoundingClientRect();
+        const tr = pad.querySelector('.tr, .len'), x = tr && tr.getBoundingClientRect();
+        if (name.scrollWidth > name.clientWidth + 1) bad.push(`${name.textContent}: name cut`);
+        if (n.top < r.top || n.bottom > r.bottom) bad.push(`${name.textContent}: name outside`);
+        if (t && n.top < t.bottom - 1) bad.push(`${name.textContent}: name over the top row`);
+        if (x && (x.bottom > r.bottom - 2 || x.top < n.bottom - 1)) bad.push(`${name.textContent}: song outside`);
+      }
+      return { bad, size: parseFloat(getComputedStyle(document.querySelector('#pads .pad b')).fontSize) };
+    });
+    const sizes = {};
+    for (const t of ['small', 'medium', 'large']) {
+      await page.click('#nav-setup'); await page.click('[data-page=screen]');
+      await page.click(`[data-padtext=${t}]`);
+      await page.click('#nav-game'); await sleep(80);
+      for (const [w, h] of [[1366, 768], [1456, 816], [1920, 1080]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const mode of ['open', 'collapsed']) {
+          await page.click(`#dock [data-size=${mode}]`); await sleep(120);
+          const f = await fit(), c = await padCheck();
+          assert.deepEqual(f.bad, [], `${t} ${w}×${h} ${mode}`);
+          assert.equal(c.row, c.col >= 2 * 130 + 12 + 12 + 54, `${t} ${w}×${h} ${mode}: the preset row rule`);
+          assert.ok(c.pads <= 2 * 245 + 12 + 1, `${t} ${w}×${h} ${mode}: slot pads capped`);
+          if (w === 1456) sizes[t] = f.size;
+          if (mode === 'collapsed') await shot(`padtext-${t}-${w}x${h}`);
+        }
+      }
+    }
+    assert.ok(sizes.small < sizes.medium && sizes.medium < sizes.large, JSON.stringify(sizes));
+    assert.ok(sizes.medium < 25, 'Medium is a little smaller than before (25 px)');
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.padtext), 'large', 'kept over a reload');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rinkdj.padText')), 'large');
+    await page.click('#nav-setup'); await page.click('[data-page=screen]'); await page.click('[data-padtext=medium]'); await page.click('#nav-game');
+    await page.setViewportSize({ width: 1456, height: 816 });
+    await page.click('#dock [data-size=collapsed]'); await sleep(80);
+  });
+
   await check('RW-06 a sound-effect pad plays its one sound by name and stops on a second tap', async () => {
     const pad = '[data-preset="2-20"]';
     await page.click(pad);

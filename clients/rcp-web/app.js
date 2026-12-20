@@ -1330,6 +1330,18 @@ function main() {
     if (!b) return;
     local.skin = b.dataset.skin; localStorage.setItem('rinkdj.skin', local.skin); render();
   });
+  // Pad text: Small, Medium or Large, kept on this screen (the pads' font sizes in style.css follow it).
+  function padText(v) {
+    if (!['small', 'medium', 'large'].includes(v)) v = 'medium';
+    document.documentElement.dataset.padtext = v;
+    for (const b of $('padtext').children) b.classList.toggle('on', b.dataset.padtext === v);
+  }
+  padText(localStorage.getItem('rinkdj.padText'));
+  $('padtext').addEventListener('click', e => {
+    const b = e.target.closest('[data-padtext]');
+    if (!b) return;
+    localStorage.setItem('rinkdj.padText', b.dataset.padtext); padText(b.dataset.padtext);
+  });
 
   // Sound effects: each a lane of its own on channel 2 with one sound, picked here (never shown as lanes).
   const sfxClips = () => S.clips.filter(c => /^sfx\//i.test(c.clip));
