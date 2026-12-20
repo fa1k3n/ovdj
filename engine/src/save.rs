@@ -86,7 +86,11 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Loaded<T> {
     };
     match std::fs::read_to_string(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            if bak.exists() { from_backup(format!("{name} was missing")) } else { Loaded::Missing }
+            if bak.exists() {
+                from_backup(format!("{name} was missing"))
+            } else {
+                Loaded::Missing
+            }
         }
         Err(e) => from_backup(format!("{name} cannot be read ({e})")),
         Ok(s) => match serde_json::from_str(&s) {
@@ -209,7 +213,8 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         assert!(reader.join().unwrap() > 0);
         assert!(matches!(load::<Vec<u64>>(&path), Loaded::Ok(_)));
-        let left: Vec<_> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.contains(".tmp-")).collect();
+        let left: Vec<_> =
+            std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.contains(".tmp-")).collect();
         assert!(left.is_empty(), "temporary files left: {left:?}");
         std::fs::remove_dir_all(d).unwrap();
     }

@@ -2,6 +2,9 @@
 //! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock.
 //! The clips come from the media folder (`--media` or `rinkdj.toml`), scanned and watched; without one, a few
 //! demo clips.
+//!
+//! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
+//! one a screen picks with `MATCH GAME ID`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -9,22 +12,26 @@ use std::sync::Arc;
 use rcp::config::Config;
 use rcp::core::{ClipInfo, Core};
 use rcp::hub::Hub;
+use rcp::line::{Command, MatchOp};
 use rcp::media::{self, MediaIndex};
 use rcp::server::{AudioOut, Shared, serve};
 use rcp::sound::Locate;
 use tokio::net::TcpListener;
 
-const HELP: &str = "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound]
+const HELP: &str = "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound] [--ovr] [--game ID]
   --config  settings (see rinkdj.example.toml); the options below override it
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
   --data    where the media index is cached (default ~/.local/share/rinkdj)
   --listen  RCP over TCP (default 127.0.0.1:5270)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271)
-  --sound   play through the default sound output (needs the `sound` feature)";
+  --sound   play through the default sound output (needs the `sound` feature)
+  --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
+  --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)";
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let (mut config_file, mut media_dir, mut data_dir, mut listen, mut ws, mut sound) = (None, None, None, None, None, false);
+    let (mut ovr, mut game) = (false, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_else(|| exit_help());
@@ -35,6 +42,8 @@ async fn main() -> std::io::Result<()> {
             "--listen" => listen = Some(value()),
             "--ws" => ws = Some(value()),
             "--sound" => sound = true,
+            "--ovr" => ovr = true,
+            "--game" => game = Some(value()),
             _ => exit_help(),
         }
     }
@@ -49,6 +58,8 @@ async fn main() -> std::io::Result<()> {
     config.paths.data = data_dir.or(config.paths.data);
     let listen = listen.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.tcp_port));
     let ws = ws.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.ws_port));
+    let ovr = ovr || config.ovr.follow;
+    let game = game.or(config.ovr.game.clone());
     if sound && !cfg!(feature = "sound") {
         eprintln!("--sound: this rinkdj-rcp is built without the `sound` feature");
         std::process::exit(2);
@@ -87,6 +98,10 @@ async fn main() -> std::io::Result<()> {
     for c in &channels {
         hub.output(*c, state, None, 0);
     }
+    if let Some(g) = game {
+        let Ok(Command::Match(op @ MatchOp::Game(_))) = rcp::line::parse(&format!("MATCH GAME {g}")).cmd else { exit_help() };
+        hub.game.apply(&op).expect("a game id");
+    }
 
     let locate: Box<dyn Locate> = match &index {
         Some(ix) => Box::new(ix.clone()),
@@ -110,6 +125,9 @@ async fn main() -> std::io::Result<()> {
         })
         .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
     });
+    if ovr {
+        follow(shared.clone());
+    }
     if let Some(mut rx) = reports {
         let s = shared.clone();
         tokio::spawn(async move {
@@ -174,6 +192,18 @@ async fn on_report(s: &Shared, r: rcp::sound::Report, channels: &[u32]) {
 
 #[cfg(not(feature = "sound"))]
 async fn on_report(_s: &Shared, _r: (), _channels: &[u32]) {}
+
+#[cfg(feature = "ovr")]
+fn follow(s: Shared) {
+    tokio::spawn(rcp::ovr_fetch::run(s));
+    eprintln!("following OVR on {} every {} s", rcp::ovr_fetch::BASE, rcp::ovr_fetch::POLL.as_secs());
+}
+
+#[cfg(not(feature = "ovr"))]
+fn follow(_: Shared) {
+    eprintln!("--ovr: this rinkdj-rcp is built without the `ovr` feature");
+    std::process::exit(2)
+}
 
 fn exit_help() -> ! {
     eprintln!("{HELP}");

@@ -107,11 +107,7 @@ impl Ramp {
     }
     fn value(&self, now: u64) -> f32 {
         let t = now.saturating_sub(self.t0);
-        if t >= self.ms {
-            self.to
-        } else {
-            self.from + (self.to - self.from) * t as f32 / self.ms as f32
-        }
+        if t >= self.ms { self.to } else { self.from + (self.to - self.from) * t as f32 / self.ms as f32 }
     }
     fn go(&mut self, to: f32, ms: u64, now: u64) {
         *self = Ramp { from: self.value(now), to, t0: now, ms };
@@ -282,7 +278,11 @@ impl Handle {
 pub const STEP: Duration = Duration::from_millis(10);
 
 /// Start the sound thread. The device is made on the thread, because an audio stream may not move between threads.
-pub fn spawn<D: Device + 'static>(device: impl FnOnce() -> D + Send + 'static, locate: Box<dyn Locate>, mut report: impl FnMut(Report) + Send + 'static) -> Handle {
+pub fn spawn<D: Device + 'static>(
+    device: impl FnOnce() -> D + Send + 'static,
+    locate: Box<dyn Locate>,
+    mut report: impl FnMut(Report) + Send + 'static,
+) -> Handle {
     let (tx, rx) = mpsc::channel::<Audio>();
     std::thread::Builder::new()
         .name("sound".into())

@@ -18,6 +18,9 @@ librespot = ["spotify", "dep:librespot-core", "dep:librespot-playback", "dep:lib
 # A Stream Deck XL on USB (hidapi), and its key pictures (resvg). Without it the Deck views still work.
 deck = ["dep:elgato-streamdeck", "dep:image", "dep:resvg"]
 
+[lints]
+workspace = true
+
 [dependencies]
 anyhow = "1"
 elgato-streamdeck = { version = "0.14", optional = true }

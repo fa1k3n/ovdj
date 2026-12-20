@@ -14,6 +14,7 @@ pub struct Config {
     #[serde(rename = "channel")]
     pub channels: Vec<Channel>,
     pub spotify: Spotify,
+    pub ovr: Ovr,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -55,6 +56,15 @@ pub struct Channel {
 pub struct Spotify {
     /// Not used yet: the client id of the Spotify app the server plays through.
     pub client_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ovr {
+    /// Follow a game on stats.swehockey.se (needs the `ovr` feature). `--ovr`
+    pub follow: bool,
+    /// The game to follow, its id on the site; else a screen picks one with `MATCH GAME ID`. `--game`
+    pub game: Option<String>,
 }
 
 impl Config {

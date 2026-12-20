@@ -29,3 +29,9 @@ output = "default"
 [spotify]
 # Not used yet: the client id of the Spotify app the server plays through.
 # client_id = "0123456789abcdef0123456789abcdef"
+
+[ovr]
+# Follow a game on stats.swehockey.se (needs the ovr feature). --ovr
+follow = false
+# The game to follow, its id on the site; else a screen picks one with MATCH GAME ID. --game
+# game = "1195846"

@@ -134,7 +134,13 @@ pub fn page(v: &Value) -> (Vec<Track>, Option<String>) {
         .iter()
         .filter_map(|i| {
             // Album items are tracks; playlist items wrap them in "track" (older API) or "item".
-            let t = if i["type"].is_string() { i } else if i["track"].is_object() { &i["track"] } else { &i["item"] };
+            let t = if i["type"].is_string() {
+                i
+            } else if i["track"].is_object() {
+                &i["track"]
+            } else {
+                &i["item"]
+            };
             track(t)
         })
         .collect();

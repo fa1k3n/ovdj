@@ -30,7 +30,19 @@ The reference for the next look of RinkDJ ([design/reference/](design/reference/
 
 `--demo` generates audio for the demo's local tracks into `~/.local/share/rinkdj/demo`. Its Spotify and stream tracks are simulated until those backends exist.
 The game is saved in `~/.local/share/rinkdj/game.json` after every change, and a restart goes on from there.
-To run the engine as a user service, see `packaging/rinkdj-engine.service`.
+
+## Run it as a service
+
+The RPM installs the engine as a user service (`packaging/rinkdj-engine.service`):
+
+    systemctl --user enable --now rinkdj-engine
+    loginctl enable-linger                   # keep it running after you log out, and start it at boot
+
+Without linger, systemd stops the engine, and the music, when the user logs out. Spotify also needs Firefox,
+`pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them.
+
+Spotify runs on Linux only so far. On Windows the tap would need WASAPI process loopback and the player Edge or
+Chrome (`engine/src/spotify/tap.rs`, `engine/src/spotify/browser.rs`).
 
 ## Licence
 

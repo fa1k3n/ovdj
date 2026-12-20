@@ -46,6 +46,8 @@ fn run(mut frames: watch::Receiver<Frame>, events: mpsc::UnboundedSender<Event>)
                     told = false;
                     tracing::info!("Stream Deck {kind:?} connected ({serial})");
                     let _ = events.send(Event::Connected(true));
+                    // the crate's get_reader wants an Arc, though the deck stays on this thread
+                    #[allow(clippy::arc_with_non_send_sync)]
                     let why = serve(Arc::new(d), &mut frames, &events);
                     let _ = events.send(Event::Connected(false));
                     tracing::info!("Stream Deck gone: {why}");

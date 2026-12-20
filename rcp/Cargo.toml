@@ -15,6 +15,11 @@ server = ["dep:tokio", "dep:axum", "dep:toml", "media"]
 sound = ["dep:rodio"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
 media = ["dep:lofty", "dep:notify", "dep:serde", "dep:sha2"]
+# Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
+ovr = ["server", "dep:reqwest"]
+
+[lints]
+workspace = true
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
@@ -25,6 +30,7 @@ notify = { version = "9", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 sha2 = { version = "0.10", optional = true }
 toml = { version = "1", optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
 
 [dev-dependencies]

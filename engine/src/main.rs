@@ -50,7 +50,19 @@ struct Args {
 fn args() -> anyhow::Result<Args> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| ".".into());
     let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share")).join("rinkdj");
-    let mut a = Args { listen: "0.0.0.0:7878".parse()?, data, web: None, demo: false, demo_audio: true, audio: true, spotify_sim: false, spotify_client_id: None, spotify_player: spotify::PlayerKind::Browser, spotify_window: false, deck: true };
+    let mut a = Args {
+        listen: "0.0.0.0:7878".parse()?,
+        data,
+        web: None,
+        demo: false,
+        demo_audio: true,
+        audio: true,
+        spotify_sim: false,
+        spotify_client_id: None,
+        spotify_player: spotify::PlayerKind::Browser,
+        spotify_window: false,
+        deck: true,
+    };
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.as_str() {
