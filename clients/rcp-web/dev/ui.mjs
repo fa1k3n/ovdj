@@ -373,6 +373,48 @@ try {
     assert.ok((await padCheck()).row);
   });
 
+  await check('RW-19 Setup › Screen › Pad text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
+    const fit = () => page.evaluate(() => {
+      const bad = [];
+      for (const pad of document.querySelectorAll('#pads .pad, #presets:not([hidden]) .ppad:not([hidden])')) {
+        const r = pad.getBoundingClientRect(), name = pad.querySelector('b'), n = name.getBoundingClientRect();
+        const top = pad.querySelector('.ptop'), t = top && top.getBoundingClientRect();
+        const tr = pad.querySelector('.tr, .len'), x = tr && tr.getBoundingClientRect();
+        if (name.scrollWidth > name.clientWidth + 1) bad.push(`${name.textContent}: name cut`);
+        if (n.top < r.top || n.bottom > r.bottom) bad.push(`${name.textContent}: name outside`);
+        if (t && n.top < t.bottom - 1) bad.push(`${name.textContent}: name over the top row`);
+        if (x && (x.bottom > r.bottom - 2 || x.top < n.bottom - 1)) bad.push(`${name.textContent}: song outside`);
+      }
+      return { bad, size: parseFloat(getComputedStyle(document.querySelector('#pads .pad b')).fontSize) };
+    });
+    const sizes = {};
+    for (const t of ['small', 'medium', 'large']) {
+      await page.click('#nav-setup'); await page.click('[data-page=screen]');
+      await page.click(`[data-padtext=${t}]`);
+      await page.click('#nav-game'); await sleep(80);
+      for (const [w, h] of [[1366, 768], [1456, 816], [1920, 1080]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const mode of ['open', 'collapsed']) {
+          await page.click(`#dock [data-size=${mode}]`); await sleep(120);
+          const f = await fit(), c = await padCheck();
+          assert.deepEqual(f.bad, [], `${t} ${w}×${h} ${mode}`);
+          assert.equal(c.row, c.col >= 2 * 130 + 12 + 12 + 54, `${t} ${w}×${h} ${mode}: the preset row rule`);
+          assert.ok(c.pads <= 2 * 245 + 12 + 1, `${t} ${w}×${h} ${mode}: slot pads capped`);
+          if (w === 1456) sizes[t] = f.size;
+          if (mode === 'collapsed') await shot(`padtext-${t}-${w}x${h}`);
+        }
+      }
+    }
+    assert.ok(sizes.small < sizes.medium && sizes.medium < sizes.large, JSON.stringify(sizes));
+    assert.ok(sizes.medium < 25, 'Medium is a little smaller than before (25 px)');
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.padtext), 'large', 'kept over a reload');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rinkdj.padText')), 'large');
+    await page.click('#nav-setup'); await page.click('[data-page=screen]'); await page.click('[data-padtext=medium]'); await page.click('#nav-game');
+    await page.setViewportSize({ width: 1456, height: 816 });
+    await page.click('#dock [data-size=collapsed]'); await sleep(80);
+  });
+
   await check('RW-06 a sound-effect pad plays its one sound by name, alongside, and stops on a second tap', async () => {
     const pad = '[data-preset="2-20"]';
     // Another sound plays on channel 2 first: the horn mixes with it instead of ending it (ALONGSIDE, #36).
@@ -442,6 +484,74 @@ try {
     await page.click('#gamelist [data-game="1195846"]');
     await page.click('#nav-game');
     await page.waitForSelector('#rows .row');
+  });
+
+  await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
+    await page.setViewportSize({ width: 1456, height: 816 });
+    await page.click('#nav-game');
+    await page.click('#dock [data-size=open]'); await sleep(80);
+    await page.click('#tabs [data-tab=events]'); await sleep(80);
+    const ids = [];
+    for (let i = 0; i < 30; i++) await hook('/fake/timeout');
+    await page.waitForFunction(() => document.querySelectorAll('#rows .row:not(.read)').length >= 30);
+    ids.push(...await page.$$eval('#rows .row:not(.read)', els => els.slice(-30).map(e => e.dataset.id)));
+    await hook('/fake/storm?ms=50&for=120000&keep=1-20');
+    await sleep(300);
+    // A tap: down, 70 ms (a redraw or more in between), up.
+    const tapAt = async b => { await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await sleep(70); await page.mouse.up(); };
+    const tap = async sel => tapAt(await page.$eval(sel, el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+    const count = async (n0, re) => (await log()).received.slice(n0).filter(r => re.test(r.cmd)).length;
+    const lost = [];
+    // Game sheet rows: each tap marks one row read.
+    let n0 = (await log()).received.length;
+    for (const id of ids) {
+      const sel = `#rows .row[data-id="${id}"]`;
+      await page.$eval(sel, el => el.scrollIntoView({ block: 'center' }));
+      await tap(sel); await sleep(40);
+    }
+    await sleep(300);
+    const reads = await count(n0, /^MATCH READ /);
+    if (reads !== 30) lost.push(`rows ${reads}/30`);
+    await page.click('#dock [data-size=collapsed]'); await sleep(120);
+    // A slot pad, played and stopped by turns.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 60; i++) { await tap('[data-key="pad:1-50"]'); await sleep(80); }
+    await sleep(300);
+    const pads = await count(n0, /^(PLAY|STOP) 1-50\b/);
+    if (pads !== 60) lost.push(`pad ${pads}/60`);
+    // A sound-effect pad.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 30; i++) { await tap('[data-preset="2-30"]'); await sleep(80); }
+    await sleep(300);
+    const pre = await count(n0, /^(PLAY|STOP) 2-30\b/);
+    if (pre !== 30) lost.push(`preset ${pre}/30`);
+    // Announce: down and back up by turns, one command per channel.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 40; i++) { await tap('#ann'); await sleep(80); }
+    await sleep(300);
+    const ann = await count(n0, /^MIXER 1 DUCK /);
+    if (ann !== 40) lost.push(`announce ${ann}/40`);
+    // Stop music: the storm starts Break music again after each.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 40; i++) { await page.waitForSelector('[data-key="pad:1-20"].playing, [data-key="pad:1-20"].suspended'); await tap('#stop'); await sleep(150); }
+    await sleep(300);
+    const stops = await count(n0, /^STOP 1-20 MIX 800/);
+    if (stops !== 40) lost.push(`stop ${stops}/40`);
+    // The 3 s hold-to-undo still works through the storm.
+    await page.click('#dock [data-size=open]'); await sleep(120);
+    const held = `#rows .row[data-id="${ids[29]}"]`;
+    await page.$eval(held, el => el.scrollIntoView({ block: 'center' }));
+    n0 = (await log()).received.length;
+    const hb = await page.$eval(held, el => { const r = el.getBoundingClientRect(); return { x: r.x + 300, y: r.y + r.height / 2 }; });
+    await page.mouse.move(hb.x, hb.y); await page.mouse.down(); await sleep(3300); await page.mouse.up();
+    await sleep(300);
+    const undo = await count(n0, new RegExp(`^MATCH UNREAD ${ids[29]}$`));
+    if (undo !== 1) lost.push(`hold-to-undo ${undo}/1`);
+    await hook('/fake/storm?for=0');
+    console.log(`   (rows ${reads}/30, pad ${pads}/60, preset ${pre}/30, announce ${ann}/40, stop ${stops}/40)`);
+    assert.deepEqual(lost, [], 'taps lost');
+    if (await page.$eval('#ann', el => el.classList.contains('on'))) await page.click('#ann');
+    await page.click('#stopnow');
   });
 
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {

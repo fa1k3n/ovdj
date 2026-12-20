@@ -1,0 +1,39 @@
+[package]
+name = "rinkdj-deck"
+version = "0.1.0"
+edition = "2024"
+description = "RinkDJ's Stream Deck XL: the key faces, their pictures and the device (shared with the engine), and rinkdj-deck, the helper that drives the deck as an RCP client"
+license = "GPL-3.0-only"
+
+[features]
+default = ["device", "helper"]
+# A Stream Deck XL on USB (hidapi), and its key pictures (resvg).
+device = ["dep:elgato-streamdeck", "dep:image", "dep:resvg", "dep:tracing"]
+# rinkdj-deck: the RCP client, the key layout over RCP lanes, its settings file.
+helper = ["tokio/rt-multi-thread", "tokio/macros", "tokio/net", "tokio/io-util", "tokio/io-std", "tokio/time", "tokio/signal", "dep:tracing", "dep:tracing-subscriber"]
+
+[lints]
+workspace = true
+
+[dependencies]
+elgato-streamdeck = { version = "0.14", optional = true }
+image = { version = "0.25", default-features = false, optional = true }
+resvg = { version = "0.51", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# the channels to and from the device thread
+tokio = { version = "1", features = ["sync"] }
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
+
+[dev-dependencies]
+rinkdj-rcp = { path = "../rcp", features = ["server"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+
+[[bin]]
+name = "rinkdj-deck"
+required-features = ["helper", "device"]
+
+[[test]]
+name = "rcp"
+required-features = ["helper"]

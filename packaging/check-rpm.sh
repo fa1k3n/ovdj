@@ -1,11 +1,11 @@
 #!/bin/sh
-# Check that a built RinkDJ RPM holds what it should: the engine, the RCP server, the desktop client, both web
-# screens (the new one without its dev/ tools) and both user services.
+# Check that a built RinkDJ RPM holds what it should: the engine, the RCP server, the desktop client and its Stream
+# Deck helper, both web screens (the new one without its dev/ tools) and both user services.
 #   packaging/check-rpm.sh dist/rinkdj-0.1.0-1.fc45.x86_64.rpm
 set -e
 rpm=${1:?the RPM to check}
 files=$(rpm -qlp "$rpm")
-for f in /usr/bin/rinkdj-engine /usr/bin/rinkdj-rcp /usr/bin/rinkdj-desktop /usr/libexec/rinkdj/rinkdj-rcp-start \
+for f in /usr/bin/rinkdj-engine /usr/bin/rinkdj-rcp /usr/bin/rinkdj-desktop /usr/bin/rinkdj-deck /usr/libexec/rinkdj/rinkdj-rcp-start \
          /usr/share/rinkdj/web/index.html /usr/share/rinkdj/rcp-web/index.html /usr/share/rinkdj/rcp-web/fonts/OFL.txt \
          /usr/share/rinkdj/rinkdj.example.toml /usr/lib/systemd/user/rinkdj-engine.service \
          /usr/lib/systemd/user/rinkdj-rcp.service; do

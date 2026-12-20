@@ -8,14 +8,10 @@
 //! 24 25 26 27 28 29 30 31    slots 9–16, when there are that many
 //! ```
 
-use serde::Serialize;
-
 use crate::game::{Command, Game, Kind};
 use crate::model::Team;
 
-pub const COLS: usize = 8;
-pub const ROWS: usize = 4;
-pub const KEYS: usize = COLS * ROWS;
+pub use rinkdj_deck::{COLS, KEYS, KeyFace, mmss};
 
 pub const FADE: usize = 8;
 pub const PAUSE: usize = 9;
@@ -35,38 +31,6 @@ pub const PERIOD: usize = 22;
 pub const NEW_GAME: usize = 23;
 /// The first key of the bottom row, which has slots 9–16.
 pub const MORE_SLOTS: usize = 24;
-
-/// What a key shows. Colours are skin tokens (`home`, `acc`, …), so every client draws it in its own skin.
-#[derive(Serialize, Clone, Debug, PartialEq, Eq, Default)]
-pub struct KeyFace {
-    /// The name on the key.
-    pub label: String,
-    /// A second, smaller line: the next track of a slot, a hint.
-    pub sub: String,
-    /// Large text, for numbers: the score, the clock, time left.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub big: String,
-    /// An icon name from the clients' icon set.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub icon: String,
-    /// The skin token of the key's colour; empty for a blank key.
-    pub color: String,
-    /// Lit: the slot that plays, a switch that is on.
-    pub lit: bool,
-    /// Gray: a slot whose tracks have all played, a key with nothing to act on.
-    pub gray: bool,
-    /// Acts only when held for two seconds.
-    pub hold: bool,
-    /// Pressing it does something.
-    pub press: bool,
-}
-
-impl KeyFace {
-    #[cfg_attr(not(feature = "deck"), allow(dead_code))]
-    pub fn is_blank(&self) -> bool {
-        self.label.is_empty() && self.big.is_empty() && self.icon.is_empty()
-    }
-}
 
 /// What pressing a key does.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,12 +71,6 @@ pub fn action(g: &Game, key: usize) -> Option<Action> {
         NEW_GAME => Some(Action::Hold(Command::NewGame)),
         _ => None,
     }
-}
-
-/// m:ss, rounded up, so 0:00 is the end.
-pub fn mmss(s: f64) -> String {
-    let s = s.max(0.0).ceil() as u64;
-    format!("{}:{:02}", s / 60, s % 60)
 }
 
 /// A skin token from a slot's colour, `--home` → `home`.
@@ -318,14 +276,5 @@ mod tests {
         assert_eq!(faces(&g)[MORE_SLOTS].label, "Extra");
         assert_eq!(action(&g, MORE_SLOTS), Some(Action::Now(Command::PlaySlot { slot: "x".into() })));
         assert_eq!(action(&g, MORE_SLOTS + 1), None);
-    }
-
-    #[test]
-    fn mmss_rounds_up() {
-        assert_eq!(mmss(80.0), "1:20");
-        assert_eq!(mmss(79.2), "1:20");
-        assert_eq!(mmss(0.0), "0:00");
-        assert_eq!(mmss(-3.0), "0:00");
-        assert_eq!(mmss(1200.0), "20:00");
     }
 }

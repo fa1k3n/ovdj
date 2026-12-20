@@ -12,6 +12,10 @@ body.light{--bg:#fdf6e3;--panel:rgba(253,246,227,.9);--panel2:#eee8d5;--line:#e2
   --home:#cb4b16;--pink:#d33682;--violet:#6c71c4;--yellow:#b58900;--ok:#859900;--danger:#dc322f;--coral:#cb4b16;
   --navon:#e3eee9;--navtext:#586e75;--bar:rgba(253,246,227,.75);--navbg:rgba(253,246,227,.6);--menu:#fdf6e3;--wave:#c9c3ad;
   --annbg:rgba(238,249,246,.92);--annsub:#586e75;--onacc:#fdf6e3;--stopnow:#dc322f;--stopnow2:#a4524c}
+/* Pad text, set per screen in Setup › Screen: Small, Medium (the default), Large */
+:root{--padname:23px;--padtrack:15px;--ppadname:15px;--ppadlen:12px}
+:root[data-padtext=small]{--padname:20px;--padtrack:14px;--ppadname:14px;--ppadlen:11.5px}
+:root[data-padtext=large]{--padname:27px;--padtrack:17px;--ppadname:17px;--ppadlen:13px}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -124,8 +128,8 @@ body.light .cover.idle{background:#e6dfc8}
 .ptop .st.pl{color:var(--home)}.ptop .st.pd{color:var(--mute)}
 .cover.pa{width:46px;height:46px;border-radius:8px;margin-left:auto;box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.08)}
 .cover.played{filter:grayscale(1) brightness(.75)}
-.pad b{font-size:25px;font-weight:700;line-height:1.15;margin-top:auto;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pad .tr{color:var(--mute);font-size:16px;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad b{font-size:var(--padname);font-weight:700;line-height:1.15;margin-top:auto;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad .tr{color:var(--mute);font-size:var(--padtrack);position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad.playing{border-color:var(--home);border-width:2px}.pad.playing .tr{color:#e8d6c4}
 body.light .pad.playing .tr{color:var(--text)}
 .pad.suspended{border:1.5px dashed var(--home)}
@@ -133,13 +137,13 @@ body.light .pad.playing .tr{color:var(--text)}
 body.light .pad.empty b{color:var(--mute)}
 .pad.flash,.ppad.flash{animation:flash .5s}
 @keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--danger) inset}}
-@media (max-height:799px){.pad{padding:10px 14px}.pad b{font-size:23px}.cover.pa{width:44px;height:44px}}
+@media (max-height:799px){.pad{padding:10px 14px}.pad b{font-size:calc(var(--padname) - 2px)}.cover.pa{width:44px;height:44px}}
 .presets{flex:none;height:54px;display:grid;gap:10px}
 .ppad{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:10px;min-width:0;user-select:none}
 .ppad .ic{flex:none;position:relative}
 .ppad .tx{display:flex;flex-direction:column;min-width:0;position:relative;line-height:1.15}
-.ppad b{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ppad .len{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.ppad b{font-size:var(--ppadname);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ppad .len{font-size:var(--ppadlen);color:var(--mute);white-space:nowrap}
 .ppad .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(240,160,80,.38)}
 .ppad.playing{border-color:var(--home);border-width:2px}.ppad.playing .len{color:#f3c08a;font-size:11.5px;letter-spacing:.04em;font-weight:700}
 body.light .ppad.playing .len{color:var(--home)}
@@ -291,3 +295,5 @@ select.txt{max-width:320px}
 #toast.on{opacity:1}
 
 @media (max-width:1400px){.brand{width:230px}.right{gap:14px}.score{gap:12px}.score .clk{padding:0 18px}}
+/* A tap always lands on the pad, row or button itself, never on a part of it that a redraw may replace (#12) */
+.pad *,.ppad *,.row *,.ann *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}

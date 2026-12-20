@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the engine, the RCP server and the desktop client of this checkout for another Fedora release (the laptop),
+# Build the engine, the RCP server, the desktop client and its Stream Deck helper of this checkout for another Fedora release (the laptop),
 # in a container, into dist/fcN-dev/ (bin/, share/rinkdj/web, share/rinkdj/rcp-web). The build is kept in target-fcN/ and clients/qt/build-fcN/, so the next one is quick.
 #   packaging/laptop-build.sh [44]
 set -e
@@ -21,6 +21,7 @@ podman run --rm --security-opt label=disable -v "$root:/src" -v "$HOME/.cargo/re
     out=dist/fc$release-dev
     rm -rf \$out && mkdir -p \$out/bin \$out/share/rinkdj
     strip -o \$out/bin/rinkdj-engine target-fc$release/release/rinkdj-engine
+    strip -o \$out/bin/rinkdj-deck target-fc$release/release/rinkdj-deck
     strip -o \$out/bin/rinkdj-rcp target-fc$release/release/rinkdj-rcp
     cp packaging/rinkdj-rcp-start \$out/bin/
     strip -o \$out/bin/rinkdj-desktop clients/qt/build-fc$release/rinkdj-desktop

@@ -53,7 +53,8 @@ cp rcp/README.md README-rcp.md
 cp clients/rcp-web/fonts/OFL.txt OFL-Barlow.txt
 
 %build
-cargo build --release --locked -p rinkdj-engine
+# the engine, the Stream Deck helper the desktop app starts, and the RCP server
+cargo build --release --locked -p rinkdj-engine -p rinkdj-deck
 cargo build --release --locked -p rinkdj-rcp --features %{rcp_features}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
@@ -66,6 +67,7 @@ QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
 
 %install
 install -Dm755 target/release/rinkdj-engine %{buildroot}%{_bindir}/rinkdj-engine
+install -Dm755 target/release/rinkdj-deck %{buildroot}%{_bindir}/rinkdj-deck
 install -Dm755 target/release/rinkdj-rcp %{buildroot}%{_bindir}/rinkdj-rcp
 %cmake_install
 mkdir -p %{buildroot}%{_datadir}/rinkdj/web
@@ -95,6 +97,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.deskto
 %{_bindir}/rinkdj-rcp
 %{_libexecdir}/rinkdj/
 %{_bindir}/rinkdj-desktop
+%{_bindir}/rinkdj-deck
 %{_datadir}/rinkdj/
 %{_datadir}/applications/rinkdj-desktop.desktop
 %{_datadir}/icons/hicolor/*/apps/rinkdj.*
