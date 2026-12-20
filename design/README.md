@@ -20,6 +20,14 @@ game types and "From a file" to load, each through a preview (the pads after, th
 music folder) and a confirm; "Save this setup" as a file. A server with no pads shows a banner on every view with
 one button: "Load the standard game type". No lanes, channels or RCP words on screen.
 
+## Standby output (#60, 2026-12-21)
+
+`mockup-60/index.html`, rendered by `mockup-60/shoot.mjs` to `ux/60-standby-lost.png`, `-standby.png`, `-back.png`,
+`-nostandby.png` and `-setup.png`: when a channel's sound output is lost and a muted standby output is ready, the red
+banner asks in plain words ("Sound lost on the Scarlett 2i2 — switch to laptop output?") with one big button. While on
+standby a calm banner says so; once the main output is back it offers "Switch back to …" (never automatic). Setup ›
+Screen has "When the sound is lost": Ask (the default) or Switch at once. No channels or RCP words on screen.
+
 ## The earlier mock-up
 
 `mockup.html` shows five views (game = in-game, plan = planning, tracks, deck, phone = in-game as a phone remote) in three skins (lcars, solarized-dark, solarized-light).

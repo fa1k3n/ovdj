@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- #60 mockup: a channel's standby output. The lost-sound banner with the standby button (Ask, the default), the
+     banner while on standby (switching back is one button, never automatic), and the setting in Setup › Screen.
+     Open with ?state=lost|standby|back|nostandby|setup. Fictional data. Uses the web screen's own style.css. -->
+<html lang="en"><head><meta charset="utf-8"><title>RinkDJ · Standby output (#60 mockup)</title>
+<link rel="stylesheet" href="../../clients/rcp-web/style.css">
+<style>
+/* new for #60 (moved to style.css when built) */
+.banner.sound,.banner.standby{display:flex;align-items:center;gap:18px;max-width:none;white-space:nowrap}
+.banner.sound .btnx{flex:none;background:#fff;color:#8a2420;border-color:#fff;font-size:17px;font-weight:700;padding:9px 18px}
+.banner.standby{background:#e8dcb3;color:#2e2717}
+.banner.standby .btnx{background:transparent;color:#2e2717;border-color:#2e2717;font-size:16px;padding:7px 14px}
+.nav .foot .warn{color:var(--yellow);font-weight:600}
+.help{display:block;margin-top:4px;color:var(--mute);font-size:13.5px}
+.mock-pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:150px;gap:12px}
+</style></head>
+<body>
+<div id="sound" class="banner sound" hidden></div>
+<header class="top">
+  <div class="brand"><img src="../../clients/rcp-web/rinkdj.svg" alt=""><div><b>RinkDJ</b><small>Hockey music planner</small></div></div>
+  <div class="score"><span class="t">NOR</span><span class="n">2</span><div class="clk"><small>PERIOD 2</small><span>32:47</span></div><span class="n">1</span><span class="t">HAM</span></div>
+  <div class="right"><span class="today">Mon 21 Dec</span><span class="conn ok">Connected</span><span class="corner"><button class="dots">⋯</button></span></div>
+</header>
+<nav class="nav">
+  <button id="nav-game" class="on">In-game</button><button>Tracks</button><button id="nav-setup">Setup</button>
+  <div class="foot">Arena sound<br><span id="ss" class="ok">Online</span></div>
+</nav>
+<main class="stage">
+  <div class="play" id="play">
+    <section class="card np"><div class="cover" style="width:64px;height:64px;border-radius:8px;background:linear-gradient(135deg,#a99cf0,#3dd6c4)"></div>
+      <div class="info"><div class="t"><b>Breathe Instrumental</b><i>Break music</i><span class="tm">1:12 / 4:00</span></div></div></section>
+    <div class="padcol"><section class="mock-pads">
+      <button class="card pad wide playing"><b>Break music</b><span class="tr">Breathe Instrumental</span></button>
+      <button class="card pad"><b>Intermission</b><span class="tr">Warm Up Mix</span></button>
+      <button class="card pad"><b>Power play</b><span class="tr">Power Play</span></button>
+      <button class="card pad"><b>Penalty</b><span class="tr">Pressure Drop</span></button>
+      <button class="card pad"><b>Away goal</b><span class="tr">Unstoppable</span></button>
+      <button class="card pad wide"><b>Home goal</b><span class="tr">Rock The Rink</span></button>
+    </section></div>
+    <aside class="side">
+      <button class="ann"><b>Announce</b><span>Lowers music to 20%</span></button>
+      <button class="card stop"><b>Stop music</b><span>Fades out</span></button>
+      <button class="stopnow"><b>Stop now</b><span>Cuts all sound at once, no fade</span></button>
+    </aside>
+  </div>
+  <div class="setup" id="setup" hidden>
+    <div class="subnav"><button>Game type</button><button>Game</button><button>OVR connection</button><button>Sound effects</button><button class="on">Screen</button></div>
+    <div class="pages"><section class="page">
+      <div class="sp-h">Screen</div>
+      <div class="sp-s">How this screen looks and acts. Kept on this screen only.</div>
+      <div class="card setcard">
+        <div class="srow"><div class="lbl"><b>Skin</b><span>Solarized light is easier to read in bright light.</span></div>
+          <div class="seg"><button class="on">Dark</button><button>Solarized light</button></div></div>
+        <div class="srow"><div class="lbl"><b>Pad text</b><span>The size of the names and songs on the pads.</span></div>
+          <div class="seg"><button>Small</button><button class="on">Medium</button><button>Large</button></div></div>
+        <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this screen can ask first or switch to the standby at once. Switching back is always yours, with one button.
+          <small class="help">The standby is set on the server (default.toml). A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
+          <div class="seg"><button class="on">Ask</button><button>Switch at once</button></div></div>
+      </div>
+    </section></div>
+  </div>
+</main>
+<script>
+const st = new URLSearchParams(location.search).get('state') || 'lost';
+const b = document.getElementById('sound'), ss = document.getElementById('ss');
+const show = (cls, html) => { b.className = 'banner ' + cls; b.innerHTML = html; b.hidden = false; };
+if (st === 'lost') { show('sound', '<span>Sound lost on the Scarlett 2i2 — switch to laptop output?</span><button class="btnx">Switch to standby: laptop output</button>'); ss.className = 'bad'; ss.textContent = 'Lost'; }
+if (st === 'nostandby') { show('sound', '<span>Sound output lost — Scarlett 2i2: the sound output stopped</span>'); ss.className = 'bad'; ss.textContent = 'Lost'; }
+if (st === 'standby') { show('standby', '<span>Sound on standby: laptop output (Scarlett 2i2 lost)</span>'); ss.className = 'warn'; ss.textContent = 'Standby'; }
+if (st === 'back') { show('standby', '<span>Sound on standby: laptop output. The Scarlett 2i2 is back.</span><button class="btnx">Switch back to Scarlett 2i2</button>'); ss.className = 'warn'; ss.textContent = 'Standby'; }
+if (st === 'setup') {
+  document.getElementById('play').hidden = true; document.getElementById('setup').hidden = false;
+  document.getElementById('nav-game').classList.remove('on'); document.getElementById('nav-setup').classList.add('on');
+}
+</script></body></html>
