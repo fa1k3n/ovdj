@@ -163,3 +163,11 @@ svg{display:block}
 @media (max-height:799px){:root{--dockh:254px}.stop{padding:12px}.ann b{font-size:28px}}
 .ann{flex:1.1;min-height:120px}.ro{flex:1}.ro p{font-size:17.5px;line-height:1.42}
 .zoom .zr{left:6px}
+/* #8: fade stop + instant stop; no read-out card */
+.ann{flex:1;min-height:110px}
+.stop{flex-direction:column;gap:2px;padding:14px 16px}.stop:before{display:none}
+.stop b{font-size:20px;font-weight:700;display:flex;align-items:center;gap:11px}.stop b:before{content:"";width:15px;height:15px;background:#fff;border-radius:2px}
+.stop span{font-size:14px;color:var(--mute);font-weight:500}
+.stopnow{background:transparent;border:1.5px solid rgba(224,96,90,.75);border-radius:11px;padding:9px 16px;display:flex;align-items:baseline;justify-content:center;gap:10px;color:#f0b0ab}
+.stopnow b{font-size:16px;font-weight:700;color:#f3a29c}.stopnow span{font-size:13.5px;color:#c99894}
+@media (max-height:799px){.stop{padding:10px 16px}}

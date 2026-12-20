@@ -110,10 +110,8 @@ if (view === 'play') {
   <aside class="side">
     <div class="ann">${S(I.mic,46,'stroke-width="1.6"')}<b>Announce</b><span>Lowers music to 20%</span></div>
     <div class="card slider"><div class="l"><span>Music during announcements</span><b>20%</b></div><div class="trk"><i></i></div></div>
-    <div class="card stop">Stop music</div>
-    <div class="card ro"><div class="h"><b>Read out</b><div class="seg"><span class="on">Svenska</span><span>English</span></div></div>
-      <p>${pre ? 'Välkomna till Norrvik Arena! Nedsläpp klockan 18:30.' :
-        'Utvisning HAM, nummer 44, Jonas Brandell, två minuter för hakning.'}</p></div>
+    <div class="card stop"><b>Stop music</b><span>Fades out</span></div>
+    <div class="card stopnow"><b>Stop now</b><span>Cuts all sound at once, no fade</span></div>
   </aside>`;
   stage.append(play);
 
