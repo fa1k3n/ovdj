@@ -8,7 +8,7 @@ fn sessions() {
     assert!(!files.is_empty(), "no session files in {}", dir.display());
     let mut failed = Vec::new();
     for f in &files {
-        if let Err(e) = rcp::script::run(&std::fs::read_to_string(f).unwrap()) {
+        if let Err(e) = rcp::script::run_in(&std::fs::read_to_string(f).unwrap(), Some(&dir)) {
             failed.push(format!("{}: {e}", f.file_name().unwrap().to_string_lossy()));
         }
     }

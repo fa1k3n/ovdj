@@ -46,6 +46,26 @@ pub enum MixerProp {
     MasterVolume,
 }
 
+/// `MATCH SET`: what is set by hand; the rest is kept.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MatchSet {
+    pub home: Option<u32>,
+    pub away: Option<u32>,
+    pub period: Option<u32>,
+    pub clock: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MatchOp {
+    Info,
+    /// The latest n events, or all.
+    Log(Option<usize>),
+    Set(MatchSet),
+    /// Follow a game on OVR, or stop (None).
+    Game(Option<String>),
+    Roster,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     LoadBg { addr: Addr, clip: String, seek: u64, mix: Option<u64> },
@@ -67,6 +87,7 @@ pub enum Command {
     Ping(Option<String>),
     Version,
     Bye,
+    Match(MatchOp),
     /// In the spec, but not built yet: answered 501.
     NotBuilt,
 }
@@ -369,8 +390,68 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "PING" => Command::Ping(p.first().cloned()),
         "VERSION" => Command::Version,
         "BYE" => Command::Bye,
-        "MATCH" | "LANE" | "SESSION" | "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
+        "MATCH" => Command::Match(match_op(p)?),
+        "LANE" | "SESSION" | "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
+    })
+}
+
+/// `mm:ss`, seconds under 60.
+fn clock(s: &str) -> Result<String, Refusal> {
+    let (m, sec) = s.split_once(':').ok_or(Refusal::Bad)?;
+    let (m, sec): (u32, u32) = (m.parse().map_err(|_| Refusal::Bad)?, sec.parse().map_err(|_| Refusal::Bad)?);
+    if sec >= 60 || m > 999 {
+        return Err(Refusal::Bad);
+    }
+    Ok(format!("{m:02}:{sec:02}"))
+}
+
+fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
+    let sub = p.first().ok_or(Refusal::Missing)?.to_ascii_uppercase();
+    let rest = &p[1..];
+    Ok(match sub.as_str() {
+        "INFO" | "ROSTER" if !rest.is_empty() => return Err(Refusal::Bad),
+        "INFO" => MatchOp::Info,
+        "ROSTER" => MatchOp::Roster,
+        "LOG" => match rest {
+            [] => MatchOp::Log(None),
+            [n] => MatchOp::Log(Some(num(n)? as usize)),
+            _ => return Err(Refusal::Bad),
+        },
+        "GAME" => match rest {
+            [] => return Err(Refusal::Missing),
+            [g] if g.eq_ignore_ascii_case("OFF") => MatchOp::Game(None),
+            [g] if !g.is_empty() && g.len() <= 12 && g.bytes().all(|b| b.is_ascii_digit()) => MatchOp::Game(Some(g.clone())),
+            _ => return Err(Refusal::Bad),
+        },
+        // `MATCH SET HOME 2 AWAY 1 PERIOD 2 CLOCK 12:34`, any of them, or `SCORE 2 1` for both.
+        "SET" => {
+            if rest.is_empty() {
+                return Err(Refusal::Missing);
+            }
+            let mut s = MatchSet::default();
+            let mut i = 0;
+            while i < rest.len() {
+                let k = rest[i].to_ascii_uppercase();
+                let v = |j: usize| rest.get(i + j).ok_or(Refusal::Missing);
+                match k.as_str() {
+                    "SCORE" => {
+                        s.home = Some(num(v(1)?)? as u32);
+                        s.away = Some(num(v(2)?)? as u32);
+                        i += 3;
+                        continue;
+                    }
+                    "HOME" => s.home = Some(num(v(1)?)? as u32),
+                    "AWAY" => s.away = Some(num(v(1)?)? as u32),
+                    "PERIOD" => s.period = Some(num(v(1)?)? as u32),
+                    "CLOCK" => s.clock = Some(clock(v(1)?)?),
+                    _ => return Err(Refusal::Bad),
+                }
+                i += 2;
+            }
+            MatchOp::Set(s)
+        }
+        _ => return Err(Refusal::Bad),
     })
 }
 
@@ -427,5 +508,22 @@ mod tests {
         assert_eq!(parse("MIXER 1 DUCK 7").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MIXER 1-60 DUCK 0.5").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LANE LIST").cmd, Ok(Command::NotBuilt));
+    }
+
+    #[test]
+    fn match_commands() {
+        let set = |home, away, period, clock: Option<&str>| Ok(Command::Match(MatchOp::Set(MatchSet { home, away, period, clock: clock.map(Into::into) })));
+        assert_eq!(parse("MATCH SET SCORE 2 1 PERIOD 3 CLOCK 5:07").cmd, set(Some(2), Some(1), Some(3), Some("05:07")));
+        assert_eq!(parse("match set away 4").cmd, set(None, Some(4), None, None));
+        assert_eq!(parse("MATCH SET CLOCK 12:60").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MATCH SET SCORE 2").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("MATCH SET").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("MATCH SET GOALS 1").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MATCH GAME 1195846").cmd, Ok(Command::Match(MatchOp::Game(Some("1195846".into())))));
+        assert_eq!(parse("MATCH GAME off").cmd, Ok(Command::Match(MatchOp::Game(None))));
+        assert_eq!(parse("MATCH GAME ../x").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MATCH LOG 5").cmd, Ok(Command::Match(MatchOp::Log(Some(5)))));
+        assert_eq!(parse("MATCH").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("MATCH SCORE").cmd, Err(Refusal::Bad));
     }
 }

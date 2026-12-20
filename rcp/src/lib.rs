@@ -7,12 +7,17 @@
 //! - [`line`] and [`hub`]: lines to commands, and replies and events to lines; who is subscribed, `seq`, `REQ`
 //!   replies remembered for a resend. Still no I/O: the hub is handed lines and the time, and gives lines back.
 //! - Edges, outside this library's core: [`server`] (TCP and WebSocket, feature `server`), [`sound`] (the audio
-//!   engine; rodio with feature `sound`), and later the media scanner and OVR. Each can be replaced by a fake, as
+//!   engine; rodio with feature `sound`), the OVR fetcher ([`ovr_fetch`], feature
+//!   `ovr`; [`ovr`] is its pure parser), and later the media scanner. Each can be replaced by a fake, as
 //!   [`script`] and the sound tests do.
 
 pub mod core;
+pub mod game;
 pub mod hub;
 pub mod line;
+pub mod ovr;
+#[cfg(feature = "ovr")]
+pub mod ovr_fetch;
 pub mod script;
 #[cfg(feature = "server")]
 pub mod server;

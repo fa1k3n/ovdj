@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, Core, Event, Fx, Reply};
+use crate::game::Game;
 use crate::line::{self, Addr, Command, Refusal, Topic};
+use crate::ovr;
 
 pub type Id = u64;
 
@@ -32,6 +34,7 @@ struct Client {
 
 pub struct Hub {
     pub core: Core,
+    pub game: Game,
     clients: BTreeMap<Id, Client>,
     next: Id,
     rev: u64,
@@ -42,7 +45,7 @@ pub struct Hub {
 
 impl Hub {
     pub fn new(core: Core) -> Hub {
-        Hub { core, clients: BTreeMap::new(), next: 1, rev: 0, replies: HashMap::new(), last_time: 0 }
+        Hub { core, game: Game::default(), clients: BTreeMap::new(), next: 1, rev: 0, replies: HashMap::new(), last_time: 0 }
     }
 
     pub fn connect(&mut self) -> Id {
@@ -123,8 +126,24 @@ impl Hub {
                 if let Ok(Value::Object(m)) = self.core.info(None, now) {
                     state.extend(m);
                 }
+                self.game.state(&mut state);
                 vec![ok(201), Value::Object(state).to_string()]
             }
+            Command::Info(None) => {
+                let mut state = match self.core.info(None, now) {
+                    Ok(Value::Object(m)) => m,
+                    _ => Map::new(),
+                };
+                self.game.state(&mut state);
+                vec![ok(201), Value::Object(state).to_string()]
+            }
+            Command::Match(op) => match self.game.apply(&op) {
+                Ok((reply, events)) => {
+                    fx.events = events;
+                    reply_lines(name, reply)
+                }
+                Err(code) => vec![format!("{code} {name} ERROR")],
+            },
             Command::Unsubscribe => {
                 self.clients.get_mut(&id).expect("client").topics.clear();
                 vec![ok(202)]
@@ -142,20 +161,33 @@ impl Hub {
             cmd => match self.core.apply(&cmd, now) {
                 Ok((reply, f)) => {
                     *fx = f;
-                    match reply {
-                        Reply::Ok => vec![ok(202)],
-                        Reply::One(l) => vec![ok(201), l],
-                        Reply::List(items) => {
-                            let mut v = vec![ok(200)];
-                            v.extend(items);
-                            v.push(String::new());
-                            v
-                        }
-                    }
+                    reply_lines(name, reply)
                 }
                 Err(code) => vec![format!("{code} {name} ERROR")],
             },
         }
+    }
+
+    /// A page read from OVR for `game`: its changes go to the screens subscribed to MATCH.
+    pub fn ovr_page(&mut self, game: &str, page: ovr::Page) -> Out {
+        let events = self.game.page(game, page);
+        self.events(events)
+    }
+
+    /// A fetch from OVR failed.
+    pub fn ovr_failed(&mut self, game: &str) -> Out {
+        let events = self.game.failed(game);
+        self.events(events)
+    }
+
+    pub fn ovr_roster(&mut self, game: &str, roster: ovr::Roster) {
+        self.game.roster(game, roster);
+    }
+
+    fn events(&mut self, events: Vec<Event>) -> Out {
+        let mut out = Out::default();
+        self.send(Fx { events, audio: Vec::new() }, &mut out);
+        out
     }
 
     /// Send events to the screens subscribed to their topics, with their `seq` and the server's `rev`.
@@ -222,6 +254,19 @@ impl Hub {
     }
 }
 
+fn reply_lines(name: &str, reply: Reply) -> Vec<String> {
+    match reply {
+        Reply::Ok => vec![format!("202 {name} OK")],
+        Reply::One(l) => vec![format!("201 {name} OK"), l],
+        Reply::List(items) => {
+            let mut v = vec![format!("200 {name} OK")];
+            v.extend(items);
+            v.push(String::new());
+            v
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,5 +304,18 @@ mod tests {
         assert_eq!(out.audio, [Audio::Start { lane: Addr { channel: 1, layer: Some(60) }, clip: "goals/a".into(), from: 4_000, fade_in: crate::core::FADE }]);
         let out = h.line(id, "SUBSCRIBE", 4_000);
         assert!(lines(&out)[1].contains(r#""output":{"state":"ok","error":null}"#), "{:?}", lines(&out));
+    }
+
+    #[test]
+    fn the_state_has_the_match() {
+        let mut hub = Hub::new(Core::new());
+        let id = hub.connect();
+        for cmd in ["SUBSCRIBE", "INFO"] {
+            let out = hub.line(id, cmd, 0);
+            let state: Value = serde_json::from_str(&out.lines[1].1).unwrap();
+            assert!(state["channels"].is_object(), "{cmd}");
+            assert_eq!(state["match"]["score"], json!([0, 0]), "{cmd}");
+            assert_eq!(state["match"]["ovr"], false, "{cmd}");
+        }
     }
 }

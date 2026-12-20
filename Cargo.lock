@@ -2676,6 +2676,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "futures-util",
+ "reqwest",
  "rodio",
  "serde_json",
  "tokio",

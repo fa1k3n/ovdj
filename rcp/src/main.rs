@@ -1,24 +1,31 @@
 //! `rinkdj-rcp`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
 //! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock.
 //! Without `--media` a few demo clips stand in for the media folder until the scanner is built (#6).
+//!
+//! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
+//! one a screen picks with `MATCH GAME ID`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use rcp::core::{ClipInfo, Core};
 use rcp::hub::Hub;
+use rcp::line::{Command, MatchOp};
 use rcp::server::{AudioOut, Shared, serve};
 use tokio::net::TcpListener;
 
-const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound] [--media DIR]
+const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--sound] [--media DIR] [--ovr] [--game ID]
   --listen  RCP over TCP (default 127.0.0.1:5270)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271)
   --sound   play through the default sound output (needs the `sound` feature)
-  --media   clips are the files in DIR: \"goals/a\" is DIR/goals/a.mp3 (or .flac .ogg .wav .m4a .opus)";
+  --media   clips are the files in DIR: \"goals/a\" is DIR/goals/a.mp3 (or .flac .ogg .wav .m4a .opus)
+  --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
+  --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)";
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let (mut listen, mut ws, mut sound, mut media) = ("127.0.0.1:5270".to_string(), "127.0.0.1:5271".to_string(), false, None::<PathBuf>);
+    let (mut ovr, mut game) = (false, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -26,6 +33,8 @@ async fn main() -> std::io::Result<()> {
             "--ws" => ws = args.next().unwrap_or_else(|| exit_help()),
             "--sound" => sound = true,
             "--media" => media = Some(args.next().unwrap_or_else(|| exit_help()).into()),
+            "--ovr" => ovr = true,
+            "--game" => game = Some(args.next().unwrap_or_else(|| exit_help())),
             _ => exit_help(),
         }
     }
@@ -55,9 +64,16 @@ async fn main() -> std::io::Result<()> {
     for c in &channels {
         hub.output(*c, state, None, 0);
     }
+    if let Some(g) = game {
+        let Ok(Command::Match(op @ MatchOp::Game(_))) = rcp::line::parse(&format!("MATCH GAME {g}")).cmd else { exit_help() };
+        hub.game.apply(&op).expect("a game id");
+    }
 
     let (audio, reports) = if sound { start_sound(media.clone()) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
     let shared = Shared::new(hub, audio);
+    if ovr {
+        follow(shared.clone());
+    }
     if let Some(mut rx) = reports {
         let s = shared.clone();
         tokio::spawn(async move {
@@ -134,6 +150,18 @@ async fn on_report(s: &Shared, r: rcp::sound::Report, channels: &[u32]) {
 
 #[cfg(not(feature = "sound"))]
 async fn on_report(_s: &Shared, _r: (), _channels: &[u32]) {}
+
+#[cfg(feature = "ovr")]
+fn follow(s: Shared) {
+    tokio::spawn(rcp::ovr_fetch::run(s));
+    eprintln!("following OVR on {} every {} s", rcp::ovr_fetch::BASE, rcp::ovr_fetch::POLL.as_secs());
+}
+
+#[cfg(not(feature = "ovr"))]
+fn follow(_: Shared) {
+    eprintln!("--ovr: this rinkdj-rcp is built without the `ovr` feature");
+    std::process::exit(2)
+}
 
 fn exit_help() -> ! {
     eprintln!("{HELP}");

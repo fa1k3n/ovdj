@@ -13,11 +13,14 @@ name = "rcp"
 server = ["dep:tokio", "dep:axum"]
 # Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
 sound = ["dep:rodio"]
+# Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
+ovr = ["server", "dep:reqwest"]
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
 rodio = { version = "0.23", optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
 
 [dev-dependencies]
