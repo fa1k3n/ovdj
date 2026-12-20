@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Map, Value, json};
 
-use crate::line::{Addr, Command, LaneOp, MixerProp, Topic};
+use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, Topic};
 
 /// What the media index knows of a clip.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,8 +142,9 @@ pub struct Channel {
     /// How the channel's levels map to gain.
     pub curve: Curve,
     pub lanes: BTreeMap<u32, Lane>,
-    /// How the sound output is, as the audio edge last said; none until an edge says.
-    pub output: Option<OutputState>,
+    /// The sound outputs (`[[channel]] outputs` in `default.toml`, numbered from 1) and how each is, as the
+    /// audio edge last said; none until the setup or an edge says.
+    pub outputs: Vec<OutputState>,
 }
 
 /// How a channel's levels (lane volume, duck, master volume and fades, 0 to 2) map to gain. Each level is
@@ -189,12 +190,22 @@ impl Curve {
     }
 }
 
-/// The channel's sound output: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no sound
-/// on purpose), and what went wrong last, in words for the operator.
+/// One of the channel's sound outputs: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no
+/// sound on purpose), and what went wrong last, in words for the operator. A muted output gets silence but stays
+/// open; only a command mutes or unmutes it, never the server by itself.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutputState {
+    /// What people see: the device's description once the edge found it, else the name in `default.toml`.
+    pub name: String,
+    pub muted: bool,
     pub state: String,
     pub error: Option<String>,
+}
+
+impl OutputState {
+    pub fn new(name: &str, muted: bool) -> OutputState {
+        OutputState { name: name.into(), muted, state: "missing".into(), error: None }
+    }
 }
 
 /// A change for the screens: `101 NAME` and a line of JSON.
@@ -243,6 +254,17 @@ pub enum Audio {
     Curve {
         channel: u32,
         curve: Curve,
+    },
+    /// Silence on one output of the channel (counted from 1), or sound again, from where the channel's mix is.
+    Mute {
+        channel: u32,
+        output: usize,
+        muted: bool,
+    },
+    /// A test tone on the channel's unmuted outputs, or on output `output` alone (muted or not).
+    Test {
+        channel: u32,
+        output: Option<usize>,
     },
 }
 
@@ -368,7 +390,7 @@ impl Core {
     pub fn with_channels(ids: impl IntoIterator<Item = u32>) -> Core {
         let mut c = Core::new();
         for id in ids {
-            c.channels.insert(id, Channel { master: 1.0, duck: 1.0, curve: Curve::default(), lanes: BTreeMap::new(), output: None });
+            c.channels.insert(id, Channel { master: 1.0, duck: 1.0, curve: Curve::default(), lanes: BTreeMap::new(), outputs: Vec::new() });
         }
         c
     }
@@ -511,6 +533,7 @@ impl Core {
                 Reply::Ok
             }
             Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
+            Command::Output { channel, output, op } => self.output_op(*channel, *output, *op, &mut fx)?,
             Command::Curve { channel, curve } => {
                 let ch = self.channels.get_mut(channel).ok_or(401u16)?;
                 let Some(curve) = curve else { return Ok((Reply::One(ch.curve.name().into()), fx)) };
@@ -973,16 +996,74 @@ impl Core {
         fx
     }
 
-    /// The sound output of a channel changed (from the audio edge): `OUTPUT` when it is news.
-    pub fn set_output(&mut self, channel: u32, state: &str, error: Option<String>) -> Fx {
+    /// The channel's outputs from the setup, before any edge says how they are.
+    pub fn set_outputs(&mut self, channel: u32, outputs: Vec<OutputState>) {
+        if let Some(ch) = self.channels.get_mut(&channel) {
+            ch.outputs = outputs;
+        }
+    }
+
+    /// Output `n` (from 1) of a channel changed (from the audio edge): `OUTPUT` when it is news. `name` is the
+    /// device's description, when the edge found it. A channel with no outputs set up gets them as they come.
+    pub fn set_output(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>) -> Fx {
         let mut fx = Fx::default();
         let Some(ch) = self.channels.get_mut(&channel) else { return fx };
-        let new = OutputState { state: state.into(), error };
-        if ch.output.as_ref() != Some(&new) {
-            fx.ev("OUTPUT", json!({"channel": channel, "output": new.state, "error": new.error}));
-            ch.output = Some(new);
+        if n == 0 {
+            return fx;
+        }
+        while ch.outputs.len() < n {
+            ch.outputs.push(OutputState::new("default", false));
+        }
+        let o = &mut ch.outputs[n - 1];
+        let new = OutputState { name: name.unwrap_or(&o.name).into(), muted: o.muted, state: state.into(), error };
+        if *o != new {
+            *o = new;
+            fx.ev("OUTPUT", outputs_json(channel, ch));
         }
         fx
+    }
+
+    /// The channel has an output that is `ok`, muted or not: its voices play on.
+    pub fn output_up(&self, channel: u32) -> bool {
+        self.channels.get(&channel).is_some_and(|c| c.outputs.iter().any(|o| o.state == "ok"))
+    }
+
+    /// `MIXER ch OUTPUT …` and `MIXER ch TEST`.
+    fn output_op(&mut self, channel: u32, n: Option<usize>, op: OutputOp, fx: &mut Fx) -> Result<Reply, u16> {
+        let ch = self.channels.get_mut(&channel).ok_or(401u16)?;
+        if let Some(n) = n {
+            if n == 0 || n > ch.outputs.len() {
+                return Err(403);
+            }
+        }
+        let on = |b: bool| if b { "ON" } else { "OFF" };
+        match (op, n) {
+            (OutputOp::List, _) => Ok(Reply::List(
+                ch.outputs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| format!("{} {} {} MUTE {}", i + 1, crate::line::quote(&o.name), o.state, on(o.muted)))
+                    .collect(),
+            )),
+            (OutputOp::Mute(None), Some(n)) => Ok(Reply::One(on(ch.outputs[n - 1].muted).into())),
+            (OutputOp::Mute(Some(muted)), Some(n)) => {
+                if ch.outputs[n - 1].muted != muted {
+                    ch.outputs[n - 1].muted = muted;
+                    fx.ev("OUTPUT", outputs_json(channel, ch));
+                    fx.audio.push(Audio::Mute { channel, output: n, muted });
+                }
+                Ok(Reply::Ok)
+            }
+            (OutputOp::Test, output) => {
+                // The tone is for checking the cable before the game, never over a song.
+                if ch.lanes.values().any(|l| l.fg.as_ref().is_some_and(|f| f.run == Run::Running)) {
+                    return Err(403);
+                }
+                fx.audio.push(Audio::Test { channel, output });
+                Ok(Reply::Ok)
+            }
+            (OutputOp::Mute(_), None) => Err(402),
+        }
     }
 
     /// What the audio engine needs to sound as the core says, after it lost its output: the playing lanes from
@@ -1151,8 +1232,10 @@ impl Core {
         let layers: Map<String, Value> =
             ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
         let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "layers": layers});
-        if let Some(o) = &ch.output {
-            v["output"] = json!({"state": o.state, "error": o.error});
+        if !ch.outputs.is_empty() {
+            let o = outputs_json(c, ch);
+            v["output"] = json!({"state": o["output"], "error": o["error"]});
+            v["outputs"] = o["outputs"].clone();
         }
         v
     }
@@ -1271,6 +1354,29 @@ impl Core {
             }
         }
     }
+}
+
+/// The body of `OUTPUT`: each output, and the channel as a whole in `output` and `error` (as before #58): `ok`
+/// while an unmuted output is `ok` (the channel is heard), else the state of its unmuted outputs (`lost` before
+/// `missing` before `off`), or `muted` when every output is muted.
+fn outputs_json(channel: u32, ch: &Channel) -> Value {
+    let outputs: Vec<Value> = ch
+        .outputs
+        .iter()
+        .enumerate()
+        .map(|(i, o)| json!({"output": i + 1, "name": o.name, "state": o.state, "muted": o.muted, "error": o.error}))
+        .collect();
+    let heard: Vec<&OutputState> = ch.outputs.iter().filter(|o| !o.muted).collect();
+    let rank = |s: &str| ["ok", "lost", "missing", "off"].iter().position(|x| *x == s).unwrap_or(4);
+    let (state, error) = match heard.iter().min_by_key(|o| rank(&o.state)) {
+        None => ("muted".to_string(), None),
+        Some(o) if o.state == "ok" => ("ok".into(), None),
+        Some(o) => {
+            let error = o.error.as_ref().map(|e| if ch.outputs.len() > 1 { format!("{}: {e}", o.name) } else { e.clone() });
+            (o.state.clone(), error)
+        }
+    };
+    json!({"channel": channel, "output": state, "error": error, "outputs": outputs})
 }
 
 fn played_json(h: &[Cue]) -> Value {

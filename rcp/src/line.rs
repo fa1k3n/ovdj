@@ -35,6 +35,17 @@ pub enum MixerProp {
     MasterVolume,
 }
 
+/// `MIXER ch OUTPUT …` and `MIXER ch TEST`: a channel's sound outputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputOp {
+    /// `MIXER ch OUTPUT`: each output, its state and mute.
+    List,
+    /// `MIXER ch OUTPUT n MUTE [ON|OFF]`.
+    Mute(Option<bool>),
+    /// `MIXER ch TEST` (the unmuted outputs) or `MIXER ch OUTPUT n TEST`: a test tone.
+    Test,
+}
+
 /// `SPOTIFY …`: the login, the status, and looking up links.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SpotifyOp {
@@ -167,6 +178,12 @@ pub enum Command {
         level: Option<f64>,
         ms: u64,
     },
+    /// `MIXER channel OUTPUT [n MUTE [ON|OFF] | n TEST]` and `MIXER channel TEST`.
+    Output {
+        channel: u32,
+        output: Option<usize>,
+        op: OutputOp,
+    },
     /// `MIXER channel CURVE [LINEAR|SQUARE|LOG]`: how the channel's levels map to gain.
     Curve {
         channel: u32,
@@ -220,6 +237,7 @@ impl Command {
                 Command::Subscribe(_) | Command::Unsubscribe | Command::Info(_) | Command::Cls(_) | Command::Cinf(_) => true,
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
+                Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
                 Command::Start { ms, .. } => ms.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
@@ -479,6 +497,28 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 }
                 let curve = p.get(2).map(|w| Curve::parse(w).ok_or(Refusal::Bad)).transpose()?;
                 return Ok(Command::Curve { channel: addr.channel, curve });
+            }
+            let word = |i: usize| p.get(i).map(|w| w.to_ascii_uppercase());
+            match word(1).as_deref() {
+                Some("TEST") if addr.layer.is_none() && p.len() == 2 => {
+                    return Ok(Command::Output { channel: addr.channel, output: None, op: OutputOp::Test });
+                }
+                Some("OUTPUT") => {
+                    if addr.layer.is_some() {
+                        return Err(Refusal::Bad);
+                    }
+                    let channel = addr.channel;
+                    let Some(n) = p.get(2) else { return Ok(Command::Output { channel, output: None, op: OutputOp::List }) };
+                    let n = num(n)? as usize;
+                    let op = match (word(3).as_deref(), p.get(4)) {
+                        (Some("MUTE"), w) if p.len() <= 5 => OutputOp::Mute(w.map(|w| on_off(w)).transpose()?),
+                        (Some("TEST"), None) => OutputOp::Test,
+                        (None, _) => return Err(Refusal::Missing),
+                        _ => return Err(Refusal::Bad),
+                    };
+                    return Ok(Command::Output { channel, output: Some(n), op });
+                }
+                _ => {}
             }
             let prop = match p.get(1).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
                 "DUCK" => MixerProp::Duck,
