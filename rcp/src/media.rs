@@ -195,6 +195,13 @@ impl MediaIndex {
     }
 }
 
+/// The sound edge finds files through the index, shared with the watcher.
+impl crate::sound::Locate for Arc<Mutex<MediaIndex>> {
+    fn path(&self, clip: &str) -> Option<PathBuf> {
+        self.lock().unwrap_or_else(|p| p.into_inner()).path(clip)
+    }
+}
+
 /// A song file seen in the folder.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Found {

@@ -29,10 +29,10 @@ pub struct Paths {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Rcp {
-    /// The address to listen on; `0.0.0.0` lets other computers in.
+    /// The address TCP and WebSocket listen on; `0.0.0.0` lets other computers in.
     pub address: String,
     pub tcp_port: u16,
-    /// Not used yet: the WebSocket edge.
+    /// RCP over WebSocket (path `/rcp`).
     pub ws_port: u16,
 }
 

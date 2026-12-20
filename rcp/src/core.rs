@@ -92,7 +92,62 @@ impl Lane {
 pub struct Channel {
     pub master: f64,
     pub duck: f64,
+    /// How the channel's levels map to gain.
+    pub curve: Curve,
     pub lanes: BTreeMap<u32, Lane>,
+    /// How the sound output is, as the audio edge last said; none until an edge says.
+    pub output: Option<OutputState>,
+}
+
+/// How a channel's levels (lane volume, duck, master volume and fades, 0 to 2) map to gain. Each level is
+/// mapped on its own and the gains multiply; a fade moves its level evenly and maps every step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Curve {
+    /// The gain is the level.
+    Linear,
+    /// The gain is the level squared, as the engine does it: 0.5 is a quarter (-12 dB), 2.0 is 4× (+12 dB).
+    #[default]
+    Square,
+    /// Even in dB: 1.0 is 0 dB and each 0.1 below is 6 dB less, down to -60 dB just above 0.0; 0.0 is silence.
+    /// Above 1.0 it is as SQUARE (2.0 is +12 dB), so no level can go further up than with SQUARE.
+    Log,
+}
+
+impl Curve {
+    pub fn parse(w: &str) -> Option<Curve> {
+        match w.to_ascii_uppercase().as_str() {
+            "LINEAR" => Some(Curve::Linear),
+            "SQUARE" => Some(Curve::Square),
+            "LOG" => Some(Curve::Log),
+            _ => None,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Curve::Linear => "LINEAR",
+            Curve::Square => "SQUARE",
+            Curve::Log => "LOG",
+        }
+    }
+    /// The gain for a level.
+    pub fn gain(self, level: f64) -> f64 {
+        let l = level.max(0.0);
+        match self {
+            Curve::Linear => l,
+            Curve::Square => l * l,
+            Curve::Log if l == 0.0 => 0.0,
+            Curve::Log if l <= 1.0 => 10f64.powf(60.0 * (l - 1.0) / 20.0),
+            Curve::Log => l * l,
+        }
+    }
+}
+
+/// The channel's sound output: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no sound
+/// on purpose), and what went wrong last, in words for the operator.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OutputState {
+    pub state: String,
+    pub error: Option<String>,
 }
 
 /// A change for the screens: `101 NAME` and a line of JSON.
@@ -111,6 +166,8 @@ pub enum Audio {
     Pause { lane: Addr, fade: u64 },
     Resume { lane: Addr, fade_in: u64 },
     Level { target: Addr, prop: MixerProp, level: f64, ms: u64 },
+    /// How the channel's levels map to gain from now.
+    Curve { channel: u32, curve: Curve },
 }
 
 /// The answer to a command, before the hub adds the code and the command's name.
@@ -182,8 +239,8 @@ impl Core {
     /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
     pub fn new() -> Core {
         let music = [(10, "Intermission", true), (20, "Pause music", true), (30, "Power play", false), (40, "Penalty", false), (50, "Away goal", false), (60, "Home goal", false)];
-        let ch1 = Channel { master: 1.0, duck: 1.0, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
-        let ch2 = Channel { master: 1.0, duck: 1.0, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
+        let ch1 = Channel { master: 1.0, duck: 1.0, curve: Curve::default(), output: None, lanes: music.iter().map(|&(l, n, r)| (l, Lane::new(n, r))).collect() };
+        let ch2 = Channel { master: 1.0, duck: 1.0, curve: Curve::default(), output: None, lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect() };
         Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None }
     }
 
@@ -289,6 +346,16 @@ impl Core {
                 Reply::Ok
             }
             Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
+            Command::Curve { channel, curve } => {
+                let ch = self.channels.get_mut(channel).ok_or(401u16)?;
+                let Some(curve) = curve else { return Ok((Reply::One(ch.curve.name().into()), fx)) };
+                if ch.curve != *curve {
+                    ch.curve = *curve;
+                    fx.ev("MIXER", json!({"channel": channel, "property": "CURVE", "curve": curve.name()}));
+                    fx.audio.push(Audio::Curve { channel: *channel, curve: *curve });
+                }
+                Reply::Ok
+            }
             Command::Queue { addr, op } => self.queue(*addr, op, &mut fx)?,
             Command::Cls(folder) => {
                 let prefix = folder.as_deref().map(|f| format!("{}/", f.trim_end_matches('/')));
@@ -445,6 +512,35 @@ impl Core {
         fx
     }
 
+    /// The sound output of a channel changed (from the audio edge): `OUTPUT` when it is news.
+    pub fn set_output(&mut self, channel: u32, state: &str, error: Option<String>) -> Fx {
+        let mut fx = Fx::default();
+        let Some(ch) = self.channels.get_mut(&channel) else { return fx };
+        let new = OutputState { state: state.into(), error };
+        if ch.output.as_ref() != Some(&new) {
+            fx.ev("OUTPUT", json!({"channel": channel, "output": new.state, "error": new.error}));
+            ch.output = Some(new);
+        }
+        fx
+    }
+
+    /// What the audio engine needs to sound as the core says, after it lost its output: the playing lanes from
+    /// where they are now, and the paused ones paused there. Suspended lanes stay silent.
+    pub fn replay(&self, channel: u32, now: u64) -> Vec<Audio> {
+        let Some(ch) = self.channels.get(&channel) else { return Vec::new() };
+        let mut audio = Vec::new();
+        for (n, l) in &ch.lanes {
+            let Some(fg) = l.fg.as_ref().filter(|f| f.sounding()) else { continue };
+            let lane = Addr { channel, layer: Some(*n) };
+            let paused = fg.run == Run::Paused;
+            audio.push(Audio::Start { lane, clip: fg.clip.clone(), from: fg.position(now), fade_in: if paused { 0 } else { FADE } });
+            if paused {
+                audio.push(Audio::Pause { lane, fade: 0 });
+            }
+        }
+        audio
+    }
+
     /// The lanes playing now and where they are, for `TIME` events.
     pub fn running(&self, now: u64) -> Vec<(Addr, u64)> {
         self.channels
@@ -588,7 +684,11 @@ impl Core {
 
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
         let layers: Map<String, Value> = ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
-        json!({"mastervolume": ch.master, "duck": ch.duck, "layers": layers})
+        let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "layers": layers});
+        if let Some(o) = &ch.output {
+            v["output"] = json!({"state": o.state, "error": o.error});
+        }
+        v
     }
 
     /// `"missing": true` on a cue whose file is gone; nothing otherwise, so the usual JSON stays as it was.
@@ -839,6 +939,58 @@ mod tests {
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
         c.apply(&Command::Play { addr: at(60), clip: None, seek: 0, mix: None }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
+    }
+
+    #[test]
+    fn the_curve_is_a_channel_setting() {
+        let mut c = core();
+        let curve = |curve| Command::Curve { channel: 1, curve };
+        assert_eq!(c.apply(&curve(None), 0).unwrap().0, Reply::One("SQUARE".into()), "SQUARE by default");
+        let (_, fx) = c.apply(&curve(Some(Curve::Log)), 0).unwrap();
+        assert_eq!(fx.events[0].body, *json!({"channel": 1, "property": "CURVE", "curve": "LOG"}).as_object().unwrap());
+        assert_eq!(fx.audio, [Audio::Curve { channel: 1, curve: Curve::Log }]);
+        assert_eq!(c.apply(&curve(None), 0).unwrap().0, Reply::One("LOG".into()));
+        assert!(c.apply(&curve(Some(Curve::Log)), 0).unwrap().1.events.is_empty(), "no news");
+        assert_eq!(c.info(None, 0).unwrap()["channels"]["1"]["curve"], "LOG");
+        assert_eq!(c.info(None, 0).unwrap()["channels"]["2"]["curve"], "SQUARE", "per channel");
+        assert_eq!(c.apply(&Command::Curve { channel: 9, curve: None }, 0).unwrap_err(), 401);
+    }
+
+    #[test]
+    fn the_curves_map_levels_to_gain() {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        for cv in [Curve::Linear, Curve::Square, Curve::Log] {
+            assert_eq!(cv.gain(0.0), 0.0, "{cv:?}: 0 is silence");
+            assert!(close(cv.gain(1.0), 1.0), "{cv:?}: 1 is as recorded");
+        }
+        assert!(close(Curve::Linear.gain(0.5), 0.5) && close(Curve::Linear.gain(2.0), 2.0));
+        assert!(close(Curve::Square.gain(0.5), 0.25) && close(Curve::Square.gain(2.0), 4.0));
+        assert!(close(Curve::Log.gain(0.5), 10f64.powf(-1.5)), "-30 dB");
+        assert!(close(Curve::Log.gain(0.9), 10f64.powf(-0.3)), "-6 dB");
+        assert!(close(Curve::Log.gain(0.001), 10f64.powf(-2.997)), "just above 0 is about -60 dB");
+        assert!(close(Curve::Log.gain(1.5), 2.25) && close(Curve::Log.gain(2.0), 4.0), "above 1 as SQUARE");
+        let mut last = -1.0;
+        for i in 0..=200 {
+            let g = Curve::Log.gain(i as f64 / 100.0);
+            assert!(g > last, "LOG rises all the way, at {i}");
+            last = g;
+        }
+    }
+
+    #[test]
+    fn the_output_is_news_once_and_replays_what_should_sound() {
+        let mut c = core();
+        assert_eq!(names(&c.set_output(1, "ok", None)), ["OUTPUT"]);
+        assert!(c.set_output(1, "ok", None).events.is_empty(), "no news");
+        assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"], json!({"state": "ok", "error": null}));
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&play("goals/a", 60), 1_000).unwrap();
+        c.apply(&Command::Pause(at(60)), 3_000).unwrap();
+        assert_eq!(
+            c.replay(1, 9_000),
+            [Audio::Start { lane: at(60), clip: "goals/a".into(), from: 2_000, fade_in: 0 }, Audio::Pause { lane: at(60), fade: 0 }],
+            "the suspended pause music stays silent"
+        );
     }
 
     #[test]

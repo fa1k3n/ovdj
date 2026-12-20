@@ -2795,13 +2795,17 @@ dependencies = [
 name = "rinkdj-rcp"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "futures-util",
  "lofty",
  "notify",
+ "rodio",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
+ "tokio-tungstenite 0.29.0",
  "toml",
 ]
 

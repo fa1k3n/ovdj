@@ -11,10 +11,10 @@ media = "/srv/rinkdj/media"
 data = "/var/lib/rinkdj"
 
 [rcp]
-# The address to listen on; 0.0.0.0 lets the other computers in the rink in.
+# The address TCP and WebSocket listen on; 0.0.0.0 lets the other computers in the rink in.
 address = "127.0.0.1"
 tcp_port = 5270
-# Not used yet: the WebSocket port for browser screens.
+# RCP over WebSocket (path /rcp), for browser screens.
 ws_port = 5271
 
 # Not used yet: the sound output of each channel, for the audio engine.
