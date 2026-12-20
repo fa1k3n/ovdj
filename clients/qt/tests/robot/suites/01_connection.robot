@@ -33,6 +33,31 @@ The Client Reconnects When The Engine Comes Back
     Text Should Be    sb-home-score    2
     Connect Controller
 
+After A Crash Nothing Plays Until Play Is Pressed
+    [Tags]    SE-17    DC-02
+    Controller Sends    {"cmd":"play_slot","slot":"pen"}
+    Engine State Should Be    now.paused    false
+    ${start}=    Engine State    now.pos
+    Sleep    4s
+    ${before}=    Engine Message    tick    pos
+    Kill Engine
+    Client Should Be Disconnected
+    Start Engine    demo=False
+    Client Should Be Connected    timeout=15s
+    Connect Controller
+    Engine State Should Be    now.id    pen
+    Engine State Should Be    now.paused    true
+    Text Should Be    btn-pause    Play
+    ${saved}=    Engine State    now.pos
+    Should Be True    ${saved} > ${start}    the playhead was saved while it played
+    Should Be True    ${before} - ${saved} < 3.5    and saved close to where it was
+    Sleep    1s
+    Engine State Should Be    now.pos    ${saved}
+    Engine Message Should Be    tick    pos    ${saved}
+    Click    btn-pause
+    Text Should Be    btn-pause    Pause
+    Engine State Should Be    now.paused    false
+
 The Engine's Address Can Be Changed And Is Remembered
     [Tags]    DC-02
     Go To    settings
