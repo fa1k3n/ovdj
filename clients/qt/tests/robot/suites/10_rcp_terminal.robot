@@ -128,6 +128,22 @@ Events Show And TIME Events Can Be Hidden
     Click    term-clear
     RCP Log Should Not Contain    STOP 1-60
 
+An Idle Connection Stays Up With Keepalive PINGs
+    [Tags]    DC-16
+    [Documentation]    The server closes a connection that is silent for 15 s: the client PINGs every 5 s, and the terminal hides those PINGs unless asked.
+    Click    term-clear
+    Sleep    22s
+    RCP Log Should Not Contain    → PING
+    Click    term-keepalive
+    ${log}=    RCP Log
+    ${pings}=    Get Count    ${log}    → PING
+    Should Be True    ${pings} >= 4    only ${pings} keepalive PINGs in 22 s
+    RCP Log Should Contain    ← 201 PING OK
+    RCP Log Should Not Contain    HELLO
+    RCP Log Should Not Contain    lost the connection
+    RCP Should Be Connected
+    Click    term-keepalive
+
 The Connection Comes Back With The Server
     [Tags]    DC-16
     Stop RCP Server

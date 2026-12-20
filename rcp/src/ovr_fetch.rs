@@ -34,6 +34,22 @@ fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| reqwest::Client::builder().user_agent(AGENT).timeout(Duration::from_secs(8)).build().expect("an HTTP client"))
 }
 
+/// Whether a line waits on the site before it runs (`MATCH GAMES`): the server runs it beside the others.
+pub fn looks_up(line: &str) -> bool {
+    matches!(crate::line::parse(line).cmd, Ok(Command::Match(MatchOp::Games(_))))
+}
+
+/// Where the pages are read from: the site, or a test's server.
+fn base() -> &'static str {
+    BASE_URL.get().map_or(BASE, String::as_str)
+}
+static BASE_URL: OnceLock<String> = OnceLock::new();
+
+/// Read the pages from another address (the tests); once, before anything is read.
+pub fn use_base(url: &str) {
+    let _ = BASE_URL.set(url.to_string());
+}
+
 /// Before a line runs: for `MATCH GAMES`, the day's list is read from the site unless it was read in the last
 /// minute ([`crate::game::GAMES_FOR_MS`]). A failed read is logged, and the command answers 500.
 pub async fn before_line(s: &Shared, line: &str) {
@@ -144,7 +160,7 @@ pub async fn run(s: Shared) {
 }
 
 async fn get(client: &reqwest::Client, path: &str) -> Result<String, String> {
-    let r = client.get(format!("{BASE}{path}")).send().await.map_err(|e| e.without_url().to_string())?;
+    let r = client.get(format!("{}{path}", base())).send().await.map_err(|e| e.without_url().to_string())?;
     if !r.status().is_success() {
         return Err(format!("HTTP {}", r.status()));
     }

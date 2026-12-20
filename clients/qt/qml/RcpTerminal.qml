@@ -113,6 +113,8 @@ Window {
                     TBtn { objectName: "term-filter-all"; text: "All"; on: !RcpLog.hideTime; onClicked: RcpLog.hideTime = false }
                     TBtn { objectName: "term-filter-notime"; text: "No TIME"; on: RcpLog.hideTime; onClicked: RcpLog.hideTime = true }
                 }
+                TBtn { objectName: "term-keepalive"; text: "Keepalive"; on: RcpLog.showKeepalive
+                       onClicked: RcpLog.showKeepalive = !RcpLog.showKeepalive }
                 TBtn { objectName: "term-pause"; text: term.paused ? "Paused ⏸" : "Pause"; on: term.paused; outline: true
                       onClicked: { term.paused = !term.paused; term.follow() } }
                 TBtn { objectName: "term-copy"; text: "Copy"; onClicked: RcpLog.copy() }

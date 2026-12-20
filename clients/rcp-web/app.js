@@ -72,6 +72,30 @@ class Framer {
   }
 }
 
+// ---------- operator rules, kept apart so the unit test can check them ----------
+
+/** New game: the session loaded, fresh (its music, Played cleared, 0–0, no OVR game); else a new one (lanes kept, emptied). */
+function newGameCommand(session) {
+  return session && session.name ? `SESSION LOAD ${quote(session.name)} FRESH` : 'SESSION NEW';
+}
+
+/**
+ * Whether a command that was not delivered is sent again by itself after a reconnect. Only read marks: they are
+ * idempotent and nothing goes wrong when they land late. Music commands (PLAY, STOP, PAUSE, DUCK…) are time-bound:
+ * a goal song 20 s late is worse than none, so their button says "not delivered" and the operator presses again.
+ */
+function resendsItself(cmd) {
+  return /^MATCH (UN)?READ /.test(cmd);
+}
+
+/** Stop now: every channel at once, no fade (a wrong song is cut at once, crowd sound effects on channel 2 too). */
+function stopNowCommands(channels) {
+  return Object.keys(channels).map(c => `STOP ${c}`);
+}
+
+/** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
+const REMEMBER_MS = 55000;
+
 // Stop and Announce act on every channel: music can play on any lane, crowd sound effects included (channel 2).
 /** Is any channel ducked? `channels` is the state's channel map. */
 function anyDucked(channels) {
@@ -92,7 +116,7 @@ function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
 
-if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand }; }
+if (typeof module !== 'undefined') { module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands }; }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
 function main() {
@@ -117,39 +141,86 @@ function main() {
     lane: localStorage.getItem('rinkdj.songLane') || '1-60',
     hold: null,            // {id, t0}
     filter: '',
+    armed: 0,              // New game: when the first press was (a second within 4 s starts it)
+    edit: null,            // the score being corrected: {home, away}, or null when the editor is closed
   };
+  S.session = null;        // {name, modified}: the session loaded or saved last
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const NAME = sessionStorage.getItem('rinkdj.name') || ('web-' + Math.random().toString(36).slice(2, 8));
-  sessionStorage.setItem('rinkdj.name', NAME);
+  // The screen's HELLO name, the same over reconnects and reloads (the server remembers its replies by it, so a
+  // resend runs once). Kept per browser; a second tab of the same browser takes NAME-2, so they don't take over
+  // each other's connection.
+  let NAME = localStorage.getItem('rinkdj.name');
+  if (!NAME) { NAME = 'web-' + Math.random().toString(36).slice(2, 8); localStorage.setItem('rinkdj.name', NAME); }
+  async function claimName() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const bc = new BroadcastChannel('rinkdj.names'), base = NAME, taken = new Set();
+    let mine = null;
+    bc.onmessage = e => {
+      if (e.data.ask && e.data.ask === mine) bc.postMessage({ have: mine });
+      if (e.data.have) taken.add(e.data.have);
+    };
+    for (let i = 1; ; i++) {
+      const n = i === 1 ? base : `${base}-${i}`;
+      bc.postMessage({ ask: n });
+      await new Promise(r => setTimeout(r, 150));
+      if (!taken.has(n)) { mine = NAME = n; return; }
+    }
+  }
   // A screen on another computer is paired once: the server's token, under the name it was paired with.
   let paired = null;
   try { paired = JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { /* none */ }
   let access = null;   // full, readonly or none, as HELLO said
+  let pairing = false; // the pairing view is up: the connection is fine, the screen just may not act yet
 
   // ---------- connection ----------
-  let ws = null, backoff = 500, reqN = 0, refreshTimer = null;
+  // A PING every 2 s. Nothing heard for 4 s (a PONG 2 s late), or no connection within 4 s: the connection is
+  // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
+  const PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
+  let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null;
   const pending = new Map();
+  const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
+  const resend = [];          // {id, cmd, at}: idempotent commands to send again after a reconnect
   // REQ ids new for each page load: the server remembers a screen's replies by its name for 60 s, so after a
   // reload "w1" would get the old page's reply.
   const REQ = 'w' + Math.random().toString(36).slice(2, 8) + '-';
   const framer = new Framer(onReply, onEvent);
 
   function connect() {
+    retry = null;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/rcp`);
+    const sock = ws = new WebSocket(`${proto}://${location.host}/rcp`);
     framer.buf = ''; framer.want = null;
-    ws.onopen = () => start();
-    ws.onmessage = e => framer.feed(e.data);
-    ws.onclose = () => {
-      S.up = false;
-      for (const p of pending.values()) p.rej(new Error('disconnected'));
-      pending.clear();
-      render();
-      setTimeout(connect, backoff);
-      backoff = Math.min(backoff * 2, 8000);
+    opened = Date.now(); heard = 0;
+    sock.onopen = () => {
+      heard = Date.now();
+      start();
     };
+    sock.onmessage = e => { if (sock === ws) { heard = Date.now(); framer.feed(e.data); } };
+    sock.onclose = () => { if (sock === ws) drop(); };
   }
+
+  /** The connection is gone (closed, or silent): forget it, tell the operator, connect again. */
+  function drop() {
+    const sock = ws;
+    ws = null;
+    if (sock) { sock.onopen = sock.onmessage = sock.onclose = null; try { sock.close(); } catch (e) { /* gone */ } }
+    S.up = false;
+    for (const p of pending.values()) p.rej(new Error('disconnected'));
+    pending.clear();
+    render();
+    if (!retry) { retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 4000); }
+  }
+
+  setInterval(() => {
+    if (!ws) return;
+    if (ws.readyState === 1 && heard) send('PING').catch(() => {});
+  }, PING_MS);
+  setInterval(() => {
+    if (!ws) return;
+    if (ws.readyState !== 1 && Date.now() - opened > OPEN_MS) drop();
+    else if (ws.readyState === 1 && heard && Date.now() - heard > SILENT_MS) drop();
+  }, 250);
 
   /** Say who this screen is; a screen the server does not know from another computer pairs first. */
   async function start() {
@@ -167,14 +238,17 @@ function main() {
       resetMatch();
       if (st.line) applyState(JSON.parse(st.line));
       await loadLog();
-      S.up = true; backoff = 500;
+      pairing = false;
+      S.up = true; wasUp = true; backoff = 500;
       render();
-    } catch (e) { console.warn('RCP: start failed', e); ws.close(); }
+      for (const r of resend.splice(0)) if (Date.now() - r.at < REMEMBER_MS) send(r.cmd, r.id).catch(() => {});
+    } catch (e) { console.warn('RCP: start failed', e); drop(); }
   }
 
   // ---------- pairing (setup: shown only on a screen the server does not know yet) ----------
   function showPair() {
     backoff = 500;
+    pairing = true; render();   // the connection stays and keeps its PING; no "Offline" banner over the pairing view
     const v = $('pairview');
     if (v.hidden) {
       v.hidden = false;
@@ -236,26 +310,46 @@ function main() {
   };
   document.addEventListener('click', e => { if (!e.target.closest('.corner')) $('menu').hidden = true; });
 
-  /** Send a command with a REQ id; resolves with the reply (ok or not), rejects when the connection drops. */
-  function send(cmd) {
+  /** Send a command with a REQ id (a new one, or `id` again for a resend); resolves with the reply (ok or not),
+   * rejects when the connection drops. */
+  function send(cmd, id) {
     return new Promise((res, rej) => {
       if (!ws || ws.readyState !== 1) return rej(new Error('not connected'));
-      const id = REQ + (++reqN);
+      id = id || REQ + (++reqN);
       pending.set(id, { res, rej, cmd });
       ws.send(`REQ ${id} ${cmd}\r\n`);
     });
   }
-  /** Send, and say so when the server refuses. */
-  async function act(cmd, what) {
+
+  /**
+   * A press: send it, and say so when the server refuses. With `key` (the button's data-key), a reply not here
+   * within 3 s marks that button "not delivered"; pressing it again resends with the same REQ id (within the
+   * server's 60 s), so if the first did arrive it does not run twice. Music commands are never resent by
+   * themselves (see resendsItself).
+   */
+  async function act(cmd, what, key, wait = LATE_MS) {
+    const old = key && ND.get(key);
+    const again = old && old.cmd === cmd && Date.now() - old.at < REMEMBER_MS;
+    const id = again ? old.id : REQ + (++reqN);
+    const at = again ? old.at : Date.now();
+    if (key) { ND.delete(key); render(); }
+    const late = () => {
+      if (key) { ND.set(key, { id, cmd, at }); render(); } else toast(`${what || cmd}: not delivered`);
+      if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
+    };
+    const t = setTimeout(late, wait);
     try {
-      const r = await send(cmd);
+      const r = await send(cmd, id);
+      clearTimeout(t);
+      if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(access === 'readonly' ? 'This screen is view only' : 'Not allowed: this screen is not paired'); return r; }
       if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? `${what}: nothing cued` : `${what || cmd}: ${r.code} ${r.text}`);
       return r;
-    } catch (e) { toast('Not connected'); return null; }
+    } catch (e) { clearTimeout(t); late(); return null; }
   }
 
   function onReply(r) {
+    if (r.req && resend.length) { const i = resend.findIndex(x => x.id === r.req); if (i >= 0) resend.splice(i, 1); }
     const p = r.req && pending.get(r.req);
     if (!p) return;
     pending.delete(r.req);
@@ -290,6 +384,7 @@ function main() {
       }
     }
     if (st.match) applyMatch(st.match, true);
+    if ('session' in st) S.session = st.session;
   }
 
   /** Forget everything of the game followed: events, teams, score, clock, penalties, read marks, OVR's link. */
@@ -300,6 +395,7 @@ function main() {
     S.events = new Map();
     S.seen = new Map();
     local.hold = null;
+    local.edit = null;   // a score correction was for the old game
   }
 
   function applyMatch(m, full) {
@@ -329,7 +425,9 @@ function main() {
         renderOvr(true);
         return;
       }
-      case 'MATCHINFO': applyMatch(b, false); render(); return;
+      case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
+      case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
+      case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; render(); return;
@@ -405,17 +503,25 @@ function main() {
 
   function draw() {
     document.body.classList.toggle('hidden', local.hidden);
-    $('down').hidden = S.up;
+    $('down').hidden = S.up || pairing;
     document.body.classList.toggle('offline', !S.up);
+    $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to RinkDJ… The screen shows what it last knew.';
     const conn = $('conn');
-    conn.textContent = S.up ? '● Connected' : '○ Connecting…';
+    conn.textContent = S.up ? '● Connected' : wasUp ? '○ Offline' : '○ Connecting…';
     conn.className = 'conn' + (S.up ? ' ok' : '');
     drawSound();
     drawPads();
     drawAnn();
+    drawEdit();
+    drawNewGame();
     renderOvr(false);
     if (!$('drawer').hidden) drawDrawer();
     tick();
+    const nd = [...ND.keys()];
+    for (const el of document.querySelectorAll('[data-key]')) {
+      const k = el.dataset.key;
+      el.classList.toggle('undelivered', nd.some(x => x === k || x.startsWith(k + '#')));
+    }
   }
 
   function drawSound() {
@@ -437,7 +543,7 @@ function main() {
     const v = laneView(x);
     // A playing pad says that a tap stops it; the song's title stays in the now-playing card.
     const sub = v.st === 'playing' ? '<small class="tapstop">■ Tap to stop</small>' : `<small>${esc(v.clip ? title(v.clip) : 'Nothing cued')}</small>`;
-    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}">
+    return `<button class="card pad ${cls || ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}">
       <span class="fill"></span><span class="st">${esc(v.label)} <span class="left" data-left="${v.st === 'playing' || v.st === 'suspended' ? x.addr : ''}"></span></span>
       <b>${esc(x.lane.name || x.addr)}</b>${sub}</button>`;
   }
@@ -448,6 +554,12 @@ function main() {
     const rest = all.filter(x => !ch1.includes(x));             // intermission, sound effects: the side column
     $('pads').innerHTML = ch1.map((x, i) => padHtml(x, i === 0 ? 'big' : '')).join('');
     $('sidepads').innerHTML = rest.map(x => padHtml(x)).join('');
+    // A pad marked "not delivered" whose tap would now send something else: its state changed (the press did
+    // land, its reply was lost, or another screen acted), so the mark goes.
+    for (const x of all) {
+      const nd = ND.get(`pad:${x.addr}`);
+      if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr)) ND.delete(`pad:${x.addr}`);
+    }
   }
 
   function drawAnn() {
@@ -486,25 +598,61 @@ function main() {
       (pens[p.side] || pens.home).push(`<span class="pen">${p.number ? '#' + esc(p.number) : 'Bench'} · ${mmss(left * 1000)}</span>`);
     }
     const pp = side => (pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? '<span class="pen pp">POWER PLAY</span>' : '';
-    $('score').innerHTML = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
+    const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
       <span class="t">${esc(home)}</span><span class="n">${h ?? 0}</span>
       <div class="clk"><small>${perTxt}${src}</small>${esc(clock)}</div>
       <span class="n">${a ?? 0}</span><span class="t">${esc(away)}</span>
       <div class="side2">${pens.away.join('')}${pp('away')}</div>`;
+    if (html !== lastScore) { $('score').innerHTML = html; lastScore = html; }   // only when it changed, so a tap is not lost
   }
+  let lastScore = '';
 
+  /** Now playing: the top lane with a song playing or paused, and its Pause or Resume (never a toggle: the
+   * button sends what it says, so two screens pressing at once agree). Drawn in place, so a press is not lost. */
   function drawNow() {
-    const playing = lanes().find(x => x.lane.foreground && !x.lane.foreground.paused);
-    const np = $('np');
-    if (!playing) {
-      np.innerHTML = `<div class="cover idle"></div><div class="what"><h2 class="idle">Nothing playing</h2><div class="wave"><i style="width:0"></i></div></div><div class="tm"></div>`;
+    const all = lanes();
+    const top = all.find(x => x.lane.foreground && !x.lane.foreground.paused) || all.find(x => x.lane.foreground);
+    const pz = $('pz');
+    $('npcover').className = 'cover' + (top ? '' : ' idle');
+    if (!top) {
+      $('nptitle').className = 'idle'; $('nptitle').textContent = 'Nothing playing';
+      $('npbar').style.width = '0'; $('nptm').textContent = '';
+      pz.hidden = true;
       return;
     }
-    const fg = playing.lane.foreground;
-    const pos = posNow(playing.addr), len = fg.length || S.pos[playing.addr]?.length || 0;
-    const pct = len ? Math.min(100, pos / len * 100) : 0;
-    np.innerHTML = `<div class="cover"></div><div class="what"><h2>${esc(title(fg.clip))}<span>${esc(playing.lane.name || playing.addr)}</span></h2>
-      <div class="wave"><i style="width:${pct}%"></i></div></div><div class="tm">${mmss(pos)} / ${mmss(len)}</div>`;
+    const fg = top.lane.foreground;
+    const pos = posNow(top.addr), len = fg.length || S.pos[top.addr]?.length || 0;
+    $('nptitle').className = '';
+    $('nptitle').innerHTML = `${esc(title(fg.clip))}<span>${esc(top.lane.name || top.addr)}${fg.paused ? ' · Paused' : ''}</span>`;
+    $('npbar').style.width = (len ? Math.min(100, pos / len * 100) : 0) + '%';
+    $('nptm').textContent = `${mmss(pos)} / ${mmss(len)}`;
+    pz.hidden = false;
+    pz.textContent = fg.paused ? '▶ Resume' : '❚❚ Pause';
+    pz.dataset.cmd = `${fg.paused ? 'RESUME' : 'PAUSE'} ${top.addr}`;
+  }
+
+  // ---------- the score by hand (only while OVR is not connected: then the score is OVR's) ----------
+  let editing = 0;   // corrections sent and not answered yet
+  const scoreDraft = () => { const [h, a] = scoreOf(S.match); return { home: h ?? 0, away: a ?? 0 }; };
+  function drawEdit() {
+    const el = $('scoreedit');
+    el.hidden = !local.edit;
+    if (!local.edit) return;
+    if (S.ovr.connected) {
+      el.innerHTML = `<p>The score comes from OVR while OVR is connected, so it can't be changed here.</p><button class="btn" data-edit="close">Close</button>`;
+      return;
+    }
+    const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || side.toUpperCase())}</span>
+      <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
+    el.innerHTML = `${row('home')}${row('away')}<button class="btn" data-edit="close">Done</button>`;
+  }
+
+  // ---------- New game: two presses ----------
+  const ARM_MS = 4000;
+  function drawNewGame() {
+    const b = $('newgame'), armed = Date.now() - local.armed < ARM_MS;
+    b.classList.toggle('armed', armed);
+    b.innerHTML = armed ? 'Press again<small>New game: 0–0</small>' : 'New game';
   }
 
   /** What changes by the second: clocks, progress, "updated N s ago", the hold bar. */
@@ -597,14 +745,44 @@ function main() {
   document.addEventListener('click', e => {
     const pad = e.target.closest('[data-play]');
     if (pad) {
-      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
+      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) { pad.classList.remove('flash'); void pad.offsetWidth; pad.classList.add('flash'); } });
       return;
     }
     if (!e.target.closest('.games')) $('gamelist').hidden = true;
+    if (local.edit && !e.target.closest('#scoreedit, #score')) { local.edit = null; render(); }
   });
-  $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c); };
+  // Every channel (one command each, each with its own mark on the one button).
+  const markOf = (key, c) => `${key}#${c.split(' ')[1]}`;
+  $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c, 'Announce', markOf('ann', c)); };
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
-  $('stop').onclick = () => { for (const c of stopCommands(S.channels)) act(c); };
+  $('stop').onclick = () => { for (const c of stopCommands(S.channels)) act(c, 'Stop music', markOf('stop', c)); };
+  $('stopnow').onclick = () => { for (const c of stopNowCommands(S.channels)) act(c, 'Stop now', markOf('stopnow', c)); };
+  $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? 'Pause' : 'Resume', 'pause'); };
+  $('newgame').onclick = async () => {
+    if (Date.now() - local.armed >= ARM_MS) {
+      local.armed = Date.now(); render();
+      setTimeout(render, ARM_MS + 50);
+      return;
+    }
+    local.armed = 0; render();
+    const r = await act(newGameCommand(S.session), 'New game', 'newgame');
+    if (r && r.code === 403) toast('Stop the music first, then press New game');
+    else if (r && r.ok) toast('New game: 0–0');
+  };
+  $('score').onclick = () => { local.edit = local.edit ? null : scoreDraft(); render(); };
+  $('scoreedit').addEventListener('click', async e => {
+    const b = e.target.closest('[data-edit]');
+    if (!b) return;
+    if (b.dataset.edit === 'close') { local.edit = null; render(); return; }
+    const [side, d] = b.dataset.edit.split(':');
+    const n = Math.max(0, local.edit[side] + +d);
+    if (n === local.edit[side]) return;
+    local.edit[side] = n; render();
+    editing++;
+    const r = await act(`MATCH SET ${side.toUpperCase()} ${n}`, 'Score', b.dataset.key).finally(() => editing--);
+    if (r && r.code === 403) toast('OVR is connected: the score comes from OVR');
+    if (r && local.edit && !editing) { local.edit = scoreDraft(); render(); }
+  });
   $('hide').onclick = () => { local.hidden = true; localStorage.setItem('rinkdj.ovrHidden', '1'); render(); };
   $('ovrchip').onclick = () => { local.hidden = false; localStorage.setItem('rinkdj.ovrHidden', '0'); render(); };
   $('poller').onclick = () => {
@@ -619,7 +797,7 @@ function main() {
     const gl = $('gamelist');
     gl.hidden = false;
     gl.innerHTML = '<div class="msg">Reading today\'s games…</div>';
-    const r = await act('MATCH GAMES', 'Games').catch(() => null);
+    const r = await act('MATCH GAMES', 'Games', null, 10000).catch(() => null);   // the server may read the site for up to 8 s
     if (!r || !r.ok) { gl.innerHTML = `<div class="msg">${r && r.code === 501 ? 'This server reads no game list (built without OVR).' : `No game list (${r ? r.code + ' ' + r.text : 'not connected'}).`}</div>`; return; }
     try { S.games = JSON.parse(r.line); } catch (e) { S.games = []; }
     if (!S.games.length) { gl.innerHTML = '<div class="msg">No games today.</div>'; return; }
@@ -697,5 +875,5 @@ function main() {
 
   setInterval(() => { if (S.up) tick(); else drawOvrHead(); }, 250);
   render();
-  connect();
+  claimName().then(connect);
 }

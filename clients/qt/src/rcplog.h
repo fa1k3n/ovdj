@@ -15,7 +15,7 @@ class RcpLog : public QAbstractListModel {
     Q_OBJECT
 public:
     enum Kind { Sent, Ok, Error, Event, Note };
-    enum Role { TimeRole = Qt::UserRole + 1, ArrowRole, KindRole, HeadRole, BodyRole, TagRole, IsTimeRole };
+    enum Role { TimeRole = Qt::UserRole + 1, ArrowRole, KindRole, HeadRole, BodyRole, TagRole, IsTimeRole, KeepaliveRole };
     struct Entry {
         QDateTime at;
         Kind kind;
@@ -24,6 +24,8 @@ public:
         /// "REQ id" on a line sent, "RES id" on its reply.
         QString tag;
         bool isTime = false;
+        /// The keepalive PING and its reply.
+        bool keepalive = false;
     };
     static constexpr int Max = 5000;
 
@@ -52,10 +54,14 @@ private:
 class RcpLogView : public QSortFilterProxyModel {
     Q_OBJECT
     Q_PROPERTY(bool hideTime READ hideTime WRITE setHideTime NOTIFY hideTimeChanged)
+    /// The keepalive PINGs, every 5 s, are hidden unless asked for.
+    Q_PROPERTY(bool showKeepalive READ showKeepalive WRITE setShowKeepalive NOTIFY showKeepaliveChanged)
 public:
     explicit RcpLogView(RcpLog *log, QObject *parent = nullptr);
     bool hideTime() const { return m_hideTime; }
     void setHideTime(bool on);
+    bool showKeepalive() const { return m_showKeepalive; }
+    void setShowKeepalive(bool on);
 
     /// The messages shown, as plain text; the latest `last` of them when it is above 0.
     Q_INVOKABLE QString text(int last = 0) const;
@@ -65,6 +71,7 @@ public:
 
 signals:
     void hideTimeChanged();
+    void showKeepaliveChanged();
 
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
@@ -72,4 +79,6 @@ protected:
 private:
     RcpLog *m_log;
     bool m_hideTime = false;
+    bool m_showKeepalive = false;
+    void refilter();
 };
