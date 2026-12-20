@@ -31,6 +31,12 @@ pub struct Game {
     pub final_: bool,
     /// Read marks, shared by every screen: event id → (read, changed since it was read).
     marks: HashMap<String, (bool, bool)>,
+    /// The read marks of the other games followed since the server started, by game id: following one of them
+    /// again brings back its own marks, never another game's. In memory only.
+    kept: HashMap<String, HashMap<String, (bool, bool)>>,
+    /// Counts the game changes (`MATCH GAME`), so the fetcher starts afresh even after a switch away and back
+    /// between two of its reads.
+    pub switches: u64,
     /// The OVR fetcher is running (`--ovr`): a game set is polled.
     pub poller: bool,
     /// The day's games can be fetched (feature `ovr`); without it `MATCH GAMES` is 501.
@@ -148,7 +154,7 @@ impl Game {
             .collect()
     }
 
-    fn info_event(&self) -> Event {
+    pub(crate) fn info_event(&self) -> Event {
         ev("MATCHINFO", self.info())
     }
 
@@ -216,24 +222,44 @@ impl Game {
             }
             MatchOp::Game(g) => {
                 if *g != self.game {
-                    let link = self.link();
-                    let before = self.shown();
-                    self.game = g.clone();
-                    self.connected = false;
-                    self.fails = 0;
-                    self.page = None;
-                    self.roster = None;
-                    self.final_ = false;
-                    self.marks.clear();
-                    events.extend(self.link_event(&link));
-                    if self.shown() != before {
-                        events.push(self.info_event());
-                    }
+                    events = self.switch(g.clone());
                 }
                 Reply::Ok
             }
         };
         Ok((reply, events))
+    }
+
+    /// Follow another game (or none): everything of the old one goes (its events, line-up, teams, score, period,
+    /// clock, penalties, the values set by hand) and the new one starts from nothing, with its own read marks if
+    /// it was followed before. The screens get `MATCHGAME` with the whole match state, to replace what they
+    /// have, then `OVR` and `MATCHINFO` as they changed.
+    fn switch(&mut self, g: Option<String>) -> Vec<Event> {
+        let link = self.link();
+        let before = self.shown();
+        let marks = std::mem::take(&mut self.marks);
+        if let Some(old) = self.game.take()
+            && !marks.is_empty()
+        {
+            self.kept.insert(old, marks);
+        }
+        self.marks = g.as_ref().and_then(|g| self.kept.remove(g)).unwrap_or_default();
+        self.game = g;
+        self.switches += 1;
+        self.connected = false;
+        self.fails = 0;
+        self.page = None;
+        self.roster = None;
+        self.score = (0, 0);
+        self.period = 0;
+        self.clock = None;
+        self.final_ = false;
+        let mut events = vec![ev("MATCHGAME", self.json())];
+        events.extend(self.link_event(&link));
+        if self.shown() != before {
+            events.push(self.info_event());
+        }
+        events
     }
 
     /// A page read for `game`. The first page after being down says `OVR` connected; then each change is a
@@ -248,8 +274,13 @@ impl Game {
         let link = self.link();
         let before = self.shown();
         self.connected = true;
+        let first = self.page.is_none();
         let old = self.page.take().map(|p| p.events).unwrap_or_default();
         let changes = ovr::diff(&old, &page.events);
+        // The first page of a game followed again: its kept marks stay on the events that are still there.
+        if first {
+            self.marks.retain(|id, _| page.events.iter().any(|e| e.id == *id));
+        }
         let last_goal = page.events.iter().rev().find_map(|e| if let ovr::Kind::Goal { score, .. } = e.kind { Some(score) } else { None });
         self.score = page.score.or(last_goal).unwrap_or((0, 0));
         self.period = page.period.or(page.events.last().map(|e| e.period)).unwrap_or(self.period);
@@ -271,7 +302,9 @@ impl Game {
         for c in changes {
             out.push(match c {
                 Change::New(e) => {
-                    self.marks.remove(&e.id);
+                    if !first {
+                        self.marks.remove(&e.id);
+                    }
                     ev("MATCH", self.event_json(&e))
                 }
                 Change::Corrected(e) => {
@@ -359,5 +392,47 @@ mod tests {
         assert_eq!(ev.iter().find(|e| e.name == "MATCH").unwrap().body["changed"], json!(false));
         assert_eq!(g.apply(&MatchOp::Read("nope".into(), true)).err(), Some(404));
         assert_eq!(g.apply(&MatchOp::Games(None)).err(), Some(501));
+    }
+
+    #[test]
+    fn another_game_starts_from_nothing_with_its_own_marks() {
+        let live = || ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
+        let goal = "0724-goal-PRV".to_string();
+        let mut g = Game::default();
+        g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
+        g.page("1", live());
+        g.apply(&MatchOp::Read(goal.clone(), true)).unwrap();
+        assert_eq!(g.score, (0, 1));
+
+        // Another game, nothing on it yet: the old game's events, teams, score and clock go.
+        let (_, ev) = g.apply(&MatchOp::Game(Some("2".into()))).unwrap();
+        assert_eq!(ev.iter().map(|e| e.name).collect::<Vec<_>>(), ["MATCHGAME", "OVR", "MATCHINFO"]);
+        let st = &ev[0].body;
+        assert_eq!((st["game"].clone(), st["events"].clone(), st["home"].clone()), (json!("2"), json!([]), Value::Null));
+        assert_eq!((st["score"].clone(), st["clock"].clone(), st["period"].clone()), (json!({"home": 0, "away": 0}), Value::Null, json!(0)));
+        let mut empty = live();
+        empty.events.clear();
+        empty.score = None;
+        g.page("2", empty);
+        assert!(g.json()["events"].as_array().unwrap().is_empty());
+        assert_eq!(g.apply(&MatchOp::Read(goal.clone(), true)).err(), Some(404));
+
+        // Back to the first game: its own read mark comes back with its events.
+        g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
+        g.page("1", live());
+        let events = g.json()["events"].as_array().unwrap().clone();
+        assert_eq!(events.iter().filter(|e| e["read"] == json!(true)).map(|e| e["id"].clone()).collect::<Vec<_>>(), [json!(goal)]);
+
+        // A game never followed has none of them, though its events have the same ids.
+        g.apply(&MatchOp::Game(Some("3".into()))).unwrap();
+        g.page("3", live());
+        assert!(g.json()["events"].as_array().unwrap().iter().all(|e| e["read"] == json!(false)));
+
+        // OFF: nothing of any game.
+        let (_, ev) = g.apply(&MatchOp::Game(None)).unwrap();
+        assert_eq!((ev[0].name, ev[0].body["game"].clone(), ev[0].body["events"].clone()), ("MATCHGAME", Value::Null, json!([])));
+        assert_eq!((g.score, g.period, g.clock.clone(), g.roster.is_none()), ((0, 0), 0, None, true));
+        // The same game again changes nothing.
+        assert!(g.apply(&MatchOp::Game(None)).unwrap().1.is_empty());
     }
 }

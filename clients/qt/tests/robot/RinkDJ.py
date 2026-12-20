@@ -1,5 +1,6 @@
 """Robot Framework keywords for RinkDJ: a fresh engine, the desktop client driven through its
-automation port (DC-15), and a second controller on the engine's WebSocket (DC-14)."""
+automation port (DC-15), a second controller on the engine's WebSocket (DC-14), and an RCP server
+(rinkdj-rcp) for the client's RCP connection and its terminal (DC-16 to DC-20)."""
 
 import json
 import os
@@ -43,6 +44,8 @@ class RinkDJ:
         self.conn = None
         self.controller = None
         self.controller_state = None
+        self.rcp = None
+        self.rcp_port = None
 
     # ---------- the engine ----------
 
@@ -82,17 +85,68 @@ class RinkDJ:
                 self.engine.kill()
             self.engine = None
 
+    # ---------- the RCP server ----------
+
+    @keyword
+    def start_rcp_server(self):
+        """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder.
+
+        Restarting keeps the port and the data folder, so the client can reconnect.
+
+        Build it first: cargo build --release -p rinkdj-rcp --features server."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+        if self.rcp_port is None:
+            self.rcp_port = _free_port()
+        exe = os.environ.get("RINKDJ_RCP", str(ROOT / "target/release/rinkdj-rcp"))
+        args = [exe, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}", "--data", f"{self.tmp}/rcp-data"]
+        log = open(f"{self.tmp}/rcp.log", "a")
+        self.rcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            if self.rcp.poll() is not None:
+                raise AssertionError("The RCP server stopped: " + self._tail("rcp.log"))
+            try:
+                socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1).close()
+                return
+            except OSError:
+                time.sleep(0.1)
+        raise AssertionError("The RCP server did not start: " + self._tail("rcp.log"))
+
+    @keyword
+    def stop_rcp_server(self):
+        if self.rcp:
+            self.rcp.terminate()
+            try:
+                self.rcp.wait(5)
+            except subprocess.TimeoutExpired:
+                self.rcp.kill()
+            self.rcp = None
+
+    @keyword
+    def kill_engine(self):
+        """Stop the engine as a crash would: SIGKILL, with no chance to save on the way out."""
+        if self.engine:
+            self.engine.kill()
+            self.engine.wait(5)
+            self.engine = None
+
     # ---------- the desktop client ----------
 
     @keyword
-    def start_client(self):
-        """Start rinkdj-desktop headless, connected to the engine, with its own settings folder."""
+    def start_client(self, *extra):
+        """Start rinkdj-desktop headless, connected to the engine, with its own settings folder; `extra` are more
+        options, such as --rcp-terminal.
+
+        Its RCP connection goes to the RCP server when one was started, else to a port nobody listens on, so a
+        test never reaches a real server on this computer."""
         exe = os.environ.get("RINKDJ_DESKTOP", str(ROOT / "clients/qt/build/rinkdj-desktop"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
                    XDG_CONFIG_HOME=f"{self.tmp}/config", LANG="C.UTF-8")
         log = open(f"{self.tmp}/client.log", "a")
-        self.client = subprocess.Popen([exe, "--engine", f"127.0.0.1:{self.engine_port}", "--automation", str(self.auto_port)],
+        rcp = f"127.0.0.1:{self.rcp_port or _free_port()}"
+        self.client = subprocess.Popen([exe, "--engine", f"127.0.0.1:{self.engine_port}", "--automation", str(self.auto_port), "--rcp", rcp, *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -127,15 +181,17 @@ class RinkDJ:
             self.controller.close()
             self.controller = None
         self.stop_engine()
+        self.stop_rcp_server()
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
-            for name in ("engine.log", "client.log"):
+            for name in ("engine.log", "client.log", "rcp.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             shutil.rmtree(self.tmp, ignore_errors=True)
             self.tmp = None
             self.engine_port = None
+            self.rcp_port = None
 
     def _tail(self, name, lines=15):
         try:
@@ -182,9 +238,15 @@ class RinkDJ:
         self.click(name, "right")
 
     @keyword
-    def press_key(self, key):
-        """F1–F12, Space, Escape, Return, Tab, Backspace or a letter."""
-        self._call("key", key=key)
+    def press_key(self, key, modifiers="", item=""):
+        """F1–F12, Space, Escape, Return, Tab, Backspace, Up, Down or a letter; `modifiers` such as ctrl+shift;
+        `item` the item (in any window) that gets it, the main window without it."""
+        args = {"key": key}
+        if modifiers:
+            args["modifiers"] = [m for m in str(modifiers).lower().split("+") if m]
+        if item:
+            args["name"] = item
+        self._call("key", **args)
 
     @keyword
     def type_into(self, name, text):
@@ -255,13 +317,44 @@ class RinkDJ:
         self._wait("The client is still connected", lambda: (lambda r: (not r["connected"], r["connected"]))(self._call("state")), timeout)
 
     @keyword
-    def take_screenshot(self, name="screenshot"):
-        """Save the client's window in the output folder and show it in the log."""
+    def take_screenshot(self, name="screenshot", item=""):
+        """Save the client's window (or the window with `item`, such as the RCP terminal) in the output folder and show it in the log."""
         out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
         test = BuiltIn().get_variable_value("${TEST NAME}", "") or BuiltIn().get_variable_value("${SUITE NAME}", "")
         fn = f"{test}-{name}".replace(" ", "_").replace("/", "_") + ".png"
-        self._call("shot", path=str(out / fn))
+        self._call("shot", path=str(out / fn), **({"name": item} if item else {}))
         logger.info(f'<img src="{fn}" width="800">', html=True)
+
+    # ---------- the RCP connection and its terminal ----------
+
+    @keyword
+    def rcp_should_be_connected(self, timeout="5s"):
+        self._wait("The client's RCP connection is not up", lambda: (lambda r: (r["connected"], r))(self._call("state")["rcp"]), timeout)
+
+    @keyword
+    def rcp_name(self):
+        return self._call("state")["rcp"]["name"]
+
+    @keyword
+    def rcp_log(self):
+        """The latest 200 messages the RCP terminal lists (with its filter), as text."""
+        return self._call("state")["rcp"]["log"]
+
+    @keyword
+    def rcp_log_should_contain(self, expected, timeout="3s"):
+        self._wait(f"The RCP terminal does not show {expected!r}", lambda: (lambda t: (str(expected) in t, t[-2000:]))(self.rcp_log()), timeout)
+
+    @keyword
+    def rcp_log_should_not_contain(self, unexpected):
+        t = self.rcp_log()
+        if str(unexpected) in t:
+            raise AssertionError(f"The RCP terminal shows {unexpected!r}: {t[-2000:]}")
+
+    @keyword
+    def rcp_send(self, line):
+        """Type a line into the RCP terminal and press Return."""
+        self.type_into("term-input", line)
+        self.press_key("Return", item="term-input")
 
     @keyword
     def engine_address(self):

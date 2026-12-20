@@ -23,6 +23,19 @@ Window {
     ]
     function go(v) { view = v; root.forceActiveFocus() }
 
+    // The hidden RCP terminal (DC-17): Ctrl+Shift+T or --rcp-terminal opens it in a window of its own; nothing on
+    // the operator screens shows or hints at it.
+    function toggleTerminal() {
+        if (!terminal.active) { terminal.active = true; return }
+        const t = terminal.item
+        t.visible = !t.visible
+        if (t.visible) { t.raise(); t.requestActivate() }
+    }
+    Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.ApplicationShortcut; onActivated: win.toggleTerminal() }
+    // closing the main window ends the app, also with the terminal open
+    onClosing: terminal.active = false
+    Loader { id: terminal; active: false; sourceComponent: Component { RcpTerminal { } } }
+
     Connections {
         target: Engine
         function onToast(text) { toast.show(text) }

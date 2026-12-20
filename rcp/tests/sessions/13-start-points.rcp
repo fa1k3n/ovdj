@@ -1,0 +1,57 @@
+# Start points are per song per lane: without SEEK a song starts where it last started on that lane, a SEEK
+# moves it, and START reads or sets it (and moves it wherever the song waits on the lane).
+media goals/glory 198000
+>> SUBSCRIBE STATE
+>> LOADBG 1-60 goals/glory SEEK 24000
+>> CLEAR 1-60
+> LOADBG 1-60 goals/glory
+< 202 LOADBG OK
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory","seek":24000,"hot":true}
+# Another lane has its own.
+> QUEUE 1-50 ADD goals/glory
+< 202 QUEUE OK
+< 101 LOADBG
+< {"layer":"1-50","clip":"goals/glory","seek":0,"hot":true}
+> QUEUE 1-60 ADD goals/glory
+< 202 QUEUE OK
+< 101 QUEUE
+< {"layer":"1-60","queue":[{"clip":"goals/glory","seek":24000}],"history":[]}
+> START 1-60 goals/glory
+< 201 START OK
+< 24000
+> START 1-50 goals/glory
+< 201 START OK
+< 0
+> START 1-60 goals/glory 30000
+< 202 START OK
+< 101 START
+< {"layer":"1-60","clip":"goals/glory","seek":30000}
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory","seek":30000,"hot":true}
+< 101 QUEUE
+< {"layer":"1-60","queue":[{"clip":"goals/glory","seek":30000}],"history":[]}
+# The same again: no news.
+> START 1-60 goals/glory 30000
+< 202 START OK
+> START 1-60 goals/glory 198000
+< 403 START ERROR
+> START 1-60 goals/nothing 1000
+< 404 START ERROR
+> START 1-99 goals/glory 1000
+< 401 START ERROR
+> PLAY 1-60
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":30000,"length":198000}
+# PLAY with a song and no SEEK starts at its start point too.
+> PLAY 1-60 goals/glory
+< 202 PLAY OK
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"REPLACED"}
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory","seek":30000,"hot":true}
+< 101 QUEUE
+< {"layer":"1-60","queue":[],"history":[{"clip":"goals/glory"}]}
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":30000,"length":198000}

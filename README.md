@@ -2,7 +2,7 @@
 
 # RinkDJ
 
-Music for hockey games: goal songs, pause music, penalties and intermissions on big buttons, controlled at the same time from a
+Music for hockey games: goal songs, break music, penalties and intermissions on big buttons, controlled at the same time from a
 computer, a phone and a Stream Deck.
 
 - `engine/`: the engine, in Rust. It owns the game, plays the audio and serves every controller over a WebSocket ([docs/protocol.md](docs/protocol.md)).
@@ -42,7 +42,7 @@ Without linger, systemd stops the engine, and the music, when the user logs out.
 `pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them.
 
 Spotify runs on Linux only so far. On Windows the tap would need WASAPI process loopback and the player Edge or
-Chrome (`engine/src/spotify/tap.rs`, `engine/src/spotify/browser.rs`).
+Chrome (`spotify/src/tap.rs`, `spotify/src/browser.rs`).
 
 ## Licence
 

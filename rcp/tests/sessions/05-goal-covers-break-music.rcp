@@ -1,4 +1,4 @@
-# Spec example "A goal covers the pause music": the pause lane resumes, so it is suspended under the goal
+# Spec example "A goal covers the break music": the pause lane resumes, so it is suspended under the goal
 # song and comes back where it was when the goal song ends.
 media pause/warmup-mix 240000
 media goals/rock-the-rink 198000

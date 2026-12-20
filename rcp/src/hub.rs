@@ -1,16 +1,19 @@
 //! The hub: between the screens' lines and the core. It reads lines, answers in RCP's framing, remembers the
 //! replies to each screen's `REQ` IDs for 60 seconds (a resent command runs once), keeps who is subscribed to
-//! what with each one's `seq`, and counts `rev` over all changes. No I/O: an edge hands it lines and the time
-//! and sends back what it returns.
+//! what with each one's `seq`, and counts `rev` over all changes. No I/O of its own: an edge hands it lines and
+//! the time and sends back what it returns, and the disk is behind a [`Store`] (after every change the state is
+//! handed to it; the SESSION commands read and write sessions through it).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, Core, Event, Fx, MediaChange, Reply};
+use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, Refusal, Topic};
+use crate::line::{self, Addr, Command, PairWith, QueueOp, Refusal, SessionOp, SpotifyOp, Topic};
 use crate::ovr;
+use crate::pair::{Access, Pairing};
+use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
 
 pub type Id = u64;
 
@@ -24,10 +27,57 @@ pub struct Out {
     pub audio: Vec<Audio>,
     /// Connections to close: after BYE, or taken over by a screen with the same name.
     pub close: Vec<Id>,
+    /// Work for the Spotify edge; its answer comes back through [`Hub::spotify_done`].
+    pub jobs: Vec<Job>,
+}
+
+/// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Job {
+    pub client: Id,
+    pub req: Option<String>,
+    /// The command's name, for the reply.
+    pub name: String,
+    pub op: JobOp,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum JobOp {
+    Login,
+    Code(String),
+    Logout,
+    Link(String),
+    /// A Spotify track's length (and title) before `then` can run: the Web API's answer is kept in the media index.
+    Length {
+        clip: String,
+        then: Command,
+    },
+}
+
+/// What the Spotify edge gives back for a job.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Done {
+    Ok,
+    /// The sign-in page.
+    Url(String),
+    Tracks(Vec<spotify::Track>),
+    /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
+    /// cannot be reached, or is not logged in, or no Spotify app is set up).
+    Refused(u16),
+}
+
+/// The status as RCP sends it: every field there, null when unknown.
+pub fn spotify_json(s: &spotify::Status) -> Value {
+    json!({"state": s.state, "user": s.user, "text": s.text, "url": s.url, "redirect": s.redirect, "sim": s.sim})
 }
 
 struct Client {
     name: Option<String>,
+    access: Access,
+    /// Whether it connected from the server's own machine.
+    trusted: bool,
+    /// The paired screen it is, by its token.
+    screen: Option<String>,
     topics: HashSet<Topic>,
     seq: u64,
 }
@@ -41,18 +91,193 @@ pub struct Hub {
     /// Per screen (its HELLO name, else its connection): REQ ID → the reply's lines and when.
     replies: HashMap<String, HashMap<String, (Vec<String>, u64)>>,
     last_time: u64,
+    /// Spotify's status, as the Spotify edge last said; `off` without one.
+    spotify: Value,
+    store: Box<dyn Store>,
+    /// The state last handed to the store.
+    saved: String,
+    /// The session loaded or saved last, and the fingerprint of its show then.
+    session: Option<String>,
+    base: String,
+    /// The session's name and "unsaved changes" as the screens last heard.
+    told: (Option<String>, bool),
+    /// The match's values as last set by hand (OVR's are not saved).
+    manual: SavedMatch,
+    /// The last warning for the operator (a damaged file, a failed save), until the server restarts.
+    warning: Option<String>,
+    /// The paired screens and the PIN.
+    pub pairing: Pairing,
+    /// Unix seconds at the hub's time 0, for when a screen was last seen.
+    pub epoch: u64,
 }
 
 impl Hub {
+    /// A hub with its state in memory only (tests, and trying it by hand); see [`Hub::with_store`].
     pub fn new(core: Core) -> Hub {
-        Hub { core, game: Game::default(), clients: BTreeMap::new(), next: 1, rev: 0, replies: HashMap::new(), last_time: 0 }
+        let mut h = Hub {
+            core,
+            game: Game::default(),
+            clients: BTreeMap::new(),
+            next: 1,
+            rev: 0,
+            replies: HashMap::new(),
+            last_time: 0,
+            spotify: spotify_json(&spotify::Status::off("This server plays no Spotify")),
+            store: Box::new(MemStore::default()),
+            saved: String::new(),
+            session: None,
+            base: String::new(),
+            told: (None, false),
+            manual: SavedMatch::default(),
+            warning: None,
+            pairing: Pairing::fixed(),
+            epoch: 0,
+        };
+        h.base = state::fingerprint(&h.show());
+        h
     }
 
+    /// Keep the state and the sessions in `store`.
+    pub fn with_store(mut self, store: Box<dyn Store>) -> Hub {
+        self.store = store;
+        // A damaged file: nobody is paired, and the operator is told.
+        if let Err(e) = self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(()))) {
+            self.warn(format!("{e}: pair the screens again"));
+        }
+        self
+    }
+
+    /// Pair with these: the operating system's random bytes in the server.
+    pub fn with_pairing(mut self, pairing: Pairing) -> Hub {
+        let screens = self.pairing.to_json();
+        self.pairing = pairing;
+        self.pairing.load(&screens).expect("our own JSON");
+        self
+    }
+
+    fn wall(&self, now: u64) -> u64 {
+        self.epoch + now / 1000
+    }
+
+    fn save_screens(&mut self, out: &mut Out) {
+        if let Err(e) = self.store.put_screens(self.pairing.to_json()) {
+            self.warn_into(e, out);
+        }
+    }
+
+    /// Start from a saved state, nothing playing. Gives the audio instructions for its levels and curves.
+    pub fn restore(&mut self, st: state::State) -> Vec<Audio> {
+        let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
+        audio.extend(state::apply_show(&mut self.core, &st.show));
+        state::apply_match(&mut self.game, &st.show.match_);
+        self.manual = st.show.match_.clone();
+        self.session = st.session;
+        self.base = st.base;
+        self.told = (self.session.clone(), self.modified());
+        self.saved = self.state_json();
+        audio
+    }
+
+    /// Tell every screen something the operator should know (topic STATE), and keep it in the state.
+    pub fn warn(&mut self, message: String) -> Out {
+        let mut out = Out::default();
+        self.warn_into(message, &mut out);
+        out
+    }
+
+    fn warn_into(&mut self, message: String, out: &mut Out) {
+        eprintln!("warning: {message}");
+        self.warning = Some(message.clone());
+        self.rev += 1;
+        let e = Event { name: "WARNING", topic: Topic::State, body: json!({"message": message}).as_object().expect("object").clone() };
+        self.broadcast(&e, true, out);
+    }
+
+    /// Write the state to disk now: before the server stops.
+    pub fn flush(&mut self) {
+        self.store.flush();
+    }
+
+    /// The show as it is: what a session holds.
+    fn show(&mut self) -> state::Show {
+        if !self.game.connected {
+            self.manual =
+                SavedMatch { game: self.game.game.clone(), score: self.game.score, period: self.game.period, clock: self.game.clock.clone() };
+        } else {
+            self.manual.game = self.game.game.clone();
+        }
+        state::show(&self.core, &self.manual)
+    }
+
+    fn modified(&mut self) -> bool {
+        state::fingerprint(&self.show()) != self.base
+    }
+
+    fn state_json(&mut self) -> String {
+        let st = state::State {
+            version: state::VERSION,
+            session: self.session.clone(),
+            base: self.base.clone(),
+            mixer: state::mixer(&self.core),
+            show: self.show(),
+        };
+        serde_json::to_string_pretty(&st).expect("the state as JSON")
+    }
+
+    /// After a change: the state to the store when it is new, and `SESSION` when the session's name or "unsaved
+    /// changes" is news.
+    fn persist(&mut self, out: &mut Out) {
+        let json = self.state_json();
+        if json != self.saved {
+            self.saved = json.clone();
+            self.store.put_state(json);
+        }
+        let now = (self.session.clone(), self.modified());
+        if now != self.told {
+            self.told = now;
+            self.rev += 1;
+            let e = Event { name: "SESSION", topic: Topic::State, body: self.session_json().as_object().expect("object").clone() };
+            self.broadcast(&e, true, out);
+        }
+    }
+
+    fn session_json(&mut self) -> Value {
+        json!({"name": self.session, "modified": self.modified()})
+    }
+
+    /// The whole state, as SUBSCRIBE and INFO give it.
+    fn full_state(&mut self, now: u64) -> Map<String, Value> {
+        let mut state = match self.core.info(None, now) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        };
+        self.game.state(&mut state);
+        state.insert("session".into(), self.session_json());
+        state.insert("warning".into(), self.warning.clone().into());
+        state.insert("spotify".into(), self.spotify.clone());
+        state
+    }
+
+    /// A screen on the server's own machine: trusted.
     pub fn connect(&mut self) -> Id {
+        self.connect_from(true)
+    }
+
+    /// A screen from another computer (not `trusted`) may do nothing until it is paired.
+    pub fn connect_from(&mut self, trusted: bool) -> Id {
         let id = self.next;
         self.next += 1;
-        self.clients.insert(id, Client { name: None, topics: HashSet::new(), seq: 0 });
+        let access = if trusted { Access::Full } else { Access::None };
+        self.clients.insert(id, Client { name: None, access, trusted, screen: None, topics: HashSet::new(), seq: 0 });
         id
+    }
+
+    /// Whether this screen may send this line now (lines that do not parse are answered by the hub).
+    pub fn allowed(&self, id: Id, text: &str) -> bool {
+        match line::parse(text).cmd {
+            Ok(cmd) => self.clients.get(&id).is_some_and(|c| may(c, &cmd)),
+            Err(_) => true,
+        }
     }
 
     pub fn disconnect(&mut self, id: Id) {
@@ -86,8 +311,14 @@ impl Hub {
         let mut reply: Vec<String> = match r.cmd {
             Err(Refusal::Unknown) => vec!["400 ERROR".into(), r.text.clone()],
             Err(e) => vec![format!("{} {} ERROR", e.code(), r.name)],
-            Ok(cmd) => self.run(id, &r.name, cmd, now, &mut fx, &mut out),
+            // Not paired, or a read-only screen: as the spec's LOCK refuses a command, 503.
+            Ok(cmd) if !may(&self.clients[&id], &cmd) => vec![format!("503 {} FAILED", r.name)],
+            Ok(cmd) => self.run(id, &r.req, &r.name, cmd, now, &mut fx, &mut out),
         };
+        if reply.is_empty() {
+            // Waiting for Spotify: the reply comes with `spotify_done`.
+            return out;
+        }
         if let Some(req) = &r.req {
             reply[0] = format!("RES {req} {}", reply[0]);
             let key = self.key(id);
@@ -95,15 +326,63 @@ impl Hub {
         }
         out.lines.extend(reply.into_iter().map(|l| (id, l)));
         self.send(fx, &mut out);
+        self.persist(&mut out);
         out
     }
 
-    fn run(&mut self, id: Id, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+    /// Run a command; no lines when it waits for Spotify.
+    #[allow(clippy::too_many_arguments)]
+    fn run(&mut self, id: Id, req: &Option<String>, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
         let ok = |code: u16| format!("{code} {name} OK");
+        let spotify_on = self.spotify["state"] != "off";
+        let job = |op| Job { client: id, req: req.clone(), name: name.to_string(), op };
+        // A Spotify track not yet in the media index: its length comes from Spotify first.
+        if let Some(clip) = new_spotify_clip(&cmd).filter(|c| spotify_on && !self.core.media.contains_key(*c)) {
+            if spotify::parse_link(clip).is_some_and(|l| l.kind == spotify::Kind::Track && l.uri() == clip) {
+                out.jobs.push(job(JobOp::Length { clip: clip.to_string(), then: cmd.clone() }));
+                return Vec::new();
+            }
+        }
         match cmd {
-            Command::Hello { version, name: who } => {
+            Command::Spotify(SpotifyOp::Status) => vec![ok(201), self.spotify.to_string()],
+            Command::Spotify(_) if !spotify_on => vec![format!("503 {name} FAILED")],
+            Command::Spotify(op) => {
+                out.jobs.push(job(match op {
+                    SpotifyOp::Login => JobOp::Login,
+                    SpotifyOp::Code(u) => JobOp::Code(u),
+                    SpotifyOp::Logout => JobOp::Logout,
+                    SpotifyOp::Link(l) => JobOp::Link(l),
+                    SpotifyOp::Status => unreachable!("answered above"),
+                }));
+                Vec::new()
+            }
+            Command::Hello { version, name: who, token } => {
                 if version != crate::PROTOCOL {
                     return vec![format!("403 {name} ERROR")];
+                }
+                let c = &self.clients[&id];
+                let hello = |access: Access| {
+                    vec![ok(201), json!({"server": crate::SERVER, "protocol": crate::PROTOCOL, "access": access.as_str()}).to_string()]
+                };
+                match token.as_deref().map(|t| self.pairing.screen(t).map(|s| (s.name.clone(), s.readonly))) {
+                    // A paired screen: its token, under its own name.
+                    Some(Some((paired, readonly))) if paired == who => {
+                        let wall = self.wall(now);
+                        self.pairing.seen(&paired, wall);
+                        self.save_screens(out);
+                        let c = self.clients.get_mut(&id).expect("client");
+                        c.screen = Some(paired);
+                        if !c.trusted {
+                            c.access = if readonly { Access::ReadOnly } else { Access::Full };
+                        }
+                    }
+                    // On the server's own machine a token is not needed.
+                    _ if c.trusted => {}
+                    // A token not known (forgotten with UNPAIR), or another screen's: pair again.
+                    Some(_) => return vec![format!("503 {name} FAILED")],
+                    // Not paired: it may pair, but not take a name (nor a screen's place, nor its replies).
+                    None if c.access == Access::None => return hello(Access::None),
+                    None => {}
                 }
                 // The same screen again: the older connection is closed, its remembered replies carry over.
                 let older: Vec<Id> = self.clients.iter().filter(|(i, c)| **i != id && c.name.as_deref() == Some(&who)).map(|(i, _)| *i).collect();
@@ -113,8 +392,82 @@ impl Hub {
                 }
                 let mine = self.replies.remove(&format!("#{id}")).unwrap_or_default();
                 self.replies.entry(format!("@{who}")).or_default().extend(mine);
-                self.clients.get_mut(&id).expect("client").name = Some(who);
-                vec![ok(201), json!({"server": crate::SERVER, "protocol": crate::PROTOCOL}).to_string()]
+                let c = self.clients.get_mut(&id).expect("client");
+                c.name = Some(who);
+                hello(c.access)
+            }
+            Command::Pair(None) => match self.pairing.pin(now) {
+                (Some(pin), left) => vec![ok(201), json!({"pin": pin, "seconds": left.div_ceil(1000)}).to_string()],
+                // Closed after wrong PINs: when the next one comes.
+                (None, left) => vec![ok(201), json!({"pin": null, "seconds": left.div_ceil(1000)}).to_string()],
+            },
+            Command::Pair(Some(PairWith { pin, name: screen, readonly })) => {
+                let wall = self.wall(now);
+                match self.pairing.pair(&pin, &screen, readonly, now, wall) {
+                    Ok(token) => {
+                        eprintln!("paired the screen {screen:?}{}", if readonly { " (read only)" } else { "" });
+                        self.save_screens(out);
+                        // A screen paired again under this name: its old token is gone, and so is its connection.
+                        for (i, c) in self.clients.iter_mut() {
+                            if *i != id && c.screen.as_deref() == Some(&screen) {
+                                c.screen = None;
+                                if !c.trusted {
+                                    c.access = Access::None;
+                                    out.close.push(*i);
+                                }
+                            }
+                        }
+                        let c = self.clients.get_mut(&id).expect("client");
+                        c.screen = Some(screen.clone());
+                        if !c.trusted {
+                            c.access = if readonly { Access::ReadOnly } else { Access::Full };
+                        }
+                        vec![ok(201), json!({"name": screen, "token": token, "readonly": readonly}).to_string()]
+                    }
+                    Err(e) => {
+                        eprintln!("pairing refused: {}", if e.code() == 503 { "closed after wrong PINs" } else { "a wrong PIN or name" });
+                        vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
+                    }
+                }
+            }
+            Command::Paired => {
+                let connected: HashSet<&str> = self.clients.values().filter_map(|c| c.screen.as_deref()).collect();
+                reply_lines(
+                    name,
+                    Reply::List(
+                        self.pairing
+                            .screens()
+                            .iter()
+                            .map(|s| {
+                                json!({"name": s.name, "readonly": s.readonly, "paired": s.paired, "last_seen": s.last_seen, "connected": connected.contains(s.name.as_str())})
+                                    .to_string()
+                            })
+                            .collect(),
+                    ),
+                )
+            }
+            Command::Unpair(screen) => {
+                if !self.pairing.unpair(&screen) {
+                    return vec![format!("404 {name} ERROR")];
+                }
+                eprintln!("forgot the screen {screen:?}");
+                self.save_screens(out);
+                // Its connections end; from another computer it must pair again.
+                for (i, c) in &self.clients {
+                    if c.screen.as_deref() == Some(&screen) && !c.trusted {
+                        out.close.push(*i);
+                    }
+                }
+                for c in self.clients.values_mut() {
+                    if c.screen.as_deref() == Some(&screen) {
+                        c.screen = None;
+                        // Nothing more from it, even what it sends before the connection is gone.
+                        if !c.trusted {
+                            c.access = Access::None;
+                        }
+                    }
+                }
+                vec![ok(202)]
             }
             Command::Subscribe(topics) => {
                 let c = self.clients.get_mut(&id).expect("client");
@@ -123,20 +476,15 @@ impl Hub {
                 let mut state = Map::new();
                 state.insert("seq".into(), seq.into());
                 state.insert("rev".into(), self.rev.into());
-                if let Ok(Value::Object(m)) = self.core.info(None, now) {
-                    state.extend(m);
-                }
-                self.game.state(&mut state);
+                state.extend(self.full_state(now));
                 vec![ok(201), Value::Object(state).to_string()]
             }
-            Command::Info(None) => {
-                let mut state = match self.core.info(None, now) {
-                    Ok(Value::Object(m)) => m,
-                    _ => Map::new(),
-                };
-                self.game.state(&mut state);
-                vec![ok(201), Value::Object(state).to_string()]
-            }
+            Command::Info(None) => vec![ok(201), Value::Object(self.full_state(now)).to_string()],
+            Command::Session(op) => match self.session_op(op, now, fx, out) {
+                Ok(reply) => reply_lines(name, reply),
+                Err(500) => vec![format!("500 {name} FAILED")],
+                Err(code) => vec![format!("{code} {name} ERROR")],
+            },
             Command::Match(op) => match self.game.apply(&op) {
                 Ok((reply, events)) => {
                     fx.events = events;
@@ -173,6 +521,121 @@ impl Hub {
         }
     }
 
+    fn session_op(&mut self, op: SessionOp, now: u64, fx: &mut Fx, out: &mut Out) -> Result<Reply, u16> {
+        match op {
+            SessionOp::Info => Ok(Reply::One(self.session_json().to_string())),
+            SessionOp::List => Ok(Reply::List(
+                self.store
+                    .list()
+                    .into_iter()
+                    .map(|f| json!({"name": f.name, "saved": f.saved, "game": f.show.match_.game, "score": {"home": f.show.match_.score.0, "away": f.show.match_.score.1}}).to_string())
+                    .collect(),
+            )),
+            SessionOp::Save { name, overwrite } => {
+                let name = match name {
+                    Some(n) => state::check_name(&n).ok_or(403u16)?,
+                    None => self.session.clone().ok_or(402u16)?,
+                };
+                if !overwrite && self.store.exists(&name) {
+                    return Err(403);
+                }
+                let show = self.show();
+                let base = state::fingerprint(&show);
+                if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show }) {
+                    self.warn_into(e, out);
+                    return Err(500);
+                }
+                self.session = Some(name);
+                self.base = base;
+                Ok(Reply::Ok)
+            }
+            SessionOp::Load { name, fresh } => {
+                if self.playing() {
+                    return Err(403);
+                }
+                let mut file = match self.store.read(&name) {
+                    rinkdj_store::Loaded::Ok(f) => f,
+                    rinkdj_store::Loaded::Missing => return Err(404),
+                    rinkdj_store::Loaded::Recovered(f, why) => {
+                        self.warn_into(why, out);
+                        f
+                    }
+                    rinkdj_store::Loaded::Broken(why) => {
+                        self.warn_into(why, out);
+                        return Err(500);
+                    }
+                };
+                let base = state::fingerprint(&file.show);
+                if fresh {
+                    // A new game with this session's music: Played cleared, the match from 0–0.
+                    for lanes in file.show.lanes.values_mut() {
+                        for l in lanes.values_mut() {
+                            l.played.clear();
+                        }
+                    }
+                    file.show.match_ = SavedMatch::default();
+                }
+                self.replace(&file.show, now, fx);
+                self.session = Some(file.name);
+                self.base = base;
+                Ok(Reply::Ok)
+            }
+            SessionOp::New => {
+                if self.playing() {
+                    return Err(403);
+                }
+                // The lanes stay as they are; what is in them goes, and the match starts from 0–0.
+                let mut show = self.show();
+                for lanes in show.lanes.values_mut() {
+                    for l in lanes.values_mut() {
+                        *l = state::SavedLane { cued: None, queue: Vec::new(), played: Vec::new(), starts: Default::default(), ..l.clone() };
+                    }
+                }
+                show.match_ = SavedMatch::default();
+                self.replace(&show, now, fx);
+                self.session = None;
+                self.base = state::fingerprint(&self.show());
+                Ok(Reply::Ok)
+            }
+            SessionOp::Delete(name) => {
+                match self.store.delete(&name) {
+                    Ok(true) => {}
+                    Ok(false) => return Err(404),
+                    Err(e) => {
+                        self.warn_into(e, out);
+                        return Err(500);
+                    }
+                }
+                if self.session.as_deref().is_some_and(|s| state::slug(s) == state::slug(&name)) {
+                    // What was this session is not saved anywhere now.
+                    self.session = None;
+                    self.base = String::new();
+                }
+                Ok(Reply::Ok)
+            }
+        }
+    }
+
+    /// Whether any lane has a song playing, paused or covered.
+    fn playing(&self) -> bool {
+        self.core.channels.values().any(|c| c.lanes.values().any(|l| l.fg.is_some()))
+    }
+
+    /// Put a show in place of the one running (nothing plays): the screens get the whole state again as `STATE`,
+    /// and `MATCHINFO`.
+    fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx) {
+        fx.audio.extend(state::apply_show(&mut self.core, show));
+        fx.events.extend(state::apply_match(&mut self.game, &show.match_));
+        self.manual = show.match_.clone();
+        let mut st = match self.core.info(None, now) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        };
+        self.game.state(&mut st);
+        fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
+        fx.events.push(self.game.info_event());
+    }
+
     /// A page read from OVR for `game`: its changes go to the screens subscribed to MATCH.
     pub fn ovr_page(&mut self, game: &str, page: ovr::Page) -> Out {
         let events = self.game.page(game, page);
@@ -198,9 +661,13 @@ impl Hub {
     /// Send events to the screens subscribed to their topics, with their `seq` and the server's `rev`.
     fn send(&mut self, fx: Fx, out: &mut Out) {
         out.audio.extend(fx.audio);
+        let changed = !fx.events.is_empty();
         for e in fx.events {
             self.rev += 1;
             self.broadcast(&e, true, out);
+        }
+        if changed {
+            self.persist(out);
         }
     }
 
@@ -217,6 +684,68 @@ impl Hub {
             out.lines.push((*id, format!("101 {}", e.name)));
             out.lines.push((*id, Value::Object(body).to_string()));
         }
+    }
+
+    /// Spotify's status changed: `101 SPOTIFY` on STATE when it is news.
+    pub fn spotify_status(&mut self, status: Value, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if status != self.spotify {
+            self.spotify = status.clone();
+            let Value::Object(body) = status else { return out };
+            self.send(Fx { events: vec![Event { name: "SPOTIFY", topic: Topic::State, body }], audio: Vec::new() }, &mut out);
+        }
+        out
+    }
+
+    /// Spotify could not play a track after it started: the lanes playing it end `FAILED`.
+    pub fn spotify_failed(&mut self, clip: &str, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.spotify_failed(clip, now);
+        self.send(fx, &mut out);
+        out
+    }
+
+    /// The Spotify edge finished a job: the reply goes to the screen that asked (remembered for its `REQ`).
+    /// Tracks it found go into the media index, so their lengths are known from now on.
+    pub fn spotify_done(&mut self, job: Job, done: Done, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if let Done::Tracks(ts) = &done {
+            for t in ts {
+                let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()) };
+                self.core.media.insert(t.uri.clone(), info);
+            }
+        }
+        let name = job.name.as_str();
+        let refused = |code: u16| vec![format!("{code} {name} {}", if code >= 500 { "FAILED" } else { "ERROR" })];
+        let mut fx = Fx::default();
+        let mut reply = match (job.op, done) {
+            (_, Done::Refused(code)) => refused(code),
+            (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
+                Ok((r, f)) => {
+                    fx = f;
+                    reply_lines(name, r)
+                }
+                Err(code) => refused(code),
+            },
+            (JobOp::Length { .. }, _) => refused(404),
+            (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
+            (JobOp::Link(_), Done::Tracks(ts)) => {
+                let list: Vec<Value> = ts.iter().map(|t| json!({"clip": t.uri, "title": t.title, "artist": t.artist, "length": t.ms})).collect();
+                vec![format!("201 {name} OK"), Value::Array(list).to_string()]
+            }
+            (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
+            _ => refused(500),
+        };
+        if self.clients.contains_key(&job.client) {
+            if let Some(req) = &job.req {
+                reply[0] = format!("RES {req} {}", reply[0]);
+                let key = self.key(job.client);
+                self.replies.entry(key).or_default().insert(req.clone(), (reply.clone(), now));
+            }
+            out.lines.extend(reply.into_iter().map(|l| (job.client, l)));
+        }
+        self.send(fx, &mut out);
+        out
     }
 
     /// The audio engine could not play the song in `lane` (a missing file, one it cannot decode): it ends
@@ -253,6 +782,9 @@ impl Hub {
         let mut out = Out::default();
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
+        while let Some(w) = self.store.take_warning() {
+            self.warn_into(w, &mut out);
+        }
         if now / 1000 > self.last_time / 1000 {
             for (a, pos) in self.core.running(now) {
                 let e = Event {
@@ -269,6 +801,26 @@ impl Hub {
         }
         out
     }
+}
+
+/// Whether a screen may send this command: everything when trusted or paired; a read-only screen what changes
+/// nothing; one not paired only what pairs it. A paired screen may always forget itself.
+fn may(c: &Client, cmd: &Command) -> bool {
+    match c.access {
+        Access::Full => true,
+        Access::ReadOnly => cmd.reads_only() || matches!(cmd, Command::Unpair(n) if c.screen.as_deref() == Some(n)),
+        Access::None => cmd.before_pairing(),
+    }
+}
+
+/// The Spotify clip a command would cue or start, if any.
+fn new_spotify_clip(cmd: &Command) -> Option<&str> {
+    let clip = match cmd {
+        Command::LoadBg { clip, .. } | Command::Play { clip: Some(clip), .. } => clip,
+        Command::Queue { op: QueueOp::Add { clip, .. }, .. } => clip,
+        _ => return None,
+    };
+    is_spotify(clip).then_some(clip.as_str())
 }
 
 fn reply_lines(name: &str, reply: Reply) -> Vec<String> {
@@ -315,7 +867,7 @@ mod tests {
         let (mut h, id) = hub();
         h.line(id, "PLAY 1-60 goals/a", 0);
         let out = h.output(1, "lost", Some("unplugged".into()), 1_000);
-        assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":2,"rev":2,"channel":1,"output":"lost","error":"unplugged"}"#]);
+        assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":3,"rev":3,"channel":1,"output":"lost","error":"unplugged"}"#]);
         assert!(out.audio.is_empty());
         let out = h.output(1, "ok", None, 4_000);
         assert_eq!(
@@ -324,6 +876,14 @@ mod tests {
         );
         let out = h.line(id, "SUBSCRIBE", 4_000);
         assert!(lines(&out)[1].contains(r#""output":{"state":"ok","error":null}"#), "{:?}", lines(&out));
+    }
+
+    #[test]
+    fn stop_on_the_channel_without_mix_is_instant() {
+        let (mut h, id) = hub();
+        h.line(id, "PLAY 1-60 goals/a", 0);
+        let out = h.line(id, "STOP 1", 2_000);
+        assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
     }
 
     #[test]

@@ -19,7 +19,8 @@ The Deck View Shows The Default Layout
     Text Should Be    deck-key-0-label    Home goal
     Text Should Be    deck-key-7-label    Warm-up
     Text Should Be    deck-key-8-label    Fade out
-    Text Should Be    deck-key-9-label    Pause
+    # the engine starts with the demo track cued, not playing (SE-17)
+    Text Should Be    deck-key-9-label    Play
     Text Should Be    deck-key-10-label    Next
     Text Should Be    deck-key-11-label    Auto
     Text Should Be    deck-key-13-label    Blue Line Blues

@@ -1,5 +1,6 @@
 #pragma once
-// What this computer remembers: the skin, cover art on or off, and where the engine is (DC-02, DC-10, DC-11).
+// What this computer remembers: the skin, cover art on or off, where the engine is (DC-02, DC-10, DC-11), and
+// where the RCP server is and the name the client gives it (DC-16).
 
 #include <QObject>
 #include <QSettings>
@@ -14,6 +15,7 @@ class Settings : public QObject {
 
 public:
     static inline const QString DefaultUrl = QStringLiteral("ws://127.0.0.1:7878/ws");
+    static inline const QString DefaultRcp = QStringLiteral("127.0.0.1:5270");
 
     explicit Settings(QObject *parent = nullptr);
 
@@ -26,6 +28,10 @@ public:
     /// Accepts host, host:port or a ws:// URL; anything else is ignored.
     void setEngineUrl(const QString &url);
     QStringList skins() const { return {"lcars", "solarized-dark", "solarized-light"}; }
+    /// The RCP server, "host:port" (key `rcp` in desktop.ini; `off` for none). No screen shows it yet.
+    QString rcpAddress() const { return m_rcp; }
+    /// The name the client says HELLO with (key `rcp-name`); empty for the default, desktop-<hostname>.
+    QString rcpName() const { return m_rcpName; }
 
     /// "nuc.local" → "ws://nuc.local:7878/ws"; empty when it cannot be an engine address.
     static QString normalizeUrl(const QString &text);
@@ -40,4 +46,6 @@ private:
     QString m_skin;
     bool m_covers;
     QString m_url;
+    QString m_rcp;
+    QString m_rcpName;
 };

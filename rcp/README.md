@@ -12,15 +12,23 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
   No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
   (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
-  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher). The OVR pages in `tests/ovr/` have the site's
+  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state,
+  `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). The OVR pages in `tests/ovr/` have the site's
   structure with invented teams and people.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
   a fake in the tests.
-- `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub.
+- `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
+  save rules of the `rinkdj-store` crate (`store/`, shared with the engine). The hub reaches the disk through a
+  `Store`: `DiskStore` in the server, `MemStore` in the tests.
+- `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
+- `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `rinkdj.toml`.
+- `src/spotify_edge.rs` (feature `spotify`): the SPOTIFY commands and Spotify lengths, done with the
+  `rinkdj-spotify` crate (shared with the engine), and Spotify's player page served at `/spotify/player` on the
+  WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
 
 Try it by hand (fake audio, demo clips):
 
@@ -35,15 +43,60 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
 Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
-`--ovr`, `--game ID`. They override the config file. Without a media folder, a few demo clips.
+`--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override the config file. Without a media folder, a few demo clips.
 
 A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
 `DIR/index.html` while `ws://host:5271/rcp` stays RCP:
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
-Not built yet: Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
-LANE/SESSION/LOCK/BEGIN (answered 501).
+A screen on another computer must then be paired once: the server prints a PIN in its log (see "Pairing").
+
+The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, as the
+engine).
+
+With Spotify (feature `spotify`; the login is kept in DATA/spotify as the engine keeps it, DATA being
+`~/.local/share/rinkdj`, `--data` or the config's data path, so an engine's login works here too):
+
+    cargo run -p rinkdj-rcp --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
+    cargo run -p rinkdj-rcp --features spotify -- --spotify-sim                                 # simulated, no sound
+
+Don't run the engine and rinkdj-rcp with Spotify at the same time: they share the login folder, the player's
+browser profile, the `rinkdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
+
+Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
+
+## Connections: heartbeat, acknowledgements, slow lookups
+
+- **Silence closes.** A connection that sends nothing for 15 s (not a line, not a WebSocket frame) is closed, so a
+  half-open socket (a phone gone off the Wi-Fi) does not linger as a screen that is "there". A screen sends
+  `PING` every few seconds (the web screen every 2 s); by hand with `nc`, send a line now and then. Accepted
+  sockets (TCP and WebSocket) also have TCP keepalive on (5 s idle, then every 2 s).
+  The rule is the same for every connection: the server's own machine, a paired screen, and one that has not
+  paired yet (`PING` is allowed before pairing, so a screen showing its pairing view stays connected).
+- **Acknowledgements.** Every command a screen sends should carry `REQ id`; its reply is `RES id …`. The reply to
+  each id is remembered for 60 s per screen (its `HELLO` name, else its connection), so a command resent with
+  the same id after a reconnect runs once and gets the first reply again. A screen keeps its `HELLO` name over
+  reconnects and reloads.
+- **Slow lookups.** A command that has to read another site (`MATCH GAMES`, when the day's list is older than
+  60 s) is run beside the connection's later commands, with an 8 s limit: they are answered at once, and its
+  reply comes when it is done, possibly after theirs (match by `REQ`). Spotify's lookups (`SPOTIFY LINK`, and a
+  `spotify:` clip's length) are jobs of the Spotify edge, beside the commands too, with the same 8 s limit (then
+  `503`). The OVR poller has its own task and never runs on a connection.
+
+## Operator safety
+
+- `PAUSE` and `RESUME` say what they want: `PAUSE` of a paused lane and `RESUME` of a playing one answer `202`
+  and change nothing (no event). Two screens pressing Pause at once cannot cancel out, as a toggle would.
+- **Stop now:** `STOP c` (a channel, no `MIX`) ends every lane of it at once, covered ones too; `STOP c MIX 800`
+  is the fade. Screens offer both for every channel, the instant one set apart.
+- **Next with an empty queue never stops the music.** `QUEUE ch-layer NEXT` only moves the cue: while a song
+  plays (or is paused or covered) on the lane it is `403` and the song goes on; with nothing cued and nothing in
+  Up next it is `404` and nothing changes. A song that ends with nothing after it leaves the lane empty.
+- **The score by hand:** `MATCH SET HOME n` / `AWAY n` (absolute, so two screens correcting at once agree), refused
+  with `403` while OVR is connected (its data rules then).
+- **New game:** `SESSION LOAD "current" FRESH`, or `SESSION NEW` when no session is loaded; both `403` while a
+  song plays (stop first).
 
 ## The media folder
 
@@ -92,10 +145,58 @@ override the file. `rinkdj.example.toml` shows them all. Unknown keys are an err
 | `rcp.address` | `127.0.0.1` | The address TCP and WebSocket listen on; `0.0.0.0` for other computers. `--listen`, `--ws` |
 | `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
+| `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
 | `[[channel]]` `id`, `output` | none | The sound output of each channel (not used yet). |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
+
+## Pairing
+
+Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or start a new game (#5). So:
+
+- **The server listens on 127.0.0.1 only** unless told otherwise (`--listen 0.0.0.0:5270`, `--ws 0.0.0.0:5271`, or
+  `rcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
+- **A screen on another computer pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
+  pairing, and prints it in its log while it listens beyond loopback; a trusted or paired screen shows it too
+  (the web screen's corner menu ⋯, "Pair another screen"). The new screen shows "Pair this screen", the operator
+  types the PIN and a name, and the screen gets a token that it keeps (the web screen in `localStorage`) and
+  sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
+  PIN cannot be guessed.
+- **The tokens** are kept in `DATA/rcp-screens.json` (mode 0600), with each screen's name, whether it is read
+  only, and when it was paired and last seen; `PAIRED` lists them (never the tokens) and `UNPAIR` forgets one.
+- **The WebSocket checks the Origin** of a browser page: the server's own pages (`--web`, reached by an IP address
+  or the machine's own name, `NAME` or `NAME.local`), pages on the server's machine (`localhost`, 127.x, ::1), and
+  the pages listed in `rcp.origins`; any other page is refused at the upgrade with 403. A page of another name
+  that is the same as the Host could be a web site whose name was pointed at the server (DNS rebinding), so it
+  needs `rcp.origins` too. A client with no Origin (not a browser) is let through: pairing covers it. TCP has no
+  Origin.
+
+A proxy on the server's machine (as `clients/rcp-web/dev/fake.mjs --proxy`) makes every screen behind it local:
+don't put one in front of a server that others can reach.
+
+### Proposed additions to the spec: pairing
+
+| Command | Reply |
+|---|---|
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair). A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
+| `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
+| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
+| `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds) |
+| `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
+
+**What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
+`503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `QUEUE … LIST|HISTORY`, `MIXER`/`START` without a value,
+`SESSION INFO|LIST`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
+
+**LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
+are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
+fight. Pairing is the step before that: whether a computer is let in at all. Both refuse with the same `503 …
+FAILED`, so a screen treats them alike ("not allowed now"). The spec's open question of "a password beyond LOCK"
+is answered by pairing instead of a password: a PIN that is shown only on the server and changes, a token per
+screen that can be taken back one at a time (`UNPAIR`), and nothing for the operator to remember or type during a
+game. When LOCK is built, a read-only screen cannot take a lock.
 
 ## Proposed additions to the spec
 
@@ -138,6 +239,130 @@ song is cued but not started, as the core already does.
 **WebSocket framing.** A text message holds one or more complete lines (`\r\n` or `\n`). The server sends what
 one command or tick gives a screen as one message, so a `101` and its JSON always arrive together.
 
+**Spotify.** `spotify:track:<id>` clips play in lanes like files (fades, duck, volume, curve and pause act on
+them the same way), through Spotify's web player in a browser the server starts, its sound tapped into the lane.
+
+| Command | Reply |
+|---|---|
+| `SPOTIFY` | `201` and the status, `{"state","user","text","url","redirect","sim"}` |
+| `SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
+| `SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
+| `SPOTIFY LOGOUT` | `202`; the login is forgotten |
+| `SPOTIFY LINK <url\|uri>` | `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` not a Spotify link, `404` nothing found, `503` not logged in or Spotify not reached |
+
+`state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
+`ready` or `error`; `text` says why, in words for the operator. The status comes as `101 SPOTIFY` on `STATE`
+when it changes, and is `spotify` in the state of `SUBSCRIBE` and `INFO` (without an address). Every SPOTIFY command
+but the status is `503 SPOTIFY FAILED` when the state is `off`. The server listens on 127.0.0.1:8898 for the
+browser coming back from the sign in, when that browser runs on the server's machine; else a screen catches it
+and passes it on with `SPOTIFY CODE`.
+
+A Spotify track's length comes from Spotify the first time it is cued, queued or played (`LOADBG`, `PLAY`,
+`QUEUE ADD`), so that reply waits for Spotify; then it is kept, as are the tracks `SPOTIFY LINK` gives (`CINF`
+knows them, `CLS` does not list them). A track Spotify does not know is `404`; `503` when Spotify cannot be asked.
+
+Only one Spotify track can sound at a time (one stream per account):
+
+- **The dip.** A Spotify track that starts while another plays (in any lane, also its own) cannot mix with it: the
+  other fades out over half the MIX (a covered resume lane too, without the usual 800 ms at least), then the new one
+  fades in over the other half. Its `PLAY` event has `"mix":"dip"`. A Spotify track playing on another channel ends
+  `REPLACED`. A RESUME of a Spotify lane while another plays dips the same way (`"mix":"dip"` in `RESUME`).
+- **The hot cue.** One Spotify cue is hot (`"hot":true` in `LOADBG` and the lane's `background`): the server holds
+  it loaded and paused at its point whenever no Spotify track sounds, so its `PLAY` starts in a few ms rather than
+  150–550 ms. A Spotify cue made by `LOADBG`, `QUEUE ADD`, `NEXT` or `PREV` becomes the hot one, and the lane that
+  was hot gets a `LOADBG` with `"hot":false`; a cue from the queue after a song ends becomes hot only when no other
+  lane holds a hot Spotify cue. Local clips are always hot.
+- A Spotify track that cannot play ends `FAILED` as a file does, also when Spotify stops it later.
+
+## Saved state
+
+The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
+each has cued, Up next, Played, the start points, the mixer (master volume, duck, curve per channel), the match's
+own values (the OVR game followed; score, period and clock as last set by hand; never names or events from OVR),
+and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
+and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
+latest snapshot, so an older one never lands over a newer one.
+
+After a restart the lanes and queues are back, but nothing plays until someone presses a button: a song that
+was playing (or paused, or covered) is back in its lane as cued at its start point, and what was cued then goes
+first in Up next.
+
+**A damaged file** is kept aside as `rcp-state.json.broken-TIME` and the backup used; with no usable backup the
+server starts with the default lanes. Either way every screen is told:
+
+    101 WARNING
+    {"seq":4,"rev":9,"message":"rcp-state.json was damaged (…), kept as rcp-state.json.broken-1766230000; started from the backup of the last save but one"}
+
+on topic `STATE`, and the state in `SUBSCRIBE` and `INFO` has `"warning": "…"` (the last warning, or null) until
+the server restarts. A failed save (a full disk) and a damaged session file are warned about the same way.
+
+## Lanes
+
+| Command | Reply |
+|---|---|
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON` (the name quoted when it needs it) |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME is OFF by default |
+| `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, Up next and Played go with it) |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF]` | `202`, one or both |
+
+Names are 1 to 60 characters. Events, on topic STATE, when something changed:
+
+    101 LANE
+    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"volume":1.0}
+    101 LANE
+    {"seq":6,"rev":13,"layer":"1-35","removed":true}
+
+The default lanes (1-10 … 1-60, 2-10) are the lanes of a new state; the channels are fixed (1 and 2).
+
+## Start points
+
+A start point is per song per lane. `LOADBG`, `QUEUE ADD` and `PLAY lane clip` without `SEEK` use the song's last
+start point on that lane (0 the first time); with `SEEK` they set it. The command's own event says it (`seek` in
+LOADBG and QUEUE, `position` in PLAY).
+
+    START ch-layer clip       → 201 START OK, then the start point in ms
+    START ch-layer clip ms    → 202 START OK; 403 past the song's end, 404 for no such clip
+
+Setting one moves it wherever the song waits on that lane (cued, Up next), with `LOADBG` and `QUEUE` events, and
+sends, when it changed:
+
+    101 START
+    {"seq":7,"rev":14,"layer":"1-60","clip":"goals/glory","seek":30000}
+
+Each lane's state in `SUBSCRIBE` and `INFO` has `"starts": {"goals/glory": 30000}` (songs at 0 are left out).
+
+## Sessions
+
+A session is a saved show: the lanes, what is cued, Up next, Played, the start points and the match's own
+values (as in the saved state, without the mixer). Sessions are files in `DATA/sessions/` (`NAME.rcp.json`,
+the name in lower case with dashes, so they do not collide with the engine's), written by the same rules, each
+with its `.bak`.
+
+| Command | Reply |
+|---|---|
+| `SESSION INFO` | `201` and `{"name","modified"}` |
+| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1}}` |
+| `SESSION SAVE "name" [OVERWRITE]` | `202`; `403` when a session of that name exists (without OVERWRITE) or the name is not 1–60 characters with a letter or digit; `500 SESSION FAILED` when it cannot be written |
+| `SESSION SAVE` | `202`: saves the current session again; `402` when it has no name yet |
+| `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
+| `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, Up next, Played, start points), the match from 0–0; `403` while a song plays |
+| `SESSION DELETE "name"` | `202`; `404` for no such session |
+
+Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).
+
+After LOAD and NEW every screen gets the whole state again (as in SUBSCRIBE, without `seq`, `rev`, `session`
+and `warning`), and `MATCHINFO` on topic MATCH:
+
+    101 STATE
+    {"seq":8,"rev":20,"channels":{…},"match":{…}}
+
+The state has `"session": {"name": "Final 3", "modified": false}`: the session loaded or saved last (null for a
+new one), and whether the show differs from it. Starting a cued song is no change; its end is (it goes to Played).
+When either changes:
+
+    101 SESSION
+    {"seq":9,"rev":21,"name":"Final 3","modified":true}
+
 ## Match and OVR
 
 OVR is the Swedish federation's game reporting. RinkDJ never connects to OVR itself; it reads the public pages of
@@ -150,7 +375,7 @@ Commands (all on topic MATCH):
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
 | `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss]` | `202`; `403` while OVR is connected (its data rules) |
-| `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none |
+| `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none; another game starts from nothing (see `MATCHGAME`) |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
 | `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
 
@@ -164,6 +389,13 @@ Events:
   details. The `id` is the clock, the type and the team (and a count when they repeat), so it does not change
   when players are added.
 - `MATCHINFO`: see below, when one of its fields changes, by hand or from OVR.
+- `MATCHGAME`: another game is followed (`MATCH GAME id`, `MATCH GAME OFF`, a session loaded with another game).
+  The body is the whole match state (as `MATCH INFO`, below) for the new game: a screen drops everything it had
+  of the old game (its events, teams, score, clock, penalties, read marks) and takes this. Nothing of the old game
+  stays on the server either: its events, line-up, teams, score, period, clock and penalties go, and so do the
+  values set by hand with `MATCH SET` (the new game starts 0–0, period 0, no clock, until OVR reports or they are
+  set again); the saved state keeps only the new game's id and those values. `OVR` and `MATCHINFO` follow, as
+  they changed. The new game's events come as `MATCH` events from its first page read.
 - `OVR`: see below, when one of its fields changes. `connected` is true at the first page read, false after 3
   failed fetches in a row.
 
@@ -194,7 +426,9 @@ and `"changed"`. READ and UNREAD send the event again as `101 MATCH` with the ne
 before) to every screen subscribed to MATCH. A correction of a read event keeps `"read":true` and has
 `"changed":true` (the screen shows "ASSIST ADDED"/"CHANGED"); the next READ clears `changed`, as does UNREAD.
 A correction of an unread event stays unread. A removed event has `read` as it was and `changed` false. The marks
-go when another game is followed.
+are kept per game id: when another game is followed they are put aside, and following that game again brings back
+its own marks (and `changed`) on its events still there, never another game's (event ids repeat between games). A
+game never followed before has none. They are in memory only, so none after a restart.
 
 **The day's games:**
 

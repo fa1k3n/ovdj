@@ -67,7 +67,7 @@ A Spotify Link Adds Its Track To The Slot
     ${n}=    Get Length    ${before}
     Type Into    add-link    https://open.spotify.com/intl-sv/track/${TRACK}?si=0123abcd
     Click    btn-add-link
-    Text Should Contain    toast    Added Sim 4uLU6h 1 to Pause music
+    Text Should Contain    toast    Added Sim 4uLU6h 1 to Break music
     Engine State Should Be    slots.2.tracks.${n}.src    spotify
     Engine State Should Be    slots.2.tracks.${n}.path    spotify:track:${TRACK}
     Engine State Should Be    slots.2.tracks.${n}.dur    181.0

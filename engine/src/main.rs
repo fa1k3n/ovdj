@@ -5,7 +5,7 @@ mod deck;
 mod demo;
 mod game;
 mod model;
-mod save;
+use rinkdj_store as save;
 mod server;
 mod sessions;
 mod spotify;
@@ -167,7 +167,8 @@ async fn main() -> anyhow::Result<()> {
     if let Some(w) = warning {
         app.warn(w);
     }
-    app.resume_playback();
+    // Nothing plays by itself after a start: what was playing waits, cued (#9).
+    app.cue_saved();
     tokio::spawn(app.clone().ticker());
     if a.deck {
         app.start_deck();

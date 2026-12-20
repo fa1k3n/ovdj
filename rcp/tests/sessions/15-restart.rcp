@@ -1,0 +1,47 @@
+# After a restart the lanes, queues, start points, mixer and match are back, but nothing plays until someone
+# presses a button. What was playing is cued again at its start point.
+media goals/glory 198000
+media pause/organ 60000
+>> SUBSCRIBE STATE
+>> LANE ADD 1-35 "Big save" RESUME ON
+>> MIXER 1 CURVE LOG
+>> MIXER 1 MASTERVOLUME 0.8
+>> MIXER 1-20 VOLUME 0.5
+>> QUEUE 1-20 ADD pause/organ SEEK 5000
+>> QUEUE 1-20 ADD goals/glory
+>> PLAY 1-20
+@ +10000
+>> MATCH SET SCORE 1 0
+>> SESSION SAVE Derby
+>> PLAY 1-60 goals/glory SEEK 24000
+restart
+> INFO 1-20
+< 201 INFO OK
+< {"name":"Break music","resume":true,"volume":0.5,"foreground":null,"suspended":null,"background":{"clip":"pause/organ","seek":5000,"length":60000,"hot":true},"queue":[{"clip":"goals/glory","seek":0}],"history":[],"starts":{"pause/organ":5000}}
+> INFO 1-60
+< 201 INFO OK
+< {"name":"Home goal","resume":false,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"goals/glory","seek":24000,"length":198000,"hot":true},"queue":[],"history":[],"starts":{"goals/glory":24000}}
+> INFO 1-35
+< 201 INFO OK
+< {"name":"Big save","resume":true,"volume":1.0,"foreground":null,"suspended":null,"background":null,"queue":[],"history":[],"starts":{}}
+> MIXER 1 CURVE
+< 201 MIXER OK
+< LOG
+> MIXER 1 MASTERVOLUME
+< 201 MIXER OK
+< 0.8
+> SESSION INFO
+< 201 SESSION OK
+< {"name":"Derby","modified":true}
+> MATCH INFO
+< 201 MATCH OK
+< {"game":null,"ovr":false,"score":{"home":1,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+# Nothing plays by itself; a button press starts the cued song from its start point.
+> SUBSCRIBE STATE TIME
+< 201 SUBSCRIBE OK
+< ...
+@ +2000
+> PLAY 1-20
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-20","clip":"pause/organ","position":5000,"length":60000}

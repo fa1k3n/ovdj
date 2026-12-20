@@ -32,14 +32,18 @@ pub struct Now {
     /// Played from the track editor: it isn't marked as played and nothing follows it.
     #[serde(default)]
     pub preview: bool,
+    /// Paused with nothing loaded in the audio side: after a restart or a loaded session (#9).
+    /// Play starts the track at `pos` then; it is never saved, as a restart cues anyway.
+    #[serde(skip)]
+    pub cued: bool,
 }
 
 impl Now {
     fn slot(id: &str, i: usize) -> Now {
-        Now { kind: Kind::Slot, id: Some(id.to_string()), i, pos: 0.0, paused: false, fade: 0.0, preview: false }
+        Now { kind: Kind::Slot, id: Some(id.to_string()), i, pos: 0.0, paused: false, fade: 0.0, preview: false, cued: false }
     }
     fn queue(i: usize) -> Now {
-        Now { kind: Kind::Queue, id: None, i, pos: 0.0, paused: false, fade: 0.0, preview: false }
+        Now { kind: Kind::Queue, id: None, i, pos: 0.0, paused: false, fade: 0.0, preview: false, cued: false }
     }
 }
 
@@ -302,6 +306,7 @@ impl Game {
         };
         n.pos = at.unwrap_or(t.start);
         n.paused = false;
+        n.cued = false;
         n.fade = 0.0;
         self.out.push(Effect::Volume(1.0));
         self.out.push(Effect::Play { src: t.src, path: t.path, title: t.t, start: n.pos });
@@ -456,8 +461,7 @@ impl Game {
             if n.fade <= 0.0 {
                 n.fade = FADE;
                 if n.paused {
-                    n.paused = false;
-                    self.out.push(Effect::Resume);
+                    self.unpause();
                 }
             }
         }
@@ -473,10 +477,51 @@ impl Game {
     }
 
     pub fn pause(&mut self) {
-        if let Some(n) = self.now.as_mut() {
-            n.paused = !n.paused;
-            self.out.push(if n.paused { Effect::Pause } else { Effect::Resume });
+        match self.now.as_mut() {
+            Some(n) if n.paused => self.unpause(),
+            Some(n) => {
+                n.paused = true;
+                self.out.push(Effect::Pause);
+            }
+            None => {}
         }
+    }
+
+    /// Go on from a pause. A cued track has nothing in the audio side yet: it starts at its position.
+    fn unpause(&mut self) {
+        let Some(n) = self.now.clone() else { return };
+        let now = self.now.as_mut().expect("now");
+        now.paused = false;
+        now.cued = false;
+        if !n.cued {
+            self.out.push(Effect::Resume);
+            return;
+        }
+        match self.track(&n).cloned() {
+            Some(t) => {
+                self.out.push(Effect::Volume(1.0));
+                self.out.push(Effect::Play { src: t.src, path: t.path, title: t.t, start: n.pos });
+            }
+            None => {
+                self.now = None;
+                self.out.push(Effect::Stop);
+            }
+        }
+    }
+
+    /// After a restart or a loaded session: what was playing waits, paused at its position, with
+    /// nothing sent to the audio side, until the operator presses Play (#9, SE-17).
+    pub fn cue(&mut self) {
+        if let Some(n) = self.now.as_mut() {
+            n.paused = true;
+            n.cued = true;
+            n.fade = 0.0;
+        }
+    }
+
+    /// A track plays, and its position moves.
+    pub fn playing(&self) -> bool {
+        self.now.as_ref().is_some_and(|n| !n.paused || n.fade > 0.0)
     }
 
     pub fn new_game(&mut self) {
@@ -718,7 +763,7 @@ mod tests {
         let n = g.slots.iter().find(|s| s.id == "pause").unwrap().tracks.len();
         g.add_tracks(Some("pause"), vec![sp("a"), sp("b")]).unwrap();
         assert_eq!(g.slots.iter().find(|s| s.id == "pause").unwrap().tracks.len(), n + 2);
-        assert_eq!(g.toast.take().as_deref(), Some("Added 2 tracks to Pause music"));
+        assert_eq!(g.toast.take().as_deref(), Some("Added 2 tracks to Break music"));
         let q = g.queue.len();
         g.add_tracks(None, vec![sp("c")]).unwrap();
         assert_eq!(g.queue.len(), q + 1);
@@ -779,10 +824,10 @@ mod tests {
 
     #[test]
     fn reshuffle_during_a_goal_song_brings_back_the_interrupted_track() {
-        // #7: Pause music (Shuffle) plays, a goal interrupts it, and the operator reshuffles.
+        // #7: Break music (Shuffle) plays, a goal interrupts it, and the operator reshuffles.
         let mut g = game();
         g.rng = Rng(42);
-        let before = title(&g).expect("demo starts playing pause music");
+        let before = title(&g).expect("demo starts playing break music");
         run(&mut g, 5.0);
         let pos = g.now.as_ref().unwrap().pos;
         g.play_slot("home").unwrap();
@@ -931,5 +976,97 @@ mod tests {
         let back: Game = serde_json::from_str(&json).unwrap();
         assert_eq!(back.slots, g.slots);
         assert_eq!(back.now, g.now);
+    }
+
+    /// The game as a restart finds it: written to game.json and read back.
+    fn restarted(g: &Game) -> Game {
+        let mut back: Game = serde_json::from_str(&serde_json::to_string(g).unwrap()).unwrap();
+        back.cue();
+        back
+    }
+
+    #[test]
+    fn a_restart_cues_what_played_and_plays_nothing() {
+        // SE-17, #9: nothing plays by itself; the track waits, paused at its position.
+        let mut g = game();
+        run(&mut g, 5.0);
+        let pos = g.now.as_ref().unwrap().pos;
+        let mut g = restarted(&g);
+        assert!(g.out.is_empty(), "nothing goes to the audio side: {:?}", g.out);
+        let n = g.now.clone().unwrap();
+        assert!(n.paused && n.cued);
+        assert_eq!(n.pos, pos);
+        assert!(!g.playing());
+        run(&mut g, 3.0);
+        assert!(g.out.is_empty(), "still nothing: {:?}", g.out);
+        assert_eq!(g.now.as_ref().unwrap().pos, pos, "the playhead waits");
+    }
+
+    #[test]
+    fn play_after_a_restart_starts_the_track_where_it_was() {
+        // SE-17: the operator's Play (the pause key) starts it at the saved position, with no Resume of nothing.
+        let mut g = game();
+        run(&mut g, 5.0);
+        let (pos, t) = (g.now.as_ref().unwrap().pos, title(&g).unwrap());
+        let mut g = restarted(&g);
+        g.apply(Command::Pause).unwrap();
+        assert!(matches!(g.out.last(), Some(Effect::Play { title, start, .. }) if *title == t && *start == pos), "{:?}", g.out);
+        assert!(!g.out.contains(&Effect::Resume));
+        let n = g.now.clone().unwrap();
+        assert!(!n.paused && !n.cued);
+        g.out.clear();
+        run(&mut g, 1.0);
+        assert!(g.now.as_ref().unwrap().pos > pos, "it plays on");
+        // and from then on Pause and Play are the usual pause and resume
+        g.apply(Command::Pause).unwrap();
+        g.apply(Command::Pause).unwrap();
+        assert_eq!(g.out[g.out.len() - 2..], [Effect::Pause, Effect::Resume]);
+    }
+
+    #[test]
+    fn a_track_paused_before_the_restart_sends_no_play_then_pause() {
+        // #9: a paused Spotify track was sent Play then Pause, a short blip.
+        let mut g = game();
+        g.apply(Command::Pause).unwrap();
+        let g = restarted(&g);
+        assert!(g.out.is_empty());
+        assert!(g.now.as_ref().unwrap().paused);
+    }
+
+    #[test]
+    fn a_fade_cut_off_by_a_restart_comes_back_cued() {
+        let mut g = game();
+        g.apply(Command::Fade).unwrap();
+        run(&mut g, 1.0);
+        let mut g = restarted(&g);
+        assert_eq!(g.now.as_ref().unwrap().fade, 0.0);
+        run(&mut g, 10.0);
+        assert!(g.now.is_some(), "it does not fade out by itself");
+        assert!(g.out.is_empty());
+        // Fade on a cued track starts it and fades it out
+        g.apply(Command::Fade).unwrap();
+        assert!(g.out.iter().any(|e| matches!(e, Effect::Play { .. })));
+        run(&mut g, 10.0);
+        assert!(g.now.is_none());
+    }
+
+    #[test]
+    fn cued_is_never_saved() {
+        let g = restarted(&game());
+        let json = serde_json::to_string(&g).unwrap();
+        assert!(!json.contains("cued"));
+        assert!(g.now.as_ref().unwrap().paused, "paused is saved");
+    }
+
+    #[test]
+    fn playing_is_a_track_whose_playhead_moves() {
+        let mut g = game();
+        assert!(g.playing());
+        g.apply(Command::Pause).unwrap();
+        assert!(!g.playing());
+        g.apply(Command::Fade).unwrap();
+        assert!(g.playing(), "a fade plays");
+        g.apply(Command::Panic).unwrap();
+        assert!(!g.playing());
     }
 }

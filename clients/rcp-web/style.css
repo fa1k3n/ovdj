@@ -78,7 +78,26 @@ body.offline .main,body.offline .score{opacity:.35;pointer-events:none;filter:gr
 .ann.on{background:var(--acc);color:#06302d;border-color:var(--acc)}.ann.on b{color:#06302d}
 .slider{padding:12px 16px}.slider span{float:right}
 .slider input{width:100%;margin-top:8px;accent-color:var(--acc)}
-.stop{padding:14px;text-align:center;font-weight:700;font-size:17px}
+.stops{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stop,.stopnow{padding:12px 8px;text-align:center;font-weight:700;font-size:17px;position:relative}
+.stop small,.stopnow small,.newgame small{display:block;font-size:12px;font-weight:500;opacity:.8}
+/* Stop now cuts the music at once: set apart from the fade, solid red */
+.stopnow{background:var(--danger);border-color:var(--danger);color:#fff}
+.pz{margin-left:auto;align-self:center;border:1px solid var(--line);border-radius:10px;padding:10px 18px;font-weight:700;font-size:17px;white-space:nowrap;background:var(--panel2);position:relative}
+.newgame{border:1px solid var(--line)!important;font-size:13px;line-height:1.3;position:relative}
+.newgame.armed{background:var(--danger)!important;color:#fff!important;border-color:var(--danger)!important}
+.score{cursor:pointer}
+.scoreedit{position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:12;background:#0f252c;border:1px solid var(--line);border-radius:10px;
+  padding:12px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);min-width:260px}
+.scoreedit p{max-width:300px;color:var(--mute)}
+.scoreedit .er{display:grid;grid-template-columns:1fr 48px 48px 48px;align-items:center;gap:8px;font-weight:700;font-size:18px}
+.scoreedit .er b{text-align:center;font-size:26px}
+.scoreedit .pm{border:1px solid var(--line);border-radius:8px;height:44px;font-size:24px;text-align:center;position:relative}
+.scoreedit .btn{border:1px solid var(--line);border-radius:6px;padding:6px 12px;align-self:flex-end}
+/* A press whose reply did not come within 3 s */
+.undelivered{box-shadow:0 0 0 3px var(--danger) inset!important}
+.undelivered::after{content:"Not delivered · press again";position:absolute;left:6px;right:6px;bottom:4px;font-size:11px;font-weight:700;color:#fff;
+  background:var(--danger);border-radius:4px;padding:1px 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sidepads{display:flex;flex-direction:column;gap:12px;flex:1;min-height:0}
 .sidepads .pad{flex:1;min-height:64px}
 
@@ -145,7 +164,7 @@ body.hidden .ovr{display:none}body.hidden .main{grid-template-rows:auto minmax(0
   :root{--rowh:40px}
   .top{height:62px}.nav{top:62px}.main{top:76px;bottom:12px;gap:12px}.drawer{top:62px}
   .np{min-height:84px;padding:8px 14px}.cover{width:60px;height:60px}.np h2{font-size:20px}
-  .row{font-size:19px}.ann{padding:12px 10px}.ann b{font-size:22px}.stop{padding:10px}.slider{padding:8px 14px}
+  .row{font-size:19px}.ann{padding:12px 10px}.ann b{font-size:22px}.stop,.stopnow{padding:8px}.slider{padding:8px 14px}
   .pad b{font-size:20px}.pad.big b{font-size:24px}
 }
 .sidepads .pad{padding:8px 16px;min-height:52px}.sidepads .pad b{font-size:18px}.sidepads .pad .st{top:8px}
@@ -153,3 +172,29 @@ body.hidden .ovr{display:none}body.hidden .main{grid-template-rows:auto minmax(0
 @media (max-width:1400px){
   .brand{width:220px}.right{width:250px;gap:10px}.side2{width:160px}.score{gap:16px}.score .clk{padding:0 16px;min-width:140px}
 }
+
+/* the corner menu, and pairing (shown only until a screen on another computer is paired) */
+.corner{position:relative}
+.dots{font-size:22px;line-height:1;padding:2px 8px;border-radius:8px;color:var(--mute)}.dots:hover{background:var(--panel2);color:var(--text)}
+.menu{position:absolute;right:0;top:36px;z-index:30;min-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.menu button{padding:10px 12px;border-radius:8px;color:var(--text);font-size:14px}.menu button:hover{background:var(--panel2)}
+.pinout{padding:6px 12px 10px;color:var(--mute);font-size:13px}.pinout b{display:block;color:var(--acc);font-size:30px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.pairview{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:radial-gradient(1200px 600px at 60% 30%,#13303a,#0b1a20)}
+.paircard{width:440px;padding:30px 34px;display:flex;flex-direction:column;gap:14px}
+.paircard .logo{margin-bottom:4px}
+.paircard h1{font-size:26px}
+.paircard p{color:var(--mute);line-height:1.45}
+.paircard label{display:flex;flex-direction:column;gap:6px;color:var(--mute);font-size:13px}
+.paircard input{font:inherit;color:var(--text);background:#0b1d23;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.paircard input:focus{outline:2px solid var(--acc);outline-offset:1px}
+.paircard .pin{font-size:34px;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+.paircard .pin::placeholder{color:#2c4a52}
+.paircard label.ro{flex-direction:row;align-items:center;gap:10px;font-size:14px}
+.paircard label.ro input{width:18px;height:18px;accent-color:var(--acc)}
+.primary{background:var(--acc);color:#06302d;font-weight:700;font-size:18px;text-align:center;border-radius:10px;padding:12px}
+.primary:disabled{opacity:.5;cursor:default}
+.paircard .err{color:var(--danger);min-height:20px;font-size:14px}
+
+/* A playing pad: a tap stops it. */
+.pad .tapstop{font-weight:700;letter-spacing:.02em;opacity:.9}

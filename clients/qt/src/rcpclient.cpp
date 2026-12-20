@@ -1,0 +1,376 @@
+#include "rcpclient.h"
+#include "rcpline.h"
+
+#include <QDateTime>
+#include <QHostInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QRandomGenerator>
+#include <algorithm>
+
+QJsonObject RcpMessage::json() const {
+    return body.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(body.first().toUtf8()).object();
+}
+
+void RcpFramer::reset() {
+    m_want = Head;
+    m_cur = RcpMessage();
+}
+
+bool RcpFramer::feed(const QString &line, RcpMessage *out) {
+    if (m_want == One || (m_want == List && !line.isEmpty())) {
+        m_cur.body << line;
+        if (m_want == List)
+            return false;
+    } else if (m_want == Head) {
+        m_cur = RcpMessage();
+        QStringList w = line.split(' ', Qt::SkipEmptyParts);
+        if (w.size() >= 3 && w[0] == "RES") {
+            m_cur.req = w[1];
+            w = w.mid(2);
+        }
+        m_cur.head = w.join(' ');
+        bool isCode = false;
+        const int code = w.isEmpty() || w[0].size() != 3 ? 0 : w[0].toInt(&isCode);
+        if (!isCode) {
+            m_cur.head = line;
+            m_cur.req.clear();
+            *out = m_cur;
+            return true;
+        }
+        m_cur.code = code;
+        m_cur.kind = code == 101 ? RcpMessage::Event : RcpMessage::Reply;
+        const QString n = w.value(1);
+        if (code == 101 || (n != "OK" && n != "ERROR" && n != "FAILED"))
+            m_cur.name = n;
+        m_want = code == 200 ? List : (code == 101 || code == 201 || code == 400) ? One : Head;
+        if (m_want != Head)
+            return false;
+    }
+    // a 200's empty end line, the one line of a 101/201/400, or a reply of one line
+    m_want = Head;
+    *out = m_cur;
+    return true;
+}
+
+RcpClient::RcpClient(QObject *parent) : QObject(parent), m_name(defaultName()) {
+    m_reqPrefix = QString::number(QDateTime::currentMSecsSinceEpoch(), 36) + QString::number(QRandomGenerator::global()->bounded(36 * 36), 36);
+    setAddress(QString("127.0.0.1:%1").arg(DefaultPort));
+    m_retry.setSingleShot(true);
+    connect(&m_retry, &QTimer::timeout, this, &RcpClient::open);
+    m_ping.setInterval(5000);
+    connect(&m_ping, &QTimer::timeout, this, &RcpClient::keepalive);
+    connect(&m_socket, &QTcpSocket::connected, this, &RcpClient::onConnected);
+    connect(&m_socket, &QTcpSocket::disconnected, this, &RcpClient::onLost);
+    connect(&m_socket, &QTcpSocket::errorOccurred, this, [this] {
+        if (m_socket.state() != QAbstractSocket::ConnectedState)
+            onLost();
+    });
+    connect(&m_socket, &QTcpSocket::readyRead, this, &RcpClient::onReadyRead);
+}
+
+RcpClient::~RcpClient() {
+    // the socket goes last: it must not call back into what is already gone
+    m_running = false;
+    m_socket.disconnect(this);
+    m_socket.abort();
+}
+
+bool RcpClient::parseAddress(const QString &text, QString *host, quint16 *port) {
+    const QString t = text.trimmed();
+    QString h = t;
+    quint16 p = DefaultPort;
+    const qsizetype colon = t.lastIndexOf(':');
+    if (colon >= 0) {
+        bool ok = false;
+        const uint v = t.mid(colon + 1).toUInt(&ok);
+        if (!ok || v == 0 || v > 65535)
+            return false;
+        h = t.left(colon);
+        p = quint16(v);
+    }
+    if (h.isEmpty() || h.contains(':') || h.contains('/') || h.contains(' '))
+        return false;
+    if (host)
+        *host = h;
+    if (port)
+        *port = p;
+    return true;
+}
+
+QString RcpClient::defaultName() {
+    QString host = QHostInfo::localHostName().section('.', 0, 0).toLower();
+    host.removeIf([](QChar c) { return !(c.isLetterOrNumber() || c == '-' || c == '_'); });
+    return "desktop-" + (host.isEmpty() ? QString("local") : host);
+}
+
+void RcpClient::setAddress(const QString &address) {
+    QString host;
+    quint16 port;
+    if (!parseAddress(address, &host, &port))
+        return;
+    const QString a = QString("%1:%2").arg(host).arg(port);
+    if (a == m_address)
+        return;
+    m_address = a;
+    m_host = host;
+    m_port = port;
+    emit addressChanged();
+    if (m_running) {
+        m_socket.abort();
+        onLost();
+        m_retry.stop();
+        open();
+    }
+}
+
+void RcpClient::setName(const QString &name) {
+    if (name.isEmpty() || name == m_name)
+        return;
+    m_name = name;
+    emit addressChanged();
+}
+
+void RcpClient::start() {
+    m_running = true;
+    open();
+}
+
+void RcpClient::stop() {
+    m_running = false;
+    m_retry.stop();
+    m_socket.abort();
+    onLost();
+}
+
+void RcpClient::open() {
+    if (!m_running || m_socket.state() != QAbstractSocket::UnconnectedState)
+        return;
+    m_framer.reset();
+    m_socket.connectToHost(m_host, m_port);
+}
+
+void RcpClient::setKeepalive(int everyMs, int deadMs) {
+    m_ping.setInterval(everyMs);
+    m_deadMs = deadMs;
+}
+
+void RcpClient::keepalive() {
+    if (!m_connected)
+        return;
+    if (!m_pingReq.isEmpty()) {
+        if (QDateTime::currentMSecsSinceEpoch() - m_pingSent >= m_deadMs) {
+            // no reply: the server, or the way to it, is gone
+            emit notice(QString("no reply from %1 for %2 s: connecting again").arg(m_address).arg(m_deadMs / 1000.0));
+            m_socket.abort();
+            onLost();
+        }
+        return;
+    }
+    m_pingSent = QDateTime::currentMSecsSinceEpoch();
+    m_pingReq = send("PING", [this](const RcpMessage &) { m_pingReq.clear(); }, true);
+}
+
+void RcpClient::onConnected() {
+    m_backoff = 500;
+    m_connected = true;
+    m_pingReq.clear();
+    m_ping.start();
+    emit notice(QString("connected to %1").arg(m_address));
+    emit connectedChanged();
+    request("HELLO " + Protocol + " " + RcpLine::quote(m_name));
+    request("SUBSCRIBE", [this](const RcpMessage &m) {
+        if (m.code != 201)
+            return;
+        m_state = m.json();
+        m_state.remove("seq");
+        m_state.remove("rev");
+        emit stateChanged();
+    });
+    refreshClips();
+    refreshSessions();
+}
+
+void RcpClient::onLost() {
+    m_ping.stop();
+    m_pingReq.clear();
+    m_pending.clear();
+    m_framer.reset();
+    if (m_connected) {
+        m_connected = false;
+        emit notice(QString("lost the connection to %1").arg(m_address));
+        emit connectedChanged();
+    }
+    if (m_running && !m_retry.isActive()) {
+        m_retry.start(m_backoff);
+        m_backoff = std::min(m_backoff * 2, 5000);
+    }
+}
+
+QString RcpClient::nextReq() { return QString("%1-%2").arg(m_reqPrefix).arg(++m_reqCount); }
+
+QString RcpClient::request(const QString &line, Callback done) { return send(line, std::move(done), false); }
+
+QString RcpClient::send(const QString &line, Callback done, bool keepalive) {
+    const QString text = line.trimmed();
+    if (text.isEmpty())
+        return {};
+    if (!m_connected) {
+        emit notice(QString("not connected to %1: not sent").arg(m_address));
+        return {};
+    }
+    QString req, rest = text;
+    const QStringList w = text.split(' ', Qt::SkipEmptyParts);
+    if (w.size() >= 3 && w[0].compare("REQ", Qt::CaseInsensitive) == 0 && RcpLine::validReq(w[1])) {
+        // the line's own tag: keep it
+        req = w[1];
+        rest = text.section(' ', 2, -1, QString::SectionSkipEmpty);
+    } else {
+        req = nextReq();
+    }
+    m_pending.insert(req, done ? done : Callback([](const RcpMessage &) {}));
+    m_socket.write(QString("REQ %1 %2\r\n").arg(req, rest).toUtf8());
+    emit sentLine(rest, req, keepalive);
+    return req;
+}
+
+void RcpClient::onReadyRead() {
+    while (m_socket.canReadLine()) {
+        QByteArray raw = m_socket.readLine();
+        while (raw.endsWith('\n') || raw.endsWith('\r'))
+            raw.chop(1);
+        RcpMessage m;
+        if (m_framer.feed(QString::fromUtf8(raw), &m))
+            handle(m);
+    }
+}
+
+void RcpClient::handle(RcpMessage m) {
+    m.keepalive = !m.req.isEmpty() && m.req == m_pingReq;
+    emit received(m);
+    if (m.kind == RcpMessage::Event) {
+        QJsonObject body = m.json();
+        body.remove("seq");
+        body.remove("rev");
+        applyEvent(m.name, body);
+        emit event(m.name, body);
+        return;
+    }
+    if (m.kind == RcpMessage::Reply && !m.req.isEmpty()) {
+        if (const Callback done = m_pending.take(m.req))
+            done(m);
+        // a session saved or deleted changes the list
+        if (m.name == "SESSION" && m.code == 202)
+            refreshSessions();
+    }
+}
+
+static QJsonObject merged(QJsonObject into, const QJsonObject &from) {
+    for (auto it = from.begin(); it != from.end(); ++it)
+        into[it.key()] = it.value();
+    return into;
+}
+
+void RcpClient::applyEvent(const QString &name, QJsonObject body) {
+    if (name == "STATE") {
+        m_state = merged(m_state, body);
+    } else if (name == "LANE") {
+        const QString layer = body.take("layer").toString();
+        const QString ch = layer.section('-', 0, 0), l = layer.section('-', 1, 1);
+        QJsonObject chans = m_state["channels"].toObject();
+        QJsonObject chan = chans[ch].toObject();
+        QJsonObject layers = chan["layers"].toObject();
+        if (body.value("removed").toBool())
+            layers.remove(l);
+        else
+            layers[l] = merged(layers[l].toObject(), body);
+        chan["layers"] = layers;
+        chans[ch] = chan;
+        m_state["channels"] = chans;
+    } else if (name == "SESSION") {
+        m_state["session"] = body;
+        refreshSessions();
+    } else if (name == "MATCH") {
+        QJsonObject match = m_state["match"].toObject();
+        QJsonArray events = match["events"].toArray();
+        const QString id = body.value("id").toString();
+        qsizetype at = -1;
+        for (qsizetype i = 0; i < events.size(); ++i)
+            if (events[i].toObject().value("id").toString() == id)
+                at = i;
+        if (body.value("removed").toBool()) {
+            if (at >= 0)
+                events.removeAt(at);
+        } else if (at >= 0) {
+            events[at] = body;
+        } else {
+            events.append(body);
+        }
+        match["events"] = events;
+        m_state["match"] = match;
+    } else if (name == "SPOTIFY") {
+        m_state["spotify"] = body;
+    } else if (name == "MATCHINFO" || name == "OVR") {
+        m_state["match"] = merged(m_state["match"].toObject(), body);
+    } else if (name == "MEDIA") {
+        refreshClips();
+        return;
+    } else {
+        return;
+    }
+    emit stateChanged();
+}
+
+void RcpClient::refreshClips() {
+    request("CLS", [this](const RcpMessage &m) {
+        if (m.code != 200)
+            return;
+        QStringList clips;
+        for (const QString &l : m.body)
+            if (const QStringList p = RcpLine::split(l); !p.isEmpty())
+                clips << p.first();
+        m_clips = clips;
+        emit clipsChanged();
+    });
+}
+
+void RcpClient::refreshSessions() {
+    request("SESSION LIST", [this](const RcpMessage &m) {
+        if (m.code != 200)
+            return;
+        QStringList names;
+        for (const QString &l : m.body)
+            if (const QString n = QJsonDocument::fromJson(l.toUtf8()).object().value("name").toString(); !n.isEmpty())
+                names << n;
+        m_sessions = names;
+        emit sessionsChanged();
+    });
+}
+
+QList<RcpClient::Lane> RcpClient::lanes() const {
+    QList<Lane> out;
+    const QJsonObject chans = m_state["channels"].toObject();
+    QStringList cs = chans.keys();
+    std::sort(cs.begin(), cs.end(), [](const QString &a, const QString &b) { return a.toInt() < b.toInt(); });
+    for (const QString &c : cs) {
+        const QJsonObject layers = chans[c].toObject()["layers"].toObject();
+        QStringList ls = layers.keys();
+        std::sort(ls.begin(), ls.end(), [](const QString &a, const QString &b) { return a.toInt() < b.toInt(); });
+        for (const QString &l : ls)
+            out << Lane{c + "-" + l, layers[l].toObject().value("name").toString()};
+    }
+    return out;
+}
+
+QStringList RcpClient::channels() const {
+    QStringList cs = m_state["channels"].toObject().keys();
+    std::sort(cs.begin(), cs.end(), [](const QString &a, const QString &b) { return a.toInt() < b.toInt(); });
+    return cs;
+}
+
+QList<QPair<QString, QString>> RcpClient::matchEvents() const {
+    QList<QPair<QString, QString>> out;
+    for (const QJsonValue &e : m_state["match"].toObject()["events"].toArray())
+        out << qMakePair(e.toObject().value("id").toString(), e.toObject().value("type").toString());
+    return out;
+}

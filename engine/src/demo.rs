@@ -62,7 +62,7 @@ pub fn game(dir: Option<&Path>) -> Game {
     away.interrupt = true;
     let pause = slot(
         "pause",
-        "Pause music",
+        "Break music",
         "--pause",
         Mode::Shuffle,
         "F3 · K3",
@@ -193,7 +193,7 @@ pub fn game(dir: Option<&Path>) -> Game {
             });
         }
     }
-    g.now = Some(Now { kind: Kind::Slot, id: Some("pause".into()), i: 4, pos: 40.0, paused: false, fade: 0.0, preview: false });
+    g.now = Some(Now { kind: Kind::Slot, id: Some("pause".into()), i: 4, pos: 40.0, paused: false, fade: 0.0, preview: false, cued: false });
     g
 }
 

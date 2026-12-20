@@ -35,11 +35,14 @@ pub struct Rcp {
     pub tcp_port: u16,
     /// RCP over WebSocket (path `/rcp`).
     pub ws_port: u16,
+    /// Web pages (`http://host:port`) that may open the WebSocket besides the server's own pages and pages on
+    /// its machine.
+    pub origins: Vec<String>,
 }
 
 impl Default for Rcp {
     fn default() -> Self {
-        Rcp { address: "127.0.0.1".into(), tcp_port: 5270, ws_port: 5271 }
+        Rcp { address: "127.0.0.1".into(), tcp_port: 5270, ws_port: 5271, origins: Vec::new() }
     }
 }
 
@@ -95,6 +98,7 @@ mod tests {
         let c = Config::parse(include_str!("../rinkdj.example.toml")).unwrap();
         assert_eq!(c.paths.media, Some("/srv/rinkdj/media".into()));
         assert_eq!(c.rcp.tcp_port, 5270);
+        assert!(c.rcp.origins.is_empty());
         assert_eq!(c.channels.len(), 2);
     }
 

@@ -1,0 +1,156 @@
+#pragma once
+// The desktop app's one RCP connection (DC-16): rcp/README.md and rcp/tests/sessions/*.rcp are the protocol.
+// TCP to the RCP server (5270 by default); HELLO 0.1 with this computer's name, SUBSCRIBE, and a cache of what the
+// server says: the state (lanes, match, session), the clips (CLS) and the sessions (SESSION LIST). Every line sent
+// carries a REQ id, so each reply finds its command; it reconnects by itself. The RCP terminal (DC-17) is a view
+// onto it: it shows sentLine and received, and sends through request.
+// The server closes a connection that is silent for 15 s: a keepalive PING goes every 5 s, and a connection whose
+// PING has no reply within 10 s is taken as dead (dropped, connected again, HELLO and SUBSCRIBE again).
+
+#include <QHash>
+#include <QJsonObject>
+#include <QObject>
+#include <QStringList>
+#include <QTcpSocket>
+#include <QTimer>
+#include <QVariantMap>
+#include <functional>
+
+/// One message from the server: a reply (with its REQ id when tagged) or an event.
+struct RcpMessage {
+    enum Kind { Reply, Event, Stray };
+    Kind kind = Stray;
+    /// The REQ id of a tagged reply (`RES <id> …`), else empty.
+    QString req;
+    /// 101, 200, 201, 202, 4xx, 5xx; 0 for a line that is not a reply or an event.
+    int code = 0;
+    /// The first line without `RES <id>`, such as `201 PING OK` or `101 PLAY`.
+    QString head;
+    /// The event's name, or the command's in a reply (`PING`); empty for `400 ERROR`.
+    QString name;
+    /// The lines after the head: the JSON of an event, the one line of a 201, a 200's lines (without the empty end).
+    QStringList body;
+    /// The reply to a keepalive PING (the terminal hides those by default).
+    bool keepalive = false;
+
+    bool ok() const { return code >= 100 && code < 300; }
+    /// The first body line as a JSON object (an event, most 201 replies).
+    QJsonObject json() const;
+};
+
+Q_DECLARE_METATYPE(RcpMessage)
+
+/// Lines to messages: 101 and 201 are followed by one line, 400 by the line echoed, 200 by lines up to an empty one.
+class RcpFramer {
+public:
+    /// Takes one line (without its line end). True when it completed a message, then in `out`.
+    bool feed(const QString &line, RcpMessage *out);
+    void reset();
+
+private:
+    enum Want { Head, One, List };
+    Want m_want = Head;
+    RcpMessage m_cur;
+};
+
+class RcpClient : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString address READ address NOTIFY addressChanged)
+    Q_PROPERTY(QString name READ name NOTIFY addressChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    Q_PROPERTY(QStringList clips READ clips NOTIFY clipsChanged)
+    Q_PROPERTY(QStringList sessions READ sessions NOTIFY sessionsChanged)
+
+public:
+    static constexpr quint16 DefaultPort = 5270;
+    static inline const QString Protocol = QStringLiteral("0.1");
+    using Callback = std::function<void(const RcpMessage &)>;
+
+    explicit RcpClient(QObject *parent = nullptr);
+    ~RcpClient() override;
+
+    /// "host:port" or "host" (port 5270); false when it cannot be an address.
+    static bool parseAddress(const QString &text, QString *host = nullptr, quint16 *port = nullptr);
+    /// The HELLO name of this computer: "desktop-<hostname>", the same at every start.
+    static QString defaultName();
+
+    QString address() const { return m_address; }
+    /// Connects there (again); ignored when it is not an address.
+    void setAddress(const QString &address);
+    QString name() const { return m_name; }
+    void setName(const QString &name);
+    bool connected() const { return m_connected; }
+    void start();
+    void stop();
+
+    /// Sends one line with a new REQ id (or its own `REQ id`); the reply goes to `done`. The id, or empty when not
+    /// connected (nothing is sent then).
+    QString request(const QString &line, Callback done = {});
+    /// The same, from QML and the terminal.
+    Q_INVOKABLE QString send(const QString &line) { return request(line); }
+    /// The next REQ id: a prefix from the start time, so ids are not reused after a restart (the server remembers
+    /// replies by name for 60 s and would answer a reused id without running the command).
+    QString nextReq();
+    /// The keepalive: a PING every `everyMs`, and the connection dropped when one has no reply within `deadMs`.
+    void setKeepalive(int everyMs, int deadMs);
+
+    /// The state from SUBSCRIBE, kept up to date by the events (without seq and rev).
+    QJsonObject state() const { return m_state; }
+    QStringList clips() const { return m_clips; }
+    QStringList sessions() const { return m_sessions; }
+
+    struct Lane {
+        QString address;
+        QString name;
+    };
+    /// Every lane, in channel and layer order.
+    QList<Lane> lanes() const;
+    QStringList channels() const;
+    /// The match's events, oldest first: id and type.
+    QList<QPair<QString, QString>> matchEvents() const;
+
+signals:
+    void addressChanged();
+    void connectedChanged();
+    void stateChanged();
+    void clipsChanged();
+    void sessionsChanged();
+    /// A line written, without its REQ tag; `req` is the tag's id; `keepalive` for the keepalive PING.
+    void sentLine(const QString &line, const QString &req, bool keepalive);
+    /// A whole message read.
+    void received(const RcpMessage &message);
+    /// Something about the connection, in words: connecting, connected, lost.
+    void notice(const QString &text);
+    void event(const QString &name, const QJsonObject &body);
+
+private:
+    void open();
+    void onConnected();
+    void onLost();
+    void onReadyRead();
+    void handle(RcpMessage m);
+    void applyEvent(const QString &name, QJsonObject body);
+    void refreshClips();
+    void refreshSessions();
+    void keepalive();
+    QString send(const QString &line, Callback done, bool keepalive);
+
+    QTcpSocket m_socket;
+    QTimer m_retry;
+    QTimer m_ping;
+    int m_deadMs = 10000;
+    /// The keepalive PING waiting for its reply, and since when.
+    QString m_pingReq;
+    qint64 m_pingSent = 0;
+    int m_backoff = 500;
+    bool m_running = false;
+    bool m_connected = false;
+    QString m_address, m_host, m_name;
+    quint16 m_port = DefaultPort;
+    RcpFramer m_framer;
+    QString m_reqPrefix;
+    quint64 m_reqCount = 0;
+    QHash<QString, Callback> m_pending;
+    QJsonObject m_state;
+    QStringList m_clips, m_sessions;
+};

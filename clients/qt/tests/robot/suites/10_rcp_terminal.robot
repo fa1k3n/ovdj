@@ -1,0 +1,154 @@
+*** Settings ***
+Documentation     The client's RCP connection and the hidden RCP terminal, against a real rinkdj-rcp.
+Resource          ../resources/common.resource
+Suite Setup       Start RinkDJ With RCP
+Suite Teardown    Stop RinkDJ
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start RinkDJ With RCP
+    Start Engine
+    Start RCP Server
+    Start Client    --rcp-terminal
+    Client Should Be Connected
+    RCP Should Be Connected
+
+Terminal Shot
+    [Arguments]    ${name}
+    Take Screenshot    ${name}    item=term-input
+
+*** Test Cases ***
+The Client Says Hello And Subscribes
+    [Tags]    DC-16
+    ${name}=    RCP Name
+    Should Start With    ${name}    desktop-
+    RCP Log Should Contain    → HELLO 0.1 ${name}
+    RCP Log Should Contain    ← 201 HELLO OK
+    RCP Log Should Contain    → SUBSCRIBE
+    RCP Log Should Contain    ← 201 SUBSCRIBE OK
+    RCP Log Should Contain    ← 200 CLS OK
+    RCP Log Should Contain    ← 200 SESSION OK
+
+The Flag Opens The Terminal And Nothing On The Screens Points To It
+    [Tags]    DC-17
+    Should Be Visible    term-input
+    Text Should Contain    term-address    127.0.0.1:
+    ${hint}=    Get Text    footer-engine
+    Should Not Contain    ${hint}    RCP
+    Terminal Shot    opened
+
+Ctrl+Shift+T Hides And Shows The Terminal
+    [Tags]    DC-17
+    Press Key    T    ctrl+shift
+    Should Not Be Visible    term-input
+    ${names}=    Visible Names    term-
+    Should Be Empty    ${names}
+    Press Key    T    ctrl+shift
+    Should Be Visible    term-input
+
+PING Gets Its Reply
+    [Tags]    DC-18    DC-19
+    RCP Send    PING
+    RCP Log Should Contain    → PING${SPACE}${SPACE}\[REQ
+    RCP Log Should Contain    ← 201 PING OK${SPACE}${SPACE}\[RES
+    RCP Log Should Contain    \n${SPACE * 4}PONG
+    Text Should Be    term-input    ${EMPTY}
+    RCP Send    PLYA 1-60
+    RCP Log Should Contain    ← 400 ERROR
+    Terminal Shot    ping
+
+Up And Down Go Through The Lines Typed
+    [Tags]    DC-19
+    RCP Send    VERSION
+    RCP Log Should Contain    RinkDJ 0.1
+    Press Key    Up    item=term-input
+    Text Should Be    term-input    VERSION
+    Press Key    Up    item=term-input
+    Text Should Be    term-input    PLYA 1-60
+    Press Key    Down    item=term-input
+    Press Key    Down    item=term-input
+    Text Should Be    term-input    ${EMPTY}
+
+Tab Completes A Lane From The Server's State
+    [Tags]    DC-20
+    Type Into    term-input    PLAY 1-6
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    PLAY 1-60${SPACE}
+    Type Into    term-input    PLAY Hom
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    PLAY 1-60${SPACE}
+    Type Into    term-input    pl
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    PLAY${SPACE}
+    Type Into    term-input    PLAY 1-
+    Press Key    Tab    item=term-input
+    Should Be Visible    term-completions
+    Text Should Be    term-cand-5    1-60
+    Terminal Shot    lanes
+    Press Key    Escape    item=term-input
+    Should Not Be Visible    term-completions
+    Text Should Be    term-input    PLAY 1-
+    Type Into    term-input    ${EMPTY}
+
+Tab Lists Candidates And Fills Their Common Beginning
+    [Tags]    DC-20
+    Type Into    term-input    LOADBG 1-60 go
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    LOADBG 1-60 goals/
+    Should Be Visible    term-completions
+    Text Should Be    term-cand-0    goals/away-horn
+    Text Should Be    term-cand-1    goals/rock-the-rink
+    Terminal Shot    completion
+    Press Key    Down    item=term-input
+    Press Key    Return    item=term-input
+    Should Not Be Visible    term-completions
+    Text Should Be    term-input    LOADBG 1-60 goals/rock-the-rink${SPACE}
+    RCP Send    LANE ADD 1-35 "Big save"
+    RCP Log Should Contain    ⇐ 101 LANE
+    Type Into    term-input    PLAY Big
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    PLAY 1-35${SPACE}
+    Type Into    term-input    ${EMPTY}
+
+Events Show And TIME Events Can Be Hidden
+    [Tags]    DC-18
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    RCP Log Should Contain    ⇐ 101 PLAY
+    RCP Log Should Contain    ⇐ 101 TIME    timeout=5s
+    Click    term-filter-notime
+    RCP Log Should Not Contain    101 TIME
+    Click    term-pause
+    Text Should Be    term-pause    Paused ⏸
+    Terminal Shot    no-time
+    Click    term-pause
+    Click    term-filter-all
+    RCP Log Should Contain    ⇐ 101 TIME
+    RCP Send    STOP 1-60
+    RCP Log Should Contain    ← 202 STOP OK
+    Click    term-clear
+    RCP Log Should Not Contain    STOP 1-60
+
+An Idle Connection Stays Up With Keepalive PINGs
+    [Tags]    DC-16
+    [Documentation]    The server closes a connection that is silent for 15 s: the client PINGs every 5 s, and the terminal hides those PINGs unless asked.
+    Click    term-clear
+    Sleep    22s
+    RCP Log Should Not Contain    → PING
+    Click    term-keepalive
+    ${log}=    RCP Log
+    ${pings}=    Get Count    ${log}    → PING
+    Should Be True    ${pings} >= 4    only ${pings} keepalive PINGs in 22 s
+    RCP Log Should Contain    ← 201 PING OK
+    RCP Log Should Not Contain    HELLO
+    RCP Log Should Not Contain    lost the connection
+    RCP Should Be Connected
+    Click    term-keepalive
+
+The Connection Comes Back With The Server
+    [Tags]    DC-16
+    Stop RCP Server
+    RCP Log Should Contain    lost the connection    timeout=5s
+    Text Should Contain    term-address    not connected
+    Start RCP Server
+    RCP Should Be Connected    timeout=10s
+    RCP Log Should Contain    ← 201 SUBSCRIBE OK    timeout=5s

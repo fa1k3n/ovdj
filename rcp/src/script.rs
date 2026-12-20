@@ -8,14 +8,25 @@
 //!   expected line has them (an array is compared as JSON too). `<` alone is an empty line, and `< ...` any one line. `<~ {json}` is a JSON object
 //!   that has at least these keys, with these values (and so on in the objects within). `< (closed)` means the server closed the connection.
 //! - `@ +ms` moves the clock forward.
-//! - `[name]` talks as another screen from here on (a new connection the first time).
+//! - `[name]` talks as another screen from here on (a new connection the first time, from the server's own
+//!   machine); `[name] remote` connects it from another computer, so it must pair first.
+//! - `pin 123456` sets the pairing PIN.
+//! - `<$ key`: the next line is a JSON object; its `key` is kept, and `$key` in a later `>` line is replaced
+//!   by it (a token from `PAIR`).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length` puts a clip in the fake media index.
 //! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
 //! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
 //!   for the game followed; `ovr fail`: a fetch failed; `ovr games DATE FILE HH:MM`: the day's list for DATE
 //!   was read, DATE being today and HH:MM the local time (the edge's clock); `ovr poller`: the fetcher runs.
+//! - `restart`: the server stops and starts again from the state it saved (in memory here); every screen's
+//!   connection is closed and the current one connects again, not subscribed.
+//! - `spotify fail URI`: Spotify could not play this track after it started.
 //! - `#` starts a comment; empty lines are skipped.
+//!
+//! Spotify is simulated, as `--spotify-sim` does it: any login works (the sign-in page's state is `sim`), a link
+//! gives made-up tracks (a track is 181 000 ms long, an album or a playlist has three), and a track whose ID starts
+//! with 0000 is not found.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -24,12 +35,15 @@ use serde_json::Value;
 use std::path::Path;
 
 use crate::core::{ClipInfo, Core, MediaChange};
-use crate::hub::{Hub, Id, Out};
+use crate::hub::{Done, Hub, Id, Job, JobOp, Out, spotify_json};
 use crate::ovr;
+use crate::state::{MemStore, State};
 
 struct Screen {
     id: Id,
     got: VecDeque<String>,
+    /// Connected from another computer.
+    remote: bool,
 }
 
 /// Run a session file; the error names the line that failed and why.
@@ -39,11 +53,14 @@ pub fn run(text: &str) -> Result<(), String> {
 
 /// Run a session file whose `ovr` pages are read from `dir`.
 pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
-    let mut hub = Hub::new(Core::new());
+    let disk = MemStore::default();
+    let mut hub = Hub::new(Core::new()).with_store(Box::new(disk.clone()));
+    hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
     let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
     let mut now = 0u64;
-    screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
+    let mut vars: Vec<(String, String)> = Vec::new();
+    screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new(), remote: false });
 
     for (n, raw) in text.lines().enumerate() {
         let at = |msg: String| format!("line {}: {}\n    {}", n + 1, raw, msg);
@@ -55,12 +72,41 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             Some(x) => Err(at(format!("{} line(s) not expected, first: {x}", s.got.len()))),
             None => Ok(()),
         };
-        if let Some(name) = l.strip_prefix('[').and_then(|x| x.strip_suffix(']')) {
-            ensure_read(&screens[&cur])?;
+        let sub = |line: &str| vars.iter().fold(line.to_string(), |l, (k, v)| l.replace(&format!("${k}"), v));
+        if let Some((name, remote)) =
+            l.strip_prefix('[').and_then(|x| x.strip_suffix(']').map(|n| (n, false)).or_else(|| x.strip_suffix("] remote").map(|n| (n, true))))
+        {
+            if let Some(s) = screens.get(&cur) {
+                ensure_read(s)?;
+            }
             cur = name.to_string();
             if !screens.contains_key(&cur) {
-                screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new() });
+                screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
             }
+        } else if let Some(pin) = l.strip_prefix("pin ") {
+            hub.pairing.set_pin(pin.trim(), now);
+        } else if let Some(key) = l.strip_prefix("<$ ") {
+            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
+            let v = serde_json::from_str::<Value>(&got).ok().and_then(|j| j.get(key.trim()).and_then(Value::as_str).map(String::from));
+            let v = v.ok_or_else(|| at(format!("got: {got}")))?;
+            vars.retain(|(k, _)| k != key.trim());
+            vars.push((key.trim().to_string(), v));
+        } else if l == "restart" {
+            for s in screens.values() {
+                ensure_read(s)?;
+            }
+            let mut core = Core::new();
+            core.media = std::mem::take(&mut hub.core.media);
+            hub = Hub::new(core).with_store(Box::new(disk.clone()));
+            if let Some(json) = disk.state() {
+                let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
+                hub.restore(st);
+            }
+            let remote = screens.get(&cur).is_some_and(|s| s.remote);
+            hub.spotify_status(spotify_json(&sim_status("out", None, None)), now);
+            screens.clear();
+            screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
         } else if l == "disconnect" {
             let s = screens.remove(&cur).ok_or_else(|| at("no such screen".into()))?;
             ensure_read(&s)?;
@@ -83,7 +129,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 _ => return Err(at("rename takes two clips, missing one".into())),
             };
             let out = hub.media(&change, now);
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
         } else if let Some(rest) = l.strip_prefix("ovr ") {
             ensure_read(&screens[&cur])?;
             let game = hub.game.game.clone().unwrap_or_default();
@@ -115,18 +161,22 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 }
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
             };
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
+        } else if let Some(uri) = l.strip_prefix("spotify fail ") {
+            ensure_read(&screens[&cur])?;
+            let out = hub.spotify_failed(uri.trim(), now);
+            deliver(out, &mut hub, now, &mut screens);
         } else if let Some(line) = l.strip_prefix(">> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
-            let out = hub.line(s.id, line, now);
-            deliver(out, &mut screens);
+            let out = hub.line(s.id, &sub(line), now);
+            deliver(out, &mut hub, now, &mut screens);
             screens.get_mut(&cur).expect("screen").got.clear();
         } else if let Some(line) = l.strip_prefix("> ") {
             let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
-            let out = hub.line(s.id, line, now);
-            deliver(out, &mut screens);
+            let out = hub.line(s.id, &sub(line), now);
+            deliver(out, &mut hub, now, &mut screens);
         } else if let Some(want) = l.strip_prefix("<~ ") {
             let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
@@ -144,7 +194,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             ensure_read(&screens[&cur])?;
             now += ms.trim().parse::<u64>().map_err(|_| at("@ takes +milliseconds".into()))?;
             let out = hub.tick(now);
-            deliver(out, &mut screens);
+            deliver(out, &mut hub, now, &mut screens);
         } else {
             return Err(at("not an instruction".into()));
         }
@@ -157,7 +207,55 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     Ok(())
 }
 
-fn deliver(out: Out, screens: &mut HashMap<String, Screen>) {
+/// Hand the lines to the screens, and do the Spotify jobs as the simulation does (their replies follow).
+fn deliver(out: Out, hub: &mut Hub, now: u64, screens: &mut HashMap<String, Screen>) {
+    let jobs = out.jobs.clone();
+    hand(out, screens);
+    for job in jobs {
+        let done = sim_job(hub, &job, now, screens);
+        let out = hub.spotify_done(job, done, now);
+        hand(out, screens);
+    }
+}
+
+fn sim_status(state: &'static str, user: Option<&str>, url: Option<String>) -> spotify::Status {
+    spotify::Status { state, user: user.map(String::from), text: None, url, redirect: spotify::REDIRECT, sim: true }
+}
+
+/// A Spotify job, simulated.
+fn sim_job(hub: &mut Hub, job: &Job, now: u64, screens: &mut HashMap<String, Screen>) -> Done {
+    let mut status = |hub: &mut Hub, s: spotify::Status| {
+        let out = hub.spotify_status(spotify_json(&s), now);
+        hand(out, screens);
+    };
+    let tracks = |link: &str| match spotify::parse_link(link) {
+        None => Done::Refused(403),
+        Some(l) if l.id.starts_with("0000") => Done::Refused(404),
+        Some(l) => Done::Tracks(spotify::sim_tracks(&l)),
+    };
+    match &job.op {
+        JobOp::Login => {
+            let url = format!("{}?client_id=sim&state=sim", spotify::AUTH);
+            status(hub, sim_status("login", None, Some(url.clone())));
+            Done::Url(url)
+        }
+        JobOp::Code(u) => match spotify::code_from_redirect(u) {
+            Ok((_, state)) if state == "sim" => {
+                status(hub, sim_status("ready", Some("Test User"), None));
+                Done::Ok
+            }
+            _ => Done::Refused(403),
+        },
+        JobOp::Logout => {
+            status(hub, sim_status("out", None, None));
+            Done::Ok
+        }
+        JobOp::Link(l) => tracks(l),
+        JobOp::Length { clip, .. } => tracks(clip),
+    }
+}
+
+fn hand(out: Out, screens: &mut HashMap<String, Screen>) {
     for (id, line) in out.lines {
         if let Some(s) = screens.values_mut().find(|s| s.id == id) {
             s.got.push_back(line);
