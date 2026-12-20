@@ -1,0 +1,85 @@
+# A song that cannot play never starts the next one, not even on an AUTO + LOOP lane (#46 follow-up): the lane
+# goes silent at the first failure with its next song cued, so a lane whose songs all fail cannot spin.
+# Lines marked "behaviour changes with the AUTO-skip issue" are the ones that issue will change.
+media loop/a 60000
+media loop/b 50000
+media goals/glory 30000
+>> SUBSCRIBE STATE
+# Break music, AUTO ON and LOOP ON: song 1 fails. Song 2 is cued and nothing starts.
+# behaviour changes with the AUTO-skip issue: AUTO will skip to song 2 and start it.
+>> LOADBG 1-20 loop/a
+>> LOADBG 1-20 loop/b
+>> PLAY 1-20
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FAILED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/a"}]}
+@ +1000000
+> INFO 1-20
+< 201 INFO OK
+<~ {"auto":true,"loop":true,"foreground":null,"background":{"clip":"loop/b"}}
+# The last song fails too: the lane wraps to song 1, cued, and stays silent.
+# behaviour changes with the AUTO-skip issue: silent only after one full round of failures in a row,
+# with a plain-words 101 WARNING.
+>> PLAY 1-20
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/b","reason":"FAILED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/b"},{"clip":"loop/a"}]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/a","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"loop/b","seek":0}],"played":[]}
+@ +1000000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"loop/a"},"waiting":[{"clip":"loop/b","seek":0}]}
+# A song whose file is gone is not started by AUTO either: song 1 finishes, song 2 is missing, the lane stops.
+# behaviour changes with the AUTO-skip issue: AUTO may skip the missing song too.
+>> PLAY 1-20
+missing loop/b
+< 101 MEDIA
+< {"added":[],"removed":["loop/b"],"renamed":[]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/b","missing":true,"seek":0,"hot":true}
+@ +60000
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FINISHED"}
+< 101 WAITING
+< ...
+@ +1000000
+> PLAY 1-20
+< 404 PLAY ERROR
+>> CLEAR 1-20
+# AUTO ON without LOOP: the last song fails and the lane simply ends (stays so with the AUTO-skip issue).
+>> LANE SET 1-20 LOOP OFF
+>> LOADBG 1-20 loop/a
+>> PLAY 1-20
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FAILED"}
+< 101 WAITING
+< ...
+@ +1000000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":null}
+# AUTO OFF + LOOP: a failure wraps the cue as any end does, and nothing starts (stays so with the AUTO-skip issue).
+>> LANE SET 1-60 LOOP ON
+>> LOADBG 1-60 goals/glory
+>> PLAY 1-60
+fail 1-60
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"FAILED"}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory","seek":0,"hot":true}
+< 101 WAITING
+< ...
+@ +1000000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/glory"}}
