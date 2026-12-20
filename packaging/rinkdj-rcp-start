@@ -11,6 +11,7 @@
 # RINKDJ_RCP and RINKDJ_RCP_WEB name the program and the web screen's folder (the development build sets them).
 rcp=${RINKDJ_RCP:-rinkdj-rcp}
 web=${RINKDJ_RCP_WEB:-/usr/share/rinkdj/rcp-web}
+# The settings file: its path is set only here (the service and the development build use this script).
 config=${XDG_CONFIG_HOME:-$HOME/.config}/rinkdj/rinkdj.toml
 if [ -f "$config" ]; then
     echo "settings from $config" >&2
