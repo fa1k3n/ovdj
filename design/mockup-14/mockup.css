@@ -225,3 +225,7 @@ svg{display:block}
 .ppad .tx{display:flex;flex-direction:column;min-width:0;position:relative;line-height:1.15}
 .ppad .len{margin-left:0;font-size:12.5px}
 .ppad.playing .len{font-size:11.5px;letter-spacing:.04em;font-weight:700}
+/* blurred arena background (procedural, bg-arena.jpg from gen-bg.html), heavily tinted; the Game sheet stays opaque khaki */
+body{background:linear-gradient(180deg,rgba(9,24,30,.80),rgba(8,20,25,.88)),url(bg-arena.jpg) center 30%/cover no-repeat,#0b1a20}
+.top{background:rgba(8,20,25,.6)}.nav{background:rgba(8,20,25,.5)}
+body{background:linear-gradient(180deg,rgba(9,24,30,.62),rgba(8,20,25,.78)),url(bg-arena.jpg) center 30%/cover no-repeat,#0b1a20}

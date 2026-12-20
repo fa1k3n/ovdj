@@ -207,7 +207,7 @@ if (view === 'play') {
 // Slot pads get up to SLOT_MAX; the preset row shows only if the slot pads can still have SLOT_MIN.
 if (view === 'play') {
   const col = document.querySelector('.padcol'), slot = col.querySelector('.pads'), row = col.querySelector('.presets');
-  const SLOT_MIN = 2 * 130 + 12, SLOT_MAX = 2 * 210 + 12, ROW = 54, GAP = 12;
+  const SLOT_MIN = 2 * 130 + 12, SLOT_MAX = 2 * 245 + 12, ROW = 54, GAP = 12;
   const H = col.clientHeight;
   const show = H >= SLOT_MIN + GAP + ROW;
   if (show) {
@@ -216,6 +216,8 @@ if (view === 'play') {
     row.innerHTML = presets.slice(0, n).map(p => pre1(...p)).join('');
   } else row.remove();
   slot.style.height = Math.min(SLOT_MAX, H - (show ? GAP + ROW : 0)) + 'px';
+  // the Announce card is never taller than the slot-pad grid; slider and stops sit right under it
+  const ann = document.querySelector('.ann'); if (ann) ann.style.maxHeight = slot.style.height;
 }
 
 // ---------- undo ring (inset) ----------

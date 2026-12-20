@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>RinkDJ #14: background on Solarized light</title>
+<style>
+@font-face{font-family:Barlow;src:url(fonts/Barlow-Medium.ttf);font-weight:500}
+@font-face{font-family:Barlow;src:url(fonts/Barlow-Bold.ttf);font-weight:700}
+*{box-sizing:border-box;margin:0}
+body{width:1000px;height:560px;font:500 15px Barlow,sans-serif;background:#eee8d5;color:#586e75;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+.half{position:relative;border-radius:12px;overflow:hidden;background:#fdf6e3;padding:58px 22px 22px;box-shadow:0 0 0 1px #d8d0b8}
+.half.faint:before{content:"";position:absolute;inset:0;background:url(bg-arena.jpg) center 30%/cover;filter:grayscale(1) contrast(.7);opacity:.10}
+.cap{position:absolute;left:22px;top:16px;font-weight:700;font-size:17px;color:#073642;z-index:2}.cap small{font-weight:500;color:#657b83;font-size:14px}
+.grid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:rgba(253,246,227,.88);border:1.5px solid #e2dbc4;border-radius:12px;padding:14px 16px;height:128px;display:flex;flex-direction:column;justify-content:flex-end}
+.card b{font-size:23px;color:#073642}.card span{color:#657b83}.card i{font-style:normal;font-size:12px;font-weight:700;letter-spacing:.08em;color:#2aa198;margin-bottom:auto}
+.ann{grid-column:1/3;border:2px solid #2aa198;background:rgba(238,249,246,.9);align-items:center;justify-content:center;height:150px}
+.ann b{font-size:28px}
+.note{position:relative;margin-top:14px;font-size:14px;color:#657b83;line-height:1.4}
+</style></head><body>
+<div class="half faint"><div class="cap">Proposal · faint photo <small>grayscale, ~10 %</small></div>
+  <div class="grid"><div class="card ann"><b>Announce</b><span>Lowers music to 20%</span></div>
+  <div class="card"><i>CUED</i><b>Away goal</b><span>Unstoppable</span></div><div class="card"><i>CUED</i><b>Power play</b><span>Power Play</span></div></div>
+  <div class="note">A hint of the arena in the gaps; cards stay paper-light and fully readable.</div></div>
+<div class="half"><div class="cap">Alternative · no photo <small>plain Solarized base3</small></div>
+  <div class="grid"><div class="card ann"><b>Announce</b><span>Lowers music to 20%</span></div>
+  <div class="card"><i>CUED</i><b>Away goal</b><span>Unstoppable</span></div><div class="card"><i>CUED</i><b>Power play</b><span>Power Play</span></div></div>
+  <div class="note">Cleanest for bright rinkside light; the photo is a dark-skin thing.</div></div>
+</body></html>
