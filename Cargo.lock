@@ -2778,6 +2778,7 @@ dependencies = [
  "image",
  "resvg",
  "rinkdj-spotify",
+ "rinkdj-store",
  "rodio",
  "serde",
  "serde_json",
@@ -2798,6 +2799,7 @@ dependencies = [
  "notify",
  "reqwest",
  "rinkdj-spotify",
+ "rinkdj-store",
  "rodio",
  "serde",
  "serde_json",
@@ -2825,6 +2827,14 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "rinkdj-store"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,508 @@
+//! What the server keeps on disk: its state (DATA/rcp-state.json, after every change) and the saved sessions
+//! (DATA/sessions/NAME.rcp.json). The files follow the save rules of `rinkdj-store` (#2): written whole through a
+//! temporary file, a `.bak` of the last but one, and a damaged file kept aside with the backup used instead.
+//!
+//! A session (a [`Show`]) holds the lanes (names, resume, volume), what each has cued, Up next, Played, the start
+//! points, and the match's manual values and the OVR game followed; never names read from OVR. The state is a
+//! show plus the mixer (master volume, duck, curve per channel) and which session it came from.
+//!
+//! Nothing plays after a restart or a SESSION LOAD: a song that was playing goes back to its lane as cued, at its
+//! start point (what was cued before it goes first in Up next).
+//!
+//! The hub reaches the disk through a [`Store`]: [`DiskStore`] for the server, [`MemStore`] for tests.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use rinkdj_store::{Loaded, Saver};
+use serde::{Deserialize, Serialize};
+
+use crate::core::{Audio, Core, Cue, Curve, Lane};
+use crate::game::Game;
+use crate::line::{Addr, MatchOp, MixerProp};
+
+/// The format of the files; a file says which one it has.
+pub const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedCue {
+    pub clip: String,
+    #[serde(default)]
+    pub seek: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedLane {
+    pub name: String,
+    #[serde(default)]
+    pub resume: bool,
+    #[serde(default = "one")]
+    pub volume: f64,
+    #[serde(default)]
+    pub cued: Option<SavedCue>,
+    #[serde(default)]
+    pub queue: Vec<SavedCue>,
+    /// Newest first.
+    #[serde(default)]
+    pub played: Vec<SavedCue>,
+    /// Each song's start point on the lane, in ms.
+    #[serde(default)]
+    pub starts: BTreeMap<String, u64>,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+/// The match's own values: the game followed on OVR, and the score, period and clock as last set by hand.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedMatch {
+    #[serde(default)]
+    pub game: Option<String>,
+    #[serde(default)]
+    pub score: (u32, u32),
+    #[serde(default)]
+    pub period: u32,
+    #[serde(default)]
+    pub clock: Option<String>,
+}
+
+/// What a session holds.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Show {
+    /// Channel → layer → lane.
+    pub lanes: BTreeMap<u32, BTreeMap<u32, SavedLane>>,
+    #[serde(rename = "match", default)]
+    pub match_: SavedMatch,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedMixer {
+    pub mastervolume: f64,
+    pub duck: f64,
+    pub curve: String,
+}
+
+/// DATA/rcp-state.json.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct State {
+    pub version: u32,
+    /// The session loaded or saved last, if any.
+    #[serde(default)]
+    pub session: Option<String>,
+    /// A fingerprint of the show as that session was loaded or saved: "unsaved changes" after a restart.
+    #[serde(default)]
+    pub base: String,
+    #[serde(default)]
+    pub mixer: BTreeMap<u32, SavedMixer>,
+    pub show: Show,
+}
+
+/// DATA/sessions/NAME.rcp.json.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SessionFile {
+    pub version: u32,
+    pub name: String,
+    /// Seconds since 1970.
+    #[serde(default)]
+    pub saved: u64,
+    pub show: Show,
+}
+
+fn cue(c: &Cue) -> SavedCue {
+    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix }
+}
+
+fn unsave(c: &SavedCue) -> Cue {
+    Cue { clip: c.clip.clone(), seek: c.seek, mix: c.mix }
+}
+
+/// A lane as saved: the song playing (or paused, or covered) is cued again at its start point.
+pub fn save_lane(l: &Lane) -> SavedLane {
+    let mut cued = l.bg.as_ref().map(cue);
+    let mut queue: Vec<SavedCue> = l.queue.iter().map(cue).collect();
+    if let Some(fg) = &l.fg {
+        if let Some(c) = cued.take() {
+            queue.insert(0, c);
+        }
+        cued = Some(SavedCue { clip: fg.clip.clone(), seek: fg.start, mix: None });
+    }
+    SavedLane {
+        name: l.name.clone(),
+        resume: l.resume,
+        volume: l.volume,
+        cued,
+        queue,
+        played: l.history.iter().map(cue).collect(),
+        starts: l.starts.clone(),
+    }
+}
+
+pub fn show(core: &Core, m: &SavedMatch) -> Show {
+    Show { lanes: core.channels.iter().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(), match_: m.clone() }
+}
+
+pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
+    core.channels.iter().map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: ch.duck, curve: ch.curve.name().into() })).collect()
+}
+
+/// Put a show's lanes in the core, nothing playing. A channel the core does not have is left out; a channel the
+/// show does not have keeps its lanes. Gives what the audio engine must hear: every lane's volume.
+pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
+    core.hot = None;
+    for (c, lanes) in &show.lanes {
+        let Some(ch) = core.channels.get_mut(c) else { continue };
+        ch.lanes = lanes
+            .iter()
+            .map(|(n, s)| {
+                let mut l = Lane::new(&s.name, s.resume);
+                l.volume = s.volume.clamp(0.0, 2.0);
+                l.bg = s.cued.as_ref().map(unsave);
+                l.queue = s.queue.iter().map(unsave).collect();
+                l.history = s.played.iter().map(unsave).collect();
+                l.starts = s.starts.clone();
+                (*n, l)
+            })
+            .collect();
+    }
+    // The first Spotify cue is the one held ready.
+    let first = core
+        .channels
+        .iter()
+        .flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)))
+        .find(|(_, l)| l.bg.as_ref().is_some_and(|b| b.clip.starts_with("spotify:")))
+        .map(|(a, _)| a);
+    core.hot = first;
+    lane_levels(core)
+}
+
+fn lane_levels(core: &Core) -> Vec<Audio> {
+    core.channels
+        .iter()
+        .flat_map(|(c, ch)| {
+            ch.lanes.iter().map(move |(n, l)| Audio::Level {
+                target: Addr { channel: *c, layer: Some(*n) },
+                prop: MixerProp::Volume,
+                level: l.volume,
+                ms: 0,
+            })
+        })
+        .collect()
+}
+
+/// Put the saved mixer in the core; gives the audio instructions for it.
+pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Audio> {
+    let mut audio = Vec::new();
+    for (c, m) in mixer {
+        let Some(ch) = core.channels.get_mut(c) else { continue };
+        ch.master = m.mastervolume.clamp(0.0, 2.0);
+        ch.duck = m.duck.clamp(0.0, 2.0);
+        ch.curve = Curve::parse(&m.curve).unwrap_or_default();
+        let target = Addr { channel: *c, layer: None };
+        audio.push(Audio::Curve { channel: *c, curve: ch.curve });
+        audio.push(Audio::Level { target, prop: MixerProp::MasterVolume, level: ch.master, ms: 0 });
+        audio.push(Audio::Level { target, prop: MixerProp::Duck, level: ch.duck, ms: 0 });
+    }
+    audio
+}
+
+/// The match's own values into the game: the game followed, then the values set by hand.
+pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
+    let events = game.apply(&MatchOp::Game(m.game.clone())).map(|(_, e)| e).unwrap_or_default();
+    // While OVR is connected its data rules.
+    if !game.connected {
+        game.score = m.score;
+        game.period = m.period;
+        game.clock = m.clock.clone();
+        game.final_ = false;
+    }
+    events
+}
+
+/// A fingerprint of a show, to tell whether it changed since it was saved (FNV-1a over its JSON).
+pub fn fingerprint(show: &Show) -> String {
+    let json = serde_json::to_string(show).unwrap_or_default();
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in json.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// Session names: 1 to 60 characters with a letter or digit, trimmed.
+pub fn check_name(name: &str) -> Option<String> {
+    let n = name.trim();
+    if n.chars().count() > 60 || slug(n).is_empty() { None } else { Some(n.to_string()) }
+}
+
+/// A file name from a session name: lower-case letters and digits, the rest as single dashes.
+pub fn slug(name: &str) -> String {
+    let s: String = name.trim().to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
+}
+
+/// Where the hub keeps its state and sessions.
+pub trait Store: Send {
+    /// The latest state, as JSON; written when the store can, the latest one winning.
+    fn put_state(&mut self, json: String);
+    /// Write the latest state now (before the server stops).
+    fn flush(&mut self) {}
+    /// Every session that can be read, newest first.
+    fn list(&mut self) -> Vec<SessionFile>;
+    fn exists(&mut self, name: &str) -> bool;
+    fn read(&mut self, name: &str) -> Loaded<SessionFile>;
+    /// Write a session; the store sets when it was saved.
+    fn write(&mut self, file: SessionFile) -> Result<(), String>;
+    /// Delete a session: false when there is none of that name.
+    fn delete(&mut self, name: &str) -> Result<bool, String>;
+    /// What went wrong while writing in the background since last asked.
+    fn take_warning(&mut self) -> Option<String> {
+        None
+    }
+}
+
+/// The files in DATA.
+pub struct DiskStore {
+    sessions: PathBuf,
+    saver: Saver,
+    warnings: Arc<Mutex<Vec<String>>>,
+}
+
+pub const STATE_FILE: &str = "rcp-state.json";
+const SESSION_EXT: &str = ".rcp.json";
+
+impl DiskStore {
+    /// Open DATA (made if missing) and read the saved state.
+    pub fn open(data: &Path) -> std::io::Result<(DiskStore, Loaded<State>)> {
+        let sessions = data.join("sessions");
+        std::fs::create_dir_all(&sessions)?;
+        let path = data.join(STATE_FILE);
+        let loaded = rinkdj_store::load::<State>(&path);
+        let warnings: Arc<Mutex<Vec<String>>> = Arc::default();
+        let w = warnings.clone();
+        let saver = Saver::new(path, move |e| {
+            eprintln!("{e}");
+            w.lock().unwrap_or_else(|p| p.into_inner()).push(e);
+        });
+        Ok((DiskStore { sessions, saver, warnings }, loaded))
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.sessions.join(format!("{}{SESSION_EXT}", slug(name)))
+    }
+}
+
+fn secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+impl Store for DiskStore {
+    fn put_state(&mut self, json: String) {
+        self.saver.save(json);
+    }
+
+    fn flush(&mut self) {
+        self.saver.flush();
+    }
+
+    fn list(&mut self) -> Vec<SessionFile> {
+        let mut out: Vec<SessionFile> = std::fs::read_dir(&self.sessions)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(SESSION_EXT))
+            .filter_map(|e| {
+                let text = std::fs::read_to_string(e.path()).ok()?;
+                serde_json::from_str(&text).map_err(|err| eprintln!("skipping {}: {err}", e.path().display())).ok()
+            })
+            .collect();
+        out.sort_by(|a, b| b.saved.cmp(&a.saved).then_with(|| a.name.cmp(&b.name)));
+        out
+    }
+
+    fn exists(&mut self, name: &str) -> bool {
+        let p = self.path(name);
+        p.exists() || rinkdj_store::backup_of(&p).exists()
+    }
+
+    fn read(&mut self, name: &str) -> Loaded<SessionFile> {
+        rinkdj_store::load(&self.path(name))
+    }
+
+    fn write(&mut self, mut file: SessionFile) -> Result<(), String> {
+        file.saved = secs();
+        let path = self.path(&file.name);
+        let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
+        rinkdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
+    }
+
+    fn delete(&mut self, name: &str) -> Result<bool, String> {
+        let p = self.path(name);
+        let mut found = false;
+        for f in [rinkdj_store::backup_of(&p), p] {
+            match std::fs::remove_file(&f) {
+                Ok(()) => found = true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("cannot delete {}: {e}", f.display())),
+            }
+        }
+        Ok(found)
+    }
+
+    fn take_warning(&mut self) -> Option<String> {
+        self.warnings.lock().unwrap_or_else(|p| p.into_inner()).pop()
+    }
+}
+
+/// A store in memory, shared by its clones (so a test can restart the hub on the same "disk").
+#[derive(Clone, Default)]
+pub struct MemStore(Arc<Mutex<Mem>>);
+
+#[derive(Default)]
+struct Mem {
+    state: Option<String>,
+    sessions: BTreeMap<String, SessionFile>,
+    clock: u64,
+}
+
+impl MemStore {
+    /// The state last put, as JSON.
+    pub fn state(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).state.clone()
+    }
+    fn mem(&self) -> std::sync::MutexGuard<'_, Mem> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+impl Store for MemStore {
+    fn put_state(&mut self, json: String) {
+        self.mem().state = Some(json);
+    }
+    fn list(&mut self) -> Vec<SessionFile> {
+        let mut v: Vec<SessionFile> = self.mem().sessions.values().cloned().collect();
+        v.sort_by(|a, b| b.saved.cmp(&a.saved).then_with(|| a.name.cmp(&b.name)));
+        v
+    }
+    fn exists(&mut self, name: &str) -> bool {
+        self.mem().sessions.contains_key(&slug(name))
+    }
+    fn read(&mut self, name: &str) -> Loaded<SessionFile> {
+        match self.mem().sessions.get(&slug(name)) {
+            Some(f) => Loaded::Ok(f.clone()),
+            None => Loaded::Missing,
+        }
+    }
+    fn write(&mut self, mut file: SessionFile) -> Result<(), String> {
+        let mut m = self.mem();
+        m.clock += 1;
+        file.saved = m.clock;
+        m.sessions.insert(slug(&file.name), file);
+        Ok(())
+    }
+    fn delete(&mut self, name: &str) -> Result<bool, String> {
+        Ok(self.mem().sessions.remove(&slug(name)).is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::ClipInfo;
+    use crate::line::{Command, QueueOp};
+
+    fn at(layer: u32) -> Addr {
+        Addr { channel: 1, layer: Some(layer) }
+    }
+
+    fn core() -> Core {
+        let mut c = Core::new();
+        for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
+            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
+        }
+        c
+    }
+
+    #[test]
+    fn a_show_goes_round_and_what_played_comes_back_cued() {
+        let mut c = core();
+        c.apply(&Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: Some(24_000), mix: None }, 0).unwrap();
+        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/b".into(), seek: None, at: None } }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None }, 0).unwrap();
+        c.apply(&Command::LoadBg { addr: at(20), clip: "goals/b".into(), seek: None, mix: None }, 0).unwrap();
+        c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
+        c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
+        let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };
+        let st = State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), show: show(&c, &m) };
+        let json = serde_json::to_string(&st).unwrap();
+        let back: State = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, st);
+
+        let mut fresh = core();
+        let audio = apply_mixer(&mut fresh, &back.mixer);
+        assert!(audio.contains(&Audio::Curve { channel: 1, curve: Curve::Log }));
+        let audio = apply_show(&mut fresh, &back.show);
+        assert!(audio.contains(&Audio::Level { target: at(60), prop: MixerProp::Volume, level: 0.7, ms: 0 }));
+        assert!(fresh.running(1_000).is_empty(), "nothing plays");
+        let pause = &fresh.channels[&1].lanes[&20];
+        assert_eq!(pause.bg, Some(Cue { clip: "pause/p".into(), seek: 5_000, mix: None }), "what played is cued at its start point");
+        assert_eq!(pause.queue[0].clip, "goals/b", "what was cued goes first in Up next");
+        let goal = &fresh.channels[&1].lanes[&60];
+        assert_eq!(goal.bg.as_ref().unwrap().seek, 24_000);
+        assert_eq!(goal.queue[0].clip, "goals/b");
+        assert_eq!(goal.starts["goals/a"], 24_000);
+        assert_eq!(fresh.channels[&1].curve, Curve::Log);
+        assert_eq!(show(&fresh, &m), back.show, "the same show again");
+    }
+
+    #[test]
+    fn a_fingerprint_follows_the_show() {
+        let c = core();
+        let m = SavedMatch::default();
+        let a = fingerprint(&show(&c, &m));
+        assert_eq!(a, fingerprint(&show(&c, &m)));
+        assert_ne!(a, fingerprint(&show(&c, &SavedMatch { score: (1, 0), ..m })));
+    }
+
+    #[test]
+    fn names_and_slugs() {
+        assert_eq!(slug("  Final, game 3! "), "final-game-3");
+        assert_eq!(check_name(" Final "), Some("Final".into()));
+        assert_eq!(check_name("--"), None);
+        assert_eq!(check_name(&"x".repeat(61)), None);
+    }
+
+    #[test]
+    fn the_disk_store_keeps_sessions_and_a_damaged_one_comes_from_its_backup() {
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("rinkdj-rcp-state-{}-{n}", std::process::id()));
+        let (mut s, loaded) = DiskStore::open(&d).unwrap();
+        assert!(matches!(loaded, Loaded::Missing));
+        let file = |score| SessionFile {
+            version: VERSION,
+            name: "Final 3".into(),
+            saved: 0,
+            show: Show { lanes: BTreeMap::new(), match_: SavedMatch { score, ..Default::default() } },
+        };
+        s.write(file((1, 0))).unwrap();
+        s.write(file((2, 0))).unwrap();
+        assert!(s.exists("final 3"));
+        assert_eq!(s.list().len(), 1);
+        std::fs::write(d.join("sessions/final-3.rcp.json"), "{").unwrap();
+        match s.read("Final 3") {
+            Loaded::Recovered(f, why) => {
+                assert_eq!(f.show.match_.score, (1, 0));
+                assert!(why.contains("damaged"), "{why}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(s.delete("Final 3").unwrap());
+        assert!(!s.delete("Final 3").unwrap());
+        assert!(!s.exists("Final 3"));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+}

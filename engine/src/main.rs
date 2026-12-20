@@ -5,7 +5,7 @@ mod deck;
 mod demo;
 mod game;
 mod model;
-mod save;
+use rinkdj_store as save;
 mod server;
 mod sessions;
 mod spotify;

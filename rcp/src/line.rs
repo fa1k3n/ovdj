@@ -30,7 +30,12 @@ pub enum Topic {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum QueueOp {
-    Add { clip: String, seek: u64, at: Option<usize> },
+    /// Without SEEK the song's start point on the lane.
+    Add {
+        clip: String,
+        seek: Option<u64>,
+        at: Option<usize>,
+    },
     Remove(usize),
     Move(usize, usize),
     Next,
@@ -69,6 +74,44 @@ pub struct MatchSet {
     pub clock: Option<String>,
 }
 
+/// `LANE …`: the lanes themselves.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LaneOp {
+    /// Every lane, or a channel's.
+    List(Option<u32>),
+    Add {
+        addr: Addr,
+        name: String,
+        resume: bool,
+    },
+    Remove(Addr),
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF]`, one or both.
+    Set {
+        addr: Addr,
+        name: Option<String>,
+        resume: Option<bool>,
+    },
+}
+
+/// `SESSION …`: saved shows in DATA/sessions.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SessionOp {
+    Info,
+    List,
+    /// Save under a name (the current one without), replacing a file of that name only with OVERWRITE.
+    Save {
+        name: Option<String>,
+        overwrite: bool,
+    },
+    /// Load a session; FRESH starts a new game with it (Played cleared, the score 0–0).
+    Load {
+        name: String,
+        fresh: bool,
+    },
+    New,
+    Delete(String),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum MatchOp {
     Info,
@@ -86,18 +129,27 @@ pub enum MatchOp {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
+    /// Without SEEK, the song's start point on the lane.
     LoadBg {
         addr: Addr,
         clip: String,
-        seek: u64,
+        seek: Option<u64>,
         mix: Option<u64>,
     },
     Play {
         addr: Addr,
         clip: Option<String>,
-        seek: u64,
+        seek: Option<u64>,
         mix: Option<u64>,
     },
+    /// `START ch-layer clip [ms]`: a song's start point on a lane, read or set.
+    Start {
+        addr: Addr,
+        clip: String,
+        ms: Option<u64>,
+    },
+    Lane(LaneOp),
+    Session(SessionOp),
     Pause(Addr),
     Resume(Addr),
     Stop {
@@ -336,7 +388,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let addr = lane(p, 0)?;
             let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
             let o = opts(&p[2..], &["SEEK", "MIX"])?;
-            Command::LoadBg { addr, clip, seek: o.seek.unwrap_or(0), mix: o.mix }
+            Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix }
         }
         "PLAY" => {
             let addr = lane(p, 0)?;
@@ -347,7 +399,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             if clip.is_none() && o.seek.is_some() {
                 return Err(Refusal::Bad);
             }
-            Command::Play { addr, clip, seek: o.seek.unwrap_or(0), mix: o.mix }
+            Command::Play { addr, clip, seek: o.seek, mix: o.mix }
         }
         "PAUSE" => {
             none_after(1)?;
@@ -401,7 +453,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 "ADD" => {
                     let clip = p.get(2).ok_or(Refusal::Missing)?.clone();
                     let o = opts(&p[3..], &["SEEK", "AT"])?;
-                    QueueOp::Add { clip, seek: o.seek.unwrap_or(0), at: o.at.map(|n| n as usize) }
+                    QueueOp::Add { clip, seek: o.seek, at: o.at.map(|n| n as usize) }
                 }
                 "REMOVE" => QueueOp::Remove(pos(2)?),
                 "MOVE" => QueueOp::Move(pos(2)?, pos(3)?),
@@ -447,8 +499,112 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             Some("LINK") => SpotifyOp::Link(p.get(1).ok_or(Refusal::Missing)?.clone()),
             Some(_) => return Err(Refusal::Bad),
         }),
-        "LANE" | "SESSION" | "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
+        "START" => {
+            let addr = lane(p, 0)?;
+            let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
+            none_after(3)?;
+            Command::Start { addr, clip, ms: p.get(2).map(|s| num(s)).transpose()? }
+        }
+        "LANE" => Command::Lane(lane_op(p)?),
+        "SESSION" => Command::Session(session_op(p)?),
+        "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
+    })
+}
+
+fn on_off(s: &str) -> Result<bool, Refusal> {
+    match s.to_ascii_uppercase().as_str() {
+        "ON" => Ok(true),
+        "OFF" => Ok(false),
+        _ => Err(Refusal::Bad),
+    }
+}
+
+fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
+    let sub = p.first().ok_or(Refusal::Missing)?.to_ascii_uppercase();
+    let rest = &p[1..];
+    Ok(match sub.as_str() {
+        "LIST" => match rest {
+            [] => LaneOp::List(None),
+            [c] => {
+                let a = parse_addr(c).ok_or(Refusal::NoLane)?;
+                if a.layer.is_some() {
+                    return Err(Refusal::Bad);
+                }
+                LaneOp::List(Some(a.channel))
+            }
+            _ => return Err(Refusal::Bad),
+        },
+        "ADD" => {
+            let addr = lane(rest, 0)?;
+            let name = rest.get(1).ok_or(Refusal::Missing)?.clone();
+            let resume = match &rest[2..] {
+                [] => false,
+                [k, v] if k.eq_ignore_ascii_case("RESUME") => on_off(v)?,
+                [k] if k.eq_ignore_ascii_case("RESUME") => return Err(Refusal::Missing),
+                _ => return Err(Refusal::Bad),
+            };
+            LaneOp::Add { addr, name, resume }
+        }
+        "REMOVE" => {
+            if rest.len() > 1 {
+                return Err(Refusal::Bad);
+            }
+            LaneOp::Remove(lane(rest, 0)?)
+        }
+        "SET" => {
+            let addr = lane(rest, 0)?;
+            let (mut name, mut resume) = (None, None);
+            let mut i = 1;
+            if rest.len() < 2 {
+                return Err(Refusal::Missing);
+            }
+            while i < rest.len() {
+                let v = rest.get(i + 1).ok_or(Refusal::Missing)?;
+                match rest[i].to_ascii_uppercase().as_str() {
+                    "NAME" => name = Some(v.clone()),
+                    "RESUME" => resume = Some(on_off(v)?),
+                    _ => return Err(Refusal::Bad),
+                }
+                i += 2;
+            }
+            LaneOp::Set { addr, name, resume }
+        }
+        _ => return Err(Refusal::Bad),
+    })
+}
+
+fn session_op(p: &[String]) -> Result<SessionOp, Refusal> {
+    let sub = p.first().ok_or(Refusal::Missing)?.to_ascii_uppercase();
+    let rest = &p[1..];
+    let flag = |w: Option<&String>, f: &str| -> Result<bool, Refusal> {
+        match w {
+            None => Ok(false),
+            Some(w) if w.eq_ignore_ascii_case(f) => Ok(true),
+            Some(_) => Err(Refusal::Bad),
+        }
+    };
+    Ok(match sub.as_str() {
+        "INFO" | "LIST" | "NEW" if !rest.is_empty() => return Err(Refusal::Bad),
+        "INFO" => SessionOp::Info,
+        "LIST" => SessionOp::List,
+        "NEW" => SessionOp::New,
+        "SAVE" => match rest {
+            [] => SessionOp::Save { name: None, overwrite: true },
+            [n] | [n, _] => SessionOp::Save { name: Some(n.clone()), overwrite: flag(rest.get(1), "OVERWRITE")? },
+            _ => return Err(Refusal::Bad),
+        },
+        "LOAD" => match rest {
+            [] => return Err(Refusal::Missing),
+            [n] | [n, _] => SessionOp::Load { name: n.clone(), fresh: flag(rest.get(1), "FRESH")? },
+            _ => return Err(Refusal::Bad),
+        },
+        "DELETE" => match rest {
+            [] => return Err(Refusal::Missing),
+            [n] => SessionOp::Delete(n.clone()),
+            _ => return Err(Refusal::Bad),
+        },
+        _ => return Err(Refusal::Bad),
     })
 }
 
@@ -558,7 +714,7 @@ mod tests {
         assert_eq!(r.req.as_deref(), Some("41"));
         assert_eq!(r.name, "PLAY");
         assert_eq!(r.text, "play 1-60");
-        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: 0, mix: None }));
+        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None }));
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
         assert!(valid_req("a-B_9") && !valid_req("") && !valid_req(&"x".repeat(33)));
@@ -569,14 +725,14 @@ mod tests {
         let a = Addr { channel: 1, layer: Some(60) };
         assert_eq!(
             parse("LOADBG 1-60 goals/x seek 24000 MIX 300").cmd,
-            Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: 24000, mix: Some(300) })
+            Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: Some(24000), mix: Some(300) })
         );
-        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: 0, mix: Some(500) }));
-        assert_eq!(parse("PLAY 1-60 goals/x SEEK 5").cmd, Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: 5, mix: None }));
+        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500) }));
+        assert_eq!(parse("PLAY 1-60 goals/x SEEK 5").cmd, Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None }));
         assert_eq!(parse("STOP 1 MIX 800").cmd, Ok(Command::Stop { addr: Addr { channel: 1, layer: None }, mix: Some(800) }));
         assert_eq!(
             parse("QUEUE 1-60 ADD goals/y AT 2").cmd,
-            Ok(Command::Queue { addr: a, op: QueueOp::Add { clip: "goals/y".into(), seek: 0, at: Some(2) } })
+            Ok(Command::Queue { addr: a, op: QueueOp::Add { clip: "goals/y".into(), seek: None, at: Some(2) } })
         );
         assert_eq!(
             parse("MIXER 1 DUCK 0.2 300").cmd,
@@ -596,7 +752,53 @@ mod tests {
         assert_eq!(parse("LOADBG 1-60 x SEEK soon").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MIXER 1 DUCK 7").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MIXER 1-60 DUCK 0.5").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("LANE LIST").cmd, Ok(Command::NotBuilt));
+        assert_eq!(parse("LOCK 1 ACQUIRE x").cmd, Ok(Command::NotBuilt));
+    }
+
+    #[test]
+    fn lane_session_and_start_commands() {
+        let a = Addr { channel: 1, layer: Some(35) };
+        assert_eq!(parse("LANE LIST").cmd, Ok(Command::Lane(LaneOp::List(None))));
+        assert_eq!(parse("lane list 2").cmd, Ok(Command::Lane(LaneOp::List(Some(2)))));
+        assert_eq!(parse("LANE LIST 1-10").cmd, Err(Refusal::Bad));
+        assert_eq!(
+            parse(r#"LANE ADD 1-35 "Face-off" RESUME on"#).cmd,
+            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Face-off".into(), resume: true }))
+        );
+        assert_eq!(parse("LANE ADD 1-35 Warm-up").cmd, Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false })));
+        assert_eq!(parse("LANE ADD 1 X").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("LANE ADD 1-35").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("LANE ADD 1-35 X RESUME").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("LANE ADD 1-35 X RESUME MAYBE").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("LANE REMOVE 1-35").cmd, Ok(Command::Lane(LaneOp::Remove(a))));
+        assert_eq!(
+            parse(r#"LANE SET 1-35 NAME "Big save" RESUME OFF"#).cmd,
+            Ok(Command::Lane(LaneOp::Set { addr: a, name: Some("Big save".into()), resume: Some(false) }))
+        );
+        assert_eq!(parse("LANE SET 1-35").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("LANE SET 1-35 COLOUR red").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("LANE").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("SESSION LIST").cmd, Ok(Command::Session(SessionOp::List)));
+        assert_eq!(parse("SESSION SAVE").cmd, Ok(Command::Session(SessionOp::Save { name: None, overwrite: true })));
+        assert_eq!(
+            parse(r#"SESSION SAVE "Final 3" overwrite"#).cmd,
+            Ok(Command::Session(SessionOp::Save { name: Some("Final 3".into()), overwrite: true }))
+        );
+        assert_eq!(parse(r#"SESSION SAVE "Final 3" NOW"#).cmd, Err(Refusal::Bad));
+        assert_eq!(parse("SESSION LOAD x FRESH").cmd, Ok(Command::Session(SessionOp::Load { name: "x".into(), fresh: true })));
+        assert_eq!(parse("SESSION LOAD").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("SESSION DELETE x").cmd, Ok(Command::Session(SessionOp::Delete("x".into()))));
+        assert_eq!(parse("SESSION NEW now").cmd, Err(Refusal::Bad));
+        assert_eq!(
+            parse("START 1-60 goals/x 24000").cmd,
+            Ok(Command::Start { addr: Addr { channel: 1, layer: Some(60) }, clip: "goals/x".into(), ms: Some(24000) })
+        );
+        assert_eq!(
+            parse("START 1-60 goals/x").cmd,
+            Ok(Command::Start { addr: Addr { channel: 1, layer: Some(60) }, clip: "goals/x".into(), ms: None })
+        );
+        assert_eq!(parse("START 1-60").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("START 1-60 x soon").cmd, Err(Refusal::Bad));
     }
 
     #[test]

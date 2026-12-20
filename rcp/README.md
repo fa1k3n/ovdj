@@ -12,12 +12,15 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
   No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
   (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
-  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher). The OVR pages in `tests/ovr/` have the site's
+  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state). The OVR pages in `tests/ovr/` have the site's
   structure with invented teams and people.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
   a fake in the tests.
+- `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
+  save rules of the `rinkdj-store` crate (`store/`, shared with the engine). The hub reaches the disk through a
+  `Store`: `DiskStore` in the server, `MemStore` in the tests.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub.
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `rinkdj.toml`.
@@ -46,6 +49,9 @@ A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's
     cargo run -p rinkdj-rcp --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
 
+The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, as the
+engine).
+
 With Spotify (feature `spotify`; the login is kept in DATA/spotify as the engine keeps it, DATA being
 `~/.local/share/rinkdj`, `--data` or the config's data path, so an engine's login works here too):
 
@@ -55,7 +61,7 @@ With Spotify (feature `spotify`; the login is kept in DATA/spotify as the engine
 Don't run the engine and rinkdj-rcp with Spotify at the same time: they share the login folder, the player's
 browser profile, the `rinkdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
 
-Not built yet: LANE/SESSION/LOCK/BEGIN (answered 501).
+Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
 ## The media folder
 
@@ -184,6 +190,95 @@ Only one Spotify track can sound at a time (one stream per account):
   was hot gets a `LOADBG` with `"hot":false`; a cue from the queue after a song ends becomes hot only when no other
   lane holds a hot Spotify cue. Local clips are always hot.
 - A Spotify track that cannot play ends `FAILED` as a file does, also when Spotify stops it later.
+
+## Saved state
+
+The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
+each has cued, Up next, Played, the start points, the mixer (master volume, duck, curve per channel), the match's
+own values (the OVR game followed; score, period and clock as last set by hand; never names or events from OVR),
+and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
+and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
+latest snapshot, so an older one never lands over a newer one.
+
+After a restart the lanes and queues are back, but nothing plays until someone presses a button: a song that
+was playing (or paused, or covered) is back in its lane as cued at its start point, and what was cued then goes
+first in Up next.
+
+**A damaged file** is kept aside as `rcp-state.json.broken-TIME` and the backup used; with no usable backup the
+server starts with the default lanes. Either way every screen is told:
+
+    101 WARNING
+    {"seq":4,"rev":9,"message":"rcp-state.json was damaged (…), kept as rcp-state.json.broken-1766230000; started from the backup of the last save but one"}
+
+on topic `STATE`, and the state in `SUBSCRIBE` and `INFO` has `"warning": "…"` (the last warning, or null) until
+the server restarts. A failed save (a full disk) and a damaged session file are warned about the same way.
+
+## Lanes
+
+| Command | Reply |
+|---|---|
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Pause music" RESUME ON` (the name quoted when it needs it) |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME is OFF by default |
+| `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, Up next and Played go with it) |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF]` | `202`, one or both |
+
+Names are 1 to 60 characters. Events, on topic STATE, when something changed:
+
+    101 LANE
+    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"volume":1.0}
+    101 LANE
+    {"seq":6,"rev":13,"layer":"1-35","removed":true}
+
+The default lanes (1-10 … 1-60, 2-10) are the lanes of a new state; the channels are fixed (1 and 2).
+
+## Start points
+
+A start point is per song per lane. `LOADBG`, `QUEUE ADD` and `PLAY lane clip` without `SEEK` use the song's last
+start point on that lane (0 the first time); with `SEEK` they set it. The command's own event says it (`seek` in
+LOADBG and QUEUE, `position` in PLAY).
+
+    START ch-layer clip       → 201 START OK, then the start point in ms
+    START ch-layer clip ms    → 202 START OK; 403 past the song's end, 404 for no such clip
+
+Setting one moves it wherever the song waits on that lane (cued, Up next), with `LOADBG` and `QUEUE` events, and
+sends, when it changed:
+
+    101 START
+    {"seq":7,"rev":14,"layer":"1-60","clip":"goals/glory","seek":30000}
+
+Each lane's state in `SUBSCRIBE` and `INFO` has `"starts": {"goals/glory": 30000}` (songs at 0 are left out).
+
+## Sessions
+
+A session is a saved show: the lanes, what is cued, Up next, Played, the start points and the match's own
+values (as in the saved state, without the mixer). Sessions are files in `DATA/sessions/` (`NAME.rcp.json`,
+the name in lower case with dashes, so they do not collide with the engine's), written by the same rules, each
+with its `.bak`.
+
+| Command | Reply |
+|---|---|
+| `SESSION INFO` | `201` and `{"name","modified"}` |
+| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1}}` |
+| `SESSION SAVE "name" [OVERWRITE]` | `202`; `403` when a session of that name exists (without OVERWRITE) or the name is not 1–60 characters with a letter or digit; `500 SESSION FAILED` when it cannot be written |
+| `SESSION SAVE` | `202`: saves the current session again; `402` when it has no name yet |
+| `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
+| `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, Up next, Played, start points), the match from 0–0; `403` while a song plays |
+| `SESSION DELETE "name"` | `202`; `404` for no such session |
+
+Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).
+
+After LOAD and NEW every screen gets the whole state again (as in SUBSCRIBE, without `seq`, `rev`, `session`
+and `warning`), and `MATCHINFO` on topic MATCH:
+
+    101 STATE
+    {"seq":8,"rev":20,"channels":{…},"match":{…}}
+
+The state has `"session": {"name": "Final 3", "modified": false}`: the session loaded or saved last (null for a
+new one), and whether the show differs from it. Starting a cued song is no change; its end is (it goes to Played).
+When either changes:
+
+    101 SESSION
+    {"seq":9,"rev":21,"name":"Final 3","modified":true}
 
 ## Match and OVR
 
