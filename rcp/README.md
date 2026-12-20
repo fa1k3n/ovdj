@@ -267,10 +267,20 @@ paused, covered lanes stay covered.
 For now every channel plays on the default output, so every channel reports the same. With no channels no sound
 device is opened.
 
-**A song that cannot play** (no file, or one that cannot be decoded) ends `END … FAILED` at once, and the next
-song is cued but not started, as the core already does. That holds on AUTO and LOOP lanes too: a failure never
-starts another song (nor does AUTO start a cue whose file is missing), so a lane whose songs all fail goes silent
-at the first failure with its next song cued (song 1 after the last, on a LOOP lane) and cannot spin.
+**A song that cannot play** (no file, one that cannot be decoded, a track Spotify refuses) ends `END … FAILED` at
+once. On an AUTO OFF lane the next song is cued but not started. **An AUTO lane skips it** (#52), so one broken
+file does not silence Break music during a game: the next song starts with the lane's MIX (fading in; nothing
+fades out). A cue whose file is missing is skipped the same way: it goes to Played (`WAITING`) without playing.
+A lane without LOOP skips to its end and then stops, as it would anyway. On a LOOP lane, after one full round of
+failures in a row (every entry failed or was skipped since the last song that played) the lane stops, song 1 is
+cued (what failed this round goes back in front, in order), and every screen is told in plain words through the
+usual warning:
+
+    101 WARNING
+    {"seq":31,"rev":40,"message":"Break music stopped: none of its songs can be played"}
+
+A song that plays (it finishes, or is stopped or replaced) starts the count again, and so does a press of PLAY,
+which tries a whole round again.
 
 **WebSocket framing.** A text message holds one or more complete lines (`\r\n` or `\n`). The server sends what
 one command or tick gives a screen as one message, so a `101` and its JSON always arrive together.
@@ -354,7 +364,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
 | `PLAY ch-layer [clip] [SEEK ms] [MIX ms] ALONGSIDE` | That play **mixes** with whatever sounds on the channel: it neither covers, suspends nor ends the other lanes, and a lane that starts later (higher or lower) neither covers nor ends it. It does not count as sounding over a covered lane, so that lane comes back as usual when the plain play above it stops. DUCK, VOLUME, MASTERVOLUME, CURVE and STOP apply as usual, and Stop music's per-lane STOPs stop it too. `PLAY` and `INFO` show `"alongside": true` on it (the key is left out otherwise). For preset pads and crowd sound effects (a horn over a cheer). A plain PLAY keeps the covering model. Only one Spotify track can sound at a time still (the dip) |
-| `LANE SET ch-layer AUTO ON\|OFF [MIX ms]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared, replaced or failed does not |
+| `LANE SET ch-layer AUTO ON\|OFF [MIX ms]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared or replaced does not. One that fails is skipped (see "A song that cannot play") |
 | `LANE SET ch-layer LOOP ON\|OFF` | `202`. OFF (the default): the lane ends after its last song. ON: once the last song has ended (nothing cued or waiting), the lane starts over: Played goes back to waiting in the order it played (first played, first again) and the first becomes the cue (`LOADBG`, `WAITING`). With AUTO ON the lane plays on into song 1 with its MIX, an endless playlist; with AUTO OFF the next press plays song 1. STOP on the last song wraps the cue to song 1 and starts nothing, as STOP never does. Any end but CLEAR wraps (finished, stopped, replaced, failed); a song played with `PLAY lane clip` is in Played and so comes round too. Turning LOOP ON on a lane that has played everything and plays nothing wraps it at once |
 
 This differs from CasparCG on purpose: there `LOADBG` replaces the background; here it adds to the lane, and
