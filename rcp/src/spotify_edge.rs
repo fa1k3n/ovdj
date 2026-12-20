@@ -48,7 +48,14 @@ pub fn start(s: &Shared, sp: Arc<Spotify>, mut fails: mpsc::UnboundedReceiver<Fa
         while let Some(job) = rx.recv().await {
             let (s, sp) = (s.clone(), sp.clone());
             tokio::spawn(async move {
-                let done = run(&sp, &job.op).await;
+                // A lookup that hangs answers 503 after the limit (it never holds up the screen's other commands).
+                let done = match tokio::time::timeout(crate::server::LOOKUP, run(&sp, &job.op)).await {
+                    Ok(d) => d,
+                    Err(_) => {
+                        eprintln!("spotify: no answer in {} s", crate::server::LOOKUP.as_secs());
+                        Done::Refused(503)
+                    }
+                };
                 s.act(|hub, now| hub.spotify_done(job, done, now)).await;
             });
         }

@@ -8,7 +8,10 @@
 //
 // With --proxy it serves the files only and passes /rcp through to a real rinkdj-rcp WebSocket.
 // Test hooks (GET): /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…,
-// /fake/play?lane=1-60&at=86000, /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false.
+// /fake/play?lane=1-60&at=86000, /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
+// /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
+// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run).
+// As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
 import net from 'node:net';
@@ -45,6 +48,7 @@ const channels = {
 };
 channels[1].layers[60].queue.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
+let session = { name: 'Saturday', modified: false };
 
 const P = (number, first, last) => ({ number, first, last });
 const events = [
@@ -97,10 +101,11 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, events } };
+  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, events }, session };
 }
 function event(name, body, topic = 'STATE') {
   rev++;
+  if (silent()) return;
   for (const c of clients) if (c.topics.has(topic)) { c.seq++; c.send(`101 ${name}\r\n${JSON.stringify({ seq: c.seq, rev, ...body })}\r\n`); }
 }
 const ovrBody = () => ({ game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
@@ -152,6 +157,35 @@ function run(c, p) {
     case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
     case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, events } })];
     case 'PING': return [ok(201), 'PONG'];
+    case 'PAUSE': case 'RESUME': {
+      // Explicit, as the real server: pausing a paused lane (or resuming a playing one) is OK and changes nothing.
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['401 ' + cmd + ' ERROR'];
+      if (!ln.foreground) return ['403 ' + cmd + ' ERROR'];
+      const want = cmd === 'PAUSE';
+      if (ln.foreground.paused !== want) {
+        if (want) { ln.foreground.position = pos(a); delete started[a]; } else started[a] = Date.now() - ln.foreground.position;
+        ln.foreground.paused = want;
+        setTimeout(() => event(cmd, { layer: a, clip: ln.foreground.clip, position: ln.foreground.position }));
+      }
+      return [ok(202)];
+    }
+    case 'SESSION': {
+      const op = (p[1] || '').toUpperCase();
+      if (op !== 'NEW' && op !== 'LOAD') return ['400 ERROR', p.join(' ')];
+      if (Object.values(channels).some(c => Object.values(c.layers).some(l => l.foreground || l.suspended))) return ['403 SESSION ERROR'];
+      if (op === 'LOAD' && p[2] !== session.name) return ['404 SESSION ERROR'];
+      for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { l.history = []; if (op === 'NEW') { l.background = null; l.queue = []; } }
+      Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false });
+      events.length = 0;
+      if (op === 'NEW') session = { name: null, modified: false };
+      setTimeout(() => {
+        event('STATE', { channels: snapshot(), match: { ...match, events } });
+        event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [] }, 'MATCH');
+        event('OVR', ovrBody(), 'MATCH');
+      });
+      return [ok(202)];
+    }
     case 'CLS': return [ok(200), ...Object.entries(clips).map(([k, v]) => `${k} ${v}`), ''];
     case 'PLAY': {
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
@@ -178,6 +212,7 @@ function run(c, p) {
     }
     case 'STOP': {
       const ch = (p[1] || '').split('-')[0];
+      lastStop = p.join(' ');
       setTimeout(() => { for (const l of Object.keys(channels[ch]?.layers || {})) { const ln = channels[ch].layers[l]; if (ln.suspended) { ln.history.push({ clip: ln.suspended.clip }); ln.suspended = null; } endLane(`${ch}-${l}`, 'STOPPED'); } });
       return [ok(202)];
     }
@@ -204,6 +239,18 @@ function run(c, p) {
     case 'MATCH': {
       const op = (p[1] || '').toUpperCase();
       if (op === 'INFO') return [ok(201), JSON.stringify(match)];
+      if (op === 'SET') {
+        // OVR's data rules while it is connected.
+        if (match.connected) return ['403 MATCH ERROR'];
+        const side = (p[2] || '').toUpperCase(), n = +p[3];
+        if (!['HOME', 'AWAY'].includes(side) || !(n >= 0)) return ['403 MATCH ERROR'];
+        const sc = [...match.score]; sc[side === 'HOME' ? 0 : 1] = n;
+        if (sc[0] !== match.score[0] || sc[1] !== match.score[1]) {
+          match.score = sc;
+          setTimeout(() => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, penalties: match.penalties }, 'MATCH'));
+        }
+        return [ok(202)];
+      }
       if (op === 'LOG') return [ok(200), ...events.map(e => JSON.stringify(e)), ''];
       if (op === 'GAMES') return [ok(201), JSON.stringify(games)];
       if (op === 'READ' || op === 'UNREAD') {
@@ -225,13 +272,32 @@ function run(c, p) {
   }
 }
 
+let silentUntil = 0, hold = '', lastStop = null;
+const received = [], ran = [];
+const remembered = new Map();   // HELLO name (else the connection) → Map(REQ id → {reply, at})
+const silent = () => Date.now() < silentUntil;
+
 function onLine(c, line) {
-  if (!line.trim()) return;
+  if (!line.trim() || silent()) return;
   let p = split(line), req = null;
   if ((p[0] || '').toUpperCase() === 'REQ') { req = p[1]; p = p.slice(2); }
+  received.push({ req, cmd: p.join(' ') });
+  if ((p[0] || '').toUpperCase() === 'HELLO') {
+    c.name = p[2] || null;
+    // The same screen again: the older connection is closed.
+    for (const o of clients) if (o !== c && o.name && o.name === c.name) o.sock.destroy();
+  }
+  const key = c.name ? '@' + c.name : c;
+  const mem = remembered.get(key) || new Map(); remembered.set(key, mem);
+  const was = req && mem.get(req);
+  if (was && Date.now() - was.at < 60000) { c.send(was.reply); return; }   // a resend: the same reply, not run again
   const reply = run(c, p);
+  ran.push(p.join(' '));
   if (req) reply[0] = `RES ${req} ${reply[0]}`;
-  c.send(reply.map(l => l + '\r\n').join(''));
+  const text = reply.map(l => l + '\r\n').join('');
+  if (req) mem.set(req, { reply: text, at: Date.now() });
+  if (hold && p.join(' ').toUpperCase().startsWith(hold)) return;   // run, but the reply is lost on the way
+  c.send(text);
 }
 
 // TIME once a second, and songs that end.
@@ -240,7 +306,7 @@ setInterval(() => {
     const [c, l] = a.split('-'); const fg = channels[c].layers[l].foreground;
     if (!fg) continue;
     if (Date.now() - s >= fg.length) { endLane(a, 'FINISHED'); continue; }
-    for (const cl of clients) if (cl.topics.has('TIME')) { cl.seq++; cl.send(`101 TIME\r\n${JSON.stringify({ seq: cl.seq, layer: a, position: Date.now() - s })}\r\n`); }
+    if (!silent()) for (const cl of clients) if (cl.topics.has('TIME')) { cl.seq++; cl.send(`101 TIME\r\n${JSON.stringify({ seq: cl.seq, layer: a, position: Date.now() - s })}\r\n`); }
   }
 }, 1000);
 
@@ -270,7 +336,7 @@ function upgrade(req, sock) {
       const data = Buffer.from(buf.subarray(o, o + len)); buf = buf.subarray(o + len);
       if (mask) for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
       if (op === 8) { sock.end(Buffer.from([0x88, 0])); return; }
-      if (op === 9) { sock.write(Buffer.concat([Buffer.from([0x8a, data.length]), data])); continue; }
+      if (op === 9) { if (silent()) continue; sock.write(Buffer.concat([Buffer.from([0x8a, data.length]), data])); continue; }
       if (op === 1) for (const l of data.toString().split(/\r?\n/)) onLine(c, l);
     }
   });
@@ -284,6 +350,9 @@ const server = http.createServer((req, res) => {
   if (u.pathname.startsWith('/fake/')) {
     const q = Object.fromEntries(u.searchParams);
     switch (u.pathname) {
+      case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
+      case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
+      case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
       case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;
       case '/fake/output': for (const ch of [1, 2]) { channels[ch].output = { state: q.state || 'ok', error: q.error || null }; event('OUTPUT', { channel: ch, output: channels[ch].output.state, error: channels[ch].output.error }); } break;
       case '/fake/ovr': match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); break;
@@ -332,6 +401,7 @@ server.on('upgrade', (req, sock, head) => {
     return;
   }
   if (Date.now() < refuseUntil) { sock.destroy(); return; }
+  if (silent()) { sock.on('error', () => {}); return; }   // a pulled cable: the upgrade hangs
   upgrade(req, sock);
 });
 server.listen(PORT, () => console.log(`rcp-web on http://127.0.0.1:${PORT}/ ${PROXY ? `(RCP from ${PROXY})` : '(fake RCP)'}`));
