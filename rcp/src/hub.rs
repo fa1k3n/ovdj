@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, Core, Event, Fx, Reply};
+use crate::core::{Audio, Core, Event, Fx, MediaChange, Reply};
 use crate::game::Game;
 use crate::line::{self, Addr, Command, Refusal, Topic};
 use crate::ovr;
@@ -224,6 +224,14 @@ impl Hub {
     pub fn failed(&mut self, lane: Addr, now: u64) -> Out {
         let mut out = self.tick(now);
         let fx = self.core.failed(lane, now);
+        self.send(fx, &mut out);
+        out
+    }
+
+    /// The media scanner saw the folder change (see [`Core::media_changed`]).
+    pub fn media(&mut self, change: &MediaChange, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.media_changed(change);
         self.send(fx, &mut out);
         out
     }

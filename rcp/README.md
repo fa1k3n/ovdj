@@ -11,19 +11,22 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/ovr.rs`: OVR's public pages (stats.swehockey.se) parsed into events and a line-up, and two parses compared.
   No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
-  (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `ovr page|lineup FILE` and `ovr fail` for the
-  OVR fetcher). The OVR pages in `tests/ovr/` have the site's structure with invented teams and people.
+  (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
+  `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher). The OVR pages in `tests/ovr/` have the site's
+  structure with invented teams and people.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
-  (`Folder` for now; the media scanner's index later). The device is behind a trait: rodio with feature `sound`,
+  (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
   a fake in the tests.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub.
+- `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
+- `src/config.rs` (feature `server`): `rinkdj.toml`.
 
 Try it by hand (fake audio, demo clips):
 
     cargo run -p rinkdj-rcp --features server     # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp
 
-With sound, the clips being the files in a folder (`goals/a` is `DIR/goals/a.mp3`, or `.flac .ogg .wav .m4a .opus`):
+With sound, the clips being the files in the media folder (`goals/a` is `DIR/goals/a.mp3`; see below):
 
     cargo run -p rinkdj-rcp --features server,sound -- --sound --media DIR
 
@@ -31,13 +34,68 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
+Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
+`--ovr`, `--game ID`. They override the config file. Without a media folder, a few demo clips.
+
 A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
 `DIR/index.html` while `ws://host:5271/rcp` stays RCP:
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
-Not built yet: the media scanner (#6), Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
+Not built yet: Spotify in the sound edge (a `spotify:` clip ends `FAILED` with `--sound`),
 LANE/SESSION/LOCK/BEGIN (answered 501).
+
+## The media folder
+
+As in CasparCG, songs are files in one folder on the server, and the server indexes it by itself:
+
+- Every file under the folder ending in `.mp3`, `.flac`, `.ogg`, `.oga`, `.wav`, `.m4a`, `.aac` or `.opus` is a
+  clip, named by its path without the extension: `goals/rock-the-rink.mp3` is `goals/rock-the-rink`. Hidden
+  files and folders (a leading `.`) are skipped. When two files give the same name, the first in order is used.
+- Title, artist and length come from the tags; a file without a title is named after the file. A file that
+  can't be read is left out and tried again at the next scan (it may still be being copied).
+- The index is cached in the data folder (`media-index.json`), keyed by path, size and modification time, so a
+  restart reads only new and changed files.
+- The folder is watched: a new, changed or removed file shows within 2 s (scanned once the folder has been
+  quiet for 0.3 s, at most 1.5 s after the first change).
+- A removed file's clip leaves `CLS`, and lanes that hold it report it `"missing": true`; `PLAY` of it answers
+  404 and it stays cued. A file with the same content under another name (now or later) is the same clip,
+  renamed: lanes and queues follow it to the new name. Content means SHA-256 over the size and the first and
+  last 64 KiB, so it is cheap on big files and network shares.
+- The sound edge finds a clip's file through the index (`MediaIndex::path`, its `Locate`).
+
+### Proposed spec addition: the `MEDIA` event
+
+Topic `STATE`. Sent when the media folder changed:
+
+    101 MEDIA
+    {"seq":7,"rev":12,"added":["goals/2027/rock-the-rink"],"removed":["pause/old"],"renamed":[{"from":"goals/rock-the-rink","to":"goals/2027/rock-the-rink"}]}
+
+- `added`: clips new in `CLS` (new files, files back again, the new names of renamed files) and clips whose
+  file changed (ask `CINF` again).
+- `removed`: clips whose file is gone; they are missing now.
+- `renamed`: the old name has left `CLS`; everything that held it now holds the new name.
+
+After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `QUEUE` again.
+A cue or queue entry whose file is gone carries `"missing": true` in `LOADBG`, `QUEUE` and `INFO`; the key is
+left out otherwise.
+
+## rinkdj.toml
+
+The server's settings, in the spirit of `casparcg.config`. Every key may be left out; command-line options
+override the file. `rinkdj.example.toml` shows them all. Unknown keys are an error, so typos don't pass.
+
+| Key | Default | |
+|---|---|---|
+| `paths.media` | none | The media folder. None: a few demo clips. `--media` |
+| `paths.data` | `$XDG_DATA_HOME/rinkdj` or `~/.local/share/rinkdj` | The server's own files (the media index cache). `--data` |
+| `rcp.address` | `127.0.0.1` | The address TCP and WebSocket listen on; `0.0.0.0` for other computers. `--listen`, `--ws` |
+| `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
+| `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
+| `[[channel]]` `id`, `output` | none | The sound output of each channel (not used yet). |
+| `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
+| `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
+| `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
 
 ## Proposed additions to the spec
 

@@ -10,7 +10,7 @@
 //! - When a song ends for any reason but CLEAR, it goes to Played and the next song from the queue is cued,
 //!   unless one is cued already. `END` is sent when the song starts to fade out.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Map, Value, json};
 
@@ -218,12 +218,33 @@ impl Fx {
     }
 }
 
+/// What the media scanner saw change in the folder since it last looked.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MediaChange {
+    /// Clips new to the index (new files, files back again, and the new names of renamed files), and clips
+    /// whose file changed.
+    pub added: Vec<(String, ClipInfo)>,
+    /// Clips whose file is gone: now missing.
+    pub removed: Vec<String>,
+    /// Old name → new name: the same content under another path. The old name leaves the index.
+    pub renamed: Vec<(String, String)>,
+}
+
+impl MediaChange {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty() && self.renamed.is_empty()
+    }
+}
+
 /// How long a covered or resumed song fades when no MIX is given.
 pub const FADE: u64 = 800;
 
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
     pub media: BTreeMap<String, ClipInfo>,
+    /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
+    /// under another name.
+    pub missing: BTreeSet<String>,
     /// The one Spotify cue held ready (only one Spotify track can sound at a time).
     hot: Option<Addr>,
 }
@@ -263,7 +284,7 @@ impl Core {
             output: None,
             lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect(),
         };
-        Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), hot: None }
+        Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None }
     }
 
     fn lane(&mut self, a: Addr) -> Result<&mut Lane, u16> {
@@ -309,8 +330,10 @@ impl Core {
                     Some(Run::Running) => {} // a double tap: nothing new to start
                     Some(_) => self.wake(*addr, mix.unwrap_or(FADE), now, &mut fx),
                     None => {
-                        let cue = lane.bg.take().ok_or(404u16)?;
-                        let info = self.clip(&cue.clip).map_err(|_| 404u16)?;
+                        // A missing clip answers 404 and stays cued, so it plays once its file is back.
+                        let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
+                        let info = self.clip(&clip)?;
+                        let cue = self.lane(*addr)?.bg.take().expect("cued");
                         let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running };
                         self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), now, &mut fx);
                     }
@@ -404,7 +427,9 @@ impl Core {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
         match &lane.bg {
             Some(c) => {
-                fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)}))
+                let mut body = json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)});
+                self.mark(&mut body, &c.clip);
+                fx.ev("LOADBG", body)
             }
             None => fx.ev("LOADBG", json!({"layer": a.to_string(), "clip": null})),
         }
@@ -412,7 +437,7 @@ impl Core {
 
     fn queue_event(&self, a: Addr, fx: &mut Fx) {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
-        fx.ev("QUEUE", json!({"layer": a.to_string(), "queue": queue_json(&lane.queue), "history": history_json(&lane.history)}));
+        fx.ev("QUEUE", json!({"layer": a.to_string(), "queue": self.queue_json(&lane.queue), "history": history_json(&lane.history)}));
     }
 
     /// Start `fg` in lane `a`: lanes below it are covered, lanes above it end.
@@ -699,8 +724,12 @@ impl Core {
             "volume": l.volume,
             "foreground": fg(true),
             "suspended": fg(false),
-            "background": l.bg.as_ref().map(|c| json!({"clip": c.clip, "seek": c.seek, "length": self.media.get(&c.clip).map(|i| i.length), "hot": !is_spotify(&c.clip) || self.hot == Some(a)})),
-            "queue": queue_json(&l.queue),
+            "background": l.bg.as_ref().map(|c| {
+                let mut b = json!({"clip": c.clip, "seek": c.seek, "length": self.media.get(&c.clip).map(|i| i.length), "hot": !is_spotify(&c.clip) || self.hot == Some(a)});
+                self.mark(&mut b, &c.clip);
+                b
+            }),
+            "queue": self.queue_json(&l.queue),
             "history": history_json(&l.history),
         })
     }
@@ -713,6 +742,99 @@ impl Core {
             v["output"] = json!({"state": o.state, "error": o.error});
         }
         v
+    }
+
+    /// `"missing": true` on a cue whose file is gone; nothing otherwise, so the usual JSON stays as it was.
+    fn mark(&self, body: &mut Value, clip: &str) {
+        if self.missing.contains(clip) {
+            body["missing"] = true.into();
+        }
+    }
+
+    fn queue_json(&self, q: &VecDeque<Cue>) -> Value {
+        q.iter()
+            .map(|c| {
+                let mut b = json!({"clip": c.clip, "seek": c.seek});
+                self.mark(&mut b, &c.clip);
+                b
+            })
+            .collect()
+    }
+
+    /// The media scanner saw the folder change: the index follows, a `MEDIA` event tells the screens, and lanes
+    /// holding a clip that was renamed, went missing or came back send `LOADBG` and `QUEUE` again.
+    pub fn media_changed(&mut self, ch: &MediaChange) -> Fx {
+        let mut fx = Fx::default();
+        if ch.is_empty() {
+            return fx;
+        }
+        fx.ev(
+            "MEDIA",
+            json!({
+                "added": ch.added.iter().map(|(c, _)| c).collect::<Vec<_>>(),
+                "removed": ch.removed,
+                "renamed": ch.renamed.iter().map(|(from, to)| json!({"from": from, "to": to})).collect::<Vec<_>>(),
+            }),
+        );
+        let mut touched = BTreeSet::new();
+        for (old, new) in &ch.renamed {
+            self.rename_clip(old, new);
+            touched.insert(new.clone());
+        }
+        for (clip, info) in &ch.added {
+            self.media.insert(clip.clone(), info.clone());
+            if self.missing.remove(clip) {
+                touched.insert(clip.clone());
+            }
+        }
+        for clip in &ch.removed {
+            self.clip_missing(clip);
+            touched.insert(clip.clone());
+        }
+        for (c, ch) in &self.channels {
+            for (n, l) in &ch.lanes {
+                let a = Addr { channel: *c, layer: Some(*n) };
+                if l.bg.as_ref().is_some_and(|b| touched.contains(&b.clip)) {
+                    self.cued(a, &mut fx);
+                }
+                if l.queue.iter().chain(&l.history).any(|q| touched.contains(&q.clip)) {
+                    self.queue_event(a, &mut fx);
+                }
+            }
+        }
+        fx
+    }
+
+    /// A file was renamed or moved: the clip takes the new name, and so does every lane that holds it (playing,
+    /// cued, queued or played). A clip that was missing is found again.
+    pub fn rename_clip(&mut self, old: &str, new: &str) {
+        if let Some(info) = self.media.remove(old) {
+            self.media.insert(new.into(), info);
+        }
+        if self.missing.remove(old) {
+            self.missing.remove(new);
+        }
+        let follow = |clip: &mut String| {
+            if clip == old {
+                *clip = new.into();
+            }
+        };
+        for l in self.channels.values_mut().flat_map(|c| c.lanes.values_mut()) {
+            if let Some(f) = &mut l.fg {
+                follow(&mut f.clip);
+            }
+            for q in l.bg.iter_mut().chain(&mut l.queue).chain(&mut l.history) {
+                follow(&mut q.clip);
+            }
+        }
+    }
+
+    /// A file is gone: the clip leaves the index (CLS, CINF), and lanes that hold it report it missing. Playing
+    /// it answers 404; a song already playing is left to the audio engine.
+    pub fn clip_missing(&mut self, clip: &str) {
+        if self.media.remove(clip).is_some() {
+            self.missing.insert(clip.into());
+        }
     }
 
     /// The state for SUBSCRIBE and INFO: everything, a channel or a lane.
@@ -732,10 +854,6 @@ impl Core {
             }
         }
     }
-}
-
-fn queue_json(q: &VecDeque<Cue>) -> Value {
-    q.iter().map(|c| json!({"clip": c.clip, "seek": c.seek})).collect()
 }
 
 fn history_json(h: &[Cue]) -> Value {
@@ -830,6 +948,53 @@ mod tests {
         assert_eq!(names(&fx), ["LOADBG"]);
         assert_eq!(fx.events[0].body["clip"], Value::Null);
         assert_eq!(c.channels[&1].lanes[&60].queue.len(), 1);
+    }
+
+    #[test]
+    fn a_renamed_clip_is_followed_by_the_lanes() {
+        let mut c = core();
+        let q = |clip: &str| Command::Queue { addr: at(60), op: QueueOp::Add { clip: clip.into(), seek: 0, at: None } };
+        c.apply(&play("goals/b", 60), 0).unwrap();
+        c.apply(&q("goals/a"), 0).unwrap();
+        c.apply(&q("goals/a"), 0).unwrap();
+        let fx = c.media_changed(&MediaChange { renamed: vec![("goals/a".into(), "goals/new".into())], ..Default::default() });
+        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "QUEUE"]);
+        assert_eq!(fx.events[0].body["renamed"], json!([{"from": "goals/a", "to": "goals/new"}]));
+        let lane = &c.channels[&1].lanes[&60];
+        assert_eq!(lane.bg.as_ref().unwrap().clip, "goals/new");
+        assert_eq!(lane.queue[0].clip, "goals/new");
+        assert!(c.media.contains_key("goals/new") && !c.media.contains_key("goals/a"));
+        // The playing song follows too, and goes to Played under its new name.
+        c.rename_clip("goals/b", "goals/b2");
+        c.tick(90_000);
+        assert_eq!(c.channels[&1].lanes[&60].history[0].clip, "goals/b2");
+    }
+
+    #[test]
+    fn a_missing_clip_stays_cued_answers_404_and_comes_back() {
+        let mut c = core();
+        c.apply(&Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: 0, mix: None }, 0).unwrap();
+        c.apply(&Command::Queue { addr: at(60), op: QueueOp::Add { clip: "goals/a".into(), seek: 0, at: None } }, 0).unwrap();
+        let fx = c.media_changed(&MediaChange { removed: vec!["goals/a".into()], ..Default::default() });
+        assert_eq!(names(&fx), ["MEDIA", "LOADBG", "QUEUE"]);
+        assert_eq!(fx.events[1].body["missing"], true);
+        assert_eq!(fx.events[2].body["queue"][0]["missing"], true);
+        assert_eq!(c.apply(&Command::Play { addr: at(60), clip: None, seek: 0, mix: None }, 0).unwrap_err(), 404);
+        assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
+        assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
+        assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
+        // Found again under a new name: no longer missing, and it plays.
+        let info = ClipInfo { length: 100_000, title: None, artist: None };
+        c.media_changed(&MediaChange {
+            added: vec![("goals/a2".into(), info)],
+            renamed: vec![("goals/a".into(), "goals/a2".into())],
+            ..Default::default()
+        });
+        assert!(c.missing.is_empty());
+        let info = c.info(Some(at(60)), 0).unwrap();
+        assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: 0, mix: None }, 0).unwrap();
+        assert_eq!(c.running(1_000), [(at(60), 1_000)]);
     }
 
     #[test]

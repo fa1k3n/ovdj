@@ -1,6 +1,7 @@
 //! `rinkdj-rcp`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
 //! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock.
-//! Without `--media` a few demo clips stand in for the media folder until the scanner is built (#6).
+//! The clips come from the media folder (`--media` or `rinkdj.toml`), scanned and watched; without one, a few
+//! demo clips.
 //!
 //! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
 //! one a screen picks with `MATCH GAME ID`.
@@ -8,45 +9,78 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use rcp::config::Config;
 use rcp::core::{ClipInfo, Core};
 use rcp::hub::Hub;
 use rcp::line::{Command, MatchOp};
+use rcp::media::{self, MediaIndex};
 use rcp::server::{AudioOut, Shared, serve};
+use rcp::sound::Locate;
 use tokio::net::TcpListener;
 
-const HELP: &str = "rinkdj-rcp [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--media DIR] [--ovr] [--game ID]
+const HELP: &str =
+    "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
+  --config  settings (see rinkdj.example.toml); the options below override it
+  --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
+  --data    where the media index is cached (default ~/.local/share/rinkdj)
   --listen  RCP over TCP (default 127.0.0.1:5270)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
   --sound   play through the default sound output (needs the `sound` feature)
-  --media   clips are the files in DIR: \"goals/a\" is DIR/goals/a.mp3 (or .flac .ogg .wav .m4a .opus)
   --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
   --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)";
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let (mut listen, mut ws, mut sound, mut media) = ("127.0.0.1:5270".to_string(), "127.0.0.1:5271".to_string(), false, None::<PathBuf>);
+    let (mut config_file, mut media_dir, mut data_dir, mut listen, mut ws, mut sound) = (None, None, None, None, None, false);
     let (mut ovr, mut game, mut web) = (false, None, None::<PathBuf>);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
+        let mut value = || args.next().unwrap_or_else(|| exit_help());
         match a.as_str() {
-            "--listen" => listen = args.next().unwrap_or_else(|| exit_help()),
-            "--ws" => ws = args.next().unwrap_or_else(|| exit_help()),
+            "--config" => config_file = Some(PathBuf::from(value())),
+            "--media" => media_dir = Some(PathBuf::from(value())),
+            "--data" => data_dir = Some(PathBuf::from(value())),
+            "--listen" => listen = Some(value()),
+            "--ws" => ws = Some(value()),
             "--sound" => sound = true,
-            "--media" => media = Some(args.next().unwrap_or_else(|| exit_help()).into()),
             "--ovr" => ovr = true,
-            "--web" => web = Some(args.next().unwrap_or_else(|| exit_help()).into()),
-            "--game" => game = Some(args.next().unwrap_or_else(|| exit_help())),
+            "--web" => web = Some(PathBuf::from(value())),
+            "--game" => game = Some(value()),
             _ => exit_help(),
         }
     }
+    let mut config = match &config_file {
+        Some(f) => Config::load(f).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(2)
+        }),
+        None => Config::default(),
+    };
+    config.paths.media = media_dir.or(config.paths.media);
+    config.paths.data = data_dir.or(config.paths.data);
+    let listen = listen.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.tcp_port));
+    let ws = ws.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.ws_port));
+    let ovr = ovr || config.ovr.follow;
+    let game = game.or(config.ovr.game.clone());
     if sound && !cfg!(feature = "sound") {
         eprintln!("--sound: this rinkdj-rcp is built without the `sound` feature");
         std::process::exit(2);
     }
     let mut core = Core::new();
-    match &media {
-        Some(dir) => core.media = lengths(dir),
+    let index = match &config.paths.media {
+        Some(root) => {
+            if !root.is_dir() {
+                eprintln!("the media folder {} is not a folder", root.display());
+                std::process::exit(2);
+            }
+            let mut index = MediaIndex::open(root, config.data().as_deref());
+            index.scan();
+            core.media = index.clips();
+            core.missing = index.missing().map(String::from).collect();
+            eprintln!("media: {} clips in {} ({} files read, the rest from the cache)", core.media.len(), root.display(), index.reads);
+            Some(Arc::new(std::sync::Mutex::new(index)))
+        }
         None => {
             for (clip, ms, title) in [
                 ("goals/rock-the-rink", 95_000, "Rock the Rink"),
@@ -57,9 +91,10 @@ async fn main() -> std::io::Result<()> {
             ] {
                 core.media.insert(clip.into(), ClipInfo { length: ms, title: Some(title.into()), artist: None });
             }
+            eprintln!("{} demo clips", core.media.len());
+            None
         }
-    }
-    eprintln!("{} clips", core.media.len());
+    };
     let channels: Vec<u32> = core.channels.keys().copied().collect();
     if let Some(dir) = web.as_ref().filter(|d| !d.join("index.html").is_file()) {
         eprintln!("--web: no index.html in {}", dir.display());
@@ -77,9 +112,28 @@ async fn main() -> std::io::Result<()> {
         hub.game.apply(&op).expect("a game id");
     }
 
-    let (audio, reports) =
-        if sound { start_sound(media.clone()) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
+    let locate: Box<dyn Locate> = match &index {
+        Some(ix) => Box::new(ix.clone()),
+        None => Box::new(rcp::sound::Folder(".".into())),
+    };
+    let (audio, reports) = if sound { start_sound(locate) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
     let shared = Shared::new(hub, audio);
+    // The watcher lasts as long as the server; what it sees goes to the hub.
+    let _watch = index.map(|ix| {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let s = shared.clone();
+        tokio::spawn(async move {
+            while let Some(change) = rx.recv().await {
+                let change: rcp::core::MediaChange = change;
+                eprintln!("media: {} added, {} removed, {} renamed", change.added.len(), change.removed.len(), change.renamed.len());
+                s.act(|hub, now| hub.media(&change, now)).await;
+            }
+        });
+        media::watch(ix, move |change| {
+            let _ = tx.send(change);
+        })
+        .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
+    });
     if ovr {
         follow(shared.clone());
     }
@@ -104,27 +158,15 @@ async fn main() -> std::io::Result<()> {
 }
 
 #[cfg(feature = "sound")]
-fn lengths(dir: &std::path::Path) -> std::collections::BTreeMap<String, ClipInfo> {
-    rcp::sound::lengths(dir)
-}
-
-#[cfg(not(feature = "sound"))]
-fn lengths(_dir: &std::path::Path) -> std::collections::BTreeMap<String, ClipInfo> {
-    eprintln!("--media: the lengths need the `sound` feature");
-    std::process::exit(2)
-}
-
-#[cfg(feature = "sound")]
 type Reports = Option<tokio::sync::mpsc::UnboundedReceiver<rcp::sound::Report>>;
 #[cfg(not(feature = "sound"))]
 type Reports = Option<tokio::sync::mpsc::UnboundedReceiver<()>>;
 
 /// The sound thread; what it reports comes back on the channel.
 #[cfg(feature = "sound")]
-fn start_sound(media: Option<PathBuf>) -> (AudioOut, Reports) {
-    use rcp::sound::{Folder, Speakers, spawn};
+fn start_sound(locate: Box<dyn Locate>) -> (AudioOut, Reports) {
+    use rcp::sound::{Speakers, spawn};
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let locate = Box::new(Folder(media.unwrap_or_else(|| ".".into())));
     let h = spawn(Speakers::default, locate, move |r| {
         let _ = tx.send(r);
     });
@@ -138,7 +180,7 @@ fn start_sound(media: Option<PathBuf>) -> (AudioOut, Reports) {
 }
 
 #[cfg(not(feature = "sound"))]
-fn start_sound(_media: Option<PathBuf>) -> (AudioOut, Reports) {
+fn start_sound(_locate: Box<dyn Locate>) -> (AudioOut, Reports) {
     unreachable!("checked in main")
 }
 
