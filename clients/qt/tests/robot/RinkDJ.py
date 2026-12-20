@@ -123,6 +123,14 @@ class RinkDJ:
                 self.rcp.kill()
             self.rcp = None
 
+    @keyword
+    def kill_engine(self):
+        """Stop the engine as a crash would: SIGKILL, with no chance to save on the way out."""
+        if self.engine:
+            self.engine.kill()
+            self.engine.wait(5)
+            self.engine = None
+
     # ---------- the desktop client ----------
 
     @keyword

@@ -1,0 +1,38 @@
+[package]
+name = "rinkdj-spotify"
+version = "0.1.0"
+edition = "2024"
+description = "RinkDJ's Spotify: links, the login, and Spotify's web player in a browser whose sound is tapped into a mix; shared by the engine and RCP"
+license = "GPL-3.0-only"
+
+[lib]
+name = "spotify"
+
+[features]
+# Without features: links, the redirect, the status, the simulation's tracks and the PCM buffer (no I/O).
+# The service: logging in (PKCE), the status as it changes, and the simulation (--spotify-sim).
+service = ["dep:tokio", "dep:oauth2", "dep:reqwest", "dep:tracing", "dep:serde_json"]
+# Spotify's samples as a rodio source.
+audio = ["dep:rodio"]
+# Spotify's web player in a browser this program starts, its sound tapped (needs Spotify Premium, the owner's
+# Spotify app, Firefox, and on Linux PipeWire with pulseaudio-utils). The page's WebSocket is served with axum.
+browser = ["service", "dep:axum", "dep:futures-util"]
+# A fallback player inside the program, through librespot.
+librespot = ["browser", "audio", "dep:librespot-core", "dep:librespot-playback", "dep:librespot-metadata"]
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["ws"], optional = true }
+futures-util = { version = "0.3", optional = true }
+librespot-core = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+librespot-metadata = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+librespot-playback = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+oauth2 = { version = "5", default-features = false, features = ["reqwest"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"], optional = true }
+rodio = { version = "0.23", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "io-util", "sync", "time"], optional = true }
+tracing = { version = "0.1", optional = true }
