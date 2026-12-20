@@ -10,7 +10,7 @@ name = "rcp"
 
 [features]
 # The network edges (rinkdj-rcp): TCP for trying RCP by hand from a terminal, and WebSocket; rinkdj.toml.
-server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "media"]
+server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "media"]
 # Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
 sound = ["dep:rodio"]
 # Spotify in the sound edge: Spotify's web player in a browser the server starts, its sound tapped into the lanes
@@ -27,6 +27,7 @@ workspace = true
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+getrandom = { version = "0.3", optional = true }
 rinkdj-spotify = { path = "../spotify" }
 rinkdj-store = { path = "../store" }
 rodio = { version = "0.23", optional = true }

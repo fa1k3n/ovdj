@@ -25,10 +25,31 @@ pub fn backup_of(path: &Path) -> PathBuf {
 
 /// Write `bytes` to `path` so that the file is always whole. With `backup`, the old file becomes `path.bak`.
 pub fn write_atomic(path: &Path, bytes: &[u8], backup: bool) -> std::io::Result<()> {
+    write(path, bytes, backup, false)
+}
+
+/// As [`write_atomic`] with a backup, for a file only its owner may read (0600 on Unix): secrets such as tokens.
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write(path, bytes, true, true)
+}
+
+fn write(path: &Path, bytes: &[u8], backup: bool, private: bool) -> std::io::Result<()> {
     static N: AtomicU64 = AtomicU64::new(0);
     let tmp = with_suffix(path, &format!(".tmp-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let res = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        if private {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            o.mode(0o600);
+            let f = o.open(&tmp)?;
+            // Also when a file of that name was left behind.
+            f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let mut f = o.open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
@@ -271,6 +292,20 @@ mod tests {
         std::fs::write(backup_of(&path), b"{").unwrap();
         assert!(matches!(load::<Vec<u32>>(&path), Loaded::Broken(_)));
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_private_file_is_for_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = dir();
+        let path = d.join("secrets.json");
+        write_private(&path, b"1").unwrap();
+        write_private(&path, b"2").unwrap();
+        for p in [&path, &backup_of(&path)] {
+            assert_eq!(std::fs::metadata(p).unwrap().permissions().mode() & 0o777, 0o600, "{}", p.display());
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "2");
     }
 
     #[test]

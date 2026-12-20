@@ -2,7 +2,9 @@
 // RCP on ws://HOST:PORT/rcp to drive every state of the screen (lanes, queue, duck, sound output, the match from
 // OVR with read marks, corrections, running penalties and the game list). No dependencies.
 //
-//   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271]
+//   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271] [--pair]
+//
+// With --pair every screen is taken as one on another computer: it must pair with the PIN 123456 first.
 //
 // With --proxy it serves the files only and passes /rcp through to a real rinkdj-rcp WebSocket.
 // Test hooks (GET): /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…,
@@ -23,6 +25,9 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const PORT = +opt('--port', 8080);
 const PROXY = opt('--proxy', null);
+const PAIRING = args.includes('--pair');
+const PIN = '123456';
+const tokens = new Map();   // token → {name, readonly}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 // ---------- the fake state ----------
@@ -124,8 +129,31 @@ function endLane(a, reason) {
 function run(c, p) {
   const cmd = (p[0] || '').toUpperCase();
   const ok = code => `${code} ${cmd} OK`;
+  if (!c.access) c.access = PAIRING ? 'none' : 'full';
+  const before = ['HELLO', 'PAIR', 'PING', 'VERSION', 'BYE'];
+  if ((c.access === 'none' && !before.includes(cmd)) || (cmd === 'PAIR' && p.length === 1 && c.access !== 'full')) return [`503 ${cmd} FAILED`];
   switch (cmd) {
-    case 'HELLO': return [ok(201), JSON.stringify({ server: 'RinkDJ 0.1 (fake)', protocol: '0.1' })];
+    case 'HELLO': {
+      const i = p.findIndex(w => w.toUpperCase() === 'TOKEN');
+      if (i > 0) {
+        const t = tokens.get(p[i + 1]);
+        if (!t || t.name !== p[2]) return [`503 ${cmd} FAILED`];
+        c.access = t.readonly ? 'readonly' : 'full';
+      }
+      return [ok(201), JSON.stringify({ server: 'RinkDJ 0.1 (fake)', protocol: '0.1', access: c.access })];
+    }
+    case 'PAIR': {
+      if (p.length === 1) return [ok(201), JSON.stringify({ pin: PIN, seconds: 300 })];
+      if (p[1] !== PIN || !p[2]) return ['403 PAIR ERROR'];
+      const token = crypto.randomBytes(32).toString('hex'), readonly = (p[3] || '').toUpperCase() === 'READONLY';
+      tokens.set(token, { name: p[2], readonly });
+      c.access = readonly ? 'readonly' : 'full';
+      return [ok(201), JSON.stringify({ name: p[2], token, readonly })];
+    }
+    case 'UNPAIR': {
+      for (const [t, v] of tokens) if (v.name === p[1]) tokens.delete(t);
+      return [ok(202)];
+    }
     case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
     case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, events } })];
     case 'PING': return [ok(201), 'PONG'];

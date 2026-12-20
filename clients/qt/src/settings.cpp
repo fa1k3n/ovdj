@@ -11,6 +11,8 @@ Settings::Settings(QObject *parent)
     m_url = normalizeUrl(m_store.value("engine", DefaultUrl).toString());
     if (m_url.isEmpty())
         m_url = DefaultUrl;
+    m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
+    m_rcpName = m_store.value("rcp-name").toString().trimmed();
 }
 
 void Settings::setSkin(const QString &skin) {

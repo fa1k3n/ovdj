@@ -3,20 +3,26 @@
 //! events of a screen on the other. With a web folder, the WebSocket port also serves its files (`/` is its
 //! `index.html`), so a browser screen loads from the server it talks to.
 //!
+//! A connection from the server's own machine (loopback) is trusted; any other must pair first (see
+//! [`crate::pair`]). A browser's WebSocket is taken only from this server's own pages, pages on the server's
+//! machine, or the origins listed in `rcp.origins`, so another web page open on a tablet cannot drive it.
+//!
 //! A connection that sends nothing for [`IDLE`] (15 s) is closed, so a half-open socket (a phone gone off the
 //! Wi-Fi) does not linger; screens send `PING` every few seconds. Accepted sockets also have TCP keepalive on.
 //! A command that waits on another site (`MATCH GAMES`) runs beside the connection's later commands, with a
 //! time limit, so it never holds them up; its reply comes when it is done (use `REQ` to match replies).
 
 use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::response::Response;
+use axum::extract::{ConnectInfo, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -47,17 +53,47 @@ pub struct Shared {
     audio: AudioOut,
     jobs: Arc<std::sync::OnceLock<JobOut>>,
     t0: Instant,
+    /// Web pages allowed to open the WebSocket besides the server's own and its machine's.
+    origins: Arc<Vec<String>>,
+    /// The names this machine goes by (its host name, and with `.local`), for its own pages.
+    names: Arc<Vec<String>>,
+    /// Which peers are the server's own machine: loopback.
+    trusted: fn(IpAddr) -> bool,
+    /// How long a connection may stay silent before it is closed.
     idle: Duration,
 }
 
 impl Shared {
     pub fn new(hub: Hub, audio: AudioOut) -> Shared {
-        Shared { hub: Arc::new(Mutex::new(hub)), senders: Arc::default(), audio, jobs: Arc::default(), t0: Instant::now(), idle: IDLE }
+        Shared {
+            hub: Arc::new(Mutex::new(hub)),
+            senders: Arc::default(),
+            audio,
+            jobs: Arc::default(),
+            t0: Instant::now(),
+            origins: Arc::default(),
+            names: Arc::new(host_names()),
+            trusted: local,
+            idle: IDLE,
+        }
     }
 
     /// Close connections silent for `idle` instead of [`IDLE`] (the tests).
     pub fn with_idle(mut self, idle: Duration) -> Shared {
         self.idle = idle;
+        self
+    }
+
+    /// Which peers count as the server's own machine (loopback; a test can pretend another loopback address is
+    /// another computer).
+    pub fn with_trusted(mut self, trusted: fn(IpAddr) -> bool) -> Shared {
+        self.trusted = trusted;
+        self
+    }
+
+    /// Let browser pages from these origins (`http://host:port`) open the WebSocket too.
+    pub fn with_origins(mut self, origins: Vec<String>) -> Shared {
+        self.origins = Arc::new(origins.iter().map(|o| o.trim_end_matches('/').to_ascii_lowercase()).collect());
         self
     }
 
@@ -105,9 +141,9 @@ impl Shared {
         }
     }
 
-    async fn connect(&self) -> (Id, mpsc::UnboundedReceiver<Option<Vec<String>>>) {
+    async fn connect(&self, peer: SocketAddr) -> (Id, mpsc::UnboundedReceiver<Option<Vec<String>>>) {
         let (tx, rx) = mpsc::unbounded_channel();
-        let id = self.hub.lock().await.connect();
+        let id = self.hub.lock().await.connect_from((self.trusted)(peer.ip()));
         self.senders.lock().unwrap_or_else(|p| p.into_inner()).insert(id, tx);
         (id, rx)
     }
@@ -120,10 +156,10 @@ impl Shared {
     /// Lines from a screen, one at a time; empty lines are skipped.
     async fn lines(&self, id: Id, text: &str) {
         for l in text.split('\n').map(|l| l.trim_end_matches('\r')).filter(|l| !l.trim().is_empty()) {
-            // `MATCH GAMES` reads the site first (unless the list is fresh), outside the hub and beside this
-            // connection's later commands, so a slow site holds up nothing else.
+            // `MATCH GAMES` reads the site first (unless the list is fresh; only for a screen that may ask), outside
+            // the hub and beside this connection's later commands, so a slow site holds up nothing else.
             #[cfg(feature = "ovr")]
-            if crate::ovr_fetch::looks_up(l) {
+            if crate::ovr_fetch::looks_up(l) && self.hub.lock().await.allowed(id, l) {
                 let (s, l) = (self.clone(), l.to_string());
                 tokio::spawn(async move {
                     if tokio::time::timeout(LOOKUP, crate::ovr_fetch::before_line(&s, &l)).await.is_err() {
@@ -146,13 +182,29 @@ pub async fn serve(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<Pat
 
 /// As [`serve`], with more routes on the WebSocket's port (Spotify's player page).
 pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>, more: Router) -> std::io::Result<()> {
+    // Screens from other computers can connect: the operator needs the PIN, so it goes to the log as it changes.
+    let remote = [&tcp, &ws].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback()));
     {
         let s = s.clone();
         tokio::spawn(async move {
             let mut every = tokio::time::interval(Duration::from_millis(50));
+            let mut shown = None;
             loop {
                 every.tick().await;
-                s.act(|hub, now| hub.tick(now)).await;
+                s.act(|hub, now| {
+                    if remote {
+                        let (pin, left) = hub.pairing.pin(now);
+                        if pin != shown {
+                            match &pin {
+                                Some(p) => eprintln!("pairing PIN for a new screen: {p} (for {} min)", left.div_ceil(60_000)),
+                                None => eprintln!("pairing closed after wrong PINs; a new PIN in {} min", left.div_ceil(60_000)),
+                            }
+                            shown = pin;
+                        }
+                    }
+                    hub.tick(now)
+                })
+                .await;
             }
         });
     }
@@ -160,7 +212,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
-    let app = app.with_state(s.clone()).merge(more);
+    let app = app.with_state(s.clone()).merge(more).into_make_service_with_connect_info::<SocketAddr>();
     let ws = axum::serve::ListenerExt::tap_io(ws, |sock| keepalive(sock));
     tokio::spawn(async move {
         if let Err(e) = axum::serve(ws, app).await {
@@ -173,7 +225,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
         let s = s.clone();
         tokio::spawn(async move {
             let (rd, mut wr) = sock.into_split();
-            let (id, mut rx) = s.connect().await;
+            let (id, mut rx) = s.connect(peer).await;
             eprintln!("#{id} {peer} connected (TCP)");
             let writer = tokio::spawn(async move {
                 while let Some(Some(lines)) = rx.recv().await {
@@ -203,14 +255,61 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
     }
 }
 
-async fn upgrade(ws: WebSocketUpgrade, State(s): State<Shared>) -> Response {
-    ws.on_upgrade(move |sock| websocket(s, sock))
+async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Shared>) -> Response {
+    let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
+    if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
+        eprintln!("{peer}: WebSocket refused for the web page {:?} (not this server's; see rcp.origins)", field(header::ORIGIN).unwrap_or(""));
+        return (StatusCode::FORBIDDEN, "This page may not control RinkDJ.\n").into_response();
+    }
+    ws.on_upgrade(move |sock| websocket(s, sock, peer))
+}
+
+/// A connection from the server's own machine.
+fn local(ip: IpAddr) -> bool {
+    ip.to_canonical().is_loopback()
+}
+
+/// The names this machine goes by: its host name, and the same with `.local` (mDNS).
+fn host_names() -> Vec<String> {
+    let h = std::fs::read_to_string("/proc/sys/kernel/hostname").or_else(|_| std::fs::read_to_string("/etc/hostname")).unwrap_or_default();
+    let h = h.trim().trim_end_matches(".local").to_ascii_lowercase();
+    if h.is_empty() { Vec::new() } else { vec![format!("{h}.local"), h] }
+}
+
+/// Whether a WebSocket from a page of this `Origin` is taken, `Host` being where the browser sent it:
+/// - no Origin: not a browser (a desktop screen, a test); pairing covers it;
+/// - a page on the server's machine (`localhost`, 127.x, ::1);
+/// - a page listed in `rcp.origins`;
+/// - the server's own page (Origin is the Host), when it was reached by an IP address or the machine's own
+///   name; any other name could be a web site whose name was pointed at the server (DNS rebinding).
+pub fn origin_ok(origin: Option<&str>, host: Option<&str>, allowed: &[String], names: &[String]) -> bool {
+    let Some(origin) = origin else { return true };
+    let origin = origin.trim_end_matches('/').to_ascii_lowercase();
+    if allowed.contains(&origin) {
+        return true;
+    }
+    let Some(authority) = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")) else { return false };
+    let name = hostname(authority);
+    let ip = name.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>().ok();
+    if name == "localhost" || name.ends_with(".localhost") || ip.is_some_and(local) {
+        return true;
+    }
+    let same = host.is_some_and(|h| h.eq_ignore_ascii_case(authority));
+    same && (ip.is_some() || names.iter().any(|n| n == name))
+}
+
+/// The host name of `host[:port]` (an IPv6 address keeps its brackets).
+fn hostname(authority: &str) -> &str {
+    if authority.starts_with('[') {
+        return authority.split_inclusive(']').next().unwrap_or(authority);
+    }
+    authority.rsplit_once(':').map_or(authority, |(h, _)| h)
 }
 
 /// One screen over WebSocket: what the hub has for it goes out as one text message per turn.
-async fn websocket(s: Shared, mut sock: WebSocket) {
-    let (id, mut rx) = s.connect().await;
-    eprintln!("#{id} connected (WebSocket)");
+async fn websocket(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
+    let (id, mut rx) = s.connect(peer).await;
+    eprintln!("#{id} {peer} connected (WebSocket)");
     let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
@@ -251,5 +350,44 @@ fn keepalive(sock: &tokio::net::TcpStream) {
     let ka = ka.with_retries(3);
     if let Err(e) = socket2::SockRef::from(sock).set_tcp_keepalive(&ka) {
         eprintln!("TCP keepalive: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn which_web_pages_may_open_the_websocket() {
+        let allowed = vec!["http://scoreboard.lan:8080".to_string()];
+        let names = vec!["rink-pc.local".to_string(), "rink-pc".to_string()];
+        let ok = |o: Option<&str>, h: Option<&str>| origin_ok(o, h, &allowed, &names);
+        // Not a browser.
+        assert!(ok(None, Some("10.0.0.5:5271")));
+        // The server's own page, by address or by its own name.
+        assert!(ok(Some("http://10.0.0.5:5271"), Some("10.0.0.5:5271")));
+        assert!(ok(Some("http://[fd00::5]:5271"), Some("[fd00::5]:5271")));
+        assert!(ok(Some("http://Rink-PC.local:5271"), Some("rink-pc.local:5271")));
+        // Pages on the server's machine.
+        assert!(ok(Some("http://localhost:8080"), Some("127.0.0.1:5271")));
+        assert!(ok(Some("http://127.0.0.1:3000"), Some("127.0.0.1:5271")));
+        assert!(ok(Some("http://[::1]:3000"), Some("[::1]:5271")));
+        // The allow-list.
+        assert!(ok(Some("http://scoreboard.lan:8080/"), Some("10.0.0.5:5271")));
+        // Another web site, a page that pretends to be the server by its name, a file, a sandbox.
+        assert!(!ok(Some("https://example.com"), Some("10.0.0.5:5271")));
+        assert!(!ok(Some("http://evil.example:5271"), Some("evil.example:5271")), "DNS rebinding");
+        assert!(!ok(Some("http://10.0.0.6:5271"), Some("10.0.0.5:5271")));
+        assert!(!ok(Some("null"), Some("10.0.0.5:5271")));
+        assert!(!ok(Some("file://"), Some("10.0.0.5:5271")));
+        assert!(!ok(Some("http://10.0.0.5:5271"), None));
+    }
+
+    #[test]
+    fn loopback_is_local() {
+        assert!(local("127.0.0.1".parse().unwrap()));
+        assert!(local("::1".parse().unwrap()));
+        assert!(local("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(!local("192.168.1.20".parse().unwrap()));
     }
 }
