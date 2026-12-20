@@ -203,8 +203,11 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let player = start_spotify(&sp, config.data(), &ws);
-    let (audio, reports) =
-        if sound { start_sound(locate, sp_ref(&player), routes) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
+    let (audio, reports) = if sound {
+        start_sound(locate, sp_ref(&player), routes)
+    } else {
+        (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None)
+    };
     for a in &restored {
         audio(a);
     }

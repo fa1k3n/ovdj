@@ -1803,8 +1803,8 @@ mod tests {
     #[test]
     fn the_output_is_news_once_and_replays_what_should_sound() {
         let mut c = core();
-        assert_eq!(names(&c.set_output(1, "ok", None)), ["OUTPUT"]);
-        assert!(c.set_output(1, "ok", None).events.is_empty(), "no news");
+        assert_eq!(names(&c.set_output(1, 1, "ok", None, None)), ["OUTPUT"]);
+        assert!(c.set_output(1, 1, "ok", None, None).events.is_empty(), "no news");
         assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"], json!({"state": "ok", "error": null}));
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&play("goals/a", 60), 1_000).unwrap();
@@ -1814,6 +1814,69 @@ mod tests {
             [Audio::Start { lane: at(60), clip: "goals/a".into(), from: 2_000, fade_in: 0 }, Audio::Pause { lane: at(60), fade: 0 }],
             "the suspended break music stays silent"
         );
+    }
+
+    fn output_event(fx: &Fx) -> Value {
+        Value::Object(fx.events.iter().find(|e| e.name == "OUTPUT").expect("OUTPUT").body.clone())
+    }
+
+    /// Requirements: RP-72, RP-74.
+    #[test]
+    fn each_output_has_its_state_and_the_channel_is_heard_while_an_unmuted_one_is_ok() {
+        let mut c = core();
+        c.set_outputs(1, vec![OutputState::new("Scarlett 2i2", false), OutputState::new("default", true)]);
+        let fx = c.set_output(1, 1, "ok", None, Some("Scarlett 2i2 USB"));
+        assert_eq!(
+            output_event(&fx),
+            json!({"channel": 1, "output": "ok", "error": null, "outputs": [
+                {"output": 1, "name": "Scarlett 2i2 USB", "state": "ok", "muted": false, "error": null},
+                {"output": 2, "name": "default", "state": "missing", "muted": true, "error": null},
+            ]})
+        );
+        c.set_output(1, 2, "ok", None, Some("System default (Built-in)"));
+        // The Scarlett is lost: the channel is not heard (its standby is muted), and nothing unmutes it.
+        let fx = c.set_output(1, 1, "lost", Some("The sound output stopped: unplugged".into()), None);
+        let ev = output_event(&fx);
+        assert_eq!((&ev["output"], &ev["error"]), (&json!("lost"), &json!("Scarlett 2i2 USB: The sound output stopped: unplugged")));
+        assert_eq!(ev["outputs"][1]["muted"], true, "the standby stays muted");
+        assert!(fx.audio.is_empty(), "nothing moves by itself");
+        assert!(c.output_up(1), "its voices play on, silent, on the standby");
+        let info = c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap();
+        assert_eq!(info["output"]["state"], "lost");
+        assert_eq!(info["outputs"][0]["state"], "lost");
+        // A screen unmutes the standby: the channel is heard again.
+        let (_, fx) = c.apply(&Command::Output { channel: 1, output: Some(2), op: OutputOp::Mute(Some(false)) }, 0).unwrap();
+        assert_eq!(output_event(&fx)["output"], "ok");
+        assert_eq!(fx.audio, [Audio::Mute { channel: 1, output: 2, muted: false }]);
+        let (_, fx) = c.apply(&Command::Output { channel: 1, output: Some(2), op: OutputOp::Mute(Some(false)) }, 0).unwrap();
+        assert!(fx.events.is_empty() && fx.audio.is_empty(), "no news");
+        // Every output muted: the channel is muted.
+        c.apply(&Command::Output { channel: 1, output: Some(1), op: OutputOp::Mute(Some(true)) }, 0).unwrap();
+        c.apply(&Command::Output { channel: 1, output: Some(2), op: OutputOp::Mute(Some(true)) }, 0).unwrap();
+        assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"]["state"], "muted");
+        c.set_output(1, 2, "lost", None, None);
+        assert!(!c.output_up(1), "no output left");
+    }
+
+    /// Requirements: RP-73, RP-75.
+    #[test]
+    fn the_outputs_are_listed_muted_and_tested_by_command() {
+        let mut c = core();
+        c.set_outputs(1, vec![OutputState::new("Scarlett 2i2", false), OutputState::new("default", true)]);
+        let out = |output, op| Command::Output { channel: 1, output, op };
+        let (r, _) = c.apply(&out(None, OutputOp::List), 0).unwrap();
+        assert_eq!(r, Reply::List(vec![r#"1 "Scarlett 2i2" missing MUTE OFF"#.into(), "2 default missing MUTE ON".into()]));
+        assert_eq!(c.apply(&out(Some(2), OutputOp::Mute(None)), 0).unwrap().0, Reply::One("ON".into()));
+        assert_eq!(c.apply(&out(Some(3), OutputOp::Mute(Some(true))), 0).unwrap_err(), 403);
+        assert_eq!(c.apply(&out(Some(0), OutputOp::Mute(None)), 0).unwrap_err(), 403);
+        assert_eq!(c.apply(&Command::Output { channel: 9, output: None, op: OutputOp::List }, 0).unwrap_err(), 401);
+        let (_, fx) = c.apply(&out(None, OutputOp::Test), 0).unwrap();
+        assert_eq!(fx.audio, [Audio::Test { channel: 1, output: None }]);
+        // Not while the channel plays; a paused song is no sound.
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        assert_eq!(c.apply(&out(Some(1), OutputOp::Test), 0).unwrap_err(), 403);
+        c.apply(&Command::Pause(at(60)), 0).unwrap();
+        assert_eq!(c.apply(&out(Some(2), OutputOp::Test), 0).unwrap().1.audio, [Audio::Test { channel: 1, output: Some(2) }]);
     }
 
     /// Requirements: RP-15.

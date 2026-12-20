@@ -1021,6 +1021,32 @@ mod tests {
     }
 
     /// Requirements: RP-52.
+    /// Requirements: RP-73, RP-75.
+    #[test]
+    fn output_commands() {
+        let out = |output, op| Ok(Command::Output { channel: 1, output, op });
+        assert_eq!(parse("MIXER 1 OUTPUT").cmd, out(None, OutputOp::List));
+        assert_eq!(parse("MIXER 1 OUTPUT 2 MUTE OFF").cmd, out(Some(2), OutputOp::Mute(Some(false))));
+        assert_eq!(parse("mixer 1 output 2 mute on").cmd, out(Some(2), OutputOp::Mute(Some(true))));
+        assert_eq!(parse("MIXER 1 OUTPUT 2 MUTE").cmd, out(Some(2), OutputOp::Mute(None)));
+        assert_eq!(parse("MIXER 1 OUTPUT 1 TEST").cmd, out(Some(1), OutputOp::Test));
+        assert_eq!(parse("MIXER 1 TEST").cmd, out(None, OutputOp::Test));
+        assert_eq!(parse("MIXER 1 OUTPUT 2").cmd, Err(Refusal::Missing));
+        for l in [
+            "MIXER 1-60 OUTPUT",
+            "MIXER 1-60 TEST",
+            "MIXER 1 OUTPUT 2 MUTE MAYBE",
+            "MIXER 1 OUTPUT 2 MUTE ON 300",
+            "MIXER 1 OUTPUT x MUTE",
+            "MIXER 1 TEST 2",
+        ] {
+            assert_eq!(parse(l).cmd, Err(Refusal::Bad), "{l}");
+        }
+        let cmd = |l: &str| parse(l).cmd.unwrap();
+        assert!(cmd("MIXER 1 OUTPUT").reads_only() && cmd("MIXER 1 OUTPUT 2 MUTE").reads_only());
+        assert!(!cmd("MIXER 1 OUTPUT 2 MUTE OFF").reads_only() && !cmd("MIXER 1 TEST").reads_only());
+    }
+
     #[test]
     fn spotify_commands() {
         let sp = |op| Ok(Command::Spotify(op));

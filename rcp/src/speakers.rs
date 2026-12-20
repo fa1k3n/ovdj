@@ -799,9 +799,11 @@ impl Backend for Cpal {
     fn list(&mut self) -> Result<Vec<Found>, String> {
         use rodio::DeviceTrait;
         use rodio::cpal::traits::HostTrait;
-        let r = self.host().output_devices().map_err(|e| e.to_string()).map(|ds| {
-            ds.filter_map(|d| d.id().ok().map(|id| Found { id: id.id().to_string(), description: describe(&d) })).collect()
-        });
+        let r = self
+            .host()
+            .output_devices()
+            .map_err(|e| e.to_string())
+            .map(|ds| ds.filter_map(|d| d.id().ok().map(|id| Found { id: id.id().to_string(), description: describe(&d) })).collect());
         if r.is_err() {
             // The sound server may have restarted: connect again next time.
             self.host = None;
@@ -879,4 +881,373 @@ pub fn list_outputs() -> Result<String, String> {
         s += "  (no output devices found)\n";
     }
     Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::num::NonZero;
+    use std::sync::atomic::AtomicU8;
+
+    use rodio::buffer::SamplesBuffer;
+
+    use super::*;
+    use crate::core::Curve;
+    use crate::sound::Move;
+
+    // The fake sound server: devices that come and go, and streams whose sources the test plays itself, as an
+    // output's thread would.
+
+    const PAUSED: u8 = 0;
+    const PLAYING: u8 = 1;
+    const STOPPED: u8 = 2;
+
+    struct FakeSrc {
+        src: Box<dyn Source + Send>,
+        state: Arc<AtomicU8>,
+    }
+
+    #[derive(Default)]
+    struct FakeStreamIn {
+        gone: Mutex<Option<String>>,
+        srcs: Mutex<Vec<FakeSrc>>,
+    }
+
+    #[derive(Default)]
+    struct World {
+        found: Vec<Found>,
+        /// Every open, by id ("default" for the default).
+        opened: Vec<String>,
+        streams: HashMap<String, Arc<FakeStreamIn>>,
+    }
+
+    #[derive(Clone, Default)]
+    struct Fake(Arc<Mutex<World>>);
+
+    impl Fake {
+        fn with(ids: &[&str]) -> Fake {
+            let f = Fake::default();
+            for id in ids {
+                f.plug(id);
+            }
+            f
+        }
+        fn plug(&self, id: &str) {
+            lock(&self.0).found.push(Found { id: id.into(), description: format!("{id} speaker") });
+        }
+        fn unplug(&self, id: &str) {
+            lock(&self.0).found.retain(|f| f.id != id);
+        }
+        /// The device's stream says it is gone.
+        fn fail(&self, id: &str) {
+            *lock(&lock(&self.0).streams[id].gone) = Some("unplugged".into());
+        }
+        fn opened(&self, id: &str) -> usize {
+            lock(&self.0).opened.iter().filter(|o| *o == id).count()
+        }
+        fn stream(&self, id: &str) -> Arc<FakeStreamIn> {
+            lock(&self.0).streams[id].clone()
+        }
+        /// The sources on a device: (channels, playing).
+        fn sources(&self, id: &str) -> Vec<(u16, u8)> {
+            lock(&self.stream(id).srcs).iter().map(|s| (s.src.channels().get(), s.state.load(Ordering::Relaxed))).collect()
+        }
+        /// `n` samples of the device's mix, as its thread would ask for them.
+        fn pull(&self, id: &str, n: usize) -> Vec<f32> {
+            let st = self.stream(id);
+            let mut srcs = lock(&st.srcs);
+            let mut out = vec![0.0; n];
+            for s in srcs.iter_mut().filter(|s| s.state.load(Ordering::Relaxed) == PLAYING) {
+                for x in out.iter_mut() {
+                    *x += s.src.next().unwrap_or(0.0);
+                }
+            }
+            out
+        }
+    }
+
+    struct FakeStream(Arc<FakeStreamIn>);
+    struct FakePlay(Arc<AtomicU8>);
+
+    impl Play for FakePlay {
+        fn play(&self) {
+            let _ = self.0.compare_exchange(PAUSED, PLAYING, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        fn pause(&self) {
+            let _ = self.0.compare_exchange(PLAYING, PAUSED, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        fn stop(&self) {
+            self.0.store(STOPPED, Ordering::Relaxed);
+        }
+    }
+
+    impl Drop for FakePlay {
+        fn drop(&mut self) {
+            self.stop();
+        }
+    }
+
+    impl Stream for FakeStream {
+        fn add(&self, src: Box<dyn Source + Send>) -> Box<dyn Play> {
+            let state = Arc::new(AtomicU8::new(PAUSED));
+            lock(&self.0.srcs).push(FakeSrc { src, state: state.clone() });
+            Box::new(FakePlay(state))
+        }
+        fn gone(&self) -> Option<String> {
+            lock(&self.0.gone).take()
+        }
+    }
+
+    impl Backend for Fake {
+        fn list(&mut self) -> Result<Vec<Found>, String> {
+            Ok(lock(&self.0).found.clone())
+        }
+        fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String> {
+            let mut w = lock(&self.0);
+            let key = id.unwrap_or("default").to_string();
+            w.opened.push(key.clone());
+            let name = match id {
+                None => "System default (Built-in)".to_string(),
+                Some(id) => w.found.iter().find(|f| f.id == id).map(|f| f.description.clone()).ok_or(format!("{id} is not there"))?,
+            };
+            let st = Arc::new(FakeStreamIn::default());
+            w.streams.insert(key, st.clone());
+            Ok((Box::new(FakeStream(st)), name))
+        }
+    }
+
+    /// A WAV file of `frames` stereo frames at 8 kHz: frame i is (i/10000, -i/10000), so where a song is shows in
+    /// its samples.
+    fn wav(frames: u32) -> tempfile::NamedTempFile {
+        let mut b = Vec::new();
+        let data = frames * 4;
+        b.extend(b"RIFF");
+        b.extend((36 + data).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend(1u16.to_le_bytes());
+        b.extend(2u16.to_le_bytes());
+        b.extend(8000u32.to_le_bytes());
+        b.extend((8000u32 * 4).to_le_bytes());
+        b.extend(4u16.to_le_bytes());
+        b.extend(16u16.to_le_bytes());
+        b.extend(b"data");
+        b.extend(data.to_le_bytes());
+        for i in 0..frames {
+            let v = (i as f32 / 10_000.0 * 32_768.0) as i16;
+            b.extend(v.to_le_bytes());
+            b.extend((-v).to_le_bytes());
+        }
+        let f = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+        std::fs::write(f.path(), b).unwrap();
+        f
+    }
+
+    fn full() -> Levels {
+        Levels { curve: Curve::Linear, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0) }
+    }
+
+    fn route(channel: u32, outputs: &[(&str, bool)]) -> Route {
+        Route { channel, outputs: outputs.iter().map(|(n, m)| (n.to_string(), *m)).collect(), mono: false }
+    }
+
+    fn states(h: &[(u32, usize, Health)]) -> Vec<(u32, usize, &'static str)> {
+        h.iter().map(|(c, n, h)| (*c, *n, h.output.as_str())).collect()
+    }
+
+    /// The left side of frame `f` of [`wav`].
+    fn at(f: usize) -> f32 {
+        f as f32 / 10_000.0
+    }
+
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 2e-4
+    }
+
+    /// Requirements: RP-71.
+    #[test]
+    fn every_output_of_a_channel_plays_the_same_voices_and_a_device_is_opened_once() {
+        let fake = Fake::with(&["usb", "bt"]);
+        let routes = [route(1, &[("usb", false), ("bt", false)]), route(2, &[("usb", false)])];
+        let mut s = Speakers::new(fake.clone(), &routes);
+        let h = s.check(0);
+        assert_eq!(states(&h), [(1, 1, "ok"), (1, 2, "ok"), (2, 1, "ok")]);
+        assert_eq!(h[1].2.name.as_deref(), Some("bt speaker"), "the description, for people");
+        assert_eq!((fake.opened("usb"), fake.opened("bt")), (1, 1), "channels 1 and 2 share the usb stream");
+        let f = wav(8000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        assert!(fake.pull("usb", 4).iter().all(|x| *x == 0.0), "silent until its first levels");
+        v.levels(&full());
+        let (a, b) = (fake.pull("usb", 200), fake.pull("bt", 200));
+        assert_eq!(a, b, "the same samples on both");
+        assert!(near(a[0], at(0)) && near(a[198], at(99)) && near(a[199], -at(99)), "{} {}", a[198], a[199]);
+        // Channel 2's voice is mixed into the same stream.
+        let mut v2 = s.open(2, f.path(), 0).unwrap().unwrap();
+        v2.levels(&full());
+        assert_eq!(fake.sources("usb").len(), 2);
+        assert_eq!(fake.sources("bt").len(), 1, "channel 2 is not on bt");
+        // Paused and stopped on every output.
+        v.pause();
+        assert_eq!(fake.sources("bt"), [(2, PAUSED)]);
+        v.play();
+        v.stop();
+        assert_eq!(fake.sources("bt"), [(2, STOPPED)]);
+    }
+
+    /// Requirements: RP-73.
+    #[test]
+    fn a_muted_output_plays_silence_and_unmuted_goes_on_from_where_the_song_is() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
+        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (1, 2, "ok")], "the muted output is opened too");
+        let f = wav(8000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        v.levels(&full());
+        assert_eq!(fake.sources("default"), [(2, PLAYING)], "it plays, silent");
+        assert_eq!(fake.pull("usb", 1000).len(), 1000);
+        assert!(fake.pull("default", 1000).iter().all(|x| *x == 0.0));
+        s.mute(1, 2, false);
+        let (a, b) = (fake.pull("usb", 1000), fake.pull("default", 1000));
+        assert!(b[0].abs() < a[0], "it comes up over the declick: {} {}", b[0], a[0]);
+        assert!(near(a[998], at(999)) && near(b[998], a[998]), "the same place in the song, no restart: {} {}", a[998], b[998]);
+        let ms = v.heard().position.unwrap();
+        assert!((125..=135).contains(&ms), "1000 frames at 8 kHz, and a chunk read ahead: {ms}");
+        s.mute(1, 1, true);
+        let a = fake.pull("usb", 200);
+        assert!(a[100..].iter().all(|x| *x == 0.0), "muted after the declick");
+    }
+
+    /// Requirements: RP-72, RP-74.
+    #[test]
+    fn each_output_has_its_health_and_a_lost_one_comes_back_on_the_same_device() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
+        s.check(0);
+        let f = wav(16_000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        v.levels(&full());
+        fake.pull("usb", 400);
+        fake.pull("default", 400);
+        // The stream says the usb device is gone: only its output is lost; the voice plays on on the other.
+        fake.fail("usb");
+        let h = s.check(100);
+        assert_eq!(states(&h), [(1, 1, "lost")]);
+        assert!(h[0].2.error.as_deref().is_some_and(|e| e.contains("unplugged")), "{h:?}");
+        fake.unplug("usb");
+        assert!(s.check(1000).is_empty() && fake.opened("usb") == 1, "tried again every 2 s, not sooner");
+        assert!(s.check(2100).is_empty(), "not there: still lost, no news");
+        // Nothing unmutes the standby by itself.
+        assert!(fake.pull("default", 400).iter().all(|x| *x == 0.0), "the standby stays muted");
+        // Plugged in again: back on the same device, the song joining from where it is.
+        fake.plug("usb");
+        assert_eq!(states(&s.check(4100)), [(1, 1, "ok")]);
+        assert_eq!(fake.opened("usb"), 3);
+        let a = fake.pull("usb", 400);
+        let d = fake.pull("default", 400);
+        assert!(d.iter().all(|x| *x == 0.0), "and stays muted");
+        // It was lost at frame 200; the standby moved the song on to frame 400 meanwhile: the usb output joins
+        // there, not where it left nor at the start.
+        assert!(a[398] > at(599) && a[398] < at(700), "from where the song is: {}", a[398]);
+        // A device that goes from the list while its stream says nothing is lost too, within LIST ms.
+        fake.unplug("usb");
+        assert_eq!(states(&s.check(4100 + LIST)), [(1, 1, "lost")]);
+    }
+
+    /// Requirements: RP-72.
+    #[test]
+    fn a_device_not_there_at_the_start_is_missing_and_tried_every_2_s() {
+        let fake = Fake::with(&[]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("bluez_output.speaker", false)])]);
+        let h = s.check(0);
+        assert_eq!(states(&h), [(1, 1, "missing")]);
+        assert_eq!(h[0].2.error.as_deref(), Some("No sound output: bluez_output.speaker is not there"));
+        let f = wav(800);
+        assert!(s.open(1, f.path(), 0).unwrap().is_none(), "no output: no voice (the hub plays it when one is there)");
+        assert!(s.open(1, Path::new("/no/such.wav"), 0).is_err(), "a missing file still shows");
+        s.check(1999);
+        assert_eq!(fake.opened("bluez_output.speaker"), 1);
+        fake.plug("bluez_output.speaker");
+        assert_eq!(states(&s.check(2000)), [(1, 1, "ok")]);
+    }
+
+    /// Requirements: RP-76.
+    #[test]
+    fn a_mono_channel_plays_both_sides_as_one() {
+        let fake = Fake::with(&[]);
+        let mut r = route(1, &[("default", false)]);
+        r.mono = true;
+        let mut s = Speakers::new(fake.clone(), &[r, route(2, &[("default", false)])]);
+        s.check(0);
+        let f = wav(8000);
+        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        v.levels(&full());
+        assert_eq!(fake.sources("default"), [(1, PLAYING)], "one channel");
+        let m = fake.pull("default", 100);
+        assert!(m.iter().all(|x| x.abs() < 1e-6), "left and right of this file cancel out: {:?}", &m[..4]);
+        // The mean of each frame, on a source of its own.
+        let buf = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), vec![0.5, 0.1, 1.0, 0.0]);
+        assert_eq!(Mono::new(buf).collect::<Vec<_>>(), [0.3, 0.5]);
+        // Channel 2 is not mono.
+        let mut v2 = s.open(2, f.path(), 0).unwrap().unwrap();
+        v2.levels(&full());
+        assert_eq!(fake.sources("default")[1], (2, PLAYING));
+    }
+
+    /// Requirements: RP-75.
+    #[test]
+    fn the_test_tone_plays_on_the_unmuted_outputs_or_on_the_one_asked() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
+        s.check(0);
+        s.test(1, None);
+        assert_eq!((fake.sources("usb"), fake.sources("default")), (vec![(1, PLAYING)], vec![]));
+        assert!(fake.pull("usb", 2000).iter().any(|x| x.abs() > 0.2), "a tone");
+        s.test(1, Some(2));
+        assert_eq!(fake.sources("default"), [(1, PLAYING)], "output 2 asked for, muted or not");
+        assert_eq!(Tone::new().count() as u32, Tone::RATE * Tone::MS / 1000);
+    }
+
+    /// Two legs of one voice: the one asked first moves the voice on, the other gets the same samples later; one
+    /// that falls more than half a second behind loses the oldest.
+    #[test]
+    fn the_tee_gives_every_leg_the_same_samples() {
+        let samples: Vec<f32> = (0..20_000).map(|i| i as f32).collect();
+        let tee = Tee::new(Box::new(SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), samples)));
+        let mute = Arc::new(AtomicBool::new(false));
+        let mut a = Leg::new(tee.clone(), mute.clone(), false);
+        let mut b = Leg::new(tee.clone(), mute.clone(), false);
+        let x: Vec<f32> = a.by_ref().take(300).collect();
+        let y: Vec<f32> = b.by_ref().take(300).collect();
+        assert_eq!(x, y);
+        a.by_ref().take(2000).count();
+        let rest: Vec<f32> = b.by_ref().take(200).collect();
+        assert!(rest.windows(2).any(|w| w[1] - w[0] > 1000.0), "b lost what was more than half a second old");
+        assert!(rest[199] >= 1800.0);
+        drop(b);
+        assert_eq!(a.by_ref().count(), 20_000 - 2300, "a plays to the end");
+    }
+
+    /// The source on the output's thread: the gain on every sample of every channel, and the time played.
+    #[test]
+    fn the_mixed_source_applies_the_gain_and_counts_what_it_played() {
+        let ctl = Arc::new(Ctl::default());
+        // One second of stereo at 1000 Hz, all ones.
+        let buf = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 2000]);
+        let mut m = Mixed::new(buf, ctl.clone());
+        ctl.set(&Levels { fade: Move { from: 0.0, to: 1.0, ms: 1000 }, ..full() });
+        let v: Vec<f32> = m.by_ref().take(1000).collect();
+        assert_eq!(v[0], v[1], "both channels of a frame have its gain");
+        assert!((v[500] - 0.25).abs() < 1e-6, "frame 250 is a quarter up: {}", v[500]);
+        assert_eq!(ctl.played(), 500);
+        assert!(!ctl.ended());
+        assert_eq!(m.by_ref().count(), 1000);
+        assert!(ctl.ended() && ctl.played() == 1000, "it ran out after one second");
+        // A gated source counts from its first sound.
+        let ctl = Arc::new(Ctl::default());
+        ctl.gate();
+        let mut sound = vec![0.0; 400];
+        sound.extend([0.5; 1600]);
+        let mut m = Mixed::new(SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), sound), ctl.clone());
+        assert_eq!(m.by_ref().count(), 2000);
+        assert_eq!(ctl.played(), 800, "the 200 ms of silence before it are not counted");
+    }
 }

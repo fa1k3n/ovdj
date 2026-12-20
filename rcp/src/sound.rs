@@ -809,8 +809,10 @@ mod tests {
         bad: Vec<PathBuf>,
         /// No output now.
         none: bool,
-        /// The next health to report.
-        health: Option<Health>,
+        /// The next healths to report: (channel, output, health).
+        health: Vec<(u32, usize, Health)>,
+        /// Outputs with no voices: the channels whose every output is down.
+        down: Vec<u32>,
     }
     impl FakeDevice {
         fn voice(&mut self) -> Box<dyn Voice> {
@@ -824,14 +826,20 @@ mod tests {
             if self.bad.iter().any(|b| b == path) {
                 return Err("could not be played: the file cannot be decoded".into());
             }
-            if self.none {
+            if self.none || self.down.contains(&_channel) {
                 return Ok(None);
             }
             Ok(Some(self.voice()))
         }
-        fn check(&mut self, now: u64) -> Option<Health> {
+        fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)> {
             *self.clock.lock().unwrap() = now;
-            self.health.take()
+            std::mem::take(&mut self.health)
+        }
+        fn mute(&mut self, channel: u32, output: usize, muted: bool) {
+            self.log.lock().unwrap().push((0, format!("mute {channel} {output} {muted}")));
+        }
+        fn test(&mut self, channel: u32, output: Option<usize>) {
+            self.log.lock().unwrap().push((0, format!("test {channel} {output:?}")));
         }
         fn open_spotify(&mut self, _channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
             if uri.ends_with(":bad") {
@@ -1020,17 +1028,69 @@ mod tests {
         assert!(s.apply(&start(60, "goals/a", 0), 0).is_empty());
     }
 
+    /// Requirements: RP-77.
+    #[test]
+    fn an_output_is_named_by_its_id_or_its_description_and_a_bad_name_lists_the_outputs() {
+        let found = [
+            Found { id: "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo".into(), description: "Scarlett 2i2 USB".into() },
+            Found { id: "bluez_output.00_11_22_33_44_55.1".into(), description: "JBL Charge 5".into() },
+        ];
+        assert_eq!(resolve("default", &found).unwrap(), "default");
+        assert_eq!(resolve("bluez_output.00_11_22_33_44_55.1", &found).unwrap(), "bluez_output.00_11_22_33_44_55.1");
+        assert_eq!(resolve("scarlett 2i2 usb", &found).unwrap(), found[0].id, "the description is kept as the stable id");
+        assert_eq!(resolve("alsa_output.usb-Other", &found).unwrap(), "alsa_output.usb-Other", "an id not plugged in now is missing, not an error");
+        let e = resolve("Scarlet 2i2", &found).unwrap_err();
+        assert!(e.contains("\"Scarlet 2i2\"") && e.contains("bluez_output.00_11_22_33_44_55.1  (JBL Charge 5)"), "{e}");
+        assert!(resolve("Speaker", &[]).unwrap_err().contains("none"));
+    }
+
+    fn health(output: Output) -> Health {
+        Health { output, error: (output != Output::Ok).then(|| "gone".into()), name: Some("Scarlett 2i2 USB".into()) }
+    }
+
     /// Requirements: RP-42.
     #[test]
     fn a_lost_output_drops_the_voices_and_is_reported() {
         let mut s = sound();
         s.apply(&start(60, "goals/a", 0), 0);
-        let lost = Health { output: Output::Lost, error: Some("gone".into()) };
-        s.device.health = Some(lost.clone());
-        assert_eq!(s.step(10), [Report::Output(lost)]);
+        let lost = health(Output::Lost);
+        s.device.health = vec![(1, 1, lost.clone())];
+        assert_eq!(s.step(10), [Report::Output { channel: 1, output: 1, health: lost }]);
         last(&s, 1);
         s.step(20);
         assert_eq!(last(&s, 1), "", "the voice is gone");
+    }
+
+    /// Requirements: RP-72, RP-74.
+    #[test]
+    fn the_voices_play_on_while_one_output_of_the_channel_is_ok() {
+        let mut s = sound();
+        s.device.health = vec![(1, 1, health(Output::Ok)), (1, 2, health(Output::Ok)), (2, 1, health(Output::Ok))];
+        s.step(0);
+        s.apply(&start(60, "goals/a", 0), 0);
+        s.apply(&Audio::Start { lane: Addr { channel: 2, layer: Some(10) }, clip: "sfx/x".into(), from: 0, fade_in: 0 }, 0);
+        // Output 1 of channel 1 goes: each output is reported on its own, and the voice plays on (on output 2).
+        s.device.health = vec![(1, 1, health(Output::Lost))];
+        assert_eq!(s.step(10), [Report::Output { channel: 1, output: 1, health: health(Output::Lost) }]);
+        s.apply(&Audio::Pause { lane: at(60), fade: 0 }, 20);
+        s.step(20 + GRACE);
+        assert!(said(&s, 1, "pause"), "the voice is still there");
+        // Its last output goes too: channel 1's voices go, channel 2's play on.
+        s.device.health = vec![(1, 2, health(Output::Lost))];
+        s.step(100);
+        last(&s, 1);
+        s.apply(&Audio::Resume { lane: at(60), fade_in: 0 }, 200);
+        s.apply(&Audio::Stop { lane: Addr { channel: 2, layer: Some(10) }, fade: 0 }, 200);
+        assert!(!said(&s, 1, "play") && said(&s, 2, "stop"), "channel 1's voice is gone, channel 2's is not");
+    }
+
+    /// Requirements: RP-73, RP-75.
+    #[test]
+    fn mute_and_the_test_tone_go_to_the_device() {
+        let mut s = sound();
+        s.apply(&Audio::Mute { channel: 1, output: 2, muted: false }, 0);
+        s.apply(&Audio::Test { channel: 2, output: None }, 0);
+        assert!(said(&s, 0, "mute 1 2 false") && said(&s, 0, "test 2 None"));
     }
 
     /// Requirements: RP-39.
@@ -1140,8 +1200,8 @@ mod tests {
             fn open(&mut self, _: u32, _: &Path, _: u64) -> Result<Option<Box<dyn Voice>>, String> {
                 Ok(None)
             }
-            fn check(&mut self, _: u64) -> Option<Health> {
-                None
+            fn check(&mut self, _: u64) -> Vec<(u32, usize, Health)> {
+                Vec::new()
             }
         }
         let r = Sound::new(NoSpotify, Box::new(Fake)).apply(&start(60, SA, 0), 0);
@@ -1218,35 +1278,5 @@ mod tests {
         g.set(&levels(Curve::Linear, Move { from: 1.0, to: 0.0, ms: 0 }), 1000);
         let v = frames(&mut g, 7);
         assert_eq!(v[..6].iter().map(|x| (x * 10.0).round() / 10.0).collect::<Vec<_>>(), [1.0, 0.8, 0.6, 0.4, 0.2, 0.0]);
-    }
-
-    /// The source on the output's thread: the gain on every sample of every channel, and the time played.
-    #[cfg(feature = "sound")]
-    #[test]
-    fn the_mixed_source_applies_the_gain_and_counts_what_it_played() {
-        use std::num::NonZero;
-
-        use rodio::buffer::SamplesBuffer;
-
-        let ctl = Arc::new(Ctl::default());
-        // One second of stereo at 1000 Hz, all ones.
-        let buf = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 2000]);
-        let mut m = Mixed::new(buf, ctl.clone());
-        ctl.set(&levels(Curve::Linear, Move { from: 0.0, to: 1.0, ms: 1000 }));
-        let v: Vec<f32> = m.by_ref().take(1000).collect();
-        assert_eq!(v[0], v[1], "both channels of a frame have its gain");
-        assert!((v[500] - 0.25).abs() < 1e-6, "frame 250 is a quarter up: {}", v[500]);
-        assert_eq!(ctl.played(), 500);
-        assert!(!ctl.ended());
-        assert_eq!(m.by_ref().count(), 1000);
-        assert!(ctl.ended() && ctl.played() == 1000, "it ran out after one second");
-        // A gated source counts from its first sound.
-        let ctl = Arc::new(Ctl::default());
-        ctl.gate();
-        let mut sound = vec![0.0; 400];
-        sound.extend([0.5; 1600]);
-        let mut m = Mixed::new(SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), sound), ctl.clone());
-        assert_eq!(m.by_ref().count(), 2000);
-        assert_eq!(ctl.played(), 800, "the 200 ms of silence before it are not counted");
     }
 }

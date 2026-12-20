@@ -1,0 +1,88 @@
+# Requirements: RP-72, RP-73, RP-74, RP-75
+# #58: a channel with several outputs, each with its health and mute. Channel 1 plays on a Scarlett with the
+# laptop's own output as a muted standby. The Scarlett is lost: every screen is told, the standby stays muted
+# (the server never unmutes or moves anything by itself), and a screen unmutes it; every screen gets that too.
+channel 1
+output 1 "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo"
+output 1 "default" MUTED
+lane 1-20 "Break music" RESUME ON
+media pause/organ 120000
+sound 1 1 ok
+sound 1 2 ok
+>> SUBSCRIBE STATE
+> MIXER 1 OUTPUT
+< 200 MIXER OK
+< 1 alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo ok MUTE OFF
+< 2 default ok MUTE ON
+<
+> INFO 1
+< 201 INFO OK
+<~ {"output":{"state":"ok","error":null},"outputs":[{"output":1,"name":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo","state":"ok","muted":false,"error":null},{"output":2,"name":"default","state":"ok","muted":true,"error":null}]}
+# The test tone, before the game: fine while nothing plays, refused while the channel plays.
+> MIXER 1 TEST
+< 202 MIXER OK
+> MIXER 1 OUTPUT 2 TEST
+< 202 MIXER OK
+>> PLAY 1-20 pause/organ
+> MIXER 1 TEST
+< 403 MIXER ERROR
+[bench]
+>> SUBSCRIBE STATE
+[screen]
+@ +60000
+# The Scarlett goes: the channel is not heard, as its only unmuted output is lost.
+sound 1 1 lost The sound output stopped: unplugged
+< 101 OUTPUT
+< {"channel":1,"output":"lost","error":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo: The sound output stopped: unplugged","outputs":[{"output":1,"name":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo","state":"lost","muted":false,"error":"The sound output stopped: unplugged"},{"output":2,"name":"default","state":"ok","muted":true,"error":null}]}
+[bench]
+< 101 OUTPUT
+<~ {"channel":1,"output":"lost"}
+# Nothing changes by itself: the standby is still muted after a while.
+[screen]
+@ +5000
+> MIXER 1 OUTPUT 2 MUTE
+< 201 MIXER OK
+< ON
+# The operator switches to the standby. The song goes on there, from where it is: nothing restarts.
+> MIXER 1 OUTPUT 2 MUTE OFF
+< 202 MIXER OK
+< 101 OUTPUT
+<~ {"channel":1,"output":"ok","error":null,"outputs":[{"output":1,"name":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo","state":"lost","muted":false,"error":"The sound output stopped: unplugged"},{"output":2,"name":"default","state":"ok","muted":false,"error":null}]}
+> MIXER 1 OUTPUT 2 MUTE OFF
+< 202 MIXER OK
+[bench]
+< 101 OUTPUT
+<~ {"channel":1,"output":"ok"}
+> MIXER 1 OUTPUT 2 MUTE ON
+< 202 MIXER OK
+< 101 OUTPUT
+<~ {"channel":1,"output":"lost"}
+> MIXER 1 OUTPUT 2 MUTE OFF
+< 202 MIXER OK
+< 101 OUTPUT
+<~ {"channel":1,"output":"ok"}
+[screen]
+< 101 OUTPUT
+<~ {"output":"lost"}
+< 101 OUTPUT
+<~ {"output":"ok"}
+# The Scarlett is back: it reports ok and plays (muted or not as it was), and stays as the operator left it.
+sound 1 1 ok
+< 101 OUTPUT
+<~ {"channel":1,"output":"ok","outputs":[{"output":1,"name":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo","state":"ok","muted":false,"error":null},{"output":2,"name":"default","state":"ok","muted":false,"error":null}]}
+[bench]
+< 101 OUTPUT
+<~ {"channel":1,"output":"ok"}
+[screen]
+# Bad commands: no output 3, no such channel, a lane is no channel.
+> MIXER 1 OUTPUT 3 MUTE ON
+< 403 MIXER ERROR
+> MIXER 2 OUTPUT
+< 401 MIXER ERROR
+> MIXER 1-20 OUTPUT
+< 403 MIXER ERROR
+# Mute is the running server's: at the next start default.toml decides again.
+restart
+> MIXER 1 OUTPUT 2 MUTE
+< 201 MIXER OK
+< ON

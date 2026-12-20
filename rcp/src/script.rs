@@ -23,11 +23,13 @@
 //!   connection is closed and the current one connects again, not subscribed.
 //! - `spotify fail URI`: Spotify could not play this track after it started.
 //! - `fail ch-layer`: the audio engine could not play the lane's song (no file, cannot be decoded).
+//! - `sound ch n ok|missing|lost|off [error words]`: the audio engine says how output n of the channel is.
 //! - `#` starts a comment; empty lines are skipped.
 //!
 //! Nothing is built in (#47): without setup the server has no channels and no lanes, as one started without a
 //! `default.toml`. The setup lines come first, before anything else:
 //! - `channel N`: the venue has channel N, as a `[[channel]]` in `default.toml`.
+//! - `output N "name" [MUTED]`: channel N's next output, as in its `outputs` (#58).
 //! - `lane ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF]`: the lane is there when the server
 //!   starts (as `LANE ADD` takes it), as when a saved state or a game type had it; no event, nothing saved yet.
 //! - `setup standard`: channels 1 and 2 and the lanes of a normal match ([`STANDARD`]), the lanes the server had
@@ -85,6 +87,16 @@ fn setup_line(core: &mut Core, l: &str) -> Option<Result<(), String>> {
         core.channels.extend(Core::with_channels([n]).channels);
         return Some(Ok(()));
     }
+    if let Some(rest) = l.strip_prefix("output ") {
+        let w = crate::line::split(rest).unwrap_or_default();
+        let (Some(n), Some(name)) = (w.first().and_then(|n| n.parse::<u32>().ok()), w.get(1)) else {
+            return Some(Err("output takes a channel and a name".into()));
+        };
+        let muted = w.get(2).is_some_and(|m| m.eq_ignore_ascii_case("MUTED"));
+        let Some(ch) = core.channels.get_mut(&n) else { return Some(Err(format!("channel {n} is not set up"))) };
+        ch.outputs.push(crate::core::OutputState::new(name, muted));
+        return Some(Ok(()));
+    }
     let rest = l.strip_prefix("lane ")?;
     let cmd = match crate::line::parse(&format!("LANE ADD {rest}")).cmd {
         Ok(c) => c,
@@ -124,6 +136,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     }
     // The venue: its channels stay over a restart; their lanes come from the saved state.
     let venue: Vec<u32> = core.channels.keys().copied().collect();
+    let venue_outputs: Vec<(u32, Vec<crate::core::OutputState>)> = core.channels.iter().map(|(c, ch)| (*c, ch.outputs.clone())).collect();
     let mut hub = Hub::new(core).with_store(Box::new(disk.clone()));
     hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
     let mut screens: HashMap<String, Screen> = HashMap::new();
@@ -170,6 +183,9 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 ensure_read(s)?;
             }
             let mut core = Core::with_channels(venue.iter().copied());
+            for (c, outs) in &venue_outputs {
+                core.set_outputs(*c, outs.clone());
+            }
             core.media = std::mem::take(&mut hub.core.media);
             hub = Hub::new(core).with_store(Box::new(disk.clone()));
             if let Some(json) = disk.state() {
@@ -239,6 +255,14 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             ensure_read(&screens[&cur])?;
             let a = crate::line::parse_addr(lane.trim()).filter(|a| a.layer.is_some()).ok_or_else(|| at("fail takes a lane".into()))?;
             let out = hub.failed(a, now);
+            deliver(out, &mut hub, now, &mut screens);
+        } else if let Some(rest) = l.strip_prefix("sound ") {
+            ensure_read(&screens[&cur])?;
+            let mut w = rest.splitn(4, ' ');
+            let (Some(c), Some(n), Some(state)) = (w.next().and_then(|c| c.parse().ok()), w.next().and_then(|n| n.parse().ok()), w.next()) else {
+                return Err(at("sound takes a channel, an output and a state".into()));
+            };
+            let out = hub.output_of(c, n, state, w.next().map(String::from), None, now);
             deliver(out, &mut hub, now, &mut screens);
         } else if let Some(uri) = l.strip_prefix("spotify fail ") {
             ensure_read(&screens[&cur])?;
