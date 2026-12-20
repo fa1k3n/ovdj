@@ -1,6 +1,7 @@
 // rinkdj-desktop: the Qt controller of rinkdj-engine.
 
 #include "automation.h"
+#include "deckhelper.h"
 #include "spotifycatcher.h"
 #include "engineclient.h"
 #include "rcpclient.h"
@@ -80,10 +81,17 @@ int main(int argc, char **argv) {
     if (!settings.rcpName().isEmpty())
         rcp.setName(settings.rcpName());
 
+    // the Stream Deck helper, an RCP client of the same server, when the setting is on (SD-11, SD-12)
+    DeckHelper deck;
+    deck.setRcpAddress(rcpAddress);
+    QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &DeckHelper::stop);
+
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Engine", &client);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Rcp", &rcp);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "DeckHelper", &deck);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpLog", &rcpView);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpCompletion", &completer);
 
@@ -103,6 +111,7 @@ int main(int argc, char **argv) {
         automation->util = &util;
         automation->rcp = &rcp;
         automation->rcpLog = &rcpView;
+        automation->deck = &deck;
         if (!ok || !automation->listen(port)) {
             qCritical("--automation: cannot listen on 127.0.0.1:%s", qPrintable(cli.value(autoOpt)));
             return 2;
@@ -114,6 +123,7 @@ int main(int argc, char **argv) {
     client.start();
     if (rcpAddress != "off")
         rcp.start();
+    deck.setEnabled(settings.deck());
     if (cli.isSet(termOpt))
         QMetaObject::invokeMethod(window, "toggleTerminal");
     return app.exec();

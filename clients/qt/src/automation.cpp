@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "deckhelper.h"
 #include "util.h"
 
 #include "engineclient.h"
@@ -144,7 +145,15 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         return r;
     }
     if (op == "settings")
-        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"engine", m_settings->engineUrl()}};
+        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"engine", m_settings->engineUrl()},
+                {"deck", m_settings->deck()}};
+    if (op == "deck") {
+        if (!deck)
+            return fail("no deck helper");
+        return {{"ok", true}, {"enabled", deck->enabled()}, {"running", deck->running()}, {"pid", deck->running() ? deck->pid() : 0},
+                {"rcp", deck->rcpConnected()}, {"deck", deck->deckConnected()}, {"error", deck->error()}, {"program", deck->program()},
+                {"skin", deck->skin()}, {"brightness", deck->brightness()}, {"config", deck->configFile()}};
+    }
     if (op == "shot") {
         QQuickWindow *w = m_window;
         if (req.contains("name")) {
