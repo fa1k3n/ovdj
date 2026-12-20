@@ -9,11 +9,13 @@
 //! Players' names are children's names: they stay in the hub's memory. The log here has counts, event types,
 //! times and the game's id, never names.
 
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use tokio::time::MissedTickBehavior;
 
 use crate::hub::Out;
+use crate::line::{Command, MatchOp};
 use crate::ovr::{self, Change};
 use crate::server::Shared;
 
@@ -24,10 +26,50 @@ pub const LINEUP_EVERY: Duration = Duration::from_secs(180);
 const FINAL_EVERY: u32 = 6;
 /// A plain name, nothing about the person running it.
 const AGENT: &str = "RinkDJ/0.1";
+/// The district on `/GamesByDate/{date}/ByTime/{district}`: 15 is Stockholm.
+pub const DISTRICT: u32 = 15;
+
+fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| reqwest::Client::builder().user_agent(AGENT).timeout(Duration::from_secs(8)).build().expect("an HTTP client"))
+}
+
+/// Before a line runs: for `MATCH GAMES`, the day's list is read from the site unless it was read in the last
+/// minute ([`crate::game::GAMES_FOR_MS`]). A failed read is logged, and the command answers 500.
+pub async fn before_line(s: &Shared, line: &str) {
+    let Ok(Command::Match(MatchOp::Games(date))) = crate::line::parse(line).cmd else { return };
+    let local = chrono::Local::now();
+    let (today, time) = (local.format("%Y-%m-%d").to_string(), local.format("%H:%M").to_string());
+    let date = date.unwrap_or_else(|| today.clone());
+    let mut fresh = false;
+    s.act(|hub, now| {
+        hub.game.today = Some(today.clone());
+        fresh = hub.game.games_fresh(&date, now);
+        Out::default()
+    })
+    .await;
+    if fresh {
+        return;
+    }
+    let r = get(client(), &format!("/GamesByDate/{date}/ByTime/{DISTRICT}"))
+        .await
+        .and_then(|b| ovr::parse_games(&b).ok_or_else(|| "not a games page".to_string()));
+    match r {
+        Ok(games) => {
+            eprintln!("ovr: games on {date}: {}", games.len());
+            s.act(|hub, now| {
+                hub.game.listed(&date, &games, &today, &time, now);
+                Out::default()
+            })
+            .await;
+        }
+        Err(e) => eprintln!("ovr: games on {date}: {e}"),
+    }
+}
 
 /// Runs for ever: follows whatever game the hub follows (`MATCH GAME`); the screens get the changes.
 pub async fn run(s: Shared) {
-    let client = reqwest::Client::builder().user_agent(AGENT).timeout(Duration::from_secs(8)).build().expect("an HTTP client");
+    let client = client();
     let mut every = tokio::time::interval(POLL);
     every.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut following: Option<String> = None;
@@ -50,7 +92,7 @@ pub async fn run(s: Shared) {
         }
         let Some(game) = game else { continue };
         let started = last.as_ref().is_some_and(|p| !p.events.is_empty());
-        if last.as_ref().is_some_and(|p| p.final_) && tick % FINAL_EVERY != 0 {
+        if last.as_ref().is_some_and(|p| p.final_) && !tick.is_multiple_of(FINAL_EVERY) {
             continue;
         }
 
@@ -59,7 +101,7 @@ pub async fn run(s: Shared) {
             Some((read, at)) => (!read || !started) && at.elapsed() >= LINEUP_EVERY,
         };
         if due {
-            let r = get(&client, &format!("/Game/LineUps/{game}"))
+            let r = get(client, &format!("/Game/LineUps/{game}"))
                 .await
                 .and_then(|b| ovr::parse_lineup(&b).ok_or_else(|| "not a line-up page".to_string()));
             match r {
@@ -82,7 +124,7 @@ pub async fn run(s: Shared) {
 
         let t0 = Instant::now();
         let r =
-            get(&client, &format!("/Game/Events/{game}")).await.and_then(|b| ovr::parse_events(&b).ok_or_else(|| "not an events page".to_string()));
+            get(client, &format!("/Game/Events/{game}")).await.and_then(|b| ovr::parse_events(&b).ok_or_else(|| "not an events page".to_string()));
         match r {
             Ok(page) => {
                 if last.as_ref().is_none_or(|l| l.updated != page.updated) {
