@@ -1,8 +1,9 @@
 //! `rinkdj-rcp`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
 //! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock. With it,
 //! songs play on the default output and their positions and ends come from the samples played.
-//! The clips come from the media folder (`--media` or `rinkdj.toml`), scanned and watched; without one, a few
-//! demo clips.
+//! The venue (channels, ports, the media folder, OVR) comes from `default.toml` in `$XDG_CONFIG_HOME/rinkdj`, or
+//! `--config FILE`; nothing is built in, so without one the server has no channels and no lanes (#47). The clips
+//! come from the media folder (`--media` or `default.toml`), scanned and watched; without one, a few demo clips.
 //!
 //! With the `spotify` feature, `spotify:track:…` clips play through Spotify's web player in a browser the server
 //! starts (with `--sound`), and the SPOTIFY commands log in and look up links. The login is kept in DATA/spotify,
@@ -29,7 +30,8 @@ use tokio::net::TcpListener;
 const HELP: &str =
     "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
-  --config  settings (see rinkdj.example.toml); the options below override it
+  --config  the venue instead of ~/.config/rinkdj/default.toml (see default.example.toml); the options below
+            override it. Without either: no channels and no lanes
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
   --data    where the state, the sessions, the media index, the Spotify login and the paired screens are kept
             (default ~/.local/share/rinkdj)
@@ -75,13 +77,14 @@ async fn main() -> std::io::Result<()> {
             _ => exit_help(),
         }
     }
-    let mut config = match &config_file {
-        Some(f) => Config::load(f).unwrap_or_else(|e| {
-            eprintln!("{e}");
-            std::process::exit(2)
-        }),
-        None => Config::default(),
-    };
+    let (mut config, config_file) = Config::find(config_file.as_deref()).unwrap_or_else(|e| {
+        eprintln!("the setup: {e}");
+        std::process::exit(2)
+    });
+    match &config_file {
+        Some(f) => eprintln!("setup from {}", f.display()),
+        None => eprintln!("no setup file ({} not found)", rcp::config::default_path().unwrap_or_else(|| rcp::config::FILE.into()).display()),
+    }
     config.paths.media = media_dir.or(config.paths.media);
     config.paths.data = data_dir.or(config.paths.data);
     let listen = listen.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.tcp_port));
@@ -92,7 +95,15 @@ async fn main() -> std::io::Result<()> {
         eprintln!("--sound: this rinkdj-rcp is built without the `sound` feature");
         std::process::exit(2);
     }
-    let mut core = Core::new();
+    let mut core = Core::with_channels(config.channel_ids());
+    if core.channels.is_empty() {
+        eprintln!("no channels set up: no lanes, and no sound device is opened. Add [[channel]] to default.toml and restart");
+    } else {
+        let list: Vec<String> = config.channels.iter().map(|c| format!("{} on {:?}", c.id.get_ref(), c.output)).collect();
+        eprintln!("channels: {}", list.join(", "));
+    }
+    // No channels: nothing can play, so no sound device is opened.
+    let sound = sound && !core.channels.is_empty();
     // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
     core.audio_timing = sound;
     let index = match &config.paths.media {
@@ -135,8 +146,10 @@ async fn main() -> std::io::Result<()> {
     let mut hub =
         Hub::new(core).with_pairing(rcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
     hub = hub.with_store(Box::new(store));
+    hub.setup_file = config_file.map(|f| f.display().to_string());
     hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    // A damaged state does not stop the server: it starts from the backup, or from the default lanes, and says so.
+    // A damaged state does not stop the server: it starts from the backup, or with no lanes, and says so. A saved
+    // state's lanes win: only a new state starts with none.
     let mut restored = Vec::new();
     match loaded {
         rinkdj_store::Loaded::Ok(st) => {
@@ -148,7 +161,7 @@ async fn main() -> std::io::Result<()> {
             hub.warn(why);
         }
         rinkdj_store::Loaded::Broken(why) => {
-            hub.warn(format!("{why}. Started with the default lanes: load a saved session."));
+            hub.warn(format!("{why}. Started with no lanes: load a saved session."));
         }
         rinkdj_store::Loaded::Missing => {}
     }

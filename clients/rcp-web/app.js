@@ -137,6 +137,17 @@ function stopCommands(channels) {
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}${alongside(addr)}`;
 }
+/**
+ * What to show instead of an empty page when the server has no channels (no default.toml, #47) or no lanes yet;
+ * null when it has lanes. `channels` is the state's channel map.
+ */
+function setupNote(channels) {
+  const chans = Object.values(channels || {});
+  if (!chans.length) return 'No channels set up — see default.toml on the server';
+  if (!chans.some(c => c && Object.keys(c.layers || {}).length)) return 'No lanes set up yet';
+  return null;
+}
+
 /** Sound effects (channel 2: Crowd SFX and the presets) play ALONGSIDE: they mix with what sounds, a horn over a cheer. */
 function alongside(addr) { return +String(addr).split('-')[0] === PRESET_CHANNEL ? ' ALONGSIDE' : ''; }
 
@@ -256,7 +267,7 @@ function waveBars(clip, n) {
 if (typeof module !== 'undefined') {
   module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     stoppableLanes, stopOrder, alongside, isPreset, nextPresetLayer, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, SLOT_MIN, SLOT_MAX };
+    lineupState, startOf, waveBars, setupNote, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
@@ -568,6 +579,7 @@ function main() {
 
   function applyState(st) {
     if (st.channels) {
+      S.stated = true;
       S.channels = st.channels;
       for (const [c, d] of Object.entries(S.duck)) if (S.channels[c]) S.channels[c].duck = d;
       const now = Date.now();
@@ -807,6 +819,9 @@ function main() {
     $('nav-game').classList.toggle('on', !setup && $('drawer').hidden);
     $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
+    const note = S.up && S.stated ? setupNote(S.channels) : null;
+    $('nosetup').hidden = !note;
+    if (note) $('nosetup').textContent = note;
     drawPads();
     drawAnn();
     drawEdit();

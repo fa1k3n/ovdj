@@ -1,5 +1,6 @@
 # Requirements: RP-01, RP-09, RP-10
 # LANE: the lanes themselves. A new lane fits between the default ones; a lane with a song in it stays.
+setup standard
 media goals/save 30000
 >> SUBSCRIBE STATE
 > LANE LIST 2
@@ -15,7 +16,7 @@ media goals/save 30000
 > LANE ADD 1-35 Again
 < 403 LANE ERROR
 > LANE ADD 3-10 Nowhere
-< 401 LANE ERROR
+< 401 LANE ERROR channel 3 is not in this server's setup (default.toml)
 > LANE ADD 1-36 "   "
 < 403 LANE ERROR
 > LANE LIST

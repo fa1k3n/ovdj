@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rcp::core::{Audio, ClipInfo, Core};
+use rcp::core::{Audio, ClipInfo};
 use rcp::hub::Hub;
 use rcp::server::{Shared, serve};
 use rinkdj_deck::helper::{self, Options, Status};
@@ -65,7 +65,8 @@ async fn face_until(frames: &mut watch::Receiver<Frame>, key: usize, what: &str,
 
 #[tokio::test(flavor = "multi_thread")]
 async fn keys_send_commands_and_faces_follow_the_events() {
-    let mut core = Core::new();
+    // The lanes of a normal match (#47: nothing is built in).
+    let mut core = rcp::script::standard();
     core.media.insert("goals/rock-the-rink".into(), ClipInfo { length: 95_000, title: None, artist: None });
     let shared = Shared::new(Hub::new(core), Arc::new(|_: &Audio| {}));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

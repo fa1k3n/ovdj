@@ -1,6 +1,7 @@
 # Requirements: RP-18, RP-24
 # The mixer: DUCK and MASTERVOLUME are a channel's, VOLUME a lane's. Without a level each answers what it is;
 # with one it is set, over the duration given, and every subscribed screen gets MIXER. The levels stay as given.
+setup standard
 media goals/glory 198000
 >> SUBSCRIBE STATE
 [bench]

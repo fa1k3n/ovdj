@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, alongside, isPreset, nextPresetLayer, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars } = createRequire(import.meta.url)('../app.js');
+  lineupState, startOf, waveBars, setupNote } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -53,6 +53,12 @@ for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-
 // The Crowd SFX pad plays ALONGSIDE: it mixes with what sounds on channel 2 instead of covering it.
 for (const st of ['cued', 'empty']) assert.equal(padCommand(st, '2-10'), 'PLAY 2-10 ALONGSIDE');
 assert.equal(alongside('1-60'), '');
+
+// RW-21 No channels (no default.toml, #47) or no lanes: the screen says so instead of an empty page.
+assert.equal(setupNote({}), 'No channels set up — see default.toml on the server');
+assert.equal(setupNote(undefined), 'No channels set up — see default.toml on the server');
+assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No lanes set up yet');
+assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 'a lane on channel 3 is enough');
 
 // New game: the session loaded, fresh; else a new one.
 assert.equal(newGameCommand({ name: 'Final 3', modified: true }), 'SESSION LOAD "Final 3" FRESH');

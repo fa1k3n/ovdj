@@ -1,5 +1,6 @@
 # Requirements: RP-20
 # The gain curve is a channel's setting: SQUARE by default, set from RCP, seen by every screen.
+setup standard
 >> SUBSCRIBE STATE
 > MIXER 1 CURVE
 < 201 MIXER OK

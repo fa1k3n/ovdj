@@ -486,6 +486,16 @@ try {
     await page.waitForSelector('#rows .row');
   });
 
+  await check('RW-21 a server with no channels set up: the screen says so, and the note goes once it has them', async () => {
+    assert.ok(await page.isHidden('#nosetup'));
+    await hook('/fake/nochannels');
+    await page.waitForSelector('#nosetup:not([hidden])');
+    assert.equal(await page.textContent('#nosetup'), 'No channels set up — see default.toml on the server');
+    await shot('no-channels');
+    await hook('/fake/nochannels?back=1');
+    await page.waitForSelector('#nosetup', { state: 'hidden' });
+  });
+
   await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
     await page.setViewportSize({ width: 1456, height: 816 });
     await page.click('#nav-game');

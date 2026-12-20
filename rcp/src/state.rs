@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use rinkdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
-use crate::core::{Audio, Core, Cue, Curve, Lane};
+use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane};
 use crate::game::Game;
 use crate::line::{Addr, MatchOp, MixerProp};
 
@@ -41,12 +41,13 @@ pub struct SavedLane {
     pub resume: bool,
     #[serde(default = "one")]
     pub volume: f64,
-    /// Back to back; a file from before AUTO has none, and the lane gets the default lane's (OFF for others).
+    /// Back to back; a file from before AUTO has none, and the lane gets what the lanes built in then
+    /// had (see `old_default`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<u64>,
-    /// LOOP; a file from before LOOP has none, and the lane gets the default lane's (OFF for others).
+    /// LOOP; a file from before LOOP has none: as AUTO.
     #[serde(rename = "loop", default, skip_serializing_if = "Option::is_none")]
     pub looping: Option<bool>,
     #[serde(default)]
@@ -161,21 +162,31 @@ pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
     core.channels.iter().map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: ch.duck, curve: ch.curve.name().into() })).collect()
 }
 
+/// A file from before AUTO (or LOOP) has none: its lane gets what the lanes built in then had. Intermission (1-10)
+/// and Break music (1-20) were AUTO ON (MIX 2000) and LOOP ON, the others OFF.
+fn old_default(channel: u32, layer: u32) -> bool {
+    channel == 1 && (layer == 10 || layer == 20)
+}
+
+/// The channels a show has lanes on that the core (the venue) does not have.
+pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
+    show.lanes.iter().filter(|(c, l)| !l.is_empty() && !core.channels.contains_key(c)).map(|(c, _)| *c).collect()
+}
+
 /// Put a show's lanes in the core, nothing playing. A channel the core does not have is left out; a channel the
 /// show does not have keeps its lanes. Gives what the audio engine must hear: every lane's volume.
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
-    let defaults = Core::new();
     for (c, lanes) in &show.lanes {
         let Some(ch) = core.channels.get_mut(c) else { continue };
         ch.lanes = lanes
             .iter()
             .map(|(n, s)| {
                 let mut l = Lane::new(&s.name, s.resume);
-                let default = defaults.channels.get(c).and_then(|ch| ch.lanes.get(n));
-                l.auto = s.auto.unwrap_or_else(|| default.is_some_and(|d| d.auto));
-                l.mix = s.mix.unwrap_or_else(|| default.filter(|d| d.auto == l.auto).map_or(0, |d| d.mix));
-                l.looping = s.looping.unwrap_or_else(|| default.is_some_and(|d| d.looping));
+                let old = old_default(*c, *n);
+                l.auto = s.auto.unwrap_or(old);
+                l.mix = s.mix.unwrap_or(if old && l.auto { AUTO_MIX } else { 0 });
+                l.looping = s.looping.unwrap_or(old);
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
                 l.waiting = s.waiting.iter().map(unsave).collect();
@@ -473,7 +484,7 @@ mod tests {
     }
 
     fn core() -> Core {
-        let mut c = Core::new();
+        let mut c = crate::script::standard();
         for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
             c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
         }
@@ -556,6 +567,24 @@ mod tests {
     }
 
     /// Requirements: RP-37.
+    /// Requirements: RP-33, RP-34.
+    #[test]
+    fn a_saved_state_brings_its_lanes_into_a_venue_with_none_and_a_channel_it_lacks_is_named() {
+        // A state from before #47, with the lanes that were built in then; the venue now has channel 1 only.
+        let old = r#"{"version":1,"show":{"lanes":{
+            "1":{"10":{"name":"Intermission","resume":true},"60":{"name":"Home goal","cued":{"clip":"goals/a"}}},
+            "2":{"10":{"name":"Crowd SFX"}}}}}"#;
+        let st: State = serde_json::from_str(old).unwrap();
+        let mut c = Core::with_channels([1]);
+        assert_eq!(channels_missing(&c, &st.show), [2]);
+        apply_show(&mut c, &st.show);
+        assert_eq!(c.channels[&1].lanes.keys().copied().collect::<Vec<_>>(), [10, 60], "the saved lanes win");
+        assert!(c.channels[&1].lanes[&10].auto && c.channels[&1].lanes[&10].looping, "as the built-in Intermission was");
+        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/a");
+        assert!(!c.channels.contains_key(&2), "no channel 2 in this venue");
+        assert!(channels_missing(&Core::with_channels([1, 2]), &st.show).is_empty());
+    }
+
     #[test]
     fn a_fingerprint_follows_the_show() {
         let c = core();

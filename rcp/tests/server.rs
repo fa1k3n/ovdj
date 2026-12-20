@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use rcp::core::{Audio, ClipInfo, Core};
+use rcp::core::{Audio, ClipInfo};
 use rcp::hub::Hub;
 use rcp::line::Addr;
 use rcp::server::{Shared, serve};
@@ -86,7 +86,7 @@ impl WsScreen {
 /// Requirements: RP-25.
 #[tokio::test]
 async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
-    let mut core = Core::new();
+    let mut core = rcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
     let played: Arc<Mutex<Vec<Audio>>> = Arc::default();
     let p = played.clone();
@@ -161,7 +161,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
 /// Requirements: RP-29, RP-31.
 #[tokio::test]
 async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused() {
-    let mut core = Core::new();
+    let mut core = rcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
     let shared = Shared::new(Hub::new(core), Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -228,7 +228,7 @@ async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
 /// Requirements: RP-26.
 #[tokio::test]
 async fn a_silent_connection_is_closed_and_a_pinging_one_stays() {
-    let (tcp_at, ws_at) = start(Hub::new(Core::new()), Duration::from_millis(400)).await;
+    let (tcp_at, ws_at) = start(Hub::new(rcp::script::standard()), Duration::from_millis(400)).await;
     let mut silent = TcpScreen::new(tcp_at).await;
     let mut talking = TcpScreen::new(tcp_at).await;
     let mut ws_silent = WsScreen::new(ws_at).await;
@@ -262,7 +262,7 @@ async fn a_slow_lookup_holds_up_nothing() {
             held.push(sock); // accepted, never answered
         }
     });
-    let mut hub = Hub::new(Core::new());
+    let mut hub = Hub::new(rcp::script::standard());
     hub.game.lists = true;
     let (tcp_at, _) = start(hub, Duration::from_secs(15)).await;
     let mut bench = TcpScreen::new(tcp_at).await;
@@ -275,7 +275,7 @@ async fn a_slow_lookup_holds_up_nothing() {
 /// Requirements: RP-26.
 #[tokio::test]
 async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
-    let (tcp_at, _) = start(Hub::new(Core::new()), Duration::from_millis(400)).await;
+    let (tcp_at, _) = start(Hub::new(rcp::script::standard()), Duration::from_millis(400)).await;
     let mut silent = TcpScreen::over(from_elsewhere(tcp_at).await);
     let mut talking = TcpScreen::over(from_elsewhere(tcp_at).await);
     talking.send("HELLO 0.1 phone\r\n").await;
@@ -296,7 +296,7 @@ async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
 /// Requirements: RP-22.
 #[tokio::test]
 async fn a_screen_that_reconnects_and_resends_gets_its_reply_and_the_command_runs_once() {
-    let mut core = Core::new();
+    let mut core = rcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
     let (_, ws_at) = start(Hub::new(core), Duration::from_secs(15)).await;
     let mut bench = WsScreen::new(ws_at).await;

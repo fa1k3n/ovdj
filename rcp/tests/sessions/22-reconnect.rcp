@@ -2,6 +2,7 @@
 # A screen whose connection drops (a tablet off the Wi-Fi) and comes back: it says HELLO with its name again,
 # a command resent with the same REQ id runs once and gets its first reply, and SUBSCRIBE gives it the whole
 # state again. Each screen's `seq` counts the events it was sent; `rev` counts the changes, the same for all.
+setup standard
 media goals/a 10000
 media goals/b 10000
 [bench]

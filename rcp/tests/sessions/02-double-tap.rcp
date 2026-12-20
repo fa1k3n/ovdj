@@ -1,5 +1,6 @@
 # Requirements: RP-04
 # Spec example "A double tap": the second PLAY has nothing new to start, answers OK and sends no event.
+setup standard
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
 >> LOADBG 1-60 goals/rock-the-rink SEEK 24000

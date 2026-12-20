@@ -9,7 +9,7 @@ license = "GPL-3.0-only"
 name = "rcp"
 
 [features]
-# The network edges (rinkdj-rcp): TCP for trying RCP by hand from a terminal, and WebSocket; rinkdj.toml.
+# The network edges (rinkdj-rcp): TCP for trying RCP by hand from a terminal, and WebSocket; default.toml (the venue).
 server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "media"]
 # Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
 sound = ["dep:rodio"]

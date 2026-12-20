@@ -1,5 +1,6 @@
 # Requirements: RP-49
 # The day's games: read from the site by the OVR edge (here a page with invented teams), at most once a minute.
+setup standard
 > MATCH GAMES
 < 501 MATCH FAILED
 ovr games 2026-12-20 ../ovr/games-by-date.html 14:12

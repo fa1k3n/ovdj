@@ -36,6 +36,9 @@ svg{display:block}
 .banner.down{background:#e8dcb3;color:#2e2717}
 .banner.sound{background:var(--danger);color:#fff;max-width:70vw;font-size:16px;padding:9px 20px}
 .banner.down:not([hidden])~.banner.sound{display:none}
+.banner.nosetup{background:#e8dcb3;color:#2e2717;font-size:16px;padding:9px 20px}
+.banner.down:not([hidden])~.banner.nosetup{display:none}
+.banner.sound:not([hidden])~.banner.nosetup{top:136px}
 body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:grayscale(.6)}
 
 /* top bar */
