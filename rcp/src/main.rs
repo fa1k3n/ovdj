@@ -46,7 +46,8 @@ rinkdj-rcp --list-outputs
             stats.swehockey.se (needs the `ovr` feature). Later starts keep what MATCH OVR ON|OFF last set
   --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)
   --spotify-sim        simulate Spotify: any login works and links give made-up tracks (needs the `spotify` feature)
-  --spotify-client-id  your Spotify app's Client ID (kept in DATA/spotify/app.json for later starts)
+  --spotify-client-id  your Spotify app's Client ID (kept in DATA/spotify/app.json for later starts); for private
+                       listening, not for games: https://developer.spotify.com/policy
   --spotify-window     show the Spotify player's browser window";
 
 /// The Spotify options.
