@@ -142,6 +142,8 @@ struct LaneSong {
     bool missing = false;
     /// It starts by itself after the one before (`AUTO`, #98).
     bool joined = false;
+    /// The entry as the server gives it: its part, how it starts, its fade.
+    QJsonObject e = {};
     /// Its place in the lane's plan, 1 the first: the order on the screen, for `CUE`, `MOVE … PLAN` and the like.
     int place = 0;
 };
@@ -159,6 +161,17 @@ struct LaneMix {
 QList<LaneMix> laneMixes(const QList<LaneSong> &songs);
 /// LOADBG for a played entry, as it was: its part of the song and how it starts.
 QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
+/// The songs of a lane's plan as the server gives them: the n-th is at n - 1.
+QJsonArray planOf(const QJsonObject &lane);
+/// LOADBG that puts an edited song in the place of the `at`-th of the plan.
+QString loadEdited(const QString &addr, const QJsonObject &entry, int at);
+/// An entry joined to the song before it by a "cut", a "mix" (crossfade) or a "delay" of `ms`, or by "end": it waits for a
+/// press. Spotify plays one song at a time, so between two of its songs a cut or a mix is a delay.
+QJsonObject joinedBy(QJsonObject entry, const QString &kind, qint64 ms, const QJsonObject &before);
+/// The commands that move one song without the rest of its mix: song `n` of the plan `from` to the place of song `at` (counted
+/// before anything moves) of `to`, joined to the song before it there, or a mix of its own. The songs it leaves stay
+/// a mix.
+QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, const QString &to, const QJsonArray &there, int at, bool joined);
 /// The song a lane previews now (`PLAY … PREVIEW`), else empty.
 QString previewClip(const QJsonObject &lane);
 /// A start point moved by `deltaMs`, kept within the song (0 to its length less 1 s; no upper bound when unknown).

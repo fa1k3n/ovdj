@@ -95,7 +95,29 @@ void RcpViews::build() {
             QStringList names;
             bool missing = false;
             for (int i = m.first; i < m.first + m.size; ++i) {
-                parts << QVariantMap{{"clip", all[i].clip}, {"st", all[i].st}};
+                const QJsonObject &e = all[i].e;
+                const double length = m_client->clipLength(all[i].clip) / 1000.0;
+                const bool own = e.contains("end");
+                const double start = (own ? e.value("seek") : starts.value(all[i].clip)).toDouble() / 1000.0;
+                double end = (own ? e.value("end") : ends.value(all[i].clip)).toDouble() / 1000.0;
+                if (end <= start || (length > 0 && end > length))
+                    end = length > start ? length : start + 30; // not known yet
+                const double delay = e.value("delay").toDouble() / 1000.0, mix = e.value("mix").toDouble() / 1000.0;
+                const bool early = length > 0 && end < length - 0.05;
+                parts << QVariantMap{{"clip", all[i].clip},
+                                     {"st", all[i].st},
+                                     {"entry", all[i].entry},
+                                     {"place", all[i].place},
+                                     {"name", songTitle(all[i].clip).section(QStringLiteral(" – "), -1)},
+                                     {"start", start},
+                                     {"end", end},
+                                     {"length", length},
+                                     {"spotify", all[i].clip.startsWith("spotify:")},
+                                     {"join", !all[i].joined ? "" : delay > 0 ? "delay" : mix > 0 ? "mix" : "cut"},
+                                     {"joinSec", delay > 0 ? delay : mix},
+                                     // without one of its own the server fades a second before an end point
+                                     {"fade", e.contains("fade") ? e.value("fade").toDouble() / 1000.0 : early ? std::min(1.0, (end - start) / 2) : 0.0},
+                                     {"missing", all[i].missing}};
                 names << songTitle(all[i].clip).section(QStringLiteral(" – "), -1); // the song without the artist: short
                 missing |= all[i].missing;
             }
@@ -335,6 +357,132 @@ QVariantList RcpViews::library(const QString &text) const {
         const QString name = songTitle(c), hay = plain(c + " " + name + " " + m_client->trackArtist(c));
         if (std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
             out << QVariantMap{{"clip", c}, {"title", name}, {"length", m_client->clipLength(c) / 1000.0}};
+    }
+    return out;
+}
+
+void RcpViews::replace(const QString &addr, int entry, const QJsonObject &e, const QString &what) {
+    if (e != planOf(lane(addr)).at(entry - 1).toObject())
+        send(loadEdited(addr, e, entry), what);
+}
+
+void RcpViews::setPart(const QString &addr, int entry, double start, double end) {
+    QJsonObject e = planOf(lane(addr)).at(entry - 1).toObject();
+    if (e.isEmpty())
+        return;
+    const qint64 length = m_client->clipLength(e.value("clip").toString());
+    qint64 to = qRound64(end * 1000);
+    if (length > 0)
+        to = std::min(to, length);
+    e["seek"] = std::max<qint64>(0, std::min(qRound64(start * 1000), to - 500));
+    e["end"] = to;
+    replace(addr, entry, e, "Song");
+}
+
+void RcpViews::setJoin(const QString &addr, int entry, const QString &kind, double sec) {
+    const QJsonArray all = planOf(lane(addr));
+    const QJsonObject e = all.at(entry - 1).toObject();
+    if (e.isEmpty())
+        return;
+    const QJsonObject before = entry > 1 ? all.at(entry - 2).toObject() : QJsonObject();
+    const QJsonObject to = joinedBy(e, kind, qRound64(sec * 1000), before);
+    if ((kind == "cut" || kind == "mix") && to.contains("delay"))
+        emit toast("Spotify plays one song at a time: a delay is what fits between two of its songs");
+    else
+        replace(addr, entry, to, "Join");
+}
+
+void RcpViews::unmix(const QString &addr, int mix) {
+    const QList<LaneMix> all = mixesOf(addr);
+    if (mix < 0 || mix >= all.size() || all[mix].st == "p")
+        return;
+    for (int i = 1; i < all[mix].size; ++i)
+        setJoin(addr, all[mix].first + 1 + i, "end", 0);
+}
+
+void RcpViews::setFade(const QString &addr, int entry, double sec) {
+    QJsonObject e = planOf(lane(addr)).at(entry - 1).toObject();
+    if (e.isEmpty())
+        return;
+    e["fade"] = std::max<qint64>(200, qRound64(sec * 1000));
+    replace(addr, entry, e, "Fade-out");
+}
+
+void RcpViews::moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined) {
+    if (lane(to).isEmpty())
+        return;
+    for (const QString &c : RcpRules::moveAlone(addr, planOf(lane(addr)), entry, to, planOf(lane(to)), at, joined))
+        send(c, "Move");
+}
+
+void RcpViews::insertSong(const QString &clip, const QString &to, int at, bool joined) {
+    if (clip.isEmpty() || lane(to).isEmpty())
+        return;
+    const QJsonArray all = planOf(lane(to));
+    at = std::clamp(at, 1, int(all.size()) + 1);
+    QJsonObject e{{"clip", clip}};
+    if (joined && at > 1)
+        e = joinedBy(e, "cut", 0, all.at(at - 2).toObject());
+    send(loadAgain(to, e, at), "Add");
+}
+
+void RcpViews::removeAlone(const QString &addr, int entry) {
+    const QJsonArray all = planOf(lane(addr));
+    const QJsonObject e = all.at(entry - 1).toObject(), next = all.at(entry).toObject();
+    if (e.isEmpty())
+        return;
+    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(entry), "Remove");
+    if (next.value("auto").toBool()) {
+        const QJsonObject to = joinedBy(next, e.value("auto").toBool() ? "cut" : "end", 0, entry > 1 ? all.at(entry - 2).toObject() : QJsonObject());
+        if (to != next)
+            send(loadEdited(addr, to, entry), "Remove");
+    }
+}
+
+void RcpViews::listen(const QString &addr, int entry, double sec) {
+    if (entry < 1)
+        return;
+    QString c = QString("PLAY %1 PREVIEW PLAN %2").arg(addr).arg(entry);
+    if (sec >= 0)
+        c += QString(" SEEK %1").arg(qRound64(sec * 1000));
+    send(c, "Listen", [this](const RcpMessage &m) {
+        if (m.code == 404)
+            emit toast("Listen: that song is not in the music folder");
+        else if (!m.ok())
+            emit toast("Listen: " + reason(m));
+    });
+}
+
+QVariantList RcpViews::wavePart(const QString &clip, double from, double to, int bars) {
+    if (clip.isEmpty() || clip.startsWith("spotify:") || !m_client->connected() || bars < 1 || to <= from)
+        return {};
+    // asked for in whole pieces of the song, so that a drag or a zoom asks for nothing new: long ones, or short and fine
+    const double piece = (to - from) / bars < 0.09 ? 10 : 60;
+    QVariantList out;
+    for (int i = 0; i < bars; ++i) {
+        const double a = from + (to - from) * i / bars, b = from + (to - from) * (i + 1) / bars;
+        const int k = int(std::max(0.0, a) / piece);
+        const QString key = QString("%1:%2:%3").arg(piece).arg(k).arg(clip);
+        auto it = m_parts.constFind(key);
+        if (it == m_parts.constEnd()) {
+            m_parts.insert(key, {}); // asked once
+            m_client->request(QString("WAVEFORM %1 SEEK %2 LENGTH %3").arg(RcpLine::quote(clip)).arg(qint64(k * piece * 1000)).arg(qint64(piece * 1000)),
+                              [this, key](const RcpMessage &m) {
+                                  if (!m.ok())
+                                      return;
+                                  m_parts[key] = m.json().value("peaks").toArray().toVariantList();
+                                  emit waveformsChanged();
+                              });
+            it = m_parts.constFind(key);
+        }
+        const int n = int(it->size());
+        double most = 0;
+        if (n) {
+            const int x = std::clamp(int((a - k * piece) / piece * n), 0, n - 1), y = std::clamp(int(std::ceil((b - k * piece) / piece * n)), x + 1, n);
+            for (int j = x; j < y; ++j)
+                most = std::max(most, it->at(j).toDouble());
+        }
+        out << most;
     }
     return out;
 }

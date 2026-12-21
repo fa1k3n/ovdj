@@ -16,6 +16,10 @@ var paths = {
     puck: ellipse(12, 9, 7, 3) + "M5 9v4c0 1.7 3.1 3 7 3s7-1.3 7-3V9M14 4l6-1",
     net: "M4 19V6h16v13M4 10h16M4 14h16M9 6v13M15 6v13",
     pause: "M9 5v14M15 5v14",
+    // goes on from where it stopped
+    carry: "M5 4v16M10 6l10 6-10 6z",
+    covers: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+    timeline: "M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4",
     whistle: "M3 10h9a5 5 0 1 1-5 5" + circle(12, 15, 1.4) + "M8 10V7h4",
     bolt: "M13 2 5 14h6l-1 8 8-12h-6l1-8Z",
     burst: circle(12, 12, 3.5) + "M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",

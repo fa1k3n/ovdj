@@ -14,6 +14,7 @@ Settings::Settings(QObject *parent)
         m_skin = m_skin == "solarized-light" ? "light" : "dark";
     m_fullScreen = m_store.value("full-screen", false).toBool();
     m_covers = m_store.value("covers", true).toBool();
+    m_timeline = m_store.value("timeline", false).toBool();
     m_deck = m_store.value("deck", false).toBool();
     // the deck's look was the old helper's own file (before #81): taken over once
     QJsonObject old;
@@ -55,6 +56,14 @@ void Settings::setCovers(bool on) {
     m_covers = on;
     m_store.setValue("covers", on);
     emit coversChanged();
+}
+
+void Settings::setTimeline(bool on) {
+    if (on == m_timeline)
+        return;
+    m_timeline = on;
+    m_store.setValue("timeline", on);
+    emit timelineChanged();
 }
 
 void Settings::setDeck(bool on) {

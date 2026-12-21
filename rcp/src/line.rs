@@ -220,6 +220,14 @@ pub enum Command {
         /// to Played, and an AUTO lane does not go on after it.
         preview: bool,
     },
+    /// `PLAY lane PREVIEW PLAN n [SEEK ms] [MIX ms]` (#98): the n-th song of the plan and the AUTO ones after it, heard as a press would
+    /// play them, from `seek` in the entry's song; the list stays as it is.
+    Try {
+        addr: Addr,
+        n: usize,
+        seek: Option<u64>,
+        mix: Option<u64>,
+    },
     /// `START ch-layer clip [ms]`: a song's start point on a lane, read or set.
     Start {
         addr: Addr,
@@ -310,8 +318,8 @@ pub enum Command {
     },
     Cls(Option<String>),
     Cinf(String),
-    /// `WAVEFORM clip` (#94): how loud the file is along its length, to draw it.
-    Waveform(String),
+    /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
+    Waveform(String, Option<(u64, u64)>),
     /// `THUMBNAIL RETRIEVE clip` (as in CasparCG): the picture in the file, for its cover.
     Thumbnail(String),
     Info(Option<Addr>),
@@ -362,7 +370,7 @@ impl Command {
                 | Command::Info(_)
                 | Command::Cls(_)
                 | Command::Cinf(_)
-                | Command::Waveform(_)
+                | Command::Waveform(..)
                 | Command::Thumbnail(_) => true,
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
@@ -637,9 +645,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let (alongside, preview) = (flag("ALONGSIDE"), flag("PREVIEW"));
             let rest: Vec<String> =
                 rest.iter().filter(|w| !w.eq_ignore_ascii_case("ALONGSIDE") && !w.eq_ignore_ascii_case("PREVIEW")).cloned().collect();
+            if clip.is_none() && preview {
+                let o = opts(&rest, &["SEEK", "MIX", "PLAN"])?;
+                let n = o.plan.ok_or(Refusal::Bad)? as usize;
+                return if alongside { Err(Refusal::Bad) } else { Ok(Command::Try { addr, n, seek: o.seek, mix: o.mix }) };
+            }
             let o = opts(&rest, &["SEEK", "MIX"])?;
-            // SEEK and PREVIEW go with a clip: the cue has its own start point and is the lane's next song.
-            if clip.is_none() && (o.seek.is_some() || preview) {
+            // SEEK goes with a clip: the cue has its own start point and is the lane's next song.
+            if clip.is_none() && o.seek.is_some() {
                 return Err(Refusal::Bad);
             }
             Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside, preview }
@@ -745,8 +758,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "CLS" => Command::Cls(p.first().cloned()),
         "CINF" => Command::Cinf(p.first().ok_or(Refusal::Missing)?.clone()),
         "WAVEFORM" => {
-            none_after(1)?;
-            Command::Waveform(p.first().ok_or(Refusal::Missing)?.clone())
+            let clip = p.first().ok_or(Refusal::Missing)?.clone();
+            let o = opts(&p[1..], &["SEEK", "LENGTH"])?;
+            let part = match (o.seek, o.length) {
+                (None, None) => None,
+                (from, Some(l)) if l > 0 => Some((from.unwrap_or(0), from.unwrap_or(0).saturating_add(l))),
+                _ => return Err(Refusal::Bad),
+            };
+            Command::Waveform(clip, part)
         }
         "THUMBNAIL" => {
             if !p.first().ok_or(Refusal::Missing)?.eq_ignore_ascii_case("RETRIEVE") {
@@ -1255,6 +1274,7 @@ mod tests {
             "LANE LIST",
             "START 1-60 a",
             "WAVEFORM goals/a",
+            "WAVEFORM goals/a SEEK 10000 LENGTH 5000",
             "THUMBNAIL RETRIEVE goals/a",
             "STREAMING",
             "STREAMING SPOTIFY",
@@ -1407,8 +1427,12 @@ mod tests {
             parse("play 1-60 goals/x seek 0 preview").cmd,
             Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, alongside: false, preview: true })
         );
-        // The cue is the lane's next song, never a preview.
+        // An entry of the list and what follows it by itself, only by its number (#98).
         assert_eq!(parse("PLAY 1-60 PREVIEW").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2").cmd, Ok(Command::Try { addr: a, n: 2, seek: None, mix: None }));
+        assert_eq!(parse("play 1-60 plan 2 seek 500 preview").cmd, Err(Refusal::Bad), "a clip called \"plan\" has no option 2");
+        assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2 SEEK 500 MIX 100").cmd, Ok(Command::Try { addr: a, n: 2, seek: Some(500), mix: Some(100) }));
+        assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2 ALONGSIDE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("ENDPOINT 1-60 goals/x 90000").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(Some(90000)) }));
         assert_eq!(parse("endpoint 1-60 goals/x none").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(None) }));
         assert_eq!(parse("ENDPOINT 1-60 goals/x").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: None }));

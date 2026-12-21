@@ -255,11 +255,45 @@ private slots:
         const QJsonObject named = J(R"({"played":[{"clip":"a","place":4}],"foreground":{"clip":"z"},"background":{"clip":"e","place":7}})");
         QCOMPARE(laneSongs(named)[1].clip, "z");
     }
+    // Requirements: DC-62. One song is moved out of its mix, or into one.
+    void oneSongMovesAlone() {
+        const QJsonArray l = planOf(J(R"({"background":{"clip":"a"},"waiting":[{"clip":"b","auto":true,"mix":2000},{"clip":"c","auto":true,"mix":0},{"clip":"d"}]})"));
+        QCOMPARE(l.size(), 4);
+        const auto mv = [&](int n, int at, bool joined) { return moveAlone("1-60", l, n, "1-60", l, at, joined); };
+        // the first one out, to the end: the song after it is the first now
+        QCOMPARE(mv(1, 5, false), QStringList({"MOVE 1-60 PLAN 1 4", "LOADBG 1-60 b PLAN 1 REPLACE"}));
+        // the middle one out: the ones left are cut together (c was already); a mix of its own
+        QCOMPARE(mv(2, 5, false), QStringList({"MOVE 1-60 PLAN 2 4", "LOADBG 1-60 b PLAN 4 REPLACE"}));
+        // the last of the mix becomes a mix where it is
+        QCOMPARE(mv(3, 4, false), QStringList({"LOADBG 1-60 c PLAN 3 REPLACE"}));
+        // a song alone into the mix, after its first
+        QCOMPARE(mv(4, 2, true), QStringList({"MOVE 1-60 PLAN 4 2", "LOADBG 1-60 d AUTO PLAN 2 REPLACE"}));
+        // the crossfade goes with the song it brought in
+        QCOMPARE(mv(1, 3, true), QStringList({"MOVE 1-60 PLAN 1 2", "LOADBG 1-60 b PLAN 1 REPLACE", "LOADBG 1-60 a AUTO PLAN 2 REPLACE"}));
+        QVERIFY(mv(2, 2, true).isEmpty()); // where it is
+        QVERIFY(mv(2, 3, true).isEmpty());
+        QVERIFY(mv(4, 5, false).isEmpty());
+        QVERIFY(mv(9, 1, false).isEmpty());
+        // to another pad: never joined to nothing
+        QCOMPARE(moveAlone("1-60", l, 1, "1-50", {}, 1, true), QStringList({"MOVE 1-60 PLAN 1 1 TO 1-50", "LOADBG 1-60 b PLAN 1 REPLACE"}));
+        const QJsonArray s = planOf(J(R"({"background":{"clip":"spotify:track:x"},"waiting":[{"clip":"b","auto":true},{"clip":"spotify:track:y","auto":true,"mix":1000}]})"));
+        // two Spotify songs left beside each other: a pause
+        QCOMPARE(moveAlone("1-60", s, 2, "1-50", {}, 1, false),
+                 QStringList({"MOVE 1-60 PLAN 2 1 TO 1-50", "LOADBG 1-60 spotify:track:y AUTO DELAY 500 PLAN 2 REPLACE", "LOADBG 1-50 b PLAN 1 REPLACE"}));
+    }
+    void howASongFollows() {
+        const QJsonObject e = J(R"({"clip":"b","seek":1000,"end":9000,"fade":4000})"), a = J(R"({"clip":"a"})");
+        const auto say = [&](const char *kind, int ms) { return loadEdited("1-60", joinedBy(e, kind, ms, a), 2); };
+        QCOMPARE(say("cut", 0), "LOADBG 1-60 b SEEK 1000 LENGTH 8000 AUTO FADE 4000 PLAN 2 REPLACE");
+        QCOMPARE(say("mix", 2500), "LOADBG 1-60 b SEEK 1000 LENGTH 8000 AUTO MIX 2500 FADE 4000 PLAN 2 REPLACE");
+        QCOMPARE(say("delay", 1500), "LOADBG 1-60 b SEEK 1000 LENGTH 8000 AUTO DELAY 1500 FADE 4000 PLAN 2 REPLACE");
+        QCOMPARE(loadEdited("1-60", joinedBy(joinedBy(e, "mix", 2500, a), "end", 0, a), 2), "LOADBG 1-60 b SEEK 1000 LENGTH 8000 FADE 4000 PLAN 2 REPLACE");
+    }
     void aPlayedSongIsLoadedAsItWas() {
-        QCOMPARE(loadAgain("1-20", J(R"({"clip":"a b","seek":500})"), 1), "LOADBG 1-20 \"a b\" AT 1");
+        QCOMPARE(loadAgain("1-20", J(R"({"clip":"a b","seek":500})"), 1), "LOADBG 1-20 \"a b\" PLAN 1");
         QCOMPARE(loadAgain("1-20", J(R"({"clip":"a","seek":39500,"end":55500,"auto":true,"mix":4000,"fade":4000})"), 3),
-                 "LOADBG 1-20 a SEEK 39500 LENGTH 16000 AUTO MIX 4000 FADE 4000 AT 3");
-        QCOMPARE(loadAgain("1-20", J(R"({"clip":"a","auto":true,"mix":0,"delay":500})"), 2), "LOADBG 1-20 a AUTO DELAY 500 AT 2");
+                 "LOADBG 1-20 a SEEK 39500 LENGTH 16000 AUTO MIX 4000 FADE 4000 PLAN 3");
+        QCOMPARE(loadAgain("1-20", J(R"({"clip":"a","auto":true,"mix":0,"delay":500})"), 2), "LOADBG 1-20 a AUTO DELAY 500 PLAN 2");
     }
 
     // Requirements: DC-50. A preview is not one of the lane's songs: the previewed cue is shown once, not also as

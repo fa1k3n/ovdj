@@ -77,6 +77,25 @@ public:
     /// Asks the server for a link's tracks; they come in `linked`.
     Q_INVOKABLE void lookUp(const QString &link);
     QStringList linked() const { return m_linked; }
+    // the timeline (#98): `entry` is the song's place in the lane's plan, 1 the first; times in seconds
+    /// The part of the song that plays.
+    Q_INVOKABLE void setPart(const QString &addr, int entry, double start, double end);
+    /// How it follows the song before it: "cut", "mix", "delay" (of `sec`), or "end": it waits for a press.
+    Q_INVOKABLE void setJoin(const QString &addr, int entry, const QString &kind, double sec);
+    /// Every song of a mix (its place in the lane's `mixes`) waits for a press of its own; each keeps its part.
+    Q_INVOKABLE void unmix(const QString &addr, int mix);
+    /// The fade-out at its end; never so short that it is a pop.
+    Q_INVOKABLE void setFade(const QString &addr, int entry, double sec);
+    /// Moves one song without the rest of its mix; `joined`: into a mix, else one of its own.
+    Q_INVOKABLE void moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined);
+    Q_INVOKABLE void insertSong(const QString &clip, const QString &to, int at, bool joined);
+    /// The song goes; what is left of its mix stays one.
+    Q_INVOKABLE void removeAlone(const QString &addr, int entry);
+    /// Hears the mix from this song on, from `sec` in it (below 0: from its start), and changes nothing.
+    Q_INVOKABLE void listen(const QString &addr, int entry, double sec);
+    /// `bars` numbers, 0 to 100, along a part of a file: 0 where the server has not answered yet (`waveformsChanged`).
+    /// Empty for Spotify.
+    Q_INVOKABLE QVariantList wavePart(const QString &clip, double from, double to, int bars);
     /// Moves a song to another place in the plan.
     Q_INVOKABLE void moveSong(const QString &addr, int from, int to);
     Q_INVOKABLE void removeSong(const QString &addr, int entry);
@@ -165,6 +184,9 @@ private:
     QJsonObject lane(const QString &addr) const;
 
     QHash<QString, QVariantList> m_waves;
+    /// Parts of files, by "length ms:which:clip".
+    QHash<QString, QVariantList> m_parts;
+    void replace(const QString &addr, int entry, const QJsonObject &e, const QString &what);
     QStringList m_linked;
     QString m_link;
     QString songTitle(const QString &clip) const;

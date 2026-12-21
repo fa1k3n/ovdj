@@ -247,6 +247,15 @@ private slots:
         QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 2); }), ""); // where it is, seen from the other side
         QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-60", 1); }), "");
         QCOMPARE(does([&] { views->moveMix("1-60", 9, "1-20", 0); }), "");
+        // the timeline (DC-62): each song keeps its part, and waits for a press of its own
+        QCOMPARE(does([&] { views->unmix("1-60", 1); }), "LOADBG 1-60 goals/b PLAN 4 REPLACE");
+        QCOMPARE(does([&] { views->unmix("1-60", 0); }), "LOADBG 1-60 goals/b SEEK 0 LENGTH 5000 PLAN 2 REPLACE");
+        QCOMPARE(does([&] { views->unmix("1-60", 2); }), "");
+        QCOMPARE(does([&] { views->setJoin("1-60", 5, "mix", 2); }), "LOADBG 1-60 goals/c AUTO MIX 2000 PLAN 5 REPLACE");
+        QCOMPARE(does([&] { views->setPart("1-60", 2, 1, 4); }), "LOADBG 1-60 goals/b SEEK 1000 LENGTH 3000 AUTO MIX 1000 PLAN 2 REPLACE");
+        QCOMPARE(does([&] { views->setFade("1-60", 2, 0); }), "LOADBG 1-60 goals/b SEEK 0 LENGTH 5000 AUTO MIX 1000 FADE 200 PLAN 2 REPLACE"); // never a pop
+        QCOMPARE(does([&] { views->removeAlone("1-60", 1); }), "CLEAR 1-60 PLAN 1 | LOADBG 1-60 goals/b SEEK 0 LENGTH 5000 PLAN 1 REPLACE");
+        QCOMPARE(does([&] { views->listen("1-60", 2, 3.5); }), "PLAY 1-60 PREVIEW PLAN 2 SEEK 3500");
     }
     void theSongsToDragIn() {
         const QVariantList all = views->library("");

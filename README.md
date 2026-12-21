@@ -19,6 +19,11 @@ computer, a phone and a Stream Deck.
 
 In Planning each pad is a lane of what its presses play. Songs and whole mixes are dragged into place, and stay in that order when a lane is shuffled.
 
+![Planning by the second: the songs of a mix with their waveforms, a cut, a crossfade and a fade-out](assets/planning-timeline.png)
+
+Its timeline shows a lane by the second. Drop a cut, a crossfade or a delay between two songs to make them a mix, drag
+where they start and end, and listen to how they meet.
+
 ## How it fits together
 
 ![Screens talk RCP to one server, which plays the music folder and Spotify to the arena](assets/architecture.svg)
