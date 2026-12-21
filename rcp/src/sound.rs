@@ -1,7 +1,7 @@
 //! The sound edge: carries out the core's [`Audio`] instructions. One voice per lane; the lanes of a channel are
 //! mixed and go to each of the channel's outputs (`[[channel]] outputs`, #58). Fades, pause and resume, duck, lane volume and master volume are levels; each moves in a
 //! straight line, and the voice works out its gain for every sample ([`Gain`]): each level mapped to a gain through
-//! the channel's [`Curve`], the gains multiplied. So a fade, a MIX crossfade or a duck is a smooth ramp with no
+//! the channel's [`Curve`], a fade's through its own shape ([`fade_gain`]), the gains multiplied. So a fade, a MIX crossfade or a duck is a smooth ramp with no
 //! steps in it. A level set without a time still moves, over 5 ms, so it does not click.
 //!
 //! The timing comes from the audio: each voice counts the samples it played, and the playing lanes' positions go
@@ -191,7 +191,14 @@ impl Move {
     }
 }
 
-/// What makes a voice's gain: four levels, each mapped through the channel's curve, the gains multiplied.
+/// A fade's level (0 to 1) as a gain: a quarter of a sine, so that two songs crossfading have the same power together
+/// all the way (#91). Through the channel's curve they were 9 dB too quiet halfway.
+pub fn fade_gain(level: f64) -> f64 {
+    (level.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2).sin()
+}
+
+/// What makes a voice's gain: its fade through [`fade_gain`], and three levels through the channel's curve, the gains
+/// multiplied.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
     pub curve: Curve,
@@ -272,7 +279,8 @@ impl Gain {
 
     fn update(&mut self) {
         let c = self.curve;
-        self.gain = if self.set { self.slides.iter().map(|s| c.gain(s.level)).product::<f64>() as f32 } else { 0.0 };
+        let [fade, rest @ ..] = &self.slides; // the order of `Levels::moves`
+        self.gain = if self.set { (fade_gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>()) as f32 } else { 0.0 };
         self.moving = self.slides.iter().any(|s| s.left > 0);
     }
 }
@@ -907,8 +915,8 @@ mod tests {
         let mut s = sound();
         assert!(s.apply(&start(60, "goals/a", 1000), 0).is_empty());
         assert_eq!(gain(&s, 1, 0), "gain 0.00");
-        assert_eq!(gain(&s, 1, 250), "gain 0.25");
-        assert_eq!(gain(&s, 1, 500), "gain 0.50");
+        assert_eq!(gain(&s, 1, 250), "gain 0.38");
+        assert_eq!(gain(&s, 1, 500), "gain 0.71");
         last(&s, 1);
         s.step(500);
         assert_eq!(last(&s, 1), "", "the voice ramps on its own: nothing more to tell it");
@@ -917,11 +925,11 @@ mod tests {
 
     /// Requirements: RP-20.
     #[test]
-    fn the_curve_maps_every_level_and_each_fade_step() {
+    fn the_curve_maps_every_level_but_not_a_fade() {
         // SQUARE by default.
         let mut s = Sound::new(FakeDevice::default(), Box::new(Fake));
         s.apply(&start(20, "pause/p", 1000), 0);
-        assert_eq!(gain(&s, 1, 500), "gain 0.25", "half way through the fade is a quarter");
+        assert_eq!(gain(&s, 1, 500), "gain 0.71", "a fade has its own shape, not the curve");
         s.apply(&Audio::Level { target: channel(), prop: MixerProp::Duck, level: 0.5, ms: 0 }, 1000);
         s.apply(&Audio::Level { target: channel(), prop: MixerProp::MasterVolume, level: 2.0, ms: 0 }, 1000);
         assert_eq!(gain(&s, 1, 1010), "gain 1.00", "0.5² × 2.0²");
@@ -938,7 +946,7 @@ mod tests {
     fn a_start_without_a_fade_is_at_full_gain_after_the_declick() {
         let mut s = sound();
         s.apply(&start(60, "goals/a", 0), 0);
-        assert_eq!(gain(&s, 1, 2), "gain 0.40", "5 ms up, not a jump");
+        assert_eq!(gain(&s, 1, 2), "gain 0.59", "5 ms up, not a jump");
         assert_eq!(gain(&s, 1, DECLICK_MS), "gain 1.00");
     }
 
@@ -980,7 +988,7 @@ mod tests {
         s.apply(&start(20, "pause/p", 0), 0);
         s.apply(&Audio::Pause { lane: at(20), fade: 800 }, 1000);
         s.step(1400);
-        assert_eq!(gain(&s, 1, 1400), "gain 0.50", "half way down, still playing");
+        assert_eq!(gain(&s, 1, 1400), "gain 0.71", "half way down, still playing");
         s.step(1800);
         assert!(!said(&s, 1, "pause"), "silent, but its ramp may still be on its way out");
         s.step(1800 + GRACE);
@@ -990,7 +998,7 @@ mod tests {
         assert!(!said(&s, 1, "pause"), "paused only once");
         s.apply(&Audio::Resume { lane: at(20), fade_in: 800 }, 3000);
         assert!(said(&s, 1, "play"));
-        assert_eq!(gain(&s, 1, 3400), "gain 0.50");
+        assert_eq!(gain(&s, 1, 3400), "gain 0.71");
     }
 
     /// Requirements: RP-03.
@@ -1002,7 +1010,7 @@ mod tests {
         s.step(600);
         s.apply(&Audio::Resume { lane: at(20), fade_in: 1000 }, 600);
         assert!(!said(&s, 1, "pause") && !said(&s, 1, "play"));
-        assert_eq!(gain(&s, 1, 1100), "gain 0.75", "from 0.5 back up, no jump");
+        assert_eq!(gain(&s, 1, 1100), "gain 0.92", "from 0.5 back up, no jump");
     }
 
     /// Requirements: RP-11.
@@ -1013,7 +1021,7 @@ mod tests {
         s.apply(&Audio::Stop { lane: at(60), fade: 1000 }, 100);
         s.apply(&start(60, "goals/b", 0), 100);
         s.step(600);
-        assert_eq!((gain(&s, 1, 600), gain(&s, 2, 600)), ("gain 0.50".into(), "gain 1.00".into()));
+        assert_eq!((gain(&s, 1, 600), gain(&s, 2, 600)), ("gain 0.71".into(), "gain 1.00".into()));
         s.step(1100 + GRACE);
         assert!(said(&s, 1, "stop") && !said(&s, 2, "stop"));
         // A stop without a fade stops at once.
@@ -1155,7 +1163,7 @@ mod tests {
         assert_eq!(s.device.voices, 1, "not yet: lane 20 still sounds");
         s.step(1500);
         assert!(said(&s, 1, "pause") && said(&s, 2, &format!("open {SB} 0")));
-        assert_eq!(gain(&s, 2, 1750), "gain 0.50", "then it fades in");
+        assert_eq!(gain(&s, 2, 1750), "gain 0.71", "then it fades in");
         // When lane 60 ends, lane 20 comes back (its voice loads its track again where it was).
         s.apply(&Audio::Stop { lane: at(60), fade: 0 }, 3000);
         s.apply(&Audio::Resume { lane: at(20), fade_in: 800 }, 3000);
@@ -1238,6 +1246,10 @@ mod tests {
     fn levels(curve: Curve, fade: Move) -> Levels {
         Levels { curve, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0) }
     }
+    /// The lane's volume moves, the song sounds: the curve alone.
+    fn volume(curve: Curve, volume: Move) -> Levels {
+        Levels { volume, ..levels(curve, Move::at(1.0)) }
+    }
     fn frames(g: &mut Gain, n: usize) -> Vec<f32> {
         (0..n).map(|_| g.frame()).collect()
     }
@@ -1246,7 +1258,7 @@ mod tests {
     fn a_ramp_moves_every_frame_by_the_same_step() {
         let mut g = Gain::default();
         assert_eq!(g.frame(), 0.0, "silent before its levels");
-        g.set(&levels(Curve::Linear, Move { from: 0.0, to: 1.0, ms: 1000 }), 48_000);
+        g.set(&volume(Curve::Linear, Move { from: 0.0, to: 1.0, ms: 1000 }), 48_000);
         let v = frames(&mut g, 48_100);
         assert_eq!(v[0], 0.0);
         assert!((v[24_000] - 0.5).abs() < 1e-4);
@@ -1256,14 +1268,27 @@ mod tests {
         assert!(lo > 0.0 && hi - lo < 1e-6, "no steps: every frame moves by 1/48000 ({lo} to {hi})");
     }
 
+    /// Requirements: RP-19.
+    #[test]
+    fn a_crossfade_keeps_its_loudness_whatever_the_curve() {
+        for curve in [Curve::Linear, Curve::Square, Curve::Log] {
+            let (mut out, mut into) = (Gain::default(), Gain::default());
+            out.set(&levels(curve, Move { from: 1.0, to: 0.0, ms: 1000 }), 1000);
+            into.set(&levels(curve, Move { from: 0.0, to: 1.0, ms: 1000 }), 1000);
+            for (i, (a, b)) in frames(&mut out, 1001).iter().zip(frames(&mut into, 1001)).enumerate() {
+                assert!((a * a + b * b - 1.0).abs() < 1e-5, "{curve:?}, frame {i}: {a} and {b}");
+            }
+        }
+    }
+
     #[test]
     fn the_curve_maps_the_level_of_every_frame() {
         let mut g = Gain::default();
-        g.set(&levels(Curve::Square, Move { from: 0.0, to: 1.0, ms: 1000 }), 1000);
+        g.set(&volume(Curve::Square, Move { from: 0.0, to: 1.0, ms: 1000 }), 1000);
         let v = frames(&mut g, 1001);
         assert!((v[500] - 0.25).abs() < 1e-6 && (v[100] - 0.01).abs() < 1e-6);
         // LOG: even in dB, so each frame's step down is the same number of dB.
-        g.set(&levels(Curve::Log, Move { from: 1.0, to: 0.5, ms: 500 }), 1000);
+        g.set(&volume(Curve::Log, Move { from: 1.0, to: 0.5, ms: 500 }), 1000);
         let v = frames(&mut g, 500);
         let db: Vec<f64> = v.windows(2).map(|w| 20.0 * (w[1] as f64 / w[0] as f64).log10()).collect();
         assert!(db.iter().all(|d| (d - db[0]).abs() < 1e-3), "{} … {}", db[0], db[db.len() - 1]);
@@ -1288,10 +1313,10 @@ mod tests {
     #[test]
     fn new_targets_turn_a_ramp_round_from_where_it_is() {
         let mut g = Gain::default();
-        g.set(&levels(Curve::Linear, Move { from: 0.0, to: 1.0, ms: 1000 }), 1000);
+        g.set(&volume(Curve::Linear, Move { from: 0.0, to: 1.0, ms: 1000 }), 1000);
         frames(&mut g, 600);
         // The `from` is only for a voice's first levels: a later move starts where the gain is.
-        g.set(&levels(Curve::Linear, Move { from: 0.9, to: 0.0, ms: 600 }), 1000);
+        g.set(&volume(Curve::Linear, Move { from: 0.9, to: 0.0, ms: 600 }), 1000);
         let v = frames(&mut g, 601);
         assert!((v[0] - 0.6).abs() < 1e-6 && (v[300] - 0.3).abs() < 1e-6 && v[600] == 0.0, "{} {}", v[0], v[300]);
     }
@@ -1299,8 +1324,8 @@ mod tests {
     #[test]
     fn a_change_at_once_moves_over_the_declick() {
         let mut g = Gain::default();
-        g.set(&levels(Curve::Linear, Move::at(1.0)), 1000);
-        g.set(&levels(Curve::Linear, Move { from: 1.0, to: 0.0, ms: 0 }), 1000);
+        g.set(&volume(Curve::Linear, Move::at(1.0)), 1000);
+        g.set(&volume(Curve::Linear, Move { from: 1.0, to: 0.0, ms: 0 }), 1000);
         let v = frames(&mut g, 7);
         assert_eq!(v[..6].iter().map(|x| (x * 10.0).round() / 10.0).collect::<Vec<_>>(), [1.0, 0.8, 0.6, 0.4, 0.2, 0.0]);
     }

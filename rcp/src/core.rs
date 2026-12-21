@@ -372,8 +372,8 @@ pub const FADE: u64 = 800;
 /// The crossfade of a lane made AUTO ON without a MIX.
 pub const AUTO_MIX: u64 = 2000;
 
-/// How long a song fades out before its end point (#77), so it does not stop with a click; an AUTO lane's longer
-/// MIX counts instead. At most half of what plays.
+/// How long a song fades out before its end point (#77), so it does not stop with a click; when an
+/// AUTO lane goes on to its next song, the lane's MIX counts instead. At most half of what plays.
 pub const END_FADE: u64 = 1000;
 
 pub struct Core {
@@ -1070,8 +1070,9 @@ impl Core {
                     let f = l.fg.as_ref().filter(|f| f.run == Run::Running)?;
                     let next = l.auto && !f.preview && Core::next_clip(l).is_some_and(|b| media.contains_key(b));
                     let fade = if next { l.mix.min(f.length / 2) } else { 0 };
-                    // Before an end point the song fades out (over the MIX when that is longer), as it stops mid-song.
-                    let fade = if f.end.is_some() { fade.max(END_FADE.min(f.length.saturating_sub(f.start) / 2)) } else { fade };
+                    // Before an end point the song fades out, as it stops mid-song. Not when the next one takes over:
+                    // then the MIX says how, and 0 is a cut (#91).
+                    let fade = if f.end.is_some() && !next { fade.max(END_FADE.min(f.length.saturating_sub(f.start) / 2)) } else { fade };
                     // By the audio, a file ends when its sound has run out (`ended`); a Spotify track by its position.
                     let wait = timing && fade == 0 && f.end.is_none() && !is_spotify(&f.clip) && now.saturating_sub(f.since) < HEARD_STALE;
                     (!wait && f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
@@ -2353,6 +2354,27 @@ mod tests {
         c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(None) }, 0).unwrap();
         let (_, fx) = c.apply(&play("goals/a", 60), 50_000).unwrap();
         assert_eq!(fx.events[0].body["length"], 100_000);
+    }
+
+    /// Requirements: RP-84.
+    #[test]
+    fn an_auto_lane_leaves_a_song_at_its_end_point_over_its_mix_alone() {
+        for mix in [0, 300, 2_000] {
+            let mut c = core();
+            c.lane(at(20)).unwrap().auto = true;
+            c.lane(at(20)).unwrap().mix = mix;
+            for clip in ["goals/a", "goals/b"] {
+                c.apply(&Command::LoadBg { addr: at(20), clip: clip.into(), seek: None, mix: None, at: None, replace: false }, 0).unwrap();
+            }
+            c.apply(&Command::EndPoint { addr: at(20), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
+            c.apply(&Command::Play { addr: at(20), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
+            assert!(c.tick(39_999 - mix).audio.is_empty(), "MIX {mix}");
+            let fx = c.tick(40_000 - mix);
+            assert_eq!(
+                fx.audio,
+                [Audio::Stop { lane: at(20), fade: mix }, Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: mix }]
+            );
+        }
     }
 
     /// Requirements: RP-85.

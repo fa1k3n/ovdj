@@ -310,9 +310,9 @@ game. When LOCK is built, a read-only screen cannot take a lock.
     101 MIXER
     {"seq":3,"rev":5,"channel":1,"property":"CURVE","curve":"LOG"}
 
-The default is `SQUARE`. The MIXER levels stay as given (0 to 2). The curve maps each level (lane volume, duck,
-master volume, and a fade's level from 0 to 1) to a gain, and the gains multiply. A fade moves its level evenly
-and maps every step, so a fade sounds even.
+The default is `SQUARE`. The MIXER levels stay as given (0 to 2). The curve maps each level (lane volume, duck
+and master volume) to a gain, and the gains multiply. A song's own fade (`MIX`) does not go through the curve: it
+has equal power (a quarter of a sine), so two songs crossfading are as loud together halfway as before and after.
 
 - `LINEAR`: the gain is the level.
 - `SQUARE`: the gain is the level squared, as the engine does it. 0.5 is −12 dB; 2.0 is +12 dB.
@@ -579,6 +579,7 @@ Each lane's state has `"ends": {"goals/glory": 54000}`. The song then ends there
 
 - `PLAY`'s `length` (and the foreground's) is the end point, so a screen counts down to it.
 - It fades out over the last second before it (`END … FINISHED` as the fade starts), so it never stops with a click.
+  An AUTO lane going on to its next song crossfades over its `MIX` instead, and with `MIX 0` cuts there.
 - On an AUTO lane the next song starts before it, crossfading over the lane's MIX (at least that second); LOOP
   goes round as usual. A preview stops there too.
 - A start point at or past it is refused (`START`, `SEEK`: `403`). Set while the song plays on the lane, it counts
