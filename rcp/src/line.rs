@@ -99,6 +99,8 @@ pub struct LaneLook {
     pub pad: Option<bool>,
     /// Its songs in a random order (`SHUFFLE ON|OFF`), a new one each round when it starts over.
     pub shuffle: Option<bool>,
+    /// STOP pauses its song instead of ending it (`HOLD ON|OFF`).
+    pub hold: Option<bool>,
 }
 
 /// `LANE …`: the lanes themselves.
@@ -106,7 +108,7 @@ pub struct LaneLook {
 pub enum LaneOp {
     /// Every lane, or a channel's.
     List(Option<u32>),
-    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`.
+    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`.
     Add {
         addr: Addr,
         name: String,
@@ -869,7 +871,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
     for pair in p.chunks(2) {
         let k = pair[0].to_ascii_uppercase();
-        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "SHUFFLE" | "COLOR" | "ICON" | "PAD") {
+        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "SHUFFLE" | "HOLD" | "COLOR" | "ICON" | "PAD") {
             return Err(Refusal::Bad);
         }
         let v = pair.get(1).ok_or(Refusal::Missing)?;
@@ -880,6 +882,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "AUTO" => s.auto = Some(on_off(v)?),
             "LOOP" => s.looping = Some(on_off(v)?),
             "SHUFFLE" => s.look.shuffle = Some(on_off(v)?),
+            "HOLD" => s.look.hold = Some(on_off(v)?),
             "PAD" => s.look.pad = Some(on_off(v)?),
             "COLOR" if none => s.look.color = Some(None),
             "COLOR" => s.look.color = Some(Some(crate::gametype::color(v).ok_or(Refusal::Bad)?)),

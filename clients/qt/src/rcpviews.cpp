@@ -110,6 +110,8 @@ void RcpViews::build() {
                            {"auto", r.lane.value("auto").toBool()},
                            {"loop", r.lane.value("loop").toBool()},
                            {"shuffle", r.lane.value("shuffle").toBool()},
+                           {"paused", r.lane.value("foreground").toObject().value("paused").toBool()},
+                           {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
                            {"show", !m_game->hiddenPads().contains(r.addr)},

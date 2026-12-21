@@ -204,6 +204,8 @@ pub struct Lane {
     pub looping: bool,
     /// SHUFFLE: what waits is in a random order, a new one each time the lane starts over.
     pub shuffle: bool,
+    /// STOP pauses its song, and the next press goes on from there.
+    pub hold: bool,
     /// Songs that failed in a row since the last one that played (AUTO skips them; a full round stops it).
     pub fails: usize,
     /// Each song's start point on this lane (the last one used), in ms; a song not here starts at 0.
@@ -235,6 +237,7 @@ impl Lane {
             mix: 0,
             looping: false,
             shuffle: false,
+            hold: false,
             fails: 0,
             starts: BTreeMap::new(),
             ends: BTreeMap::new(),
@@ -259,6 +262,9 @@ impl Lane {
         if self.shuffle {
             v["shuffle"] = true.into();
         }
+        if self.hold {
+            v["hold"] = true.into();
+        }
     }
 
     fn set_look(&mut self, look: &crate::line::LaneLook) {
@@ -273,6 +279,9 @@ impl Lane {
         }
         if let Some(s) = look.shuffle {
             self.shuffle = s;
+        }
+        if let Some(h) = look.hold {
+            self.hold = h;
         }
     }
 
@@ -616,6 +625,22 @@ impl Core {
         self.media.get(clip).cloned().ok_or(404u16)
     }
 
+    /// A song of a HOLD lane waits, paused, for the next press.
+    pub(crate) fn held(&self, a: Addr) -> bool {
+        let lane = self.channels.get(&a.channel).zip(a.layer).and_then(|(c, n)| c.lanes.get(&n));
+        lane.is_some_and(|l| l.hold && l.fg.as_ref().is_some_and(|f| f.run == Run::Paused && !f.preview))
+    }
+
+    /// Ends every held song: the lanes are about to be others, or to start again.
+    pub(crate) fn end_held(&mut self, fx: &mut Fx) {
+        let all: Vec<Addr> = self.channels.iter().flat_map(|(c, ch)| ch.lanes.keys().map(|n| Addr { channel: *c, layer: Some(*n) })).collect();
+        for a in all {
+            if self.held(a) {
+                self.end(a, "STOPPED", 0, fx);
+            }
+        }
+    }
+
     /// An entry as LOADBG makes it.
     fn entry(&mut self, a: Addr, clip: &str, seek: Option<u64>, mix: Option<u64>, piece: Piece) -> Result<Cue, u16> {
         self.lane(a)?;
@@ -880,7 +905,20 @@ impl Core {
             // One lane, as in CasparCG: the song goes to Played and the cue (the next song) stays for the next
             // press. Never starts the next, even on an AUTO lane.
             Command::Stop { addr, mix } => {
-                if self.lane(*addr)?.fg.is_some() {
+                // HOLD: the song waits where it is for the next press. A second STOP ends it.
+                let lane = self.lane(*addr)?;
+                let fg = lane.fg.as_mut().filter(|f| lane.hold && !lane.pad && !f.preview);
+                if let Some(fg) = fg.filter(|f| !matches!(f.run, Run::Paused | Run::Suspended { paused: true })) {
+                    if fg.run == Run::Running {
+                        fg.settle(now);
+                        fg.run = Run::Paused;
+                        fx.audio.push(Audio::Pause { lane: *addr, fade: mix.unwrap_or(0) });
+                    } else {
+                        fg.run = Run::Suspended { paused: true }; // covered, and silent when that is over
+                    }
+                    fx.ev("PAUSE", json!({"layer": addr.to_string(), "position": fg.pos}));
+                    self.resume_covered(addr.channel, now, &mut fx);
+                } else if self.lane(*addr)?.fg.is_some() {
                     self.end(*addr, "STOPPED", mix.unwrap_or(0), &mut fx);
                     self.resume_covered(addr.channel, now, &mut fx);
                 } else if self.lane(*addr)?.due.is_some() {
@@ -900,7 +938,12 @@ impl Core {
             }
             // The plan: what plays next is chosen in it, and an edit of it chooses nothing.
             Command::Cue { addr, n } => {
-                let plan = self.plan(*addr)?;
+                let mut plan = self.plan(*addr)?;
+                // Another song than the one a STOP holds: the next press plays it, so the held one is over.
+                if plan.get(n.wrapping_sub(1)).is_some_and(|(_, at)| at.is_some()) && self.held(*addr) {
+                    self.end(*addr, "STOPPED", 0, &mut fx);
+                    plan = self.plan(*addr)?;
+                }
                 let (place, at) = *n.checked_sub(1).and_then(|i| plan.get(i)).ok_or(403u16)?;
                 let rest = self.lane(*addr)?.rest();
                 if at.is_none() || at.is_some_and(|i| i < rest) {
@@ -2018,6 +2061,9 @@ impl Core {
                         if l.shuffle {
                             line += " SHUFFLE ON";
                         }
+                        if l.hold {
+                            line += " HOLD ON";
+                        }
                         lines.push(line);
                     }
                 }
@@ -2038,6 +2084,10 @@ impl Core {
                 Ok(Reply::Ok)
             }
             LaneOp::Remove(addr) => {
+                self.lane(*addr)?;
+                if self.held(*addr) {
+                    self.end(*addr, "STOPPED", 0, fx);
+                }
                 let lane = self.lane(*addr)?;
                 if lane.fg.is_some() {
                     return Err(403); // not while it plays, is paused or is covered
@@ -2052,7 +2102,8 @@ impl Core {
             LaneOp::Set { addr, name, resume, auto, mix, looping, look } => {
                 let name = name.as_deref().map(Core::lane_name).transpose()?;
                 let lane = self.lane(*addr)?;
-                let looks = |l: &Lane| (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.pad, l.shuffle);
+                let looks =
+                    |l: &Lane| (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.pad, l.shuffle, l.hold);
                 let before = looks(lane);
                 lane.set_look(look);
                 if let Some(n) = name {
@@ -3339,6 +3390,55 @@ mod tests {
         assert_eq!(plan(&c), ">1 2 *3 4 0");
         say(&mut c, "STOP 1-60 MIX 0").unwrap();
         assert_eq!((plan(&c), list(&c, 60).join(" ")), (">1 2 3 4 0".into(), "p/1 p/2 p/3 p/4 p/0".into()));
+    }
+
+    /// Requirements: RP-104.
+    #[test]
+    fn a_stop_holds_the_song_for_the_next_press() {
+        let mut c = five();
+        let mut say = |t: u64, line: &str| {
+            let Ok(cmd) = crate::line::parse(line).cmd else { panic!("{line}") };
+            c.apply(&cmd, t).map(|(_, fx)| (fx, plan(&c))).unwrap_or_else(|e| panic!("{line}: {e}"))
+        };
+        say(0, "LANE SET 1-60 HOLD ON");
+        say(0, "PLAY 1-60");
+        let (fx, p) = say(400, "STOP 1-60 MIX 800");
+        assert_eq!((names(&fx), p.as_str()), (vec!["PAUSE"], "*0 >1 2 3 4"));
+        assert_eq!(fx.audio, [Audio::Pause { lane: at(60), fade: 800 }]);
+        let (fx, _) = say(9_000, "PLAY 1-60");
+        assert_eq!((names(&fx), fx.events[0].body["position"].clone()), (vec!["RESUME"], json!(400)), "on from where it was");
+        // A second STOP ends it, as does another song chosen; a preview is never held.
+        say(9_100, "STOP 1-60");
+        assert_eq!(say(9_200, "STOP 1-60").1, "0 >1 2 3 4");
+        say(9_300, "PLAY 1-60");
+        say(9_400, "STOP 1-60");
+        assert_eq!(say(9_500, "CUE 1-60 4").1, "0 1 2 >3 4");
+        say(9_600, "PLAY 1-60 p/0 PREVIEW");
+        assert_eq!(say(9_700, "STOP 1-60").1, "0 1 2 >3 4");
+        // Off: as before.
+        say(9_800, "LANE SET 1-60 HOLD OFF");
+        say(9_900, "PLAY 1-60");
+        assert_eq!(say(9_950, "STOP 1-60").1, "0 1 2 3 >4");
+    }
+
+    /// Requirements: RP-104.
+    #[test]
+    fn a_covered_song_stopped_is_held_too() {
+        let mut c = five();
+        for l in ["LANE SET 1-20 HOLD ON RESUME ON", "PLAY 1-20 p/0", "PLAY 1-60", "STOP 1-20 MIX 800", "STOP 1-60 MIX 800"] {
+            say(&mut c, l).unwrap();
+        }
+        assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().run, Run::Paused, "Stop music, with the goal over it: it stays silent");
+        assert!(c.held(at(20)));
+        let mut fx = Fx::default();
+        c.end_held(&mut fx);
+        assert_eq!(names(&fx)[0], "END");
+        assert!(c.channels[&1].lanes[&20].fg.is_none());
+        // A lane is taken away with the song it holds.
+        for l in ["PLAY 1-20 p/1", "STOP 1-20", "LANE REMOVE 1-20"] {
+            say(&mut c, l).unwrap();
+        }
+        assert!(!c.channels[&1].lanes.contains_key(&20));
     }
 
     /// Requirements: RP-100.

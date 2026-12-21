@@ -78,6 +78,8 @@ pub struct GtLane {
     pub mix: u64,
     pub looping: bool,
     pub shuffle: bool,
+    /// STOP pauses its song.
+    pub hold: bool,
     pub pad: bool,
     /// The prepared playlist in order (the first is the cue), each with its start point in ms and its end point
     /// (#77), if any.
@@ -163,7 +165,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         return Err(format!("{who}: \"lane\" {addr} is in the file twice"));
     }
     for k in o.keys() {
-        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "pad", "clips"].contains(&k.as_str()) {
+        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "pad", "clips"].contains(&k.as_str()) {
             return Err(format!("{who}: unknown field {}", shown(k)));
         }
     }
@@ -175,6 +177,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         }
     };
     let (resume, auto, looping, shuffle, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("shuffle")?, flag("pad")?);
+    let hold = flag("hold")?;
     let mix = match o.get("mix") {
         None | Some(Value::Null) => {
             if auto {
@@ -202,7 +205,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, pad, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, pad, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -267,6 +270,9 @@ pub fn to_json(gt: &GameType) -> Value {
             v.insert("loop".into(), l.looping.into());
             if l.shuffle {
                 v.insert("shuffle".into(), true.into());
+            }
+            if l.hold {
+                v.insert("hold".into(), true.into());
             }
             v.insert("pad".into(), l.pad.into());
             let clips: Vec<Value> = l
@@ -351,6 +357,7 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 mix: l.mix,
                 looping: l.looping,
                 shuffle: l.shuffle,
+                hold: l.hold,
                 pad: l.pad,
                 clips: playlist(l),
             })
@@ -380,9 +387,17 @@ fn channels_lacking(core: &Core, gt: &GameType) -> Result<(), Refused> {
     }
 }
 
-/// The lanes with a song playing, paused or covered.
+/// The lanes with a song playing, paused or covered; one held by a STOP does not count.
 fn playing(core: &Core) -> Vec<String> {
-    core.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().filter(|(_, l)| l.fg.is_some()).map(move |(n, _)| format!("{c}-{n}"))).collect()
+    core.channels
+        .iter()
+        .flat_map(|(c, ch)| {
+            ch.lanes
+                .iter()
+                .filter(|(n, l)| l.fg.is_some() && !core.held(Addr { channel: *c, layer: Some(**n) }))
+                .map(move |(n, _)| format!("{c}-{n}"))
+        })
+        .collect()
 }
 
 /// Whether a clip can be played here: in the media folder, or a Spotify track while Spotify is on.
@@ -439,6 +454,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     if !busy.is_empty() {
         return Err(Refused { code: 403, why: format!("stop the music first: {} is playing, paused or covered", busy.join(", ")) });
     }
+    let mut held = crate::core::Fx::default();
+    core.end_held(&mut held);
     let missing = missing_json(core, gt, spotify_on);
     let mut learn = Vec::new();
     let mut show = Show::default();
@@ -479,6 +496,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             mix: Some(l.mix),
             looping: Some(l.looping),
             shuffle: l.shuffle.then_some(true),
+            hold: l.hold.then_some(true),
             cued: cues.next(),
             waiting: cues.collect(),
             played: Vec::new(),
@@ -490,7 +508,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
         };
         show.lanes.entry(l.addr.channel).or_default().insert(l.addr.layer.expect("a lane"), saved);
     }
-    let audio = crate::state::apply_show(core, &show);
+    let mut audio = held.audio;
+    audio.extend(crate::state::apply_show(core, &show));
     // Shown missing in their lanes, as a file that went away is; found again when it turns up.
     for m in &missing {
         if let Some(c) = m["clip"].as_str() {
@@ -654,6 +673,7 @@ mod tests {
             mix: None,
             looping: None,
             shuffle: None,
+            hold: None,
             cued: None,
             waiting: vec![],
             played: vec![],
