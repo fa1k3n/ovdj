@@ -252,7 +252,18 @@ The Timeline Makes A Mix And Takes It Apart
     RCP Log Should Contain    AUTO PLAN 2
     Text Should Be    tl-1-40-song-2-join    Cut
     Take Screenshot    planning-cut
+    # near the line, the scissors cut on it: a click puts the line, a cut a few px beside it is on the line
     Click    tl-arrow
+    Click    tl-1-40-song-2
+    ${sec}=    Get Property    tl-1-40-head    sec
+    ${w}=    Get Property    tl-1-40-song-2    width
+    ${ms}=    Evaluate    round(${sec} * 1000)
+    ${near}=    Evaluate    0.5 + 5 / ${w}
+    Press Key    C    item=timeline
+    Click    tl-1-40-song-2    at=${near}
+    RCP Log Should Contain    SEEK ${ms} LENGTH
+    Text Should Be    tl-1-40-0    Rock The Rink → Rock The Rink → Rock The Rink
+    Press Key    V    item=timeline
     # the songs to drag in are a drawer
     Click    plan-library
     Should Not Be Visible    plan-drawer
@@ -260,7 +271,7 @@ The Timeline Makes A Mix And Takes It Apart
     Should Be Visible    plan-drawer
     Click    plan-view-covers
     Should Be Visible    plan-1-40-1
-    RCP Send    CLEAR 1-40 PLAN 1 COUNT 3
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 4
     RCP Send    CLEAR 1-30 PLAN 1
     Should Not Be Visible    plan-1-30-0
 

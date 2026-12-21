@@ -279,7 +279,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "click") {
         reveal(it);
         QQuickWindow *w = it->window();
-        const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        // `at` of the way along it, from 0 to 1: its middle when not given
+        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() / 2));
         const QPointF g = w ? w->mapToGlobal(p) : p;
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         // the mouse gets there first, as a hand's does: some things show only then

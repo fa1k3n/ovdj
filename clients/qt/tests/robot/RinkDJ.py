@@ -338,9 +338,9 @@ class RinkDJ:
     # ---------- what the user sees and does ----------
 
     @keyword
-    def click(self, name, button="left"):
-        """Click the item with this objectName, waiting up to 5 s for it to be there."""
-        self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button) is not None, None), 5)
+    def click(self, name, button="left", at=0.5):
+        """Click the item with this objectName, waiting up to 5 s for it to be there; `at` of the way along it (0 to 1)."""
+        self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button, at=float(at)) is not None, None), 5)
 
     @keyword
     def press_and_hold(self, name, seconds):
