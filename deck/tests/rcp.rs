@@ -1,5 +1,5 @@
 //! rinkdj-deck against a real RCP server (rinkdj-rcp's hub on TCP, on a free port, fake audio): a key press sends
-//! the right command, and the key's face follows the server's events (SD-11, SD-13 to SD-15).
+//! the right command, and the key's face follows the server's events (SD-11, SD-13 to SD-15, SD-17, SD-18).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,6 +92,17 @@ async fn keys_send_commands_and_faces_follow_the_events() {
     let home = face_until(&mut frames, 0, "shows Home goal cued", |f| f.label == "Home goal" && f.sub.starts_with("Cued")).await;
     assert!(!home.lit && home.press);
     assert_eq!(frames.borrow().skin, "lcars", "the default settings");
+    assert_eq!((home.icon.as_str(), home.color.as_str()), ("goal", "home"), "no look of its own: picked by the name");
+
+    // The lane's own colour and icon, set on another screen, and a lane made a sound-effect pad (SD-17, SD-18).
+    bench.send(r#"LANE SET 1-60 COLOR #AA3311 ICON "M4 4h16v16H4z""#).await;
+    bench.send("LANE SET 2-10 PAD ON ICON crowd").await;
+    let home = face_until(&mut frames, 0, "takes the lane's look", |f| f.color == "#aa3311").await;
+    assert_eq!(home.icon, "M4 4h16v16H4z");
+    face_until(&mut frames, keys::MORE, "shows Crowd SFX as a sound-effect pad", |f| f.label == "Crowd SFX" && f.icon == "crowd").await;
+    assert!(frames.borrow().keys[6].is_blank(), "it left the top row");
+    bench.send("LANE SET 1-60 COLOR NONE ICON NONE").await;
+    face_until(&mut frames, 0, "picks its look again", |f| f.color == "home" && f.icon == "goal").await;
 
     // A tap on the cued pad plays it; the key lights from the PLAY event, with the time left.
     press(0, true);

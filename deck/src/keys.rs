@@ -6,13 +6,13 @@
 //!  0  1  2  3  4  5  6  7    lane pads (every lane but the presets), by channel, the highest layer first
 //!  8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | · | Stop now
 //! 16 17 18 19 20 21 22 23    Home +1, Home −1, score, Away +1, Away −1, clock, period, New game (hold)
-//! 24 25 26 27 28 29 30 31    more lane pads, then the presets (2-20 and up)
+//! 24 25 26 27 28 29 30 31    more lane pads, then the presets (the sound-effect pads, lanes set PAD ON)
 //! ```
 
 use std::time::Instant;
 
 use crate::face::{COLS, KEYS, KeyFace, mmss};
-use crate::rcp::{Lane, LaneState, PRESET_CHANNEL, State, quote, title};
+use crate::rcp::{Lane, LaneState, State, quote, title};
 
 pub const STOP_MUSIC: usize = 8;
 pub const PAUSE: usize = 9;
@@ -64,7 +64,7 @@ pub fn pads(st: &State) -> Vec<Option<String>> {
     }
     // The presets go on the bottom row, after the lane pads that did not fit the top row.
     let mut presets: Vec<&&Lane> = all.iter().filter(|l| l.is_preset()).collect();
-    presets.sort_by_key(|l| l.layer);
+    presets.sort_by_key(|l| (l.ch, l.layer));
     let first = keys.peek().copied().unwrap_or(KEYS).max(MORE);
     for (key, l) in (first..KEYS).zip(presets) {
         k[key] = Some(l.addr());
@@ -73,7 +73,7 @@ pub fn pads(st: &State) -> Vec<Option<String>> {
 }
 
 fn alongside(l: &Lane) -> &'static str {
-    if l.ch == PRESET_CHANNEL { " ALONGSIDE" } else { "" }
+    if l.pad { " ALONGSIDE" } else { "" }
 }
 
 /// What a tap on a lane pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes.
@@ -205,6 +205,13 @@ pub fn preset_look(name: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// A lane key's pictogram and colour: the lane's own (`ICON`, `COLOR`) when it has them, else picked by its name
+/// as before (SD-17).
+pub fn look(l: &Lane) -> (String, String) {
+    let (icon, color) = if l.is_preset() { preset_look(&l.name) } else { lane_look(&l.name) };
+    (l.icon.clone().unwrap_or_else(|| icon.into()), l.color.clone().unwrap_or_else(|| color.into()))
+}
+
 fn face(label: &str, icon: &str, color: &str) -> KeyFace {
     KeyFace { label: label.into(), icon: icon.into(), color: color.into(), press: true, ..KeyFace::default() }
 }
@@ -216,9 +223,9 @@ fn secs(d: std::time::Duration) -> f64 {
 fn pad_face(v: &View, l: &Lane) -> KeyFace {
     let st = v.state;
     let left = || st.left(&l.addr(), v.now).map(|d| mmss(secs(d)));
+    let (icon, color) = look(l);
     if l.is_preset() {
-        let (icon, color) = preset_look(&l.name);
-        let mut f = face(if l.name.is_empty() { "Sound" } else { &l.name }, icon, color);
+        let mut f = face(if l.name.is_empty() { "Sound" } else { &l.name }, &icon, &color);
         let on = l.foreground.as_ref().is_some_and(|f| !f.paused);
         f.lit = on;
         f.sub = match (on, l.preset_clip()) {
@@ -229,8 +236,7 @@ fn pad_face(v: &View, l: &Lane) -> KeyFace {
         f.gray = !on && l.preset_clip().is_none();
         return f;
     }
-    let (icon, color) = lane_look(&l.name);
-    let mut f = face(if l.name.is_empty() { "Pad" } else { &l.name }, icon, color);
+    let mut f = face(if l.name.is_empty() { "Pad" } else { &l.name }, &icon, &color);
     f.sub = match l.state() {
         LaneState::Playing => left().map(|t| format!("{t} left")).unwrap_or_else(|| "Playing".into()),
         LaneState::Paused => "Paused".into(),
@@ -278,9 +284,9 @@ pub fn faces(v: &View) -> Vec<KeyFace> {
     // Now playing, over three keys.
     match top.and_then(|l| l.foreground.as_ref().map(|f| (l, f))) {
         Some((l, f)) => {
-            let (icon, color) = if l.is_preset() { preset_look(&l.name) } else { lane_look(&l.name) };
-            let info = |label: &str| KeyFace { label: label.into(), color: color.into(), ..KeyFace::default() };
-            k[NOW_LANE] = KeyFace { icon: icon.into(), sub: if f.paused { "Paused".into() } else { "Now playing".into() }, ..info(&l.name) };
+            let (icon, color) = look(l);
+            let info = |label: &str| KeyFace { label: label.into(), color: color.clone(), ..KeyFace::default() };
+            k[NOW_LANE] = KeyFace { icon: icon.clone(), sub: if f.paused { "Paused".into() } else { "Now playing".into() }, ..info(&l.name) };
             k[NOW_TITLE] = KeyFace { sub: "Title".into(), ..info(&title(&f.clip)) };
             let left = st.left(&l.addr(), v.now).map(|d| mmss(secs(d))).unwrap_or_else(|| "–:––".into());
             k[NOW_LEFT] = KeyFace { big: left, sub: "Left".into(), ..info("") };
@@ -352,17 +358,21 @@ pub(crate) mod tests {
                "background": null, "waiting": [], "played": [], "starts": {}})
     }
 
-    /// The server's default lanes, as SUBSCRIBE gives them, with a cue on Home goal and a horn preset.
+    /// The lanes of `setup standard` (no PAD, COLOR or ICON), as SUBSCRIBE gives them, with a cue on Home goal and
+    /// two sound-effect pads (PAD ON), one with its horn.
     pub fn state_json() -> Value {
         let mut home = lane("Home goal");
         home["background"] = json!({"clip": "goals/rock-the-rink", "seek": 0, "length": 95000, "hot": true});
         let mut horn = lane("Air horn");
         horn["played"] = json!([{"clip": "sfx/air-horn"}]);
+        horn["pad"] = json!(true);
+        let mut siren = lane("Siren");
+        siren["pad"] = json!(true);
         json!({"channels": {
             "1": {"mastervolume": 1.0, "duck": 1.0, "layers": {
                 "10": lane("Intermission"), "20": lane("Break music"), "30": lane("Power play"),
                 "40": lane("Penalty"), "50": lane("Away goal"), "60": home}},
-            "2": {"mastervolume": 1.0, "duck": 1.0, "layers": {"10": lane("Crowd SFX"), "20": horn, "30": lane("Siren")}}},
+            "2": {"mastervolume": 1.0, "duck": 1.0, "layers": {"10": lane("Crowd SFX"), "20": horn, "30": siren}}},
             "match": {"ovr": false, "connected": false, "score": {"home": 2, "away": 1}, "period": 2, "clock": "27:00",
                       "home": {"name": "Testby HC", "code": "TBY"}, "away": null},
             "session": {"name": "Final 3", "modified": false}})
@@ -382,8 +392,8 @@ pub(crate) mod tests {
         Some(Action::Now(c.iter().map(|s| s.to_string()).collect()))
     }
 
-    /// SD-03, SD-13: the lanes go on the pads by role: slots in the top row (channel by channel, the highest
-    /// layer first), the presets in the bottom row.
+    /// SD-03, SD-13, SD-18: the lanes go on the pads by role: slots in the top row (channel by channel, the highest
+    /// layer first), the sound-effect pads (PAD ON) in the bottom row.
     #[test]
     fn lanes_go_on_the_pads_by_role() {
         let t = Instant::now();
@@ -407,8 +417,8 @@ pub(crate) mod tests {
         assert!(k[7].is_blank() && k[MORE + 2].is_blank());
     }
 
-    /// SD-13: a tap on a pad plays its lane; on a playing one it stops it with a fade; channel 2 plays ALONGSIDE;
-    /// a preset plays its one sound by name.
+    /// SD-13, SD-18: a tap on a pad plays its lane; on a playing one it stops it with a fade; a sound-effect pad
+    /// (PAD ON) plays its one sound by name, ALONGSIDE.
     #[test]
     fn pads_send_what_the_web_screen_sends() {
         let t = Instant::now();
@@ -428,7 +438,7 @@ pub(crate) mod tests {
         let v = view(&s, t);
         assert_eq!(action(&v, 0), now(&["STOP 1-60 MIX 800"]));
         assert_eq!(action(&v, 4), now(&["PLAY 1-20"]), "a covered lane plays again");
-        assert_eq!(action(&v, 6), now(&["PLAY 2-10 ALONGSIDE"]), "Crowd SFX mixes with what sounds");
+        assert_eq!(action(&v, 6), now(&["PLAY 2-10"]), "a lane without PAD is a slot, whatever its channel");
         assert_eq!(action(&v, MORE), now(&["STOP 2-20 MIX 800"]));
     }
 
@@ -493,6 +503,68 @@ pub(crate) mod tests {
         assert!(s.event("PLAY", &json!({"layer": "1-50"}), t));
         assert!(s.event("END", &json!({"layer": "1-60"}), t));
         assert!(!s.event("MATCH", &json!({"id": "x"}), t));
+    }
+
+    /// SD-17: a lane key takes the lane's own colour and icon (a built-in name or path data) when the server has
+    /// them, and picks them by the lane's name as before when it has not, or has one the deck cannot use.
+    #[test]
+    fn lane_keys_take_the_lanes_colour_and_icon() {
+        let t = Instant::now();
+        let mut j = state_json();
+        let l1 = &mut j["channels"]["1"]["layers"];
+        l1["60"]["color"] = json!("#F0A050");
+        l1["60"]["icon"] = json!("puck");
+        l1["50"]["icon"] = json!("M4 4h16v16H4z");
+        l1["40"]["color"] = json!("red");
+        l1["40"]["icon"] = json!("<script>alert(1)</script>");
+        l1["30"]["icon"] = json!("rocket");
+        j["channels"]["2"]["layers"]["20"]["color"] = json!("#f0c94a");
+        j["channels"]["2"]["layers"]["20"]["icon"] = json!("horn");
+        let mut s = State::default();
+        s.apply(&j, true, t);
+        let k = faces(&view(&s, t));
+        assert_eq!((k[0].icon.as_str(), k[0].color.as_str()), ("puck", "#f0a050"), "Home goal: its own");
+        assert_eq!((k[1].icon.as_str(), k[1].color.as_str()), ("M4 4h16v16H4z", "away"), "Away goal: its own path, the colour picked");
+        assert_eq!((k[2].icon.as_str(), k[2].color.as_str()), ("whistle", "pen"), "Penalty: neither is usable, so picked");
+        assert_eq!(k[3].icon, "pp", "Power play: an icon name the deck does not know is picked");
+        assert_eq!((k[MORE].icon.as_str(), k[MORE].color.as_str()), ("horn", "#f0c94a"), "a sound-effect pad too");
+        assert_eq!((k[5].icon.as_str(), k[5].color.as_str()), ("zamboni", "ok"), "no look: today's");
+
+        // Playing, the now-playing key has the lane's look too.
+        j["channels"]["1"]["layers"]["60"]["foreground"] = json!({"clip": "goals/rock-the-rink", "position": 0, "length": 95000, "paused": false});
+        s.apply(&j, false, t);
+        let k = faces(&view(&s, t));
+        assert_eq!((k[NOW_LANE].icon.as_str(), k[NOW_LANE].color.as_str()), ("puck", "#f0a050"));
+        assert_eq!(k[NOW_LEFT].color, "#f0a050");
+    }
+
+    /// SD-17, SD-18: a LANE event asks for the state again, and the keys follow what INFO then has: a new colour
+    /// and icon, a look taken off (NONE), a lane that became a sound-effect pad.
+    #[test]
+    fn keys_follow_lane_changes() {
+        let t = Instant::now();
+        let mut s = state(t);
+        assert!(s.event("LANE", &json!({"layer": "1-60", "name": "Home goal", "color": "#aa3311", "icon": "trophy"}), t), "LANE reads INFO again");
+        let mut j = state_json();
+        j["channels"]["1"]["layers"]["60"]["color"] = json!("#aa3311");
+        j["channels"]["1"]["layers"]["60"]["icon"] = json!("trophy");
+        j["channels"]["2"]["layers"]["10"]["pad"] = json!(true);
+        j["channels"]["2"]["layers"]["10"]["background"] = json!({"clip": "sfx/make-some-noise", "seek": 0, "length": 4000});
+        s.apply(&j, false, t);
+        let v = view(&s, t);
+        let k = faces(&v);
+        assert_eq!((k[0].icon.as_str(), k[0].color.as_str()), ("trophy", "#aa3311"));
+        assert!(k[6].is_blank(), "Crowd SFX left the top row");
+        assert_eq!((pads(&s)[MORE].as_deref(), k[MORE].label.as_str()), (Some("2-10"), "Crowd SFX"), "first of the sound-effect pads");
+        assert_eq!(action(&v, MORE), now(&["PLAY 2-10 sfx/make-some-noise ALONGSIDE"]));
+        assert_eq!(k[MORE].sub, "0:04", "a sound-effect pad shows its sound's length");
+
+        // COLOR NONE and ICON NONE: the keys left out of INFO; the deck picks again.
+        let j = state_json();
+        s.apply(&j, false, t);
+        let k = faces(&view(&s, t));
+        assert_eq!((k[0].icon.as_str(), k[0].color.as_str()), ("goal", "home"));
+        assert_eq!(k[6].label, "Crowd SFX");
     }
 
     /// SD-15: the score keys and New game need the hold; while OVR is connected the score is OVR's.
@@ -567,6 +639,15 @@ pub(crate) mod tests {
         let mut j = state_json();
         j["channels"]["1"]["layers"]["60"]["foreground"] = json!({"clip": "goals/rock-the-rink", "position": 5000, "length": 95000, "paused": false});
         j["channels"]["1"]["layers"]["20"]["suspended"] = json!({"clip": "pause/organ", "position": 1000, "length": 60000, "paused": false});
+        // The look of the standard game type (clients/rcp-web/gametypes/standard.json), and a path icon.
+        for (l, c, i) in [("10", "#4ad07a", "loop"), ("20", "#a99cf0", "pause"), ("30", "#f0c94a", "bolt"), ("40", "#e58bb7", "whistle"), ("50", "#5fe0d4", "net")] {
+            j["channels"]["1"]["layers"][l]["color"] = json!(c);
+            j["channels"]["1"]["layers"][l]["icon"] = json!(i);
+        }
+        j["channels"]["2"]["layers"]["10"]["icon"] = json!("crowd");
+        j["channels"]["2"]["layers"]["20"]["icon"] = json!("horn");
+        j["channels"]["2"]["layers"]["30"]["icon"] = json!("M12 3l8 16H4z");
+        j["channels"]["2"]["layers"]["30"]["color"] = json!("#2a3a80");
         s.apply(&j, true, t);
         for name in crate::SKINS {
             for (i, f) in faces(&view(&s, t)).iter().enumerate() {
