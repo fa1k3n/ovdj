@@ -16,7 +16,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to"},
     {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"SHUFFLE", "lane"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
-    {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"CALL", "lane SEEK ms"},
+    {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
     {"REQ", "id command"},

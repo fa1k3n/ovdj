@@ -77,6 +77,12 @@ bool ArtCache::ready(const QString &url) {
     return false;
 }
 
+void ArtCache::put(const QString &url, const QByteArray &data) {
+    const int most = 640;
+    const QImage img = QImage::fromData(data);
+    keep(url, img.width() > most || img.height() > most ? img.scaled(most, most, Qt::KeepAspectRatio, Qt::SmoothTransformation) : img);
+}
+
 void ArtCache::keep(const QString &url, const QImage &img) {
     if (img.isNull())
         return;

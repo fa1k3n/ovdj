@@ -18,6 +18,8 @@ RcpPress {
     key: "pad:" + addr
     property string text: name
     readonly property bool playing: st === "playing"
+    // tall enough for a large cover: the state then stands over the name, out of its way
+    readonly property bool roomy: height >= 180
     readonly property bool small: (Window.window ? Window.window.height : 800) < 800
     onTapped: RcpGame.tapPad(addr)
 
@@ -46,13 +48,15 @@ RcpPress {
     }
 
     Item {
+        id: inside
         anchors.fill: parent
         anchors.leftMargin: pad.small ? 14 : 16; anchors.rightMargin: pad.small ? 14 : 16
         anchors.topMargin: pad.small ? 10 : 11; anchors.bottomMargin: pad.small ? 10 : 12
         RcpIcon { id: ic; name: pad.icon; color: RcpLook.tok(pad.color); size: 30 }
         Text {
             objectName: "rcp-pad-state-" + pad.addr
-            anchors.left: ic.right; anchors.leftMargin: 10; y: 5
+            id: state
+            x: pad.roomy ? 0 : ic.width + 10; y: pad.roomy ? words.y - height - 2 : 5
             visible: pad.st !== "empty"
             text: pad.st === "cued" ? "CUED" : (RcpGame.tick, RcpGame.leftText(pad.addr, pad.label))
             color: pad.st === "cued" ? RcpLook.acc : RcpLook.home
@@ -62,10 +66,14 @@ RcpPress {
             objectName: "rcp-pad-cover-" + pad.addr
             visible: pad.song !== ""
             anchors.right: parent.right
-            width: pad.small ? 44 : 46; height: width; side: 46
+            // as large as the pad leaves room for, beside the icon and over the words
+            side: Math.floor(pad.roomy ? Math.max(46, Math.min(words.y - state.height - 10, inside.width - ic.width - 8))
+                                       : Math.max(44, Math.min(words.y - 6, inside.width - ic.width - 100)))
+            radius: 10
             song: pad.song; gray: pad.played
         }
         Column {
+            id: words
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
             spacing: 1
             Text {

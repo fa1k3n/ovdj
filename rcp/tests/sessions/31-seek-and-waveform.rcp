@@ -1,4 +1,4 @@
-# Requirements: RP-90, RP-91
+# Requirements: RP-90 to RP-92
 # CALL SEEK (#94): the song goes on from another place; the lane's start point stays. WAVEFORM: how loud a file is.
 setup standard
 media goals/glory 198000
@@ -26,3 +26,11 @@ media spotify:track:1uLU6hMCjMI75M1A2tKUQC 60000
 < 404 WAVEFORM ERROR
 > WAVEFORM spotify:track:1uLU6hMCjMI75M1A2tKUQC
 < 404 WAVEFORM ERROR
+# Its cover, as CasparCG's THUMBNAIL RETRIEVE: the picture in the file, in base64.
+> THUMBNAIL RETRIEVE goals/glory
+< 201 THUMBNAIL OK
+< iVBORw0KGgo=
+> THUMBNAIL RETRIEVE goals/nothing
+< 404 THUMBNAIL ERROR
+> THUMBNAIL LIST
+< 403 THUMBNAIL ERROR

@@ -104,7 +104,7 @@ impl Shared {
         let _ = self.jobs.set(f);
     }
 
-    /// Where the waveform jobs go, once ([`crate::wave`]). Without it `WAVEFORM` answers 501.
+    /// Where the jobs on the files go, once ([`crate::wave`]). Without it `WAVEFORM` and `THUMBNAIL` answer 501.
     pub fn set_waves(&self, f: JobOut) {
         let _ = self.waves.set(f);
     }
@@ -119,7 +119,7 @@ impl Shared {
     pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
         let mut hub = self.hub.lock().await;
         let mut out = f(&mut hub, self.now());
-        let waves: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(_))).collect();
+        let waves: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(_) | JobOp::Thumbnail(_))).collect();
         for j in waves {
             match self.waves.get() {
                 Some(f) => f(j),

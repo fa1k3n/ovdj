@@ -256,6 +256,8 @@ pub enum Command {
     Cinf(String),
     /// `WAVEFORM clip` (#94): how loud the file is along its length, to draw it.
     Waveform(String),
+    /// `THUMBNAIL RETRIEVE clip` (as in CasparCG): the picture in the file, for its cover.
+    Thumbnail(String),
     Info(Option<Addr>),
     /// `HELLO version name [TOKEN token]`: the token a paired screen was given by `PAIR`.
     Hello {
@@ -299,7 +301,13 @@ impl Command {
     pub fn reads_only(&self) -> bool {
         self.before_pairing()
             || match self {
-                Command::Subscribe(_) | Command::Unsubscribe | Command::Info(_) | Command::Cls(_) | Command::Cinf(_) | Command::Waveform(_) => true,
+                Command::Subscribe(_)
+                | Command::Unsubscribe
+                | Command::Info(_)
+                | Command::Cls(_)
+                | Command::Cinf(_)
+                | Command::Waveform(_)
+                | Command::Thumbnail(_) => true,
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
@@ -633,6 +641,13 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "WAVEFORM" => {
             none_after(1)?;
             Command::Waveform(p.first().ok_or(Refusal::Missing)?.clone())
+        }
+        "THUMBNAIL" => {
+            if !p.first().ok_or(Refusal::Missing)?.eq_ignore_ascii_case("RETRIEVE") {
+                return Err(Refusal::Bad);
+            }
+            none_after(2)?;
+            Command::Thumbnail(p.get(1).ok_or(Refusal::Missing)?.clone())
         }
         "CALL" => {
             let addr = lane(p, 0)?;
@@ -1122,6 +1137,7 @@ mod tests {
             "LANE LIST",
             "START 1-60 a",
             "WAVEFORM goals/a",
+            "THUMBNAIL RETRIEVE goals/a",
             "STREAMING",
             "STREAMING SPOTIFY",
             "STREAMING TRACKS",

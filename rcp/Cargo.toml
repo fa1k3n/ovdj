@@ -18,7 +18,7 @@ sound = ["dep:rodio", "dep:cpal"]
 # (rinkdj-rcp --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
 spotify = ["server", "sound", "axum/query", "rinkdj-spotify/browser", "rinkdj-spotify/audio", "dep:tracing-subscriber"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
-media = ["dep:lofty", "dep:notify", "dep:sha2"]
+media = ["dep:lofty", "dep:notify", "dep:sha2", "dep:base64"]
 # Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
 ovr = ["server", "dep:reqwest", "dep:chrono"]
 
@@ -26,6 +26,7 @@ ovr = ["server", "dep:reqwest", "dep:chrono"]
 workspace = true
 
 [dependencies]
+base64 = { version = "0.22", optional = true }
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 getrandom = { version = "0.3", optional = true }

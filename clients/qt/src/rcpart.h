@@ -25,6 +25,8 @@ public:
     static ArtCache *instance();
     /// Whether the cover at this address is here; the first call asks for it. GUI thread only.
     bool ready(const QString &url);
+    /// A cover that came another way (`THUMBNAIL`, a file's), kept under this address, no larger than it is shown.
+    void put(const QString &url, const QByteArray &data);
     /// The cover at this address, or a null image. Any thread.
     QImage image(const QString &url) const;
     /// Goes up each time a cover comes in.
