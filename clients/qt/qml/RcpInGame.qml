@@ -280,18 +280,19 @@ Rectangle {
                     onTapped: RcpGame.announcePress()
                     Rectangle {
                         anchors.fill: parent; radius: 14
-                        border.color: RcpLook.acc; border.width: 2
+                        border.color: ann.on ? RcpLook.alert : RcpLook.acc; border.width: 2
                         gradient: Gradient {
-                            GradientStop { position: 0; color: ann.on ? RcpLook.acc : RcpLook.annTop }
-                            GradientStop { position: 1; color: ann.on ? RcpLook.acc : RcpLook.annBottom }
+                            GradientStop { position: 0; color: ann.on ? RcpLook.alert : RcpLook.annTop }
+                            GradientStop { position: 1; color: ann.on ? RcpLook.alert : RcpLook.annBottom }
                         }
                     }
                     Column {
                         anchors.centerIn: parent; spacing: 4
-                        RcpIcon { name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onacc : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
-                        Text { text: ann.text; color: ann.on ? RcpLook.onacc : RcpLook.text; font.family: RcpLook.font; font.pixelSize: screen.small ? 28 : 31
+                        RcpIcon { name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
+                        Text { text: ann.text; color: ann.on ? RcpLook.onalert : RcpLook.text; font.family: RcpLook.font; font.pixelSize: screen.small ? 28 : 31
                                font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
-                        Text { text: RcpGame.announce.sub || ""; color: ann.on ? RcpLook.onacc : RcpLook.annsub; font.family: RcpLook.font; font.pixelSize: 16
+                        Text { text: RcpGame.announce.sub || ""; color: ann.on ? RcpLook.onalert : RcpLook.annsub; font.family: RcpLook.font; font.pixelSize: 16
+                               objectName: "rcp-announce-sub"; width: Math.min(implicitWidth, ann.width - 20); wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
                                anchors.horizontalCenter: parent.horizontalCenter }
                     }
                 }

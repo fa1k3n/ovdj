@@ -216,7 +216,10 @@ private slots:
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
         QVERIFY(gotCommand("MIXER 2 DUCK 0.20 300"));
         QVERIFY(!fake->commands().contains("MIXER 1 DUCK 1.0 800"));
-        dev->press(Deck::Announce, false);  // no MIXER event came in between
+        // the screen says how it comes back: by letting go
+        fake->push("MIXER", R"({"seq":1,"channel":1,"property":"DUCK","level":0.2,"duration":300})");
+        QTRY_COMPARE(game->announce().value("sub").toString(), QString("Music at 20% while the deck's key is held"));
+        dev->press(Deck::Announce, false);  // the server has not said the music is back
         QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
         QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
         fake->lines.clear();

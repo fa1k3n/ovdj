@@ -327,6 +327,7 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
     } else if (name == "MATCHINFO" || name == "OVR") {
         m_state["match"] = merged(m_state["match"].toObject(), body);
     } else if (name == "MEDIA") {
+        m_thumbs.clear(); // a file may have a cover now
         refreshClips();
         // a streaming track among them: its cover was found later (#82)
         for (const QJsonValue &v : body.value("added").toArray())
@@ -469,6 +470,24 @@ QList<QPair<QString, QString>> RcpClient::matchEvents() const {
     return out;
 }
 
-bool RcpClient::artReady(const QString &url) const { return ArtCache::instance()->ready(url); }
+QString RcpClient::trackArt(const QString &clip) const {
+    return m_clipLen.contains(clip) && !isStreaming(clip) ? "clip:" + clip : m_tracks.value(clip).art;
+}
+
+bool RcpClient::artReady(const QString &url) {
+    ArtCache *cache = ArtCache::instance();
+    if (!url.startsWith("clip:"))
+        return cache->ready(url);
+    if (!cache->image(url).isNull())
+        return true;
+    if (!connected() || m_thumbs.contains(url))
+        return false;
+    m_thumbs.insert(url); // once: a file without one keeps its made-up cover
+    request("THUMBNAIL RETRIEVE " + RcpLine::quote(url.mid(5)), [url](const RcpMessage &m) {
+        if (m.ok())
+            ArtCache::instance()->put(url, QByteArray::fromBase64(m.body.value(0).toLatin1()));
+    });
+    return false;
+}
 
 int RcpClient::artRev() const { return ArtCache::instance()->rev(); }

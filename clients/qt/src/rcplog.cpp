@@ -15,7 +15,9 @@ void RcpLog::attach(RcpClient *client) {
 }
 
 RcpLog::Entry RcpLog::fromMessage(const RcpMessage &m, const QDateTime &at) {
-    Entry e{at, Ok, m.head, m.body, m.req.isEmpty() ? QString() : "RES " + m.req, false, m.keepalive};
+    // a picture is not to be read
+    const QStringList body = m.name == "THUMBNAIL" && m.ok() ? QStringList{QString("(a picture, %1 kB)").arg(m.body.value(0).size() * 3 / 4 / 1024)} : m.body;
+    Entry e{at, Ok, m.head, body, m.req.isEmpty() ? QString() : "RES " + m.req, false, m.keepalive};
     if (m.kind == RcpMessage::Event) {
         e.kind = Event;
         e.isTime = m.name == "TIME";

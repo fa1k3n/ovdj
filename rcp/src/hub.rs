@@ -57,6 +57,8 @@ pub enum JobOp {
     Learn(String),
     /// How loud a file is along its length (#94), for [`crate::server::Shared::set_waves`], not for Spotify.
     Waveform(String),
+    /// The picture in a file, by the same edge.
+    Thumbnail(String),
 }
 
 /// What the Spotify edge gives back for a job.
@@ -68,6 +70,8 @@ pub enum Done {
     Tracks(Vec<spotify::Track>),
     /// A file's waveform: evenly along it, 0 to 100.
     Peaks(Vec<u8>),
+    /// A file's picture (JPEG or PNG), in base64.
+    Picture(String),
     /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
     /// cannot be reached, or is not logged in, or no Spotify app is set up).
     Refused(u16),
@@ -449,6 +453,14 @@ impl Hub {
             }
             Command::Waveform(clip) => {
                 out.jobs.push(job(JobOp::Waveform(clip)));
+                Vec::new()
+            }
+            // A streaming track's cover has an address (`art` in CINF); this is for the files.
+            Command::Thumbnail(clip) if spotify::parse_link(&clip).is_some() || !self.core.media.contains_key(&clip) => {
+                vec![format!("404 {name} ERROR")]
+            }
+            Command::Thumbnail(clip) => {
+                out.jobs.push(job(JobOp::Thumbnail(clip)));
                 Vec::new()
             }
             Command::Streaming(_) if !spotify_on => vec![format!("503 {name} FAILED")],
@@ -922,6 +934,7 @@ impl Hub {
         let name = job.name.as_str();
         let refused = |code: u16| vec![format!("{code} {name} {}", if code >= 500 { "FAILED" } else { "ERROR" })];
         let mut fx = Fx::default();
+        let picture = matches!(job.op, JobOp::Thumbnail(_));
         let mut reply = match (job.op, done) {
             // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
             (JobOp::Learn(_), _) => Vec::new(),
@@ -935,6 +948,7 @@ impl Hub {
             },
             (JobOp::Length { .. }, _) => refused(404),
             (JobOp::Waveform(clip), Done::Peaks(p)) => vec![format!("201 {name} OK"), json!({"clip": clip, "peaks": p}).to_string()],
+            (JobOp::Thumbnail(_), Done::Picture(p)) => vec![format!("201 {name} OK"), p],
             (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
             (JobOp::Link(_), Done::Tracks(ts)) => {
                 let list: Vec<Value> = ts.iter().map(|t| track_json(&t.uri, Some(&t.title), Some(&t.artist), t.ms, t.art.as_deref())).collect();
@@ -947,7 +961,10 @@ impl Hub {
             if let Some(req) = &job.req {
                 reply[0] = format!("RES {req} {}", reply[0]);
                 let key = self.key(job.client);
-                self.replies.entry(key).or_default().insert(req.clone(), (reply.clone(), now));
+                // A picture is large, and asking for it again does no harm: not kept for a resend.
+                if !picture {
+                    self.replies.entry(key).or_default().insert(req.clone(), (reply.clone(), now));
+                }
             }
             out.lines.extend(reply.into_iter().map(|l| (job.client, l)));
         }

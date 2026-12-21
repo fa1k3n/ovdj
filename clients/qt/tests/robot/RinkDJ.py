@@ -58,10 +58,13 @@ class RinkDJ:
 
     @keyword
     def make_music_folder(self):
-        """A music folder with one song, `test/quiet-then-loud`: 20 s, a quiet half and a loud one."""
+        """A music folder with one song, `test/quiet-then-loud`: 20 s, a quiet half and a loud one, and a cover beside it
+        (red over blue)."""
         import array
         import math
+        import struct
         import wave
+        import zlib
         folder = Path(tempfile.mkdtemp(prefix="rinkdj-music-"))
         (folder / "test").mkdir()
         rate = 8000
@@ -71,6 +74,11 @@ class RinkDJ:
             w.setframerate(rate)
             w.writeframes(array.array("h", (int((6000 if i < 10 * rate else 24000) * math.sin(i / 5) * (0.6 + 0.4 * math.sin(i / 1500)))
                                             for i in range(20 * rate))).tobytes())
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        rows = b"".join(b"\0" + (b"\xc8\x28\x1e" if y < 100 else b"\x1e\x46\xb4") * 200 for y in range(200))
+        (folder / "test/quiet-then-loud.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 200, 200, 8, 2, 0, 0, 0))
+                                                          + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
         return str(folder)
 
     @keyword

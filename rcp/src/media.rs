@@ -244,6 +244,23 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>) {
     }
 }
 
+/// A song's cover: the picture in the file (the front one, else the first), else one beside it with the same name
+/// (`Song.mp3`, `Song.jpg`). None when there is none, or one over 4 MB: it goes to the screens in one line.
+pub fn cover(path: &Path) -> Option<Vec<u8>> {
+    const MOST: usize = 4 << 20;
+    let tagged = lofty::read_from_path(path).ok();
+    let mut all = tagged.iter().flat_map(|t| t.tags()).flat_map(|t| t.pictures());
+    let first = all.clone().next();
+    let front = all.find(|p| p.pic_type() == lofty::picture::PictureType::CoverFront).or(first);
+    if let Some(p) = front.filter(|p| !p.data().is_empty() && p.data().len() <= MOST) {
+        return Some(p.data().to_vec());
+    }
+    ["jpg", "jpeg", "png"].iter().map(|e| path.with_extension(e)).find_map(|p| {
+        let size = p.metadata().ok()?.len();
+        (size > 0 && size <= MOST as u64).then(|| std::fs::read(&p).ok())?
+    })
+}
+
 /// Read a file's tags and properties, and hash it.
 fn read(path: &Path, f: &Found) -> Result<Entry, String> {
     let tagged = lofty::read_from_path(path).map_err(|e| e.to_string())?;
@@ -382,6 +399,26 @@ mod tests {
         let ch = ix.scan();
         assert!(ch.renamed.is_empty());
         assert_eq!(names(&ch.added), ["pause/organ"]);
+    }
+
+    /// Requirements: RP-92.
+    #[test]
+    fn a_cover_comes_from_the_file_or_beside_it() {
+        use lofty::config::WriteOptions;
+        use lofty::picture::{MimeType, Picture, PictureType};
+        use lofty::tag::TagExt;
+        let dir = tempfile::tempdir().unwrap();
+        let song = dir.path().join("a.b song.wav");
+        wav(&song, 500, 3);
+        assert_eq!(cover(&song), None);
+        std::fs::write(dir.path().join("a.b song.jpg"), b"beside").unwrap();
+        assert_eq!(cover(&song).unwrap(), b"beside");
+        let pic = |kind, data: &[u8]| Picture::unchecked(data.to_vec()).pic_type(kind).mime_type(MimeType::Jpeg).build();
+        let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
+        tag.push_picture(pic(PictureType::CoverBack, b"back"));
+        tag.push_picture(pic(PictureType::CoverFront, b"front"));
+        tag.save_to_path(&song, WriteOptions::default()).unwrap();
+        assert_eq!(cover(&song).unwrap(), b"front");
     }
 
     /// Requirements: RP-39.

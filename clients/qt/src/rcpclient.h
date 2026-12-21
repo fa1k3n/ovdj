@@ -110,12 +110,13 @@ public:
     /// A streaming track's title and artist when known (else an empty title).
     QString trackTitle(const QString &clip) const { return m_tracks.value(clip).title; }
     QString trackArtist(const QString &clip) const { return m_tracks.value(clip).artist; }
-    /// A streaming track's cover address when the server gave one (#82), else empty.
-    Q_INVOKABLE QString trackArt(const QString &clip) const { return m_tracks.value(clip).art; }
+    /// A song's cover address: a streaming track's when the server gave one (#82); for a file `clip:<clip>`, which
+    /// artReady() asks the server for. Else empty.
+    Q_INVOKABLE QString trackArt(const QString &clip) const;
     /// Goes up whenever titles or covers are learned, for bindings that use trackArt().
     int tracksRev() const { return m_tracksRev; }
     /// Whether the cover at this address has been fetched; asks for it the first time (#82).
-    Q_INVOKABLE bool artReady(const QString &url) const;
+    Q_INVOKABLE bool artReady(const QString &url);
     int artRev() const;
     QStringList sessions() const { return m_sessions; }
     /// SESSION LIST as the server gave it, newest first: {name, saved, game, score, home, away, songs, lanes}.
@@ -195,6 +196,7 @@ private:
     QHash<QString, Callback> m_pending;
     QJsonObject m_state;
     QStringList m_clips, m_sessions;
+    QSet<QString> m_thumbs; // the files whose covers have been asked for
     QJsonArray m_sessionList;
     QHash<QString, qint64> m_clipLen;
     QHash<QString, Track> m_tracks;

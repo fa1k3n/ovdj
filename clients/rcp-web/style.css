@@ -166,7 +166,7 @@ body.light .ppad.playing .len{color:var(--home)}
 .ann{flex:1;min-height:110px;border:2px solid var(--acc);background:var(--annbg);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   box-shadow:0 0 0 1px rgba(95,224,212,.2),0 0 30px rgba(95,224,212,.12);text-align:center;padding:8px}
 .ann b{font-size:31px;font-weight:700}.ann span{font-size:16px;color:var(--annsub)}
-.ann.on{background:var(--acc);color:var(--onacc)}.ann.on span{color:var(--onacc)}
+.ann.on{background:#d32020;border-color:#d32020;color:#fff}.ann.on span{color:#fff}
 @media (max-height:799px){.ann b{font-size:28px}}
 .slider{padding:14px 16px}.slider .l{display:flex;justify-content:space-between;font-size:15.5px}.slider .l b{font-weight:700}
 .slider input{width:100%;margin-top:10px;accent-color:var(--acc2)}

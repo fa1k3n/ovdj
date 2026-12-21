@@ -1,5 +1,5 @@
 //! A file's waveform (#94): how loud it is along its length, for a screen to draw. The whole file is decoded, off the
-//! server's threads, and what came out is kept until the file changes.
+//! server's threads, and what came out is kept until the file changes. Its cover too: the picture in the file.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
+use base64::Engine;
 use rodio::{Decoder, Source};
 
 use crate::hub::{Done, JobOp};
@@ -54,7 +55,19 @@ pub fn attach(s: &Shared, index: Arc<Mutex<MediaIndex>>) {
     s.set_waves(Arc::new(move |job| {
         let (s, index, kept) = (shared.clone(), index.clone(), kept.clone());
         tokio::spawn(async move {
-            let JobOp::Waveform(clip) = job.op.clone() else { return };
+            let clip = match job.op.clone() {
+                JobOp::Waveform(clip) => clip,
+                JobOp::Thumbnail(clip) => {
+                    let work = move || {
+                        let path = index.lock().unwrap_or_else(|p| p.into_inner()).path(&clip)?;
+                        Some(Done::Picture(base64::engine::general_purpose::STANDARD.encode(crate::media::cover(&path)?)))
+                    };
+                    let done = tokio::task::spawn_blocking(work).await.ok().flatten().unwrap_or(Done::Refused(404));
+                    s.act(|hub, now| hub.spotify_done(job, done, now)).await;
+                    return;
+                }
+                _ => return,
+            };
             let work = move || {
                 let path = index.lock().unwrap_or_else(|p| p.into_inner()).path(&clip)?;
                 let when = path.metadata().and_then(|m| m.modified()).ok();

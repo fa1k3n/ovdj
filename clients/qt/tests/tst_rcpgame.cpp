@@ -215,6 +215,7 @@ private slots:
         fake->push("MIXER", R"({"seq":1,"channel":1,"property":"DUCK","level":0.2,"duration":300})");
         QVERIFY(QTest::qWaitFor([&] { return game->announce().value("on").toBool(); }, 2000));
         QCOMPARE(game->announce().value("title").toString(), "Announcing");
+        QCOMPARE(game->announce().value("sub").toString(), "Music at 20%. Tap to bring it back");
         game->announcePress();
         QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
         game->setDuck(35);

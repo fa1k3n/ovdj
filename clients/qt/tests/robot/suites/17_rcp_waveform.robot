@@ -11,6 +11,23 @@ Start With A Music Folder
     Start RinkDJ    --media    ${music}
 
 *** Test Cases ***
+The Pads Show A File's Own Cover, Large
+    [Tags]    DC-52
+    RCP Send    LOADBG 1-60 test/quiet-then-loud
+    RCP Send    LOADBG 1-50 test/quiet-then-loud
+    RCP Send    LOADBG 1-20 test/quiet-then-loud
+    RCP Log Should Contain    → THUMBNAIL RETRIEVE test/quiet-then-loud
+    RCP Log Should Contain    (a picture,
+    ${real}=    Get Property    rcp-pad-cover-1-50    real
+    Should Be True    ${real}
+    ${side}=    Get Property    rcp-pad-cover-1-50    side
+    Should Be True    ${side} >= 120
+    RCP Send    PLAY 1-20
+    Take Screenshot    pad-covers
+    RCP Send    STOP 1-20 MIX 0
+    RCP Send    CLEAR 1-60 1
+    RCP Send    CLEAR 1-50 1
+
 Tracks Draws A File's Waveform
     [Tags]    DC-55
     RCP Send    LOADBG 1-60 test/quiet-then-loud SEEK 4000
