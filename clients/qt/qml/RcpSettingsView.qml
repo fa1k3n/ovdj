@@ -63,11 +63,36 @@ Item {
                           case "out": return qsTr("Not logged in. The server plays Spotify itself and needs Spotify Premium.") + sim
                           default: return Rcp.connected ? qsTr("The server does not say how Spotify is") : qsTr("Not connected to the server")
                           } } }
+                // what Spotify allows, said before it is turned on; one line of it stays (SP-14)
+                Rectangle {
+                    objectName: "spotify-rules"
+                    readonly property bool on: v.sp.state === "ready"
+                    property string text: head.text
+                    visible: v.sp.state !== undefined && v.sp.state !== "off"
+                    width: parent.width; height: rules.height + 24; radius: 8
+                    color: Rink.mix(Rink.warn, Rink.panel, .1); border.width: 1; border.color: Rink.mix(Rink.warn, Rink.panel, .5)
+                    Column {
+                        id: rules
+                        x: 14; y: 12; width: parent.width - 28; spacing: 6
+                        Txt { id: head; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; font.weight: Font.Bold; color: Rink.strong
+                              text: parent.parent.on ? qsTr("Spotify is for private listening. Use your own files at games.") : qsTr("Before you turn Spotify on: it is for private listening, not for games") }
+                        Repeater {
+                            model: parent.parent.on ? [] : [
+                                qsTr("Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena."),
+                                qsTr("Its rules do not let an app mix or overlap its songs with other sound. RinkDJ's crossfades and sound effects do that."),
+                                qsTr("Its rules do not let an app analyse its songs. RinkDJ's picture of the sound may count as that."),
+                                qsTr("Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.")]
+                            Txt { required property string modelData; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 3; px: 13; color: Rink.ink; text: "•  " + modelData }
+                        }
+                        Txt { objectName: "spotify-rules-link"; text: qsTr("Spotify's own rules (developer.spotify.com/policy)"); px: 12; color: Rink.acc; font.underline: lk.containsMouse
+                              MouseArea { id: lk; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Util.openUrl("https://developer.spotify.com/policy") } }
+                    }
+                }
                 Row { spacing: 8
                     visible: v.sp.state !== undefined && v.sp.state !== "off"
                     Btn { objectName: "spotify-login"; kind: "acc"; icon: "play"
                           visible: v.sp.state !== "ready"
-                          text: v.sp.state === "login" ? qsTr("Open the sign-in page again") : qsTr("Log in")
+                          text: v.sp.state === "login" ? qsTr("Open the sign-in page again") : qsTr("I understand, log in")
                           onClicked: { if (v.sp.state === "login" && v.sp.url) Util.openUrl(v.sp.url); else RcpViews.spotifyLogin() } }
                     Btn { objectName: "spotify-logout"; visible: v.sp.state === "ready"; text: qsTr("Log out"); onClicked: RcpViews.spotifyLogout() } }
                 Column {
