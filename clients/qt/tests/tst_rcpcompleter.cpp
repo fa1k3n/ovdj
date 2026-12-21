@@ -36,7 +36,7 @@ private slots:
         QCOMPARE(r.line, "SESSION ");
         r = at("");
         QVERIFY(r.candidates.size() > 15);
-        QCOMPARE(r.candidates[0].hint, "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [AT n] [REPLACE]");
+        QCOMPARE(r.candidates[0].hint, "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]");
         // QUEUE is gone: LOADBG adds to a lane, CLEAR lane n takes an entry off.
         QVERIFY(at("QU").candidates.isEmpty());
     }

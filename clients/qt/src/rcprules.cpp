@@ -1,6 +1,7 @@
 #include "rcprules.h"
 #include "rcpline.h"
 
+#include <QJsonObject>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -268,6 +269,102 @@ QList<int> waveBars(const QString &clip, int n) {
         out << 18 + int(std::floor(rnd() * 72 * (0.55 + 0.45 * s * s) + 0.5));
     }
     return out;
+}
+
+qint64 Mix::position(qint64 inSong) const {
+    if (now >= parts.size())
+        return 0;
+    return std::clamp<qint64>(parts[now].at + inSong - parts[now].from, 0, length);
+}
+
+QString Mix::key() const {
+    QString k;
+    for (const MixPart &p : parts)
+        k += QString("%1|%2|%3|%4|%5\n").arg(p.clip).arg(p.from).arg(p.end).arg(p.at).arg(p.fade);
+    return k + QString::number(out);
+}
+
+Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> &length) {
+    const QJsonObject fg = lane.value("foreground").isObject() ? lane.value("foreground").toObject() : lane.value("suspended").toObject();
+    Mix m;
+    if (!fg.value("clip").isString())
+        return m;
+    const auto automatic = [](const QJsonValue &e) { return e.toObject().value("auto").toBool(); };
+    QList<QJsonObject> all{fg};
+    if (!fg.value("preview").toBool()) {
+        const QJsonArray played = lane.value("played").toArray(), waiting = lane.value("waiting").toArray();
+        for (int i = 0; i < played.size() && automatic(all.first()); ++i)
+            all.prepend(played[i].toObject());
+        m.now = int(all.size()) - 1;
+        QJsonArray next = waiting;
+        if (lane.value("background").isObject())
+            next.prepend(lane.value("background"));
+        for (int i = 0; i < next.size() && automatic(next[i]); ++i)
+            all << next[i].toObject();
+    }
+    const QJsonObject starts = lane.value("starts").toObject(), ends = lane.value("ends").toObject();
+    for (int i = 0; i < all.size(); ++i) {
+        const QJsonObject &e = all[i];
+        MixPart p;
+        p.clip = e.value("clip").toString();
+        const bool own = e.contains("end");
+        // a song alone is drawn whole, with its place in it
+        p.from = own || e.contains("seek") ? e.value("seek").toInteger() : all.size() > 1 ? starts.value(p.clip).toInteger() : 0;
+        p.end = own ? e.value("end").toInteger() : ends.value(p.clip).toInteger();
+        if (i == m.now && e.value("length").toInteger())
+            p.end = e.value("length").toInteger(); // the server's: the end point when it has one
+        if (p.end <= 0)
+            p.end = length(p.clip);
+        p.end = std::max(p.end, p.from);
+        p.length = length(p.clip);
+        if (i) {
+            const MixPart &was = m.parts.last();
+            p.fade = std::min(e.value("mix").toInteger(), was.end / 2); // as the server
+            p.at = std::max<qint64>(0, was.at + was.end - was.from - p.fade + e.value("delay").toInteger());
+        }
+        m.parts << p;
+    }
+    const MixPart &last = m.parts.last();
+    m.length = last.at + last.end - last.from;
+    m.out = std::min(all.last().value("fade").toInteger(), last.end - last.from);
+    return m;
+}
+
+QList<int> mixBars(const Mix &mix, int n, const std::function<QVariantList(const QString &)> &peaks) {
+    QList<double> out(n, 0.0);
+    if (mix.length <= 0 || n <= 0)
+        return QList<int>(std::max(n, 0), 0);
+    for (int k = 0; k < mix.parts.size(); ++k) {
+        const MixPart &p = mix.parts[k];
+        const qint64 stop = p.at + p.end - p.from;
+        const qint64 fadeOut = k + 1 < mix.parts.size() ? mix.parts[k + 1].fade : mix.out;
+        QVariantList w = peaks(p.clip);
+        if (w.isEmpty())
+            for (int h : waveBars(p.clip, 200))
+                w << h;
+        const double whole = std::max<double>(p.end, p.length);
+        for (int i = 0; i < n; ++i) {
+            const double a = double(mix.length) * i / n, b = double(mix.length) * (i + 1) / n;
+            if (b <= p.at || a >= stop)
+                continue;
+            const double sa = p.from + std::max(a, double(p.at)) - p.at, sb = p.from + std::min(b, double(stop)) - p.at;
+            const int ja = std::clamp(int(sa / whole * w.size()), 0, int(w.size()) - 1);
+            const int jb = std::clamp(int(std::ceil(sb / whole * w.size())), ja + 1, int(w.size()));
+            double v = 0;
+            for (int j = ja; j < jb; ++j)
+                v = std::max(v, w[j].toDouble());
+            const double mid = (a + b) / 2;
+            if (p.fade > 0)
+                v *= std::clamp((mid - p.at) / p.fade, 0.0, 1.0);
+            if (fadeOut > 0)
+                v *= std::clamp((stop - mid) / fadeOut, 0.0, 1.0);
+            out[i] = std::max(out[i], v);
+        }
+    }
+    QList<int> bars;
+    for (double v : out)
+        bars << std::clamp(int(std::lround(v)), 4, 100);
+    return bars;
 }
 
 QString title(const QString &clip) {

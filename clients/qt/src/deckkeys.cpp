@@ -191,6 +191,8 @@ std::optional<qint64> State::left(const QString &addr) const {
     const Lane *l = lane(addr);
     if (!l)
         return std::nullopt;
+    if (mixLeft)
+        return mixLeft(addr);
     const std::optional<Song> &s = l->foreground ? l->foreground : l->suspended;
     if (!s || s->length <= 0)
         return std::nullopt;

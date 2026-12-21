@@ -182,6 +182,9 @@ pub struct Piece {
     pub auto: bool,
     /// `DELAY ms`, with AUTO: that much silence before it.
     pub delay: Option<u64>,
+    /// `FADE`: how long it fades out before its end, where no song takes over; None: 1 s at a `LENGTH`'s or an
+    /// end point, else not at all.
+    pub fade: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -518,10 +521,11 @@ struct Opts {
     at: Option<u64>,
     length: Option<u64>,
     delay: Option<u64>,
+    fade: Option<u64>,
 }
 
 fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
-    let mut o = Opts { seek: None, mix: None, at: None, length: None, delay: None };
+    let mut o = Opts { seek: None, mix: None, at: None, length: None, delay: None, fade: None };
     let mut i = 0;
     while i < p.len() {
         let k = p[i].to_ascii_uppercase();
@@ -534,6 +538,7 @@ fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
             "MIX" => o.mix = Some(v),
             "LENGTH" => o.length = Some(v),
             "DELAY" => o.delay = Some(v),
+            "FADE" => o.fade = Some(v),
             _ => o.at = Some(v),
         }
         i += 2;
@@ -565,12 +570,12 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("REPLACE")).collect();
             let auto = rest.iter().any(|w| w.eq_ignore_ascii_case("AUTO"));
             let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("AUTO")).collect();
-            let o = opts(&rest, &["SEEK", "LENGTH", "MIX", "DELAY", "AT"])?;
+            let o = opts(&rest, &["SEEK", "LENGTH", "MIX", "DELAY", "FADE", "AT"])?;
             // A pause is between two songs that follow each other, and nothing sounds in it to mix with.
             if o.length == Some(0) || o.delay.is_some() && (!auto || o.mix.is_some()) {
                 return Err(Refusal::Bad);
             }
-            let piece = Piece { length: o.length, auto, delay: o.delay.filter(|d| *d > 0) };
+            let piece = Piece { length: o.length, auto, delay: o.delay.filter(|d| *d > 0), fade: o.fade };
             Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix, at: o.at.map(|n| n as usize), replace, piece }
         }
         "PLAY" => {

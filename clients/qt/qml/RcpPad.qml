@@ -62,7 +62,7 @@ RcpPress {
             color: pad.st === "cued" ? RcpLook.acc : RcpLook.home
             font.family: RcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }
-        RcpCover {
+        RcpFadeCover {
             objectName: "rcp-pad-cover-" + pad.addr
             visible: pad.song !== ""
             anchors.right: parent.right
@@ -71,6 +71,7 @@ RcpPress {
                                        : Math.max(44, Math.min(words.y - 6, inside.width - ic.width - 100)))
             radius: 10
             song: pad.song; gray: pad.played
+            fade: () => RcpGame.fadeIn(pad.addr)
         }
         Column {
             id: words
