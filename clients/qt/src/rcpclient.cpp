@@ -2,6 +2,7 @@
 #include "rcpart.h"
 #include "rcpline.h"
 
+#include <utility>
 #include <QDateTime>
 #include <QHostInfo>
 #include <QJsonArray>
@@ -191,6 +192,8 @@ void RcpClient::onConnected() {
         m_state.remove("rev");
         emit stateChanged();
         emit subscribed(m_state);
+        if (m_listen)
+            request("SUBSCRIBE SPECTRUM"); // its reply is the state again, which is here already
     });
     refreshClips();
     refreshSessions();
@@ -213,6 +216,11 @@ void RcpClient::onLost() {
         m_retry.start(m_backoff);
         m_backoff = std::min(m_backoff * 2, 5000);
     }
+}
+
+void RcpClient::listen() {
+    if (!std::exchange(m_listen, true) && m_connected)
+        request("SUBSCRIBE SPECTRUM");
 }
 
 QString RcpClient::nextReq() { return QString("%1-%2").arg(m_reqPrefix).arg(++m_reqCount); }
@@ -254,6 +262,14 @@ void RcpClient::onReadyRead() {
 }
 
 void RcpClient::handle(RcpMessage m) {
+    if (m.code == 101 && m.name == "SPECTRUM") {
+        const QJsonObject b = m.json();
+        QList<int> bands;
+        for (const QJsonValue &v : b.value("bands").toArray())
+            bands << v.toInt();
+        emit spectrum(b.value("channel").toInt(), bands);
+        return; // 25 a second: not for the terminal and the log
+    }
     m.keepalive = !m.req.isEmpty() && m.req == m_pingReq;
     emit received(m);
     if (m.kind == RcpMessage::Event) {
@@ -376,6 +392,8 @@ void RcpClient::refreshClips() {
             }
         m_clips = clips;
         emit clipsChanged();
+        ++m_tracksRev; // the files are known now, and with them where their covers are
+        emit tracksChanged();
     });
 }
 

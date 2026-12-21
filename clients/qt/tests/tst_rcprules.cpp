@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QDateTime>
 #include <QJsonArray>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QTest>
 
@@ -117,15 +118,12 @@ private slots:
     }
 
     void look() {
-        QCOMPARE(waveBars("goals/a", 10), waveBars("goals/a", 10));
-        for (int h : waveBars("goals/a", 50))
-            QVERIFY(h >= 18 && h <= 90);
         // the same numbers as the web screen, so a song looks the same there
         QCOMPARE(hash("goals/a"), 2315708579u);
         QCOMPARE(hash("Påhittad"), 3141277308u);
-        QCOMPARE(waveBars("goals/a", 6), QList<int>({57, 26, 55, 31, 36, 27}));
         QCOMPARE(title("goals/rock-the-rink"), "Rock The Rink");
         QCOMPARE(title("pause/breathe_instrumental.mp3"), "Breathe Instrumental");
+        QCOMPARE(title("arena/Blur - Song 2.flac"), "Blur – Song 2");
         QCOMPARE(title("spotify:track:x"), "Spotify Track");
         QCOMPARE(mmss(112000), "1:52");
         QCOMPARE(clockInPeriod("27:13", 2), "7:13");
@@ -143,6 +141,15 @@ private slots:
         QCOMPARE(laneView({}).st, "empty");
         QVERIFY(played(J(R"({"played":[{"clip":"b"}]})"), "b"));
     }
+    void whenSomethingCameIsShort() { // DC-59
+        const QDateTime now(QDate(2026, 12, 21), QTime(13, 0));
+        QCOMPARE(since(now.addSecs(-12), now), "12 s ago");
+        QCOMPARE(since(now.addSecs(-300), now), "5 min ago");
+        QCOMPARE(since(now.addSecs(-7200), now), "11:00");
+        QCOMPARE(since(QDateTime(QDate(2026, 12, 20), QTime(20, 32)), now), "Sun 20:32");
+        QCOMPARE(since(QDateTime(QDate(2026, 12, 1), QTime(20, 32)), now), "1 Dec");
+        QCOMPARE(since(now.addSecs(5), now), "0 s ago");
+    }
     void aMixIsOne() { // DC-58
         const auto lane = [](const char *json) { return QJsonDocument::fromJson(json).object(); };
         const auto length = [](const QString &) { return qint64(100000); };
@@ -155,18 +162,6 @@ private slots:
         QCOMPARE(QList<qint64>({m.parts[0].at, m.parts[1].at, m.parts[2].at, m.length}), QList<qint64>({0, 10000, 16000, 36000}));
         QCOMPARE(m.position(21000), 11000);
         QCOMPARE(m.parts[2].fade, 4000);
-        // a loud first song, a silent second, then the first one's own later part, going down at the end
-        const auto peaks = [](const QString &c) { return c == "a" ? QVariantList({50, 50, 50, 50, 100, 100, 100, 100, 100, 100}) : QVariantList({0, 0}); };
-        const QList<int> bars = mixBars(m, 36, peaks);
-        QCOMPARE(bars[5], 50);
-        QCOMPARE(bars[12], 4);
-        QVERIFY(bars[17] > 20 && bars[17] < 60); // in the crossfade
-        QCOMPARE(bars[25], 100);
-        QVERIFY(bars[35] < 20);
-        // the same picture whichever part plays
-        Mix other = m;
-        other.now = 2;
-        QCOMPARE(other.key(), m.key());
         // a song alone is whole, with its place in it
         const Mix one = mixOf(lane(R"({"foreground":{"clip":"a","position":15000,"length":100000},"played":[{"clip":"b"}],"waiting":[],"starts":{"a":10000}})"), length);
         QCOMPARE(one.parts.size(), 1);

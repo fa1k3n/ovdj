@@ -23,17 +23,32 @@ RcpPress {
     readonly property bool small: (Window.window ? Window.window.height : 800) < 800
     onTapped: RcpGame.tapPad(addr)
 
+    // the art runs out to the pad's edge and goes out softly under the words: to the left on a wide pad, else downwards
+    readonly property bool across: width > height * 1.05
+    Rectangle { anchors.fill: parent; radius: 13; color: RcpLook.panel }
+    Item {
+        anchors.fill: parent; anchors.margins: 1.5; clip: true
+        RcpFadeCover {
+            objectName: "rcp-pad-cover-" + pad.addr
+            visible: pad.song !== ""
+            anchors.right: parent.right
+            side: Math.min(512, Math.round(pad.across ? parent.height : parent.width))
+            soft: pad.across ? "left" : "down"
+            radius: 11
+            song: pad.song; gray: pad.played
+            fade: () => RcpGame.fadeIn(pad.addr)
+        }
+    }
     Rectangle {
-        anchors.fill: parent; radius: 13; clip: true
-        color: RcpLook.panel
+        visible: pad.playing
+        x: 1; y: 1; height: parent.height - 2; radius: 12
+        width: (parent.width - 2) * (RcpGame.tick, RcpGame.fill(pad.addr))
+        color: Qt.rgba(240 / 255, 160 / 255, 80 / 255, .42)
+    }
+    Rectangle {
+        anchors.fill: parent; radius: 13; color: "transparent"
         border.color: pad.playing ? RcpLook.home : RcpLook.line
         border.width: pad.st === "suspended" ? 0 : pad.playing ? 2 : 1.5
-        Rectangle {
-            visible: pad.playing
-            x: 1; y: 1; height: parent.height - 2; radius: 12
-            width: (parent.width - 2) * (RcpGame.tick, RcpGame.fill(pad.addr))
-            color: Qt.rgba(240 / 255, 160 / 255, 80 / 255, .42)
-        }
     }
     // covered or paused: a dashed edge
     Shape {
@@ -52,6 +67,8 @@ RcpPress {
         anchors.fill: parent
         anchors.leftMargin: pad.small ? 14 : 16; anchors.rightMargin: pad.small ? 14 : 16
         anchors.topMargin: pad.small ? 10 : 11; anchors.bottomMargin: pad.small ? 10 : 12
+        // the icon stands out on a light cover too
+        Rectangle { visible: !pad.across && pad.song !== ""; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: RcpLook.panel }
         RcpIcon { id: ic; name: pad.icon; color: RcpLook.tok(pad.color); size: 30 }
         Text {
             objectName: "rcp-pad-state-" + pad.addr
@@ -62,31 +79,20 @@ RcpPress {
             color: pad.st === "cued" ? RcpLook.acc : RcpLook.home
             font.family: RcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }
-        RcpFadeCover {
-            objectName: "rcp-pad-cover-" + pad.addr
-            visible: pad.song !== ""
-            anchors.right: parent.right
-            // as large as the pad leaves room for, beside the icon and over the words
-            side: Math.floor(pad.roomy ? Math.max(46, Math.min(words.y - state.height - 10, inside.width - ic.width - 8))
-                                       : Math.max(44, Math.min(words.y - 6, inside.width - ic.width - 100)))
-            radius: 10
-            song: pad.song; gray: pad.played
-            fade: () => RcpGame.fadeIn(pad.addr)
-        }
         Column {
             id: words
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
             spacing: 1
             Text {
                 objectName: "rcp-pad-name-" + pad.addr
-                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; style: Text.Outline; styleColor: Qt.alpha(RcpLook.panel, .7)
                 text: pad.name
                 color: pad.st === "empty" ? RcpLook.emptyName : RcpLook.text
                 font.family: RcpLook.font; font.pixelSize: pad.small ? RcpLook.padName - 2 : RcpLook.padName; font.weight: Font.Bold
             }
             Text {
                 objectName: "rcp-pad-song-" + pad.addr
-                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; style: Text.Outline; styleColor: Qt.alpha(RcpLook.panel, .7)
                 text: pad.title
                 color: pad.playing ? RcpLook.playingTrack : RcpLook.mute
                 opacity: pad.st === "empty" ? 0.75 : 1

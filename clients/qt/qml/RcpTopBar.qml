@@ -5,9 +5,11 @@ import RinkDJ.Core
 Rectangle {
     id: bar
     readonly property bool offline: !RcpGame.up
+    // In-game: the landscape rises behind it, and the score is in the Game sheet's strip
+    property bool open: false
     height: 70
-    color: RcpLook.bar
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line }
+    color: open ? "transparent" : RcpLook.bar
+    Rectangle { visible: !bar.open; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line }
     Row {
         x: 22; anchors.verticalCenter: parent.verticalCenter; spacing: 14
         Image { source: "qrc:/assets/rinkdj-256.png"; width: 48; height: 48; smooth: true; mipmap: true }
@@ -17,7 +19,7 @@ Rectangle {
             Text { text: "Hockey music planner"; color: RcpLook.acc; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
         }
     }
-    RcpScore { id: score; anchors.horizontalCenter: parent.horizontalCenter; height: 70; opacity: bar.offline ? .35 : 1; enabled: !bar.offline }
+    Loader { active: !bar.open; anchors.horizontalCenter: parent.horizontalCenter; sourceComponent: Component { RcpScore { height: 70; opacity: bar.offline ? .35 : 1; enabled: !bar.offline } } }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
         spacing: bar.width < 1400 ? 14 : 22

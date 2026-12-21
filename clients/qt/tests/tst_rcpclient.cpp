@@ -237,6 +237,9 @@ private slots:
         QCOMPARE(lanes[2].address, "2-10");
         QCOMPARE(client->channels(), QStringList({"1", "2"}));
         QCOMPARE(client->clips(), QStringList({"goals/rock-the-rink", "pause/warm up"}));
+        // whoever shows a cover hears that the files are known, also without a streaming track (DC-52)
+        QCOMPARE(client->trackArt("goals/rock-the-rink"), "clip:goals/rock-the-rink");
+        QVERIFY(client->tracksRev() > 0);
         QCOMPARE(client->sessions(), QStringList({"Final 3"}));
         QCOMPARE(client->matchEvents().value(0).first, "0724-goal-TBY");
     }

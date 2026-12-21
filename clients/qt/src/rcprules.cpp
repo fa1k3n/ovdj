@@ -3,6 +3,7 @@
 
 #include <QJsonObject>
 #include <QDateTime>
+#include <QLocale>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <algorithm>
@@ -257,31 +258,10 @@ quint32 hash(const QString &s) {
     return h;
 }
 
-QList<int> waveBars(const QString &clip, int n) {
-    double seed = hash(clip) % 233280;
-    auto rnd = [&] {
-        seed = std::fmod(seed * 9301 + 49297, 233280);
-        return seed / 233280;
-    };
-    QList<int> out;
-    for (int i = 0; i < n; ++i) {
-        const double s = std::sin(i / 6.0);
-        out << 18 + int(std::floor(rnd() * 72 * (0.55 + 0.45 * s * s) + 0.5));
-    }
-    return out;
-}
-
 qint64 Mix::position(qint64 inSong) const {
     if (now >= parts.size())
         return 0;
     return std::clamp<qint64>(parts[now].at + inSong - parts[now].from, 0, length);
-}
-
-QString Mix::key() const {
-    QString k;
-    for (const MixPart &p : parts)
-        k += QString("%1|%2|%3|%4|%5\n").arg(p.clip).arg(p.from).arg(p.end).arg(p.at).arg(p.fade);
-    return k + QString::number(out);
 }
 
 Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> &length) {
@@ -316,7 +296,6 @@ Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> 
         if (p.end <= 0)
             p.end = length(p.clip);
         p.end = std::max(p.end, p.from);
-        p.length = length(p.clip);
         if (i) {
             const MixPart &was = m.parts.last();
             p.fade = std::min(e.value("mix").toInteger(), was.end / 2); // as the server
@@ -326,45 +305,19 @@ Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> 
     }
     const MixPart &last = m.parts.last();
     m.length = last.at + last.end - last.from;
-    m.out = std::min(all.last().value("fade").toInteger(), last.end - last.from);
     return m;
 }
 
-QList<int> mixBars(const Mix &mix, int n, const std::function<QVariantList(const QString &)> &peaks) {
-    QList<double> out(n, 0.0);
-    if (mix.length <= 0 || n <= 0)
-        return QList<int>(std::max(n, 0), 0);
-    for (int k = 0; k < mix.parts.size(); ++k) {
-        const MixPart &p = mix.parts[k];
-        const qint64 stop = p.at + p.end - p.from;
-        const qint64 fadeOut = k + 1 < mix.parts.size() ? mix.parts[k + 1].fade : mix.out;
-        QVariantList w = peaks(p.clip);
-        if (w.isEmpty())
-            for (int h : waveBars(p.clip, 200))
-                w << h;
-        const double whole = std::max<double>(p.end, p.length);
-        for (int i = 0; i < n; ++i) {
-            const double a = double(mix.length) * i / n, b = double(mix.length) * (i + 1) / n;
-            if (b <= p.at || a >= stop)
-                continue;
-            const double sa = p.from + std::max(a, double(p.at)) - p.at, sb = p.from + std::min(b, double(stop)) - p.at;
-            const int ja = std::clamp(int(sa / whole * w.size()), 0, int(w.size()) - 1);
-            const int jb = std::clamp(int(std::ceil(sb / whole * w.size())), ja + 1, int(w.size()));
-            double v = 0;
-            for (int j = ja; j < jb; ++j)
-                v = std::max(v, w[j].toDouble());
-            const double mid = (a + b) / 2;
-            if (p.fade > 0)
-                v *= std::clamp((mid - p.at) / p.fade, 0.0, 1.0);
-            if (fadeOut > 0)
-                v *= std::clamp((stop - mid) / fadeOut, 0.0, 1.0);
-            out[i] = std::max(out[i], v);
-        }
-    }
-    QList<int> bars;
-    for (double v : out)
-        bars << std::clamp(int(std::lround(v)), 4, 100);
-    return bars;
+QString since(const QDateTime &then, const QDateTime &now) {
+    const qint64 s = std::max<qint64>(0, then.secsTo(now));
+    if (s < 60)
+        return QString("%1 s ago").arg(s);
+    if (s < 3600)
+        return QString("%1 min ago").arg(s / 60);
+    const QLocale en(QLocale::English);
+    if (then.date() == now.date())
+        return en.toString(then, "HH:mm");
+    return en.toString(then, then.daysTo(now) < 7 ? "ddd HH:mm" : "d MMM");
 }
 
 QString title(const QString &clip) {
@@ -372,6 +325,7 @@ QString title(const QString &clip) {
         return {};
     QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.section('/', -1);
     base.remove(QRegularExpression(R"(\.[a-z0-9]{2,4}$)", QRegularExpression::CaseInsensitiveOption));
+    base.replace(" - ", " – "); // artist and song
     base.replace(QRegularExpression("[-_]+"), " ");
     base = base.trimmed();
     bool start = true;

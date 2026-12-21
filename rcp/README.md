@@ -278,6 +278,13 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
 A proxy on the server's machine (as `clients/rcp-web/dev/fake.mjs --proxy`) makes every screen behind it local:
 don't put one in front of a server that others can reach.
 
+### What it sounds like (`SPECTRUM`)
+
+`SUBSCRIBE SPECTRUM` (only by name: a plain `SUBSCRIBE` leaves it out) sends `101 SPECTRUM` and
+`{"seq":12,"channel":1,"bands":[…]}` 25 times a second while the channel sounds: the level, 0 to 99, of 56 bands from
+45 Hz to 9 kHz, evenly spaced as the ear hears them. It is measured on the samples that go out, after volumes and fades, so
+crossfades and ANNOUNCE show in it, and Spotify is as a file. When the channel goes silent it comes once with zeros.
+
 ### Proposed additions to the spec: pairing
 
 | Command | Reply |

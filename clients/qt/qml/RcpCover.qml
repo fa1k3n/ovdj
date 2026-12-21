@@ -10,11 +10,13 @@ Image {
     property bool gray: false
     property int radius: 8
     property int side: 46
+    // "left", "down": it goes out softly that way
+    property string soft: ""
     // the cover's address: read again when the server tells of new titles or covers
     readonly property string art: (Rcp.tracksRev, song ? Rcp.trackArt(song) : "")
     // the real cover is here (asks for it the first time), and shown
     readonly property bool real: (Rcp.artRev, art !== "" && Rcp.artReady(art))
     width: side
     height: side
-    source: song ? "image://rcpart/" + side + "/" + radius + "/" + (gray ? 1 : 0) + "/" + encodeURIComponent(song) + (real ? "/" + encodeURIComponent(art) : "") : ""
+    source: song ? "image://rcpart/" + side + "/" + radius + (soft ? "-" + soft : "") + "/" + (gray ? 1 : 0) + "/" + encodeURIComponent(song) + (real ? "/" + encodeURIComponent(art) : "") : ""
 }

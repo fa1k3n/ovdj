@@ -30,6 +30,7 @@ pub mod server;
 pub mod sound;
 #[cfg(feature = "sound")]
 pub mod speakers;
+pub mod spectrum;
 #[cfg(feature = "spotify")]
 pub mod spotify_edge;
 pub mod state;

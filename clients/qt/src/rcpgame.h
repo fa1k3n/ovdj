@@ -135,9 +135,6 @@ public:
     Q_INVOKABLE int fadeIn(const QString &addr) const;
     /// What is left of what the lane plays: the song, or the mix it is in.
     std::optional<qint64> left(const QString &addr) const;
-    /// What Now playing shows.
-    const RcpRules::Mix &nowMix() const { return m_nowMix; }
-    Q_INVOKABLE QList<int> waveBars(const QString &clip, int n) const;
     /// {show, slotH, across} for the pad column (RcpRules::padLayout).
     Q_INVOKABLE QVariantMap padLayout(int h, int w) const;
 
@@ -187,7 +184,6 @@ private:
 
     void buildMixes();
     QHash<QString, RcpRules::Mix> m_mix;
-    RcpRules::Mix m_nowMix;
     /// A song's name: a streaming track's own, else made from the clip.
     QString titleOf(const QString &clip) const;
     RcpClient *m_client;
