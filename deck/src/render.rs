@@ -1,5 +1,7 @@
 //! Key pictures (SD-04, SD-07): a key face drawn as SVG in a skin's colours and fonts, rasterised with resvg.
 //! The skins and the icons are the desktop client's: clients/qt/skins.json and the paths of clients/qt/qml/Icon.qml.
+//! A lane's own look (SD-17, SD-19) comes in as `#rrggbb` (drawn as it is, in every skin) and as one of RCP's
+//! built-in icon names or SVG path data (drawn as one stroked path, clipped to the icon's box).
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -34,8 +36,45 @@ pub fn icon_path(name: &str) -> Option<&'static str> {
         "play" => "M7 5l12 7-12 7z",
         "shuffle" => "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
         "auto" => "M4 12a8 8 0 0 1 14-5.3M20 3v4.5h-4.5M20 12a8 8 0 0 1-14 5.3M4 21v-4.5h4.5",
+        // RCP's built-in lane icons (rcp/src/gametype.rs ICONS) that the set above lacks: the web screen's
+        // pictograms (clients/rcp-web/app.js), as one path each (circles as two arcs). `net` is the goal above;
+        // `puck`, `pause` and `whistle` are the deck's own.
+        "net" => return icon_path("goal"),
+        "music" => "M9 18V6l11-2v12M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0",
+        "crowd" => {
+            "M5.8 8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M13.9 9a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M16 14c2.4 0 4 1.5 4.5 4.3"
+        }
+        "mic" => "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
+        "bolt" => "M13 2L5 14h6l-1 8 8-12h-6l1-8z",
+        "burst" => {
+            "M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"
+        }
+        "horn" => "M3 10v4h3l9 5V5L6 10H3zM18 9a4 4 0 0 1 0 6M20.5 6.5a8 8 0 0 1 0 11",
+        "drum" => "M4 9a8 3 0 1 0 16 0a8 3 0 1 0 -16 0M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M6 4l5 4M18 4l-5 4",
+        "bell" => "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+        "loop" => "M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4",
+        "trophy" => "M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4",
+        "swap" => "M4 8h14l-3-3M20 16H6l3 3",
+        "flag" => "M5 21V4M5 4h11l-2 4 2 4H5",
+        "star" => "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z",
+        "clock" => "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0M12 7v5l3.5 2",
         _ => return None,
     })
+}
+
+/// What a key's icon draws: a picture by name, else a lane's own path data (only path data: never markup).
+fn icon_d(icon: &str) -> Option<&str> {
+    icon_path(icon).or_else(|| crate::face::path_data(icon).then_some(icon))
+}
+
+/// Ink that reads on a lit key filled with a lane's own colour: dark on a light colour, light on a dark one.
+fn ink_on(rgb: [u8; 3]) -> &'static str {
+    let lin = |c: u8| {
+        let c = c as f64 / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    let y = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+    if y > 0.18 { "#0b0e12" } else { "#fdf6e3" }
 }
 
 /// A skin's tokens, from skins.json.
@@ -44,8 +83,11 @@ pub struct Skin {
 }
 
 impl Skin {
-    /// A colour token as #rrggbb; unknown tokens fall back to the accent.
-    pub fn color(&self, token: &str) -> &str {
+    /// A colour token as #rrggbb; a lane's own `#rrggbb` is itself; unknown tokens fall back to the accent.
+    pub fn color<'a>(&'a self, token: &'a str) -> &'a str {
+        if token.len() == 7 && crate::face::color(token).is_some() {
+            return token;
+        }
         self.tokens.get(token).and_then(|v| v.as_str()).filter(|s| s.starts_with('#')).unwrap_or_else(|| self.color("acc"))
     }
     /// A colour token as RGB.
@@ -180,8 +222,9 @@ pub fn svg(face: &KeyFace, skin_name: &str) -> String {
     }
     let lcars = sk.lcars();
     let color = if face.gray { sk.color("mute") } else { sk.color(if face.color.is_empty() { "acc" } else { &face.color }) };
+    let on = if face.color.starts_with('#') { ink_on(hex(color)) } else { sk.color("onAcc") };
     let (body, ink, sub, mark) = if face.lit {
-        (color, sk.color("onAcc"), sk.color("onAcc"), sk.color("onAcc"))
+        (color, on, on, on)
     } else if face.gray {
         (sk.color("panel"), sk.color("mute"), sk.color("mute"), sk.color("mute"))
     } else if face.press {
@@ -209,10 +252,12 @@ pub fn svg(face: &KeyFace, skin_name: &str) -> String {
     }
     let (big, label, small) = if lcars { (40.0, 17.0, 13.0) } else { (32.0, 14.0, 11.0) };
     let w = if face.press { 600 } else { 500 };
-    if let Some(p) = icon_path(&face.icon) {
+    if let Some(p) = icon_d(&face.icon) {
+        // Clipped to the icon's 24 × 24 box (and its stroke), so a lane's own path cannot draw over the text.
         let _ = write!(
             s,
-            r#"<g transform="translate(30 17) scale(1.5)"><path d="{p}" fill="none" stroke="{mark}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>"#
+            r#"<clipPath id="ic"><rect x="-1.5" y="-1.5" width="27" height="27"/></clipPath><g transform="translate(30 17) scale(1.5)"><path d="{}" clip-path="url(#ic)" fill="none" stroke="{mark}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>"#,
+            esc(p)
         );
         text(&mut s, sk, &face.label, 48.0, 67.0, label, w, ink, 84.0);
         text(&mut s, sk, &face.sub, 48.0, 84.0, small, 400, sub, 84.0);
@@ -235,9 +280,12 @@ pub fn svg(face: &KeyFace, skin_name: &str) -> String {
     s
 }
 
-/// A key face as a pixmap of `SIZE` × `SIZE` (premultiplied RGBA, opaque).
+/// A key face as a pixmap of `SIZE` × `SIZE` (premultiplied RGBA, opaque). Should a lane's own icon or colour
+/// ever spoil the picture, the key is drawn without them.
 pub fn pixmap(face: &KeyFace, skin_name: &str) -> tiny_skia::Pixmap {
-    let tree = tree(&svg(face, skin_name)).expect("key svg");
+    let tree = tree(&svg(face, skin_name))
+        .or_else(|_| tree(&svg(&KeyFace { icon: String::new(), color: String::new(), ..face.clone() }, skin_name)))
+        .expect("key svg");
     let mut pm = tiny_skia::Pixmap::new(SIZE, SIZE).expect("pixmap");
     resvg::render(&tree, tiny_skia::Transform::default(), &mut pm.as_mut());
     pm
@@ -297,6 +345,76 @@ mod tests {
             assert!(near(px(&lit, 6, 50), sk.rgb("pause")), "{name}: lit in its colour");
             let gray = pixmap(&KeyFace { gray: true, ..key.clone() }, name);
             assert!(near(px(&gray, 48, 9), sk.rgb("mute")), "{name}: gray");
+        }
+    }
+
+    /// SD-17: every built-in lane icon of RCP has a picture on the deck, and each is one valid path.
+    #[test]
+    fn every_rcp_icon_has_a_picture() {
+        for name in crate::ICONS {
+            let p = icon_path(name).unwrap_or_else(|| panic!("{name} has no picture"));
+            assert!(crate::face::path_data(p), "{name}: path data only");
+            let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="{p}" stroke="#000" fill="none"/></svg>"##);
+            let t = tree(&svg).unwrap();
+            let b = t.root().abs_bounding_box().unwrap_or_else(|| panic!("{name} draws nothing"));
+            assert!(b.left() >= 0.0 && b.top() >= 0.0 && b.right() <= 24.0 && b.bottom() <= 24.0, "{name} stays in its box: {b:?}");
+        }
+        assert_eq!(icon_path("net"), icon_path("goal"));
+    }
+
+    /// SD-17: a lane's own colour is drawn as it is in every skin: along the top of the key, filling it when lit
+    /// (with ink that reads on it), and gray when the lane has nothing.
+    #[test]
+    fn lane_colours_are_drawn_as_they_are() {
+        let key = KeyFace {
+            label: "Home goal".into(),
+            sub: "Cued".into(),
+            icon: "horn".into(),
+            color: "#f0a050".into(),
+            press: true,
+            ..KeyFace::default()
+        };
+        for name in SKINS {
+            let sk = skin(name);
+            let pm = pixmap(&key, name);
+            assert!(near(px(&pm, 48, 9), [0xf0, 0xa0, 0x50]), "{name}: the lane's colour on top");
+            assert!(near(px(&pm, 6, 50), sk.rgb("panel")), "{name}: the body is the skin's");
+            let lit = pixmap(&KeyFace { lit: true, ..key.clone() }, name);
+            assert!(near(px(&lit, 6, 50), [0xf0, 0xa0, 0x50]), "{name}: lit in the lane's colour");
+            let gray = pixmap(&KeyFace { gray: true, ..key.clone() }, name);
+            assert!(near(px(&gray, 48, 9), sk.rgb("mute")), "{name}: gray is gray");
+        }
+        assert_eq!(ink_on([0xf0, 0xc9, 0x4a]), "#0b0e12", "dark ink on yellow");
+        assert_eq!(ink_on([0x2a, 0x3a, 0x80]), "#fdf6e3", "light ink on dark blue");
+        let s = svg(&KeyFace { lit: true, ..key.clone() }, "solarized-dark");
+        assert!(s.contains(r##"fill="#0b0e12""##), "the label reads on the light orange");
+    }
+
+    /// SD-19: a lane's own icon is drawn from its path data, clipped to the icon's box; anything that is not path
+    /// data is never put in the picture, and the key is drawn without an icon.
+    #[test]
+    fn lane_path_icons_are_drawn_safely() {
+        let mark = skin("lcars").rgb("acc");
+        let key = |icon: &str| KeyFace { icon: icon.into(), color: "acc".into(), press: true, ..KeyFace::default() };
+        // A square: its left side at icon x 4 is key x 36; its middle (key 48, 35) stays empty.
+        let pm = pixmap(&key("M4 4h16v16H4z"), "lcars");
+        assert!(near(px(&pm, 36, 35), mark), "the square's side");
+        assert!(near(px(&pm, 48, 35), skin("lcars").rgb("panel")), "inside the square");
+        // A line far beyond the box is cut at it: drawn at icon (12, 12), not at icon (33, 33) over the label.
+        let pm = pixmap(&key("M-100 -100L200 200"), "lcars");
+        assert!(near(px(&pm, 48, 35), mark), "in the box");
+        assert!(near(px(&pm, 80, 67), skin("lcars").rgb("panel")), "clipped outside the box");
+        // Markup, script or a stray quote never get into the SVG.
+        for bad in [r#"M4 4"/><script>alert(1)</script><path d="M0 0"#, "<image href='x'/>", "url(#ic)", "M4 4 &amp;"] {
+            let s = svg(&key(bad), "lcars");
+            assert!(!s.contains("script") && !s.contains("image") && !s.contains("&amp;") && !s.contains("url(#ic)\""), "{bad}: {s}");
+            assert!(!s.contains("<path"), "{bad}: no icon at all");
+            assert!(tree(&s).is_ok());
+        }
+        // Odd but allowed path data still gives a picture.
+        for odd in ["M", "Mz", "M1e308 1e308L-1e308 0", "M0 0 0 0 0 0 0", "m1,2,3,4,5,6a1 1 0 1 0 2 2", "M 9e 9e 9"] {
+            let pm = pixmap(&key(odd), "lcars");
+            assert_eq!((pm.width(), pm.height()), (SIZE, SIZE), "{odd}");
         }
     }
 

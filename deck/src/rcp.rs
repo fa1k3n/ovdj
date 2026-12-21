@@ -134,6 +134,12 @@ pub struct Lane {
     pub waiting: Vec<String>,
     /// Played, newest first.
     pub played: Vec<String>,
+    /// The lane's own colour (`COLOR`, `#rrggbb`), when it has one the deck can use.
+    pub color: Option<String>,
+    /// The lane's own icon (`ICON`): a built-in name or SVG path data, when it has one the deck can use.
+    pub icon: Option<String>,
+    /// `PAD ON`: a sound-effect pad.
+    pub pad: bool,
 }
 
 impl Lane {
@@ -151,11 +157,6 @@ pub enum LaneState {
     Cued,
     Empty,
 }
-
-/// The convention the web screen keeps: channel 2 is the sound-effects channel; its lane 2-10 is the Crowd SFX
-/// slot, and its lanes from 2-20 up are the presets, one sound each.
-pub const PRESET_CHANNEL: u32 = 2;
-pub const PRESET_FROM: u32 = 20;
 
 impl Lane {
     pub fn state(&self) -> LaneState {
@@ -176,8 +177,10 @@ impl Lane {
             .or(self.cue.as_ref().map(|c| c.0.as_str()))
             .or(self.waiting.first().map(String::as_str))
     }
+    /// A sound-effect pad (a preset): a lane set `PAD ON` (#49), as the web screen has it. It shows on the bottom
+    /// row, plays one sound, and plays ALONGSIDE, so it mixes with what sounds.
     pub fn is_preset(&self) -> bool {
-        self.ch == PRESET_CHANNEL && self.layer >= PRESET_FROM
+        self.pad
     }
     /// A preset's one sound: what its lane has cued, else the last it played, else what it plays.
     pub fn preset_clip(&self) -> Option<&str> {
@@ -286,6 +289,9 @@ impl State {
                         cue,
                         waiting: clips(lane.get("waiting")),
                         played: clips(lane.get("played")),
+                        color: lane.get("color").and_then(Value::as_str).and_then(crate::face::color),
+                        icon: lane.get("icon").and_then(Value::as_str).and_then(crate::face::icon),
+                        pad: lane.get("pad").and_then(Value::as_bool).unwrap_or(false),
                     };
                     if let Some(s) = x.foreground.as_ref().or(x.suspended.as_ref()) {
                         self.pos.insert(x.addr(), Pos { pos: s.position, at: now, running: x.foreground.as_ref().is_some_and(|f| !f.paused) });
