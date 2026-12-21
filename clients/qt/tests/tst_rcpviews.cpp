@@ -132,7 +132,7 @@ private slots:
         client = new RcpClient;
         client->setName("desktop-test");
         client->setAddress(fake->address());
-        game = new RcpGame(client, true);
+        game = new RcpGame(client);
         views = new RcpViews(client, game);
         types = new RcpGameTypes(client, game);
         client->start();

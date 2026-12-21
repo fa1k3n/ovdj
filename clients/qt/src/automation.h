@@ -12,9 +12,9 @@
 //                                      to the window with item N (the main window without it); with modifiers it goes
 //                                      through the window system, as a real key does, so shortcuts see it
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
-//   {"op":"state"}                     the game state the client holds, and whether it is connected; its RCP
-//                                      connection and the latest 200 messages the RCP terminal shows
-//   {"op":"settings"}                  skin, covers, engine, deck
+//   {"op":"state"}                     whether the client is connected to the RCP server; its RCP connection
+//                                      and the latest 200 messages the RCP terminal shows
+//   {"op":"settings"}                  skin, covers, rcp, deck
 //   {"op":"deck"}                      the Stream Deck helper: enabled, running, pid, rcp, deck, error, program
 //   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
 // Items are found in every window of the client: the main window first, then the others (the RCP terminal).
@@ -28,7 +28,6 @@
 
 class QQuickItem;
 class QQuickWindow;
-class EngineClient;
 class Settings;
 class RcpClient;
 class RcpLogView;
@@ -37,7 +36,7 @@ class DeckHelper;
 class Automation : public QObject {
     Q_OBJECT
 public:
-    Automation(QQuickWindow *window, EngineClient *client, Settings *settings, QObject *parent = nullptr);
+    Automation(QQuickWindow *window, Settings *settings, QObject *parent = nullptr);
     bool listen(quint16 port);
     quint16 port() const { return m_server.serverPort(); }
     /// When set, the state op tells the last web page the client would have opened.
@@ -58,6 +57,5 @@ private:
 
     QTcpServer m_server;
     QPointer<QQuickWindow> m_window;
-    EngineClient *m_client;
     Settings *m_settings;
 };

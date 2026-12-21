@@ -2,7 +2,6 @@
 #include "deckhelper.h"
 #include "util.h"
 
-#include "engineclient.h"
 #include "rcpclient.h"
 #include "rcplog.h"
 #include "settings.h"
@@ -22,8 +21,8 @@
 #include <functional>
 #include <QTest>
 
-Automation::Automation(QQuickWindow *window, EngineClient *client, Settings *settings, QObject *parent)
-    : QObject(parent), m_window(window), m_client(client), m_settings(settings) {
+Automation::Automation(QQuickWindow *window, Settings *settings, QObject *parent)
+    : QObject(parent), m_window(window), m_settings(settings) {
     connect(&m_server, &QTcpServer::newConnection, this, [this] {
         while (QTcpSocket *s = m_server.nextPendingConnection()) {
             connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
@@ -154,8 +153,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "names")
         return {{"ok", true}, {"names", QJsonArray::fromStringList(names(req.value("prefix").toString()))}};
     if (op == "state") {
-        QJsonObject r{{"ok", true}, {"connected", m_client->connected()}, {"state", m_client->stateJson()}};
-        r["sessions"] = QJsonArray::fromVariantList(m_client->sessions());
+        QJsonObject r{{"ok", true}, {"connected", rcp && rcp->connected()}};
         r["opened"] = util ? util->lastOpened() : QString();
         if (rcp)
             r["rcp"] = QJsonObject{{"connected", rcp->connected()}, {"address", rcp->address()}, {"name", rcp->name()},
@@ -163,7 +161,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         return r;
     }
     if (op == "settings")
-        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"engine", m_settings->engineUrl()},
+        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"rcp", m_settings->rcpAddress()},
                 {"deck", m_settings->deck()}};
     if (op == "deck") {
         if (!deck)
