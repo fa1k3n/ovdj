@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "tracks": [
+    {"clip": "spotify:track:0RinkDjFixtureTrack001", "title": "Rock The Rink", "artist": "The Zambonis", "length": 201000},
+    {"clip": "spotify:track:0RinkDjFixtureTrack002", "title": "Rock And Roll Part Ice", "artist": "Blue Line Band", "length": 174000},
+    {"clip": "spotify:track:0RinkDjFixtureTrack003", "title": "Organ Fanfare", "artist": "Blue Line Band", "length": 32000},
+    {"clip": "spotify:track:0RinkDjFixtureTrack004", "title": "Zamboni Waltz", "artist": "Ice Crew", "length": 188000}
+  ]
+}

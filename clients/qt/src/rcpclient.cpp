@@ -190,6 +190,9 @@ void RcpClient::onConnected() {
     });
     refreshClips();
     refreshSessions();
+    m_asked.clear();
+    m_tracksAsking = false;
+    refreshTracks();
 }
 
 void RcpClient::onLost() {
@@ -254,12 +257,15 @@ void RcpClient::handle(RcpMessage m) {
         body.remove("seq");
         body.remove("rev");
         applyEvent(m.name, body);
+        noteClips(body);
         emit event(m.name, body);
         return;
     }
     if (m.kind == RcpMessage::Reply && !m.req.isEmpty()) {
         if (const Callback done = m_pending.take(m.req))
             done(m);
+        // whoever asked (the terminal too): a link's tracks and a clip's info have titles to complete by
+        learnTracks(m);
         // a session saved or deleted changes the list
         if (m.name == "SESSION" && m.code == 202)
             refreshSessions();
@@ -352,6 +358,70 @@ void RcpClient::refreshSessions() {
         m_sessions = names;
         emit sessionsChanged();
     });
+}
+
+void RcpClient::refreshTracks() {
+    if (m_tracksAsking)
+        return;
+    // learnTracks takes the list as the reply passes by; this only notes that it came
+    m_tracksAsking = !request("STREAMING TRACKS", [this](const RcpMessage &) { m_tracksAsking = false; }).isEmpty();
+}
+
+static bool isStreaming(const QString &clip) { return clip.startsWith("spotify:"); }
+
+void RcpClient::learnTracks(const RcpMessage &m) {
+    if (!m.ok() || (m.name != "STREAMING" && m.name != "CINF"))
+        return;
+    QList<QJsonObject> found;
+    if (m.code == 200) {
+        // STREAMING TRACKS: one track a line
+        for (const QString &l : m.body)
+            found << QJsonDocument::fromJson(l.toUtf8()).object();
+    } else if (m.code == 201 && !m.body.isEmpty()) {
+        const QJsonDocument d = QJsonDocument::fromJson(m.body.first().toUtf8());
+        if (d.isArray()) // STREAMING LINK
+            for (const QJsonValue &v : d.array())
+                found << v.toObject();
+        else if (m.name == "CINF")
+            found << d.object();
+    }
+    bool changed = false;
+    for (const QJsonObject &o : found) {
+        const Track t{o.value("clip").toString(), o.value("title").toString(), o.value("artist").toString()};
+        if (t.clip.isEmpty() || t.title.isEmpty())
+            continue;
+        const auto it = m_tracks.constFind(t.clip);
+        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist) {
+            m_tracks.insert(t.clip, t);
+            changed = true;
+        }
+    }
+    if (changed)
+        emit tracksChanged();
+}
+
+void RcpClient::noteClips(const QJsonObject &body) {
+    QStringList clips{body.value("clip").toString()};
+    for (const char *list : {"waiting", "played"})
+        for (const QJsonValue &v : body.value(QLatin1String(list)).toArray())
+            clips << v.toObject().value("clip").toString();
+    bool ask = false;
+    for (const QString &c : clips)
+        if (isStreaming(c) && !m_tracks.contains(c) && !m_asked.contains(c)) {
+            m_asked.insert(c);
+            ask = true;
+        }
+    if (ask)
+        refreshTracks();
+}
+
+QList<RcpClient::Track> RcpClient::tracks() const {
+    QList<Track> out = m_tracks.values();
+    std::sort(out.begin(), out.end(), [](const Track &a, const Track &b) {
+        const int t = a.title.compare(b.title, Qt::CaseInsensitive);
+        return t != 0 ? t < 0 : a.clip < b.clip;
+    });
+    return out;
 }
 
 QList<RcpClient::Lane> RcpClient::lanes() const {

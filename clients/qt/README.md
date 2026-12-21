@@ -33,7 +33,7 @@ With an RCP server configured (`--rcp HOST:PORT`, or `rcp=HOST:PORT` in desktop.
 
 The client is moving to RCP (`rcp/README.md`). `RcpClient` is its one RCP connection: TCP to the RCP server, `HELLO 0.1`, `SUBSCRIBE`, and a cache of the lanes, match events, session, clips and sessions. It reconnects by itself, and every line it sends carries a `REQ` id. It sends a keepalive `PING` every 5 s, because the server closes a connection that is silent for 15 s. A PING with no reply within 10 s counts as a lost connection: the client connects again and says HELLO and SUBSCRIBE again. A hidden debug console shows that connection's traffic and lets you type RCP commands. Open it with **Ctrl+Shift+T**, or with `--rcp-terminal` at start. No screen shows or mentions it. In the console:
 - → is a line sent, ← a reply, ⇐ an event.
-- Tab completes commands, keywords, lanes (by address or name), clips, match event ids and session names.
+- Tab completes commands, keywords, lanes (by address or name), clips, streaming tracks (by title or artist, shown as "title – artist", put in as their `spotify:track:…` id), match event ids and session names.
 - Up and Down go through the history.
 - "No TIME" hides the TIME events, and Pause stops the scrolling.
 - The keepalive PINGs are hidden unless "Keepalive" is on.

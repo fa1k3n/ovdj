@@ -155,7 +155,33 @@ impl Hub {
         if let Err(e) = self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(()))) {
             self.warn(format!("{e}: pair the screens again"));
         }
+        // The streaming tracks learned before (#42). Losing them costs only lookups again: no warning for the
+        // operator, a line in the log.
+        let tracks = self.store.tracks().and_then(|j| j.map(|j| serde_json::from_str::<state::Tracks>(&j).map_err(|e| e.to_string())).transpose());
+        match tracks {
+            Ok(Some(t)) => {
+                for t in t.tracks.into_iter().filter(|t| is_spotify(&t.clip)) {
+                    self.core.media.entry(t.clip).or_insert(ClipInfo { length: t.length, title: t.title, artist: t.artist });
+                }
+            }
+            Ok(None) => {}
+            Err(e) => eprintln!("the streaming tracks learned before are not read: {e}"),
+        }
         self
+    }
+
+    /// Every streaming track known, by title (then artist, then clip): `STREAMING TRACKS` (#42).
+    fn streaming_tracks(&self) -> Vec<state::SavedTrack> {
+        let mut v: Vec<state::SavedTrack> = self
+            .core
+            .media
+            .iter()
+            .filter(|(c, _)| is_spotify(c))
+            .map(|(c, i)| state::SavedTrack { clip: c.clone(), title: i.title.clone(), artist: i.artist.clone(), length: i.length })
+            .collect();
+        let key = |t: &state::SavedTrack| (t.title.as_deref().unwrap_or("").to_lowercase(), t.artist.as_deref().unwrap_or("").to_lowercase());
+        v.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| a.clip.cmp(&b.clip)));
+        v
     }
 
     /// Pair with these: the operating system's random bytes in the server.
@@ -387,6 +413,16 @@ impl Hub {
             // A link no service knows.
             Command::Streaming(StreamingOp::Link(l)) if spotify::parse_link(&l).is_none() => vec![format!("403 {name} ERROR")],
             Command::Streaming(StreamingOp::Service(_, ServiceOp::Status)) => vec![ok(201), self.spotify.to_string()],
+            // What is known is known with the service off too.
+            Command::Streaming(StreamingOp::Tracks) => reply_lines(
+                name,
+                Reply::List(
+                    self.streaming_tracks()
+                        .into_iter()
+                        .map(|t| json!({"clip": t.clip, "title": t.title, "artist": t.artist, "length": t.length}).to_string())
+                        .collect(),
+                ),
+            ),
             Command::Streaming(_) if !spotify_on => vec![format!("503 {name} FAILED")],
             Command::Streaming(op) => {
                 out.jobs.push(job(match op {
@@ -394,7 +430,7 @@ impl Hub {
                     StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u),
                     StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
                     StreamingOp::Link(l) => JobOp::Link(l),
-                    StreamingOp::Status | StreamingOp::Service(_, ServiceOp::Status) => unreachable!("answered above"),
+                    StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status) => unreachable!("answered above"),
                 }));
                 Vec::new()
             }
@@ -797,9 +833,18 @@ impl Hub {
     pub fn spotify_done(&mut self, job: Job, done: Done, now: u64) -> Out {
         let mut out = self.tick(now);
         if let Done::Tracks(ts) = &done {
+            let mut new = false;
             for t in ts {
                 let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()) };
-                self.core.media.insert(t.uri.clone(), info);
+                new |= self.core.media.insert(t.uri.clone(), info.clone()).is_none_or(|old| old != info);
+            }
+            // Kept for the next start (#42).
+            if new {
+                let json =
+                    serde_json::to_string(&state::Tracks { version: state::VERSION, tracks: self.streaming_tracks() }).expect("tracks as JSON");
+                if let Err(e) = self.store.put_tracks(json) {
+                    eprintln!("{e}");
+                }
             }
         }
         let name = job.name.as_str();
@@ -1154,5 +1199,45 @@ mod tests {
         let out = h.line(id, "STREAMING", 0);
         assert_eq!(lines(&out)[0], "201 STREAMING OK");
         assert_eq!(serde_json::from_str::<Value>(lines(&out)[1]).unwrap(), json!({"spotify": on}));
+    }
+
+    /// Requirements: RP-81, RP-82.
+    #[test]
+    fn the_streaming_tracks_learned_are_listed_and_kept_over_a_restart() {
+        let disk = MemStore::default();
+        let start = || {
+            let mut core = crate::script::standard();
+            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None });
+            let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
+            let id = h.connect();
+            (h, id)
+        };
+        let (mut h, id) = start();
+        // Nothing learned yet: an empty list, with Spotify off too. Files are not streaming tracks.
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), ["200 STREAMING OK", ""]);
+        let track = |id: &str, title: &str, artist: &str| spotify::Track {
+            uri: format!("spotify:track:{id}"),
+            title: title.into(),
+            artist: artist.into(),
+            ms: 200_000,
+        };
+        let job = Job { client: id, req: None, name: "STREAMING".into(), op: JobOp::Link("spotify:album:x".into()) };
+        let tracks = vec![track("b", "Rock The Rink", "The Zambonis"), track("a", "Organ Fanfare", "Blue Line Band")];
+        h.spotify_done(job, Done::Tracks(tracks), 0);
+        let listed = [
+            r#"{"clip":"spotify:track:a","title":"Organ Fanfare","artist":"Blue Line Band","length":200000}"#,
+            r#"{"clip":"spotify:track:b","title":"Rock The Rink","artist":"The Zambonis","length":200000}"#,
+        ];
+        let want: Vec<&str> = ["200 STREAMING OK"].into_iter().chain(listed).chain([""]).collect();
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want, "by title");
+        // After a restart they are known still: listed, and CINF has their title and artist.
+        let (mut h, id) = start();
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want);
+        let out = h.line(id, "CINF spotify:track:b", 0);
+        assert_eq!(serde_json::from_str::<Value>(lines(&out)[1]).unwrap()["title"], "Rock The Rink");
+        // A damaged file is left alone: nothing known, and the server runs.
+        disk.clone().put_tracks("{".into()).unwrap();
+        let (mut h, id) = start();
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), ["200 STREAMING OK", ""]);
     }
 }

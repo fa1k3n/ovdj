@@ -55,6 +55,9 @@ pub enum StreamingOp {
     Service(String, ServiceOp),
     /// `STREAMING LINK <url|uri>`: a track's, an album's or a playlist's tracks; the service comes from the link.
     Link(String),
+    /// `STREAMING TRACKS`: every streaming track the server knows (from links, and tracks cued or played), with
+    /// title and artist (#42).
+    Tracks,
 }
 
 /// What `STREAMING <service> …` asks of the service.
@@ -279,7 +282,7 @@ impl Command {
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
-                Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Service(_, ServiceOp::Status)),
+                Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,
             }
     }
@@ -764,8 +767,8 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
     })
 }
 
-/// `STREAMING [LINK url | <service> [LOGIN | CODE url | LOGOUT]]`. Any word can name a service here; the hub
-/// answers 404 for one it does not have.
+/// `STREAMING [LINK url | TRACKS | <service> [LOGIN | CODE url | LOGOUT]]`. Any other word can name a service
+/// here; the hub answers 404 for one it does not have.
 fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     let Some(first) = p.first() else { return Ok(StreamingOp::Status) };
     let first = first.to_ascii_uppercase();
@@ -775,6 +778,9 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
             [_, url] => Ok(StreamingOp::Link(url.clone())),
             _ => Err(Refusal::Bad),
         };
+    }
+    if first == "TRACKS" {
+        return if p.len() == 1 { Ok(StreamingOp::Tracks) } else { Err(Refusal::Bad) };
     }
     let rest = &p[1..];
     let op = match rest.first().map(|w| w.to_ascii_uppercase()).as_deref() {
@@ -1033,9 +1039,19 @@ mod tests {
         for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "VERSION", "BYE"] {
             assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
-        for l in
-            ["SUBSCRIBE", "INFO", "CLS", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "STREAMING", "STREAMING SPOTIFY"]
-        {
+        for l in [
+            "SUBSCRIBE",
+            "INFO",
+            "CLS",
+            "MIXER 1 DUCK",
+            "MATCH LOG",
+            "SESSION LIST",
+            "LANE LIST",
+            "START 1-60 a",
+            "STREAMING",
+            "STREAMING SPOTIFY",
+            "STREAMING TRACKS",
+        ] {
             assert!(!cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
         for l in [
@@ -1202,6 +1218,9 @@ mod tests {
         assert_eq!(parse("STREAMING link spotify:track:x").cmd, st(StreamingOp::Link("spotify:track:x".into())));
         assert_eq!(parse("STREAMING LINK").cmd, Err(Refusal::Missing));
         assert_eq!(parse("STREAMING LINK a b").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("STREAMING TRACKS").cmd, st(StreamingOp::Tracks));
+        assert_eq!(parse("streaming tracks").cmd, st(StreamingOp::Tracks));
+        assert_eq!(parse("STREAMING TRACKS rock").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING SPOTIFY PLAY").cmd, Err(Refusal::Bad));
         // Another service reads; the hub says it is not available.

@@ -147,6 +147,16 @@ class RinkDJ:
                 raise AssertionError(f"{line}: {got}")
 
     @keyword
+    def seed_streaming_tracks(self, fixture):
+        """Put a fixture (clients/qt/tests/fixtures/NAME) as the RCP server's streaming tracks learned before
+        (DATA/rcp-streaming-tracks.json, #42): with no Spotify, the server knows them as after a restart. Takes effect
+        at the server's next start."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+        os.makedirs(f"{self.tmp}/rcp-data", exist_ok=True)
+        shutil.copyfile(ROOT / "clients/qt/tests/fixtures" / fixture, f"{self.tmp}/rcp-data/rcp-streaming-tracks.json")
+
+    @keyword
     def stop_rcp_server(self):
         if self.rcp:
             self.rcp.terminate()

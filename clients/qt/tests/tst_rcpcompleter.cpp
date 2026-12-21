@@ -164,6 +164,36 @@ private slots:
         QVERIFY(at("PING ").candidates.isEmpty());
     }
 
+    // A streaming track by its title or artist (DC-36, #42): the list shows "title – artist", the line gets the clip.
+    void streamingTracksByTitleOrArtist() {
+        RcpCompleter::Sources t = s;
+        t.tracks = {{"spotify:track:aaa", "Rock The Rink", "The Zambonis"},
+                    {"spotify:track:bbb", "Organ Fanfare", "Blue Line Band"},
+                    {"goals/rock-the-rink", "Rock the Rink", "Arena Band"}};
+        auto at = [&](const QString &line) { return RcpCompleter::complete(line, int(line.size()), t); };
+        auto r = at("LOADBG 1-50 rock");
+        QCOMPARE(inserts(r), QStringList({"goals/rock-the-rink", "spotify:track:aaa"}));
+        QCOMPARE(r.line, "LOADBG 1-50 rock"); // nothing in common to fill in: what is typed stays
+        QCOMPARE(r.candidates[0].label, ""); // a file shows its name, its title as the hint
+        QCOMPARE(r.candidates[0].hint, "Rock the Rink");
+        QCOMPARE(r.candidates[1].label, "Rock The Rink – The Zambonis");
+        QCOMPARE(r.candidates[1].hint, "spotify:track:aaa");
+        QCOMPARE(at("LOADBG 1-50 zamb").line, "LOADBG 1-50 spotify:track:aaa ");
+        QCOMPARE(at("PLAY 1-60 organ").line, "PLAY 1-60 spotify:track:bbb ");
+        QCOMPARE(at("PLAY 1-60 BLUE line").line, "PLAY 1-60 BLUE line"); // one word at a time unquoted …
+        QCOMPARE(at("PLAY 1-60 \"blue line").line, "PLAY 1-60 spotify:track:bbb "); // … several in quotes
+        QCOMPARE(inserts(at("START 1-60 rink")), QStringList({"goals/rock-the-rink", "spotify:track:aaa"})); // any word
+        QVERIFY(at("LOADBG 1-50 ink").candidates.isEmpty()); // the beginning of a word only
+        QCOMPARE(at("CINF fanf").line, "CINF spotify:track:bbb ");
+        QCOMPARE(at("LOADBG 1-50 spotify:track:b").line, "LOADBG 1-50 spotify:track:bbb "); // by its id too
+        QCOMPARE(at("LOADBG 1-50 spo").line, "LOADBG 1-50 spotify:track:"); // the common beginning, as for files
+        // every track where a clip goes, after the files; CLS takes a folder: files only
+        QCOMPARE(inserts(at("PLAY 1-60 ")).mid(4, 2), QStringList({"spotify:track:aaa", "spotify:track:bbb"}));
+        QCOMPARE(inserts(at("CLS ")), s.clips.mid(0, 2) + QStringList({"\"pause/warm up\"", "sfx/make-some-noise"}));
+        // a lane is still found by its name, not by a track's
+        QCOMPARE(at("PLAY Hom").line, "PLAY 1-60 ");
+    }
+
     void applyingACandidate() {
         const auto [line, cursor] = RcpCompleter::apply("PLAY 1- MIX 300", 7, 5, "1-60");
         QCOMPARE(line, "PLAY 1-60 MIX 300");
