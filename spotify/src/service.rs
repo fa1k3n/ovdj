@@ -78,6 +78,11 @@ struct Pending {
     client_id: String,
 }
 
+/// How long the browser may run without the player page before it is started again. The page itself tries again
+/// every 2 s; a slow computer needs a while to start the browser.
+#[cfg(feature = "browser")]
+const PAGE_AWAY: Duration = Duration::from_secs(30);
+
 /// The web player's browser and tap, while they run.
 #[cfg(feature = "browser")]
 struct Running {
@@ -130,9 +135,10 @@ pub struct Spotify {
     web: tokio::sync::Mutex<Option<(webapi::Saved, Option<webapi::Token>)>>,
     #[cfg(feature = "browser")]
     http: reqwest::Client,
-    /// The player page's connection, its key, and its device once Spotify knows it.
+    /// The player pages connected, the newest last: that one has the player. Then their key, and the device once
+    /// Spotify knows it. One page is the rule, but the browser can load it again while the first still runs.
     #[cfg(feature = "browser")]
-    page: Mutex<Option<mpsc::UnboundedSender<String>>>,
+    pages: Mutex<Vec<mpsc::UnboundedSender<String>>>,
     #[cfg(feature = "browser")]
     page_key: String,
     #[cfg(feature = "browser")]
@@ -174,7 +180,7 @@ impl Spotify {
             #[cfg(feature = "browser")]
             http: webapi::http(),
             #[cfg(feature = "browser")]
-            page: Mutex::new(None),
+            pages: Mutex::new(Vec::new()),
             #[cfg(feature = "browser")]
             page_key: CsrfToken::new_random().secret().clone(),
             #[cfg(feature = "browser")]
@@ -800,9 +806,11 @@ impl Spotify {
         self.rt.spawn(async move { me.watch_player().await });
     }
 
-    /// Start the browser again when it stops while logged in, a few times at most.
+    /// Start the browser again when it stops while logged in, a few times at most, or when it runs on but its
+    /// page has been away for [`PAGE_AWAY`] (the tab can crash alone).
     async fn watch_player(self: Arc<Self>) {
         let mut restarts = 0;
+        let mut there = tokio::time::Instant::now();
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
             let exited = {
@@ -812,7 +820,10 @@ impl Spotify {
                     Some(r) => matches!(r.child.try_wait(), Ok(Some(_))),
                 }
             };
-            if !exited {
+            if !self.pages.lock().unwrap().is_empty() {
+                there = tokio::time::Instant::now();
+            }
+            if !exited && there.elapsed() < PAGE_AWAY {
                 continue;
             }
             if let Some(r) = self.running.lock().unwrap().take() {
@@ -824,7 +835,8 @@ impl Spotify {
                 self.set("error", self.who(), Some("The Spotify player keeps stopping. Log in again to retry.".into()), None);
                 return;
             }
-            tracing::warn!("spotify: the player's browser stopped; starting it again");
+            let why = if exited { "stopped" } else { "runs, but its page is gone" };
+            tracing::warn!("spotify: the player's browser {why}; starting it again");
             self.set("connecting", self.who(), Some("Starting the Spotify player again".into()), None);
             self.start_player();
             return; // start_player watches the new one
@@ -835,14 +847,14 @@ impl Spotify {
         if let Some(r) = self.running.lock().unwrap().take() {
             r.end();
         }
-        *self.page.lock().unwrap() = None;
+        self.pages.lock().unwrap().clear();
         *self.device.lock().unwrap() = None;
     }
 
     /// Send to the player page; false when it is not connected.
     fn to_page(&self, m: &browser::ToPage) -> bool {
-        let page = self.page.lock().unwrap();
-        page.as_ref().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok())
+        let pages = self.pages.lock().unwrap();
+        pages.last().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok())
     }
 
     /// Is this the key the server gave its own player page?
@@ -854,8 +866,12 @@ impl Spotify {
     /// says to [`page_said`](Spotify::page_said), and [`page_gone`](Spotify::page_gone) when it goes.
     pub fn page_attach(&self) -> (mpsc::UnboundedSender<String>, mpsc::UnboundedReceiver<String>) {
         let (tx, rx) = mpsc::unbounded_channel::<String>();
-        *self.page.lock().unwrap() = Some(tx.clone());
-        tracing::info!("spotify: the player page connected");
+        let n = {
+            let mut pages = self.pages.lock().unwrap();
+            pages.push(tx.clone());
+            pages.len()
+        };
+        tracing::info!("spotify: the player page connected ({n} now)");
         (tx, rx)
     }
 
@@ -867,17 +883,25 @@ impl Spotify {
         }
     }
 
-    /// The page attached with `tx` went away.
+    /// The page attached with `tx` went away. An older page that is still there has the player again.
     pub fn page_gone(&self, tx: &mpsc::UnboundedSender<String>) {
-        let mine = self.page.lock().unwrap().as_ref().is_some_and(|p| p.same_channel(tx));
-        if mine {
-            *self.page.lock().unwrap() = None;
-            *self.device.lock().unwrap() = None;
-            if self.running.lock().unwrap().is_some() {
-                self.set("connecting", self.who(), Some("Waiting for the Spotify player".into()), None);
+        let (newest, left) = {
+            let mut pages = self.pages.lock().unwrap();
+            let newest = pages.last().is_some_and(|p| p.same_channel(tx));
+            pages.retain(|p| !p.same_channel(tx));
+            (newest, pages.len())
+        };
+        tracing::info!("spotify: the player page went away ({left} left)");
+        if newest {
+            // What it held ready went with it: the next take loads the track.
+            *self.cued.lock().unwrap() = None;
+            if left == 0 {
+                *self.device.lock().unwrap() = None;
+                if self.running.lock().unwrap().is_some() {
+                    self.set("connecting", self.who(), Some("Waiting for the Spotify player".into()), None);
+                }
             }
         }
-        tracing::info!("spotify: the player page went away");
     }
 
     /// The player page connected at /spotify/player/ws (axum's WebSocket).
@@ -1116,6 +1140,29 @@ mod tests {
             let (s, _) = spotify();
             assert!(s.take(A, 0).unwrap_err().contains("not logged in"));
             assert!(!s.cue(A, 0));
+        }
+
+        /// A second player page that comes and goes (Firefox can load the page again) leaves the first one working.
+        #[tokio::test]
+        async fn a_second_page_that_leaves_gives_the_player_back_to_the_first() {
+            let (s, _) = spotify();
+            let (first, mut rx) = s.page_attach();
+            s.page_said(r#"{"ev":"ready","device":"d1"}"#).await;
+            let (second, mut rx2) = s.page_attach();
+            assert!(s.cue(A, 0));
+            assert_eq!(told(&mut rx2), [load(A, 0, false)], "the newest page has the player");
+            s.page_gone(&second);
+            assert_eq!(s.cued(), None, "its cue went with it");
+            assert_eq!(s.status().state, "ready");
+            s.take(A, 0).unwrap();
+            assert_eq!(told(&mut rx), [load(A, 0, true)]);
+            // An old page that leaves changes nothing for the newest.
+            let (_third, mut rx3) = s.page_attach();
+            assert!(s.cue(B, 0));
+            s.page_gone(&first);
+            assert_eq!(s.cued(), Some((B.to_string(), 0)));
+            s.take(B, 0).unwrap();
+            assert_eq!(told(&mut rx3), [load(B, 0, false), RESUME.to_string()]);
         }
 
         #[tokio::test]
