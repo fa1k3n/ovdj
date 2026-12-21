@@ -36,7 +36,7 @@ Rectangle {
                     gradient: Gradient { GradientStop { position: 0; color: RcpLook.bar } GradientStop { position: .6; color: RcpLook.bar } GradientStop { position: 1; color: "transparent" } } }
         SoundLandscape { objectName: "rcp-landscape"; source: Rcp; light: RcpLook.light
                          opacity: moving ? 1 : .3; Behavior on opacity { NumberAnimation { duration: 600 } }
-                         x: play.padL + np.height; width: play.leftW - np.height; height: parent.height }
+                         x: play.padL + np.height; width: np.width - np.height; height: parent.height }
     }
 
     // ---------- the stage ----------
@@ -61,7 +61,7 @@ Rectangle {
             Rectangle {
                 id: np
                 objectName: "rcp-np"
-                x: play.padL; y: play.padT; width: play.leftW; height: 108
+                x: play.padL; y: play.padT; width: play.width - 2 * play.padL; height: 108
                 color: "transparent"
                 readonly property var n: RcpGame.now
                 RcpFadeCover {
@@ -172,10 +172,10 @@ Rectangle {
                 }
             }
 
-            // the right column: Announce (never taller than the slot pads), Stop music, Stop now
+            // the right column, level with the pads: Announce (never taller than the slot pads), Stop music, Stop now
             Item {
                 id: side
-                x: play.width - play.padL - play.sideW; y: play.padT
+                x: play.width - play.padL - play.sideW; y: padcol.y
                 width: play.sideW; height: play.height - y - play.padB
                 readonly property int restH: stop.height + stopNow.height + 2 * 14
                 RcpPress {
