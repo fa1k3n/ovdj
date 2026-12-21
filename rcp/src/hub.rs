@@ -189,6 +189,10 @@ impl Hub {
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
         audio.extend(state::apply_show(&mut self.core, &st.show));
         state::apply_match(&mut self.game, &st.show.match_);
+        // Without one saved, the connection stays as the server was started (`--ovr`).
+        if let Some(on) = st.ovr {
+            self.game.on = on;
+        }
         self.manual = st.show.match_.clone();
         self.session = st.session;
         self.base = st.base;
@@ -238,6 +242,7 @@ impl Hub {
             session: self.session.clone(),
             base: self.base.clone(),
             mixer: state::mixer(&self.core),
+            ovr: Some(self.game.on),
             show: self.show(),
         };
         serde_json::to_string_pretty(&st).expect("the state as JSON")
@@ -1083,6 +1088,34 @@ mod tests {
         assert!(w.contains("channel 2,") && w.contains("left out"), "{w}");
     }
 
+    /// `--ovr` is only the first start's value: a saved state's on/off wins, and a state from before #40 (none
+    /// saved) keeps the value the server was started with.
+    /// Requirements: RP-80.
+    #[test]
+    fn the_ovr_connection_is_saved_and_the_start_value_only_a_default() {
+        let mut from = Hub::new(crate::script::standard());
+        from.game.poller = true;
+        let id = from.connect();
+        assert_eq!(lines(&from.line(id, "MATCH OVR ON", 0)), ["202 MATCH OK"]);
+        let saved: Value = serde_json::from_str(&from.state_json()).unwrap();
+        assert_eq!(saved["ovr"], json!(true));
+        let back = |json: &Value, start: bool| {
+            let mut hub = Hub::new(crate::script::standard());
+            hub.game.on = start;
+            hub.restore(serde_json::from_value(json.clone()).unwrap());
+            hub.game.on
+        };
+        assert!(back(&saved, false), "saved on, started without --ovr");
+        from.line(id, "MATCH OVR OFF", 0);
+        let off: Value = serde_json::from_str(&from.state_json()).unwrap();
+        assert!(!back(&off, true), "saved off, started with --ovr");
+        let mut old = off.clone();
+        old.as_object_mut().unwrap().remove("ovr");
+        assert!(back(&old, true) && !back(&old, false), "none saved: as started");
+        // Not in a session, so on/off is no unsaved change.
+        assert_eq!(from.session_json()["modified"], json!(false));
+    }
+
     #[test]
     fn the_state_has_the_match() {
         let mut hub = Hub::new(Core::new());
@@ -1095,6 +1128,7 @@ mod tests {
             assert_eq!(state["match"]["penalties"], json!([]), "{cmd}");
             assert_eq!(state["match"]["polling"], false, "{cmd}");
             assert_eq!(state["match"]["ovr"], false, "{cmd}");
+            assert_eq!(state["match"]["on"], false, "{cmd}");
         }
     }
 

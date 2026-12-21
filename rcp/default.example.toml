@@ -55,7 +55,8 @@ output = "default"
 # client_id = "0123456789abcdef0123456789abcdef"
 
 [ovr]
-# Follow a game on stats.swehockey.se (needs the ovr feature). --ovr
+# The OVR connection on at the first start, before there is a saved state (needs the ovr feature); after that the
+# server keeps what a screen set (Setup > OVR connection, MATCH OVR ON|OFF). --ovr
 follow = false
 # The game to follow, its id on the site; else a screen picks one with MATCH GAME ID. --game
 # game = "1195846"

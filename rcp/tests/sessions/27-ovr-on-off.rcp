@@ -1,0 +1,112 @@
+# Requirements: RP-80
+# The OVR connection on or off is the server's (#40): MATCH OVR ON|OFF, for every screen, saved in the state. Off
+# stops polling and keeps the game chosen; MATCH GAME OFF chooses no game. Invented teams and players.
+setup standard
+# A server built without the OVR fetcher cannot turn it on.
+> MATCH OVR ON
+< 501 MATCH FAILED
+ovr poller
+>> SUBSCRIBE MATCH
+[tablet]
+>> SUBSCRIBE MATCH
+[screen]
+# A game chosen while off: not polled, and a page that comes anyway is dropped.
+> MATCH GAME 1000001
+< 202 MATCH OK
+< 101 MATCHGAME
+<~ {"on":false,"game":"1000001","polling":false}
+< 101 OVR
+< {"on":false,"game":"1000001","polling":false,"connected":false,"last_update":null}
+[tablet]
+< 101 MATCHGAME
+< ...
+< 101 OVR
+< ...
+[screen]
+ovr page ../ovr/events-live-1.html
+# On: every screen hears it.
+> MATCH OVR ON
+< 202 MATCH OK
+< 101 OVR
+< {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":null}
+[tablet]
+< 101 OVR
+< {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":null}
+[screen]
+> MATCH OVR ON
+< 202 MATCH OK
+ovr page ../ovr/events-live-1.html
+< 101 OVR
+< {"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:20:00"}
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCHINFO
+< ...
+[tablet]
+< 101 OVR
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCH
+< ...
+< 101 MATCHINFO
+< ...
+# Off: polling stops, OVR is no longer connected (the score can be set by hand), the game and its events stay.
+> MATCH OVR OFF
+< 202 MATCH OK
+< 101 OVR
+< {"on":false,"game":"1000001","polling":false,"connected":false,"last_update":"2026-12-20 10:20:00"}
+[screen]
+< 101 OVR
+< {"on":false,"game":"1000001","polling":false,"connected":false,"last_update":"2026-12-20 10:20:00"}
+ovr page ../ovr/events-live-2.html
+ovr fail
+> MATCH SET SCORE 0 1
+< 202 MATCH OK
+> MATCH INFO
+< 201 MATCH OK
+<~ {"on":false,"game":"1000001","ovr":false,"polling":false,"score":{"home":0,"away":1},"last_update":"2026-12-20 10:20:00"}
+# Saved in the state: after a restart it is still off, and on stays on.
+restart
+> MATCH INFO
+< 201 MATCH OK
+<~ {"on":false,"game":"1000001","polling":false,"connected":false}
+>> SUBSCRIBE MATCH
+> MATCH OVR ON
+< 202 MATCH OK
+< 101 OVR
+< {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":null}
+restart
+> MATCH INFO
+< 201 MATCH OK
+<~ {"on":true,"game":"1000001","polling":true}
+# MATCH GAME OFF chooses no game: its data goes, the connection stays on with nothing to poll.
+>> SUBSCRIBE MATCH
+> MATCH GAME OFF
+< 202 MATCH OK
+< 101 MATCHGAME
+<~ {"on":true,"game":null,"events":[]}
+< 101 OVR
+< {"on":true,"game":null,"polling":false,"connected":false,"last_update":null}
+< 101 MATCHINFO
+<~ {"score":{"home":0,"away":0}}
+> MATCH OVR
+< 402 MATCH ERROR

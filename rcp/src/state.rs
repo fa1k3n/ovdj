@@ -4,7 +4,7 @@
 //!
 //! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, LOOP, volume), what each has cued, what
 //! waits behind the cue, Played, the start points, and the match's manual values and the OVR game followed; never names read from OVR. The state is a
-//! show plus the mixer (master volume, duck, curve per channel) and which session it came from.
+//! show plus the mixer (master volume, duck, curve per channel), the OVR connection on or off, and which session it came from.
 //!
 //! Nothing plays after a restart or a SESSION LOAD: a song that was playing goes back to its lane as cued, at its
 //! start point (what was cued before it goes first among the waiting ones).
@@ -115,6 +115,10 @@ pub struct State {
     pub base: String,
     #[serde(default)]
     pub mixer: BTreeMap<u32, SavedMixer>,
+    /// The OVR connection on or off (`MATCH OVR`, #40); not in sessions. A file from before it has none: the
+    /// server then starts with `--ovr`'s value, as at the first start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ovr: Option<bool>,
     pub show: Show,
 }
 
@@ -556,7 +560,8 @@ mod tests {
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };
-        let st = State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), show: show(&c, &m) };
+        let st =
+            State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
         let json = serde_json::to_string(&st).unwrap();
         let back: State = serde_json::from_str(&json).unwrap();
         assert_eq!(back, st);

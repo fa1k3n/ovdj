@@ -17,8 +17,11 @@ pub const FAILS: u32 = 3;
 
 #[derive(Default)]
 pub struct Game {
-    /// The game followed on OVR (its id on stats.swehockey.se).
+    /// The game chosen on OVR (its id on stats.swehockey.se).
     pub game: Option<String>,
+    /// The OVR connection is on (`MATCH OVR ON`): the game chosen is polled. Server state, saved; `--ovr` is only
+    /// its value at the first start.
+    pub on: bool,
     pub connected: bool,
     fails: u32,
     /// The last page read for the game followed.
@@ -37,7 +40,7 @@ pub struct Game {
     /// Counts the game changes (`MATCH GAME`), so the fetcher starts afresh even after a switch away and back
     /// between two of its reads.
     pub switches: u64,
-    /// The OVR fetcher is running (`--ovr`): a game set is polled.
+    /// The OVR fetcher is running (feature `ovr`): the game chosen is polled while the connection is on.
     pub poller: bool,
     /// The day's games can be fetched (feature `ovr`); without it `MATCH GAMES` is 501.
     pub lists: bool,
@@ -105,10 +108,11 @@ impl Game {
         v
     }
 
-    /// `OVR`'s body, and in the state: the game followed, whether it is polled, the link, the site's last update.
+    /// `OVR`'s body, and in the state: the connection on or off, the game chosen, whether it is polled, the link,
+    /// the site's last update.
     fn link(&self) -> Value {
         json!({
-            "game": self.game, "polling": self.poller && self.game.is_some(), "connected": self.connected,
+            "on": self.on, "game": self.game, "polling": self.polling(), "connected": self.connected,
             "last_update": self.page.as_ref().and_then(|p| p.updated.clone()),
         })
     }
@@ -162,7 +166,12 @@ impl Game {
         self.info()
     }
 
-    /// `OVR` when the game, polling, the link or the last update changed.
+    /// Whether the game chosen is read from the site: the connection on, a game chosen, the fetcher running.
+    pub fn polling(&self) -> bool {
+        self.on && self.poller && self.game.is_some()
+    }
+
+    /// `OVR` when on/off, the game, polling, the link or the last update changed.
     fn link_event(&self, before: &Value) -> Option<Event> {
         let now = self.link();
         (now != *before).then(|| ev("OVR", now))
@@ -226,8 +235,28 @@ impl Game {
                 }
                 Reply::Ok
             }
+            MatchOp::Ovr(on) => {
+                // Nothing would read the site: say so rather than look on.
+                if *on && !self.poller {
+                    return Err(501);
+                }
+                events.extend(self.set_on(*on));
+                Reply::Ok
+            }
         };
         Ok((reply, events))
+    }
+
+    /// The OVR connection on or off. Off stops polling (a page still on its way is dropped) and OVR is no
+    /// longer connected, so MATCH SET works; the game chosen and what was read of it stay, for when it is on again.
+    pub fn set_on(&mut self, on: bool) -> Vec<Event> {
+        let link = self.link();
+        self.on = on;
+        self.fails = 0;
+        if !on {
+            self.connected = false;
+        }
+        self.link_event(&link).into_iter().collect()
     }
 
     /// Follow another game (or none): everything of the old one goes (its events, line-up, teams, score, period,
@@ -267,7 +296,7 @@ impl Game {
     /// `MATCHINFO`. A page for a game no longer followed is dropped.
     pub fn page(&mut self, game: &str, page: Page) -> Vec<Event> {
         let mut out = Vec::new();
-        if self.game.as_deref() != Some(game) {
+        if self.game.as_deref() != Some(game) || !self.on {
             return out;
         }
         self.fails = 0;
@@ -337,7 +366,7 @@ impl Game {
 
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected (and MATCH SET works again).
     pub fn failed(&mut self, game: &str) -> Vec<Event> {
-        if self.game.as_deref() != Some(game) {
+        if self.game.as_deref() != Some(game) || !self.on {
             return Vec::new();
         }
         self.fails += 1;
@@ -379,7 +408,7 @@ mod tests {
             a.extend((0..assists).map(|n| ovr::Player { number: n as u32, first: "A".into(), last: "B".into() }));
             p
         };
-        let mut g = Game::default();
+        let mut g = Game { on: true, poller: true, ..Game::default() };
         g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
         g.page("1", page(0));
         let id = "0724-goal-PRV".to_string();
@@ -401,7 +430,7 @@ mod tests {
     fn another_game_starts_from_nothing_with_its_own_marks() {
         let live = || ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
         let goal = "0724-goal-PRV".to_string();
-        let mut g = Game::default();
+        let mut g = Game { on: true, poller: true, ..Game::default() };
         g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
         g.page("1", live());
         g.apply(&MatchOp::Read(goal.clone(), true)).unwrap();
@@ -437,5 +466,45 @@ mod tests {
         assert_eq!((g.score, g.period, g.clock.clone(), g.roster.is_none()), ((0, 0), 0, None, true));
         // The same game again changes nothing.
         assert!(g.apply(&MatchOp::Game(None)).unwrap().1.is_empty());
+    }
+
+    /// Requirements: RP-80.
+    #[test]
+    fn the_ovr_connection_is_on_or_off_and_keeps_the_game() {
+        let live = || ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
+        let mut g = Game::default();
+        // Nothing reads the site: ON is refused, OFF is fine.
+        assert_eq!(g.apply(&MatchOp::Ovr(true)).err(), Some(501));
+        assert!(g.apply(&MatchOp::Ovr(false)).unwrap().1.is_empty(), "already off");
+        g.poller = true;
+        g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
+        // Off: the game is chosen but not polled, and a page is dropped.
+        assert!(!g.polling());
+        assert!(g.page("1", live()).is_empty());
+        let (_, ev) = g.apply(&MatchOp::Ovr(true)).unwrap();
+        assert_eq!((ev[0].name, ev[0].body["on"].clone(), ev[0].body["polling"].clone()), ("OVR", json!(true), json!(true)));
+        g.page("1", live());
+        assert!(g.connected);
+        assert_eq!(g.apply(&MatchOp::Set(Default::default())).err(), Some(403));
+        // Off again: not connected (MATCH SET works), the game and what was read of it kept.
+        let (_, ev) = g.apply(&MatchOp::Ovr(false)).unwrap();
+        assert_eq!(ev.len(), 1);
+        assert_eq!(
+            ev[0].body,
+            json!({"on": false, "game": "1", "polling": false, "connected": false, "last_update": "2026-12-20 10:20:00"})
+                .as_object()
+                .unwrap()
+                .clone()
+        );
+        assert_eq!((g.game.as_deref(), g.score), (Some("1"), (0, 1)));
+        assert!(g.apply(&MatchOp::Set(Default::default())).is_ok());
+        assert!(g.failed("1").is_empty() && g.page("1", live()).is_empty(), "nothing read while off");
+        // On again: the same page only says connected, nothing new.
+        g.apply(&MatchOp::Ovr(true)).unwrap();
+        let ev = g.page("1", live());
+        assert_eq!(ev.iter().map(|e| e.name).collect::<Vec<_>>(), ["OVR"]);
+        // MATCH GAME OFF: no game, the connection stays on, nothing polled.
+        g.apply(&MatchOp::Game(None)).unwrap();
+        assert_eq!((g.on, g.polling(), g.json()["on"].clone()), (true, false, json!(true)));
     }
 }

@@ -10,8 +10,9 @@
 //! starts (with `--sound`), and the STREAMING commands (Spotify) log in and look up links. The login is kept in DATA/spotify,
 //! as the engine keeps it, so a login made with the engine works here too.
 //!
-//! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
-//! one a screen picks with `MATCH GAME ID`.
+//! With the `ovr` feature it can follow a game on stats.swehockey.se: the one given with `--game ID`, or the one a
+//! screen picks with `MATCH GAME ID`, while the OVR connection is on (`MATCH OVR ON|OFF`, kept in the state).
+//! `--ovr` turns it on at the first start, when there is no saved state; later starts follow the saved state.
 //!
 //! The state (lanes, what they hold, Played, AUTO, LOOP, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
 //! after every change and comes back at the next start, nothing playing; sessions are kept in DATA/sessions.
@@ -42,7 +43,8 @@ rinkdj-rcp --list-outputs
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
   --sound   play on each channel's outputs from default.toml (needs the `sound` feature)
   --list-outputs  the sound outputs there are now (Bluetooth speakers included), as default.toml names them
-  --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
+  --ovr     the OVR connection on at the first start (no saved state yet): follow the game chosen on
+            stats.swehockey.se (needs the `ovr` feature). Later starts keep what MATCH OVR ON|OFF last set
   --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)
   --spotify-sim        simulate Spotify: any login works and links give made-up tracks (needs the `spotify` feature)
   --spotify-client-id  your Spotify app's Client ID (kept in DATA/spotify/app.json for later starts)
@@ -166,6 +168,8 @@ async fn main() -> std::io::Result<()> {
     // A damaged state does not stop the server: it starts from the backup, or with no lanes, and says so. A saved
     // state's lanes win: only a new state starts with none.
     let mut restored = Vec::new();
+    // The OVR connection as at the first start; a saved state says otherwise.
+    hub.game.on = ovr;
     match loaded {
         rinkdj_store::Loaded::Ok(st) => {
             eprintln!("state from {}", data.join(rcp::state::STATE_FILE).display());
@@ -180,7 +184,8 @@ async fn main() -> std::io::Result<()> {
         }
         rinkdj_store::Loaded::Missing => {}
     }
-    hub.game.poller = ovr;
+    hub.game.poller = cfg!(feature = "ovr");
+    eprintln!("the OVR connection is {}", if hub.game.on { "on" } else { "off" });
     hub.game.lists = cfg!(feature = "ovr");
     if !sound {
         for ch in &config.channels {
@@ -230,8 +235,11 @@ async fn main() -> std::io::Result<()> {
         })
         .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
     });
-    if ovr {
+    if cfg!(feature = "ovr") {
         follow(shared.clone());
+    } else if ovr {
+        eprintln!("--ovr: this rinkdj-rcp is built without the `ovr` feature");
+        std::process::exit(2)
     }
     if let Some(mut rx) = reports {
         let s = shared.clone();
@@ -456,17 +464,15 @@ async fn on_report(s: &Shared, r: rcp::sound::Report) {
 #[cfg(not(feature = "sound"))]
 async fn on_report(_s: &Shared, _r: ()) {}
 
+/// The OVR fetcher: it reads the game chosen while the connection is on (`MATCH OVR`).
 #[cfg(feature = "ovr")]
 fn follow(s: Shared) {
     tokio::spawn(rcp::ovr_fetch::run(s));
-    eprintln!("following OVR on {} every {} s", rcp::ovr_fetch::BASE, rcp::ovr_fetch::POLL.as_secs());
+    eprintln!("OVR on {}: the game chosen is read every {} s while the OVR connection is on", rcp::ovr_fetch::BASE, rcp::ovr_fetch::POLL.as_secs());
 }
 
 #[cfg(not(feature = "ovr"))]
-fn follow(_: Shared) {
-    eprintln!("--ovr: this rinkdj-rcp is built without the `ovr` feature");
-    std::process::exit(2)
-}
+fn follow(_: Shared) {}
 
 fn exit_help() -> ! {
     eprintln!("{HELP}");

@@ -11,6 +11,7 @@
 // With --proxy it serves the files only and passes /rcp through to a real rinkdj-rcp WebSocket.
 // Test hooks (GET): /fake/nolanes (lanes gone, as on a fresh server; ?back=1), /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…[&output=1|&count=1],
 // /fake/play?lane=1-60&at=86000[&clip=…], /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
+// /fake/ovr?on=false (the server's OVR connection off, as MATCH OVR OFF from another screen; on=true),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
@@ -81,7 +82,7 @@ let events = [
 ];
 const stamp = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 const match = {
-  game: '1195846', ovr: true, home: { name: 'Norrtuna HC', code: 'NOR' }, away: { name: 'Hamreby IK', code: 'HAM' },
+  on: true, game: '1195846', ovr: true, home: { name: 'Norrtuna HC', code: 'NOR' }, away: { name: 'Hamreby IK', code: 'HAM' },
   score: [2, 1], period: 2, clock: '32:47', final: false, updated: stamp(new Date(Date.now() - 9000)), stats: null,
   polling: true, connected: true, last_update: stamp(new Date(Date.now() - 9000)),
   penalties: [{ team: 'HAM', side: 'away', number: '44', minutes: 2, start: '31:52', end: '33:52' }],
@@ -103,7 +104,7 @@ const rosterFull = () => ({
 let roster = rosterFull();
 
 // Each game's own events and match values: another game starts from nothing (MATCHGAME).
-const fresh = game => ({ game, ovr: false, home: null, away: null, score: [0, 0], period: 0, clock: null, final: false, updated: null,
+const fresh = game => ({ on: false, game, ovr: false, home: null, away: null, score: [0, 0], period: 0, clock: null, final: false, updated: null,
   stats: null, polling: game !== null, connected: false, last_update: null, penalties: [] });
 const byGame = {};
 const games = [
@@ -158,7 +159,20 @@ function event(name, body, topic = 'STATE') {
   if (silent()) return;
   for (const c of clients) if (c.topics.has(topic)) { c.seq++; c.send(`101 ${name}\r\n${JSON.stringify({ seq: c.seq, rev, ...body })}\r\n`); }
 }
-const ovrBody = () => ({ game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
+const ovrBody = () => ({ on: match.on, game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
+// The server's OVR connection on or off (#40, MATCH OVR ON|OFF): off stops polling and OVR is no longer connected, the
+// game stays chosen; on, the game chosen is "read" again a moment later.
+function setOvr(on) {
+  if (on === match.on) return;
+  Object.assign(match, { on, polling: on && match.game !== null });
+  if (!on) Object.assign(match, { connected: false, ovr: false });
+  event('OVR', ovrBody(), 'MATCH');
+  if (on && match.game) setTimeout(() => {
+    if (!match.on || match.connected) return;
+    Object.assign(match, { connected: true, ovr: true, last_update: match.last_update || stamp(new Date()) });
+    event('OVR', ovrBody(), 'MATCH');
+  }, 600);
+}
 
 function endLane(a, reason) {
   const [c, l] = a.split('-'); const ln = channels[c].layers[l];
@@ -278,7 +292,7 @@ function run(c, p) {
       if (Object.values(channels).some(c => Object.values(c.layers).some(l => l.foreground || l.suspended))) return ['403 SESSION ERROR'];
       if (op === 'LOAD' && p[2] !== session.name) return ['404 SESSION ERROR'];
       for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { l.played = []; if (op === 'NEW') { l.background = null; l.waiting = []; } }
-      Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false });
+      Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false, ovr: false });
       events.length = 0;
       if (op === 'NEW') session = { name: null, modified: false };
       setTimeout(() => {
@@ -406,13 +420,21 @@ function run(c, p) {
         setTimeout(() => event('MATCH', e, 'MATCH'));
         return [ok(202)];
       }
+      if (op === 'OVR') {
+        const v = (p[2] || '').toUpperCase();
+        if (!v) return ['402 MATCH ERROR'];
+        if (v !== 'ON' && v !== 'OFF') return ['400 MATCH ERROR'];
+        setTimeout(() => setOvr(v === 'ON'));
+        return [ok(202)];
+      }
       if (op === 'GAME') {
         const g = (p[2] || '').toUpperCase() === 'OFF' ? null : p[2];
         if (g === match.game) return [ok(202)];
+        const onNow = match.on;   // the connection is the server's, not the game's
         if (match.game) byGame[match.game] = { match: { ...match }, events };
         const kept = byGame[g] || { match: fresh(g), events: [] };
         for (const k of Object.keys(match)) delete match[k];
-        Object.assign(match, kept.match, { polling: g !== null });
+        Object.assign(match, kept.match, { on: onNow, polling: onNow && g !== null });
         events = kept.events;
         setTimeout(() => { event('MATCHGAME', { ...match, events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
         return [ok(202)];
@@ -549,7 +571,9 @@ const server = http.createServer((req, res) => {
         event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [], home: match.home, away: match.away }, 'MATCH');
         break;
       }
-      case '/fake/ovr': match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); break;
+      case '/fake/ovr':
+        if ('on' in q) { setOvr(q.on !== 'false'); break; }
+        match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); break;
       case '/fake/read': { const e = events.find(x => x.id === q.id); if (e) { e.read = q.read !== 'false'; event('MATCH', e, 'MATCH'); } break; }
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,

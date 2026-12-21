@@ -63,8 +63,8 @@ PipeWire session, so it is a user service, not a system one, and needs linger to
 Then open http://localhost:5271/. Its venue (`packaging/rinkdj-rcp-start`): with `~/.config/rinkdj/default.toml`
 (copy and edit `/usr/share/rinkdj/default.toml`) everything comes from that file, such as the channels, the media
 folder and `address = "0.0.0.0"` for screens on other computers; without it the shipped one (channels 1 and 2), the
-media folder `~/Music`, only this computer can connect (ports 5270 and 5271), and it follows the OVR game a screen
-picks. Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
+media folder `~/Music`, only this computer can connect (ports 5270 and 5271), and the OVR connection is on at the
+first start; after that it stays as Setup › OVR connection left it (saved in the state). Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
 `systemctl --user edit rinkdj-rcp`, then `ExecStart=` and `ExecStart=/usr/libexec/rinkdj/rinkdj-rcp-start --game ID`.
 
 ## Licence

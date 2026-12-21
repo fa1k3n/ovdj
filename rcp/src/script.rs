@@ -192,7 +192,10 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 core.set_outputs(*c, outs.clone());
             }
             core.media = std::mem::take(&mut hub.core.media);
+            // The same server again: built with what it had (the OVR fetcher, the game lists).
+            let (poller, lists) = (hub.game.poller, hub.game.lists);
             hub = Hub::new(core).with_store(Box::new(disk.clone()));
+            (hub.game.poller, hub.game.lists) = (poller, lists);
             if let Some(json) = disk.state() {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
                 hub.restore(st);

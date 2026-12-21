@@ -23,7 +23,7 @@ static const char *Channels = R"({
    "10":{"name":"Crowd SFX","foreground":null,"suspended":null,"background":{"clip":"sfx/crowd"},"waiting":[],"played":[]},
    "30":{"name":"Air horn","foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"sfx/air horn"}]},
    "20":{"name":"Goal horn","foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
-static const char *Match = R"({"game":"1195846","ovr":true,"connected":true,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
+static const char *Match = R"({"on":true,"game":"1195846","ovr":true,"connected":true,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
  "score":{"home":2,"away":1},"period":2,"clock":"32:47","final":false,"last_update":null,
  "penalties":[{"team":"HAM","side":"away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]})";
 static const char *Events[] = {
@@ -290,6 +290,15 @@ private slots:
         QCOMPARE(game->sheetHeight(700, 816), 400);
         QCOMPARE(game->sheetHeight(500, 816), 270);   // never more than the stage leaves
         QCOMPARE(s.value("ingame/sheeth").toInt(), 400);
+    }
+
+    /// DC-35: the Game sheet follows the server's OVR connection (#40), whoever turns it.
+    void theGameSheetFollowsTheServersOvrConnection() {
+        QVERIFY(game->sheet().value("show").toBool());
+        fake->push("OVR", R"({"seq":50,"on":false,"game":"1195846","polling":false,"connected":false,"last_update":null})");
+        QVERIFY(QTest::qWaitFor([&] { return !game->sheet().value("show").toBool(); }, 2000));
+        fake->push("OVR", R"({"seq":51,"on":true,"game":"1195846","polling":true,"connected":true,"last_update":null})");
+        QVERIFY(QTest::qWaitFor([&] { return game->sheet().value("show").toBool(); }, 2000));
     }
 
     void theScoreBar() {

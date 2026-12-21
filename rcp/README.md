@@ -49,6 +49,9 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
+`--ovr` turns the OVR connection on at the first start only (no saved state yet); after that the server keeps
+what a screen last set with `MATCH OVR ON|OFF` (see "Match and OVR").
+
 Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
 `--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override `default.toml`. Without a media folder, a few demo clips.
 
@@ -184,7 +187,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
 | `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
-| `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
+| `ovr.follow` | `false` | The OVR connection on at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH OVR ON\|OFF` set. `--ovr` |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
 
 ## Sound outputs (#58)
@@ -403,7 +406,7 @@ Only one Spotify track can sound at a time (one stream per account):
 The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
 each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, LOOP, the start points, the mixer (master volume, duck, curve per channel), the match's
 own values (the OVR game followed; score, period and clock as last set by hand; never names or events from OVR),
-and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
+the OVR connection on or off (`"ovr"`, not part of a session), and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
 and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
 latest snapshot, so an older one never lands over a newer one.
 
@@ -598,7 +601,8 @@ Commands (all on topic MATCH):
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
 | `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss]` | `202`; `403` while OVR is connected (its data rules) |
-| `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none; another game starts from nothing (see `MATCHGAME`) |
+| `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
+| `MATCH OVR ON` / `MATCH OVR OFF` | `202`: the OVR connection on (the game chosen is polled) or off (polling stops, the game is kept); `501` for ON on a server built without `ovr` |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
 | `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
 
@@ -665,12 +669,19 @@ an events page are listed (the others cannot be followed). The list shows a resu
 time has passed, `later` before. `501 MATCH FAILED` without the `ovr` feature; `500 MATCH FAILED` when the site
 could not be read; `403` for a date that is not one.
 
-**The poller.** `MATCH GAME <id>` starts following a game, `MATCH GAME OFF` stops. `OVR` and the state carry
+**The OVR connection (#40)** is the server's, not a screen's: every screen follows it, and a screen shows its
+Game sheet while it is on. `MATCH GAME <id>` chooses the game and `MATCH GAME OFF` chooses none (and drops the
+game's data); `MATCH OVR ON|OFF` turns the connection on or off for the game chosen. Off stops polling (a page
+still on its way is dropped), OVR is no longer connected (so `MATCH SET` works), and the game chosen and what was
+read of it stay; on again, polling goes on from there. On/off is saved in the state (not in sessions); `--ovr` (or
+`ovr.follow`) is only its value at the first start, when there is no saved state (or one from before #40).
+`OVR` and the state carry
 
-    {"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
+    {"on":true|false,"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
 
-`polling` is true when a game is set and the fetcher runs (`--ovr`); `last_update` is the site's "Last update"
-of the last page read. `OVR` is sent when one of them changes (so at every new "Last update").
+`polling` is true when the connection is on, a game is chosen and the fetcher runs (feature `ovr`);
+`last_update` is the site's "Last update" of the last page read. `OVR` is sent when one of them changes (so at
+every new "Last update").
 
 **MATCHINFO** is
 
@@ -687,7 +698,7 @@ after the game. `number` is null for a team penalty, `side` null when the team c
 counts down from `end`. `MATCH SET CLOCK` sets the total game time.
 
 **The match state** (`MATCH INFO`, `match` in `SUBSCRIBE`/`INFO`) is MATCHINFO's fields and OVR's, and
-`"ovr"` (= `connected`), `"updated"` (= `last_update`), `"stats"` (on a final page) and `"events"` (every event,
+`"ovr"` (= `connected`; the connection on or off is `"on"`), `"updated"` (= `last_update`), `"stats"` (on a final page) and `"events"` (every event,
 oldest first, with `read` and `changed`).
 
 **Web files.** `rinkdj-rcp --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
