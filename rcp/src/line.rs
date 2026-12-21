@@ -311,6 +311,11 @@ pub enum Command {
         output: Option<usize>,
         op: OutputOp,
     },
+    /// `MIXER channel LOUDNESS [OFF|lufs]`: how loud the channel's songs are made to be; the inner None is `OFF`.
+    Loudness {
+        channel: u32,
+        target: Option<Option<f64>>,
+    },
     /// `MIXER channel CURVE [LINEAR|SQUARE|LOG]`: how the channel's levels map to gain.
     Curve {
         channel: u32,
@@ -374,6 +379,7 @@ impl Command {
                 | Command::Thumbnail(_) => true,
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
+                Command::Loudness { target, .. } => target.is_none(),
                 Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
                 Command::Start { ms, .. } => ms.is_none(),
                 Command::EndPoint { ms, .. } => ms.is_none(),
@@ -717,6 +723,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             }
             let word = |i: usize| p.get(i).map(|w| w.to_ascii_uppercase());
             match word(1).as_deref() {
+                Some("LOUDNESS") if addr.layer.is_none() && p.len() <= 3 => {
+                    let target = match word(2).as_deref() {
+                        None => None,
+                        Some("OFF") => Some(None),
+                        Some(n) => Some(Some(n.parse().ok().filter(|t| (-30.0..=-8.0).contains(t)).ok_or(Refusal::Bad)?)),
+                    };
+                    return Ok(Command::Loudness { channel: addr.channel, target });
+                }
                 Some("TEST") if addr.layer.is_none() && p.len() == 2 => {
                     return Ok(Command::Output { channel: addr.channel, output: None, op: OutputOp::Test });
                 }
@@ -1224,6 +1238,12 @@ mod tests {
             parse("MIXER 1 DUCK 0.2 300").cmd,
             Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 })
         );
+        assert_eq!(parse("MIXER 1 LOUDNESS").cmd, Ok(Command::Loudness { channel: 1, target: None }));
+        assert_eq!(parse("MIXER 1 loudness off").cmd, Ok(Command::Loudness { channel: 1, target: Some(None) }));
+        assert_eq!(parse("MIXER 1 LOUDNESS -14.5").cmd, Ok(Command::Loudness { channel: 1, target: Some(Some(-14.5)) }));
+        for bad in ["MIXER 1 LOUDNESS -7", "MIXER 1 LOUDNESS -31", "MIXER 1 LOUDNESS NaN", "MIXER 1 LOUDNESS -14 300", "MIXER 1-60 LOUDNESS -14"] {
+            assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
         assert_eq!(parse("MIXER 1 CURVE").cmd, Ok(Command::Curve { channel: 1, curve: None }));
         assert_eq!(parse("MIXER 2 curve log").cmd, Ok(Command::Curve { channel: 2, curve: Some(Curve::Log) }));
         assert_eq!(parse("MIXER 1 CURVE CUBIC").cmd, Err(Refusal::Bad));

@@ -12,7 +12,7 @@
 //!   network shares, and enough to tell songs apart.
 //! - [`watch`] scans again a moment after the folder changes, so a copied file shows in CLS within 2 s.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::core::{ClipInfo, MediaChange};
+use crate::sound::Loudness;
 
 /// The files that are songs, by extension (any case).
 pub const EXTENSIONS: &[&str] = &["mp3", "flac", "ogg", "oga", "wav", "m4a", "aac", "opus"];
@@ -52,6 +53,9 @@ pub struct Entry {
     pub length: u64,
     pub title: Option<String>,
     pub artist: Option<String>,
+    /// How loud it is, once measured ([`crate::loudness`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<Loudness>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
 }
@@ -112,6 +116,29 @@ impl MediaIndex {
     /// The file a clip plays from, for the sound edge. None for a missing clip.
     pub fn path(&self, clip: &str) -> Option<PathBuf> {
         self.clips.get(clip).filter(|e| !e.missing).map(|e| self.root.join(&e.file))
+    }
+
+    /// A file not measured yet and not among `bad` (clip, file, when it was changed), how many are measured, and of how
+    /// many that can be.
+    #[allow(clippy::type_complexity)]
+    pub fn unmeasured(&self, bad: &HashSet<(String, u64)>) -> (Option<(String, PathBuf, u64)>, usize, usize) {
+        let ok = || self.clips.iter().filter(|(c, e)| !e.missing && (bad.is_empty() || !bad.contains(&((*c).clone(), e.mtime))));
+        let next = ok().find(|(_, e)| e.loudness.is_none()).map(|(c, e)| (c.clone(), self.root.join(&e.file), e.mtime));
+        (next, ok().filter(|(_, e)| e.loudness.is_some()).count(), ok().count())
+    }
+
+    /// How loud a clip is, unless its file changed while it was measured.
+    pub fn measured(&mut self, clip: &str, mtime: u64, l: Loudness) {
+        if let Some(e) = self.clips.get_mut(clip).filter(|e| e.mtime == mtime) {
+            e.loudness = Some(l);
+        }
+    }
+
+    /// Save the cache with what was measured.
+    pub fn keep(&self) {
+        if let Err(e) = self.save() {
+            eprintln!("media: the cache was not saved: {e}");
+        }
     }
 
     /// Look at the folder again, save the cache, and say what changed since the last look.
@@ -200,6 +227,9 @@ impl crate::sound::Locate for Arc<Mutex<MediaIndex>> {
     fn path(&self, clip: &str) -> Option<PathBuf> {
         self.lock().unwrap_or_else(|p| p.into_inner()).path(clip)
     }
+    fn loudness(&self, clip: &str) -> Option<Loudness> {
+        self.lock().unwrap_or_else(|p| p.into_inner()).entry(clip)?.loudness
+    }
 }
 
 /// A song file seen in the folder.
@@ -270,7 +300,7 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
     let artist = text(tag.and_then(|t| t.artist()));
     let length = tagged.properties().duration().as_millis() as u64;
     let hash = hash(path, f.size).map_err(|e| e.to_string())?;
-    Ok(Entry { file: f.file.clone(), size: f.size, mtime: f.mtime, hash, length, title, artist, missing: false })
+    Ok(Entry { file: f.file.clone(), size: f.size, mtime: f.mtime, hash, length, title, artist, loudness: None, missing: false })
 }
 
 /// SHA-256 over the size and the first and last 64 KiB (the whole file when it is smaller), 128 bits in hex.

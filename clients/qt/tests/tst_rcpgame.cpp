@@ -218,6 +218,18 @@ private slots:
         QCOMPARE(game->announce().value("sub").toString(), "Music at 20%. Tap to bring it back");
         game->announcePress();
         QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+        // Songs equally loud (DC-63): on the songs' channel only, not on the sound effects'.
+        QVERIFY(!game->loudnessOn());
+        game->setLoudnessOn(true);
+        QVERIFY(gotCommand("MIXER 1 LOUDNESS -18"));
+        fake->push("MIXER", R"({"seq":2,"channel":1,"property":"LOUDNESS","target":-18.0})");
+        QTRY_VERIFY(game->loudnessOn());
+        game->setLoudness(-15);
+        QVERIFY(gotCommand("MIXER 1 LOUDNESS -15"));
+        fake->push("LOUDNESS", R"({"seq":3,"measured":3,"of":5})");
+        QTRY_COMPARE(game->loudnessMeasured().value("of").toInt(), 5);
+        game->setLoudnessOn(false);
+        QVERIFY(gotCommand("MIXER 1 LOUDNESS OFF"));
         game->setDuck(35);
         QCOMPARE(game->duck(), 35);
         QSettings s(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop");

@@ -252,6 +252,51 @@ void RcpGame::saveSheet() {
     m_store.setValue("ingame/tab", m_tab);
 }
 
+// The channel the songs play on: the first with a lane that is not a sound effect's, else the first there is.
+QString RcpGame::musicChannel() const {
+    QString first;
+    for (auto c = m_channels.begin(); c != m_channels.end(); ++c) {
+        if (first.isEmpty())
+            first = c.key();
+        const QJsonObject lanes = c->toObject().value("layers").toObject();
+        for (const QJsonValue &l : lanes)
+            if (!l.toObject().value("pad").toBool())
+                return c.key();
+    }
+    return first;
+}
+
+bool RcpGame::loudnessOn() const {
+    return m_channels.value(musicChannel()).toObject().value("loudness").isDouble();
+}
+
+int RcpGame::loudness() const {
+    const QJsonValue v = m_channels.value(musicChannel()).toObject().value("loudness");
+    // Off: the one chosen last. At -18 nearly every song can be made as loud as the others without distorting.
+    return v.isDouble() ? qRound(v.toDouble()) : m_store.value("setup/loudness", -18).toInt();
+}
+
+void RcpGame::setLoudnessOn(bool on) {
+    const QString c = musicChannel();
+    if (!c.isEmpty() && on != loudnessOn())
+        act(on ? QString("MIXER %1 LOUDNESS %2").arg(c).arg(loudness()) : QString("MIXER %1 LOUDNESS OFF").arg(c), "Equally loud songs", "");
+}
+
+void RcpGame::setLoudness(int lufs) {
+    lufs = qBound(-30, lufs, -8);
+    if (lufs == loudness())
+        return;
+    m_store.setValue("setup/loudness", lufs);
+    if (loudnessOn()) {
+        const QString c = musicChannel();
+        QJsonObject ch = m_channels.value(c).toObject();
+        ch["loudness"] = lufs;
+        m_channels[c] = ch;
+        act(QString("MIXER %1 LOUDNESS %2").arg(c).arg(lufs), "Equally loud songs", "");
+    }
+    emit changed();
+}
+
 void RcpGame::setDuck(int pct) {
     pct = qBound(0, pct, 60);
     if (pct == m_duckPct)
@@ -368,6 +413,8 @@ void RcpGame::resetMatch() {
 }
 
 void RcpGame::applyState(const QJsonObject &st) {
+    if (st.contains("loudness"))
+        m_measured = st.value("loudness").toObject();
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         for (auto it = m_duckOverride.begin(); it != m_duckOverride.end(); ++it)
@@ -564,6 +611,19 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             ch["outputs"] = b.value("outputs");
         m_channels[c] = ch;
         rebuild();
+        return;
+    }
+    if (name == "LOUDNESS") {
+        m_measured = b;
+        emit changed();
+        return;
+    }
+    if (name == "MIXER" && b.value("property").toString() == "LOUDNESS") {
+        const QString c = QString::number(b.value("channel").toInt());
+        QJsonObject ch = m_channels.value(c).toObject();
+        ch["loudness"] = b.value("target");
+        m_channels[c] = ch;
+        emit changed();
         return;
     }
     if (name == "MIXER" && b.value("property").toString() == "DUCK" && !b.contains("layer")) {
