@@ -457,8 +457,15 @@ class RinkDJ:
     @keyword
     def client_child_processes(self):
         """The command lines of the processes the client started."""
-        out = subprocess.run(["pgrep", "-a", "-P", str(self.client.pid)], capture_output=True, text=True).stdout
-        return [l for l in out.splitlines() if l.strip()]
+        found = []
+        for stat in Path("/proc").glob("[0-9]*/stat"):  # not pgrep: a small container may lack it
+            try:
+                # "pid (name) state ppid ...": the name may hold spaces and brackets
+                if int(stat.read_text().rpartition(")")[2].split()[1]) == self.client.pid:
+                    found.append((stat.parent / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip() or stat.parent.name)
+            except (FileNotFoundError, ProcessLookupError):
+                pass  # it ended meanwhile
+        return found
 
     @keyword
     def deck_pictures(self, name="deck"):
