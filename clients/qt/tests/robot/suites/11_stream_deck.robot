@@ -62,6 +62,9 @@ A Key Press Goes Out On The App's Own Connection
 
 Announce On The Deck Ducks Every Channel
     [Tags]    SD-13
+    # on and off: a setting; held is the default
+    Go To    settings
+    Click    deck-announce-toggle
     Press Deck Key    10
     RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
     RCP Log Should Contain    → MIXER 2 DUCK 0.20 300
@@ -70,7 +73,7 @@ Announce On The Deck Ducks Every Channel
     RCP Log Should Contain    → MIXER 1 DUCK 1.0 800
     Deck Key Should Be    10    label    Announce
 
-Announce Can Be Held Instead
+Announce Is Held
     [Tags]    SD-20
     Go To    settings
     Click    deck-announce-hold
@@ -82,6 +85,7 @@ Announce Can Be Held Instead
     Take Screenshot    deck-announce-hold    item=deck-announce-hold
     Click    deck-announce-toggle
     Client Setting Should Be    deckAnnounce    toggle
+    Click    deck-announce-hold
 
 The Score Needs A Two-second Hold
     [Tags]    SD-06    SD-15

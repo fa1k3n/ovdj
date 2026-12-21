@@ -26,6 +26,9 @@ Item {
     // while a song is dragged: the row it would land on, else -1
     property int dropIndex: -1
 
+    /// The song starts where it is now, next time: the CUE button, and Space.
+    function cue() { if (v.head >= 0) RcpViews.startAtPlayhead(v.s.addr, v.t.clip) }
+
     // the row a dragged row's middle is over; a played or playing row means the top of what can move (the cue)
     function dropTarget(row) {
         let i = lv.indexAt(10, row.y + row.height / 2 + row.dy)
@@ -90,7 +93,8 @@ Item {
                 head: v.head
                 tint: edit.accent
                 peaks: v.t ? (v.waves, RcpViews.waveform(v.t.clip)) : []
-                onSeek: at => RcpViews.playFrom(v.s.addr, v.t.clip, at)
+                // Space is CUE from here on, not a space in the search
+                onSeek: at => { v.forceActiveFocus(); RcpViews.playFrom(v.s.addr, v.t.clip, at) }
                 onMoveStart: at => RcpViews.setStart(v.s.addr, v.t.clip, at)
                 onMoveEnd: at => RcpViews.setEnd(v.s.addr, v.t.clip, at)
                 onStepStart: by => RcpViews.nudgeStart(v.s.addr, v.t.clip, by)
@@ -109,13 +113,15 @@ Item {
                     opacity: enabled ? 1 : 0.45
                     Column { anchors.centerIn: parent
                         Txt { text: qsTr("CUE"); px: 25; font.weight: Font.Bold; color: Rink.bg; anchors.horizontalCenter: parent.horizontalCenter }
-                        Txt { objectName: "cue-text"; text: v.head >= 0 ? qsTr("start here, %1").arg(Util.fmt1(v.head)) : qsTr("while the song plays"); px: 12; font.weight: Font.DemiBold; color: Rink.bg; anchors.horizontalCenter: parent.horizontalCenter } }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.startAtPlayhead(v.s.addr, v.t.clip) }
+                        Txt { objectName: "cue-text"; text: v.head >= 0 ? qsTr("Space: start here, %1").arg(Util.fmt1(v.head)) : qsTr("while the song plays"); px: 12; font.weight: Font.DemiBold; color: Rink.bg; anchors.horizontalCenter: parent.horizontalCenter } }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { v.forceActiveFocus(); v.cue() } }
                 }
                 // a song that plays for the arena is not stopped from here
                 Btn { objectName: "btn-preview"; width: 140; height: 66; size: 17; kind: v.previewing ? "red" : "acc"; icon: v.previewing ? "" : "play"
                       text: v.previewing ? qsTr("Stop") : qsTr("Play"); enabled: !!v.t && (v.previewing || (!v.t.missing && v.head < 0))
-                      onClicked: v.previewing ? RcpViews.stopPreview(v.s.addr) : RcpViews.preview(v.s.addr, v.t.clip) }
+                      onClicked: { v.forceActiveFocus(); v.previewing ? RcpViews.stopPreview(v.s.addr) : RcpViews.preview(v.s.addr, v.t.clip) } }
+                Btn { objectName: "btn-restart"; height: 66; text: qsTr("Restart"); enabled: v.head >= 0
+                      onClicked: { v.forceActiveFocus(); RcpViews.playFrom(v.s.addr, v.t.clip, v.t.start) } }
                 Btn { objectName: "btn-setend"; height: 66; text: qsTr("End here"); enabled: v.head >= 0; onClicked: RcpViews.endAtPlayhead(v.s.addr, v.t.clip) }
                 Btn { objectName: "btn-end-none"; height: 66; text: qsTr("Play to the end"); enabled: !!v.t && v.t.end > 0; onClicked: RcpViews.clearEnd(v.s.addr, v.t.clip) }
             }

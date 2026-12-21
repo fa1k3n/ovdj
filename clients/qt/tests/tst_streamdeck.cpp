@@ -174,7 +174,7 @@ private slots:
         QCOMPARE(face(Deck::More).label, QString("Goal horn"));
         QCOMPARE(face(Deck::Score).big, QString("2–1"));
         QCOMPARE(face(Deck::Score).label, QString("NOR · HAM"));
-        QCOMPARE(face(Deck::Announce).sub, QString("Music to 20%"));
+        QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         // a key whose face did not change is not sent again
         const int sent = dev->sent;
         deck->draw();
@@ -199,18 +199,17 @@ private slots:
         QVERIFY(gotCommand("MIXER 2 DUCK 0.20 300"));
         // the In-game screen's Announce level is the deck's too
         game->setDuck(35);
-        QTRY_COMPARE(face(Deck::Announce).sub, QString("Music to 35%"));
+        QTRY_COMPARE(face(Deck::Announce).sub, QString("Hold · to 35%"));
         QCOMPARE(fake->sockets.size(), connections);  // no second connection
         for (const QString &l : fake->lines)
             if (l.contains("PLAY 1-50"))
                 QVERIFY2(l.startsWith("REQ "), qPrintable(l));
     }
 
-    /// SD-20: set to "hold", Announce lowers the music while its key is down and brings it back when let go, also for
+    /// SD-20: Announce lowers the music while its key is down and brings it back when let go, also for
     /// a tap quicker than the server's event, and whatever the setting says by then.
     void announceWhileHeld() {
-        QCOMPARE(settings->deckAnnounce(), QString("toggle"));
-        settings->setDeckAnnounce("hold");
+        QCOMPARE(settings->deckAnnounce(), QString("hold")); // the default
         deck->setEnabled(true);
         QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         dev->press(Deck::Announce, true);

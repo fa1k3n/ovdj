@@ -149,6 +149,15 @@ Tracks Sets Where A Song Starts And Adds Songs
     Click    track-line
     RCP Log Should Contain    → CALL 1-60 SEEK 47
     Text Should Contain    now-value    0:4
+    # Space is CUE here, and the music goes on; Restart plays from the start point again
+    Press Key    Space    item=view-tracks
+    RCP Log Should Contain    → START 1-60 goals/rock-the-rink 4
+    RCP Log Should Not Contain    → PAUSE
+    Text Should Contain    start-value    Start 0:4
+    Drag    start-grip    btn-setstart
+    Text Should Contain    start-value    Start 0:0
+    Click    btn-restart
+    Text Should Contain    now-value    0:0
     RCP Send    STOP 1-60 MIX 0
     Take Screenshot    tracks
     # a waiting song can be taken off

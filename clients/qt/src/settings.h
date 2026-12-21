@@ -38,8 +38,8 @@ public:
     /// The deck's brightness, 0-100 (key `deck-brightness`, 70 by default).
     int deckBrightness() const { return m_deckBrightness; }
     void setDeckBrightness(int percent);
-    /// How the deck's Announce key works (key `deck-announce`): `toggle` (a press lowers the music, the next brings it
-    /// back; the default) or `hold` (lowered while the key is down). Ignores anything else.
+    /// How the deck's Announce key works (key `deck-announce`): `hold` (the music is low while the key is down; the
+    /// default) or `toggle` (a press lowers the music, the next brings it back).
     QString deckAnnounce() const { return m_deckAnnounce; }
     void setDeckAnnounce(const QString &how);
     /// The RCP server, "host:port" (key `rcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
