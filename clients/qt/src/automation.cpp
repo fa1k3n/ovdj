@@ -1,5 +1,6 @@
 #include "automation.h"
-#include "deckhelper.h"
+#include "deckrender.h"
+#include "streamdeck.h"
 #include "util.h"
 
 #include "rcpclient.h"
@@ -166,13 +167,25 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     }
     if (op == "settings")
         return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"rcp", m_settings->rcpAddress()},
-                {"deck", m_settings->deck()}};
+                {"deck", m_settings->deck()}, {"deckSkin", m_settings->deckSkin()},
+                {"deckBrightness", m_settings->deckBrightness()}};
     if (op == "deck") {
         if (!deck)
-            return fail("no deck helper");
-        return {{"ok", true}, {"enabled", deck->enabled()}, {"running", deck->running()}, {"pid", deck->running() ? deck->pid() : 0},
-                {"rcp", deck->rcpConnected()}, {"deck", deck->deckConnected()}, {"error", deck->error()}, {"program", deck->program()},
-                {"skin", deck->skin()}, {"brightness", deck->brightness()}, {"config", deck->configFile()}};
+            return fail("no Stream Deck");
+        if (req.contains("key")) {
+            if (!deck->enabled())
+                return fail("the Stream Deck is off");
+            deck->key(req.value("key").toInt(), req.value("down").toBool());
+        }
+        if (req.contains("png")) {
+            const QList<Deck::Face> keys = deck->faces();
+            for (int k = 0; k < keys.size(); ++k)
+                if (!Deck::image(keys[k], m_settings->deckSkin()).save(QString("%1/key-%2.png").arg(req.value("png").toString()).arg(k, 2, 10, QChar('0'))))
+                    return fail("cannot write the key pictures");
+        }
+        return {{"ok", true}, {"enabled", deck->enabled()}, {"rcp", deck->rcpConnected()}, {"deck", deck->deckConnected()},
+                {"error", deck->error()}, {"skin", m_settings->deckSkin()}, {"brightness", m_settings->deckBrightness()},
+                {"keys", deck->facesJson()}};
     }
     if (op == "shot") {
         QQuickWindow *w = m_window;

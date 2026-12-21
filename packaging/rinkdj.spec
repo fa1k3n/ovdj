@@ -1,4 +1,4 @@
-# RinkDJ: the RCP server with its web screen, the desktop client and its Stream Deck helper in one package.
+# RinkDJ: the RCP server with its web screen and the desktop client (which drives the Stream Deck) in one package.
 # Build: packaging/build-rpm.sh (in a container of the Fedora release to build for).
 %global debug_package %{nil}
 # rinkdj-rcp, the RCP server, with what a real install needs: the network edges, sound, the media folder,
@@ -20,13 +20,14 @@ BuildRequires:  gcc-c++
 BuildRequires:  cmake
 BuildRequires:  ninja-build
 BuildRequires:  alsa-lib-devel
-# the Stream Deck: hidapi (built in, hidraw) needs libudev
-BuildRequires:  systemd-devel
+# the Stream Deck, driven by the desktop client: hidapi (hidraw)
+BuildRequires:  hidapi-devel
 BuildRequires:  pkgconfig
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  desktop-file-utils
 BuildRequires:  systemd-rpm-macros
+Requires:       hidapi
 # the Stream Deck's Solarized keys are drawn in Noto Sans
 Recommends:     google-noto-sans-vf-fonts
 # Spotify plays through its web player in Firefox, tapped into the mix with pactl and parec, which talk to
@@ -40,8 +41,8 @@ RinkDJ plays the music at hockey games: goal songs for the home and away
 teams, break music, sound effects and start and end points for every song.
 The RCP server (rinkdj-rcp) plays the music and serves every screen over
 RCP; this package holds it with its web screen, as the user service
-rinkdj-rcp (not enabled by default), the desktop client (Qt) and the
-Stream Deck helper (rinkdj-deck) the desktop client starts.
+rinkdj-rcp (not enabled by default), and the desktop client (Qt), which
+also drives a Stream Deck XL.
 
 %prep
 %autosetup
@@ -51,8 +52,7 @@ cp rcp/README.md README-rcp.md
 cp clients/rcp-web/fonts/OFL.txt OFL-Barlow.txt
 
 %build
-# the Stream Deck helper the desktop app starts, and the RCP server
-cargo build --release --locked -p rinkdj-deck
+# the RCP server
 cargo build --release --locked -p rinkdj-rcp --features %{rcp_features}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
@@ -64,7 +64,6 @@ cd %{__cmake_builddir}
 QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
 
 %install
-install -Dm755 target/release/rinkdj-deck %{buildroot}%{_bindir}/rinkdj-deck
 install -Dm755 target/release/rinkdj-rcp %{buildroot}%{_bindir}/rinkdj-rcp
 %cmake_install
 # the RCP web screen, without its development tools (dev/: the fake server and the tests)
@@ -92,7 +91,6 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.deskto
 %{_bindir}/rinkdj-rcp
 %{_libexecdir}/rinkdj/
 %{_bindir}/rinkdj-desktop
-%{_bindir}/rinkdj-deck
 %{_datadir}/rinkdj/
 %{_datadir}/applications/rinkdj-desktop.desktop
 %{_datadir}/icons/hicolor/*/apps/rinkdj.*
@@ -100,6 +98,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/rinkdj-desktop.deskto
 %{_udevrulesdir}/60-rinkdj-streamdeck.rules
 
 %changelog
+* Mon Dec 21 2026 RinkDJ <noreply@users.noreply.github.com> - 0.1.0-1
+- The Stream Deck is driven by rinkdj-desktop itself (#81): no rinkdj-deck any more
+
 * Mon Dec 21 2026 RinkDJ <noreply@users.noreply.github.com> - 0.1.0-1
 - The old engine (rinkdj-engine), its service and the old web client are gone: rinkdj-rcp serves every screen
 

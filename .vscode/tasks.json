@@ -33,7 +33,7 @@
     {
       "label": "RinkDJ: desktop client tests (unit and Robot)",
       "type": "shell",
-      "command": "cargo build --release -p rinkdj-rcp --features server,spotify && cargo build --release -p rinkdj-deck && cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build && ctest --test-dir clients/qt/build --output-on-failure",
+      "command": "cargo build --release -p rinkdj-rcp --features server,spotify && cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build && ctest --test-dir clients/qt/build --output-on-failure",
       "group": "test",
       "problemMatcher": ["$gcc"]
     }
