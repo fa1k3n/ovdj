@@ -9,6 +9,7 @@
 class Settings : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString skin READ skin WRITE setSkin NOTIFY skinChanged)
+    Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY fullScreenChanged)
     Q_PROPERTY(bool covers READ covers WRITE setCovers NOTIFY coversChanged)
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
@@ -27,7 +28,13 @@ public:
     void setSkin(const QString &skin);
     bool covers() const { return m_covers; }
     void setCovers(bool on);
-    QStringList skins() const { return {"lcars", "solarized-dark", "solarized-light"}; }
+    /// The app's looks. One from before (LCARS, Solarized) becomes the one of these nearest to it.
+    QStringList skins() const { return {"dark", "light"}; }
+    /// Without the desktop's window frame (key `full-screen`).
+    bool fullScreen() const { return m_fullScreen; }
+    void setFullScreen(bool on);
+    /// The looks of the deck's keys.
+    static QStringList deckSkins() { return {"lcars", "solarized-dark", "solarized-light"}; }
     /// Drive a Stream Deck XL (key `deck`; off by default).
     bool deck() const { return m_deck; }
     void setDeck(bool on);
@@ -54,6 +61,7 @@ public:
 
 signals:
     void skinChanged();
+    void fullScreenChanged();
     void coversChanged();
     void deckChanged();
     void deckSkinChanged();
@@ -64,6 +72,7 @@ signals:
 private:
     QSettings m_store;
     QString m_skin;
+    bool m_fullScreen;
     bool m_covers;
     bool m_deck;
     QString m_deckSkin;

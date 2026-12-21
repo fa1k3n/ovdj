@@ -84,6 +84,7 @@ RcpPress {
                 font.family: RcpLook.font; font.pixelSize: pad.small ? RcpLook.padName - 2 : RcpLook.padName; font.weight: Font.Bold
             }
             Text {
+                objectName: "rcp-pad-song-" + pad.addr
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
                 text: pad.title
                 color: pad.playing ? RcpLook.playingTrack : RcpLook.mute

@@ -118,6 +118,11 @@ static Match matchOf(const QJsonObject &m) {
     return g;
 }
 
+QString State::title(const QString &clip) const {
+    const QString t = titles.value(clip);
+    return t.isEmpty() ? RcpRules::title(clip) : t;
+}
+
 State State::from(const QJsonObject &channels, const QJsonObject &match, const QJsonObject &session) {
     State st;
     st.channels = channels;
@@ -399,7 +404,7 @@ static Face padFace(const State &st, const Lane &l) {
         f.sub = "Covered";
         break;
     case LaneState::Cued:
-        f.sub = "Cued · " + RcpRules::title(l.clip());
+        f.sub = "Cued · " + st.title(l.clip());
         break;
     case LaneState::Empty:
         f.sub = "Nothing cued";
@@ -467,7 +472,7 @@ QList<Face> faces(const View &v) {
         k[NowLane] = info(t->name);
         k[NowLane].icon = icon;
         k[NowLane].sub = t->foreground->paused ? "Paused" : "Now playing";
-        k[NowTitle] = info(RcpRules::title(t->foreground->clip));
+        k[NowTitle] = info(st.title(t->foreground->clip));
         k[NowTitle].sub = "Title";
         const QString left = leftText(st, t->addr());
         k[NowLeft] = info("");

@@ -62,6 +62,7 @@ RcpGame::RcpGame(RcpClient *client, QObject *parent)
     connect(client, &RcpClient::subscribed, this, &RcpGame::onSubscribed);
     connect(client, &RcpClient::event, this, &RcpGame::onEvent);
     connect(client, &RcpClient::clipsChanged, this, &RcpGame::rebuild);
+    connect(client, &RcpClient::tracksChanged, this, &RcpGame::rebuild); // a streaming track's name came
     m_refresh.setSingleShot(true);
     m_refresh.setInterval(40);
     connect(&m_refresh, &QTimer::timeout, this, [this] {
@@ -677,7 +678,7 @@ void RcpGame::buildPads() {
         const LaneView v = laneView(x.lane);
         const auto [icon, color] = lookOf(x.lane);
         pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", v.st},
-                            {"label", v.label.toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : title(v.clip)},
+                            {"label", v.label.toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : titleOf(v.clip)},
                             {"played", v.st == "cued" && played(x.lane, v.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr, x.lane)) {
@@ -724,7 +725,7 @@ void RcpGame::buildNow() {
     const qint64 len = fg.value("length").toInteger() ? fg.value("length").toInteger() : lenOf(top->addr, clip);
     const bool paused = fg.value("paused").toBool();
     m_now = {{"has", true},
-             {"title", title(clip)},
+             {"title", titleOf(clip)},
              {"clip", clip},
              {"lane", top->lane.value("name").toString() + (paused ? " · Paused" : "")},
              {"time", QString("%1 / %2").arg(mmss(pos), mmss(len))},
@@ -979,6 +980,11 @@ void RcpGame::buildSheet() {
                {"drop", st >= 0 ? "Puck drop " + hhmm(st) : QString()},
                {"msg", msg},
                {"empty", game.isEmpty() ? QString("Pick a game in Setup to follow its events.") : QString("No events yet.")}};
+}
+
+QString RcpGame::titleOf(const QString &clip) const {
+    const QString t = m_client->trackTitle(clip);
+    return t.isEmpty() ? title(clip) : t;
 }
 
 void RcpGame::rebuild() {

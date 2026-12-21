@@ -9,9 +9,10 @@
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop") {
-    m_skin = m_store.value("skin", "lcars").toString();
+    m_skin = m_store.value("skin").toString();
     if (!skins().contains(m_skin))
-        m_skin = "lcars";
+        m_skin = m_skin == "solarized-light" ? "light" : "dark";
+    m_fullScreen = m_store.value("full-screen", false).toBool();
     m_covers = m_store.value("covers", true).toBool();
     m_deck = m_store.value("deck", false).toBool();
     // the deck's look was the old helper's own file (before #81): taken over once
@@ -22,7 +23,7 @@ Settings::Settings(QObject *parent)
             old = QJsonDocument::fromJson(f.readAll()).object();
     }
     m_deckSkin = m_store.value("deck-skin", old.value("skin").toString("lcars")).toString();
-    if (!skins().contains(m_deckSkin))
+    if (!deckSkins().contains(m_deckSkin))
         m_deckSkin = "lcars";
     m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
     m_deckAnnounce = m_store.value("deck-announce").toString() == "toggle" ? "toggle" : "hold";
@@ -39,6 +40,14 @@ void Settings::setSkin(const QString &skin) {
     m_skin = skin;
     m_store.setValue("skin", skin);
     emit skinChanged();
+}
+
+void Settings::setFullScreen(bool on) {
+    if (on == m_fullScreen)
+        return;
+    m_fullScreen = on;
+    m_store.setValue("full-screen", on);
+    emit fullScreenChanged();
 }
 
 void Settings::setCovers(bool on) {
@@ -58,7 +67,7 @@ void Settings::setDeck(bool on) {
 }
 
 void Settings::setDeckSkin(const QString &skin) {
-    if (skin == m_deckSkin || !skins().contains(skin))
+    if (skin == m_deckSkin || !deckSkins().contains(skin))
         return;
     m_deckSkin = skin;
     m_store.setValue("deck-skin", skin);

@@ -289,7 +289,7 @@ bool RcpViews::add(const QString &addr, const QString &text) {
         // a track, an album or a playlist: its tracks, each added to the lane in order
         send("STREAMING LINK " + RcpLine::quote(t), "Add", [this, addr, name](const RcpMessage &m) {
             if (!m.ok()) {
-                emit toast(m.code == 503 ? QString("Spotify is off or not logged in on the server (Settings › Spotify)")
+                emit toast(m.code == 503 ? QString("Spotify is off or not logged in on the server (Setup › Spotify)")
                                          : m.code == 404 ? QString("Nothing found at that link")
                                          : m.code == 403 ? QString("Not a link of a service the server knows")
                                                          : QString("Add: ") + reason(m));

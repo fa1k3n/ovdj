@@ -14,7 +14,8 @@ private slots:
     }
     void startsWithDefaults() {
         Settings s;
-        QCOMPARE(s.skin(), "lcars");
+        QCOMPARE(s.skin(), "dark");
+        QVERIFY(!s.fullScreen());
         QVERIFY(s.covers());
         QCOMPARE(s.rcpAddress(), Settings::DefaultRcp);
         QVERIFY(!s.deck());
@@ -23,7 +24,8 @@ private slots:
         {
             Settings s;
             QSignalSpy skin(&s, &Settings::skinChanged);
-            s.setSkin("solarized-light");
+            s.setSkin("light");
+            s.setFullScreen(true);
             s.setCovers(false);
             s.setRcpAddress("nuc.local");
             QSignalSpy deck(&s, &Settings::deckChanged);
@@ -32,10 +34,17 @@ private slots:
             QCOMPARE(skin.count(), 1);
         }
         Settings again;
-        QCOMPARE(again.skin(), "solarized-light");
+        QCOMPARE(again.skin(), "light");
+        QVERIFY(again.fullScreen());
         QVERIFY(!again.covers());
         QCOMPARE(again.rcpAddress(), "nuc.local:5270");
         QVERIFY(again.deck());
+    }
+    void aLookFromBeforeBecomesTheNearestOne() {
+        for (const auto &[was, is] : {std::pair{"lcars", "dark"}, {"solarized-dark", "dark"}, {"solarized-light", "light"}, {"dark", "dark"}}) {
+            QSettings(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop").setValue("skin", was);
+            QCOMPARE(Settings().skin(), is);
+        }
     }
     void ignoresWhatCannotBe() {
         Settings s;

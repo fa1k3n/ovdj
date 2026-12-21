@@ -6,7 +6,6 @@ import RinkDJ.Core
 QtObject {
     property string skin: AppSettings.skin
     readonly property var t: Util.skin(skin)
-    readonly property bool lcars: skin === "lcars"
 
     readonly property color bg: t.bg
     readonly property color panel: t.panel
@@ -15,7 +14,7 @@ QtObject {
     readonly property color ink: t.ink
     readonly property color strong: t.strong
     readonly property color mute: t.mute
-    readonly property color onAcc: t.onAcc
+    readonly property color accInk: t.onAcc // a property called on… is taken for a signal handler, and gave black
     readonly property color acc: t.acc
     readonly property color home: t.home
     readonly property color away: t.away
@@ -55,7 +54,7 @@ QtObject {
         a = Qt.color(a); b = Qt.color(b)
         return Qt.rgba(a.r * p + b.r * (1 - p), a.g * p + b.g * (1 - p), a.b * p + b.b * (1 - p), 1)
     }
-    function padBg(c) { return lcars ? c : mix(c, panel, 0.16) }
-    function padInk(c) { return lcars ? onAcc : c }
+    function padBg(c) { return mix(c, panel, 0.16) }
+    function padInk(c) { return c }
     function pillRadius(h) { return pill > 100 ? h / 2 : pill }
 }

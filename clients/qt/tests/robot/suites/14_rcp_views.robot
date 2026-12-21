@@ -19,20 +19,25 @@ Start RinkDJ On RCP
 The Other Views Talk To The Server And Name The Pads
     [Tags]    DC-37
     Go To    planning
-    Text Should Be    status-server    Server
+    Text Should Be    rcp-conn    Connected
     Text Should Contain    footer-server    Server 127.0.0.1:
     # the Stream Deck is the helper's, set in Settings: no Deck view
-    Should Not Be Visible    nav-deck
+    Should Not Be Visible    rcp-nav-deck
     Should Be Visible    plan-1-20
     ${title}=    Get Property    plan-1-20    title
     Should Be Equal    ${title}    Break music
     # the header's scoreboard is the match's
-    Text Should Be    sb-home-score    0
-    Click    sb-home-score
+    Text Should Be    rcp-score-home    0
+    Click    rcp-score
+    Click    rcp-score-home-plus
     RCP Log Should Contain    → MATCH SET HOME 1
-    Text Should Be    sb-home-score    1
-    Right Click    sb-home-score
+    Text Should Be    rcp-score-home    1
+    Click    rcp-score-home-minus
     RCP Log Should Contain    → MATCH SET HOME 0
+    Click    rcp-period-next
+    RCP Log Should Contain    → MATCH SET PERIOD
+    Click    rcp-score
+    Should Not Be Visible    rcp-score-editor
     Take Screenshot    planning
 
 F1 To F8 And Esc Act On The Other Views Too
@@ -89,6 +94,8 @@ Reshuffle Is One Command Per Pad
     RCP Send    LOADBG 1-20 pause/warmup-mix
     RCP Send    LOADBG 1-20 goals/rock-the-rink
     Go To    planning
+    # the songs are there before the click
+    Should Be Visible    plan-1-20-4
     Click    btn-reshuffle
     # the server shuffles what waits in one step: no MOVE per song (#77)
     RCP Log Should Contain    → SHUFFLE 1-20
@@ -313,8 +320,8 @@ Sessions Set The Teams By Hand And List Them
     Click    btn-teams
     RCP Log Should Contain    → MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"
     # the header shows the short forms; the server made the away one from the name
-    Text Should Be    sb-home-short    TBY
-    Text Should Be    sb-away-short    PRO
+    Text Should Be    rcp-score-homecode    TBY
+    Text Should Be    rcp-score-awaycode    PRO
     Text Should Be    team-away-short    PRO
     Type Into    session-name    Robot teams
     Click    btn-saveas

@@ -127,18 +127,19 @@ Item {
             }
         }
         Panel {
-            width: parent.width; height: 290
+            width: parent.width; height: 334
             title: qsTr("Look")
             accent: Rink.pause
             Column {
                 spacing: 14
                 Row { spacing: 8
                     Repeater {
-                        model: [["lcars", qsTr("LCARS")], ["solarized-dark", qsTr("Solarized Dark")], ["solarized-light", qsTr("Solarized Light")]]
+                        model: [["dark", qsTr("Dark")], ["light", qsTr("Light")]]
                         Btn { required property var modelData
                               objectName: "skin-" + modelData[0]; text: modelData[1]
                               kind: AppSettings.skin === modelData[0] ? "acc" : ""
                               onClicked: AppSettings.skin = modelData[0] } } }
+                Toggle { objectName: "toggle-fullscreen"; on: AppSettings.fullScreen; text: qsTr("Full screen (F11)"); onToggled: AppSettings.fullScreen = !AppSettings.fullScreen }
                 Toggle { objectName: "toggle-covers"; on: AppSettings.covers; text: qsTr("Cover art"); onToggled: AppSettings.covers = !AppSettings.covers }
                 // the size of the names and songs on In-game's pads (DC-32), with an RCP server
                 Row { spacing: 8; visible: true

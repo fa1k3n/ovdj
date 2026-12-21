@@ -42,28 +42,54 @@ Text Is Shown As Text
 
 A Change From Another RCP Client Shows Within A Second
     [Tags]    DC-14
-    Text Should Be    sb-home-score    0
+    Text Should Be    rcp-score-home    0
     ${reply}=    Other Client Sends    MATCH SET HOME 3
     Should Start With    ${reply}    202
-    Text Should Be    sb-home-score    3    timeout=1s
+    Text Should Be    rcp-score-home    3    timeout=1s
     ${reply}=    Other Client Sends    MATCH SET HOMENAME "Lakeside HC" HOMECODE LHC
     Should Start With    ${reply}    202
-    Text Should Be    sb-home-short    LHC    timeout=1s
+    Text Should Be    rcp-score-homecode    LHC    timeout=1s
     ${reply}=    Other Client Sends    MATCH SET HOME 0
-    Text Should Be    sb-home-score    0    timeout=1s
+    Text Should Be    rcp-score-home    0    timeout=1s
 
 Every Skin Can Be Chosen And Is Remembered
     [Tags]    DC-10
     Go To    settings
-    FOR    ${skin}    IN    solarized-dark    solarized-light    lcars
+    FOR    ${skin}    IN    dark    light
         Choose Skin    ${skin}
         Go To    planning
         Take Screenshot    ${skin}
         Go To    settings
     END
-    Choose Skin    solarized-light
+    Choose Skin    light
     Restart The Client
-    Client Setting Should Be    skin    solarized-light
+    Client Setting Should Be    skin    light
+
+Every View Has The Same Frame
+    [Tags]    DC-57
+    FOR    ${view}    IN    planning    tracks    sessions    gametype    settings    in-game
+        Click    rcp-nav-${view}
+        Should Be Visible    view-${view}
+        Text Should Be    rcp-conn    Connected
+        Text Should Be    rcp-nav-settings    Setup
+        Should Be Visible    rcp-score
+        Take Screenshot    look-${view}
+    END
+
+Full Screen Goes On And Off And Is Remembered
+    [Tags]    DC-57
+    Client Setting Should Be    fullScreen    false
+    Click    full-screen
+    Client Setting Should Be    fullScreen    true
+    Restart The Client
+    Client Setting Should Be    fullScreen    true
+    # Esc stops the music and leaves it as it is
+    Press Key    Escape    item=rcp-ingame
+    Client Setting Should Be    fullScreen    true
+    Click    rcp-nav-tracks
+    Client Setting Should Be    fullScreen    true
+    Press Key    F11    item=view-tracks
+    Client Setting Should Be    fullScreen    false
 
 Cover Art Can Be Switched Off And Is Remembered
     [Tags]    DC-11

@@ -36,7 +36,7 @@ Item {
         Column {
             width: parent.width
             spacing: 10
-            Txt { objectName: "session-current"; width: parent.width; text: v.cur.name || qsTr("Not saved yet"); px: 26; font.weight: Font.ExtraBold; color: Rink.lcars ? Rink.warn : Rink.strong }
+            Txt { objectName: "session-current"; width: parent.width; text: v.cur.name || qsTr("Not saved yet"); px: 26; font.weight: Font.ExtraBold; color: Rink.strong }
             Txt { objectName: "session-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
                   color: v.cur.modified ? Rink.warn : Rink.mute
                   text: v.cur.modified ? qsTr("Changes since it was last saved. The server keeps them anyway, until you load another session.")
@@ -58,7 +58,7 @@ Item {
                           if (replacing) v.arm = ""
                       } }
             }
-            Txt { text: qsTr("Teams"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.lcars ? Rink.warn : Rink.mute; topPadding: 14 }
+            Txt { text: qsTr("Teams"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute; topPadding: 14 }
             Row { width: parent.width; spacing: 8
                 Field { id: homeName; objectName: "team-home-name"; width: parent.width - 88; maximumLength: 40; enabled: !v.teams.ovr
                         placeholderText: qsTr("Home team"); onTextEdited: v.teamsEdited = true }
@@ -72,8 +72,8 @@ Item {
             Btn { objectName: "btn-teams"; text: qsTr("Use these teams"); enabled: !v.teams.ovr
                   onClicked: { v.teamsEdited = false; RcpViews.setTeams(homeName.text, homeShort.text.toUpperCase(), awayName.text, awayShort.text.toUpperCase()) } }
             Txt { objectName: "teams-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR (Settings › Game on OVR).")
-                                    : qsTr("For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Settings) takes its teams.") }
+                  text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR (Setup › Game on OVR).")
+                                    : qsTr("For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Setup) takes its teams.") }
         }
     }
 

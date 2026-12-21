@@ -23,89 +23,9 @@ Rectangle {
         else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
     }
 
-    // ---------- the blurred arena under a dark teal tint; in Solarized light a faint gray hint ----------
-    Image {
-        id: arena
-        anchors.fill: parent
-        source: RcpLook.light ? "image://rcpbg/light" : "image://rcpbg/dark"
-        fillMode: Image.PreserveAspectCrop
-        opacity: RcpLook.light ? .10 : 1
-    }
-    Rectangle {
-        anchors.fill: parent; visible: !RcpLook.light
-        gradient: Gradient {
-            GradientStop { position: 0; color: Qt.rgba(9 / 255, 24 / 255, 30 / 255, .58) }
-            GradientStop { position: 1; color: Qt.rgba(8 / 255, 20 / 255, 25 / 255, .72) }
-        }
-    }
-
-    // ---------- top bar ----------
-    Rectangle {
-        id: top
-        width: parent.width; height: 70; z: 6
-        color: RcpLook.bar
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line }
-        Row {
-            x: 22; anchors.verticalCenter: parent.verticalCenter; spacing: 14
-            Image { source: "qrc:/assets/rinkdj-256.png"; width: 48; height: 48; smooth: true; mipmap: true }
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                Text { text: "RinkDJ"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 21; font.weight: Font.Bold }
-                Text { text: "Hockey music planner"; color: RcpLook.acc; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
-            }
-        }
-        RcpScore { id: score; anchors.horizontalCenter: parent.horizontalCenter; height: 70; opacity: screen.offline ? .35 : 1; enabled: !screen.offline }
-        Row {
-            anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
-            spacing: screen.width < 1400 ? 14 : 22
-            Text { id: today; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; anchors.verticalCenter: parent.verticalCenter
-                   text: (RcpGame.tick, Qt.formatDateTime(new Date(), "ddd MMM d, HH:mm")) }
-            Row {
-                spacing: 7; anchors.verticalCenter: parent.verticalCenter
-                Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
-                            color: RcpGame.up ? RcpLook.ok : "transparent"; border.color: RcpGame.up ? RcpLook.ok : RcpLook.mute; border.width: 1.5 }
-                Text { objectName: "rcp-conn"; text: RcpGame.up ? "Connected" : RcpGame.wasUp ? "Offline" : "Connecting…"
-                       color: RcpGame.up ? RcpLook.ok : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.DemiBold }
-            }
-        }
-    }
-
-    // ---------- left nav ----------
-    Rectangle {
-        id: nav
-        y: top.height; width: 92; height: parent.height - y; z: 5
-        color: RcpLook.navbg
-        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: RcpLook.line }
-        Column {
-            y: 14; anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
-            Repeater {
-                model: [["in-game", "In-game", "ingame"], ["planning", "Planning", "planning"], ["tracks", "Tracks", "tracks"],
-                        ["sessions", "Sessions", "sessions"], ["gametype", "Game type", "flag"], ["settings", "Setup", "setup"]]
-                Rectangle {
-                    required property var modelData
-                    readonly property bool on: modelData[0] === "in-game"
-                    objectName: "rcp-nav-" + modelData[0]
-                    property string text: modelData[1]
-                    width: 72; height: 66; radius: 9
-                    color: on ? RcpLook.navon : "transparent"
-                    Column {
-                        anchors.centerIn: parent; spacing: 6
-                        RcpIcon { name: modelData[2]; size: 24; color: parent.parent.on ? RcpLook.acc : RcpLook.navtext; anchors.horizontalCenter: parent.horizontalCenter }
-                        Text { text: modelData[1]; color: parent.parent.on ? RcpLook.acc : RcpLook.navtext; font.family: RcpLook.font; font.pixelSize: 14
-                               anchors.horizontalCenter: parent.horizontalCenter }
-                    }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) screen.go(modelData[0]) }
-                }
-            }
-        }
-        Column {
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 16; anchors.horizontalCenter: parent.horizontalCenter; spacing: 2
-            Text { text: "Arena sound"; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 13; anchors.horizontalCenter: parent.horizontalCenter }
-            Text { objectName: "rcp-soundstate"; text: RcpGame.sound.state || "–"; anchors.horizontalCenter: parent.horizontalCenter
-                   color: RcpGame.sound.bad ? RcpLook.danger : RcpGame.sound.standby ? RcpLook.yellow : RcpGame.sound.ok ? RcpLook.ok : RcpLook.mute
-                   font.family: RcpLook.font; font.pixelSize: 13; font.weight: Font.DemiBold }
-        }
-    }
+    RcpBackdrop { anchors.fill: parent }
+    RcpTopBar { id: top; width: parent.width; z: 6 }
+    RcpNav { id: nav; y: top.height; height: parent.height - y; z: 5; view: "in-game"; onGo: (v) => screen.go(v) }
 
     // ---------- the stage ----------
     Item {
@@ -372,49 +292,7 @@ Rectangle {
         }
     }
 
-    // ---------- the score by hand (only while OVR is not connected) ----------
-    Rectangle {
-        id: editor
-        objectName: "rcp-score-editor"
-        visible: Object.keys(RcpGame.edit).length > 0
-        anchors.horizontalCenter: parent.horizontalCenter; y: 66; z: 12
-        width: 280; height: edCol.implicitHeight + 24; radius: 10
-        color: RcpLook.menu; border.color: RcpLook.line
-        Column {
-            id: edCol
-            x: 16; y: 12; width: parent.width - 32; spacing: 10
-            Text { visible: !!RcpGame.score.ovr; width: parent.width; wrapMode: Text.WordWrap; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15
-                   text: "The score comes from OVR while OVR is connected, so it can't be changed here." }
-            Repeater {
-                model: RcpGame.score.ovr ? [] : ["home", "away"]
-                Row {
-                    required property string modelData
-                    spacing: 8
-                    Text { width: 96; text: RcpGame.score[modelData + "Code"]; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold
-                           anchors.verticalCenter: parent.verticalCenter }
-                    Repeater {
-                        model: [-1, 0, 1]
-                        Rectangle {
-                            required property int modelData
-                            objectName: modelData ? "rcp-score-" + parent.modelData + (modelData > 0 ? "-plus" : "-minus") : ""
-                            width: 48; height: 44; radius: 8
-                            color: "transparent"; border.color: modelData ? RcpLook.line : "transparent"
-                            Text { anchors.centerIn: parent; color: RcpLook.text; font.family: RcpLook.font; font.weight: Font.Bold
-                                   font.pixelSize: parent.modelData ? 24 : 26
-                                   text: parent.modelData < 0 ? "−" : parent.modelData > 0 ? "+" : (RcpGame.edit[parent.parent.modelData] ?? 0) }
-                            MouseArea { enabled: parent.modelData !== 0; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: RcpGame.editScore(parent.parent.modelData, parent.modelData) }
-                        }
-                    }
-                }
-            }
-            Rectangle {
-                anchors.right: parent.right; width: 70; height: 30; radius: 6; color: "transparent"; border.color: RcpLook.line
-                Text { anchors.centerIn: parent; text: RcpGame.score.ovr ? "Close" : "Done"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
-                MouseArea { anchors.fill: parent; onClicked: RcpGame.closeScoreEditor() }
-            }
-        }
-    }
+    RcpScoreEditor { anchors.horizontalCenter: parent.horizontalCenter; y: 66; z: 12 }
 
     // ---------- banners ----------
     Rectangle {

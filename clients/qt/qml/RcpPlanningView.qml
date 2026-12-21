@@ -55,7 +55,7 @@ Item {
                     height: 74 + Math.max(1, s.songs.length) * 30
                     title: s.name
                     accent: Rink.lane(s.color)
-                    border.width: v.lane && v.lane.addr === s.addr ? 2 : (Rink.lcars ? 0 : 1)
+                    border.width: v.lane && v.lane.addr === s.addr ? 2 : 1
                     border.color: v.lane && v.lane.addr === s.addr ? card.accent : Rink.line
                     Txt { y: -14; anchors.right: parent.right; text: (s.auto ? qsTr("back to back") + " · " : "") + qsTr("%1/%2 played").arg(s.played).arg(s.total); u: true; px: 11; color: Rink.mute }
                     // a click on the card (not on a song) shows its songs coming up on the right
