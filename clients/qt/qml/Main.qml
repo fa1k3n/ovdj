@@ -105,7 +105,7 @@ Window {
                 Image { visible: !Rink.lcars; source: "qrc:/assets/rinkdj-64.png"; width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter }
                 Txt { text: "RinkDJ"; u: true; color: Rink.lcars ? Rink.acc : Rink.strong; px: Rink.lcars ? 30 : 22; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
             }
-            Scoreboard { visible: !win.rcp; anchors.horizontalCenter: parent.horizontalCenter; y: Rink.lcars ? 22 : 12 }
+            Loader { active: !win.rcp; anchors.horizontalCenter: parent.horizontalCenter; y: Rink.lcars ? 22 : 12; sourceComponent: Component { Scoreboard { } } }
             Loader { active: win.rcp; anchors.horizontalCenter: parent.horizontalCenter; y: Rink.lcars ? 22 : 12; sourceComponent: Component { RcpScoreboard { } } }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 20
@@ -198,6 +198,8 @@ Window {
                     color: Rink.bg; px: 14
                 }
             }
+            // on RCP In-game is the screen over the whole window; this stands for it under it
+            Item { objectName: "view-in-game"; visible: win.rcp && win.view === "in-game"; anchors.fill: page }
             Loader {
                 id: page
                 anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0

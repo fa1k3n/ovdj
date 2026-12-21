@@ -27,7 +27,7 @@ With An RCP Server In-game Is The RCP Screen
     ${name}=    Get Text    rcp-pad-name-1-50
     Should Not Contain    ${name}    1-
     Text Should Be    rcp-np-title    Nothing playing
-    # the other views are the engine's for now
+    # the other views are on RCP too (#23)
     Go To    planning
     Go To    in-game
     Should Be Visible    rcp-pad-1-60
@@ -47,7 +47,8 @@ A Tap Plays A Pad And A Tap While It Plays Stops It
 
 A Sound-effect Pad Plays Its One Sound Alongside
     [Tags]    DC-25
-    RCP Send    LANE ADD 2-20 "Goal horn"
+    # a sound effect is a lane set PAD ON (#49, #65), on any channel
+    RCP Send    LANE ADD 2-20 "Goal horn" PAD ON COLOR #f0c94a ICON horn
     RCP Send    LOADBG 2-20 sfx/make-some-noise
     Should Be Visible    rcp-preset-2-20
     Click    rcp-preset-2-20

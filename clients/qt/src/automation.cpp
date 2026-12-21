@@ -8,6 +8,7 @@
 #include "settings.h"
 
 #include <QCoreApplication>
+#include <algorithm>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -104,6 +105,23 @@ QString Automation::textOf(QQuickItem *item) {
         }
     });
     return text;
+}
+
+/// Scrolls the Flickables an item is in so that it shows in the window, as a user would before clicking it.
+static void reveal(QQuickItem *it) {
+    for (QQuickItem *p = it->parentItem(); p; p = p->parentItem()) {
+        if (!p->inherits("QQuickFlickable"))
+            continue;
+        auto *content = p->property("contentItem").value<QQuickItem *>();
+        if (!content)
+            continue;
+        const double y = it->mapToItem(content, QPointF(0, 0)).y();
+        const double top = p->property("contentY").toDouble(), h = p->height();
+        if (y >= top && y + it->height() <= top + h)
+            continue;
+        const double max = std::max(0.0, p->property("contentHeight").toDouble() - h);
+        p->setProperty("contentY", std::clamp(y - 20, 0.0, max));
+    }
 }
 
 static int keyCode(const QString &k, QString *text) {
@@ -243,6 +261,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         return {{"ok", true}};
     }
     if (op == "click") {
+        reveal(it);
         if (!shown(it))
             return fail(name + " is not visible");
         if (!it->isEnabled())

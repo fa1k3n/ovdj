@@ -122,7 +122,7 @@ Item {
                 Btn { objectName: "btn-setstart"; text: qsTr("Start = playhead"); enabled: v.head >= 0; onClicked: RcpViews.startAtPlayhead(v.s.addr, v.t.clip) }
                 Btn { objectName: "btn-nudge-back"; text: "−0.5 s"; onClicked: RcpViews.nudgeStart(v.s.addr, v.t.clip, -0.5) }
                 Btn { objectName: "btn-nudge-fwd"; text: "+0.5 s"; onClicked: RcpViews.nudgeStart(v.s.addr, v.t.clip, 0.5) }
-                Btn { objectName: "btn-remove"; text: qsTr("Remove"); visible: !!v.t && v.t.entry > 0; onClicked: RcpViews.removeSong(v.s.addr, v.t.entry) }
+                Btn { objectName: "btn-remove"; text: qsTr("Remove"); enabled: !!v.t && v.t.entry > 0; onClicked: RcpViews.removeSong(v.s.addr, v.t.entry) }
             }
             Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                   text: v.t && v.t.src === "spotify" ? qsTr("Spotify gives no audio to draw: the line shows position only.")

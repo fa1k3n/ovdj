@@ -17,6 +17,8 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
         emit changed();
     });
     connect(client, &RcpClient::stateChanged, this, &RcpViews::changed);
+    // the score bar moves by the second (penalties, a clock), as In-game's
+    connect(game, &RcpGame::ticked, this, &RcpViews::scoreChanged);
     connect(client, &RcpClient::clipsChanged, this, &RcpViews::build);
     connect(client, &RcpClient::tracksChanged, this, &RcpViews::build);
     connect(client, &RcpClient::sessionsChanged, this, &RcpViews::sessionsChanged);
@@ -26,12 +28,12 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
 void RcpViews::send(const QString &cmd, const QString &what, Then then) {
     sent << cmd;
     const QString id = m_client->request(cmd, [this, what, then](const RcpMessage &m) {
-        if (m.code == 503)
-            emit toast("This screen may not do that (pair it with the server)");
-        else if (!m.ok() && !then)
-            emit toast(QString("%1: %2").arg(what, refusalReason(m.head)));
         if (then)
             then(m);
+        else if (m.code == 503)
+            emit toast("This screen may not do that (pair it with the server)");
+        else if (!m.ok())
+            emit toast(QString("%1: %2").arg(what, reason(m)));
     });
     if (id.isEmpty())
         emit toast(what + ": not connected to the server");
@@ -39,6 +41,11 @@ void RcpViews::send(const QString &cmd, const QString &what, Then then) {
 
 QJsonObject RcpViews::lane(const QString &addr) const {
     return m_game->channels().value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1, 1)).toObject();
+}
+
+QString RcpViews::reason(const RcpMessage &m) {
+    const QString r = refusalReason(m.head);
+    return r.isEmpty() ? m.head : r;
 }
 
 // ---------- what the views show ----------
@@ -197,7 +204,7 @@ void RcpViews::newGame() {
         if (m.code == 403)
             emit toast("Stop the music first: a new game starts only while nothing plays");
         else if (!m.ok())
-            emit toast("New game: " + refusalReason(m.head));
+            emit toast("New game: " + reason(m));
         else
             emit toast("New game: played marks cleared, 0–0");
     });
@@ -214,9 +221,10 @@ bool RcpViews::add(const QString &addr, const QString &text) {
         // a track, an album or a playlist: its tracks, each added to the lane in order
         send("STREAMING LINK " + RcpLine::quote(t), "Add", [this, addr, name](const RcpMessage &m) {
             if (!m.ok()) {
-                emit toast(m.code == 503 ? QString("Spotify is not logged in on the server")
+                emit toast(m.code == 503 ? QString("Spotify is off or not logged in on the server (Settings › Spotify)")
                                          : m.code == 404 ? QString("Nothing found at that link")
-                                                         : QString("Add: ") + refusalReason(m.head));
+                                         : m.code == 403 ? QString("Not a link of a service the server knows")
+                                                         : QString("Add: ") + reason(m));
                 return;
             }
             const QJsonArray tracks = QJsonDocument::fromJson(m.body.value(0).toUtf8()).array();
@@ -231,7 +239,7 @@ bool RcpViews::add(const QString &addr, const QString &text) {
         return false;
     }
     send(QString("LOADBG %1 %2").arg(addr, RcpLine::quote(t)), "Add", [this, t, name](const RcpMessage &m) {
-        emit toast(m.ok() ? QString("Added %1 to %2").arg(title(t), name) : "Add: " + refusalReason(m.head));
+        emit toast(m.ok() ? QString("Added %1 to %2").arg(title(t), name) : "Add: " + reason(m));
     });
     return true;
 }
@@ -278,7 +286,7 @@ void RcpViews::sessionSave(const QString &name, bool overwrite) {
         } else if (m.code == 403) {
             emit toast("A name has 1 to 60 characters, with a letter or a digit");
         } else {
-            emit toast("Save: " + refusalReason(m.head));
+            emit toast("Save: " + reason(m));
         }
     });
 }
@@ -293,13 +301,13 @@ void RcpViews::sessionLoad(const QString &name, bool fresh) {
         else if (m.code == 403)
             emit toast("Stop the music first: a session loads only while nothing plays");
         else
-            emit toast("Load: " + refusalReason(m.head));
+            emit toast("Load: " + reason(m));
     });
 }
 
 void RcpViews::sessionDelete(const QString &name) {
     send("SESSION DELETE " + RcpLine::quote(name), "Delete", [this, name](const RcpMessage &m) {
-        emit toast(m.ok() ? "Deleted " + name : "Delete: " + refusalReason(m.head));
+        emit toast(m.ok() ? "Deleted " + name : "Delete: " + reason(m));
     });
 }
 
@@ -308,7 +316,7 @@ void RcpViews::sessionDelete(const QString &name) {
 void RcpViews::spotifyLogin() {
     send("STREAMING SPOTIFY LOGIN", "Spotify", [this](const RcpMessage &m) {
         if (!m.ok()) {
-            emit toast(m.code == 503 ? QString("The server has no Spotify app set up") : "Spotify: " + refusalReason(m.head));
+            emit toast(m.code == 503 ? QString("The server has no Spotify app set up") : "Spotify: " + reason(m));
             return;
         }
         const QJsonObject o = m.json();
@@ -323,7 +331,7 @@ void RcpViews::spotifyCode(const QString &url) {
         if (m.code == 403)
             emit toast("That is not the address of this login: log in again");
         else if (!m.ok())
-            emit toast("Spotify: " + refusalReason(m.head));
+            emit toast("Spotify: " + reason(m));
     });
 }
 
@@ -331,7 +339,7 @@ void RcpViews::spotifyLogout() { send("STREAMING SPOTIFY LOGOUT", "Spotify"); }
 
 // ---------- the score bar ----------
 
-void RcpViews::score(const QString &side, int delta) {
+void RcpViews::changeScore(const QString &side, int delta) {
     if (side != "home" && side != "away")
         return;
     const int n = std::max(0, m_game->score().value(side).toInt() + delta);
@@ -350,6 +358,6 @@ void RcpViews::periodNext() {
         if (m.code == 403)
             emit toast("OVR is connected: the period comes from OVR");
         else if (!m.ok())
-            emit toast("Period: " + refusalReason(m.head));
+            emit toast("Period: " + reason(m));
     });
 }

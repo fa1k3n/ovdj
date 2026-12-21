@@ -31,7 +31,7 @@ class RcpViews : public QObject {
     /// A lane sounds, is paused or is covered.
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     /// The score bar of the header: {home, away, homeCode, awayCode, top, clock}.
-    Q_PROPERTY(QVariantMap score READ score NOTIFY changed)
+    Q_PROPERTY(QVariantMap score READ score NOTIFY scoreChanged)
 
 public:
     RcpViews(RcpClient *client, RcpGame *game, QObject *parent = nullptr);
@@ -78,7 +78,7 @@ public:
     Q_INVOKABLE void spotifyLogout();
 
     // ---- the header's score bar ----
-    Q_INVOKABLE void score(const QString &side, int delta);
+    Q_INVOKABLE void changeScore(const QString &side, int delta);
     Q_INVOKABLE void periodNext();
 
     /// Each command sent, for the tests.
@@ -88,6 +88,7 @@ signals:
     void changed();
     void lanesChanged();
     void sessionsChanged();
+    void scoreChanged();
     void toast(const QString &text);
     /// SESSION SAVE refused as the name is taken: "Replace it" is offered.
     void nameTaken(const QString &name);
@@ -99,6 +100,8 @@ signals:
 private:
     using Then = std::function<void(const RcpMessage &)>;
     void send(const QString &cmd, const QString &what, Then then = {});
+    /// A refusal's reason in words, else its head.
+    static QString reason(const RcpMessage &m);
     void build();
     QJsonObject lane(const QString &addr) const;
 

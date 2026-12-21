@@ -26,7 +26,7 @@ Row {
     Dot { color: Rink.home; anchors.verticalCenter: parent.verticalCenter }
     Txt { objectName: "sb-home-short"; text: sb.s.homeCode || ""; u: true; color: Rink.strong; px: 19; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
     Led { objectName: "sb-home-score"; text: sb.s.home === undefined ? "0" : String(sb.s.home); anchors.verticalCenter: parent.verticalCenter
-          onClicked: (m) => RcpViews.score("home", m.button === Qt.RightButton ? -1 : 1) }
+          onClicked: (m) => RcpViews.changeScore("home", m.button === Qt.RightButton ? -1 : 1) }
     Column {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
@@ -40,7 +40,7 @@ Row {
         Led { objectName: "sb-clock"; px: 18; text: sb.s.clock || "––:––"; anchors.horizontalCenter: parent.horizontalCenter }
     }
     Led { objectName: "sb-away-score"; text: sb.s.away === undefined ? "0" : String(sb.s.away); anchors.verticalCenter: parent.verticalCenter
-          onClicked: (m) => RcpViews.score("away", m.button === Qt.RightButton ? -1 : 1) }
+          onClicked: (m) => RcpViews.changeScore("away", m.button === Qt.RightButton ? -1 : 1) }
     Txt { objectName: "sb-away-short"; text: sb.s.awayCode || ""; u: true; color: Rink.strong; px: 19; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
     Dot { color: Rink.away; anchors.verticalCenter: parent.verticalCenter }
 }
