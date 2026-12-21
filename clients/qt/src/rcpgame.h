@@ -42,6 +42,8 @@ class RcpGame : public QObject {
     Q_PROPERTY(QStringList undelivered READ undelivered NOTIFY undeliveredChanged)
     Q_PROPERTY(int duck READ duck WRITE setDuck NOTIFY duckChanged)
     Q_PROPERTY(QString padText READ padText WRITE setPadText NOTIFY padTextChanged)
+    /// When the sound is lost and a standby output is ready (#60): "ask" (the default) or "auto" (switch at once).
+    Q_PROPERTY(QString standbyMode READ standbyMode WRITE setStandbyMode NOTIFY standbyModeChanged)
     Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
     Q_PROPERTY(int tick READ tick NOTIFY ticked)
 
@@ -67,6 +69,10 @@ public:
     void setDuck(int pct);
     QString padText() const { return m_padText; }
     void setPadText(const QString &size);
+    QString standbyMode() const { return m_standbyMode; }
+    void setStandbyMode(const QString &mode);
+    /// The sound banner's button: "switch" to the standby, or "back" to the main output (#60).
+    Q_INVOKABLE void standbyPress(const QString &which);
     QVariantMap edit() const { return m_edit; }
     int tick() const { return m_tick; }
     QJsonObject channels() const { return m_channels; }
@@ -112,6 +118,7 @@ signals:
     void undeliveredChanged();
     void duckChanged();
     void padTextChanged();
+    void standbyModeChanged();
     /// A short message for the operator ("Home goal: nothing cued").
     void toast(const QString &text);
     /// A press the server refused: the element shakes red.
@@ -183,6 +190,9 @@ private:
     QList<Nd> m_resend;        // read marks to send again after a reconnect
     int m_duckPct = 20;
     QString m_padText;
+    QString m_standbyMode = "ask";
+    QHash<QString, qint64> m_autoAt; // "Switch at once": each mute sent, and when (not sent again for 5 s)
+    void sendAll(const QStringList &cmds, const QString &what, const QString &key, std::function<void()> done = {});
     QString m_mode = "open", m_tab = "events";
     int m_sheetH = 0; // 0: the default
     int m_badge = 0;

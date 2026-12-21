@@ -45,6 +45,7 @@ RcpGame::RcpGame(RcpClient *client, bool enabled, QObject *parent)
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
     m_duckPct = m_store.value("ingame/duck", 20).toInt();
     m_padText = m_store.value("ingame/padtext", "medium").toString();
+    m_standbyMode = m_store.value("ingame/standby", "ask").toString() == "auto" ? "auto" : "ask";
     m_mode = m_store.value("ingame/sheet", "open").toString();
     if (!QStringList({"open", "collapsed", "max"}).contains(m_mode))
         m_mode = "open";
@@ -266,6 +267,38 @@ void RcpGame::setPadText(const QString &size) {
     m_padText = s;
     m_store.setValue("ingame/padtext", s);
     emit padTextChanged();
+}
+
+void RcpGame::setStandbyMode(const QString &mode) {
+    const QString m = mode == "auto" ? "auto" : "ask";
+    if (m == m_standbyMode)
+        return;
+    m_standbyMode = m;
+    m_store.setValue("ingame/standby", m);
+    emit standbyModeChanged();
+    rebuild();
+}
+
+// The commands one after the other (the standby is unmuted before the lost output is muted); stops at a refusal.
+void RcpGame::sendAll(const QStringList &cmds, const QString &what, const QString &key, std::function<void()> done) {
+    if (cmds.isEmpty()) {
+        if (done)
+            done();
+        return;
+    }
+    const QStringList rest = cmds.mid(1);
+    act(cmds.first(), what, key, [this, rest, what, key, done](const RcpMessage &m) {
+        if (m.ok())
+            sendAll(rest, what, key, done);
+    });
+}
+
+void RcpGame::standbyPress(const QString &which) {
+    const StandbyPlan p = standbyPlan(m_channels);
+    if (which == "back" && p.standby.back)
+        sendAll(p.standby.cmds, "Switch back to " + p.standby.main, "standby-back");
+    else if (which == "switch" && !p.lost.cmds.isEmpty())
+        sendAll(p.lost.cmds, "Switch to standby", "standby");
 }
 
 void RcpGame::toggleScoreEditor() {
@@ -524,6 +557,8 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         const QString c = QString::number(b.value("channel").toInt());
         QJsonObject ch = m_channels.value(c).toObject();
         ch["output"] = QJsonObject{{"state", b.value("output")}, {"error", b.value("error")}};
+        if (b.value("outputs").isArray())
+            ch["outputs"] = b.value("outputs");
         m_channels[c] = ch;
         rebuild();
         return;
@@ -940,10 +975,47 @@ void RcpGame::rebuild() {
     m_announce = {{"on", on},
                   {"title", on ? "Announcing" : "Announce"},
                   {"sub", on ? QString("Music at %1%. Tap to bring it back").arg(qRound(duck * 100)) : QString("Lowers music to %1%").arg(m_duckPct)}};
-    m_sound = {{"banner", m_up && !bad.isEmpty() ? bad.section('|', 0, 0) : QString()},
-               {"state", !bad.isEmpty() ? (bad.endsWith("lost") ? QString("Lost") : QString("Missing")) : any == "ok" ? QString("Online") : any == "off" ? QString("Off") : QString("–")},
+    // The standby output (#60): the lost banner offers it (or it is taken at once, as set); on standby a calm banner
+    // says so and offers switching back once the main output is ok. Never back by itself.
+    const StandbyPlan plan = standbyPlan(m_channels);
+    QString banner = !bad.isEmpty() ? bad.section('|', 0, 0) : QString(), button, press, kind = "lost";
+    if (plan.lost.any && !plan.lost.to.isEmpty()) {
+        banner = QString("Sound %1 %2 — switch to %3?").arg(plan.lost.state == "lost" ? "lost on" : "not found:", plan.lost.from, plan.lost.to);
+        button = "Switch to standby";
+        press = "switch";
+        if (m_up && m_standbyMode == "auto") {
+            // The channels' OUTPUT events come one by one, so a later rebuild may see more of them: only the mutes
+            // not sent yet go.
+            QStringList cmds;
+            const qint64 t = nowMs();
+            for (const QString &c : plan.lost.cmds)
+                if (t - m_autoAt.value(c, 0) >= 5000) {
+                    cmds << c;
+                    m_autoAt.insert(c, t);
+                }
+            if (!cmds.isEmpty()) {
+                const QString from = plan.lost.from, to = plan.lost.to;
+                sendAll(cmds, "Switch to standby", QString(), [this, from, to] { emit toast(QString("Sound lost on %1 — switched to %2").arg(from, to)); });
+            }
+        }
+    } else if (bad.isEmpty() && plan.standby.any) {
+        kind = "standby";
+        const QString why = plan.standby.mainState == "lost" ? "lost" : plan.standby.mainState == "missing" ? "not found" : plan.standby.mainState;
+        banner = plan.standby.back ? QString("Sound on standby: %1. %2 is back.").arg(plan.standby.on, plan.standby.main)
+                                   : QString("Sound on standby: %1 (%2 %3)").arg(plan.standby.on, plan.standby.main, why);
+        if (plan.standby.back) {
+            button = "Switch back to " + plan.standby.main;
+            press = "back";
+        }
+    }
+    m_sound = {{"banner", m_up ? banner : QString()},
+               {"kind", kind},
+               {"button", button},
+               {"press", press},
+               {"state", !bad.isEmpty() ? (bad.endsWith("lost") ? QString("Lost") : QString("Missing")) : plan.standby.any ? QString("Standby") : any == "ok" ? QString("Online") : any == "off" ? QString("Off") : QString("–")},
                {"bad", !bad.isEmpty()},
-               {"ok", bad.isEmpty() && any == "ok"}};
+               {"standby", bad.isEmpty() && plan.standby.any},
+               {"ok", bad.isEmpty() && !plan.standby.any && any == "ok"}};
     emit changed();
     onTick();
 }

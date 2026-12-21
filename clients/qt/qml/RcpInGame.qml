@@ -102,7 +102,7 @@ Rectangle {
             anchors.bottom: parent.bottom; anchors.bottomMargin: 16; anchors.horizontalCenter: parent.horizontalCenter; spacing: 2
             Text { text: "Arena sound"; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 13; anchors.horizontalCenter: parent.horizontalCenter }
             Text { objectName: "rcp-soundstate"; text: RcpGame.sound.state || "–"; anchors.horizontalCenter: parent.horizontalCenter
-                   color: RcpGame.sound.bad ? RcpLook.danger : RcpGame.sound.ok ? RcpLook.ok : RcpLook.mute
+                   color: RcpGame.sound.bad ? RcpLook.danger : RcpGame.sound.standby ? RcpLook.yellow : RcpGame.sound.ok ? RcpLook.ok : RcpLook.mute
                    font.family: RcpLook.font; font.pixelSize: 13; font.weight: Font.DemiBold }
         }
     }
@@ -401,14 +401,34 @@ Rectangle {
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
     }
+    // The sound output: red while it is lost (with the standby's button, #60), calm while on standby (with the
+    // button to switch back once the main output is back).
     Rectangle {
+        id: sb
         objectName: "rcp-sound-banner"
         visible: !screen.offline && (RcpGame.sound.banner || "") !== ""
         property string text: RcpGame.sound.banner || ""
+        readonly property bool calm: RcpGame.sound.kind === "standby"
+        readonly property bool hasButton: (RcpGame.sound.button || "") !== ""
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
-        width: Math.min(sbt.implicitWidth + 40, screen.width * .7); height: sbt.implicitHeight + 18; radius: 8; color: RcpLook.danger
-        Text { id: sbt; anchors.centerIn: parent; width: Math.min(implicitWidth, screen.width * .7 - 40); elide: Text.ElideRight; textFormat: Text.PlainText
-               text: parent.text; color: "white"; font.family: RcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
+        width: Math.min(sbt.implicitWidth + 40 + (hasButton ? sbb.width + 18 : 0), screen.width * .7)
+        height: Math.max(sbt.implicitHeight, hasButton ? sbb.height : 0) + 18; radius: 8; color: calm ? "#e8dcb3" : RcpLook.danger
+        Text { id: sbt; anchors.left: parent.left; anchors.leftMargin: 20; anchors.verticalCenter: parent.verticalCenter
+               width: Math.min(implicitWidth, sb.width - 40 - (sb.hasButton ? sbb.width + 18 : 0)); elide: Text.ElideRight; textFormat: Text.PlainText
+               text: sb.text; color: sb.calm ? "#2e2717" : "white"; font.family: RcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
+        RcpPress {
+            id: sbb
+            objectName: "rcp-sound-button"
+            visible: sb.hasButton
+            key: RcpGame.sound.press === "back" ? "standby-back" : "standby"; radius: 8
+            property string text: RcpGame.sound.button || ""
+            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+            width: sbbt.implicitWidth + 32; height: 40
+            onTapped: RcpGame.standbyPress(RcpGame.sound.press)
+            Rectangle { anchors.fill: parent; radius: 8; color: sb.calm ? "transparent" : "white"; border.color: sb.calm ? "#2e2717" : "white"; border.width: 1.5 }
+            Text { id: sbbt; anchors.centerIn: parent; text: sbb.text; textFormat: Text.PlainText; color: sb.calm ? "#2e2717" : "#8a2420"
+                   font.family: RcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
+        }
     }
 
     RcpRing { id: ring; z: 50 }

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote } = createRequire(import.meta.url)('../app.js');
+  lineupState, startOf, waveBars, setupNote, standbyPlan } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -151,4 +151,33 @@ assert.equal(lineupState({ players: [P(1, 'G', null)] }, start, now), 'ready');
 // The waveform is the same for the same song.
 assert.deepEqual(waveBars('goals/a', 10), waveBars('goals/a', 10));
 assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
-console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups ok');
+// RW-25 The standby output (#60). Output 1 is the main one, the others standbys.
+{
+  const O = (output, name, state, muted) => ({ output, name, state, muted, error: state === 'ok' ? null : 'gone' });
+  const SC = 'Scarlett 2i2 USB', PC = 'System default (Built-in Audio)';
+  const chs = (a, b) => ({ 1: { outputs: [O(1, SC, a[0], a[1]), O(2, PC, b[0], b[1])] }, 2: { outputs: [O(1, SC, a[0], a[1]), O(2, PC, b[0], b[1])] } });
+  assert.deepEqual(standbyPlan(chs(['ok', false], ['ok', true])), { lost: null, standby: null }, 'all well: nothing to say');
+  assert.deepEqual(standbyPlan({ 1: { output: { state: 'lost' } } }), { lost: null, standby: null }, 'a server before #58: nothing offered');
+  // The Scarlett is lost and the standby is ok: offered, both channels together, unmute first, then mute the lost one.
+  const lost = standbyPlan(chs(['lost', false], ['ok', true])).lost;
+  assert.deepEqual(lost, { from: SC, state: 'lost', error: 'gone', to: PC,
+    cmds: ['MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON'] });
+  // A standby that is missing or lost is not offered: the usual lost banner.
+  for (const st of ['missing', 'lost', 'off']) {
+    const p = standbyPlan(chs(['lost', false], [st, true])).lost;
+    assert.equal(p.to, null, `a ${st} standby is not offered`); assert.deepEqual(p.cmds, []);
+  }
+  // No standby at all.
+  assert.equal(standbyPlan({ 1: { outputs: [O(1, SC, 'lost', false)] } }).lost.to, null);
+  // On standby while the Scarlett is still lost: said, nothing to press.
+  assert.deepEqual(standbyPlan(chs(['lost', true], ['ok', false])).standby, { main: SC, mainState: 'lost', on: PC, back: false, cmds: [] });
+  // The Scarlett is back: nothing changes by itself, switching back is offered (unmute it, then mute the standby).
+  const back = standbyPlan(chs(['ok', true], ['ok', false]));
+  assert.equal(back.lost, null, 'the channel is heard: no alarm');
+  assert.deepEqual(back.standby.cmds, ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON', 'MIXER 2 OUTPUT 1 MUTE OFF', 'MIXER 2 OUTPUT 2 MUTE ON']);
+  // The standby is lost while the Scarlett is back (muted): the Scarlett is offered.
+  assert.deepEqual(standbyPlan(chs(['ok', true], ['lost', false])).lost.cmds.slice(0, 2), ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON']);
+  // A mute is idempotent, so it is sent again after a reconnect.
+  assert.ok(resendsItself('MIXER 1 OUTPUT 2 MUTE OFF')); assert.ok(!resendsItself('MIXER 1 DUCK 0.20 300'));
+}
+console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups, standby output ok');
