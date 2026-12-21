@@ -1070,6 +1070,18 @@ impl Hub {
         out
     }
 
+    /// How many files have their loudness measured, and of how many (`LOUDNESS`, on STATE).
+    pub fn measured(&mut self, n: usize, of: usize, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if self.core.measured != Some((n, of)) {
+            self.core.measured = Some((n, of));
+            let mut fx = Fx::default();
+            fx.ev("LOUDNESS", json!({"measured": n, "of": of}));
+            self.send(fx, &mut out);
+        }
+        out
+    }
+
     /// The channel's first sound output changed (see [`Hub::output_of`]).
     pub fn output(&mut self, channel: u32, state: &str, error: Option<String>, now: u64) -> Out {
         self.output_of(channel, 1, state, error, None, now)

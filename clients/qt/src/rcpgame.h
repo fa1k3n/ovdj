@@ -40,6 +40,10 @@ class RcpGame : public QObject {
     Q_PROPERTY(QVariantMap sheet READ sheet NOTIFY changed)
     Q_PROPERTY(QString live READ live NOTIFY ticked)
     Q_PROPERTY(QStringList undelivered READ undelivered NOTIFY undeliveredChanged)
+    /// Songs equally loud (`MIXER ch LOUDNESS`): on, how loud (LUFS), and how far the server is with measuring them.
+    Q_PROPERTY(bool loudnessOn READ loudnessOn WRITE setLoudnessOn NOTIFY changed)
+    Q_PROPERTY(int loudness READ loudness WRITE setLoudness NOTIFY changed)
+    Q_PROPERTY(QJsonObject loudnessMeasured READ loudnessMeasured NOTIFY changed)
     Q_PROPERTY(int duck READ duck WRITE setDuck NOTIFY duckChanged)
     Q_PROPERTY(QString padText READ padText WRITE setPadText NOTIFY padTextChanged)
     /// When the sound is lost and a standby output is ready (#60): "ask" (the default) or "auto" (switch at once).
@@ -66,6 +70,11 @@ public:
     QVariantMap sheet() const { return m_sheet; }
     QString live() const { return m_live; }
     QStringList undelivered() const { return m_nd.keys(); }
+    bool loudnessOn() const;
+    int loudness() const;
+    void setLoudnessOn(bool on);
+    void setLoudness(int lufs);
+    QJsonObject loudnessMeasured() const { return m_measured; }
     int duck() const { return m_duckPct; }
     void setDuck(int pct);
     QString padText() const { return m_padText; }
@@ -221,6 +230,8 @@ private:
     };
     QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
     QList<Nd> m_resend;        // read marks to send again after a reconnect
+    QString musicChannel() const;
+    QJsonObject m_measured; // {"measured": n, "of": n}, or nothing when the server measures nothing
     int m_duckPct = 20;
     QString m_padText;
     QString m_standbyMode = "ask";

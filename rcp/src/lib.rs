@@ -18,6 +18,8 @@ pub mod game;
 pub mod gametype;
 pub mod hub;
 pub mod line;
+#[cfg(all(feature = "server", feature = "sound"))]
+pub mod loudness;
 #[cfg(feature = "media")]
 pub mod media;
 pub mod ovr;

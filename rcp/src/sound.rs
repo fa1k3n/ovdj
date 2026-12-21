@@ -35,6 +35,36 @@ use crate::spectrum;
 /// Clip names to files: the media scanner's index (`MediaIndex`), or [`Folder`] without it.
 pub trait Locate: Send {
     fn path(&self, clip: &str) -> Option<PathBuf>;
+    /// How loud the clip is; None: not measured.
+    fn loudness(&self, _clip: &str) -> Option<Loudness> {
+        None
+    }
+}
+
+/// How loud a file is.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Loudness {
+    /// The whole file's, LUFS.
+    pub lufs: f64,
+    /// Its highest true peak, dBTP.
+    pub peak: f64,
+}
+
+impl Loudness {
+    /// What silence is given: no loudness to match.
+    pub const NONE: f64 = -70.0;
+    /// A song raised to the target never peaks above this, dBTP.
+    const CEILING: f64 = -1.0;
+
+    /// The gain that brings the file to `target` LUFS. One that is louder is lowered all the way. A quieter one is raised
+    /// only as far as its peaks have room: it stays quieter rather than distorted.
+    pub fn gain(self, target: f64) -> f32 {
+        if self.lufs <= Loudness::NONE {
+            return 1.0;
+        }
+        let db = (target - self.lufs).min((Loudness::CEILING - self.peak).max(0.0));
+        10f64.powf(db / 20.0) as f32
+    }
 }
 
 /// The file types tried, in this order.
@@ -64,7 +94,7 @@ pub trait Voice {
     fn stop(&mut self);
     /// Go on with another file by itself (#98): `next` is it and where in it, when this one is at `at` ms (None: at the end of
     /// its file), over the last `fade` ms; None calls it off. False: this voice cannot.
-    fn follow(&mut self, _next: Option<(&Path, u64)>, _at: Option<u64>, _fade: u64) -> Result<bool, String> {
+    fn follow(&mut self, _next: Option<(&Path, u64, f32)>, _at: Option<u64>, _fade: u64) -> Result<bool, String> {
         Ok(false)
     }
     /// It went on with the other file since the last time this was asked.
@@ -88,9 +118,9 @@ pub struct Heard {
 
 /// The sound output: opens clips as voices and says how the device is.
 pub trait Device {
-    /// A voice for the file, from `from` ms, silent until its first levels. `Ok(None)`: the file is good but there is no output now.
+    /// A voice for the file, from `from` ms, its sound times `gain`, silent until its first levels. `Ok(None)`: the file is good but there is no output now.
     /// The error is words for the operator.
-    fn open(&mut self, channel: u32, path: &Path, from: u64) -> Result<Option<Box<dyn Voice>>, String>;
+    fn open(&mut self, channel: u32, path: &Path, from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String>;
     /// Called every few ms: the outputs whose health changed, as (channel, output from 1, health). A channel's
     /// voices are gone once none of its outputs is `ok`.
     fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)>;
@@ -412,6 +442,8 @@ struct Hot {
 }
 
 struct ChannelSound {
+    /// How loud its songs should be, LUFS; None: as they are.
+    target: Option<f64>,
     duck: Ramp,
     master: Ramp,
     curve: Curve,
@@ -523,10 +555,16 @@ impl<D: Device> Sound<D> {
     }
 
     fn channel(&mut self, c: u32) -> &mut ChannelSound {
-        self.channels.entry(c).or_insert(ChannelSound { duck: Ramp::at(1.0), master: Ramp::at(1.0), curve: Curve::default() })
+        self.channels.entry(c).or_insert(ChannelSound { target: None, duck: Ramp::at(1.0), master: Ramp::at(1.0), curve: Curve::default() })
     }
 
     /// Carry out one instruction; a song that cannot play is reported.
+    /// The gain that makes `clip` as loud as the channel wants its songs; 1 when it wants nothing, or does not know.
+    fn matched(&self, channel: u32, clip: &str) -> f32 {
+        let target = self.channels.get(&channel).and_then(|c| c.target);
+        target.zip(self.locate.loudness(clip)).map_or(1.0, |(t, l)| l.gain(t))
+    }
+
     pub fn apply(&mut self, a: &Audio, now: u64) -> Vec<Report> {
         let mut reports = Vec::new();
         match a {
@@ -552,7 +590,7 @@ impl<D: Device> Sound<D> {
                 }
                 let opened = match self.locate.path(clip) {
                     None => Err(format!("{clip} could not be played: no such file")),
-                    Some(p) => self.device.open(lane.channel, &p, *from).map_err(|e| format!("{clip} {e}")),
+                    Some(p) => self.device.open(lane.channel, &p, *from, self.matched(lane.channel, clip)).map_err(|e| format!("{clip} {e}")),
                 };
                 match opened {
                     Ok(Some(voice)) => {
@@ -566,10 +604,11 @@ impl<D: Device> Sound<D> {
             }
             Audio::Next { lane, next } => {
                 let path = next.as_ref().map(|n| (self.locate.path(&n.clip), n));
+                let gain = next.as_ref().map_or(1.0, |n| self.matched(lane.channel, &n.clip));
                 let Some(l) = self.lanes.get_mut(lane) else { return reports };
                 let done = match (&path, l.now.as_mut()) {
                     (None, Some(p)) => p.voice.follow(None, None, 0),
-                    (Some((Some(file), n)), Some(p)) => p.voice.follow(Some((file, n.from)), n.at, n.fade),
+                    (Some((Some(file), n)), Some(p)) => p.voice.follow(Some((file, n.from, gain)), n.at, n.fade),
                     _ => Ok(false),
                 };
                 // Then the lane goes on by the clock, and what is wrong with the file is said when it starts.
@@ -638,6 +677,7 @@ impl<D: Device> Sound<D> {
                 }
             }
             Audio::Curve { channel, curve } => self.channel(*channel).curve = *curve,
+            Audio::Loudness { channel, target } => self.channel(*channel).target = *target,
             Audio::Mute { channel, output, muted } => self.device.mute(*channel, *output, *muted),
             Audio::Test { channel, output } => self.device.test(*channel, *output),
         }
@@ -879,6 +919,8 @@ mod tests {
         /// What each voice says it played.
         heard: Arc<Mutex<HashMap<usize, Heard>>>,
         voices: usize,
+        /// The gain each file was opened with.
+        opened: Vec<f32>,
         /// Files that cannot be decoded.
         bad: Vec<PathBuf>,
         /// No output now.
@@ -896,13 +938,14 @@ mod tests {
         }
     }
     impl Device for FakeDevice {
-        fn open(&mut self, _channel: u32, path: &Path, _from: u64) -> Result<Option<Box<dyn Voice>>, String> {
+        fn open(&mut self, _channel: u32, path: &Path, _from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String> {
             if self.bad.iter().any(|b| b == path) {
                 return Err("could not be played: the file cannot be decoded".into());
             }
             if self.none || self.down.contains(&_channel) {
                 return Ok(None);
             }
+            self.opened.push(gain);
             Ok(Some(self.voice()))
         }
         fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)> {
@@ -933,6 +976,16 @@ mod tests {
     impl Locate for Fake {
         fn path(&self, clip: &str) -> Option<PathBuf> {
             (!clip.starts_with("missing/")).then(|| PathBuf::from(format!("/media/{clip}.wav")))
+        }
+        fn loudness(&self, clip: &str) -> Option<Loudness> {
+            match clip {
+                "loud" => Some(Loudness { lufs: -8.0, peak: 0.0 }),
+                "quiet" => Some(Loudness { lufs: -20.0, peak: -10.0 }),
+                "peaky" => Some(Loudness { lufs: -20.0, peak: -3.0 }),
+                "over" => Some(Loudness { lufs: -16.0, peak: 0.5 }),
+                "silent" => Some(Loudness { lufs: Loudness::NONE, peak: Loudness::NONE }),
+                _ => None,
+            }
         }
     }
 
@@ -980,6 +1033,27 @@ mod tests {
         s.step(500);
         assert_eq!(last(&s, 1), "", "the voice ramps on its own: nothing more to tell it");
         assert_eq!(gain(&s, 1, 2000), "gain 1.00");
+    }
+
+    /// Requirements: RP-105.
+    #[test]
+    fn songs_are_brought_to_the_channels_loudness() {
+        let mut s = sound();
+        let db = |s: &mut Sound<FakeDevice>, channel, clip: &str| {
+            s.apply(&Audio::Start { lane: Addr { channel, layer: Some(60) }, clip: clip.into(), from: 0, fade_in: 0 }, 0);
+            format!("{:.1}", 20.0 * s.device.opened.last().unwrap().log10())
+        };
+        assert_eq!(db(&mut s, 1, "loud"), "0.0", "off until told");
+        s.apply(&Audio::Loudness { channel: 1, target: Some(-14.0) }, 0);
+        assert_eq!(db(&mut s, 1, "loud"), "-6.0");
+        assert_eq!(db(&mut s, 1, "quiet"), "6.0");
+        assert_eq!(db(&mut s, 1, "peaky"), "2.0", "no further than its peaks have room, 1 dB under full");
+        assert_eq!(db(&mut s, 1, "over"), "0.0", "no room at all: as it is, not lower");
+        assert_eq!(db(&mut s, 1, "silent"), "0.0");
+        assert_eq!(db(&mut s, 1, "goals/a"), "0.0", "not measured yet");
+        assert_eq!(db(&mut s, 2, "loud"), "0.0", "another channel has its own");
+        s.apply(&Audio::Loudness { channel: 1, target: None }, 0);
+        assert_eq!(db(&mut s, 1, "loud"), "0.0");
     }
 
     /// Requirements: RP-20.
@@ -1289,7 +1363,7 @@ mod tests {
         // Without Spotify in the device, every Spotify track fails.
         struct NoSpotify;
         impl Device for NoSpotify {
-            fn open(&mut self, _: u32, _: &Path, _: u64) -> Result<Option<Box<dyn Voice>>, String> {
+            fn open(&mut self, _: u32, _: &Path, _: u64, _: f32) -> Result<Option<Box<dyn Voice>>, String> {
                 Ok(None)
             }
             fn check(&mut self, _: u64) -> Vec<(u32, usize, Health)> {

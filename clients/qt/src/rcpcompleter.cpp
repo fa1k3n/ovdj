@@ -14,7 +14,7 @@ namespace {
 const QList<QPair<QString, QString>> Commands = {
     {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
-    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
+    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
@@ -156,9 +156,11 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         if (n == 0)
             return addrs(s);
         if (n == 1)
-            return a[0].contains('-') ? words({"VOLUME"}) : words({"DUCK", "MASTERVOLUME", "CURVE"});
+            return a[0].contains('-') ? words({"VOLUME"}) : words({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"});
         if (n == 2 && is(a[1], "CURVE"))
             return words({"LINEAR", "SQUARE", "LOG"});
+        if (n == 2 && is(a[1], "LOUDNESS"))
+            return words({"OFF", "-18", "-14"});
         return {};
     }
     if (c == "LANE") {

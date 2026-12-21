@@ -220,9 +220,22 @@ async fn main() -> std::io::Result<()> {
         audio(a);
     }
     let shared = Shared::new(hub, audio).with_origins(config.rcp.origins.clone());
+    #[cfg_attr(not(feature = "sound"), allow(unused_variables))]
+    let (changed, changed_rx) = std::sync::mpsc::channel::<()>();
     #[cfg(feature = "sound")]
     if let Some(ix) = &index {
         rcp::wave::attach(&shared, ix.clone());
+        // How loud each file is, measured in the background; what it says goes to the hub.
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let s = shared.clone();
+        tokio::spawn(async move {
+            while let Some((n, of)) = rx.recv().await {
+                s.act(|hub, now| hub.measured(n, of, now)).await;
+            }
+        });
+        rcp::loudness::spawn(ix.clone(), changed_rx, move |n, of| {
+            let _ = tx.send((n, of));
+        });
     }
     let spotify = sp_ref(&player);
     let more = spotify_edge(&shared, player);
@@ -239,6 +252,7 @@ async fn main() -> std::io::Result<()> {
         });
         media::watch(ix, move |change| {
             let _ = tx.send(change);
+            let _ = changed.send(());
         })
         .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
     });

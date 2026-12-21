@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import RinkDJ.Core
 
 // Settings: where the RCP server is, the game on OVR (#77), the Spotify login through the
@@ -43,6 +44,51 @@ Item {
             }
         }
         OvrGamePanel { width: parent.width }
+        // the songs made equally loud (DC-63)
+        Panel {
+            width: parent.width; height: loudCol.height + 60
+            title: qsTr("Equally loud songs")
+            accent: Rink.acc
+            Column {
+                id: loudCol
+                readonly property var got: RcpGame.loudnessMeasured
+                readonly property bool measuring: got.of !== undefined && got.measured < got.of
+                width: parent.width; spacing: 10
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute
+                      text: qsTr("Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify's rules do not let its songs be measured.") }
+                Row { spacing: 18
+                    Toggle { objectName: "toggle-loudness"; on: RcpGame.loudnessOn; text: on ? qsTr("On") : qsTr("Off"); onToggled: RcpGame.loudnessOn = !RcpGame.loudnessOn }
+                    Slider {
+                        id: loud
+                        objectName: "loudness-level"
+                        height: 30; width: 260; opacity: RcpGame.loudnessOn ? 1 : .5
+                        from: -24; to: -10; stepSize: 1; snapMode: Slider.SnapAlways
+                        value: RcpGame.loudness
+                        onMoved: RcpGame.loudness = value
+                        background: Rectangle {
+                            x: loud.leftPadding; y: loud.topPadding + loud.availableHeight / 2 - 1
+                            width: loud.availableWidth; height: 2; radius: 1; color: Rink.mix(Rink.mute, Rink.panel, .5)
+                            Rectangle { width: loud.visualPosition * parent.width; height: 2; color: Rink.acc }
+                        }
+                        handle: Rectangle {
+                            x: loud.leftPadding + loud.visualPosition * (loud.availableWidth - width)
+                            y: loud.topPadding + loud.availableHeight / 2 - height / 2
+                            width: 16; height: 16; radius: 8; color: Rink.acc
+                        }
+                    }
+                    Txt { objectName: "loudness-text"; height: 30; px: 15; num: true; font.weight: Font.Bold; color: Rink.strong; text: qsTr("%1 LUFS").arg(RcpGame.loudness) }
+                }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("−18 suits most songs: turn the amplifier up instead. Higher is louder, but quiet songs may then not reach it, since they are never raised so far that they distort.") }
+                Column { width: parent.width; spacing: 6; visible: loudCol.got.of !== undefined
+                    Txt { objectName: "loudness-measured"; px: 13; color: loudCol.measuring ? Rink.ink : Rink.ok
+                          text: loudCol.measuring ? qsTr("Measuring your songs: %1 of %2 ready").arg(loudCol.got.measured).arg(loudCol.got.of)
+                              : loudCol.got.of ? qsTr("All %1 songs are measured").arg(loudCol.got.of) : qsTr("No songs in the music folder yet") }
+                    Rectangle { objectName: "loudness-progress"; visible: loudCol.measuring; width: Math.min(400, parent.width); height: 6; radius: 3; color: Rink.mix(Rink.mute, Rink.panel, .3)
+                        Rectangle { width: parent.width * loudCol.got.measured / Math.max(1, loudCol.got.of || 1); height: parent.height; radius: 3; color: Rink.acc } }
+                }
+            }
+        }
         Panel {
             width: parent.width; height: spCol.height + 60
             title: qsTr("Spotify")

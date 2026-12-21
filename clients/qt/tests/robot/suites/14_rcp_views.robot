@@ -545,6 +545,21 @@ Settings Show The Server And Spotify Through It
     Should Be Visible    padtext-medium
     Take Screenshot    settings
 
+The Songs Are Made Equally Loud From Setup
+    [Tags]    DC-63
+    Go To    settings
+    Text Should Be    loudness-text    -18 LUFS
+    Click    toggle-loudness
+    RCP Log Should Contain    → MIXER 1 LOUDNESS -18
+    Text Should Be    toggle-loudness    On
+    # another screen's change shows here
+    Other Client Sends    MIXER 1 LOUDNESS -16
+    Text Should Be    loudness-text    -16 LUFS
+    Take Screenshot    loudness
+    Click    toggle-loudness
+    RCP Log Should Contain    → MIXER 1 LOUDNESS OFF
+    Text Should Be    toggle-loudness    Off
+
 A Game Type Is Previewed Then Loaded
     [Tags]    DC-42    DC-43
     Go To    gametype
