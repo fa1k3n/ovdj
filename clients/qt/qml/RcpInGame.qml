@@ -36,7 +36,7 @@ Rectangle {
                     gradient: Gradient { GradientStop { position: 0; color: RcpLook.bar } GradientStop { position: .6; color: RcpLook.bar } GradientStop { position: 1; color: "transparent" } } }
         SoundLandscape { objectName: "rcp-landscape"; source: Rcp; light: RcpLook.light
                          opacity: moving ? 1 : .3; Behavior on opacity { NumberAnimation { duration: 600 } }
-                         x: play.padL + np.height; width: np.width - np.height; height: parent.height }
+                         x: play.padL + np.height; width: np.width - np.height - meter.width - 14; height: parent.height }
     }
 
     // ---------- the stage ----------
@@ -72,8 +72,17 @@ Rectangle {
                     song: np.n.has ? np.n.clip : ""
                     Rectangle { anchors.fill: parent; radius: 10; visible: !np.n.has; color: RcpLook.light ? "#e6dfc8" : Qt.rgba(26 / 255, 49 / 255, 56 / 255, .8) }
                 }
+                // how loud the arena is (#109): not for Spotify, whose sound is never measured
+                LevelMeter {
+                    id: meter
+                    objectName: "rcp-meter"
+                    source: Rcp; channel: RcpGame.music; light: RcpLook.light
+                    target: RcpGame.loudnessOn ? RcpGame.loudness : 0
+                    width: 118; height: 118; anchors.right: parent.right; anchors.verticalCenter: npCover.verticalCenter
+                    visible: !(np.n.has && (np.n.clip || "").startsWith("spotify:"))
+                }
                 Item {
-                    anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: parent.right
+                    anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: meter.left; anchors.rightMargin: 14
                     anchors.top: parent.top; anchors.topMargin: 6; height: parent.height - 28
                     Row {
                         id: npTop

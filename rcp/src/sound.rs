@@ -105,6 +105,15 @@ pub trait Voice {
     fn heard(&self) -> Heard;
 }
 
+/// What a channel sounds like now (`SPECTRUM`): the level of each band; its short-term loudness in LUFS and its peak
+/// in dBFS (#109), None when nothing measured sounds (silence, or Spotify alone).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hearing {
+    pub bands: Vec<u8>,
+    pub lufs: Option<f32>,
+    pub peak: Option<f32>,
+}
+
 /// Where a voice is, from the samples it played.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Heard {
@@ -128,8 +137,8 @@ pub trait Device {
     fn mute(&mut self, _channel: u32, _output: usize, _muted: bool) {}
     /// A test tone on the channel's unmuted outputs, or on one output (`MIXER ch TEST`).
     fn test(&mut self, _channel: u32, _output: Option<usize>) {}
-    /// Each channel's levels by band, for the screens to draw; called every [`spectrum::EVERY`] ms.
-    fn hear(&mut self) -> Vec<(u32, Vec<u8>)> {
+    /// Each channel's levels by band, for the screens to draw, and how loud it is; called every [`spectrum::EVERY`] ms.
+    fn hear(&mut self) -> Vec<(u32, Hearing)> {
         Vec::new()
     }
     /// A voice for a Spotify track from `from` ms, silent until its first levels: it takes Spotify's one player. A voice that lost the
@@ -214,7 +223,7 @@ pub enum Report {
     /// The song told ahead cannot start by itself.
     NoNext { lane: Addr, take: u64 },
     /// What the channel sounds like now: the level of each band. Once with zeros when it goes silent.
-    Spectrum { channel: u32, bands: Vec<u8> },
+    Spectrum { channel: u32, hearing: Hearing },
 }
 
 /// How often the playing lanes' positions go back, in ms.
@@ -750,10 +759,10 @@ impl<D: Device> Sound<D> {
         if self.heard.is_none_or(|t| now.saturating_sub(t) >= spectrum::EVERY) {
             // Even steps, also when a step here was late.
             self.heard = Some(self.heard.map_or(now, |t| if now - t < 2 * spectrum::EVERY { t + spectrum::EVERY } else { now }));
-            for (channel, bands) in self.device.hear() {
-                let sounds = bands.iter().any(|b| *b > 0);
+            for (channel, hearing) in self.device.hear() {
+                let sounds = hearing.bands.iter().any(|b| *b > 0);
                 if std::mem::replace(self.sounds.entry(channel).or_default(), sounds) || sounds {
-                    reports.push(Report::Spectrum { channel, bands });
+                    reports.push(Report::Spectrum { channel, hearing });
                 }
             }
         }

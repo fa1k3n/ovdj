@@ -28,7 +28,7 @@ qt_add_library(rinkdj_core STATIC
     src/rcpviews.h src/rcpviews.cpp
     src/rcpgametypes.h src/rcpgametypes.cpp
     src/rcpart.h src/rcpart.cpp
-    src/landscape.h src/landscape.cpp
+    src/landscape.h src/landscape.cpp src/levelmeter.h src/levelmeter.cpp
     src/deckkeys.h src/deckkeys.cpp
     src/deckrender.h src/deckrender.cpp
     src/deckdevice.h src/deckdevice.cpp
