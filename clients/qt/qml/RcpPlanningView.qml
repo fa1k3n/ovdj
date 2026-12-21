@@ -15,6 +15,7 @@ Item {
     readonly property var pads: RcpViews.lanes.filter(l => !l.pad)
     readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 44 - 6 * (pads.length - 1)) / Math.max(1, pads.length)))
     readonly property real side: laneH - 26
+    property var told: null // the frame under the mouse: the bar says its name
 
     // ---- the pads themselves: the one whose ✕ was clicked once, and the one being named (with what is written so far)
     property string armed: ""
@@ -141,17 +142,26 @@ Item {
         Repeater {
             model: cs.songs
             RcpCover {
+                id: one
                 required property var modelData
                 required property int index
                 x: index * cs.step
                 z: modelData.st === "p" ? 99 : 50 - index
                 song: modelData.clip; side: Math.round(cs.side); radius: 8
                 Rectangle { anchors.fill: parent; anchors.margins: -2; z: -1; radius: 10; color: RcpLook.bg; visible: cs.songs.length > 1 }
+                // no art of its own: its name, on the part that the covers before it leave free
+                Txt {
+                    readonly property bool front: one.index === 0 || one.modelData.st === "p"
+                    visible: !one.real
+                    x: (front ? 0 : cs.side - cs.step) + 4; width: (front ? cs.side : cs.step) - 7; height: parent.height
+                    text: one.modelData.name || ""; px: 11; font.weight: Font.Bold; color: "white"
+                    wrapMode: Text.WordWrap; maximumLineCount: 4; fontSizeMode: Text.Fit; minimumPixelSize: 7; style: Text.Outline; styleColor: "#80000000"; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
+                }
             }
         }
     }
 
-    // What one press plays: its covers and its name.
+    // What one press plays: its covers; its name is told while the mouse is on it. With covers off in Setup, its name.
     component Frame: Rectangle {
         id: fr
         property var songs: []
@@ -160,14 +170,27 @@ Item {
         property bool missing: false
         property bool paused: false
         property color tint
-        width: art.width + (art.visible ? 12 : 4) + label.width + 38; height: v.side + 12
+        readonly property alias over: hover.hovered
+        HoverHandler { id: hover; onHoveredChanged: if (hovered) v.told = fr; else if (v.told === fr) v.told = null }
+        Component.onDestruction: if (v.told === fr) v.told = null
+        width: art.visible ? art.width + 12 : label.width + 42; height: v.side + 12
         radius: 10
         color: st === "p" ? Rink.mix(tint, Rink.panel, .28) : Rink.mix(RcpLook.bg, Rink.panel, .5)
         border.width: st === "n" || st === "p" ? 2 : 1
         border.color: st === "n" || st === "p" ? tint : Rink.mix(Rink.mute, Rink.panel, .4)
         Covers { id: art; x: 6; anchors.verticalCenter: parent.verticalCenter; songs: fr.songs; side: v.side }
+        // the one that plays: a sign on its cover
+        Rectangle {
+            visible: art.visible && fr.st === "p"
+            anchors.horizontalCenter: art.horizontalCenter; anchors.bottom: art.bottom; anchors.bottomMargin: 4
+            width: says.implicitWidth + 12; height: 17; radius: 5; color: fr.tint
+            Txt { id: says; anchors.centerIn: parent; text: fr.paused ? qsTr("PAUSED") : qsTr("PLAYING"); px: 9; font.weight: Font.Bold; color: Rink.accInk }
+        }
+        Rectangle { visible: art.visible && fr.missing; anchors.fill: art; radius: 8; color: Qt.alpha(RcpLook.bg, .6)
+                    Txt { anchors.centerIn: parent; text: qsTr("missing"); px: 11; font.weight: Font.Bold; color: Rink.warn } }
         Column {
             id: label
+            visible: !art.visible
             anchors.left: art.right; anchors.leftMargin: art.visible ? 12 : 8; anchors.verticalCenter: parent.verticalCenter
             width: Math.min(150, Math.max(56, whole.advanceWidth + 2))
             TextMetrics { id: whole; font: name.font; text: fr.name }
@@ -198,8 +221,9 @@ Item {
                 }
             }
         }
-        Txt { visible: !v.byTime; anchors.left: views.right; anchors.leftMargin: 14; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14; color: Rink.mute
-              text: qsTr("One frame is one press. The coloured one is next: click another to choose it. Drag to move.") }
+        Txt { visible: !v.byTime; anchors.left: views.right; anchors.leftMargin: 14; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14
+              color: v.told ? Rink.strong : Rink.mute
+              text: v.told ? v.told.name : qsTr("One frame is one press. The coloured one is next: click another to choose it. Drag to move.") }
         Row {
             id: keys
             visible: !v.byTime
@@ -434,10 +458,11 @@ Item {
                                     Rectangle {
                                         objectName: "plan-" + lane.s.addr + "-" + frame.index + "-remove"
                                         visible: frame.st !== "p"
+                                        opacity: frame.over || frame.activeFocus || !AppSettings.covers ? 1 : 0
                                         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
                                         width: 24; height: 24; radius: 12
-                                        color: off.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .3) : "transparent"
-                                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: off.containsMouse ? Rink.strong : Rink.mute }
+                                        color: off.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .5) : Qt.alpha(RcpLook.bg, .75)
+                                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: Rink.strong }
                                         MouseArea { id: off; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.removeMix(lane.s.addr, frame.index) }
                                     }
                                 }
@@ -508,7 +533,7 @@ Item {
                       text: row.modelData.title; px: 14; font.weight: Font.Medium; color: Rink.strong; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: .95 }
                 Txt { id: len; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: row.modelData.length ? Util.fmt(row.modelData.length) : ""; num: true; px: 12; color: Rink.mute }
                 Grab { anchors.fill: parent
-                       what: ({ addr: "", clip: row.modelData.clip, songs: [{ clip: row.modelData.clip, st: "w" }], name: row.modelData.title, long: row.modelData.length || 30, color: Rink.acc }) }
+                       what: ({ addr: "", clip: row.modelData.clip, songs: [{ clip: row.modelData.clip, st: "w", name: row.modelData.title }], name: row.modelData.title, long: row.modelData.length || 30, color: Rink.acc }) }
             }
         }
         Txt { id: tip; x: 12; width: parent.width - 24; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; px: 13; color: Rink.mute
