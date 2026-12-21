@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     Planning, Tracks, Sessions and Settings on RCP (#23), and Game type with the lane's look
+Documentation     The Set list, Media, Sessions and Settings on RCP (#23, #122), and Game type with the lane's look
 ...               and sound-effect pads (#49, #65, #88), against a real rinkdj-rcp (fake audio, demo clips). What the client
 ...               sent is read from its RCP terminal.
 Resource          ../resources/common.resource
@@ -338,180 +338,88 @@ Shuffle Keeps The Order Of The Plan
     END
     Click    plan-1-20-shuffle
 
-Tracks Sets Where A Song Starts And Adds Songs
-    [Tags]    DC-39
-    RCP Send    LOADBG 1-10 pause/organ-loop
+Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
+    [Tags]    DC-64    DC-55
     Go To    tracks
-    # the pads by name, as In-game orders them: Intermission is the sixth
-    Text Should Be    tab-5    Intermission
-    Click    tab-5
-    Type Into    add-link    pause/warmup-mix
-    Click    btn-add-link
-    RCP Log Should Contain    → LOADBG 1-10 pause/warmup-mix
-    Text Should Be    track-1    Warmup Mix
-    Click    track-0
-    Text Should Be    edit-title    Organ Loop
+    Text Should Be    rcp-nav-tracks    Media
+    Text Should Be    rcp-nav-planning    Set list
+    Type Into    media-search    ROCK the
+    Text Should Be    media-song-0    Rock The Rink
+    Should Not Be Visible    media-song-1
+    Click    media-song-0
+    Text Should Be    edit-title    Rock The Rink
+    Text Should Be    start-value    In 0:00.0
+    Text Should Be    end-value    To the end
     # the handles: a click and the arrow keys, a tenth of a second at a time
     Click    start-grip
     Press Key    Right    item=start-grip
-    RCP Log Should Contain    → START 1-10 pause/organ-loop 100
-    Text Should Be    start-value    Start 0:00.1
+    RCP Log Should Contain    → POINTS goals/rock-the-rink IN 100
+    Text Should Be    start-value    In 0:00.1
     Press Key    Left    item=start-grip
-    RCP Log Should Contain    → START 1-10 pause/organ-loop 0
-    Text Should Be    start-value    Start 0:00.0
-    # dragged: sent once, when it is let go
-    Drag    start-grip    track-line
-    RCP Log Should Contain    → START 1-10 pause/organ-loop 30
-    Text Should Not Contain    start-value    0:00.0
-    Drag    end-grip    btn-remove
-    Take Screenshot    tracks-handles
-    # a song of the music folder found by a word of its name
-    Type Into    add-link    horn
-    Text Should Contain    add-found-0    orn
-    Take Screenshot    tracks-found
-    Click    add-found-0
-    RCP Log Should Contain    → LOADBG 1-10 goals/away-horn
-    Text Should Be    add-link    ${EMPTY}
-    # Enter, or Add, takes the first
-    Type Into    add-link    ROCK the
-    Press Key    Return    item=add-link
-    RCP Log Should Contain    → LOADBG 1-10 goals/rock-the-rink
-    Text Should Be    track-3    Rock The Rink
-    # not a song of the music folder or a link: nothing is sent
-    Type Into    add-link    no such song
-    Click    btn-add-link
-    RCP Log Should Not Contain    → LOADBG 1-10 "no such song"
-    # a link goes to the server (no Spotify logged in here: it says so)
-    Type Into    add-link    https://open.spotify.com/track/abc
-    Click    btn-add-link
-    RCP Log Should Contain    → STREAMING LINK https://open.spotify.com/track/abc
-    # Start = playhead, while the song plays on this pad
-    Text Should Be    tab-0    Home goal
-    Click    tab-0
-    RCP Send    PLAY 1-60 goals/rock-the-rink
-    Sleep    0.5s
-    Click    track-0
-    Text Should Be    edit-title    Rock The Rink
+    RCP Log Should Contain    → POINTS goals/rock-the-rink IN NONE
+    Text Should Be    start-value    In 0:00.0
+    Click    end-grip
+    Press Key    Left    item=end-grip
+    RCP Log Should Contain    → POINTS goals/rock-the-rink OUT 94900
+    Text Should Be    end-value    Out 1:34.9
+    Click    btn-out-none
+    RCP Log Should Contain    → POINTS goals/rock-the-rink OUT NONE
+    Text Should Be    end-value    To the end
+    # heard on the first lane that plays nothing for the arena; a click in the line plays from there
+    Click    btn-preview
+    RCP Log Should Contain    → PLAY 1-60 goals/rock-the-rink SEEK 0 PREVIEW
+    Text Should Be    btn-preview    Stop
     Should Be Visible    playhead
-    Text Should Contain    cue-text    start here
-    Click    btn-setstart
-    RCP Log Should Contain    → START 1-60 goals/rock-the-rink
-    # a click in the song plays from there
     Click    track-line
     RCP Log Should Contain    → CALL 1-60 SEEK 47
     Text Should Contain    now-value    0:4
-    # Space is CUE here, and the music goes on; Restart plays from the start point again
+    # In here and Out here, where it plays now
+    Click    btn-setout
+    RCP Log Should Contain    → POINTS goals/rock-the-rink OUT 4
+    Text Should Contain    end-value    Out 0:4
+    Text Should Contain    media-song-0-points    0:00.0 – 0:4
+    # Space stops it, and the lane is as it was
     Press Key    Space    item=view-tracks
-    RCP Log Should Contain    → START 1-60 goals/rock-the-rink 4
-    RCP Log Should Not Contain    → PAUSE
-    Text Should Contain    start-value    Start 0:4
-    Drag    start-grip    btn-setstart
-    Text Should Contain    start-value    Start 0:0
-    Click    btn-restart
-    Text Should Contain    now-value    0:0
-    RCP Send    STOP 1-60 MIX 0
-    Take Screenshot    tracks
-    # a waiting song can be taken off
-    Click    tab-5
-    Click    track-1
-    Click    btn-remove
-    RCP Log Should Contain    → CLEAR 1-10 2
-    Text Should Be    track-1    Away Horn
-
-Tracks Previews A Song And Sets Where It Ends
-    [Tags]    DC-44    DC-45
-    RCP Send    LOADBG 1-40 goals/rock-the-rink
-    Go To    tracks
-    Text Should Be    tab-2    Penalty
-    Click    tab-2
-    Click    track-0
-    Text Should Be    edit-title    Rock The Rink
-    Text Should Be    end-value    To the end
-    # a preview plays it as it will play, and leaves it unplayed
-    Click    btn-preview
-    RCP Log Should Contain    → PLAY 1-40 goals/rock-the-rink PREVIEW
-    Sleep    0.5s
-    Should Be Visible    playhead
-    Click    btn-setend
-    RCP Log Should Contain    → ENDPOINT 1-40 goals/rock-the-rink
-    RCP Log Should Contain    101 ENDPOINT
-    Text Should Contain    end-value    End 0:0
-    Take Screenshot    tracks-end-point
-    RCP Send    STOP 1-40 MIX 0
+    RCP Log Should Contain    → STOP 1-60
+    Text Should Be    btn-preview    Play
+    Should Not Be Visible    now-value
+    Take Screenshot    media
+    # added to a lane, the song has its part: in every lane
+    Click    media-add-1-40
+    RCP Log Should Contain    → LOADBG 1-40 goals/rock-the-rink
+    Text Should Contain    toast    Added Rock The Rink to Penalty
+    Click    media-add-1-50
+    RCP Log Should Contain    → LOADBG 1-50 goals/rock-the-rink
     Go To    planning
-    Text Should Be    plan-1-40-0    › Rock The Rink
-    # the end point goes, and moves again
-    Go To    tracks
-    Click    tab-2
-    Click    track-0
-    Click    btn-end-none
-    RCP Log Should Contain    → ENDPOINT 1-40 goals/rock-the-rink NONE
-    Text Should Be    end-value    To the end
-    Click    end-grip
-    Press Key    Left    item=end-grip
-    Text Should Be    end-value    End 1:34.9
-    # not playing: a click previews it from there, and the start point stays
-    Click    track-line
-    RCP Log Should Contain    → PLAY 1-40 goals/rock-the-rink SEEK 47
-    Text Should Be    start-value    Start 0:00.0
-    Text Should Be    btn-preview    Stop
-    Click    btn-preview
-    Text Should Be    btn-preview    Play
+    Click    plan-view-timeline
+    Text Should Contain    tl-1-40-song-1    0:00.0–0:4
+    Text Should Contain    tl-1-50-song-1    0:00.0–0:4
+    Click    plan-view-covers
+    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    CLEAR 1-50 PLAN 1
+    RCP Send    POINTS goals/rock-the-rink OUT NONE
 
-Tracks Shows A Preview Once, Stops It And Shows Where It Plays
-    [Tags]    DC-50
-    RCP Send    LOADBG 1-50 goals/rock-the-rink
-    RCP Send    LOADBG 1-50 pause/organ-loop
+Media Finds Songs By Their Words Or A Link And Previews Without Changing The Lane
+    [Tags]    DC-64    DC-50
     Go To    tracks
-    Text Should Be    tab-1    Away goal
-    Click    tab-1
-    Click    track-0
-    Text Should Be    edit-title    Rock The Rink
+    Type Into    media-search    no such song
+    Should Not Be Visible    media-song-0
+    Text Should Be    media-tip    Nothing found.
+    # a link goes to the server (no Spotify logged in here)
+    Type Into    media-search    https://open.spotify.com/track/abc
+    RCP Log Should Contain    → STREAMING LINK https://open.spotify.com/track/abc
+    Type Into    media-search    organ
+    Click    media-song-0
+    Text Should Be    edit-title    Organ Loop
     Should Not Be Visible    now-value
     Click    btn-preview
-    RCP Log Should Contain    → PLAY 1-50 goals/rock-the-rink PREVIEW
+    RCP Log Should Contain    → PLAY 1-60 pause/organ-loop SEEK 0 PREVIEW
     Text Should Be    btn-preview    Stop
-    # shown once: the cue, marked as the one previewed, not also as a song playing
-    Text Should Be    track-0-mark    ▷
-    Text Should Be    track-1    Organ Loop
-    Should Not Be Visible    track-2
     Should Be Visible    playhead
-    Text Should Contain    now-value    0:0
-    Take Screenshot    tracks-preview
+    Take Screenshot    media-preview
     Click    btn-preview
-    RCP Log Should Contain    → STOP 1-50
+    RCP Log Should Contain    → STOP 1-60
     Text Should Be    btn-preview    Play
-    Should Not Be Visible    now-value
-    # the lane is as it was: nothing played
-    Text Should Be    track-0    Rock The Rink
-    Should Be Visible    track-0-remove
-
-Tracks Moves Songs By Dragging And Takes One Off
-    [Tags]    DC-51
-    RCP Send    LOADBG 1-50 pause/warmup-mix
-    Go To    tracks
-    Click    tab-1
-    Text Should Be    track-2    Warmup Mix
-    Drag    track-2    track-0
-    RCP Log Should Contain    → MOVE 1-50 PLAN 3 1
-    Text Should Be    track-0    Warmup Mix
-    Text Should Be    track-1    Rock The Rink
-    Drag    track-0    track-2
-    RCP Log Should Contain    → MOVE 1-50 PLAN 1 3
-    Text Should Be    track-2    Warmup Mix
-    Click    track-1-remove
-    RCP Log Should Contain    → CLEAR 1-50 2
-    Text Should Be    track-1    Warmup Mix
-    # a played song can be neither moved nor taken off, and the app says why
-    RCP Send    PLAY 1-50
-    RCP Send    STOP 1-50 MIX 0
-    Text Should Be    track-0    Rock The Rink
-    Text Should Be    track-0-mark    ✓
-    Should Not Be Visible    track-0-remove
-    Click    track-0
-    Should Be Disabled    btn-remove
-    Text Should Contain    remove-hint    cannot be removed
-    Take Screenshot    tracks-played
 
 Sessions Are The Server's
     [Tags]    DC-40
@@ -564,7 +472,7 @@ Sessions Set The Teams By Hand And List Them
     Click    btn-saveas
     Text Should Be    session-0-name    Robot teams
     Text Should Contain    session-0-info    Testby HC – Provstads IF
-    Text Should Contain    session-0-info    songs
+    Text Should Contain    session-0-info    song
     Take Screenshot    sessions-teams
 
 Settings Choose The Game On OVR

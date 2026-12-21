@@ -295,7 +295,7 @@ Item {
                                   onClicked: RcpViews.removeSong(ed.addr, modelData.entry) }
                             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Rink.line } } } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("Their order, start and end are set in Tracks. A played song can be removed after New game.") }
+                      text: qsTr("Their order and parts are set in the Set list, a song's own in and out in Media. A played song can be removed after New game.") }
                 Btn { objectName: "gt-remove"; height: 34; size: 13; kind: v.armRemove ? "red" : ""
                       text: v.armRemove ? qsTr("Click again: remove %1 and its songs").arg(ed.padName) : qsTr("Remove pad")
                       onClicked: { if (!v.armRemove) { v.armRemove = true; disarm.restart(); return } v.armRemove = false; GameTypes.removePad(ed.addr) } }

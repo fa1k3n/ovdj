@@ -43,6 +43,8 @@ class RcpViews : public QObject {
     Q_PROPERTY(QVariantMap spotify READ spotify NOTIFY changed)
     /// The clips the last link looked up gave (Planning).
     Q_PROPERTY(QStringList linked READ linked NOTIFY linkedChanged)
+    /// Each song's own in and out points (#122), by clip: {in, out} in s, 0 for none.
+    Q_PROPERTY(QVariantMap points READ points NOTIFY changed)
     /// A lane sounds, is paused or is covered.
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     /// The score bar of the header: {home, away, homeCode, awayCode, top, clock}.
@@ -59,6 +61,7 @@ public:
     QVariantList games() const { return m_games; }
     QString gamesNote() const { return m_gamesNote; }
     QVariantMap spotify() const;
+    QVariantMap points() const;
     bool playing() const;
     QVariantMap score() const;
 
@@ -103,6 +106,14 @@ public:
     Q_INVOKABLE void removeSong(const QString &addr, int entry);
     /// New game: every pad from the first song of its plan, the match from 0–0 (`SESSION RESTART`).
     Q_INVOKABLE void newGame();
+
+    // ---- Media (#122) ----
+    /// A song's own in or out point, s: what it has when it is added to any lane. At 0, or at the song's end: none.
+    Q_INVOKABLE void setIn(const QString &clip, double sec);
+    Q_INVOKABLE void setOut(const QString &clip, double sec);
+    /// Moves them by `deltaSec`; the out point from the song's end when it has none.
+    Q_INVOKABLE void nudgeIn(const QString &clip, double deltaSec);
+    Q_INVOKABLE void nudgeOut(const QString &clip, double deltaSec);
 
     // ---- Tracks ----
     /// Adds a Spotify link (a track, album or playlist) or a song of the music folder to a lane; false when the text
@@ -184,6 +195,8 @@ private:
     static QString reason(const RcpMessage &m);
     void build();
     QJsonObject lane(const QString &addr) const;
+    /// `POINTS clip IN|OUT ms`, NONE at 0.
+    void sendPoints(const QString &clip, const QString &which, qint64 ms);
 
     QHash<QString, QVariantList> m_waves;
     /// Parts of files, by "length ms:which:clip".

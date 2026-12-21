@@ -1,6 +1,6 @@
 # RinkDJ desktop client (Qt)
 
-The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/README.md](../../rcp/README.md)): In-game, Planning, Tracks, Sessions, Game type and Setup, in a Dark and a Light look. It talks RCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
+The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/README.md](../../rcp/README.md)): In-game, Set list, Media, Sessions, Game type and Setup, in a Dark and a Light look. It talks RCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
 
 ## Build and run (Fedora)
 
@@ -58,7 +58,7 @@ reads it (`rcp/README.md`), plus `client`, which is this app's alone and never s
 `{"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]}`, the pads' order on the screen and those not shown in
 In-game and on the Stream Deck.
 
-In-game is the RCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/rcp-web`, requirements/05-rw-rcp-web.md). It has the score bar, now playing, the slot pads and sound-effect pads, Announce, Stop music, Stop now, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. Planning, Tracks, Sessions and Settings (`RcpViews`, `src/rcpviews.*`, and `Rcp*View.qml`) keep the app's own look and talk RCP too (DC-37 to DC-49); Settings › Game type is `RcpGameTypes`. There is no Deck view: the Stream Deck shows its keys on the deck itself.
+In-game is the RCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/rcp-web`, requirements/05-rw-rcp-web.md). It has the score bar, now playing, the slot pads and sound-effect pads, Announce, Stop music, Stop now, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. The Set list, Media, Sessions and Settings (`RcpViews`, `src/rcpviews.*`, and `Rcp*View.qml`) keep the app's own look and talk RCP too (DC-37 to DC-49); Settings › Game type is `RcpGameTypes`. There is no Deck view: the Stream Deck shows its keys on the deck itself.
 
 - `RcpGame` (`src/rcpgame.*`) is the screen's model on `RcpClient`: what it shows, from the server's state and events only, and what its presses send. A press with no reply in 3 s is marked "Not delivered"; pressed again, it goes with the same REQ id. The rules are in `src/rcprules.*`, the same as the web screen's.
 - Its lists are `KeyedModel`s (`src/keyedmodel.*`). Rows are kept across updates, so a tap is never lost to a redraw (#12).
@@ -98,9 +98,9 @@ The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) 
 - `10_rcp_terminal`: the RCP connection and the hidden terminal.
 - `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses and holds.
 - `12_rcp_ingame`, `13_rcp_game_sheet`: In-game, its pads, the Game sheet, the sound banners.
-- `14_rcp_views`: Planning, Tracks, Sessions, Settings and Game type.
+- `14_rcp_views`: Set list, Media, Sessions, Settings and Game type.
 - `15_rcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another RCP client.
 - `16_rcp_spotify`: the Spotify login and links, against `rinkdj-rcp --spotify-sim`.
-- `17_rcp_waveform`: Tracks with a real music folder: the waveform.
+- `17_rcp_waveform`: Media with a real music folder: the waveform.
 
 Each test is tagged with the requirement IDs it checks, so `tests/robot/run.sh --include DC-41` runs those of one requirement. The first run makes a venv in `tests/robot/.venv` with what `tests/robot/requirements.txt` lists. Results, with screenshots, end up in `build/tests/robot-results` (via ctest) or `tests/robot/results`.

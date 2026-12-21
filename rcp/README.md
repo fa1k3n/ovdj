@@ -296,7 +296,7 @@ crossfades and ANNOUNCE show in it, and Spotify is as a file. When the channel g
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `MIXER`/`START` without a value,
-`ENDPOINT` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
+`ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -668,6 +668,23 @@ Each lane's state has `"ends": {"goals/glory": 54000}`. The song then ends there
 End points are kept as start points are: saved state, sessions (`SESSION NEW` clears them with the rest) and game
 types (`{"clip": "goals/glory", "seek": 24000, "end": 54000}`; an end point past the song's length on this server is
 left out when loaded).
+
+A song's own **in and out points** (#122) belong to the song, not to a lane: the screens set them in Media, and a
+song added to any lane takes them.
+
+    POINTS clip                          → 201 POINTS OK, then {"in":5000,"out":40000} (null for none)
+    POINTS clip [IN ms|NONE] [OUT ms|NONE] → 202 POINTS OK; 403 when the in point is not before the out point, or
+                                            either is past the song's end; 404 for no such clip
+
+and, when they changed, `101 POINTS {"clip":"goals/glory","in":5000,"out":40000}` to every screen. The state in
+`SUBSCRIBE` and `INFO` has them all as `"points": {"goals/glory": {"in": 5000, "out": 40000}}`. An in point at 0 or an
+out point at the song's end is none.
+
+- `LOADBG` without `SEEK` or `LENGTH`, and without `REPLACE`, gives the new entry the song's points as a part of its
+  own: `SEEK in LENGTH out−in`, or with an in point alone `SEEK in` (it plays to its end point on the lane, or the
+  file's). The entry is then changed for its place alone, as any other.
+- Points set later do not change the songs already in the lanes.
+- They are kept in the saved state over a restart, not in sessions, and go with a file that is renamed or moved.
 
 ## Sessions
 

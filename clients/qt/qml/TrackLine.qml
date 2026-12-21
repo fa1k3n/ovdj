@@ -27,9 +27,9 @@ Item {
     function sOf(x) { return length > 0 ? Math.max(0, Math.min(length, (x - grip) / w * length)) : 0 }
 
     // the times stand over the handles, inside the line, and never over each other
-    Txt { id: aTag; objectName: "start-value"; text: qsTr("Start %1").arg(Util.fmt1(tl.a)); num: true; px: 13; font.weight: Font.DemiBold; color: Rink.warn
+    Txt { id: aTag; objectName: "start-value"; text: qsTr("In %1").arg(Util.fmt1(tl.a)); num: true; px: 13; font.weight: Font.DemiBold; color: Rink.warn
           x: Math.max(0, Math.min(tl.xOf(tl.a) - tl.grip, tl.width - width - bTag.width - 14)) }
-    Txt { id: bTag; objectName: "end-value"; text: tl.end > 0 || endGrip.at >= 0 ? qsTr("End %1").arg(Util.fmt1(tl.b)) : qsTr("To the end"); num: true; px: 13; font.weight: Font.DemiBold; color: Rink.warn
+    Txt { id: bTag; objectName: "end-value"; text: tl.end > 0 || endGrip.at >= 0 ? qsTr("Out %1").arg(Util.fmt1(tl.b)) : qsTr("To the end"); num: true; px: 13; font.weight: Font.DemiBold; color: Rink.warn
           x: Math.max(aTag.x + aTag.width + 14, Math.min(tl.xOf(tl.b) + tl.grip - width, tl.width - width)) }
 
     Rectangle {

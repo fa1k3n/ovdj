@@ -341,6 +341,31 @@ private slots:
         QVERIFY(gotCommand("START 1-20 pause/breathe 149000"));
     }
 
+    // A song's own in and out points (#122): from the server's events, and what Media sends.
+    // Requirements: DC-64
+    void mediaSetsTheSongsOwnPoints() {
+        QVERIFY(views->points().isEmpty());
+        push("POINTS", R"({"seq":1,"rev":2,"clip":"pause/breathe","in":12000,"out":150000})");
+        QVERIFY(QTest::qWaitFor([&] { return views->points().contains("pause/breathe"); }, 2000));
+        QCOMPARE(views->points().value("pause/breathe").toMap().value("in").toDouble(), 12.0);
+        QCOMPARE(views->points().value("pause/breathe").toMap().value("out").toDouble(), 150.0);
+        views->setIn("pause/breathe", 7.25);
+        QVERIFY(gotCommand("POINTS pause/breathe IN 7250"));
+        views->setIn("pause/breathe", 0); // at the start: none
+        QVERIFY(gotCommand("POINTS pause/breathe IN NONE"));
+        views->setOut("pause/breathe", 179.99); // at the end: none
+        QVERIFY(gotCommand("POINTS pause/breathe OUT NONE"));
+        views->nudgeOut("pause/breathe", -0.5);
+        QVERIFY(gotCommand("POINTS pause/breathe OUT 149500"));
+        views->nudgeIn("pause/breathe", 0.5);
+        QVERIFY(gotCommand("POINTS pause/breathe IN 12500"));
+        // a song without: the out point moves from its end
+        views->nudgeOut("goals/rock-the-rink", -1);
+        QVERIFY(gotCommand("POINTS goals/rock-the-rink OUT 197000"));
+        push("POINTS", R"({"seq":2,"rev":3,"clip":"pause/breathe","in":null,"out":null})");
+        QVERIFY(QTest::qWaitFor([&] { return views->points().isEmpty(); }, 2000));
+    }
+
     // Requirements: DC-46, DC-48
     void teamsByHandAndTheGameOnOvr() {
         views->setTeams("Testby HC", "TBY", "Provstads IF", "");
