@@ -83,6 +83,8 @@ public:
     /// How it follows the song before it: "cut", "mix", "delay" (of `sec`), or "end": it waits for a press.
     Q_INVOKABLE void setJoin(const QString &addr, int entry, const QString &kind, double sec);
     /// Every song of a mix (its place in the lane's `mixes`) waits for a press of its own; each keeps its part.
+    Q_INVOKABLE void cutSong(const QString &addr, int entry, double start, double at, double end);
+    /// Every song of a mix waits for its own press.
     Q_INVOKABLE void unmix(const QString &addr, int mix);
     /// The fade-out at its end; never so short that it is a pop.
     Q_INVOKABLE void setFade(const QString &addr, int entry, double sec);

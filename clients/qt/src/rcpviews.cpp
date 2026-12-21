@@ -392,6 +392,24 @@ void RcpViews::setJoin(const QString &addr, int entry, const QString &kind, doub
         replace(addr, entry, to, "Join");
 }
 
+void RcpViews::cutSong(const QString &addr, int entry, double start, double at, double end) {
+    QJsonObject a = planOf(lane(addr)).at(entry - 1).toObject();
+    if (a.isEmpty() || at < start + 0.5 || at > end - 0.5)
+        return; // too near an edge for a part of its own
+    if (a.value("clip").toString().startsWith("spotify:")) {
+        emit toast("Spotify plays one song at a time: its songs cannot be cut in two");
+        return;
+    }
+    QJsonObject b = a;
+    a["seek"] = qRound64(start * 1000);
+    a["end"] = b["seek"] = qRound64(at * 1000);
+    b["end"] = qRound64(end * 1000);
+    a.remove("fade"); // the mix's end is the second part's
+    b = joinedBy(b, "cut", 0, a);
+    send(loadAgain(addr, b, entry + 1), "Cut");
+    send(loadEdited(addr, a, entry), "Cut");
+}
+
 void RcpViews::unmix(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p")

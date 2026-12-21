@@ -130,7 +130,7 @@ static void reveal(QQuickItem *it) {
 }
 
 static int keyCode(const QString &k, QString *text) {
-    static const QHash<QString, int> keys{{"Space", Qt::Key_Space}, {"Escape", Qt::Key_Escape}, {"Return", Qt::Key_Return},
+    static const QHash<QString, int> keys{{"Space", Qt::Key_Space}, {"Escape", Qt::Key_Escape}, {"Return", Qt::Key_Return}, {"Delete", Qt::Key_Delete},
                                          {"Tab", Qt::Key_Tab}, {"Backspace", Qt::Key_Backspace},
                                          {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down}, {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}};
     if (keys.contains(k)) {
