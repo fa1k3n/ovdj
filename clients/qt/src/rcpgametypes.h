@@ -79,8 +79,8 @@ public:
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
     Q_INVOKABLE void setColor(const QString &addr, const QString &color);
     Q_INVOKABLE void setIcon(const QString &addr, const QString &icon);
-    /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song) or "RESUME"
-    /// (it comes back after another pad).
+    /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song),
+    /// "SHUFFLE" (in a random order, a new one each round) or "RESUME" (it comes back after another pad).
     Q_INVOKABLE void setFlag(const QString &addr, const QString &flag, bool on);
     /// How long one song fades into the next, ms.
     Q_INVOKABLE void setMix(const QString &addr, int ms);

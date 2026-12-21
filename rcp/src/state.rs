@@ -60,6 +60,9 @@ pub struct SavedLane {
     /// LOOP; a file from before LOOP has none: as AUTO.
     #[serde(rename = "loop", default, skip_serializing_if = "Option::is_none")]
     pub looping: Option<bool>,
+    /// SHUFFLE, when it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
     #[serde(default)]
     pub cued: Option<SavedCue>,
     /// What waits behind the cue. Files from before the lane model call it `queue`.
@@ -199,6 +202,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         auto: Some(l.auto),
         mix: Some(l.mix),
         looping: Some(l.looping),
+        shuffle: l.shuffle.then_some(true),
         volume: l.volume,
         cued,
         waiting,
@@ -244,6 +248,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 l.auto = s.auto.unwrap_or(old);
                 l.mix = s.mix.unwrap_or(if old && l.auto { AUTO_MIX } else { 0 });
                 l.looping = s.looping.unwrap_or(old);
+                l.shuffle = s.shuffle.unwrap_or(false);
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
                 l.waiting = s.waiting.iter().map(unsave).collect();

@@ -114,19 +114,20 @@ private slots:
         QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH", "SPECTRUM"}));
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME o")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 RESUME of").line, "LANE SET 1-20 RESUME OFF ");
-        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX", "LOOP"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX", "LOOP", "SHUFFLE"}));
         QCOMPARE(at("LANE SET 1-20 AU").line, "LANE SET 1-20 AUTO ");
         QCOMPARE(inserts(at("LANE SET 1-20 AUTO ")), QStringList({"ON", "OFF"}));
-        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX", "LOOP"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX", "LOOP", "SHUFFLE"}));
         QVERIFY(at("LANE SET 1-20 AUTO ON MIX ").candidates.isEmpty()); // a number
         QCOMPARE(at("LANE ADD 1-35 x RES").line, "LANE ADD 1-35 x RESUME ");
-        QCOMPARE(inserts(at("LANE ADD 1-35 x RESUME ON ")), QStringList({"AUTO", "MIX", "LOOP"}));
+        QCOMPARE(inserts(at("LANE ADD 1-35 x RESUME ON ")), QStringList({"AUTO", "MIX", "LOOP", "SHUFFLE"}));
         // LOOP (#46): the lane starts over after its last song.
         QCOMPARE(at("LANE SET 1-20 LO").line, "LANE SET 1-20 LOOP ");
         QCOMPARE(inserts(at("LANE SET 1-20 LOOP ")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 LOOP o").candidates.size(), 2);
-        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON LOOP ON ")), QStringList({"NAME", "RESUME", "MIX"}));
-        QCOMPARE(inserts(at("LANE ADD 1-35 x LOOP ON ")), QStringList({"RESUME", "AUTO", "MIX"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 SHUFFLE ")), QStringList({"ON", "OFF"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON LOOP ON ")), QStringList({"NAME", "RESUME", "MIX", "SHUFFLE"}));
+        QCOMPARE(inserts(at("LANE ADD 1-35 x LOOP ON ")), QStringList({"RESUME", "AUTO", "MIX", "SHUFFLE"}));
         QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
         QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");

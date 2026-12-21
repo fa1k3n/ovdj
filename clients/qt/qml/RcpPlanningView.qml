@@ -11,7 +11,7 @@ Item {
     objectName: "view-planning"
     property bool armNewGame: false
     Timer { id: disarm; interval: 4000; onTriggered: v.armNewGame = false }
-    readonly property var mark: ({ x: "✓", p: "▶", n: "›", w: "·" })
+    readonly property var mark: ({ x: "·", p: "▶", n: "›", w: "·" })
     readonly property var pads: RcpViews.lanes.filter(l => !l.pad)
     readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 44 - 6 * (pads.length - 1)) / Math.max(1, pads.length)))
     readonly property real side: laneH - 26
@@ -90,7 +90,6 @@ Item {
     component Covers: Item {
         id: cs
         property var songs: []
-        property bool gray: false
         property real side: 70
         readonly property real step: songs.length > 4 ? side * .36 : side * .64
         visible: AppSettings.covers
@@ -103,7 +102,7 @@ Item {
                 required property int index
                 x: index * cs.step
                 z: modelData.st === "p" ? 99 : 50 - index
-                song: modelData.clip; side: Math.round(cs.side); radius: 8; gray: cs.gray
+                song: modelData.clip; side: Math.round(cs.side); radius: 8
                 Rectangle { anchors.fill: parent; anchors.margins: -2; z: -1; radius: 10; color: RcpLook.bg; visible: cs.songs.length > 1 }
             }
         }
@@ -113,7 +112,7 @@ Item {
         id: bar
         width: parent.width; height: 40
         Txt { anchors.left: parent.left; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14; color: Rink.mute
-              text: qsTr("One frame is one press. Coloured: next. Faded: played. Drag to move, click to make it next.") }
+              text: qsTr("One frame is one press. The coloured one is next: click another to choose it. Drag to move.") }
         Row {
             id: keys
             anchors.right: parent.right; spacing: 10
@@ -163,12 +162,12 @@ Item {
                     transform: Translate { y: lane.dy }
                     color: aimed || head.dragging ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
                     border.width: aimed ? 2 : 1; border.color: aimed ? tint : RcpLook.line
-                    // the mix a thing let go here comes before: one that is played or playing is passed
+                    // the mix a thing let go here comes before: the one that plays is passed
                     function placeAt(x) {
                         const px = x - strip.x + strip.contentX - line.x - 1
                         for (let i = 0; i < mixes.count; ++i) {
                             const f = mixes.itemAt(i)
-                            if ((f.st === "n" || f.st === "w") && px <= f.x + f.width / 2)
+                            if (f.st !== "p" && px <= f.x + f.width / 2)
                                 return i
                         }
                         return mixes.count
@@ -211,21 +210,46 @@ Item {
                     Rectangle {
                         objectName: "plan-" + lane.s.addr + "-off"
                         visible: v.naming !== lane.s.addr
-                        x: 110; y: 5; width: 24; height: 24; radius: 12
+                        x: 111; y: 2; width: 23; height: 23; radius: 12
                         readonly property bool hot: v.armed === lane.s.addr
                         color: hot ? Rink.danger : "transparent"
                         opacity: hot || head.containsMouse || gone.containsMouse ? 1 : .45
                         Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: parent.hot ? Rink.accInk : Rink.mute }
                         MouseArea { id: gone; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: v.remove(lane.s.addr) }
                     }
+                    // under the name, small, as in an audio editor: its songs in a random order, and over again after the last
+                    component Mode: Rectangle {
+                        id: mode
+                        property string flag
+                        property bool on
+                        property alias icon: pic.name
+                        readonly property alias over: hand.containsMouse
+                        width: 24; height: 18; radius: 5
+                        color: on ? Rink.mix(lane.tint, Rink.panel, .35) : over ? Rink.line : "transparent"
+                        border.width: 1; border.color: on ? lane.tint : Rink.mix(Rink.mute, Rink.panel, .35)
+                        RcpIcon { id: pic; anchors.centerIn: parent; size: 13; color: mode.on ? Rink.strong : Rink.mute }
+                        MouseArea { id: hand; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: GameTypes.setFlag(lane.s.addr, mode.flag, !mode.on) }
+                    }
                     Column {
                         visible: v.naming !== lane.s.addr
                         x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: 1
                         Txt { width: parent.width - 20; text: lane.s.name; px: 17; font.weight: Font.Bold; color: Rink.strong }
-                        Txt { objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 13; color: v.armed === lane.s.addr ? Rink.danger : Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
+                        Txt { objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 12; color: v.armed === lane.s.addr ? Rink.danger : Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
                               readonly property int n: lane.s.mixes.length
-                              readonly property bool mixed: lane.s.mixes.some(m => m.songs.length > 1)
-                              text: v.armed === lane.s.addr ? qsTr("Click ✕ again: remove it all") : lane.s.auto ? qsTr("runs by itself") : n === 0 ? qsTr("empty") : mixed ? (n === 1 ? qsTr("1 mix") : qsTr("%1 mixes").arg(n)) : n === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(n) }
+                              readonly property bool many: lane.s.mixes.some(m => m.songs.length > 1)
+                              // what the switch under the mouse does, else what is on the pad
+                              text: v.armed === lane.s.addr ? qsTr("Click ✕ again: remove it all")
+                                  : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                                  : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
+                                  : lane.s.auto ? qsTr("Runs by itself") : n === 0 ? qsTr("Empty") : many ? (n === 1 ? qsTr("1 mix") : qsTr("%1 mixes").arg(n)) : n === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(n) }
+                        Item { visible: modes.visible; width: 1; height: 2 }
+                        Row {
+                            id: modes
+                            visible: v.armed !== lane.s.addr
+                            spacing: 5
+                            Mode { id: mixed; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
+                            Mode { id: again; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
+                        }
                     }
                     Rectangle { x: 138; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
                     Flickable {
@@ -254,7 +278,6 @@ Item {
                                     required property var modelData
                                     required property int index
                                     readonly property string st: modelData.st
-                                    readonly property bool waits: st === "n" || st === "w"
                                     objectName: "plan-" + lane.s.addr + "-" + index
                                     property string text: v.mark[st] + " " + modelData.name
                                     anchors.verticalCenter: parent.verticalCenter
@@ -263,11 +286,11 @@ Item {
                                     color: st === "p" ? Rink.mix(lane.tint, Rink.panel, .28) : Rink.mix(RcpLook.bg, Rink.panel, .5)
                                     border.width: st === "n" || st === "p" ? 2 : 1
                                     border.color: st === "n" || st === "p" ? lane.tint : Rink.mix(Rink.mute, Rink.panel, .4)
-                                    opacity: v.held && v.held.addr === lane.s.addr && v.held.mix === index ? .35 : st === "x" ? .5 : 1
+                                    opacity: v.held && v.held.addr === lane.s.addr && v.held.mix === index ? .35 : 1
                                     activeFocusOnTab: true
                                     Keys.onReturnPressed: RcpViews.makeMixNext(lane.s.addr, index)
                                     Keys.onDeletePressed: RcpViews.removeMix(lane.s.addr, index)
-                                    Covers { id: art; x: 6; anchors.verticalCenter: parent.verticalCenter; songs: frame.modelData.songs; side: v.side; gray: frame.st === "x" }
+                                    Covers { id: art; x: 6; anchors.verticalCenter: parent.verticalCenter; songs: frame.modelData.songs; side: v.side }
                                     Column {
                                         id: label
                                         anchors.left: art.right; anchors.leftMargin: art.visible ? 12 : 8; anchors.verticalCenter: parent.verticalCenter
@@ -286,7 +309,7 @@ Item {
                                     }
                                     Rectangle {
                                         objectName: "plan-" + lane.s.addr + "-" + frame.index + "-remove"
-                                        visible: frame.waits
+                                        visible: frame.st !== "p"
                                         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
                                         width: 24; height: 24; radius: 12
                                         color: off.containsMouse ? Rink.danger : "transparent"

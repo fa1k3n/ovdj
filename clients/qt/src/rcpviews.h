@@ -20,7 +20,7 @@ struct RcpMessage;
 
 class RcpViews : public QObject {
     Q_OBJECT
-    /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, resume,
+    /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, shuffle, resume,
     /// mix (ms), show (in In-game and on the deck), played, total,
     /// mixes: [{st, name, missing, songs: [{clip, st}]}], what one press plays each (#98),
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
@@ -63,10 +63,11 @@ public:
     QVariantMap score() const;
 
     // ---- Planning ----
-    /// A click on a mix (its place in the lane's `mixes`): a waiting one becomes the next one played; a played one is cued
-    /// again, as it was. Never into the mix that plays: right after it.
+    // The plan is every mix of the lane in order, whether it has played or not; only the one that plays is held fast.
+    /// A click on a mix (its place in the lane's `mixes`): it is the next one played, and the order stays. While one
+    /// plays, it moves to right after it.
     Q_INVOKABLE void makeMixNext(const QString &addr, int mix);
-    /// Moves a mix, whole, before mix `before` of a lane (the same or another); a played one is cued again there.
+    /// Moves a mix, whole, before mix `before` of a lane (the same or another).
     Q_INVOKABLE void moveMix(const QString &addr, int mix, const QString &to, int before);
     Q_INVOKABLE void removeMix(const QString &addr, int mix);
     /// Puts a song before mix `before` of a lane.
@@ -171,7 +172,9 @@ private:
     QString songTitle(const QString &clip) const;
     /// The mixes of a lane, from its state now.
     QList<RcpRules::LaneMix> mixesOf(const QString &addr) const;
-    void cueAgain(const QString &addr, const RcpRules::LaneMix &mix, const QString &to, int at);
+    int goBack(const QString &addr, int place);
+    void goOn(const QString &addr, int past);
+    void shift(const QString &addr, const RcpRules::LaneMix &m, const QString &to, int at, bool next);
     RcpClient *m_client;
     RcpGame *m_game;
     QVariantList m_lanes;

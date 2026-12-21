@@ -4,7 +4,7 @@
 //! ```json
 //! {"format": "rinkdj-game-type", "version": 1, "name": "Standard", "description": "…",
 //!  "lanes": [{"lane": "1-20", "name": "Break music", "color": "#7a6fa8", "icon": "pause", "resume": true,
-//!             "auto": true, "mix": 2000, "loop": true, "pad": false,
+//!             "auto": true, "mix": 2000, "loop": true, "shuffle": false, "pad": false,
 //!             "clips": ["pause/organ-loop", {"clip": "pause/breathe", "seek": 12000}]}]}
 //! ```
 //!
@@ -77,6 +77,7 @@ pub struct GtLane {
     pub auto: bool,
     pub mix: u64,
     pub looping: bool,
+    pub shuffle: bool,
     pub pad: bool,
     /// The prepared playlist in order (the first is the cue), each with its start point in ms and its end point
     /// (#77), if any.
@@ -162,7 +163,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         return Err(format!("{who}: \"lane\" {addr} is in the file twice"));
     }
     for k in o.keys() {
-        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "pad", "clips"].contains(&k.as_str()) {
+        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "pad", "clips"].contains(&k.as_str()) {
             return Err(format!("{who}: unknown field {}", shown(k)));
         }
     }
@@ -173,7 +174,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
             Some(_) => Err(format!("{who}: \"{k}\" must be true or false")),
         }
     };
-    let (resume, auto, looping, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("pad")?);
+    let (resume, auto, looping, shuffle, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("shuffle")?, flag("pad")?);
     let mix = match o.get("mix") {
         None | Some(Value::Null) => {
             if auto {
@@ -201,7 +202,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, pad, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, pad, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -262,6 +263,9 @@ pub fn to_json(gt: &GameType) -> Value {
             v.insert("auto".into(), l.auto.into());
             v.insert("mix".into(), l.mix.into());
             v.insert("loop".into(), l.looping.into());
+            if l.shuffle {
+                v.insert("shuffle".into(), true.into());
+            }
             v.insert("pad".into(), l.pad.into());
             let clips: Vec<Value> = l
                 .clips
@@ -339,6 +343,7 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 auto: l.auto,
                 mix: l.mix,
                 looping: l.looping,
+                shuffle: l.shuffle,
                 pad: l.pad,
                 clips: playlist(l),
             })
@@ -466,6 +471,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             auto: Some(l.auto),
             mix: Some(l.mix),
             looping: Some(l.looping),
+            shuffle: l.shuffle.then_some(true),
             cued: cues.next(),
             waiting: cues.collect(),
             played: Vec::new(),
@@ -640,6 +646,7 @@ mod tests {
             auto: None,
             mix: None,
             looping: None,
+            shuffle: None,
             cued: None,
             waiting: vec![],
             played: vec![],

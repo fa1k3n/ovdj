@@ -97,6 +97,8 @@ pub struct LaneLook {
     pub icon: Option<Option<String>>,
     /// A sound-effect pad: screens show it with the sound effects and play it ALONGSIDE.
     pub pad: Option<bool>,
+    /// Its songs in a random order (`SHUFFLE ON|OFF`), a new one each round when it starts over.
+    pub shuffle: Option<bool>,
 }
 
 /// `LANE …`: the lanes themselves.
@@ -104,7 +106,7 @@ pub struct LaneLook {
 pub enum LaneOp {
     /// Every lane, or a channel's.
     List(Option<u32>),
-    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`.
+    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`.
     Add {
         addr: Addr,
         name: String,
@@ -115,7 +117,7 @@ pub enum LaneOp {
         look: LaneLook,
     },
     Remove(Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`,
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`,
     /// any of them.
     Set {
         addr: Addr,
@@ -229,6 +231,13 @@ pub enum Command {
     },
     /// `SHUFFLE ch-layer` (#77): the songs waiting behind the cue in a new random order, in one step.
     Shuffle(Addr),
+    /// `CUE lane n`: entry n is the next one played, and those before it are over (to Played). `CUE lane PLAYED n`: the
+    /// n-th last played is, and those after it wait again. The songs keep their order.
+    Cue {
+        addr: Addr,
+        n: usize,
+        played: bool,
+    },
     Lane(LaneOp),
     Session(SessionOp),
     GameType(GameTypeOp),
@@ -580,6 +589,13 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let piece = Piece { length: o.length, auto, delay: o.delay.filter(|d| *d > 0), fade: o.fade };
             Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix, at: o.at.map(|n| n as usize), replace, piece }
         }
+        "CUE" => {
+            let addr = lane(p, 0)?;
+            let played = p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("PLAYED"));
+            let i = if played { 2 } else { 1 };
+            none_after(i + 1)?;
+            Command::Cue { addr, n: num(p.get(i).ok_or(Refusal::Missing)?)? as usize, played }
+        }
         "PLAY" => {
             let addr = lane(p, 0)?;
             // A second word that is a keyword starts the options; anything else is a clip.
@@ -808,7 +824,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
     for pair in p.chunks(2) {
         let k = pair[0].to_ascii_uppercase();
-        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "COLOR" | "ICON" | "PAD") {
+        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "SHUFFLE" | "COLOR" | "ICON" | "PAD") {
             return Err(Refusal::Bad);
         }
         let v = pair.get(1).ok_or(Refusal::Missing)?;
@@ -818,6 +834,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "RESUME" => s.resume = Some(on_off(v)?),
             "AUTO" => s.auto = Some(on_off(v)?),
             "LOOP" => s.looping = Some(on_off(v)?),
+            "SHUFFLE" => s.look.shuffle = Some(on_off(v)?),
             "PAD" => s.look.pad = Some(on_off(v)?),
             "COLOR" if none => s.look.color = Some(None),
             "COLOR" => s.look.color = Some(Some(crate::gametype::color(v).ok_or(Refusal::Bad)?)),
@@ -1321,6 +1338,13 @@ mod tests {
     /// Requirements: RP-83, RP-84, RP-85.
     #[test]
     fn preview_end_points_and_shuffle() {
+        let cue = |n, played| Ok(Command::Cue { addr: Addr { channel: 1, layer: Some(60) }, n, played });
+        assert_eq!(parse("CUE 1-60 3").cmd, cue(3, false));
+        assert_eq!(parse("cue 1-60 played 2").cmd, cue(2, true));
+        assert_eq!(parse("CUE 1-60").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("CUE 1-60 PLAYED").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("CUE 1 2").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("CUE 1-60 2 3").cmd, Err(Refusal::Bad));
         let a = Addr { channel: 1, layer: Some(60) };
         assert_eq!(
             parse("PLAY 1-60 goals/x PREVIEW").cmd,

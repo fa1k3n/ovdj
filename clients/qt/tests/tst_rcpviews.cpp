@@ -224,26 +224,29 @@ private slots:
         QCOMPARE(m[1].toMap().value("name").toString(), QStringLiteral("A → B"));
         QCOMPARE(m[1].toMap().value("st").toString(), "n");
         QCOMPARE(m[1].toMap().value("songs").toList().size(), 2);
-        views->makeMixNext("1-60", 2); // the song alone, before the mix
-        QVERIFY(gotCommand("MOVE 1-60 3 1"));
-        views->moveMix("1-60", 1, "1-60", 3); // to the end of its own pad
-        QVERIFY(gotCommand("MOVE 1-60 1 2 COUNT 2"));
-        views->moveMix("1-60", 1, "1-20", 99); // to the end of another
-        QVERIFY(gotCommand("MOVE 1-60 1 5 COUNT 2 TO 1-20"));
-        views->makeMixNext("1-60", 0); // played: again, as it was
-        QVERIFY(gotCommand("LOADBG 1-60 goals/a SEEK 1000 LENGTH 8000 AT 1"));
-        QVERIFY(gotCommand("LOADBG 1-60 goals/b SEEK 0 LENGTH 5000 AUTO MIX 1000 AT 2"));
-        views->removeMix("1-60", 1);
-        QVERIFY(gotCommand("CLEAR 1-60 2"));
-        QVERIFY(gotCommand("CLEAR 1-60 1"));
-        const qsizetype n = views->sent.size();
-        views->makeMixNext("1-60", 1);         // next already
-        views->moveMix("1-60", 1, "1-60", 1);  // where it is
-        views->moveMix("1-60", 1, "1-60", 2);  // where it is, seen from the other side
-        views->moveMix("1-60", 9, "1-20", 0);  // no such mix
-        QCOMPARE(views->sent.size(), n);
-        views->dropSong("goals/a", "1-60", 2);
-        QVERIFY(gotCommand("LOADBG 1-60 goals/a AT 3"));
+        const auto does = [&](auto what) {
+            const qsizetype n = views->sent.size();
+            what();
+            return views->sent.mid(n).join(" | ");
+        };
+        // a click: the order stays
+        QCOMPARE(does([&] { views->makeMixNext("1-60", 2); }), "CUE 1-60 3");
+        QCOMPARE(does([&] { views->makeMixNext("1-60", 0); }), "CUE 1-60 PLAYED 2");
+        QCOMPARE(does([&] { views->makeMixNext("1-60", 1); }), ""); // next already
+        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 3); }), "MOVE 1-60 1 2 COUNT 2");
+        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-20", 99); }), "MOVE 1-60 1 5 COUNT 2 TO 1-20");
+        QCOMPARE(does([&] { views->removeMix("1-60", 1); }), "CLEAR 1-60 2 | CLEAR 1-60 1");
+        // one that has played is as any other: the pad goes back to it, and on to the one that was next
+        QCOMPARE(does([&] { views->removeMix("1-60", 0); }), "CUE 1-60 PLAYED 2 | CLEAR 1-60 2 | CLEAR 1-60 1");
+        QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-60", 3); }), "CUE 1-60 PLAYED 2 | MOVE 1-60 1 4 COUNT 2");
+        QCOMPARE(does([&] { views->moveMix("1-60", 2, "1-60", 0); }), "CUE 1-60 PLAYED 2 | MOVE 1-60 5 1 | CUE 1-60 4");
+        QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-20", 99); }), "CUE 1-60 PLAYED 2 | MOVE 1-60 1 5 COUNT 2 TO 1-20");
+        QCOMPARE(does([&] { views->dropSong("goals/a", "1-60", 0); }), "CUE 1-60 PLAYED 2 | LOADBG 1-60 goals/a AT 1 | CUE 1-60 4");
+        QCOMPARE(does([&] { views->dropSong("goals/a", "1-60", 2); }), "LOADBG 1-60 goals/a AT 3");
+        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 1); }), ""); // where it is
+        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 2); }), ""); // where it is, seen from the other side
+        QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-60", 1); }), "");
+        QCOMPARE(does([&] { views->moveMix("1-60", 9, "1-20", 0); }), "");
     }
     void theSongsToDragIn() {
         const QVariantList all = views->library("");

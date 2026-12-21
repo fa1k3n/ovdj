@@ -439,7 +439,7 @@ QList<LaneSong> laneSongs(const QJsonObject &lane) {
     QList<LaneSong> out;
     const QJsonArray played = lane.value("played").toArray();
     for (qsizetype i = played.size() - 1; i >= 0; --i)
-        out << LaneSong{played[i].toObject().value("clip").toString(), "x", 0, played[i].toObject().value("missing").toBool(), played[i].toObject().value("auto").toBool()};
+        out << LaneSong{played[i].toObject().value("clip").toString(), "x", 0, played[i].toObject().value("missing").toBool(), played[i].toObject().value("auto").toBool(), int(-i)};
     const QJsonObject fg = lane.value("foreground").toObject(), sus = lane.value("suspended").toObject();
     // A preview (#77) leaves the lane as it was, so it is no song of the lane (#82): the song it covers, if any,
     // is the one playing. previewClip() tells which song is previewed.
@@ -448,10 +448,14 @@ QList<LaneSong> laneSongs(const QJsonObject &lane) {
         out << LaneSong{now.value("clip").toString(), "p", 0, false, now.value("auto").toBool()};
     const QJsonObject bg = lane.value("background").toObject();
     int entry = 1;
-    if (!bg.value("clip").toString().isEmpty())
-        out << LaneSong{bg.value("clip").toString(), "n", entry++, bg.value("missing").toBool(), bg.value("auto").toBool()};
-    for (const QJsonValue &w : lane.value("waiting").toArray())
-        out << LaneSong{w.toObject().value("clip").toString(), "w", entry++, w.toObject().value("missing").toBool(), w.toObject().value("auto").toBool()};
+    if (!bg.value("clip").toString().isEmpty()) {
+        out << LaneSong{bg.value("clip").toString(), "n", entry, bg.value("missing").toBool(), bg.value("auto").toBool(), entry};
+        ++entry;
+    }
+    for (const QJsonValue &w : lane.value("waiting").toArray()) {
+        out << LaneSong{w.toObject().value("clip").toString(), "w", entry, w.toObject().value("missing").toBool(), w.toObject().value("auto").toBool(), entry};
+        ++entry;
+    }
     return out;
 }
 
@@ -462,7 +466,7 @@ QList<LaneMix> laneMixes(const QList<LaneSong> &songs) {
         // what has played and what waits are one mix only around the song that plays
         const bool joined = s.joined && i && !(songs[i - 1].st == "x" && s.entry > 0);
         if (!joined)
-            out << LaneMix{s.st, i, 0, 0, 0};
+            out << LaneMix{s.st, i, 0, 0, 0, s.place};
         LaneMix &m = out.last();
         ++m.size;
         if (s.st == "p")
@@ -479,12 +483,16 @@ QList<LaneMix> laneMixes(const QList<LaneSong> &songs) {
     return out;
 }
 
-int entryBefore(const QList<LaneMix> &mixes, int before) {
-    int at = 1;
-    for (int i = 0; i < mixes.size(); ++i)
-        if (mixes[i].count && (i < before || mixes[i].st == "p"))
-            at = mixes[i].entry + mixes[i].count;
-    return at;
+int placeBefore(const QList<LaneMix> &mixes, int before) {
+    int end = 1; // after what comes last, or what is left of the mix that plays
+    for (int i = 0; i < mixes.size(); ++i) {
+        const LaneMix &m = mixes[i];
+        if (m.count)
+            end = m.entry + m.count;
+        if (i >= before && m.st != "p")
+            return m.st == "x" ? m.place : m.entry;
+    }
+    return end;
 }
 
 QString loadAgain(const QString &addr, const QJsonObject &e, int at) {

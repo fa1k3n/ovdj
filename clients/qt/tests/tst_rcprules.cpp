@@ -242,13 +242,13 @@ private slots:
         const char *mid = R"({"played":[{"clip":"a"},{"clip":"z"}],"foreground":{"clip":"b","auto":true},
             "background":{"clip":"c","auto":true},"waiting":[{"clip":"d"},{"clip":"e"}]})";
         QCOMPARE(say(mid), QStringList({"x 0+1 e0+0", "p 1+3 e1+1", "n 4+1 e2+1", "w 5+1 e3+1"}));
-        // nothing is put before what has played, or into what plays
+        // a place among what has played counts down from 0; nothing is put into what plays
         const QList<LaneMix> m = laneMixes(laneSongs(J(mid)));
-        QCOMPARE(entryBefore(m, 0), 2);
-        QCOMPARE(entryBefore(m, 2), 2);
-        QCOMPARE(entryBefore(m, 3), 3);
-        QCOMPARE(entryBefore(m, 4), 4);
-        QCOMPARE(entryBefore({}, 0), 1);
+        QCOMPARE(placeBefore(m, 0), -1);
+        QCOMPARE(placeBefore(m, 2), 2);
+        QCOMPARE(placeBefore(m, 3), 3);
+        QCOMPARE(placeBefore(m, 4), 4);
+        QCOMPARE(placeBefore({}, 0), 1);
     }
     void aPlayedSongIsLoadedAsItWas() {
         QCOMPARE(loadAgain("1-20", J(R"({"clip":"a b","seek":500})"), 1), "LOADBG 1-20 \"a b\" AT 1");

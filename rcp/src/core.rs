@@ -196,6 +196,8 @@ pub struct Lane {
     pub mix: u64,
     /// LOOP: after the last song, Played goes back to waiting and the lane starts over.
     pub looping: bool,
+    /// SHUFFLE: what waits is in a random order, a new one each time the lane starts over.
+    pub shuffle: bool,
     /// Songs that failed in a row since the last one that played (AUTO skips them; a full round stops it).
     pub fails: usize,
     /// Each song's start point on this lane (the last one used), in ms; a song not here starts at 0.
@@ -226,6 +228,7 @@ impl Lane {
             auto: false,
             mix: 0,
             looping: false,
+            shuffle: false,
             fails: 0,
             starts: BTreeMap::new(),
             ends: BTreeMap::new(),
@@ -247,6 +250,9 @@ impl Lane {
         if self.pad {
             v["pad"] = true.into();
         }
+        if self.shuffle {
+            v["shuffle"] = true.into();
+        }
     }
 
     fn set_look(&mut self, look: &crate::line::LaneLook) {
@@ -258,6 +264,9 @@ impl Lane {
         }
         if let Some(p) = look.pad {
             self.pad = p;
+        }
+        if let Some(s) = look.shuffle {
+            self.shuffle = s;
         }
     }
 
@@ -707,6 +716,30 @@ impl Core {
                 self.put_list(*addr, list, false, &mut fx);
                 Reply::Ok
             }
+            // The lane's place in its list: nothing changes order. One past the last: nothing is next.
+            Command::Cue { addr, n, played } => {
+                let mut list = self.list(*addr)?;
+                let lane = self.lane(*addr)?;
+                if *n < 1 || *n > if *played { lane.played.len() } else { list.len() + 1 } {
+                    return Err(403);
+                }
+                if *played {
+                    for c in lane.played.drain(..*n) {
+                        list.push_front(c);
+                    }
+                } else {
+                    for c in list.drain(..*n - 1) {
+                        lane.played.insert(0, c);
+                    }
+                }
+                lane.fails = 0;
+                if *played || *n > 1 {
+                    self.put_list(*addr, list, true, &mut fx);
+                    self.waiting_event(*addr, &mut fx); // Played goes with it
+                    self.wrap(*addr, &mut fx);
+                }
+                Reply::Ok
+            }
             // One step, so it cannot race with another screen or a song ending as CLEAR and LOADBG AT could.
             Command::Move { addr, from, to, count, into } => {
                 let mut list = self.list(*addr)?;
@@ -803,25 +836,7 @@ impl Core {
             Command::Shuffle(addr) => {
                 self.lane(*addr)?;
                 self.rng ^= now.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
-                // Whole mixes move, never a song out of one (#98).
-                let mut mixes: Vec<Vec<Cue>> = Vec::new();
-                for c in self.list(*addr)? {
-                    match mixes.last_mut() {
-                        Some(m) if c.piece.auto => m.push(c),
-                        _ => mixes.push(vec![c]),
-                    }
-                }
-                // The cue stays (the operator sees it as the next one), after what is left of the mix that plays;
-                // what waits behind it gets a new order.
-                let rest = self.lane(*addr)?.fg.is_some() && mixes.first().is_some_and(|m| m[0].piece.auto);
-                let first = 1 + usize::from(rest);
-                if mixes.len() > first + 1 {
-                    for i in (first + 1..mixes.len()).rev() {
-                        let j = first + (self.random() % (i - first + 1) as u64) as usize;
-                        mixes.swap(i, j);
-                    }
-                    self.put_list(*addr, mixes.into_iter().flatten().collect(), false, &mut fx);
-                }
+                self.shuffle_waiting(*addr, &mut fx);
                 Reply::Ok
             }
             Command::Lane(op) => self.lane_op(op, &mut fx)?,
@@ -1012,7 +1027,13 @@ impl Core {
         }
         fx.ev("PLAY", ev);
         fx.audio.push(Audio::Start { lane: a, clip: fg.clip.clone(), from: fg.pos, fade_in: mix });
-        self.channels.get_mut(&a.channel).expect("channel").lanes.get_mut(&layer).expect("lane").fg = Some(fg);
+        let lane = self.channels.get_mut(&a.channel).expect("channel").lanes.get_mut(&layer).expect("lane");
+        let round = lane.shuffle && lane.looping && lane.entries() == 0 && !fg.preview;
+        lane.fg = Some(fg);
+        if round {
+            self.rng ^= now.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+            self.shuffle_round(a, fx);
+        }
     }
 
     /// Before lane `a` sounds: end the lanes above it and cover the sounding lanes below it. Lanes playing
@@ -1199,6 +1220,52 @@ impl Core {
         }
     }
 
+    /// Songs as the mixes they are: whole mixes move, never a song out of one (#98).
+    fn mixes(songs: impl IntoIterator<Item = Cue>) -> Vec<Vec<Cue>> {
+        let mut mixes: Vec<Vec<Cue>> = Vec::new();
+        for c in songs {
+            match mixes.last_mut() {
+                Some(m) if c.piece.auto => m.push(c),
+                _ => mixes.push(vec![c]),
+            }
+        }
+        mixes
+    }
+
+    fn shuffled(&mut self, mixes: &mut [Vec<Cue>]) {
+        for i in (1..mixes.len()).rev() {
+            let j = (self.random() % (i + 1) as u64) as usize;
+            mixes.swap(i, j);
+        }
+    }
+
+    /// The cue stays (the operator sees it as the next one), after what is left of the mix that plays; what waits behind it
+    /// gets a new order.
+    fn shuffle_waiting(&mut self, a: Addr, fx: &mut Fx) {
+        let mut mixes = Core::mixes(self.list(a).expect("lane"));
+        let rest = self.lane(a).expect("lane").fg.is_some() && mixes.first().is_some_and(|m| m[0].piece.auto);
+        let first = 1 + usize::from(rest);
+        if mixes.len() > first + 1 {
+            self.shuffled(&mut mixes[first..]);
+            self.put_list(a, mixes.into_iter().flatten().collect(), false, fx);
+        }
+    }
+
+    /// The last song of a round starts, and the lane will start over: which song is first then is chosen now, as an AUTO
+    /// lane tells the sound edge of it before this one ends. The others get their order in `wrap`.
+    fn shuffle_round(&mut self, a: Addr, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        let mut mixes = Core::mixes(lane.played.iter().rev().cloned());
+        // The mix that plays has its first songs in Played: they stay the last.
+        let own = lane.fg.as_ref().and_then(|f| f.cue.as_ref()).is_some_and(|c| c.piece.auto);
+        let n = mixes.len().saturating_sub(usize::from(own));
+        if n > 1 {
+            self.shuffled(&mut mixes[..n]);
+            self.lane(a).expect("lane").played = mixes.into_iter().flatten().rev().collect();
+            self.waiting_event(a, fx);
+        }
+    }
+
     fn wrap(&mut self, a: Addr, fx: &mut Fx) {
         let lane = self.lane(a).expect("lane");
         if !lane.looping || lane.fg.is_some() || lane.entries() > 0 || lane.played.is_empty() {
@@ -1210,6 +1277,9 @@ impl Core {
         self.cued(a, false, fx);
         // Played is empty now: screens hear it even when nothing waits (a single song).
         self.waiting_event(a, fx);
+        if self.lane(a).expect("lane").shuffle {
+            self.shuffle_waiting(a, fx);
+        }
     }
 
     /// What lane `l` plays next on its own: the cue, or on a LOOP lane with nothing cued the song it starts over
@@ -1632,6 +1702,9 @@ impl Core {
                         if l.pad {
                             line += " PAD ON";
                         }
+                        if l.shuffle {
+                            line += " SHUFFLE ON";
+                        }
                         lines.push(line);
                     }
                 }
@@ -1666,7 +1739,7 @@ impl Core {
             LaneOp::Set { addr, name, resume, auto, mix, looping, look } => {
                 let name = name.as_deref().map(Core::lane_name).transpose()?;
                 let lane = self.lane(*addr)?;
-                let looks = |l: &Lane| (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.pad);
+                let looks = |l: &Lane| (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.pad, l.shuffle);
                 let before = looks(lane);
                 lane.set_look(look);
                 if let Some(n) = name {
@@ -1686,6 +1759,10 @@ impl Core {
                 }
                 if looks(lane) != before {
                     lane_event(*addr, lane, fx);
+                }
+                // SHUFFLE turned on: what waits is shuffled now.
+                if lane.shuffle && !before.8 {
+                    self.shuffle_waiting(*addr, fx);
                 }
                 // LOOP turned on for a lane that has played everything: it starts over now.
                 self.wrap(*addr, fx);
@@ -2752,6 +2829,93 @@ mod tests {
             orders.insert(now);
         }
         assert!(orders.len() > 10, "a new order each time, mostly: {}", orders.len());
+    }
+
+    /// Requirements: RP-101.
+    #[test]
+    fn a_shuffled_lane_plays_each_song_once_a_round() {
+        // As a press lane and as one that runs by itself; one mix among the songs.
+        for auto in [false, true] {
+            let mut c = core();
+            for n in 0..6 {
+                c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
+                let line = format!("LOADBG 1-60 p/{n}{}", if n == 3 { " AUTO" } else { "" });
+                let Ok(cmd) = crate::line::parse(&line).cmd else { panic!("{line}") };
+                c.apply(&cmd, 0).unwrap();
+            }
+            c.apply(&set_auto(60, auto, Some(0)), 0).unwrap();
+            let set = |c: &mut Core, what: &str| {
+                let Ok(cmd) = crate::line::parse(&format!("LANE SET 1-60 {what}")).cmd else { panic!("{what}") };
+                c.apply(&cmd, 77).unwrap()
+            };
+            set(&mut c, "LOOP ON");
+            set(&mut c, "SHUFFLE ON");
+            assert_eq!(c.info(Some(at(60)), 0).unwrap()["shuffle"], true);
+            assert_eq!(list(&c, 60)[0], "p/0", "the next one stays");
+            let (mut now, mut heard, mut rounds) = (1_000, Vec::new(), BTreeSet::new());
+            for _ in 0..12 {
+                for i in 0..6 {
+                    if c.channels[&1].lanes[&60].fg.is_none() {
+                        c.apply(&press(60), now).unwrap();
+                    }
+                    heard.push(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip.clone());
+                    if auto && i == 5 {
+                        // what the edge would be told is what comes
+                        let next = Core::next_clip(&c.channels[&1].lanes[&60]).unwrap().to_string();
+                        assert_ne!(Some(&next), heard.last(), "not the same twice in a row");
+                        c.tick(now + 1_000);
+                        assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, next);
+                    } else {
+                        c.tick(now + 1_000);
+                    }
+                    now += 1_000;
+                }
+                let round = std::mem::take(&mut heard);
+                assert_eq!(round.iter().collect::<BTreeSet<_>>().len(), 6, "each once: {round:?}");
+                let i = round.iter().position(|x| x == "p/2").unwrap();
+                assert_eq!(round.get(i + 1).map(String::as_str), Some("p/3"), "the mix is whole: {round:?}");
+                rounds.insert(round);
+            }
+            assert!(rounds.len() > 6, "a new order each round: {}", rounds.len());
+        }
+        // Without LOOP it stops when all have played.
+        let mut c = core();
+        for n in ["goals/a", "goals/b"] {
+            c.apply(&load(n, 60), 0).unwrap();
+        }
+        let Ok(on) = crate::line::parse("LANE SET 1-60 SHUFFLE ON").cmd else { panic!() };
+        c.apply(&on, 0).unwrap();
+        for t in 0..2 {
+            c.apply(&press(60), t).unwrap();
+            c.apply(&stop(60, 0), t).unwrap();
+        }
+        assert_eq!(c.apply(&press(60), 9).unwrap_err(), 404);
+    }
+
+    /// Requirements: RP-100.
+    #[test]
+    fn cue_chooses_the_next_song_and_keeps_the_order() {
+        let mut c = core();
+        for n in 0..5 {
+            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
+            c.apply(&load(&format!("p/{n}"), 60), 0).unwrap();
+        }
+        let played = |c: &Core| c.channels[&1].lanes[&60].played.iter().map(|x| x.clip.clone()).collect::<Vec<_>>();
+        let cue = |n, played| Command::Cue { addr: at(60), n, played };
+        let (_, fx) = c.apply(&cue(4, false), 0).unwrap();
+        assert!(names(&fx).contains(&"LOADBG") && names(&fx).contains(&"WAITING"), "{:?}", names(&fx));
+        assert_eq!((list(&c, 60), played(&c)), (vec!["p/3".into(), "p/4".into()], vec!["p/2".into(), "p/1".into(), "p/0".into()]));
+        c.apply(&cue(2, true), 0).unwrap();
+        assert_eq!((list(&c, 60).join(" "), played(&c)), ("p/1 p/2 p/3 p/4".into(), vec!["p/0".to_string()]));
+        assert!(c.apply(&cue(1, false), 0).unwrap().1.events.is_empty(), "next already");
+        for bad in [cue(0, false), cue(6, false), cue(0, true), cue(2, true)] {
+            assert_eq!(c.apply(&bad, 0).unwrap_err(), 403);
+        }
+        c.apply(&press(60), 0).unwrap();
+        assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, "p/1", "a press plays it");
+        // Past the last: nothing is next.
+        c.apply(&cue(4, false), 0).unwrap();
+        assert!(list(&c, 60).is_empty());
     }
 
     /// Requirements: RP-98.

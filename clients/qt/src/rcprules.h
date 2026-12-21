@@ -144,6 +144,8 @@ struct LaneSong {
     bool missing = false;
     /// It starts by itself after the one before (`AUTO`, #98).
     bool joined = false;
+    /// Its place in the lane's plan: its entry, or 0 for the last one played, -1 for the one before it, and so on.
+    int place = 0;
 };
 /// A lane's songs in the order it plays them: played (newest first), playing, the cue, waiting. A preview is
 /// not one of them (#82).
@@ -155,11 +157,12 @@ struct LaneMix {
     int first = 0, size = 0;
     /// Its songs that can be moved or removed: the first one's entry (0: none) and how many.
     int entry = 0, count = 0;
+    /// The place of its first song; without meaning when that is the one that plays.
+    int place = 0;
 };
 QList<LaneMix> laneMixes(const QList<LaneSong> &songs);
-/// The entry something put before mix `before` gets (one past the last mix: at the end). Never before or inside what
-/// plays, or before what has played.
-int entryBefore(const QList<LaneMix> &mixes, int before);
+/// The place something put before mix `before` gets (one past the last mix: at the end). Never inside a mix that plays.
+int placeBefore(const QList<LaneMix> &mixes, int before);
 /// LOADBG for a played entry, as it was: its part of the song and how it starts.
 QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
 /// The song a lane previews now (`PLAY … PREVIEW`), else empty.
