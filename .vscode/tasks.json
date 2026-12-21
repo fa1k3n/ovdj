@@ -11,7 +11,7 @@
       "problemMatcher": ["$rustc", "$gcc"]
     },
     {
-      "label": "RinkDJ: build and run engine only on laptop",
+      "label": "RinkDJ: build and run server only on laptop",
       "type": "shell",
       "command": "packaging/laptop-deploy.sh --no-client",
       "group": "build",
@@ -24,16 +24,16 @@
       "problemMatcher": []
     },
     {
-      "label": "RinkDJ: engine tests",
+      "label": "RinkDJ: Rust tests",
       "type": "shell",
-      "command": "cargo test",
+      "command": "cargo test --workspace",
       "group": "test",
       "problemMatcher": ["$rustc"]
     },
     {
       "label": "RinkDJ: desktop client tests (unit and Robot)",
       "type": "shell",
-      "command": "cargo build --release && cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build && ctest --test-dir clients/qt/build --output-on-failure",
+      "command": "cargo build --release -p rinkdj-rcp --features server,spotify && cargo build --release -p rinkdj-deck && cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build && ctest --test-dir clients/qt/build --output-on-failure",
       "group": "test",
       "problemMatcher": ["$gcc"]
     }

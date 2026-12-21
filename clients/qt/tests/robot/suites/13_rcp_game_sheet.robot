@@ -9,7 +9,6 @@ Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start RinkDJ On The Fake
-    Start Engine
     Start Fake RCP
     Start Client
     Resize Window    1366    768

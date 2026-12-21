@@ -1,14 +1,15 @@
 *** Settings ***
-Documentation     Starting and stopping RinkDJ for a suite: a fresh engine with the demo game, the desktop client, and a second controller.
+Documentation     Starting and stopping RinkDJ for a suite: a fresh RCP server with its demo clips and the desktop client.
 Library           ../RinkDJ.py
 
 *** Keywords ***
 Start RinkDJ
-    Start Engine
-    Start Client
-    Client Should Be Connected
-    Connect Controller
-    Text Should Be    sb-home-score    2
+    [Arguments]    @{server}
+    Start RCP Server    @{server}
+    Start Client    --rcp-terminal
+    RCP Should Be Connected
+    Resize Window    1366    768
+    Should Be Visible    rcp-ingame
 
 Stop RinkDJ
     Stop Everything
@@ -18,11 +19,11 @@ Screenshot If Failed
 
 Go To
     [Arguments]    ${view}
-    # With an RCP server In-game is the RCP screen (#14): its nav leads to the other views
-    ${rcp}=    Run Keyword And Return Status    Should Be Visible    rcp-ingame    timeout=0.3s
-    IF    ${rcp} and '${view}' != 'in-game'    Click    rcp-nav-planning
+    # In-game is the RCP screen over the whole window (#14): its nav leads to the other views
+    ${ingame}=    Run Keyword And Return Status    Should Be Visible    rcp-ingame    timeout=0.3s
+    IF    ${ingame} and '${view}' != 'in-game'    Click    rcp-nav-planning
     Click    nav-${view}
-    IF    '${view}' == 'in-game' and ${rcp}
+    IF    '${view}' == 'in-game'
         Should Be Visible    rcp-ingame
     ELSE
         Should Be Visible    view-${view}

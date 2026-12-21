@@ -7,7 +7,6 @@ Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start RinkDJ With RCP
-    Start Engine
     Start RCP Server
     Start Client    --rcp-terminal
     Client Should Be Connected
@@ -33,7 +32,7 @@ The Flag Opens The Terminal And Nothing On The Screens Points To It
     [Tags]    DC-17
     Should Be Visible    term-input
     Text Should Contain    term-address    127.0.0.1:
-    ${hint}=    Get Text    footer-engine
+    ${hint}=    Get Text    footer-server
     Should Not Contain    ${hint}    RCP
     Terminal Shot    opened
 

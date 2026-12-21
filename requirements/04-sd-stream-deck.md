@@ -2,20 +2,20 @@
 
 A Stream Deck XL (32 keys, 8 × 4) plugged into the computer that runs RinkDJ. The deck is one more controller: it shows the game's state and sends the same commands as the others.
 
-**Architecture (#21).** The deck moves out of the engine into `rinkdj-deck` (`deck/`), a small helper that is an ordinary RCP client of `rinkdj-rcp`. The desktop app starts and stops it; it also runs on its own, next to Bitfocus Companion. The key faces, their pictures and the USB device are one crate, shared with the engine, which keeps its own deck (SD-01 to SD-10, a layout of the engine's slots) until #23 retires the engine. Only one program can use a deck at a time: the engine with `--no-deck` while the helper runs.
+**Architecture (#21, #23).** The deck is driven by `rinkdj-deck` (`deck/`), a small helper that is an ordinary RCP client of `rinkdj-rcp`. The desktop app starts and stops it; it also runs on its own, next to Bitfocus Companion. Until #23 the old engine had a deck of its own (a layout of the engine's slots); the rows that applied only to that are Retired, and the rest now mean the helper.
 
 | ID | Requirement | Pri | Ver | Status |
 |----|-------------|-----|-----|--------|
-| SD-01 | The engine finds a Stream Deck XL when it starts or when it is plugged in later, and finds it again after it is unplugged and plugged back, without a restart. The helper does the same. | M | D | Implemented |
-| SD-02 | The engine runs as usual without a Stream Deck. Every controller shows whether a deck is connected. | M | T | Implemented |
-| SD-03 | The default layout has a key for each of the first eight slots in the top row; Fade out, Pause or Play, Next and Auto-advance; +1 and −1 for each team; the clock and the period; and the track that plays, with its time left. | M | T | Implemented |
-| SD-04 | A slot's key shows its icon, its name and its colour, and the track that comes next. The key of the slot that plays is lit. A slot whose tracks have all played is gray. | M | T | Implemented |
-| SD-05 | The keys follow a change made on any controller within a second. | M | T | Implemented |
-| SD-06 | A key press acts within 100 ms. New game is a key that must be held for 2 seconds. | M | T | Implemented |
-| SD-07 | The deck uses a skin (LCARS, Solarized Dark or Solarized Light), and its brightness can be set. The engine's deck keeps them in the engine; the helper's in its own file, `~/.config/rinkdj/deck.json`, set in the desktop app's Settings and read again when it changes. | S | T | Implemented |
-| SD-08 | The Deck view of the web and desktop clients shows the same keys as the engine's deck and can press them, also when no deck is plugged in. | S | T | Implemented |
+| SD-01 | `rinkdj-deck` finds a Stream Deck XL when it starts or when it is plugged in later, and finds it again after it is unplugged and plugged back, without a restart. | M | D | Implemented |
+| SD-02 | `rinkdj-deck` runs as usual without a Stream Deck. The desktop app's Settings show whether a deck is plugged in (SD-12). | M | T | Implemented |
+| SD-03 | The default layout has a key for each of the first eight slots in the top row; Fade out, Pause or Play, Next and Auto-advance; +1 and −1 for each team; the clock and the period; and the track that plays, with its time left. Replaced by SD-13 and SD-14. | M | T | Retired |
+| SD-04 | A slot's key shows its icon, its name and its colour, and the track that comes next. The key of the slot that plays is lit. A slot whose tracks have all played is gray. Replaced by SD-14 and SD-17. | M | T | Retired |
+| SD-05 | The keys follow a change made on any controller within a second. Replaced by SD-14. | M | T | Retired |
+| SD-06 | A key press acts within 100 ms. New game is a key that must be held for 2 seconds (SD-15). | M | T | Implemented |
+| SD-07 | The deck uses a skin (LCARS, Solarized Dark or Solarized Light), and its brightness can be set. The helper keeps them in its own file, `~/.config/rinkdj/deck.json`, set in the desktop app's Settings and read again when it changes. | S | T | Implemented |
+| SD-08 | The Deck view of the web and desktop clients shows the same keys as the engine's deck and can press them, also when no deck is plugged in. No replacement: the desktop app has no Deck view (DC-37). | S | T | Retired |
 | SD-09 | The package installs a udev rule, so that the user can use the deck without root. | M | I | Implemented |
-| SD-10 | The key pictures and the layout are tested without a deck. | M | I | Implemented |
+| SD-10 | The key pictures and the key layout are tested without a deck. | M | I | Implemented |
 | SD-11 | `rinkdj-deck` drives the deck as an RCP client: `HELLO 0.1 deck-<host>`, SUBSCRIBE, a keepalive PING every 5 s, REQ-tagged commands, and a reconnect with backoff. It runs with the desktop app or on its own (`--rcp HOST:PORT`, default 127.0.0.1:5270). Without the server every key is gray and does nothing. | M | T | Implemented |
 | SD-12 | The desktop app's Settings have a Stream Deck switch (off by default, remembered). On, the app starts `rinkdj-deck --rcp <its RCP address>`, starts it again if it stops, and shows whether it is connected and whether a deck is plugged in; off, or when the app quits or crashes, the helper stops. | M | T | Implemented |
 | SD-13 | The helper's keys map to lanes by role, as the web screen's pads: a tap plays a lane's cue, and stops a playing lane with an 800 ms fade; a sound-effect pad (SD-18; before #65, channel 2) plays its one sound by name, ALONGSIDE. Stop music sends `STOP lane MIX 800` lane by lane, the lowest layer first; Stop now the same with `MIX 0`; Announce ducks every channel and brings them back. | M | T | Implemented |
@@ -40,3 +40,5 @@ A Stream Deck XL (32 keys, 8 × 4) plugged into the computer that runs RinkDJ. T
 **Verification of the lane's look (2026-12-21, Fedora 45, #65):**
 - `cargo test -p rinkdj-deck`: the colour and icon checks (`face::tests`), the keys' look from the lane or picked by its name, the sound-effect pads from `PAD ON` and the keys following a `LANE` change (`keys::tests`), every RCP icon having a picture inside its box, lane colours drawn as they are in every skin with ink that reads on them, and path icons drawn clipped with markup kept out (`render::tests`, rendered to an image buffer); `tests/rcp.rs` sets `COLOR`, `ICON`, `PAD ON` and then `NONE` on another screen of a real RCP hub and sees the keys follow (SD-17 to SD-19).
 - Not tried on a real Stream Deck XL.
+
+**#23 (2026-12-21):** the engine, its deck and the Robot suite `08_deck.robot` are gone; the "Verification (2026-12-19)" lines above refer to the removed engine. The helper's checks are the ones listed since #21 (`cargo test -p rinkdj-deck`, `tst_deckhelper`, `11_deck_helper.robot`).

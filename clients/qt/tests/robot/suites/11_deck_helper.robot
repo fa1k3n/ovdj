@@ -10,7 +10,6 @@ Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start RinkDJ With RCP
-    Start Engine
     Start RCP Server
     Start Client
     Client Should Be Connected

@@ -1,6 +1,6 @@
 # RP: RCP server
 
-The RCP server (`rcp/`, the `rinkdj-rcp` binary) plays the music of the game and speaks the RinkDJ Control Protocol, a CasparCG/AMCP-style text protocol, to every screen over TCP and WebSocket. It replaces the old engine (#23). The protocol is described in `rcp/README.md` and the "RinkDJ Control Protocol (RCP) specification" doc; these requirements are what the server does, as built on `rcp-core`.
+The RCP server (`rcp/`, the `rinkdj-rcp` binary) plays the music of the game and speaks the RinkDJ Control Protocol, a CasparCG/AMCP-style text protocol, to every screen over TCP and WebSocket. It replaced the old engine, removed in #23. The protocol is described in `rcp/README.md` and the "RinkDJ Control Protocol (RCP) specification" doc; these requirements are what the server does, as built on `rcp-core`.
 
 How each requirement is checked: T is `cargo test -p rinkdj-rcp --all-features` (CI runs it). The tests that verify a requirement name its ID: a session file in `rcp/tests/sessions/` has a line `# Requirements: RP-nn, …` at its top, and the Rust tests name it in their doc comments. In "Verified by", a `.rcp` name is a session file (played by `rcp/tests/sessions.rs`), `core::name` a unit test in `rcp/src/core.rs` (and so on for the other modules), and `server.rs`, `restart.rs` and `failures.rs` the integration tests in `rcp/tests/`. I is inspection of the code.
 
