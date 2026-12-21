@@ -267,7 +267,10 @@ Item {
                     Txt { text: v.pad && v.pad.pad ? qsTr("Its sound") : qsTr("Songs loaded with this pad"); px: 12; color: Rink.mute } }
                 Field { id: find; objectName: "gt-find"; width: parent.width; placeholderText: qsTr("Search the music folder, or paste a Spotify link")
                         readonly property bool link: /^(http|spotify:)/i.test(text.trim())
-                        onAccepted: if (link && RcpViews.add(ed.addr, text)) text = "" }
+                        onAccepted: {
+                            const hit = link ? null : RcpViews.findSongs(text, 1)[0]
+                            if (RcpViews.add(ed.addr, hit ? hit.clip : text)) text = ""
+                        } }
                 Column { width: parent.width; visible: found.count > 0
                     Repeater { id: found; model: find.link || find.text.trim().length < 2 ? [] : (Rcp.connected, RcpViews.findSongs(find.text, 6))
                         Rectangle { required property var modelData; required property int index

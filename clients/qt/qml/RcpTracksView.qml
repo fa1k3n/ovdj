@@ -150,24 +150,31 @@ Item {
                 Field { id: link; objectName: "add-link"; width: Math.min(520, add.width * 0.5)
                         placeholderText: qsTr("Search the music folder, or paste a Spotify link")
                         readonly property bool isLink: /^(http|spotify:)/i.test(text.trim())
-                        onAccepted: addBtn.clicked()
-                    Rectangle {
-                        y: parent.height + 4; width: parent.width; height: hits.height + 8; radius: Rink.radius; color: Rink.panel2; border.width: 1; border.color: Rink.line
-                        visible: hits.count > 0
-                        Column { x: 4; y: 4; width: parent.width - 8
-                            property alias count: found.count
-                            id: hits
-                            Repeater { id: found; model: link.isLink || link.text.trim().length < 2 ? [] : RcpViews.findSongs(link.text, 6)
-                                Rectangle { required property var modelData; required property int index
-                                    objectName: "add-found-" + index
-                                    property string text: modelData.title
-                                    width: hits.width; height: 32; radius: Rink.radius / 2; color: fm.containsMouse ? Rink.line : "transparent"
-                                    Txt { x: 10; width: parent.width - 80; anchors.verticalCenter: parent.verticalCenter; text: modelData.title; px: 13; color: Rink.strong }
-                                    Txt { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: modelData.length ? Util.fmt(modelData.length) : ""; num: true; px: 12; color: Rink.mute }
-                                    MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { RcpViews.add(v.s.addr, modelData.clip); link.text = "" } } } } }
-                    } }
+                        readonly property var hits: isLink || text.trim().length < 2 ? [] : RcpViews.findSongs(text, 6)
+                        property int pick: 0       // the song Enter and Add take
+                        onTextChanged: pick = 0
+                        Keys.onDownPressed: pick = Math.min(hits.length - 1, pick + 1)
+                        Keys.onUpPressed: pick = Math.max(0, pick - 1)
+                        onAccepted: add.take(pick) }
                 Btn { id: addBtn; objectName: "btn-add-link"; height: 40; kind: "acc"; text: qsTr("Add"); enabled: link.text.trim() !== "" && !!v.s.addr
-                      onClicked: { if (RcpViews.add(v.s.addr, link.text)) link.text = "" } }
+                      onClicked: add.take(link.pick) }
+            }
+            /// Adds a song found, or else what is written: a link, or a clip's whole name.
+            function take(i) { if (v.s.addr && RcpViews.add(v.s.addr, link.hits[i] ? link.hits[i].clip : link.text)) link.text = "" }
+            // what is found, under the field: beside it, not in it, or the field takes the clicks
+            Rectangle {
+                x: link.parent.x + link.x; y: link.height + 4; width: link.width; height: hits.height + 8
+                radius: Rink.radius; color: Rink.panel2; border.width: 1; border.color: Rink.line
+                visible: link.hits.length > 0
+                Column { id: hits; x: 4; y: 4; width: parent.width - 8
+                    Repeater { model: link.hits
+                        Rectangle { required property var modelData; required property int index
+                            objectName: "add-found-" + index
+                            property string text: modelData.title
+                            width: hits.width; height: 32; radius: Rink.radius / 2; color: index === link.pick ? Rink.line : "transparent"
+                            Txt { x: 10; width: parent.width - 80; anchors.verticalCenter: parent.verticalCenter; text: modelData.title; px: 13; color: Rink.strong }
+                            Txt { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: modelData.length ? Util.fmt(modelData.length) : ""; num: true; px: 12; color: Rink.mute }
+                            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: link.pick = index; onClicked: add.take(index) } } } }
             }
         }
         ListView {

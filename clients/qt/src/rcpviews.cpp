@@ -312,13 +312,19 @@ bool RcpViews::add(const QString &addr, const QString &text) {
     return true;
 }
 
+/// As people type it: small letters, no accents, and no apostrophes or dashes ("own/Lioness – Lejoninnorna").
+static QString plain(const QString &s) {
+    static const QRegularExpression none("[\\p{M}'’`]"), space("[^\\p{L}\\p{N}]+");
+    return s.normalized(QString::NormalizationForm_KD).toLower().remove(none).replace(space, " ");
+}
+
 QVariantList RcpViews::findSongs(const QString &text, int most) const {
-    const QStringList words = text.toLower().split(' ', Qt::SkipEmptyParts);
+    const QStringList words = plain(text).split(' ', Qt::SkipEmptyParts);
     QVariantList out;
     if (words.isEmpty())
         return out;
     for (const QString &c : m_client->clips()) {
-        const QString hay = c.toLower() + " " + title(c).toLower();
+        const QString hay = plain(c + " " + title(c));
         if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
             continue;
         out << QVariantMap{{"clip", c}, {"title", title(c)}, {"folder", c.section('/', 0, -2)}, {"length", m_client->clipLength(c) / 1000.0}};
