@@ -79,6 +79,12 @@ pub struct MatchSet {
     pub away: Option<u32>,
     pub period: Option<u32>,
     pub clock: Option<String>,
+    /// `HOMENAME "x"` / `AWAYNAME "x"`: a team's name by hand (#77), for a game without OVR; `""` takes it off.
+    pub home_name: Option<String>,
+    pub away_name: Option<String>,
+    /// `HOMECODE x` / `AWAYCODE x`: the short form the scoreboard shows; made from the name when left out.
+    pub home_code: Option<String>,
+    pub away_code: Option<String>,
 }
 
 /// How a lane looks on every screen (#49): `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`. None:
@@ -187,6 +193,9 @@ pub enum Command {
         seek: Option<u64>,
         mix: Option<u64>,
         alongside: bool,
+        /// `PREVIEW` (with a clip, #77): heard as it will play, but it changes nothing of the lane: it does not go
+        /// to Played, and an AUTO lane does not go on after it.
+        preview: bool,
     },
     /// `START ch-layer clip [ms]`: a song's start point on a lane, read or set.
     Start {
@@ -194,6 +203,15 @@ pub enum Command {
         clip: String,
         ms: Option<u64>,
     },
+    /// `ENDPOINT ch-layer clip [ms|NONE]` (#77): where a song stops on a lane, read or set; `Some(None)` is NONE
+    /// (it plays to its end).
+    EndPoint {
+        addr: Addr,
+        clip: String,
+        ms: Option<Option<u64>>,
+    },
+    /// `SHUFFLE ch-layer` (#77): the songs waiting behind the cue in a new random order, in one step.
+    Shuffle(Addr),
     Lane(LaneOp),
     Session(SessionOp),
     GameType(GameTypeOp),
@@ -278,6 +296,7 @@ impl Command {
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
                 Command::Start { ms, .. } => ms.is_none(),
+                Command::EndPoint { ms, .. } => ms.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
@@ -514,16 +533,19 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "PLAY" => {
             let addr = lane(p, 0)?;
             // A second word that is a keyword starts the options; anything else is a clip.
-            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE")).cloned();
+            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE" | "PREVIEW")).cloned();
             let from = if clip.is_some() { 2 } else { 1 };
             let rest = &p[from.min(p.len())..];
-            let alongside = rest.iter().any(|w| w.eq_ignore_ascii_case("ALONGSIDE"));
-            let rest: Vec<String> = rest.iter().filter(|w| !w.eq_ignore_ascii_case("ALONGSIDE")).cloned().collect();
+            let flag = |k: &str| rest.iter().any(|w| w.eq_ignore_ascii_case(k));
+            let (alongside, preview) = (flag("ALONGSIDE"), flag("PREVIEW"));
+            let rest: Vec<String> =
+                rest.iter().filter(|w| !w.eq_ignore_ascii_case("ALONGSIDE") && !w.eq_ignore_ascii_case("PREVIEW")).cloned().collect();
             let o = opts(&rest, &["SEEK", "MIX"])?;
-            if clip.is_none() && o.seek.is_some() {
+            // SEEK and PREVIEW go with a clip: the cue has its own start point and is the lane's next song.
+            if clip.is_none() && (o.seek.is_some() || preview) {
                 return Err(Refusal::Bad);
             }
-            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside }
+            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside, preview }
         }
         "PAUSE" => {
             none_after(1)?;
@@ -658,6 +680,17 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
             none_after(3)?;
             Command::Start { addr, clip, ms: p.get(2).map(|s| num(s)).transpose()? }
+        }
+        "ENDPOINT" => {
+            let addr = lane(p, 0)?;
+            let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
+            none_after(3)?;
+            let ms = p.get(2).map(|s| if s.eq_ignore_ascii_case("NONE") { Ok(None) } else { num(s).map(Some) }).transpose()?;
+            Command::EndPoint { addr, clip, ms }
+        }
+        "SHUFFLE" => {
+            none_after(1)?;
+            Command::Shuffle(lane(p, 0)?)
         }
         "LANE" => Command::Lane(lane_op(p)?),
         "SESSION" => Command::Session(session_op(p)?),
@@ -911,6 +944,10 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
                     "AWAY" => s.away = Some(num(v(1)?)? as u32),
                     "PERIOD" => s.period = Some(num(v(1)?)? as u32),
                     "CLOCK" => s.clock = Some(clock(v(1)?)?),
+                    "HOMENAME" => s.home_name = Some(v(1)?.clone()),
+                    "AWAYNAME" => s.away_name = Some(v(1)?.clone()),
+                    "HOMECODE" => s.home_code = Some(v(1)?.clone()),
+                    "AWAYCODE" => s.away_code = Some(v(1)?.clone()),
                     _ => return Err(Refusal::Bad),
                 }
                 i += 2;
@@ -946,7 +983,7 @@ mod tests {
         assert_eq!(r.req.as_deref(), Some("41"));
         assert_eq!(r.name, "PLAY");
         assert_eq!(r.text, "play 1-60");
-        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false }));
+        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false, preview: false }));
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
         assert!(valid_req("a-B_9") && !valid_req("") && !valid_req(&"x".repeat(33)));
@@ -969,18 +1006,18 @@ mod tests {
             Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: None, replace: true })
         );
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
-        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false }));
+        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false, preview: false }));
         assert_eq!(
             parse("PLAY 1-60 goals/x SEEK 5").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false, preview: false })
         );
         let pad = Addr { channel: 2, layer: Some(20) };
         assert_eq!(
             parse("PLAY 2-20 sfx/horn MIX 100 alongside").cmd,
-            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true })
+            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true, preview: false })
         );
-        assert_eq!(parse("PLAY 2-20 ALONGSIDE").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true }));
-        assert_eq!(parse("PLAY 2-20 ALONGSIDE MIX 5").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true }));
+        assert_eq!(parse("PLAY 2-20 ALONGSIDE").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true, preview: false }));
+        assert_eq!(parse("PLAY 2-20 ALONGSIDE MIX 5").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false }));
         assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800) }));
         // Playback commands take one lane, as in CasparCG: a bare channel is no lane.
         for l in ["STOP 1", "STOP 1 MIX 800", "PAUSE 1", "RESUME 1", "CLEAR 1", "LOADBG 1 goals/x"] {
@@ -1176,6 +1213,34 @@ mod tests {
         assert_eq!(parse("START 1-60 x soon").cmd, Err(Refusal::Bad));
     }
 
+    /// Requirements: RP-83, RP-84, RP-85.
+    #[test]
+    fn preview_end_points_and_shuffle() {
+        let a = Addr { channel: 1, layer: Some(60) };
+        assert_eq!(
+            parse("PLAY 1-60 goals/x PREVIEW").cmd,
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, alongside: false, preview: true })
+        );
+        assert_eq!(
+            parse("play 1-60 goals/x seek 0 preview").cmd,
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, alongside: false, preview: true })
+        );
+        // The cue is the lane's next song, never a preview.
+        assert_eq!(parse("PLAY 1-60 PREVIEW").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("ENDPOINT 1-60 goals/x 90000").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(Some(90000)) }));
+        assert_eq!(parse("endpoint 1-60 goals/x none").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(None) }));
+        assert_eq!(parse("ENDPOINT 1-60 goals/x").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: None }));
+        assert_eq!(parse("ENDPOINT 1-60").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("ENDPOINT 1 goals/x 5").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("ENDPOINT 1-60 goals/x soon").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("SHUFFLE 1-20").cmd, Ok(Command::Shuffle(Addr { channel: 1, layer: Some(20) })));
+        assert_eq!(parse("SHUFFLE 1").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("SHUFFLE 1-20 now").cmd, Err(Refusal::Bad));
+        assert!(parse("ENDPOINT 1-60 goals/x").cmd.unwrap().reads_only());
+        assert!(!parse("ENDPOINT 1-60 goals/x 5").cmd.unwrap().reads_only());
+        assert!(!parse("SHUFFLE 1-20").cmd.unwrap().reads_only());
+    }
+
     /// Requirements: RP-73, RP-75.
     #[test]
     fn output_commands() {
@@ -1230,16 +1295,29 @@ mod tests {
         assert_eq!(parse("SPOTIFY LINK spotify:track:x").cmd, Err(Refusal::Unknown));
     }
 
+    /// Requirements: RP-43, RP-86.
     #[test]
     fn match_commands() {
-        let set =
-            |home, away, period, clock: Option<&str>| Ok(Command::Match(MatchOp::Set(MatchSet { home, away, period, clock: clock.map(Into::into) })));
+        let set = |home, away, period, clock: Option<&str>| {
+            Ok(Command::Match(MatchOp::Set(MatchSet { home, away, period, clock: clock.map(Into::into), ..MatchSet::default() })))
+        };
         assert_eq!(parse("MATCH SET SCORE 2 1 PERIOD 3 CLOCK 5:07").cmd, set(Some(2), Some(1), Some(3), Some("05:07")));
         assert_eq!(parse("match set away 4").cmd, set(None, Some(4), None, None));
         assert_eq!(parse("MATCH SET CLOCK 12:60").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MATCH SET SCORE 2").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH SET").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH SET GOALS 1").cmd, Err(Refusal::Bad));
+        // Team names by hand (#77): each on its own, a name quoted.
+        assert_eq!(
+            parse(r#"MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME Norrby"#).cmd,
+            Ok(Command::Match(MatchOp::Set(MatchSet {
+                home_name: Some("Testby HC".into()),
+                home_code: Some("TBY".into()),
+                away_name: Some("Norrby".into()),
+                ..MatchSet::default()
+            })))
+        );
+        assert_eq!(parse("MATCH SET AWAYCODE").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH GAME 1195846").cmd, Ok(Command::Match(MatchOp::Game(Some("1195846".into())))));
         assert_eq!(parse("MATCH GAME off").cmd, Ok(Command::Match(MatchOp::Game(None))));
         assert_eq!(parse("MATCH GAME ../x").cmd, Err(Refusal::Bad));

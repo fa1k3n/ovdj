@@ -78,8 +78,9 @@ pub struct GtLane {
     pub mix: u64,
     pub looping: bool,
     pub pad: bool,
-    /// The prepared playlist in order (the first is the cue), each with its start point in ms.
-    pub clips: Vec<(String, u64)>,
+    /// The prepared playlist in order (the first is the cue), each with its start point in ms and its end point
+    /// (#77), if any.
+    pub clips: Vec<(String, u64, Option<u64>)>,
 }
 
 /// Untrusted text in a message: one line, at most 40 characters, quoted.
@@ -202,13 +203,15 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
     Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, pad, clips })
 }
 
-fn clip(who: &str, n: usize, c: &Value) -> Result<(String, u64), String> {
-    let bad = || format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms}}", n + 1);
+fn clip(who: &str, n: usize, c: &Value) -> Result<(String, u64, Option<u64>), String> {
+    let bad = || {
+        format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms, \"end\": ms}}", n + 1)
+    };
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= 500 && !s.chars().any(char::is_control);
     match c {
-        Value::String(s) if ok(s) => Ok((s.clone(), 0)),
+        Value::String(s) if ok(s) => Ok((s.clone(), 0, None)),
         Value::Object(o) => {
-            if o.keys().any(|k| k != "clip" && k != "seek") {
+            if o.keys().any(|k| k != "clip" && k != "seek" && k != "end") {
                 return Err(bad());
             }
             let s = o.get("clip").and_then(Value::as_str).filter(|s| ok(s)).ok_or_else(bad)?;
@@ -216,7 +219,12 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(String, u64), String> {
                 None | Some(Value::Null) => 0,
                 Some(v) => v.as_u64().ok_or_else(bad)?,
             };
-            Ok((s.to_string(), seek))
+            // The end point comes after the start point.
+            let end = match o.get("end") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_u64().filter(|e| *e > seek).ok_or_else(bad)?),
+            };
+            Ok((s.to_string(), seek, end))
         }
         _ => Err(bad()),
     }
@@ -242,7 +250,16 @@ pub fn to_json(gt: &GameType) -> Value {
             v.insert("mix".into(), l.mix.into());
             v.insert("loop".into(), l.looping.into());
             v.insert("pad".into(), l.pad.into());
-            let clips: Vec<Value> = l.clips.iter().map(|(c, s)| if *s == 0 { c.clone().into() } else { json!({"clip": c, "seek": s}) }).collect();
+            let clips: Vec<Value> = l
+                .clips
+                .iter()
+                .map(|(c, s, e)| match (s, e) {
+                    (0, None) => c.clone().into(),
+                    (s, None) => json!({"clip": c, "seek": s}),
+                    (0, Some(e)) => json!({"clip": c, "end": e}),
+                    (s, Some(e)) => json!({"clip": c, "seek": s, "end": e}),
+                })
+                .collect();
             v.insert("clips".into(), clips.into());
             Value::Object(v)
         })
@@ -259,19 +276,19 @@ pub fn to_json(gt: &GameType) -> Value {
 }
 
 /// A lane's whole playlist in the order it plays from the start: what it played (oldest first), the song
-/// playing, the cue and what waits, each song once. With each its start point on the lane.
-fn playlist(l: &Lane) -> Vec<(String, u64)> {
-    let mut out: Vec<(String, u64)> = Vec::new();
+/// playing (not a preview), the cue and what waits, each song once. With each its start and end point on the lane.
+fn playlist(l: &Lane) -> Vec<(String, u64, Option<u64>)> {
+    let mut out: Vec<(String, u64, Option<u64>)> = Vec::new();
     let all = l
         .played
         .iter()
         .rev()
         .map(|c| c.clip.as_str())
-        .chain(l.fg.as_ref().map(|f| f.clip.as_str()))
+        .chain(l.fg.as_ref().filter(|f| !f.preview).map(|f| f.clip.as_str()))
         .chain(l.bg.iter().chain(&l.waiting).map(|c| c.clip.as_str()));
     for c in all {
-        if !out.iter().any(|(x, _)| x == c) {
-            out.push((c.to_string(), l.starts.get(c).copied().unwrap_or(0)));
+        if !out.iter().any(|(x, ..)| x == c) {
+            out.push((c.to_string(), l.starts.get(c).copied().unwrap_or(0), l.ends.get(c).copied()));
         }
     }
     out
@@ -334,7 +351,7 @@ fn found(core: &Core, clip: &str, spotify_on: bool) -> bool {
 fn missing_json(core: &Core, gt: &GameType, spotify_on: bool) -> Vec<Value> {
     gt.lanes
         .iter()
-        .flat_map(|l| l.clips.iter().filter(|(c, _)| !found(core, c, spotify_on)).map(|(c, _)| json!({"lane": l.addr.to_string(), "clip": c})))
+        .flat_map(|l| l.clips.iter().filter(|(c, ..)| !found(core, c, spotify_on)).map(|(c, ..)| json!({"lane": l.addr.to_string(), "clip": c})))
         .collect()
 }
 
@@ -388,14 +405,20 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     for l in &gt.lanes {
         let mut cues = Vec::new();
         let mut starts = BTreeMap::new();
-        for (clip, seek) in &l.clips {
-            // A start point past the song's end (another file of that name here) starts at 0.
-            let seek = match core.media.get(clip) {
-                Some(i) if *seek >= i.length => 0,
+        let mut ends = BTreeMap::new();
+        for (clip, seek, end) in &l.clips {
+            // A start point past the song's end (another file of that name here) starts at 0; an end point past
+            // it plays to the end.
+            let length = core.media.get(clip).map(|i| i.length);
+            let seek = match length {
+                Some(n) if *seek >= n => 0,
                 _ => *seek,
             };
             if seek > 0 {
                 starts.insert(clip.clone(), seek);
+            }
+            if let Some(e) = end.filter(|e| length.is_none_or(|n| *e < n) && *e > seek) {
+                ends.insert(clip.clone(), e);
             }
             if is_spotify(clip) && spotify_on && !core.media.contains_key(clip) && !learn.contains(clip) {
                 learn.push(clip.clone());
@@ -414,6 +437,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             waiting: cues.collect(),
             played: Vec::new(),
             starts,
+            ends,
             color: l.color.clone(),
             icon: l.icon.clone(),
             pad: l.pad,
@@ -453,7 +477,7 @@ mod tests {
     }
 
     const SMALL: &str = r##"{"format":"rinkdj-game-type","version":1,"name":"Small","lanes":[
-        {"lane":"1-20","name":"Break music","color":"#7A6FA8","icon":"pause","resume":true,"auto":true,"loop":true,"clips":["pause/a",{"clip":"pause/b","seek":5000}]},
+        {"lane":"1-20","name":"Break music","color":"#7A6FA8","icon":"pause","resume":true,"auto":true,"loop":true,"clips":["pause/a",{"clip":"pause/b","seek":5000,"end":60000}]},
         {"lane":"1-60","name":"Home goal","icon":"M4 4h16v16H4z","clips":["goals/a","goals/gone"]},
         {"lane":"2-20","name":"Horn","pad":true,"clips":["sfx/horn"]}]}"##;
 
@@ -483,6 +507,7 @@ mod tests {
         assert_eq!(b.bg.as_ref().unwrap().clip, "pause/a");
         assert_eq!(b.waiting[0].clip, "pause/b");
         assert_eq!(b.starts["pause/b"], 5000);
+        assert_eq!(b.ends["pause/b"], 60000);
         assert!(h.core.channels[&2].lanes[&20].pad);
         let info = h.core.info(None, 0).unwrap();
         assert_eq!(info["channels"]["1"]["layers"]["60"]["waiting"][0]["missing"], true, "shown missing in its lane");
@@ -531,6 +556,8 @@ mod tests {
         assert_eq!(bad("\"name\":\"Horn\"", "\"name\":\"\""), "lane 2-20: \"name\" must be 1 to 60 characters");
         assert_eq!(bad("\"pad\":true", "\"pda\":true"), "lane 2-20 (\"Horn\"): unknown field \"pda\"");
         assert!(bad("\"goals/gone\"", "7").starts_with("lane 1-60 (\"Home goal\"): song 2 in \"clips\""));
+        // An end point comes after the start point (#77).
+        assert!(bad("\"end\":60000", "\"end\":5000").starts_with("lane 1-20 (\"Break music\"): song 2 in \"clips\""));
         assert_eq!(bad("\"version\":1", "\"version\":2"), "made by a newer RinkDJ (version 2); this server reads version 1");
         assert!(parse("{\"lanes\": []}").unwrap_err().contains("\"format\""));
         assert!(parse("not json").unwrap_err().starts_with("not a game type file"));
@@ -584,6 +611,7 @@ mod tests {
             waiting: vec![],
             played: vec![],
             starts: BTreeMap::new(),
+            ends: BTreeMap::new(),
             color: Some("red".into()),
             icon: Some("<script>".into()),
             pad: true,
