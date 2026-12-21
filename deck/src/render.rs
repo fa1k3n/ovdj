@@ -366,7 +366,14 @@ mod tests {
     /// (with ink that reads on it), and gray when the lane has nothing.
     #[test]
     fn lane_colours_are_drawn_as_they_are() {
-        let key = KeyFace { label: "Home goal".into(), sub: "Cued".into(), icon: "horn".into(), color: "#f0a050".into(), press: true, ..KeyFace::default() };
+        let key = KeyFace {
+            label: "Home goal".into(),
+            sub: "Cued".into(),
+            icon: "horn".into(),
+            color: "#f0a050".into(),
+            press: true,
+            ..KeyFace::default()
+        };
         for name in SKINS {
             let sk = skin(name);
             let pm = pixmap(&key, name);

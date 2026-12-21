@@ -640,7 +640,9 @@ pub(crate) mod tests {
         j["channels"]["1"]["layers"]["60"]["foreground"] = json!({"clip": "goals/rock-the-rink", "position": 5000, "length": 95000, "paused": false});
         j["channels"]["1"]["layers"]["20"]["suspended"] = json!({"clip": "pause/organ", "position": 1000, "length": 60000, "paused": false});
         // The look of the standard game type (clients/rcp-web/gametypes/standard.json), and a path icon.
-        for (l, c, i) in [("10", "#4ad07a", "loop"), ("20", "#a99cf0", "pause"), ("30", "#f0c94a", "bolt"), ("40", "#e58bb7", "whistle"), ("50", "#5fe0d4", "net")] {
+        for (l, c, i) in
+            [("10", "#4ad07a", "loop"), ("20", "#a99cf0", "pause"), ("30", "#f0c94a", "bolt"), ("40", "#e58bb7", "whistle"), ("50", "#5fe0d4", "net")]
+        {
             j["channels"]["1"]["layers"][l]["color"] = json!(c);
             j["channels"]["1"]["layers"][l]["icon"] = json!(i);
         }
