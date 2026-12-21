@@ -803,15 +803,24 @@ impl Core {
             Command::Shuffle(addr) => {
                 self.lane(*addr)?;
                 self.rng ^= now.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
-                let mut list = self.list(*addr)?;
-                // The cue stays (the operator sees it as the next one); what waits behind it gets a new order.
-                if list.len() > 2 {
-                    let waiting = list.make_contiguous();
-                    for i in (2..waiting.len()).rev() {
-                        let j = 1 + (self.random() % i as u64) as usize;
-                        waiting.swap(i, j);
+                // Whole mixes move, never a song out of one (#98).
+                let mut mixes: Vec<Vec<Cue>> = Vec::new();
+                for c in self.list(*addr)? {
+                    match mixes.last_mut() {
+                        Some(m) if c.piece.auto => m.push(c),
+                        _ => mixes.push(vec![c]),
                     }
-                    self.put_list(*addr, list, false, &mut fx);
+                }
+                // The cue stays (the operator sees it as the next one), after what is left of the mix that plays;
+                // what waits behind it gets a new order.
+                let rest = self.lane(*addr)?.fg.is_some() && mixes.first().is_some_and(|m| m[0].piece.auto);
+                let first = 1 + usize::from(rest);
+                if mixes.len() > first + 1 {
+                    for i in (first + 1..mixes.len()).rev() {
+                        let j = first + (self.random() % (i - first + 1) as u64) as usize;
+                        mixes.swap(i, j);
+                    }
+                    self.put_list(*addr, mixes.into_iter().flatten().collect(), false, &mut fx);
                 }
                 Reply::Ok
             }
@@ -2743,6 +2752,28 @@ mod tests {
             orders.insert(now);
         }
         assert!(orders.len() > 10, "a new order each time, mostly: {}", orders.len());
+    }
+
+    /// Requirements: RP-98.
+    #[test]
+    fn shuffle_keeps_a_mix_together() {
+        let mut c = core();
+        for n in 0..8 {
+            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
+            let line = format!("LOADBG 1-20 p/{n}{}", if n == 3 || n == 4 { " LENGTH 500 AUTO" } else { "" });
+            let Ok(cmd) = crate::line::parse(&line).cmd else { panic!("{line}") };
+            c.apply(&cmd, 0).unwrap();
+        }
+        let mut orders = BTreeSet::new();
+        for t in 1..20 {
+            c.apply(&Command::Shuffle(at(20)), t * 1000).unwrap();
+            let now = list(&c, 20);
+            assert_eq!(now[0], "p/0", "the cue stays");
+            let i = now.iter().position(|x| x == "p/2").unwrap();
+            assert_eq!(now[i..i + 3], ["p/2", "p/3", "p/4"], "the mix moves whole");
+            orders.insert(now);
+        }
+        assert!(orders.len() > 10);
     }
 
     #[test]

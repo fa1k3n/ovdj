@@ -15,6 +15,10 @@ computer, a phone and a Stream Deck.
 
 ![In-game with the game sheet open: the events of the game, the score and a power play](assets/in-game-game-sheet.png)
 
+![Planning: each pad is a row, and each frame is what one press plays, a song or a mix](assets/planning.png)
+
+In Planning each pad is a row of what its presses play. Songs and whole mixes are dragged into place.
+
 ## How it fits together
 
 ![Screens talk RCP to one server, which plays the music folder and Spotify to the arena](assets/architecture.svg)

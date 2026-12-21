@@ -142,10 +142,26 @@ struct LaneSong {
     QString st;
     int entry = 0;
     bool missing = false;
+    /// It starts by itself after the one before (`AUTO`, #98).
+    bool joined = false;
 };
 /// A lane's songs in the order it plays them: played (newest first), playing, the cue, waiting. A preview is
 /// not one of them (#82).
 QList<LaneSong> laneSongs(const QJsonObject &lane);
+/// What one press plays (#98): a song and those joined to it. `first` and `size` are its place among laneSongs().
+struct LaneMix {
+    /// "x" played, "p" playing, "n" next, "w" waiting.
+    QString st;
+    int first = 0, size = 0;
+    /// Its songs that can be moved or removed: the first one's entry (0: none) and how many.
+    int entry = 0, count = 0;
+};
+QList<LaneMix> laneMixes(const QList<LaneSong> &songs);
+/// The entry something put before mix `before` gets (one past the last mix: at the end). Never before or inside what
+/// plays, or before what has played.
+int entryBefore(const QList<LaneMix> &mixes, int before);
+/// LOADBG for a played entry, as it was: its part of the song and how it starts.
+QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
 /// The song a lane previews now (`PLAY … PREVIEW`), else empty.
 QString previewClip(const QJsonObject &lane);
 /// A start point moved by `deltaMs`, kept within the song (0 to its length less 1 s; no upper bound when unknown).
