@@ -374,19 +374,22 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
 | `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
-| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, e.g. `APPLEMUSIC`) |
+| `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length"}` a line, by title (#42); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
+| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK` or `TRACKS`, e.g. `APPLEMUSIC`) |
 
 `state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
 `ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
 `"service":"spotify"` on `STATE` when it changes, and is under `streaming` (by service) in the state of `SUBSCRIBE`
 and `INFO` (without an address), the same object as the event's. Every Spotify command but the status is
-`503 STREAMING FAILED` when the state is `off`. The server listens on 127.0.0.1:8898 for the browser coming back
+`503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` answers still). The server listens on 127.0.0.1:8898 for the browser coming back
 from the sign in, when that browser runs on the server's machine; else a screen catches it and passes it on with
 `STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
 
 A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
 `PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `STREAMING LINK` gives (`CINF`
-knows them, `CLS` does not list them). A track Spotify does not know is `404`; `503` when Spotify cannot be asked.
+knows them, `STREAMING TRACKS` lists them, `CLS` does not). A track Spotify does not know is `404`; `503` when
+Spotify cannot be asked. What is learned (title, artist, length) is kept in `DATA/rcp-streaming-tracks.json`, so it
+is known after a restart too; a damaged file is only a line in the log (the tracks are looked up again).
 
 Only one Spotify track can sound at a time (one stream per account):
 

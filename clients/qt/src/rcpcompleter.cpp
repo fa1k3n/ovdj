@@ -2,6 +2,7 @@
 #include "rcpclient.h"
 #include "rcpline.h"
 
+#include <QHash>
 #include <QVariantList>
 
 using Candidate = RcpCompleter::Candidate;
@@ -46,6 +47,28 @@ Cands quoted(const QStringList &values) {
     return c;
 }
 
+/// Where a clip goes: the files (CLS), then the streaming tracks the server knows (#42), by title. Either is found
+/// by its title or artist too; a track shows as "title – artist" and inserts its clip id.
+Cands clips(const RcpCompleter::Sources &s) {
+    QHash<QString, const RcpCompleter::Sources::Track *> known;
+    for (const auto &t : s.tracks)
+        known.insert(t.clip, &t);
+    const auto findBy = [](const RcpCompleter::Sources::Track &t) { return t.artist.isEmpty() ? t.title : t.title + ' ' + t.artist; };
+    Cands c;
+    for (const QString &clip : s.clips) {
+        Candidate x{RcpLine::quote(clip), {}};
+        if (const auto *t = known.value(clip)) {
+            x.hint = t->title;
+            x.words = findBy(*t);
+        }
+        c << x;
+    }
+    for (const auto &t : s.tracks)
+        if (!s.clips.contains(t.clip))
+            c << Candidate{RcpLine::quote(t.clip), t.clip, t.artist.isEmpty() ? t.title : t.title + " – " + t.artist, findBy(t)};
+    return c;
+}
+
 /// The keywords that may come next among `opts` (each with one number after it), given the parameters so far.
 Cands options(const QStringList &done, const QStringList &opts) {
     if (!done.isEmpty() && opts.contains(done.last().toUpper()))
@@ -69,10 +92,10 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     const qsizetype n = a.size();
     const QString c = cmd.toUpper();
     if (c == "START")
-        return n == 0 ? lanes(s) : n == 1 ? quoted(s.clips) : Cands();
+        return n == 0 ? lanes(s) : n == 1 ? clips(s) : Cands();
     if (c == "LOADBG") {
         if (n < 2)
-            return n == 0 ? lanes(s) : quoted(s.clips);
+            return n == 0 ? lanes(s) : clips(s);
         // SEEK, MIX and AT take a number; REPLACE stands alone.
         QStringList done = a.mid(2);
         const bool replace = done.contains("REPLACE", Qt::CaseInsensitive);
@@ -88,7 +111,7 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         if (n == 0)
             return lanes(s);
         if (n == 1)
-            return quoted(s.clips) + words({"SEEK", "MIX", "ALONGSIDE"});
+            return clips(s) + words({"SEEK", "MIX", "ALONGSIDE"});
         // SEEK and MIX take a number; ALONGSIDE (mix with the channel instead of covering) stands alone.
         QStringList done = a.mid(1);
         const bool alongside = done.contains("ALONGSIDE", Qt::CaseInsensitive);
@@ -107,8 +130,11 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         return n == 0 ? lanes(s) : options(a.mid(1), {"MIX"});
     if (c == "INFO")
         return n == 0 ? addrs(s) : Cands();
-    if (c == "CLS" || c == "CINF")
+    // CLS takes a folder: the files only
+    if (c == "CLS")
         return n == 0 ? quoted(s.clips) : Cands();
+    if (c == "CINF")
+        return n == 0 ? clips(s) : Cands();
     if (c == "HELLO")
         return n == 0 ? words({RcpClient::Protocol}) : Cands();
     if (c == "SUBSCRIBE") {
@@ -236,8 +262,14 @@ bool fits(const Candidate &c, const QString &typed) {
         return true;
     const QStringList p = RcpLine::split(c.insert);
     const QString value = p.isEmpty() ? QString() : p.first();
+    if (value.startsWith(typed, Qt::CaseInsensitive))
+        return true;
+    // a clip by its title or artist: what is typed begins one of their words
+    for (qsizetype i = 0; i < c.words.size(); ++i)
+        if ((i == 0 || !c.words[i - 1].isLetterOrNumber()) && c.words.mid(i).startsWith(typed, Qt::CaseInsensitive))
+            return true;
     // a lane by its name, too
-    return value.startsWith(typed, Qt::CaseInsensitive) || (c.insert.contains('-') && c.hint.startsWith(typed, Qt::CaseInsensitive));
+    return c.words.isEmpty() && c.label.isEmpty() && c.insert.contains('-') && c.hint.startsWith(typed, Qt::CaseInsensitive);
 }
 
 } // namespace
@@ -299,7 +331,8 @@ RcpCompleter::Result RcpCompleter::complete(const QString &line, int cursor, con
         common.truncate(k);
     }
     const QString typedRaw = line.mid(r.start, cursor - r.start);
-    if (common.size() > typedRaw.size()) {
+    // only when it goes on from what is typed: tracks found by title share "spotify:track:", which is no help
+    if (common.size() > typedRaw.size() && common.startsWith(typedRaw, Qt::CaseInsensitive)) {
         r.line = line.left(r.start) + common + line.mid(cursor);
         r.cursor = r.start + int(common.size());
     }
@@ -316,13 +349,15 @@ RcpCompleter::Sources RcpCompleter::sources() const {
     s.clips = m_client->clips();
     s.events = m_client->matchEvents();
     s.sessions = m_client->sessions();
+    for (const RcpClient::Track &t : m_client->tracks())
+        s.tracks << Sources::Track{t.clip, t.title, t.artist};
     return s;
 }
 
 static QVariantMap toMap(const RcpCompleter::Result &r) {
     QVariantList cands;
     for (const Candidate &c : r.candidates)
-        cands << QVariantMap{{"insert", c.insert}, {"hint", c.hint}};
+        cands << QVariantMap{{"insert", c.insert}, {"hint", c.hint}, {"label", c.label}};
     return {{"line", r.line}, {"cursor", r.cursor}, {"start", r.start}, {"candidates", cands}};
 }
 

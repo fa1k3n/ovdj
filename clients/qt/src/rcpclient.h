@@ -1,13 +1,15 @@
 #pragma once
 // The desktop app's one RCP connection (DC-16): rcp/README.md and rcp/tests/sessions/*.rcp are the protocol.
 // TCP to the RCP server (5270 by default); HELLO 0.1 with this computer's name, SUBSCRIBE, and a cache of what the
-// server says: the state (lanes, match, session), the clips (CLS) and the sessions (SESSION LIST). Every line sent
+// server says: the state (lanes, match, session), the clips (CLS), the sessions (SESSION LIST) and the titles and
+// artists of streaming tracks (STREAMING TRACKS, STREAMING LINK and CINF replies, #42). Every line sent
 // carries a REQ id, so each reply finds its command; it reconnects by itself. The RCP terminal (DC-17) is a view
 // onto it: it shows sentLine and received, and sends through request.
 // The server closes a connection that is silent for 15 s: a keepalive PING goes every 5 s, and a connection whose
 // PING has no reply within 10 s is taken as dead (dropped, connected again, HELLO and SUBSCRIBE again).
 
 #include <QHash>
+#include <QSet>
 #include <QJsonObject>
 #include <QObject>
 #include <QStringList>
@@ -105,6 +107,17 @@ public:
         QString address;
         QString name;
     };
+    /// A clip's title and artist, as the server gave them (STREAMING TRACKS, STREAMING LINK, CINF).
+    struct Track {
+        QString clip;
+        QString title;
+        QString artist;
+    };
+    /// Every clip whose title is known, by title.
+    QList<Track> tracks() const;
+    /// Learn titles from a reply: `201 STREAMING` with a link's tracks, `201 CINF`, `200 STREAMING` (the list).
+    void learnTracks(const RcpMessage &m);
+
     /// Every lane, in channel and layer order.
     QList<Lane> lanes() const;
     QStringList channels() const;
@@ -117,6 +130,7 @@ signals:
     void stateChanged();
     void clipsChanged();
     void sessionsChanged();
+    void tracksChanged();
     /// A line written, without its REQ tag; `req` is the tag's id; `keepalive` for the keepalive PING.
     void sentLine(const QString &line, const QString &req, bool keepalive);
     /// A whole message read.
@@ -136,6 +150,9 @@ private:
     void applyEvent(const QString &name, QJsonObject body);
     void refreshClips();
     void refreshSessions();
+    void refreshTracks();
+    /// Ask for the tracks again when an event names a streaming track not known yet (once per track).
+    void noteClips(const QJsonObject &body);
     void keepalive();
     QString send(const QString &line, Callback done, bool keepalive);
 
@@ -158,4 +175,8 @@ private:
     QJsonObject m_state;
     QStringList m_clips, m_sessions;
     QHash<QString, qint64> m_clipLen;
+    QHash<QString, Track> m_tracks;
+    /// Streaming tracks an event named before they were known: asked about once.
+    QSet<QString> m_asked;
+    bool m_tracksAsking = false;
 };
