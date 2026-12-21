@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <algorithm>
+#include <cmath>
 
 using namespace RcpRules;
 
@@ -253,6 +254,17 @@ void RcpViews::setOvr(bool on) {
             loadGames(); // on with no game chosen: the day's games, to pick one
     });
 }
+
+QVariantMap RcpViews::gains() const { return m_game->gains().toVariantMap(); }
+
+void RcpViews::setGain(const QString &clip, double db) {
+    if (clip.isEmpty())
+        return;
+    db = std::clamp(std::round(db * 10) / 10, -20.0, 10.0);
+    send(QString("GAIN %1 %2").arg(RcpLine::quote(clip), db == 0 ? QString("NONE") : QString::number(db, 'f', 1)), "Level");
+}
+
+void RcpViews::nudgeGain(const QString &clip, double deltaDb) { setGain(clip, m_game->gains().value(clip).toDouble() + deltaDb); }
 
 QVariantMap RcpViews::spotify() const {
     return m_client->state().value("streaming").toObject().value("spotify").toObject().toVariantMap();

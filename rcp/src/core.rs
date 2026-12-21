@@ -468,6 +468,11 @@ pub enum Audio {
         channel: u32,
         curve: Curve,
     },
+    /// A song's own level, dB (#92), wherever it plays; None: 0 dB.
+    Gain {
+        clip: String,
+        db: Option<f64>,
+    },
     /// How loud the channel's songs should be, LUFS, from the next one that starts; None: as they are.
     Loudness {
         channel: u32,
@@ -542,6 +547,8 @@ pub const END_FADE: u64 = 1000;
 
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
+    /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
+    pub gains: BTreeMap<String, f64>,
     pub media: BTreeMap<String, ClipInfo>,
     /// How many of the media folder's files have their loudness measured, and of how many; None: nothing measures.
     pub measured: Option<(usize, usize)>,
@@ -612,6 +619,7 @@ impl Core {
     pub fn new() -> Core {
         Core {
             measured: None,
+            gains: BTreeMap::new(),
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
             missing: BTreeSet::new(),
@@ -1160,6 +1168,23 @@ impl Core {
                     ch.lanes.values_mut().for_each(|l| l.ahead = None);
                     fx.ev("MIXER", json!({"channel": channel, "property": "LOUDNESS", "target": target}));
                     fx.audio.push(Audio::Loudness { channel: *channel, target });
+                }
+                Reply::Ok
+            }
+            Command::Gain { clip, db: None } => {
+                self.clip(clip)?;
+                Reply::One(self.gains.get(clip).map_or("0.0".into(), |g| format!("{g:.1}")))
+            }
+            Command::Gain { clip, db: Some(db) } => {
+                self.clip(clip)?;
+                let db = db.filter(|g| *g != 0.0);
+                let was = match db {
+                    Some(g) => self.gains.insert(clip.clone(), g),
+                    None => self.gains.remove(clip),
+                };
+                if was != db {
+                    fx.ev("GAIN", json!({"clip": clip, "db": db.unwrap_or(0.0)}));
+                    fx.audio.push(Audio::Gain { clip: clip.clone(), db });
                 }
                 Reply::Ok
             }
@@ -2366,6 +2391,9 @@ impl Core {
         if let Some(info) = self.media.remove(old) {
             self.media.insert(new.into(), info);
         }
+        if let Some(g) = self.gains.remove(old) {
+            self.gains.insert(new.into(), g);
+        }
         if self.missing.remove(old) {
             self.missing.remove(new);
         }
@@ -2405,7 +2433,7 @@ impl Core {
             None => {
                 let chans: Map<String, Value> = self.channels.iter().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
-                    let mut v = json!({"channels": chans});
+                    let mut v = json!({"channels": chans, "gains": self.gains});
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});
                     }
@@ -2851,6 +2879,30 @@ mod tests {
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
         c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
+    }
+
+    /// A song's own level (#92): set, read, NONE back to 0 dB, to the audio edge, renamed with its file; a song unknown is 404.
+    /// Requirements: RP-108.
+    #[test]
+    fn a_song_has_its_own_level() {
+        let mut c = core();
+        let gain = |clip: &str, db| Command::Gain { clip: clip.into(), db };
+        assert_eq!(c.apply(&gain("goals/a", None), 0).unwrap().0, Reply::One("0.0".into()));
+        let (_, fx) = c.apply(&gain("goals/a", Some(Some(-4.5))), 0).unwrap();
+        assert_eq!(names(&fx), ["GAIN"]);
+        assert_eq!(fx.events[0].body, *json!({"clip": "goals/a", "db": -4.5}).as_object().unwrap());
+        assert_eq!(fx.audio, [Audio::Gain { clip: "goals/a".into(), db: Some(-4.5) }]);
+        assert_eq!(c.apply(&gain("goals/a", None), 0).unwrap().0, Reply::One("-4.5".into()));
+        assert!(c.apply(&gain("goals/a", Some(Some(-4.5))), 0).unwrap().1.events.is_empty(), "no news");
+        assert_eq!(c.info(None, 0).unwrap()["gains"], json!({"goals/a": -4.5}));
+        c.rename_clip("goals/a", "goals/a2");
+        assert_eq!(c.apply(&gain("goals/a2", None), 0).unwrap().0, Reply::One("-4.5".into()));
+        let (_, fx) = c.apply(&gain("goals/a2", Some(None)), 0).unwrap();
+        assert_eq!(fx.audio, [Audio::Gain { clip: "goals/a2".into(), db: None }]);
+        assert_eq!(c.info(None, 0).unwrap()["gains"], json!({}));
+        // 0 dB is as NONE
+        assert!(c.apply(&gain("goals/a2", Some(Some(0.0))), 0).unwrap().1.events.is_empty());
+        assert_eq!(c.apply(&gain("nope", Some(Some(2.0))), 0).unwrap_err(), 404);
     }
 
     /// Requirements: RP-105.

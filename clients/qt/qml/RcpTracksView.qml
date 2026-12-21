@@ -79,9 +79,10 @@ Item {
             Row { id: head; spacing: 12
                 RcpCover { objectName: "edit-cover"; song: v.t ? v.t.clip : ""; gray: !!v.t && v.t.st === "x"; side: 46; radius: 8; visible: AppSettings.covers && !!v.t }
                 Column { anchors.verticalCenter: parent.verticalCenter
-                    Txt { objectName: "edit-title"; width: edit.width - 330; text: v.t ? v.t.title : ""; color: Rink.strong; px: 20; font.weight: Font.Bold }
+                    Txt { objectName: "edit-title"; width: edit.width - 580; text: v.t ? v.t.title : ""; color: Rink.strong; px: 20; font.weight: Font.Bold }
                     Txt { text: v.t ? (v.t.artist ? v.t.artist + " · " : "") + (v.t.src === "spotify" ? "Spotify" : qsTr("music folder")) : ""; color: Rink.mute; px: 13 } } }
-            Txt { objectName: "plays-value"; anchors.right: parent.right; anchors.verticalCenter: head.verticalCenter; px: 13; num: true; color: Rink.mute
+            SongLevel { id: level; clip: v.t ? v.t.clip : ""; anchors.right: parent.right; anchors.verticalCenter: head.verticalCenter }
+            Txt { objectName: "plays-value"; anchors.right: level.left; anchors.rightMargin: 20; anchors.verticalCenter: head.verticalCenter; px: 13; num: true; color: Rink.mute
                   text: !v.t || !v.t.length ? "" : qsTr("Plays %1 of %2").arg(Util.fmt1((v.t.end > 0 ? v.t.end : v.t.length) - v.t.start)).arg(Util.fmt1(v.t.length)) }
             TrackLine {
                 id: line

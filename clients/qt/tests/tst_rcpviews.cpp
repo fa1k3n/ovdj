@@ -296,6 +296,23 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return fake->commands().filter(QRegularExpression("^START 1-60 goals/rock-the-rink 8\\d{4}$")).size() == 1; }, 2000));
     }
 
+    // A song's own level (#92): set, nudged from what the server said, 0 is NONE, held between −20 and +10.
+    // Requirements: DC-66
+    void aSongHasItsOwnLevel() {
+        views->setGain("pause/organ", -3.54);
+        QVERIFY(gotCommand("GAIN pause/organ -3.5"));
+        push("GAIN", R"({"seq":40,"clip":"pause/organ","db":-3.5})");
+        QVERIFY(QTest::qWaitFor([&] { return views->gains().value("pause/organ").toDouble() == -3.5; }, 2000));
+        views->nudgeGain("pause/organ", 1);
+        QVERIFY(gotCommand("GAIN pause/organ -2.5"));
+        views->setGain("spotify:track:4uLU6hMCjMI75M1A2tKUQC", 14);
+        QVERIFY(gotCommand("GAIN spotify:track:4uLU6hMCjMI75M1A2tKUQC 10.0"));
+        views->setGain("pause/organ", 0);
+        QVERIFY(gotCommand("GAIN pause/organ NONE"));
+        push("GAIN", R"({"seq":41,"clip":"pause/organ","db":0})");
+        QVERIFY(QTest::qWaitFor([&] { return !views->gains().contains("pause/organ"); }, 2000));
+    }
+
     // Requirements: DC-55
     void theLineSendsWhatItsHandlesAndClicksSay() {
         views->setStart("1-20", "pause/organ", 7.25);

@@ -86,6 +86,8 @@ public:
     QVariantMap edit() const { return m_edit; }
     int tick() const { return m_tick; }
     QJsonObject channels() const { return m_channels; }
+    /// Each song's own level (#92), dB, by clip; a song not here is at 0 dB.
+    QJsonObject gains() const { return m_gains; }
     /// A lane of the server: "ch-layer" and the lane as SUBSCRIBE gives it.
     struct LaneAt {
         QString addr;
@@ -231,6 +233,7 @@ private:
     QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
     QList<Nd> m_resend;        // read marks to send again after a reconnect
     QString musicChannel() const;
+    QJsonObject m_gains;
     QJsonObject m_measured; // {"measured": n, "of": n}, or nothing when the server measures nothing
     int m_duckPct = 20;
     QString m_padText;

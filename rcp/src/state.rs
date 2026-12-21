@@ -166,6 +166,9 @@ pub struct State {
     /// server then starts with `--ovr`'s value, as at the first start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ovr: Option<bool>,
+    /// Each song's own level, dB (`GAIN`, #92): the songs' own, as the media are; not in sessions.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub gains: BTreeMap<String, f64>,
     pub show: Show,
 }
 
@@ -323,6 +326,13 @@ fn lane_levels(core: &Core) -> Vec<Audio> {
             })
         })
         .collect()
+}
+
+/// Put the songs' own levels in the core; gives the audio instructions for them. One out of range is left out.
+pub fn apply_gains(core: &mut Core, gains: &BTreeMap<String, f64>) -> Vec<Audio> {
+    use crate::line::{GAIN_MAX, GAIN_MIN};
+    core.gains = gains.iter().filter(|(_, g)| (GAIN_MIN..=GAIN_MAX).contains(*g) && **g != 0.0).map(|(c, g)| (c.clone(), *g)).collect();
+    core.gains.iter().map(|(clip, g)| Audio::Gain { clip: clip.clone(), db: Some(*g) }).collect()
 }
 
 /// Put the saved mixer in the core; gives the audio instructions for it.
@@ -708,8 +718,15 @@ mod tests {
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
         c.apply(&Command::Loudness { channel: 1, target: Some(Some(-16.0)) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()), ..SavedMatch::default() };
-        let st =
-            State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
+        let st = State {
+            version: VERSION,
+            session: Some("Final".into()),
+            base: String::new(),
+            mixer: mixer(&c),
+            ovr: Some(true),
+            gains: BTreeMap::new(),
+            show: show(&c, &m),
+        };
         let json = serde_json::to_string(&st).unwrap();
         let back: State = serde_json::from_str(&json).unwrap();
         assert_eq!(back, st);

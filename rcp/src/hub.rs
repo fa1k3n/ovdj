@@ -230,6 +230,7 @@ impl Hub {
             ));
         }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
+        audio.extend(state::apply_gains(&mut self.core, &st.gains));
         audio.extend(state::apply_show(&mut self.core, &st.show));
         state::apply_match(&mut self.game, &st.show.match_);
         // Without one saved, the connection stays as the server was started (`--ovr`).
@@ -293,6 +294,7 @@ impl Hub {
             base: self.base.clone(),
             mixer: state::mixer(&self.core),
             ovr: Some(self.game.on),
+            gains: self.core.gains.clone(),
             show: self.show(),
         };
         serde_json::to_string_pretty(&st).expect("the state as JSON")
@@ -1297,6 +1299,24 @@ mod tests {
         assert_eq!(hub.core.channels[&1].lanes.len(), 6, "the saved lanes win");
         let w = hub.warning.clone().expect("a warning");
         assert!(w.contains("channel 2,") && w.contains("left out"), "{w}");
+    }
+
+    /// The songs' own levels (#92) are kept over a restart and go to the audio edge again; they are no session's.
+    /// Requirements: RP-108.
+    #[test]
+    fn the_songs_own_levels_are_kept_over_a_restart() {
+        let (mut from, id) = hub();
+        let out = from.line(id, "GAIN goals/a -3.5", 0);
+        assert_eq!(lines(&out)[0], "202 GAIN OK");
+        assert!(lines(&out).iter().any(|l| l.contains(r#""clip":"goals/a","db":-3.5"#)), "{out:?}");
+        assert_eq!(lines(&from.line(id, "GAIN goals/a", 0)), ["201 GAIN OK", "-3.5"]);
+        let saved: Value = serde_json::from_str(&from.state_json()).unwrap();
+        assert_eq!(saved["gains"], json!({"goals/a": -3.5}));
+        assert_eq!(from.session_json()["modified"], json!(false), "no unsaved change");
+        let (mut hub, id) = hub();
+        let audio = hub.restore(serde_json::from_value(saved).unwrap());
+        assert!(audio.contains(&Audio::Gain { clip: "goals/a".into(), db: Some(-3.5) }));
+        assert_eq!(lines(&hub.line(id, "GAIN goals/a", 0)), ["201 GAIN OK", "-3.5"]);
     }
 
     /// `--ovr` is only the first start's value: a saved state's on/off wins, and a state from before #40 (none
