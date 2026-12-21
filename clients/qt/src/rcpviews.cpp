@@ -92,6 +92,7 @@ void RcpViews::build() {
                                  {"start", starts.value(s.clip).toDouble() / 1000.0},
                                  {"end", ends.value(s.clip).toDouble() / 1000.0},
                                  {"length", m_client->clipLength(s.clip) / 1000.0},
+                                 {"art", m_client->trackArt(s.clip)},
                                  {"missing", s.missing}};
             if (s.st == "x")
                 ++played;
@@ -103,6 +104,7 @@ void RcpViews::build() {
                            {"color", color},
                            {"pad", isPreset(r.lane)},
                            {"auto", r.lane.value("auto").toBool()},
+                           {"preview", previewClip(r.lane)},
                            {"played", played},
                            {"total", songs.size()},
                            {"songs", songs}};
@@ -342,6 +344,12 @@ void RcpViews::preview(const QString &addr, const QString &clip) {
             else if (!m.ok())
                 emit toast("Preview: " + reason(m));
         });
+}
+
+void RcpViews::stopPreview(const QString &addr) {
+    // a preview's end leaves the lane as it was: nothing goes to Played (RP-83)
+    if (!addr.isEmpty() && !previewClip(lane(addr)).isEmpty())
+        send(QString("STOP %1").arg(addr), "Stop preview");
 }
 
 void RcpViews::nudgeEnd(const QString &addr, const QString &clip, double deltaSec) {

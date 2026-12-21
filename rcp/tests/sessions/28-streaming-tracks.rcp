@@ -13,25 +13,25 @@ media goals/rock-the-rink 198000
 >> STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=sim
 > STREAMING LINK https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC
 < 201 STREAMING OK
-< [{"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000},{"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000},{"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000}]
+< [{"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"},{"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"},{"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}]
 # A track cued before it was looked up is learned too.
 >> LOADBG 1-60 spotify:track:7ouMYWpwJ422jRcDASZB7P
 >> STREAMING SPOTIFY LOGOUT
 > STREAMING TRACKS
 < 200 STREAMING OK
-< {"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000}
-< {"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000}
-< {"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000}
-< {"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","title":"Sim 7ouMYW 1","artist":"Spotify (simulated)","length":181000}
+< {"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
+< {"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
+< {"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
+< {"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","title":"Sim 7ouMYW 1","artist":"Spotify (simulated)","length":181000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
 <
 restart
 > STREAMING TRACKS
 < 200 STREAMING OK
-< {"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000}
-< {"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000}
-< {"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000}
-< {"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","title":"Sim 7ouMYW 1","artist":"Spotify (simulated)","length":181000}
+< {"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
+< {"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
+< {"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
+< {"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","title":"Sim 7ouMYW 1","artist":"Spotify (simulated)","length":181000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
 <
 > CINF spotify:track:3uLU6hMCjMI75M1A2tKUQC
 < 201 CINF OK
-< {"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000}
+< {"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}

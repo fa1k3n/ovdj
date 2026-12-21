@@ -67,7 +67,7 @@ async fn face_until(frames: &mut watch::Receiver<Frame>, key: usize, what: &str,
 async fn keys_send_commands_and_faces_follow_the_events() {
     // The lanes of a normal match (#47: nothing is built in).
     let mut core = rcp::script::standard();
-    core.media.insert("goals/rock-the-rink".into(), ClipInfo { length: 95_000, title: None, artist: None });
+    core.media.insert("goals/rock-the-rink".into(), ClipInfo { length: 95_000, title: None, artist: None, art: None });
     let shared = Shared::new(Hub::new(core), Arc::new(|_: &Audio| {}));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

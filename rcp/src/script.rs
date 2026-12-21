@@ -213,7 +213,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else {
                 return Err(at("media takes a clip and a length".into()));
             };
-            hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None });
+            hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None, art: None });
         } else if let Some(rest) = l.strip_prefix("rename ").or(l.strip_prefix("missing ")) {
             ensure_read(&screens[&cur])?;
             let w: Vec<&str> = rest.split_whitespace().collect();

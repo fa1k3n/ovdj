@@ -993,6 +993,7 @@ async fn lookup_real(session: &librespot_core::session::Session, link: &Link) ->
                 title: t.name,
                 artist: t.artists.first().map(|a| a.name.clone()).unwrap_or_default(),
                 ms: t.duration.max(0) as u64,
+                art: t.album.covers.iter().max_by_key(|c| c.width).map(|c| format!("https://i.scdn.co/image/{}", c.id)),
             }),
             Err(e) if link.kind == Kind::Track => return Err(format!("Cannot get the track: {e}")),
             Err(e) => tracing::warn!("spotify: skipping a track: {e}"),

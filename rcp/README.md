@@ -135,7 +135,7 @@ Topic `STATE`. Sent when the media folder changed:
     {"seq":7,"rev":12,"added":["goals/2027/rock-the-rink"],"removed":["pause/old"],"renamed":[{"from":"goals/rock-the-rink","to":"goals/2027/rock-the-rink"}]}
 
 - `added`: clips new in `CLS` (new files, files back again, the new names of renamed files) and clips whose
-  file changed (ask `CINF` again).
+  file changed (ask `CINF` again); also streaming tracks whose cover (`"art"`) was found later (#82).
 - `removed`: clips whose file is gone; they are missing now.
 - `renamed`: the old name has left `CLS`; everything that held it now holds the new name.
 
@@ -373,8 +373,8 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
 | `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
 | `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
-| `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
-| `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length"}` a line, by title (#42); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
+| `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
+| `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
 | `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK` or `TRACKS`, e.g. `APPLEMUSIC`) |
 
 `state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
@@ -388,8 +388,11 @@ from the sign in, when that browser runs on the server's machine; else a screen 
 A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
 `PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `STREAMING LINK` gives (`CINF`
 knows them, `STREAMING TRACKS` lists them, `CLS` does not). A track Spotify does not know is `404`; `503` when
-Spotify cannot be asked. What is learned (title, artist, length) is kept in `DATA/rcp-streaming-tracks.json`, so it
+Spotify cannot be asked. What is learned (title, artist, length, cover) is kept in `DATA/rcp-streaming-tracks.json`, so it
 is known after a restart too; a damaged file is only a line in the log (the tracks are looked up again).
+The cover (`art` in `CINF`, `STREAMING LINK` and `STREAMING TRACKS`, #82) is Spotify's album image, the smallest of
+160 px or more. Tracks kept without one are looked up again once each when Spotify is ready (two at a time), and a
+`MEDIA` event names each track whose cover came in that way.
 
 Only one Spotify track can sound at a time (one stream per account):
 

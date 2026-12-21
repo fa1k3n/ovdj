@@ -1,19 +1,52 @@
 #pragma once
-// Pictures for the RCP In-game screen (DC-23): the server has no cover art and no team logos yet, so each song gets
-// an abstract picture of its own and each team a crest in a colour of its own, the same as on the web screen.
-//   image://rcpart/<size>/<radius>/<0|1>/<clip>   the song's cover, <size> px square, rounded; 1: gray (played already)
+// Pictures for the RCP screens (DC-23): a song's cover is its real one when the server gives one (a Spotify track's
+// album art, #82) and it has been fetched (ArtCache); else an abstract picture of its own. The server has no team
+// logos, so each team gets a crest in a colour of its own, the same as on the web screen.
+//   image://rcpart/<size>/<radius>/<0|1>/<clip>[/<art>]   the song's cover, <size> px square, rounded; 1: gray
+//                                                          (played already); <art>: the real cover's address
 //   image://rcpcrest/<home|away>/<code>
 //   image://rcpbg/<dark|light>                     the arena picture; light: a gray, flat version for Solarized light
 // Drawn here rather than with shader effects, so they show with every scene graph backend (also the tests' software one).
 
+#include <QHash>
+#include <QImage>
+#include <QMutex>
+#include <QObject>
 #include <QQuickImageProvider>
+#include <QSet>
+
+class QNetworkAccessManager;
+
+/// The real covers (#82), fetched once each from their address (`https://…`, or a `data:` one), on the GUI thread;
+/// read from any thread (the image providers run on QML's loader threads).
+class ArtCache : public QObject {
+    Q_OBJECT
+public:
+    static ArtCache *instance();
+    /// Whether the cover at this address is here; the first call asks for it. GUI thread only.
+    bool ready(const QString &url);
+    /// The cover at this address, or a null image. Any thread.
+    QImage image(const QString &url) const;
+    /// Goes up each time a cover comes in.
+    int rev() const { return m_rev; }
+signals:
+    void changed();
+
+private:
+    void keep(const QString &url, const QImage &img);
+    QNetworkAccessManager *m_net = nullptr;
+    mutable QMutex m_lock;
+    QHash<QString, QImage> m_images;
+    QSet<QString> m_asked;
+    int m_rev = 0;
+};
 
 class RcpArtProvider : public QQuickImageProvider {
 public:
     RcpArtProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
     QImage requestImage(const QString &id, QSize *size, const QSize &requested) override;
-    /// The cover of a clip, `side` px square.
-    static QImage cover(const QString &clip, int side, int radius = 0, bool gray = false);
+    /// The cover of a clip, `side` px square: `real` when given (cropped to a square), else made up from its name.
+    static QImage cover(const QString &clip, int side, int radius = 0, bool gray = false, const QImage &real = {});
 };
 
 class RcpBackgroundProvider : public QQuickImageProvider {

@@ -115,7 +115,11 @@ struct LaneSong {
     int entry = 0;
     bool missing = false;
 };
+/// A lane's songs in the order it plays them: played (newest first), playing, the cue, waiting. A preview is
+/// not one of them (#82).
 QList<LaneSong> laneSongs(const QJsonObject &lane);
+/// The song a lane previews now (`PLAY … PREVIEW`), else empty.
+QString previewClip(const QJsonObject &lane);
 /// A start point moved by `deltaMs`, kept within the song (0 to its length less 1 s; no upper bound when unknown).
 /// With an end point, pass it as the length: the start stays a second before it.
 qint64 nudged(qint64 startMs, qint64 deltaMs, qint64 lengthMs);

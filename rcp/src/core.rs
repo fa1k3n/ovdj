@@ -34,6 +34,17 @@ pub struct ClipInfo {
     pub length: u64,
     pub title: Option<String>,
     pub artist: Option<String>,
+    /// The cover's address (a streaming track's album art, #82); None when there is none.
+    pub art: Option<String>,
+}
+
+/// A track as `CINF`, `STREAMING LINK` and `STREAMING TRACKS` give it: `art` left out when there is none (#82).
+pub fn track_json(clip: &str, title: Option<&str>, artist: Option<&str>, length: u64, art: Option<&str>) -> Value {
+    let mut v = json!({"clip": clip, "title": title, "artist": artist, "length": length});
+    if let Some(a) = art {
+        v["art"] = a.into();
+    }
+    v
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -675,7 +686,7 @@ impl Core {
             Command::Cinf(clip) => {
                 let i = self.clip(clip)?;
                 let title = i.title.clone().unwrap_or_else(|| clip.rsplit(['/', ':']).next().unwrap_or(clip).to_string());
-                Reply::One(json!({"clip": clip, "title": title, "artist": i.artist, "length": i.length}).to_string())
+                Reply::One(track_json(clip, Some(&title), i.artist.as_deref(), i.length, i.art.as_deref()).to_string())
             }
             Command::Info(addr) => Reply::One(self.info(*addr, now)?.to_string()),
             // Session commands belong to the hub.
@@ -1545,7 +1556,7 @@ mod tests {
     fn core() -> Core {
         let mut c = crate::script::standard();
         for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
-            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
+            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None, art: None });
         }
         c
     }
@@ -1908,7 +1919,7 @@ mod tests {
         assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
         assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
         // Found again under a new name: no longer missing, and it plays.
-        let info = ClipInfo { length: 100_000, title: None, artist: None };
+        let info = ClipInfo { length: 100_000, title: None, artist: None, art: None };
         c.media_changed(&MediaChange {
             added: vec![("goals/a2".into(), info)],
             renamed: vec![("goals/a".into(), "goals/a2".into())],
@@ -2156,7 +2167,7 @@ mod tests {
     fn an_auto_lane_skips_a_cue_whose_file_is_missing() {
         let mut c = core();
         c.apply(&set_loop(20, false), 0).unwrap();
-        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None });
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None });
         for clip in ["goals/a", "goals/b", "goals/c"] {
             c.apply(&load(clip, 20), 0).unwrap();
         }
@@ -2212,7 +2223,7 @@ mod tests {
     #[test]
     fn a_loop_lane_whose_middle_round_fails_stops_with_song_1_cued() {
         let mut c = core();
-        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None });
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None });
         for clip in ["goals/a", "goals/b", "goals/c"] {
             c.apply(&load(clip, 20), 0).unwrap();
         }
@@ -2283,7 +2294,7 @@ mod tests {
     fn shuffle_keeps_the_cue_and_gives_the_waiting_songs_a_new_order() {
         let mut c = core();
         for n in 0..8 {
-            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None });
+            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
             c.apply(&load(&format!("p/{n}"), 20), 0).unwrap();
         }
         let before = list(&c, 20);
@@ -2396,7 +2407,7 @@ mod tests {
     fn spotify_core() -> Core {
         let mut c = core();
         for n in [SA, SB] {
-            c.media.insert(n.into(), ClipInfo { length: 200_000, title: None, artist: None });
+            c.media.insert(n.into(), ClipInfo { length: 200_000, title: None, artist: None, art: None });
         }
         c
     }

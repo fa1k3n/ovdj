@@ -27,7 +27,7 @@ media goals/rock-the-rink 198000
 < 202 STREAMING OK
 > STREAMING LINK https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC?si=x
 < 201 STREAMING OK
-< [{"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000},{"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000},{"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000}]
+< [{"clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","title":"Sim 1uLU6h 1","artist":"Spotify (simulated)","length":181000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"},{"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"},{"clip":"spotify:track:3uLU6hMCjMI75M1A2tKUQC","title":"Sim 3uLU6h 3","artist":"Spotify (simulated)","length":183000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}]
 > STREAMING LINK https://example.com/x
 < 403 STREAMING ERROR
 # Only Spotify is built; another service is not available, and SPOTIFY is not a command any more.
@@ -43,7 +43,7 @@ media goals/rock-the-rink 198000
 # The tracks a link gave are known now.
 > CINF spotify:track:2uLU6hMCjMI75M1A2tKUQC
 < 201 CINF OK
-< {"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000}
+< {"clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","title":"Sim 2uLU6h 2","artist":"Spotify (simulated)","length":182000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC"}
 # A track not looked up yet: its length comes from Spotify first. It is the hot cue.
 > LOADBG 1-60 spotify:track:7ouMYWpwJ422jRcDASZB7P SEEK 30000
 < 202 LOADBG OK

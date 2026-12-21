@@ -173,6 +173,61 @@ Tracks Previews A Song And Sets Where It Ends
     Click    btn-end-back
     Text Should Not Contain    end-value    the end
 
+Tracks Shows A Preview Once, Stops It And Shows Where It Plays
+    [Tags]    DC-50
+    RCP Send    LOADBG 1-50 goals/rock-the-rink
+    RCP Send    LOADBG 1-50 pause/organ-loop
+    Go To    tracks
+    Text Should Be    tab-1    Away goal
+    Click    tab-1
+    Click    track-0
+    Text Should Be    edit-title    Rock The Rink
+    Text Should Be    now-value    –
+    Click    btn-preview
+    RCP Log Should Contain    → PLAY 1-50 goals/rock-the-rink PREVIEW
+    Text Should Be    btn-preview    Stop preview
+    # shown once: the cue, marked as the one previewed, not also as a song playing
+    Text Should Be    track-0-mark    ▷
+    Text Should Be    track-1    Organ Loop
+    Should Not Be Visible    track-2
+    Should Be Visible    playhead
+    Text Should Contain    now-value    0:0
+    Take Screenshot    tracks-preview
+    Click    btn-preview
+    RCP Log Should Contain    → STOP 1-50
+    Text Should Be    btn-preview    Preview from start
+    Text Should Be    now-value    –
+    # the lane is as it was: nothing played
+    Text Should Be    track-0    Rock The Rink
+    Should Be Visible    track-0-remove
+
+Tracks Moves Songs By Dragging And Takes One Off
+    [Tags]    DC-51
+    RCP Send    LOADBG 1-50 pause/warmup-mix
+    Go To    tracks
+    Click    tab-1
+    Text Should Be    track-2    Warmup Mix
+    Drag    track-2    track-0
+    RCP Log Should Contain    → MOVE 1-50 3 1
+    Text Should Be    track-0    Warmup Mix
+    Text Should Be    track-1    Rock The Rink
+    Drag    track-0    track-2
+    RCP Log Should Contain    → MOVE 1-50 1 3
+    Text Should Be    track-2    Warmup Mix
+    Click    track-1-remove
+    RCP Log Should Contain    → CLEAR 1-50 2
+    Text Should Be    track-1    Warmup Mix
+    # a played song can be neither moved nor taken off, and the app says why
+    RCP Send    PLAY 1-50
+    RCP Send    STOP 1-50 MIX 0
+    Text Should Be    track-0    Rock The Rink
+    Text Should Be    track-0-mark    ✓
+    Should Not Be Visible    track-0-remove
+    Click    track-0
+    Should Be Disabled    btn-remove
+    Text Should Contain    remove-hint    cannot be removed
+    Take Screenshot    tracks-played
+
 Sessions Are The Server's
     [Tags]    DC-40
     Go To    sessions

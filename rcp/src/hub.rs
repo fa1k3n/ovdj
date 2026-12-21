@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
+use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, track_json};
 use crate::game::Game;
 use crate::gametype;
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic};
@@ -97,6 +97,8 @@ pub struct Hub {
     last_time: u64,
     /// Spotify's status, as the Spotify edge last said; `off` without one.
     spotify: Value,
+    /// The streaming tracks whose cover was looked up since the start (#82): each is asked once.
+    art_asked: std::collections::HashSet<String>,
     store: Box<dyn Store>,
     /// The state last handed to the store.
     saved: String,
@@ -132,6 +134,7 @@ impl Hub {
             replies: HashMap::new(),
             last_time: 0,
             spotify: spotify_json(&spotify::Status::off("This server plays no Spotify")),
+            art_asked: Default::default(),
             store: Box::new(MemStore::default()),
             saved: String::new(),
             session: None,
@@ -161,7 +164,7 @@ impl Hub {
         match tracks {
             Ok(Some(t)) => {
                 for t in t.tracks.into_iter().filter(|t| is_spotify(&t.clip)) {
-                    self.core.media.entry(t.clip).or_insert(ClipInfo { length: t.length, title: t.title, artist: t.artist });
+                    self.core.media.entry(t.clip).or_insert(ClipInfo { length: t.length, title: t.title, artist: t.artist, art: t.art });
                 }
             }
             Ok(None) => {}
@@ -177,7 +180,7 @@ impl Hub {
             .media
             .iter()
             .filter(|(c, _)| is_spotify(c))
-            .map(|(c, i)| state::SavedTrack { clip: c.clone(), title: i.title.clone(), artist: i.artist.clone(), length: i.length })
+            .map(|(c, i)| state::SavedTrack { clip: c.clone(), title: i.title.clone(), artist: i.artist.clone(), length: i.length, art: i.art.clone() })
             .collect();
         let key = |t: &state::SavedTrack| (t.title.as_deref().unwrap_or("").to_lowercase(), t.artist.as_deref().unwrap_or("").to_lowercase());
         v.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| a.clip.cmp(&b.clip)));
@@ -426,7 +429,7 @@ impl Hub {
                 Reply::List(
                     self.streaming_tracks()
                         .into_iter()
-                        .map(|t| json!({"clip": t.clip, "title": t.title, "artist": t.artist, "length": t.length}).to_string())
+                        .map(|t| track_json(&t.clip, t.title.as_deref(), t.artist.as_deref(), t.length, t.art.as_deref()).to_string())
                         .collect(),
                 ),
             ),
@@ -844,6 +847,15 @@ impl Hub {
     pub fn spotify_status(&mut self, status: Value, now: u64) -> Out {
         let mut out = self.tick(now);
         if status != self.spotify {
+            // Spotify is ready now: the streaming tracks known without a cover (learned before #82) are looked
+            // up again, once each, for their art. Demo tracks have none to find.
+            if status["state"] == "ready" && self.spotify["state"] != "ready" {
+                for clip in self.core.media.iter().filter(|(c, i)| is_spotify(c) && i.art.is_none() && !spotify::is_demo(c)).map(|(c, _)| c.clone()) {
+                    if self.art_asked.insert(clip.clone()) {
+                        out.jobs.push(Job { client: 0, req: None, name: "STREAMING".into(), op: JobOp::Learn(clip) });
+                    }
+                }
+            }
             self.spotify = status.clone();
             let Value::Object(body) = status else { return out };
             self.send(Fx { events: vec![Event { name: "STREAMING", topic: Topic::State, body }], ..Fx::default() }, &mut out);
@@ -865,9 +877,20 @@ impl Hub {
         let mut out = self.tick(now);
         if let Done::Tracks(ts) = &done {
             let mut new = false;
+            let mut covers = Vec::new();
             for t in ts {
-                let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()) };
-                new |= self.core.media.insert(t.uri.clone(), info.clone()).is_none_or(|old| old != info);
+                let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()), art: t.art.clone() };
+                let old = self.core.media.insert(t.uri.clone(), info.clone());
+                // A known track with a new cover (#82): screens that know it ask `CINF` again.
+                if old.as_ref().is_some_and(|o| o.art != info.art && info.art.is_some()) {
+                    covers.push(t.uri.clone());
+                }
+                new |= old.is_none_or(|old| old != info);
+            }
+            if !covers.is_empty() {
+                let body = json!({"added": covers, "removed": [], "renamed": []});
+                let Value::Object(body) = body else { unreachable!() };
+                self.send(Fx { events: vec![Event { name: "MEDIA", topic: Topic::State, body }], ..Fx::default() }, &mut out);
             }
             // Kept for the next start (#42).
             if new {
@@ -895,7 +918,7 @@ impl Hub {
             (JobOp::Length { .. }, _) => refused(404),
             (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
             (JobOp::Link(_), Done::Tracks(ts)) => {
-                let list: Vec<Value> = ts.iter().map(|t| json!({"clip": t.uri, "title": t.title, "artist": t.artist, "length": t.ms})).collect();
+                let list: Vec<Value> = ts.iter().map(|t| track_json(&t.uri, Some(&t.title), Some(&t.artist), t.ms, t.art.as_deref())).collect();
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
@@ -1043,7 +1066,7 @@ mod tests {
 
     fn hub() -> (Hub, Id) {
         let mut core = crate::script::standard();
-        core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
+        core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None });
         let mut h = Hub::new(core);
         let id = h.connect();
         h.line(id, "SUBSCRIBE STATE", 0);
@@ -1238,7 +1261,7 @@ mod tests {
         let disk = MemStore::default();
         let start = || {
             let mut core = crate::script::standard();
-            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None });
+            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None, art: None });
             let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
             let id = h.connect();
             (h, id)
@@ -1251,13 +1274,14 @@ mod tests {
             title: title.into(),
             artist: artist.into(),
             ms: 200_000,
+            art: (id == "b").then(|| "https://i.scdn.co/image/b".to_string()),
         };
         let job = Job { client: id, req: None, name: "STREAMING".into(), op: JobOp::Link("spotify:album:x".into()) };
         let tracks = vec![track("b", "Rock The Rink", "The Zambonis"), track("a", "Organ Fanfare", "Blue Line Band")];
         h.spotify_done(job, Done::Tracks(tracks), 0);
         let listed = [
             r#"{"clip":"spotify:track:a","title":"Organ Fanfare","artist":"Blue Line Band","length":200000}"#,
-            r#"{"clip":"spotify:track:b","title":"Rock The Rink","artist":"The Zambonis","length":200000}"#,
+            r#"{"clip":"spotify:track:b","title":"Rock The Rink","artist":"The Zambonis","length":200000,"art":"https://i.scdn.co/image/b"}"#,
         ];
         let want: Vec<&str> = ["200 STREAMING OK"].into_iter().chain(listed).chain([""]).collect();
         assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want, "by title");
@@ -1265,10 +1289,46 @@ mod tests {
         let (mut h, id) = start();
         assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want);
         let out = h.line(id, "CINF spotify:track:b", 0);
-        assert_eq!(serde_json::from_str::<Value>(lines(&out)[1]).unwrap()["title"], "Rock The Rink");
+        let cinf = serde_json::from_str::<Value>(lines(&out)[1]).unwrap();
+        assert_eq!((cinf["title"].as_str(), cinf["art"].as_str()), (Some("Rock The Rink"), Some("https://i.scdn.co/image/b")));
+        let out = h.line(id, "CINF spotify:track:a", 0);
+        assert!(serde_json::from_str::<Value>(lines(&out)[1]).unwrap().get("art").is_none(), "no cover: no art key");
         // A damaged file is left alone: nothing known, and the server runs.
         disk.clone().put_tracks("{".into()).unwrap();
         let (mut h, id) = start();
         assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), ["200 STREAMING OK", ""]);
+    }
+
+    /// Requirements: RP-88. A file from before #82 (no covers) loads; once Spotify is ready each track without a
+    /// cover is looked up once (not demo tracks, nor again at the next ready), and the cover found is kept.
+    #[test]
+    fn covers_are_fetched_for_tracks_learned_without_them() {
+        let disk = MemStore::default();
+        disk.clone()
+            .put_tracks(
+                r#"{"version":1,"tracks":[{"clip":"spotify:track:old","title":"Old","artist":"A","length":1000},
+                   {"clip":"spotify:track:demo-x","title":"Demo","artist":"B","length":1000}]}"#
+                    .into(),
+            )
+            .unwrap();
+        let mut h = Hub::new(crate::script::standard()).with_store(Box::new(disk.clone()));
+        let id = h.connect();
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)).len(), 4, "the old file loads");
+        let mut ready = spotify_json(&spotify::Status::off("x"));
+        ready["state"] = "ready".into();
+        let out = h.spotify_status(ready.clone(), 0);
+        let asked: Vec<String> = out.jobs.iter().map(|j| format!("{:?}", j.op)).collect();
+        assert_eq!(asked, [r#"Learn("spotify:track:old")"#]);
+        h.spotify_status(spotify_json(&spotify::Status::off("x")), 0);
+        assert!(h.spotify_status(ready, 0).jobs.is_empty(), "asked once since the start");
+        let found =
+            spotify::Track { uri: "spotify:track:old".into(), title: "Old".into(), artist: "A".into(), ms: 1000, art: Some("https://i.scdn.co/image/o".into()) };
+        let job = out.jobs.into_iter().next().unwrap();
+        h.line(id, "SUBSCRIBE", 0);
+        let out = h.spotify_done(job, Done::Tracks(vec![found]), 0);
+        let got = lines(&out);
+        assert_eq!(got.first().map(|l| l.split(' ').nth(1)), Some(Some("MEDIA")), "no answer, a MEDIA event: {got:?}");
+        assert!(got[1].contains(r#""added":["spotify:track:old"]"#));
+        assert!(disk.clone().tracks().unwrap().unwrap().contains("https://i.scdn.co/image/o"), "kept");
     }
 }

@@ -145,7 +145,13 @@ pub struct Track {
     pub artist: String,
     /// Its length in ms.
     pub ms: u64,
+    /// The album cover's address (an `https://i.scdn.co/…` image, or a `data:` one in the simulation); None when
+    /// Spotify gave none.
+    pub art: Option<String>,
 }
+
+/// The simulation's cover: a 2×2 PNG as a `data:` address, so tests show art with no network.
+pub const SIM_ART: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC";
 
 /// One of the demo game's made-up Spotify tracks.
 pub fn is_demo(uri: &str) -> bool {
@@ -159,6 +165,7 @@ pub fn sim_tracks(link: &Link) -> Vec<Track> {
         title: format!("Sim {} {}", &id[..6], n),
         artist: "Spotify (simulated)".into(),
         ms: 180_000 + n as u64 * 1000,
+        art: Some(SIM_ART.into()),
     };
     match link.kind {
         Kind::Track => vec![one(&link.id, 1)],
@@ -332,7 +339,7 @@ mod tests {
         let t = sim_tracks(&parse_link(&format!("spotify:track:{ID}")).unwrap());
         assert_eq!(
             t,
-            [Track { uri: format!("spotify:track:{ID}"), title: "Sim 4uLU6h 1".into(), artist: "Spotify (simulated)".into(), ms: 181_000 }]
+            [Track { uri: format!("spotify:track:{ID}"), title: "Sim 4uLU6h 1".into(), artist: "Spotify (simulated)".into(), ms: 181_000, art: Some(SIM_ART.into()) }]
         );
         assert_eq!(sim_tracks(&parse_link(&format!("spotify:album:{ID}")).unwrap()).len(), 3);
         assert!(sim_unavailable("spotify:track:0000U6hMCjMI75M1A2tKUQ") && !sim_unavailable(&t[0].uri));

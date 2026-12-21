@@ -337,6 +337,26 @@ private slots:
         QCOMPARE(client->tracks().size(), 4);
     }
 
+    // Requirements: DC-52, SP-13. A streaming track's cover (#82): from the list, and the list again when a MEDIA event
+    // names a streaming track (its cover was found later); files in MEDIA only ask CLS.
+    void learnsTrackCovers() {
+        ready();
+        QVERIFY(QTest::qWaitFor([&] { return client->tracks().size() == 1; }, 2000));
+        const QString clip = client->tracks()[0].clip;
+        QCOMPARE(client->trackArt(clip), "");
+        const int rev = client->tracksRev();
+        const auto asked = [&] { return fake->lines.filter(" STREAMING TRACKS").size(); };
+        fake->push("101 MEDIA\r\n{\"seq\":9,\"added\":[\"goals/new\"],\"removed\":[],\"renamed\":[]}\r\n");
+        client->send("PING");
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.last().endsWith("PING"); }, 2000));
+        QCOMPARE(asked(), 1);
+        fake->tracks.first().replace("}", ",\"art\":\"https://i.scdn.co/image/x\"}");
+        fake->push(QString("101 MEDIA\r\n{\"seq\":10,\"added\":[\"") + clip + "\"],\"removed\":[],\"renamed\":[]}\r\n");
+        QVERIFY(QTest::qWaitFor([&] { return client->trackArt(clip) == "https://i.scdn.co/image/x"; }, 2000));
+        QCOMPARE(asked(), 2);
+        QVERIFY(client->tracksRev() > rev);
+    }
+
     void reconnectsByItself() {
         ready();
         QSignalSpy conn(client, &RcpClient::connectedChanged);

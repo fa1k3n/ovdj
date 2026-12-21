@@ -1,4 +1,5 @@
 #include "rcpclient.h"
+#include "rcpart.h"
 #include "rcpline.h"
 
 #include <QDateTime>
@@ -7,6 +8,8 @@
 #include <QJsonDocument>
 #include <QRandomGenerator>
 #include <algorithm>
+
+static bool isStreaming(const QString &clip) { return clip.startsWith("spotify:"); }
 
 QJsonObject RcpMessage::json() const {
     return body.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(body.first().toUtf8()).object();
@@ -58,6 +61,7 @@ RcpClient::RcpClient(QObject *parent) : QObject(parent), m_name(defaultName()) {
     setAddress(QString("127.0.0.1:%1").arg(DefaultPort));
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &RcpClient::open);
+    connect(ArtCache::instance(), &ArtCache::changed, this, &RcpClient::artChanged);
     m_ping.setInterval(5000);
     connect(&m_ping, &QTimer::timeout, this, &RcpClient::keepalive);
     connect(&m_socket, &QTcpSocket::connected, this, &RcpClient::onConnected);
@@ -324,6 +328,12 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
         m_state["match"] = merged(m_state["match"].toObject(), body);
     } else if (name == "MEDIA") {
         refreshClips();
+        // a streaming track among them: its cover was found later (#82)
+        for (const QJsonValue &v : body.value("added").toArray())
+            if (isStreaming(v.toString())) {
+                refreshTracks();
+                break;
+            }
         return;
     } else {
         return;
@@ -373,8 +383,6 @@ void RcpClient::refreshTracks() {
     m_tracksAsking = !request("STREAMING TRACKS", [this](const RcpMessage &) { m_tracksAsking = false; }).isEmpty();
 }
 
-static bool isStreaming(const QString &clip) { return clip.startsWith("spotify:"); }
-
 void RcpClient::learnTracks(const RcpMessage &m) {
     if (!m.ok() || (m.name != "STREAMING" && m.name != "CINF"))
         return;
@@ -393,17 +401,20 @@ void RcpClient::learnTracks(const RcpMessage &m) {
     }
     bool changed = false;
     for (const QJsonObject &o : found) {
-        const Track t{o.value("clip").toString(), o.value("title").toString(), o.value("artist").toString(), o.value("length").toInteger()};
+        const Track t{o.value("clip").toString(), o.value("title").toString(), o.value("artist").toString(), o.value("length").toInteger(),
+                      o.value("art").toString()};
         if (t.clip.isEmpty() || t.title.isEmpty())
             continue;
         const auto it = m_tracks.constFind(t.clip);
-        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist || it->length != t.length) {
+        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist || it->length != t.length || it->art != t.art) {
             m_tracks.insert(t.clip, t);
             changed = true;
         }
     }
-    if (changed)
+    if (changed) {
+        ++m_tracksRev;
         emit tracksChanged();
+    }
 }
 
 void RcpClient::noteClips(const QJsonObject &body) {
@@ -457,3 +468,7 @@ QList<QPair<QString, QString>> RcpClient::matchEvents() const {
         out << qMakePair(e.toObject().value("id").toString(), e.toObject().value("type").toString());
     return out;
 }
+
+bool RcpClient::artReady(const QString &url) const { return ArtCache::instance()->ready(url); }
+
+int RcpClient::artRev() const { return ArtCache::instance()->rev(); }
