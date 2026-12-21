@@ -96,9 +96,10 @@ Item {
             Row { id: head; spacing: 12
                 RcpCover { objectName: "edit-cover"; song: v.picked; side: 46; radius: 8; visible: AppSettings.covers && !!v.song }
                 Column { anchors.verticalCenter: parent.verticalCenter
-                    Txt { objectName: "edit-title"; width: edit.width - 300; text: v.song ? v.song.title : ""; color: Rink.strong; px: 20; font.weight: Font.Bold }
+                    Txt { objectName: "edit-title"; width: edit.width - 560; text: v.song ? v.song.title : ""; color: Rink.strong; px: 20; font.weight: Font.Bold }
                     Txt { text: v.spotify ? "Spotify" : qsTr("music folder"); color: Rink.mute; px: 13 } } }
-            Txt { objectName: "plays-value"; anchors.right: parent.right; anchors.verticalCenter: head.verticalCenter; px: 13; num: true; color: Rink.mute
+            SongLevel { id: level; clip: v.song ? v.song.clip : ""; anchors.right: parent.right; anchors.verticalCenter: head.verticalCenter }
+            Txt { objectName: "plays-value"; anchors.right: level.left; anchors.rightMargin: 20; anchors.verticalCenter: head.verticalCenter; px: 13; num: true; color: Rink.mute
                   text: !v.length ? "" : qsTr("Plays %1 of %2").arg(Util.fmt1((v.own.out > 0 ? v.own.out : v.length) - v.own.in)).arg(Util.fmt1(v.length)) }
             TrackLine {
                 id: line

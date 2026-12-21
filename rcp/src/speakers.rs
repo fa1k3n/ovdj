@@ -1262,7 +1262,7 @@ mod tests {
     }
 
     fn full() -> Levels {
-        Levels { curve: Curve::Linear, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0) }
+        Levels { curve: Curve::Linear, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
     }
 
     fn route(channel: u32, outputs: &[(&str, bool)]) -> Route {

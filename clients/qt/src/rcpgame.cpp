@@ -417,6 +417,8 @@ void RcpGame::applyState(const QJsonObject &st) {
         m_measured = st.value("loudness").toObject();
     if (st.contains("points"))
         m_points = st.value("points").toObject();
+    if (st.contains("gains"))
+        m_gains = st.value("gains").toObject();
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         for (auto it = m_duckOverride.begin(); it != m_duckOverride.end(); ++it)
@@ -621,6 +623,16 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             m_points.remove(clip);
         else
             m_points[clip] = QJsonObject{{"in", b.value("in")}, {"out", b.value("out")}};
+        emit changed();
+        return;
+    }
+    if (name == "GAIN") {
+        const QString clip = b.value("clip").toString();
+        const double db = b.value("db").toDouble();
+        if (db == 0)
+            m_gains.remove(clip);
+        else
+            m_gains[clip] = db;
         emit changed();
         return;
     }

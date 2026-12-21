@@ -318,6 +318,12 @@ pub enum Command {
         output: Option<usize>,
         op: OutputOp,
     },
+    /// `GAIN clip [dB|NONE]` (#92): a song's own level, wherever it plays, Spotify too; the inner None is `NONE` (0 dB).
+    /// Without the level: read it.
+    Gain {
+        clip: String,
+        db: Option<Option<f64>>,
+    },
     /// `MIXER channel LOUDNESS [OFF|lufs]`: how loud the channel's songs are made to be; the inner None is `OFF`.
     Loudness {
         channel: u32,
@@ -387,6 +393,7 @@ impl Command {
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Loudness { target, .. } => target.is_none(),
+                Command::Gain { db, .. } => db.is_none(),
                 Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
                 Command::Start { ms, .. } => ms.is_none(),
                 Command::EndPoint { ms, .. } => ms.is_none(),
@@ -563,6 +570,10 @@ fn words_after(text: &str, n: usize) -> &str {
     }
     rest.trim_end()
 }
+
+/// A song's own level goes from this to that, dB (#92).
+pub const GAIN_MIN: f64 = -20.0;
+pub const GAIN_MAX: f64 = 10.0;
 
 fn num(s: &str) -> Result<u64, Refusal> {
     s.parse().map_err(|_| Refusal::Bad)
@@ -864,6 +875,18 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
             none_after(3)?;
             Command::Start { addr, clip, ms: p.get(2).map(|s| num(s)).transpose()? }
+        }
+        "GAIN" => {
+            let clip = p.first().ok_or(Refusal::Missing)?.clone();
+            none_after(2)?;
+            let db = p.get(1).map(|s| {
+                if s.eq_ignore_ascii_case("NONE") {
+                    return Ok(None);
+                }
+                let v: f64 = s.parse().map_err(|_| Refusal::Bad)?;
+                if (GAIN_MIN..=GAIN_MAX).contains(&v) { Ok(Some((v * 10.0).round() / 10.0)) } else { Err(Refusal::Bad) }
+            });
+            Command::Gain { clip, db: db.transpose()? }
         }
         "ENDPOINT" => {
             let addr = lane(p, 0)?;
@@ -1263,6 +1286,15 @@ mod tests {
             Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 })
         );
         assert_eq!(parse("MIXER 1 LOUDNESS").cmd, Ok(Command::Loudness { channel: 1, target: None }));
+        // a song's own level, to a tenth of a dB
+        assert_eq!(parse("GAIN goals/a 3.04").cmd, Ok(Command::Gain { clip: "goals/a".into(), db: Some(Some(3.0)) }));
+        assert_eq!(parse("GAIN spotify:track:x -7.5").cmd, Ok(Command::Gain { clip: "spotify:track:x".into(), db: Some(Some(-7.5)) }));
+        assert_eq!(parse("GAIN goals/a none").cmd, Ok(Command::Gain { clip: "goals/a".into(), db: Some(None) }));
+        assert_eq!(parse("GAIN goals/a").cmd, Ok(Command::Gain { clip: "goals/a".into(), db: None }));
+        assert!(parse("GAIN goals/a").cmd.unwrap().reads_only());
+        assert_eq!(parse("GAIN goals/a 11").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("GAIN goals/a -21").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("GAIN").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MIXER 1 loudness off").cmd, Ok(Command::Loudness { channel: 1, target: Some(None) }));
         assert_eq!(parse("MIXER 1 LOUDNESS -14.5").cmd, Ok(Command::Loudness { channel: 1, target: Some(Some(-14.5)) }));
         for bad in ["MIXER 1 LOUDNESS -7", "MIXER 1 LOUDNESS -31", "MIXER 1 LOUDNESS NaN", "MIXER 1 LOUDNESS -14 300", "MIXER 1-60 LOUDNESS -14"] {

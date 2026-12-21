@@ -399,6 +399,28 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     RCP Send    CLEAR 1-50 PLAN 1
     RCP Send    POINTS goals/rock-the-rink OUT NONE
 
+A Song Has Its Own Level
+    [Tags]    DC-66    RP-108
+    Go To    tracks
+    Type Into    media-search    rink
+    Click    media-song-0
+    Text Should Be    edit-title    Rock The Rink
+    Text Should Be    gain-value    0 dB
+    Click    btn-gain-down
+    RCP Log Should Contain    → GAIN goals/rock-the-rink -1.0
+    RCP Log Should Contain    101 GAIN
+    Text Should Be    gain-value    −1.0 dB
+    Click    btn-gain-down
+    Text Should Be    gain-value    −2.0 dB
+    Take Screenshot    media-level
+    # the same song elsewhere has it too: it is the song's
+    RCP Send    GAIN goals/rock-the-rink
+    RCP Log Should Contain    -2.0
+    Click    btn-gain-up
+    Click    btn-gain-up
+    RCP Log Should Contain    → GAIN goals/rock-the-rink NONE
+    Text Should Be    gain-value    0 dB
+
 Media Finds Songs By Their Words Or A Link And Previews Without Changing The Lane
     [Tags]    DC-64    DC-50
     Go To    tracks

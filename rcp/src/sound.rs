@@ -54,7 +54,7 @@ impl Loudness {
     /// What silence is given: no loudness to match.
     pub const NONE: f64 = -70.0;
     /// A song raised to the target never peaks above this, dBTP.
-    const CEILING: f64 = -1.0;
+    pub const CEILING: f64 = -1.0;
 
     /// The gain that brings the file to `target` LUFS. One that is louder is lowered all the way. A quieter one is raised
     /// only as far as its peaks have room: it stays quieter rather than distorted.
@@ -247,8 +247,8 @@ pub fn fade_gain(level: f64) -> f64 {
     (level.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2).sin()
 }
 
-/// What makes a voice's gain: its fade through [`fade_gain`], and three levels through the channel's curve, the gains
-/// multiplied.
+/// What makes a voice's gain: its fade through [`fade_gain`], three levels through the channel's curve, and the song's
+/// own level (`GAIN`, #92) as it is, a gain; the gains multiplied.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
     pub curve: Curve,
@@ -258,11 +258,13 @@ pub struct Levels {
     pub volume: Move,
     pub duck: Move,
     pub master: Move,
+    /// The song's own level, a gain (1: 0 dB).
+    pub song: Move,
 }
 
 impl Levels {
-    fn moves(&self) -> [Move; 4] {
-        [self.fade, self.volume, self.duck, self.master]
+    fn moves(&self) -> [Move; 5] {
+        [self.fade, self.volume, self.duck, self.master, self.song]
     }
 }
 
@@ -280,7 +282,7 @@ struct Slide {
 /// ramp has no steps but the frames' own. Silent until [`Gain::set`].
 #[derive(Clone, Debug, Default)]
 pub struct Gain {
-    slides: [Slide; 4],
+    slides: [Slide; 5],
     curve: Curve,
     gain: f32,
     moving: bool,
@@ -329,8 +331,9 @@ impl Gain {
 
     fn update(&mut self) {
         let c = self.curve;
-        let [fade, rest @ ..] = &self.slides; // the order of `Levels::moves`
-        self.gain = if self.set { (fade_gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>()) as f32 } else { 0.0 };
+        let [fade, rest @ .., song] = &self.slides; // the order of `Levels::moves`
+        self.gain =
+            if self.set { (fade_gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32 } else { 0.0 };
         self.moving = self.slides.iter().any(|s| s.left > 0);
     }
 }
@@ -370,7 +373,7 @@ impl Ramp {
 
 /// What a voice was last told of its levels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Plan(Curve, [(f32, u64); 4]);
+struct Plan(Curve, [(f32, u64); 5]);
 
 /// What a voice does when its fade is over.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -392,11 +395,16 @@ struct Playing {
     plan: Option<Plan>,
     /// Its end went back to the hub.
     told_end: bool,
+    /// The song, and the one it goes on with by itself ([`Audio::Next`]).
+    clip: String,
+    next: Option<String>,
+    /// The song's own level, a gain.
+    song: Ramp,
 }
 
 impl Playing {
-    fn new(voice: Box<dyn Voice>, fade: Ramp, then: Then, paused: bool, spotify: bool) -> Playing {
-        Playing { voice, fade, then, paused, spotify, wait: None, plan: None, told_end: false }
+    fn new(voice: Box<dyn Voice>, fade: Ramp, then: Then, paused: bool, spotify: bool, clip: &str, song: f32) -> Playing {
+        Playing { voice, fade, then, paused, spotify, wait: None, plan: None, told_end: false, clip: clip.into(), next: None, song: Ramp::at(song) }
     }
 }
 
@@ -462,7 +470,14 @@ pub struct Sound<D: Device> {
     /// When the spectrum was last taken, and the channels that sounded then.
     heard: Option<u64>,
     sounds: HashMap<u32, bool>,
+    /// Each song's own level, dB (`GAIN`).
+    gains: HashMap<String, f64>,
 }
+
+/// How far a song's own level raises one whose peaks are not known (Spotify's, or a file not measured), dB.
+const BLIND_RAISE: f64 = 6.0;
+/// A song's own level that changes moves over this many ms.
+const GAIN_MS: u64 = 300;
 
 impl<D: Device> Sound<D> {
     pub fn new(device: D, locate: Box<dyn Locate>) -> Sound<D> {
@@ -476,6 +491,7 @@ impl<D: Device> Sound<D> {
             reported: None,
             heard: None,
             sounds: HashMap::new(),
+            gains: HashMap::new(),
         }
     }
 
@@ -547,7 +563,8 @@ impl<D: Device> Sound<D> {
                     fade.go(1.0, fade_in, now);
                     Then::Play
                 };
-                self.lanes.entry(lane).or_default().now = Some(Playing::new(voice, fade, then, paused, true));
+                let song = self.song(lane.channel, clip);
+                self.lanes.entry(lane).or_default().now = Some(Playing::new(voice, fade, then, paused, true, clip, song));
             }
             Ok(None) => {}
             Err(e) => reports.push(Report::Failed { lane, error: format!("{clip} {e}") }),
@@ -563,6 +580,22 @@ impl<D: Device> Sound<D> {
     fn matched(&self, channel: u32, clip: &str) -> f32 {
         let target = self.channels.get(&channel).and_then(|c| c.target);
         target.zip(self.locate.loudness(clip)).map_or(1.0, |(t, l)| l.gain(t))
+    }
+
+    /// The song's own level as a gain (#92). It lowers as far as it says; it raises a song whose peaks are known only
+    /// as far as they have room after the matching (as [`Loudness::gain`]), and one whose peaks are not known (Spotify's
+    /// are never measured) [`BLIND_RAISE`] dB at most: what stops a raised song from clipping.
+    fn song(&self, channel: u32, clip: &str) -> f32 {
+        let mut db = self.gains.get(clip).copied().unwrap_or(0.0);
+        if db > 0.0 {
+            let known = if crate::core::is_spotify(clip) { None } else { self.locate.loudness(clip).filter(|l| l.lufs > Loudness::NONE) };
+            let room = match known {
+                Some(l) => (Loudness::CEILING - l.peak - 20.0 * (self.matched(channel, clip) as f64).log10()).max(0.0),
+                None => BLIND_RAISE,
+            };
+            db = db.min(room);
+        }
+        10f64.powf(db / 20.0) as f32
     }
 
     pub fn apply(&mut self, a: &Audio, now: u64) -> Vec<Report> {
@@ -596,7 +629,8 @@ impl<D: Device> Sound<D> {
                     Ok(Some(voice)) => {
                         let mut fade = Ramp::at(0.0);
                         fade.go(1.0, *fade_in, now);
-                        self.lanes.get_mut(lane).expect("lane").now = Some(Playing::new(voice, fade, Then::Play, false, false));
+                        let song = self.song(lane.channel, clip);
+                        self.lanes.get_mut(lane).expect("lane").now = Some(Playing::new(voice, fade, Then::Play, false, false, clip, song));
                     }
                     Ok(None) => {} // no output now; the hub replays it when the output is back
                     Err(error) => reports.push(Report::Failed { lane: *lane, error }),
@@ -611,6 +645,9 @@ impl<D: Device> Sound<D> {
                     (Some((Some(file), n)), Some(p)) => p.voice.follow(Some((file, n.from, gain)), n.at, n.fade),
                     _ => Ok(false),
                 };
+                if let Some(p) = l.now.as_mut() {
+                    p.next = next.as_ref().filter(|_| matches!(done, Ok(true))).map(|n| n.clip.clone());
+                }
                 // Then the lane goes on by the clock, and what is wrong with the file is said when it starts.
                 if next.is_some() && !matches!(done, Ok(true)) {
                     reports.push(Report::NoNext { lane: *lane, take: l.take });
@@ -678,6 +715,27 @@ impl<D: Device> Sound<D> {
             }
             Audio::Curve { channel, curve } => self.channel(*channel).curve = *curve,
             Audio::Loudness { channel, target } => self.channel(*channel).target = *target,
+            Audio::Gain { clip, db } => {
+                match db {
+                    Some(g) => self.gains.insert(clip.clone(), *g),
+                    None => self.gains.remove(clip),
+                };
+                // the songs that sound move to it
+                let mut to = Vec::new();
+                for (a, l) in &self.lanes {
+                    for (i, p) in l.now.iter().chain(&l.leaving).enumerate() {
+                        if p.clip == *clip {
+                            to.push((*a, i, self.song(a.channel, clip)));
+                        }
+                    }
+                }
+                for (a, i, g) in to {
+                    let l = self.lanes.get_mut(&a).expect("lane");
+                    if let Some(p) = l.now.iter_mut().chain(l.leaving.iter_mut()).nth(i) {
+                        p.song.go(g, GAIN_MS, now);
+                    }
+                }
+            }
             Audio::Mute { channel, output, muted } => self.device.mute(*channel, *output, *muted),
             Audio::Test { channel, output } => self.device.test(*channel, *output),
         }
@@ -761,6 +819,7 @@ impl<D: Device> Sound<D> {
         if report {
             self.reported = Some(now);
         }
+        let mut switched = Vec::new();
         for (a, l) in self.lanes.iter_mut() {
             let ch = self.channels.get(&a.channel);
             let curve = ch.map_or(Curve::default(), |c| c.curve);
@@ -769,14 +828,14 @@ impl<D: Device> Sound<D> {
             let volume = l.volume.unwrap_or(one);
             for p in l.now.iter_mut().chain(l.leaving.iter_mut()) {
                 // A voice hears of its levels when where they go changes; it ramps them itself.
-                let plan = Plan(curve, [p.fade.plan(), volume.plan(), duck.plan(), master.plan()]);
+                let plan = Plan(curve, [p.fade.plan(), volume.plan(), duck.plan(), master.plan(), p.song.plan()]);
                 if p.plan != Some(plan) {
                     // A new voice starts silent, so even a start at once is a short ramp up (the declick).
                     let mut fade = p.fade.mv(now);
                     if p.plan.replace(plan).is_none() {
                         fade.from = 0.0;
                     }
-                    p.voice.levels(&Levels { curve, fade, volume: volume.mv(now), duck: duck.mv(now), master: master.mv(now) });
+                    p.voice.levels(&Levels { curve, fade, volume: volume.mv(now), duck: duck.mv(now), master: master.mv(now), song: p.song.mv(now) });
                 }
                 if p.fade.over(now) && p.then == Then::Pause && !p.paused {
                     p.voice.pause();
@@ -793,6 +852,11 @@ impl<D: Device> Sound<D> {
             // The timing, from what the playing voice played.
             if let Some(p) = l.now.as_mut().filter(|p| p.then == Then::Play && !p.paused && p.wait.is_none()) {
                 if p.voice.switched() {
+                    // the song it went on with has its own level: the move takes a second, over the crossfade
+                    if let Some(next) = p.next.take() {
+                        p.clip = next;
+                        switched.push((*a, p.clip.clone()));
+                    }
                     reports.push(Report::Switched { lane: *a, take: l.take });
                 }
                 let h = p.voice.heard();
@@ -803,6 +867,12 @@ impl<D: Device> Sound<D> {
                 } else if let Some(ms) = h.position.filter(|_| report) {
                     reports.push(Report::Position { lane: *a, take: l.take, ms, length: h.length });
                 }
+            }
+        }
+        for (a, clip) in switched {
+            let g = self.song(a.channel, &clip);
+            if let Some(p) = self.lanes.get_mut(&a).and_then(|l| l.now.as_mut()) {
+                p.song.go(g, 1_000, now);
             }
         }
         reports
@@ -1054,6 +1124,41 @@ mod tests {
         assert_eq!(db(&mut s, 2, "loud"), "0.0", "another channel has its own");
         s.apply(&Audio::Loudness { channel: 1, target: None }, 0);
         assert_eq!(db(&mut s, 1, "loud"), "0.0");
+    }
+
+    /// A song's own level (#92): on top of the other levels, also while it plays and for Spotify; a raise stops where
+    /// the peaks would clip, or at 6 dB when they are not known.
+    /// Requirements: RP-108.
+    #[test]
+    fn a_song_has_its_own_level_and_a_raise_does_not_clip() {
+        let mut s = sound();
+        let set = |s: &mut Sound<FakeDevice>, clip: &str, db, now| {
+            s.apply(&Audio::Gain { clip: clip.into(), db }, now);
+            s.step(now);
+        };
+        set(&mut s, "goals/a", Some(-6.0), 0);
+        s.apply(&start(60, "goals/a", 0), 0);
+        s.step(0);
+        assert_eq!(gain(&s, 1, 100), "gain 0.50");
+        set(&mut s, "goals/a", Some(6.0), 200);
+        assert_eq!(gain(&s, 1, 350), "gain 1.25", "it moves while it plays, over 300 ms");
+        assert_eq!(gain(&s, 1, 600), "gain 2.00");
+        set(&mut s, "goals/a", Some(10.0), 600);
+        assert_eq!(gain(&s, 1, 1000), "gain 2.00", "peaks not known: 6 dB at most");
+        set(&mut s, "goals/a", None, 1000);
+        assert_eq!(gain(&s, 1, 1400), "gain 1.00");
+        set(&mut s, "goals/b", Some(-6.0), 1400);
+        assert_eq!(gain(&s, 1, 1800), "gain 1.00", "another song's level");
+        // peaks 10 dB under full: 9 dB of room, 1 dB under full
+        set(&mut s, "quiet", Some(10.0), 2000);
+        s.apply(&start(50, "quiet", 0), 2000);
+        s.step(2000);
+        assert_eq!(gain(&s, 2, 2100), "gain 2.82");
+        // a Spotify track too, its sound never measured
+        set(&mut s, "spotify:track:x", Some(-6.0), 3000);
+        s.apply(&start(40, "spotify:track:x", 0), 3000);
+        s.step(3000);
+        assert_eq!(gain(&s, 3, 3100), "gain 0.50");
     }
 
     /// Requirements: RP-20.
@@ -1377,7 +1482,7 @@ mod tests {
     // The gain, sample by sample.
 
     fn levels(curve: Curve, fade: Move) -> Levels {
-        Levels { curve, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0) }
+        Levels { curve, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
     }
     /// The lane's volume moves, the song sounds: the curve alone.
     fn volume(curve: Curve, volume: Move) -> Levels {
@@ -1437,6 +1542,7 @@ mod tests {
             volume: Move::at(0.5),
             duck: Move { from: 1.0, to: 0.5, ms: 100 },
             master: Move::at(0.8),
+            song: Move::at(1.0),
         };
         g.set(&l, 1000);
         let v = frames(&mut g, 200);
