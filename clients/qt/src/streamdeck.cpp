@@ -174,6 +174,7 @@ void StreamDeck::announceDown() {
     if (!rcpConnected())
         return;
     m_announcing = true;
+    m_game->setAnnounceHeld(true);
     m_bringBack = false;
     send(RcpRules::duckCommands(m_game->channels(), qBound(0, m_game->duck(), 100), true));
 }
@@ -182,6 +183,7 @@ void StreamDeck::announceUp() {
     if (!m_announcing)
         return;
     m_announcing = false;
+    m_game->setAnnounceHeld(false);
     m_bringBack = true;
     ++m_release;
     m_unanswered = 0;

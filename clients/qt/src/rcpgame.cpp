@@ -1003,7 +1003,7 @@ void RcpGame::rebuild() {
     }
     m_announce = {{"on", on},
                   {"title", on ? "Announcing" : "Announce"},
-                  {"sub", on ? QString("Music at %1%. Tap to bring it back").arg(qRound(duck * 100)) : QString("Lowers music to %1%").arg(m_duckPct)}};
+                  {"sub", on ? QString(m_announceHeld ? "Music at %1% while the deck's key is held" : "Music at %1%. Tap to bring it back").arg(qRound(duck * 100)) : QString("Lowers music to %1%").arg(m_duckPct)}};
     // The standby output (#60): the lost banner offers it (or it is taken at once, as set); on standby a calm banner
     // says so and offers switching back once the main output is ok. Never back by itself.
     const StandbyPlan plan = standbyPlan(m_channels);

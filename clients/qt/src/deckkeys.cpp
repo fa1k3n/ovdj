@@ -443,7 +443,8 @@ QList<Face> faces(const View &v) {
         k[Pause] = face("Pause", "pause", "acc");
     }
     k[Pause].gray = !t;
-    k[Announce] = face(st.ducked() ? "Announcing" : "Announce", "", "blue");
+    // red while the music is down: it must not be left so
+    k[Announce] = st.ducked() ? face("Announcing", "", "danger") : face("Announce", "", "blue");
     if (st.ducked()) {
         double level = 1.0;
         for (double d : st.duck)

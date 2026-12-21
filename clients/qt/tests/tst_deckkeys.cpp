@@ -170,6 +170,7 @@ private slots:
         k = faces(v);
         QVERIFY(k[Announce].lit);
         QCOMPARE(k[Announce].label, QString("Announcing"));
+        QCOMPARE(k[Announce].color, QString("danger"));
         QCOMPARE(k[Announce].sub, QString("Music at 20%"));
 
         f.set(1, "60", "foreground", song("goals/rock-the-rink", 5000, 95000, true));

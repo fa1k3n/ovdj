@@ -103,6 +103,8 @@ public:
     Q_INVOKABLE void tapPad(const QString &addr);
     Q_INVOKABLE void tapPreset(const QString &addr);
     Q_INVOKABLE void announcePress();
+    /// The deck's Announce key is held down: the music comes back when it is let go, and the screen says so.
+    void setAnnounceHeld(bool held) { m_announceHeld = held; }
     Q_INVOKABLE void stopMusic();
     Q_INVOKABLE void stopNow();
     Q_INVOKABLE void pauseResume();
@@ -223,6 +225,7 @@ private:
     QVariantMap m_edit;
     int m_editing = 0;
 
+    bool m_announceHeld = false;
     QVariantMap m_now, m_score, m_announce, m_sound, m_sheet;
     QString m_live;
     int m_tick = 0;

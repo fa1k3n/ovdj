@@ -59,6 +59,7 @@ Announce Ducks Every Channel And Brings It Back
     RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
     RCP Log Should Contain    → MIXER 2 DUCK 0.20 300
     Text Should Be    rcp-announce    Announcing
+    Take Screenshot    announcing
     Click    rcp-announce
     RCP Log Should Contain    → MIXER 1 DUCK 1.0 800
     Text Should Be    rcp-announce    Announce    timeout=5s
