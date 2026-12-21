@@ -25,10 +25,13 @@ bool anyDucked(const QJsonObject &channels) {
 }
 
 QStringList announceCommands(const QJsonObject &channels, int pct) {
+    return duckCommands(channels, pct, !anyDucked(channels));
+}
+
+QStringList duckCommands(const QJsonObject &channels, int pct, bool on) {
     QStringList out;
-    const bool on = anyDucked(channels);
     for (const QString &c : numericKeys(channels))
-        out << (on ? QString("MIXER %1 DUCK 1.0 800").arg(c) : QString("MIXER %1 DUCK %2 300").arg(c).arg(pct / 100.0, 0, 'f', 2));
+        out << (on ? QString("MIXER %1 DUCK %2 300").arg(c).arg(pct / 100.0, 0, 'f', 2) : QString("MIXER %1 DUCK 1.0 800").arg(c));
     return out;
 }
 

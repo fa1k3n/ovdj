@@ -14,6 +14,8 @@ namespace RcpRules {
 bool anyDucked(const QJsonObject &channels);
 /// Announce: duck every channel to `pct` %, or bring every channel back when one is ducked.
 QStringList announceCommands(const QJsonObject &channels, int pct);
+/// Duck every channel to `pct` % (`on`), or bring every channel back, whatever they are now.
+QStringList duckCommands(const QJsonObject &channels, int pct, bool on);
 /// The lanes that sound or are covered (also paused), as "ch-layer", the lowest layer first on each channel.
 QStringList stoppableLanes(const QJsonObject &channels);
 /// Stop music: each of them fades out, the lowest layer first (a covered lane goes before the one above it).

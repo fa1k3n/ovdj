@@ -25,6 +25,7 @@ Settings::Settings(QObject *parent)
     if (!skins().contains(m_deckSkin))
         m_deckSkin = "lcars";
     m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
+    m_deckAnnounce = m_store.value("deck-announce").toString() == "hold" ? "hold" : "toggle";
     // an old desktop.ini may say `rcp=off` (the old engine's mode, gone with the engine, #23): the default then
     m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
     if (!rcpValid(m_rcp))
@@ -71,6 +72,14 @@ void Settings::setDeckBrightness(int percent) {
     m_deckBrightness = percent;
     m_store.setValue("deck-brightness", percent);
     emit deckBrightnessChanged();
+}
+
+void Settings::setDeckAnnounce(const QString &how) {
+    if (how == m_deckAnnounce || (how != "hold" && how != "toggle"))
+        return;
+    m_deckAnnounce = how;
+    m_store.setValue("deck-announce", how);
+    emit deckAnnounceChanged();
 }
 
 void Settings::setRcpAddress(const QString &address) {

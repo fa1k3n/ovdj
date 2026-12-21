@@ -92,6 +92,8 @@ public:
     /// Sends one line with a new REQ id (or its own `REQ id`); the reply goes to `done`. The id, or empty when not
     /// connected (nothing is sent then).
     QString request(const QString &line, Callback done = {});
+    /// Hands what was sent to the system now: for a last command before the connection is closed.
+    void flush() { m_socket.flush(); }
     /// The same, from QML and the terminal.
     Q_INVOKABLE QString send(const QString &line) { return request(line); }
     /// The next REQ id: a prefix from the start time, so ids are not reused after a restart (the server remembers

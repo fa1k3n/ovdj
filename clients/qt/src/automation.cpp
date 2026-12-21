@@ -168,7 +168,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "settings")
         return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"rcp", m_settings->rcpAddress()},
                 {"deck", m_settings->deck()}, {"deckSkin", m_settings->deckSkin()},
-                {"deckBrightness", m_settings->deckBrightness()}};
+                {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}};
     if (op == "deck") {
         if (!deck)
             return fail("no Stream Deck");
