@@ -26,7 +26,8 @@ QStringList stopOrder(const QStringList &commands);
 QString alongside(const QString &addr);
 /// A tap on a pad: a playing pad stops (as Stop music does); any other plays.
 QString padCommand(const QString &state, const QString &addr);
-/// Only read marks are sent again by themselves after a reconnect; music commands wait for the operator.
+/// Only read marks and output mutes (both idempotent) are sent again by themselves after a reconnect; music
+/// commands wait for the operator.
 bool resendsItself(const QString &command);
 /// New game: the session loaded, FRESH, else SESSION NEW. `session` is {"name", "modified"} or empty.
 QString newGameCommand(const QJsonObject &session);
@@ -98,5 +99,25 @@ int seconds(const QString &mmss);
 /// A pad's pictogram and its colour's name, by the lane's name.
 QPair<QString, QString> slotIcon(const QString &name);
 QPair<QString, QString> presetIcon(const QString &name);
+
+/// The sound outputs: a channel's standby (#60), as the web screen's standbyPlan. A channel's `outputs` is
+/// [{output, name, state, muted, error}]; the first is its main output, the others standbys.
+struct StandbyLost {
+    bool any = false;    // a channel is not heard: its unmuted outputs are lost or missing
+    QString from, state, error;
+    QString to;          // the first muted output that is ok; empty: no standby (the usual lost banner)
+    QStringList cmds;    // unmute the standby, then mute the lost outputs, for every channel losing the same one
+};
+struct StandbyOn {
+    bool any = false;    // a channel is heard on a standby while its main output is muted
+    QString main, mainState, on;
+    bool back = false;   // the main output is ok again: switching back is offered (never done by itself)
+    QStringList cmds;    // unmute the main output, then mute the standby
+};
+struct StandbyPlan {
+    StandbyLost lost;
+    StandbyOn standby;
+};
+StandbyPlan standbyPlan(const QJsonObject &channels);
 
 } // namespace RcpRules

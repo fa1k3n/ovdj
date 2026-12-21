@@ -36,6 +36,15 @@ svg{display:block}
 .banner.down{background:#e8dcb3;color:#2e2717}
 .banner.sound{background:var(--danger);color:#fff;max-width:70vw;font-size:16px;padding:9px 20px}
 .banner.down:not([hidden])~.banner.sound{display:none}
+.banner.sound,.banner.standby{display:flex;align-items:center;gap:18px}
+.banner .btnx{white-space:nowrap}
+.banner.sound .btnx{flex:none;background:#fff;color:#8a2420;border-color:#fff;font-size:17px;font-weight:700;padding:9px 18px}
+.banner.standby{background:#e8dcb3;color:#2e2717;max-width:70vw;font-size:16px;padding:9px 20px}
+.banner.standby .btnx{flex:none;background:transparent;color:#2e2717;border-color:#2e2717;font-size:16px;padding:7px 14px}
+.banner.down:not([hidden])~.banner.standby{display:none}
+.banner.standby:not([hidden])~.banner.nosetup{top:136px}
+.nav .foot .warn{color:var(--yellow);font-weight:600}
+.lbl .help{display:block;margin-top:4px;color:var(--mute);font-size:13.5px}
 .banner.nosetup{background:#e8dcb3;color:#2e2717;font-size:16px;padding:9px 20px}
 .banner.down:not([hidden])~.banner.nosetup{display:none}
 .banner.sound:not([hidden])~.banner.nosetup{top:136px}

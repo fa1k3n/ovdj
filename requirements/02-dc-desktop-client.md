@@ -38,6 +38,7 @@ How each requirement is checked: the unit tests in `clients/qt/tests` and the Ro
 | DC-31 | In-game on RCP shows the blurred arena under a dark teal tint; with the skin Solarized Light it has a light look with a faint gray hint of the arena (RW-03). | S | I | Implemented |
 | DC-32 | Settings › Look › Pad text sets the size of the names and songs on the pads: Small, Medium (the default) or Large, kept on that computer and shown only with an RCP server. At 1366×768, 1456×816 and 1920×1080 no pad name is cut (RW-19). | S | T | Implemented |
 | DC-33 | When a sound output is lost or missing, In-game on RCP says so in a red banner, with the reason; the nav shows the arena sound's state (Online, Lost, Missing, Off). | M | T | Implemented |
+| DC-34 | A channel's standby output (#60), as the web screen (RW-25): when a channel's sound is lost and a muted output of it is `ok`, the red banner asks in plain words with one button ("Switch to standby"), which unmutes the standby and then mutes the lost output; Settings › Look › "When the sound is lost": Ask (the default) or Switch at once, kept on that computer. On standby a calm banner says so and, once the main output is back, offers "Switch back to …"; never back by itself. A standby that is not `ok` is not offered. | M | T | Implemented |
 | DC-35 | In-game on RCP shows the Game sheet while the server's OVR connection is on (`"on"` in `OVR` and the state, #40) and hides it while it is off, whoever turned it; it has no OVR switch of its own (the web screen's Setup › OVR connection, or `MATCH OVR ON\|OFF` in the RCP terminal, turns it). | M | T | Implemented |
 
 Verification so far (2026-12-19, Fedora 45, Qt 6.12):
@@ -46,5 +47,6 @@ Verification so far (2026-12-19, Fedora 45, Qt 6.12):
 - DC-12 is checked by inspection: the screenshots in the Robot results.
 - DC-16 to DC-20 (2026-12-20): the unit suites rcpclient, rcpcompleter and rcplog, and the 11 Robot tests of `10_rcp_terminal.robot`, run against a real `rinkdj-rcp`.
 - DC-20 after the RCP lane model (#36): completion has no QUEUE; it offers `LOADBG … AT n` and `REPLACE`, `CLEAR lane n`, `MOVE lane from to`, `PLAY … ALONGSIDE`, `LANE ADD|SET … AUTO ON|OFF MIX ms`, and a lane only after `STOP`.
+- DC-34 (#60): the unit suite rcprules (standbyOutput) and three tests in `13_rcp_game_sheet.robot`.
 - DC-21 to DC-33 (#14): the unit suites rcprules (the cases of the web screen's dev/test.mjs), keyedmodel and rcpgame (against a fake RCP server), and the Robot suites `12_rcp_ingame.robot` (against a real `rinkdj-rcp`) and `13_rcp_game_sheet.robot` (against `clients/rcp-web/dev/fake.mjs --tcp`, a game with invented names). DC-31 by inspection of the screenshots in the Robot results against the mockups.
 - DC-35 (#40, 2026-12-21): rcpgame (`theGameSheetFollowsTheServersOvrConnection`), rcpcompleter (`MATCH OVR ON|OFF`) and the Robot test "The Game Sheet Follows The Server's OVR Connection" in `13_rcp_game_sheet.robot`; 89 Robot tests pass.

@@ -139,12 +139,15 @@
       </section>
       <section class="page" data-page="screen" hidden>
         <div class="sp-h">Screen</div>
-        <div class="sp-s">How this screen looks. Kept on this screen only.</div>
+        <div class="sp-s">How this screen looks and acts. Kept on this screen only.</div>
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>Skin</b><span>Solarized light is easier to read in bright light.</span></div>
             <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Solarized light</button></div></div>
           <div class="srow"><div class="lbl"><b>Pad text</b><span>The size of the names and songs on the pads.</span></div>
             <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
+          <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this screen can ask first or switch to the standby at once. Switching back is always yours, with one button.
+            <small class="help">The standby is set on the server (default.toml). A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
+            <div class="seg" id="standbyset"><button data-standby="ask">Ask</button><button data-standby="auto">Switch at once</button></div></div>
         </div>
       </section>
     </div>

@@ -122,7 +122,7 @@ Item {
             }
         }
         Panel {
-            width: parent.width; height: RcpGame.enabled ? 200 : 150
+            width: parent.width; height: RcpGame.enabled ? 290 : 150
             title: qsTr("Look")
             accent: Rink.pause
             Column {
@@ -144,6 +144,17 @@ Item {
                               objectName: "padtext-" + modelData[0]; text: modelData[1]; height: 32
                               kind: RcpGame.padText === modelData[0] ? "acc" : ""
                               onClicked: RcpGame.padText = modelData[0] } } }
+                // when the sound is lost and a standby output is ready (#60), with an RCP server
+                Row { spacing: 8; visible: RcpGame.enabled
+                    Txt { text: qsTr("When the sound is lost"); anchors.verticalCenter: parent.verticalCenter; width: 170 }
+                    Repeater {
+                        model: [["ask", qsTr("Ask")], ["auto", qsTr("Switch at once")]]
+                        Btn { required property var modelData
+                              objectName: "standby-" + modelData[0]; text: modelData[1]; height: 32
+                              kind: RcpGame.standbyMode === modelData[0] ? "acc" : ""
+                              onClicked: RcpGame.standbyMode = modelData[0] } } }
+                Txt { visible: RcpGame.enabled; width: 640; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("If the sound output stops and a standby output is ready (set in default.toml on the server), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.") }
             }
         }
         Panel {

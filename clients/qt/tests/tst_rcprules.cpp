@@ -135,6 +135,36 @@ private slots:
         QCOMPARE(laneView({}).st, "empty");
         QVERIFY(played(J(R"({"played":[{"clip":"b"}]})"), "b"));
     }
+    // DC-34 the standby output (#60), as the web screen's RW-25 cases
+    void standbyOutput() {
+        const auto chs = [](const char *a, bool am, const char *b, bool bm) {
+            const QString one = QString(R"J({"outputs":[{"output":1,"name":"Scarlett 2i2 USB","state":"%1","muted":%2,"error":"gone"},)J"
+                                        R"J({"output":2,"name":"System default (Built-in Audio)","state":"%3","muted":%4,"error":null}]})J")
+                                    .arg(a, am ? "true" : "false", b, bm ? "true" : "false");
+            return QJsonDocument::fromJson(QString("{\"1\":%1,\"2\":%1}").arg(one).toUtf8()).object();
+        };
+        StandbyPlan p = standbyPlan(chs("ok", false, "ok", true));
+        QVERIFY(!p.lost.any && !p.standby.any);
+        QVERIFY(!standbyPlan(J(R"({"1":{"output":{"state":"lost"}}})")).lost.any); // a server before #58
+        p = standbyPlan(chs("lost", false, "ok", true));
+        QVERIFY(p.lost.any);
+        QCOMPARE(p.lost.from, "Scarlett 2i2 USB");
+        QCOMPARE(p.lost.to, "System default (Built-in Audio)");
+        QCOMPARE(p.lost.cmds, QStringList({"MIXER 1 OUTPUT 2 MUTE OFF", "MIXER 1 OUTPUT 1 MUTE ON", "MIXER 2 OUTPUT 2 MUTE OFF", "MIXER 2 OUTPUT 1 MUTE ON"}));
+        for (const char *st : {"missing", "lost", "off"}) {
+            p = standbyPlan(chs("lost", false, st, true));
+            QVERIFY(p.lost.any);
+            QVERIFY2(p.lost.to.isEmpty() && p.lost.cmds.isEmpty(), st);
+        }
+        p = standbyPlan(chs("lost", true, "ok", false));
+        QVERIFY(!p.lost.any && p.standby.any && !p.standby.back && p.standby.cmds.isEmpty());
+        QCOMPARE(p.standby.mainState, "lost");
+        p = standbyPlan(chs("ok", true, "ok", false));
+        QVERIFY(!p.lost.any && p.standby.back);
+        QCOMPARE(p.standby.cmds, QStringList({"MIXER 1 OUTPUT 1 MUTE OFF", "MIXER 1 OUTPUT 2 MUTE ON", "MIXER 2 OUTPUT 1 MUTE OFF", "MIXER 2 OUTPUT 2 MUTE ON"}));
+        QVERIFY(resendsItself("MIXER 1 OUTPUT 2 MUTE OFF"));
+        QVERIFY(!resendsItself("MIXER 1 DUCK 0.20 300"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestRcpRules)

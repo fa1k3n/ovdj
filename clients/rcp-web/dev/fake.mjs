@@ -9,7 +9,7 @@
 // With --pair every screen is taken as one on another computer: it must pair with the PIN 123456 first.
 //
 // With --proxy it serves the files only and passes /rcp through to a real rinkdj-rcp WebSocket.
-// Test hooks (GET): /fake/nolanes (lanes gone, as on a fresh server; ?back=1), /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…,
+// Test hooks (GET): /fake/nolanes (lanes gone, as on a fresh server; ?back=1), /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…[&output=1|&count=1],
 // /fake/play?lane=1-60&at=86000[&clip=…], /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
 // /fake/ovr?on=false (the server's OVR connection off, as MATCH OVR OFF from another screen; on=true),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
@@ -47,12 +47,15 @@ const clips = {
   'sfx/air-horn': 2000, 'sfx/clap-clap': 3000, 'sfx/chant': 10000, 'sfx/siren': 5000,
 };
 const lane = (name, resume, bg, auto = false) => ({ name, resume, auto, mix: auto ? 2000 : 0, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, waiting: [], played: [] });
+// Each channel has two outputs (#58): the Scarlett, and the computer's own output as a muted standby (#60).
+const outs = () => [{ output: 1, name: 'Scarlett 2i2 USB', state: 'ok', muted: false, error: null },
+  { output: 2, name: 'System default (Built-in Audio)', state: 'ok', muted: true, error: null }];
 const channels = {
-  1: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: {
+  1: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: {
     10: lane('Intermission', true, 'intermission/warm-up-mix', true), 20: lane('Break music', true, 'pause/breathe-instrumental', true),
     30: lane('Power play', false, 'pp/power-play'), 40: lane('Penalty', false, 'penalty/pressure-drop'),
     50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
-  2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, layers: { 10: { ...lane('Crowd SFX', false, 'sfx/crowd-eruption'), pad: true } } },
+  2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: { 10: { ...lane('Crowd SFX', false, 'sfx/crowd-eruption'), pad: true } } },
 };
 // The sound-effect pads (PAD ON, #49): lanes 2-20 and up, one sound each.
 [['Goal horn', 'sfx/goal-horn'], ['Drumline', 'sfx/drumline'], ['Cheer', 'sfx/cheer'], ['Charge!', 'sfx/charge'], ['Let\'s go', 'sfx/lets-go'],
@@ -135,6 +138,21 @@ function snapshot() {
 }
 function state(c) {
   return { seq: c.seq, rev, channels: snapshot(), match: { ...match, events }, session };
+}
+// The channel as a whole, as rcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
+// state (lost, missing, off) with its error named, or muted when every output is.
+function outputSum(ch) {
+  const heard = ch.outputs.filter(o => !o.muted);
+  const rank = s => { const i = ['ok', 'lost', 'missing', 'off'].indexOf(s); return i < 0 ? 4 : i; };
+  const o = heard.slice().sort((a, b) => rank(a.state) - rank(b.state))[0];
+  if (!o) return { state: 'muted', error: null };
+  if (o.state === 'ok') return { state: 'ok', error: null };
+  return { state: o.state, error: o.error ? (ch.outputs.length > 1 ? `${o.name}: ${o.error}` : o.error) : null };
+}
+function outputEvent(c) {
+  const ch = channels[c];
+  ch.output = outputSum(ch);
+  event('OUTPUT', { channel: +c, output: ch.output.state, error: ch.output.error, outputs: ch.outputs });
 }
 function event(name, body, topic = 'STATE') {
   rev++;
@@ -365,6 +383,16 @@ function run(c, p) {
     case 'GAMETYPE': return gameType(c, (p[1] || '').toUpperCase(), p[2]);
     case 'MIXER': {
       const ch = channels[p[1]]; if (!ch) return ['404 MIXER ERROR'];
+      // MIXER ch OUTPUT [n MUTE [ON|OFF]] (#58)
+      if ((p[2] || '').toUpperCase() === 'OUTPUT') {
+        if (!p[3]) return [ok(200), ...ch.outputs.map(o => `${o.output} ${JSON.stringify(o.name)} ${o.state} MUTE ${o.muted ? 'ON' : 'OFF'}`), ''];
+        const o = ch.outputs[+p[3] - 1];
+        if (!o || (p[4] || '').toUpperCase() !== 'MUTE') return ['403 MIXER ERROR'];
+        if (!p[5]) return ['201 MIXER OK', o.muted ? 'ON' : 'OFF'];
+        const m = p[5].toUpperCase() === 'ON';
+        if (o.muted !== m) { o.muted = m; setTimeout(() => outputEvent(p[1])); }
+        return [ok(202)];
+      }
       if ((p[2] || '').toUpperCase() === 'DUCK') { ch.duck = +p[3]; setTimeout(() => event('MIXER', { channel: +p[1], property: 'DUCK', level: ch.duck, duration: +p[4] || 0 })); return [ok(202)]; }
       return ['403 MIXER ERROR'];
     }
@@ -518,7 +546,13 @@ const server = http.createServer((req, res) => {
         event('STATE', { channels: snapshot(), match: { ...match, events } });
         break;
       }
-      case '/fake/output': for (const ch of [1, 2]) { channels[ch].output = { state: q.state || 'ok', error: q.error || null }; event('OUTPUT', { channel: ch, output: channels[ch].output.state, error: channels[ch].output.error }); } break;
+      // ?state=lost&error=…: every output of both channels (no standby left); with &output=1 only that output.
+      // ?count=1: each channel has its main output only (no standby), ?count=2 back (both as at start).
+      case '/fake/output': for (const c of [1, 2]) {
+        if (q.count) channels[c].outputs = outs().slice(0, +q.count);
+        else for (const o of channels[c].outputs) if (!q.output || o.output === +q.output) { o.state = q.state || 'ok'; o.error = q.error || null; }
+        outputEvent(c);
+      } break;
       // ?home=none|missing&away=none&officials=none: a line-up not published (MATCH ROSTER 404 when all are), else all.
       case '/fake/roster': {
         roster = rosterFull();
