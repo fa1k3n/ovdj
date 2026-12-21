@@ -10,12 +10,12 @@ Rectangle {
     objectName: "rcp-ingame"
     color: RcpLook.light ? "#eee8d5" : "#0b1a20"
     focus: true
-    /// Go to another view of the app (Planning, Tracks…), which are the engine's for now.
+    /// Go to another view of the app (Planning, Tracks…), on the same server.
     signal go(string view)
     readonly property bool small: height < 800
     readonly property bool offline: !RcpGame.up
 
-    // F1–F8 play the slot pads, Space pauses or resumes, Esc stops the music (as DC-06 for the engine's In-game)
+    // F1–F8 play the slot pads, Space pauses or resumes, Esc stops the music
     Keys.onPressed: (e) => {
         if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
         if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }

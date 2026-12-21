@@ -25,14 +25,14 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
   a fake in the tests.
 - `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
-  save rules of the `rinkdj-store` crate (`store/`, shared with the engine). The hub reaches the disk through a
+  save rules of the `rinkdj-store` crate (`store/`). The hub reaches the disk through a
   `Store`: `DiskStore` in the server, `MemStore` in the tests.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
 - `src/spotify_edge.rs` (feature `spotify`): the STREAMING commands for Spotify and Spotify lengths, done with the
-  `rinkdj-spotify` crate (shared with the engine), and Spotify's player page served at `/spotify/player` on the
+  `rinkdj-spotify` crate (`spotify/`), and Spotify's player page served at `/spotify/player` on the
   WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
 
 Try it by hand (fake audio, demo clips; the venue from `default.example.toml`, channels 1 and 2 with no lanes):
@@ -62,17 +62,17 @@ A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's
 
 A screen on another computer must then be paired once: the server prints a PIN in its log (see "Pairing").
 
-The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, as the
-engine).
+The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, the
+old engine's folder too).
 
-With Spotify (feature `spotify`; the login is kept in DATA/spotify as the engine keeps it, DATA being
-`~/.local/share/rinkdj`, `--data` or the config's data path, so an engine's login works here too):
+With Spotify (feature `spotify`; the login is kept in DATA/spotify, DATA being
+`~/.local/share/rinkdj`, `--data` or the config's data path, as the old engine kept it, so its login still works):
 
     cargo run -p rinkdj-rcp --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
     cargo run -p rinkdj-rcp --features spotify -- --spotify-sim                                 # simulated, no sound
 
-Don't run the engine and rinkdj-rcp with Spotify at the same time: they share the login folder, the player's
-browser profile, the `rinkdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
+Don't run two rinkdj-rcp with Spotify on one computer: they would share the login folder, the player's browser
+profile, the `rinkdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
 
 Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
@@ -588,7 +588,7 @@ left out when loaded).
 
 A session is a saved show: the lanes (with AUTO and its MIX, and LOOP), what is cued, what waits, Played, the start points and the match's own
 values (as in the saved state, without the mixer). Sessions are files in `DATA/sessions/` (`NAME.rcp.json`,
-the name in lower case with dashes, so they do not collide with the engine's), written by the same rules, each
+the name in lower case with dashes, so they did not collide with the old engine's), written by the same rules, each
 with its `.bak`.
 
 | Command | Reply |

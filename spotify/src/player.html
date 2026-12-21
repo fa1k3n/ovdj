@@ -11,12 +11,12 @@
 </head>
 <body>
 <h1>RinkDJ Spotify player</h1>
-<p>RinkDJ plays Spotify through this page. Leave it open; the engine starts and stops it.</p>
+<p>RinkDJ plays Spotify through this page. Leave it open; the server starts and stops it.</p>
 <p id="status">Starting…</p>
 <div id="log"></div>
 <script>
-// The engine drives this page over a WebSocket (see browser.rs: ToPage and FromPage). The sound goes into the
-// engine's tap, never straight to the speakers.
+// The server drives this page over a WebSocket (see browser.rs: ToPage and FromPage). The sound goes into the
+// server's tap, never straight to the speakers.
 "use strict";
 const key = new URLSearchParams(location.search).get("key") || "";
 const $ = (id) => document.getElementById(id);
@@ -38,10 +38,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function connect() {
   ws = new WebSocket(`ws://${location.host}/spotify/player/ws?key=${encodeURIComponent(key)}`);
   ws.onopen = () => {
-    show("connected to the engine");
+    show("connected to the server");
     if (deviceId) send({ ev: "ready", device: deviceId });
   };
-  ws.onclose = () => { show("the engine went away; trying again"); setTimeout(connect, 2000); };
+  ws.onclose = () => { show("the server went away; trying again"); setTimeout(connect, 2000); };
   ws.onmessage = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }

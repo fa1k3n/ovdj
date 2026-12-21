@@ -1,5 +1,5 @@
 [workspace]
-members = ["deck", "engine", "rcp", "spotify", "store"]
+members = ["deck", "rcp", "spotify", "store"]
 resolver = "3"
 
 # Lints for CI (cargo clippy -- -D warnings). These three are style choices the code makes on purpose:
@@ -11,6 +11,6 @@ needless_range_loop = "allow"
 
 [profile.release]
 debug = 1
-# A panic stops the engine at once, and systemd (Restart=on-failure) starts it again, rather than leaving it
+# A panic stops the server at once, and systemd (Restart=on-failure) starts it again, rather than leaving it
 # running with a poisoned lock (#3).
 panic = "abort"

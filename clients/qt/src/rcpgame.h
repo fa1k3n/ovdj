@@ -24,8 +24,6 @@ struct RcpMessage;
 
 class RcpGame : public QObject {
     Q_OBJECT
-    /// An RCP server is configured (--rcp or desktop.ini): In-game is this screen, else the engine's.
-    Q_PROPERTY(bool enabled READ enabled CONSTANT)
     Q_PROPERTY(bool up READ up NOTIFY changed)
     Q_PROPERTY(bool wasUp READ wasUp NOTIFY changed)
     Q_PROPERTY(KeyedModel *pads READ pads CONSTANT)
@@ -50,9 +48,8 @@ class RcpGame : public QObject {
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
 
 public:
-    explicit RcpGame(RcpClient *client, bool enabled, QObject *parent = nullptr);
+    explicit RcpGame(RcpClient *client, QObject *parent = nullptr);
 
-    bool enabled() const { return m_enabled; }
     bool up() const { return m_up; }
     bool wasUp() const { return m_wasUp; }
     KeyedModel *pads() { return &m_pads; }
@@ -166,7 +163,6 @@ private:
     void saveSheet();
 
     RcpClient *m_client;
-    bool m_enabled;
     bool m_up = false, m_wasUp = false;
     QSettings m_store;
     KeyedModel m_pads, m_presets, m_events, m_lineup;

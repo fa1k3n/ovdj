@@ -1,9 +1,8 @@
-// rinkdj-desktop: the Qt controller of rinkdj-engine.
+// rinkdj-desktop: the Qt controller of the RinkDJ server (rinkdj-rcp), over RCP.
 
 #include "automation.h"
 #include "deckhelper.h"
 #include "spotifycatcher.h"
-#include "engineclient.h"
 #include "rcpclient.h"
 #include "rcpcompleter.h"
 #include "rcpart.h"
@@ -33,15 +32,14 @@ int main(int argc, char **argv) {
     app.setWindowIcon(QIcon(":/assets/rinkdj-256.png"));
 
     QCommandLineParser cli;
-    cli.setApplicationDescription("RinkDJ: the desktop controller of rinkdj-engine");
+    cli.setApplicationDescription("RinkDJ: the desktop controller of the RinkDJ server (RCP)");
     cli.addHelpOption();
     cli.addVersionOption();
-    QCommandLineOption engineOpt("engine", "The engine to connect to, for this run only (host, host:port or ws:// URL).", "url");
     QCommandLineOption autoOpt("automation", "Let tests drive the client from 127.0.0.1 on this port.", "port");
-    QCommandLineOption rcpOpt("rcp", "The RCP server, for this run only (host or host:port; off for none). With one, In-game is the RCP screen.", "address");
+    QCommandLineOption rcpOpt("rcp", "The RCP server, for this run only (host or host:port; 127.0.0.1:5270 by default).", "address");
     QCommandLineOption termOpt("rcp-terminal", "Open the RCP terminal at start.");
     termOpt.setFlags(QCommandLineOption::HiddenFromHelp); // hidden, as the terminal is (DC-17)
-    cli.addOptions({engineOpt, autoOpt, rcpOpt, termOpt});
+    cli.addOptions({autoOpt, rcpOpt, termOpt});
     cli.process(app);
 
     QFontDatabase::addApplicationFont(":/fonts/Antonio.ttf");
@@ -50,21 +48,11 @@ int main(int argc, char **argv) {
     QQuickStyle::setStyle("Basic");
 
     Settings settings;
-    EngineClient client;
     Util util;
-    QString url = settings.engineUrl();
-    if (cli.isSet(engineOpt)) {
-        url = Settings::normalizeUrl(cli.value(engineOpt));
-        if (url.isEmpty()) {
-            qCritical("--engine: not an engine address: %s", qPrintable(cli.value(engineOpt)));
-            return 2;
-        }
-    }
-    // the browser comes back from the Spotify sign in to 127.0.0.1:8898: pass it on to the engine (SP-03)
+    // the browser comes back from the Spotify sign in to 127.0.0.1:8898: pass it on to the server (SP-03)
     SpotifyCatcher catcher;
     if (cli.isSet(autoOpt))
         util.browser = false; // tests: never open a browser
-    QObject::connect(&settings, &Settings::engineUrlChanged, &client, [&] { client.setUrl(QUrl(settings.engineUrl())); });
 
     // the app's one RCP connection (DC-16), the log of its lines and the completion of the hidden terminal (DC-17 to DC-20)
     RcpClient rcp;
@@ -73,34 +61,24 @@ int main(int argc, char **argv) {
     RcpLogView rcpView(&rcpLog);
     RcpCompleter completer(&rcp);
     QString rcpAddress = settings.rcpAddress();
-    bool rcpConfigured = settings.rcpConfigured();
     if (cli.isSet(rcpOpt)) {
         rcpAddress = cli.value(rcpOpt).trimmed();
-        rcpConfigured = rcpAddress != "off";
-        if (rcpConfigured && !RcpClient::parseAddress(rcpAddress)) {
+        if (!Settings::rcpValid(rcpAddress)) {
             qCritical("--rcp: not an RCP server address: %s", qPrintable(rcpAddress));
             return 2;
         }
-    } else if (rcpAddress != "off" && !RcpClient::parseAddress(rcpAddress)) {
-        rcpAddress = Settings::DefaultRcp;
     }
     rcp.setAddress(rcpAddress);
     if (!settings.rcpName().isEmpty())
         rcp.setName(settings.rcpName());
-    // In-game on RCP (#14) when an RCP server is configured; else the engine's In-game
-    RcpGame rcpGame(&rcp, rcpConfigured);
-    // the other views on RCP (#23) and Settings › Game type (#49, #65)
+    // In-game (#14), the other views (#23) and Settings › Game type (#49, #65)
+    RcpGame rcpGame(&rcp);
     RcpViews rcpViews(&rcp, &rcpGame);
     RcpGameTypes gameTypes(&rcp, &rcpGame);
-    if (rcpConfigured) {
-        // the Spotify sign in through the RCP server (SP-03 on RCP): the browser's address goes to it
-        QObject::connect(&rcpViews, &RcpViews::changed, &catcher, [&] { catcher.setActive(rcpViews.spotify().value("state").toString() == "login"); });
-        QObject::connect(&catcher, &SpotifyCatcher::redirected, &rcpViews, [&](const QString &u) { rcpViews.spotifyCode(u); });
-        QObject::connect(&rcpViews, &RcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
-    } else {
-        QObject::connect(&client, &EngineClient::spotifyChanged, &catcher, [&] { catcher.setActive(client.spotify().value("state").toString() == "login"); });
-        QObject::connect(&catcher, &SpotifyCatcher::redirected, &client, [&](const QString &u) { client.spotifyCode(u); });
-    }
+    // the Spotify sign in through the RCP server (SP-03): the browser's address goes to it
+    QObject::connect(&rcpViews, &RcpViews::changed, &catcher, [&] { catcher.setActive(rcpViews.spotify().value("state").toString() == "login"); });
+    QObject::connect(&catcher, &SpotifyCatcher::redirected, &rcpViews, [&](const QString &u) { rcpViews.spotifyCode(u); });
+    QObject::connect(&rcpViews, &RcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 
     // the Stream Deck helper, an RCP client of the same server, when the setting is on (SD-11, SD-12)
     DeckHelper deck;
@@ -113,7 +91,6 @@ int main(int argc, char **argv) {
         deck.setRcpAddress(settings.rcpAddress());
     });
 
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Engine", &client);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Rcp", &rcp);
@@ -127,7 +104,6 @@ int main(int argc, char **argv) {
 
     QQmlApplicationEngine qml;
     qml.addImageProvider("cover", new CoverProvider);
-    qml.addImageProvider("photo", new PhotoProvider);
     qml.addImageProvider("rcpart", new RcpArtProvider);
     qml.addImageProvider("rcpcrest", new RcpCrestProvider);
     qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
@@ -140,7 +116,7 @@ int main(int argc, char **argv) {
     if (cli.isSet(autoOpt)) {
         bool ok = false;
         const quint16 port = cli.value(autoOpt).toUShort(&ok);
-        automation = std::make_unique<Automation>(window, &client, &settings);
+        automation = std::make_unique<Automation>(window, &settings);
         automation->util = &util;
         automation->rcp = &rcp;
         automation->rcpLog = &rcpView;
@@ -152,10 +128,7 @@ int main(int argc, char **argv) {
         qInfo("automation: 127.0.0.1:%d", automation->port());
     }
 
-    client.setUrl(QUrl(url));
-    client.start();
-    if (rcpAddress != "off")
-        rcp.start();
+    rcp.start();
     deck.setEnabled(settings.deck());
     if (cli.isSet(termOpt))
         QMetaObject::invokeMethod(window, "toggleTerminal");

@@ -6,8 +6,8 @@ that drives the deck as an ordinary RCP client of `rinkdj-rcp`: TCP to the serve
 desktop app starts it when its Stream Deck setting is on and stops it when it quits; it also runs on its own, so a
 deck works without the desktop app and next to Bitfocus Companion.
 
-The crate is also the engine's: the key faces, their pictures (`render`) and the device on USB (`device`) are
-shared, and the engine keeps its own deck (its layout of slots) until #23 retires the engine.
+The key faces, their pictures (`render`) and the device on USB (`device`) are in this crate too. Until #23 the old
+engine had a deck of its own; it is gone, and the helper is the only program that drives a deck.
 
 ## Run it
 
@@ -27,7 +27,7 @@ desktop app shows them in Settings. Logs go to stderr (`RUST_LOG=debug` shows ev
 Run it on the server's own machine: the server trusts connections from there. It does not pair (no PIN, no
 token), so the server refuses it from another computer.
 
-Only one program can use a deck: start the engine with `--no-deck` while `rinkdj-deck` runs (until #23).
+Only one program can use a deck at a time: run one `rinkdj-deck` per deck.
 The udev rule `packaging/60-rinkdj-streamdeck.rules` lets the logged-in user open the deck without root.
 
 ## Settings

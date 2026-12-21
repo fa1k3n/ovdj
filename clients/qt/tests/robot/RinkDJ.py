@@ -1,7 +1,6 @@
-"""Robot Framework keywords for RinkDJ: a fresh engine, the desktop client driven through its
-automation port (DC-15), a second controller on the engine's WebSocket (DC-14), an RCP server
-(rinkdj-rcp) for the client's RCP connection and its terminal (DC-16 to DC-20), and the Stream Deck helper
-(rinkdj-deck) the client starts (SD-11, SD-12)."""
+"""Robot Framework keywords for RinkDJ: an RCP server (rinkdj-rcp) or the web screen's fake one, the desktop
+client driven through its automation port (DC-15), another RCP client on the same server (DC-14), the client's
+RCP terminal (DC-16 to DC-20), and the Stream Deck helper (rinkdj-deck) the client starts (SD-11, SD-12)."""
 
 import json
 import os
@@ -13,7 +12,6 @@ import time
 import urllib.request
 from pathlib import Path
 
-import websocket  # websocket-client
 from robot.api import logger
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn
@@ -38,53 +36,11 @@ def _seconds(t):
 class RinkDJ:
     def __init__(self):
         self.tmp = None
-        self.engine = None
-        self.engine_port = None
         self.client = None
         self.auto_port = None
         self.conn = None
-        self.controller = None
-        self.controller_state = None
         self.rcp = None
         self.rcp_port = None
-
-    # ---------- the engine ----------
-
-    @keyword
-    def start_engine(self, demo=True, *extra):
-        """Start rinkdj-engine with the demo game, no sound and its own data folder; `extra` are more options, such as --spotify-sim.
-
-        Restarting keeps the port and the data folder, so the client can reconnect to the same game."""
-        if self.tmp is None:
-            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
-        if self.engine_port is None:
-            self.engine_port = _free_port()
-        exe = os.environ.get("RINKDJ_ENGINE", str(ROOT / "target/release/rinkdj-engine"))
-        args = [exe, "--listen", f"127.0.0.1:{self.engine_port}", "--data", f"{self.tmp}/data", "--no-audio", "--no-demo-audio", "--no-deck"]
-        if demo in (True, "True", "true", "${True}"):
-            args.append("--demo")
-        args += [str(x) for x in extra]
-        log = open(f"{self.tmp}/engine.log", "a")
-        self.engine = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
-        deadline = time.time() + 15
-        while time.time() < deadline:
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{self.engine_port}/health", timeout=1) as r:
-                    if r.status == 200:
-                        return
-            except OSError:
-                time.sleep(0.1)
-        raise AssertionError("The engine did not start: " + self._tail("engine.log"))
-
-    @keyword
-    def stop_engine(self):
-        if self.engine:
-            self.engine.terminate()
-            try:
-                self.engine.wait(5)
-            except subprocess.TimeoutExpired:
-                self.engine.kill()
-            self.engine = None
 
     # ---------- the RCP server ----------
 
@@ -100,14 +56,15 @@ class RinkDJ:
     ]
 
     @keyword
-    def start_rcp_server(self):
+    def start_rcp_server(self, *extra):
         """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder and a
-        default.toml with channels 1 and 2. The first start adds the lanes of a normal match, as a screen loading a
-        game type does; a restart gets them back from the saved state.
+        default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
+        server built with the feature spotify). The first start adds the lanes of a normal match, as a screen
+        loading a game type does; a restart gets them back from the saved state.
 
         Restarting keeps the port and the data folder, so the client can reconnect.
 
-        Build it first: cargo build --release -p rinkdj-rcp --features server."""
+        Build it first: cargo build --release -p rinkdj-rcp --features server,spotify."""
         if self.tmp is None:
             self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
         if self.rcp_port is None:
@@ -118,7 +75,7 @@ class RinkDJ:
             f.write('[[channel]]\nid = 1\noutput = "default"\n\n[[channel]]\nid = 2\noutput = "default"\n')
         exe = os.environ.get("RINKDJ_RCP", str(ROOT / "target/release/rinkdj-rcp"))
         args = [exe, "--config", config, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
-                "--data", f"{self.tmp}/rcp-data"]
+                "--data", f"{self.tmp}/rcp-data", *[str(x) for x in extra]]
         log = open(f"{self.tmp}/rcp.log", "a")
         self.rcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 15
@@ -165,14 +122,6 @@ class RinkDJ:
             except subprocess.TimeoutExpired:
                 self.rcp.kill()
             self.rcp = None
-
-    @keyword
-    def kill_engine(self):
-        """Stop the engine as a crash would: SIGKILL, with no chance to save on the way out."""
-        if self.engine:
-            self.engine.kill()
-            self.engine.wait(5)
-            self.engine = None
 
     # ---------- the fake RCP server (clients/rcp-web/dev/fake.mjs): a game from OVR with invented names ----------
 
@@ -224,11 +173,8 @@ class RinkDJ:
 
     @keyword
     def start_client(self, *extra):
-        """Start rinkdj-desktop headless, connected to the engine, with its own settings folder; `extra` are more
-        options, such as --rcp-terminal.
-
-        Its RCP connection goes to the RCP server (or the fake one) when one was started, and In-game is then the RCP
-        screen (#14); else it has none (`--rcp off`), so a test never reaches a real server on this computer."""
+        """Start rinkdj-desktop headless, connected to the RCP server (or the fake one) started before, with its own
+        settings folder; `extra` are more options, such as --rcp-terminal."""
         exe = os.environ.get("RINKDJ_DESKTOP", str(ROOT / "clients/qt/build/rinkdj-desktop"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
@@ -236,8 +182,9 @@ class RinkDJ:
         # the Stream Deck helper the client starts when its setting is on (build: cargo build --release -p rinkdj-deck)
         env.setdefault("RINKDJ_DECK", str(ROOT / "target/release/rinkdj-deck"))
         log = open(f"{self.tmp}/client.log", "a")
-        rcp = f"127.0.0.1:{self.rcp_port}" if self.rcp_port else "off"
-        self.client = subprocess.Popen([exe, "--engine", f"127.0.0.1:{self.engine_port}", "--automation", str(self.auto_port), "--rcp", rcp, *[str(x) for x in extra]],
+        if not self.rcp_port:
+            raise AssertionError("Start the RCP server (or the fake one) before the client")
+        self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--rcp", f"127.0.0.1:{self.rcp_port}", *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -275,23 +222,21 @@ class RinkDJ:
 
     @keyword
     def stop_everything(self):
-        """Stop the client, the controller and the engine; keep their logs in the output folder."""
+        """Stop the client, the other RCP client and the servers; keep their logs in the output folder."""
         self.stop_client()
-        if self.controller:
-            self.controller.close()
-            self.controller = None
-        self.stop_engine()
+        if getattr(self, "other", None):
+            self.other.close()
+            self.other = None
         self.stop_rcp_server()
         self.stop_fake_rcp()
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
-            for name in ("engine.log", "client.log", "rcp.log", "fake.log"):
+            for name in ("client.log", "rcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             shutil.rmtree(self.tmp, ignore_errors=True)
             self.tmp = None
-            self.engine_port = None
             self.rcp_port = None
 
     def _tail(self, name, lines=15):
@@ -450,16 +395,22 @@ class RinkDJ:
 
     @keyword
     def client_should_be_connected(self, timeout="5s"):
+        """The client's RCP connection to the server is up."""
         self._wait("The client is not connected", lambda: (lambda r: (r["connected"], r["connected"]))(self._call("state")), timeout)
+
+    @keyword
+    def client_should_be_disconnected(self, timeout="5s"):
+        self._wait("The client is still connected", lambda: (lambda r: (not r["connected"], r["connected"]))(self._call("state")), timeout)
+
+    @keyword
+    def rcp_address(self):
+        """The address of the RCP server started for the suite, 127.0.0.1:PORT."""
+        return f"127.0.0.1:{self.rcp_port}"
 
     @keyword
     def client_opened_page(self):
         """The last web page the client would have opened in the browser (the client opens none under test)."""
         return self._call("state")["opened"]
-
-    @keyword
-    def client_should_be_disconnected(self, timeout="5s"):
-        self._wait("The client is still connected", lambda: (lambda r: (not r["connected"], r["connected"]))(self._call("state")), timeout)
 
     @keyword
     def take_screenshot(self, name="screenshot", item=""):
@@ -550,10 +501,6 @@ class RinkDJ:
         self.press_key("Return", item="term-input")
 
     @keyword
-    def engine_address(self):
-        return f"127.0.0.1:{self.engine_port}"
-
-    @keyword
     def automation_should_refuse_other_addresses(self):
         """DC-15: the automation port answers on 127.0.0.1 only."""
         addrs = set()
@@ -571,97 +518,15 @@ class RinkDJ:
                 continue
             raise AssertionError(f"The automation port answers on {a}")
 
-    # ---------- another controller, on the engine's WebSocket ----------
+    # ---------- another RCP client on the same server (DC-14) ----------
 
     @keyword
-    def connect_controller(self):
-        self.controller_last = {}
-        self.controller = websocket.create_connection(f"ws://127.0.0.1:{self.engine_port}/ws", timeout=5)
-        self._drain(1.0)
-
-    def _drain(self, wait=0.2):
-        self.controller.settimeout(wait)
-        try:
-            while True:
-                m = json.loads(self.controller.recv())
-                if m.get("type") == "state":
-                    self.controller_state = m
-                elif m.get("type") == "deck":
-                    self.controller_deck = m
-                self.controller_last[m.get("type")] = m
-                self.controller.settimeout(0.05)
-        except (websocket.WebSocketTimeoutException, TimeoutError):
-            pass
-
-    @keyword
-    def controller_sends(self, command):
-        """Send a command as JSON, as another controller (a phone, a Stream Deck) would."""
-        self.controller.send(command if isinstance(command, str) else json.dumps(command))
-        self._drain()
-
-    @keyword
-    def engine_state(self, path):
-        """A value of the engine's state as another controller sees it, such as `score.home` or `slots.0.next`."""
-        self._drain()
-        v = self.controller_state
-        for k in str(path).split("."):
-            v = v[int(k)] if isinstance(v, list) else v.get(k)
-        return v
-
-    @keyword
-    def engine_message(self, type_, path):
-        """A value of the last message of a type the engine sent another controller, such as `spotify` `state`."""
-        self._drain()
-        v = self.controller_last.get(type_, {})
-        for k in str(path).split("."):
-            v = v[int(k)] if isinstance(v, list) else (v or {}).get(k)
-        return v
-
-    @keyword
-    def engine_message_should_be(self, type_, path, expected, timeout="3s"):
-        def check():
-            v = self.engine_message(type_, path)
-            return str(v) == str(expected), v
-        self._wait(f"engine {type_} {path} is not {expected}", check, timeout)
-
-    @keyword
-    def engine_state_should_be(self, path, expected, timeout="3s"):
-        def check():
-            v = self.engine_state(path)
-            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
-        self._wait(f"engine {path} is not {expected}", check, timeout)
-
-    @keyword
-    def engine_state_should_stay(self, path, expected, during="1s"):
-        """The value stays `expected` for the whole of `during` (for what must not change)."""
-        def check():
-            v = self.engine_state(path)
-            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
-        self._stays(f"engine {path} did not stay {expected}", check, during)
-
-    @keyword
-    def engine_state_should_change(self, path, before, timeout="3s"):
-        """Wait until the value differs from `before` (a slot's tracks after a reshuffle)."""
-        def check():
-            v = self.engine_state(path)
-            return json.dumps(v) != json.dumps(before), v
-        self._wait(f"engine {path} did not change", check, timeout)
-
-    @keyword
-    def engine_message_should_reach(self, type_, path, minimum, timeout="5s"):
-        """Wait until a number in the engine's last message of a type is at least `minimum` (a playhead)."""
-        def check():
-            v = self.engine_message(type_, path)
-            return v is not None and float(v) >= float(minimum), v
-        return self._wait(f"engine {type_} {path} did not reach {minimum}", check, timeout)
-
-    @keyword
-    def engine_deck_should_be(self, path, expected, timeout="3s"):
-        """A value of the engine's last `deck` message, such as `connected` or `keys.0.label` (SD-02, SD-08)."""
-        def check():
-            self._drain()
-            v = getattr(self, "controller_deck", {})
-            for k in str(path).split("."):
-                v = v[int(k)] if isinstance(v, list) else (v or {}).get(k)
-            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
-        self._wait(f"engine deck {path} is not {expected}", check, timeout)
+    def other_client_sends(self, line):
+        """Send an RCP line as another client of the server (the web screen, a Stream Deck, Companion) would, and
+        return its reply line."""
+        if not getattr(self, "other", None):
+            conn = socket.create_connection(("127.0.0.1", self.rcp_port), timeout=5)
+            self.other = conn
+            self.other_replies = conn.makefile("r", encoding="utf-8", newline="\r\n")
+        self.other.sendall((str(line) + "\r\n").encode())
+        return self.other_replies.readline().strip()

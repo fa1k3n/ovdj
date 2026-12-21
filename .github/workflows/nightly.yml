@@ -40,11 +40,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build dependencies
         run: dnf -y -q builddep packaging/rinkdj.spec
-      - name: RPMs (with the engine and unit tests in %check)
+      - name: RPMs (with the Rust and unit tests in %check)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           packaging/rpmbuild-here.sh dist "$(date -u +%Y%m%d)git$(git rev-parse --short HEAD)"
-      - name: The RPM holds the engine, the RCP server, both web screens and both services
+      - name: The RPM holds the RCP server, its web screen and service, the desktop client and the deck helper, and no old engine
         run: packaging/check-rpm.sh dist/rinkdj-[0-9]*.x86_64.rpm
       - uses: actions/upload-artifact@v4
         with:

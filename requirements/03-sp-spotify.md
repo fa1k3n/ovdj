@@ -1,23 +1,23 @@
 # SP: Spotify
 
-The engine plays Spotify tracks through its own mix, as it plays local files: the same sound output, fades, volume, start points and play lengths. It runs Spotify’s own web player (the Web Playback SDK) in a browser it starts itself, without a window, and takes that browser’s sound into its mix, much as CasparCG’s HTML producer runs a browser as a source. Spotify Premium and the owner’s own Spotify app (a free developer app) are needed.
+The RCP server (`rinkdj-rcp`, built with the feature `spotify`) plays Spotify tracks through its own mix, as it plays local files: the same sound output, fades, volume, start and end points. It runs Spotify’s own web player (the Web Playback SDK) in a browser it starts itself, without a window, and takes that browser’s sound into its mix, much as CasparCG’s HTML producer runs a browser as a source. Spotify Premium and the owner’s own Spotify app (a free developer app) are needed. The code is the `spotify/` crate; RP-51 to RP-55, RP-78, RP-79, RP-81 and RP-82 are the server's side in RCP terms.
 
-librespot, an open-source Spotify client inside the engine, is kept as a fallback (`--spotify-player librespot`). Spotify refuses it the keys to the audio on many accounts (“audio key error”), so it is not the default.
+Until #23 the old engine did this; its librespot fallback (`--spotify-player librespot`) went with it. The verification notes below that name the engine refer to the removed engine.
 
 | ID | Requirement | Pri | Ver | Status |
 |----|-------------|-----|-----|--------|
-| SP-01 | The engine plays Spotify tracks through its own sound output, starting at the track's start point and stopping at its play length, like a local file. | M | T | Implemented |
-| SP-02 | Fade out, pause, volume and a goal's interruption and resume work the same for Spotify tracks as for local files. | M | T | Implemented |
-| SP-03 | The user logs in to Spotify once, from any controller. The engine opens Spotify's own sign-in page. When the browser is on another computer than the engine, the user pastes the address the browser ends up at into the controller. | M | D | Implemented |
-| SP-04 | The engine remembers the login across restarts until the user logs out, and keeps it only in its data folder, readable by the engine's user alone. It never puts a password or token in a log, a controller message or git. | M | I | Implemented |
-| SP-05 | Every controller shows whether Spotify is logged in, and as whom, or why not. | M | T | Implemented |
-| SP-06 | A Spotify track is added to a slot or the queue by pasting its link (`https://open.spotify.com/track/…` or `spotify:track:…`). The engine fetches its title, artist and length from Spotify. | M | T | Implemented |
-| SP-07 | Every track of a Spotify playlist or album is added to a slot by pasting its link. | S | T | Implemented |
-| SP-08 | When a Spotify track cannot play (not logged in, no network, not available), the engine tells every controller, marks nothing as played and goes on as when the track ends. | M | T | Implemented |
+| SP-01 | The RCP server plays Spotify tracks through its own sound output, in lanes like local files, from the song's start point to its end point (RP-51). | M | T | Implemented |
+| SP-02 | Fades, pause, duck, volume and a lane covering another and resuming work the same for Spotify tracks as for local files (RP-51, RP-53). | M | T | Implemented |
+| SP-03 | The user logs in to Spotify once, from any screen. The server opens Spotify's own sign-in page. When the browser is on another computer than the server, the user pastes the address the browser ends up at into the screen; the desktop app also catches it on 127.0.0.1:8898 (DC-41). | M | D | Implemented |
+| SP-04 | The server remembers the login across restarts until the user logs out, and keeps it only in its data folder, readable by the server's user alone. It never puts a password or token in a log, an RCP message or git. | M | I | Implemented |
+| SP-05 | Every screen shows whether Spotify is logged in, and as whom, or why not (`STREAMING SPOTIFY`, RP-52). | M | T | Implemented |
+| SP-06 | A Spotify track is added to a lane by pasting its link (`https://open.spotify.com/track/…` or `spotify:track:…`, `STREAMING LINK`). The server fetches its title, artist and length from Spotify. | M | T | Implemented |
+| SP-07 | Every track of a Spotify playlist or album is added to a lane by pasting its link. | S | T | Implemented |
+| SP-08 | When a Spotify track cannot play (not logged in, no network, not available), it ends `FAILED` on every screen as a file does (RP-55), and an AUTO lane goes on to the next song (RP-60). | M | T | Implemented |
 | SP-09 | A Spotify track starts playing within 2 seconds of the button press on the arena's network. The next track of the slot is fetched in advance. | S | D | Draft |
 | SP-10 | The tests run without a Spotify account, against a simulated Spotify. | M | I | Implemented |
-| SP-11 | Spotify tracks play through Spotify’s web player in a browser that the engine starts, stops and restarts by itself, with no window. The browser’s sound reaches the speakers only through the engine’s mix. | M | D | Implemented |
-| SP-12 | The engine logs in with the owner’s own Spotify app, given once with `--spotify-client-id` and kept in the data folder. Without it, the login explains how to create one. | M | T | Implemented |
+| SP-11 | Spotify tracks play through Spotify’s web player in a browser that the server starts, stops and restarts by itself, with no window. The browser’s sound reaches the speakers only through the server’s mix. | M | D | Implemented |
+| SP-12 | The server logs in with the owner’s own Spotify app, given once with `--spotify-client-id` and kept in the data folder. Without it, the login explains how to create one. | M | T | Implemented |
 
 **Verification (2026-12-20, Fedora 44 laptop):** with a real Spotify Premium account through the web player: the login, the player starting without a window, a track starting in 150–550 ms, fade, pause and resume through the engine’s mix (SP-01, SP-02, SP-04, SP-11, SP-12). Engine unit tests: `spotify/webapi.rs`, `spotify/browser.rs` and `spotify/tap.rs`. Only Linux (PipeWire) is built so far; see `spotify/tap.rs` for Windows and macOS.
 
@@ -26,3 +26,5 @@ librespot, an open-source Spotify client inside the engine, is kept as a fallbac
 - Robot suite `09_spotify.robot`: 8 tests against `--spotify-sim`.
 - Not yet tried with a real Spotify Premium account: SP-01, SP-02, SP-04 and the real lookup in SP-06 and SP-07.
 - SP-09 is not done: the next track is not fetched in advance.
+
+**Verification (2026-12-21, #23):** the engine and its Robot suite `09_spotify.robot` are gone. The desktop app's side is ported to `16_rcp_spotify.robot`, against `rinkdj-rcp --spotify-sim`: not logged in (SP-05, SP-10), logging in by pasting the address and by the browser coming back on this computer (SP-03, SP-05), logging out (SP-04, SP-05), a track link and an album link added to a pad, and a link that is not Spotify refused (SP-06, SP-07). SP-08 is checked in the server's tests: `14-spotify.rcp`, `core::a_spotify_failure_ends_the_lanes_playing_it`, `sound::a_spotify_track_that_cannot_play_is_reported` (RP-55) and `20-loop-failures.rcp`, `failures.rs` (RP-60). The tests of the `spotify/` crate (`webapi.rs`, `browser.rs`, `tap.rs`) stay.
