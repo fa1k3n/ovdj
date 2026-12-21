@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane};
 use crate::game::Game;
-use crate::line::{Addr, MatchOp, MixerProp};
+use crate::line::{Addr, MatchOp, MixerProp, Piece};
 
 /// The format of the files; a file says which one it has.
 pub const VERSION: u32 = 1;
@@ -32,6 +32,14 @@ pub struct SavedCue {
     pub seek: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<u64>,
+    /// How much of the song this entry plays (#98); without it the lane's end point counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<u64>,
+    /// It starts by itself after the one before (#98).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -163,12 +171,13 @@ pub struct SessionFile {
     pub teams: Option<(Option<SavedTeam>, Option<SavedTeam>)>,
 }
 
-fn cue(c: &Cue) -> SavedCue {
-    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix }
+pub(crate) fn cue(c: &Cue) -> SavedCue {
+    let Piece { length, auto, delay } = c.piece;
+    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, length, auto, delay }
 }
 
 fn unsave(c: &SavedCue) -> Cue {
-    Cue { clip: c.clip.clone(), seek: c.seek, mix: c.mix }
+    Cue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, piece: Piece { length: c.length, auto: c.auto, delay: c.delay } }
 }
 
 /// A lane as saved: the song playing (or paused, or covered) is cued again at its start point.
@@ -180,7 +189,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         if let Some(c) = cued.take() {
             waiting.insert(0, c);
         }
-        cued = Some(SavedCue { clip: fg.clip.clone(), seek: fg.start, mix: None });
+        cued = Some(cue(&fg.played()));
     }
     SavedLane {
         name: l.name.clone(),
@@ -600,7 +609,15 @@ mod tests {
     #[test]
     fn a_show_goes_round_and_what_played_comes_back_cued() {
         let mut c = core();
-        let load = |layer, clip: &str, seek| Command::LoadBg { addr: at(layer), clip: clip.into(), seek, mix: None, at: None, replace: false };
+        let load = |layer, clip: &str, seek| Command::LoadBg {
+            addr: at(layer),
+            clip: clip.into(),
+            seek,
+            mix: None,
+            at: None,
+            replace: false,
+            piece: Default::default(),
+        };
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
         c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false, preview: false }, 0)
@@ -661,7 +678,11 @@ mod tests {
         assert!(audio.contains(&Audio::Level { target: at(60), prop: MixerProp::Volume, level: 0.7, ms: 0 }));
         assert!(fresh.running(1_000).is_empty(), "nothing plays");
         let pause = &fresh.channels[&1].lanes[&20];
-        assert_eq!(pause.bg, Some(Cue { clip: "pause/p".into(), seek: 5_000, mix: None }), "what played is cued at its start point");
+        assert_eq!(
+            pause.bg,
+            Some(Cue { clip: "pause/p".into(), seek: 5_000, mix: None, piece: Default::default() }),
+            "what played is cued at its start point"
+        );
         assert_eq!(pause.waiting[0].clip, "goals/b", "what was cued goes first among the waiting");
         assert!(!pause.auto, "AUTO OFF is kept");
         assert_eq!(pause.mix, crate::core::AUTO_MIX, "and its MIX");

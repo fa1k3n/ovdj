@@ -12,8 +12,8 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [MIX ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW]"},
-    {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to"},
+    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW]"},
+    {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
     {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"SHUFFLE", "lane"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
     {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},

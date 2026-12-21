@@ -1,0 +1,45 @@
+# Requirements: RP-93, RP-94
+# A mix (#98): songs that follow each other by themselves on one press. LENGTH plays a part of a song, AUTO starts it
+# when the one before ends (a cut, or over its MIX), DELAY waits first. The words are CasparCG's, but for DELAY.
+setup standard
+media goals/episode 160000
+media goals/two 120000
+media goals/champions 180000
+>> SUBSCRIBE STATE
+>> LOADBG 1-60 goals/episode LENGTH 10000
+> LOADBG 1-60 goals/two SEEK 15000 LENGTH 16000 AUTO
+< 202 LOADBG OK
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/two","seek":15000,"end":31000,"auto":true,"mix":0}],"played":[]}
+>> LOADBG 1-60 goals/episode SEEK 41000 LENGTH 11000 AUTO MIX 1000
+>> LOADBG 1-60 goals/champions SEEK 38000 LENGTH 20000
+> LOADBG 1-60 goals/two LENGTH 0
+< 403 LOADBG ERROR
+> LOADBG 1-60 goals/two DELAY 500
+< 403 LOADBG ERROR
+> LOADBG 1-60 goals/two AUTO DELAY 500 MIX 500
+< 403 LOADBG ERROR
+> LOADBG 1-60 goals/two SEEK 120000 LENGTH 500
+< 403 LOADBG ERROR
+# The champions first, then the mix as one behind it, then to another lane.
+> MOVE 1-60 4 1
+< 202 MOVE OK
+< 101 LOADBG
+<~ {}
+< 101 WAITING
+<~ {}
+> MOVE 1-60 2 1 COUNT 3 TO 1-50
+< 202 MOVE OK
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[]}
+< 101 LOADBG
+< {"layer":"1-50","clip":"goals/episode","seek":0,"hot":true,"end":10000}
+< 101 WAITING
+<~ {}
+> MOVE 1-50 2 1 COUNT 3
+< 403 MOVE ERROR
+> MOVE 1-50 1 1 TWICE 3
+< 403 MOVE ERROR
+> INFO 1-50
+< 201 INFO OK
+<~ {"background":{"clip":"goals/episode","end":10000},"waiting":[{"clip":"goals/two","seek":15000,"end":31000,"auto":true,"mix":0},{"clip":"goals/episode","seek":41000,"end":52000,"auto":true,"mix":1000}]}

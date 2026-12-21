@@ -455,6 +455,8 @@ async fn on_report(s: &Shared, r: rcp::sound::Report) {
             s.act(|hub, now| hub.failed(lane, now)).await;
         }
         Report::Position { lane, take, ms, length } => s.act(|hub, now| hub.position(lane, take, ms, length, now)).await,
+        Report::Switched { lane, take } => s.act(|hub, now| hub.switched(lane, take, now)).await,
+        Report::NoNext { lane, take } => s.act(|hub, now| hub.no_ahead(lane, take, now)).await,
         Report::Ended { lane, take } => s.act(|hub, now| hub.ended(lane, take, now)).await,
         Report::Output { channel, output, health: h } => {
             eprintln!(

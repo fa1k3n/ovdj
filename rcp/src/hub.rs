@@ -1010,6 +1010,24 @@ impl Hub {
         out
     }
 
+    /// The sound edge started the next song of lane `lane` by itself, as told ahead (see [`Core::switched`]).
+    pub fn switched(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        let mut out = Out::default();
+        if self.takes.get(&lane) == Some(&take) {
+            let fx = self.core.switched(lane, now);
+            self.send(fx, &mut out);
+        }
+        out
+    }
+
+    /// The sound edge cannot start the next song of lane `lane` by itself.
+    pub fn no_ahead(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        if self.takes.get(&lane) == Some(&take) {
+            self.core.no_ahead(lane);
+        }
+        self.tick(now)
+    }
+
     /// The media scanner saw the folder change (see [`Core::media_changed`]).
     pub fn media(&mut self, change: &MediaChange, now: u64) -> Out {
         let mut out = self.tick(now);

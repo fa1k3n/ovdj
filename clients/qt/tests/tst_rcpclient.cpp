@@ -1,6 +1,7 @@
 // RcpClient against a fake RCP server: the line splitter, the framing, REQ matching, the state cache and
 // reconnecting (DC-16).
 #include "rcpclient.h"
+#include "rcprules.h"
 #include "rcpline.h"
 
 #include <QJsonArray>
@@ -279,6 +280,13 @@ private slots:
         QCOMPARE(client->lanes()[1].name, "Big save");
         fake->push("101 LANE\r\n{\"seq\":3,\"layer\":\"1-35\",\"name\":\"Great save\"}\r\n");
         QVERIFY(QTest::qWaitFor([&] { return client->lanes()[1].name == "Great save"; }, 2000));
+        // the pause before a song that starts by itself (#98): Stop music reaches it
+        auto pause = [&] { return client->state()["channels"].toObject()["1"].toObject()["layers"].toObject()["35"].toObject().contains("delay"); };
+        fake->push("101 DELAY\r\n{\"seq\":3,\"layer\":\"1-35\",\"delay\":500}\r\n");
+        QTRY_VERIFY(pause());
+        QVERIFY(RcpRules::stoppableLanes(client->state()["channels"].toObject()).contains("1-35"));
+        fake->push("101 DELAY\r\n{\"seq\":3,\"layer\":\"1-35\",\"delay\":null}\r\n");
+        QTRY_VERIFY(!pause());
         fake->push("101 LANE\r\n{\"seq\":4,\"layer\":\"1-20\",\"removed\":true}\r\n");
         QVERIFY(QTest::qWaitFor([&] { return client->lanes().size() == 3; }, 2000));
         QCOMPARE(client->lanes()[0].address, "1-35");

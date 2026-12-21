@@ -173,6 +173,17 @@ pub enum MatchOp {
     Games(Option<String>),
 }
 
+/// What a queued song has of its own (#98), in CasparCG's words but for DELAY.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Piece {
+    /// `LENGTH ms`: this entry plays that much from its SEEK, whatever the song's start and end points on the lane.
+    pub length: Option<u64>,
+    /// `AUTO`: it starts by itself when the one before ends: over its MIX, or as a cut.
+    pub auto: bool,
+    /// `DELAY ms`, with AUTO: that much silence before it.
+    pub delay: Option<u64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// Adds to the lane's list: the first is the cue, later ones wait. Without SEEK, the song's start point on
@@ -184,6 +195,7 @@ pub enum Command {
         mix: Option<u64>,
         at: Option<usize>,
         replace: bool,
+        piece: Piece,
     },
     /// `PLAY ch-layer [clip] [SEEK ms] [MIX ms] [ALONGSIDE]`. ALONGSIDE mixes with whatever sounds on the
     /// channel instead of covering it.
@@ -234,6 +246,10 @@ pub enum Command {
         addr: Addr,
         from: usize,
         to: usize,
+        /// How many, from `from` on: a song and the AUTO songs after it move as one.
+        count: usize,
+        /// Another lane they move to; None: this one.
+        into: Option<Addr>,
     },
     Mixer {
         addr: Addr,
@@ -500,10 +516,12 @@ struct Opts {
     seek: Option<u64>,
     mix: Option<u64>,
     at: Option<u64>,
+    length: Option<u64>,
+    delay: Option<u64>,
 }
 
 fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
-    let mut o = Opts { seek: None, mix: None, at: None };
+    let mut o = Opts { seek: None, mix: None, at: None, length: None, delay: None };
     let mut i = 0;
     while i < p.len() {
         let k = p[i].to_ascii_uppercase();
@@ -514,6 +532,8 @@ fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
         match k.as_str() {
             "SEEK" => o.seek = Some(v),
             "MIX" => o.mix = Some(v),
+            "LENGTH" => o.length = Some(v),
+            "DELAY" => o.delay = Some(v),
             _ => o.at = Some(v),
         }
         i += 2;
@@ -543,8 +563,15 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let rest: Vec<String> = p[2..].to_vec();
             let replace = rest.iter().any(|w| w.eq_ignore_ascii_case("REPLACE"));
             let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("REPLACE")).collect();
-            let o = opts(&rest, &["SEEK", "MIX", "AT"])?;
-            Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix, at: o.at.map(|n| n as usize), replace }
+            let auto = rest.iter().any(|w| w.eq_ignore_ascii_case("AUTO"));
+            let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("AUTO")).collect();
+            let o = opts(&rest, &["SEEK", "LENGTH", "MIX", "DELAY", "AT"])?;
+            // A pause is between two songs that follow each other, and nothing sounds in it to mix with.
+            if o.length == Some(0) || o.delay.is_some() && (!auto || o.mix.is_some()) {
+                return Err(Refusal::Bad);
+            }
+            let piece = Piece { length: o.length, auto, delay: o.delay.filter(|d| *d > 0) };
+            Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix, at: o.at.map(|n| n as usize), replace, piece }
         }
         "PLAY" => {
             let addr = lane(p, 0)?;
@@ -584,8 +611,17 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let addr = lane(p, 0)?;
             let pos = |i: usize| -> Result<usize, Refusal> { num(p.get(i).ok_or(Refusal::Missing)?).map(|n| n as usize) };
             let (from, to) = (pos(1)?, pos(2)?);
-            none_after(3)?;
-            Command::Move { addr, from, to }
+            // `COUNT n`: that many from there on, as one; `TO ch-layer`: to another lane.
+            let (mut count, mut into, mut i) = (1, None, 3);
+            while let Some(k) = p.get(i) {
+                match k.to_ascii_uppercase().as_str() {
+                    "COUNT" => count = pos(i + 1)?,
+                    "TO" => into = Some(lane(p, i + 1)?),
+                    _ => return Err(Refusal::Bad),
+                }
+                i += 2;
+            }
+            Command::Move { addr, from, to, count, into }
         }
         "MIXER" => {
             let addr = addr(p, 0)?;
@@ -1034,15 +1070,23 @@ mod tests {
         let a = Addr { channel: 1, layer: Some(60) };
         assert_eq!(
             parse("LOADBG 1-60 goals/x seek 24000 MIX 300").cmd,
-            Ok(Command::LoadBg { addr: a, clip: "goals/x".into(), seek: Some(24000), mix: Some(300), at: None, replace: false })
+            Ok(Command::LoadBg {
+                addr: a,
+                clip: "goals/x".into(),
+                seek: Some(24000),
+                mix: Some(300),
+                at: None,
+                replace: false,
+                piece: Default::default()
+            })
         );
         assert_eq!(
             parse("LOADBG 1-60 goals/y AT 2").cmd,
-            Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: Some(2), replace: false })
+            Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: Some(2), replace: false, piece: Default::default() })
         );
         assert_eq!(
             parse("loadbg 1-60 goals/y replace").cmd,
-            Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: None, replace: true })
+            Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: None, replace: true, piece: Default::default() })
         );
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
         assert_eq!(
@@ -1078,7 +1122,7 @@ mod tests {
         assert_eq!(parse("CLEAR 1-60 2").cmd, Ok(Command::Clear(a, Some(2))));
         assert_eq!(parse("CLEAR 1-60 two").cmd, Err(Refusal::Bad));
         assert_eq!(parse("QUEUE 1-60 ADD goals/y").cmd, Err(Refusal::Unknown), "QUEUE is gone");
-        assert_eq!(parse("move 1-60 3 1").cmd, Ok(Command::Move { addr: a, from: 3, to: 1 }));
+        assert_eq!(parse("move 1-60 3 1").cmd, Ok(Command::Move { addr: a, from: 3, to: 1, count: 1, into: None }));
         assert_eq!(parse("MOVE 1-60 3").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MOVE 1 3 1").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("MOVE 1-60 x 1").cmd, Err(Refusal::Bad));
