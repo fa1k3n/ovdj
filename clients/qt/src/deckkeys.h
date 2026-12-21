@@ -117,6 +117,8 @@ struct State {
     /// From the state's parts: `channels` ({"1": {"duck", "layers": {…}}}), `match` and `session`. The match's
     /// `connected` (or `ovr` when a bool) says whether OVR has the score.
     static State from(const QJsonObject &channels, const QJsonObject &match, const QJsonObject &session);
+    /// The lanes that get a key, in the app's order (its hidden pads left out); none: every lane, as sorted().
+    std::optional<QStringList> shown;
     /// By channel, the highest layer first (as the web screen lists them).
     QList<const Lane *> sorted() const;
     const Lane *lane(const QString &addr) const;

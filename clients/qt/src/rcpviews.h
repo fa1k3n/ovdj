@@ -17,7 +17,8 @@ struct RcpMessage;
 
 class RcpViews : public QObject {
     Q_OBJECT
-    /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, played, total,
+    /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, resume,
+    /// mix (ms), show (in In-game and on the deck), played, total,
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
     /// on the lane in s, 0 when it plays to its end.
     Q_PROPERTY(QVariantList lanes READ lanes NOTIFY lanesChanged)
@@ -70,6 +71,8 @@ public:
     /// Adds a Spotify link (a track, album or playlist) or a song of the music folder to a lane; false when the text
     /// is neither.
     Q_INVOKABLE bool add(const QString &addr, const QString &text);
+    /// Songs of the music folder whose name or folder has every word of `text`: {clip, title, folder, length}.
+    Q_INVOKABLE QVariantList findSongs(const QString &text, int most) const;
     /// Moves a song's start point on a lane by `deltaSec`.
     Q_INVOKABLE void nudgeStart(const QString &addr, const QString &clip, double deltaSec);
     /// The song playing on the lane starts from where it is now, next time.

@@ -1,6 +1,6 @@
 *** Settings ***
-Documentation     Planning, Tracks, Sessions and Settings on RCP (#23), and Settings › Game type with the lane's look
-...               and sound-effect pads (#49, #65), against a real rinkdj-rcp (fake audio, demo clips). What the client
+Documentation     Planning, Tracks, Sessions and Settings on RCP (#23), and Game type with the lane's look
+...               and sound-effect pads (#49, #65, #88), against a real rinkdj-rcp (fake audio, demo clips). What the client
 ...               sent is read from its RCP terminal.
 Resource          ../resources/common.resource
 Suite Setup       Start RinkDJ On RCP
@@ -304,9 +304,13 @@ Settings Show The Server And Spotify Through It
 
 A Game Type Is Previewed Then Loaded
     [Tags]    DC-42    DC-43
-    Go To    settings
+    Go To    gametype
     Text Should Contain    gametype-now    7 pads, 0 sound effects
-    Click    gametype-load-1
+    Should Be Disabled    gt-save
+    Click    gt-load
+    Text Should Contain    gt-file-1    Normal match
+    Take Screenshot    gametype-list
+    Click    gt-file-1
     Text Should Be    gametype-preview-head    Load this game type?
     Text Should Be    gametype-preview-name    Normal match
     Text Should Contain    gametype-missing    not in this computer's music folder
@@ -317,8 +321,10 @@ A Game Type Is Previewed Then Loaded
     RCP Log Should Contain    → GAMETYPE LOAD {
     Text Should Be    gametype-preview-head    Loaded
     Text Should Contain    gametype-now    9 pads, 4 sound effects
+    Text Should Be    gt-name-now    Normal match
     Click    gametype-cancel
     Should Not Be Visible    gametype-preview
+    Take Screenshot    gametype
     # In-game: the lane's colour and icon, and the PAD lanes as sound effects (#65)
     Go To    in-game
     ${color}=    Get Property    rcp-pad-1-60    color
@@ -341,8 +347,57 @@ On A Server With No Pads In-game Loads The Standard Game Type In One Click
     Should Not Be Visible    rcp-nosetup
     Text Should Be    rcp-pad-name-1-60    Home goal
     Should Be Visible    rcp-preset-2-10
-    Go To    settings
+    Go To    gametype
     Text Should Contain    gametype-now    6 pads, 1 sound effect
+
+The Pads Are Edited And Saved As A Preset
+    [Tags]    DC-53    DC-54
+    Go To    gametype
+    Click    gametype-cancel
+    Click    gt-pad-1-20
+    Type Into    gt-name    Paus
+    Click    gt-color-2aa198
+    RCP Log Should Contain    → LANE SET 1-20 NAME Paus
+    RCP Log Should Contain    → LANE SET 1-20 COLOR \#2aa198
+    Text Should Be    gt-pad-1-20    Paus
+    Type Into    gt-find    organ
+    Click    gt-found-0
+    RCP Log Should Contain    → LOADBG 1-20 pause/organ-loop
+    # a new pad, first on the screen, and one left out of In-game
+    Click    gt-addpad
+    Should Be Visible    gt-pad-1-70
+    Type Into    gt-name    Uppvärmning
+    Drag    gt-pad-1-70    gt-pad-1-60
+    Item Property Should Be    gt-pad-1-70    index    0
+    Item Property Should Be    gt-pad-1-60    index    1
+    Click    gt-show-1-10
+    Take Screenshot    gametype-edited
+    Go To    in-game
+    Text Should Be    rcp-pad-name-1-70    Uppvärmning
+    Should Not Be Visible    rcp-pad-1-10
+    Take Screenshot    ingame-edited
+    Go To    gametype
+    Click    gt-saveas
+    Type Into    gt-saveas-name    F14 - Brinken
+    Click    gt-saveas-ok
+    Text Should Be    gt-name-now    F14 - Brinken
+    Text Should Contain    gametype-now    F14 - Brinken.json
+    # removed on the second click; then the file is not as the pads are
+    Click    gt-pad-1-70
+    Click    gt-remove
+    Should Be Visible    gt-pad-1-70
+    Click    gt-remove
+    Should Not Be Visible    gt-pad-1-70
+    Text Should Contain    gametype-now    unsaved changes
+    # loaded again: the pad is back
+    Click    gt-load
+    Click    gt-file-1
+    Should Be Visible    gametype-unsaved
+    Click    gametype-confirm
+    Text Should Be    gametype-preview-head    Loaded
+    Click    gametype-cancel
+    Should Be Visible    gt-pad-1-70
+    Text Should Not Contain    gametype-now    unsaved changes
 
 New Game Clears The Played Marks
     [Tags]    DC-38

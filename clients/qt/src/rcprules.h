@@ -40,6 +40,9 @@ bool isPreset(const QJsonObject &lane);
 /// Where a new sound effect goes ("ch-layer"): on the channel of the sound effects there are (else the last channel),
 /// 10 above the highest lane there and at least 20. Empty with no channels.
 QString nextPresetAddr(const QJsonObject &channels);
+/// Where a new pad goes ("ch-layer"): on the channel with the most pads (else the first), 10 above the highest lane
+/// there, so it covers the others and the music comes back after it. Empty with no channels.
+QString nextPadAddr(const QJsonObject &channels);
 /// A preset's one sound: its cue, else the last it played (Played is newest first), else what plays.
 QString presetClip(const QJsonObject &lane);
 /// A tap on a preset: stop it while it plays, else play its one sound by name, ALONGSIDE; empty when it has none.
@@ -146,7 +149,7 @@ struct GameTypePreview {
     bool mustStop = false;
 };
 GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan);
-/// A file name for a saved game type: its name in lower case, letters and digits, dashes between.
+/// A file name for a preset: its name as it is, without what a file name cannot have ("F14 - Brinken.json").
 QString gameTypeFile(const QString &name);
 /// The reason in a refusal ("403 GAMETYPE ERROR lane 1-20 …" → "lane 1-20 …"), in words for the operator.
 QString refusalReason(const QString &head);

@@ -1,7 +1,7 @@
 import QtQuick
 import RinkDJ.Core
 
-// A pad as a chip in Settings › Game type (#49): its pictogram in its colour and its name; dashed for a sound effect,
+// A pad as a chip in the preview of a game type (#49): its pictogram in its colour and its name; dashed for a sound effect,
 // struck through for one that goes.
 Rectangle {
     id: chip

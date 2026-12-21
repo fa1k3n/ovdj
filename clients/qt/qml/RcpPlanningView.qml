@@ -89,7 +89,7 @@ Item {
                 }
             }
         }
-        Txt { visible: v.slots.length === 0 && Rcp.connected; text: qsTr("No pads yet: load a game type in Settings."); color: Rink.mute }
+        Txt { visible: v.slots.length === 0 && Rcp.connected; text: qsTr("No pads yet: load one in Game type."); color: Rink.mute }
     }
 
     Panel {

@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     rcp.setAddress(rcpAddress);
     if (!settings.rcpName().isEmpty())
         rcp.setName(settings.rcpName());
-    // In-game (#14), the other views (#23) and Settings › Game type (#49, #65)
+    // In-game (#14), the other views (#23) and Game type (#49, #65, #88)
     RcpGame rcpGame(&rcp);
     RcpViews rcpViews(&rcp, &rcpGame);
     RcpGameTypes gameTypes(&rcp, &rcpGame);

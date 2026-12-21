@@ -113,6 +113,23 @@ QString nextPresetAddr(const QJsonObject &channels) {
     return QString("%1-%2").arg(ch).arg(std::max(20, layers.isEmpty() ? 20 : layers.last().toInt() + 10));
 }
 
+QString nextPadAddr(const QJsonObject &channels) {
+    QString ch;
+    qsizetype most = -1;
+    for (const QString &c : numericKeys(channels)) {
+        const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
+        const qsizetype n = std::count_if(layers.begin(), layers.end(), [](const QJsonValue &l) { return !isPreset(l.toObject()); });
+        if (n > most) {
+            most = n;
+            ch = c;
+        }
+    }
+    if (ch.isEmpty())
+        return {};
+    const QStringList layers = numericKeys(channels.value(ch).toObject().value("layers").toObject());
+    return QString("%1-%2").arg(ch).arg(layers.isEmpty() ? 10 : layers.last().toInt() + 10);
+}
+
 QString presetClip(const QJsonObject &lane) {
     if (lane.isEmpty())
         return {};
@@ -446,11 +463,12 @@ GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan
 }
 
 QString gameTypeFile(const QString &name) {
-    QString s = name.normalized(QString::NormalizationForm_KD).toLower();
-    s.remove(QRegularExpression("[\\x{0300}-\\x{036f}]"));
-    s.replace(QRegularExpression("[^a-z0-9]+"), "-");
-    s.remove(QRegularExpression("^-+|-+$"));
-    return (s.isEmpty() ? QString("game-type") : s) + ".json";
+    QString s = name;
+    s.replace(QRegularExpression("[\\x00-\\x1f/\\\\:*?\"<>|]+"), " ");
+    s = s.simplified();
+    // no hidden file, and no dots at the end (Windows drops them)
+    s.remove(QRegularExpression("^[. ]+|[. ]+$"));
+    return (s.isEmpty() ? QString("My game type") : s) + ".json";
 }
 
 QString refusalReason(const QString &head) {

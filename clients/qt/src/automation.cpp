@@ -301,6 +301,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         QQuickItem *to = find(req.value("to").toString());
         if (!to)
             return fail("no item called " + req.value("to").toString());
+        reveal(to);
+        reveal(it);
         if (!shown(it) || !shown(to))
             return fail("not visible");
         QQuickWindow *w = it->window();
@@ -308,7 +310,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         const QPointF dest = to->mapToScene(QPointF(to->width() / 2, to->height() / 2));
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         auto send = [&](QEvent::Type t, QPointF p, Qt::MouseButtons held) {
-            QMouseEvent e(t, p, p, w->mapToGlobal(p), Qt::LeftButton, held, Qt::NoModifier, dev);
+            // a move is of no button: with one, Qt Quick takes it for another press and gives it to the item there
+            QMouseEvent e(t, p, p, w->mapToGlobal(p), t == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held, Qt::NoModifier, dev);
             QCoreApplication::sendEvent(w, &e);
             QCoreApplication::processEvents();
         };
