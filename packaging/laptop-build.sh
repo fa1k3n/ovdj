@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the RCP server, the desktop client and its Stream Deck helper of this checkout for another Fedora release (the laptop),
+# Build the RCP server and the desktop client of this checkout for another Fedora release (the laptop),
 # in a container, into dist/fcN-dev/ (bin/, share/rinkdj/rcp-web). The build is kept in target-fcN/ and clients/qt/build-fcN/, so the next one is quick.
 #   packaging/laptop-build.sh [44]
 set -e
@@ -14,13 +14,11 @@ if ! podman image exists "$img" || [ "$root/packaging/rinkdj.spec" -nt "$stamp" 
 fi
 podman run --rm --security-opt label=disable -v "$root:/src" -v "$HOME/.cargo/registry:/root/.cargo/registry" -w /src "$img" sh -euc "
     export CARGO_TARGET_DIR=/src/target-fc$release
-    cargo build --release --locked --quiet -p rinkdj-deck
     cargo build --release --locked --quiet -p rinkdj-rcp --features server,sound,media,ovr,spotify
     cmake -S clients/qt -B clients/qt/build-fc$release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF >/dev/null
     cmake --build clients/qt/build-fc$release >/dev/null
     out=dist/fc$release-dev
     rm -rf \$out && mkdir -p \$out/bin \$out/share/rinkdj
-    strip -o \$out/bin/rinkdj-deck target-fc$release/release/rinkdj-deck
     strip -o \$out/bin/rinkdj-rcp target-fc$release/release/rinkdj-rcp
     cp packaging/rinkdj-rcp-start \$out/bin/
     cp rcp/default.example.toml \$out/share/rinkdj/default.toml

@@ -5,7 +5,7 @@ The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/RE
 ## Build and run (Fedora)
 
 ```sh
-sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel
+sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel hidapi-devel
 cmake -S clients/qt -B clients/qt/build -G Ninja
 cmake --build clients/qt/build
 clients/qt/build/rinkdj-desktop                       # the RCP server at 127.0.0.1:5270, or as set in Settings › Server
@@ -14,13 +14,45 @@ clients/qt/build/rinkdj-desktop --rcp nuc.local:5270  # another RCP server, for 
 
 Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/rinkdj/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`; an old `rcp=off` from the engine's days means the default), set in Settings › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`).
 
-### The Stream Deck helper
+### The Stream Deck (#81)
 
-With the Stream Deck switch on (Settings; key `deck`, off by default), the client starts `rinkdj-deck --rcp <its RCP address>` ([deck/README.md](../../deck/README.md)), starts it again if it stops, and stops it when the switch goes off or the client quits. The helper's stdin stays open to the client, so it stops when the client goes, even after a crash. Settings shows whether it is connected and whether a deck is plugged in, and sets the deck's skin and brightness in the helper's own file, `~/.config/rinkdj/deck.json`. The program is `$RINKDJ_DECK`, else `rinkdj-deck` beside `rinkdj-desktop`, else on the PATH.
+With the Stream Deck switch on (Settings; key `deck`, off by default) the app drives a Stream Deck XL plugged into this computer itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`RcpGame`), and its presses go out on the app's own RCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-rinkdj-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (keys `deck-skin` and `deck-brightness`; the first time, the old helper's `~/.config/rinkdj/deck.json` is taken over). Announce on the deck takes the music to the In-game screen's level. Requirements: [requirements/04-sd-stream-deck.md](../../requirements/04-sd-stream-deck.md).
+
+- `src/deckkeys.*`: what each key shows and sends; `src/deckrender.*`: the key pictures (QPainter, the skins of `skins.json`, the pictograms of `qml/Icon.qml` and RCP's lane icons; a lane's own icon is SVG path data, parsed and drawn as one path clipped to its box, never as markup); `src/deckdevice.*`: the deck on USB, and a fake one; `src/streamdeck.*`: the deck in the app.
+- `RINKDJ_DECK_DEVICE=fake` uses a deck in memory (the Robot tests); the automation port's `deck` op presses its keys and writes their pictures.
+
+#### The keys
+
+    0  1  2  3  4  5  6  7    lane pads (every lane but the presets): by channel, the highest layer first
+    8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | – | Stop now
+    16 17 18 19 20 21 22 23   Home +1, Home −1, score, Away +1, Away −1, clock, period, New game
+    24 … 31                   more lane pads, then the sound-effect pads (lanes set PAD ON)
+
+With the standard game type the top row is Home goal, Away goal, Penalty, Power play, Break music and
+Intermission, and Crowd SFX (a sound-effect pad) starts the bottom row. A lane key shows the lane's own colour
+(`COLOR`) and icon (`ICON`: a built-in name, drawn with the deck's pictures, or SVG path data, drawn as one path
+clipped to the icon's box) when the server has them; without them the key picks both by the lane's name, as
+before. The keys are worked out from the server's state only, never from the deck's own presses, by the same rules as the web screen (`clients/rcp-web/app.js`):
+
+| Key | Sends |
+|---|---|
+| A lane pad | `PLAY ch-layer`; when it plays, `STOP ch-layer MIX 800`. Shows the lane's name, and Cued (with the song), the time left (lit), Covered, Paused or Nothing cued (gray) |
+| A sound-effect pad (`PAD ON`) | `PLAY ch-layer "clip" ALONGSIDE` (its one sound, by name, so the cue stays); when it plays, `STOP ch-layer MIX 800` |
+| Stop music | `STOP ch-layer MIX 800` for every sounding or covered lane, the lowest layer first on each channel |
+| Stop now | The same with `MIX 0`; set apart at the end of the row |
+| Pause / Resume | `PAUSE` or `RESUME` of the top lane that plays (never a toggle) |
+| Announce | `MIXER c DUCK 0.20 300` on every channel; lit while ducked, and then `MIXER c DUCK 1.0 800` |
+| Home/Away +1, −1 | `MATCH SET HOME n` / `AWAY n` (absolute), held 2 s. Gray while OVR is connected (its score rules) |
+| Period | `MATCH SET PERIOD n+1`, up to overtime. Gray while OVR is connected |
+| New game | `SESSION LOAD "name" FRESH` (the session loaded), else `SESSION NEW`, held 2 s. The server refuses it while a song plays |
+
+A key that is held shows lit ("Keep holding") until it acts; let go sooner and nothing happens. Without the
+server every key is gray and does nothing, and the now-playing key says "Not connected".
+
 
 ### In-game (#14) and the other views (#23)
 
-In-game is the RCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/rcp-web`, requirements/05-rw-rcp-web.md). It has the score bar, now playing, the slot pads and sound-effect pads, Announce, Stop music, Stop now, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. Planning, Tracks, Sessions and Settings (`RcpViews`, `src/rcpviews.*`, and `Rcp*View.qml`) keep the app's own look and talk RCP too (DC-37 to DC-49); Settings › Game type is `RcpGameTypes`. There is no Deck view: the Stream Deck is the helper's.
+In-game is the RCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/rcp-web`, requirements/05-rw-rcp-web.md). It has the score bar, now playing, the slot pads and sound-effect pads, Announce, Stop music, Stop now, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. Planning, Tracks, Sessions and Settings (`RcpViews`, `src/rcpviews.*`, and `Rcp*View.qml`) keep the app's own look and talk RCP too (DC-37 to DC-49); Settings › Game type is `RcpGameTypes`. There is no Deck view: the Stream Deck shows its keys on the deck itself.
 
 - `RcpGame` (`src/rcpgame.*`) is the screen's model on `RcpClient`: what it shows, from the server's state and events only, and what its presses send. A press with no reply in 3 s is marked "Not delivered"; pressed again, it goes with the same REQ id. The rules are in `src/rcprules.*`, the same as the web screen's.
 - Its lists are `KeyedModel`s (`src/keyedmodel.*`). Rows are kept across updates, so a tap is never lost to a redraw (#12).
@@ -49,16 +81,16 @@ In-game is the RCP screen in the reference look of the approved mockups (`design
 cd clients/qt/build
 ctest -L unit --output-on-failure    # Qt Test: tests/tst_*.cpp
 ctest -L robot --output-on-failure   # Robot Framework: tests/robot (needs
-                                     # cargo build --release -p rinkdj-rcp --features server,spotify,
-                                     # cargo build --release -p rinkdj-deck and node first)
+                                     # cargo build --release -p rinkdj-rcp --features server,spotify
+                                     # and node first)
 ```
 
-The unit tests check the RCP connection, In-game and the other views against a fake RCP server, the RCP terminal's completion and log, the helpers, the pictures, the settings, the skins' contrast, the automation port and the Stream Deck helper's start and stop (with a fake helper).
+The unit tests check the RCP connection, In-game and the other views against a fake RCP server, the RCP terminal's completion and log, the helpers, the pictures, the settings, the skins' contrast, the automation port, and the Stream Deck: its keys and what they send, their pictures in every skin, and the deck in the app against a fake RCP server with a fake deck. `RINKDJ_DECK_PNG=DIR build/tests/tst_deckkeys` writes every key in every skin to DIR, to look at.
 
-The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) and drive it through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. Each suite has its own server on free ports: a real `rinkdj-rcp` (demo clips, fake audio; `target/release/rinkdj-rcp`, or `$RINKDJ_RCP`), or for suite 13 the web screen's fake server (`node clients/rcp-web/dev/fake.mjs --tcp`, a game from OVR with invented names), so a test never reaches a real server on this computer. The Stream Deck helper is `target/release/rinkdj-deck`, or `$RINKDJ_DECK`. The suites:
+The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) and drive it through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. Each suite has its own server on free ports: a real `rinkdj-rcp` (demo clips, fake audio; `target/release/rinkdj-rcp`, or `$RINKDJ_RCP`), or for suite 13 the web screen's fake server (`node clients/rcp-web/dev/fake.mjs --tcp`, a game from OVR with invented names), so a test never reaches a real server on this computer. The Stream Deck is a fake one in memory (`RINKDJ_DECK_DEVICE=fake`). The suites:
 
 - `10_rcp_terminal`: the RCP connection and the hidden terminal.
-- `11_deck_helper`: the Stream Deck helper started and stopped by the app.
+- `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses and holds.
 - `12_rcp_ingame`, `13_rcp_game_sheet`: In-game, its pads, the Game sheet, the sound banners.
 - `14_rcp_views`: Planning, Tracks, Sessions, Settings and Game type.
 - `15_rcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another RCP client.

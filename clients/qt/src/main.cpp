@@ -1,7 +1,6 @@
 // rinkdj-desktop: the Qt controller of the RinkDJ server (rinkdj-rcp), over RCP.
 
 #include "automation.h"
-#include "deckhelper.h"
 #include "spotifycatcher.h"
 #include "rcpclient.h"
 #include "rcpcompleter.h"
@@ -13,6 +12,7 @@
 #include "rcplog.h"
 #include "images.h"
 #include "settings.h"
+#include "streamdeck.h"
 #include "util.h"
 
 #include <QCommandLineParser>
@@ -80,21 +80,17 @@ int main(int argc, char **argv) {
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &rcpViews, [&](const QString &u) { rcpViews.spotifyCode(u); });
     QObject::connect(&rcpViews, &RcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 
-    // the Stream Deck helper, an RCP client of the same server, when the setting is on (SD-11, SD-12)
-    DeckHelper deck;
-    deck.setRcpAddress(rcpAddress);
+    // the Stream Deck XL, driven from the In-game view on the same connection, when the setting is on (SD-11, SD-12)
+    StreamDeck deck(&rcp, &rcpGame, &settings);
     QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &DeckHelper::stop);
-    // Settings › Server: another RCP server, for the app and the Stream Deck helper
-    QObject::connect(&settings, &Settings::rcpAddressChanged, &rcp, [&] {
-        rcp.setAddress(settings.rcpAddress());
-        deck.setRcpAddress(settings.rcpAddress());
-    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &StreamDeck::stop);
+    // Settings › Server: another RCP server
+    QObject::connect(&settings, &Settings::rcpAddressChanged, &rcp, [&] { rcp.setAddress(settings.rcpAddress()); });
 
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Rcp", &rcp);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "DeckHelper", &deck);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "StreamDeck", &deck);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpLog", &rcpView);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpCompletion", &completer);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpGame", &rcpGame);

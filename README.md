@@ -7,8 +7,7 @@ computer, a phone and a Stream Deck.
 
 - `rcp/`: the RinkDJ server, `rinkdj-rcp`, in Rust. It plays the music and speaks the RinkDJ Control Protocol (RCP) to every screen over TCP and WebSocket ([rcp/README.md](rcp/README.md)).
 - `clients/rcp-web/`: the web screen, which the server serves at `http://SERVER:5271/`. On a phone or a tablet it is the remote.
-- `clients/qt/`: the desktop app (Qt 6, C++ and QML), an RCP screen of the server (by default at `127.0.0.1:5270`), with its unit and Robot tests. See [clients/qt/README.md](clients/qt/README.md).
-- `deck/`: `rinkdj-deck`, the Stream Deck XL helper, an RCP client started by the desktop app or on its own, next to Bitfocus Companion. See [deck/README.md](deck/README.md) and [requirements/04-sd-stream-deck.md](requirements/04-sd-stream-deck.md).
+- `clients/qt/`: the desktop app (Qt 6, C++ and QML), an RCP screen of the server (by default at `127.0.0.1:5270`), with its unit and Robot tests. It drives a Stream Deck XL too ([requirements/04-sd-stream-deck.md](requirements/04-sd-stream-deck.md)); Bitfocus Companion can drive the server on its own ([rcp/README.md](rcp/README.md#bitfocus-companion-sd-16)). See [clients/qt/README.md](clients/qt/README.md).
 - `spotify/` and `store/`: crates of the server: Spotify through its web player, and files kept whole on disk.
 - `requirements/`: what RinkDJ must do, one file per area, with the tests that check each requirement.
 - `design/`: the UX reference images and the clickable prototype.
@@ -38,7 +37,7 @@ server with `--rcp HOST[:PORT]` or in Settings › Server.
 
 ## Run it as a service
 
-The RPM installs `/usr/bin/rinkdj-rcp`, `rinkdj-desktop` and `rinkdj-deck`, the web screen in
+The RPM installs `/usr/bin/rinkdj-rcp` and `rinkdj-desktop`, the web screen in
 `/usr/share/rinkdj/rcp-web` and the user service `rinkdj-rcp` (`packaging/rinkdj-rcp.service`), which it does not
 enable. The server plays through the user's PipeWire session, so it is a user service, not a system one, and needs
 linger to run without a login:

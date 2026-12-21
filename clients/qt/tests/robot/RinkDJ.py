@@ -1,6 +1,6 @@
 """Robot Framework keywords for RinkDJ: an RCP server (rinkdj-rcp) or the web screen's fake one, the desktop
 client driven through its automation port (DC-15), another RCP client on the same server (DC-14), the client's
-RCP terminal (DC-16 to DC-20), and the Stream Deck helper (rinkdj-deck) the client starts (SD-11, SD-12)."""
+RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one in memory (SD-11 to SD-15)."""
 
 import json
 import os
@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 from robot.api import logger
+from robot.utils import timestr_to_secs
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn
 
@@ -179,8 +180,8 @@ class RinkDJ:
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
                    XDG_CONFIG_HOME=f"{self.tmp}/config", LANG="C.UTF-8")
-        # the Stream Deck helper the client starts when its setting is on (build: cargo build --release -p rinkdj-deck)
-        env.setdefault("RINKDJ_DECK", str(ROOT / "target/release/rinkdj-deck"))
+        # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
+        env.setdefault("RINKDJ_DECK_DEVICE", "fake")
         log = open(f"{self.tmp}/client.log", "a")
         if not self.rcp_port:
             raise AssertionError("Start the RCP server (or the fake one) before the client")
@@ -428,28 +429,60 @@ class RinkDJ:
 
     # ---------- the RCP connection and its terminal ----------
 
-    # ---------- the Stream Deck helper (SD-11, SD-12) ----------
+    # ---------- the Stream Deck (SD-11 to SD-15) ----------
 
     @keyword
-    def deck_helper(self, key):
-        """A value of the client's Stream Deck helper: enabled, running, pid, rcp, deck, error, program, skin, brightness."""
+    def stream_deck(self, key):
+        """A value of the client's Stream Deck: enabled, rcp, deck (plugged in), error, skin, brightness, keys."""
         return self._call("deck").get(key)
 
     @keyword
-    def deck_helper_should_be(self, key, expected, timeout="5s"):
+    def stream_deck_should_be(self, key, expected, timeout="5s"):
         def check():
-            v = self.deck_helper(key)
+            v = self.stream_deck(key)
             return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
-        self._wait(f"the deck helper's {key} is not {expected}", check, timeout)
+        self._wait(f"the Stream Deck's {key} is not {expected}", check, timeout)
 
     @keyword
-    def deck_helper_config_should_be(self, key, expected, timeout="3s"):
-        """A value in the helper's own settings file, deck.json."""
+    def deck_key_should_be(self, index, field, expected, timeout="5s"):
+        """What key `index` (0-31, row by row) shows: label, sub, big, icon, color, lit, gray, hold, press."""
         def check():
-            with open(self.deck_helper("config")) as f:
-                v = json.load(f).get(key)
-            return str(v) == str(expected), v
-        self._wait(f"deck.json's {key} is not {expected}", check, timeout)
+            keys = self.stream_deck("keys") or []
+            v = keys[int(index)].get(field) if int(index) < len(keys) else None
+            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
+        self._wait(f"deck key {index}'s {field} is not {expected}", check, timeout)
+
+    @keyword
+    def press_deck_key(self, index, hold="0s"):
+        """Press key `index` as the deck would, keep it down for `hold`, and let go."""
+        self._call("deck", key=int(index), down=True)
+        time.sleep(timestr_to_secs(hold))
+        self._call("deck", key=int(index), down=False)
+
+    @keyword
+    def client_child_processes(self):
+        """The command lines of the processes the client started."""
+        found = []
+        for stat in Path("/proc").glob("[0-9]*/stat"):  # not pgrep: a small container may lack it
+            try:
+                # "pid (name) state ppid ...": the name may hold spaces and brackets
+                if int(stat.read_text().rpartition(")")[2].split()[1]) == self.client.pid:
+                    found.append((stat.parent / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip() or stat.parent.name)
+            except (FileNotFoundError, ProcessLookupError):
+                pass  # it ended meanwhile
+        return found
+
+    @keyword
+    def deck_pictures(self, name="deck"):
+        """Write the 32 key pictures to the output folder and show them in the log as the deck would."""
+        out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
+        folder = out / name
+        folder.mkdir(parents=True, exist_ok=True)
+        self._call("deck", png=str(folder))
+        rows = []
+        for r in range(4):
+            rows.append("".join(f'<img src="{name}/key-{r * 8 + c:02d}.png" width="72" style="margin:2px">' for c in range(8)))
+        logger.info("<div style='background:#333;padding:4px;display:inline-block'>" + "<br>".join(rows) + "</div>", html=True)
 
     @keyword
     def process_should_be_gone(self, pid, timeout="5s"):
