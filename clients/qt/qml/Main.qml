@@ -64,7 +64,8 @@ Window {
             if (f && f.hasOwnProperty("echoMode")) return
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
             else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
-            else if (e.key === Qt.Key_Space) { RcpGame.pauseResume(); e.accepted = true }
+            // in Tracks it is CUE, and never stops the music (#94)
+            else if (e.key === Qt.Key_Space) { if (win.view !== "tracks") RcpGame.pauseResume(); else if (!e.isAutoRepeat) page.item.cue(); e.accepted = true }
         }
 
         // ---------- header ----------
@@ -220,7 +221,8 @@ Window {
             }
             Txt { anchors.right: parent.right; anchors.rightMargin: 20; anchors.top: parent.top; anchors.topMargin: Rink.lcars ? -6 : 0
                   height: Rink.lcars ? 20 : parent.height; u: true; px: 12; color: Rink.mute
-                  text: qsTr("F1–F8 pads · Space pause · Esc stop music") }
+                  objectName: "footer-keys"
+                  text: win.view === "tracks" ? qsTr("F1–F8 pads · Space CUE · Esc stop music") : qsTr("F1–F8 pads · Space pause · Esc stop music") }
         }
 
         Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 54 }

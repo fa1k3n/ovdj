@@ -125,7 +125,14 @@ Tracks Sets Where A Song Starts And Adds Songs
     Type Into    add-link    horn
     Text Should Contain    add-found-0    orn
     Take Screenshot    tracks-found
-    Type Into    add-link    ${EMPTY}
+    Click    add-found-0
+    RCP Log Should Contain    → LOADBG 1-10 goals/away-horn
+    Text Should Be    add-link    ${EMPTY}
+    # Enter, or Add, takes the first
+    Type Into    add-link    ROCK the
+    Press Key    Return    item=add-link
+    RCP Log Should Contain    → LOADBG 1-10 goals/rock-the-rink
+    Text Should Be    track-3    Rock The Rink
     # not a song of the music folder or a link: nothing is sent
     Type Into    add-link    no such song
     Click    btn-add-link
@@ -149,6 +156,15 @@ Tracks Sets Where A Song Starts And Adds Songs
     Click    track-line
     RCP Log Should Contain    → CALL 1-60 SEEK 47
     Text Should Contain    now-value    0:4
+    # Space is CUE here, and the music goes on; Restart plays from the start point again
+    Press Key    Space    item=view-tracks
+    RCP Log Should Contain    → START 1-60 goals/rock-the-rink 4
+    RCP Log Should Not Contain    → PAUSE
+    Text Should Contain    start-value    Start 0:4
+    Drag    start-grip    btn-setstart
+    Text Should Contain    start-value    Start 0:0
+    Click    btn-restart
+    Text Should Contain    now-value    0:0
     RCP Send    STOP 1-60 MIX 0
     Take Screenshot    tracks
     # a waiting song can be taken off
@@ -156,7 +172,7 @@ Tracks Sets Where A Song Starts And Adds Songs
     Click    track-1
     Click    btn-remove
     RCP Log Should Contain    → CLEAR 1-10 2
-    Should Not Be Visible    track-1
+    Text Should Be    track-1    Away Horn
 
 Tracks Previews A Song And Sets Where It Ends
     [Tags]    DC-44    DC-45

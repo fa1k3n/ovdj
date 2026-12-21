@@ -75,7 +75,7 @@ public:
         else if (name == "INFO")
             out = res + "201 INFO OK\r\n" + chans + "\r\n";
         else if (name == "CLS")
-            out = res + "200 CLS OK\r\ngoals/rock-the-rink 198000\r\npause/breathe 180000\r\n\r\n";
+            out = res + "200 CLS OK\r\ngoals/rock-the-rink 198000\r\npause/breathe 180000\r\n\"own/Lioness – Lejoninnorna\" 208800\r\n\r\n";
         else if (cmd == "STREAMING TRACKS")
             out = res + "200 STREAMING OK\r\n{\"clip\":\"spotify:track:abc\",\"title\":\"Skate On\",\"artist\":\"The Blades\",\"length\":200000}\r\n\r\n";
         else if (cmd == "SESSION LIST")
@@ -499,6 +499,10 @@ private slots:
         const QVariantList found = views->findSongs("rock rink", 5);
         QCOMPARE(found.size(), 1);
         QCOMPARE(found[0].toMap().value("clip").toString(), "goals/rock-the-rink");
+        // as people type it: any dash or none, any case, a letter's accent or not
+        for (const char *t : {"Lioness", "lioness - lejoninnorna", "Lioness – Lejoninnorna", "own/lioness", "lejónin"})
+            QCOMPARE(views->findSongs(QString::fromUtf8(t), 5).value(0).toMap().value("clip").toString(), QString::fromUtf8("own/Lioness – Lejoninnorna"));
+        QVERIFY(views->findSongs("lioness rock", 5).isEmpty());
     }
 
     void theStandardOneAtOnceOnAnEmptyServer() {
