@@ -18,7 +18,7 @@
 //! ([`Audio::Cue`]) is loaded into the player, paused, whenever no Spotify voice sounds.
 //!
 //! A song that cannot play (no file, cannot be decoded) goes back as [`Report::Failed`], so the core ends the
-//! lane `FAILED`. Each output's health goes back as [`Report::Output`], as in the engine: `missing` (no device
+//! lane `FAILED`. Each output's health goes back as [`Report::Output`]: `missing` (no device
 //! yet), `lost` (gone while running), `ok`; a missing or lost device is tried again every 2 s. A channel's voices
 //! play on while one of its outputs is `ok`, muted or not; when none is, they go, and the hub starts them again
 //! where the clock says when one is back. Nothing here mutes, unmutes or moves an output by itself.

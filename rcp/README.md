@@ -62,11 +62,10 @@ A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's
 
 A screen on another computer must then be paired once: the server prints a PIN in its log (see "Pairing").
 
-The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`, the
-old engine's folder too).
+The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`).
 
 With Spotify (feature `spotify`; the login is kept in DATA/spotify, DATA being
-`~/.local/share/rinkdj`, `--data` or the config's data path, as the old engine kept it, so its login still works):
+`~/.local/share/rinkdj`, `--data` or the config's data path):
 
     cargo run -p rinkdj-rcp --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
     cargo run -p rinkdj-rcp --features spotify -- --spotify-sim                                 # simulated, no sound
@@ -322,7 +321,7 @@ and master volume) to a gain, and the gains multiply. A song's own fade (`MIX`) 
 has equal power (a quarter of a sine), so two songs crossfading are as loud together halfway as before and after.
 
 - `LINEAR`: the gain is the level.
-- `SQUARE`: the gain is the level squared, as the engine does it. 0.5 is −12 dB; 2.0 is +12 dB.
+- `SQUARE`: the gain is the level squared. 0.5 is −12 dB; 2.0 is +12 dB.
 - `LOG`: even in dB. 1.0 is 0 dB, and each 0.1 below it is 6 dB less (gain = 10^(3·(level − 1))), down to
   −60 dB just above 0.0. 0.0 is silence. Above 1.0 it is as `SQUARE`, so 2.0 is +12 dB and no curve goes higher.
 
@@ -636,7 +635,7 @@ left out when loaded).
 
 A session is a saved show: the lanes (with AUTO and its MIX, and LOOP), what is cued, what waits, Played, the start points and the match's own
 values (as in the saved state, without the mixer). Sessions are files in `DATA/sessions/` (`NAME.rcp.json`,
-the name in lower case with dashes, so they did not collide with the old engine's), written by the same rules, each
+the name in lower case with dashes), written by the same rules, each
 with its `.bak`.
 
 | Command | Reply |
@@ -722,7 +721,7 @@ short form (the scoreboard's) is up to 4 letters or digits in capitals, made fro
 given; `HOMECODE` alone changes the team set before (`403` with none). They are `home`/`away` in `MATCHINFO`
 and the match state, shown **until OVR names the teams**: OVR's page then rules, and `MATCH SET` is `403` while
 OVR is connected. They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
-`SESSION NEW`) keeps them, as the engine did, and following another OVR game (`MATCH GAME`) drops them with the
+`SESSION NEW`) keeps them, and following another OVR game (`MATCH GAME`) drops them with the
 other values set by hand.
 
 ### Proposed additions to the spec: the first RCP screen

@@ -2,7 +2,6 @@
 # Runs on the development machine: build this checkout for the laptop's Fedora, copy it to the laptop's
 # ~/.local/opt/rinkdj-dev and start it there: the RCP server with its web screen (rinkdj-dev-rcp, on the laptop's
 # speakers, http://localhost:5271/; it replaces a rinkdj-rcp-preview service) and the desktop client (rinkdj-dev-desktop).
-# An old build's rinkdj-dev-engine is stopped and removed (#23).
 # The laptop needs sshd and this machine's key; RINKDJ_LAPTOP names it (default: laptop, from ~/.ssh/config).
 #   packaging/laptop-deploy.sh [--no-client]
 #   packaging/laptop-deploy.sh --stop      stops them all on the laptop

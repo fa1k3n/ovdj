@@ -7,8 +7,7 @@
 //! come from the media folder (`--media` or `default.toml`), scanned and watched; without one, a few demo clips.
 //!
 //! With the `spotify` feature, `spotify:track:…` clips play through Spotify's web player in a browser the server
-//! starts (with `--sound`), and the STREAMING commands (Spotify) log in and look up links. The login is kept in DATA/spotify,
-//! as the engine keeps it, so a login made with the engine works here too.
+//! starts (with `--sound`), and the STREAMING commands (Spotify) log in and look up links. The login is kept in DATA/spotify.
 //!
 //! With the `ovr` feature it can follow a game on stats.swehockey.se: the one given with `--game ID`, or the one a
 //! screen picks with `MATCH GAME ID`, while the OVR connection is on (`MATCH OVR ON|OFF`, kept in the state).
@@ -326,7 +325,6 @@ fn start_spotify(o: &Sp, data: Option<PathBuf>, ws: &str) -> Player {
     let host = if addr.ip().is_unspecified() { std::net::IpAddr::from([127, 0, 0, 1]) } else { addr.ip() };
     let opts = spotify::Options {
         sim: o.sim,
-        player: spotify::PlayerKind::Browser,
         client_id: o.client_id.clone().or_else(|| spotify::saved_client_id(&dir)),
         page: Some(format!("http://{}", std::net::SocketAddr::new(host, addr.port()))),
         window: o.window,

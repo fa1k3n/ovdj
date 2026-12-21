@@ -6,7 +6,7 @@ How each requirement is checked: the unit tests in `clients/qt/tests` and the Ro
 | ID | Requirement | Pri | Ver | Status |
 |----|-------------|-----|-----|--------|
 | DC-01 | The desktop client runs on Fedora 45 with Qt 6, and uses nothing that keeps it from building for Windows and macOS. | M | T | Draft |
-| DC-02 | The client connects to the engine at an address the user can change (default `ws://127.0.0.1:7878/ws`), shows whether it is connected, and reconnects by itself when the engine comes back. Replaced by DC-16 and DC-41. | M | T | Retired |
+| DC-02 | The client connects to the engine at an address the user can change, shows whether it is connected, and reconnects by itself when the engine comes back. Replaced by DC-16 and DC-41. | M | T | Retired |
 | DC-03 | The In-game view has a pad for each slot and a Fade out pad. A pad shows the slot's name, what plays or comes next, and how many of its tracks have played. Pressing a pad plays the slot. Replaced by DC-21 to DC-25. | M | T | Retired |
 | DC-04 | Now playing shows the title, the artist, the slot it came from and the position, with Pause or Play, Next and Fade out. Replaced by DC-23 and DC-24. | M | T | Retired |
 | DC-05 | The scoreboard shows the teams' short forms, the score, the period and the clock. Clicking a score adds a goal, right-clicking takes one away, clicking the clock starts or stops it and clicking the period goes to the next one. Replaced by DC-23 and DC-37. | M | T | Retired |

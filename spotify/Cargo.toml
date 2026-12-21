@@ -17,8 +17,6 @@ audio = ["dep:rodio"]
 # Spotify's web player in a browser this program starts, its sound tapped (needs Spotify Premium, the owner's
 # Spotify app, Firefox, and on Linux PipeWire with pulseaudio-utils). The page's WebSocket is served with axum.
 browser = ["service", "dep:axum", "dep:futures-util"]
-# A fallback player inside the program, through librespot.
-librespot = ["browser", "audio", "dep:librespot-core", "dep:librespot-playback", "dep:librespot-metadata"]
 
 [lints]
 workspace = true
@@ -26,9 +24,6 @@ workspace = true
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["ws"], optional = true }
 futures-util = { version = "0.3", optional = true }
-librespot-core = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
-librespot-metadata = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
-librespot-playback = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 oauth2 = { version = "5", default-features = false, features = ["reqwest"], optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"], optional = true }
 rodio = { version = "0.23", optional = true }

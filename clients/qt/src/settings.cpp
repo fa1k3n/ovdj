@@ -27,7 +27,6 @@ Settings::Settings(QObject *parent)
         m_deckSkin = "lcars";
     m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
     m_deckAnnounce = m_store.value("deck-announce").toString() == "toggle" ? "toggle" : "hold";
-    // an old desktop.ini may say `rcp=off` (the old engine's mode, gone with the engine, #23): the default then
     m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
     if (!rcpValid(m_rcp))
         m_rcp = DefaultRcp;
@@ -103,5 +102,4 @@ void Settings::setRcpAddress(const QString &address) {
     emit rcpAddressChanged();
 }
 
-// `off` was the old engine's mode (#23), never a server's name
-bool Settings::rcpValid(const QString &address) { return address.trimmed() != "off" && RcpClient::parseAddress(address.trimmed()); }
+bool Settings::rcpValid(const QString &address) { return RcpClient::parseAddress(address.trimmed()); }

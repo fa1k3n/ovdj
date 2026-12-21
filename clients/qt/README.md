@@ -1,6 +1,6 @@
 # RinkDJ desktop client (Qt)
 
-The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/README.md](../../rcp/README.md)): In-game, Planning, Tracks, Sessions and Settings, in the skins LCARS, Solarized Dark and Solarized Light. It talks only RCP; the old engine and its mode (`--engine`, `--rcp off`) were removed in #23. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
+The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/README.md](../../rcp/README.md)): In-game, Planning, Tracks, Sessions, Game type and Setup, in a Dark and a Light look. It talks RCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
 
 ## Build and run (Fedora)
 
@@ -8,11 +8,11 @@ The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/RE
 sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel hidapi-devel
 cmake -S clients/qt -B clients/qt/build -G Ninja
 cmake --build clients/qt/build
-clients/qt/build/rinkdj-desktop                       # the RCP server at 127.0.0.1:5270, or as set in Settings › Server
+clients/qt/build/rinkdj-desktop                       # the RCP server at 127.0.0.1:5270, or as set in Setup › Server
 clients/qt/build/rinkdj-desktop --rcp nuc.local:5270  # another RCP server, for this run only
 ```
 
-Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/rinkdj/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`; an old `rcp=off` from the engine's days means the default), set in Settings › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`).
+Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/rinkdj/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`).
 
 ### The Stream Deck (#81)
 
@@ -63,7 +63,7 @@ In-game is the RCP screen in the reference look of the approved mockups (`design
 - `RcpGame` (`src/rcpgame.*`) is the screen's model on `RcpClient`: what it shows, from the server's state and events only, and what its presses send. A press with no reply in 3 s is marked "Not delivered"; pressed again, it goes with the same REQ id. The rules are in `src/rcprules.*`, the same as the web screen's.
 - Its lists are `KeyedModel`s (`src/keyedmodel.*`). Rows are kept across updates, so a tap is never lost to a redraw (#12).
 - Covers, team crests and the arena picture are drawn in C++ (`src/rcpart.*`), so they show with every scene graph backend. The Barlow font and the arena picture come from `clients/rcp-web`.
-- The QML is `qml/RcpInGame.qml` and the `Rcp*.qml` parts. The look's tokens are in `RcpLook.qml`: dark, or light with the skin Solarized Light. Pad text (Small, Medium, Large) is set in Settings › Look.
+- The QML is `qml/RcpInGame.qml` and the `Rcp*.qml` parts. The look's tokens are in `RcpLook.qml`: Dark and Light. Pad text (Small, Medium, Large) is set in Settings › Look.
 - To try it with a game from OVR without a server: `node clients/rcp-web/dev/fake.mjs --tcp 5280`, then `rinkdj-desktop --rcp 127.0.0.1:5280`.
 
 ### The RCP terminal

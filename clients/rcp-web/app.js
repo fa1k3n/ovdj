@@ -1,4 +1,5 @@
-// RinkDJ's first RCP screen: the in-game view and the OVR prompter, over RCP on a WebSocket.
+// RinkDJ's web screen: the in-game view and the OVR prompter. It speaks RCP, as every screen does; a browser cannot
+// open a TCP connection, so here the same lines travel in a WebSocket.
 // It draws only from the server's state (SUBSCRIBE, INFO, MATCH LOG) and its events, never from its own presses.
 'use strict';
 

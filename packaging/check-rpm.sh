@@ -1,7 +1,6 @@
 #!/bin/sh
 # Check that a built RinkDJ RPM holds what it should: the RCP server, the desktop client, the web screen (without its
-# dev/ tools), the user service rinkdj-rcp and the Stream Deck's udev rule; and nothing of the old engine (#23) or of
-# the old Stream Deck helper (#81).
+# dev/ tools), the user service rinkdj-rcp and the Stream Deck's udev rule.
 #   packaging/check-rpm.sh dist/rinkdj-0.1.0-1.fc45.x86_64.rpm
 set -e
 rpm=${1:?the RPM to check}
@@ -17,10 +16,4 @@ if echo "$files" | grep -q '^/usr/share/rinkdj/rcp-web/dev'; then
     echo "the web screen's dev/ is in $rpm" >&2
     exit 1
 fi
-for f in /usr/bin/rinkdj-engine /usr/lib/systemd/user/rinkdj-engine.service /usr/share/rinkdj/web /usr/bin/rinkdj-deck; do
-    if echo "$files" | grep -qx "$f"; then
-        echo "$f, which is gone (#23, #81), is in $rpm" >&2
-        exit 1
-    fi
-done
 echo "$rpm: all there"
