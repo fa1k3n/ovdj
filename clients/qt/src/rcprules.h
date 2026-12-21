@@ -22,19 +22,22 @@ QStringList stopCommands(const QJsonObject &channels);
 QStringList stopNowCommands(const QJsonObject &channels);
 /// STOP commands once per lane, the lowest layer first on each channel.
 QStringList stopOrder(const QStringList &commands);
-/// Sound effects (channel 2) play ALONGSIDE: " ALONGSIDE" or "".
-QString alongside(const QString &addr);
-/// A tap on a pad: a playing pad stops (as Stop music does); any other plays.
-QString padCommand(const QString &state, const QString &addr);
+/// Sound effects (lanes set PAD ON, #49) play ALONGSIDE: " ALONGSIDE" or "".
+QString alongside(const QJsonObject &lane);
+/// A tap on a pad: a playing pad stops (as Stop music does); any other plays (ALONGSIDE for a sound-effect lane).
+QString padCommand(const QString &state, const QString &addr, const QJsonObject &lane = {});
 /// Only read marks and output mutes (both idempotent) are sent again by themselves after a reconnect; music
 /// commands wait for the operator.
 bool resendsItself(const QString &command);
 /// New game: the session loaded, FRESH, else SESSION NEW. `session` is {"name", "modified"} or empty.
 QString newGameCommand(const QJsonObject &session);
 
-/// Sound-effect pads (presets): lanes 2-20 and up on channel 2; 2-10 is the Crowd SFX slot pad.
-constexpr int PresetChannel = 2, PresetFrom = 20;
-bool isPreset(int channel, int layer);
+/// Sound-effect pads (presets): the lanes the server has with PAD ON (#49; a game type says which). Every other
+/// lane is a slot pad.
+bool isPreset(const QJsonObject &lane);
+/// Where a new sound effect goes ("ch-layer"): on the channel of the sound effects there are (else the last channel),
+/// 10 above the highest lane there and at least 20. Empty with no channels.
+QString nextPresetAddr(const QJsonObject &channels);
 /// A preset's one sound: its cue, else the last it played (Played is newest first), else what plays.
 QString presetClip(const QJsonObject &lane);
 /// A tap on a preset: stop it while it plays, else play its one sound by name, ALONGSIDE; empty when it has none.
@@ -99,6 +102,44 @@ int seconds(const QString &mmss);
 /// A pad's pictogram and its colour's name, by the lane's name.
 QPair<QString, QString> slotIcon(const QString &name);
 QPair<QString, QString> presetIcon(const QString &name);
+/// A lane's pictogram and colour: the lane's own (`icon`, `color`, #49), else picked by its name (a colour's name
+/// then, such as "violet"; a lane's own colour is "#rrggbb"). An icon is a built-in name or SVG path data.
+QPair<QString, QString> lookOf(const QJsonObject &lane);
+
+/// The songs of a lane in the order it plays them from the start (as GAMETYPE GET gives them): Played oldest first
+/// (st "x"), the song playing or paused or covered ("p"), the cue ("n"), what waits ("w"). `entry` is the song's
+/// place for MOVE and CLEAR (1 is the cue), 0 for a played or playing one.
+struct LaneSong {
+    QString clip;
+    QString st;
+    int entry = 0;
+    bool missing = false;
+};
+QList<LaneSong> laneSongs(const QJsonObject &lane);
+/// The MOVE commands that put a lane's waiting songs (entries 2…) in a new order: `order[i]` is the index (0 for
+/// entry 2) of the song that is to be at entry i + 2. Each MOVE is one step, done in turn.
+QStringList reorderCommands(const QString &addr, const QList<int> &order);
+/// A start point moved by `deltaMs`, kept within the song (0 to its length less 1 s; no upper bound when unknown).
+qint64 nudged(qint64 startMs, qint64 deltaMs, qint64 lengthMs);
+
+/// What a setup lacks, in words, or empty: no channels (the venue's default.toml), or no pads yet.
+QString setupNote(const QJsonObject &channels, bool known);
+
+/// A game type's preview (#49), from the server's GAMETYPE CHECK answer and the file: its name and description,
+/// the pads after (name, icon, colour, pad), the pads gone (their "ch-layer"), the songs the music folder lacks
+/// ("Pad: clip") and whether the music must stop first.
+struct GameTypePreview {
+    QString name, description;
+    QList<QJsonObject> after; // {name, icon, color, pad}
+    QStringList gone;
+    QStringList missing;
+    bool mustStop = false;
+};
+GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan);
+/// A file name for a saved game type: its name in lower case, letters and digits, dashes between.
+QString gameTypeFile(const QString &name);
+/// The reason in a refusal ("403 GAMETYPE ERROR lane 1-20 …" → "lane 1-20 …"), in words for the operator.
+QString refusalReason(const QString &head);
 
 /// The sound outputs: a channel's standby (#60), as the web screen's standbyPlan. A channel's `outputs` is
 /// [{output, name, state, muted, error}]; the first is its main output, the others standbys.

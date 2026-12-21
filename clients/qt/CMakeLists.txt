@@ -23,12 +23,18 @@ qt_add_library(rinkdj_core STATIC
     src/rcprules.h src/rcprules.cpp
     src/keyedmodel.h src/keyedmodel.cpp
     src/rcpgame.h src/rcpgame.cpp
+    src/rcpviews.h src/rcpviews.cpp
+    src/rcpgametypes.h src/rcpgametypes.cpp
     src/rcpart.h src/rcpart.cpp
     src/deckhelper.h src/deckhelper.cpp)
 target_include_directories(rinkdj_core PUBLIC src)
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
 target_link_libraries(rinkdj_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets Qt6::Qml Qt6::Quick Qt6::Test)
 qt_add_resources(rinkdj_core "data" PREFIX "/" FILES skins.json)
+# the game types shipped with the app (#49): the web screen's, one source for both
+qt_add_resources(rinkdj_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
+    ../rcp-web/gametypes/index.json ../rcp-web/gametypes/standard.json
+    ../rcp-web/gametypes/normal-match.json ../rcp-web/gametypes/f10-poolspel.json)
 qt_add_resources(rinkdj_core "photos" PREFIX "/photos" BASE ../web/img/slots FILES
     ../web/img/slots/home.jpg ../web/img/slots/away.jpg ../web/img/slots/pause.jpg
     ../web/img/slots/pen.jpg ../web/img/slots/pp.jpg ../web/img/slots/int.jpg)
@@ -46,7 +52,9 @@ qt_add_qml_module(rinkdj-desktop
         qml/InGameView.qml qml/PlanningView.qml qml/TracksView.qml qml/DeckView.qml qml/SessionsView.qml qml/SettingsView.qml
         qml/RcpTerminal.qml
         qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml qml/RcpPreset.qml
-        qml/RcpScore.qml qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml)
+        qml/RcpScore.qml qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml
+        qml/RcpScoreboard.qml qml/RcpPlanningView.qml qml/RcpTracksView.qml qml/RcpSessionsView.qml
+        qml/RcpSettingsView.qml qml/GameTypePanel.qml qml/LaneChip.qml)
 qt_add_resources(rinkdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/rinkdj-64.png ../../assets/rinkdj-256.png)
 qt_add_resources(rinkdj-desktop "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
 # The RCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/rcp-web, CREDITS.md)

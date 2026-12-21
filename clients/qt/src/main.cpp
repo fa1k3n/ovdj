@@ -8,6 +8,8 @@
 #include "rcpcompleter.h"
 #include "rcpart.h"
 #include "rcpgame.h"
+#include "rcpgametypes.h"
+#include "rcpviews.h"
 #include "keyedmodel.h"
 #include "rcplog.h"
 #include "images.h"
@@ -60,8 +62,6 @@ int main(int argc, char **argv) {
     }
     // the browser comes back from the Spotify sign in to 127.0.0.1:8898: pass it on to the engine (SP-03)
     SpotifyCatcher catcher;
-    QObject::connect(&client, &EngineClient::spotifyChanged, &catcher, [&] { catcher.setActive(client.spotify().value("state").toString() == "login"); });
-    QObject::connect(&catcher, &SpotifyCatcher::redirected, &client, [&](const QString &u) { client.spotifyCode(u); });
     if (cli.isSet(autoOpt))
         util.browser = false; // tests: never open a browser
     QObject::connect(&settings, &Settings::engineUrlChanged, &client, [&] { client.setUrl(QUrl(settings.engineUrl())); });
@@ -89,12 +89,29 @@ int main(int argc, char **argv) {
         rcp.setName(settings.rcpName());
     // In-game on RCP (#14) when an RCP server is configured; else the engine's In-game
     RcpGame rcpGame(&rcp, rcpConfigured);
+    // the other views on RCP (#23) and Settings › Game type (#49, #65)
+    RcpViews rcpViews(&rcp, &rcpGame);
+    RcpGameTypes gameTypes(&rcp, &rcpGame);
+    if (rcpConfigured) {
+        // the Spotify sign in through the RCP server (SP-03 on RCP): the browser's address goes to it
+        QObject::connect(&rcpViews, &RcpViews::changed, &catcher, [&] { catcher.setActive(rcpViews.spotify().value("state").toString() == "login"); });
+        QObject::connect(&catcher, &SpotifyCatcher::redirected, &rcpViews, [&](const QString &u) { rcpViews.spotifyCode(u); });
+        QObject::connect(&rcpViews, &RcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
+    } else {
+        QObject::connect(&client, &EngineClient::spotifyChanged, &catcher, [&] { catcher.setActive(client.spotify().value("state").toString() == "login"); });
+        QObject::connect(&catcher, &SpotifyCatcher::redirected, &client, [&](const QString &u) { client.spotifyCode(u); });
+    }
 
     // the Stream Deck helper, an RCP client of the same server, when the setting is on (SD-11, SD-12)
     DeckHelper deck;
     deck.setRcpAddress(rcpAddress);
     QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &DeckHelper::stop);
+    // Settings › Server: another RCP server, for the app and the Stream Deck helper
+    QObject::connect(&settings, &Settings::rcpAddressChanged, &rcp, [&] {
+        rcp.setAddress(settings.rcpAddress());
+        deck.setRcpAddress(settings.rcpAddress());
+    });
 
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Engine", &client);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "AppSettings", &settings);
@@ -104,6 +121,8 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpLog", &rcpView);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpCompletion", &completer);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpGame", &rcpGame);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpViews", &rcpViews);
+    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterUncreatableType<KeyedModel>("RinkDJ.Core", 1, 0, "KeyedModel", "made by RcpGame");
 
     QQmlApplicationEngine qml;

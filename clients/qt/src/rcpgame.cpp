@@ -136,7 +136,7 @@ void RcpGame::tapPad(const QString &addr) {
     const QVariantMap row = m_pads.byKey("pad:" + addr);
     if (row.isEmpty())
         return;
-    act(padCommand(row.value("st").toString(), addr), row.value("name").toString(), "pad:" + addr);
+    act(padCommand(row.value("st").toString(), addr, lane(addr)), row.value("name").toString(), "pad:" + addr);
 }
 
 void RcpGame::tapSlot(int n) {
@@ -531,6 +531,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "SESSION") {
         m_session = b;
+        emit changed();
         return;
     }
     if (name == "STATE") { // after a new game or a session loaded
@@ -576,6 +577,8 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
 }
 
 // ---------- what the screen shows ----------
+
+QString RcpGame::setupNote() const { return RcpRules::setupNote(m_channels, m_up); }
 
 QJsonObject RcpGame::lane(const QString &addr) const {
     return m_channels.value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1, 1)).toObject();
@@ -641,17 +644,17 @@ void RcpGame::buildPads() {
     QList<LaneRef> pre;
     int i = 0;
     for (const LaneRef &x : allLanes(m_channels)) {
-        if (isPreset(x.ch, x.layer)) {
+        if (isPreset(x.lane)) {
             pre << x;
             continue;
         }
         const LaneView v = laneView(x.lane);
-        const auto [icon, color] = slotIcon(x.lane.value("name").toString());
+        const auto [icon, color] = lookOf(x.lane);
         pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", v.st},
                             {"label", v.label.toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : title(v.clip)},
                             {"played", v.st == "cued" && played(x.lane, v.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
-        if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr)) {
+        if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr, x.lane)) {
             m_nd.remove("pad:" + x.addr);
             emit undeliveredChanged();
         }
@@ -660,7 +663,7 @@ void RcpGame::buildPads() {
     for (const LaneRef &x : pre) {
         const QString clip = presetClip(x.lane);
         const bool on = x.lane.value("foreground").isObject() && !x.lane.value("foreground").toObject().value("paused").toBool();
-        const auto [icon, color] = presetIcon(x.lane.value("name").toString());
+        const auto [icon, color] = lookOf(x.lane);
         const qint64 len = lenOf(x.addr, clip);
         presets << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Sound")}, {"song", clip}, {"playing", on},
                                {"empty", clip.isEmpty()}, {"icon", icon}, {"color", color},

@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include "rcpclient.h"
+
 #include <QUrl>
 
 Settings::Settings(QObject *parent)
@@ -65,3 +67,17 @@ QString Settings::normalizeUrl(const QString &text) {
         u.setPath("/ws");
     return u.toString();
 }
+
+void Settings::setRcpAddress(const QString &address) {
+    QString host;
+    quint16 port = 0;
+    if (address.trimmed() == "off" || !RcpClient::parseAddress(address.trimmed(), &host, &port))
+        return;
+    // the same address again connects again
+    const QString a = QString("%1:%2").arg(host).arg(port);
+    m_rcp = a;
+    m_store.setValue("rcp", a);
+    emit rcpAddressChanged();
+}
+
+bool Settings::rcpValid(const QString &address) { return address.trimmed() != "off" && RcpClient::parseAddress(address.trimmed()); }

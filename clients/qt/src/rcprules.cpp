@@ -76,10 +76,10 @@ QStringList stopOrder(const QStringList &commands) {
     return out;
 }
 
-QString alongside(const QString &addr) { return addr.section('-', 0, 0).toInt() == PresetChannel ? " ALONGSIDE" : ""; }
+QString alongside(const QJsonObject &lane) { return isPreset(lane) ? " ALONGSIDE" : ""; }
 
-QString padCommand(const QString &state, const QString &addr) {
-    return state == "playing" ? "STOP " + addr + " MIX 800" : "PLAY " + addr + alongside(addr);
+QString padCommand(const QString &state, const QString &addr, const QJsonObject &lane) {
+    return state == "playing" ? "STOP " + addr + " MIX 800" : "PLAY " + addr + alongside(lane);
 }
 
 bool resendsItself(const QString &command) {
@@ -92,7 +92,23 @@ QString newGameCommand(const QJsonObject &session) {
     return name.isEmpty() ? "SESSION NEW" : "SESSION LOAD " + RcpLine::quote(name) + " FRESH";
 }
 
-bool isPreset(int channel, int layer) { return channel == PresetChannel && layer >= PresetFrom; }
+bool isPreset(const QJsonObject &lane) { return lane.value("pad").toBool(); }
+
+QString nextPresetAddr(const QJsonObject &channels) {
+    const QStringList chans = numericKeys(channels);
+    if (chans.isEmpty())
+        return {};
+    QString ch = chans.last();
+    for (const QString &c : chans) {
+        const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
+        if (std::any_of(layers.begin(), layers.end(), [](const QJsonValue &l) { return isPreset(l.toObject()); })) {
+            ch = c;
+            break;
+        }
+    }
+    const QStringList layers = numericKeys(channels.value(ch).toObject().value("layers").toObject());
+    return QString("%1-%2").arg(ch).arg(std::max(20, layers.isEmpty() ? 20 : layers.last().toInt() + 10));
+}
 
 QString presetClip(const QJsonObject &lane) {
     if (lane.isEmpty())
@@ -334,6 +350,103 @@ QPair<QString, QString> presetIcon(const QString &name) {
     if (has(n, "whistle|vissl"))
         return {"whistle", "pink"};
     return {"tracks", "violet"};
+}
+
+QPair<QString, QString> lookOf(const QJsonObject &lane) {
+    const QString name = lane.value("name").toString();
+    const auto [icon, color] = isPreset(lane) ? presetIcon(name) : slotIcon(name);
+    const QString own = lane.value("icon").toString(), col = lane.value("color").toString();
+    return {own.isEmpty() ? icon : own, col.isEmpty() ? color : col};
+}
+
+QList<LaneSong> laneSongs(const QJsonObject &lane) {
+    QList<LaneSong> out;
+    const QJsonArray played = lane.value("played").toArray();
+    for (qsizetype i = played.size() - 1; i >= 0; --i)
+        out << LaneSong{played[i].toObject().value("clip").toString(), "x", 0, played[i].toObject().value("missing").toBool()};
+    const QJsonObject fg = lane.value("foreground").toObject(), sus = lane.value("suspended").toObject();
+    const QJsonObject now = fg.isEmpty() ? sus : fg;
+    if (!now.value("clip").toString().isEmpty())
+        out << LaneSong{now.value("clip").toString(), "p", 0, false};
+    const QJsonObject bg = lane.value("background").toObject();
+    int entry = 1;
+    if (!bg.value("clip").toString().isEmpty())
+        out << LaneSong{bg.value("clip").toString(), "n", entry++, bg.value("missing").toBool()};
+    for (const QJsonValue &w : lane.value("waiting").toArray())
+        out << LaneSong{w.toObject().value("clip").toString(), "w", entry++, w.toObject().value("missing").toBool()};
+    return out;
+}
+
+QStringList reorderCommands(const QString &addr, const QList<int> &order) {
+    // where each song is now (index 0 is entry 2); moved one by one into place, front to back
+    QList<int> at;
+    for (int i = 0; i < order.size(); ++i)
+        at << i;
+    QStringList out;
+    for (int i = 0; i < order.size(); ++i) {
+        const int from = int(at.indexOf(order[i]));
+        if (from < 0 || from == i)
+            continue;
+        at.move(from, i);
+        out << QString("MOVE %1 %2 %3").arg(addr).arg(from + 2).arg(i + 2);
+    }
+    return out;
+}
+
+qint64 nudged(qint64 startMs, qint64 deltaMs, qint64 lengthMs) {
+    qint64 v = std::max<qint64>(0, startMs + deltaMs);
+    if (lengthMs > 1000)
+        v = std::min(v, lengthMs - 1000);
+    return v;
+}
+
+QString setupNote(const QJsonObject &channels, bool known) {
+    if (!known)
+        return {};
+    if (channels.isEmpty())
+        return "No channels set up — see default.toml on the server";
+    for (const QJsonValue &c : channels)
+        if (!c.toObject().value("layers").toObject().isEmpty())
+            return {};
+    return "No pads set up yet";
+}
+
+GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan) {
+    GameTypePreview p;
+    p.name = plan.value("name").toString(file.value("name").toString());
+    p.description = plan.value("description").toString(file.value("description").toString());
+    QHash<QString, QString> names;
+    for (const QJsonValue &v : file.value("lanes").toArray()) {
+        const QJsonObject l = v.toObject();
+        names.insert(l.value("lane").toString(), l.value("name").toString());
+        p.after << QJsonObject{{"name", l.value("name")}, {"icon", l.value("icon")}, {"color", l.value("color")}, {"pad", l.value("pad").toBool()}};
+    }
+    for (const QJsonValue &v : plan.value("removed").toArray())
+        p.gone << v.toObject().value("lane").toString();
+    for (const QJsonValue &v : plan.value("replaced").toArray())
+        if (v.toObject().value("was").toString() != v.toObject().value("name").toString())
+            p.gone << v.toObject().value("lane").toString();
+    for (const QJsonValue &v : plan.value("missing").toArray()) {
+        const QString lane = v.toObject().value("lane").toString();
+        p.missing << names.value(lane, lane) + ": " + v.toObject().value("clip").toString();
+    }
+    p.mustStop = !plan.value("playing").toArray().isEmpty();
+    return p;
+}
+
+QString gameTypeFile(const QString &name) {
+    QString s = name.normalized(QString::NormalizationForm_KD).toLower();
+    s.remove(QRegularExpression("[\\x{0300}-\\x{036f}]"));
+    s.replace(QRegularExpression("[^a-z0-9]+"), "-");
+    s.remove(QRegularExpression("^-+|-+$"));
+    return (s.isEmpty() ? QString("game-type") : s) + ".json";
+}
+
+QString refusalReason(const QString &head) {
+    QString s = head;
+    s.remove(QRegularExpression("^\\d+ "));
+    s.remove(QRegularExpression("^\\S+ (ERROR|FAILED) ?"));
+    return s;
 }
 
 StandbyPlan standbyPlan(const QJsonObject &channels) {

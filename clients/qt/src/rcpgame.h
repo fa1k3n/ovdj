@@ -46,6 +46,8 @@ class RcpGame : public QObject {
     Q_PROPERTY(QString standbyMode READ standbyMode WRITE setStandbyMode NOTIFY standbyModeChanged)
     Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
     Q_PROPERTY(int tick READ tick NOTIFY ticked)
+    /// What the server's setup lacks, in words ("No pads set up yet"), or empty (#49).
+    Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
 
 public:
     explicit RcpGame(RcpClient *client, bool enabled, QObject *parent = nullptr);
@@ -76,6 +78,14 @@ public:
     QVariantMap edit() const { return m_edit; }
     int tick() const { return m_tick; }
     QJsonObject channels() const { return m_channels; }
+    QString setupNote() const;
+    /// The session loaded or saved last ({name, modified}, empty for a new one) and the match, as the server has them.
+    QJsonObject session() const { return m_session; }
+    QJsonObject match() const { return m_match; }
+    /// Where a lane's song is now, in ms (from its TIME events).
+    qint64 position(const QString &addr) const { return posNow(addr); }
+    /// A lane's song is playing (TIME events come for it).
+    bool running(const QString &addr) const { return m_pos.value(addr).running; }
 
     // ---- presses ----
     Q_INVOKABLE void tapPad(const QString &addr);
