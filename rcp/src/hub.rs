@@ -180,7 +180,13 @@ impl Hub {
             .media
             .iter()
             .filter(|(c, _)| is_spotify(c))
-            .map(|(c, i)| state::SavedTrack { clip: c.clone(), title: i.title.clone(), artist: i.artist.clone(), length: i.length, art: i.art.clone() })
+            .map(|(c, i)| state::SavedTrack {
+                clip: c.clone(),
+                title: i.title.clone(),
+                artist: i.artist.clone(),
+                length: i.length,
+                art: i.art.clone(),
+            })
             .collect();
         let key = |t: &state::SavedTrack| (t.title.as_deref().unwrap_or("").to_lowercase(), t.artist.as_deref().unwrap_or("").to_lowercase());
         v.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| a.clip.cmp(&b.clip)));
@@ -1321,8 +1327,13 @@ mod tests {
         assert_eq!(asked, [r#"Learn("spotify:track:old")"#]);
         h.spotify_status(spotify_json(&spotify::Status::off("x")), 0);
         assert!(h.spotify_status(ready, 0).jobs.is_empty(), "asked once since the start");
-        let found =
-            spotify::Track { uri: "spotify:track:old".into(), title: "Old".into(), artist: "A".into(), ms: 1000, art: Some("https://i.scdn.co/image/o".into()) };
+        let found = spotify::Track {
+            uri: "spotify:track:old".into(),
+            title: "Old".into(),
+            artist: "A".into(),
+            ms: 1000,
+            art: Some("https://i.scdn.co/image/o".into()),
+        };
         let job = out.jobs.into_iter().next().unwrap();
         h.line(id, "SUBSCRIBE", 0);
         let out = h.spotify_done(job, Done::Tracks(vec![found]), 0);
