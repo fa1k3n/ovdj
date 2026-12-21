@@ -70,6 +70,20 @@ A Sound-effect Pad Plays Its One Sound Alongside
     Click    rcp-preset-2-20
     RCP Log Should Contain    → PLAY 2-20 sfx/make-some-noise ALONGSIDE
 
+The Level Of Announcements Is Set In Setup
+    [Tags]    DC-24
+    Go To    settings
+    Text Should Be    announce-level-text    20 %
+    Press Key    Right    item=announce-level
+    Text Should Be    announce-level-text    25 %
+    Take Screenshot    settings-announce
+    Go To    in-game
+    Text Should Be    rcp-announce-sub    Lowers music to 25%
+    Go To    settings
+    Press Key    Left    item=announce-level
+    Text Should Be    announce-level-text    20 %
+    Go To    in-game
+
 Announce Ducks Every Channel And Brings It Back
     [Tags]    DC-24
     Click    rcp-announce

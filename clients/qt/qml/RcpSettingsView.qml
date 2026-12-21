@@ -1,7 +1,8 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import RinkDJ.Core
 
-// Settings: where the RCP server is, the game on OVR (#77), the Spotify login through the
+// Settings: where the RCP server is, the game on OVR (#77), the music's level during announcements (#108), the Spotify login through the
 // server, the Stream Deck, the skin, cover art and pad text.
 Item {
     id: v
@@ -43,6 +44,39 @@ Item {
             }
         }
         OvrGamePanel { width: parent.width }
+        // how far Announce lowers the music, here and on the deck
+        Panel {
+            width: parent.width; height: annCol.height + 60
+            title: qsTr("Announcements")
+            accent: Rink.acc
+            Column {
+                id: annCol
+                width: parent.width; spacing: 8
+                Row { width: parent.width; spacing: 14
+                    Txt { id: says; height: 30; px: 14; text: qsTr("Music during announcements") }
+                    Slider {
+                        id: duck
+                        objectName: "announce-level"
+                        height: 30; width: Math.min(320, parent.width - says.width - 90)
+                        from: 0; to: 60; stepSize: 5; snapMode: Slider.SnapAlways
+                        value: RcpGame.duck
+                        onMoved: RcpGame.duck = value
+                        background: Rectangle {
+                            x: duck.leftPadding; y: duck.topPadding + duck.availableHeight / 2 - 1
+                            width: duck.availableWidth; height: 2; radius: 1; color: Rink.mix(Rink.mute, Rink.panel, .5)
+                            Rectangle { width: duck.visualPosition * parent.width; height: 2; color: Rink.acc }
+                        }
+                        handle: Rectangle {
+                            x: duck.leftPadding + duck.visualPosition * (duck.availableWidth - width)
+                            y: duck.topPadding + duck.availableHeight / 2 - height / 2
+                            width: 16; height: 16; radius: 8; color: Rink.acc
+                        }
+                    }
+                    Txt { objectName: "announce-level-text"; height: 30; px: 15; num: true; font.weight: Font.Bold; color: Rink.strong; text: RcpGame.duck + " %" } }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("How loud the music stays while Announce is on, in In-game and on the Stream Deck.") }
+            }
+        }
         Panel {
             width: parent.width; height: spCol.height + 60
             title: qsTr("Spotify")
