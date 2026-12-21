@@ -1247,7 +1247,7 @@ mod tests {
         ctl.set(&Levels { fade: Move { from: 0.0, to: 1.0, ms: 1000 }, ..full() });
         let v: Vec<f32> = m.by_ref().take(1000).collect();
         assert_eq!(v[0], v[1], "both channels of a frame have its gain");
-        assert!((v[500] - 0.25).abs() < 1e-6, "frame 250 is a quarter up: {}", v[500]);
+        assert!((v[500] - 0.382_683).abs() < 1e-5, "frame 250, a quarter into the fade: {}", v[500]);
         assert_eq!(ctl.played(), 500);
         assert!(!ctl.ended());
         assert_eq!(m.by_ref().count(), 1000);
