@@ -15,7 +15,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
     {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
-    {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"SHUFFLE", "lane"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
+    {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n|PLAYED n"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
     {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
@@ -79,7 +79,7 @@ Cands options(const QStringList &done, const QStringList &opts) {
 /// A lane's settings after LANE ADD's name or LANE SET's lane: keyword and value pairs, each keyword once.
 Cands laneSettings(const QStringList &done, const QStringList &keys) {
     if (done.size() % 2 == 1)
-        return is(done.last(), "RESUME") || is(done.last(), "AUTO") || is(done.last(), "LOOP") ? words({"ON", "OFF"}) : Cands(); // a value comes next
+        return is(done.last(), "RESUME") || is(done.last(), "AUTO") || is(done.last(), "LOOP") || is(done.last(), "SHUFFLE") ? words({"ON", "OFF"}) : Cands(); // a value comes next
     Cands out;
     for (const QString &k : keys)
         if (!done.contains(k, Qt::CaseInsensitive))
@@ -132,7 +132,7 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         return out;
     }
     // Playback commands take one lane, as in CasparCG; CLEAR lane n takes entry n off the lane (a number).
-    if (c == "PAUSE" || c == "RESUME" || c == "CLEAR" || c == "MOVE" || c == "SHUFFLE")
+    if (c == "PAUSE" || c == "RESUME" || c == "CLEAR" || c == "MOVE" || c == "SHUFFLE" || c == "CUE")
         return n == 0 ? lanes(s) : Cands();
     if (c == "STOP")
         return n == 0 ? lanes(s) : options(a.mid(1), {"MIX"});
@@ -170,9 +170,9 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         if (sub == "REMOVE")
             return n == 1 ? lanes(s) : Cands();
         if (sub == "ADD")
-            return n < 3 ? Cands() : laneSettings(a.mid(3), {"RESUME", "AUTO", "MIX", "LOOP"});
+            return n < 3 ? Cands() : laneSettings(a.mid(3), {"RESUME", "AUTO", "MIX", "LOOP", "SHUFFLE"});
         if (sub == "SET")
-            return n == 1 ? lanes(s) : laneSettings(a.mid(2), {"NAME", "RESUME", "AUTO", "MIX", "LOOP"});
+            return n == 1 ? lanes(s) : laneSettings(a.mid(2), {"NAME", "RESUME", "AUTO", "MIX", "LOOP", "SHUFFLE"});
         return {};
     }
     if (c == "SESSION") {

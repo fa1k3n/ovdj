@@ -111,7 +111,7 @@ QString RcpGameTypes::mark() const {
             clips.removeDuplicates();
         clips.sort();
         QJsonObject o{{"lane", l.addr}, {"clips", QJsonArray::fromStringList(clips)}, {"show", !m_game->hiddenPads().contains(l.addr)}};
-        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "pad", "starts", "ends"})
+        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "pad", "starts", "ends"})
             if (const QJsonValue v = l.lane.value(k); !v.isNull() && !v.isUndefined() && v != QJsonValue(false) && v != QJsonValue(QJsonObject()))
                 o[k] = v;
         all << o;
@@ -413,7 +413,7 @@ void RcpGameTypes::setColor(const QString &addr, const QString &color) { send(QS
 void RcpGameTypes::setIcon(const QString &addr, const QString &icon) { send(QString("LANE SET %1 ICON %2").arg(addr, RcpLine::quote(icon)), "Icon"); }
 
 void RcpGameTypes::setFlag(const QString &addr, const QString &flag, bool on) {
-    if (QStringList({"AUTO", "LOOP", "RESUME"}).contains(flag))
+    if (QStringList({"AUTO", "LOOP", "SHUFFLE", "RESUME"}).contains(flag))
         send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), "Pad");
 }
 

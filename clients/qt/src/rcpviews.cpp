@@ -108,6 +108,7 @@ void RcpViews::build() {
                            {"pad", isPreset(r.lane)},
                            {"auto", r.lane.value("auto").toBool()},
                            {"loop", r.lane.value("loop").toBool()},
+                           {"shuffle", r.lane.value("shuffle").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
                            {"show", !m_game->hiddenPads().contains(r.addr)},
@@ -259,53 +260,81 @@ QString RcpViews::songTitle(const QString &clip) const {
 
 QList<LaneMix> RcpViews::mixesOf(const QString &addr) const { return laneMixes(laneSongs(lane(addr))); }
 
-void RcpViews::cueAgain(const QString &addr, const LaneMix &mix, const QString &to, int at) {
-    const QJsonArray played = lane(addr).value("played").toArray(); // the newest first; laneSongs() has the oldest first
-    for (int i = 0; i < mix.size; ++i) {
-        const QJsonValue e = played.at(played.size() - 1 - mix.first - i);
-        if (e.isObject())
-            send(loadAgain(to, e.toObject(), at + i), "Next");
-    }
+// What has played is in the plan as what waits is, but the commands take only what waits. So the pad goes back to the
+// first one an edit is about, and on again to where it was: `CUE` keeps the order.
+int RcpViews::goBack(const QString &addr, int place) {
+    const int back = std::max(0, 1 - place);
+    if (back)
+        send(QString("CUE %1 PLAYED %2").arg(addr).arg(back), "Plan");
+    return back;
+}
+
+void RcpViews::goOn(const QString &addr, int past) {
+    if (past > 0)
+        send(QString("CUE %1 %2").arg(addr).arg(past + 1), "Plan");
 }
 
 void RcpViews::makeMixNext(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p" || all[mix].st == "n")
         return;
-    moveMix(addr, mix, addr, 0);
+    // while a mix plays: right after it
+    for (const LaneMix &m : all)
+        if (m.st == "p")
+            return shift(addr, all[mix], addr, m.count ? m.entry + m.count : 1, true);
+    const LaneMix &m = all[mix];
+    send(m.st == "x" ? QString("CUE %1 PLAYED %2").arg(addr).arg(1 - m.place) : QString("CUE %1 %2").arg(addr).arg(m.entry), "Next");
 }
 
 void RcpViews::moveMix(const QString &addr, int mix, const QString &to, int before) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p" || lane(to).isEmpty())
         return;
-    const LaneMix &m = all[mix];
-    int at = entryBefore(addr == to ? all : mixesOf(to), before);
-    if (m.st == "x")
-        return cueAgain(addr, m, to, at);
-    if (addr == to && at > m.entry)
-        at -= m.count; // the places are counted without what is moved
-    if (addr == to && at == m.entry)
+    shift(addr, all[mix], to, placeBefore(addr == to ? all : mixesOf(to), before), false);
+}
+
+void RcpViews::shift(const QString &addr, const LaneMix &m, const QString &to, int at, bool next) {
+    const bool same = addr == to;
+    if (same && at > m.place)
+        at -= m.size; // the places are counted without what is moved
+    if (same && at == m.place && !next)
         return;
-    QString c = QString("MOVE %1 %2 %3").arg(addr).arg(m.entry).arg(at);
-    if (m.count > 1)
-        c += QString(" COUNT %1").arg(m.count);
-    if (addr != to)
-        c += " TO " + to;
-    send(c, "Move");
+    const int back = goBack(addr, same ? std::min(m.place, at) : m.place), there = same ? back : goBack(to, at);
+    if (!same || at != m.place) {
+        QString c = QString("MOVE %1 %2 %3").arg(addr).arg(m.place + back).arg(at + there);
+        if (m.size > 1)
+            c += QString(" COUNT %1").arg(m.size);
+        if (!same)
+            c += " TO " + to;
+        send(c, "Move");
+    }
+    // how many are before the next one now
+    const int left = back - (m.place < 1 ? m.size : 0);
+    if (same) {
+        goOn(addr, left + (at + back <= left ? m.size : 0));
+    } else {
+        goOn(addr, left);
+        goOn(to, there + (at < 1 ? m.size : 0));
+    }
 }
 
 void RcpViews::removeMix(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p")
         return;
-    for (int i = all[mix].count; i > 0; --i) // the last first, so that the places before it stay
-        send(QString("CLEAR %1 %2").arg(addr).arg(all[mix].entry + i - 1), "Remove");
+    const LaneMix &m = all[mix];
+    const int back = goBack(addr, m.place);
+    for (int i = m.size; i > 0; --i) // the last first, so that the places before it stay
+        send(QString("CLEAR %1 %2").arg(addr).arg(m.place + back + i - 1), "Remove");
+    goOn(addr, back - (m.place < 1 ? m.size : 0));
 }
 
 void RcpViews::dropSong(const QString &clip, const QString &to, int before) {
-    if (!clip.isEmpty() && !lane(to).isEmpty())
-        send(QString("LOADBG %1 %2 AT %3").arg(to, RcpLine::quote(clip)).arg(entryBefore(mixesOf(to), before)), "Add");
+    if (clip.isEmpty() || lane(to).isEmpty())
+        return;
+    const int at = placeBefore(mixesOf(to), before), back = goBack(to, at);
+    send(QString("LOADBG %1 %2 AT %3").arg(to, RcpLine::quote(clip)).arg(at + back), "Add");
+    goOn(to, back ? back + 1 : 0);
 }
 
 void RcpViews::lookUp(const QString &link) {
