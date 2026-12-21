@@ -369,12 +369,18 @@ struct LaneSound {
     take: u64,
 }
 
+/// A hot cue whose start point moves is loaded once it has stayed this long: each press of a nudge loaded the track
+/// again, and Spotify refused the many requests, then to play it at all (#94).
+const SETTLE: u64 = 400;
+
 /// The hot Spotify cue, and whether it is in the player.
 struct Hot {
     lane: Addr,
     clip: String,
     from: u64,
     loaded: bool,
+    /// Not before this: its start point is being moved ([`SETTLE`]).
+    after: u64,
 }
 
 struct ChannelSound {
@@ -566,7 +572,8 @@ impl<D: Device> Sound<D> {
                 }
             }
             Audio::Cue { lane, clip, from } => {
-                self.hot = Some(Hot { lane: *lane, clip: clip.clone(), from: *from, loaded: false });
+                let moved = self.hot.as_ref().is_some_and(|h| h.lane == *lane && h.clip == *clip);
+                self.hot = Some(Hot { lane: *lane, clip: clip.clone(), from: *from, loaded: false, after: if moved { now + SETTLE } else { now } });
             }
             Audio::Level { target, prop, level, ms } => {
                 let level = *level as f32;
@@ -620,7 +627,7 @@ impl<D: Device> Sound<D> {
         let quiet = hot_up
             && self.spotify_busy(Addr { channel: 0, layer: None }, now).is_none_or(|u| u <= now)
             && self.lanes.values().all(|l| l.held.is_none());
-        if let Some(h) = self.hot.as_mut().filter(|h| quiet && !h.loaded) {
+        if let Some(h) = self.hot.as_mut().filter(|h| quiet && !h.loaded && h.after <= now) {
             h.loaded = true;
             self.device.cue_spotify(&h.clip, h.from);
         }
@@ -1186,6 +1193,24 @@ mod tests {
         s.apply(&Audio::Start { lane: at(60), clip: SB.into(), from: 24_000, fade_in: 0 }, 2000);
         s.apply(&Audio::Stop { lane: at(60), fade: 0 }, 3000);
         assert!(!said(&s, 0, &format!("cue {SB} 24000")), "a cue starts once");
+    }
+
+    /// Requirements: RP-54.
+    #[test]
+    fn a_start_point_that_moves_loads_the_hot_cue_once_it_stays() {
+        let mut s = sound();
+        let cue = |from| Audio::Cue { lane: at(60), clip: SB.into(), from };
+        s.apply(&cue(24_000), 0);
+        assert!(said(&s, 0, &format!("cue {SB} 24000")), "a new cue at once");
+        for i in 1..=20 {
+            s.apply(&cue(24_000 - i * 500), i * 150);
+            s.step(i * 150 + 100);
+        }
+        assert!(!s.device.log.lock().unwrap().iter().any(|(_, w)| w.starts_with("cue") && !w.ends_with(" 24000")), "none while it moves");
+        s.step(3000 + SETTLE);
+        s.step(3100 + SETTLE);
+        let cues = s.device.log.lock().unwrap().iter().filter(|(_, w)| w.starts_with("cue")).count();
+        assert!(said(&s, 0, &format!("cue {SB} 14000")) && cues == 2, "only the last");
     }
 
     /// Requirements: RP-55.
