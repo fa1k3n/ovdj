@@ -351,6 +351,11 @@ class RinkDJ:
         self._call("drop", name=over, at=float(at))
 
     @keyword
+    def pinch(self, name, by, at=0.5):
+        """Two fingers on a touchpad over the item, `by` times as far apart as they began."""
+        self._call("pinch", name=name, by=float(by), at=float(at))
+
+    @keyword
     def resize_window(self, width, height):
         self._call("resize", w=int(width), h=int(height))
         time.sleep(0.5)

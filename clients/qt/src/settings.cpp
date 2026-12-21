@@ -15,6 +15,7 @@ Settings::Settings(QObject *parent)
     m_fullScreen = m_store.value("full-screen", false).toBool();
     m_covers = m_store.value("covers", true).toBool();
     m_timeline = m_store.value("timeline", false).toBool();
+    m_laneHeight = qBound(44, m_store.value("laneHeight", 120).toInt(), 260);
     m_deck = m_store.value("deck", false).toBool();
     // the deck's look was the old helper's own file (before #81): taken over once
     QJsonObject old;
@@ -56,6 +57,15 @@ void Settings::setCovers(bool on) {
     m_covers = on;
     m_store.setValue("covers", on);
     emit coversChanged();
+}
+
+void Settings::setLaneHeight(int px) {
+    px = qBound(44, px, 260);
+    if (px == m_laneHeight)
+        return;
+    m_laneHeight = px;
+    m_store.setValue("laneHeight", px);
+    emit laneHeightChanged();
 }
 
 void Settings::setTimeline(bool on) {

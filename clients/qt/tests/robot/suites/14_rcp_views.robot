@@ -142,9 +142,26 @@ The Timeline Makes A Mix And Takes It Apart
     RCP Send    LOADBG 1-40 goals/away-horn
     Go To    planning
     Click    plan-view-timeline
-    # a lane is opened by a click on it
-    Click    tl-1-40-0
+    # every lane shows its songs; low ones, their bars alone
     Should Be Visible    tl-1-40-song-3
+    ${tall}=    Get Property    tl-1-40    height
+    FOR    ${i}    IN RANGE    3
+        Click    tl-height-less
+    END
+    Should Not Be Visible    tl-1-40-song-3
+    FOR    ${i}    IN RANGE    3
+        Click    tl-height-more
+    END
+    Should Be Visible    tl-1-40-song-3
+    ${other}=    Get Property    tl-1-50    height
+    ${own}=    Get Property    tl-1-40    height
+    Should Be Equal    ${other}    ${own}
+    # a pinch makes a second wider, in every lane
+    ${w}=    Get Property    tl-1-40-song-1    width
+    Pinch    tl-1-40-strip    2    0.1
+    ${x}=    Get Property    tl-1-40-song-1    width
+    Should Be True    1.9 < ${x} / ${w} < 2.1
+    Pinch    tl-1-40-strip    0.5    0.1
     # the tools are icons, named under the mouse
     Click    tl-tool-mix
     Should Be Visible    tl-tool-mix-tip
@@ -160,9 +177,9 @@ The Timeline Makes A Mix And Takes It Apart
     Text Should Be    tl-long    2.1 s
     Take Screenshot    planning-timeline
     # zoomed out, the whole mix is in sight
-    Click    tl-zoom-out
-    Click    tl-zoom-out
-    Click    tl-zoom-out
+    Click    tl-zoom-less
+    Click    tl-zoom-less
+    Click    tl-zoom-less
     # an edge is dragged: the song ends earlier, and the fade-out is set by its handle
     Drag    tl-1-40-song-2-end    tl-1-40-song-2
     RCP Log Should Contain    → LOADBG 1-40 pause/organ-loop SEEK 0 LENGTH
