@@ -119,7 +119,7 @@ impl Shared {
     pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
         let mut hub = self.hub.lock().await;
         let mut out = f(&mut hub, self.now());
-        let waves: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(_) | JobOp::Thumbnail(_))).collect();
+        let waves: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_))).collect();
         for j in waves {
             match self.waves.get() {
                 Some(f) => f(j),

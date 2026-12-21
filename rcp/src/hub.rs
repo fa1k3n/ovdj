@@ -56,7 +56,7 @@ pub enum JobOp {
     /// A Spotify track's length, kept in the media index, with no reply: a game type loaded it (#49).
     Learn(String),
     /// How loud a file is along its length (#94), for [`crate::server::Shared::set_waves`], not for Spotify.
-    Waveform(String),
+    Waveform(String, Option<(u64, u64)>),
     /// The picture in a file, by the same edge.
     Thumbnail(String),
 }
@@ -448,11 +448,11 @@ impl Hub {
                 ),
             ),
             // Spotify gives no sound to read ahead of time.
-            Command::Waveform(clip) if spotify::parse_link(&clip).is_some() || !self.core.media.contains_key(&clip) => {
+            Command::Waveform(clip, _) if spotify::parse_link(&clip).is_some() || !self.core.media.contains_key(&clip) => {
                 vec![format!("404 {name} ERROR")]
             }
-            Command::Waveform(clip) => {
-                out.jobs.push(job(JobOp::Waveform(clip)));
+            Command::Waveform(clip, part) => {
+                out.jobs.push(job(JobOp::Waveform(clip, part)));
                 Vec::new()
             }
             // A streaming track's cover has an address (`art` in CINF); this is for the files.
@@ -947,7 +947,13 @@ impl Hub {
                 Err(code) => refused(code),
             },
             (JobOp::Length { .. }, _) => refused(404),
-            (JobOp::Waveform(clip), Done::Peaks(p)) => vec![format!("201 {name} OK"), json!({"clip": clip, "peaks": p}).to_string()],
+            (JobOp::Waveform(clip, part), Done::Peaks(p)) => {
+                let mut v = json!({"clip": clip, "peaks": p});
+                if let Some((from, to)) = part {
+                    (v["seek"], v["length"]) = (from.into(), (to - from).into());
+                }
+                vec![format!("201 {name} OK"), v.to_string()]
+            }
             (JobOp::Thumbnail(_), Done::Picture(p)) => vec![format!("201 {name} OK"), p],
             (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
             (JobOp::Link(_), Done::Tracks(ts)) => {
