@@ -3,7 +3,7 @@ project(rinkdj-desktop VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network WebSockets Qml Quick QuickControls2 Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
 qt_standard_project_setup(REQUIRES 6.8)
 # a qmldir in qml/ too, so the views there see the Rink singleton
 qt_policy(SET QTP0004 NEW)
@@ -28,7 +28,7 @@ qt_add_library(rinkdj_core STATIC
     src/deckhelper.h src/deckhelper.cpp)
 target_include_directories(rinkdj_core PUBLIC src)
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
-target_link_libraries(rinkdj_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets Qt6::Qml Qt6::Quick Qt6::Test)
+target_link_libraries(rinkdj_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test)
 qt_add_resources(rinkdj_core "data" PREFIX "/" FILES skins.json)
 # the game types shipped with the app (#49): the web screen's, one source for both
 qt_add_resources(rinkdj_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES

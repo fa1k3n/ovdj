@@ -5,7 +5,7 @@ The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/RE
 ## Build and run (Fedora)
 
 ```sh
-sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebsockets-devel
+sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel
 cmake -S clients/qt -B clients/qt/build -G Ninja
 cmake --build clients/qt/build
 clients/qt/build/rinkdj-desktop                       # the RCP server at 127.0.0.1:5270, or as set in Settings › Server

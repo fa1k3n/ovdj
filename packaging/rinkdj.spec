@@ -25,7 +25,6 @@ BuildRequires:  systemd-devel
 BuildRequires:  pkgconfig
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
-BuildRequires:  qt6-qtwebsockets-devel
 BuildRequires:  desktop-file-utils
 BuildRequires:  systemd-rpm-macros
 # the Stream Deck's Solarized keys are drawn in Noto Sans

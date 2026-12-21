@@ -108,6 +108,10 @@ QString Automation::textOf(QQuickItem *item) {
 
 /// Scrolls the Flickables an item is in so that it shows in the window, as a user would before clicking it.
 static void reveal(QQuickItem *it) {
+    // Columns and Rows place their items when polished, before the next frame: right after something shows or hides
+    // the positions are still the old ones, and a click there missed (#23). Lay them out now.
+    for (QQuickItem *p = it; p; p = p->parentItem())
+        p->ensurePolished();
     for (QQuickItem *p = it->parentItem(); p; p = p->parentItem()) {
         if (!p->inherits("QQuickFlickable"))
             continue;

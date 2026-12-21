@@ -29,11 +29,11 @@ Logging In With The Address The Browser Ended Up At
     Should Be Visible    spotify-paste
     Type Into    spotify-paste    http://127.0.0.1:8898/login?code=abc&state=not-this-one
     Click    spotify-paste-done
+    RCP Log Should Contain    → STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=abc&state=not-this-one
     Text Should Contain    toast    log in again
     ${state}=    State Of    ${page}
     Type Into    spotify-paste    http://127.0.0.1:8898/login?code=abc&state=${state}
     Click    spotify-paste-done
-    RCP Log Should Contain    → STREAMING SPOTIFY CODE
     Text Should Be    spotify-status    Logged in as Test User (simulated)
     Should Not Be Visible    spotify-paste
     Should Be Visible    spotify-logout

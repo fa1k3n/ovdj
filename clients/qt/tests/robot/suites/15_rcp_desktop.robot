@@ -30,7 +30,7 @@ Text Is Shown As Text
     RCP Log Should Contain    → SESSION SAVE "<i>U16</i> & co"
     Text Should Be    session-current    <i>U16</i> & co
     Text Should Be    session-0-name    <i>U16</i> & co
-    Item Property Should Be    session-0-name    textFormat    0
+    Item Property Should Be    session-0-name    textFormat    PlainText
     Type Into    team-home-name    Testby HC
     Type Into    team-away-name    <b>Bold</b> IF
     Click    btn-teams
