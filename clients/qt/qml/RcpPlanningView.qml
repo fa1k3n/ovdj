@@ -142,12 +142,21 @@ Item {
         Repeater {
             model: cs.songs
             RcpCover {
+                id: one
                 required property var modelData
                 required property int index
                 x: index * cs.step
                 z: modelData.st === "p" ? 99 : 50 - index
                 song: modelData.clip; side: Math.round(cs.side); radius: 8
                 Rectangle { anchors.fill: parent; anchors.margins: -2; z: -1; radius: 10; color: RcpLook.bg; visible: cs.songs.length > 1 }
+                // no art of its own: its name, on the part that the covers before it leave free
+                Txt {
+                    readonly property bool front: one.index === 0 || one.modelData.st === "p"
+                    visible: !one.real
+                    x: (front ? 0 : cs.side - cs.step) + 4; width: (front ? cs.side : cs.step) - 7; height: parent.height
+                    text: one.modelData.name || ""; px: 11; font.weight: Font.Bold; color: "white"
+                    wrapMode: Text.WordWrap; maximumLineCount: 4; fontSizeMode: Text.Fit; minimumPixelSize: 7; style: Text.Outline; styleColor: "#80000000"; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
+                }
             }
         }
     }
@@ -448,11 +457,12 @@ Item {
                                     }
                                     Rectangle {
                                         objectName: "plan-" + lane.s.addr + "-" + frame.index + "-remove"
-                                        visible: frame.st !== "p" && (frame.over || !AppSettings.covers)
+                                        visible: frame.st !== "p"
+                                        opacity: frame.over || frame.activeFocus || !AppSettings.covers ? 1 : 0
                                         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
                                         width: 24; height: 24; radius: 12
-                                        color: off.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .3) : "transparent"
-                                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: off.containsMouse ? Rink.strong : Rink.mute }
+                                        color: off.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .5) : Qt.alpha(RcpLook.bg, .75)
+                                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: Rink.strong }
                                         MouseArea { id: off; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.removeMix(lane.s.addr, frame.index) }
                                     }
                                 }
@@ -523,7 +533,7 @@ Item {
                       text: row.modelData.title; px: 14; font.weight: Font.Medium; color: Rink.strong; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: .95 }
                 Txt { id: len; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: row.modelData.length ? Util.fmt(row.modelData.length) : ""; num: true; px: 12; color: Rink.mute }
                 Grab { anchors.fill: parent
-                       what: ({ addr: "", clip: row.modelData.clip, songs: [{ clip: row.modelData.clip, st: "w" }], name: row.modelData.title, long: row.modelData.length || 30, color: Rink.acc }) }
+                       what: ({ addr: "", clip: row.modelData.clip, songs: [{ clip: row.modelData.clip, st: "w", name: row.modelData.title }], name: row.modelData.title, long: row.modelData.length || 30, color: Rink.acc }) }
             }
         }
         Txt { id: tip; x: 12; width: parent.width - 24; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; px: 13; color: Rink.mute
