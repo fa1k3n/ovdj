@@ -67,6 +67,11 @@ private:
     Deck::View view(const Deck::State &st) const;
     void tick();
     void send(const QStringList &commands);
+    /// Announce set to `hold` (SD-20): down lowers the music; up, or the deck gone, brings it back.
+    void announceDown();
+    void announceUp();
+    /// Sends the music back up, when that is still to do and the server is there.
+    void bringBack();
 
     RcpClient *m_rcp;
     RcpGame *m_game;
@@ -80,4 +85,11 @@ private:
     int m_held = -1;
     QElapsedTimer m_heldSince;
     QString m_lastError;
+    /// The Announce key is down and holds the music low.
+    bool m_announcing = false;
+    /// The music is to come back up: until the server has answered, so a lost connection does not leave it low.
+    bool m_bringBack = false;
+    /// MIXER commands of it not answered yet on this connection, and which release they belong to.
+    int m_unanswered = 0;
+    int m_release = 0;
 };

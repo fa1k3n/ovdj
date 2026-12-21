@@ -443,7 +443,7 @@ QList<Face> faces(const View &v) {
         k[Announce].lit = true;
         k[Announce].sub = QString("Music at %1%").arg(qRound(level * 100));
     } else {
-        k[Announce].sub = QString("Music to %1%").arg(v.announce);
+        k[Announce].sub = QString(v.announceHold ? "Hold · to %1%" : "Music to %1%").arg(v.announce);
     }
 
     // Now playing, over three keys.

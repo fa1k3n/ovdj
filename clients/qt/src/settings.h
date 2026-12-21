@@ -13,6 +13,7 @@ class Settings : public QObject {
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
+    Q_PROPERTY(QString deckAnnounce READ deckAnnounce WRITE setDeckAnnounce NOTIFY deckAnnounceChanged)
     Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
     Q_PROPERTY(QString rcpAddress READ rcpAddress WRITE setRcpAddress NOTIFY rcpAddressChanged)
 
@@ -37,6 +38,10 @@ public:
     /// The deck's brightness, 0-100 (key `deck-brightness`, 70 by default).
     int deckBrightness() const { return m_deckBrightness; }
     void setDeckBrightness(int percent);
+    /// How the deck's Announce key works (key `deck-announce`): `toggle` (a press lowers the music, the next brings it
+    /// back; the default) or `hold` (lowered while the key is down). Ignores anything else.
+    QString deckAnnounce() const { return m_deckAnnounce; }
+    void setDeckAnnounce(const QString &how);
     /// The RCP server, "host:port" (key `rcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
     QString rcpAddress() const { return m_rcp; }
@@ -53,6 +58,7 @@ signals:
     void deckChanged();
     void deckSkinChanged();
     void deckBrightnessChanged();
+    void deckAnnounceChanged();
     void rcpAddressChanged();
 
 private:
@@ -62,6 +68,7 @@ private:
     bool m_deck;
     QString m_deckSkin;
     int m_deckBrightness;
+    QString m_deckAnnounce;
     QString m_rcp;
     QString m_rcpName;
 };

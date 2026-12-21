@@ -138,6 +138,8 @@ struct View {
     bool connected = true;
     /// Announce lowers the music to this many per cent.
     int announce = 20;
+    /// Announce lowers the music only while its key is down.
+    bool announceHold = false;
 };
 
 enum Key {

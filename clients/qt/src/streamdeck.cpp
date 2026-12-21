@@ -4,6 +4,7 @@
 #include "deckrender.h"
 #include "rcpclient.h"
 #include "rcpgame.h"
+#include "rcprules.h"
 #include "settings.h"
 
 StreamDeck::StreamDeck(RcpClient *rcp, RcpGame *game, Settings *settings, QObject *parent)
@@ -12,14 +13,19 @@ StreamDeck::StreamDeck(RcpClient *rcp, RcpGame *game, Settings *settings, QObjec
     connect(&m_ticker, &QTimer::timeout, this, &StreamDeck::tick);
     connect(m_rcp, &RcpClient::connectedChanged, this, [this] {
         m_held = -1;
+        // what was not answered before the connection went is sent again on the next one
+        ++m_release;
+        m_unanswered = 0;
         emit changed();
         draw();
     });
     connect(m_game, &RcpGame::changed, this, [this] {
+        bringBack();
         emit changed();
         draw();
     });
     connect(m_settings, &Settings::deckSkinChanged, this, &StreamDeck::draw);
+    connect(m_settings, &Settings::deckAnnounceChanged, this, &StreamDeck::draw);
     connect(m_settings, &Settings::deckBrightnessChanged, this, [this] {
         if (m_device)
             m_device->setBrightness(m_settings->deckBrightness());
@@ -46,6 +52,8 @@ void StreamDeck::setEnabled(bool on) {
     m_device->setParent(this);
     connect(m_device, &DeckDevice::connectedChanged, this, [this] {
         m_held = -1;
+        // a deck unplugged never says its key went up
+        announceUp();
         emit changed();
     });
     connect(m_device, &DeckDevice::key, this, &StreamDeck::key);
@@ -61,6 +69,8 @@ void StreamDeck::stop() {
     m_ticker.stop();
     if (!m_device)
         return;
+    announceUp();
+    m_rcp->flush();
     // the keys go blank first, so the deck does not show a stale state
     const QImage blank = Deck::image(Deck::Face{}, m_settings->deckSkin());
     for (int k = 0; k < Deck::Keys; ++k)
@@ -89,7 +99,7 @@ Deck::State StreamDeck::state() const {
     return st;
 }
 
-Deck::View StreamDeck::view(const Deck::State &st) const { return {&st, rcpConnected(), m_game->duck()}; }
+Deck::View StreamDeck::view(const Deck::State &st) const { return {&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold"}; }
 
 QJsonArray StreamDeck::facesJson() const {
     QJsonArray a;
@@ -135,6 +145,12 @@ void StreamDeck::tick() {
 void StreamDeck::key(int key, bool down) {
     if (!m_device || key < 0 || key >= Deck::Keys)
         return;
+    // the release goes by how the press was taken, whatever the setting says by then
+    if (key == Deck::Announce && (m_announcing || m_settings->deckAnnounce() == "hold")) {
+        down ? announceDown() : announceUp();
+        draw();
+        return;
+    }
     const Deck::State st = state();
     const std::optional<Deck::Action> a = Deck::action(view(st), key);
     if (down && a && !a->hold) {
@@ -147,6 +163,36 @@ void StreamDeck::key(int key, bool down) {
         m_held = -1;
     }
     draw();
+}
+
+void StreamDeck::announceDown() {
+    if (!rcpConnected())
+        return;
+    m_announcing = true;
+    m_bringBack = false;
+    send(RcpRules::duckCommands(m_game->channels(), qBound(0, m_game->duck(), 100), true));
+}
+
+void StreamDeck::announceUp() {
+    if (!m_announcing)
+        return;
+    m_announcing = false;
+    m_bringBack = true;
+    ++m_release;
+    m_unanswered = 0;
+    bringBack();
+}
+
+void StreamDeck::bringBack() {
+    if (!m_bringBack || m_unanswered > 0 || !rcpConnected())
+        return;
+    const QStringList commands = RcpRules::duckCommands(m_game->channels(), 100, false);
+    m_unanswered = int(commands.size());
+    for (const QString &c : commands)
+        m_rcp->request(c, [this, self = QPointer<StreamDeck>(this), release = m_release](const RcpMessage &) {
+            if (self && release == m_release && --m_unanswered == 0)
+                m_bringBack = false;
+        });
 }
 
 void StreamDeck::send(const QStringList &commands) {

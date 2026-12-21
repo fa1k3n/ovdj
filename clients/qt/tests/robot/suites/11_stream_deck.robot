@@ -70,6 +70,19 @@ Announce On The Deck Ducks Every Channel
     RCP Log Should Contain    → MIXER 1 DUCK 1.0 800
     Deck Key Should Be    10    label    Announce
 
+Announce Can Be Held Instead
+    [Tags]    SD-20
+    Go To    settings
+    Click    deck-announce-hold
+    Client Setting Should Be    deckAnnounce    hold
+    Deck Key Should Be    10    sub    Hold · to 20%
+    Press Deck Key    10    hold=1s
+    Deck Key Should Be    10    label    Announce
+    Deck Key Should Be    10    lit    false
+    Take Screenshot    deck-announce-hold    item=deck-announce-hold
+    Click    deck-announce-toggle
+    Client Setting Should Be    deckAnnounce    toggle
+
 The Score Needs A Two-second Hold
     [Tags]    SD-06    SD-15
     Deck Key Should Be    18    big    0–0

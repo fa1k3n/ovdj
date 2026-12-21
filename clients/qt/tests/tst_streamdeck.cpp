@@ -35,6 +35,8 @@ public:
     QList<QTcpSocket *> sockets;
     QStringList lines;
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
+    /// Takes MIXER and does not answer.
+    bool mute = false;
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = server.nextPendingConnection()) {
@@ -69,6 +71,8 @@ public:
     void answer(QTcpSocket *s, const QString &line) {
         lines << line;
         const QString req = line.section(' ', 1, 1), cmd = line.section(' ', 2), name = cmd.section(' ', 0, 0);
+        if (mute && name == "MIXER")
+            return;
         const QString res = "RES " + req + " ";
         QString out;
         if (name == "HELLO")
@@ -200,6 +204,82 @@ private slots:
         for (const QString &l : fake->lines)
             if (l.contains("PLAY 1-50"))
                 QVERIFY2(l.startsWith("REQ "), qPrintable(l));
+    }
+
+    /// SD-20: set to "hold", Announce lowers the music while its key is down and brings it back when let go, also for
+    /// a tap quicker than the server's event, and whatever the setting says by then.
+    void announceWhileHeld() {
+        QCOMPARE(settings->deckAnnounce(), QString("toggle"));
+        settings->setDeckAnnounce("hold");
+        deck->setEnabled(true);
+        QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
+        dev->press(Deck::Announce, true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        QVERIFY(gotCommand("MIXER 2 DUCK 0.20 300"));
+        QVERIFY(!fake->commands().contains("MIXER 1 DUCK 1.0 800"));
+        dev->press(Deck::Announce, false);  // no MIXER event came in between
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+        QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
+        fake->lines.clear();
+        dev->press(Deck::Announce, true);
+        settings->setDeckAnnounce("toggle");
+        dev->press(Deck::Announce, false);
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+        QCOMPARE(Settings().deckAnnounce(), QString("toggle"));
+        settings->setDeckAnnounce("sometimes");
+        QCOMPARE(settings->deckAnnounce(), QString("toggle"));
+    }
+
+    /// SD-20: a deck unplugged or switched off with Announce held brings the music back.
+    void announceHeldWhenTheDeckGoes() {
+        settings->setDeckAnnounce("hold");
+        deck->setEnabled(true);
+        dev->press(Deck::Announce, true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        dev->plug(false);
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+        dev->plug(true);
+        fake->lines.clear();
+        dev->press(Deck::Announce, true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        deck->setEnabled(false);
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+    }
+
+    /// SD-20: at quit the last command leaves before the connection closes.
+    void announceHeldAtQuit() {
+        settings->setDeckAnnounce("hold");
+        deck->setEnabled(true);
+        dev->press(Deck::Announce, true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        deck->stop();
+        client->stop();
+        QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
+    }
+
+    /// SD-20: let go while the server is away, or unanswered when it went, the music comes back once it is there again.
+    void announceLetGoWithoutTheServer() {
+        settings->setDeckAnnounce("hold");
+        deck->setEnabled(true);
+        dev->press(Deck::Announce, true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        fake->drop();
+        QTRY_VERIFY(!deck->rcpConnected());
+        dev->press(Deck::Announce, false);
+        QVERIFY(!fake->commands().contains("MIXER 1 DUCK 1.0 800"));
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800", 8000));
+
+        fake->lines.clear();
+        fake->mute = true;
+        dev->press(Deck::Announce, true);
+        dev->press(Deck::Announce, false);
+        QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
+        fake->lines.clear();
+        fake->mute = false;
+        fake->drop();
+        QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800", 8000));
+        QTest::qWait(300);
+        QCOMPARE(fake->commands().count("MIXER 2 DUCK 1.0 800"), 1);
     }
 
     /// SD-06, SD-15: the score and New game act only when held 2 s; let go sooner, nothing is sent.

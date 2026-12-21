@@ -114,6 +114,15 @@ Item {
                               objectName: "deck-bright-" + modelData; text: modelData + " %"; height: 32
                               kind: AppSettings.deckBrightness === modelData ? "acc" : ""
                               onClicked: AppSettings.deckBrightness = modelData } } }
+                Row { spacing: 8
+                    visible: AppSettings.deck
+                    Txt { text: qsTr("Announce key"); anchors.verticalCenter: parent.verticalCenter; width: 110 }
+                    Repeater {
+                        model: [["hold", qsTr("While held")], ["toggle", qsTr("On and off")]]
+                        Btn { required property var modelData
+                              objectName: "deck-announce-" + modelData[0]; text: modelData[1]; height: 32
+                              kind: AppSettings.deckAnnounce === modelData[0] ? "acc" : ""
+                              onClicked: AppSettings.deckAnnounce = modelData[0] } } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("Drives a Stream Deck XL plugged into this computer while the app runs. Only one program can use the deck: switch this off to use it with another one.") }
             }
