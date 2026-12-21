@@ -2,6 +2,11 @@
 
 #include "rcpclient.h"
 
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop") {
     m_skin = m_store.value("skin", "lcars").toString();
@@ -9,6 +14,17 @@ Settings::Settings(QObject *parent)
         m_skin = "lcars";
     m_covers = m_store.value("covers", true).toBool();
     m_deck = m_store.value("deck", false).toBool();
+    // the deck's look was the old helper's own file (before #81): taken over once
+    QJsonObject old;
+    if (!m_store.contains("deck-skin")) {
+        QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/rinkdj/deck.json");
+        if (f.open(QIODevice::ReadOnly))
+            old = QJsonDocument::fromJson(f.readAll()).object();
+    }
+    m_deckSkin = m_store.value("deck-skin", old.value("skin").toString("lcars")).toString();
+    if (!skins().contains(m_deckSkin))
+        m_deckSkin = "lcars";
+    m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
     // an old desktop.ini may say `rcp=off` (the old engine's mode, gone with the engine, #23): the default then
     m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
     if (!rcpValid(m_rcp))
@@ -38,6 +54,23 @@ void Settings::setDeck(bool on) {
     m_deck = on;
     m_store.setValue("deck", on);
     emit deckChanged();
+}
+
+void Settings::setDeckSkin(const QString &skin) {
+    if (skin == m_deckSkin || !skins().contains(skin))
+        return;
+    m_deckSkin = skin;
+    m_store.setValue("deck-skin", skin);
+    emit deckSkinChanged();
+}
+
+void Settings::setDeckBrightness(int percent) {
+    percent = qBound(0, percent, 100);
+    if (percent == m_deckBrightness)
+        return;
+    m_deckBrightness = percent;
+    m_store.setValue("deck-brightness", percent);
+    emit deckBrightnessChanged();
 }
 
 void Settings::setRcpAddress(const QString &address) {

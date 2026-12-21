@@ -739,5 +739,26 @@ counts down from `end`. `MATCH SET CLOCK` sets the total game time.
 `"ovr"` (= `connected`; the connection on or off is `"on"`), `"updated"` (= `last_update`), `"stats"` (on a final page) and `"events"` (every event,
 oldest first, with `read` and `changed`).
 
+## Bitfocus Companion (SD-16)
+
+Companion can send RCP lines itself, with the **Generic: TCP/UDP** connection: host `127.0.0.1` (Companion on the
+RCP server's machine; the server trusts it there), port `5270`, TCP. Each button's action sends one line, ended
+with `\r\n`:
+
+| Button | Line |
+|---|---|
+| Home goal | `PLAY 1-60` |
+| Stop the goal song (fade) | `STOP 1-60 MIX 800` |
+| Announce | `MIXER 1 DUCK 0.2 300` (and `MIXER 2 DUCK 0.2 300` for the sound effects) |
+| Music back | `MIXER 1 DUCK 1.0 800` (and channel 2) |
+| Crowd SFX over the music | `PLAY 2-10 ALONGSIDE` |
+| A preset's sound | `PLAY 2-20 "sfx/air-horn" ALONGSIDE` |
+| Penalty | `PLAY 1-40` |
+
+The server closes a connection that sends nothing for 15 s. Add a Companion trigger on a time interval (every
+5 s) that sends `PING`, or let the connection reconnect before it sends. A Companion module for RCP (#21) will do
+this, and show the lanes' state on the buttons; until then Companion sends and does not show.
+
+
 **Web files.** `rinkdj-rcp --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
 `/rcp` stays the WebSocket.

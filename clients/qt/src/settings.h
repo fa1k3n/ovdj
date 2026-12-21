@@ -1,6 +1,6 @@
 #pragma once
 // What this computer remembers: the skin, cover art on or off (DC-10, DC-11), where the RCP server is and the name
-// the client gives it (DC-16), and whether it runs the Stream Deck helper (SD-12).
+// the client gives it (DC-16), and the Stream Deck: on or off, its skin and brightness (SD-07, SD-12).
 
 #include <QObject>
 #include <QSettings>
@@ -12,6 +12,8 @@ class Settings : public QObject {
     Q_PROPERTY(bool covers READ covers WRITE setCovers NOTIFY coversChanged)
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
+    Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
+    Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
     Q_PROPERTY(QString rcpAddress READ rcpAddress WRITE setRcpAddress NOTIFY rcpAddressChanged)
 
 public:
@@ -25,9 +27,16 @@ public:
     bool covers() const { return m_covers; }
     void setCovers(bool on);
     QStringList skins() const { return {"lcars", "solarized-dark", "solarized-light"}; }
-    /// Run the Stream Deck helper, rinkdj-deck (key `deck`; off by default).
+    /// Drive a Stream Deck XL (key `deck`; off by default).
     bool deck() const { return m_deck; }
     void setDeck(bool on);
+    /// The deck's skin (key `deck-skin`, LCARS by default; when there is none yet, the one the old helper kept in
+    /// ~/.config/rinkdj/deck.json). Ignores a skin that does not exist.
+    QString deckSkin() const { return m_deckSkin; }
+    void setDeckSkin(const QString &skin);
+    /// The deck's brightness, 0-100 (key `deck-brightness`, 70 by default).
+    int deckBrightness() const { return m_deckBrightness; }
+    void setDeckBrightness(int percent);
     /// The RCP server, "host:port" (key `rcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
     QString rcpAddress() const { return m_rcp; }
@@ -42,6 +51,8 @@ signals:
     void skinChanged();
     void coversChanged();
     void deckChanged();
+    void deckSkinChanged();
+    void deckBrightnessChanged();
     void rcpAddressChanged();
 
 private:
@@ -49,6 +60,8 @@ private:
     QString m_skin;
     bool m_covers;
     bool m_deck;
+    QString m_deckSkin;
+    int m_deckBrightness;
     QString m_rcp;
     QString m_rcpName;
 };

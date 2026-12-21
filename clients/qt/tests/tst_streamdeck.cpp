@@ -1,0 +1,316 @@
+// The Stream Deck in the desktop app (#81; SD-02, SD-06, SD-07, SD-11 to SD-15) against a fake RCP server and a fake
+// deck: the keys come from the In-game view of the app's one connection, presses go out on it, a hold acts after 2 s,
+// the keys follow the server, gray without it, and go blank when the deck is switched off.
+#include "deckdevice.h"
+#include "deckrender.h"
+#include "rcpclient.h"
+#include "rcpgame.h"
+#include "settings.h"
+#include "streamdeck.h"
+
+#include <QDir>
+#include <QFile>
+#include <QPointer>
+#include <QJsonDocument>
+#include <QSettings>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+
+// invented names only
+static const char *Channels = R"({
+ "1":{"duck":1.0,"layers":{
+   "50":{"name":"Away goal","foreground":null,"suspended":null,"background":{"clip":"goals/unstoppable","length":60000},"waiting":[],"played":[]},
+   "60":{"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","position":86000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[]}}},
+ "2":{"duck":1.0,"layers":{
+   "20":{"name":"Goal horn","pad":true,"foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
+static const char *Match = R"({"connected":false,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
+ "score":{"home":2,"away":1},"period":2,"clock":"32:47","events":[]})";
+
+class FakeServer : public QObject {
+    Q_OBJECT
+public:
+    QTcpServer server;
+    QList<QTcpSocket *> sockets;
+    QStringList lines;
+    QJsonObject channels = QJsonDocument::fromJson(Channels).object();
+    FakeServer() {
+        connect(&server, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket *s = server.nextPendingConnection()) {
+                sockets << s;
+                connect(s, &QTcpSocket::readyRead, this, [this, s] {
+                    while (s->canReadLine())
+                        answer(s, QString::fromUtf8(s->readLine()).trimmed());
+                });
+            }
+        });
+        server.listen(QHostAddress::LocalHost);
+    }
+    ~FakeServer() override { drop(); }
+    void drop() {
+        for (QTcpSocket *s : std::exchange(sockets, {})) {
+            s->disconnect(this);
+            s->abort();
+            s->deleteLater();
+        }
+    }
+    QString address() const { return QString("127.0.0.1:%1").arg(server.serverPort()); }
+    void push(const QString &name, const QString &json) {
+        for (QTcpSocket *s : sockets)
+            s->write(QString("101 %1\r\n%2\r\n").arg(name, json).toUtf8());
+    }
+    QStringList commands() const {
+        QStringList out;
+        for (const QString &l : lines)
+            out << (l.startsWith("REQ ") ? l.section(' ', 2) : l);
+        return out;
+    }
+    void answer(QTcpSocket *s, const QString &line) {
+        lines << line;
+        const QString req = line.section(' ', 1, 1), cmd = line.section(' ', 2), name = cmd.section(' ', 0, 0);
+        const QString res = "RES " + req + " ";
+        QString out;
+        if (name == "HELLO")
+            out = res + "201 HELLO OK\r\n{\"server\":\"RinkDJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
+        else if (name == "SUBSCRIBE")
+            out = res + "201 SUBSCRIBE OK\r\n" +
+                  QJsonDocument(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", QJsonDocument::fromJson(Match).object()},
+                                            {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}})
+                      .toJson(QJsonDocument::Compact) + "\r\n";
+        else if (name == "INFO")
+            out = res + "201 INFO OK\r\n" + QJsonDocument(QJsonObject{{"channels", channels}}).toJson(QJsonDocument::Compact) + "\r\n";
+        else if (name == "CLS" || cmd == "SESSION LIST" || cmd == "MATCH LOG")
+            out = res + "200 " + name + " OK\r\n\r\n";
+        else if (name == "PING")
+            out = res + "201 PING OK\r\nPONG\r\n";
+        else
+            out = res + "202 " + name + " OK\r\n";
+        s->write(out.toUtf8());
+    }
+};
+
+/// A fake deck that tells, as it goes, what it showed last and whether it was closed first.
+class KeptDeck : public FakeDeck {
+public:
+    KeptDeck(QList<QImage> *last, bool *closedFirst) : m_last(last), m_closed(closedFirst) {}
+    ~KeptDeck() override {
+        *m_last = images;
+        *m_closed = closed;
+    }
+
+private:
+    QList<QImage> *m_last;
+    bool *m_closed;
+};
+
+class TestStreamDeck : public QObject {
+    Q_OBJECT
+    QTemporaryDir dir;
+    FakeServer *fake = nullptr;
+    RcpClient *client = nullptr;
+    RcpGame *game = nullptr;
+    Settings *settings = nullptr;
+    StreamDeck *deck = nullptr;
+    QPointer<FakeDeck> dev;
+
+    bool gotCommand(const QString &c, int ms = 2000) {
+        return QTest::qWaitFor([&] { return fake->commands().contains(c); }, ms);
+    }
+    Deck::Face face(int k) const { return deck->faces().value(k); }
+
+private slots:
+    void initTestCase() {
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+        qputenv("XDG_CONFIG_HOME", dir.filePath("config").toUtf8());
+    }
+    void init() {
+        QFile::remove(dir.path() + "/rinkdj/desktop.ini");
+        fake = new FakeServer;
+        client = new RcpClient;
+        client->setName("desktop-test");
+        client->setAddress(fake->address());
+        game = new RcpGame(client);
+        settings = new Settings;
+        deck = new StreamDeck(client, game, settings);
+        deck->setFactory([this] { return dev = new FakeDeck; });
+        client->start();
+        QVERIFY(QTest::qWaitFor([&] { return game->up(); }, 3000));
+    }
+    void cleanup() {
+        delete deck;
+        delete settings;
+        delete game;
+        delete client;
+        delete fake;
+    }
+
+    /// SD-12: off by default, and then the deck is never opened.
+    void offByDefault() {
+        QVERIFY(!settings->deck());
+        QVERIFY(!deck->enabled());
+        QVERIFY(!dev);
+        QVERIFY(deck->faces().isEmpty());
+    }
+
+    /// SD-02, SD-11, SD-14: on, the deck shows the keys of the In-game view, every key, at the set brightness.
+    void onShowsTheKeys() {
+        settings->setDeckBrightness(50);
+        deck->setEnabled(true);
+        QVERIFY(dev);
+        QVERIFY(deck->enabled() && deck->deckConnected() && deck->rcpConnected());
+        QCOMPARE(dev->brightness, 50);
+        QCOMPARE(dev->sent, Deck::Keys);
+        for (const QImage &img : dev->images)
+            QCOMPARE(img.size(), QSize(Deck::Size, Deck::Size));
+        QCOMPARE(face(0).label, QString("Home goal"));
+        QVERIFY(face(0).lit);
+        QCOMPARE(face(0).sub, QString("1:52 left"));
+        QCOMPARE(face(1).sub, QString("Cued · Unstoppable"));
+        QCOMPARE(face(Deck::More).label, QString("Goal horn"));
+        QCOMPARE(face(Deck::Score).big, QString("2–1"));
+        QCOMPARE(face(Deck::Score).label, QString("NOR · HAM"));
+        QCOMPARE(face(Deck::Announce).sub, QString("Music to 20%"));
+        // a key whose face did not change is not sent again
+        const int sent = dev->sent;
+        deck->draw();
+        QCOMPARE(dev->sent, sent);
+        settings->setDeckBrightness(100);
+        QCOMPARE(dev->brightness, 100);
+    }
+
+    /// SD-11, SD-13: a press goes out on the app's own connection, REQ-tagged, as the In-game screen's would.
+    void pressesGoOutOnTheAppsConnection() {
+        deck->setEnabled(true);
+        const int connections = fake->sockets.size();
+        dev->press(1, true);
+        dev->press(1, false);
+        QVERIFY(gotCommand("PLAY 1-50"));
+        dev->press(0, true);
+        QVERIFY(gotCommand("STOP 1-60 MIX 800"));
+        dev->press(Deck::More, true);
+        QVERIFY(gotCommand("PLAY 2-20 sfx/goal-horn ALONGSIDE"));
+        dev->press(Deck::Announce, true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        QVERIFY(gotCommand("MIXER 2 DUCK 0.20 300"));
+        // the In-game screen's Announce level is the deck's too
+        game->setDuck(35);
+        QTRY_COMPARE(face(Deck::Announce).sub, QString("Music to 35%"));
+        QCOMPARE(fake->sockets.size(), connections);  // no second connection
+        for (const QString &l : fake->lines)
+            if (l.contains("PLAY 1-50"))
+                QVERIFY2(l.startsWith("REQ "), qPrintable(l));
+    }
+
+    /// SD-06, SD-15: the score and New game act only when held 2 s; let go sooner, nothing is sent.
+    void scoreNeedsAHold() {
+        deck->setEnabled(true);
+        dev->press(Deck::HomeUp, true);
+        QVERIFY(face(Deck::HomeUp).lit);
+        QCOMPARE(face(Deck::HomeUp).sub, QString("Keep holding"));
+        QTest::qWait(500);
+        dev->press(Deck::HomeUp, false);
+        QTest::qWait(2000);
+        QVERIFY(!fake->commands().contains("MATCH SET HOME 3"));
+        QVERIFY(!face(Deck::HomeUp).lit);
+        dev->press(Deck::HomeUp, true);
+        QVERIFY(gotCommand("MATCH SET HOME 3", 3000));
+        dev->press(Deck::NewGame, true);
+        QVERIFY(gotCommand("SESSION LOAD Saturday FRESH", 3000));
+    }
+
+    /// SD-14, SD-17: the keys follow the server's events within a second.
+    void keysFollowTheServer() {
+        deck->setEnabled(true);
+        QJsonObject chans = fake->channels;
+        QJsonObject ch1 = chans["1"].toObject(), layers = ch1["layers"].toObject(), away = layers["50"].toObject();
+        away["foreground"] = QJsonObject{{"clip", "goals/unstoppable"}, {"position", 0}, {"length", 60000}, {"paused", false}};
+        away["background"] = QJsonValue();
+        away["color"] = "#aa3311";
+        layers["50"] = away;
+        ch1["layers"] = layers;
+        chans["1"] = ch1;
+        fake->channels = chans;
+        fake->push("PLAY", R"({"layer":"1-50","clip":"goals/unstoppable"})");
+        QTRY_VERIFY_WITH_TIMEOUT(face(1).lit, 1000);
+        QCOMPARE(face(1).color, QString("#aa3311"));
+        QVERIFY(face(1).sub.endsWith(" left"));
+        fake->push("MATCHINFO", R"({"score":{"home":3,"away":1}})");
+        QTRY_COMPARE_WITH_TIMEOUT(face(Deck::Score).big, QString("3–1"), 1000);
+        fake->push("MIXER", R"({"channel":1,"property":"DUCK","level":0.2,"duration":300})");
+        QTRY_VERIFY_WITH_TIMEOUT(face(Deck::Announce).lit, 1000);
+    }
+
+    /// SD-11: without the server every key is gray and does nothing.
+    void withoutTheServerNothingActs() {
+        deck->setEnabled(true);
+        fake->server.close();
+        fake->drop();
+        QTRY_VERIFY(!deck->rcpConnected());
+        QTRY_COMPARE(face(Deck::NowLane).sub, QString("Not connected"));
+        for (const Deck::Face &f : deck->faces())
+            QVERIFY(!f.press && !f.lit);
+        const int before = fake->lines.size();
+        dev->press(1, true);
+        QTest::qWait(200);
+        QCOMPARE(fake->lines.size(), before);
+    }
+
+    /// SD-07: the skin is the app's setting; another skin draws every key again.
+    void skinRedrawsEveryKey() {
+        deck->setEnabled(true);
+        const QImage before = dev->images[0];
+        const int sent = dev->sent;
+        settings->setDeckSkin("solarized-light");
+        QCOMPARE(dev->sent, sent + Deck::Keys);
+        QVERIFY(dev->images[0] != before);
+        QCOMPARE(dev->images[0], Deck::image(face(0), "solarized-light"));
+    }
+
+    /// SD-12: off, the keys go blank and the deck is let go.
+    void offBlanksAndLetsGo() {
+        QList<QImage> last;
+        bool closed = false;
+        deck->setFactory([&] { return dev = new KeptDeck(&last, &closed); });
+        deck->setEnabled(true);
+        QCOMPARE(dev->images[0], Deck::image(face(0), settings->deckSkin()));
+        deck->setEnabled(false);
+        QVERIFY(!dev);
+        QVERIFY(closed);
+        QVERIFY(!deck->enabled());
+        const QImage blank = Deck::image(Deck::Face{}, settings->deckSkin());
+        QCOMPARE(last.size(), Deck::Keys);
+        for (const QImage &img : last)
+            QCOMPARE(img, blank);
+    }
+
+    /// SD-02: a deck unplugged and plugged back is shown as such, and gets its keys.
+    void plugAndUnplug() {
+        deck->setEnabled(true);
+        dev->plug(false);
+        QVERIFY(!deck->deckConnected());
+        dev->plug(true);
+        QVERIFY(deck->deckConnected());
+    }
+
+    /// SD-07: the look the old helper kept in ~/.config/rinkdj/deck.json is taken over once.
+    void oldSettingsAreTakenOver() {
+        QDir().mkpath(dir.filePath("config/rinkdj"));
+        QFile f(dir.filePath("config/rinkdj/deck.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"skin":"solarized-dark","brightness":40,"announce":20})");
+        f.close();
+        {
+            Settings s;
+            QCOMPARE(s.deckSkin(), QString("solarized-dark"));
+            QCOMPARE(s.deckBrightness(), 40);
+            s.setDeckSkin("solarized-light");
+        }
+        Settings s;
+        QCOMPARE(s.deckSkin(), QString("solarized-light"));
+        QFile::remove(dir.filePath("config/rinkdj/deck.json"));
+    }
+};
+
+QTEST_MAIN(TestStreamDeck)
+#include "tst_streamdeck.moc"

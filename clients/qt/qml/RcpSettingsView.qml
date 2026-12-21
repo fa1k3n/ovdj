@@ -90,33 +90,32 @@ Item {
                 id: deckCol
                 width: parent.width; spacing: 10
                 Toggle { objectName: "toggle-deck"; on: AppSettings.deck; text: qsTr("Stream Deck"); onToggled: AppSettings.deck = !AppSettings.deck }
-                Txt { objectName: "deck-helper-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
-                      color: !AppSettings.deck ? Rink.mute : DeckHelper.error ? Rink.warn : DeckHelper.rcpConnected ? Rink.ok : Rink.ink
+                Txt { objectName: "deck-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
+                      color: !AppSettings.deck ? Rink.mute : StreamDeck.error ? Rink.warn : StreamDeck.deckConnected ? Rink.ok : Rink.ink
                       text: {
                           if (!AppSettings.deck) return qsTr("Off")
-                          if (DeckHelper.error) return DeckHelper.error
-                          if (!DeckHelper.running) return qsTr("Starting …")
-                          if (!DeckHelper.rcpConnected) return qsTr("Connecting …")
-                          return DeckHelper.deckConnected ? qsTr("Connected · Stream Deck ready") : qsTr("Connected · no Stream Deck plugged in")
+                          if (StreamDeck.error) return StreamDeck.error
+                          if (!StreamDeck.deckConnected) return qsTr("No Stream Deck plugged in")
+                          return StreamDeck.rcpConnected ? qsTr("Stream Deck ready") : qsTr("Stream Deck ready · not connected to the server")
                       } }
                 Row { spacing: 8
                     visible: AppSettings.deck
                     Repeater {
                         model: [["lcars", qsTr("LCARS")], ["solarized-dark", qsTr("Solarized Dark")], ["solarized-light", qsTr("Solarized Light")]]
                         Btn { required property var modelData
-                              objectName: "deckhelper-skin-" + modelData[0]; text: modelData[1]; height: 32
-                              kind: DeckHelper.skin === modelData[0] ? "acc" : ""
-                              onClicked: DeckHelper.skin = modelData[0] } } }
+                              objectName: "deck-skin-" + modelData[0]; text: modelData[1]; height: 32
+                              kind: AppSettings.deckSkin === modelData[0] ? "acc" : ""
+                              onClicked: AppSettings.deckSkin = modelData[0] } } }
                 Row { spacing: 8
                     visible: AppSettings.deck
                     Repeater {
                         model: [30, 50, 70, 100]
                         Btn { required property var modelData
-                              objectName: "deckhelper-bright-" + modelData; text: modelData + " %"; height: 32
-                              kind: DeckHelper.brightness === modelData ? "acc" : ""
-                              onClicked: DeckHelper.brightness = modelData } } }
+                              objectName: "deck-bright-" + modelData; text: modelData + " %"; height: 32
+                              kind: AppSettings.deckBrightness === modelData ? "acc" : ""
+                              onClicked: AppSettings.deckBrightness = modelData } } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("Drives a Stream Deck XL plugged into this computer. Only one program can use the deck.") }
+                      text: qsTr("Drives a Stream Deck XL plugged into this computer while the app runs. Only one program can use the deck: switch this off to use it with another one.") }
             }
         }
         Panel {

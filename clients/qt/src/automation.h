@@ -15,7 +15,10 @@
 //   {"op":"state"}                     whether the client is connected to the RCP server; its RCP connection
 //                                      and the latest 200 messages the RCP terminal shows
 //   {"op":"settings"}                  skin, covers, rcp, deck
-//   {"op":"deck"}                      the Stream Deck helper: enabled, running, pid, rcp, deck, error, program
+//   {"op":"deck"}                      the Stream Deck: enabled, rcp, deck (plugged in), error, skin, brightness and
+//                                      keys (the 32 faces shown); with "key":K and "down":true|false it presses or
+//                                      lets go of key K as the deck would; with "png":DIR it writes each key's
+//                                      picture to DIR/key-NN.png
 //   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
 // Items are found in every window of the client: the main window first, then the others (the RCP terminal).
 //   {"op":"resize","w":W,"h":H}         the main window's size
@@ -31,7 +34,7 @@ class QQuickWindow;
 class Settings;
 class RcpClient;
 class RcpLogView;
-class DeckHelper;
+class StreamDeck;
 
 class Automation : public QObject {
     Q_OBJECT
@@ -43,7 +46,7 @@ public:
     class Util *util = nullptr;
     RcpClient *rcp = nullptr;
     RcpLogView *rcpLog = nullptr;
-    DeckHelper *deck = nullptr;
+    StreamDeck *deck = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 

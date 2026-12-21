@@ -1,0 +1,81 @@
+#pragma once
+// The Stream Deck XL on USB (SD-01, SD-06, SD-07, SD-09): found by its USB ids through hidapi (hidraw), on a thread of
+// its own, so a slow USB write never holds up the app. Without a deck it looks again every two seconds; unplugged
+// and plugged back it is found again. It shows the key pictures it is given (JPEG, as the XL takes them) and says
+// when keys go down and up. Behind DeckDevice, so the tests and the automation port use a fake one.
+
+#include <QByteArray>
+#include <QImage>
+#include <QList>
+#include <QMutex>
+#include <QObject>
+#include <QThread>
+#include <atomic>
+
+class DeckDevice : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    virtual bool connected() const = 0;
+    /// A key's picture (Deck::Size square, upright); shown at once, and again after the deck is plugged back.
+    virtual void setImage(int key, const QImage &image) = 0;
+    /// 0–100.
+    virtual void setBrightness(int percent) = 0;
+    /// Shows the pictures given so far, then lets the deck go (at quit, or when the deck is switched off).
+    virtual void close() = 0;
+
+signals:
+    /// From the deck's thread, delivered on the owner's.
+    void connectedChanged(bool on);
+    void key(int key, bool down);
+};
+
+/// A Stream Deck XL (USB 0fd9:006c, 008f or 00ba).
+class HidDeck : public DeckDevice {
+    Q_OBJECT
+public:
+    explicit HidDeck(QObject *parent = nullptr);
+    ~HidDeck() override;
+    bool connected() const override { return m_connected; }
+    void setImage(int key, const QImage &image) override;
+    void setBrightness(int percent) override;
+    void close() override;
+    /// Why the deck cannot be used (no USB HID, a deck that cannot be opened), in words; empty when none.
+    QString problem() const;
+
+private:
+    void run();
+
+    QThread *m_thread = nullptr;
+    std::atomic<bool> m_stop{false};
+    std::atomic<bool> m_connected{false};
+    mutable QMutex m_lock;
+    // guarded by m_lock
+    QList<QByteArray> m_jpeg;
+    QList<bool> m_dirty;
+    int m_brightness = 70;
+    bool m_brightnessDirty = true;
+    QString m_problem;
+};
+
+/// A deck in memory: always plugged in, keeps the pictures, and presses keys when told (tests, --automation).
+class FakeDeck : public DeckDevice {
+    Q_OBJECT
+public:
+    explicit FakeDeck(QObject *parent = nullptr);
+    bool connected() const override { return m_connected; }
+    void setImage(int key, const QImage &image) override;
+    void setBrightness(int percent) override { brightness = percent; }
+    void close() override { closed = true; }
+    void plug(bool on);
+    void press(int key, bool down) { emit this->key(key, down); }
+
+    QList<QImage> images;
+    int brightness = -1;
+    bool closed = false;
+    /// How many pictures were sent: a key whose picture did not change is not sent again.
+    int sent = 0;
+
+private:
+    bool m_connected = true;
+};

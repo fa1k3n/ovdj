@@ -17,7 +17,7 @@ Window {
     title: "RinkDJ" + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
 
     property string view: "in-game"
-    // the Stream Deck is the helper's, set in Settings: no Deck view
+    // the Stream Deck is set in Settings: no Deck view
     readonly property var views: [
         ["in-game", qsTr("In-game"), "--acc"],
         ["planning", qsTr("Planning"), "--away"],
@@ -109,7 +109,7 @@ Window {
                           text: parent.st === "ready" ? qsTr("Spotify") : parent.st === "off" || parent.st === "" ? qsTr("No Spotify")
                               : parent.st === "error" ? qsTr("Spotify failed") : parent.st === "out" ? qsTr("Spotify: log in") : qsTr("Spotify …") } }
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
-                    readonly property bool deck: AppSettings.deck && DeckHelper.deckConnected
+                    readonly property bool deck: AppSettings.deck && StreamDeck.deckConnected
                     Rectangle { width: 8; height: 8; radius: 4; color: parent.deck ? Rink.ok : Rink.mute; anchors.verticalCenter: parent.verticalCenter }
                     Txt { objectName: "status-deck"; text: parent.deck ? qsTr("Deck") : qsTr("No deck"); u: true; px: 12
                           color: parent.deck ? Rink.ink : Rink.mute } }
