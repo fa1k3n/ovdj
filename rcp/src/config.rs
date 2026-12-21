@@ -108,7 +108,8 @@ pub struct Spotify {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Ovr {
-    /// Follow a game on stats.swehockey.se (needs the `ovr` feature). `--ovr`
+    /// The OVR connection on at the first start, before there is a saved state (needs the `ovr` feature); later
+    /// starts keep what `MATCH OVR ON|OFF` set. `--ovr`
     pub follow: bool,
     /// The game to follow, its id on the site; else a screen picks one with `MATCH GAME ID`. `--game`
     pub game: Option<String>,

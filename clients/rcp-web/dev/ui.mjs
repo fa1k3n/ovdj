@@ -200,25 +200,34 @@ try {
     console.log(`   (banner after ${took} ms)`);
   });
 
-  await check('RW-15 Setup › OVR connection: the switch on (with a game picked) shows the Game sheet; off hides it', async () => {
-    // New game above left OVR off: no Game sheet.
-    assert.ok(await page.$eval('#dock', el => el.hidden), 'hidden while OVR is off');
+  await check('RW-15 RW-26 Setup › OVR connection sends MATCH OVR ON|OFF; every screen\'s Game sheet follows the server\'s connection', async () => {
+    // New game above chose no game; the connection stays on: the Game sheet shows and asks for a game.
+    await page.waitForSelector('#dock:not([hidden])');
+    await page.waitForFunction(() => /No game chosen/.test(document.getElementById('sheetlive').textContent));
     await page.click('#nav-setup');
     await page.click('[data-page=ovr]');
+    await page.waitForSelector('#ovrsw.on');
+    await page.click('#ovrsw');
+    await page.waitForSelector('#ovrsw:not(.on)');
+    assert.equal(await page.textContent('#ovrswl'), 'Off');
     await shot('settings-ovr-off');
+    // On with no game chosen: the day's games open to pick one.
     await page.click('#ovrsw');
     await page.waitForSelector('#gamelist [data-game="1195846"]');
     await page.click('#gamelist [data-game="1195846"]');
     await page.waitForSelector('#ovrsw.on');
     assert.equal(await page.textContent('#ovrswl'), 'On');
+    await page.waitForFunction(() => /Norrtuna/.test(document.getElementById('ovrgame').textContent));
     await shot('settings-ovr');
-    await page.click('#ovrsw');
-    await page.waitForSelector('#ovrsw:not(.on)');
-    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH GAME ')).slice(-2).join(', '), 'MATCH GAME 1195846, MATCH GAME OFF');
-    await page.click('#ovrsw');   // on again: the game last picked, without asking
-    await page.waitForSelector('#ovrsw.on');
+    assert.equal((await log()).ran.filter(c => /^MATCH (OVR|GAME) /.test(c)).slice(-3).join(', '), 'MATCH OVR OFF, MATCH OVR ON, MATCH GAME 1195846');
     await page.click('#nav-game');
     await page.waitForSelector('#dock:not([hidden])');
+    // Another screen turns it off (the server's state): the Game sheet goes here too, and comes back with it.
+    await hook('/fake/ovr?on=false');
+    await page.waitForSelector('#dock', { state: 'hidden' });
+    await hook('/fake/ovr?on=true');
+    await page.waitForSelector('#dock:not([hidden])');
+    await page.waitForFunction(() => !/Waiting|No game/.test(document.getElementById('sheetlive').textContent));
   });
 
   await check('RW-11 RW-18 a read mark that was not delivered is sent again by itself after the reconnect', async () => {

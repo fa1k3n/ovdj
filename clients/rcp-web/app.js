@@ -309,7 +309,7 @@ function main() {
     channels: {},          // channel → {duck, layers: {n: lane}, output}
     match: {},             // MATCH INFO object, merged with MATCHINFO events
     matchAt: Date.now(),   // when the match's clock was last given
-    ovr: {},               // {game, polling, connected, last_update}
+    ovr: {},               // {on, game, polling, connected, last_update}: the server's OVR connection (#40)
     events: new Map(),     // id → MATCH event, kept in the order given
     seen: new Map(),       // id → assist count first seen, for "ASSIST ADDED"
     pos: {},               // "1-60" → {pos, at, length, running}
@@ -330,7 +330,6 @@ function main() {
     page: 'gametype',      // the Setup page shown
     skin: localStorage.getItem('rinkdj.skin') || 'dark',
     duck: +(localStorage.getItem('rinkdj.duck') || 20),
-    lastGame: localStorage.getItem('rinkdj.lastGame') || null,
     lane: localStorage.getItem('rinkdj.songLane') || '1-60',
     filter: '',
     armed: 0,              // New game: when the first press was (a second within 4 s starts it)
@@ -641,7 +640,7 @@ function main() {
     if ('clock' in m) S.matchAt = Date.now();
     // OVR's link: in the match as an object, or as fields of the match.
     const o = (m.ovr && typeof m.ovr === 'object') ? m.ovr : m;
-    for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in o) S.ovr[k] = o[k];
+    for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in o) S.ovr[k] = o[k];
     if (!('connected' in o) && typeof m.ovr === 'boolean') S.ovr.connected = m.ovr;
     if (!('last_update' in o) && 'updated' in m) S.ovr.last_update = m.updated;
     if (Array.isArray(m.events)) setEvents(m.events);
@@ -672,7 +671,7 @@ function main() {
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
-      case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
+      case 'OVR': for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
       case 'MEDIA': loadClips(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
@@ -1086,12 +1085,11 @@ function main() {
   }
 
   // ---------- the Game sheet ----------
-  // OVR on or off. Today a game followed is OVR on (MATCH GAME id / OFF); issue #40 makes it the server's own state
-  // (MATCH OVR ON|OFF): these two functions are all that changes then.
-  /** Is OVR on (the Game sheet shown, the server fetching)? */
-  const ovrOn = () => S.ovr.game != null;
-  /** Turn OVR on (following `game`) or off. */
-  const setOvr = (on, game) => act(on ? `MATCH GAME ${quote(game)}` : 'MATCH GAME OFF', on ? 'Follow game' : 'OVR off');
+  // OVR on or off is the server's (#40, MATCH OVR ON|OFF): every screen follows it.
+  /** Is the server's OVR connection on (the Game sheet shown, the server fetching the game chosen)? */
+  const ovrOn = () => !!S.ovr.on;
+  /** Turn the server's OVR connection on or off; the game chosen stays. */
+  const setOvr = on => act(on ? 'MATCH OVR ON' : 'MATCH OVR OFF', on ? 'OVR on' : 'OVR off');
   function sheetHeight() {
     const max = Math.max(170, $('stage').clientHeight - 230);
     return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
@@ -1128,7 +1126,8 @@ function main() {
     let cls = 'live', txt;
     const st = gameStart(), now = Date.now();
     const pending = !S.match.period && !S.match.final && ['home', 'away'].some(s => lineupState(S.roster && S.roster[s], st, now) !== 'ready');
-    if (!o.connected) { cls = 'live wait'; txt = 'Waiting for OVR'; }
+    if (!o.game) { cls = 'live wait'; txt = 'No game chosen'; }
+    else if (!o.connected) { cls = 'live wait'; txt = 'Waiting for OVR'; }
     else if (pending) { cls = 'live wait'; txt = 'Live · line-ups pending'; }
     else {
       txt = 'Live';
@@ -1410,18 +1409,19 @@ function main() {
     $('ovrsw').classList.toggle('on', on);
     $('ovrsw').setAttribute('aria-checked', on);
     $('ovrswl').textContent = on ? 'On' : 'Off';
-    const g = gameOf(), id = S.ovr.game || local.lastGame;
-    $('ovrgame').textContent = g ? `${g.home} – ${g.away} · today ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : 'The game last followed') : 'No game chosen';
+    const g = gameOf(), id = S.ovr.game;
+    $('ovrgame').textContent = g ? `${g.home} – ${g.away} · today ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : `Game ${id}`) : 'No game chosen';
     // Skin.
     for (const b of $('skin').children) b.classList.toggle('on', b.dataset.skin === local.skin);
     if (local.page === 'presets') drawPresetSetup();
     if (local.page === 'gametype') drawGameType();
   }
 
+  // The switch only turns the connection on or off; on with no game chosen, the day's games open to pick one.
   $('ovrsw').onclick = () => {
     if (ovrOn()) return setOvr(false);
-    const g = S.ovr.game || local.lastGame;
-    if (g) setOvr(true, g); else openGames();
+    setOvr(true);
+    if (!S.ovr.game) openGames();
   };
   $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
   async function openGames() {
@@ -1438,9 +1438,8 @@ function main() {
   $('gamelist').addEventListener('click', e => {
     const b = e.target.closest('[data-game]');
     if (!b) return;
-    local.lastGame = b.dataset.game; localStorage.setItem('rinkdj.lastGame', local.lastGame);
     $('gamelist').hidden = true;
-    setOvr(true, b.dataset.game);
+    act(`MATCH GAME ${quote(b.dataset.game)}`, 'Choose game');
   });
   $('skin').addEventListener('click', e => {
     const b = e.target.closest('[data-skin]');
@@ -1655,7 +1654,7 @@ function main() {
 
   setInterval(() => { if (S.up) tick(); else drawSheetHead(); }, 250);
   // The line-up has no event: read it again every 30 s while a game is followed (the server re-reads OVR's page).
-  setInterval(() => { if (S.up && S.ovr.game) loadRoster(); }, 30000);
+  setInterval(() => { if (S.up && ovrOn() && S.ovr.game) loadRoster(); }, 30000);
   render();
   claimName().then(connect);
 }
