@@ -560,7 +560,8 @@ mod tests {
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };
-        let st = State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
+        let st =
+            State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
         let json = serde_json::to_string(&st).unwrap();
         let back: State = serde_json::from_str(&json).unwrap();
         assert_eq!(back, st);

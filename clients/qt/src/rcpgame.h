@@ -162,7 +162,7 @@ private:
     QHash<QString, Pos> m_pos;
     QJsonObject m_match;
     qint64 m_matchAt = 0;
-    QJsonObject m_ovr; // game, polling, connected, last_update
+    QJsonObject m_ovr; // on, game, polling, connected, last_update (the server's OVR connection, #40)
     QStringList m_eventOrder;
     QHash<QString, QJsonObject> m_eventById;
     QHash<QString, int> m_seenAssists;

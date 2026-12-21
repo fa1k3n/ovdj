@@ -105,6 +105,16 @@ The Game Sheet Collapses, Opens And Maximizes
     Click    rcp-sheet-open
     Should Be Visible    rcp-pads
 
+The Game Sheet Follows The Server's OVR Connection
+    [Tags]    DC-35    DC-27
+    # Another screen turns the connection off (MATCH OVR OFF): the Game sheet goes here too, and comes back with it.
+    Fake    /fake/ovr?on=false
+    Should Not Be Visible    rcp-sheet
+    Take Screenshot    ovr-off
+    Fake    /fake/ovr?on=true
+    Should Be Visible    rcp-sheet
+    Text Should Contain    rcp-sheet-live    Live
+
 The Sound Output Lost Shows Loudly
     [Tags]    DC-33
     Fake    /fake/output?state=lost&error=The+USB+card+was+pulled

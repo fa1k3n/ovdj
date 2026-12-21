@@ -15,7 +15,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to"},
     {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
     {"START", "lane clip [ms]"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
-    {"MATCH", "INFO|SET|GAME|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"},
+    {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
     {"REQ", "id command"},
@@ -163,7 +163,7 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     }
     if (c == "MATCH") {
         if (n == 0)
-            return words({"INFO", "SET", "GAME", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});
+            return words({"INFO", "SET", "GAME", "OVR", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});
         const QString sub = a[0].toUpper();
         if ((sub == "READ" || sub == "UNREAD") && n == 1) {
             Cands out;
@@ -173,6 +173,8 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         }
         if (sub == "GAME" && n == 1)
             return words({"OFF"});
+        if (sub == "OVR" && n == 1)
+            return words({"ON", "OFF"});
         if (sub == "SET") {
             // keyword, value (SCORE has two)
             qsizetype i = 1;

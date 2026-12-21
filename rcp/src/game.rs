@@ -491,7 +491,10 @@ mod tests {
         assert_eq!(ev.len(), 1);
         assert_eq!(
             ev[0].body,
-            json!({"on": false, "game": "1", "polling": false, "connected": false, "last_update": "2026-12-20 10:20:00"}).as_object().unwrap().clone()
+            json!({"on": false, "game": "1", "polling": false, "connected": false, "last_update": "2026-12-20 10:20:00"})
+                .as_object()
+                .unwrap()
+                .clone()
         );
         assert_eq!((g.game.as_deref(), g.score), (Some("1"), (0, 1)));
         assert!(g.apply(&MatchOp::Set(Default::default())).is_ok());

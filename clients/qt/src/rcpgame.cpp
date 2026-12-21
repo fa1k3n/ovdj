@@ -73,10 +73,10 @@ RcpGame::RcpGame(RcpClient *client, bool enabled, QObject *parent)
     m_ticker.setInterval(250);
     connect(&m_ticker, &QTimer::timeout, this, &RcpGame::onTick);
     m_ticker.start();
-    // The line-up has no event: read again every 30 s while a game is followed.
+    // The line-up has no event: read again every 30 s while a game is followed (the OVR connection on).
     m_rosterTimer.setInterval(30000);
     connect(&m_rosterTimer, &QTimer::timeout, this, [this] {
-        if (m_up && !m_ovr.value("game").toString().isEmpty())
+        if (m_up && m_ovr.value("on").toBool() && !m_ovr.value("game").toString().isEmpty())
             loadRoster();
     });
     m_rosterTimer.start();
@@ -369,7 +369,7 @@ void RcpGame::applyMatch(const QJsonObject &m, bool full) {
     if (m.contains("clock"))
         m_matchAt = nowMs();
     const QJsonObject o = m.value("ovr").isObject() ? m.value("ovr").toObject() : m;
-    for (const char *k : {"game", "polling", "connected", "last_update"})
+    for (const char *k : {"on", "game", "polling", "connected", "last_update"})
         if (o.contains(k))
             m_ovr[k] = o.value(k);
     if (!o.contains("connected") && m.value("ovr").isBool())
@@ -513,7 +513,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         return;
     }
     if (name == "OVR") {
-        for (const char *k : {"game", "polling", "connected", "last_update"})
+        for (const char *k : {"on", "game", "polling", "connected", "last_update"})
             if (b.contains(k))
                 m_ovr[k] = b.value(k);
         gameChanged();
@@ -720,7 +720,9 @@ void RcpGame::buildLive() {
         for (const char *s : {"home", "away"})
             if (lineupState(m_roster.value(s).toObject(), st, t) != "ready")
                 pending = true;
-    if (!m_ovr.value("connected").toBool())
+    if (m_ovr.value("game").toString().isEmpty())
+        txt = "wait|No game chosen";
+    else if (!m_ovr.value("connected").toBool())
         txt = "wait|Waiting for OVR";
     else if (pending)
         txt = "wait|Live · line-ups pending";
@@ -772,7 +774,8 @@ static QString player(const QJsonValue &v) {
 
 void RcpGame::buildSheet() {
     const QString game = m_ovr.value("game").toString();
-    const bool show = !game.isEmpty();
+    // The server's OVR connection (#40): every screen shows the Game sheet while it is on.
+    const bool show = m_ovr.value("on").toBool();
     const QString tab = m_mode == "collapsed" ? QString() : m_tab;
     if (tab == "events")
         m_badge = 0;
