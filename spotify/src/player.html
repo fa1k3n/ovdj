@@ -47,8 +47,8 @@ function connect() {
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.op === "token") { token = m.token; tokenWaiters.splice(0).forEach((cb) => cb(token)); }
     else if (m.op === "load") load(m);
-    else if (m.op === "pause") { loadSeq++; player && player.pause(); }
-    else if (m.op === "resume") player && player.resume();
+    else if (m.op === "pause") { loadSeq++; loading = null; player && player.pause(); }
+    else if (m.op === "resume") { if (loading) loading.play = true; else player && player.resume(); }
   };
 }
 
@@ -83,7 +83,8 @@ function onState(s) {
   }
 }
 
-async function api(method, path, body) {
+// `still` says whether the answer is still wanted: a later load or a pause ends the tries.
+async function api(method, path, body, still) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (!token) await freshToken();
     const r = await fetch("https://api.spotify.com/v1" + path, {
@@ -97,25 +98,64 @@ async function api(method, path, body) {
     if (r.status === 401) { token = null; continue; }
     // Right after the player registers, Spotify may not know the device yet.
     if (r.status === 404 && attempt < 2) { await sleep(700); continue; }
+    // Too many requests (#94): again when Spotify says, else after 1 and 2 s. Not when that is long: the song fails.
+    const wait = Number(r.headers.get("Retry-After")) || attempt + 1;
+    if (r.status === 429 && attempt < 2 && wait <= 5) {
+      show(`Spotify asks to wait ${wait} s`);
+      await sleep(wait * 1000);
+      if (!still()) return { ok: false, status: r.status, msg };
+      continue;
+    }
     return { ok: false, status: r.status, msg };
   }
   return { ok: false, status: 0, msg: "no answer" };
 }
 
+// The load under way: whether the track plays once it is there. A resume while a cue loads makes it play.
+let loading = null;
+
 async function load({ uri, ms, play }) {
-  const id = ++loadSeq;
-  const t0 = performance.now();
-  if (!deviceId) { fail("load", "the player is not registered with Spotify yet", uri); return; }
-  status(`Loading ${uri}`);
-  const r = await api("PUT", `/me/player/play?device_id=${deviceId}`, { uris: [uri], position_ms: ms });
-  if (id !== loadSeq) return;
-  if (!r.ok) { fail("load", `Spotify would not play it (${r.status}): ${r.msg}`, uri); return; }
-  const ok = await waitFor((s) => matches(s, uri) && !s.loading, 10000);
-  if (id !== loadSeq) return;
-  if (!ok) { fail("load", "Spotify did not start the track within 10 s", uri); return; }
-  if (!play) await player.pause();
-  status(play ? `Playing ${uri}` : `Cued ${uri}`);
-  send({ ev: "loaded", uri, took: Math.round(performance.now() - t0) });
+  const id = ++loadSeq, t0 = performance.now(), it = { play };
+  loading = it;
+  try {
+    if (!deviceId) { fail("load", "the player is not registered with Spotify yet", uri); return; }
+    if (!(await seek(id, uri, ms))) {
+      if (id !== loadSeq) return;
+      status(`Loading ${uri}`);
+      last = null; // what the player says after the request, not before it
+      const r = await api("PUT", `/me/player/play?device_id=${deviceId}`, { uris: [uri], position_ms: ms }, () => id === loadSeq);
+      if (id !== loadSeq) return;
+      if (!r.ok) { fail("load", `Spotify would not play it (${r.status}): ${r.msg}`, uri); return; }
+      const ok = await waitFor((s) => matches(s, uri) && !s.loading, 10000);
+      if (id !== loadSeq) return;
+      if (!ok) { fail("load", "Spotify did not start the track within 10 s", uri); return; }
+      if (!it.play) await player.pause();
+    } else if (it.play) await player.resume();
+    if (id !== loadSeq) return;
+    status(it.play ? `Playing ${uri}` : `Cued ${uri}`);
+    send({ ev: "loaded", uri, took: Math.round(performance.now() - t0) });
+  } finally {
+    if (loading === it) loading = null;
+  }
+}
+
+// The track that is in the player already is only moved, paused: no request to Spotify's Web API, which refuses many in
+// a row (#94). False when it is not there, or does not move.
+async function seek(id, uri, ms) {
+  const there = await player.getCurrentState();
+  if (id !== loadSeq || !matches(there, uri) || there.loading) return false;
+  try {
+    if (!there.paused) await player.pause();
+    if (id !== loadSeq) return false;
+    await player.seek(ms);
+    for (let i = 0; i < 20 && id === loadSeq; i++) {
+      const s = await player.getCurrentState();
+      if (!matches(s, uri)) return false;
+      if (s.paused && Math.abs(s.position - ms) < 250) return true;
+      await sleep(25);
+    }
+  } catch (e) { show(`seek: ${e}`); }
+  return false;
 }
 
 window.onSpotifyWebPlaybackSDKReady = () => {
