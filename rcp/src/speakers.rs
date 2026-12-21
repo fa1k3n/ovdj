@@ -773,15 +773,22 @@ impl Cpal {
     fn find(&mut self, id: Option<&str>) -> Result<rodio::Device, String> {
         use rodio::DeviceTrait;
         use rodio::cpal::traits::HostTrait;
-        let host = self.host();
-        let dev = match id {
-            None => host.default_output_device(),
-            Some(id) => host.output_devices().map_err(|e| e.to_string())?.find(|d| d.id().is_ok_and(|x| x.id() == id)),
-        };
-        dev.ok_or_else(|| match id {
-            None => "no default output device".to_string(),
-            Some(id) => format!("{id} is not there"),
-        })
+        // Without an answer from the sound server the connection may be dead (the computer slept, the server
+        // restarted), and it never comes back by itself: connect again next time. The default device says only
+        // that there is none, not why.
+        match id {
+            None => self.host().default_output_device().ok_or_else(|| {
+                self.host = None;
+                "no default output device".to_string()
+            }),
+            Some(id) => match self.host().output_devices() {
+                Ok(mut found) => found.find(|d| d.id().is_ok_and(|x| x.id() == id)).ok_or_else(|| format!("{id} is not there")),
+                Err(e) => {
+                    self.host = None;
+                    Err(e.to_string())
+                }
+            },
+        }
     }
 }
 
@@ -822,7 +829,10 @@ impl Backend for Cpal {
         let gone: Arc<Mutex<Option<String>>> = Arc::default();
         let g = gone.clone();
         let mut s = DeviceSinkBuilder::from_device(d)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| {
+                self.host = None;
+                e.to_string()
+            })?
             .with_error_callback(move |e: rodio::CpalError| match e.kind() {
                 CpalErrorKind::DeviceNotAvailable | CpalErrorKind::HostUnavailable | CpalErrorKind::StreamInvalidated => {
                     *lock(&g) = Some(e.to_string());
