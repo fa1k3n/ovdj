@@ -347,6 +347,8 @@ pub struct Channel {
     pub duck: f64,
     /// How the channel's levels map to gain.
     pub curve: Curve,
+    /// How loud its songs should be, LUFS; None: as they are.
+    pub loudness: Option<f64>,
     pub lanes: BTreeMap<u32, Lane>,
     /// The sound outputs (`[[channel]] outputs` in `default.toml`, numbered from 1) and how each is, as the
     /// audio edge last said; none until the setup or an edge says.
@@ -466,6 +468,11 @@ pub enum Audio {
         channel: u32,
         curve: Curve,
     },
+    /// How loud the channel's songs should be, LUFS, from the next one that starts; None: as they are.
+    Loudness {
+        channel: u32,
+        target: Option<f64>,
+    },
     /// Silence on one output of the channel (counted from 1), or sound again, from where the channel's mix is.
     Mute {
         channel: u32,
@@ -536,6 +543,8 @@ pub const END_FADE: u64 = 1000;
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
     pub media: BTreeMap<String, ClipInfo>,
+    /// How many of the media folder's files have their loudness measured, and of how many; None: nothing measures.
+    pub measured: Option<(usize, usize)>,
     /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
     /// under another name.
     pub missing: BTreeSet<String>,
@@ -602,6 +611,7 @@ impl Core {
     /// ([`Core::with_channels`]); the lanes from the saved state, or from a game type a screen loads.
     pub fn new() -> Core {
         Core {
+            measured: None,
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
             missing: BTreeSet::new(),
@@ -620,7 +630,8 @@ impl Core {
     pub fn with_channels(ids: impl IntoIterator<Item = u32>) -> Core {
         let mut c = Core::new();
         for id in ids {
-            c.channels.insert(id, Channel { master: 1.0, duck: 1.0, curve: Curve::default(), lanes: BTreeMap::new(), outputs: Vec::new() });
+            c.channels
+                .insert(id, Channel { master: 1.0, duck: 1.0, curve: Curve::default(), loudness: None, lanes: BTreeMap::new(), outputs: Vec::new() });
         }
         c
     }
@@ -1135,6 +1146,20 @@ impl Core {
                     ch.curve = *curve;
                     fx.ev("MIXER", json!({"channel": channel, "property": "CURVE", "curve": curve.name()}));
                     fx.audio.push(Audio::Curve { channel: *channel, curve: *curve });
+                }
+                Reply::Ok
+            }
+            Command::Loudness { channel, target } => {
+                let ch = self.channels.get_mut(channel).ok_or(401u16)?;
+                let Some(target) = *target else {
+                    return Ok((Reply::One(ch.loudness.map_or("OFF".into(), |t| format!("{t:.1}"))), fx));
+                };
+                if ch.loudness != target {
+                    ch.loudness = target;
+                    // What was told ahead is told again, for its new level.
+                    ch.lanes.values_mut().for_each(|l| l.ahead = None);
+                    fx.ev("MIXER", json!({"channel": channel, "property": "LOUDNESS", "target": target}));
+                    fx.audio.push(Audio::Loudness { channel: *channel, target });
                 }
                 Reply::Ok
             }
@@ -2264,7 +2289,7 @@ impl Core {
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
         let layers: Map<String, Value> =
             ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
-        let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "layers": layers});
+        let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "loudness": ch.loudness, "layers": layers});
         if !ch.outputs.is_empty() {
             let o = outputs_json(c, ch);
             v["output"] = json!({"state": o["output"], "error": o["error"]});
@@ -2379,7 +2404,13 @@ impl Core {
         match a {
             None => {
                 let chans: Map<String, Value> = self.channels.iter().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
-                Ok(json!({"channels": chans}))
+                {
+                    let mut v = json!({"channels": chans});
+                    if let Some((n, of)) = self.measured {
+                        v["loudness"] = json!({"measured": n, "of": of});
+                    }
+                    Ok(v)
+                }
             }
             Some(Addr { channel, layer: None }) => {
                 let ch = self.channels.get(&channel).ok_or(401u16)?;
@@ -2820,6 +2851,25 @@ mod tests {
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
         c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
+    }
+
+    /// Requirements: RP-105.
+    #[test]
+    fn the_loudness_is_a_channel_setting() {
+        let mut c = core();
+        let set = |t| Command::Loudness { channel: 1, target: t };
+        assert_eq!(c.apply(&set(None), 0).unwrap().0, Reply::One("OFF".into()), "off by default");
+        let (_, fx) = c.apply(&set(Some(Some(-14.0))), 0).unwrap();
+        assert_eq!(fx.events[0].body, *json!({"channel": 1, "property": "LOUDNESS", "target": -14.0}).as_object().unwrap());
+        assert_eq!(fx.audio, [Audio::Loudness { channel: 1, target: Some(-14.0) }]);
+        assert_eq!(c.apply(&set(None), 0).unwrap().0, Reply::One("-14.0".into()));
+        assert!(c.apply(&set(Some(Some(-14.0))), 0).unwrap().1.events.is_empty(), "no news");
+        let info = c.info(None, 0).unwrap();
+        assert_eq!((&info["channels"]["1"]["loudness"], &info["channels"]["2"]["loudness"]), (&json!(-14.0), &json!(null)), "per channel");
+        assert_eq!(info.get("loudness"), None, "nothing measures");
+        c.measured = Some((3, 5));
+        assert_eq!(c.info(None, 0).unwrap()["loudness"], json!({"measured": 3, "of": 5}));
+        assert_eq!(c.apply(&Command::Loudness { channel: 9, target: None }, 0).unwrap_err(), 401);
     }
 
     /// Requirements: RP-20.

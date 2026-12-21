@@ -327,6 +327,21 @@ has equal power (a quarter of a sine), so two songs crossfading are as loud toge
 The channel's state in `SUBSCRIBE` and `INFO` has `"curve": "SQUARE"`. A curve is a channel's, not a lane's:
 `MIXER 1-60 CURVE …` is `403`.
 
+**Equally loud songs.** How loud the channel's songs are made to be (#109):
+
+    MIXER 1 LOUDNESS               → 201 MIXER OK, then OFF or the target in LUFS (-18.0)
+    MIXER 1 LOUDNESS OFF|-18       → 202 MIXER OK, and on STATE when it changed:
+    101 MIXER
+    {"seq":3,"rev":5,"channel":1,"property":"LOUDNESS","target":-18.0}
+
+Off (`null`) by default; from −30 to −8. The server measures every file in the media folder once, in the background (EBU
+R 128: integrated loudness and true peak), and keeps it with the media index. A song that is louder than the target is
+lowered to it; a quieter one is raised, but never so far that its peaks pass −1 dBTP: it then stays quieter than the
+others. It holds from the next song that starts, multiplies with every level, and does not go through the curve. A song
+not measured yet, and a streaming service's, play as they are. The channel's state in `SUBSCRIBE` and `INFO` has
+`"loudness"`, and beside `"channels"` is how far the measuring is, `"loudness": {"measured": 12, "of": 20}`, which
+`101 LOUDNESS` says again for each file.
+
 **The sound output.** The server says how each output of each channel is (#58, "Sound outputs" above), so every
 screen can warn the operator:
 

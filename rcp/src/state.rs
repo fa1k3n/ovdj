@@ -145,6 +145,9 @@ pub struct SavedMixer {
     pub mastervolume: f64,
     pub duck: f64,
     pub curve: String,
+    /// LUFS; None: off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<f64>,
 }
 
 /// DATA/rcp-state.json.
@@ -245,7 +248,10 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
 }
 
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
-    core.channels.iter().map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: ch.duck, curve: ch.curve.name().into() })).collect()
+    core.channels
+        .iter()
+        .map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: ch.duck, curve: ch.curve.name().into(), loudness: ch.loudness }))
+        .collect()
 }
 
 /// A file from before AUTO (or LOOP) has none: its lane gets what the lanes built in then had. Intermission (1-10)
@@ -329,6 +335,8 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
         ch.curve = Curve::parse(&m.curve).unwrap_or_default();
         let target = Addr { channel: *c, layer: None };
         audio.push(Audio::Curve { channel: *c, curve: ch.curve });
+        ch.loudness = m.loudness.filter(|t| (-30.0..=-8.0).contains(t));
+        audio.push(Audio::Loudness { channel: *c, target: ch.loudness });
         audio.push(Audio::Level { target, prop: MixerProp::MasterVolume, level: ch.master, ms: 0 });
         audio.push(Audio::Level { target, prop: MixerProp::Duck, level: ch.duck, ms: 0 });
     }
@@ -698,6 +706,7 @@ mod tests {
         .unwrap();
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
+        c.apply(&Command::Loudness { channel: 1, target: Some(Some(-16.0)) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()), ..SavedMatch::default() };
         let st =
             State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
@@ -708,6 +717,7 @@ mod tests {
         let mut fresh = core();
         let audio = apply_mixer(&mut fresh, &back.mixer);
         assert!(audio.contains(&Audio::Curve { channel: 1, curve: Curve::Log }));
+        let audio_mixer = audio;
         let audio = apply_show(&mut fresh, &back.show);
         assert!(audio.contains(&Audio::Level { target: at(60), prop: MixerProp::Volume, level: 0.7, ms: 0 }));
         assert!(fresh.running(1_000).is_empty(), "nothing plays");
@@ -729,6 +739,8 @@ mod tests {
         assert!(goal.auto && goal.mix == 0, "AUTO ON MIX 0 is kept");
         assert_eq!(goal.starts["goals/a"], 24_000);
         assert_eq!(fresh.channels[&1].curve, Curve::Log);
+        assert_eq!(fresh.channels[&1].loudness, Some(-16.0));
+        assert!(audio_mixer.contains(&Audio::Loudness { channel: 1, target: Some(-16.0) }));
         assert_eq!(show(&fresh, &m), back.show, "the same show again");
     }
 

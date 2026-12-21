@@ -628,12 +628,13 @@ impl Voice for FileVoice {
         let ms = frames.saturating_sub(self.base) * 1000 / self.rate.get() as u64;
         Heard { position: Some(self.from + ms), length: self.length, ended: self.legs.ctl.ended() }
     }
-    fn follow(&mut self, next: Option<(&Path, u64)>, at: Option<u64>, fade: u64) -> Result<bool, String> {
+    fn follow(&mut self, next: Option<(&Path, u64, f32)>, at: Option<u64>, fade: u64) -> Result<bool, String> {
         let frames = |ms: u64| ms * self.rate.get() as u64 / 1000;
         let (told, next) = match next {
             None => (None, None),
-            Some((path, from)) => {
+            Some((path, from, gain)) => {
                 let (dec, length) = open_file(path, from)?;
+                let dec = dec.amplify(gain);
                 let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
                 let src: Box<dyn Source + Send> =
                     if same { Box::new(dec) } else { Box::new(rodio::source::UniformSourceIterator::new(dec, self.channels, self.rate)) };
@@ -836,11 +837,11 @@ impl<B: Backend> Speakers<B> {
 }
 
 impl<B: Backend> Device for Speakers<B> {
-    fn open(&mut self, channel: u32, path: &Path, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
+    fn open(&mut self, channel: u32, path: &Path, from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String> {
         // The file is checked even without a device, so a missing file shows before the match.
         let (dec, length) = open_file(path, from)?;
         let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
-        let src = Splice::new(Box::new(dec), splice.clone());
+        let src = Splice::new(Box::new(dec.amplify(gain)), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default()) else { return Ok(None) };
         Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None })))
     }
@@ -1292,14 +1293,14 @@ mod tests {
         assert_eq!(h[1].2.name.as_deref(), Some("bt speaker"), "the description, for people");
         assert_eq!((fake.opened("usb"), fake.opened("bt")), (1, 1), "channels 1 and 2 share the usb stream");
         let f = wav(8000);
-        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
         assert!(fake.pull("usb", 4).iter().all(|x| *x == 0.0), "silent until its first levels");
         v.levels(&full());
         let (a, b) = (fake.pull("usb", 200), fake.pull("bt", 200));
         assert_eq!(a, b, "the same samples on both");
         assert!(near(a[0], at(0)) && near(a[198], at(99)) && near(a[199], -at(99)), "{} {}", a[198], a[199]);
         // Channel 2's voice is mixed into the same stream.
-        let mut v2 = s.open(2, f.path(), 0).unwrap().unwrap();
+        let mut v2 = s.open(2, f.path(), 0, 1.0).unwrap().unwrap();
         v2.levels(&full());
         assert_eq!(fake.sources("usb").len(), 2);
         assert_eq!(fake.sources("bt").len(), 1, "channel 2 is not on bt");
@@ -1318,7 +1319,7 @@ mod tests {
         let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
         assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (1, 2, "ok")], "the muted output is opened too");
         let f = wav(8000);
-        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
         v.levels(&full());
         assert_eq!(fake.sources("default"), [(2, PLAYING)], "it plays, silent");
         assert_eq!(fake.pull("usb", 1000).len(), 1000);
@@ -1341,7 +1342,7 @@ mod tests {
         let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), ("default", true)])]);
         s.check(0);
         let f = wav(16_000);
-        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
         v.levels(&full());
         fake.pull("usb", 400);
         fake.pull("default", 400);
@@ -1379,8 +1380,8 @@ mod tests {
         assert_eq!(states(&h), [(1, 1, "missing")]);
         assert_eq!(h[0].2.error.as_deref(), Some("No sound output: bluez_output.speaker is not there"));
         let f = wav(800);
-        assert!(s.open(1, f.path(), 0).unwrap().is_none(), "no output: no voice (the hub plays it when one is there)");
-        assert!(s.open(1, Path::new("/no/such.wav"), 0).is_err(), "a missing file still shows");
+        assert!(s.open(1, f.path(), 0, 1.0).unwrap().is_none(), "no output: no voice (the hub plays it when one is there)");
+        assert!(s.open(1, Path::new("/no/such.wav"), 0, 1.0).is_err(), "a missing file still shows");
         s.check(1999);
         assert_eq!(fake.opened("bluez_output.speaker"), 1);
         fake.plug("bluez_output.speaker");
@@ -1396,7 +1397,7 @@ mod tests {
         let mut s = Speakers::new(fake.clone(), &[r, route(2, &[("default", false)])]);
         s.check(0);
         let f = wav(8000);
-        let mut v = s.open(1, f.path(), 0).unwrap().unwrap();
+        let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
         v.levels(&full());
         assert_eq!(fake.sources("default"), [(1, PLAYING)], "one channel");
         let m = fake.pull("default", 100);
@@ -1405,7 +1406,7 @@ mod tests {
         let buf = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), vec![0.5, 0.1, 1.0, 0.0]);
         assert_eq!(Mono::new(buf).collect::<Vec<_>>(), [0.3, 0.5]);
         // Channel 2 is not mono.
-        let mut v2 = s.open(2, f.path(), 0).unwrap().unwrap();
+        let mut v2 = s.open(2, f.path(), 0, 1.0).unwrap().unwrap();
         v2.levels(&full());
         assert_eq!(fake.sources("default")[1], (2, PLAYING));
     }
@@ -1476,7 +1477,7 @@ mod tests {
     fn playing(fake: &Fake, path: &Path) -> Box<dyn Voice> {
         let mut s = Speakers::new(fake.clone(), &[route(1, &[("default", false)])]);
         s.check(0);
-        let mut v = s.open(1, path, 0).unwrap().unwrap();
+        let mut v = s.open(1, path, 0, 1.0).unwrap().unwrap();
         v.levels(&full());
         v
     }
@@ -1489,7 +1490,7 @@ mod tests {
         let mut v = playing(&fake, f.path());
         frames(&fake, 1000);
         // At 500 ms (frame 4000) go on from 750 ms (frame 6000).
-        assert!(v.follow(Some((f.path(), 750)), Some(500), 0).unwrap());
+        assert!(v.follow(Some((f.path(), 750, 1.0)), Some(500), 0).unwrap());
         assert!(!v.switched());
         let out = frames(&fake, 4000);
         for (i, x) in out.iter().enumerate() {
@@ -1505,7 +1506,7 @@ mod tests {
         let ms = v.heard().position.unwrap();
         assert!((875..=883).contains(&ms), "where it is in the new song, by the 64 frames it takes at a time: {ms}");
         // Again, from the new song: over a crossfade of 100 ms, ending at 950 ms of it.
-        assert!(v.follow(Some((f.path(), 0)), Some(950), 100).unwrap());
+        assert!(v.follow(Some((f.path(), 0, 1.0)), Some(950), 100).unwrap());
         let out = frames(&fake, 1500);
         // It is past where the new song should start: at once then, from the next 64 frames it takes (frame 5056). Half way,
         // 400 frames in, the old one is at 7456 and the new one at 400, each at 0.707: as loud as either alone.
@@ -1514,12 +1515,12 @@ mod tests {
         assert!((out[56 + 800 + 10] - 810.0).abs() < 1.0, "then the new one alone");
         assert!(v.switched());
         // Called off: the song plays on.
-        assert!(v.follow(Some((f.path(), 0)), Some(300), 0).unwrap());
+        assert!(v.follow(Some((f.path(), 0, 1.0)), Some(300), 0).unwrap());
         assert!(v.follow(None, None, 0).unwrap());
         let out = frames(&fake, 3000);
         assert!(out.windows(2).all(|w| (w[1] - w[0] - 1.0).abs() < 1.0), "no jump");
         assert!(!v.switched());
-        assert!(v.follow(Some((Path::new("/nothing/here.wav"), 0)), None, 0).is_err());
+        assert!(v.follow(Some((Path::new("/nothing/here.wav"), 0, 1.0)), None, 0).is_err());
     }
 
     /// Requirements: RP-95.
@@ -1528,7 +1529,7 @@ mod tests {
         let (a, b) = (wav(3000), wav(2000));
         let fake = Fake::with(&[]);
         let mut v = playing(&fake, a.path());
-        v.follow(Some((b.path(), 0)), None, 0).unwrap();
+        v.follow(Some((b.path(), 0, 1.0)), None, 0).unwrap();
         let out = frames(&fake, 5000);
         for i in [2000, 2998, 2999, 3001, 3002, 3100, 4999] {
             let want = if i < 3000 { i } else { i - 3000 } as f32;
@@ -1546,7 +1547,7 @@ mod tests {
         let w: Vec<&str> = w.split(' ').collect();
         let fake = Fake::with(&[]);
         let mut v = playing(&fake, Path::new(w[0]));
-        v.follow(Some((Path::new(w[2]), w[3].parse().unwrap())), Some(w[1].parse().unwrap()), 0).unwrap();
+        v.follow(Some((Path::new(w[2]), w[3].parse().unwrap(), 1.0)), Some(w[1].parse().unwrap()), 0).unwrap();
         let out = fake.pull("default", 2 * 44_100 * 14);
         std::fs::write(w[4], out.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>()).unwrap();
     }
