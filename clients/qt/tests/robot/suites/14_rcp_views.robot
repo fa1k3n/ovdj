@@ -83,6 +83,7 @@ Planning Shows What Each Press Plays And Moves It
     RCP Log Should Contain    → MOVE 1-20 PLAN 2 1
     Text Should Be    plan-1-20-0    › Warmup Mix
     # taken off, both its songs
+    # ✕ shows when the mouse is there
     Click    plan-1-40-0-remove
     RCP Log Should Contain    → CLEAR 1-40 PLAN 1 COUNT 2
     Should Not Be Visible    plan-1-40-0
@@ -109,7 +110,7 @@ Planning Shows What Each Press Plays And Moves It
 
 A Lane Stays Where It Is Scrolled To
     [Tags]    DC-60
-    FOR    ${i}    IN RANGE    6
+    FOR    ${i}    IN RANGE    14
         RCP Send    LOADBG 1-40 goals/rock-the-rink
         RCP Send    LOADBG 1-40 pause/organ-loop
     END
@@ -129,10 +130,10 @@ A Lane Stays Where It Is Scrolled To
     RCP Send    PLAY 1-40
     Text Should Be    plan-1-40-0    ▶ Organ Loop
     RCP Send    CLEAR 1-40 PLAN 4
-    Should Not Be Visible    plan-1-40-11
+    Should Not Be Visible    plan-1-40-27
     Item Property Should Be    plan-1-40-strip    contentX    ${x}
     RCP Send    STOP 1-40 MIX 0
-    RCP Send    CLEAR 1-40 PLAN 1 COUNT 11
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 27
 
 The Timeline Makes A Mix And Takes It Apart
     [Tags]    DC-62

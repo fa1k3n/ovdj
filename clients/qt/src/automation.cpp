@@ -277,21 +277,23 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     }
     if (op == "click") {
         reveal(it);
+        QQuickWindow *w = it->window();
+        const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        const QPointF g = w ? w->mapToGlobal(p) : p;
+        const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
+        // the mouse gets there first, as a hand's does: some things show only then
+        QMouseEvent move(QEvent::MouseMove, p, p, g, Qt::NoButton, Qt::NoButton, Qt::NoModifier, dev);
+        if (w && it->isVisible())
+            QCoreApplication::sendEvent(w, &move);
         if (!shown(it))
             return fail(name + " is not visible");
         if (!it->isEnabled())
             return fail(name + " is disabled");
-        QQuickWindow *w = it->window();
-        const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
         if (!w || !QRectF(QPointF(0, 0), w->size()).contains(p))
             return fail(name + " is outside the window");
         const Qt::MouseButton b = req.value("button").toString() == "right" ? Qt::RightButton : Qt::LeftButton;
-        const QPointF g = w->mapToGlobal(p);
-        const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
-        QMouseEvent move(QEvent::MouseMove, p, p, g, Qt::NoButton, Qt::NoButton, Qt::NoModifier, dev);
         QMouseEvent press(QEvent::MouseButtonPress, p, p, g, b, b, Qt::NoModifier, dev);
         QMouseEvent release(QEvent::MouseButtonRelease, p, p, g, b, Qt::NoButton, Qt::NoModifier, dev);
-        QCoreApplication::sendEvent(w, &move);
         QCoreApplication::sendEvent(w, &press);
         QCoreApplication::sendEvent(w, &release);
         return {{"ok", true}};
