@@ -10,6 +10,8 @@ class Settings : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString skin READ skin WRITE setSkin NOTIFY skinChanged)
     Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY fullScreenChanged)
+    /// The height of every lane in the timeline, px.
+    Q_PROPERTY(int laneHeight READ laneHeight WRITE setLaneHeight NOTIFY laneHeightChanged)
     /// Planning's timeline instead of its covers (#98).
     Q_PROPERTY(bool timeline READ timeline WRITE setTimeline NOTIFY timelineChanged)
     Q_PROPERTY(bool covers READ covers WRITE setCovers NOTIFY coversChanged)
@@ -28,6 +30,8 @@ public:
     QString skin() const { return m_skin; }
     /// Ignores a skin that doesn't exist.
     void setSkin(const QString &skin);
+    int laneHeight() const { return m_laneHeight; }
+    void setLaneHeight(int px);
     bool timeline() const { return m_timeline; }
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
@@ -68,6 +72,7 @@ signals:
     void fullScreenChanged();
     void coversChanged();
     void timelineChanged();
+    void laneHeightChanged();
     void deckChanged();
     void deckSkinChanged();
     void deckBrightnessChanged();
@@ -80,6 +85,7 @@ private:
     bool m_fullScreen;
     bool m_covers;
     bool m_timeline;
+    int m_laneHeight;
     bool m_deck;
     QString m_deckSkin;
     int m_deckBrightness;

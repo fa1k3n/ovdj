@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import RinkDJ.Core
 
-// Planning's timeline (#98): the lane that is open shows its mixes by the second, with their sound; the others are thin
-// rows to drop things on. A mix is dragged by the bar above it, one song by its body, and a transition from the tools onto
+// Planning's timeline (#98): every lane shows its mixes by the second, with their sound, all at one scale and one height,
+// as an editor's tracks. A mix is dragged by the bar above it, one song by its body, and a transition from the tools onto
 // the place between two songs, which makes them one mix. Edges and the round handle of a fade-out are dragged. What is
 // clicked is set in the panel below. A song is known by its place in the lane's plan, 1 the first. Times in seconds.
 Item {
@@ -16,7 +16,17 @@ Item {
     property real inset: 0 // the tools begin here
     property real scale: 14 // px a second
     readonly property real gap: 54 // between two mixes: the next press
-    readonly property int thin: 34
+    // every lane's height; low ones show the bars of their mixes alone
+    readonly property int tall: AppSettings.laneHeight
+    readonly property int inner: tall - 54 // a song's
+    function size(px) {
+        const was = tall + col.spacing
+        AppSettings.laneHeight = Math.round(px)
+        // the lane that is chosen stays where it is, when it is in sight; else the one in the middle
+        const now = tall + col.spacing, i = pads.findIndex(l => l.addr === opened), y = i * was - rows.contentY
+        const to = y > -was / 2 && y < rows.height - was / 2 ? i * now - Math.max(0, y) : (rows.contentY + rows.height / 2) * now / was - rows.height / 2
+        rows.contentY = Math.max(0, Math.min(Math.max(0, rows.contentHeight - rows.height), to))
+    }
 
     // ---- what is selected: {addr, place, kind}, kind "song", "join" (how the song follows the one before) or "end"
     property var sel: null
@@ -33,7 +43,7 @@ Item {
         const f = sel && sel.addr === opened ? find(sel.addr, sel.place) : null
         return !f || (sel.kind === "join" && !f.before) || (sel.kind === "end" && !f.last) ? null : f
     }
-    function pick(addr, place, kind) { sel = { addr: addr, place: place, kind: kind }; forceActiveFocus() }
+    function pick(addr, place, kind) { open = addr; sel = { addr: addr, place: place, kind: kind }; forceActiveFocus() }
     function sec(s) { return s < 0.05 ? "0 s" : (Math.round(s * 10) / 10) + " s" }
 
     // ---- where everything is
@@ -57,28 +67,62 @@ Item {
         }
         return { songs: out, sec: at, w: Math.max(40, (at + off) * scale) }
     }
-    function fit(width) {
-        const m = lane && (lane.mixes.find(x => x.st === "n" || x.st === "p") || lane.mixes[0])
-        if (!m) return
-        const all = layout(opened, m.songs).sec
-        scale = Math.max(3, Math.min(40, (width - 60) / Math.max(5, all)))
-    }
-    // a song's length may come after the lane was opened: fit it again, until the scale or a song was touched
+    // at first the first lane's next mix fills the width; a song's length may come later: until the scale or a song was touched
     property bool touched: false
-    readonly property string lengths: lane ? lane.mixes.map(m => m.songs.map(s => s.length)).join() : ""
-    onLengthsChanged: if (!touched) Qt.callLater(refit)
+    readonly property var first: { const l = pads.find(x => x.mixes.length); return l ? l.mixes.find(x => x.st === "n" || x.st === "p") || l.mixes[0] : null }
+    readonly property string lengths: first ? first.songs.map(s => s.length).join() : ""
+    onLengthsChanged: Qt.callLater(fit)
     onHeldChanged: if (held) touched = true
     onEdgeChanged: if (edge) touched = true
-    function refit() { const s = strip(); if (s) fit(s.width) }
-    function zoom(by) {
+    function fit() { if (first && !touched) scale = Math.max(3, Math.min(40, (width - 220) / Math.max(5, layout("", first.songs).sec))) }
+    // px a second, at least and at most
+    readonly property real least: .4
+    readonly property real most: 150
+    // the whole of the chosen lane in sight; asked again, back to where it was
+    property var before: null
+    function whole() {
+        const l = lanes.itemAt(pads.findIndex(x => x.addr === opened))
+        if (!l || !l.geo.length) return
+        if (before) {
+            const b = before
+            scale = b.scale; l.strip.contentX = b.x; before = null
+            return
+        }
+        const b = { scale: scale, x: l.strip.contentX }, sec = l.geo.reduce((a, g) => a + g.sec, 0)
         touched = true
-        const s = strip(), mid = s ? (s.contentX + s.width / 2) / scale : 0
-        scale = Math.max(2, Math.min(150, scale * by))
-        if (s) s.contentX = Math.max(0, Math.min(Math.max(0, s.contentWidth - s.width), mid * scale - s.width / 2))
+        scale = Math.max(least, Math.min(most, (l.strip.width - 20 - gap * (l.geo.length - 1)) / Math.max(1, sec)))
+        for (let i = 0; i < lanes.count; ++i) lanes.itemAt(i).strip.contentX = 0
+        before = b
     }
-    function strip() { const i = pads.findIndex(l => l.addr === opened), r = i < 0 ? null : lanes.itemAt(i); return r ? r.strip : null }
-    onOpenedChanged: { sel = null; touched = false; Qt.callLater(() => { const s = strip(); if (s) { fit(s.width); s.contentX = 0 } }) }
-    Component.onCompleted: Qt.callLater(() => { const s = strip(); if (s) fit(s.width) })
+    // close to what is selected: a transition, an end or a song; else the next mix
+    function detail() {
+        const l = lanes.itemAt(pads.findIndex(x => x.addr === opened))
+        if (!l || !l.geo.length) return
+        const m = cur ? cur.mix : Math.max(0, lane.mixes.findIndex(x => x.st === "n" || x.st === "p")), i = cur ? cur.i : 0, kind = cur ? sel.kind : "mix"
+        const o = lane.mixes[m].songs[i], w = l.strip.width
+        const sec = kind === "join" ? Math.max(8, 2 * o.joinSec + 4) : kind === "end" ? Math.max(8, 2 * o.fade + 4) : kind === "song" ? o.end - o.start : l.geo[m].sec
+        touched = true; before = null
+        scale = Math.max(least, Math.min(most, (w - 40) / Math.max(1, sec)))
+        const g = l.geo[m], p = g.songs[i]
+        const mid = kind === "join" ? g.x + p.x + (o.join === "mix" ? o.joinSec * scale / 2 : 0) : kind === "end" ? g.x + p.x + p.w - o.fade * scale / 2 : kind === "song" ? g.x + p.x + p.w / 2 : g.x + g.w / 2
+        l.strip.contentX = Math.max(0, Math.min(Math.max(0, l.strip.contentWidth - w), mid - w / 2))
+    }
+    // what is at `at` in the strip `on` stays there; in the others their middle, or their beginning
+    function zoom(by, on, at) {
+        touched = true
+        const was = scale, all = []
+        for (let i = 0; i < lanes.count; ++i) {
+            const l = lanes.itemAt(i), f = l.strip, x = f === on ? at : f.contentX > 0 ? f.width / 2 : 0
+            // the room before and between the mixes does not grow
+            all.push({ f: f, x: x, c: f.contentX + x, still: 10 + gap * l.geo.filter((g, k) => k > 0 && g.x <= f.contentX + x).length })
+        }
+        scale = Math.max(least, Math.min(most, scale * by))
+        before = null
+        for (const a of all)
+            a.f.contentX = a.x === 0 && a.f !== on ? 0 : Math.max(0, Math.min(Math.max(0, a.f.contentWidth - a.f.width), Math.max(0, a.c - a.still) * scale / was + a.still - a.x))
+    }
+    onOpenedChanged: sel = null
+    Component.onCompleted: Qt.callLater(fit)
 
     // ---- the hand: {kind: "mix"|"song"|"new"|"tool", addr, mix, place, alone, clip, tool, sec, songs, name, long}
     property var held: null
@@ -117,7 +161,7 @@ Item {
         landed.restart()
         if (h.kind === "tool") {
             RcpViews.setJoin(g.addr, g.place, h.tool, h.sec)
-            if (g.addr === opened) pick(g.addr, g.place, "join")
+            pick(g.addr, g.place, "join")
         } else if (h.kind === "new")
             RcpViews.insertSong(h.clip, g.addr, g.place, g.joined)
         else if (h.kind === "mix" || (h.alone && !g.joined))
@@ -142,6 +186,13 @@ Item {
     }
     focus: true
     Keys.onEscapePressed: e => { e.accepted = !!held || !!sel; if (held) letGo(); else sel = null }
+    Keys.onPressed: e => {
+        if (e.key === Qt.Key_Z && e.modifiers === Qt.ShiftModifier) whole()
+        else if (e.modifiers & Qt.ControlModifier && (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal)) zoom(1.35)
+        else if (e.modifiers & Qt.ControlModifier && e.key === Qt.Key_Minus) zoom(1 / 1.35)
+        else return
+        e.accepted = true
+    }
     Keys.onDeletePressed: if (cur && sel.kind === "song" && cur.st !== "p") RcpViews.removeAlone(sel.addr, sel.place)
 
     component Grab: MouseArea {
@@ -224,6 +275,17 @@ Item {
         Repeater { model: 6; Rectangle { width: 3; height: 3; radius: 2; color: ink } }
     }
 
+    // what something is, while the mouse is on it
+    component Tip: Rectangle {
+        id: tipped
+        property bool on: false
+        property alias text: says.text
+        visible: on
+        y: parent.height + 6; width: says.implicitWidth + 20; height: 30; radius: 7
+        color: RcpLook.bg; border.width: 1; border.color: RcpLook.line
+        Txt { id: says; x: 10; height: parent.height; px: 13; color: Rink.strong }
+    }
+
     // ---- the tools
     Row {
         id: tools
@@ -241,24 +303,76 @@ Item {
                 color: over.containsMouse ? Rink.line : "transparent"
                 border.width: 1; border.color: Rink.mix(Rink.acc, Rink.panel, .5)
                 RcpIcon { anchors.centerIn: parent; name: chip.modelData.icon; size: 20; stroke: 2; color: Rink.strong }
-                // its name, while the mouse is on it
-                Rectangle {
-                    objectName: chip.objectName + "-tip"
-                    visible: over.containsMouse && !t.held
-                    y: parent.height + 6; width: tip.implicitWidth + 20; height: 30; radius: 7
-                    color: RcpLook.bg; border.width: 1; border.color: RcpLook.line
-                    Txt { id: tip; x: 10; height: parent.height; text: qsTr("%1: drag it between two songs").arg(chip.modelData.text); px: 13; color: Rink.strong }
-                }
+                Tip { objectName: chip.objectName + "-tip"; on: over.containsMouse && !t.held; text: qsTr("%1: drag it between two songs").arg(chip.modelData.text) }
                 Grab { id: over; anchors.fill: parent
                        what: ({ kind: "tool", addr: "", tool: chip.modelData.tool, sec: chip.modelData.sec, songs: [], name: chip.modelData.text, long: 0 }) }
             }
         }
     }
     Row {
-        anchors.right: parent.right; height: 40; spacing: 8
-        Btn { objectName: "tl-zoom-out"; width: 38; text: "−"; onClicked: t.zoom(1 / 1.5) }
-        Txt { height: 38; text: qsTr("Zoom"); px: 13; color: Rink.mute }
-        Btn { objectName: "tl-zoom-in"; width: 38; text: "+"; onClicked: t.zoom(1.5) }
+        anchors.right: parent.right; z: 50; height: 40; spacing: 8
+        component Tool: Item {
+            id: tool
+            property alias icon: pic.name
+            property string tip
+            property bool on: false
+            signal clicked()
+            width: 32; height: 38
+            Rectangle { anchors.centerIn: parent; width: 30; height: 30; radius: 7; color: tool.on ? Rink.mix(Rink.acc, Rink.panel, .3) : over.containsMouse ? Rink.line : "transparent" }
+            RcpIcon { id: pic; anchors.centerIn: parent; size: 18; stroke: 2; color: tool.on || over.containsMouse ? Rink.strong : Rink.mute }
+            MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tool.clicked() }
+            Tip { on: over.containsMouse && !tool.on; text: tool.tip }
+        }
+        component SlideEnd: Txt {
+            id: end
+            signal clicked()
+            width: 24; height: 38; horizontalAlignment: Text.AlignHCenter; px: 18; color: press.containsMouse ? Rink.strong : Rink.mute
+            MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: end.clicked() }
+        }
+        // a thin line with a round handle, − and + at its ends; `at` from 0 to 1
+        component Slide: Row {
+            id: slide
+            property string name
+            property real at
+            property real step: .06
+            signal to(real at)
+            SlideEnd { objectName: slide.name + "-less"; text: "−"; onClicked: slide.to(Math.max(0, slide.at - slide.step)) }
+            Item {
+                objectName: slide.name
+                width: 130; height: 38
+                Rectangle { y: 18; width: parent.width; height: 2; radius: 1; color: Rink.mix(Rink.mute, Rink.panel, .5) }
+                Rectangle { x: slide.at * (parent.width - width); y: 13; width: 12; height: 12; radius: 6; color: pull.containsMouse || pull.pressed ? Rink.strong : Rink.mute }
+                MouseArea {
+                    id: pull
+                    anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
+                    function go(x) { slide.to(Math.max(0, Math.min(1, (x - 6) / (width - 12)))) }
+                    onPressed: m => go(m.x)
+                    onPositionChanged: m => { if (pressed) go(m.x) }
+                }
+            }
+            SlideEnd { objectName: slide.name + "-more"; text: "+"; onClicked: slide.to(Math.min(1, slide.at + slide.step)) }
+        }
+        Tool {
+            objectName: "tl-view"
+            icon: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"; tip: qsTr("Lane height: or Shift and the wheel, or drag a lane's lower edge")
+            on: heights.visible
+            onClicked: heights.visible ? heights.close() : heights.open()
+            Popup {
+                id: heights
+                y: 42; x: (parent.width - width) / 2; padding: 10
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
+                contentItem: Column {
+                    Txt { text: qsTr("Lane height"); px: 13; color: Rink.mute; leftPadding: 6 }
+                    Slide { name: "tl-height"; at: (t.tall - 44) / 216; step: .12; onTo: x => t.size(44 + 216 * x) }
+                }
+            }
+        }
+        Rectangle { width: 1; height: 22; y: 8; color: RcpLook.line }
+        Tool { objectName: "tl-whole"; icon: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"; tip: qsTr("The whole lane (Shift+Z); again: back"); on: !!t.before; onClicked: t.whole() }
+        Tool { objectName: "tl-detail"; icon: "M10 4a6 6 0 1 0 .01 0M14.5 14.5L20 20M10 7.5v5M7.5 10h5"; tip: qsTr("Close to what is selected"); onClicked: t.detail() }
+        Slide { name: "tl-zoom"; at: Math.log(t.scale / t.least) / Math.log(t.most / t.least); onTo: x => t.zoom(t.least * Math.pow(t.most / t.least, x) / t.scale) }
+        Item { width: 6; height: 1 }
         Btn {
             objectName: "tl-listen"
             readonly property bool going: !!t.lane && !!t.lane.preview
@@ -290,26 +404,26 @@ Item {
                     id: row
                     required property int index
                     readonly property var s: t.pads[index] || ({ addr: "", name: "", color: "", mixes: [] })
-                    readonly property bool wide: s.addr === t.opened
+                    readonly property bool chosen: s.addr === t.opened
                     readonly property color tint: Rink.lane(s.color)
                     readonly property bool aimed: !!t.target && t.target.addr === s.addr
                     readonly property alias strip: strip
                     objectName: "tl-" + s.addr
-                    width: col.width; height: wide ? 196 : t.thin; radius: 12
+                    width: col.width; height: t.tall; radius: 12
                     color: aimed ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
-                    border.width: wide || aimed ? 2 : 1; border.color: wide || aimed ? tint : RcpLook.line
+                    border.width: chosen || aimed ? 2 : 1; border.color: chosen || aimed ? tint : RcpLook.line
                     // each mix: its songs' places, and its own
                     readonly property var geo: {
                         let x = 10
                         return s.mixes.map(m => {
-                            const l = t.layout(s.addr, m.songs), w = wide ? l.w : Math.max(130, Math.min(240, l.sec * 3))
-                            const g = { x: x, w: w, sec: l.sec, songs: l.songs }
-                            x += w + (wide ? t.gap : 8)
+                            const l = t.layout(s.addr, m.songs)
+                            const g = { x: x, w: l.w, sec: l.sec, songs: l.songs }
+                            x += l.w + t.gap
                             return g
                         })
                     }
                     readonly property real full: geo.length ? geo[geo.length - 1].x + geo[geo.length - 1].w : 0
-                    readonly property real room: aimed && !!t.held && t.held.kind !== "tool" && !t.target.joined ? ghost.width + (wide ? t.gap : 8) : 0
+                    readonly property real room: aimed && !!t.held && t.held.kind !== "tool" && !t.target.joined ? ghost.width + t.gap : 0
                     // where what is held lands, let go at `x`
                     function place(x) {
                         const h = t.held, ms = s.mixes, n = ms.reduce((a, m) => a + m.songs.length, 0)
@@ -318,7 +432,7 @@ Item {
                             let best = null
                             for (let m = 0; m < ms.length; ++m)
                                 for (let i = 0; i < ms[m].songs.length; ++i) {
-                                    if (ms[m].st === "p" || (!m && !i) || (i && !wide)) continue
+                                    if (ms[m].st === "p" || (!m && !i)) continue
                                     // Spotify plays one song at a time: two of its songs only follow each other after a pause
                                     const was = i ? ms[m].songs[i - 1] : ms[m - 1].songs[ms[m - 1].songs.length - 1]
                                     if (h.tool !== "delay" && was.spotify && ms[m].songs[i].spotify) continue
@@ -332,7 +446,7 @@ Item {
                         for (let m = 0; m < ms.length; ++m) {
                             const g = geo[m]
                             // among the songs of a mix: into it
-                            if (wide && h.kind !== "mix" && ms[m].st !== "p" && ms[m].songs.length > 1 && x > g.x && x < g.x + g.w) {
+                            if (h.kind !== "mix" && ms[m].st !== "p" && ms[m].songs.length > 1 && x > g.x && x < g.x + g.w) {
                                 let k = 0, near = Math.abs(x - g.x)
                                 for (let i = 1; i <= ms[m].songs.length; ++i) {
                                     const d = Math.abs(x - g.x - (i < ms[m].songs.length ? g.songs[i].x : g.w))
@@ -346,17 +460,28 @@ Item {
                             if (x <= g.x + g.w / 2) { before = m; break }
                         }
                         return { addr: s.addr, before: before, place: before < ms.length ? ms[before].songs[0].place : n + 1, joined: false,
-                                 x: before < geo.length ? geo[before].x : full + (geo.length ? (wide ? t.gap : 8) : 10) }
+                                 x: before < geo.length ? geo[before].x : full + (geo.length ? t.gap : 10) }
                     }
-                    MouseArea { anchors.fill: parent; enabled: !row.wide; cursorShape: Qt.PointingHandCursor; onClicked: t.open = row.s.addr }
-                    Rectangle { x: 1; y: row.wide ? 12 : 7; width: 4; height: parent.height - 2 * y; radius: 2; color: row.tint }
+                    MouseArea { width: 134; height: parent.height; cursorShape: Qt.PointingHandCursor; onClicked: t.open = row.s.addr }
+                    Rectangle { x: 1; y: 10; width: 4; height: parent.height - 2 * y; radius: 2; color: row.tint }
                     Column {
                         x: 16; width: 112; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                        Txt { width: parent.width; text: row.s.name; px: row.wide ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
-                        Txt { visible: row.wide; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
-                              text: row.s.auto ? qsTr("Runs by itself") : row.s.mixes.length ? qsTr("The coloured one is next") : qsTr("Empty") }
+                        Txt { width: parent.width; text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
+                        Txt { visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
+                              text: row.s.auto ? qsTr("Runs by itself") : row.s.mixes.length ? "" : qsTr("Empty") }
+                    }
+                    // the lower edge: every lane's height
+                    MouseArea {
+                        objectName: row.objectName + "-edge"
+                        z: 20; width: 134; height: 10; anchors.bottom: parent.bottom; anchors.bottomMargin: -4
+                        preventStealing: true; cursorShape: Qt.SizeVerCursor
+                        property real y0
+                        property int was
+                        onPressed: m => { t.open = row.s.addr; y0 = mapToItem(t, 0, m.y).y; was = t.tall }
+                        onPositionChanged: m => { if (pressed) t.size(was + mapToItem(t, 0, m.y).y - y0) }
                     }
                     Rectangle { x: 134; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
+                    PinchHandler { target: null; onScaleChanged: times => t.zoom(times, strip, centroid.position.x - strip.x) }
                     Flickable {
                         id: strip
                         objectName: "tl-" + row.s.addr + "-strip"
@@ -366,9 +491,9 @@ Item {
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-                        WheelHandler { acceptedModifiers: Qt.ControlModifier; enabled: row.wide; onWheel: e => t.zoom(e.angleDelta.y > 0 ? 1.25 : 0.8) }
-                        MouseArea { width: strip.contentWidth; height: strip.height; cursorShape: row.wide ? Qt.ArrowCursor : Qt.PointingHandCursor
-                                    onClicked: { if (row.wide) t.sel = null; else t.open = row.s.addr } }
+                        WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => t.zoom(Math.pow(1.25, e.angleDelta.y / 120), strip, point.position.x) }
+                        WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => t.size(t.tall + e.angleDelta.y / 120 * 14) }
+                        MouseArea { width: strip.contentWidth; height: strip.height; onClicked: { t.open = row.s.addr; t.sel = null } }
                         Txt { visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Repeater {
                             model: row.s.mixes.length
@@ -384,39 +509,24 @@ Item {
                                 objectName: "tl-" + row.s.addr + "-" + index
                                 property string text: m.name
                                 x: g.x; width: g.w
-                                y: row.wide ? 10 : 5; height: row.wide ? parent.height - 22 : t.thin - 10
+                                y: 8; height: row.height - 18
                                 opacity: inHand ? .35 : 1
                                 property real slide: row.room && index >= t.target.before ? row.room : 0
                                 Behavior on slide { enabled: !!t.held; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                 transform: Translate { x: mix.slide }
 
-                                // closed: one thin clip
-                                Rectangle {
-                                    visible: !row.wide
-                                    anchors.fill: parent; radius: 8; clip: true
-                                    color: Rink.mix(row.tint, RcpLook.bg, .16)
-                                    border.width: mix.lit ? 2 : 1; border.color: mix.lit ? row.tint : Rink.mix(row.tint, RcpLook.bg, .4)
-                                    Wave { visible: !row.wide && mix.m.songs.length > 0; x: 26; width: parent.width - 32; height: parent.height; opacity: .4; tint: row.tint
-                                           readonly property var one: mix.m.songs[0] || ({ clip: "", start: 0, end: 0 })
-                                           song: one.clip // the first song's sound stands for all
-                                           from: one.start; to: one.end }
-                                    Dots { x: 9; anchors.verticalCenter: parent.verticalCenter; ink: Rink.strong }
-                                    Txt { x: 28; width: parent.width - 36; height: parent.height; text: mix.m.name; px: 13; font.weight: Font.DemiBold; color: Rink.strong }
-                                }
-                                Grab { anchors.fill: parent; visible: !row.wide; movable: !mix.playing; what: mix.self; onTapped: t.open = row.s.addr }
-
-                                // open: the bar, which is the mix
+                                // the bar, which is the mix
                                 Rectangle {
                                     id: bar
-                                    visible: row.wide
-                                    width: parent.width; height: 28; radius: 8
+                                    width: parent.width; height: t.inner >= 20 ? 28 : parent.height; radius: 8
                                     color: mix.lit ? row.tint : Rink.mix(row.tint, RcpLook.bg, .3)
                                     readonly property color ink: mix.lit ? Rink.accInk : Rink.strong
                                     Dots { id: dots; x: 10; anchors.verticalCenter: parent.verticalCenter; ink: bar.ink }
-                                    Txt { x: 26; width: Math.max(0, (apart.visible ? apart.x : lasts.x) - x - 8); height: parent.height; px: 13; font.weight: Font.Bold; color: bar.ink
+                                    // the name stays in sight while a long mix is scrolled past
+                                    Txt { x: Math.max(26, Math.min(bar.width - 200, strip.contentX - mix.x + 10)); width: Math.max(0, (apart.visible ? apart.x : lasts.x) - x - 8); height: parent.height; px: 13; font.weight: Font.Bold; color: bar.ink
                                           text: (mix.playing ? (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + "  " : "") + mix.m.name }
                                     Grab { objectName: mix.objectName + "-bar"; anchors.fill: parent; movable: !mix.playing; what: mix.self
-                                           onTapped: RcpViews.makeMixNext(row.s.addr, mix.index) }
+                                           onTapped: { t.open = row.s.addr; RcpViews.makeMixNext(row.s.addr, mix.index) } }
                                     Txt { id: apart; objectName: mix.objectName + "-unmix"; visible: !mix.playing && mix.m.songs.length > 1 && bar.width > 260
                                           anchors.right: lasts.left; anchors.rightMargin: 12; height: parent.height; text: qsTr("Unmix"); px: 12; font.weight: Font.DemiBold; color: bar.ink; opacity: ap.containsMouse ? 1 : .7
                                           font.underline: ap.containsMouse
@@ -427,7 +537,7 @@ Item {
                                           MouseArea { id: of; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.removeMix(row.s.addr, mix.index) } }
                                 }
                                 Repeater {
-                                    model: row.wide ? mix.m.songs.length : 0
+                                    model: t.inner >= 20 ? mix.m.songs.length : 0
                                     Item {
                                         id: piece
                                         required property int index
@@ -435,19 +545,21 @@ Item {
                                         readonly property var p: t.part(row.s.addr, o)
                                         readonly property var g: mix.g.songs[index] || ({ x: 0, w: 0 })
                                         readonly property bool last: index === mix.m.songs.length - 1
-                                        readonly property bool picked: !!t.cur && t.sel.kind === "song" && t.sel.place === o.place
+                                        readonly property bool picked: !!t.cur && row.chosen && t.sel.kind === "song" && t.sel.place === o.place
                                         readonly property real fade: p !== o && p.fade !== undefined ? p.fade : o.fade
                                         objectName: "tl-" + row.s.addr + "-song-" + o.place
                                         property string text: o.name + " " + Util.fmt1(p.start) + "–" + Util.fmt1(p.end)
-                                        x: g.x; width: g.w; y: 32; height: mix.height - 32
+                                        x: g.x; width: g.w; y: 30; height: mix.height - 30
                                         opacity: t.held && t.held.kind === "song" && t.held.addr === row.s.addr && t.held.place === o.place ? .35 : 1
                                         Rectangle { anchors.fill: parent; radius: 6; color: row.tint; opacity: mix.playing ? .28 : .14 }
                                         Rectangle { anchors.fill: parent; radius: 6; color: "transparent"; border.width: piece.picked ? 2 : 1; border.color: piece.picked ? Rink.strong : Rink.mix(row.tint, RcpLook.bg, .45) }
                                         // only what is in sight is drawn
                                         Wave {
                                             readonly property real x0: Math.max(0, Math.floor((strip.contentX - mix.x - piece.x) / 300) * 300)
-                                            x: x0; y: 40; height: parent.height - 44
-                                            width: Math.max(0, Math.min(piece.width - x0, strip.width + 600))
+                                            // under the names where there is no room below them
+                                            readonly property bool low: parent.height < 96
+                                            x: x0; y: low ? 3 : 40; height: parent.height - y - 4; opacity: low ? .55 : 1
+                                            width: mix.x + piece.x > strip.contentX + strip.width + 300 ? 0 : Math.max(0, Math.min(piece.width - x0, strip.width + 600))
                                             tint: Rink.mix(row.tint, RcpLook.bg, .8)
                                             from: piece.p.start + x0 / t.scale; to: from + width / t.scale
                                             song: piece.o.clip
@@ -459,7 +571,8 @@ Item {
                                             readonly property real from: 12 + (piece.o.join === "mix" ? Math.min(piece.o.joinSec * t.scale, piece.width / 2) : 0)
                                             x: Math.max(from, Math.min(piece.width - width - 10, strip.contentX - mix.x - piece.x + 8))
                                             y: 5; height: 32; width: Math.min(piece.width - from - 10, 220)
-                                            visible: width > 36
+                                            visible: width > 36 && t.inner >= 36
+                                            Rectangle { visible: t.inner < 96; anchors.fill: parent; anchors.margins: -2; radius: 6; color: Qt.alpha(RcpLook.bg, .6) }
                                             RcpCover { id: face; visible: AppSettings.covers; song: piece.o.clip; side: 32; radius: 5 }
                                             Txt { anchors.left: face.visible ? face.right : parent.left; anchors.leftMargin: 8; anchors.right: parent.right; text: piece.o.name; px: 13; font.weight: Font.DemiBold; color: piece.o.missing ? Rink.warn : Rink.strong }
                                             Txt { anchors.left: face.visible ? face.right : parent.left; anchors.leftMargin: 8; anchors.right: parent.right; y: 17; px: 11; num: true; color: Rink.mute
@@ -523,24 +636,24 @@ Item {
                                         }
                                         Pill {
                                             objectName: piece.objectName + "-join"
-                                            visible: piece.index > 0
+                                            visible: piece.index > 0 && t.inner >= 60 && piece.width > 90 && mix.g.songs[piece.index - 1].w > 60 // else they lie on each other
                                             x: (piece.o.join === "mix" ? Math.min(piece.width, piece.o.joinSec * t.scale) / 2 : piece.o.join === "delay" ? -piece.o.joinSec * t.scale / 2 : 0) - width / 2
                                             anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
                                             text: piece.o.join === "mix" ? qsTr("Crossfade %1").arg(t.sec(piece.o.joinSec)) : piece.o.join === "delay" ? qsTr("Delay %1").arg(t.sec(piece.o.joinSec)) : qsTr("Cut")
-                                            on: !!t.cur && t.sel.kind === "join" && t.sel.place === piece.o.place
+                                            on: !!t.cur && row.chosen && t.sel.kind === "join" && t.sel.place === piece.o.place
                                             onClicked: t.pick(row.s.addr, piece.o.place, "join")
                                         }
                                         Pill {
                                             objectName: piece.objectName + "-fadeout"
-                                            visible: piece.last && piece.width > 110
+                                            visible: piece.last && piece.width > 110 && t.inner >= 60
                                             anchors.right: parent.right; anchors.rightMargin: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
                                             text: piece.fade > 0 ? qsTr("Fade-out %1").arg(t.sec(piece.fade)) : qsTr("Plays out")
-                                            on: !!t.cur && t.sel.kind === "end" && t.sel.place === piece.o.place
+                                            on: !!t.cur && row.chosen && t.sel.kind === "end" && t.sel.place === piece.o.place
                                             onClicked: t.pick(row.s.addr, piece.o.place, "end")
                                         }
                                     }
                                 }
-                                Txt { visible: row.wide && mix.index < row.s.mixes.length - 1; x: parent.width; width: t.gap; height: parent.height; horizontalAlignment: Text.AlignHCenter
+                                Txt { visible: mix.index < row.s.mixes.length - 1; x: parent.width; width: t.gap; height: parent.height; horizontalAlignment: Text.AlignHCenter
                                       text: qsTr("next\npress"); px: 11; color: Rink.mute; opacity: row.room ? 0 : 1; maximumLineCount: 2; elide: Text.ElideNone }
                             }
                         }
@@ -550,8 +663,8 @@ Item {
                             objectName: "tl-" + row.s.addr + "-ghost"
                             visible: row.aimed && !!t.held && t.held.kind !== "tool" && !t.target.joined
                             readonly property real long: t.held ? t.held.long : 0
-                            x: row.aimed ? t.target.x : 0; y: row.wide ? 10 : 5; height: row.wide ? parent.height - 22 : t.thin - 10
-                            width: row.wide ? Math.max(60, Math.min(420, long * t.scale)) : Math.max(130, Math.min(240, long * 3))
+                            x: row.aimed ? t.target.x : 0; y: 8; height: row.height - 18
+                            width: Math.max(60, Math.min(420, long * t.scale))
                             radius: 8; color: Rink.mix(row.tint, RcpLook.bg, .3); opacity: .7
                             border.width: 2; border.color: row.tint
                             Txt { x: 10; width: parent.width - 16; height: Math.min(28, parent.height); text: t.held ? t.held.name : ""; px: 13; font.weight: Font.DemiBold; color: Rink.strong }

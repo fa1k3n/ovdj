@@ -7,6 +7,7 @@
 #include "rcplog.h"
 #include "settings.h"
 
+#include <cmath>
 #include <QCoreApplication>
 #include <algorithm>
 #include <QGuiApplication>
@@ -296,6 +297,21 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         QMouseEvent release(QEvent::MouseButtonRelease, p, p, g, b, Qt::NoButton, Qt::NoModifier, dev);
         QCoreApplication::sendEvent(w, &press);
         QCoreApplication::sendEvent(w, &release);
+        return {{"ok", true}};
+    }
+    if (op == "pinch") {
+        // two fingers on a touchpad, `by` times as far apart as they began, at `at` of the item's width
+        QQuickWindow *w = it->window();
+        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() / 2)), g = w->mapToGlobal(p);
+        const double step = std::pow(req.value("by").toDouble(2), 1 / 8.0) - 1;
+        auto send = [&](Qt::NativeGestureType t, double value) {
+            QNativeGestureEvent e(t, QPointingDevice::primaryPointingDevice(), 2, p, p, g, value, QPointF());
+            QCoreApplication::sendEvent(w, &e);
+        };
+        send(Qt::BeginNativeGesture, 0);
+        for (int i = 0; i < 8; ++i)
+            send(Qt::ZoomNativeGesture, step);
+        send(Qt::EndNativeGesture, 0);
         return {{"ok", true}};
     }
     if (op == "drag") {
