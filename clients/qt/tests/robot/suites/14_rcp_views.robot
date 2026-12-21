@@ -170,7 +170,14 @@ The Pads Are The Tracks Of Planning
     RCP Log Should Contain    → LANE SET 1-70 SHUFFLE ON
     Item Property Should Be    plan-1-70-shuffle    on    true
     Item Property Should Be    plan-1-70-loop    on    true
-    # taken away on the second click
+    # and what a stop does: the song waits where it is, and the next press goes on
+    Click    plan-1-70-hold
+    RCP Log Should Contain    → LANE SET 1-70 HOLD ON
+    Item Property Should Be    plan-1-70-hold    on    true
+    RCP Send    PLAY 1-70 goals/rock-the-rink
+    RCP Send    STOP 1-70
+    Text Should Be    plan-1-70-0    ▶ Rock The Rink
+    # taken away on the second click, with the song it holds
     Click    plan-1-70-off
     Text Should Contain    plan-1-70-note    again
     Click    plan-1-70-off

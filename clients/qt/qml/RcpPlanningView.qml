@@ -141,6 +141,7 @@ Item {
         property string name
         property string st: "w"
         property bool missing: false
+        property bool paused: false
         property color tint
         width: art.width + (art.visible ? 12 : 4) + label.width + 38; height: v.side + 12
         radius: 10
@@ -153,7 +154,7 @@ Item {
             anchors.left: art.right; anchors.leftMargin: art.visible ? 12 : 8; anchors.verticalCenter: parent.verticalCenter
             width: Math.min(150, Math.max(56, whole.advanceWidth + 2))
             TextMetrics { id: whole; font: name.font; text: fr.name }
-            Txt { visible: fr.st === "p"; text: qsTr("PLAYING"); px: 11; font.weight: Font.Bold; font.letterSpacing: 1; color: fr.tint }
+            Txt { visible: fr.st === "p"; text: fr.paused ? qsTr("PAUSED") : qsTr("PLAYING"); px: 11; font.weight: Font.Bold; font.letterSpacing: 1; color: fr.tint }
             Txt { id: name; width: parent.width; text: fr.name; px: 14; font.weight: Font.DemiBold; wrapMode: Text.Wrap; maximumLineCount: 3; lineHeight: .95
                   color: fr.missing ? Rink.warn : Rink.strong }
             Txt { visible: fr.missing; text: qsTr("missing"); px: 12; color: Rink.warn }
@@ -289,12 +290,13 @@ Item {
                         visible: v.naming !== lane.s.addr
                         x: 111; y: 2; width: 23; height: 23; radius: 12
                         readonly property bool hot: v.armed === lane.s.addr
-                        color: hot ? Rink.danger : "transparent"
+                        color: hot || gone.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .3) : "transparent"
                         opacity: hot || head.containsMouse || gone.containsMouse ? 1 : .45
-                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: parent.hot ? Rink.accInk : Rink.mute }
+                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: parent.hot ? Rink.danger : gone.containsMouse ? Rink.strong : Rink.mute }
                         MouseArea { id: gone; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: v.remove(lane.s.addr) }
                     }
-                    // under the name, small, as in an audio editor: its songs in a random order, and over again after the last
+                    // under the name, small, as in an audio editor: its songs in a random order, over again after the last,
+                    // and paused rather than ended by a stop
                     component Mode: Rectangle {
                         id: mode
                         property string flag
@@ -317,6 +319,7 @@ Item {
                               // what the switch under the mouse does, else what is on the pad
                               text: v.armed === lane.s.addr ? qsTr("Click ✕ again: remove it all")
                                   : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                                  : kept.over ? (lane.s.hold ? qsTr("Stop pauses the song") : qsTr("Stop goes to the next"))
                                   : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
                                   : lane.s.auto ? qsTr("Runs by itself") : n === 0 ? qsTr("Empty") : many ? (n === 1 ? qsTr("1 mix") : qsTr("%1 mixes").arg(n)) : n === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(n) }
                         Item { visible: modes.visible; width: 1; height: 2 }
@@ -326,6 +329,7 @@ Item {
                             spacing: 5
                             Mode { id: mixed; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
                             Mode { id: again; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
+                            Mode { id: kept; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "pause" }
                         }
                     }
                     Rectangle { x: 138; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
@@ -368,7 +372,7 @@ Item {
                                     readonly property bool inHand: !!v.held && v.held.addr === lane.s.addr && v.held.mix === index
                                     objectName: "plan-" + lane.s.addr + "-" + index
                                     property string text: v.mark[st] + " " + modelData.name
-                                    songs: modelData.songs; name: modelData.name; st: modelData.st; missing: !!modelData.missing; tint: lane.tint
+                                    songs: modelData.songs; name: modelData.name; st: modelData.st; paused: !!lane.s.paused; missing: !!modelData.missing; tint: lane.tint
                                     anchors.verticalCenter: parent.verticalCenter
                                     opacity: !inHand ? 1 : lane.same ? 0 : .35
                                     // the others make room for it
@@ -389,8 +393,8 @@ Item {
                                         visible: frame.st !== "p"
                                         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
                                         width: 24; height: 24; radius: 12
-                                        color: off.containsMouse ? Rink.danger : "transparent"
-                                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: off.containsMouse ? Rink.accInk : Rink.mute }
+                                        color: off.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .3) : "transparent"
+                                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: off.containsMouse ? Rink.strong : Rink.mute }
                                         MouseArea { id: off; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.removeMix(lane.s.addr, frame.index) }
                                     }
                                 }

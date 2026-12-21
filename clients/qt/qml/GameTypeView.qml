@@ -260,6 +260,7 @@ Item {
                                   kind: v.pad && v.pad.mix === modelData ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setMix(ed.addr, modelData) } } } }
                     Toggle { objectName: "gt-loop"; on: !!v.pad && v.pad.loop; text: qsTr("Start over after the last song"); onToggled: GameTypes.setFlag(ed.addr, "LOOP", !v.pad.loop) }
                     Toggle { objectName: "gt-shuffle"; on: !!v.pad && !!v.pad.shuffle; text: qsTr("Songs in a random order"); onToggled: GameTypes.setFlag(ed.addr, "SHUFFLE", !v.pad.shuffle) }
+                    Toggle { objectName: "gt-hold"; on: !!v.pad && !!v.pad.hold; text: qsTr("Stop pauses the song: the next press goes on from there"); onToggled: GameTypes.setFlag(ed.addr, "HOLD", !v.pad.hold) }
                     Toggle { objectName: "gt-resume"; on: !!v.pad && v.pad.resume; text: qsTr("Come back after another pad has played"); onToggled: GameTypes.setFlag(ed.addr, "RESUME", !v.pad.resume) }
                 }
 

@@ -79,7 +79,7 @@ Cands options(const QStringList &done, const QStringList &opts) {
 /// A lane's settings after LANE ADD's name or LANE SET's lane: keyword and value pairs, each keyword once.
 Cands laneSettings(const QStringList &done, const QStringList &keys) {
     if (done.size() % 2 == 1)
-        return is(done.last(), "RESUME") || is(done.last(), "AUTO") || is(done.last(), "LOOP") || is(done.last(), "SHUFFLE") ? words({"ON", "OFF"}) : Cands(); // a value comes next
+        return is(done.last(), "RESUME") || is(done.last(), "AUTO") || is(done.last(), "LOOP") || is(done.last(), "SHUFFLE") || is(done.last(), "HOLD") ? words({"ON", "OFF"}) : Cands(); // a value comes next
     Cands out;
     for (const QString &k : keys)
         if (!done.contains(k, Qt::CaseInsensitive))
@@ -170,9 +170,9 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         if (sub == "REMOVE")
             return n == 1 ? lanes(s) : Cands();
         if (sub == "ADD")
-            return n < 3 ? Cands() : laneSettings(a.mid(3), {"RESUME", "AUTO", "MIX", "LOOP", "SHUFFLE"});
+            return n < 3 ? Cands() : laneSettings(a.mid(3), {"RESUME", "AUTO", "MIX", "LOOP", "SHUFFLE", "HOLD"});
         if (sub == "SET")
-            return n == 1 ? lanes(s) : laneSettings(a.mid(2), {"NAME", "RESUME", "AUTO", "MIX", "LOOP", "SHUFFLE"});
+            return n == 1 ? lanes(s) : laneSettings(a.mid(2), {"NAME", "RESUME", "AUTO", "MIX", "LOOP", "SHUFFLE", "HOLD"});
         return {};
     }
     if (c == "SESSION") {
