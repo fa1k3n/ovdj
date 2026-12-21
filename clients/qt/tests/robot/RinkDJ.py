@@ -507,6 +507,11 @@ class RinkDJ:
         self._wait(f"deck key {index}'s {field} is not {expected}", check, timeout)
 
     @keyword
+    def plug_in_deck_model(self, model):
+        """Another Stream Deck model plugged in, in place of the fake XL: xl, mk2, neo, mini, pedal."""
+        self._call("deck", model=model)
+
+    @keyword
     def press_deck_key(self, index, hold="0s"):
         """Press key `index` as the deck would, keep it down for `hold`, and let go."""
         self._call("deck", key=int(index), down=True)
@@ -532,10 +537,13 @@ class RinkDJ:
         out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
         folder = out / name
         folder.mkdir(parents=True, exist_ok=True)
-        self._call("deck", png=str(folder))
+        got = self._call("deck", png=str(folder))
+        # as many keys as the model plugged in has (#88)
+        cols = {"xl": 8, "mk2": 5, "neo": 4, "mini": 3, "pedal": 3}.get(got.get("model") or "xl", 8)
+        count = len(got.get("keys") or []) or 32
         rows = []
-        for r in range(4):
-            rows.append("".join(f'<img src="{name}/key-{r * 8 + c:02d}.png" width="72" style="margin:2px">' for c in range(8)))
+        for r in range((count + cols - 1) // cols):
+            rows.append("".join(f'<img src="{name}/key-{r * cols + c:02d}.png" width="72" style="margin:2px">' for c in range(cols) if r * cols + c < count))
         logger.info("<div style='background:#333;padding:4px;display:inline-block'>" + "<br>".join(rows) + "</div>", html=True)
 
     @keyword

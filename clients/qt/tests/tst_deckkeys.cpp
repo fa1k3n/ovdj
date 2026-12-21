@@ -122,6 +122,45 @@ private slots:
         QCOMPARE(p.mid(More, 3), QStringList({"2-30", "2-20", ""}));
     }
 
+    /// SD-22, SD-23: each deck size has a standard layout; a layout of the editor puts any function on any key; "pad"
+    /// keys take the lanes, "sfx" keys those that did not fit and then the sound-effect pads; a layout that is not
+    /// one (wrong length, a function not known) is the standard one.
+    void everyDeckSizeHasItsLayout() {
+        QCOMPARE(model("mini").keys(), 6);
+        QCOMPARE(model("pedal").px, 0);
+        QCOMPARE(model("nope").id, QString("xl"));
+        for (const Model &m : models())
+            QCOMPARE(standard(m.id).size(), m.keys());
+        Fixture f;
+        State s = f.state();
+        View mini{&s, true, 20, false, standard("mini")};
+        const QList<Face> k = faces(mini);
+        QCOMPARE(k.size(), 6);
+        QCOMPARE(k[0].label, QString("Home goal"));
+        QCOMPARE(k[2].label, QString("Penalty"));
+        QCOMPARE(k[3].label, QString("Stop music"));
+        QCOMPARE(k[4].label, QString("Announce"));
+        QCOMPARE(action(mini, 0), now({"PLAY 1-60"}));
+        QVERIFY(action(mini, 4)->commands.first().startsWith("MIXER 1 DUCK"));
+        QCOMPARE(action(mini, 6), std::nullopt);
+        // the 15 keys: 5 lane pads, then the lanes left over and the sound-effect pads on the bottom row
+        const QStringList p = pads(s, standard("mk2"));
+        QCOMPARE(p.mid(0, 5), (QStringList{"1-60", "1-50", "1-40", "1-30", "1-20"}));
+        QCOMPARE(p.mid(10, 5), (QStringList{"1-10", "2-10", "2-20", "2-30", ""}));
+        // the editor's: Announce first, a pad, the score
+        View mine{&s, true, 20, false, {"announce", "pad", "score", "", "stop-now", "home-up"}};
+        const QList<Face> m = faces(mine);
+        QCOMPARE(m[0].label, QString("Announce"));
+        QCOMPARE(m[1].label, QString("Home goal"));
+        QCOMPARE(m[2].big, QString("2–1"));
+        QVERIFY(m[3].blank());
+        QCOMPARE(action(mine, 5)->hold, true);
+        QCOMPARE(mine.fn(0), QString("announce"));
+        QCOMPARE(layout("mini", {"announce", "pad"}), standard("mini"));
+        QCOMPARE(layout("mini", {"pad", "pad", "pad", "pad", "pad", "fly"}), standard("mini"));
+        QCOMPARE(layout("mini", mine.keys), mine.keys);
+    }
+
     /// SD-13, SD-18: a tap plays a lane; on a playing one it stops it with a fade; a sound-effect pad plays its one
     /// sound by name, ALONGSIDE.
     void padsSendWhatTheWebScreenSends() {

@@ -25,6 +25,12 @@ class StreamDeck : public QObject {
     Q_PROPERTY(bool rcpConnected READ rcpConnected NOTIFY changed)
     Q_PROPERTY(bool deckConnected READ deckConnected NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    /// The model plugged in ("xl", "mk2", "neo", "mini", "pedal"), "" while none is.
+    Q_PROPERTY(QString model READ model NOTIFY changed)
+    /// The decks known, for the editor: [{id, name, short, cols, rows, screens}].
+    Q_PROPERTY(QVariantList models READ models CONSTANT)
+    /// What a key can do: [{fn, name}].
+    Q_PROPERTY(QVariantList functions READ functions CONSTANT)
 
 public:
     /// How long the score keys and New game must be held (SD-06, SD-15).
@@ -47,7 +53,20 @@ public:
     bool rcpConnected() const;
     bool deckConnected() const;
     QString error() const;
+    QString model() const;
+    QVariantList models() const;
+    QVariantList functions() const;
     DeckDevice *device() const { return m_device; }
+
+    // ---- the deck editor (#88) ----
+    /// A model's layout: a function per key, row by row (its standard one until it is changed).
+    Q_INVOKABLE QStringList layout(const QString &model) const;
+    /// What key `key` of the model does.
+    Q_INVOKABLE void setKey(const QString &model, int key, const QString &fn);
+    /// Two keys trade places (a key dragged onto another).
+    Q_INVOKABLE void swapKeys(const QString &model, int a, int b);
+    /// Back to the model's standard layout.
+    Q_INVOKABLE void resetLayout(const QString &model);
 
     /// The keys as they are shown now.
     QList<Deck::Face> faces() const { return m_shown; }

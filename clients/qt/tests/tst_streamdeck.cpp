@@ -375,6 +375,36 @@ private slots:
         QVERIFY(deck->deckConnected());
     }
 
+    /// SD-22, SD-23: another model plugged in gets its own keys; the editor's layout is kept per model and counts at
+    /// once; Announce held works on whatever key it is put.
+    void everyModelHasItsLayout() {
+        deck->setEnabled(true);
+        QCOMPARE(deck->model(), QString("xl"));
+        QCOMPARE(deck->faces().size(), 32);
+        dev->setModel("mini");
+        QCOMPARE(deck->model(), QString("mini"));
+        QTRY_COMPARE(deck->faces().size(), 6);
+        QCOMPARE(deck->faces()[4].label, QString("Announce"));
+        deck->swapKeys("mini", 4, 0);
+        QCOMPARE(deck->layout("mini").first(), QString("announce"));
+        QCOMPARE(Settings().deckLayout("mini").first(), QString("announce"));
+        QTRY_COMPARE(deck->faces()[0].label, QString("Announce"));
+        dev->press(0, true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        dev->press(0, false);
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+        deck->setKey("mini", 5, "score");
+        QTRY_COMPARE(deck->faces()[5].label, QString("NOR · HAM"));
+        deck->setKey("mini", 5, "fly");
+        QCOMPARE(deck->layout("mini")[5], QString("score"));
+        QCOMPARE(deck->layout("xl"), Deck::standard("xl"));
+        deck->resetLayout("mini");
+        QCOMPARE(Settings().deckLayout("mini"), QStringList());
+        QTRY_COMPARE(deck->faces()[4].label, QString("Announce"));
+        dev->setModel("xl");
+        QTRY_COMPARE(deck->faces().size(), 32);
+    }
+
     /// SD-07: the look the old helper kept in ~/.config/rinkdj/deck.json is taken over once.
     void oldSettingsAreTakenOver() {
         QDir().mkpath(dir.filePath("config/rinkdj"));

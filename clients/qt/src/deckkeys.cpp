@@ -201,13 +201,63 @@ std::optional<qint64> State::left(const QString &addr) const {
 
 // ---------- the keys ----------
 
-QStringList pads(const State &st) {
-    QStringList k(Keys);
-    QList<int> order;
-    for (int i = 0; i < Cols; ++i)
-        order << i;
-    for (int i = More; i < Keys; ++i)
-        order << i;
+const QList<Model> &models() {
+    static const QList<Model> all{{"xl", "Stream Deck XL", 8, 4, 96},
+                                  {"mk2", "Stream Deck (15 keys)", 5, 3, 72},
+                                  {"neo", "Stream Deck Neo", 4, 2, 96},
+                                  {"mini", "Stream Deck Mini", 3, 2, 80},
+                                  {"pedal", "Stream Deck Pedal", 3, 1, 0}};
+    return all;
+}
+
+const Model &model(const QString &id) {
+    for (const Model &m : models())
+        if (m.id == id)
+            return m;
+    return models().first();
+}
+
+QString fnName(const QString &fn) {
+    static const QHash<QString, QString> names{
+        {"", "Nothing"},         {"pad", "Pad"},           {"sfx", "Sound-effect pad"}, {"stop-music", "Stop music"},
+        {"stop-now", "Stop now"}, {"pause", "Pause"},        {"announce", "Announce"},     {"now-lane", "Now playing"},
+        {"now-title", "Title"},   {"now-left", "Time left"}, {"home-up", "Home +1"},       {"home-down", "Home −1"},
+        {"score", "Score"},       {"away-up", "Away +1"},    {"away-down", "Away −1"},     {"clock", "Clock"},
+        {"period", "Period"},     {"new-game", "New game"}};
+    return names.value(fn, fn);
+}
+
+QStringList standard(const QString &id) {
+    const QStringList pad8(8, "pad"), sfx8(8, "sfx");
+    if (id == "mk2")
+        return QStringList(5, "pad") + QStringList{"stop-music", "pause", "announce", "now-left", "stop-now"} + QStringList(5, "sfx");
+    if (id == "neo")
+        return QStringList(4, "pad") + QStringList{"stop-music", "announce", "now-left", "stop-now"};
+    if (id == "mini")
+        return QStringList(3, "pad") + QStringList{"stop-music", "announce", "stop-now"};
+    if (id == "pedal")
+        return {"pause", "announce", "stop-music"};
+    return pad8 + QStringList{"stop-music", "pause", "announce", "now-lane", "now-title", "now-left", "", "stop-now"} +
+           QStringList{"home-up", "home-down", "score", "away-up", "away-down", "clock", "period", "new-game"} + sfx8;
+}
+
+QStringList layout(const QString &id, const QStringList &saved) {
+    const bool good = saved.size() == model(id).keys() && std::all_of(saved.begin(), saved.end(), [](const QString &f) { return Fns.contains(f); });
+    return good ? saved : standard(id);
+}
+
+QStringList View::layout() const { return keys.isEmpty() ? standard("xl") : keys; }
+
+QStringList pads(const State &st, const QStringList &layoutIn) {
+    const QStringList layout = layoutIn.isEmpty() ? standard("xl") : layoutIn;
+    QStringList k(layout.size());
+    QList<int> order, more;
+    for (int i = 0; i < layout.size(); ++i) {
+        if (layout[i] == "pad")
+            order << i;
+        else if (layout[i] == "sfx")
+            more << i;
+    }
     QList<const Lane *> all;
     if (st.shown) {
         for (const QString &addr : *st.shown)
@@ -216,26 +266,28 @@ QStringList pads(const State &st) {
     } else {
         all = st.sorted();
     }
+    // the lane pads on the pad keys, then on the sound-effect keys; then the sound-effect pads
+    QList<int> keys = order + more;
     int next = 0;
     for (const Lane *l : all) {
         if (l->pad)
             continue;
-        if (next == order.size())
+        if (next == keys.size())
             return k;
-        k[order[next++]] = l->addr();
+        k[keys[next++]] = l->addr();
     }
-    // The sound-effect pads go on the bottom row, after the lane pads that did not fit the top row.
     QList<const Lane *> presets;
     for (const Lane *l : all)
         if (l->pad)
             presets << l;
     if (!st.shown)
         std::sort(presets.begin(), presets.end(), [](const Lane *a, const Lane *b) { return a->ch != b->ch ? a->ch < b->ch : a->layer < b->layer; });
-    int key = std::max(next < order.size() ? order[next] : int(Keys), int(More));
+    // never on a pad key: those are the lanes'
+    int at = std::max(0, int(next - order.size()));
     for (const Lane *l : presets) {
-        if (key >= Keys)
+        if (at >= more.size())
             break;
-        k[key++] = l->addr();
+        k[more[at++]] = l->addr();
     }
     return k;
 }
@@ -267,7 +319,8 @@ const Lane *top(const State &st) {
 }
 
 std::optional<Action> action(const View &v, int key) {
-    if (!v.connected || key < 0 || key >= Keys)
+    const QStringList layout = v.layout();
+    if (!v.connected || key < 0 || key >= layout.size())
         return std::nullopt;
     const State &st = *v.state;
     auto now = [](const QStringList &c) -> std::optional<Action> {
@@ -275,7 +328,7 @@ std::optional<Action> action(const View &v, int key) {
             return std::nullopt;
         return Action{false, c};
     };
-    if (const QString addr = pads(st).value(key); !addr.isEmpty()) {
+    if (const QString addr = pads(st, layout).value(key); !addr.isEmpty()) {
         const Lane *l = st.lane(addr);
         const QString c = l ? padCommand(*l) : QString();
         return c.isEmpty() ? std::nullopt : std::optional<Action>(Action{false, {c}});
@@ -286,34 +339,34 @@ std::optional<Action> action(const View &v, int key) {
             return std::nullopt;
         return Action{true, {QString("MATCH SET %1 %2").arg(side).arg(n)}};
     };
-    switch (key) {
-    case StopMusic:
+    const QString fn = layout[key];
+    if (fn == "stop-music")
         return now(RcpRules::stopCommands(st.channels));
-    case StopNow:
+    if (fn == "stop-now")
         return now(RcpRules::stopNowCommands(st.channels));
-    case Pause:
+    if (fn == "pause") {
         if (const Lane *l = top(st))
             return Action{false, {QString("%1 %2").arg(l->foreground->paused ? "RESUME" : "PAUSE", l->addr())}};
         return std::nullopt;
-    case Announce:
+    }
+    if (fn == "announce")
         return now(RcpRules::announceCommands(st.channels, std::clamp(v.announce, 0, 100)));
-    case HomeUp:
+    if (fn == "home-up")
         return score("HOME", g.home + 1);
-    case HomeDown:
+    if (fn == "home-down")
         return score("HOME", g.home - 1);
-    case AwayUp:
+    if (fn == "away-up")
         return score("AWAY", g.away + 1);
-    case AwayDown:
+    if (fn == "away-down")
         return score("AWAY", g.away - 1);
-    case Period:
+    if (fn == "period") {
         if (g.ovr || g.period >= 4)
             return std::nullopt;
         return Action{false, {QString("MATCH SET PERIOD %1").arg(g.period + 1)}};
-    case NewGame:
-        return Action{true, {"SESSION RESTART"}};
-    default:
-        return std::nullopt;
     }
+    if (fn == "new-game")
+        return Action{true, {"SESSION RESTART"}};
+    return std::nullopt;
 }
 
 QPair<QString, QString> laneLook(const QString &name) {
@@ -428,11 +481,9 @@ static QString periodClock(const QString &total, int period) {
 
 QList<Face> faces(const View &v) {
     const State &st = *v.state;
+    const QStringList layout = v.layout();
+    // the faces of the functions, by name, as on the XL's standard keys; then each key takes its function's
     QList<Face> k(Keys);
-    const QStringList p = pads(st);
-    for (int key = 0; key < Keys; ++key)
-        if (const Lane *l = p[key].isEmpty() ? nullptr : st.lane(p[key]))
-            k[key] = padFace(st, *l);
 
     const bool idle = stoppable(st).isEmpty();
     k[StopMusic] = face("Stop music", "fade", "warn");
@@ -544,7 +595,21 @@ QList<Face> faces(const View &v) {
         k[NowLane].sub = "Not connected";
         k[NowLane].color = "warn";
     }
-    return k;
+    const QStringList xl = standard("xl");
+    QList<Face> out(layout.size());
+    const QStringList p = pads(st, layout);
+    for (int key = 0; key < layout.size(); ++key) {
+        if (const Lane *l = p[key].isEmpty() ? nullptr : st.lane(p[key])) {
+            out[key] = padFace(st, *l);
+            if (!v.connected) {
+                out[key].press = out[key].hold = out[key].lit = false;
+                out[key].gray = true;
+            }
+        } else if (const QString &fn = layout[key]; !fn.isEmpty() && fn != "pad" && fn != "sfx") {
+            out[key] = k[xl.indexOf(fn)];
+        }
+    }
+    return out;
 }
 
 } // namespace Deck

@@ -61,6 +61,10 @@ public:
     /// default) or `toggle` (a press lowers the music, the next brings it back).
     QString deckAnnounce() const { return m_deckAnnounce; }
     void setDeckAnnounce(const QString &how);
+    /// A deck model's key layout as set in the deck editor (key `deck-layout-MODEL`: a function per key, `,` between,
+    /// see Deck::Fns); empty: its standard one.
+    QStringList deckLayout(const QString &model) const;
+    void setDeckLayout(const QString &model, const QStringList &keys);
     /// The RCP server, "host:port" (key `rcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
     QString rcpAddress() const { return m_rcp; }
@@ -82,6 +86,7 @@ signals:
     void deckSkinChanged();
     void deckBrightnessChanged();
     void deckAnnounceChanged();
+    void deckLayoutChanged();
     void rcpAddressChanged();
 
 private:
