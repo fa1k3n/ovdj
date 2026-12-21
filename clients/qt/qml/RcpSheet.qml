@@ -15,7 +15,7 @@ Item {
     property Item stage: parent
     readonly property int stripH: 38
     // open: the strip and the paper together are the sheet's height, as on the web screen
-    height: mode === "collapsed" ? stripH + 5 : mode === "max" ? stage.height : RcpGame.sheetHeight(stage.height, Window.window ? Window.window.height : 800)
+    height: mode === "collapsed" ? stripH + 5 : mode === "max" ? stage.height : (s, RcpGame.sheetHeight(stage.height, Window.window ? Window.window.height : 800)) // `s`: asked again when its handle is dragged
 
     component Tab: Rectangle {
         id: t

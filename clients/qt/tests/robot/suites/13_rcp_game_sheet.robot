@@ -100,6 +100,13 @@ The Line-ups In Read-out Order, Struck Through Here
 
 The Game Sheet Collapses, Opens And Maximizes
     [Tags]    DC-27
+    # its handle makes it higher and lower, and the default size is one click away
+    ${h}=    Get Property    rcp-sheet    height
+    Drag    rcp-sheet-grip    rcp-np
+    ${high}=    Get Property    rcp-sheet    height
+    Should Be True    ${high} > ${h} + 20
+    Click    rcp-sheet-open
+    Item Property Should Be    rcp-sheet    height    ${h}
     Click    rcp-sheet-collapsed
     Should Not Be Visible    rcp-events
     Should Be Visible    rcp-tab-events
