@@ -206,29 +206,11 @@ Item {
     Item {
         id: bar
         width: parent.width; height: 40
-        // the two views: covers, or by the second
-        Row {
-            id: views
-            Repeater {
-                model: [{ name: "covers", on: false }, { name: "timeline", on: true }]
-                Rectangle {
-                    required property var modelData
-                    objectName: "plan-view-" + modelData.name
-                    readonly property bool on: modelData.on === v.byTime
-                    width: 42; height: 38; radius: Rink.radius
-                    color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : see.containsMouse ? Rink.line : Rink.panel2
-                    border.width: 1; border.color: on ? Rink.acc : Rink.line
-                    RcpIcon { anchors.centerIn: parent; size: 18; name: parent.modelData.name; color: parent.on ? Rink.strong : Rink.mute }
-                    MouseArea { id: see; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.timeline = parent.modelData.on }
-                }
-            }
-        }
         // the songs to drag in: a drawer at the left
         Rectangle {
             id: shelf
             objectName: "plan-library"
             readonly property bool on: AppSettings.library
-            anchors.left: views.right; anchors.leftMargin: 10
             width: 42; height: 38; radius: Rink.radius
             color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : pull.containsMouse ? Rink.line : Rink.panel2
             border.width: 1; border.color: on ? Rink.acc : Rink.line
@@ -255,16 +237,42 @@ Item {
         }
     }
 
+    // the two views, at the bottom as an editor's pages: covers, or by the second
+    Item {
+        id: foot
+        anchors.bottom: parent.bottom; width: parent.width; height: 40
+        Rectangle { width: parent.width; height: 1; color: RcpLook.line }
+        Row {
+            id: views
+            anchors.horizontalCenter: parent.horizontalCenter; y: 4; spacing: 6
+            Repeater {
+                model: [{ name: "covers", on: false, text: qsTr("Covers") }, { name: "timeline", on: true, text: qsTr("Timeline") }]
+                Rectangle {
+                    required property var modelData
+                    objectName: "plan-view-" + modelData.name
+                    readonly property bool on: modelData.on === v.byTime
+                    width: word.implicitWidth + 50; height: 34; radius: Rink.radius
+                    color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : see.containsMouse ? Rink.line : "transparent"
+                    border.width: 1; border.color: on ? Rink.acc : "transparent"
+                    RcpIcon { id: pic; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: parent.modelData.name; color: parent.on ? Rink.strong : Rink.mute }
+                    Txt { id: word; anchors.left: pic.right; anchors.leftMargin: 8; height: parent.height; text: parent.modelData.text; px: 13; font.weight: Font.DemiBold; color: parent.on ? Rink.strong : Rink.mute }
+                    MouseArea { id: see; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.timeline = parent.modelData.on }
+                }
+            }
+        }
+    }
+
     Loader {
         id: line
         anchors.fill: parent
         active: v.byTime
+        anchors.bottomMargin: foot.height + 10
         sourceComponent: RcpTimeline { inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {
         id: rows
-        anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
+        anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: foot.top; anchors.bottomMargin: 10
         x: library.visible ? library.width + 14 : 0; width: parent.width - x
         visible: !v.byTime
         clip: true
@@ -506,7 +514,7 @@ Item {
         id: library
         objectName: "plan-drawer"
         visible: AppSettings.library
-        anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
+        anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: foot.top; anchors.bottomMargin: 10
         width: Math.max(260, Math.min(320, parent.width * .24))
         radius: 12; color: RcpLook.panel; border.width: 1; border.color: RcpLook.line
         Field {
