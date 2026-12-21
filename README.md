@@ -59,6 +59,15 @@ server with `--rcp HOST[:PORT]` or in Setup › Server.
 
 ## Spotify
 
+**For private listening, not for games.** By [Spotify's rules](https://developer.spotify.com/policy):
+
+- it is for personal, non-commercial use, and not licensed for playing in public, such as in an arena;
+- an app must not mix or overlap its songs with other sound, which RinkDJ's crossfades and sound effects do;
+- an app must not analyse its songs, which RinkDJ's picture of the sound may count as.
+
+Spotify can shut off an app or an account that breaks them. Use your own files at games, with the licences your arena
+needs for them. RinkDJ is not made or approved by Spotify.
+
 It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI
 `http://127.0.0.1:8898/login`, start `rinkdj-rcp` once with `--spotify-client-id <Client ID>`, then log in under Setup ›
 Spotify. The server runs Spotify's web player in a browser without a window and takes its sound into the mix. See

@@ -4,6 +4,7 @@ RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one
 
 import json
 import os
+import random
 import shutil
 import socket
 import subprocess
@@ -20,10 +21,23 @@ from robot.libraries.BuiltIn import BuiltIn
 ROOT = Path(__file__).resolve().parents[4]
 
 
+_given = set()
+
+
 def _free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A port nobody has, below those the system hands out itself (32768 up): one of those can be taken by any
+    connection between here and the server's start."""
+    while True:
+        port = random.randrange(20000, 32000)
+        if port in _given:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        _given.add(port)
+        return port
 
 
 def _seconds(t):
