@@ -1,10 +1,10 @@
 //! Spotify's own web player as a producer (SP-11), in the spirit of CasparCG's HTML producer.
 //!
 //! Spotify refuses librespot the keys to its audio on many accounts. Its web player (the Web Playback SDK, with the
-//! browser's DRM) still plays, so the engine runs it in a browser of its own: a separate profile, without a window
-//! unless asked, and with its sound going into the [tap](super::tap) and from there through the engine's mix.
+//! browser's DRM) still plays, so the server runs it in a browser of its own: a separate profile, without a window
+//! unless asked, and with its sound going into the [tap](super::tap) and from there through the server's mix.
 //!
-//! The engine serves the page (`player.html`) at `/spotify/player` and drives it over the WebSocket at
+//! The server serves the page (`player.html`) at `/spotify/player` and drives it over the WebSocket at
 //! `/spotify/player/ws` with [`ToPage`]; the page answers with [`FromPage`]. A key in the address keeps other
 //! pages out. Nothing in this protocol depends on the platform; only the launch below does.
 //!
@@ -16,10 +16,10 @@ use std::process::{Child, Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 
-/// The player page; the engine serves it.
+/// The player page; the server serves it.
 pub const PAGE: &str = include_str!("player.html");
 
-/// Engine to page, one JSON object per WebSocket message.
+/// Server to page, one JSON object per WebSocket message.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ToPage {
@@ -37,7 +37,7 @@ pub enum ToPage {
     Resume,
 }
 
-/// Page to engine.
+/// Page to server.
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "ev", rename_all = "snake_case")]
 pub enum FromPage {
@@ -103,7 +103,7 @@ pub fn user_js() -> String {
     .collect()
 }
 
-/// Make the profile, and stop a browser left running in it by an engine that did not stop cleanly.
+/// Make the profile, and stop a browser left running in it by a server that did not stop cleanly.
 pub fn prepare(profile: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(profile)?;
     kill_stale(profile);
@@ -173,7 +173,7 @@ mod tests {
         assert!(js.contains("user_pref(\"media.eme.enabled\", true);"));
         assert!(js.contains("user_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");"));
         let p = Path::new("/data/spotify/player-profile");
-        assert_eq!(args(p, "http://127.0.0.1:7878/spotify/player?key=k", false).iter().filter(|a| *a == "--headless").count(), 1);
+        assert_eq!(args(p, "http://127.0.0.1:5271/spotify/player?key=k", false).iter().filter(|a| *a == "--headless").count(), 1);
         assert!(!args(p, "u", true).contains(&"--headless".to_string()));
         assert_eq!(args(p, "u", true).last().map(String::as_str), Some("u"));
 

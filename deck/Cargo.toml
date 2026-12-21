@@ -2,7 +2,7 @@
 name = "rinkdj-deck"
 version = "0.1.0"
 edition = "2024"
-description = "RinkDJ's Stream Deck XL: the key faces, their pictures and the device (shared with the engine), and rinkdj-deck, the helper that drives the deck as an RCP client"
+description = "RinkDJ's Stream Deck XL: the key faces, their pictures and the device, and rinkdj-deck, the helper that drives the deck as an RCP client"
 license = "GPL-3.0-only"
 
 [features]

@@ -1,4 +1,4 @@
-//! RinkDJ's Spotify (requirements/03-sp-spotify.md), shared by the engine and the RCP server: logging in,
+//! RinkDJ's Spotify (requirements/03-sp-spotify.md), used by the RCP server: logging in,
 //! looking up links, and playing tracks through the program's own mix, so that fades, volume and pausing work as
 //! for local files.
 //!
@@ -9,7 +9,7 @@
 //!   ([browser]), logged in with the owner's own developer app ([webapi]), its sound taken in through the [tap].
 //!   This is what plays: Spotify refuses librespot its audio keys on many accounts.
 //! - `audio`: the samples as a rodio source ([`PcmSource`]).
-//! - `librespot`: a fallback player inside the program (`--spotify-player librespot` in the engine).
+//! - `librespot`: a fallback player inside the program (the old engine's `--spotify-player librespot`; no program uses it since #23).
 //!
 //! With `--spotify-sim` a simulation stands in for Spotify (SP-10): any login works, links give made-up
 //! tracks, and a track whose ID starts with 0000 is not available. The demo's Spotify tracks

@@ -117,7 +117,7 @@ Tracks Sets Where A Song Starts And Adds Songs
     Type Into    add-link    no such song
     Click    btn-add-link
     RCP Log Should Not Contain    → LOADBG 1-10 "no such song"
-    # a link goes to the server (built without Spotify here: it says so)
+    # a link goes to the server (no Spotify logged in here: it says so)
     Type Into    add-link    https://open.spotify.com/track/abc
     Click    btn-add-link
     RCP Log Should Contain    → STREAMING LINK https://open.spotify.com/track/abc
@@ -241,8 +241,8 @@ Settings Show The Server And Spotify Through It
     [Tags]    DC-41
     Go To    settings
     Text Should Contain    server-status    Connected to 127.0.0.1:
-    # this server is built without Spotify
-    Should Not Be Visible    spotify-login
+    # the server's Spotify, whether or not it is built with it (logging in: 16_rcp_spotify.robot)
+    Should Be Visible    spotify-status
     Should Be Visible    toggle-deck
     Should Be Visible    padtext-medium
     Take Screenshot    settings

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import RinkDJ.Core
 
-// Tracks on RCP (#23), in the engine's look (DC-08): a pad's songs and where each starts and ends, from the server. Add
+// Tracks on RCP (#23) (DC-39): a pad's songs and where each starts and ends, from the server. Add
 // a Spotify link or a song of the music folder; move the start or the end by half a second, or to where the song plays
 // now; preview it from its start, as it will play, without marking it played (#77).
 Item {

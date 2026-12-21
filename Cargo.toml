@@ -11,6 +11,6 @@ needless_range_loop = "allow"
 
 [profile.release]
 debug = 1
-# A panic stops the engine at once, and systemd (Restart=on-failure) starts it again, rather than leaving it
+# A panic stops the server at once, and systemd (Restart=on-failure) starts it again, rather than leaving it
 # running with a poisoned lock (#3).
 panic = "abort"
