@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation     Spotify through the RCP server's simulation (rinkdj-rcp --spotify-sim, built with the feature spotify):
 ...               logging in from the desktop app's Settings, logging out, and adding tracks from links in Tracks. No
-...               Spotify account is needed (SP-10). Ported from the old engine's suite 09 (#23).
+...               Spotify account is needed (SP-10).
 Resource          ../resources/common.resource
 Suite Setup       Start RinkDJ    --spotify-sim
 Suite Teardown    Stop RinkDJ

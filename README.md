@@ -5,24 +5,37 @@
 Music for hockey games: goal songs, break music, penalties and intermissions on big buttons, controlled at the same time from a
 computer, a phone and a Stream Deck.
 
-- `rcp/`: the RinkDJ server, `rinkdj-rcp`, in Rust. It plays the music and speaks the RinkDJ Control Protocol (RCP) to every screen over TCP and WebSocket ([rcp/README.md](rcp/README.md)).
-- `clients/rcp-web/`: the web screen, which the server serves at `http://SERVER:5271/`. On a phone or a tablet it is the remote.
-- `clients/qt/`: the desktop app (Qt 6, C++ and QML), an RCP screen of the server (by default at `127.0.0.1:5270`), with its unit and Robot tests. It drives a Stream Deck XL too ([requirements/04-sd-stream-deck.md](requirements/04-sd-stream-deck.md)); Bitfocus Companion can drive the server on its own ([rcp/README.md](rcp/README.md#bitfocus-companion-sd-16)). See [clients/qt/README.md](clients/qt/README.md).
-- `spotify/` and `store/`: crates of the server: Spotify through its web player, and files kept whole on disk.
-- `requirements/`: what RinkDJ must do, one file per area, with the tests that check each requirement.
-- `design/`: the UX reference images and the clickable prototype.
-- Spotify: the server plays Spotify tracks through its own mix, using Spotify’s web player in a browser it starts without a window. It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI `http://127.0.0.1:8898/login`, then start `rinkdj-rcp` once with `--spotify-client-id <Client ID>`. See [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
+![In-game: the pads with their covers, the song that plays as a landscape of its sound, Announce and the score](assets/in-game.png)
 
-The old engine (`rinkdj-engine`), its JSON WebSocket protocol and its web client were removed in #23; everything talks RCP.
+- **One press per moment of the game.** Each pad has its own queue. A goal song covers the break music, which comes back where it was.
+- **Mixes.** Parts of songs follow each other with a clean cut, a crossfade or a pause, and fade out at the end.
+- **Announce** lowers the music while you hold it.
+- **Music from your own folder and from Spotify,** through the same mix.
+- **The game sheet:** goals, penalties and line-ups from the league's game service (OVR), with the score and the clock.
 
-## Design
+![In-game with the game sheet open: the events of the game, the score and a power play](assets/in-game-game-sheet.png)
 
-The reference for the next look of RinkDJ ([design/reference/](design/reference/)):
+## How it fits together
 
-| In-game | Planning |
+![Screens talk RCP to one server, which plays the music folder and Spotify to the arena](assets/architecture.svg)
+
+One server plays the music and knows the game. The screens only show it and send commands, so a computer, a phone and a
+Stream Deck can be used at the same time. They all speak the RinkDJ Control Protocol (RCP), a text protocol in the
+manner of CasparCG's: over TCP, or in a WebSocket for the web screen, as a browser cannot open a TCP connection.
+The commands are the same in both. See [rcp/README.md](rcp/README.md).
+
+| Folder | What it is |
 |---|---|
-| ![In-game: the slot pads, the match log and announcing](design/reference/in-game.png) | ![Planning: each slot as a lane of played, cued and up-next tracks](design/reference/planning.png) |
-| ![In-game while announcing: the music is lowered to 20 %](design/reference/in-game-announcing.png) | ![Planning with the track inspector](design/reference/planning-inspector.png) |
+| `rcp/` | The server, `rinkdj-rcp`, in Rust ([rcp/README.md](rcp/README.md)) |
+| `spotify/`, `store/` | Parts of the server: Spotify through its web player, and files kept whole on disk |
+| `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck XL ([clients/qt/README.md](clients/qt/README.md)) |
+| `clients/rcp-web/` | The web screen, which the server serves at `http://SERVER:5271/`. On a phone it is the remote |
+| `requirements/` | What RinkDJ must do, one file per area, with the tests that check it |
+| `design/` | The pictures each screen was built from |
+| `packaging/` | The RPMs, the services and the scripts for a development laptop |
+
+Without the desktop app, Bitfocus Companion can drive the server from a Stream Deck
+([rcp/README.md](rcp/README.md#bitfocus-companion-sd-16)).
 
 ## Run it (Fedora 45)
 
@@ -33,7 +46,14 @@ From a checkout, the server with its web screen:
         --sound --media ~/Music --web clients/rcp-web --ovr     # then open http://localhost:5271/
 
 and the desktop app (see [clients/qt/README.md](clients/qt/README.md)), which connects to `127.0.0.1:5270`; another
-server with `--rcp HOST[:PORT]` or in Settings › Server.
+server with `--rcp HOST[:PORT]` or in Setup › Server.
+
+## Spotify
+
+It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI
+`http://127.0.0.1:8898/login`, start `rinkdj-rcp` once with `--spotify-client-id <Client ID>`, then log in under Setup ›
+Spotify. The server runs Spotify's web player in a browser without a window and takes its sound into the mix. See
+[requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
 
 ## Run it as a service
 
@@ -61,8 +81,7 @@ first start; after that it stays as Setup › OVR connection left it (saved in t
 ## On the laptop (development)
 
 `packaging/laptop-deploy.sh` builds this checkout for the laptop's Fedora, copies it there and starts the user
-services `rinkdj-dev-rcp` (the server and its web screen) and `rinkdj-dev-desktop` (the desktop app). The old
-`rinkdj-dev-engine` service is stopped and removed by `laptop-install.sh`.
+services `rinkdj-dev-rcp` (the server and its web screen) and `rinkdj-dev-desktop` (the desktop app).
 
 ## Licence
 

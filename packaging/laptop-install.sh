@@ -5,18 +5,11 @@
 # unless Settings › Server says another) and a menu entry, then restarts them. No sudo.
 # rinkdj-dev-rcp takes the ports of a hand-made rinkdj-rcp-preview service, which is stopped and disabled, and
 # keeps its data folder (~/.local/share/rinkdj-rcp). Its settings: rinkdj-rcp-start.
-# The old engine is gone (#23): an earlier build's rinkdj-dev-engine service and rinkdj-engine link are removed.
 #   laptop-install.sh [--no-client]
 set -e
 dest=$(cd "$(dirname "$0")" && pwd)
 units=$HOME/.config/systemd/user
 mkdir -p "$units" "$HOME/.local/share/applications"
-if [ -f "$units/rinkdj-dev-engine.service" ]; then
-    systemctl --user disable --now rinkdj-dev-engine.service 2>/dev/null || systemctl --user stop rinkdj-dev-engine.service 2>/dev/null || true
-    rm -f "$units/rinkdj-dev-engine.service"
-    echo "stopped and removed rinkdj-dev-engine: the old engine is gone, rinkdj-dev-rcp plays now"
-fi
-rm -f "$HOME/.local/bin/rinkdj-engine"
 cat > "$units/rinkdj-dev-rcp.service" <<UNIT
 [Unit]
 Description=RinkDJ server (RCP) and web screen (development build)

@@ -745,7 +745,7 @@ impl Hub {
                         };
                     }
                 }
-                // The match from 0–0; the teams set by hand stay, as on the engine (#77).
+                // The match from 0–0; the teams set by hand stay (#77).
                 show.match_ = SavedMatch { home: show.match_.home.clone(), away: show.match_.away.clone(), ..SavedMatch::default() };
                 self.replace(&show, now, fx);
                 self.session = None;

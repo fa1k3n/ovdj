@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation     The desktop app as a whole on RCP, against a real rinkdj-rcp (fake audio, demo clips): keys while
 ...               typing, the server's address, the look, text shown as text, a change from another RCP client and the
-...               automation port. Ported from the old engine's suites 01, 02, 05, 06 and 07 (#23).
+...               automation port.
 Resource          ../resources/common.resource
 Suite Setup       Start RinkDJ
 Suite Teardown    Stop RinkDJ

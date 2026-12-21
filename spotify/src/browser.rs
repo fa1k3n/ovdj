@@ -1,7 +1,7 @@
 //! Spotify's own web player as a producer (SP-11), in the spirit of CasparCG's HTML producer.
 //!
-//! Spotify refuses librespot the keys to its audio on many accounts. Its web player (the Web Playback SDK, with the
-//! browser's DRM) still plays, so the server runs it in a browser of its own: a separate profile, without a window
+//! Spotify plays only through its own players. The server runs its web player (the Web Playback SDK, with the browser's
+//! DRM) in a browser of its own: a separate profile, without a window
 //! unless asked, and with its sound going into the [tap](super::tap) and from there through the server's mix.
 //!
 //! The server serves the page (`player.html`) at `/spotify/player` and drives it over the WebSocket at

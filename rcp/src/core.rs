@@ -285,7 +285,7 @@ pub struct Channel {
 pub enum Curve {
     /// The gain is the level.
     Linear,
-    /// The gain is the level squared, as the engine does it: 0.5 is a quarter (-12 dB), 2.0 is 4× (+12 dB).
+    /// The gain is the level squared: 0.5 is a quarter (-12 dB), 2.0 is 4× (+12 dB).
     #[default]
     Square,
     /// Even in dB: 1.0 is 0 dB and each 0.1 below is 6 dB less, down to -60 dB just above 0.0; 0.0 is silence.

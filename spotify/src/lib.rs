@@ -7,9 +7,7 @@
 //! - `service`: [`Spotify`], the login (PKCE) and the status as it changes; `--spotify-sim` works with this alone.
 //! - `browser`: **the web player** (SP-11): Spotify's Web Playback SDK in a browser the program starts
 //!   ([browser]), logged in with the owner's own developer app ([webapi]), its sound taken in through the [tap].
-//!   This is what plays: Spotify refuses librespot its audio keys on many accounts.
 //! - `audio`: the samples as a rodio source ([`PcmSource`]).
-//! - `librespot`: a fallback player inside the program (the old engine's `--spotify-player librespot`; no program uses it since #23).
 //!
 //! With `--spotify-sim` a simulation stands in for Spotify (SP-10): any login works, links give made-up
 //! tracks, and a track whose ID starts with 0000 is not available. The demo's Spotify tracks
@@ -17,7 +15,8 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
+#[cfg(feature = "audio")]
 use std::time::Duration;
 
 use serde::Serialize;
@@ -203,29 +202,15 @@ impl Status {
     }
 }
 
-/// Samples on their way to the program's output: from the tap, or from librespot (which waits while it holds
-/// half a second).
+/// Samples on their way to the program's output: from the tap.
 pub struct Pcm {
     q: Mutex<VecDeque<f32>>,
-    cv: Condvar,
     epoch: AtomicU64,
 }
 
 impl Pcm {
     pub fn new() -> Arc<Pcm> {
-        Arc::new(Pcm { q: Mutex::new(VecDeque::new()), cv: Condvar::new(), epoch: AtomicU64::new(0) })
-    }
-    /// Add samples; wait while it is full. Dropped if `clear` comes meanwhile.
-    pub fn push(&self, s: &[f64]) {
-        let epoch = self.epoch.load(Ordering::SeqCst);
-        let mut q = self.q.lock().unwrap();
-        while q.len() > RATE {
-            q = self.cv.wait_timeout(q, Duration::from_millis(50)).unwrap().0;
-            if self.epoch.load(Ordering::SeqCst) != epoch {
-                return;
-            }
-        }
-        q.extend(s.iter().map(|&x| x as f32));
+        Arc::new(Pcm { q: Mutex::new(VecDeque::new()), epoch: AtomicU64::new(0) })
     }
     /// Add live samples without waiting: the oldest go when more than `keep` wait (the tap, SP-11).
     pub fn push_live(&self, s: &[f32], keep: usize) {
@@ -240,12 +225,10 @@ impl Pcm {
         let mut q = self.q.lock().unwrap();
         let n = n.min(q.len());
         into.extend(q.drain(..n));
-        self.cv.notify_all();
     }
     pub fn clear(&self) {
         self.epoch.fetch_add(1, Ordering::SeqCst);
         self.q.lock().unwrap().clear();
-        self.cv.notify_all();
     }
     pub fn len(&self) -> usize {
         self.q.lock().unwrap().len()
@@ -355,7 +338,7 @@ mod tests {
     #[test]
     fn pcm_takes_what_was_pushed_and_clear_empties_it() {
         let p = Pcm::new();
-        p.push(&[0.5, -0.5, 0.25]);
+        p.push_live(&[0.5, -0.5, 0.25], 10);
         let mut got = VecDeque::new();
         p.take(2, &mut got);
         assert_eq!(got, [0.5, -0.5]);
@@ -373,18 +356,5 @@ mod tests {
         let mut got = VecDeque::new();
         p.take(10, &mut got);
         assert_eq!(got, [5.0, 6.0, 7.0, 8.0], "dropped in whole frames, oldest first");
-    }
-
-    #[test]
-    fn pcm_push_waits_while_full_and_a_clear_releases_it() {
-        let p = Pcm::new();
-        p.push(&vec![0.0; RATE + 1]);
-        let q = p.clone();
-        let t = std::thread::spawn(move || q.push(&[1.0; 10]));
-        std::thread::sleep(Duration::from_millis(120));
-        assert!(!t.is_finished(), "push waits while full");
-        p.clear();
-        t.join().unwrap();
-        assert_eq!(p.len(), 0, "samples pushed before the clear are dropped");
     }
 }

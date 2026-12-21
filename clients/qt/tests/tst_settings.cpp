@@ -50,19 +50,10 @@ private slots:
         Settings s;
         const QString skin = s.skin(), rcp = s.rcpAddress();
         s.setSkin("comic-sans");
-        s.setRcpAddress("ws://example.org/");
+        s.setRcpAddress("http://example.org/");
         s.setRcpAddress("   ");
-        s.setRcpAddress("off");
         QCOMPARE(s.skin(), skin);
         QCOMPARE(s.rcpAddress(), rcp);
-    }
-    // the old engine's mode is gone (#23): `rcp=off` in an old desktop.ini means the default server
-    void anOldRcpOffMeansTheDefaultServer() {
-        QSettings(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop").setValue("rcp", "off");
-        Settings s;
-        QCOMPARE(s.rcpAddress(), Settings::DefaultRcp);
-        QVERIFY(!Settings::rcpValid("off"));
-        QVERIFY(Settings::rcpValid("nuc.local:5270"));
     }
 };
 
