@@ -12,6 +12,7 @@
 SoundLandscape::SoundLandscape(QQuickItem *parent) : QQuickPaintedItem(parent) {
     m_rows.fill(QList<int>(Bands, 0), Rows);
     m_timer.setInterval(Every);
+    connect(this, &SoundLandscape::lightChanged, this, [this] { update(); });
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, [this] {
         if (!step()) {
@@ -69,8 +70,8 @@ QImage SoundLandscape::picture(int W, int H, double scale) const {
         double r, g, b;
     };
     // by level: green, yellow, red
-    static const QList<Rgb> tint = [] {
-        const std::pair<double, Rgb> stops[] = {{0, {74, 208, 122}}, {.26, {74, 208, 122}}, {.42, {240, 201, 74}}, {.54, {240, 201, 74}}, {.70, {255, 84, 72}}, {1.01, {255, 84, 72}}};
+    static const auto tints = [](Rgb green, Rgb yellow, Rgb red) {
+        const std::pair<double, Rgb> stops[] = {{0, green}, {.26, green}, {.42, yellow}, {.54, yellow}, {.70, red}, {1.01, red}};
         QList<Rgb> t;
         for (int i = 0; i <= 100; ++i) {
             const double v = i / 100.0;
@@ -82,7 +83,9 @@ QImage SoundLandscape::picture(int W, int H, double scale) const {
             t << Rgb{a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f};
         }
         return t;
-    }();
+    };
+    static const QList<Rgb> onDark = tints({74, 208, 122}, {240, 201, 74}, {255, 84, 72}), onLight = tints({16, 112, 62}, {176, 104, 0}, {196, 24, 20});
+    const QList<Rgb> &tint = m_light ? onLight : onDark;
     // a colour under what is there already
     const auto under = [&](int x, int y, const Rgb &c, double alpha) {
         if (y < 0 || y >= H || alpha <= 0)
@@ -95,7 +98,7 @@ QImage SoundLandscape::picture(int W, int H, double scale) const {
     for (int r = 0; r < Rows; ++r) {
         const double z = double(r) / Rows, s = 1 / (1 + z * .95);
         const double w = W * .97 * s, x0 = W / 2.0 - w / 2, y0 = back + (base - back) * ((s - far) / (1 - far)), amp = H * .56 * s;
-        const double alpha = r ? .10 + .8 * std::pow(1 - z, 1.5) : 1, half = (r ? 1.1 * s + .2 : 2.4) * scale / 2;
+        const double alpha = !r ? 1 : m_light ? .28 + .67 * (1 - z) : .10 + .8 * std::pow(1 - z, 1.5), half = (r ? 1.1 * s + .2 : 2.4) * scale / 2;
         double high[Bands + 2] = {};
         for (int i = 0; i < Bands; ++i) // the ends go down to the ground
             high[i + 1] = std::pow(m_rows[r][i] / 99.0, 1.9) * std::sin(M_PI / 2 * std::min(1.0, i / 3.0)) * std::sin(M_PI / 2 * std::min(1.0, (Bands - 1 - i) / 4.0));

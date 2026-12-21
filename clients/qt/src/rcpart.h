@@ -2,7 +2,7 @@
 // Pictures for the RCP screens (DC-23): a song's cover is its real one when the server gives one (a Spotify track's
 // album art, #82) and it has been fetched (ArtCache); else an abstract picture of its own. The server has no team
 // logos, so each team gets a crest in a colour of its own, the same as on the web screen.
-//   image://rcpart/<size>/<radius>[-left|-down]/<0|1>/<clip>[/<art>]   the song's cover, <size> px square, rounded; 1: gray
+//   image://rcpart/<size>/<radius>[-left|-down|-corner]/<0|1>/<clip>[/<art>]   the song's cover, <size> px square, rounded; 1: gray
 //                                                          (played already); <art>: the real cover's address
 //   image://rcpcrest/<home|away>/<code>
 //   image://rcpbg/<dark|light>                     the arena picture; light: a gray, flat version for Solarized light
@@ -49,7 +49,7 @@ public:
     QImage requestImage(const QString &id, QSize *size, const QSize &requested) override;
     /// The cover of a clip, `side` px square: `real` when given (cropped to a square), else made up from its name.
     static QImage cover(const QString &clip, int side, int radius = 0, bool gray = false, const QImage &real = {});
-    /// The same, going out softly to the `left` or `down`, into what is behind it.
+    /// The same, going out softly to the `left`, `down` or both (`corner`), into what is behind it.
     static QImage soft(QImage cover, const QString &to);
 };
 

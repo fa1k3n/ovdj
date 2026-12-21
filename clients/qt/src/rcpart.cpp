@@ -147,6 +147,10 @@ QImage RcpArtProvider::cover(const QString &clip, int side, int radius, bool gra
 }
 
 QImage RcpArtProvider::soft(QImage img, const QString &to) {
+    if (to == "corner") { // left, and under the words at the bottom
+        img = soft(soft(img, "left"), "down");
+        return img;
+    }
     const bool left = to == "left";
     if (!left && to != "down")
         return img;
