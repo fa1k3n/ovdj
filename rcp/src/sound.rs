@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use crate::core::{Audio, Curve};
 use crate::line::{Addr, MixerProp};
+use crate::spectrum;
 
 /// Clip names to files: the media scanner's index (`MediaIndex`), or [`Folder`] without it.
 pub trait Locate: Send {
@@ -97,6 +98,10 @@ pub trait Device {
     fn mute(&mut self, _channel: u32, _output: usize, _muted: bool) {}
     /// A test tone on the channel's unmuted outputs, or on one output (`MIXER ch TEST`).
     fn test(&mut self, _channel: u32, _output: Option<usize>) {}
+    /// Each channel's levels by band, for the screens to draw; called every [`spectrum::EVERY`] ms.
+    fn hear(&mut self) -> Vec<(u32, Vec<u8>)> {
+        Vec::new()
+    }
     /// A voice for a Spotify track from `from` ms, silent until its first levels: it takes Spotify's one player. A voice that lost the
     /// player to another, then is told to play, loads its track again where it was.
     fn open_spotify(&mut self, _channel: u32, _uri: &str, _from: u64) -> Result<Option<Box<dyn Voice>>, String> {
@@ -178,6 +183,8 @@ pub enum Report {
     Switched { lane: Addr, take: u64 },
     /// The song told ahead cannot start by itself.
     NoNext { lane: Addr, take: u64 },
+    /// What the channel sounds like now: the level of each band. Once with zeros when it goes silent.
+    Spectrum { channel: u32, bands: Vec<u8> },
 }
 
 /// How often the playing lanes' positions go back, in ms.
@@ -420,11 +427,24 @@ pub struct Sound<D: Device> {
     up: HashMap<(u32, usize), bool>,
     /// When the positions last went back.
     reported: Option<u64>,
+    /// When the spectrum was last taken, and the channels that sounded then.
+    heard: Option<u64>,
+    sounds: HashMap<u32, bool>,
 }
 
 impl<D: Device> Sound<D> {
     pub fn new(device: D, locate: Box<dyn Locate>) -> Sound<D> {
-        Sound { device, locate, lanes: HashMap::new(), channels: HashMap::new(), hot: None, up: HashMap::new(), reported: None }
+        Sound {
+            device,
+            locate,
+            lanes: HashMap::new(),
+            channels: HashMap::new(),
+            hot: None,
+            up: HashMap::new(),
+            reported: None,
+            heard: None,
+            sounds: HashMap::new(),
+        }
     }
 
     /// The channel has an output that is `ok` (or none was told of yet).
@@ -687,6 +707,16 @@ impl<D: Device> Sound<D> {
             reports.push(Report::Output { channel, output, health: h });
         }
         self.spotify_turns(now, &mut reports);
+        if self.heard.is_none_or(|t| now.saturating_sub(t) >= spectrum::EVERY) {
+            // Even steps, also when a step here was late.
+            self.heard = Some(self.heard.map_or(now, |t| if now - t < 2 * spectrum::EVERY { t + spectrum::EVERY } else { now }));
+            for (channel, bands) in self.device.hear() {
+                let sounds = bands.iter().any(|b| *b > 0);
+                if std::mem::replace(self.sounds.entry(channel).or_default(), sounds) || sounds {
+                    reports.push(Report::Spectrum { channel, bands });
+                }
+            }
+        }
         let report = self.reported.is_none_or(|t| now.saturating_sub(t) >= REPORT);
         if report {
             self.reported = Some(now);

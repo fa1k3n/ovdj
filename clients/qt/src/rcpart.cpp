@@ -146,11 +146,26 @@ QImage RcpArtProvider::cover(const QString &clip, int side, int radius, bool gra
     return img;
 }
 
+QImage RcpArtProvider::soft(QImage img, const QString &to) {
+    const bool left = to == "left";
+    if (!left && to != "down")
+        return img;
+    QLinearGradient g(0, 0, left ? img.width() : 0, left ? 0 : img.height());
+    for (const auto &[at, a] : left ? QList<std::pair<double, int>>{{0, 0}, {.2, 40}, {.45, 150}, {.75, 255}, {1, 255}}
+                                    : QList<std::pair<double, int>>{{0, 255}, {.35, 255}, {.62, 130}, {.82, 40}, {.96, 0}, {1, 0}})
+        g.setColorAt(at, QColor(0, 0, 0, a));
+    QPainter p(&img);
+    p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+    p.fillRect(img.rect(), g);
+    return img;
+}
+
 QImage RcpArtProvider::requestImage(const QString &id, QSize *size, const QSize &) {
     const int side = qBound(8, id.section('/', 0, 0).toInt(), 512);
     const QString art = QUrl::fromPercentEncoding(id.section('/', 4, 4).toUtf8());
-    const QImage img = cover(QUrl::fromPercentEncoding(id.section('/', 3, 3).toUtf8()), side, id.section('/', 1, 1).toInt(), id.section('/', 2, 2) == "1",
-                             art.isEmpty() ? QImage() : ArtCache::instance()->image(art));
+    const QString edge = id.section('/', 1, 1);
+    const QImage img = soft(cover(QUrl::fromPercentEncoding(id.section('/', 3, 3).toUtf8()), side, edge.section('-', 0, 0).toInt(), id.section('/', 2, 2) == "1",
+                             art.isEmpty() ? QImage() : ArtCache::instance()->image(art)), edge.section('-', 1, 1));
     if (size)
         *size = img.size();
     return img;

@@ -101,6 +101,8 @@ public:
     QString nextReq();
     /// The keepalive: a PING every `everyMs`, and the connection dropped when one has no reply within `deadMs`.
     void setKeepalive(int everyMs, int deadMs);
+    /// Asks for what the channels sound like (`spectrum`), on this connection and those after it.
+    void listen();
 
     /// The state from SUBSCRIBE, kept up to date by the events (without seq and rev).
     QJsonObject state() const { return m_state; }
@@ -160,6 +162,8 @@ signals:
     /// Something about the connection, in words: connecting, connected, lost.
     void notice(const QString &text);
     void event(const QString &name, const QJsonObject &body);
+    /// What a channel sounds like now (topic SPECTRUM): band levels 0 to 99, 25 times a second. Not among the events.
+    void spectrum(int channel, const QList<int> &bands);
     /// The SUBSCRIBE reply's state (without seq and rev): after every (re)connect.
     void subscribed(const QJsonObject &state);
 
@@ -188,6 +192,7 @@ private:
     qint64 m_pingSent = 0;
     int m_backoff = 500;
     bool m_running = false;
+    bool m_listen = false;
     bool m_connected = false;
     QString m_address, m_host, m_name;
     quint16 m_port = DefaultPort;

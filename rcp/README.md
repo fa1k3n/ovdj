@@ -278,6 +278,13 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
 A proxy on the server's machine (as `clients/rcp-web/dev/fake.mjs --proxy`) makes every screen behind it local:
 don't put one in front of a server that others can reach.
 
+### What it sounds like (`SPECTRUM`)
+
+`SUBSCRIBE SPECTRUM` (only by name: a plain `SUBSCRIBE` leaves it out) sends `101 SPECTRUM` and
+`{"seq":12,"channel":1,"bands":[…]}` 25 times a second while the channel sounds: the level, 0 to 99, of 56 bands from
+45 Hz to 9 kHz, evenly spaced as the ear hears them. It is measured on the samples that go out, after volumes and fades, so
+crossfades and ANNOUNCE show in it, and Spotify is as a file. When the channel goes silent it comes once with zeros.
+
 ### Proposed additions to the spec: pairing
 
 | Command | Reply |
@@ -443,7 +450,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 
 | Command | Reply |
 |---|---|
-| `LOADBG ch-layer clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms\|DELAY ms] [AT n] [REPLACE]` | `202`. **Adds** the song to the lane: the first is the cue, later ones wait behind it in order. `AT n` puts it at entry n (1 is the cue, up to one past the last). `REPLACE` takes the place of the cue (with `AT n`, of entry n), as LOADBG does in CasparCG. `403` for an `AT` out of range, `404` for no such clip |
+| `LOADBG ch-layer clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms\|DELAY ms] [FADE ms] [AT n] [REPLACE]` | `202`. **Adds** the song to the lane: the first is the cue, later ones wait behind it in order. `AT n` puts it at entry n (1 is the cue, up to one past the last). `REPLACE` takes the place of the cue (with `AT n`, of entry n), as LOADBG does in CasparCG. `403` for an `AT` out of range, `404` for no such clip |
 | `CLEAR ch-layer` | `202`: the lane's song ends (`END … CLEARED`, not to Played) and the cue goes; what waits stays, its first now the cue |
 | `CLEAR ch-layer n` | `202`: entry n goes (1 is the cue; the next moves up); a playing song is left alone. `403` for no entry n |
 | `MOVE ch-layer from to [COUNT n] [TO ch-layer]` | `202`: `COUNT n` moves that many entries from `from` on as one, `TO` moves them to another lane (see [Mixes](#mixes-98)). Without them: the entry at position `from` moves to `to` in one step (1 is the cue: moving to 1 makes it the next one played, as NEXT/PREV did; moving the cue away moves the next one up). `LOADBG` when the cue changed and `WAITING` when what waits did, so every screen updates. `403` for a position out of range, `402` for one missing, `401` for a bare channel or no such lane. One command, so it cannot race with another screen or a song ending, as CLEAR and LOADBG AT could |
@@ -495,14 +502,17 @@ LOADBG 1-60 goals/champions SEEK 38000 LENGTH 20000
   (`START`, `ENDPOINT`) neither count for it nor change, so a song can be there several times, each with its own part.
 - **`AUTO`**: it starts by itself when the one before ends: as a cut, over `MIX ms`, or after `DELAY ms` of silence
   (`403` with both, or for a `DELAY` without `AUTO`). On an entry that is started by a press it changes nothing.
+- **`FADE ms`**: how long it fades out before its end, where the music stops or a pause follows. It stays in `foreground`
+  until it is silent, and `STOP`, `PAUSE` and `RESUME` act on it. Without it: 1 s at the end of a `LENGTH` or at an end
+  point. When the next song takes over, that one's `MIX` says how.
 - An entry without `AUTO` waits for the next press, except on an AUTO lane, which goes on over the lane's `MIX`.
 - What follows a song that is **stopped or replaced** by itself goes to Played with it: the next press starts the next mix.
   A song that fails is skipped, and the mix goes on.
 - **In a pause** (`DELAY`) the lane holds the channel as a playing one does. `DELAY {"layer","delay"}` says it began, for how
   long, and `"delay":null` that it was called off; the lane's `INFO` has `"delay"`. `STOP` ends the mix there, and `PLAY`
   does not wait.
-- `LOADBG`, `WAITING` (and its `played`) and `INFO` carry `"end"` (ms in the song), `"auto"`, `"mix"` and `"delay"` for such
-  an entry; saved states, sessions and game types keep them.
+- `LOADBG`, `WAITING` (and its `played`) and `INFO` carry `"end"` (ms in the song), `"auto"`, `"mix"`, `"delay"` and `"fade"` for
+  such an entry, and so does the lane's `foreground`; saved states, sessions and game types keep them.
 
 **How exact.** Between two files the server tells the sound edge the next song 3 s ahead, and the playing voice goes on with
 it at the exact sample, not when the server's clock comes round. Measured from the samples played, on both sides of a cut:

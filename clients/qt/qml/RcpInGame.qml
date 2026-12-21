@@ -24,8 +24,20 @@ Rectangle {
     }
 
     RcpBackdrop { anchors.fill: parent }
-    RcpTopBar { id: top; width: parent.width; z: 6 }
+    RcpTopBar { id: top; width: parent.width; z: 6; open: true }
     RcpNav { id: nav; y: top.height; height: parent.height - y; z: 5; view: "in-game"; onGo: (v) => screen.go(v) }
+
+    // ---------- what the arena hears, from Now playing up behind the bar ----------
+    Item {
+        visible: play.visible
+        x: nav.width; width: parent.width - x; height: top.height + play.padT + np.height
+        opacity: screen.offline ? .35 : 1
+        Rectangle { x: -nav.width; width: screen.width; height: parent.height + 30
+                    gradient: Gradient { GradientStop { position: 0; color: RcpLook.bar } GradientStop { position: .6; color: RcpLook.bar } GradientStop { position: 1; color: "transparent" } } }
+        SoundLandscape { objectName: "rcp-landscape"; source: Rcp
+                         opacity: moving ? 1 : .3; Behavior on opacity { NumberAnimation { duration: 600 } }
+                         x: play.padL + np.height; width: play.leftW - np.height; height: parent.height }
+    }
 
     // ---------- the stage ----------
     Item {
@@ -35,7 +47,7 @@ Rectangle {
         Item {
             id: play
             width: parent.width
-            height: (sheet.visible && sheet.mode !== "max" ? sheet.y : parent.height)
+            height: (!sheet.visible ? parent.height - 42 : sheet.mode !== "max" ? sheet.y : parent.height)
             opacity: screen.offline ? .35 : 1
             enabled: !screen.offline
             visible: !(sheet.visible && sheet.mode === "max")
@@ -50,30 +62,32 @@ Rectangle {
                 id: np
                 objectName: "rcp-np"
                 x: play.padL; y: play.padT; width: play.leftW; height: 108
-                radius: 13; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5
+                color: "transparent"
                 readonly property var n: RcpGame.now
-                RcpCover {
+                RcpFadeCover {
                     id: npCover
-                    x: 16; anchors.verticalCenter: parent.verticalCenter; width: 84; height: 84; radius: 9; side: 84
+                    objectName: "rcp-np-cover"
+                    fade: () => np.n.fade || 0
+                    anchors.verticalCenter: parent.verticalCenter; width: 96; height: 96; radius: 10; side: 96
                     song: np.n.has ? np.n.clip : ""
-                    Rectangle { anchors.fill: parent; radius: 9; visible: !np.n.has; color: RcpLook.light ? "#e6dfc8" : Qt.rgba(26 / 255, 49 / 255, 56 / 255, .8) }
+                    Rectangle { anchors.fill: parent; radius: 10; visible: !np.n.has; color: RcpLook.light ? "#e6dfc8" : Qt.rgba(26 / 255, 49 / 255, 56 / 255, .8) }
                 }
                 Item {
-                    anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: parent.right; anchors.rightMargin: 16
-                    anchors.top: parent.top; anchors.topMargin: 14; height: parent.height - 28
+                    anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: parent.right
+                    anchors.top: parent.top; anchors.topMargin: 6; height: parent.height - 28
                     Row {
                         id: npTop
                         width: parent.width; spacing: 12
-                        Text { id: npTitle; objectName: "rcp-np-title"; text: np.n.title || "Nothing playing"; textFormat: Text.PlainText; elide: Text.ElideRight
+                        Text { id: npTitle; style: Text.Outline; styleColor: RcpLook.bg; objectName: "rcp-np-title"; text: np.n.title || "Nothing playing"; textFormat: Text.PlainText; elide: Text.ElideRight
                                width: Math.min(implicitWidth, parent.width - npLane.width - npRight.width - 40)
                                color: np.n.has ? RcpLook.text : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 25; font.weight: np.n.has ? Font.Bold : Font.Medium }
-                        Text { id: npLane; text: np.n.lane || ""; textFormat: Text.PlainText; color: RcpLook.home; font.family: RcpLook.font; font.pixelSize: 16
+                        Text { id: npLane; style: Text.Outline; styleColor: RcpLook.bg; text: np.n.lane || ""; textFormat: Text.PlainText; color: RcpLook.home; font.family: RcpLook.font; font.pixelSize: 16
                                font.weight: Font.DemiBold; anchors.baseline: npTitle.baseline }
                     }
                     Row {
                         id: npRight
                         anchors.right: parent.right; spacing: 12
-                        Text { objectName: "rcp-np-time"; text: np.n.time || ""; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.DemiBold
+                        Text { objectName: "rcp-np-time"; style: Text.Outline; styleColor: RcpLook.bg; text: np.n.time || ""; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.DemiBold
                                anchors.verticalCenter: parent.verticalCenter }
                         RcpPress {
                             id: pz
@@ -83,34 +97,9 @@ Rectangle {
                             property string text: np.n.paused ? "▶ Resume" : "❚❚ Pause"
                             width: pzt.implicitWidth + 26; height: 28
                             onTapped: RcpGame.pauseResume()
-                            Rectangle { anchors.fill: parent; radius: 9; color: "transparent"; border.color: RcpLook.line; border.width: 1.5 }
+                            Rectangle { anchors.fill: parent; radius: 9; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5 }
                             Text { id: pzt; anchors.centerIn: parent; text: pz.text; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.Bold }
                         }
-                    }
-                    // the waveform, filling with the progress
-                    Item {
-                        id: wave
-                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                        height: 50
-                        readonly property int n: Math.max(20, Math.floor(width / 13))
-                        readonly property var bars: RcpGame.waveBars(np.n.has ? np.n.clip : "idle", n)
-                        readonly property real f: np.n.fraction || 0
-                        Row {
-                            anchors.fill: parent; spacing: 3
-                            Repeater {
-                                model: wave.bars
-                                Rectangle {
-                                    required property int index
-                                    required property var modelData
-                                    width: (wave.width - 3 * (wave.n - 1)) / wave.n
-                                    height: wave.height * modelData / 100; radius: 2
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    color: np.n.has && (index + 0.5) / wave.n < wave.f ? RcpLook.home : RcpLook.wave
-                                    opacity: np.n.has ? 1 : .35
-                                }
-                            }
-                        }
-                        Rectangle { visible: !!np.n.has; x: wave.f * wave.width - 1; width: 3; height: parent.height; radius: 2; color: RcpLook.text }
                     }
                 }
             }
@@ -292,7 +281,15 @@ Rectangle {
         }
     }
 
-    RcpScoreEditor { anchors.horizontalCenter: parent.horizontalCenter; y: 66; z: 12 }
+    // no Game sheet: the score alone, where its strip would be
+    Item {
+        visible: !sheet.visible
+        x: nav.width; width: parent.width - x; height: 38; y: parent.height - height; z: 4
+        opacity: screen.offline ? .35 : 1; enabled: !screen.offline
+        Loader { active: !sheet.visible; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { RcpScoreTab { } } }
+    }
+    RcpScoreEditor { z: 12; x: nav.width + (parent.width - nav.width - width) / 2
+                     y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 38) - height - 8 }
 
     // ---------- banners ----------
     Rectangle {

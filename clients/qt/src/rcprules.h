@@ -3,6 +3,9 @@
 // screen's (clients/rcp-web/app.js, requirements/05-rw-rcp-web.md). `channels` is the state's channel map
 // ({"1": {"duck": 1.0, "layers": {"60": lane}}}), a lane as SUBSCRIBE and INFO give it.
 
+#include <functional>
+#include <QDateTime>
+#include <QVariantList>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -83,8 +86,28 @@ qint64 startOf(const QString &hhmm, qint64 now);
 
 /// A small stable hash of a string (as the web screen's, so a song gets the same picture there and here).
 quint32 hash(const QString &s);
-/// The now-playing waveform: n bar heights (18–90 %), the same for the same clip.
-QList<int> waveBars(const QString &clip, int n);
+
+/// One song of what a press plays (#98): its part of the song, and when that starts, all ms.
+struct MixPart {
+    QString clip;
+    qint64 from = 0, end = 0, at = 0;
+    /// The crossfade it comes in with; 0 is a cut.
+    qint64 fade = 0;
+    bool operator==(const MixPart &) const = default;
+};
+/// The songs that follow each other by themselves around the one a lane plays: some in Played, some waiting.
+struct Mix {
+    QList<MixPart> parts;
+    /// The part that plays.
+    int now = 0;
+    qint64 length = 0;
+    /// The place in the mix, from the place in the song that plays.
+    qint64 position(qint64 inSong) const;
+};
+/// Empty when the lane plays nothing. `length` gives a clip's length, 0 when not known.
+Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> &length);
+/// When something came, short: "12 s ago", "5 min ago", then the time, with the day when it was not today.
+QString since(const QDateTime &then, const QDateTime &now);
 /// A clip's title from its name: "goals/rock-the-rink" → "Rock The Rink".
 QString title(const QString &clip);
 /// m:ss

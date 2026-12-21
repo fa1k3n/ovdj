@@ -1,7 +1,9 @@
 #include "rcprules.h"
 #include "rcpline.h"
 
+#include <QJsonObject>
 #include <QDateTime>
+#include <QLocale>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <algorithm>
@@ -256,18 +258,66 @@ quint32 hash(const QString &s) {
     return h;
 }
 
-QList<int> waveBars(const QString &clip, int n) {
-    double seed = hash(clip) % 233280;
-    auto rnd = [&] {
-        seed = std::fmod(seed * 9301 + 49297, 233280);
-        return seed / 233280;
-    };
-    QList<int> out;
-    for (int i = 0; i < n; ++i) {
-        const double s = std::sin(i / 6.0);
-        out << 18 + int(std::floor(rnd() * 72 * (0.55 + 0.45 * s * s) + 0.5));
+qint64 Mix::position(qint64 inSong) const {
+    if (now >= parts.size())
+        return 0;
+    return std::clamp<qint64>(parts[now].at + inSong - parts[now].from, 0, length);
+}
+
+Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> &length) {
+    const QJsonObject fg = lane.value("foreground").isObject() ? lane.value("foreground").toObject() : lane.value("suspended").toObject();
+    Mix m;
+    if (!fg.value("clip").isString())
+        return m;
+    const auto automatic = [](const QJsonValue &e) { return e.toObject().value("auto").toBool(); };
+    QList<QJsonObject> all{fg};
+    if (!fg.value("preview").toBool()) {
+        const QJsonArray played = lane.value("played").toArray(), waiting = lane.value("waiting").toArray();
+        for (int i = 0; i < played.size() && automatic(all.first()); ++i)
+            all.prepend(played[i].toObject());
+        m.now = int(all.size()) - 1;
+        QJsonArray next = waiting;
+        if (lane.value("background").isObject())
+            next.prepend(lane.value("background"));
+        for (int i = 0; i < next.size() && automatic(next[i]); ++i)
+            all << next[i].toObject();
     }
-    return out;
+    const QJsonObject starts = lane.value("starts").toObject(), ends = lane.value("ends").toObject();
+    for (int i = 0; i < all.size(); ++i) {
+        const QJsonObject &e = all[i];
+        MixPart p;
+        p.clip = e.value("clip").toString();
+        const bool own = e.contains("end");
+        // a song alone is drawn whole, with its place in it
+        p.from = own || e.contains("seek") ? e.value("seek").toInteger() : all.size() > 1 ? starts.value(p.clip).toInteger() : 0;
+        p.end = own ? e.value("end").toInteger() : ends.value(p.clip).toInteger();
+        if (i == m.now && e.value("length").toInteger())
+            p.end = e.value("length").toInteger(); // the server's: the end point when it has one
+        if (p.end <= 0)
+            p.end = length(p.clip);
+        p.end = std::max(p.end, p.from);
+        if (i) {
+            const MixPart &was = m.parts.last();
+            p.fade = std::min(e.value("mix").toInteger(), was.end / 2); // as the server
+            p.at = std::max<qint64>(0, was.at + was.end - was.from - p.fade + e.value("delay").toInteger());
+        }
+        m.parts << p;
+    }
+    const MixPart &last = m.parts.last();
+    m.length = last.at + last.end - last.from;
+    return m;
+}
+
+QString since(const QDateTime &then, const QDateTime &now) {
+    const qint64 s = std::max<qint64>(0, then.secsTo(now));
+    if (s < 60)
+        return QString("%1 s ago").arg(s);
+    if (s < 3600)
+        return QString("%1 min ago").arg(s / 60);
+    const QLocale en(QLocale::English);
+    if (then.date() == now.date())
+        return en.toString(then, "HH:mm");
+    return en.toString(then, then.daysTo(now) < 7 ? "ddd HH:mm" : "d MMM");
 }
 
 QString title(const QString &clip) {
@@ -275,6 +325,7 @@ QString title(const QString &clip) {
         return {};
     QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.section('/', -1);
     base.remove(QRegularExpression(R"(\.[a-z0-9]{2,4}$)", QRegularExpression::CaseInsensitiveOption));
+    base.replace(" - ", " – "); // artist and song
     base.replace(QRegularExpression("[-_]+"), " ");
     base = base.trimmed();
     bool start = true;

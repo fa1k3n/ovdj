@@ -36,7 +36,7 @@ private slots:
         QCOMPARE(r.line, "SESSION ");
         r = at("");
         QVERIFY(r.candidates.size() > 15);
-        QCOMPARE(r.candidates[0].hint, "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [AT n] [REPLACE]");
+        QCOMPARE(r.candidates[0].hint, "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]");
         // QUEUE is gone: LOADBG adds to a lane, CLEAR lane n takes an entry off.
         QVERIFY(at("QU").candidates.isEmpty());
     }
@@ -111,7 +111,7 @@ private slots:
         QCOMPARE(inserts(at("MIXER 1-60 ")), QStringList({"VOLUME"}));
         QCOMPARE(at("MIXER 1 CURVE s").line, "MIXER 1 CURVE SQUARE ");
         QCOMPARE(inserts(at("MIXER 1 CURVE L")), QStringList({"LINEAR", "LOG"}));
-        QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH"}));
+        QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH", "SPECTRUM"}));
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME o")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 RESUME of").line, "LANE SET 1-20 RESUME OFF ");
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX", "LOOP"}));

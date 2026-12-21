@@ -1,8 +1,10 @@
 // The RCP In-game screen's operator rules (DC-24 to DC-30), the cases of the web screen's clients/rcp-web/dev/test.mjs.
 #include "rcprules.h"
 
+#include <QJsonObject>
 #include <QDateTime>
 #include <QJsonArray>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QTest>
 
@@ -116,15 +118,12 @@ private slots:
     }
 
     void look() {
-        QCOMPARE(waveBars("goals/a", 10), waveBars("goals/a", 10));
-        for (int h : waveBars("goals/a", 50))
-            QVERIFY(h >= 18 && h <= 90);
         // the same numbers as the web screen, so a song looks the same there
         QCOMPARE(hash("goals/a"), 2315708579u);
         QCOMPARE(hash("Påhittad"), 3141277308u);
-        QCOMPARE(waveBars("goals/a", 6), QList<int>({57, 26, 55, 31, 36, 27}));
         QCOMPARE(title("goals/rock-the-rink"), "Rock The Rink");
         QCOMPARE(title("pause/breathe_instrumental.mp3"), "Breathe Instrumental");
+        QCOMPARE(title("arena/Blur - Song 2.flac"), "Blur – Song 2");
         QCOMPARE(title("spotify:track:x"), "Spotify Track");
         QCOMPARE(mmss(112000), "1:52");
         QCOMPARE(clockInPeriod("27:13", 2), "7:13");
@@ -141,6 +140,33 @@ private slots:
         QCOMPARE(laneView(J(R"({"waiting":[{"clip":"w"}]})")).st, "cued");
         QCOMPARE(laneView({}).st, "empty");
         QVERIFY(played(J(R"({"played":[{"clip":"b"}]})"), "b"));
+    }
+    void whenSomethingCameIsShort() { // DC-59
+        const QDateTime now(QDate(2026, 12, 21), QTime(13, 0));
+        QCOMPARE(since(now.addSecs(-12), now), "12 s ago");
+        QCOMPARE(since(now.addSecs(-300), now), "5 min ago");
+        QCOMPARE(since(now.addSecs(-7200), now), "11:00");
+        QCOMPARE(since(QDateTime(QDate(2026, 12, 20), QTime(20, 32)), now), "Sun 20:32");
+        QCOMPARE(since(QDateTime(QDate(2026, 12, 1), QTime(20, 32)), now), "1 Dec");
+        QCOMPARE(since(now.addSecs(5), now), "0 s ago");
+    }
+    void aMixIsOne() { // DC-58
+        const auto lane = [](const char *json) { return QJsonDocument::fromJson(json).object(); };
+        const auto length = [](const QString &) { return qint64(100000); };
+        const QJsonObject l = lane(R"({"foreground":{"clip":"b","position":21000,"length":30000,"seek":20000,"end":30000,"auto":true,"mix":0},
+          "played":[{"clip":"a","seek":0,"end":10000},{"clip":"x","auto":true}],
+          "background":{"clip":"a","seek":40000,"end":60000,"auto":true,"mix":4000,"fade":5000},"waiting":[{"clip":"c","seek":0}]})");
+        const Mix m = mixOf(l, length);
+        QCOMPARE(m.parts.size(), 3); // not the mix before it, nor the next press
+        QCOMPARE(m.now, 1);
+        QCOMPARE(QList<qint64>({m.parts[0].at, m.parts[1].at, m.parts[2].at, m.length}), QList<qint64>({0, 10000, 16000, 36000}));
+        QCOMPARE(m.position(21000), 11000);
+        QCOMPARE(m.parts[2].fade, 4000);
+        // a song alone is whole, with its place in it
+        const Mix one = mixOf(lane(R"({"foreground":{"clip":"a","position":15000,"length":100000},"played":[{"clip":"b"}],"waiting":[],"starts":{"a":10000}})"), length);
+        QCOMPARE(one.parts.size(), 1);
+        QCOMPARE(one.position(15000), 15000);
+        QVERIFY(mixOf(lane(R"({"foreground":null})"), length).parts.isEmpty());
     }
     // DC-34 the standby output (#60), as the web screen's RW-25 cases
     void standbyOutput() {

@@ -116,6 +116,8 @@ struct State {
     QJsonObject channels;
     /// Where a lane's song is now, in ms; by default where the state said it was.
     std::function<qint64(const QString &)> position;
+    /// What is left, when the app knows better than the song's own end: a mix's.
+    std::function<std::optional<qint64>(const QString &)> mixLeft;
 
     /// From the state's parts: `channels` ({"1": {"duck", "layers": {…}}}), `match` and `session`. The match's
     /// `connected` (or `ovr` when a bool) says whether OVR has the score.

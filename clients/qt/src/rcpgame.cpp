@@ -606,17 +606,39 @@ qint64 RcpGame::gameStart() const {
     return -1;
 }
 
+std::optional<qint64> RcpGame::left(const QString &addr) const {
+    const RcpRules::Mix m = m_mix.value(addr);
+    if (m.length <= 0)
+        return std::nullopt;
+    return std::max<qint64>(0, m.length - m.position(posNow(addr)));
+}
+
 QString RcpGame::leftText(const QString &addr, const QString &label) const {
-    const qint64 len = m_pos.value(addr).length;
-    return len ? QString("%1 · %2").arg(label, mmss(len - posNow(addr))) : label;
+    const std::optional<qint64> l = left(addr);
+    return l ? QString("%1 · %2").arg(label, mmss(*l)) : label;
 }
 
 double RcpGame::fill(const QString &addr) const {
-    const qint64 len = m_pos.value(addr).length;
-    return len ? std::min(1.0, double(posNow(addr)) / len) : 0;
+    const RcpRules::Mix m = m_mix.value(addr);
+    return m.length ? std::min(1.0, double(m.position(posNow(addr))) / m.length) : 0;
 }
 
-QList<int> RcpGame::waveBars(const QString &clip, int n) const { return RcpRules::waveBars(clip, n); }
+int RcpGame::fadeIn(const QString &addr) const {
+    const RcpRules::Mix m = m_mix.value(addr);
+    return m.now < m.parts.size() ? int(m.parts[m.now].fade) : 0;
+}
+
+void RcpGame::buildMixes() {
+    m_mix.clear();
+    for (auto c = m_channels.begin(); c != m_channels.end(); ++c) {
+        const QJsonObject layers = c->toObject().value("layers").toObject();
+        for (auto l = layers.begin(); l != layers.end(); ++l) {
+            const RcpRules::Mix m = RcpRules::mixOf(l->toObject(), [this](const QString &clip) { return m_client->clipLength(clip); });
+            if (!m.parts.isEmpty())
+                m_mix.insert(c.key() + "-" + l.key(), m);
+        }
+    }
+}
 
 QVariantMap RcpGame::padLayout(int h, int w) const {
     const int rows = std::max(1, (m_pads.count() + 1 + 3) / 4);
@@ -721,12 +743,15 @@ void RcpGame::buildNow() {
     }
     const QJsonObject fg = top->lane.value("foreground").toObject();
     const QString clip = fg.value("clip").toString();
-    const qint64 pos = posNow(top->addr);
-    const qint64 len = fg.value("length").toInteger() ? fg.value("length").toInteger() : lenOf(top->addr, clip);
+    // the whole mix as one (#98)
+    const RcpRules::Mix mix = m_mix.value(top->addr);
+    const qint64 pos = mix.position(posNow(top->addr));
+    const qint64 len = mix.length;
     const bool paused = fg.value("paused").toBool();
     m_now = {{"has", true},
              {"title", titleOf(clip)},
              {"clip", clip},
+             {"fade", fadeIn(top->addr)},
              {"lane", top->lane.value("name").toString() + (paused ? " · Paused" : "")},
              {"time", QString("%1 / %2").arg(mmss(pos), mmss(len))},
              {"fraction", len ? std::min(1.0, double(pos) / len) : 0.0},
@@ -764,7 +789,7 @@ void RcpGame::buildScore() {
                {"away", a},
                {"homeCode", home},
                {"awayCode", away},
-               {"top", pre ? QString("Puck drop") : perTxt + (m_ovr.value("connected").toBool() ? " · from OVR" : "")},
+               {"top", pre ? QString("Puck drop") : perTxt},
                {"clock", pre ? hhmm(st) : clockInPeriod(m.value("clock").toString(), per)},
                {"pre", pre},
                {"penHome", pens[0]},
@@ -787,14 +812,10 @@ void RcpGame::buildLive() {
     else if (!m_ovr.value("connected").toBool())
         txt = "wait|Waiting for OVR";
     else if (pending)
-        txt = "wait|Live · line-ups pending";
+        txt = "wait|Line-ups pending";
     else {
-        txt = "live|Live";
-        QDateTime u = QDateTime::fromString(m_ovr.value("last_update").toString(), "yyyy-MM-dd HH:mm:ss");
-        if (u.isValid()) {
-            const qint64 ago = std::max<qint64>(0, (t - u.toMSecsSinceEpoch() + 500) / 1000);
-            txt += ago < 120 ? QString(" · updated %1 s ago").arg(ago) : QString(" · updated %1 min ago").arg((ago + 30) / 60);
-        }
+        const QDateTime u = QDateTime::fromString(m_ovr.value("last_update").toString(), "yyyy-MM-dd HH:mm:ss");
+        txt = u.isValid() ? "ok|Updated " + RcpRules::since(u, QDateTime::fromMSecsSinceEpoch(t)) : QString("ok|");
     }
     m_live = txt;
 }
@@ -988,6 +1009,7 @@ QString RcpGame::titleOf(const QString &clip) const {
 }
 
 void RcpGame::rebuild() {
+    buildMixes();
     buildPads();
     buildSheet();
     // Announce and the sound output

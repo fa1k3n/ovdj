@@ -6,6 +6,8 @@
 // Lists (pads, sound-effect pads, Game sheet rows) are KeyedModels, updated in place, so a tap is never lost to a
 // redraw (#12). What moves by the second (positions, clocks, "updated N s ago") is redrawn by `ticked`.
 
+#include "rcprules.h"
+#include <optional>
 #include "keyedmodel.h"
 
 #include <QHash>
@@ -129,7 +131,10 @@ public:
     Q_INVOKABLE QString leftText(const QString &addr, const QString &label) const;
     /// How far a lane's song is, 0 to 1.
     Q_INVOKABLE double fill(const QString &addr) const;
-    Q_INVOKABLE QList<int> waveBars(const QString &clip, int n) const;
+    /// The crossfade the song in a lane came in with, ms: its cover comes in over the same time.
+    Q_INVOKABLE int fadeIn(const QString &addr) const;
+    /// What is left of what the lane plays: the song, or the mix it is in.
+    std::optional<qint64> left(const QString &addr) const;
     /// {show, slotH, across} for the pad column (RcpRules::padLayout).
     Q_INVOKABLE QVariantMap padLayout(int h, int w) const;
 
@@ -177,6 +182,8 @@ private:
     void buildLive();
     void saveSheet();
 
+    void buildMixes();
+    QHash<QString, RcpRules::Mix> m_mix;
     /// A song's name: a streaming track's own, else made from the clip.
     QString titleOf(const QString &clip) const;
     RcpClient *m_client;

@@ -78,6 +78,8 @@ pub struct Fg {
     pub end: Option<u64>,
     /// The entry it was cued as; None when it was played by name.
     pub cue: Option<Cue>,
+    /// Its `FADE` runs: it plays on, softer, until its end.
+    pub fading: bool,
 }
 
 impl Fg {
@@ -91,6 +93,13 @@ impl Fg {
     fn settle(&mut self, now: u64) {
         self.pos = self.position(now);
         self.since = now;
+        // What comes next (a pause, a resume, a seek) sets the level anew.
+        self.fading = false;
+    }
+    /// The entry's own `FADE`, at most the part that plays.
+    fn fade_out(&self) -> Option<u64> {
+        let f = self.cue.as_ref()?.piece.fade?;
+        Some(f.min(self.length.saturating_sub(self.start)))
     }
     fn heard_lately(&self, now: u64) -> bool {
         now.saturating_sub(self.since) < HEARD_STALE
@@ -131,6 +140,9 @@ impl Cue {
         }
         if let Some(d) = self.piece.delay {
             v["delay"] = d.into();
+        }
+        if let Some(f) = self.piece.fade {
+            v["fade"] = f.into();
         }
     }
 }
@@ -547,7 +559,7 @@ impl Core {
         let end = self.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)).and_then(|l| l.ends.get(&clip)).copied();
         let end = end.filter(|e| *e < length && *e > start);
         // `since` is set as it starts (`Core::start`).
-        Fg { clip, length: end.unwrap_or(length), start, pos: start, since: 0, run: Run::Running, alongside, preview, end, cue: None }
+        Fg { clip, length: end.unwrap_or(length), start, pos: start, since: 0, run: Run::Running, alongside, preview, end, cue: None, fading: false }
     }
 
     /// An entry of the list as it starts: its own part of the song when it has one.
@@ -1287,11 +1299,29 @@ impl Core {
         }
     }
 
+    /// Songs whose `FADE` begins by `now`: the sound goes down as for a pause, so that STOP, PAUSE and RESUME act on it
+    /// as on any song, and it ends at its end. Not when the next song takes over: then its MIX says how.
+    fn fade_outs(&mut self, now: u64, fx: &mut Fx) {
+        let media = &self.media;
+        for (c, ch) in self.channels.iter_mut() {
+            for (n, l) in ch.lanes.iter_mut() {
+                let over = Core::follow(l).is_some_and(|(_, delay)| delay == 0) && Core::next_clip(l).is_some_and(|b| media.contains_key(b));
+                let Some(f) = l.fg.as_mut().filter(|f| f.run == Run::Running && !f.fading && (f.preview || !over)) else { continue };
+                let left = f.length.saturating_sub(f.position(now));
+                if f.fade_out().is_some_and(|fade| left > 0 && left <= fade) {
+                    f.fading = true;
+                    fx.audio.push(Audio::Pause { lane: Addr { channel: *c, layer: Some(*n) }, fade: left });
+                }
+            }
+        }
+    }
+
     /// Songs that reached their end by `now`; on an AUTO lane with a cue, the end of the song less its MIX
     /// (at most half the song), where the next one starts.
     pub fn tick(&mut self, now: u64) -> Fx {
         let mut fx = Fx::default();
         self.tell_ahead(now, &mut fx);
+        self.fade_outs(now, &mut fx);
         let (media, timing) = (&self.media, self.audio_timing);
         let done: Vec<(Addr, u64)> = self
             .channels
@@ -1305,9 +1335,17 @@ impl Core {
                     let next = next.is_some_and(|(_, delay)| delay == 0);
                     // Before an end point the song fades out, as it stops mid-song. Not when the next one takes over:
                     // then the MIX says how, and 0 is a cut (#91).
-                    let fade = if f.end.is_some() && !next { fade.max(END_FADE.min(f.length.saturating_sub(f.start) / 2)) } else { fade };
+                    let own = f.fade_out().filter(|_| !next); // begun in `fade_outs`: the song is there until it is silent
+                    let fade = if own.is_some() {
+                        0
+                    } else if f.end.is_some() && !next {
+                        fade.max(END_FADE.min(f.length.saturating_sub(f.start) / 2))
+                    } else {
+                        fade
+                    };
                     // By the audio, a file ends when its sound has run out (`ended`); a Spotify track by its position.
-                    let wait = timing && fade == 0 && f.end.is_none() && !is_spotify(&f.clip) && now.saturating_sub(f.since) < HEARD_STALE;
+                    let wait =
+                        timing && fade == 0 && f.end.is_none() && !f.fading && !is_spotify(&f.clip) && now.saturating_sub(f.since) < HEARD_STALE;
                     let wait = wait || l.ahead.is_some() && f.heard_lately(now) && f.pos + now.saturating_sub(f.since) < f.length - fade + LATE;
                     (!wait && f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
                 })
@@ -1657,8 +1695,8 @@ impl Core {
                 if f.preview {
                     v["preview"] = true.into();
                 }
-                if f.cue.as_ref().is_some_and(|c| c.piece.auto) {
-                    v["auto"] = true.into();
+                if let Some(c) = &f.cue {
+                    c.piece_json(&mut v); // so that a screen can show the whole mix (#98)
                 }
                 v
             })
@@ -3008,7 +3046,7 @@ mod tests {
         Piece { length: Some(ms), ..Piece::default() }
     }
     fn auto(ms: u64) -> Piece {
-        Piece { length: Some(ms), auto: true, delay: None }
+        Piece { length: Some(ms), auto: true, ..Piece::default() }
     }
     /// The goal mix: a, a cut to b, back into a over 1 s; then a song of its own.
     fn mix(c: &mut Core) {
@@ -3025,6 +3063,29 @@ mod tests {
             .iter()
             .filter_map(|a| if let Audio::Start { clip, from, fade_in, .. } = a { Some((clip.clone(), *from, *fade_in)) } else { None })
             .collect()
+    }
+
+    /// Requirements: RP-96.
+    #[test]
+    fn a_fade_of_its_own_goes_down_to_the_end_and_can_be_stopped() {
+        let mut c = core();
+        let faded = |ms| Piece { fade: Some(ms), ..len(10_000) };
+        piece(&mut c, 60, "goals/a", 0, faded(4_000), None);
+        go(&mut c, 60, 0);
+        assert!(c.tick(5_900).audio.is_empty());
+        assert_eq!(c.tick(6_000).audio, [Audio::Pause { lane: at(60), fade: 4_000 }]);
+        assert!(c.tick(8_000).audio.is_empty(), "once");
+        let fg = c.info(Some(at(60)), 8_000).unwrap()["foreground"].clone();
+        assert_eq!((&fg["position"], &fg["paused"], &fg["end"], &fg["fade"]), (&json!(8_000), &json!(false), &json!(10_000), &json!(4_000)));
+        let fx = c.tick(10_000);
+        assert_eq!(fx.audio, [Audio::Stop { lane: at(60), fade: 0 }]);
+        assert!(fx.events.iter().any(|e| e.name == "END"));
+        // Another song takes over: its MIX says how.
+        piece(&mut c, 60, "goals/a", 0, faded(4_000), None);
+        piece(&mut c, 60, "goals/b", 0, auto(5_000), None);
+        go(&mut c, 60, 20_000);
+        assert!(c.tick(29_900).audio.is_empty());
+        assert!(c.tick(30_000).audio.iter().any(|a| matches!(a, Audio::Start { .. })));
     }
 
     /// Requirements: RP-93.

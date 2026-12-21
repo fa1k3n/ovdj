@@ -44,6 +44,23 @@ A Tap Plays A Pad And A Tap While It Plays Stops It
     RCP Log Should Contain    → STOP 1-60 MIX 800
     Text Should Be    rcp-np-title    Nothing playing    timeout=5s
 
+A Mix Is Shown As One And Its Covers Crossfade
+    [Tags]    DC-58    RP-96
+    RCP Send    LOADBG 1-60 goals/rock-the-rink LENGTH 3000 AT 1
+    RCP Send    LOADBG 1-60 pause/organ-loop SEEK 10000 LENGTH 9000 AUTO MIX 1500 FADE 3000 AT 2
+    Text Should Be    rcp-pad-state-1-60    CUED
+    Click    rcp-pad-1-60
+    Text Should Be    rcp-np-title    Rock The Rink
+    # 3 s and 9 s, over 1.5 s
+    Text Should Contain    rcp-np-time    / 0:11
+    Text Should Be    rcp-np-title    Organ Loop    timeout=5s
+    Text Should Contain    rcp-np-time    / 0:11
+    Item Property Should Be    rcp-np-cover    fading    true
+    Take Screenshot    mix
+    Item Property Should Be    rcp-np-cover    fading    false
+    Click    rcp-pad-1-60
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+
 A Sound-effect Pad Plays Its One Sound Alongside
     [Tags]    DC-25
     # a sound effect is a lane set PAD ON (#49, #65), on any channel
