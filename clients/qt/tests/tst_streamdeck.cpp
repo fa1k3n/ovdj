@@ -298,7 +298,7 @@ private slots:
         dev->press(Deck::HomeUp, true);
         QVERIFY(gotCommand("MATCH SET HOME 3", 3000));
         dev->press(Deck::NewGame, true);
-        QVERIFY(gotCommand("SESSION LOAD Saturday FRESH", 3000));
+        QVERIFY(gotCommand("SESSION RESTART", 3000));
     }
 
     /// SD-14, SD-17: the keys follow the server's events within a second.

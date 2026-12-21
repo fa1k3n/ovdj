@@ -74,7 +74,7 @@ public:
     /// Moves a pad `by` places among the pads (or the sound-effect pads) on the screen.
     Q_INVOKABLE void movePad(const QString &addr, int by);
     /// A new pad, or a sound-effect pad; `added` tells its address.
-    Q_INVOKABLE void addPad(bool sound);
+    Q_INVOKABLE void addPad(bool sound, const QString &name = {});
     Q_INVOKABLE void removePad(const QString &addr);
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
     Q_INVOKABLE void setColor(const QString &addr, const QString &color);

@@ -307,7 +307,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             return fail("not visible");
         QQuickWindow *w = it->window();
         const QPointF from = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
-        const QPointF dest = to->mapToScene(QPointF(to->width() / 2, to->height() / 2));
+        // `at`: how far along `to` it is taken, 0 its left edge and 1 its right one
+        const QPointF dest = to->mapToScene(QPointF(to->width() * req.value("at").toDouble(.5), to->height() / 2));
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         auto send = [&](QEvent::Type t, QPointF p, Qt::MouseButtons held) {
             // a move is of no button: with one, Qt Quick takes it for another press and gives it to the item there
@@ -322,6 +323,13 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             send(QEvent::MouseMove, from + (dest - from) * i / steps, Qt::LeftButton);
         if (!req.value("hold").toBool()) // held: to look at the screen in the middle of a drag
             send(QEvent::MouseButtonRelease, dest, Qt::NoButton);
+        return {{"ok", true}};
+    }
+    if (op == "drop") {
+        // lets go of what a held drag holds, over the middle of the item, or `at`
+        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() / 2));
+        QMouseEvent e(QEvent::MouseButtonRelease, p, p, it->window()->mapToGlobal(p), Qt::LeftButton, Qt::NoButton, Qt::NoModifier, QPointingDevice::primaryPointingDevice());
+        QCoreApplication::sendEvent(it->window(), &e);
         return {{"ok", true}};
     }
     return fail("unknown op " + op);

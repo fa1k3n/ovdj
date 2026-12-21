@@ -383,13 +383,13 @@ void RcpGameTypes::movePad(const QString &addr, int by) {
     keep();
 }
 
-void RcpGameTypes::addPad(bool sound) {
+void RcpGameTypes::addPad(bool sound, const QString &name) {
     const QString addr = sound ? nextPresetAddr(m_game->channels()) : nextPadAddr(m_game->channels());
     if (addr.isEmpty()) {
         emit toast("No channels set up: see default.toml on the server");
         return;
     }
-    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(sound ? "New sound" : "New pad"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
+    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(!name.isEmpty() ? name : sound ? "New sound" : "New pad"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
         QStringList order, hidden = m_game->hiddenPads();
         for (const RcpGame::LaneAt &l : m_game->orderedLanes())

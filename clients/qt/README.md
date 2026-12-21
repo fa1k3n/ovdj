@@ -44,7 +44,7 @@ before. The keys are worked out from the server's state only, never from the dec
 | Announce | `MIXER c DUCK 0.20 300` on every channel; lit while ducked, and then `MIXER c DUCK 1.0 800` |
 | Home/Away +1, −1 | `MATCH SET HOME n` / `AWAY n` (absolute), held 2 s. Gray while OVR is connected (its score rules) |
 | Period | `MATCH SET PERIOD n+1`, up to overtime. Gray while OVR is connected |
-| New game | `SESSION LOAD "name" FRESH` (the session loaded), else `SESSION NEW`, held 2 s. The server refuses it while a song plays |
+| New game | `SESSION RESTART`, held 2 s. The server refuses it while a song plays |
 
 A key that is held shows lit ("Keep holding") until it acts; let go sooner and nothing happens. Without the
 server every key is gray and does nothing, and the now-playing key says "Not connected".

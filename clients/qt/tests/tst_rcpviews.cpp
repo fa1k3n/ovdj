@@ -230,19 +230,19 @@ private slots:
             return views->sent.mid(n).join(" | ");
         };
         // a click: the order stays
-        QCOMPARE(does([&] { views->makeMixNext("1-60", 2); }), "CUE 1-60 3");
-        QCOMPARE(does([&] { views->makeMixNext("1-60", 0); }), "CUE 1-60 PLAYED 2");
+        QCOMPARE(does([&] { views->makeMixNext("1-60", 2); }), "CUE 1-60 5");
+        QCOMPARE(does([&] { views->makeMixNext("1-60", 0); }), "CUE 1-60 1");
         QCOMPARE(does([&] { views->makeMixNext("1-60", 1); }), ""); // next already
-        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 3); }), "MOVE 1-60 1 2 COUNT 2");
-        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-20", 99); }), "MOVE 1-60 1 5 COUNT 2 TO 1-20");
-        QCOMPARE(does([&] { views->removeMix("1-60", 1); }), "CLEAR 1-60 2 | CLEAR 1-60 1");
-        // one that has played is as any other: the pad goes back to it, and on to the one that was next
-        QCOMPARE(does([&] { views->removeMix("1-60", 0); }), "CUE 1-60 PLAYED 2 | CLEAR 1-60 2 | CLEAR 1-60 1");
-        QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-60", 3); }), "CUE 1-60 PLAYED 2 | MOVE 1-60 1 4 COUNT 2");
-        QCOMPARE(does([&] { views->moveMix("1-60", 2, "1-60", 0); }), "CUE 1-60 PLAYED 2 | MOVE 1-60 5 1 | CUE 1-60 4");
-        QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-20", 99); }), "CUE 1-60 PLAYED 2 | MOVE 1-60 1 5 COUNT 2 TO 1-20");
-        QCOMPARE(does([&] { views->dropSong("goals/a", "1-60", 0); }), "CUE 1-60 PLAYED 2 | LOADBG 1-60 goals/a AT 1 | CUE 1-60 4");
-        QCOMPARE(does([&] { views->dropSong("goals/a", "1-60", 2); }), "LOADBG 1-60 goals/a AT 3");
+        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 3); }), "MOVE 1-60 PLAN 3 4 COUNT 2");
+        QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-20", 99); }), "MOVE 1-60 PLAN 3 6 COUNT 2 TO 1-20");
+        QCOMPARE(does([&] { views->removeMix("1-60", 1); }), "CLEAR 1-60 PLAN 3 COUNT 2");
+        // one that has played is as any other
+        QCOMPARE(does([&] { views->removeMix("1-60", 0); }), "CLEAR 1-60 PLAN 1 COUNT 2");
+        QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-60", 3); }), "MOVE 1-60 PLAN 1 4 COUNT 2");
+        QCOMPARE(does([&] { views->moveMix("1-60", 2, "1-60", 0); }), "MOVE 1-60 PLAN 5 1");
+        QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-20", 99); }), "MOVE 1-60 PLAN 1 6 COUNT 2 TO 1-20");
+        QCOMPARE(does([&] { views->dropSong("goals/a", "1-60", 0); }), "LOADBG 1-60 goals/a PLAN 1");
+        QCOMPARE(does([&] { views->dropSong("goals/a", "1-60", 2); }), "LOADBG 1-60 goals/a PLAN 5");
         QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 1); }), ""); // where it is
         QCOMPARE(does([&] { views->moveMix("1-60", 1, "1-60", 2); }), ""); // where it is, seen from the other side
         QCOMPARE(does([&] { views->moveMix("1-60", 0, "1-60", 1); }), "");
@@ -258,21 +258,13 @@ private slots:
 
     void planningPresses() {
         views->moveSong("1-20", 2, 3);
-        QVERIFY(gotCommand("MOVE 1-20 2 3"));
+        QVERIFY(gotCommand("MOVE 1-20 PLAN 2 3"));
         views->removeSong("1-20", 4);
         QVERIFY(gotCommand("CLEAR 1-20 4"));
         views->newGame();
-        QVERIFY(gotCommand("SESSION LOAD Saturday FRESH"));
+        QVERIFY(gotCommand("SESSION RESTART"));
     }
 
-    // Requirements: DC-49
-    void reshuffleIsOneShufflePerPadWithSongsWaiting() {
-        views->sent.clear();
-        views->reshuffle();
-        // Break music has three waiting; Home goal none, and the horn is a sound effect
-        QCOMPARE(views->sent, QStringList({"SHUFFLE 1-20"}));
-        QVERIFY(gotCommand("SHUFFLE 1-20"));
-    }
 
     void tracksPresses() {
         QVERIFY(views->add("1-20", "pause/breathe"));

@@ -126,6 +126,7 @@ async fn main() -> std::io::Result<()> {
     }
     // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
     core.audio_timing = sound;
+    core.seed(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
     let index = match &config.paths.media {
         Some(root) => {
             if !root.is_dir() {

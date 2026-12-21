@@ -64,8 +64,7 @@ public:
 
     // ---- Planning ----
     // The plan is every mix of the lane in order, whether it has played or not; only the one that plays is held fast.
-    /// A click on a mix (its place in the lane's `mixes`): it is the next one played, and the order stays. While one
-    /// plays, it moves to right after it.
+    /// A click on a mix (its place in the lane's `mixes`): it is the next one played, and the order stays.
     Q_INVOKABLE void makeMixNext(const QString &addr, int mix);
     /// Moves a mix, whole, before mix `before` of a lane (the same or another).
     Q_INVOKABLE void moveMix(const QString &addr, int mix, const QString &to, int before);
@@ -78,11 +77,10 @@ public:
     /// Asks the server for a link's tracks; they come in `linked`.
     Q_INVOKABLE void lookUp(const QString &link);
     QStringList linked() const { return m_linked; }
+    /// Moves a song to another place in the plan.
     Q_INVOKABLE void moveSong(const QString &addr, int from, int to);
     Q_INVOKABLE void removeSong(const QString &addr, int entry);
-    /// Every slot pad's waiting songs in a new random order (the cue stays): one SHUFFLE per pad.
-    Q_INVOKABLE void reshuffle();
-    /// New game: the session loaded again FRESH, else SESSION NEW.
+    /// New game: every pad from the first song of its plan, the match from 0–0 (`SESSION RESTART`).
     Q_INVOKABLE void newGame();
 
     // ---- Tracks ----
@@ -172,9 +170,8 @@ private:
     QString songTitle(const QString &clip) const;
     /// The mixes of a lane, from its state now.
     QList<RcpRules::LaneMix> mixesOf(const QString &addr) const;
-    int goBack(const QString &addr, int place);
-    void goOn(const QString &addr, int past);
-    void shift(const QString &addr, const RcpRules::LaneMix &m, const QString &to, int at, bool next);
+    /// The place in the plan of what is put before a mix (one past the last: at the end).
+    int placeBefore(const QString &addr, int mix) const;
     RcpClient *m_client;
     RcpGame *m_game;
     QVariantList m_lanes;

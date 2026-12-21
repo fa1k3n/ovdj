@@ -151,6 +151,8 @@ pub enum SessionOp {
         name: Option<String>,
         overwrite: bool,
     },
+    /// `SESSION RESTART`: a new game with the pads as they are: every lane from the first song of its plan, the match 0–0.
+    Restart,
     /// Load a session; FRESH starts a new game with it (Played cleared, the score 0–0).
     Load {
         name: String,
@@ -231,12 +233,34 @@ pub enum Command {
     },
     /// `SHUFFLE ch-layer` (#77): the songs waiting behind the cue in a new random order, in one step.
     Shuffle(Addr),
-    /// `CUE lane n`: entry n is the next one played, and those before it are over (to Played). `CUE lane PLAYED n`: the
-    /// n-th last played is, and those after it wait again. The songs keep their order.
+    /// `CUE lane n`: the n-th song of the lane's plan is the next one played. The plan keeps its order.
     Cue {
         addr: Addr,
         n: usize,
-        played: bool,
+    },
+    /// `LOADBG lane clip … PLAN n [REPLACE]`: a song put in the plan as its n-th, or in the place of the n-th.
+    PlanLoad {
+        addr: Addr,
+        clip: String,
+        seek: Option<u64>,
+        mix: Option<u64>,
+        n: usize,
+        replace: bool,
+        piece: Piece,
+    },
+    /// `MOVE lane PLAN from to [COUNT n] [TO lane]`: as MOVE, by places in the plan.
+    PlanMove {
+        addr: Addr,
+        from: usize,
+        to: usize,
+        count: usize,
+        into: Option<Addr>,
+    },
+    /// `CLEAR lane PLAN n [COUNT n]`.
+    PlanClear {
+        addr: Addr,
+        n: usize,
+        count: usize,
     },
     Lane(LaneOp),
     Session(SessionOp),
@@ -533,10 +557,11 @@ struct Opts {
     length: Option<u64>,
     delay: Option<u64>,
     fade: Option<u64>,
+    plan: Option<u64>,
 }
 
 fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
-    let mut o = Opts { seek: None, mix: None, at: None, length: None, delay: None, fade: None };
+    let mut o = Opts { seek: None, mix: None, at: None, length: None, delay: None, fade: None, plan: None };
     let mut i = 0;
     while i < p.len() {
         let k = p[i].to_ascii_uppercase();
@@ -550,6 +575,7 @@ fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
             "LENGTH" => o.length = Some(v),
             "DELAY" => o.delay = Some(v),
             "FADE" => o.fade = Some(v),
+            "PLAN" => o.plan = Some(v),
             _ => o.at = Some(v),
         }
         i += 2;
@@ -581,20 +607,23 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("REPLACE")).collect();
             let auto = rest.iter().any(|w| w.eq_ignore_ascii_case("AUTO"));
             let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("AUTO")).collect();
-            let o = opts(&rest, &["SEEK", "LENGTH", "MIX", "DELAY", "FADE", "AT"])?;
+            let o = opts(&rest, &["SEEK", "LENGTH", "MIX", "DELAY", "FADE", "AT", "PLAN"])?;
             // A pause is between two songs that follow each other, and nothing sounds in it to mix with.
             if o.length == Some(0) || o.delay.is_some() && (!auto || o.mix.is_some()) {
                 return Err(Refusal::Bad);
             }
             let piece = Piece { length: o.length, auto, delay: o.delay.filter(|d| *d > 0), fade: o.fade };
+            if let Some(n) = o.plan {
+                if o.at.is_some() {
+                    return Err(Refusal::Bad);
+                }
+                return Ok(Command::PlanLoad { addr, clip, seek: o.seek, mix: o.mix, n: n as usize, replace, piece });
+            }
             Command::LoadBg { addr, clip, seek: o.seek, mix: o.mix, at: o.at.map(|n| n as usize), replace, piece }
         }
         "CUE" => {
-            let addr = lane(p, 0)?;
-            let played = p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("PLAYED"));
-            let i = if played { 2 } else { 1 };
-            none_after(i + 1)?;
-            Command::Cue { addr, n: num(p.get(i).ok_or(Refusal::Missing)?)? as usize, played }
+            none_after(2)?;
+            Command::Cue { addr: lane(p, 0)?, n: num(p.get(1).ok_or(Refusal::Missing)?)? as usize }
         }
         "PLAY" => {
             let addr = lane(p, 0)?;
@@ -626,12 +655,25 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let o = opts(&p[1..], &["MIX"])?;
             Command::Stop { addr, mix: o.mix }
         }
+        "CLEAR" if p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("PLAN")) => {
+            none_after(5)?;
+            let pos = |i: usize| -> Result<usize, Refusal> { num(p.get(i).ok_or(Refusal::Missing)?).map(|n| n as usize) };
+            let count = match p.get(3) {
+                Some(w) if w.eq_ignore_ascii_case("COUNT") => pos(4)?,
+                Some(_) => return Err(Refusal::Bad),
+                None => 1,
+            };
+            Command::PlanClear { addr: lane(p, 0)?, n: pos(2)?, count }
+        }
         "CLEAR" => {
             none_after(2)?;
             Command::Clear(lane(p, 0)?, p.get(1).map(|s| num(s).map(|n| n as usize)).transpose()?)
         }
         "MOVE" => {
             let addr = lane(p, 0)?;
+            let plan = p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("PLAN"));
+            let rest: Vec<String> = p.iter().enumerate().filter(|(i, _)| !(plan && *i == 1)).map(|(_, w)| w.clone()).collect();
+            let p = &rest[..];
             let pos = |i: usize| -> Result<usize, Refusal> { num(p.get(i).ok_or(Refusal::Missing)?).map(|n| n as usize) };
             let (from, to) = (pos(1)?, pos(2)?);
             // `COUNT n`: that many from there on, as one; `TO ch-layer`: to another lane.
@@ -643,6 +685,9 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                     _ => return Err(Refusal::Bad),
                 }
                 i += 2;
+            }
+            if plan {
+                return Ok(Command::PlanMove { addr, from, to, count, into });
             }
             Command::Move { addr, from, to, count, into }
         }
@@ -939,10 +984,11 @@ fn session_op(p: &[String]) -> Result<SessionOp, Refusal> {
         }
     };
     Ok(match sub.as_str() {
-        "INFO" | "LIST" | "NEW" if !rest.is_empty() => return Err(Refusal::Bad),
+        "INFO" | "LIST" | "NEW" | "RESTART" if !rest.is_empty() => return Err(Refusal::Bad),
         "INFO" => SessionOp::Info,
         "LIST" => SessionOp::List,
         "NEW" => SessionOp::New,
+        "RESTART" => SessionOp::Restart,
         "SAVE" => match rest {
             [] => SessionOp::Save { name: None, overwrite: true },
             [n] | [n, _] => SessionOp::Save { name: Some(n.clone()), overwrite: flag(rest.get(1), "OVERWRITE")? },
@@ -1323,6 +1369,7 @@ mod tests {
         assert_eq!(parse("SESSION LOAD").cmd, Err(Refusal::Missing));
         assert_eq!(parse("SESSION DELETE x").cmd, Ok(Command::Session(SessionOp::Delete("x".into()))));
         assert_eq!(parse("SESSION NEW now").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("SESSION RESTART").cmd, Ok(Command::Session(SessionOp::Restart)));
         assert_eq!(
             parse("START 1-60 goals/x 24000").cmd,
             Ok(Command::Start { addr: Addr { channel: 1, layer: Some(60) }, clip: "goals/x".into(), ms: Some(24000) })
@@ -1338,11 +1385,14 @@ mod tests {
     /// Requirements: RP-83, RP-84, RP-85.
     #[test]
     fn preview_end_points_and_shuffle() {
-        let cue = |n, played| Ok(Command::Cue { addr: Addr { channel: 1, layer: Some(60) }, n, played });
-        assert_eq!(parse("CUE 1-60 3").cmd, cue(3, false));
-        assert_eq!(parse("cue 1-60 played 2").cmd, cue(2, true));
+        let lane60 = Addr { channel: 1, layer: Some(60) };
+        assert_eq!(parse("CUE 1-60 3").cmd, Ok(Command::Cue { addr: lane60, n: 3 }));
+        assert_eq!(parse("MOVE 1-60 PLAN 3 1 COUNT 2").cmd, Ok(Command::PlanMove { addr: lane60, from: 3, to: 1, count: 2, into: None }));
+        assert_eq!(parse("CLEAR 1-60 PLAN 3 COUNT 2").cmd, Ok(Command::PlanClear { addr: lane60, n: 3, count: 2 }));
+        assert_eq!(parse("CLEAR 1-60 PLAN").cmd, Err(Refusal::Missing));
+        assert!(matches!(parse("LOADBG 1-60 a AUTO PLAN 3 REPLACE").cmd, Ok(Command::PlanLoad { n: 3, replace: true, .. })));
+        assert_eq!(parse("LOADBG 1-60 a AT 1 PLAN 3").cmd, Err(Refusal::Bad));
         assert_eq!(parse("CUE 1-60").cmd, Err(Refusal::Missing));
-        assert_eq!(parse("CUE 1-60 PLAYED").cmd, Err(Refusal::Missing));
         assert_eq!(parse("CUE 1 2").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("CUE 1-60 2 3").cmd, Err(Refusal::Bad));
         let a = Addr { channel: 1, layer: Some(60) };
