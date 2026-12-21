@@ -38,9 +38,20 @@ Item {
     // let go, and the server has not answered yet: it is drawn where it landed until then
     property bool landing: false
     Timer { id: landed; interval: 600; onTriggered: v.letGo() }
-    // the pads changed under the hand (a song ended, another screen): what it held may be elsewhere now
-    Connections { target: RcpViews; function onLanesChanged() { v.letGo() } }
-    function letGo() { held = null; target = null; landing = false; landed.stop() }
+    // the lanes changed under the hand (a song ended, another screen): let go only when what it holds is not there now
+    Connections {
+        target: RcpViews
+        function onLanesChanged() {
+            const h = v.held
+            if (!h || v.landing) return v.letGo()
+            const l = h.addr ? v.pads.find(x => x.addr === h.addr) : null, m = l ? l.mixes[h.mix] : null
+            if (h.addr && (!m || m.st === "p" || m.name !== h.name)) v.letGo()
+        }
+    }
+    function letGo() { target = null; held = null; landing = false; landed.stop(); if (line.item) line.item.letGo() }
+    // the other view: every second of a lane, to set how its songs meet
+    readonly property bool byTime: AppSettings.timeline
+    onByTimeChanged: letGo()
     // how far each row is scrolled, by its pad: an edit leaves it where it is
     property var scrolled: ({})
     // near an edge the hand scrolls: a row sideways, the pads up and down
@@ -49,7 +60,7 @@ Item {
     function scroll(f, by, most) { return Math.max(0, Math.min(Math.max(0, most), f + 16 * by)) }
     Timer {
         interval: 16; repeat: true
-        running: (!!v.held && !v.landing) || !!v.lifted
+        running: !v.byTime && ((!!v.held && !v.landing) || !!v.lifted)
         onTriggered: {
             const p = rows.mapFromItem(v, v.hand.x, v.hand.y)
             if (p.x < 0 || p.x > rows.width)
@@ -66,6 +77,11 @@ Item {
     function aim(p) {
         hand = p
         target = null
+        if (byTime) {
+            const l = line.item
+            l.held = { kind: "new", addr: "", clip: held.clip, songs: held.songs, name: held.name, long: held.long }
+            return l.aim(l.mapFromItem(v, p.x, p.y))
+        }
         for (let i = 0; i < lanes.count; ++i) {
             const l = lanes.itemAt(i), q = l.mapFromItem(v, p.x, p.y)
             if (l.contains(q) && rows.contains(rows.mapFromItem(v, p.x, p.y)))
@@ -73,6 +89,7 @@ Item {
         }
     }
     function drop() {
+        if (byTime) { const l = line.item; held = null; return l.drop() }
         const h = held, t = target
         if (!h || !t || (h.addr === t.addr && (t.before === h.mix || t.before === h.mix + 1)))
             return letGo()
@@ -164,10 +181,28 @@ Item {
     Item {
         id: bar
         width: parent.width; height: 40
-        Txt { anchors.left: parent.left; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14; color: Rink.mute
+        // the two views: covers, or by the second
+        Row {
+            id: views
+            Repeater {
+                model: [{ name: "covers", on: false }, { name: "timeline", on: true }]
+                Rectangle {
+                    required property var modelData
+                    objectName: "plan-view-" + modelData.name
+                    readonly property bool on: modelData.on === v.byTime
+                    width: 42; height: 38; radius: Rink.radius
+                    color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : see.containsMouse ? Rink.line : Rink.panel2
+                    border.width: 1; border.color: on ? Rink.acc : Rink.line
+                    RcpIcon { anchors.centerIn: parent; size: 18; name: parent.modelData.name; color: parent.on ? Rink.strong : Rink.mute }
+                    MouseArea { id: see; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.timeline = parent.modelData.on }
+                }
+            }
+        }
+        Txt { visible: !v.byTime; anchors.left: views.right; anchors.leftMargin: 14; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14; color: Rink.mute
               text: qsTr("One frame is one press. The coloured one is next: click another to choose it. Drag to move.") }
         Row {
             id: keys
+            visible: !v.byTime
             anchors.right: parent.right; spacing: 10
             Btn {
                 objectName: "btn-newgame"
@@ -182,10 +217,18 @@ Item {
         }
     }
 
+    Loader {
+        id: line
+        anchors.fill: parent
+        active: v.byTime
+        sourceComponent: RcpTimeline { inset: views.width + 14 }
+    }
+
     Flickable {
         id: rows
         anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: library.left; anchors.rightMargin: 14
+        visible: !v.byTime
         clip: true
         contentHeight: col.height
         boundsBehavior: Flickable.StopAtBounds
@@ -319,7 +362,7 @@ Item {
                               // what the switch under the mouse does, else what is on the pad
                               text: v.armed === lane.s.addr ? qsTr("Click ✕ again: remove it all")
                                   : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
-                                  : kept.over ? (lane.s.hold ? qsTr("Stop pauses the song") : qsTr("Stop goes to the next"))
+                                  : kept.over ? (lane.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
                                   : lane.s.auto ? qsTr("Runs by itself") : n === 0 ? qsTr("Empty") : many ? (n === 1 ? qsTr("1 mix") : qsTr("%1 mixes").arg(n)) : n === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(n) }
                         Item { visible: modes.visible; width: 1; height: 2 }
@@ -329,7 +372,7 @@ Item {
                             spacing: 5
                             Mode { id: mixed; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
                             Mode { id: again; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
-                            Mode { id: kept; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "pause" }
+                            Mode { id: kept; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "carry" }
                         }
                     }
                     Rectangle { x: 138; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
@@ -431,8 +474,9 @@ Item {
 
     Rectangle {
         id: library
-        anchors.top: rows.top; anchors.bottom: parent.bottom; anchors.right: parent.right
-        width: Math.max(260, Math.min(340, parent.width * .25))
+        anchors.bottom: parent.bottom; anchors.right: parent.right
+        width: v.byTime ? 360 : Math.max(260, Math.min(340, parent.width * .25))
+        height: v.byTime ? 176 : rows.height
         radius: 12; color: RcpLook.panel; border.width: 1; border.color: RcpLook.line
         Field {
             id: search
@@ -464,7 +508,7 @@ Item {
                       text: row.modelData.title; px: 14; font.weight: Font.Medium; color: Rink.strong; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: .95 }
                 Txt { id: len; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: row.modelData.length ? Util.fmt(row.modelData.length) : ""; num: true; px: 12; color: Rink.mute }
                 Grab { anchors.fill: parent
-                       what: ({ addr: "", clip: row.modelData.clip, songs: [{ clip: row.modelData.clip, st: "w" }], name: row.modelData.title, color: Rink.acc }) }
+                       what: ({ addr: "", clip: row.modelData.clip, songs: [{ clip: row.modelData.clip, st: "w" }], name: row.modelData.title, long: row.modelData.length || 30, color: Rink.acc }) }
             }
         }
         Txt { id: tip; x: 12; width: parent.width - 24; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; px: 13; color: Rink.mute

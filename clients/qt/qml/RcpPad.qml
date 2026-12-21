@@ -63,6 +63,30 @@ RcpPress {
         }
     }
 
+    // a mix: the covers of its songs overlap, the one that plays in front (DC-62)
+    readonly property var mix: {
+        const l = RcpViews.lanes.find(x => x.addr === pad.addr), m = l ? l.mixes.find(x => x.st === "p") || l.mixes.find(x => x.st === "n") : null
+        return m && m.songs.length > 1 ? m.songs : []
+    }
+    Row {
+        objectName: "rcp-pad-mix-" + pad.addr
+        property int count: pad.mix.length
+        visible: count > 0
+        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 9
+        readonly property int side: pad.roomy ? 46 : 30
+        spacing: -side * .4
+        Repeater {
+            model: pad.mix.slice(0, 5)
+            RcpCover {
+                required property var modelData
+                required property int index
+                z: modelData.st === "p" ? 9 : -index
+                song: modelData.clip; side: parent.side; radius: 7
+                Rectangle { anchors.fill: parent; anchors.margins: -2; z: -1; radius: 9; color: parent.modelData.st === "p" ? RcpLook.home : RcpLook.panel }
+            }
+        }
+    }
+
     Item {
         id: inside
         anchors.fill: parent

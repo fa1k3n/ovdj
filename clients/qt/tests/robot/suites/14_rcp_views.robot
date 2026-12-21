@@ -134,6 +134,63 @@ A Lane Stays Where It Is Scrolled To
     RCP Send    STOP 1-40 MIX 0
     RCP Send    CLEAR 1-40 PLAN 1 COUNT 11
 
+The Timeline Makes A Mix And Takes It Apart
+    [Tags]    DC-62
+    [Teardown]    Click    plan-view-covers
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    RCP Send    LOADBG 1-40 goals/away-horn
+    Go To    planning
+    Click    plan-view-timeline
+    # a lane is opened by a click on it
+    Click    tl-1-40-0
+    Should Be Visible    tl-1-40-song-3
+    # a crossfade between two songs makes them one mix
+    Drag And Hold    tl-tool-mix    tl-1-40-song-1    0.9
+    Item Property Should Be    tl-1-40-line    visible    true
+    Let Go    tl-1-40-song-1    0.9
+    RCP Log Should Contain    → LOADBG 1-40 pause/organ-loop AUTO MIX 2000 PLAN 2 REPLACE
+    Text Should Be    tl-1-40-0    Rock The Rink → Organ Loop
+    Text Should Be    tl-title    Between the songs
+    Text Should Be    tl-long    2 s
+    Click    tl-long-more
+    Text Should Be    tl-long    2.1 s
+    Take Screenshot    planning-timeline
+    # zoomed out, the whole mix is in sight
+    Click    tl-zoom-out
+    Click    tl-zoom-out
+    Click    tl-zoom-out
+    # an edge is dragged: the song ends earlier, and the fade-out is set by its handle
+    Drag    tl-1-40-song-2-end    tl-1-40-song-2
+    RCP Log Should Contain    → LOADBG 1-40 pause/organ-loop SEEK 0 LENGTH
+    Click    tl-1-40-song-2-fade
+    Text Should Be    tl-title    The end of the mix
+    # cut short with none set, the server fades a second
+    Text Should Be    tl-fade    1 s
+    Click    tl-fade-more
+    Text Should Be    tl-fade    1.1 s
+    # heard as a press would play it, and nothing of the lane changes
+    Click    tl-listen
+    RCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN 1
+    Text Should Be    tl-listen    Stop
+    Click    tl-listen
+    Text Should Be    tl-listen    Listen to the mix
+    # one song is dragged out of the mix, to another lane
+    Drag    tl-1-40-song-2    tl-1-30
+    RCP Log Should Contain    → MOVE 1-40 PLAN 2 1 TO 1-30
+    Text Should Be    tl-1-30-0    Organ Loop
+    Text Should Be    tl-1-40-0    Rock The Rink
+    # and a mix is taken apart
+    Drag    tl-tool-cut    tl-1-40-song-1
+    Text Should Be    tl-1-40-0    Rock The Rink → Away Horn
+    Click    tl-join-end
+    Text Should Be    tl-1-40-1    Away Horn
+    Click    plan-view-covers
+    Should Be Visible    plan-1-40-1
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 2
+    RCP Send    CLEAR 1-30 PLAN 1
+    Should Not Be Visible    plan-1-30-0
+
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60
     Go To    planning

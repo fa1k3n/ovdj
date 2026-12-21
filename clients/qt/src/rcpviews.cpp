@@ -107,6 +107,7 @@ void RcpViews::build() {
                 parts << QVariantMap{{"clip", all[i].clip},
                                      {"st", all[i].st},
                                      {"entry", all[i].entry},
+                                     {"place", all[i].place},
                                      {"name", songTitle(all[i].clip).section(QStringLiteral(" – "), -1)},
                                      {"start", start},
                                      {"end", end},
@@ -389,6 +390,14 @@ void RcpViews::setJoin(const QString &addr, int entry, const QString &kind, doub
         emit toast("Spotify plays one song at a time: a delay is what fits between two of its songs");
     else
         replace(addr, entry, to, "Join");
+}
+
+void RcpViews::unmix(const QString &addr, int mix) {
+    const QList<LaneMix> all = mixesOf(addr);
+    if (mix < 0 || mix >= all.size() || all[mix].st == "p")
+        return;
+    for (int i = 1; i < all[mix].size; ++i)
+        setJoin(addr, all[mix].first + 1 + i, "end", 0);
 }
 
 void RcpViews::setFade(const QString &addr, int entry, double sec) {
