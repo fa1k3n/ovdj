@@ -172,12 +172,12 @@ Rectangle {
                 }
             }
 
-            // the right column: Announce (never taller than the slot pads), the level, Stop music, Stop now
+            // the right column: Announce (never taller than the slot pads), Stop music, Stop now
             Item {
                 id: side
                 x: play.width - play.padL - play.sideW; y: play.padT
                 width: play.sideW; height: play.height - y - play.padB
-                readonly property int restH: slider.height + stop.height + stopNow.height + 3 * 14
+                readonly property int restH: stop.height + stopNow.height + 2 * 14
                 RcpPress {
                     id: ann
                     objectName: "rcp-announce"
@@ -205,38 +205,12 @@ Rectangle {
                                anchors.horizontalCenter: parent.horizontalCenter }
                     }
                 }
-                Rectangle {
-                    id: slider
-                    y: ann.height + 14; width: parent.width; height: 78
-                    radius: 13; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5
-                    Text { x: 16; y: 14; text: "Music during announcements"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
-                    Text { anchors.right: parent.right; anchors.rightMargin: 16; y: 14; text: RcpGame.duck + "%"; color: RcpLook.text
-                           font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.Bold }
-                    Slider {
-                        id: duck
-                        objectName: "rcp-duck"
-                        x: 10; y: 38; width: parent.width - 20
-                        from: 0; to: 60; stepSize: 5; snapMode: Slider.SnapAlways
-                        value: RcpGame.duck
-                        onMoved: RcpGame.duck = value
-                        background: Rectangle {
-                            x: duck.leftPadding; y: duck.topPadding + duck.availableHeight / 2 - 3
-                            width: duck.availableWidth; height: 6; radius: 3; color: RcpLook.light ? "#d6cfb8" : "#3a5158"
-                            Rectangle { width: duck.visualPosition * parent.width; height: 6; radius: 3; color: RcpLook.acc2 }
-                        }
-                        handle: Rectangle {
-                            x: duck.leftPadding + duck.visualPosition * (duck.availableWidth - width)
-                            y: duck.topPadding + duck.availableHeight / 2 - height / 2
-                            width: 20; height: 20; radius: 10; color: RcpLook.acc2
-                        }
-                    }
-                }
                 RcpPress {
                     id: stop
                     objectName: "rcp-stop"
                     key: "stop"
                     property string text: "Stop music"
-                    y: slider.y + slider.height + 14; width: parent.width; height: screen.small ? 63 : 71
+                    y: ann.height + 14; width: parent.width; height: screen.small ? 84 : 96
                     onTapped: RcpGame.stopMusic()
                     Rectangle { anchors.fill: parent; radius: 13; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5 }
                     Column {
@@ -252,7 +226,7 @@ Rectangle {
                     objectName: "rcp-stopnow"
                     key: "stopnow"; radius: 11
                     property string text: "Stop now"
-                    y: stop.y + stop.height + 14; width: parent.width; height: 38
+                    y: stop.y + stop.height + 14; width: parent.width; height: screen.small ? 48 : 54
                     onTapped: RcpGame.stopNow()
                     Rectangle { anchors.fill: parent; radius: 11; color: snh.hovered ? Qt.rgba(224 / 255, 96 / 255, 90 / 255, .12) : "transparent"
                                 border.color: Qt.rgba(224 / 255, 96 / 255, 90 / 255, .75); border.width: 1.5 }
