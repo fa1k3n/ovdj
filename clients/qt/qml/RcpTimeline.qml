@@ -19,9 +19,9 @@ Item {
     // every lane's height; low ones show the bars of their mixes alone
     readonly property int tall: AppSettings.laneHeight
     readonly property int inner: tall - 54 // a song's
-    function size(by) {
+    function size(px) {
         const was = tall + col.spacing
-        AppSettings.laneHeight = Math.round(tall * by)
+        AppSettings.laneHeight = Math.round(px)
         // the lane that is chosen stays where it is, when it is in sight; else the one in the middle
         const now = tall + col.spacing, i = pads.findIndex(l => l.addr === opened), y = i * was - rows.contentY
         const to = y > -was / 2 && y < rows.height - was / 2 ? i * now - Math.max(0, y) : (rows.contentY + rows.height / 2) * now / was - rows.height / 2
@@ -75,6 +75,38 @@ Item {
     onHeldChanged: if (held) touched = true
     onEdgeChanged: if (edge) touched = true
     function fit() { if (first && !touched) scale = Math.max(3, Math.min(40, (width - 220) / Math.max(5, layout("", first.songs).sec))) }
+    // px a second, at least and at most
+    readonly property real least: .4
+    readonly property real most: 150
+    // the whole of the chosen lane in sight; asked again, back to where it was
+    property var before: null
+    function whole() {
+        const l = lanes.itemAt(pads.findIndex(x => x.addr === opened))
+        if (!l || !l.geo.length) return
+        if (before) {
+            const b = before
+            scale = b.scale; l.strip.contentX = b.x; before = null
+            return
+        }
+        const b = { scale: scale, x: l.strip.contentX }, sec = l.geo.reduce((a, g) => a + g.sec, 0)
+        touched = true
+        scale = Math.max(least, Math.min(most, (l.strip.width - 20 - gap * (l.geo.length - 1)) / Math.max(1, sec)))
+        for (let i = 0; i < lanes.count; ++i) lanes.itemAt(i).strip.contentX = 0
+        before = b
+    }
+    // close to what is selected: a transition, an end or a song; else the next mix
+    function detail() {
+        const l = lanes.itemAt(pads.findIndex(x => x.addr === opened))
+        if (!l || !l.geo.length) return
+        const m = cur ? cur.mix : Math.max(0, lane.mixes.findIndex(x => x.st === "n" || x.st === "p")), i = cur ? cur.i : 0, kind = cur ? sel.kind : "mix"
+        const o = lane.mixes[m].songs[i], w = l.strip.width
+        const sec = kind === "join" ? Math.max(8, 2 * o.joinSec + 4) : kind === "end" ? Math.max(8, 2 * o.fade + 4) : kind === "song" ? o.end - o.start : l.geo[m].sec
+        touched = true; before = null
+        scale = Math.max(least, Math.min(most, (w - 40) / Math.max(1, sec)))
+        const g = l.geo[m], p = g.songs[i]
+        const mid = kind === "join" ? g.x + p.x + (o.join === "mix" ? o.joinSec * scale / 2 : 0) : kind === "end" ? g.x + p.x + p.w - o.fade * scale / 2 : kind === "song" ? g.x + p.x + p.w / 2 : g.x + g.w / 2
+        l.strip.contentX = Math.max(0, Math.min(Math.max(0, l.strip.contentWidth - w), mid - w / 2))
+    }
     // what is at `at` in the strip `on` stays there; in the others their middle, or their beginning
     function zoom(by, on, at) {
         touched = true
@@ -84,7 +116,8 @@ Item {
             // the room before and between the mixes does not grow
             all.push({ f: f, x: x, c: f.contentX + x, still: 10 + gap * l.geo.filter((g, k) => k > 0 && g.x <= f.contentX + x).length })
         }
-        scale = Math.max(2, Math.min(150, scale * by))
+        scale = Math.max(least, Math.min(most, scale * by))
+        before = null
         for (const a of all)
             a.f.contentX = a.x === 0 && a.f !== on ? 0 : Math.max(0, Math.min(Math.max(0, a.f.contentWidth - a.f.width), Math.max(0, a.c - a.still) * scale / was + a.still - a.x))
     }
@@ -153,6 +186,13 @@ Item {
     }
     focus: true
     Keys.onEscapePressed: e => { e.accepted = !!held || !!sel; if (held) letGo(); else sel = null }
+    Keys.onPressed: e => {
+        if (e.key === Qt.Key_Z && e.modifiers === Qt.ShiftModifier) whole()
+        else if (e.modifiers & Qt.ControlModifier && (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal)) zoom(1.35)
+        else if (e.modifiers & Qt.ControlModifier && e.key === Qt.Key_Minus) zoom(1 / 1.35)
+        else return
+        e.accepted = true
+    }
     Keys.onDeletePressed: if (cur && sel.kind === "song" && cur.st !== "p") RcpViews.removeAlone(sel.addr, sel.place)
 
     component Grab: MouseArea {
@@ -271,24 +311,67 @@ Item {
     }
     Row {
         anchors.right: parent.right; z: 50; height: 40; spacing: 8
-        component Size: Row {
-            id: size
-            property string name
-            property string icon
+        component Tool: Item {
+            id: tool
+            property alias icon: pic.name
             property string tip
-            signal by(real times)
-            spacing: 2
-            Item {
-                width: 30; height: 38
-                RcpIcon { anchors.centerIn: parent; name: size.icon; size: 18; stroke: 2; color: Rink.mute }
-                MouseArea { id: on; anchors.fill: parent; hoverEnabled: true }
-                Tip { on: on.containsMouse; text: size.tip }
-            }
-            Btn { objectName: size.name + "-less"; width: 36; text: "−"; onClicked: size.by(1 / 1.35) }
-            Btn { objectName: size.name + "-more"; width: 36; text: "+"; onClicked: size.by(1.35) }
+            property bool on: false
+            signal clicked()
+            width: 32; height: 38
+            Rectangle { anchors.centerIn: parent; width: 30; height: 30; radius: 7; color: tool.on ? Rink.mix(Rink.acc, Rink.panel, .3) : over.containsMouse ? Rink.line : "transparent" }
+            RcpIcon { id: pic; anchors.centerIn: parent; size: 18; stroke: 2; color: tool.on || over.containsMouse ? Rink.strong : Rink.mute }
+            MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tool.clicked() }
+            Tip { on: over.containsMouse && !tool.on; text: tool.tip }
         }
-        Size { name: "tl-zoom"; icon: "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"; tip: qsTr("Zoom: pinch, or Ctrl and the wheel"); onBy: x => t.zoom(x) }
-        Size { name: "tl-height"; icon: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"; tip: qsTr("The height of every lane"); onBy: x => t.size(x) }
+        component SlideEnd: Txt {
+            id: end
+            signal clicked()
+            width: 24; height: 38; horizontalAlignment: Text.AlignHCenter; px: 18; color: press.containsMouse ? Rink.strong : Rink.mute
+            MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: end.clicked() }
+        }
+        // a thin line with a round handle, − and + at its ends; `at` from 0 to 1
+        component Slide: Row {
+            id: slide
+            property string name
+            property real at
+            property real step: .06
+            signal to(real at)
+            SlideEnd { objectName: slide.name + "-less"; text: "−"; onClicked: slide.to(Math.max(0, slide.at - slide.step)) }
+            Item {
+                objectName: slide.name
+                width: 130; height: 38
+                Rectangle { y: 18; width: parent.width; height: 2; radius: 1; color: Rink.mix(Rink.mute, Rink.panel, .5) }
+                Rectangle { x: slide.at * (parent.width - width); y: 13; width: 12; height: 12; radius: 6; color: pull.containsMouse || pull.pressed ? Rink.strong : Rink.mute }
+                MouseArea {
+                    id: pull
+                    anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
+                    function go(x) { slide.to(Math.max(0, Math.min(1, (x - 6) / (width - 12)))) }
+                    onPressed: m => go(m.x)
+                    onPositionChanged: m => { if (pressed) go(m.x) }
+                }
+            }
+            SlideEnd { objectName: slide.name + "-more"; text: "+"; onClicked: slide.to(Math.min(1, slide.at + slide.step)) }
+        }
+        Tool {
+            objectName: "tl-view"
+            icon: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"; tip: qsTr("Lane height: or Shift and the wheel, or drag a lane's lower edge")
+            on: heights.visible
+            onClicked: heights.visible ? heights.close() : heights.open()
+            Popup {
+                id: heights
+                y: 42; x: (parent.width - width) / 2; padding: 10
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
+                contentItem: Column {
+                    Txt { text: qsTr("Lane height"); px: 13; color: Rink.mute; leftPadding: 6 }
+                    Slide { name: "tl-height"; at: (t.tall - 44) / 216; step: .12; onTo: x => t.size(44 + 216 * x) }
+                }
+            }
+        }
+        Rectangle { width: 1; height: 22; y: 8; color: RcpLook.line }
+        Tool { objectName: "tl-whole"; icon: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"; tip: qsTr("The whole lane (Shift+Z); again: back"); on: !!t.before; onClicked: t.whole() }
+        Tool { objectName: "tl-detail"; icon: "M10 4a6 6 0 1 0 .01 0M14.5 14.5L20 20M10 7.5v5M7.5 10h5"; tip: qsTr("Close to what is selected"); onClicked: t.detail() }
+        Slide { name: "tl-zoom"; at: Math.log(t.scale / t.least) / Math.log(t.most / t.least); onTo: x => t.zoom(t.least * Math.pow(t.most / t.least, x) / t.scale) }
         Item { width: 6; height: 1 }
         Btn {
             objectName: "tl-listen"
@@ -387,6 +470,16 @@ Item {
                         Txt { visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
                               text: row.s.auto ? qsTr("Runs by itself") : row.s.mixes.length ? "" : qsTr("Empty") }
                     }
+                    // the lower edge: every lane's height
+                    MouseArea {
+                        objectName: row.objectName + "-edge"
+                        z: 20; width: 134; height: 10; anchors.bottom: parent.bottom; anchors.bottomMargin: -4
+                        preventStealing: true; cursorShape: Qt.SizeVerCursor
+                        property real y0
+                        property int was
+                        onPressed: m => { t.open = row.s.addr; y0 = mapToItem(t, 0, m.y).y; was = t.tall }
+                        onPositionChanged: m => { if (pressed) t.size(was + mapToItem(t, 0, m.y).y - y0) }
+                    }
                     Rectangle { x: 134; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
                     PinchHandler { target: null; onScaleChanged: times => t.zoom(times, strip, centroid.position.x - strip.x) }
                     Flickable {
@@ -398,7 +491,8 @@ Item {
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-                        WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => t.zoom(e.angleDelta.y > 0 ? 1.25 : 0.8, strip, point.position.x) }
+                        WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => t.zoom(Math.pow(1.25, e.angleDelta.y / 120), strip, point.position.x) }
+                        WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => t.size(t.tall + e.angleDelta.y / 120 * 14) }
                         MouseArea { width: strip.contentWidth; height: strip.height; onClicked: { t.open = row.s.addr; t.sel = null } }
                         Txt { visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Repeater {
@@ -542,7 +636,7 @@ Item {
                                         }
                                         Pill {
                                             objectName: piece.objectName + "-join"
-                                            visible: piece.index > 0 && t.inner >= 60
+                                            visible: piece.index > 0 && t.inner >= 60 && piece.width > 90 && mix.g.songs[piece.index - 1].w > 60 // else they lie on each other
                                             x: (piece.o.join === "mix" ? Math.min(piece.width, piece.o.joinSec * t.scale) / 2 : piece.o.join === "delay" ? -piece.o.joinSec * t.scale / 2 : 0) - width / 2
                                             anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
                                             text: piece.o.join === "mix" ? qsTr("Crossfade %1").arg(t.sec(piece.o.joinSec)) : piece.o.join === "delay" ? qsTr("Delay %1").arg(t.sec(piece.o.joinSec)) : qsTr("Cut")

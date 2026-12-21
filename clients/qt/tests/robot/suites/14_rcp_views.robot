@@ -145,6 +145,7 @@ The Timeline Makes A Mix And Takes It Apart
     # every lane shows its songs; low ones, their bars alone
     Should Be Visible    tl-1-40-song-3
     ${tall}=    Get Property    tl-1-40    height
+    Click    tl-view
     FOR    ${i}    IN RANGE    3
         Click    tl-height-less
     END
@@ -162,6 +163,15 @@ The Timeline Makes A Mix And Takes It Apart
     ${x}=    Get Property    tl-1-40-song-1    width
     Should Be True    1.9 < ${x} / ${w} < 2.1
     Pinch    tl-1-40-strip    0.5    0.1
+    # the whole lane, and back
+    Click    tl-view
+    Click    tl-1-40-0-bar
+    ${w}=    Get Property    tl-1-40-song-1    width
+    Click    tl-whole
+    ${x}=    Get Property    tl-1-40-song-1    width
+    Should Be True    ${x} < ${w}
+    Click    tl-whole
+    Item Property Should Be    tl-1-40-song-1    width    ${w}
     # the tools are icons, named under the mouse
     Click    tl-tool-mix
     Should Be Visible    tl-tool-mix-tip
