@@ -13,7 +13,8 @@
 // /fake/play?lane=1-60&at=86000[&clip=…], /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
 // /fake/ovr?on=false (the server's OVR connection off, as MATCH OVR OFF from another screen; on=true),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
-// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/log (JSON: the commands received and run),
+// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
+// /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
@@ -457,7 +458,7 @@ function run(c, p) {
 }
 
 let storm = null;
-let silentUntil = 0, hold = '', lastStop = null;
+let silentUntil = 0, hold = '', lastStop = null, lagMs = 0;
 const received = [], ran = [];
 const remembered = new Map();   // HELLO name (else the connection) → Map(REQ id → {reply, at})
 const silent = () => Date.now() < silentUntil;
@@ -503,12 +504,19 @@ function upgrade(req, sock) {
   const key = req.headers['sec-websocket-key'];
   const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  const c = { topics: new Set(), seq: 0, sock, send: text => {
+  const frame = text => {
     const b = Buffer.from(text); let h;
     if (b.length < 126) h = Buffer.from([0x81, b.length]);
     else if (b.length < 65536) { h = Buffer.alloc(4); h[0] = 0x81; h[1] = 126; h.writeUInt16BE(b.length, 2); }
     else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(b.length), 2); }
     if (!sock.destroyed) sock.write(Buffer.concat([h, b]));
+  };
+  // /fake/lag: everything to this screen goes out that much later, in order (nothing overtakes when the lag ends).
+  let lastAt = 0;
+  const c = { topics: new Set(), seq: 0, sock, send: text => {
+    const now = Date.now(), at = Math.max(now + lagMs, lastAt);
+    lastAt = at;
+    if (at <= now) frame(text); else setTimeout(() => frame(text), at - now);
   } };
   clients.add(c);
   let buf = Buffer.alloc(0);
@@ -540,6 +548,7 @@ const server = http.createServer((req, res) => {
     switch (u.pathname) {
       case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
       case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
+      case '/fake/lag': lagMs = +q.ms || 0; break;
       case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
       case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;
       // A server with channels and no lanes (#47: a fresh one, before a game type is loaded), and back (?back=1).

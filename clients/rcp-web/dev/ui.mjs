@@ -68,7 +68,11 @@ try {
     const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ })).newPage();
     await other.goto(BASE + '/');
     await other.waitForSelector('#pz:not([hidden])');
+    // At once: neither screen hears of the other's PAUSE before its own press. Without the lag the second click can
+    // land after the first PAUSE's event has turned its button into Resume, and it then rightly sends RESUME (#70).
+    await hook('/fake/lag?ms=1500');
     await Promise.all([page.click('#pz'), other.click('#pz')]);
+    await hook('/fake/lag?ms=0');
     await page.waitForFunction(() => document.getElementById('pz').textContent === '▶ Resume');
     await other.waitForFunction(() => document.getElementById('pz').textContent === '▶ Resume');
     const pauses = (await log()).ran.filter(c => c.startsWith('PAUSE') || c.startsWith('RESUME'));
