@@ -220,6 +220,10 @@ async fn main() -> std::io::Result<()> {
         audio(a);
     }
     let shared = Shared::new(hub, audio).with_origins(config.rcp.origins.clone());
+    #[cfg(feature = "sound")]
+    if let Some(ix) = &index {
+        rcp::wave::attach(&shared, ix.clone());
+    }
     let spotify = sp_ref(&player);
     let more = spotify_edge(&shared, player);
     // The watcher lasts as long as the server; what it sees goes to the hub.

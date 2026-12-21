@@ -29,7 +29,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Mutex, mpsc};
 
 use crate::core::Audio;
-use crate::hub::{Hub, Id, Job, Out};
+use crate::hub::{Done, Hub, Id, Job, JobOp, Out};
 
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
 pub const IDLE: Duration = Duration::from_secs(15);
@@ -52,6 +52,7 @@ pub struct Shared {
     senders: Arc<std::sync::Mutex<HashMap<Id, Tx>>>,
     audio: AudioOut,
     jobs: Arc<std::sync::OnceLock<JobOut>>,
+    waves: Arc<std::sync::OnceLock<JobOut>>,
     t0: Instant,
     /// Web pages allowed to open the WebSocket besides the server's own and its machine's.
     origins: Arc<Vec<String>>,
@@ -70,6 +71,7 @@ impl Shared {
             senders: Arc::default(),
             audio,
             jobs: Arc::default(),
+            waves: Arc::default(),
             t0: Instant::now(),
             origins: Arc::default(),
             names: Arc::new(host_names()),
@@ -102,6 +104,11 @@ impl Shared {
         let _ = self.jobs.set(f);
     }
 
+    /// Where the waveform jobs go, once ([`crate::wave`]). Without it `WAVEFORM` answers 501.
+    pub fn set_waves(&self, f: JobOut) {
+        let _ = self.waves.set(f);
+    }
+
     /// The hub's clock, in ms.
     pub fn now(&self) -> u64 {
         self.t0.elapsed().as_millis() as u64
@@ -111,7 +118,18 @@ impl Shared {
     /// instructions and every screen's lines go out in the order the hub made them.
     pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
         let mut hub = self.hub.lock().await;
-        let out = f(&mut hub, self.now());
+        let mut out = f(&mut hub, self.now());
+        let waves: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(_))).collect();
+        for j in waves {
+            match self.waves.get() {
+                Some(f) => f(j),
+                None => {
+                    let more = hub.spotify_done(j, Done::Refused(501), self.now());
+                    out.lines.extend(more.lines);
+                    out.audio.extend(more.audio);
+                }
+            }
+        }
         for a in &out.audio {
             (self.audio)(a);
         }

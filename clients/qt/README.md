@@ -101,5 +101,6 @@ The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) 
 - `14_rcp_views`: Planning, Tracks, Sessions, Settings and Game type.
 - `15_rcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another RCP client.
 - `16_rcp_spotify`: the Spotify login and links, against `rinkdj-rcp --spotify-sim`.
+- `17_rcp_waveform`: Tracks with a real music folder: the waveform.
 
 Each test is tagged with the requirement IDs it checks, so `tests/robot/run.sh --include DC-41` runs those of one requirement. The first run makes a venv in `tests/robot/.venv` with what `tests/robot/requirements.txt` lists. Results, with screenshots, end up in `build/tests/robot-results` (via ctest) or `tests/robot/results`.

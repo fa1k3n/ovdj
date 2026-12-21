@@ -1,0 +1,28 @@
+# Requirements: RP-90, RP-91
+# CALL SEEK (#94): the song goes on from another place; the lane's start point stays. WAVEFORM: how loud a file is.
+setup standard
+media goals/glory 198000
+media spotify:track:1uLU6hMCjMI75M1A2tKUQC 60000
+>> SUBSCRIBE STATE
+> CALL 1-60 SEEK 1000
+< 403 CALL ERROR
+>> PLAY 1-60 goals/glory SEEK 24000
+> CALL 1-60 SEEK 90000
+< 202 CALL OK
+< 101 SEEK
+< {"layer":"1-60","clip":"goals/glory","position":90000,"length":198000}
+@ +1000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/glory","position":91000},"starts":{"goals/glory":24000}}
+> CALL 1-60 SEEK 198000
+< 403 CALL ERROR
+> CALL 1-60 LOOP 1
+< 403 CALL ERROR
+> WAVEFORM goals/glory
+< 201 WAVEFORM OK
+< {"clip":"goals/glory","peaks":[20,100,60]}
+> WAVEFORM goals/nothing
+< 404 WAVEFORM ERROR
+> WAVEFORM spotify:track:1uLU6hMCjMI75M1A2tKUQC
+< 404 WAVEFORM ERROR

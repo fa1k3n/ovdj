@@ -252,6 +252,28 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return fake->commands().filter(QRegularExpression("^START 1-60 goals/rock-the-rink 8\\d{4}$")).size() == 1; }, 2000));
     }
 
+    // Requirements: DC-55
+    void theLineSendsWhatItsHandlesAndClicksSay() {
+        views->setStart("1-20", "pause/organ", 7.25);
+        QVERIFY(gotCommand("START 1-20 pause/organ 7250"));
+        views->setEnd("1-20", "pause/breathe", 90);
+        QVERIFY(gotCommand("ENDPOINT 1-20 pause/breathe 90000"));
+        views->setEnd("1-20", "pause/breathe", 1000); // past its length: to its end
+        QVERIFY(gotCommand("ENDPOINT 1-20 pause/breathe NONE"));
+        // playing on the pad it goes on from there; else it is previewed from there
+        views->playFrom("1-60", "goals/rock-the-rink", 20);
+        QVERIFY(gotCommand("CALL 1-60 SEEK 20000"));
+        views->playFrom("1-20", "pause/organ", 3);
+        QVERIFY(gotCommand("PLAY 1-20 pause/organ SEEK 3000 PREVIEW"));
+        // the waveform: asked for once, never for Spotify
+        QVERIFY(views->waveform("pause/organ").isEmpty());
+        QVERIFY(views->waveform("pause/organ").isEmpty());
+        QVERIFY(views->waveform("spotify:track:t1").isEmpty());
+        QVERIFY(gotCommand("WAVEFORM pause/organ"));
+        QCOMPARE(fake->commands().filter("WAVEFORM").size(), 1);
+        fake->commands().clear();
+    }
+
     // Requirements: DC-44, DC-45
     void previewAndEndPoints() {
         views->preview("1-20", "pause/organ");

@@ -107,12 +107,25 @@ Tracks Sets Where A Song Starts And Adds Songs
     Text Should Be    track-1    Warmup Mix
     Click    track-0
     Text Should Be    edit-title    Organ Loop
-    Click    btn-nudge-fwd
-    RCP Log Should Contain    → START 1-10 pause/organ-loop 500
-    Text Should Be    start-value    0:00.5
-    Click    btn-nudge-back
+    # the handles: a click and the arrow keys, a tenth of a second at a time
+    Click    start-grip
+    Press Key    Right    item=start-grip
+    RCP Log Should Contain    → START 1-10 pause/organ-loop 100
+    Text Should Be    start-value    Start 0:00.1
+    Press Key    Left    item=start-grip
     RCP Log Should Contain    → START 1-10 pause/organ-loop 0
-    Text Should Be    start-value    0:00.0
+    Text Should Be    start-value    Start 0:00.0
+    # dragged: sent once, when it is let go
+    Drag    start-grip    track-line
+    RCP Log Should Contain    → START 1-10 pause/organ-loop 30
+    Text Should Not Contain    start-value    0:00.0
+    Drag    end-grip    btn-remove
+    Take Screenshot    tracks-handles
+    # a song of the music folder found by a word of its name
+    Type Into    add-link    horn
+    Text Should Contain    add-found-0    orn
+    Take Screenshot    tracks-found
+    Type Into    add-link    ${EMPTY}
     # not a song of the music folder or a link: nothing is sent
     Type Into    add-link    no such song
     Click    btn-add-link
@@ -129,8 +142,13 @@ Tracks Sets Where A Song Starts And Adds Songs
     Click    track-0
     Text Should Be    edit-title    Rock The Rink
     Should Be Visible    playhead
+    Text Should Contain    cue-text    start here
     Click    btn-setstart
     RCP Log Should Contain    → START 1-60 goals/rock-the-rink
+    # a click in the song plays from there
+    Click    track-line
+    RCP Log Should Contain    → CALL 1-60 SEEK 47
+    Text Should Contain    now-value    0:4
     RCP Send    STOP 1-60 MIX 0
     Take Screenshot    tracks
     # a waiting song can be taken off
@@ -148,7 +166,7 @@ Tracks Previews A Song And Sets Where It Ends
     Click    tab-2
     Click    track-0
     Text Should Be    edit-title    Rock The Rink
-    Text Should Be    end-value    the end
+    Text Should Be    end-value    To the end
     # a preview plays it as it will play, and leaves it unplayed
     Click    btn-preview
     RCP Log Should Contain    → PLAY 1-40 goals/rock-the-rink PREVIEW
@@ -157,21 +175,28 @@ Tracks Previews A Song And Sets Where It Ends
     Click    btn-setend
     RCP Log Should Contain    → ENDPOINT 1-40 goals/rock-the-rink
     RCP Log Should Contain    101 ENDPOINT
-    Should Be Visible    end-mark
-    Text Should Not Contain    end-value    the end
+    Text Should Contain    end-value    End 0:0
     Take Screenshot    tracks-end-point
     RCP Send    STOP 1-40 MIX 0
     Go To    planning
     Text Should Be    plan-1-40-0    › Rock The Rink
-    # the end point moves by half a second, and goes
+    # the end point goes, and moves again
     Go To    tracks
     Click    tab-2
     Click    track-0
     Click    btn-end-none
     RCP Log Should Contain    → ENDPOINT 1-40 goals/rock-the-rink NONE
-    Text Should Be    end-value    the end
-    Click    btn-end-back
-    Text Should Not Contain    end-value    the end
+    Text Should Be    end-value    To the end
+    Click    end-grip
+    Press Key    Left    item=end-grip
+    Text Should Be    end-value    End 1:34.9
+    # not playing: a click previews it from there, and the start point stays
+    Click    track-line
+    RCP Log Should Contain    → PLAY 1-40 goals/rock-the-rink SEEK 47
+    Text Should Be    start-value    Start 0:00.0
+    Text Should Be    btn-preview    Stop
+    Click    btn-preview
+    Text Should Be    btn-preview    Play
 
 Tracks Shows A Preview Once, Stops It And Shows Where It Plays
     [Tags]    DC-50
@@ -182,10 +207,10 @@ Tracks Shows A Preview Once, Stops It And Shows Where It Plays
     Click    tab-1
     Click    track-0
     Text Should Be    edit-title    Rock The Rink
-    Text Should Be    now-value    –
+    Should Not Be Visible    now-value
     Click    btn-preview
     RCP Log Should Contain    → PLAY 1-50 goals/rock-the-rink PREVIEW
-    Text Should Be    btn-preview    Stop preview
+    Text Should Be    btn-preview    Stop
     # shown once: the cue, marked as the one previewed, not also as a song playing
     Text Should Be    track-0-mark    ▷
     Text Should Be    track-1    Organ Loop
@@ -195,8 +220,8 @@ Tracks Shows A Preview Once, Stops It And Shows Where It Plays
     Take Screenshot    tracks-preview
     Click    btn-preview
     RCP Log Should Contain    → STOP 1-50
-    Text Should Be    btn-preview    Preview from start
-    Text Should Be    now-value    –
+    Text Should Be    btn-preview    Play
+    Should Not Be Visible    now-value
     # the lane is as it was: nothing played
     Text Should Be    track-0    Rock The Rink
     Should Be Visible    track-0-remove

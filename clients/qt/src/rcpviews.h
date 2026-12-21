@@ -4,6 +4,7 @@
 // RCP connection. No layer numbers, channels or RCP terms reach the screen: lanes are shown by their names.
 
 #include <QJsonArray>
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QStringList>
@@ -81,6 +82,14 @@ public:
     Q_INVOKABLE double playhead(const QString &addr, const QString &clip) const;
     /// Plays the song on its lane from its start point to its end point, as it will play, without marking it played.
     Q_INVOKABLE void preview(const QString &addr, const QString &clip);
+    /// The song goes on from `sec` when it plays on the lane; else it is previewed from there. Its start point stays.
+    Q_INVOKABLE void playFrom(const QString &addr, const QString &clip, double sec);
+    /// A song's start and end point on a lane, s; an end at the song's length or past it: to its end.
+    Q_INVOKABLE void setStart(const QString &addr, const QString &clip, double sec);
+    Q_INVOKABLE void setEnd(const QString &addr, const QString &clip, double sec);
+    /// How loud a file is along its length, 0 to 100, for the line to draw (#94): empty until the server has answered
+    /// (`waveformsChanged`), and for Spotify, which gives no sound ahead of time.
+    Q_INVOKABLE QVariantList waveform(const QString &clip);
     /// Stop the lane's preview (`STOP lane`), only while it previews (#82).
     Q_INVOKABLE void stopPreview(const QString &addr);
     /// Moves a song's end point on a lane by `deltaSec`; from the song's end when it has none.
@@ -122,6 +131,7 @@ signals:
     void sessionsChanged();
     void gamesChanged();
     void scoreChanged();
+    void waveformsChanged();
     void toast(const QString &text);
     /// SESSION SAVE refused as the name is taken: "Replace it" is offered.
     void nameTaken(const QString &name);
@@ -138,6 +148,7 @@ private:
     void build();
     QJsonObject lane(const QString &addr) const;
 
+    QHash<QString, QVariantList> m_waves;
     RcpClient *m_client;
     RcpGame *m_game;
     QVariantList m_lanes;

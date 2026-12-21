@@ -362,6 +362,8 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, screens: &mut HashMap<String, Scr
             Done::Ok
         }
         JobOp::Link(l) => tracks(l),
+        // a made-up one: the scripts have no files
+        JobOp::Waveform(_) => Done::Peaks(vec![20, 100, 60]),
         JobOp::Length { clip, .. } | JobOp::Learn(clip) => tracks(clip),
     }
 }

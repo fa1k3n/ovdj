@@ -55,6 +55,8 @@ pub enum JobOp {
     },
     /// A Spotify track's length, kept in the media index, with no reply: a game type loaded it (#49).
     Learn(String),
+    /// How loud a file is along its length (#94), for [`crate::server::Shared::set_waves`], not for Spotify.
+    Waveform(String),
 }
 
 /// What the Spotify edge gives back for a job.
@@ -64,6 +66,8 @@ pub enum Done {
     /// The sign-in page.
     Url(String),
     Tracks(Vec<spotify::Track>),
+    /// A file's waveform: evenly along it, 0 to 100.
+    Peaks(Vec<u8>),
     /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
     /// cannot be reached, or is not logged in, or no Spotify app is set up).
     Refused(u16),
@@ -439,6 +443,14 @@ impl Hub {
                         .collect(),
                 ),
             ),
+            // Spotify gives no sound to read ahead of time.
+            Command::Waveform(clip) if spotify::parse_link(&clip).is_some() || !self.core.media.contains_key(&clip) => {
+                vec![format!("404 {name} ERROR")]
+            }
+            Command::Waveform(clip) => {
+                out.jobs.push(job(JobOp::Waveform(clip)));
+                Vec::new()
+            }
             Command::Streaming(_) if !spotify_on => vec![format!("503 {name} FAILED")],
             Command::Streaming(op) => {
                 out.jobs.push(job(match op {
@@ -922,6 +934,7 @@ impl Hub {
                 Err(code) => refused(code),
             },
             (JobOp::Length { .. }, _) => refused(404),
+            (JobOp::Waveform(clip), Done::Peaks(p)) => vec![format!("201 {name} OK"), json!({"clip": clip, "peaks": p}).to_string()],
             (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
             (JobOp::Link(_), Done::Tracks(ts)) => {
                 let list: Vec<Value> = ts.iter().map(|t| track_json(&t.uri, Some(&t.title), Some(&t.artist), t.ms, t.art.as_deref())).collect();
