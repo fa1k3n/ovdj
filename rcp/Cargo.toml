@@ -16,7 +16,7 @@ server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", 
 sound = ["dep:rodio", "dep:cpal"]
 # Spotify in the sound edge: Spotify's web player in a browser the server starts, its sound tapped into the lanes
 # (rinkdj-rcp --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
-spotify = ["server", "sound", "axum/query", "rinkdj-spotify/browser", "rinkdj-spotify/audio"]
+spotify = ["server", "sound", "axum/query", "rinkdj-spotify/browser", "rinkdj-spotify/audio", "dep:tracing-subscriber"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
 media = ["dep:lofty", "dep:notify", "dep:sha2"]
 # Following a game on stats.swehockey.se (`rinkdj-rcp --ovr`).
@@ -41,6 +41,8 @@ sha2 = { version = "0.10", optional = true }
 toml = { version = "1", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
+# the Spotify crate's log lines
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"], optional = true }
 socket2 = { version = "0.6", optional = true }
 tower-http = { version = "0.6", default-features = false, features = ["fs"], optional = true }
 

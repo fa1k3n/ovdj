@@ -16,7 +16,7 @@ Until #23 the old engine did this; its librespot fallback (`--spotify-player lib
 | SP-08 | When a Spotify track cannot play (not logged in, no network, not available), it ends `FAILED` on every screen as a file does (RP-55), and an AUTO lane goes on to the next song (RP-60). | M | T | Implemented |
 | SP-09 | A Spotify track starts playing within 2 seconds of the button press on the arena's network. The next track of the slot is fetched in advance. | S | D | Draft |
 | SP-10 | The tests run without a Spotify account, against a simulated Spotify. | M | I | Implemented |
-| SP-11 | Spotify tracks play through Spotify’s web player in a browser that the server starts, stops and restarts by itself, with no window. The browser’s sound reaches the speakers only through the server’s mix. | M | D | Implemented |
+| SP-11 | Spotify tracks play through Spotify’s web player in a browser that the server starts, stops and restarts by itself, with no window. The browser’s sound reaches the speakers only through the server’s mix. When the page loads twice and one copy leaves, the other keeps the player; a browser whose page stays away for 30 s is started again; the log says when the player comes and goes. | M | D | Implemented |
 | SP-12 | The server logs in with the owner’s own Spotify app, given once with `--spotify-client-id` and kept in the data folder. Without it, the login explains how to create one. | M | T | Implemented |
 | SP-13 | A Spotify track's album art is shown as its cover (#82): the server takes it from the Web API when the track is looked up (an album's from the album), keeps it with the tracks it learned, and looks it up for tracks kept without one (RP-88). Art from the tags of music-folder files is not done (follow-up). | S | T | Implemented |
 

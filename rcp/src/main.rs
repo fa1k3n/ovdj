@@ -60,6 +60,9 @@ struct Sp {
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
+    // What the Spotify player does (connected, ready, gone, started again) goes to the log with the rest.
+    #[cfg(feature = "spotify")]
+    tracing_subscriber::fmt().with_writer(std::io::stderr).with_ansi(false).without_time().with_target(false).init();
     let (mut config_file, mut media_dir, mut data_dir, mut listen, mut ws, mut sound) = (None, None, None, None, None, false);
     let (mut ovr, mut game, mut web) = (false, None, None::<PathBuf>);
     let mut sp = Sp::default();
