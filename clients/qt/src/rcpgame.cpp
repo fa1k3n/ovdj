@@ -640,8 +640,6 @@ void RcpGame::buildMixes() {
     }
 }
 
-QList<int> RcpGame::waveBars(const QString &clip, int n) const { return RcpRules::waveBars(clip, n); }
-
 QVariantMap RcpGame::padLayout(int h, int w) const {
     const int rows = std::max(1, (m_pads.count() + 1 + 3) / 4);
     const PadLayout L = RcpRules::padLayout(h, w, rows, m_presets.count());
@@ -740,21 +738,19 @@ void RcpGame::buildNow() {
         if (x.lane.value("foreground").isObject() && (!top || rank(x) < rank(*top)))
             top = &x;
     if (!top) {
-        m_nowMix = {};
         m_now = {{"has", false}, {"title", "Nothing playing"}, {"clip", ""}};
         return;
     }
     const QJsonObject fg = top->lane.value("foreground").toObject();
     const QString clip = fg.value("clip").toString();
     // the whole mix as one (#98)
-    m_nowMix = m_mix.value(top->addr);
-    const qint64 pos = m_nowMix.position(posNow(top->addr));
-    const qint64 len = m_nowMix.length;
+    const RcpRules::Mix mix = m_mix.value(top->addr);
+    const qint64 pos = mix.position(posNow(top->addr));
+    const qint64 len = mix.length;
     const bool paused = fg.value("paused").toBool();
     m_now = {{"has", true},
              {"title", titleOf(clip)},
              {"clip", clip},
-             {"mix", m_nowMix.key()},
              {"fade", fadeIn(top->addr)},
              {"lane", top->lane.value("name").toString() + (paused ? " · Paused" : "")},
              {"time", QString("%1 / %2").arg(mmss(pos), mmss(len))},
@@ -793,7 +789,7 @@ void RcpGame::buildScore() {
                {"away", a},
                {"homeCode", home},
                {"awayCode", away},
-               {"top", pre ? QString("Puck drop") : perTxt + (m_ovr.value("connected").toBool() ? " · from OVR" : "")},
+               {"top", pre ? QString("Puck drop") : perTxt},
                {"clock", pre ? hhmm(st) : clockInPeriod(m.value("clock").toString(), per)},
                {"pre", pre},
                {"penHome", pens[0]},
@@ -816,14 +812,10 @@ void RcpGame::buildLive() {
     else if (!m_ovr.value("connected").toBool())
         txt = "wait|Waiting for OVR";
     else if (pending)
-        txt = "wait|Live · line-ups pending";
+        txt = "wait|Line-ups pending";
     else {
-        txt = "live|Live";
-        QDateTime u = QDateTime::fromString(m_ovr.value("last_update").toString(), "yyyy-MM-dd HH:mm:ss");
-        if (u.isValid()) {
-            const qint64 ago = std::max<qint64>(0, (t - u.toMSecsSinceEpoch() + 500) / 1000);
-            txt += ago < 120 ? QString(" · updated %1 s ago").arg(ago) : QString(" · updated %1 min ago").arg((ago + 30) / 60);
-        }
+        const QDateTime u = QDateTime::fromString(m_ovr.value("last_update").toString(), "yyyy-MM-dd HH:mm:ss");
+        txt = u.isValid() ? "ok|Updated " + RcpRules::since(u, QDateTime::fromMSecsSinceEpoch(t)) : QString("ok|");
     }
     m_live = txt;
 }

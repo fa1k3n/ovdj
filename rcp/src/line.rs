@@ -26,6 +26,8 @@ pub enum Topic {
     State,
     Time,
     Match,
+    /// What the channels sound like, 25 times a second: only for who asks for it by name.
+    Spectrum,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -738,6 +740,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                     "STATE" => Topic::State,
                     "TIME" => Topic::Time,
                     "MATCH" => Topic::Match,
+                    "SPECTRUM" => Topic::Spectrum,
                     _ => return Err(Refusal::Bad),
                 });
             }

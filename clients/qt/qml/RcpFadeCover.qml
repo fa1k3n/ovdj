@@ -8,6 +8,7 @@ Item {
     property bool gray: false
     property int radius: 8
     property int side: 46
+    property string soft: ""
     // asked when the song changes: the crossfade it came in with, ms; 0 changes at once
     property var fade: () => 0
     readonly property alias source: now.source
@@ -23,7 +24,7 @@ Item {
         was = song
     }
     Component.onCompleted: was = song
-    RcpCover { id: now; song: fc.song; gray: fc.gray; radius: fc.radius; side: fc.side }
-    RcpCover { id: old; visible: anim.running; radius: fc.radius; side: fc.side }
+    RcpCover { id: now; song: fc.song; gray: fc.gray; radius: fc.radius; side: fc.side; soft: fc.soft }
+    RcpCover { id: old; visible: anim.running; radius: fc.radius; side: fc.side; soft: fc.soft }
     NumberAnimation { id: anim; target: old; property: "opacity"; from: 1; to: 0; onFinished: old.song = "" }
 }

@@ -38,9 +38,9 @@ The Score Bar Shows The Game From OVR
     Text Should Be    rcp-score-awaycode    HAM
     Text Should Be    rcp-score-home    2
     Text Should Be    rcp-score-away    1
-    Text Should Be    rcp-period    Period 2 · from OVR
+    Text Should Be    rcp-period    Period 2
     Text Should Be    rcp-clock    12:47
-    Text Should Contain    rcp-sheet-live    Live
+    Text Should Contain    rcp-sheet-live    Updated
     Take Screenshot    in-game-1366x768
 
 The Screen At Each Size
@@ -119,7 +119,7 @@ The Game Sheet Follows The Server's OVR Connection
     Take Screenshot    ovr-off
     Fake    /fake/ovr?on=true
     Should Be Visible    rcp-sheet
-    Text Should Contain    rcp-sheet-live    Live
+    Text Should Contain    rcp-sheet-live    Updated
 
 The Sound Output Lost Shows Loudly
     [Tags]    DC-33

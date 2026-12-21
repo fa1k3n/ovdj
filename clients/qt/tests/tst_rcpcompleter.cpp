@@ -111,7 +111,7 @@ private slots:
         QCOMPARE(inserts(at("MIXER 1-60 ")), QStringList({"VOLUME"}));
         QCOMPARE(at("MIXER 1 CURVE s").line, "MIXER 1 CURVE SQUARE ");
         QCOMPARE(inserts(at("MIXER 1 CURVE L")), QStringList({"LINEAR", "LOG"}));
-        QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH"}));
+        QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH", "SPECTRUM"}));
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME o")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 RESUME of").line, "LANE SET 1-20 RESUME OFF ");
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX", "LOOP"}));

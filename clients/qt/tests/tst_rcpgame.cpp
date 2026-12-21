@@ -325,7 +325,7 @@ private slots:
         QCOMPARE(s.value("homeCode").toString(), "NOR");
         QCOMPARE(s.value("home").toInt(), 2);
         QCOMPARE(s.value("clock").toString(), "12:47");
-        QCOMPARE(s.value("top").toString(), "Period 2 · from OVR");
+        QCOMPARE(s.value("top").toString(), "Period 2");
         QCOMPARE(s.value("penAway").toStringList().value(0).left(8), "#44 · 1:");
         QVERIFY(s.value("ppHome").toBool());
         QVERIFY(!s.value("ppAway").toBool());

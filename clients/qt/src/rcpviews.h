@@ -90,8 +90,6 @@ public:
     /// How loud a file is along its length, 0 to 100, for the line to draw (#94): empty until the server has answered
     /// (`waveformsChanged`), and for Spotify, which gives no sound ahead of time.
     Q_INVOKABLE QVariantList waveform(const QString &clip);
-    /// The picture in Now playing: n bars along the whole mix.
-    Q_INVOKABLE QList<int> nowBars(int n);
     /// Stop the lane's preview (`STOP lane`), only while it previews (#82).
     Q_INVOKABLE void stopPreview(const QString &addr);
     /// Moves a song's end point on a lane by `deltaSec`; from the song's end when it has none.

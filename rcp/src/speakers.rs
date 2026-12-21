@@ -25,6 +25,7 @@ use std::time::Duration;
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
 use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Levels, Output, Voice, file_problem};
+use crate::spectrum::{self, Ear};
 
 /// How long between tries when a device is not there, ms.
 pub const RETRY: u64 = 2_000;
@@ -330,6 +331,8 @@ pub struct Tee {
     inner: Mutex<TeeIn>,
     channels: ChannelCount,
     rate: SampleRate,
+    /// What goes out, for the screens to draw.
+    ear: Mutex<Ear>,
 }
 
 struct TeeIn {
@@ -342,7 +345,7 @@ struct TeeIn {
 impl Tee {
     pub fn new(src: Box<dyn Source + Send>) -> Arc<Tee> {
         let (channels, rate) = (src.channels(), src.sample_rate());
-        Arc::new(Tee { inner: Mutex::new(TeeIn { src, queues: Vec::new(), ended: false }), channels, rate })
+        Arc::new(Tee { inner: Mutex::new(TeeIn { src, queues: Vec::new(), ended: false }), channels, rate, ear: Mutex::new(Ear::new(rate.get())) })
     }
 
     /// A queue for a new leg: it gets the samples from now.
@@ -379,6 +382,7 @@ impl Tee {
                 }
             }
             frames.truncate(frames.len() - frames.len() % ch);
+            lock(&self.ear).write(&frames, ch);
             for q in queues.iter_mut().flatten() {
                 q.extend(&frames);
                 if q.len() > cap {
@@ -866,6 +870,18 @@ impl<B: Backend> Device for Speakers<B> {
         if let Some(o) = self.outs.get(&(channel, output)) {
             o.mute.store(muted, Ordering::Relaxed);
         }
+    }
+
+    fn hear(&mut self) -> Vec<(u32, Vec<u8>)> {
+        let mut all = Vec::new();
+        for (c, voices) in &self.voices {
+            let mut sum = [0.0; spectrum::BANDS];
+            for v in voices.iter().filter_map(Weak::upgrade) {
+                sum.iter_mut().zip(spectrum::listen(&v.tee.ear)).for_each(|(s, p)| *s += p);
+            }
+            all.push((*c, sum.iter().enumerate().map(|(b, p)| spectrum::level(b, *p)).collect()));
+        }
+        all
     }
 
     fn test(&mut self, channel: u32, output: Option<usize>) {

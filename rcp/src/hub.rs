@@ -1000,6 +1000,14 @@ impl Hub {
         self.tick(now)
     }
 
+    /// What a channel sounds like now, to the screens that draw it.
+    pub fn spectrum(&mut self, channel: u32, bands: Vec<u8>) -> Out {
+        let mut out = Out::default();
+        let body = json!({"channel": channel, "bands": bands}).as_object().expect("object").clone();
+        self.broadcast(&Event { name: "SPECTRUM", topic: Topic::Spectrum, body }, false, &mut out);
+        out
+    }
+
     /// The sound of lane `lane`'s `take`-th song ran out: it finished (see [`Core::ended`]).
     pub fn ended(&mut self, lane: Addr, take: u64, now: u64) -> Out {
         let mut out = self.tick(now);
@@ -1149,6 +1157,18 @@ mod tests {
         let out = h.ended(lane, 2, 3_200);
         assert_eq!(lines(&out)[0], "101 END");
         assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
+    }
+
+    /// Requirements: RP-97.
+    #[test]
+    fn the_spectrum_goes_to_who_asks_for_it() {
+        let (mut h, id) = hub();
+        h.line(id, "SUBSCRIBE", 0);
+        assert!(h.spectrum(1, vec![0, 99]).lines.is_empty(), "not to a screen that did not ask by name");
+        h.line(id, "SUBSCRIBE SPECTRUM", 0);
+        let out = h.spectrum(1, vec![0, 99]);
+        assert_eq!(lines(&out)[0], "101 SPECTRUM");
+        assert!(lines(&out)[1].contains(r#""channel":1"#) && lines(&out)[1].contains(r#""bands":[0,99]"#), "{out:?}");
     }
 
     #[test]

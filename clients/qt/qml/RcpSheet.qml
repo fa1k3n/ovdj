@@ -74,6 +74,7 @@ Item {
         id: strip
         width: parent.width; height: sheet.stripH
         Row {
+            id: tabs
             x: 20; height: parent.height; spacing: 5
             Tab { tabName: "events"; label: "Events"; badge: sheet.s.badge || 0 }
             Tab { tabName: "home"; label: "Home"; small: sheet.s.homeCode || ""; dot: !!sheet.s.homeDot }
@@ -84,14 +85,24 @@ Item {
             id: grip
             objectName: "rcp-sheet-grip"
             visible: sheet.mode === "open"
-            anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
-            width: 84; height: 16; radius: 8; color: RcpLook.brown; border.color: RcpLook.brownline
+            // between the score and the controls
+            readonly property real room: ctl.x - (score.x + score.width * score.scale)
+            x: ctl.x - room / 2 - width / 2; anchors.bottom: parent.bottom
+            opacity: room > 44 ? 1 : 0
+            width: Math.max(24, Math.min(84, room - 12)); height: 16; radius: 8; color: RcpLook.brown; border.color: RcpLook.brownline
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 8; color: parent.color }
             Column { anchors.centerIn: parent; spacing: 3
-                Rectangle { width: 34; height: 2; radius: 1; color: "#b8aa80" } Rectangle { width: 34; height: 2; radius: 1; color: "#b8aa80" } }
+                Rectangle { width: grip.width * .4; height: 2; radius: 1; color: "#b8aa80" } Rectangle { width: grip.width * .4; height: 2; radius: 1; color: "#b8aa80" } }
             MouseArea { anchors.fill: parent; cursorShape: Qt.SizeVerCursor; property real y0; property int h0
                 onPressed: (m) => { y0 = mapToItem(null, m.x, m.y).y; h0 = sheet.height }
                 onPositionChanged: (m) => RcpGame.setSheetHeight(Math.round(h0 - (mapToItem(null, m.x, m.y).y - y0))) }
+        }
+        RcpScoreTab {
+            id: score
+            readonly property real from: tabs.x + tabs.width + 10
+            readonly property real room: ctl.x - 10 - from
+            scale: Math.min(1, room / width); transformOrigin: Item.BottomLeft
+            x: from + Math.max(0, Math.min((room - width) / 2, strip.width / 2 - width / 2 - from)); anchors.bottom: parent.bottom
         }
         Rectangle {
             id: ctl
@@ -103,11 +114,8 @@ Item {
                 id: ctlRow
                 anchors.verticalCenter: parent.verticalCenter; x: 14
                 spacing: 4
-                Text { text: "Game sheet"; color: RcpLook.brownt; font.family: RcpLook.mono; font.pixelSize: 14; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "·"; color: "#b8aa80"; font.family: RcpLook.mono; font.pixelSize: 14; leftPadding: 7; rightPadding: 7; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "OVR"; color: RcpLook.brownt; font.family: RcpLook.mono; font.pixelSize: 14; font.weight: Font.Bold; rightPadding: 8; anchors.verticalCenter: parent.verticalCenter }
-                Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
-                            color: RcpGame.live.startsWith("wait") ? "#d8b24a" : "#7ad08a" }
+                // a dot only when something is missing: the connection is told of once, in the bar
+                Rectangle { visible: RcpGame.live.startsWith("wait"); width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: "#d8b24a" }
                 Text { objectName: "rcp-sheet-live"; text: RcpGame.live.split("|")[1] || ""; color: "#cfc29a"; leftPadding: 4; rightPadding: 8
                        font.family: RcpLook.mono; font.pixelSize: 14; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
                 SizeButton { size: "collapsed"; anchors.verticalCenter: parent.verticalCenter }
