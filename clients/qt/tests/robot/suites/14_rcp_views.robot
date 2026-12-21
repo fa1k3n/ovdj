@@ -43,6 +43,8 @@ F1 To F8 And Esc Act On The Other Views Too
     # the RCP terminal, a window of its own, had the keys: the view gets them back
     Press Key    F1    item=view-planning
     RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
+    # Esc stops what sounds, once the server said it plays
+    Sleep    0.5s
     Press Key    Escape    item=view-planning
     RCP Log Should Contain    → STOP 1-60 MIX 800
 
