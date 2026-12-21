@@ -34,7 +34,7 @@ Rectangle {
         opacity: screen.offline ? .35 : 1
         Rectangle { x: -nav.width; width: screen.width; height: parent.height + 30
                     gradient: Gradient { GradientStop { position: 0; color: RcpLook.bar } GradientStop { position: .6; color: RcpLook.bar } GradientStop { position: 1; color: "transparent" } } }
-        SoundLandscape { objectName: "rcp-landscape"; source: Rcp
+        SoundLandscape { objectName: "rcp-landscape"; source: Rcp; light: RcpLook.light
                          opacity: moving ? 1 : .3; Behavior on opacity { NumberAnimation { duration: 600 } }
                          x: play.padL + np.height; width: play.leftW - np.height; height: parent.height }
     }

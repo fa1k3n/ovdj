@@ -77,6 +77,8 @@ private slots:
         QCOMPARE(left.pixelColor(99, 50).alpha(), 255);
         QCOMPARE(down.pixelColor(50, 0).alpha(), 255);
         QVERIFY(down.pixelColor(50, 99).alpha() < 4);
+        const QImage corner = RcpArtProvider::soft(img, "corner");
+        QVERIFY(corner.pixelColor(99, 0).alpha() == 255 && corner.pixelColor(99, 95).alpha() < 10 && corner.pixelColor(0, 0).alpha() < 4);
         QCOMPARE(RcpArtProvider::soft(img, ""), img);
     }
     void aFrameIsQuick() {

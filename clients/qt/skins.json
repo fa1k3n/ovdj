@@ -8,10 +8,10 @@
     "font": "Barlow", "num": "Barlow", "upper": false, "tracking": 0, "radius": 11, "pill": 9, "gap": 12
   },
   "light": {
-    "bg": "#eee8d5", "panel": "#fdf6e3", "panel2": "#eee8d5", "line": "#d9d1b9",
-    "ink": "#4a5e65", "strong": "#073642", "mute": "#5a676b", "onAcc": "#fdf6e3",
-    "acc": "#1a7a72", "home": "#cb4b16", "away": "#2aa198", "pause": "#6c71c4", "blue": "#268bd2", "pen": "#d33682",
-    "warn": "#b58900", "danger": "#dc322f", "ok": "#859900", "warm": "#657b83",
+    "bg": "#eee8d5", "panel": "#fdf6e3", "panel2": "#eee8d5", "line": "#c9bf9f",
+    "ink": "#2f454c", "strong": "#073642", "mute": "#475c63", "onAcc": "#fdf6e3",
+    "acc": "#0f665f", "home": "#a33a0e", "away": "#0f665f", "pause": "#4b50a3", "blue": "#1a659c", "pen": "#a82766",
+    "warn": "#735400", "danger": "#ad1c17", "ok": "#4f5f00", "warm": "#475c63",
     "ice": "#f7f1df", "boards": "#c9bf9f", "rblue": "#7fb1d9", "rred": "#e39a8f", "led": "#e8b417", "sb": "#073642",
     "font": "Barlow", "num": "Barlow", "upper": false, "tracking": 0, "radius": 11, "pill": 9, "gap": 12
   },

@@ -33,7 +33,8 @@ RcpPress {
             visible: pad.song !== ""
             anchors.right: parent.right
             side: Math.min(512, Math.round(pad.across ? parent.height : parent.width))
-            soft: pad.across ? "left" : "down"
+            // dark words on a light pad need it light under them; light words read on a cover as it is
+            soft: !pad.across ? "down" : RcpLook.light ? "corner" : "left"
             radius: 11
             song: pad.song; gray: pad.played
             fade: () => RcpGame.fadeIn(pad.addr)

@@ -14,6 +14,8 @@ class RcpClient;
 class SoundLandscape : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QObject *source READ source WRITE setSource NOTIFY sourceChanged)
+    /// On a light ground: darker lines, and those far away fade less.
+    Q_PROPERTY(bool light MEMBER m_light NOTIFY lightChanged)
     /// Something sounds, or did a moment ago.
     Q_PROPERTY(bool moving READ moving NOTIFY movingChanged)
 
@@ -37,6 +39,7 @@ public:
 
 signals:
     void sourceChanged();
+    void lightChanged();
     void movingChanged();
 
 private:
@@ -48,4 +51,5 @@ private:
     QHash<int, Heard> m_heard;
     QList<QList<int>> m_rows;
     QTimer m_timer;
+    bool m_light = false;
 };
