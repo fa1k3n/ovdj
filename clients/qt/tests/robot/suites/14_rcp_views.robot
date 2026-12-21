@@ -83,8 +83,17 @@ Planning Shows A Pad's Songs In Play Order And Moves Them
     Click    plan-1-20-0
     RCP Log Should Contain    → LOADBG 1-20 pause/organ-loop AT 1
     Text Should Be    plan-1-20-1    › Organ Loop
-    Click    btn-reshuffle
     Take Screenshot    planning-songs
+
+Reshuffle Is One Command Per Pad
+    [Tags]    DC-49
+    RCP Send    LOADBG 1-20 pause/warmup-mix
+    RCP Send    LOADBG 1-20 goals/rock-the-rink
+    Go To    planning
+    Click    btn-reshuffle
+    # the server shuffles what waits in one step: no MOVE per song (#77)
+    RCP Log Should Contain    → SHUFFLE 1-20
+    RCP Log Should Not Contain    → MOVE 1-20 4
 
 Tracks Sets Where A Song Starts And Adds Songs
     [Tags]    DC-39
@@ -132,6 +141,39 @@ Tracks Sets Where A Song Starts And Adds Songs
     RCP Log Should Contain    → CLEAR 1-10 2
     Should Not Be Visible    track-1
 
+Tracks Previews A Song And Sets Where It Ends
+    [Tags]    DC-44    DC-45
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    Go To    tracks
+    Text Should Be    tab-2    Penalty
+    Click    tab-2
+    Click    track-0
+    Text Should Be    edit-title    Rock The Rink
+    Text Should Be    end-value    the end
+    # a preview plays it as it will play, and leaves it unplayed
+    Click    btn-preview
+    RCP Log Should Contain    → PLAY 1-40 goals/rock-the-rink PREVIEW
+    Sleep    0.5s
+    Should Be Visible    playhead
+    Click    btn-setend
+    RCP Log Should Contain    → ENDPOINT 1-40 goals/rock-the-rink
+    RCP Log Should Contain    101 ENDPOINT
+    Should Be Visible    end-mark
+    Text Should Not Contain    end-value    the end
+    Take Screenshot    tracks-end-point
+    RCP Send    STOP 1-40 MIX 0
+    Go To    planning
+    Text Should Be    plan-1-40-0    › Rock The Rink
+    # the end point moves by half a second, and goes
+    Go To    tracks
+    Click    tab-2
+    Click    track-0
+    Click    btn-end-none
+    RCP Log Should Contain    → ENDPOINT 1-40 goals/rock-the-rink NONE
+    Text Should Be    end-value    the end
+    Click    btn-end-back
+    Text Should Not Contain    end-value    the end
+
 Sessions Are The Server's
     [Tags]    DC-40
     Go To    sessions
@@ -166,6 +208,35 @@ Sessions Are The Server's
     Click    session-0-delete
     RCP Log Should Contain    → SESSION DELETE "Robot two"
     Text Should Be    session-0-name    Robot one
+
+Sessions Set The Teams By Hand And List Them
+    [Tags]    DC-46    DC-47
+    Go To    sessions
+    Type Into    team-home-name    Testby HC
+    Type Into    team-home-short    tby
+    Type Into    team-away-name    Provstads IF
+    Click    btn-teams
+    RCP Log Should Contain    → MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"
+    # the header shows the short forms; the server made the away one from the name
+    Text Should Be    sb-home-short    TBY
+    Text Should Be    sb-away-short    PRO
+    Text Should Be    team-away-short    PRO
+    Type Into    session-name    Robot teams
+    Click    btn-saveas
+    Text Should Be    session-0-name    Robot teams
+    Text Should Contain    session-0-info    Testby HC – Provstads IF
+    Text Should Contain    session-0-info    songs
+    Take Screenshot    sessions-teams
+
+Settings Choose The Game On OVR
+    [Tags]    DC-48
+    Go To    settings
+    Text Should Be    ovr-game-text    No game chosen
+    Click    btn-ovr-change
+    RCP Log Should Contain    → MATCH GAMES
+    # this server is built without OVR: it says so instead of a list
+    Text Should Contain    ovr-games-note    built without OVR
+    Take Screenshot    settings-ovr
 
 Settings Show The Server And Spotify Through It
     [Tags]    DC-41

@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import RinkDJ.Core
 
-// Tracks on RCP (#23), in the engine's look (DC-08): a pad's songs and where each starts, from the server. Add a
-// Spotify link or a song of the music folder; move the start by half a second, or to where the song plays now.
+// Tracks on RCP (#23), in the engine's look (DC-08): a pad's songs and where each starts and ends, from the server. Add
+// a Spotify link or a song of the music folder; move the start or the end by half a second, or to where the song plays
+// now; preview it from its start, as it will play, without marking it played (#77).
 Item {
     id: v
     objectName: "view-tracks"
@@ -80,7 +81,7 @@ Item {
                 Row {
                     anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; spacing: 16
                     Txt { text: modelData.src; u: true; px: 11; color: Rink.mute }
-                    Txt { objectName: "track-" + index + "-start"; text: Util.fmt1(modelData.start); num: true; px: 13 }
+                    Txt { objectName: "track-" + index + "-start"; text: Util.fmt1(modelData.start) + (modelData.end > 0 ? " – " + Util.fmt1(modelData.end) : ""); num: true; px: 13 }
                     Txt { text: modelData.st === "x" ? "✓" : modelData.st === "p" ? "▶" : " "; width: 12; color: Rink.ok }
                 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: v.sel = index }
@@ -91,7 +92,7 @@ Item {
     Panel {
         anchors.top: list.top; anchors.bottom: list.bottom
         anchors.left: list.right; anchors.leftMargin: 14; anchors.right: parent.right
-        title: qsTr("Start point")
+        title: qsTr("Start and end")
         accent: list.accent
         Column {
             width: parent.width
@@ -102,31 +103,47 @@ Item {
                 Column { anchors.verticalCenter: parent.verticalCenter
                     Txt { objectName: "edit-title"; text: v.t ? v.t.title : ""; color: Rink.strong; px: 20; font.weight: Font.Bold }
                     Txt { text: v.t ? (v.t.artist ? v.t.artist + " · " : "") + v.t.src : ""; color: Rink.mute; px: 13 } } }
-            // the song as a line: where it starts, and where it plays now
+            // the song as a line: the part that plays (start to end), and where it plays now
             Rectangle {
                 width: parent.width; height: 34; radius: Rink.radius; color: Rink.panel2
                 readonly property real dur: v.t && v.t.length > 0 ? v.t.length : 0
-                Rectangle { visible: parent.dur > 0; x: parent.dur ? parent.width * v.t.start / parent.dur : 0; width: parent.dur ? parent.width * (parent.dur - v.t.start) / parent.dur : 0; height: parent.height; color: Rink.mix(list.accent, Rink.panel2, 0.35); radius: Rink.radius }
+                readonly property real end: v.t && v.t.end > 0 ? v.t.end : dur
+                Rectangle { visible: parent.dur > 0; x: parent.dur ? parent.width * v.t.start / parent.dur : 0; width: parent.dur ? parent.width * (parent.end - v.t.start) / parent.dur : 0; height: parent.height; color: Rink.mix(list.accent, Rink.panel2, 0.35); radius: Rink.radius }
                 Rectangle { objectName: "playhead"; visible: v.head >= 0 && parent.dur > 0; x: parent.dur ? parent.width * Math.min(1, v.head / parent.dur) : 0; width: 2; height: parent.height; color: Rink.strong }
                 Rectangle { visible: parent.dur > 0; x: parent.dur ? parent.width * v.t.start / parent.dur - 2 : 0; width: 4; height: parent.height; color: list.accent }
+                Rectangle { objectName: "end-mark"; visible: parent.dur > 0 && !!v.t && v.t.end > 0; x: parent.dur ? parent.width * parent.end / parent.dur - 2 : 0; width: 4; height: parent.height; color: list.accent }
             }
             Row { spacing: 30
                 Column { Txt { text: qsTr("Start"); u: true; px: 11; color: Rink.mute }
                          Txt { objectName: "start-value"; text: v.t ? Util.fmt1(v.t.start) : ""; num: true; px: 26; font.weight: Font.Bold; color: Rink.strong } }
+                Column { Txt { text: qsTr("End"); u: true; px: 11; color: Rink.mute }
+                         Txt { objectName: "end-value"; text: v.t && v.t.end > 0 ? Util.fmt1(v.t.end) : qsTr("the end"); num: true; px: 26; font.weight: Font.Bold; color: Rink.strong } }
                 Column { Txt { text: qsTr("Plays"); u: true; px: 11; color: Rink.mute }
-                         Txt { text: qsTr("to the end"); num: true; px: 26; font.weight: Font.Bold; color: Rink.strong } }
+                         Txt { objectName: "plays-value"; num: true; px: 26; font.weight: Font.Bold; color: Rink.strong
+                               text: !v.t || !v.t.length ? "–" : Util.fmt((v.t.end > 0 ? v.t.end : v.t.length) - v.t.start) } }
                 Column { Txt { text: qsTr("Length"); u: true; px: 11; color: Rink.mute }
                          Txt { text: v.t && v.t.length ? Util.fmt(v.t.length) : "–"; num: true; px: 26; font.weight: Font.Bold; color: Rink.strong } }
             }
             Flow { width: parent.width; spacing: 8
+                Txt { text: qsTr("Start"); u: true; px: 11; color: Rink.mute; width: 40; height: 40; verticalAlignment: Text.AlignVCenter }
                 Btn { objectName: "btn-setstart"; text: qsTr("Start = playhead"); enabled: v.head >= 0; onClicked: RcpViews.startAtPlayhead(v.s.addr, v.t.clip) }
                 Btn { objectName: "btn-nudge-back"; text: "−0.5 s"; onClicked: RcpViews.nudgeStart(v.s.addr, v.t.clip, -0.5) }
                 Btn { objectName: "btn-nudge-fwd"; text: "+0.5 s"; onClicked: RcpViews.nudgeStart(v.s.addr, v.t.clip, 0.5) }
+            }
+            Flow { width: parent.width; spacing: 8
+                Txt { text: qsTr("End"); u: true; px: 11; color: Rink.mute; width: 40; height: 40; verticalAlignment: Text.AlignVCenter }
+                Btn { objectName: "btn-setend"; text: qsTr("End = playhead"); enabled: v.head >= 0; onClicked: RcpViews.endAtPlayhead(v.s.addr, v.t.clip) }
+                Btn { objectName: "btn-end-back"; text: "−0.5 s"; onClicked: RcpViews.nudgeEnd(v.s.addr, v.t.clip, -0.5) }
+                Btn { objectName: "btn-end-fwd"; text: "+0.5 s"; enabled: !!v.t && v.t.end > 0; onClicked: RcpViews.nudgeEnd(v.s.addr, v.t.clip, 0.5) }
+                Btn { objectName: "btn-end-none"; text: qsTr("To the end"); enabled: !!v.t && v.t.end > 0; onClicked: RcpViews.clearEnd(v.s.addr, v.t.clip) }
+            }
+            Flow { width: parent.width; spacing: 8
+                Btn { objectName: "btn-preview"; kind: "acc"; icon: "play"; text: qsTr("Preview from start"); enabled: !!v.t && !v.t.missing; onClicked: RcpViews.preview(v.s.addr, v.t.clip) }
                 Btn { objectName: "btn-remove"; text: qsTr("Remove"); enabled: !!v.t && v.t.entry > 0; onClicked: RcpViews.removeSong(v.s.addr, v.t.entry) }
             }
             Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: v.t && v.t.src === "spotify" ? qsTr("Spotify gives no audio to draw: the line shows position only.")
-                                                     : qsTr("The start is this song's on this pad. Start = playhead works while the song plays here.") }
+                  text: (v.t && v.t.src === "spotify" ? qsTr("Spotify gives no audio to draw: the line shows position only.") + " " : "")
+                        + qsTr("Start and end are this song's on this pad; it fades out just before its end. Preview plays it as it will play, without marking it played. The playhead buttons work while the song plays here.") }
         }
     }
 }

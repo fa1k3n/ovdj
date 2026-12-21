@@ -1,7 +1,7 @@
 import QtQuick
 import RinkDJ.Core
 
-// Settings on RCP (#23), in the engine's look: where the RCP server is, the game type (#49, #65), the Spotify login
+// Settings on RCP (#23), in the engine's look: where the RCP server is, the game type (#49, #65), the game on OVR (#77), the Spotify login
 // through the server, the Stream Deck, the skin, cover art, pad text, and the photo credits.
 Item {
     id: v
@@ -43,6 +43,7 @@ Item {
             }
         }
         GameTypePanel { width: parent.width }
+        OvrGamePanel { width: parent.width }
         Panel {
             width: parent.width; height: spCol.height + 60
             title: qsTr("Spotify")

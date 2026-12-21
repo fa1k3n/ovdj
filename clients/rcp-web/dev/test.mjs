@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, standbyPlan } = createRequire(import.meta.url)('../app.js');
+  lineupState, startOf, waveBars, setupNote, standbyPlan, teamsCommand } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -180,4 +180,7 @@ assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
   // A mute is idempotent, so it is sent again after a reconnect.
   assert.ok(resendsItself('MIXER 1 OUTPUT 2 MUTE OFF')); assert.ok(!resendsItself('MIXER 1 DUCK 0.20 300'));
 }
-console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups, standby output ok');
+// RW-27: the teams by hand (#77), both names; an empty short form is left out (the server makes one).
+assert.equal(teamsCommand(' Testby HC ', 'tby', 'Provstads IF', ''), 'MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"');
+assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYNAME Norrby AWAYCODE NOR');
+console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups, standby output, teams ok');
