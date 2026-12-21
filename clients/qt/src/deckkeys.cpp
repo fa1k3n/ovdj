@@ -310,7 +310,7 @@ std::optional<Action> action(const View &v, int key) {
             return std::nullopt;
         return Action{false, {QString("MATCH SET PERIOD %1").arg(g.period + 1)}};
     case NewGame:
-        return Action{true, {RcpRules::newGameCommand(st.session)}};
+        return Action{true, {"SESSION RESTART"}};
     default:
         return std::nullopt;
     }

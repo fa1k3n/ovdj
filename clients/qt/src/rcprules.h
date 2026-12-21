@@ -34,8 +34,6 @@ QString padCommand(const QString &state, const QString &addr, const QJsonObject 
 /// Only read marks and output mutes (both idempotent) are sent again by themselves after a reconnect; music
 /// commands wait for the operator.
 bool resendsItself(const QString &command);
-/// New game: the session loaded, FRESH, else SESSION NEW. `session` is {"name", "modified"} or empty.
-QString newGameCommand(const QJsonObject &session);
 
 /// Sound-effect pads (presets): the lanes the server has with PAD ON (#49; a game type says which). Every other
 /// lane is a slot pad.
@@ -146,9 +144,11 @@ struct LaneSong {
     bool joined = false;
     /// The entry as the server gives it: its part, how it starts, its fade.
     QJsonObject e = {};
+    /// Its place in the lane's plan, 1 the first: the order on the screen, for `CUE`, `MOVE … PLAN` and the like.
+    int place = 0;
 };
-/// A lane's songs in the order it plays them: played (newest first), playing, the cue, waiting. A preview is
-/// not one of them (#82).
+/// A lane's songs in the order of its plan, which is the order it plays them in, unless it shuffles or another song was
+/// chosen while one plays: the server then gives each its place. A preview is not one of them (#82).
 QList<LaneSong> laneSongs(const QJsonObject &lane);
 /// What one press plays (#98): a song and those joined to it. `first` and `size` are its place among laneSongs().
 struct LaneMix {
@@ -159,19 +159,16 @@ struct LaneMix {
     int entry = 0, count = 0;
 };
 QList<LaneMix> laneMixes(const QList<LaneSong> &songs);
-/// The entry something put before mix `before` gets (one past the last mix: at the end). Never before or inside what
-/// plays, or before what has played.
-int entryBefore(const QList<LaneMix> &mixes, int before);
 /// LOADBG for a played entry, as it was: its part of the song and how it starts.
 QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
-/// The cue and what waits: entry n is at n - 1.
-QJsonArray entriesOf(const QJsonObject &lane);
-/// LOADBG that puts an edited entry in the place of entry `at`.
+/// The songs of a lane's plan as the server gives them: the n-th is at n - 1.
+QJsonArray planOf(const QJsonObject &lane);
+/// LOADBG that puts an edited song in the place of the `at`-th of the plan.
 QString loadEdited(const QString &addr, const QJsonObject &entry, int at);
 /// An entry joined to the song before it by a "cut", a "mix" (crossfade) or a "delay" of `ms`, or by "end": it waits for a
 /// press. Spotify plays one song at a time, so between two of its songs a cut or a mix is a delay.
 QJsonObject joinedBy(QJsonObject entry, const QString &kind, qint64 ms, const QJsonObject &before);
-/// The commands that move one song without the rest of its mix: entry `n` of `from` to the place of entry `at` (counted
+/// The commands that move one song without the rest of its mix: song `n` of the plan `from` to the place of song `at` (counted
 /// before anything moves) of `to`, joined to the song before it there, or a mix of its own. The songs it leaves stay
 /// a mix.
 QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, const QString &to, const QJsonArray &there, int at, bool joined);

@@ -341,6 +341,16 @@ class RinkDJ:
         self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to) is not None, None), 5)
 
     @keyword
+    def drag_and_hold(self, name, to, at=0.5):
+        """Drag the item onto the item `to`, `at` of the way along it (0 to 1), and keep holding it."""
+        self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, at=float(at), hold=True) is not None, None), 5)
+
+    @keyword
+    def let_go(self, over, at=0.5):
+        """Let go of what `Drag And Hold` holds, over the item `over`."""
+        self._call("drop", name=over, at=float(at))
+
+    @keyword
     def resize_window(self, width, height):
         self._call("resize", w=int(width), h=int(height))
         time.sleep(0.5)

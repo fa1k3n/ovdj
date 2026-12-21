@@ -74,13 +74,13 @@ public:
     /// Moves a pad `by` places among the pads (or the sound-effect pads) on the screen.
     Q_INVOKABLE void movePad(const QString &addr, int by);
     /// A new pad, or a sound-effect pad; `added` tells its address.
-    Q_INVOKABLE void addPad(bool sound);
+    Q_INVOKABLE void addPad(bool sound, const QString &name = {});
     Q_INVOKABLE void removePad(const QString &addr);
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
     Q_INVOKABLE void setColor(const QString &addr, const QString &color);
     Q_INVOKABLE void setIcon(const QString &addr, const QString &icon);
-    /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song) or "RESUME"
-    /// (it comes back after another pad).
+    /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song),
+    /// "SHUFFLE" (in a random order, a new one each round), "HOLD" (a stop pauses it) or "RESUME" (it comes back after another pad).
     Q_INVOKABLE void setFlag(const QString &addr, const QString &flag, bool on);
     /// How long one song fades into the next, ms.
     Q_INVOKABLE void setMix(const QString &addr, int ms);

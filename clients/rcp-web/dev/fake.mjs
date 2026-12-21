@@ -289,10 +289,10 @@ function run(c, p) {
     }
     case 'SESSION': {
       const op = (p[1] || '').toUpperCase();
-      if (op !== 'NEW' && op !== 'LOAD') return ['400 ERROR', p.join(' ')];
+      if (op !== 'NEW' && op !== 'LOAD' && op !== 'RESTART') return ['400 ERROR', p.join(' ')];
       if (Object.values(channels).some(c => Object.values(c.layers).some(l => l.foreground || l.suspended))) return ['403 SESSION ERROR'];
       if (op === 'LOAD' && p[2] !== session.name) return ['404 SESSION ERROR'];
-      for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { l.played = []; if (op === 'NEW') { l.background = null; l.waiting = []; } }
+      for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { if (op === 'RESTART' && l.played?.length) { const all = [...l.played].reverse().concat(l.background || [], l.waiting || []); l.background = all.shift(); l.waiting = all; } l.played = []; if (op === 'NEW') { l.background = null; l.waiting = []; } }
       Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false, ovr: false });
       events.length = 0;
       if (op === 'NEW') session = { name: null, modified: false };

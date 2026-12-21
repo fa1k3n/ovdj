@@ -22,6 +22,7 @@ var paths = {
     horn: "M3 10v4h3l9 5V5L6 10H3ZM18 9a4 4 0 0 1 0 6M20.5 6.5a8 8 0 0 1 0 11",
     drum: ellipse(12, 9, 8, 3) + "M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M6 4l5 4M18 4l-5 4",
     bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0",
+    shuffle: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
     loop: "M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4",
     // the rest of the built-in names a lane's ICON may have (#49, rcp/src/gametype.rs ICONS)
     trophy: "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4",

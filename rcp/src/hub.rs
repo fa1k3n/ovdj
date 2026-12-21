@@ -727,10 +727,25 @@ impl Hub {
                 self.base = base;
                 Ok(Reply::Ok)
             }
+            // A new game with the pads as they are (#98): the session stays the same one.
+            SessionOp::Restart => {
+                if self.playing() {
+                    return Err(403);
+                }
+                self.core.end_held(fx);
+                let mut show = self.show();
+                for l in show.lanes.values_mut().flat_map(|l| l.values_mut()) {
+                    *l = state::restart(l);
+                }
+                show.match_ = SavedMatch { home: show.match_.home.clone(), away: show.match_.away.clone(), ..SavedMatch::default() };
+                self.replace(&show, now, fx);
+                Ok(Reply::Ok)
+            }
             SessionOp::New => {
                 if self.playing() {
                     return Err(403);
                 }
+                self.core.end_held(fx);
                 // The lanes stay as they are; what is in them goes, and the match starts from 0–0.
                 let mut show = self.show();
                 for lanes in show.lanes.values_mut() {
@@ -802,12 +817,17 @@ impl Hub {
 
     /// Whether any lane has a song playing, paused or covered.
     fn playing(&self) -> bool {
-        self.core.channels.values().any(|c| c.lanes.values().any(|l| l.fg.is_some()))
+        // One held by a STOP (HOLD) does not count: it is ended (`end_held`).
+        self.core
+            .channels
+            .iter()
+            .any(|(c, ch)| ch.lanes.iter().any(|(n, l)| l.fg.is_some() && !self.core.held(Addr { channel: *c, layer: Some(*n) })))
     }
 
     /// Put a show in place of the one running (nothing plays): the screens get the whole state again as `STATE`,
     /// and `MATCHINFO`.
     fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx) {
+        self.core.end_held(fx);
         fx.audio.extend(state::apply_show(&mut self.core, show));
         fx.events.extend(state::apply_match(&mut self.game, &show.match_));
         self.manual = show.match_.clone();

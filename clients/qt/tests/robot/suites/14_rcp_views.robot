@@ -63,34 +63,76 @@ Planning Shows What Each Press Plays And Moves It
     Text Should Be    plan-1-20-0    › Organ Loop
     Text Should Be    plan-1-20-1    · Warmup Mix
     Text Should Be    plan-1-20-2    · Rock The Rink → Away Horn
-    # a click makes the whole mix the next one
+    # a click makes it the next one, and nothing changes place
     Click    plan-1-20-2
-    RCP Log Should Contain    → MOVE 1-20 3 1 COUNT 2
-    Text Should Be    plan-1-20-0    › Rock The Rink → Away Horn
+    RCP Log Should Contain    → CUE 1-20 3
+    Text Should Be    plan-1-20-2    › Rock The Rink → Away Horn
+    Text Should Be    plan-1-20-0    · Organ Loop
     Take Screenshot    planning-mix
-    # dragged to another pad, whole
-    Drag    plan-1-20-0    plan-1-40
-    RCP Log Should Contain    → MOVE 1-20 1 1 COUNT 2 TO 1-40
-    Text Should Be    plan-1-40-0    › Rock The Rink → Away Horn
+    # and back: one before it is as any other
+    Click    plan-1-20-0
+    RCP Log Should Contain    → CUE 1-20 1
     Text Should Be    plan-1-20-0    › Organ Loop
+    Text Should Be    plan-1-20-2    · Rock The Rink → Away Horn
+    # dragged to another pad, whole
+    Drag    plan-1-20-2    plan-1-40
+    RCP Log Should Contain    → MOVE 1-20 PLAN 3 1 COUNT 2 TO 1-40
+    Text Should Be    plan-1-40-0    › Rock The Rink → Away Horn
     # within its pad: before the song it is let go on
     Drag    plan-1-20-1    plan-1-20-0
-    RCP Log Should Contain    → MOVE 1-20 2 1
+    RCP Log Should Contain    → MOVE 1-20 PLAN 2 1
     Text Should Be    plan-1-20-0    › Warmup Mix
     # taken off, both its songs
     Click    plan-1-40-0-remove
-    RCP Log Should Contain    → CLEAR 1-40 2
-    RCP Log Should Contain    → CLEAR 1-40 1
+    RCP Log Should Contain    → CLEAR 1-40 PLAN 1 COUNT 2
     Should Not Be Visible    plan-1-40-0
-    # a played song can be cued again
+    # a song that has played stays where it is in the plan, and ✕ takes it off as any other
     RCP Send    PLAY 1-20
     RCP Send    STOP 1-20 MIX 0
-    Text Should Be    plan-1-20-0    ✓ Warmup Mix
+    Text Should Be    plan-1-20-0    · Warmup Mix
     Text Should Be    plan-1-20-1    › Organ Loop
-    Click    plan-1-20-0
-    RCP Log Should Contain    → LOADBG 1-20 pause/warmup-mix
-    Text Should Be    plan-1-20-1    › Warmup Mix
     Take Screenshot    planning-songs
+    Click    plan-1-20-0-remove
+    RCP Log Should Contain    → CLEAR 1-20 PLAN 1
+    Text Should Be    plan-1-20-0    › Organ Loop
+    Should Not Be Visible    plan-1-20-1
+    # while a song plays, too: the one clicked is next, where it is
+    RCP Send    LOADBG 1-20 goals/rock-the-rink
+    RCP Send    LOADBG 1-20 pause/warmup-mix
+    RCP Send    PLAY 1-20
+    Text Should Be    plan-1-20-0    ▶ Organ Loop
+    Click    plan-1-20-2
+    RCP Log Should Contain    → CUE 1-20 3
+    Text Should Be    plan-1-20-1    · Rock The Rink
+    Text Should Be    plan-1-20-2    › Warmup Mix
+    RCP Send    STOP 1-20 MIX 0
+
+A Lane Stays Where It Is Scrolled To
+    [Tags]    DC-60
+    FOR    ${i}    IN RANGE    6
+        RCP Send    LOADBG 1-40 goals/rock-the-rink
+        RCP Send    LOADBG 1-40 pause/organ-loop
+    END
+    Go To    planning
+    Item Property Should Be    plan-1-40-strip    contentX    0
+    # held near the end of the lane, it scrolls, and what is in the hand is seen, faint, where it lands
+    Drag And Hold    plan-1-40-0    plan-1-40-strip    0.98
+    Item Property Should Be    plan-1-40-ghost    visible    true
+    Sleep    1s
+    Take Screenshot    planning-drag
+    Let Go    plan-1-40-strip    0.98
+    RCP Log Should Contain    → MOVE 1-40 PLAN 1
+    ${x}=    Get Property    plan-1-40-strip    contentX
+    Should Be True    ${x} > 100
+    # taking a song off, with one playing at the other end, leaves it there
+    RCP Send    CUE 1-40 1
+    RCP Send    PLAY 1-40
+    Text Should Be    plan-1-40-0    ▶ Organ Loop
+    RCP Send    CLEAR 1-40 PLAN 4
+    Should Not Be Visible    plan-1-40-11
+    Item Property Should Be    plan-1-40-strip    contentX    ${x}
+    RCP Send    STOP 1-40 MIX 0
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 11
 
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60
@@ -98,7 +140,7 @@ A Song Is Found And Dragged To A Pad
     Type Into    plan-search    horn aw
     Text Should Be    plan-song-0    Away Horn
     Drag    plan-song-0    plan-1-30
-    RCP Log Should Contain    → LOADBG 1-30 goals/away-horn AT 1
+    RCP Log Should Contain    → LOADBG 1-30 goals/away-horn PLAN 1
     Text Should Be    plan-1-30-0    › Away Horn
     RCP Send    CLEAR 1-30 1
 
@@ -107,7 +149,7 @@ The Pads Are The Tracks Of Planning
     Go To    planning
     # added, and named at once
     Click    plan-addpad
-    RCP Log Should Contain    → LANE ADD 1-70 "New pad"
+    RCP Log Should Contain    → LANE ADD 1-70 "New lane"
     Type Into    plan-1-70-name    Timeout
     Press Key    Return    item=plan-1-70-name
     RCP Log Should Contain    → LANE SET 1-70 NAME Timeout
@@ -118,24 +160,53 @@ The Pads Are The Tracks Of Planning
     ${after}=    Get Property    plan-1-70    y
     Should Be True    ${after} < ${before}
     Take Screenshot    planning-pads
-    # taken away on the second click
+    # after its last song it stops, or starts over
+    Item Property Should Be    plan-1-70-loop    on    false
+    Click    plan-1-70-loop
+    RCP Log Should Contain    → LANE SET 1-70 LOOP ON
+    Item Property Should Be    plan-1-70-loop    on    true
+    # and its songs in a random order: apart from that
+    Click    plan-1-70-shuffle
+    RCP Log Should Contain    → LANE SET 1-70 SHUFFLE ON
+    Item Property Should Be    plan-1-70-shuffle    on    true
+    Item Property Should Be    plan-1-70-loop    on    true
+    # and what a stop does: the song waits where it is, and the next press goes on
+    Click    plan-1-70-hold
+    RCP Log Should Contain    → LANE SET 1-70 HOLD ON
+    Item Property Should Be    plan-1-70-hold    on    true
+    RCP Send    PLAY 1-70 goals/rock-the-rink
+    RCP Send    STOP 1-70
+    Text Should Be    plan-1-70-0    ▶ Rock The Rink
+    # taken away on the second click, with the song it holds
     Click    plan-1-70-off
     Text Should Contain    plan-1-70-note    again
     Click    plan-1-70-off
     RCP Log Should Contain    → LANE REMOVE 1-70
     Should Not Be Visible    plan-1-70
 
-Reshuffle Is One Command Per Pad
-    [Tags]    DC-49
+Shuffle Keeps The Order Of The Plan
+    [Tags]    DC-61
+    RCP Send    CLEAR 1-20 PLAN 1
     RCP Send    LOADBG 1-20 pause/warmup-mix
     RCP Send    LOADBG 1-20 goals/rock-the-rink
+    RCP Send    LOADBG 1-20 pause/organ-loop
     Go To    planning
-    # the songs are there before the click
     Should Be Visible    plan-1-20-4
-    Click    btn-reshuffle
-    # the server shuffles what waits in one step: no MOVE per song (#77)
-    RCP Log Should Contain    → SHUFFLE 1-20
-    RCP Log Should Not Contain    → MOVE 1-20 4
+    Text Should Be    plan-1-20-4    · Organ Loop
+    Item Property Should Be    plan-1-20-0    name    Rock The Rink
+    ${a}=    Get Property    plan-1-20-0    name
+    ${b}=    Get Property    plan-1-20-1    name
+    ${c}=    Get Property    plan-1-20-2    name
+    Click    plan-1-20-shuffle
+    Item Property Should Be    plan-1-20-shuffle    on    true
+    FOR    ${i}    IN RANGE    3
+        RCP Send    PLAY 1-20
+        RCP Send    STOP 1-20 MIX 0
+        Item Property Should Be    plan-1-20-0    name    ${a}
+        Item Property Should Be    plan-1-20-1    name    ${b}
+        Item Property Should Be    plan-1-20-2    name    ${c}
+    END
+    Click    plan-1-20-shuffle
 
 Tracks Sets Where A Song Starts And Adds Songs
     [Tags]    DC-39
@@ -292,11 +363,11 @@ Tracks Moves Songs By Dragging And Takes One Off
     Click    tab-1
     Text Should Be    track-2    Warmup Mix
     Drag    track-2    track-0
-    RCP Log Should Contain    → MOVE 1-50 3 1
+    RCP Log Should Contain    → MOVE 1-50 PLAN 3 1
     Text Should Be    track-0    Warmup Mix
     Text Should Be    track-1    Rock The Rink
     Drag    track-0    track-2
-    RCP Log Should Contain    → MOVE 1-50 1 3
+    RCP Log Should Contain    → MOVE 1-50 PLAN 1 3
     Text Should Be    track-2    Warmup Mix
     Click    track-1-remove
     RCP Log Should Contain    → CLEAR 1-50 2

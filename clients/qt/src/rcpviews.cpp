@@ -79,6 +79,7 @@ void RcpViews::build() {
                                  {"src", streaming ? "spotify" : "file"},
                                  {"st", s.st},
                                  {"entry", s.entry},
+                                 {"place", s.place},
                                  {"start", starts.value(s.clip).toDouble() / 1000.0},
                                  {"end", ends.value(s.clip).toDouble() / 1000.0},
                                  {"length", m_client->clipLength(s.clip) / 1000.0},
@@ -129,6 +130,9 @@ void RcpViews::build() {
                            {"pad", isPreset(r.lane)},
                            {"auto", r.lane.value("auto").toBool()},
                            {"loop", r.lane.value("loop").toBool()},
+                           {"shuffle", r.lane.value("shuffle").toBool()},
+                           {"paused", r.lane.value("foreground").toObject().value("paused").toBool()},
+                           {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
                            {"show", !m_game->hiddenPads().contains(r.addr)},
@@ -280,20 +284,10 @@ QString RcpViews::songTitle(const QString &clip) const {
 
 QList<LaneMix> RcpViews::mixesOf(const QString &addr) const { return laneMixes(laneSongs(lane(addr))); }
 
-void RcpViews::cueAgain(const QString &addr, const LaneMix &mix, const QString &to, int at) {
-    const QJsonArray played = lane(addr).value("played").toArray(); // the newest first; laneSongs() has the oldest first
-    for (int i = 0; i < mix.size; ++i) {
-        const QJsonValue e = played.at(played.size() - 1 - mix.first - i);
-        if (e.isObject())
-            send(loadAgain(to, e.toObject(), at + i), "Next");
-    }
-}
-
 void RcpViews::makeMixNext(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
-    if (mix < 0 || mix >= all.size() || all[mix].st == "p" || all[mix].st == "n")
-        return;
-    moveMix(addr, mix, addr, 0);
+    if (mix >= 0 && mix < all.size() && all[mix].st != "p" && all[mix].st != "n")
+        send(QString("CUE %1 %2").arg(addr).arg(all[mix].first + 1), "Next");
 }
 
 void RcpViews::moveMix(const QString &addr, int mix, const QString &to, int before) {
@@ -301,32 +295,34 @@ void RcpViews::moveMix(const QString &addr, int mix, const QString &to, int befo
     if (mix < 0 || mix >= all.size() || all[mix].st == "p" || lane(to).isEmpty())
         return;
     const LaneMix &m = all[mix];
-    int at = entryBefore(addr == to ? all : mixesOf(to), before);
-    if (m.st == "x")
-        return cueAgain(addr, m, to, at);
-    if (addr == to && at > m.entry)
-        at -= m.count; // the places are counted without what is moved
-    if (addr == to && at == m.entry)
+    int at = placeBefore(to, before);
+    if (addr == to && at > m.first + 1)
+        at -= m.size; // the places are counted without what is moved
+    if (addr == to && at == m.first + 1)
         return;
-    QString c = QString("MOVE %1 %2 %3").arg(addr).arg(m.entry).arg(at);
-    if (m.count > 1)
-        c += QString(" COUNT %1").arg(m.count);
+    QString c = QString("MOVE %1 PLAN %2 %3").arg(addr).arg(m.first + 1).arg(at);
+    if (m.size > 1)
+        c += QString(" COUNT %1").arg(m.size);
     if (addr != to)
         c += " TO " + to;
     send(c, "Move");
+}
+
+int RcpViews::placeBefore(const QString &addr, int mix) const {
+    const QList<LaneMix> all = mixesOf(addr);
+    return (mix >= 0 && mix < all.size() ? all[mix].first : all.isEmpty() ? 0 : all.last().first + all.last().size) + 1;
 }
 
 void RcpViews::removeMix(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p")
         return;
-    for (int i = all[mix].count; i > 0; --i) // the last first, so that the places before it stay
-        send(QString("CLEAR %1 %2").arg(addr).arg(all[mix].entry + i - 1), "Remove");
+    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(all[mix].first + 1) + (all[mix].size > 1 ? QString(" COUNT %1").arg(all[mix].size) : QString()), "Remove");
 }
 
 void RcpViews::dropSong(const QString &clip, const QString &to, int before) {
     if (!clip.isEmpty() && !lane(to).isEmpty())
-        send(QString("LOADBG %1 %2 AT %3").arg(to, RcpLine::quote(clip)).arg(entryBefore(mixesOf(to), before)), "Add");
+        send(QString("LOADBG %1 %2 PLAN %3").arg(to, RcpLine::quote(clip)).arg(placeBefore(to, before)), "Add");
 }
 
 void RcpViews::lookUp(const QString &link) {
@@ -365,12 +361,12 @@ QVariantList RcpViews::library(const QString &text) const {
 }
 
 void RcpViews::replace(const QString &addr, int entry, const QJsonObject &e, const QString &what) {
-    if (e != entriesOf(lane(addr)).at(entry - 1).toObject())
+    if (e != planOf(lane(addr)).at(entry - 1).toObject())
         send(loadEdited(addr, e, entry), what);
 }
 
 void RcpViews::setPart(const QString &addr, int entry, double start, double end) {
-    QJsonObject e = entriesOf(lane(addr)).at(entry - 1).toObject();
+    QJsonObject e = planOf(lane(addr)).at(entry - 1).toObject();
     if (e.isEmpty())
         return;
     const qint64 length = m_client->clipLength(e.value("clip").toString());
@@ -383,12 +379,11 @@ void RcpViews::setPart(const QString &addr, int entry, double start, double end)
 }
 
 void RcpViews::setJoin(const QString &addr, int entry, const QString &kind, double sec) {
-    const QJsonArray all = entriesOf(lane(addr));
+    const QJsonArray all = planOf(lane(addr));
     const QJsonObject e = all.at(entry - 1).toObject();
     if (e.isEmpty())
         return;
-    const QJsonObject now = lane(addr).value("foreground").toObject();
-    const QJsonObject before = entry > 1 ? all.at(entry - 2).toObject() : now.value("preview").toBool() ? QJsonObject() : now;
+    const QJsonObject before = entry > 1 ? all.at(entry - 2).toObject() : QJsonObject();
     const QJsonObject to = joinedBy(e, kind, qRound64(sec * 1000), before);
     if ((kind == "cut" || kind == "mix") && to.contains("delay"))
         emit toast("Spotify plays one song at a time: a delay is what fits between two of its songs");
@@ -397,7 +392,7 @@ void RcpViews::setJoin(const QString &addr, int entry, const QString &kind, doub
 }
 
 void RcpViews::setFade(const QString &addr, int entry, double sec) {
-    QJsonObject e = entriesOf(lane(addr)).at(entry - 1).toObject();
+    QJsonObject e = planOf(lane(addr)).at(entry - 1).toObject();
     if (e.isEmpty())
         return;
     e["fade"] = std::max<qint64>(200, qRound64(sec * 1000));
@@ -407,14 +402,14 @@ void RcpViews::setFade(const QString &addr, int entry, double sec) {
 void RcpViews::moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined) {
     if (lane(to).isEmpty())
         return;
-    for (const QString &c : RcpRules::moveAlone(addr, entriesOf(lane(addr)), entry, to, entriesOf(lane(to)), at, joined))
+    for (const QString &c : RcpRules::moveAlone(addr, planOf(lane(addr)), entry, to, planOf(lane(to)), at, joined))
         send(c, "Move");
 }
 
 void RcpViews::insertSong(const QString &clip, const QString &to, int at, bool joined) {
     if (clip.isEmpty() || lane(to).isEmpty())
         return;
-    const QJsonArray all = entriesOf(lane(to));
+    const QJsonArray all = planOf(lane(to));
     at = std::clamp(at, 1, int(all.size()) + 1);
     QJsonObject e{{"clip", clip}};
     if (joined && at > 1)
@@ -423,11 +418,11 @@ void RcpViews::insertSong(const QString &clip, const QString &to, int at, bool j
 }
 
 void RcpViews::removeAlone(const QString &addr, int entry) {
-    const QJsonArray all = entriesOf(lane(addr));
+    const QJsonArray all = planOf(lane(addr));
     const QJsonObject e = all.at(entry - 1).toObject(), next = all.at(entry).toObject();
     if (e.isEmpty())
         return;
-    send(QString("CLEAR %1 %2").arg(addr).arg(entry), "Remove");
+    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(entry), "Remove");
     if (next.value("auto").toBool()) {
         const QJsonObject to = joinedBy(next, e.value("auto").toBool() ? "cut" : "end", 0, entry > 1 ? all.at(entry - 2).toObject() : QJsonObject());
         if (to != next)
@@ -438,7 +433,7 @@ void RcpViews::removeAlone(const QString &addr, int entry) {
 void RcpViews::listen(const QString &addr, int entry, double sec) {
     if (entry < 1)
         return;
-    QString c = QString("PLAY %1 PREVIEW AT %2").arg(addr).arg(entry);
+    QString c = QString("PLAY %1 PREVIEW PLAN %2").arg(addr).arg(entry);
     if (sec >= 0)
         c += QString(" SEEK %1").arg(qRound64(sec * 1000));
     send(c, "Listen", [this](const RcpMessage &m) {
@@ -485,7 +480,7 @@ QVariantList RcpViews::wavePart(const QString &clip, double from, double to, int
 
 void RcpViews::moveSong(const QString &addr, int from, int to) {
     if (from >= 1 && to >= 1 && from != to)
-        send(QString("MOVE %1 %2 %3").arg(addr).arg(from).arg(to), "Move");
+        send(QString("MOVE %1 PLAN %2 %3").arg(addr).arg(from).arg(to), "Move");
 }
 
 void RcpViews::removeSong(const QString &addr, int entry) {
@@ -493,30 +488,14 @@ void RcpViews::removeSong(const QString &addr, int entry) {
         send(QString("CLEAR %1 %2").arg(addr).arg(entry), "Remove");
 }
 
-void RcpViews::reshuffle() {
-    int n = 0;
-    for (const QVariant &v : std::as_const(m_lanes)) {
-        const QVariantMap l = v.toMap();
-        if (l.value("pad").toBool())
-            continue;
-        const QString addr = l.value("addr").toString();
-        // the server shuffles in one step, so it cannot race with another screen or a song ending (#77)
-        if (lane(addr).value("waiting").toArray().size() < 2)
-            continue;
-        send("SHUFFLE " + addr, "Reshuffle");
-        ++n;
-    }
-    emit toast(n ? QString("Reshuffled what waits") : QString("Nothing waits to reshuffle"));
-}
-
 void RcpViews::newGame() {
-    send(newGameCommand(m_game->session()), "New game", [this](const RcpMessage &m) {
+    send("SESSION RESTART", "New game", [this](const RcpMessage &m) {
         if (m.code == 403)
             emit toast("Stop the music first: a new game starts only while nothing plays");
         else if (!m.ok())
             emit toast("New game: " + reason(m));
         else
-            emit toast("New game: played marks cleared, 0–0");
+            emit toast("New game: every pad from its first song, 0–0");
     });
 }
 

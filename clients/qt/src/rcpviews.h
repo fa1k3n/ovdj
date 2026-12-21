@@ -20,7 +20,7 @@ struct RcpMessage;
 
 class RcpViews : public QObject {
     Q_OBJECT
-    /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, resume,
+    /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, shuffle, resume,
     /// mix (ms), show (in In-game and on the deck), played, total,
     /// mixes: [{st, name, missing, songs: [{clip, st}]}], what one press plays each (#98),
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
@@ -63,10 +63,10 @@ public:
     QVariantMap score() const;
 
     // ---- Planning ----
-    /// A click on a mix (its place in the lane's `mixes`): a waiting one becomes the next one played; a played one is cued
-    /// again, as it was. Never into the mix that plays: right after it.
+    // The plan is every mix of the lane in order, whether it has played or not; only the one that plays is held fast.
+    /// A click on a mix (its place in the lane's `mixes`): it is the next one played, and the order stays.
     Q_INVOKABLE void makeMixNext(const QString &addr, int mix);
-    /// Moves a mix, whole, before mix `before` of a lane (the same or another); a played one is cued again there.
+    /// Moves a mix, whole, before mix `before` of a lane (the same or another).
     Q_INVOKABLE void moveMix(const QString &addr, int mix, const QString &to, int before);
     Q_INVOKABLE void removeMix(const QString &addr, int mix);
     /// Puts a song before mix `before` of a lane.
@@ -77,7 +77,7 @@ public:
     /// Asks the server for a link's tracks; they come in `linked`.
     Q_INVOKABLE void lookUp(const QString &link);
     QStringList linked() const { return m_linked; }
-    // the timeline (#98): entry n is the n-th song from the next one on; times in seconds
+    // the timeline (#98): `entry` is the song's place in the lane's plan, 1 the first; times in seconds
     /// The part of the song that plays.
     Q_INVOKABLE void setPart(const QString &addr, int entry, double start, double end);
     /// How it follows the song before it: "cut", "mix", "delay" (of `sec`), or "end": it waits for a press.
@@ -94,11 +94,10 @@ public:
     /// `bars` numbers, 0 to 100, along a part of a file: 0 where the server has not answered yet (`waveformsChanged`).
     /// Empty for Spotify.
     Q_INVOKABLE QVariantList wavePart(const QString &clip, double from, double to, int bars);
+    /// Moves a song to another place in the plan.
     Q_INVOKABLE void moveSong(const QString &addr, int from, int to);
     Q_INVOKABLE void removeSong(const QString &addr, int entry);
-    /// Every slot pad's waiting songs in a new random order (the cue stays): one SHUFFLE per pad.
-    Q_INVOKABLE void reshuffle();
-    /// New game: the session loaded again FRESH, else SESSION NEW.
+    /// New game: every pad from the first song of its plan, the match from 0–0 (`SESSION RESTART`).
     Q_INVOKABLE void newGame();
 
     // ---- Tracks ----
@@ -191,7 +190,8 @@ private:
     QString songTitle(const QString &clip) const;
     /// The mixes of a lane, from its state now.
     QList<RcpRules::LaneMix> mixesOf(const QString &addr) const;
-    void cueAgain(const QString &addr, const RcpRules::LaneMix &mix, const QString &to, int at);
+    /// The place in the plan of what is put before a mix (one past the last: at the end).
+    int placeBefore(const QString &addr, int mix) const;
     RcpClient *m_client;
     RcpGame *m_game;
     QVariantList m_lanes;

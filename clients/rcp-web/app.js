@@ -75,9 +75,9 @@ class Framer {
 
 // ---------- operator rules, kept apart so the unit test can check them ----------
 
-/** New game: the session loaded, fresh (its music, Played cleared, 0–0, no OVR game); else a new one (lanes kept, emptied). */
-function newGameCommand(session) {
-  return session && session.name ? `SESSION LOAD ${quote(session.name)} FRESH` : 'SESSION NEW';
+/** New game: every lane from the first song of its plan, 0–0, no OVR game. */
+function newGameCommand() {
+  return 'SESSION RESTART';
 }
 
 /**
@@ -1381,7 +1381,7 @@ function main() {
       return;
     }
     local.armed = 0; render();
-    const r = await act(newGameCommand(S.session), 'New game', 'newgame');
+    const r = await act(newGameCommand(), 'New game', 'newgame');
     if (r && r.code === 403) toast('Stop the music first, then press New game');
     else if (r && r.ok) toast('New game: 0–0');
   };

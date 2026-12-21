@@ -92,11 +92,6 @@ bool resendsItself(const QString &command) {
     return re.match(command).hasMatch();
 }
 
-QString newGameCommand(const QJsonObject &session) {
-    const QString name = session.value("name").toString();
-    return name.isEmpty() ? "SESSION NEW" : "SESSION LOAD " + RcpLine::quote(name) + " FRESH";
-}
-
 bool isPreset(const QJsonObject &lane) { return lane.value("pad").toBool(); }
 
 QString nextPresetAddr(const QJsonObject &channels) {
@@ -436,66 +431,68 @@ QString previewClip(const QJsonObject &lane) {
 }
 
 QList<LaneSong> laneSongs(const QJsonObject &lane) {
-    QList<LaneSong> out;
-    const auto add = [&out](const QJsonObject &e, const char *st, int entry, bool missing) {
-        out << LaneSong{e.value("clip").toString(), st, entry, missing, e.value("auto").toBool(), e};
+    QList<QPair<int, LaneSong>> all;
+    const auto add = [&all](const QJsonObject &e, const char *st, int entry) {
+        all << qMakePair(e.value("place").toInt(-1), LaneSong{e.value("clip").toString(), st, entry, e.value("missing").toBool(), e.value("auto").toBool(), e});
     };
     const QJsonArray played = lane.value("played").toArray();
     for (qsizetype i = played.size() - 1; i >= 0; --i)
-        add(played[i].toObject(), "x", 0, played[i].toObject().value("missing").toBool());
+        add(played[i].toObject(), "x", 0);
     const QJsonObject fg = lane.value("foreground").toObject(), sus = lane.value("suspended").toObject();
     // A preview (#77) leaves the lane as it was, so it is no song of the lane (#82): the song it covers, if any,
     // is the one playing. previewClip() tells which song is previewed.
     const QJsonObject now = fg.isEmpty() || fg.value("preview").toBool() ? sus : fg;
     if (!now.value("clip").toString().isEmpty())
-        add(now, "p", 0, false);
+        add(now, "p", 0);
     int entry = 1;
-    for (const QJsonValue &w : entriesOf(lane)) {
-        add(w.toObject(), entry == 1 ? "n" : "w", entry, w.toObject().value("missing").toBool());
-        ++entry;
+    if (const QJsonObject bg = lane.value("background").toObject(); !bg.value("clip").toString().isEmpty())
+        add(bg, "n", entry++);
+    for (const QJsonValue &w : lane.value("waiting").toArray())
+        add(w.toObject(), "w", entry++);
+    // one without a place among others that have one (a song played by its name) comes after the one before it
+    if (std::any_of(all.begin(), all.end(), [](const auto &s) { return s.first >= 0; }))
+        for (qsizetype i = 0; i < all.size(); ++i)
+            if (all[i].first < 0)
+                all[i].first = i ? all[i - 1].first : 0;
+    std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    QList<LaneSong> out;
+    for (auto &[place, s] : all) {
+        s.place = int(out.size()) + 1;
+        out << s;
     }
     return out;
 }
 
-QJsonArray entriesOf(const QJsonObject &lane) {
+QJsonArray planOf(const QJsonObject &lane) {
     QJsonArray out;
-    if (const QJsonObject bg = lane.value("background").toObject(); !bg.value("clip").toString().isEmpty())
-        out << bg;
-    for (const QJsonValue &w : lane.value("waiting").toArray())
-        out << w;
+    for (const LaneSong &s : laneSongs(lane))
+        out << s.e;
     return out;
 }
 
 QList<LaneMix> laneMixes(const QList<LaneSong> &songs) {
     QList<LaneMix> out;
+    const auto rank = [](const QString &st) { return QStringLiteral("xwnp").indexOf(st); };
+    int rest = 0; // what is left of the mix that plays comes first, so the next press plays the one after it
     for (int i = 0; i < songs.size(); ++i) {
         const LaneSong &s = songs[i];
-        // what has played and what waits are one mix only around the song that plays
-        const bool joined = s.joined && i && !(songs[i - 1].st == "x" && s.entry > 0);
-        if (!joined)
+        if (!s.joined || !i)
             out << LaneMix{s.st, i, 0, 0, 0};
         LaneMix &m = out.last();
         ++m.size;
-        if (s.st == "p")
-            m.st = "p";
-        if (s.entry > 0) {
-            if (!m.count++)
-                m.entry = s.entry;
-        }
+        if (rank(s.st) > rank(m.st))
+            m.st = s.st;
+        if (s.entry > 0 && (!m.count++ || s.entry < m.entry))
+            m.entry = s.entry;
     }
-    // what is left of the mix that plays comes first, so the next press plays the one after it
-    for (int i = 1; i < out.size(); ++i)
-        if (out[i - 1].st == "p" && out[i].st == "w")
-            out[i].st = "n";
+    for (const LaneMix &m : out)
+        if (m.st == "p")
+            rest = m.count;
+    if (rest)
+        for (LaneMix &m : out)
+            if (m.st != "p" && m.count && m.entry == rest + 1)
+                m.st = "n";
     return out;
-}
-
-int entryBefore(const QList<LaneMix> &mixes, int before) {
-    int at = 1;
-    for (int i = 0; i < mixes.size(); ++i)
-        if (mixes[i].count && (i < before || mixes[i].st == "p"))
-            at = mixes[i].entry + mixes[i].count;
-    return at;
 }
 
 QString loadAgain(const QString &addr, const QJsonObject &e, int at) {
@@ -511,7 +508,7 @@ QString loadAgain(const QString &addr, const QJsonObject &e, int at) {
     }
     if (e.contains("fade") && !e.value("fade").isNull())
         c += QString(" FADE %1").arg(e.value("fade").toInteger());
-    return c + QString(" AT %1").arg(at);
+    return c + QString(" PLAN %1").arg(at);
 }
 
 QString loadEdited(const QString &addr, const QJsonObject &e, int at) { return loadAgain(addr, e, at) + " REPLACE"; }
@@ -540,7 +537,7 @@ QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, con
     joined = joined && pos > 1;
     QStringList out;
     if (!same || pos != n)
-        out << QString("MOVE %1 %2 %3").arg(from).arg(n).arg(pos) + (same ? QString() : " TO " + to);
+        out << QString("MOVE %1 PLAN %2 %3").arg(from).arg(n).arg(pos) + (same ? QString() : " TO " + to);
     else if (joined == e.value("auto").toBool())
         return {}; // where it is
     // the lists as they are after the move
@@ -562,7 +559,7 @@ QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, con
         const int i = same && pos <= n ? n + 1 : n;
         // back in its own mix just where the first was: it is still joined
         if (!(same && joined && i == pos + 1 && !first))
-            put(same ? from : from, same ? dst : src, i, joinedBy(next, first ? "end" : "cut", 0, n > 1 ? src[n - 2].toObject() : QJsonObject()));
+            put(from, same ? dst : src, i, joinedBy(next, first ? "end" : "cut", 0, n > 1 ? src[n - 2].toObject() : QJsonObject()));
     }
     if (joined != e.value("auto").toBool() || joined)
         put(to, dst, pos, joinedBy(e, joined ? "cut" : "end", 0, pos > 1 ? dst[pos - 2].toObject() : QJsonObject()));

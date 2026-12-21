@@ -4,7 +4,7 @@
 //! ```json
 //! {"format": "rinkdj-game-type", "version": 1, "name": "Standard", "description": "…",
 //!  "lanes": [{"lane": "1-20", "name": "Break music", "color": "#7a6fa8", "icon": "pause", "resume": true,
-//!             "auto": true, "mix": 2000, "loop": true, "pad": false,
+//!             "auto": true, "mix": 2000, "loop": true, "shuffle": false, "pad": false,
 //!             "clips": ["pause/organ-loop", {"clip": "pause/breathe", "seek": 12000}]}]}
 //! ```
 //!
@@ -77,6 +77,9 @@ pub struct GtLane {
     pub auto: bool,
     pub mix: u64,
     pub looping: bool,
+    pub shuffle: bool,
+    /// STOP pauses its song.
+    pub hold: bool,
     pub pad: bool,
     /// The prepared playlist in order (the first is the cue), each with its start point in ms and its end point
     /// (#77), if any.
@@ -162,7 +165,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         return Err(format!("{who}: \"lane\" {addr} is in the file twice"));
     }
     for k in o.keys() {
-        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "pad", "clips"].contains(&k.as_str()) {
+        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "pad", "clips"].contains(&k.as_str()) {
             return Err(format!("{who}: unknown field {}", shown(k)));
         }
     }
@@ -173,7 +176,8 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
             Some(_) => Err(format!("{who}: \"{k}\" must be true or false")),
         }
     };
-    let (resume, auto, looping, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("pad")?);
+    let (resume, auto, looping, shuffle, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("shuffle")?, flag("pad")?);
+    let hold = flag("hold")?;
     let mix = match o.get("mix") {
         None | Some(Value::Null) => {
             if auto {
@@ -201,7 +205,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, pad, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, pad, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -209,7 +213,9 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
         || format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms, \"end\": ms}}", n + 1);
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= 500 && !s.chars().any(char::is_control);
     match c {
-        Value::String(s) if ok(s) => Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None, fade: None }, None)),
+        Value::String(s) if ok(s) => {
+            Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None, fade: None, place: None }, None))
+        }
         Value::Object(o) => {
             if o.keys().any(|k| !["clip", "seek", "end", "length", "auto", "mix", "delay", "fade"].contains(&k.as_str())) {
                 return Err(bad());
@@ -237,7 +243,7 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
             if length == Some(0) || length.is_some() && end.is_some() || delay.is_some() && (!auto || mix.is_some()) {
                 return Err(bad());
             }
-            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay, fade }, end))
+            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay, fade, place: None }, end))
         }
         _ => Err(bad()),
     }
@@ -262,6 +268,12 @@ pub fn to_json(gt: &GameType) -> Value {
             v.insert("auto".into(), l.auto.into());
             v.insert("mix".into(), l.mix.into());
             v.insert("loop".into(), l.looping.into());
+            if l.shuffle {
+                v.insert("shuffle".into(), true.into());
+            }
+            if l.hold {
+                v.insert("hold".into(), true.into());
+            }
             v.insert("pad".into(), l.pad.into());
             let clips: Vec<Value> = l
                 .clips
@@ -301,7 +313,7 @@ pub fn to_json(gt: &GameType) -> Value {
 /// preview), the cue and what waits. Each song once, with its start and end point on the lane; where songs follow each
 /// other by themselves or have parts of their own (#98), every entry as it is.
 fn playlist(l: &Lane) -> Vec<(SavedCue, Option<u64>)> {
-    let all: Vec<Cue> = l
+    let mut all: Vec<Cue> = l
         .played
         .iter()
         .rev()
@@ -309,6 +321,11 @@ fn playlist(l: &Lane) -> Vec<(SavedCue, Option<u64>)> {
         .chain(l.fg.iter().filter(|f| !f.preview).map(|f| f.played()))
         .chain(l.bg.iter().chain(&l.waiting).cloned())
         .collect();
+    // In the order of the plan, when the lane plays in another one.
+    all.sort_by_key(|c| c.place);
+    for c in &mut all {
+        c.place = None;
+    }
     let mixes = all.iter().any(|c| c.piece != Default::default());
     let mut out: Vec<(SavedCue, Option<u64>)> = Vec::new();
     for c in &all {
@@ -339,6 +356,8 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 auto: l.auto,
                 mix: l.mix,
                 looping: l.looping,
+                shuffle: l.shuffle,
+                hold: l.hold,
                 pad: l.pad,
                 clips: playlist(l),
             })
@@ -368,9 +387,17 @@ fn channels_lacking(core: &Core, gt: &GameType) -> Result<(), Refused> {
     }
 }
 
-/// The lanes with a song playing, paused or covered.
+/// The lanes with a song playing, paused or covered; one held by a STOP does not count.
 fn playing(core: &Core) -> Vec<String> {
-    core.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().filter(|(_, l)| l.fg.is_some()).map(move |(n, _)| format!("{c}-{n}"))).collect()
+    core.channels
+        .iter()
+        .flat_map(|(c, ch)| {
+            ch.lanes
+                .iter()
+                .filter(|(n, l)| l.fg.is_some() && !core.held(Addr { channel: *c, layer: Some(**n) }))
+                .map(move |(n, _)| format!("{c}-{n}"))
+        })
+        .collect()
 }
 
 /// Whether a clip can be played here: in the media folder, or a Spotify track while Spotify is on.
@@ -427,6 +454,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     if !busy.is_empty() {
         return Err(Refused { code: 403, why: format!("stop the music first: {} is playing, paused or covered", busy.join(", ")) });
     }
+    let mut held = crate::core::Fx::default();
+    core.end_held(&mut held);
     let missing = missing_json(core, gt, spotify_on);
     let mut learn = Vec::new();
     let mut show = Show::default();
@@ -466,6 +495,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             auto: Some(l.auto),
             mix: Some(l.mix),
             looping: Some(l.looping),
+            shuffle: l.shuffle.then_some(true),
+            hold: l.hold.then_some(true),
             cued: cues.next(),
             waiting: cues.collect(),
             played: Vec::new(),
@@ -477,7 +508,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
         };
         show.lanes.entry(l.addr.channel).or_default().insert(l.addr.layer.expect("a lane"), saved);
     }
-    let audio = crate::state::apply_show(core, &show);
+    let mut audio = held.audio;
+    audio.extend(crate::state::apply_show(core, &show));
     // Shown missing in their lanes, as a file that went away is; found again when it turns up.
     for m in &missing {
         if let Some(c) = m["clip"].as_str() {
@@ -640,6 +672,8 @@ mod tests {
             auto: None,
             mix: None,
             looping: None,
+            shuffle: None,
+            hold: None,
             cued: None,
             waiting: vec![],
             played: vec![],

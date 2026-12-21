@@ -111,7 +111,7 @@ QString RcpGameTypes::mark() const {
             clips.removeDuplicates();
         clips.sort();
         QJsonObject o{{"lane", l.addr}, {"clips", QJsonArray::fromStringList(clips)}, {"show", !m_game->hiddenPads().contains(l.addr)}};
-        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "pad", "starts", "ends"})
+        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "pad", "starts", "ends"})
             if (const QJsonValue v = l.lane.value(k); !v.isNull() && !v.isUndefined() && v != QJsonValue(false) && v != QJsonValue(QJsonObject()))
                 o[k] = v;
         all << o;
@@ -383,13 +383,13 @@ void RcpGameTypes::movePad(const QString &addr, int by) {
     keep();
 }
 
-void RcpGameTypes::addPad(bool sound) {
+void RcpGameTypes::addPad(bool sound, const QString &name) {
     const QString addr = sound ? nextPresetAddr(m_game->channels()) : nextPadAddr(m_game->channels());
     if (addr.isEmpty()) {
         emit toast("No channels set up: see default.toml on the server");
         return;
     }
-    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(sound ? "New sound" : "New pad"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
+    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(!name.isEmpty() ? name : sound ? "New sound" : "New pad"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
         QStringList order, hidden = m_game->hiddenPads();
         for (const RcpGame::LaneAt &l : m_game->orderedLanes())
@@ -413,7 +413,7 @@ void RcpGameTypes::setColor(const QString &addr, const QString &color) { send(QS
 void RcpGameTypes::setIcon(const QString &addr, const QString &icon) { send(QString("LANE SET %1 ICON %2").arg(addr, RcpLine::quote(icon)), "Icon"); }
 
 void RcpGameTypes::setFlag(const QString &addr, const QString &flag, bool on) {
-    if (QStringList({"AUTO", "LOOP", "RESUME"}).contains(flag))
+    if (QStringList({"AUTO", "LOOP", "SHUFFLE", "HOLD", "RESUME"}).contains(flag))
         send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), "Pad");
 }
 

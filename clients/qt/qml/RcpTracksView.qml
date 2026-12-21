@@ -42,7 +42,7 @@ Item {
         const i = dropTarget(row)
         dropIndex = -1
         if (i >= 0 && tracks[i].entry > 0 && tracks[i].entry !== row.modelData.entry) {
-            RcpViews.moveSong(s.addr, row.modelData.entry, tracks[i].entry)
+            RcpViews.moveSong(s.addr, row.modelData.place, tracks[i].place)
             sel = i
         }
     }
