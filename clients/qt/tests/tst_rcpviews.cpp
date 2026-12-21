@@ -19,7 +19,7 @@
 static const char *Channels = R"({
  "1":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
    "20":{"name":"Break music","auto":true,"color":"#a99cf0","icon":"pause","foreground":null,"suspended":null,"background":{"clip":"pause/breathe"},
-         "waiting":[{"clip":"pause/organ"},{"clip":"pause/skate"},{"clip":"spotify:track:abc"}],"played":[{"clip":"pause/intro"}],"starts":{"pause/breathe":12000}},
+         "waiting":[{"clip":"pause/organ"},{"clip":"pause/skate"},{"clip":"spotify:track:abc"}],"played":[{"clip":"pause/intro"}],"starts":{"pause/breathe":12000},"ends":{"pause/breathe":150000}},
    "60":{"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","position":86000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[]}}},
  "2":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
    "20":{"name":"Goal horn","pad":true,"foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
@@ -31,6 +31,7 @@ public:
     QStringList lines;
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
     QString session = R"({"name":"Saturday","modified":false})";
+    bool gamesRefused = false;
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = server.nextPendingConnection()) {
@@ -77,7 +78,8 @@ public:
         else if (cmd == "STREAMING TRACKS")
             out = res + "200 STREAMING OK\r\n{\"clip\":\"spotify:track:abc\",\"title\":\"Skate On\",\"artist\":\"The Blades\",\"length\":200000}\r\n\r\n";
         else if (cmd == "SESSION LIST")
-            out = res + "200 SESSION OK\r\n{\"name\":\"Saturday\",\"saved\":1766230000,\"game\":\"1198283\",\"score\":{\"home\":2,\"away\":1}}\r\n"
+            out = res + "200 SESSION OK\r\n{\"name\":\"Saturday\",\"saved\":1766230000,\"game\":\"1198283\",\"score\":{\"home\":2,\"away\":1},"
+                        "\"home\":{\"name\":\"Norrtuna HC\",\"code\":\"NOR\"},\"away\":null,\"songs\":12,\"lanes\":7}\r\n"
                         "{\"name\":\"Final 3\",\"saved\":1766130000,\"game\":null,\"score\":{\"home\":0,\"away\":0}}\r\n\r\n";
         else if (cmd.startsWith("SESSION SAVE \"Final 3\"") && !cmd.endsWith("OVERWRITE"))
             out = res + "403 SESSION ERROR\r\n";
@@ -92,6 +94,10 @@ public:
             out = res + "201 GAMETYPE OK\r\n{\"name\":\"Normal match\",\"lanes\":9,\"missing\":[{\"lane\":\"1-20\",\"clip\":\"pause/organ-loop\"}]}\r\n";
         else if (cmd.startsWith("GAMETYPE GET"))
             out = res + "201 GAMETYPE OK\r\n{\"format\":\"rinkdj-game-type\",\"version\":1,\"name\":\"Saturday\",\"lanes\":[{\"lane\":\"1-20\",\"name\":\"Break music\"}]}\r\n";
+        else if (cmd == "MATCH GAMES")
+            out = res + (gamesRefused ? QString("501 MATCH FAILED\r\n")
+                                      : QString("201 MATCH OK\r\n[{\"id\":\"1195846\",\"time\":\"10:30\",\"home\":\"Testby HC\",\"away\":\"Provstads IF\","
+                                                "\"league\":\"U14 Grupp B\",\"arena\":\"Testhallen\",\"status\":\"later\"}]\r\n"));
         else if (name == "PING")
             out = res + "201 PING OK\r\nPONG\r\n";
         else
@@ -157,6 +163,8 @@ private slots:
         QCOMPARE(songs[1].toMap().value("title").toString(), "Breathe");
         QCOMPARE(songs[1].toMap().value("st").toString(), "n");
         QCOMPARE(songs[1].toMap().value("start").toDouble(), 12.0);
+        QCOMPARE(songs[1].toMap().value("end").toDouble(), 150.0);
+        QCOMPARE(songs[2].toMap().value("end").toDouble(), 0.0);
         QCOMPARE(songs[1].toMap().value("length").toDouble(), 180.0);
         QVERIFY(QTest::qWaitFor([&] { return laneOf("1-20").value("songs").toList()[4].toMap().value("title") == "Skate On"; }, 2000));
         QCOMPARE(laneOf("1-20").value("songs").toList()[4].toMap().value("artist").toString(), "The Blades");
@@ -168,6 +176,11 @@ private slots:
         QCOMPARE(views->spotify().value("state").toString(), "out");
         QCOMPARE(views->sessions()[0].toMap().value("game").toString(), "1198283");
         QCOMPARE(views->sessions()[1].toMap().value("game").toString(), "");
+        // the teams shown when it was saved, and its songs (#77); an older server says neither
+        QCOMPARE(views->sessions()[0].toMap().value("homeTeam").toString(), "Norrtuna HC");
+        QCOMPARE(views->sessions()[0].toMap().value("awayTeam").toString(), "");
+        QCOMPARE(views->sessions()[0].toMap().value("songs").toInt(), 12);
+        QCOMPARE(views->sessions()[1].toMap().value("songs").toInt(), -1);
     }
 
     void planningPresses() {
@@ -187,15 +200,13 @@ private slots:
         QVERIFY(gotCommand("SESSION LOAD Saturday FRESH"));
     }
 
-    void reshuffleMovesOnlyWhatWaits() {
+    // Requirements: DC-49
+    void reshuffleIsOneShufflePerPadWithSongsWaiting() {
         views->sent.clear();
-        for (int i = 0; i < 10 && views->sent.isEmpty(); ++i)
-            views->reshuffle(); // a shuffle can keep the order
-        QVERIFY(!views->sent.isEmpty());
-        for (const QString &c : views->sent) {
-            QVERIFY2(c.startsWith("MOVE 1-20 "), qPrintable(c));
-            QVERIFY(c.section(' ', 2, 2).toInt() >= 2 && c.section(' ', 3, 3).toInt() >= 2); // the cue stays
-        }
+        views->reshuffle();
+        // Break music has three waiting; Home goal none, and the horn is a sound effect
+        QCOMPARE(views->sent, QStringList({"SHUFFLE 1-20"}));
+        QVERIFY(gotCommand("SHUFFLE 1-20"));
     }
 
     void tracksPresses() {
@@ -214,6 +225,53 @@ private slots:
         QVERIFY(views->playhead("1-60", "goals/rock-the-rink") >= 86.0);
         views->startAtPlayhead("1-60", "goals/rock-the-rink");
         QVERIFY(QTest::qWaitFor([&] { return fake->commands().filter(QRegularExpression("^START 1-60 goals/rock-the-rink 8\\d{4}$")).size() == 1; }, 2000));
+    }
+
+    // Requirements: DC-44, DC-45
+    void previewAndEndPoints() {
+        views->preview("1-20", "pause/organ");
+        QVERIFY(gotCommand("PLAY 1-20 pause/organ PREVIEW"));
+        // the end point moves by half a second; from the song's end when it has none; back at the end it is none
+        views->nudgeEnd("1-20", "pause/breathe", -0.5);
+        QVERIFY(gotCommand("ENDPOINT 1-20 pause/breathe 149500"));
+        views->nudgeEnd("1-60", "goals/rock-the-rink", -0.5);
+        QVERIFY(gotCommand("ENDPOINT 1-60 goals/rock-the-rink 197500"));
+        views->nudgeEnd("1-60", "goals/rock-the-rink", 0.5); // at the end already: nothing
+        QVERIFY(!views->sent.contains("ENDPOINT 1-60 goals/rock-the-rink NONE"));
+        views->clearEnd("1-20", "pause/breathe");
+        QVERIFY(gotCommand("ENDPOINT 1-20 pause/breathe NONE"));
+        // End = playhead: only for the song playing on that lane
+        views->endAtPlayhead("1-20", "pause/breathe");
+        views->endAtPlayhead("1-60", "goals/rock-the-rink");
+        QVERIFY(QTest::qWaitFor([&] { return fake->commands().filter(QRegularExpression("^ENDPOINT 1-60 goals/rock-the-rink 8\\d{4}$")).size() == 1; }, 2000));
+        QVERIFY(fake->commands().filter(QRegularExpression("^ENDPOINT 1-20 pause/breathe \\d")).size() == 1);
+        // a start point stays a second before the end point
+        views->nudgeStart("1-20", "pause/breathe", 200);
+        QVERIFY(gotCommand("START 1-20 pause/breathe 149000"));
+    }
+
+    // Requirements: DC-46, DC-48
+    void teamsByHandAndTheGameOnOvr() {
+        views->setTeams("Testby HC", "TBY", "Provstads IF", "");
+        QVERIFY(gotCommand(R"(MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF")"));
+        QSignalSpy games(views, &RcpViews::gamesChanged);
+        views->loadGames();
+        QVERIFY(QTest::qWaitFor([&] { return views->games().size() == 1; }, 2000));
+        const QVariantMap g = views->games()[0].toMap();
+        QCOMPARE(g.value("home").toString(), "Testby HC");
+        QVERIFY(!g.value("current").toBool());
+        QCOMPARE(views->gamesNote(), "");
+        views->chooseGame("1195846");
+        QVERIFY(gotCommand("MATCH GAME 1195846"));
+        views->setOvr(true);
+        QVERIFY(gotCommand("MATCH OVR ON"));
+        views->setOvr(false);
+        QVERIFY(gotCommand("MATCH OVR OFF"));
+        QCOMPARE(views->ovr().value("text").toString(), "No game chosen");
+        fake->gamesRefused = true;
+        views->loadGames();
+        QVERIFY(QTest::qWaitFor([&] { return views->gamesNote().contains("built without OVR"); }, 2000));
+        QVERIFY(views->games().isEmpty());
     }
 
     void sessionsPresses() {

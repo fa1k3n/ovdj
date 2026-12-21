@@ -18,14 +18,22 @@ struct RcpMessage;
 class RcpViews : public QObject {
     Q_OBJECT
     /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, played, total,
-    /// songs: [{key, clip, title, artist, src, st, entry, start, length, missing}]}.
+    /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
+    /// on the lane in s, 0 when it plays to its end.
     Q_PROPERTY(QVariantList lanes READ lanes NOTIFY lanesChanged)
     /// The session loaded or saved last: {name, modified}; name empty for one not saved yet.
     Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
-    /// SESSION LIST, newest first: {name, saved, game, home, away}.
+    /// SESSION LIST, newest first: {name, saved, game, home, away, homeTeam, awayTeam, songs}; the teams are the names
+    /// shown when it was saved, empty when none.
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
-    /// The match's teams: {home, homeCode, away, awayCode, ovr}; names empty until a game is read.
+    /// The match's teams: {home, homeCode, away, awayCode, game, ovr}; names empty until set by hand or read from OVR.
     Q_PROPERTY(QVariantMap teams READ teams NOTIFY changed)
+    /// The OVR connection, for Settings › Game: {on, game, connected, polling, text}; `text` says the game chosen.
+    Q_PROPERTY(QVariantMap ovr READ ovr NOTIFY changed)
+    /// The day's games on OVR, after loadGames(): {id, time, home, away, league, arena, status, current}.
+    Q_PROPERTY(QVariantList games READ games NOTIFY gamesChanged)
+    /// What the game list says instead of games: reading, none today, or why there is no list; empty with games.
+    Q_PROPERTY(QString gamesNote READ gamesNote NOTIFY gamesChanged)
     /// Spotify's status as the server has it: {state, user, text, url, redirect, sim}; state empty when unknown.
     Q_PROPERTY(QVariantMap spotify READ spotify NOTIFY changed)
     /// A lane sounds, is paused or is covered.
@@ -40,6 +48,9 @@ public:
     QVariantMap session() const;
     QVariantList sessions() const;
     QVariantMap teams() const;
+    QVariantMap ovr() const;
+    QVariantList games() const { return m_games; }
+    QString gamesNote() const { return m_gamesNote; }
     QVariantMap spotify() const;
     bool playing() const;
     QVariantMap score() const;
@@ -50,7 +61,7 @@ public:
     Q_INVOKABLE void moveSong(const QString &addr, int from, int to);
     Q_INVOKABLE void removeSong(const QString &addr, int entry);
     Q_INVOKABLE void setAuto(const QString &addr, bool on);
-    /// Every slot pad's waiting songs in a new random order (the cue stays).
+    /// Every slot pad's waiting songs in a new random order (the cue stays): one SHUFFLE per pad.
     Q_INVOKABLE void reshuffle();
     /// New game: the session loaded again FRESH, else SESSION NEW.
     Q_INVOKABLE void newGame();
@@ -65,12 +76,28 @@ public:
     Q_INVOKABLE void startAtPlayhead(const QString &addr, const QString &clip);
     /// The lane plays this song now (its position, s), or -1.
     Q_INVOKABLE double playhead(const QString &addr, const QString &clip) const;
+    /// Plays the song on its lane from its start point to its end point, as it will play, without marking it played.
+    Q_INVOKABLE void preview(const QString &addr, const QString &clip);
+    /// Moves a song's end point on a lane by `deltaSec`; from the song's end when it has none.
+    Q_INVOKABLE void nudgeEnd(const QString &addr, const QString &clip, double deltaSec);
+    /// The song playing on the lane stops where it is now, next time.
+    Q_INVOKABLE void endAtPlayhead(const QString &addr, const QString &clip);
+    /// The song plays to its end again.
+    Q_INVOKABLE void clearEnd(const QString &addr, const QString &clip);
 
     // ---- Sessions ----
     Q_INVOKABLE void sessionSave(const QString &name, bool overwrite);
     /// Loads a session; with music playing, it is stopped at once first (the operator clicked twice).
     Q_INVOKABLE void sessionLoad(const QString &name, bool fresh);
     Q_INVOKABLE void sessionDelete(const QString &name);
+    /// The teams by hand, for a game OVR does not report; a short form left empty is made from the name.
+    Q_INVOKABLE void setTeams(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode);
+
+    // ---- Settings: the game on OVR ----
+    /// Reads the day's games from the server (it may ask the site, up to 8 s).
+    Q_INVOKABLE void loadGames();
+    Q_INVOKABLE void chooseGame(const QString &id);
+    Q_INVOKABLE void setOvr(bool on);
 
     // ---- Settings: Spotify ----
     Q_INVOKABLE void spotifyLogin();
@@ -88,6 +115,7 @@ signals:
     void changed();
     void lanesChanged();
     void sessionsChanged();
+    void gamesChanged();
     void scoreChanged();
     void toast(const QString &text);
     /// SESSION SAVE refused as the name is taken: "Replace it" is offered.
@@ -108,4 +136,9 @@ private:
     RcpClient *m_client;
     RcpGame *m_game;
     QVariantList m_lanes;
+    /// MATCH GAMES as last read, and what to say instead of a list.
+    QJsonArray m_gameRows;
+    QVariantList m_games;
+    QString m_gamesNote;
+    void buildGames();
 };

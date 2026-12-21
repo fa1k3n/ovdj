@@ -204,9 +204,8 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(String, u64, Option<u64>), String> {
-    let bad = || {
-        format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms, \"end\": ms}}", n + 1)
-    };
+    let bad =
+        || format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms, \"end\": ms}}", n + 1);
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= 500 && !s.chars().any(char::is_control);
     match c {
         Value::String(s) if ok(s) => Ok((s.clone(), 0, None)),

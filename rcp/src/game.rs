@@ -437,10 +437,21 @@ mod tests {
     fn teams_by_hand_are_cleaned_shown_until_ovr_names_them_and_go_with_another_game() {
         let set = |g: &mut Game, s: MatchSet| g.apply(&MatchOp::Set(s)).map(|(_, e)| e);
         let mut g = Game { on: true, poller: true, ..Game::default() };
-        let ev = set(&mut g, MatchSet { home_name: Some("  Testby HC ".into()), away_name: Some("Norrby IK".into()), away_code: Some("nor k".into()), ..MatchSet::default() })
-            .unwrap();
+        let ev = set(
+            &mut g,
+            MatchSet {
+                home_name: Some("  Testby HC ".into()),
+                away_name: Some("Norrby IK".into()),
+                away_code: Some("nor k".into()),
+                ..MatchSet::default()
+            },
+        )
+        .unwrap();
         assert_eq!(ev[0].name, "MATCHINFO");
-        assert_eq!((ev[0].body["home"].clone(), ev[0].body["away"].clone()), (json!({"name": "Testby HC", "code": "TES"}), json!({"name": "Norrby IK", "code": "NORK"})));
+        assert_eq!(
+            (ev[0].body["home"].clone(), ev[0].body["away"].clone()),
+            (json!({"name": "Testby HC", "code": "TES"}), json!({"name": "Norrby IK", "code": "NORK"}))
+        );
         // A short form alone changes the team set before; a new name alone gets a new short form.
         set(&mut g, MatchSet { home_code: Some("tby".into()), ..MatchSet::default() }).unwrap();
         assert_eq!(g.json()["home"], json!({"name": "Testby HC", "code": "TBY"}));

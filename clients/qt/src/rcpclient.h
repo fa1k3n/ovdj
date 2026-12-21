@@ -106,7 +106,7 @@ public:
     QString trackTitle(const QString &clip) const { return m_tracks.value(clip).title; }
     QString trackArtist(const QString &clip) const { return m_tracks.value(clip).artist; }
     QStringList sessions() const { return m_sessions; }
-    /// SESSION LIST as the server gave it, newest first: {name, saved, game, score}.
+    /// SESSION LIST as the server gave it, newest first: {name, saved, game, score, home, away, songs, lanes}.
     QJsonArray sessionList() const { return m_sessionList; }
 
     struct Lane {

@@ -116,11 +116,15 @@ struct LaneSong {
     bool missing = false;
 };
 QList<LaneSong> laneSongs(const QJsonObject &lane);
-/// The MOVE commands that put a lane's waiting songs (entries 2…) in a new order: `order[i]` is the index (0 for
-/// entry 2) of the song that is to be at entry i + 2. Each MOVE is one step, done in turn.
-QStringList reorderCommands(const QString &addr, const QList<int> &order);
 /// A start point moved by `deltaMs`, kept within the song (0 to its length less 1 s; no upper bound when unknown).
+/// With an end point, pass it as the length: the start stays a second before it.
 qint64 nudged(qint64 startMs, qint64 deltaMs, qint64 lengthMs);
+/// An end point moved by `deltaMs` (#77), kept a second after the start point; at or past the song's length it is
+/// the length (no end point: ENDPOINT … NONE).
+qint64 endNudged(qint64 endMs, qint64 deltaMs, qint64 startMs, qint64 lengthMs);
+/// `MATCH SET HOMENAME … HOMECODE … AWAYNAME … AWAYCODE …` (#77): the teams by hand; an empty short form is left out,
+/// so the server makes one from the name.
+QString teamsCommand(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode);
 
 /// What a setup lacks, in words, or empty: no channels (the venue's default.toml), or no pads yet.
 QString setupNote(const QJsonObject &channels, bool known);

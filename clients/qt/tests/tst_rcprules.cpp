@@ -199,17 +199,19 @@ private slots:
         QVERIFY(laneSongs({}).isEmpty());
     }
 
-    void reorderingWithMoves() {
-        QCOMPARE(reorderCommands("1-20", {0, 1, 2}), QStringList());
-        QCOMPARE(reorderCommands("1-20", {2, 0, 1}), QStringList({"MOVE 1-20 4 2"}));
-        QCOMPARE(reorderCommands("1-20", {1, 0}), QStringList({"MOVE 1-20 3 2"}));
-        // played through on a model of the lane, the moves give the order asked for
-        for (const QList<int> &order : QList<QList<int>>{{3, 1, 0, 2}, {1, 2, 3, 0}, {3, 2, 1, 0}}) {
-            QList<int> lane{0, 1, 2, 3};
-            for (const QString &m : reorderCommands("1-20", order))
-                lane.move(m.section(' ', 2, 2).toInt() - 2, m.section(' ', 3, 3).toInt() - 2);
-            QCOMPARE(lane, order);
-        }
+    // Requirements: DC-44
+    void nudgingAnEnd() {
+        QCOMPARE(endNudged(180000, -500, 0, 180000), 179500); // from the song's end: an end point
+        QCOMPARE(endNudged(179500, 500, 0, 180000), 180000);  // back at the end: none
+        QCOMPARE(endNudged(180000, 500, 0, 180000), 180000);
+        QCOMPARE(endNudged(31000, -500, 30000, 180000), 31000); // a second after the start at least
+        QCOMPARE(endNudged(60000, 500, 0, 0), 60500);           // no length known: no upper bound
+    }
+
+    // Requirements: DC-46
+    void teamsByHand() {
+        QCOMPARE(teamsCommand(" Testby HC ", "TBY", "Provstads IF", ""), R"(MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF")");
+        QCOMPARE(teamsCommand("", "", "Norrby", "nor"), R"(MATCH SET HOMENAME "" AWAYNAME Norrby AWAYCODE nor)");
     }
 
     void nudgingAStart() {

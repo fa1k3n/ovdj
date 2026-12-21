@@ -82,6 +82,8 @@ public:
     /// The session loaded or saved last ({name, modified}, empty for a new one) and the match, as the server has them.
     QJsonObject session() const { return m_session; }
     QJsonObject match() const { return m_match; }
+    /// The server's OVR connection: {on, game, polling, connected, last_update} (#40).
+    QJsonObject ovr() const { return m_ovr; }
     /// Where a lane's song is now, in ms (from its TIME events).
     qint64 position(const QString &addr) const { return posNow(addr); }
     /// A lane's song is playing (TIME events come for it).

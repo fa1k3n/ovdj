@@ -433,7 +433,14 @@ impl Core {
     /// No channels and no lanes: nothing is built in (#47). The venue's channels come from `default.toml`
     /// ([`Core::with_channels`]); the lanes from the saved state, or from a game type a screen loads.
     pub fn new() -> Core {
-        Core { channels: BTreeMap::new(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None, rng: 0x2545_f491_4f6c_dd1d, audio_timing: false }
+        Core {
+            channels: BTreeMap::new(),
+            media: BTreeMap::new(),
+            missing: BTreeSet::new(),
+            hot: None,
+            rng: 0x2545_f491_4f6c_dd1d,
+            audio_timing: false,
+        }
     }
 
     /// The venue's channels, each at full level with no lanes. Channels have no priority between them.
@@ -454,10 +461,11 @@ impl Core {
     }
 
     /// A song as it starts in lane `a`: its length is its end point on the lane when that comes before the file's end.
-    fn fg(&self, a: Addr, clip: String, length: u64, start: u64, now: u64, alongside: bool, preview: bool) -> Fg {
+    fn fg(&self, a: Addr, clip: String, length: u64, start: u64, alongside: bool, preview: bool) -> Fg {
         let end = self.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)).and_then(|l| l.ends.get(&clip)).copied();
         let end = end.filter(|e| *e < length && *e > start);
-        Fg { clip, length: end.unwrap_or(length), start, pos: start, since: now, run: Run::Running, alongside, preview, end }
+        // `since` is set as it starts (`Core::start`).
+        Fg { clip, length: end.unwrap_or(length), start, pos: start, since: 0, run: Run::Running, alongside, preview, end }
     }
 
     pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
@@ -493,7 +501,7 @@ impl Core {
                 if self.lane(*addr)?.fg.is_some() {
                     self.end(*addr, "REPLACED", if dip { mix / 2 } else { mix }, &mut fx);
                 }
-                let fg = self.fg(*addr, clip.clone(), info.length, seek, now, *alongside, *preview);
+                let fg = self.fg(*addr, clip.clone(), info.length, seek, *alongside, *preview);
                 self.start(*addr, fg, mix, dip, now, &mut fx);
                 Reply::Ok
             }
@@ -514,7 +522,7 @@ impl Core {
                         self.lane(*addr)?.fails = 0; // a press tries a whole round again
                         let cue = self.take_cue(*addr, &mut fx);
                         let dip = self.dips(*addr, &cue.clip, false);
-                        let fg = self.fg(*addr, cue.clip, info.length, cue.seek, now, *alongside, false);
+                        let fg = self.fg(*addr, cue.clip, info.length, cue.seek, *alongside, false);
                         self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), dip, now, &mut fx);
                     }
                 }
@@ -967,7 +975,7 @@ impl Core {
                 continue;
             };
             let fade = if reason == "FAILED" { self.lane(a).expect("lane").mix } else { fade };
-            let fg = self.fg(a, cue.clip, info.length, cue.seek, now, alongside, false);
+            let fg = self.fg(a, cue.clip, info.length, cue.seek, alongside, false);
             self.start(a, fg, fade, dip, now, fx);
             return;
         }
@@ -1632,7 +1640,8 @@ mod tests {
     #[test]
     fn alongside_neither_covers_nor_is_covered() {
         let mut c = core();
-        let along = |clip: &str, layer| Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: true, preview: false };
+        let along =
+            |clip: &str, layer| Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: true, preview: false };
         c.apply(&play("pause/p", 20), 0).unwrap();
         let (_, fx) = c.apply(&along("goals/a", 60), 1_000).unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the break music plays on under it");
@@ -1850,7 +1859,8 @@ mod tests {
         let mut c = core();
         let pad = Addr { channel: 2, layer: Some(10) };
         c.apply(&Command::LoadBg { addr: pad, clip: "goals/b".into(), seek: None, mix: None, at: None, replace: false }, 0).unwrap();
-        let (_, fx) = c.apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the cue is not touched");
         c.tick(100_000);
         let l = &c.channels[&2].lanes[&10];
@@ -1890,7 +1900,10 @@ mod tests {
         assert_eq!(names(&fx), ["MEDIA", "LOADBG", "WAITING"]);
         assert_eq!(fx.events[1].body["missing"], true);
         assert_eq!(fx.events[2].body["waiting"][0]["missing"], true);
-        assert_eq!(c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap_err(), 404);
+        assert_eq!(
+            c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap_err(),
+            404
+        );
         assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
         assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
         assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
@@ -2393,8 +2406,9 @@ mod tests {
     fn spotify_after_spotify_is_a_dip() {
         let mut c = spotify_core();
         c.apply(&play(SA, 20), 0).unwrap();
-        let (_, fx) =
-            c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false }, 5_000).unwrap();
+        let (_, fx) = c
+            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false }, 5_000)
+            .unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["mix"], "dip");
         assert_eq!(
@@ -2403,8 +2417,12 @@ mod tests {
             "half the MIX out, without the cover's 800 ms floor, and half in"
         );
         // A local song over Spotify mixes as before.
-        let (_, fx) =
-            c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false }, 6_000).unwrap();
+        let (_, fx) = c
+            .apply(
+                &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false },
+                6_000,
+            )
+            .unwrap();
         assert!(fx.events.iter().all(|e| e.body.get("mix").is_none()));
         assert!(fx.audio.contains(&Audio::Start { lane: at(60), clip: "goals/a".into(), from: 0, fade_in: 1000 }));
     }
@@ -2414,13 +2432,15 @@ mod tests {
     fn a_spotify_song_replacing_one_in_its_lane_dips_too() {
         let mut c = spotify_core();
         c.apply(&play(SA, 60), 0).unwrap();
-        let (_, fx) =
-            c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false, preview: false }, 1_000).unwrap();
+        let (_, fx) = c
+            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false, preview: false }, 1_000)
+            .unwrap();
         assert_eq!(fx.audio[0], Audio::Stop { lane: at(60), fade: 300 });
         assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["mix"], "dip");
         // Spotify on another channel ends.
         let ch2 = Addr { channel: 2, layer: Some(10) };
-        let (_, fx) = c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false, preview: false }, 2_000).unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false, preview: false }, 2_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
         assert_eq!(fx.events[0].body["layer"], "1-60");
     }

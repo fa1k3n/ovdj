@@ -983,7 +983,10 @@ mod tests {
         assert_eq!(r.req.as_deref(), Some("41"));
         assert_eq!(r.name, "PLAY");
         assert_eq!(r.text, "play 1-60");
-        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false, preview: false }));
+        assert_eq!(
+            r.cmd,
+            Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false, preview: false })
+        );
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
         assert!(valid_req("a-B_9") && !valid_req("") && !valid_req(&"x".repeat(33)));
@@ -1006,7 +1009,10 @@ mod tests {
             Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: None, replace: true })
         );
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
-        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false, preview: false }));
+        assert_eq!(
+            parse("PLAY 1-60 MIX 500").cmd,
+            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false, preview: false })
+        );
         assert_eq!(
             parse("PLAY 1-60 goals/x SEEK 5").cmd,
             Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false, preview: false })
@@ -1016,8 +1022,14 @@ mod tests {
             parse("PLAY 2-20 sfx/horn MIX 100 alongside").cmd,
             Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true, preview: false })
         );
-        assert_eq!(parse("PLAY 2-20 ALONGSIDE").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true, preview: false }));
-        assert_eq!(parse("PLAY 2-20 ALONGSIDE MIX 5").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false }));
+        assert_eq!(
+            parse("PLAY 2-20 ALONGSIDE").cmd,
+            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true, preview: false })
+        );
+        assert_eq!(
+            parse("PLAY 2-20 ALONGSIDE MIX 5").cmd,
+            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false })
+        );
         assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800) }));
         // Playback commands take one lane, as in CasparCG: a bare channel is no lane.
         for l in ["STOP 1", "STOP 1 MIX 800", "PAUSE 1", "RESUME 1", "CLEAR 1", "LOADBG 1 goals/x"] {
