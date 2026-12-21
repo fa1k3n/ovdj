@@ -10,6 +10,7 @@
 
 #include <QHash>
 #include <QSet>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QStringList>
@@ -99,9 +100,14 @@ public:
     /// The state from SUBSCRIBE, kept up to date by the events (without seq and rev).
     QJsonObject state() const { return m_state; }
     QStringList clips() const { return m_clips; }
-    /// A clip's length in ms from CLS, 0 when unknown.
-    qint64 clipLength(const QString &clip) const { return m_clipLen.value(clip); }
+    /// A clip's length in ms from CLS (or, for a streaming track, from what the server said of it), 0 when unknown.
+    qint64 clipLength(const QString &clip) const { return m_clipLen.contains(clip) ? m_clipLen.value(clip) : m_tracks.value(clip).length; }
+    /// A streaming track's title and artist when known (else an empty title).
+    QString trackTitle(const QString &clip) const { return m_tracks.value(clip).title; }
+    QString trackArtist(const QString &clip) const { return m_tracks.value(clip).artist; }
     QStringList sessions() const { return m_sessions; }
+    /// SESSION LIST as the server gave it, newest first: {name, saved, game, score}.
+    QJsonArray sessionList() const { return m_sessionList; }
 
     struct Lane {
         QString address;
@@ -112,6 +118,7 @@ public:
         QString clip;
         QString title;
         QString artist;
+        qint64 length = 0;
     };
     /// Every clip whose title is known, by title.
     QList<Track> tracks() const;
@@ -174,6 +181,7 @@ private:
     QHash<QString, Callback> m_pending;
     QJsonObject m_state;
     QStringList m_clips, m_sessions;
+    QJsonArray m_sessionList;
     QHash<QString, qint64> m_clipLen;
     QHash<QString, Track> m_tracks;
     /// Streaming tracks an event named before they were known: asked about once.

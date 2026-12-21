@@ -58,7 +58,9 @@ QtObject {
     readonly property int ppadName: padText === "small" ? 14 : padText === "large" ? 17 : 15
     readonly property real ppadLen: padText === "small" ? 11.5 : padText === "large" ? 13 : 12
 
+    // a colour's name (picked by the lane's name), or a lane's own colour "#rrggbb" (#49)
     function tok(name) {
+        if (/^#[0-9a-fA-F]{6}$/.test(name || "")) return name
         return ({ acc: acc, home: home, violet: violet, pink: pink, yellow: yellow, coral: coral, ok: ok })[name] || violet
     }
 }

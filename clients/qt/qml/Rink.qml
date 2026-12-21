@@ -46,6 +46,11 @@ QtObject {
         const k = String(name).replace(/^--/, "")
         return t[k] !== undefined ? t[k] : t.acc
     }
+    /// A lane's colour on RCP (#49): its own "#rrggbb", else the colour's name picked by its name ("violet").
+    function lane(c) {
+        if (/^#[0-9a-fA-F]{6}$/.test(c || "")) return c
+        return ({ acc: t.acc, home: t.home, violet: t.pause, pink: t.pen, yellow: t.warn, coral: t.away, ok: t.ok })[c] || t.acc
+    }
     function mix(a, b, p) {
         a = Qt.color(a); b = Qt.color(b)
         return Qt.rgba(a.r * p + b.r * (1 - p), a.g * p + b.g * (1 - p), a.b * p + b.b * (1 - p), 1)

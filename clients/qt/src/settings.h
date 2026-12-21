@@ -13,6 +13,7 @@ class Settings : public QObject {
     Q_PROPERTY(QString engineUrl READ engineUrl WRITE setEngineUrl NOTIFY engineUrlChanged)
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
+    Q_PROPERTY(QString rcpAddress READ rcpAddress WRITE setRcpAddress NOTIFY rcpAddressChanged)
 
 public:
     static inline const QString DefaultUrl = QStringLiteral("ws://127.0.0.1:7878/ws");
@@ -32,8 +33,12 @@ public:
     /// Run the Stream Deck helper, rinkdj-deck (key `deck`; off by default).
     bool deck() const { return m_deck; }
     void setDeck(bool on);
-    /// The RCP server, "host:port" (key `rcp` in desktop.ini; `off` for none). No screen shows it yet.
+    /// The RCP server, "host:port" (key `rcp` in desktop.ini; `off` for none). Settings › Server changes it.
     QString rcpAddress() const { return m_rcp; }
+    /// "host" or "host:port" (5270 then); anything else, and `off`, is ignored (turning RCP off is desktop.ini's).
+    void setRcpAddress(const QString &address);
+    /// Can it be an RCP server's address ("host" or "host:port", not `off`)?
+    Q_INVOKABLE static bool rcpValid(const QString &address);
     /// An RCP server is set in desktop.ini (not `off`): In-game is the RCP one (#14).
     bool rcpConfigured() const { return m_rcpSet; }
     /// The name the client says HELLO with (key `rcp-name`); empty for the default, desktop-<hostname>.
@@ -47,6 +52,7 @@ signals:
     void coversChanged();
     void engineUrlChanged();
     void deckChanged();
+    void rcpAddressChanged();
 
 private:
     QSettings m_store;

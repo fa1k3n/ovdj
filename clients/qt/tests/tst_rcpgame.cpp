@@ -16,13 +16,13 @@
 // invented names only
 static const char *Channels = R"({
  "1":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
-   "20":{"name":"Break music","foreground":null,"suspended":null,"background":{"clip":"pause/breathe"},"waiting":[],"played":[]},
+   "20":{"name":"Break music","color":"#4a7bd0","icon":"star","foreground":null,"suspended":null,"background":{"clip":"pause/breathe"},"waiting":[],"played":[]},
    "50":{"name":"Away goal","foreground":null,"suspended":null,"background":{"clip":"goals/unstoppable"},"waiting":[],"played":[{"clip":"goals/unstoppable"}]},
    "60":{"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","position":86000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[]}}},
  "2":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
    "10":{"name":"Crowd SFX","foreground":null,"suspended":null,"background":{"clip":"sfx/crowd"},"waiting":[],"played":[]},
-   "30":{"name":"Air horn","foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"sfx/air horn"}]},
-   "20":{"name":"Goal horn","foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
+   "30":{"name":"Air horn","pad":true,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"sfx/air horn"}]},
+   "20":{"name":"Goal horn","pad":true,"foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
 static const char *Match = R"({"on":true,"game":"1195846","ovr":true,"connected":true,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
  "score":{"home":2,"away":1},"period":2,"clock":"32:47","final":false,"last_update":null,
  "penalties":[{"team":"HAM","side":"away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]})";
@@ -162,7 +162,10 @@ private slots:
         QVERIFY(home.value("wide").toBool());
         QCOMPARE(game->pads()->get(1).value("played").toBool(), true); // cued and played before: gray
         QCOMPARE(game->pads()->get(1).value("icon").toString(), "net");
-        // sound-effect pads: 2-20 and up, in layer order; one has no cue but played before
+        // a lane's own colour and icon (#49, #65)
+        QCOMPARE(game->pads()->get(2).value("icon").toString(), "star");
+        QCOMPARE(game->pads()->get(2).value("color").toString(), "#4a7bd0");
+        // sound-effect pads: the lanes set PAD ON (not by channel), in layer order; one has no cue but played before
         QCOMPARE(keys(game->presets()), QStringList({"pad:2-20", "pad:2-30"}));
         QCOMPARE(game->presets()->get(1).value("song").toString(), "sfx/air horn");
         QCOMPARE(game->presets()->get(1).value("len").toString(), "0:02");
@@ -178,8 +181,8 @@ private slots:
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));
         game->tapPad("1-50");
         QVERIFY(gotCommand("PLAY 1-50"));
-        game->tapPad("2-10"); // sound effects mix
-        QVERIFY(gotCommand("PLAY 2-10 ALONGSIDE"));
+        game->tapPad("2-10"); // a slot pad on channel 2: a plain PLAY (only PAD lanes mix, #65)
+        QVERIFY(gotCommand("PLAY 2-10"));
         game->tapPreset("2-30"); // its one sound by name, so the cue stays
         QVERIFY(gotCommand("PLAY 2-30 \"sfx/air horn\" ALONGSIDE"));
         game->pauseResume();

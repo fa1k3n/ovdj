@@ -11,6 +11,7 @@ var paths = {
     setup: "M4 7h9M17 7h3M4 17h3M11 17h9" + circle(15, 7, 2) + circle(9, 17, 2),
     planning: "M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4",
     deck: circle(12, 12, 8) + circle(12, 12, 2.5),
+    sessions: "M3.5 6.5h6l2 2h9v10h-17ZM3.5 11h17",
     mic: "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
     puck: ellipse(12, 9, 7, 3) + "M5 9v4c0 1.7 3.1 3 7 3s7-1.3 7-3V9M14 4l6-1",
     net: "M4 19V6h16v13M4 10h16M4 14h16M9 6v13M15 6v13",
@@ -21,7 +22,20 @@ var paths = {
     horn: "M3 10v4h3l9 5V5L6 10H3ZM18 9a4 4 0 0 1 0 6M20.5 6.5a8 8 0 0 1 0 11",
     drum: ellipse(12, 9, 8, 3) + "M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M6 4l5 4M18 4l-5 4",
     bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0",
-    loop: "M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4"
+    loop: "M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4",
+    // the rest of the built-in names a lane's ICON may have (#49, rcp/src/gametype.rs ICONS)
+    trophy: "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4",
+    swap: "M4 8h14l-3-3M20 16H6l3 3",
+    flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+    star: "m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z",
+    clock: circle(12, 12, 8.5) + "M12 7v5l3.5 2"
 };
+paths.music = paths.tracks;
+paths.crowd = paths.ingame;
 
-function path(name) { return paths[name] || paths.tracks; }
+// A built-in name, or a lane's own SVG path data (the server lets nothing else through), else the music note.
+function path(name) {
+    if (paths[name]) return paths[name]
+    if (/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,+\-eE ]*$/.test(name || "")) return name
+    return paths.tracks
+}

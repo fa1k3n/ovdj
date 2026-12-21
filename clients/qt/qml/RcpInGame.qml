@@ -80,7 +80,7 @@ Rectangle {
             y: 14; anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
             Repeater {
                 model: [["in-game", "In-game", "ingame"], ["planning", "Planning", "planning"], ["tracks", "Tracks", "tracks"],
-                        ["deck", "Deck", "deck"], ["settings", "Setup", "setup"]]
+                        ["sessions", "Sessions", "sessions"], ["settings", "Setup", "setup"]]
                 Rectangle {
                     required property var modelData
                     readonly property bool on: modelData[0] === "in-game"
@@ -219,6 +219,30 @@ Rectangle {
                             y: Math.floor(cell / 4) * (padcol.cellH + 12)
                             width: wide ? 2 * padcol.cellW + 12 : padcol.cellW
                             height: padcol.cellH
+                        }
+                    }
+                }
+                // a server with no pads (or no channels) says so; with channels, the standard game type in one click (#49)
+                Rectangle {
+                    objectName: "rcp-nosetup"
+                    visible: RcpGame.setupNote !== ""
+                    width: parent.width; height: 120; radius: 14
+                    color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5
+                    Column {
+                        anchors.centerIn: parent; spacing: 14
+                        Text { objectName: "rcp-nosetup-text"; text: RcpGame.setupNote; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 19
+                               anchors.horizontalCenter: parent.horizontalCenter }
+                        RcpPress {
+                            objectName: "rcp-loadstd"
+                            visible: RcpGame.setupNote === "No pads set up yet"
+                            key: "loadstd"; radius: 10
+                            width: std.implicitWidth + 40; height: 44
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            property string text: std.text
+                            onTapped: GameTypes.loadStandard()
+                            Rectangle { anchors.fill: parent; radius: 10; color: RcpLook.acc }
+                            Text { id: std; anchors.centerIn: parent; text: "Load the standard game type"; color: RcpLook.onacc
+                                   font.family: RcpLook.font; font.pixelSize: 17; font.weight: Font.DemiBold }
                         }
                     }
                 }

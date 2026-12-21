@@ -424,6 +424,15 @@ class RinkDJ:
         return self._call("prop", name=name, prop=prop)["value"]
 
     @keyword
+    def item_property_should_be(self, name, prop, expected, timeout="3s"):
+        """Wait until an element's property, as text, is `expected` (true/false for a boolean)."""
+        def check():
+            v = self.get_property(name, prop)
+            got = str(v).lower() if isinstance(v, bool) else str(v)
+            return got == str(expected), got
+        self._wait(f"{name}.{prop} is not {expected!r}", check, timeout)
+
+    @keyword
     def visible_names(self, prefix):
         return self._call("names", prefix=prefix)["names"]
 

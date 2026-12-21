@@ -352,10 +352,16 @@ void RcpClient::refreshSessions() {
         if (m.code != 200)
             return;
         QStringList names;
-        for (const QString &l : m.body)
-            if (const QString n = QJsonDocument::fromJson(l.toUtf8()).object().value("name").toString(); !n.isEmpty())
+        QJsonArray list;
+        for (const QString &l : m.body) {
+            const QJsonObject o = QJsonDocument::fromJson(l.toUtf8()).object();
+            if (const QString n = o.value("name").toString(); !n.isEmpty()) {
                 names << n;
+                list << o;
+            }
+        }
         m_sessions = names;
+        m_sessionList = list;
         emit sessionsChanged();
     });
 }
@@ -387,11 +393,11 @@ void RcpClient::learnTracks(const RcpMessage &m) {
     }
     bool changed = false;
     for (const QJsonObject &o : found) {
-        const Track t{o.value("clip").toString(), o.value("title").toString(), o.value("artist").toString()};
+        const Track t{o.value("clip").toString(), o.value("title").toString(), o.value("artist").toString(), o.value("length").toInteger()};
         if (t.clip.isEmpty() || t.title.isEmpty())
             continue;
         const auto it = m_tracks.constFind(t.clip);
-        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist) {
+        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist || it->length != t.length) {
             m_tracks.insert(t.clip, t);
             changed = true;
         }

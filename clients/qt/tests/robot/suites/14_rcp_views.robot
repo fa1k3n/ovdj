@@ -1,0 +1,228 @@
+*** Settings ***
+Documentation     Planning, Tracks, Sessions and Settings on RCP (#23), and Settings › Game type with the lane's look
+...               and sound-effect pads (#49, #65), against a real rinkdj-rcp (fake audio, demo clips). The views keep
+...               the engine's look; what the client sent is read from its RCP terminal.
+Resource          ../resources/common.resource
+Suite Setup       Start RinkDJ On RCP
+Suite Teardown    Stop RinkDJ
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start RinkDJ On RCP
+    Start Engine
+    Start RCP Server
+    Start Client    --rcp-terminal
+    RCP Should Be Connected
+    Resize Window    1366    768
+    Should Be Visible    rcp-ingame
+
+*** Test Cases ***
+The Other Views Talk To The Server And Name The Pads
+    [Tags]    DC-37
+    Go To    planning
+    Text Should Be    status-engine    Server
+    Text Should Contain    footer-engine    Server 127.0.0.1:
+    # the Stream Deck is the helper's, set in Settings: no Deck view on RCP
+    Should Not Be Visible    nav-deck
+    Should Be Visible    plan-1-20
+    ${title}=    Get Property    plan-1-20    title
+    Should Be Equal    ${title}    Break music
+    # the header's scoreboard is the match's
+    Text Should Be    sb-home-score    0
+    Click    sb-home-score
+    RCP Log Should Contain    → MATCH SET HOME 1
+    Text Should Be    sb-home-score    1
+    Right Click    sb-home-score
+    RCP Log Should Contain    → MATCH SET HOME 0
+    Take Screenshot    planning
+
+F1 To F8 And Esc Act On The Other Views Too
+    [Tags]    DC-37
+    Go To    planning
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
+    # the RCP terminal, a window of its own, had the keys: the view gets them back
+    Press Key    F1    item=view-planning
+    RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
+    # Esc stops what sounds, once the server said it plays
+    Sleep    0.5s
+    Press Key    Escape    item=view-planning
+    RCP Log Should Contain    → STOP 1-60 MIX 800
+
+Planning Shows A Pad's Songs In Play Order And Moves Them
+    [Tags]    DC-38
+    RCP Send    LOADBG 1-20 pause/organ-loop
+    RCP Send    LOADBG 1-20 pause/warmup-mix
+    RCP Send    LOADBG 1-20 goals/rock-the-rink
+    Go To    planning
+    Text Should Be    plan-1-20-0    › Organ Loop
+    Text Should Be    plan-1-20-1    · Warmup Mix
+    # a waiting song becomes the next one
+    Click    plan-1-20-2
+    RCP Log Should Contain    → MOVE 1-20 3 1
+    Text Should Be    plan-1-20-0    › Rock The Rink
+    # the songs coming up on the pad clicked: up, down, off
+    Text Should Be    queue-1    Organ Loop
+    Click    queue-1-down
+    RCP Log Should Contain    → MOVE 1-20 2 3
+    Text Should Be    queue-2    Organ Loop
+    Click    queue-2-up
+    RCP Log Should Contain    → MOVE 1-20 3 2
+    Click    queue-0-remove
+    RCP Log Should Contain    → CLEAR 1-20 1
+    Text Should Be    plan-1-20-0    › Organ Loop
+    # Auto-advance is the pad's
+    Click    toggle-auto-plan
+    RCP Log Should Contain    → LANE SET 1-20 AUTO OFF
+    Item Property Should Be    toggle-auto-plan    on    false
+    Click    toggle-auto-plan
+    RCP Log Should Contain    → LANE SET 1-20 AUTO ON
+    # a played song can be cued again
+    RCP Send    PLAY 1-20
+    RCP Send    STOP 1-20 MIX 0
+    Text Should Be    plan-1-20-0    ✓ Organ Loop
+    Click    plan-1-20-0
+    RCP Log Should Contain    → LOADBG 1-20 pause/organ-loop AT 1
+    Text Should Be    plan-1-20-1    › Organ Loop
+    Click    btn-reshuffle
+    Take Screenshot    planning-songs
+
+Tracks Sets Where A Song Starts And Adds Songs
+    [Tags]    DC-39
+    RCP Send    LOADBG 1-10 pause/organ-loop
+    Go To    tracks
+    # the pads by name, as In-game orders them: Intermission is the sixth
+    Text Should Be    tab-5    Intermission
+    Click    tab-5
+    Type Into    add-link    pause/warmup-mix
+    Click    btn-add-link
+    RCP Log Should Contain    → LOADBG 1-10 pause/warmup-mix
+    Text Should Be    track-1    Warmup Mix
+    Click    track-0
+    Text Should Be    edit-title    Organ Loop
+    Click    btn-nudge-fwd
+    RCP Log Should Contain    → START 1-10 pause/organ-loop 500
+    Text Should Be    start-value    0:00.5
+    Click    btn-nudge-back
+    RCP Log Should Contain    → START 1-10 pause/organ-loop 0
+    Text Should Be    start-value    0:00.0
+    # not a song of the music folder or a link: nothing is sent
+    Type Into    add-link    no such song
+    Click    btn-add-link
+    RCP Log Should Not Contain    → LOADBG 1-10 "no such song"
+    # a link goes to the server (built without Spotify here: it says so)
+    Type Into    add-link    https://open.spotify.com/track/abc
+    Click    btn-add-link
+    RCP Log Should Contain    → STREAMING LINK https://open.spotify.com/track/abc
+    # Start = playhead, while the song plays on this pad
+    Text Should Be    tab-0    Home goal
+    Click    tab-0
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    Sleep    0.5s
+    Click    track-0
+    Text Should Be    edit-title    Rock The Rink
+    Should Be Visible    playhead
+    Click    btn-setstart
+    RCP Log Should Contain    → START 1-60 goals/rock-the-rink
+    RCP Send    STOP 1-60 MIX 0
+    Take Screenshot    tracks
+    # a waiting song can be taken off
+    Click    tab-5
+    Click    track-1
+    Click    btn-remove
+    RCP Log Should Contain    → CLEAR 1-10 2
+    Should Not Be Visible    track-1
+
+Sessions Are The Server's
+    [Tags]    DC-40
+    Go To    sessions
+    Text Should Be    session-current    Not saved yet
+    Type Into    session-name    Robot one
+    Click    btn-saveas
+    RCP Log Should Contain    → SESSION SAVE "Robot one"
+    Text Should Be    session-current    Robot one
+    Text Should Be    session-0-name    Robot one
+    # the name taken: a second click replaces it
+    Type Into    session-name    Robot one
+    Click    btn-saveas
+    Text Should Be    btn-saveas    Replace it
+    Click    btn-saveas
+    RCP Log Should Contain    → SESSION SAVE "Robot one" OVERWRITE
+    Click    btn-save
+    RCP Log Should Contain    → SESSION SAVE${SPACE}${SPACE}\[REQ
+    # with music playing, a second click stops it and loads
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    Sleep    1s
+    Click    session-0-fresh
+    Text Should Be    session-0-fresh    Click again
+    RCP Log Should Not Contain    → SESSION LOAD
+    Click    session-0-fresh
+    RCP Log Should Contain    → STOP 1-60 MIX 0
+    RCP Log Should Contain    → SESSION LOAD "Robot one" FRESH
+    Take Screenshot    sessions
+    Type Into    session-name    Robot two
+    Click    btn-saveas
+    Text Should Be    session-0-name    Robot two
+    Click    session-0-delete
+    Click    session-0-delete
+    RCP Log Should Contain    → SESSION DELETE "Robot two"
+    Text Should Be    session-0-name    Robot one
+
+Settings Show The Server And Spotify Through It
+    [Tags]    DC-41
+    Go To    settings
+    Text Should Contain    engine-status    Connected to 127.0.0.1:
+    # this server is built without Spotify
+    Should Not Be Visible    spotify-login
+    Should Be Visible    toggle-deck
+    Should Be Visible    padtext-medium
+    Take Screenshot    settings
+
+A Game Type Is Previewed Then Loaded
+    [Tags]    DC-42    DC-43
+    Go To    settings
+    Text Should Contain    gametype-now    7 pads, 0 sound effects
+    Click    gametype-load-1
+    Text Should Be    gametype-preview-head    Load this game type?
+    Text Should Be    gametype-preview-name    Normal match
+    Text Should Contain    gametype-missing    not in this computer's music folder
+    RCP Log Should Contain    → GAMETYPE CHECK {
+    RCP Log Should Not Contain    → GAMETYPE LOAD
+    Take Screenshot    gametype-preview
+    Click    gametype-confirm
+    RCP Log Should Contain    → GAMETYPE LOAD {
+    Text Should Be    gametype-preview-head    Loaded
+    Text Should Contain    gametype-now    9 pads, 4 sound effects
+    Click    gametype-cancel
+    Should Not Be Visible    gametype-preview
+    # In-game: the lane's colour and icon, and the PAD lanes as sound effects (#65)
+    Go To    in-game
+    ${color}=    Get Property    rcp-pad-1-60    color
+    Should Be Equal    ${color}    \#f0a050
+    ${icon}=    Get Property    rcp-pad-1-60    icon
+    Should Be Equal    ${icon}    puck
+    Should Be Visible    rcp-preset-2-20
+    Should Not Be Visible    rcp-pad-2-10
+    Click    rcp-preset-2-20
+    RCP Log Should Contain    → PLAY 2-20 sfx/goal-horn ALONGSIDE
+    Take Screenshot    ingame-gametype
+
+On A Server With No Pads In-game Loads The Standard Game Type In One Click
+    [Tags]    DC-42
+    RCP Send    GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Empty","lanes":[]}
+    Go To    in-game
+    Text Should Be    rcp-nosetup-text    No pads set up yet
+    Take Screenshot    ingame-no-pads
+    Click    rcp-loadstd
+    Should Not Be Visible    rcp-nosetup
+    Text Should Be    rcp-pad-name-1-60    Home goal
+    Should Be Visible    rcp-preset-2-10
+    Go To    settings
+    Text Should Contain    gametype-now    6 pads, 1 sound effect
+
+New Game Clears The Played Marks
+    [Tags]    DC-38
+    Go To    planning
+    Click    btn-newgame
+    Text Should Be    btn-newgame    Click again: new game
+    Click    btn-newgame
+    RCP Log Should Contain    → SESSION
