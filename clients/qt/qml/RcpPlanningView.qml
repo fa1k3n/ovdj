@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import RinkDJ.Core
 
-// Planning on RCP (#23), in the engine's look (DC-07): every pad's songs in play order, and the songs coming up on
+// Planning on RCP (#23), in the app's look (DC-38): every pad's songs in play order, and the songs coming up on
 // one pad, to move up or down, take off, and play back to back (Auto-advance). Pads are named, never numbered.
 Item {
     id: v

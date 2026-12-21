@@ -37,8 +37,8 @@ static QPair<int, int> scoreOf(const QJsonObject &m) {
 static int assists(const QJsonObject &e) { return e.value("details").toObject().value("assists").toArray().size(); }
 static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toString("HH:mm"); }
 
-RcpGame::RcpGame(RcpClient *client, bool enabled, QObject *parent)
-    : QObject(parent), m_client(client), m_enabled(enabled), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop"),
+RcpGame::RcpGame(RcpClient *client, QObject *parent)
+    : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop"),
       m_pads("key", {"addr", "name", "st", "label", "song", "title", "played", "icon", "color", "wide"}),
       m_presets("key", {"addr", "name", "song", "playing", "empty", "icon", "color", "len"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),

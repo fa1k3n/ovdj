@@ -2,8 +2,6 @@
 
 #include "rcpclient.h"
 
-#include <QUrl>
-
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop") {
     m_skin = m_store.value("skin", "lcars").toString();
@@ -11,11 +9,10 @@ Settings::Settings(QObject *parent)
         m_skin = "lcars";
     m_covers = m_store.value("covers", true).toBool();
     m_deck = m_store.value("deck", false).toBool();
-    m_url = normalizeUrl(m_store.value("engine", DefaultUrl).toString());
-    if (m_url.isEmpty())
-        m_url = DefaultUrl;
+    // an old desktop.ini may say `rcp=off` (the old engine's mode, gone with the engine, #23): the default then
     m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
-    m_rcpSet = m_store.contains("rcp") && m_rcp != "off";
+    if (!rcpValid(m_rcp))
+        m_rcp = DefaultRcp;
     m_rcpName = m_store.value("rcp-name").toString().trimmed();
 }
 
@@ -43,35 +40,10 @@ void Settings::setDeck(bool on) {
     emit deckChanged();
 }
 
-void Settings::setEngineUrl(const QString &text) {
-    const QString url = normalizeUrl(text);
-    if (url.isEmpty() || url == m_url)
-        return;
-    m_url = url;
-    m_store.setValue("engine", url);
-    emit engineUrlChanged();
-}
-
-QString Settings::normalizeUrl(const QString &text) {
-    QString t = text.trimmed();
-    if (t.isEmpty())
-        return {};
-    if (!t.contains("://"))
-        t = "ws://" + t;
-    QUrl u(t, QUrl::StrictMode);
-    if (!u.isValid() || u.host().isEmpty() || (u.scheme() != "ws" && u.scheme() != "wss"))
-        return {};
-    if (u.port() == -1)
-        u.setPort(7878);
-    if (u.path().isEmpty() || u.path() == "/")
-        u.setPath("/ws");
-    return u.toString();
-}
-
 void Settings::setRcpAddress(const QString &address) {
     QString host;
     quint16 port = 0;
-    if (address.trimmed() == "off" || !RcpClient::parseAddress(address.trimmed(), &host, &port))
+    if (!rcpValid(address) || !RcpClient::parseAddress(address.trimmed(), &host, &port))
         return;
     // the same address again connects again
     const QString a = QString("%1:%2").arg(host).arg(port);
@@ -80,4 +52,5 @@ void Settings::setRcpAddress(const QString &address) {
     emit rcpAddressChanged();
 }
 
+// `off` was the old engine's mode (#23), never a server's name
 bool Settings::rcpValid(const QString &address) { return address.trimmed() != "off" && RcpClient::parseAddress(address.trimmed()); }

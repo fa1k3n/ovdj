@@ -1,6 +1,6 @@
-//! The tap: gets the sound of Spotify's web player into the engine's mix (SP-11).
+//! The tap: gets the sound of Spotify's web player into the server's mix (SP-11).
 //!
-//! The player runs in a browser. The browser plays into a private output that only the engine listens to,
+//! The player runs in a browser. The browser plays into a private output that only the server listens to,
 //! so Spotify goes through the same mix as local files: fades, ducking, volume, stop. Nothing from the browser
 //! reaches the speakers on its own way.
 //!
@@ -19,7 +19,7 @@ use crate::Pcm;
 
 /// Samples are interleaved stereo at this rate, as [`crate::RATE`].
 pub const RATE: u32 = 44_100;
-/// At most this many samples wait in the engine (0.1 s of stereo), so the tap adds little delay.
+/// At most this many samples wait in the server (0.1 s of stereo), so the tap adds little delay.
 pub const KEEP: usize = 8_820;
 
 pub trait Tap: Send + Sync {
@@ -87,7 +87,7 @@ mod linux {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
-    /// Remove sinks left by an engine that did not stop cleanly.
+    /// Remove sinks left by a server that did not stop cleanly.
     fn unload_stale() {
         if let Ok(list) = pactl(&["list", "short", "modules"]) {
             for line in list.lines().filter(|l| l.contains(&format!("sink_name={SINK}"))) {
@@ -163,7 +163,7 @@ mod linux {
                     }
                 })
                 .map_err(|e| e.to_string())?;
-            tracing::info!("spotify tap: the browser plays into the {SINK} sink, which only the engine hears");
+            tracing::info!("spotify tap: the browser plays into the {SINK} sink, which only the server hears");
             Ok(PulseTap { module: Some(module), stop, child })
         }
     }

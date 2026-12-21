@@ -1,4 +1,4 @@
-// A fake RinkDJ server for working on the screen without the engine: it serves clients/rcp-web/ and speaks enough
+// A fake RinkDJ server for working on the screen without rinkdj-rcp: it serves clients/rcp-web/ and speaks enough
 // RCP on ws://HOST:PORT/rcp to drive every state of the screen (lanes, what they hold, duck, sound output, the match from
 // OVR with read marks, corrections, running penalties and the game list). No dependencies.
 //

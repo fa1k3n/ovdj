@@ -16,7 +16,7 @@ private slots:
         Settings s;
         QCOMPARE(s.skin(), "lcars");
         QVERIFY(s.covers());
-        QCOMPARE(s.engineUrl(), Settings::DefaultUrl);
+        QCOMPARE(s.rcpAddress(), Settings::DefaultRcp);
         QVERIFY(!s.deck());
     }
     void remembersTheChoices() {
@@ -25,7 +25,7 @@ private slots:
             QSignalSpy skin(&s, &Settings::skinChanged);
             s.setSkin("solarized-light");
             s.setCovers(false);
-            s.setEngineUrl("nuc.local");
+            s.setRcpAddress("nuc.local");
             QSignalSpy deck(&s, &Settings::deckChanged);
             s.setDeck(true);
             QCOMPARE(deck.count(), 1);
@@ -34,25 +34,26 @@ private slots:
         Settings again;
         QCOMPARE(again.skin(), "solarized-light");
         QVERIFY(!again.covers());
-        QCOMPARE(again.engineUrl(), "ws://nuc.local:7878/ws");
+        QCOMPARE(again.rcpAddress(), "nuc.local:5270");
         QVERIFY(again.deck());
     }
     void ignoresWhatCannotBe() {
         Settings s;
-        const QString skin = s.skin(), url = s.engineUrl();
+        const QString skin = s.skin(), rcp = s.rcpAddress();
         s.setSkin("comic-sans");
-        s.setEngineUrl("http://example.org/");
-        s.setEngineUrl("   ");
+        s.setRcpAddress("ws://example.org/");
+        s.setRcpAddress("   ");
+        s.setRcpAddress("off");
         QCOMPARE(s.skin(), skin);
-        QCOMPARE(s.engineUrl(), url);
+        QCOMPARE(s.rcpAddress(), rcp);
     }
-    void normalizesEngineAddresses() {
-        QCOMPARE(Settings::normalizeUrl("nuc.local"), "ws://nuc.local:7878/ws");
-        QCOMPARE(Settings::normalizeUrl("192.168.1.10:9000"), "ws://192.168.1.10:9000/ws");
-        QCOMPARE(Settings::normalizeUrl("ws://host:1234/ws"), "ws://host:1234/ws");
-        QCOMPARE(Settings::normalizeUrl("wss://host/"), "wss://host:7878/ws");
-        QCOMPARE(Settings::normalizeUrl("http://host"), "");
-        QCOMPARE(Settings::normalizeUrl(""), "");
+    // the old engine's mode is gone (#23): `rcp=off` in an old desktop.ini means the default server
+    void anOldRcpOffMeansTheDefaultServer() {
+        QSettings(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop").setValue("rcp", "off");
+        Settings s;
+        QCOMPARE(s.rcpAddress(), Settings::DefaultRcp);
+        QVERIFY(!Settings::rcpValid("off"));
+        QVERIFY(Settings::rcpValid("nuc.local:5270"));
     }
 };
 

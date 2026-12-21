@@ -143,7 +143,7 @@ private slots:
         client = new RcpClient;
         client->setName("desktop-test");
         client->setAddress(fake->address());
-        game = new RcpGame(client, true);
+        game = new RcpGame(client);
         client->start();
         QVERIFY(QTest::qWaitFor([&] { return game->up() && game->events()->count() == 2; }, 3000));
     }

@@ -15,7 +15,7 @@ QImage CoverProvider::requestImage(const QString &id, QSize *size, const QSize &
 }
 
 QImage CoverProvider::cover(const QString &title, int px, bool played) {
-    // FNV-1a over the title, as coverURI() in clients/web/app.js
+    // FNV-1a over the title, as the old web client drew covers
     quint32 h = 2166136261u;
     for (int k = 0; k < title.size(); ++k) {
         const QChar c = title.at(k);
@@ -74,34 +74,6 @@ QImage CoverProvider::cover(const QString &title, int px, bool played) {
     if (played) {
         QImage gray = img.convertToFormat(QImage::Format_Grayscale8).convertToFormat(QImage::Format_ARGB32_Premultiplied);
         return gray;
-    }
-    return img;
-}
-
-QImage PhotoProvider::requestImage(const QString &id, QSize *size, const QSize &requested) {
-    const QString name = id.section('/', 0, 0);
-    const QColor tint("#" + id.section('/', 1, 1).left(6));
-    QImage img = photo(name, tint.isValid() ? tint : QColor("#808080"), requested.width() > 0 ? requested.width() : 480);
-    if (size)
-        *size = img.size();
-    return img;
-}
-
-QImage PhotoProvider::photo(const QString &name, const QColor &tint, int width) {
-    static const QStringList known{"home", "away", "pause", "pen", "pp", "int"};
-    if (!known.contains(name))
-        return {};
-    QImage src(":/photos/" + name + ".jpg");
-    if (src.isNull())
-        return {};
-    QImage img = src.scaledToWidth(width, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
-    // keep the photo's lightness, take the colour's hue: the luminosity blend of the web client
-    for (int y = 0; y < img.height(); ++y) {
-        auto *line = reinterpret_cast<QRgb *>(img.scanLine(y));
-        for (int x = 0; x < img.width(); ++x) {
-            const double l = qGray(line[x]) / 255.0, k = 0.25 + 1.1 * l;
-            line[x] = qRgb(qMin(255, int(tint.red() * k)), qMin(255, int(tint.green() * k)), qMin(255, int(tint.blue() * k)));
-        }
     }
     return img;
 }

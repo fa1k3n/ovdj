@@ -1,6 +1,5 @@
 // The automation port: what Robot tests can see and do, and that it stays on this computer (DC-15).
 #include "automation.h"
-#include "engineclient.h"
 #include "settings.h"
 
 #include <QJsonArray>
@@ -40,7 +39,6 @@ class TestAutomation : public QObject {
     Q_OBJECT
     QQmlApplicationEngine *qml = nullptr;
     QQuickWindow *window = nullptr;
-    EngineClient client;
     QTemporaryDir dir;
     Settings *settings = nullptr;
     Automation *a = nullptr;
@@ -56,7 +54,7 @@ private slots:
         QVERIFY(!qml->rootObjects().isEmpty());
         window = qobject_cast<QQuickWindow *>(qml->rootObjects().first());
         QVERIFY(QTest::qWaitForWindowExposed(window));
-        a = new Automation(window, &client, settings);
+        a = new Automation(window, settings);
     }
     void cleanupTestCase() {
         delete a;
@@ -104,6 +102,7 @@ private slots:
     void reportsSettingsAndState() {
         const QJsonObject s = call({{"op", "settings"}});
         QCOMPARE(s["skin"].toString(), settings->skin());
+        QCOMPARE(s["rcp"].toString(), settings->rcpAddress());
         const QJsonObject st = call({{"op", "state"}});
         QVERIFY(st["ok"].toBool());
         QVERIFY(!st["connected"].toBool());

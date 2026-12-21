@@ -1,7 +1,7 @@
 import QtQuick
 import RinkDJ.Core
 
-// The header's scoreboard on RCP, in the look of the engine's (DC-05): the match from the server. Click a score for
+// The header's scoreboard on RCP (DC-37): the match from the server. Click a score for
 // +1, right-click for −1, the period for the next one; the clock comes from OVR or the match as set.
 Row {
     id: sb

@@ -2,7 +2,7 @@
 Type=Application
 Name=RinkDJ
 GenericName=Hockey game DJ
-Comment=Music for hockey games: the desktop controller of rinkdj-engine
+Comment=Music for hockey games: the desktop controller of the RinkDJ server
 Exec=rinkdj-desktop
 Icon=rinkdj
 Categories=AudioVideo;Audio;Player;

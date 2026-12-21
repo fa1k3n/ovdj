@@ -9,7 +9,6 @@ Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start RinkDJ On RCP
-    Start Engine
     Start RCP Server
     Start Client    --rcp-terminal
     RCP Should Be Connected
@@ -18,7 +17,7 @@ Start RinkDJ On RCP
     Text Should Be    rcp-conn    Connected
 
 *** Test Cases ***
-With An RCP Server In-game Is The RCP Screen
+In-game Is The RCP Screen
     [Tags]    DC-21    DC-22
     Should Be Visible    rcp-pad-1-60
     # the lanes by their names; no layer numbers

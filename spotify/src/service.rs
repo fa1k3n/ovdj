@@ -25,13 +25,13 @@ fn log_account(s: &librespot_core::session::Session) {
 /// Which player plays Spotify tracks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayerKind {
-    /// Spotify's web player in a browser, tapped into the engine's mix (SP-11).
+    /// Spotify's web player in a browser, tapped into the server's mix (SP-11).
     Browser,
-    /// librespot inside the engine.
+    /// librespot inside the server.
     Librespot,
 }
 
-/// How the engine plays Spotify.
+/// How the server plays Spotify.
 #[derive(Clone, Debug)]
 pub struct Options {
     /// `--spotify-sim`: a simulation stands in for Spotify (SP-10).
@@ -39,7 +39,7 @@ pub struct Options {
     pub player: PlayerKind,
     /// The owner's Spotify app, for the web player.
     pub client_id: Option<String>,
-    /// Where the browser finds the engine, such as http://127.0.0.1:7878.
+    /// Where the browser finds the server, such as http://127.0.0.1:5271.
     pub page: Option<String>,
     /// Show the player's browser window (`--spotify-window`), for looking into problems.
     pub window: bool,
@@ -109,7 +109,7 @@ pub struct Spotify {
     status: watch::Sender<Status>,
     fails: mpsc::UnboundedSender<Failure>,
     pending: Mutex<Option<Pending>>,
-    /// The engine listens on 127.0.0.1:8898 for the browser.
+    /// The server listens on 127.0.0.1:8898 for the browser.
     catching: std::sync::atomic::AtomicBool,
     pcm: Arc<Pcm>,
     /// The URI that plays.
@@ -142,13 +142,13 @@ pub struct Spotify {
 }
 
 impl Spotify {
-    /// `dir` keeps the login (SP-04). Must be called inside the engine's runtime.
+    /// `dir` keeps the login (SP-04). Must be called inside the server's runtime.
     pub fn new(dir: PathBuf, opts: Options, fails: mpsc::UnboundedSender<Failure>) -> Arc<Spotify> {
         let sim = opts.sim;
         let st = if sim || cfg!(feature = "browser") {
             Status { state: "out", user: None, text: None, url: None, redirect: REDIRECT, sim }
         } else {
-            Status { state: "off", user: None, text: Some("This engine is built without Spotify".into()), url: None, redirect: REDIRECT, sim }
+            Status { state: "off", user: None, text: Some("This server is built without Spotify".into()), url: None, redirect: REDIRECT, sim }
         };
         Arc::new(Spotify {
             sim,
@@ -228,7 +228,7 @@ impl Spotify {
     /// Begin a login: returns Spotify's sign-in page, and catches the browser on 127.0.0.1:8898 if it is on this machine (SP-03).
     pub fn login(self: &Arc<Self>) -> Result<String, String> {
         if self.status().state == "off" {
-            return Err("This engine is built without Spotify".into());
+            return Err("This server is built without Spotify".into());
         }
         let (client_id, scopes) = self.app()?;
         let client = BasicClient::new(ClientId::new(client_id.clone()))
@@ -298,7 +298,7 @@ impl Spotify {
         if let Some(id) = &self.opts.client_id {
             return Ok((id.clone(), webapi::SCOPES));
         }
-        Err("RinkDJ needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start the engine once with --spotify-client-id <its Client ID>.".into())
+        Err("RinkDJ needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start rinkdj-rcp once with --spotify-client-id <its Client ID>.".into())
     }
 
     async fn logged_in(self: Arc<Self>, client_id: String, t: oauth2::basic::BasicTokenResponse) {
@@ -476,7 +476,7 @@ impl Spotify {
             return lookup_real(&session, link).await;
         }
         #[allow(unreachable_code)]
-        Err("This engine is built without Spotify".into())
+        Err("This server is built without Spotify".into())
     }
 
     /// Start a track at `start` seconds (SP-01). Gives the samples to play; nothing when simulated or failed.
@@ -531,7 +531,7 @@ impl Spotify {
         #[allow(unreachable_code)]
         {
             let _ = start;
-            self.fail(uri, "cannot play: this engine is built without Spotify");
+            self.fail(uri, "cannot play: this server is built without Spotify");
             None
         }
     }
@@ -543,7 +543,7 @@ impl Spotify {
             return None;
         }
         if !self.sim {
-            self.fail(uri, "cannot play: this engine is built without Spotify");
+            self.fail(uri, "cannot play: this server is built without Spotify");
         } else if sim_unavailable(uri) {
             self.fail(uri, UNPLAYABLE);
         }
@@ -845,7 +845,7 @@ impl Spotify {
         page.as_ref().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok())
     }
 
-    /// Is this the key the engine gave its own player page?
+    /// Is this the key the server gave its own player page?
     pub fn page_key_ok(&self, key: &str) -> bool {
         !key.is_empty() && key == self.page_key
     }
@@ -945,7 +945,7 @@ impl Spotify {
         }
     }
 
-    /// Stop the player's browser and remove the tap (when the engine stops).
+    /// Stop the player's browser and remove the tap (when the server stops).
     pub fn shutdown(&self) {
         self.stop_player();
     }

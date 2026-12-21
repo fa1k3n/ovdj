@@ -1,6 +1,6 @@
 #pragma once
 // Catches the browser that comes back from the Spotify sign in on 127.0.0.1:8898, and passes the address on to
-// the engine (SP-03). This lets the login work when the engine runs on another computer. When the engine runs
+// the RCP server (SP-03). This lets the login work when the server runs on another computer. When the server runs
 // here it listens on that port itself, and this one stays out of the way.
 
 #include <QObject>

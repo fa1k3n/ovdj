@@ -1,4 +1,4 @@
-//! What a key shows, and what goes between a deck's owner (the engine, or rinkdj-deck) and the device thread.
+//! What a key shows, and what goes between a deck's owner (rinkdj-deck) and the device thread.
 
 use serde::Serialize;
 

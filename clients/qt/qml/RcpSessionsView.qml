@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import RinkDJ.Core
 
-// Sessions on RCP (#23), in the engine's look (DC-09): save, save as, load, load as a new game and delete the
-// server's sessions. The teams are set here by hand, as on the engine, for a game OVR does not report (#77); while
+// Sessions on RCP (#23) (DC-40): save, save as, load, load as a new game and delete the
+// server's sessions. The teams are set here by hand for a game OVR does not report (#77); while
 // OVR is connected they come from OVR.
 Item {
     id: v

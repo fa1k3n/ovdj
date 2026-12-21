@@ -1,5 +1,5 @@
 //! The Stream Deck XL itself (SD-01, SD-06, SD-07), on a thread of its own: it finds the deck, shows the keys
-//! its owner (the engine, or rinkdj-deck) gives it, and sends key presses back. Without a deck it looks again every two seconds.
+//! its owner (rinkdj-deck) gives it, and sends key presses back. Without a deck it looks again every two seconds.
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -1,0 +1,112 @@
+*** Settings ***
+Documentation     The desktop app as a whole on RCP, against a real rinkdj-rcp (fake audio, demo clips): keys while
+...               typing, the server's address, the look, text shown as text, a change from another RCP client and the
+...               automation port. Ported from the old engine's suites 01, 02, 05, 06 and 07 (#23).
+Resource          ../resources/common.resource
+Suite Setup       Start RinkDJ
+Suite Teardown    Stop RinkDJ
+Test Teardown     Screenshot If Failed
+
+*** Test Cases ***
+The Keys Do Nothing While Typing
+    [Tags]    DC-24    DC-37
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
+    Go To    sessions
+    Type Into    team-home-name    Norrby
+    Press Key    F1
+    Press Key    Space
+    Press Key    Escape
+    Sleep    0.5s
+    RCP Log Should Not Contain    → PLAY
+    RCP Log Should Not Contain    → STOP
+    RCP Log Should Not Contain    → PAUSE
+    Type Into    team-home-name    ${EMPTY}
+
+Text Is Shown As Text
+    [Tags]    DC-13    SE-16
+    Go To    sessions
+    Type Into    session-name    <i>U16</i> & co
+    Click    btn-saveas
+    RCP Log Should Contain    → SESSION SAVE "<i>U16</i> & co"
+    Text Should Be    session-current    <i>U16</i> & co
+    Text Should Be    session-0-name    <i>U16</i> & co
+    Item Property Should Be    session-0-name    textFormat    PlainText
+    Type Into    team-home-name    Testby HC
+    Type Into    team-away-name    <b>Bold</b> IF
+    Click    btn-teams
+    RCP Log Should Contain    AWAYNAME "<b>Bold</b> IF"
+    Text Should Be    team-away-name    <b>Bold</b> IF
+    Click    session-0-delete
+    Click    session-0-delete
+    Should Not Be Visible    session-0
+
+A Change From Another RCP Client Shows Within A Second
+    [Tags]    DC-14
+    Text Should Be    sb-home-score    0
+    ${reply}=    Other Client Sends    MATCH SET HOME 3
+    Should Start With    ${reply}    202
+    Text Should Be    sb-home-score    3    timeout=1s
+    ${reply}=    Other Client Sends    MATCH SET HOMENAME "Lakeside HC" HOMECODE LHC
+    Should Start With    ${reply}    202
+    Text Should Be    sb-home-short    LHC    timeout=1s
+    ${reply}=    Other Client Sends    MATCH SET HOME 0
+    Text Should Be    sb-home-score    0    timeout=1s
+
+Every Skin Can Be Chosen And Is Remembered
+    [Tags]    DC-10
+    Go To    settings
+    FOR    ${skin}    IN    solarized-dark    solarized-light    lcars
+        Choose Skin    ${skin}
+        Go To    planning
+        Take Screenshot    ${skin}
+        Go To    settings
+    END
+    Choose Skin    solarized-light
+    Restart The Client
+    Client Setting Should Be    skin    solarized-light
+
+Cover Art Can Be Switched Off And Is Remembered
+    [Tags]    DC-11
+    Go To    settings
+    Click    toggle-covers
+    Client Setting Should Be    covers    false
+    Restart The Client
+    Client Setting Should Be    covers    false
+
+The Server's Address Can Be Changed And Is Remembered
+    [Tags]    DC-16    DC-41
+    Go To    settings
+    Type Into    server-url    127.0.0.1:1
+    Click    btn-connect
+    Client Should Be Disconnected
+    Client Setting Should Be    rcp    127.0.0.1:1
+    Text Should Contain    server-status    Connecting to 127.0.0.1:1
+    ${addr}=    RCP Address
+    Type Into    server-url    ${addr}
+    Click    btn-connect
+    Client Should Be Connected    timeout=10s
+    Client Setting Should Be    rcp    ${addr}
+    Text Should Contain    server-status    Connected to ${addr}
+    # --rcp is for one run; the setting stays
+    Restart The Client
+    Client Setting Should Be    rcp    ${addr}
+
+Only This Computer Can Drive The Client
+    [Tags]    DC-15
+    Automation Should Refuse Other Addresses
+
+*** Keywords ***
+Restart The Client
+    Stop Client
+    Start Client
+    Client Should Be Connected
+
+Choose Skin
+    [Documentation]    Clicks again if the click missed: right after Go To the view can still be moving (flaky on CI).
+    [Arguments]    ${skin}
+    Wait Until Keyword Succeeds    10s    0.5s    Click And Check Skin    ${skin}
+
+Click And Check Skin
+    [Arguments]    ${skin}
+    Click    skin-${skin}
+    Client Setting Should Be    skin    ${skin}    1s

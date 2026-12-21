@@ -2,7 +2,7 @@
 name = "rinkdj-spotify"
 version = "0.1.0"
 edition = "2024"
-description = "RinkDJ's Spotify: links, the login, and Spotify's web player in a browser whose sound is tapped into a mix; shared by the engine and RCP"
+description = "RinkDJ's Spotify: links, the login, and Spotify's web player in a browser whose sound is tapped into a mix; used by the RCP server"
 license = "GPL-3.0-only"
 
 [lib]
