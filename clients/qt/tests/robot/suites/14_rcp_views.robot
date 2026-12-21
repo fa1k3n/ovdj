@@ -83,17 +83,19 @@ Planning Shows What Each Press Plays And Moves It
     RCP Log Should Contain    → MOVE 1-20 PLAN 2 1
     Text Should Be    plan-1-20-0    › Warmup Mix
     # taken off, both its songs
-    # ✕ shows when the mouse is there
-    Click    plan-1-40-0-remove
+    # by Delete, once clicked
+    Click    plan-1-40-0
+    Press Key    Delete    item=plan-1-40-0
     RCP Log Should Contain    → CLEAR 1-40 PLAN 1 COUNT 2
     Should Not Be Visible    plan-1-40-0
-    # a song that has played stays where it is in the plan, and ✕ takes it off as any other
+    # a song that has played stays where it is in the plan, and Delete takes it off as any other
     RCP Send    PLAY 1-20
     RCP Send    STOP 1-20 MIX 0
     Text Should Be    plan-1-20-0    · Warmup Mix
     Text Should Be    plan-1-20-1    › Organ Loop
     Take Screenshot    planning-songs
-    Click    plan-1-20-0-remove
+    Click    plan-1-20-0
+    Press Key    Backspace    item=plan-1-20-0
     RCP Log Should Contain    → CLEAR 1-20 PLAN 1
     Text Should Be    plan-1-20-0    › Organ Loop
     Should Not Be Visible    plan-1-20-1
@@ -177,16 +179,33 @@ The Timeline Makes A Mix And Takes It Apart
     Click    tl-tool-mix
     Should Be Visible    tl-tool-mix-tip
     # a crossfade between two songs makes them one mix
-    Drag And Hold    tl-tool-mix    tl-1-40-song-1    0.9
+    Drag And Hold    tl-tool-mix    tl-1-40-song-1    0.2
     Item Property Should Be    tl-1-40-line    visible    true
-    Let Go    tl-1-40-song-1    0.9
+    Let Go    tl-1-40-song-1    0.2
     RCP Log Should Contain    → LOADBG 1-40 pause/organ-loop AUTO MIX 2000 PLAN 2 REPLACE
     Text Should Be    tl-1-40-0    Rock The Rink → Organ Loop
-    Text Should Be    tl-title    Between the songs
-    Text Should Be    tl-long    2 s
-    Click    tl-long-more
-    Text Should Be    tl-long    2.1 s
+    # it is a thing of its own, chosen: made longer by its ends, and by its edge
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    Click    tl-1-40-song-2-join-more
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2.1 s
+    RCP Log Should Contain    → LOADBG 1-40 pause/organ-loop AUTO MIX 2100 PLAN 2 REPLACE
+    # the line stands three seconds before it, to be heard with Space
     Take Screenshot    planning-timeline
+    Press Key    Space    item=timeline
+    RCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN 1 SEEK
+    Text Should Be    tl-play    Pause
+    Press Key    Space    item=timeline
+    Text Should Be    tl-play    Play
+    # Delete makes it a clean cut, and again: each its own press
+    Press Key    Delete    item=timeline
+    Text Should Be    tl-1-40-song-2-join    Cut
+    Text Should Be    tl-1-40-0    Rock The Rink → Organ Loop
+    Press Key    Delete    item=timeline
+    Text Should Be    tl-1-40-1    Organ Loop
+    Click    tl-first
+    Drag And Hold    tl-tool-mix    tl-1-40-song-1    0.2
+    Let Go    tl-1-40-song-1    0.2
+    Text Should Be    tl-1-40-0    Rock The Rink → Organ Loop
     # zoomed out, the whole mix is in sight
     Click    tl-zoom-less
     Click    tl-zoom-less
@@ -195,30 +214,53 @@ The Timeline Makes A Mix And Takes It Apart
     Drag    tl-1-40-song-2-end    tl-1-40-song-2
     RCP Log Should Contain    → LOADBG 1-40 pause/organ-loop SEEK 0 LENGTH
     Click    tl-1-40-song-2-fade
-    Text Should Be    tl-title    The end of the mix
     # cut short with none set, the server fades a second
-    Text Should Be    tl-fade    1 s
-    Click    tl-fade-more
-    Text Should Be    tl-fade    1.1 s
-    # heard as a press would play it, and nothing of the lane changes
-    Click    tl-listen
-    RCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN 1
-    Text Should Be    tl-listen    Stop
-    Click    tl-listen
-    Text Should Be    tl-listen    Listen to the mix
+    Text Should Be    tl-1-40-song-2-fadeout    Fade-out 1 s
+    Click    tl-1-40-song-2-fadeout-more
+    Text Should Be    tl-1-40-song-2-fadeout    Fade-out 1.1 s
+    # the transport: to the next song and back, and the whole mix from its start
+    Click    tl-first
+    Text Should Be    tl-time    0:00.0
+    Click    tl-next
+    Text Should Not Contain    tl-time    0:00.0
+    Click    tl-stop
+    Text Should Be    tl-time    0:00.0
+    Click    tl-play
+    Text Should Be    tl-play    Pause
+    # another lane clicked is the one that plays: the first is quiet, and Space starts the other
+    RCP Send    LOADBG 1-30 goals/away-horn
+    Should Be Visible    tl-1-30-song-1
+    Click    tl-1-30-0-bar
+    RCP Log Should Contain    → STOP 1-40
+    Text Should Be    tl-play    Play
+    Press Key    Space    item=timeline
+    RCP Log Should Contain    → PLAY 1-30 PREVIEW PLAN 1
+    Click    tl-stop
+    # Delete takes the chosen song away
+    Press Key    Delete    item=timeline
+    RCP Log Should Contain    → CLEAR 1-30 PLAN 1
+    Should Not Be Visible    tl-1-30-song-1
     # one song is dragged out of the mix, to another lane
     Drag    tl-1-40-song-2    tl-1-30
     RCP Log Should Contain    → MOVE 1-40 PLAN 2 1 TO 1-30
     Text Should Be    tl-1-30-0    Organ Loop
     Text Should Be    tl-1-40-0    Rock The Rink
-    # and a mix is taken apart
-    Drag    tl-tool-cut    tl-1-40-song-1
-    Text Should Be    tl-1-40-0    Rock The Rink → Away Horn
-    Click    tl-join-end
-    Text Should Be    tl-1-40-1    Away Horn
+    # the scissors: a click in a song makes two of it, that follow each other
+    Click    tl-scissors
+    Click    tl-1-40-song-1
+    Text Should Be    tl-1-40-0    Rock The Rink → Rock The Rink
+    RCP Log Should Contain    AUTO PLAN 2
+    Text Should Be    tl-1-40-song-2-join    Cut
+    Take Screenshot    planning-cut
+    Click    tl-arrow
+    # the songs to drag in are a drawer
+    Click    plan-library
+    Should Not Be Visible    plan-drawer
+    Click    plan-library
+    Should Be Visible    plan-drawer
     Click    plan-view-covers
     Should Be Visible    plan-1-40-1
-    RCP Send    CLEAR 1-40 PLAN 1 COUNT 2
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 3
     RCP Send    CLEAR 1-30 PLAN 1
     Should Not Be Visible    plan-1-30-0
 

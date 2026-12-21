@@ -12,6 +12,8 @@ class Settings : public QObject {
     Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY fullScreenChanged)
     /// The height of every lane in the timeline, px.
     Q_PROPERTY(int laneHeight READ laneHeight WRITE setLaneHeight NOTIFY laneHeightChanged)
+    /// Planning's drawer of songs is open.
+    Q_PROPERTY(bool library READ library WRITE setLibrary NOTIFY libraryChanged)
     /// Planning's timeline instead of its covers (#98).
     Q_PROPERTY(bool timeline READ timeline WRITE setTimeline NOTIFY timelineChanged)
     Q_PROPERTY(bool covers READ covers WRITE setCovers NOTIFY coversChanged)
@@ -32,6 +34,8 @@ public:
     void setSkin(const QString &skin);
     int laneHeight() const { return m_laneHeight; }
     void setLaneHeight(int px);
+    bool library() const { return m_library; }
+    void setLibrary(bool on);
     bool timeline() const { return m_timeline; }
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
@@ -72,6 +76,7 @@ signals:
     void fullScreenChanged();
     void coversChanged();
     void timelineChanged();
+    void libraryChanged();
     void laneHeightChanged();
     void deckChanged();
     void deckSkinChanged();
@@ -85,6 +90,7 @@ private:
     bool m_fullScreen;
     bool m_covers;
     bool m_timeline;
+    bool m_library;
     int m_laneHeight;
     bool m_deck;
     QString m_deckSkin;

@@ -255,6 +255,9 @@ private slots:
         QCOMPARE(does([&] { views->setPart("1-60", 2, 1, 4); }), "LOADBG 1-60 goals/b SEEK 1000 LENGTH 3000 AUTO MIX 1000 PLAN 2 REPLACE");
         QCOMPARE(does([&] { views->setFade("1-60", 2, 0); }), "LOADBG 1-60 goals/b SEEK 0 LENGTH 5000 AUTO MIX 1000 FADE 200 PLAN 2 REPLACE"); // never a pop
         QCOMPARE(does([&] { views->removeAlone("1-60", 1); }), "CLEAR 1-60 PLAN 1 | LOADBG 1-60 goals/b SEEK 0 LENGTH 5000 PLAN 1 REPLACE");
+        // cut in two: the first part has its way in, the second follows at once and has the end
+        QCOMPARE(does([&] { views->cutSong("1-60", 2, 0, 2, 5); }), "LOADBG 1-60 goals/b SEEK 2000 LENGTH 3000 AUTO PLAN 3 | LOADBG 1-60 goals/b SEEK 0 LENGTH 2000 AUTO MIX 1000 PLAN 2 REPLACE");
+        QCOMPARE(does([&] { views->cutSong("1-60", 2, 0, .2, 5); }), "");
         QCOMPARE(does([&] { views->listen("1-60", 2, 3.5); }), "PLAY 1-60 PREVIEW PLAN 2 SEEK 3500");
     }
     void theSongsToDragIn() {

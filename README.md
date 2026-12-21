@@ -21,8 +21,8 @@ In Planning each pad is a lane of what its presses play. Songs and whole mixes a
 
 ![Planning by the second: the songs of a mix with their waveforms, a cut, a crossfade and a fade-out](assets/planning-timeline.png)
 
-Its timeline shows the lanes by the second. Drop a cut, a crossfade or a delay between two songs to make them a mix, drag
-where they start and end, and listen to how they meet.
+Its timeline shows the lanes by the second. Drop a crossfade or a delay between two songs to make them a mix, cut a song in two
+with the scissors, drag where songs start and end, delete what you select, and press Space to hear it.
 
 ## How it fits together
 

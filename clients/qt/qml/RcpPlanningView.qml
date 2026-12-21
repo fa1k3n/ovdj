@@ -4,7 +4,7 @@ import RinkDJ.Core
 
 // Planning (#98): every pad's mixes in play order, as covers. One frame is what one press plays: a song, or songs that
 // follow each other by themselves, their covers overlapping. A frame is dragged as one, to another place or another
-// pad; a song of the music folder or of Spotify is dragged in from the right. The pads are the tracks: dragged by their
+// pad; a song of the music folder or of Spotify is dragged in from the drawer at the left. The pads are the tracks: dragged by their
 // names, renamed, added and taken away here too. Pads are named, never numbered.
 Item {
     id: v
@@ -101,6 +101,8 @@ Item {
         else
             RcpViews.moveMix(h.addr, h.mix, t.addr, t.before)
     }
+    // Space: the timeline's lane, from its line; in the covers what sounds is paused, as elsewhere
+    function space() { if (byTime) line.item.playPause(); else RcpGame.pauseResume() }
     focus: true
     Keys.onEscapePressed: e => { e.accepted = !!held; letGo() }
 
@@ -221,9 +223,21 @@ Item {
                 }
             }
         }
-        Txt { visible: !v.byTime; anchors.left: views.right; anchors.leftMargin: 14; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14
+        // the songs to drag in: a drawer at the left
+        Rectangle {
+            id: shelf
+            objectName: "plan-library"
+            readonly property bool on: AppSettings.library
+            anchors.left: views.right; anchors.leftMargin: 10
+            width: 42; height: 38; radius: Rink.radius
+            color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : pull.containsMouse ? Rink.line : Rink.panel2
+            border.width: 1; border.color: on ? Rink.acc : Rink.line
+            RcpIcon { anchors.centerIn: parent; size: 18; stroke: 2; name: "M4 5h16M4 10h16M4 15h9M4 20h9"; color: parent.on ? Rink.strong : Rink.mute }
+            MouseArea { id: pull; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.library = !AppSettings.library }
+        }
+        Txt { visible: !v.byTime; anchors.left: shelf.right; anchors.leftMargin: 14; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14
               color: v.told ? Rink.strong : Rink.mute
-              text: v.told ? v.told.name : qsTr("One frame is one press. The coloured one is next: click another to choose it. Drag to move.") }
+              text: v.told ? v.told.name : qsTr("One frame is one press. The coloured one is next: click another to choose it. Drag to move, Delete takes it off.") }
         Row {
             id: keys
             visible: !v.byTime
@@ -245,13 +259,13 @@ Item {
         id: line
         anchors.fill: parent
         active: v.byTime
-        sourceComponent: RcpTimeline { inset: views.width + 14 }
+        sourceComponent: RcpTimeline { inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {
         id: rows
         anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
-        anchors.left: parent.left; anchors.right: library.left; anchors.rightMargin: 14
+        x: library.visible ? library.width + 14 : 0; width: parent.width - x
         visible: !v.byTime
         clip: true
         contentHeight: col.height
@@ -449,21 +463,12 @@ Item {
                                     activeFocusOnTab: true
                                     Keys.onReturnPressed: RcpViews.makeMixNext(lane.s.addr, index)
                                     Keys.onDeletePressed: RcpViews.removeMix(lane.s.addr, index)
+                                    Keys.onPressed: e => { if (e.key === Qt.Key_Backspace) { RcpViews.removeMix(lane.s.addr, index); e.accepted = true } }
                                     Grab {
                                         anchors.fill: parent
                                         movable: frame.st !== "p"
                                         what: ({ addr: lane.s.addr, mix: frame.index, songs: frame.modelData.songs, name: frame.modelData.name, st: frame.st, color: lane.tint })
                                         onTapped: { frame.forceActiveFocus(); RcpViews.makeMixNext(lane.s.addr, frame.index) }
-                                    }
-                                    Rectangle {
-                                        objectName: "plan-" + lane.s.addr + "-" + frame.index + "-remove"
-                                        visible: frame.st !== "p"
-                                        opacity: frame.over || frame.activeFocus || !AppSettings.covers ? 1 : 0
-                                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
-                                        width: 24; height: 24; radius: 12
-                                        color: off.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .5) : Qt.alpha(RcpLook.bg, .75)
-                                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: Rink.strong }
-                                        MouseArea { id: off; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.removeMix(lane.s.addr, frame.index) }
                                     }
                                 }
                             }
@@ -499,9 +504,10 @@ Item {
 
     Rectangle {
         id: library
-        anchors.bottom: parent.bottom; anchors.right: parent.right
-        width: v.byTime ? 360 : Math.max(260, Math.min(340, parent.width * .25))
-        height: v.byTime ? 176 : rows.height
+        objectName: "plan-drawer"
+        visible: AppSettings.library
+        anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: parent.bottom
+        width: Math.max(260, Math.min(320, parent.width * .24))
         radius: 12; color: RcpLook.panel; border.width: 1; border.color: RcpLook.line
         Field {
             id: search
