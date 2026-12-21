@@ -145,6 +145,9 @@ The Timeline Makes A Mix And Takes It Apart
     # a lane is opened by a click on it
     Click    tl-1-40-0
     Should Be Visible    tl-1-40-song-3
+    # the tools are icons, named under the mouse
+    Click    tl-tool-mix
+    Should Be Visible    tl-tool-mix-tip
     # a crossfade between two songs makes them one mix
     Drag And Hold    tl-tool-mix    tl-1-40-song-1    0.9
     Item Property Should Be    tl-1-40-line    visible    true

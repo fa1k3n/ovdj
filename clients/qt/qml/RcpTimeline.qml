@@ -117,7 +117,7 @@ Item {
         landed.restart()
         if (h.kind === "tool") {
             RcpViews.setJoin(g.addr, g.place, h.tool, h.sec)
-            if (h.tool !== "end" && g.addr === opened) pick(g.addr, g.place, "join")
+            if (g.addr === opened) pick(g.addr, g.place, "join")
         } else if (h.kind === "new")
             RcpViews.insertSong(h.clip, g.addr, g.place, g.joined)
         else if (h.kind === "mix" || (h.alone && !g.joined))
@@ -227,23 +227,28 @@ Item {
     // ---- the tools
     Row {
         id: tools
-        x: t.inset; height: 40; spacing: 8
-        Txt { height: parent.height; text: qsTr("Drop between two songs"); px: 13; color: Rink.mute; rightPadding: 4 }
+        x: t.inset; z: 50; height: 40; spacing: 8
         Repeater {
             model: [{ tool: "cut", sec: 0, text: qsTr("Cut"), icon: "M4 6h5v12H4M20 6h-5v12h5M12 3v18" },
                     { tool: "mix", sec: 2, text: qsTr("Crossfade"), icon: "M4 6c8 0 8 12 16 12M4 18c8 0 8-12 16-12" },
-                    { tool: "delay", sec: 1, text: qsTr("Delay"), icon: "M5 12h.1M12 12h.1M19 12h.1" },
-                    { tool: "end", sec: 0, text: qsTr("End of mix"), icon: "M6 6h12v12H6z" }]
+                    { tool: "delay", sec: 1, text: qsTr("Delay"), icon: "M3 6h5v12H3zM16 6h5v12h-5zM12 6v2M12 11v2M12 16v2" }]
             Rectangle {
                 id: chip
                 required property var modelData
                 objectName: "tl-tool-" + modelData.tool
-                width: face.width + 26; height: 38; radius: Rink.pillRadius(38)
+                property string text: modelData.text
+                width: 46; height: 38; radius: Rink.pillRadius(38)
                 color: over.containsMouse ? Rink.line : "transparent"
                 border.width: 1; border.color: Rink.mix(Rink.acc, Rink.panel, .5)
-                Row { id: face; anchors.centerIn: parent; spacing: 8
-                    RcpIcon { name: chip.modelData.icon; size: 16; stroke: 2.2; color: Rink.strong; anchors.verticalCenter: parent.verticalCenter }
-                    Txt { text: chip.modelData.text; px: 14; font.weight: Font.DemiBold; color: Rink.strong; anchors.verticalCenter: parent.verticalCenter } }
+                RcpIcon { anchors.centerIn: parent; name: chip.modelData.icon; size: 20; stroke: 2; color: Rink.strong }
+                // its name, while the mouse is on it
+                Rectangle {
+                    objectName: chip.objectName + "-tip"
+                    visible: over.containsMouse && !t.held
+                    y: parent.height + 6; width: tip.implicitWidth + 20; height: 30; radius: 7
+                    color: RcpLook.bg; border.width: 1; border.color: RcpLook.line
+                    Txt { id: tip; x: 10; height: parent.height; text: qsTr("%1: drag it between two songs").arg(chip.modelData.text); px: 13; color: Rink.strong }
+                }
                 Grab { id: over; anchors.fill: parent
                        what: ({ kind: "tool", addr: "", tool: chip.modelData.tool, sec: chip.modelData.sec, songs: [], name: chip.modelData.text, long: 0 }) }
             }
@@ -314,10 +319,9 @@ Item {
                             for (let m = 0; m < ms.length; ++m)
                                 for (let i = 0; i < ms[m].songs.length; ++i) {
                                     if (ms[m].st === "p" || (!m && !i) || (i && !wide)) continue
-                                    if (h.tool === "end" && !i) continue // it is one already
                                     // Spotify plays one song at a time: two of its songs only follow each other after a pause
                                     const was = i ? ms[m].songs[i - 1] : ms[m - 1].songs[ms[m - 1].songs.length - 1]
-                                    if ((h.tool === "cut" || h.tool === "mix") && was.spotify && ms[m].songs[i].spotify) continue
+                                    if (h.tool !== "delay" && was.spotify && ms[m].songs[i].spotify) continue
                                     const at = i ? geo[m].x + geo[m].songs[i].x : (geo[m].x + geo[m - 1].x + geo[m - 1].w) / 2
                                     if (!best || Math.abs(at - x) < Math.abs(best.x - x))
                                         best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, x: at }
