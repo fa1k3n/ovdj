@@ -137,6 +137,152 @@ impl<S: Source> Source for Mixed<S> {
     }
 }
 
+/// The song a [`Splice`] goes on with.
+struct Follow {
+    src: Box<dyn Source + Send>,
+    /// The frame of the splice where the song before is over; None: where its file ends.
+    at: Option<u64>,
+    /// The frames of the crossfade before that; 0 is a cut.
+    fade: u64,
+    /// It starts inside its file, so its first moment is ramped up.
+    inside: bool,
+}
+
+/// Between a file's voice and its [`Splice`].
+#[derive(Default)]
+struct SpliceCtl {
+    /// What it goes on with, to take; `Some(None)` calls it off.
+    next: Mutex<Option<Option<Follow>>>,
+    /// The frame at which it went on, plus one; 0: it did not since it was asked.
+    switched: AtomicU64,
+}
+
+/// One file after another, each starting at the exact sample (#98): a cut, or a crossfade with the same loudness all through.
+struct Splice {
+    cur: Box<dyn Source + Send>,
+    channels: ChannelCount,
+    rate: SampleRate,
+    ctl: Arc<SpliceCtl>,
+    next: Option<Follow>,
+    /// The song before, in the crossfade.
+    old: Option<Box<dyn Source + Send>>,
+    /// The ramp up of `cur`: the frames done and in all; `old` goes down by it.
+    ramp: (u64, u64),
+    frames: u64,
+    poll: u16,
+    buf: Vec<Sample>,
+    i: usize,
+}
+
+impl Splice {
+    /// A song cut in its middle is ramped so that it does not click, ms: out before the cut, and in after it, short enough to
+    /// keep the attack of a beat.
+    const OUT_MS: u64 = 3;
+    const IN_MS: u64 = 1;
+
+    fn new(cur: Box<dyn Source + Send>, ctl: Arc<SpliceCtl>) -> Splice {
+        let (channels, rate) = (cur.channels(), cur.sample_rate());
+        Splice { cur, channels, rate, ctl, next: None, old: None, ramp: (0, 0), frames: 0, poll: 0, buf: Vec::new(), i: 0 }
+    }
+
+    fn go_on(&mut self, n: Follow) {
+        let old = std::mem::replace(&mut self.cur, n.src);
+        self.old = (n.fade > 0).then_some(old);
+        self.ramp = (
+            0,
+            if n.fade > 0 {
+                n.fade
+            } else if n.inside {
+                Self::IN_MS * self.rate.get() as u64 / 1000
+            } else {
+                0
+            },
+        );
+        self.ctl.switched.store(self.frames + 1, Ordering::Release);
+    }
+
+    /// The next frame, in `buf`; false at the end.
+    fn frame(&mut self) -> bool {
+        if self.poll == 0 {
+            self.poll = POLL;
+            if let Ok(mut n) = self.ctl.next.try_lock() {
+                if let Some(n) = n.take() {
+                    self.next = n;
+                }
+            }
+        }
+        self.poll -= 1;
+        if self.next.as_ref().is_some_and(|n| n.at.is_some_and(|at| self.frames + n.fade >= at)) {
+            let n = self.next.take().expect("next");
+            self.go_on(n);
+        }
+        let ch = self.channels.get() as usize;
+        self.i = 0;
+        loop {
+            self.buf.clear();
+            self.buf.extend(self.cur.by_ref().take(ch));
+            if self.buf.len() == ch {
+                break;
+            }
+            // Its file is over: the next one goes on in the same frame.
+            let Some(mut n) = self.next.take() else {
+                self.buf.clear();
+                return false;
+            };
+            n.fade = 0;
+            self.go_on(n);
+        }
+        if let Some(Follow { at: Some(at), fade: 0, .. }) = self.next {
+            let out = (Self::OUT_MS * self.rate.get() as u64 / 1000).max(1);
+            let left = at - self.frames;
+            if left < out {
+                self.buf.iter_mut().for_each(|x| *x *= left as f32 / out as f32);
+            }
+        }
+        let (done, all) = self.ramp;
+        if done < all {
+            let t = done as f64 / all as f64;
+            let up = if self.old.is_some() { crate::sound::fade_gain(t) } else { t } as f32;
+            self.buf.iter_mut().for_each(|x| *x *= up);
+            if let Some(old) = &mut self.old {
+                let down = crate::sound::fade_gain(1.0 - t) as f32;
+                self.buf.iter_mut().for_each(|x| *x += old.next().unwrap_or(0.0) * down);
+            }
+            self.ramp.0 += 1;
+        } else {
+            self.old = None;
+        }
+        self.frames += 1;
+        true
+    }
+}
+
+impl Iterator for Splice {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        if self.i >= self.buf.len() && !self.frame() {
+            return None;
+        }
+        self.i += 1;
+        Some(self.buf[self.i - 1])
+    }
+}
+
+impl Source for Splice {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
 /// Both sides (all channels) of a song to one: the mean of each frame (`mono = true`, for a PA with one input).
 pub struct Mono<S> {
     inner: S,
@@ -436,8 +582,28 @@ impl Legs {
 /// A file.
 struct FileVoice {
     legs: Rc<Legs>,
+    splice: Arc<SpliceCtl>,
+    channels: ChannelCount,
+    rate: SampleRate,
     from: u64,
     length: Option<u64>,
+    /// The frame of the splice at which this file started.
+    base: u64,
+    /// Where the file told ahead starts, and its length.
+    next: Option<(u64, Option<u64>)>,
+}
+
+/// A file's sound from `from` ms, and its length.
+fn open_file(path: &Path, from: u64) -> Result<(Decoder<std::io::BufReader<std::fs::File>>, Option<u64>), String> {
+    let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
+    let mut dec = Decoder::try_from(file).map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
+    let length = dec.total_duration().map(|d| d.as_millis() as u64);
+    if from > 0 {
+        if let Err(e) = dec.try_seek(Duration::from_millis(from)) {
+            eprintln!("sound: {}: cannot seek to {from} ms: {e}", path.display());
+        }
+    }
+    Ok((dec, length))
 }
 
 impl Voice for FileVoice {
@@ -454,7 +620,37 @@ impl Voice for FileVoice {
         self.legs.stop();
     }
     fn heard(&self) -> Heard {
-        Heard { position: Some(self.from + self.legs.ctl.played()), length: self.length, ended: self.legs.ctl.ended() }
+        let frames = self.legs.ctl.played.load(Ordering::Relaxed) / (1_000_000_000 / self.rate.get() as u64);
+        let ms = frames.saturating_sub(self.base) * 1000 / self.rate.get() as u64;
+        Heard { position: Some(self.from + ms), length: self.length, ended: self.legs.ctl.ended() }
+    }
+    fn follow(&mut self, next: Option<(&Path, u64)>, at: Option<u64>, fade: u64) -> Result<bool, String> {
+        let frames = |ms: u64| ms * self.rate.get() as u64 / 1000;
+        let (told, next) = match next {
+            None => (None, None),
+            Some((path, from)) => {
+                let (dec, length) = open_file(path, from)?;
+                let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
+                let src: Box<dyn Source + Send> =
+                    if same { Box::new(dec) } else { Box::new(rodio::source::UniformSourceIterator::new(dec, self.channels, self.rate)) };
+                let at = at.map(|ms| self.base + frames(ms.saturating_sub(self.from)));
+                (Some(Follow { src, at, fade: frames(fade), inside: from > 0 }), Some((from, length)))
+            }
+        };
+        self.next = next;
+        *lock(&self.splice.next) = Some(told);
+        Ok(true)
+    }
+    fn switched(&mut self) -> bool {
+        let at = self.splice.switched.swap(0, Ordering::Acquire);
+        if at == 0 {
+            return false;
+        }
+        self.base = at - 1;
+        if let Some((from, length)) = self.next.take() {
+            (self.from, self.length) = (from, length);
+        }
+        true
     }
 }
 
@@ -638,16 +834,11 @@ impl<B: Backend> Speakers<B> {
 impl<B: Backend> Device for Speakers<B> {
     fn open(&mut self, channel: u32, path: &Path, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
         // The file is checked even without a device, so a missing file shows before the match.
-        let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
-        let mut dec = Decoder::try_from(file).map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
-        let length = dec.total_duration().map(|d| d.as_millis() as u64);
-        if from > 0 {
-            if let Err(e) = dec.try_seek(Duration::from_millis(from)) {
-                eprintln!("sound: {}: cannot seek to {from} ms: {e}", path.display());
-            }
-        }
-        let Some(legs) = self.voice(channel, Box::new(dec), Arc::default()) else { return Ok(None) };
-        Ok(Some(Box::new(FileVoice { legs, from, length })))
+        let (dec, length) = open_file(path, from)?;
+        let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
+        let src = Splice::new(Box::new(dec), splice.clone());
+        let Some(legs) = self.voice(channel, Box::new(src), Arc::default()) else { return Ok(None) };
+        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None })))
     }
 
     #[cfg(feature = "spotify")]
@@ -1260,5 +1451,87 @@ mod tests {
         let mut m = Mixed::new(SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(1000).unwrap(), sound), ctl.clone());
         assert_eq!(m.by_ref().count(), 2000);
         assert_eq!(ctl.played(), 800, "the 200 ms of silence before it are not counted");
+    }
+
+    /// The left side of what the device plays, frame by frame, as frame numbers of the file ([`wav`]).
+    fn frames(fake: &Fake, n: usize) -> Vec<f32> {
+        fake.pull("default", 2 * n).chunks(2).map(|f| f[0] * 10_000.0).collect()
+    }
+    fn playing(fake: &Fake, path: &Path) -> Box<dyn Voice> {
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("default", false)])]);
+        s.check(0);
+        let mut v = s.open(1, path, 0).unwrap().unwrap();
+        v.levels(&full());
+        v
+    }
+
+    /// Requirements: RP-95.
+    #[test]
+    fn a_cut_is_at_the_exact_sample() {
+        let f = wav(8000);
+        let fake = Fake::with(&[]);
+        let mut v = playing(&fake, f.path());
+        frames(&fake, 1000);
+        // At 500 ms (frame 4000) go on from 750 ms (frame 6000).
+        assert!(v.follow(Some((f.path(), 750)), Some(500), 0).unwrap());
+        assert!(!v.switched());
+        let out = frames(&fake, 4000);
+        for (i, x) in out.iter().enumerate() {
+            let at = 1000 + i;
+            // 3 ms out before the cut and 1 ms in after it, so that it does not click.
+            if at < 4000 - 24 {
+                assert!((x - at as f32).abs() < 1.0, "frame {at}: {x}");
+            } else if at >= 4000 + 8 {
+                assert!((x - (at + 2000) as f32).abs() < 1.0, "frame {at}: {x}");
+            }
+        }
+        assert!(v.switched() && !v.switched(), "said once");
+        let ms = v.heard().position.unwrap();
+        assert!((875..=883).contains(&ms), "where it is in the new song, by the 64 frames it takes at a time: {ms}");
+        // Again, from the new song: over a crossfade of 100 ms, ending at 950 ms of it.
+        assert!(v.follow(Some((f.path(), 0)), Some(950), 100).unwrap());
+        let out = frames(&fake, 1500);
+        // It is past where the new song should start: at once then, from the next 64 frames it takes (frame 5056). Half way,
+        // 400 frames in, the old one is at 7456 and the new one at 400, each at 0.707: as loud as either alone.
+        let half = out[56 + 400];
+        assert!((half - std::f32::consts::FRAC_1_SQRT_2 * 7856.0).abs() < 3.0, "{half}");
+        assert!((out[56 + 800 + 10] - 810.0).abs() < 1.0, "then the new one alone");
+        assert!(v.switched());
+        // Called off: the song plays on.
+        assert!(v.follow(Some((f.path(), 0)), Some(300), 0).unwrap());
+        assert!(v.follow(None, None, 0).unwrap());
+        let out = frames(&fake, 3000);
+        assert!(out.windows(2).all(|w| (w[1] - w[0] - 1.0).abs() < 1.0), "no jump");
+        assert!(!v.switched());
+        assert!(v.follow(Some((Path::new("/nothing/here.wav"), 0)), None, 0).is_err());
+    }
+
+    /// Requirements: RP-95.
+    #[test]
+    fn a_file_that_ends_goes_on_without_a_gap() {
+        let (a, b) = (wav(3000), wav(2000));
+        let fake = Fake::with(&[]);
+        let mut v = playing(&fake, a.path());
+        v.follow(Some((b.path(), 0)), None, 0).unwrap();
+        let out = frames(&fake, 5000);
+        for i in [2000, 2998, 2999, 3001, 3002, 3100, 4999] {
+            let want = if i < 3000 { i } else { i - 3000 } as f32;
+            assert!((out[i] - want).abs() < 1.0, "frame {i}: {} not {want}", out[i]);
+        }
+        frames(&fake, 100);
+        assert!(v.switched() && v.heard().ended);
+    }
+
+    /// A cut between two parts of real files, to a file of samples: how exact it is, by `RINKDJ_CUT="a.mp3 10090 b.flac 15150 out.f32"`.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn measure_a_cut() {
+        let w = std::env::var("RINKDJ_CUT").unwrap();
+        let w: Vec<&str> = w.split(' ').collect();
+        let fake = Fake::with(&[]);
+        let mut v = playing(&fake, Path::new(w[0]));
+        v.follow(Some((Path::new(w[2]), w[3].parse().unwrap())), Some(w[1].parse().unwrap()), 0).unwrap();
+        let out = fake.pull("default", 2 * 44_100 * 14);
+        std::fs::write(w[4], out.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>()).unwrap();
     }
 }

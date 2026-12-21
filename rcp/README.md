@@ -443,10 +443,10 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 
 | Command | Reply |
 |---|---|
-| `LOADBG ch-layer clip [SEEK ms] [MIX ms] [AT n] [REPLACE]` | `202`. **Adds** the song to the lane: the first is the cue, later ones wait behind it in order. `AT n` puts it at entry n (1 is the cue, up to one past the last). `REPLACE` takes the place of the cue (with `AT n`, of entry n), as LOADBG does in CasparCG. `403` for an `AT` out of range, `404` for no such clip |
+| `LOADBG ch-layer clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms\|DELAY ms] [AT n] [REPLACE]` | `202`. **Adds** the song to the lane: the first is the cue, later ones wait behind it in order. `AT n` puts it at entry n (1 is the cue, up to one past the last). `REPLACE` takes the place of the cue (with `AT n`, of entry n), as LOADBG does in CasparCG. `403` for an `AT` out of range, `404` for no such clip |
 | `CLEAR ch-layer` | `202`: the lane's song ends (`END … CLEARED`, not to Played) and the cue goes; what waits stays, its first now the cue |
 | `CLEAR ch-layer n` | `202`: entry n goes (1 is the cue; the next moves up); a playing song is left alone. `403` for no entry n |
-| `MOVE ch-layer from to` | `202`: the entry at position `from` moves to `to` in one step (1 is the cue: moving to 1 makes it the next one played, as NEXT/PREV did; moving the cue away moves the next one up). `LOADBG` when the cue changed and `WAITING` when what waits did, so every screen updates. `403` for a position out of range, `402` for one missing, `401` for a bare channel or no such lane. One command, so it cannot race with another screen or a song ending, as CLEAR and LOADBG AT could |
+| `MOVE ch-layer from to [COUNT n] [TO ch-layer]` | `202`: `COUNT n` moves that many entries from `from` on as one, `TO` moves them to another lane (see [Mixes](#mixes-98)). Without them: the entry at position `from` moves to `to` in one step (1 is the cue: moving to 1 makes it the next one played, as NEXT/PREV did; moving the cue away moves the next one up). `LOADBG` when the cue changed and `WAITING` when what waits did, so every screen updates. `403` for a position out of range, `402` for one missing, `401` for a bare channel or no such lane. One command, so it cannot race with another screen or a song ending, as CLEAR and LOADBG AT could |
 | `STOP ch-layer [MIX ms]` | `202`: the song ends (`END … STOPPED`) and goes to Played. The cue stays, so the next press plays the next song, never the same one again. STOP never starts the next song, even on an AUTO lane. A covered lane that is stopped stays gone; a lane below comes back only when nothing else sounds |
 | `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
@@ -478,6 +478,37 @@ itself). In a normal match (`setup standard` in the session files) Intermission 
 lowest layer first on each channel (`MIX 800` for Stop music, `MIX 0` for Stop now). Stopping the top lane first
 would leave nothing sounding on the channel, so a covered lane (the break music under a goal song) would resume
 for a moment before its own STOP arrived; bottom-up, it is gone first and nothing resumes.
+
+### Mixes (#98)
+
+Songs can follow each other by themselves on one press. There is no word for the whole in RCP; each entry says how it
+starts, as in CasparCG, and a mix is a song followed by `AUTO` ones:
+
+```
+LOADBG 1-60 goals/next-episode LENGTH 10090
+LOADBG 1-60 goals/song-2 SEEK 15150 LENGTH 16850 AUTO
+LOADBG 1-60 goals/next-episode SEEK 41000 LENGTH 11500 AUTO MIX 1000
+LOADBG 1-60 goals/champions SEEK 38000 LENGTH 20000
+```
+
+- **`LENGTH ms`**: this entry plays that much of the song from its `SEEK`. The song's start and end points on the lane
+  (`START`, `ENDPOINT`) neither count for it nor change, so a song can be there several times, each with its own part.
+- **`AUTO`**: it starts by itself when the one before ends: as a cut, over `MIX ms`, or after `DELAY ms` of silence
+  (`403` with both, or for a `DELAY` without `AUTO`). On an entry that is started by a press it changes nothing.
+- An entry without `AUTO` waits for the next press, except on an AUTO lane, which goes on over the lane's `MIX`.
+- What follows a song that is **stopped or replaced** by itself goes to Played with it: the next press starts the next mix.
+  A song that fails is skipped, and the mix goes on.
+- **In a pause** (`DELAY`) the lane holds the channel as a playing one does. `DELAY {"layer","delay"}` says it began, for how
+  long, and `"delay":null` that it was called off; the lane's `INFO` has `"delay"`. `STOP` ends the mix there, and `PLAY`
+  does not wait.
+- `LOADBG`, `WAITING` (and its `played`) and `INFO` carry `"end"` (ms in the song), `"auto"`, `"mix"` and `"delay"` for such
+  an entry; saved states, sessions and game types keep them.
+
+**How exact.** Between two files the server tells the sound edge the next song 3 s ahead, and the playing voice goes on with
+it at the exact sample, not when the server's clock comes round. Measured from the samples played, on both sides of a cut:
+0 samples off for WAV, FLAC and MP3 (M4A starts 23 ms early in its file, wherever it is started: its encoder's padding).
+A cut in the middle of a song is ramped (3 ms out, 1 ms in) so that it does not click; a file that plays to its end goes
+straight on. A song on Spotify starts by the clock, and two of them cannot sound at once.
 
 ## Lanes
 

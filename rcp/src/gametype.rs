@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{AUTO_MIX, Audio, Core, Lane, is_spotify};
+use crate::core::{AUTO_MIX, Audio, Core, Cue, Lane, is_spotify};
 use crate::line::{Addr, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
 
@@ -80,7 +80,8 @@ pub struct GtLane {
     pub pad: bool,
     /// The prepared playlist in order (the first is the cue), each with its start point in ms and its end point
     /// (#77), if any.
-    pub clips: Vec<(String, u64, Option<u64>)>,
+    /// Each with its end point on the lane.
+    pub clips: Vec<(SavedCue, Option<u64>)>,
 }
 
 /// Untrusted text in a message: one line, at most 40 characters, quoted.
@@ -203,14 +204,14 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
     Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, pad, clips })
 }
 
-fn clip(who: &str, n: usize, c: &Value) -> Result<(String, u64, Option<u64>), String> {
+fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
     let bad =
         || format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms, \"end\": ms}}", n + 1);
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= 500 && !s.chars().any(char::is_control);
     match c {
-        Value::String(s) if ok(s) => Ok((s.clone(), 0, None)),
+        Value::String(s) if ok(s) => Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None }, None)),
         Value::Object(o) => {
-            if o.keys().any(|k| k != "clip" && k != "seek" && k != "end") {
+            if o.keys().any(|k| !["clip", "seek", "end", "length", "auto", "mix", "delay"].contains(&k.as_str())) {
                 return Err(bad());
             }
             let s = o.get("clip").and_then(Value::as_str).filter(|s| ok(s)).ok_or_else(bad)?;
@@ -223,7 +224,20 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(String, u64, Option<u64>), St
                 None | Some(Value::Null) => None,
                 Some(v) => Some(v.as_u64().filter(|e| *e > seek).ok_or_else(bad)?),
             };
-            Ok((s.to_string(), seek, end))
+            // An entry's own part, and how it follows the one before (#98).
+            let ms = |k: &str| match o.get(k) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => v.as_u64().map(Some).ok_or_else(bad),
+            };
+            let auto = match o.get("auto") {
+                None | Some(Value::Null) => false,
+                Some(v) => v.as_bool().ok_or_else(bad)?,
+            };
+            let (length, mix, delay) = (ms("length")?, ms("mix")?, ms("delay")?);
+            if length == Some(0) || length.is_some() && end.is_some() || delay.is_some() && (!auto || mix.is_some()) {
+                return Err(bad());
+            }
+            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay }, end))
         }
         _ => Err(bad()),
     }
@@ -252,11 +266,20 @@ pub fn to_json(gt: &GameType) -> Value {
             let clips: Vec<Value> = l
                 .clips
                 .iter()
-                .map(|(c, s, e)| match (s, e) {
-                    (0, None) => c.clone().into(),
-                    (s, None) => json!({"clip": c, "seek": s}),
-                    (0, Some(e)) => json!({"clip": c, "end": e}),
-                    (s, Some(e)) => json!({"clip": c, "seek": s, "end": e}),
+                .map(|(c, end)| {
+                    let mut v = json!({"clip": c.clip});
+                    if c.seek > 0 {
+                        v["seek"] = c.seek.into();
+                    }
+                    for (k, ms) in [("end", *end), ("length", c.length), ("mix", c.mix), ("delay", c.delay)] {
+                        if let Some(ms) = ms {
+                            v[k] = ms.into();
+                        }
+                    }
+                    if c.auto {
+                        v["auto"] = true.into();
+                    }
+                    if v.as_object().is_some_and(|o| o.len() == 1) { c.clip.clone().into() } else { v }
                 })
                 .collect();
             v.insert("clips".into(), clips.into());
@@ -274,20 +297,28 @@ pub fn to_json(gt: &GameType) -> Value {
     Value::Object(v)
 }
 
-/// A lane's whole playlist in the order it plays from the start: what it played (oldest first), the song
-/// playing (not a preview), the cue and what waits, each song once. With each its start and end point on the lane.
-fn playlist(l: &Lane) -> Vec<(String, u64, Option<u64>)> {
-    let mut out: Vec<(String, u64, Option<u64>)> = Vec::new();
-    let all = l
+/// A lane's whole playlist in the order it plays from the start: what it played (oldest first), the song playing (not a
+/// preview), the cue and what waits. Each song once, with its start and end point on the lane; where songs follow each
+/// other by themselves or have parts of their own (#98), every entry as it is.
+fn playlist(l: &Lane) -> Vec<(SavedCue, Option<u64>)> {
+    let all: Vec<Cue> = l
         .played
         .iter()
         .rev()
-        .map(|c| c.clip.as_str())
-        .chain(l.fg.as_ref().filter(|f| !f.preview).map(|f| f.clip.as_str()))
-        .chain(l.bg.iter().chain(&l.waiting).map(|c| c.clip.as_str()));
-    for c in all {
-        if !out.iter().any(|(x, ..)| x == c) {
-            out.push((c.to_string(), l.starts.get(c).copied().unwrap_or(0), l.ends.get(c).copied()));
+        .cloned()
+        .chain(l.fg.iter().filter(|f| !f.preview).map(|f| f.played()))
+        .chain(l.bg.iter().chain(&l.waiting).cloned())
+        .collect();
+    let mixes = all.iter().any(|c| c.piece != Default::default());
+    let mut out: Vec<(SavedCue, Option<u64>)> = Vec::new();
+    for c in &all {
+        if c.piece.length.is_some() {
+            out.push((crate::state::cue(c), None));
+        } else if mixes || !out.iter().any(|(x, _)| x.clip == c.clip) {
+            let seek = l.starts.get(&c.clip).copied().unwrap_or(0);
+            let c = SavedCue { seek, mix: c.mix.filter(|_| c.piece.auto), ..crate::state::cue(c) };
+            let end = l.ends.get(&c.clip).copied();
+            out.push((c, end));
         }
     }
     out
@@ -350,7 +381,9 @@ fn found(core: &Core, clip: &str, spotify_on: bool) -> bool {
 fn missing_json(core: &Core, gt: &GameType, spotify_on: bool) -> Vec<Value> {
     gt.lanes
         .iter()
-        .flat_map(|l| l.clips.iter().filter(|(c, ..)| !found(core, c, spotify_on)).map(|(c, ..)| json!({"lane": l.addr.to_string(), "clip": c})))
+        .flat_map(|l| {
+            l.clips.iter().filter(|(c, _)| !found(core, &c.clip, spotify_on)).map(|(c, _)| json!({"lane": l.addr.to_string(), "clip": c.clip}))
+        })
         .collect()
 }
 
@@ -405,7 +438,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
         let mut cues = Vec::new();
         let mut starts = BTreeMap::new();
         let mut ends = BTreeMap::new();
-        for (clip, seek, end) in &l.clips {
+        for (entry, end) in &l.clips {
+            let (clip, seek) = (&entry.clip, &entry.seek);
             // A start point past the song's end (another file of that name here) starts at 0; an end point past
             // it plays to the end.
             let length = core.media.get(clip).map(|i| i.length);
@@ -413,7 +447,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
                 Some(n) if *seek >= n => 0,
                 _ => *seek,
             };
-            if seek > 0 {
+            if seek > 0 && entry.length.is_none() {
                 starts.insert(clip.clone(), seek);
             }
             if let Some(e) = end.filter(|e| length.is_none_or(|n| *e < n) && *e > seek) {
@@ -422,7 +456,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             if is_spotify(clip) && spotify_on && !core.media.contains_key(clip) && !learn.contains(clip) {
                 learn.push(clip.clone());
             }
-            cues.push(SavedCue { clip: clip.clone(), seek, mix: None });
+            cues.push(SavedCue { seek, ..entry.clone() });
         }
         let mut cues = cues.into_iter();
         let saved = SavedLane {
@@ -719,5 +753,19 @@ mod tests {
             ]
         );
         assert!(core.channels.values().flat_map(|c| c.lanes.values()).all(|l| l.color.is_some() && l.icon.is_some()));
+    }
+
+    /// Requirements: RP-93.
+    #[test]
+    fn a_mix_is_kept_in_a_game_type() {
+        let file = r#"{"format":"FMT","version":1,"name":"G","lanes":[{"lane":"1-60","name":"Home goal","clips":[
+            {"clip":"goals/a","length":10000},{"clip":"goals/b","seek":15000,"length":16000,"auto":true},
+            {"clip":"goals/a","seek":41000,"length":11000,"auto":true,"mix":1000},{"clip":"goals/b","auto":true,"delay":500},"goals/a"]}]}"#
+            .replace("FMT", FORMAT);
+        let gt = parse(&file).unwrap();
+        assert_eq!(parse(&to_json(&gt).to_string()).unwrap(), gt);
+        for bad in ["\"length\":0", "\"length\":5,\"end\":9", "\"delay\":5", "\"auto\":true,\"mix\":1,\"delay\":5", "\"auto\":3"] {
+            assert!(parse(&file.replace("\"length\":10000", bad)).is_err(), "{bad}");
+        }
     }
 }

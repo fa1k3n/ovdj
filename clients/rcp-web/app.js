@@ -107,7 +107,7 @@ function stoppableLanes(channels) {
   const out = [];
   for (const c of Object.keys(channels).sort((a, b) => a - b)) {
     const layers = (channels[c] && channels[c].layers) || {};
-    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended) out.push(`${c}-${l}`);
+    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l]) out.push(`${c}-${l}`);
   }
   return out;
 }

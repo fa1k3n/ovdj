@@ -175,6 +175,7 @@ private:
     void refreshTracks();
     /// Ask for the tracks again when an event names a streaming track not known yet (once per track).
     void noteClips(const QJsonObject &body);
+    void setDelay(const QString &layer, const QJsonValue &ms);
     void keepalive();
     QString send(const QString &line, Callback done, bool keepalive);
 

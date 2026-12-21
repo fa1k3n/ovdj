@@ -276,6 +276,24 @@ void RcpClient::handle(RcpMessage m) {
     }
 }
 
+void RcpClient::setDelay(const QString &layer, const QJsonValue &ms) {
+    const QString ch = layer.section('-', 0, 0), l = layer.section('-', 1, 1);
+    QJsonObject chans = m_state["channels"].toObject();
+    QJsonObject chan = chans[ch].toObject();
+    QJsonObject layers = chan["layers"].toObject();
+    QJsonObject lane = layers[l].toObject();
+    if (ms.isDouble())
+        lane["delay"] = ms;
+    else if (lane.contains("delay"))
+        lane.remove("delay");
+    else
+        return;
+    layers[l] = lane;
+    chan["layers"] = layers;
+    chans[ch] = chan;
+    m_state["channels"] = chans;
+}
+
 static QJsonObject merged(QJsonObject into, const QJsonObject &from) {
     for (auto it = from.begin(); it != from.end(); ++it)
         into[it.key()] = it.value();
@@ -298,6 +316,9 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
         chan["layers"] = layers;
         chans[ch] = chan;
         m_state["channels"] = chans;
+    } else if (name == "DELAY") {
+        // The pause before a song (#98): it can be stopped as a song can.
+        setDelay(body.value("layer").toString(), body.value("delay"));
     } else if (name == "SESSION") {
         m_state["session"] = body;
         refreshSessions();

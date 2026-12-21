@@ -61,6 +61,15 @@ pub trait Voice {
     fn pause(&mut self);
     fn play(&mut self);
     fn stop(&mut self);
+    /// Go on with another file by itself (#98): `next` is it and where in it, when this one is at `at` ms (None: at the end of
+    /// its file), over the last `fade` ms; None calls it off. False: this voice cannot.
+    fn follow(&mut self, _next: Option<(&Path, u64)>, _at: Option<u64>, _fade: u64) -> Result<bool, String> {
+        Ok(false)
+    }
+    /// It went on with the other file since the last time this was asked.
+    fn switched(&mut self) -> bool {
+        false
+    }
     /// What the voice played: where it is in the song, from the samples played.
     fn heard(&self) -> Heard;
 }
@@ -165,6 +174,10 @@ pub enum Report {
     Position { lane: Addr, take: u64, ms: u64, length: Option<u64> },
     /// The lane's song played to its end.
     Ended { lane: Addr, take: u64 },
+    /// The song told ahead ([`Audio::Next`]) started, at its exact moment: the lane plays it now.
+    Switched { lane: Addr, take: u64 },
+    /// The song told ahead cannot start by itself.
+    NoNext { lane: Addr, take: u64 },
 }
 
 /// How often the playing lanes' positions go back, in ms.
@@ -531,6 +544,19 @@ impl<D: Device> Sound<D> {
                     Err(error) => reports.push(Report::Failed { lane: *lane, error }),
                 }
             }
+            Audio::Next { lane, next } => {
+                let path = next.as_ref().map(|n| (self.locate.path(&n.clip), n));
+                let Some(l) = self.lanes.get_mut(lane) else { return reports };
+                let done = match (&path, l.now.as_mut()) {
+                    (None, Some(p)) => p.voice.follow(None, None, 0),
+                    (Some((Some(file), n)), Some(p)) => p.voice.follow(Some((file, n.from)), n.at, n.fade),
+                    _ => Ok(false),
+                };
+                // Then the lane goes on by the clock, and what is wrong with the file is said when it starts.
+                if next.is_some() && !matches!(done, Ok(true)) {
+                    reports.push(Report::NoNext { lane: *lane, take: l.take });
+                }
+            }
             Audio::Stop { lane, fade } => {
                 if let Some(l) = self.lanes.get_mut(lane) {
                     l.held = None;
@@ -696,6 +722,9 @@ impl<D: Device> Sound<D> {
             });
             // The timing, from what the playing voice played.
             if let Some(p) = l.now.as_mut().filter(|p| p.then == Then::Play && !p.paused && p.wait.is_none()) {
+                if p.voice.switched() {
+                    reports.push(Report::Switched { lane: *a, take: l.take });
+                }
                 let h = p.voice.heard();
                 if h.ended {
                     if !std::mem::replace(&mut p.told_end, true) {
