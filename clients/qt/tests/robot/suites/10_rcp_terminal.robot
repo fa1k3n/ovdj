@@ -190,3 +190,37 @@ The Connection Comes Back With The Server
     Start RCP Server
     RCP Should Be Connected    timeout=10s
     RCP Log Should Contain    ← 201 SUBSCRIBE OK    timeout=5s
+
+Tab Completes A Streaming Track By Its Title Or Artist
+    [Tags]    DC-36
+    [Documentation]    No Spotify here: the server knows four invented tracks from its file of tracks learned, as after
+    ...    a restart. The client asks for them (STREAMING TRACKS); the list shows "title – artist", the line gets the clip.
+    Click    term-clear
+    Stop RCP Server
+    Seed Streaming Tracks    streaming-tracks.json
+    Start RCP Server
+    RCP Should Be Connected    timeout=10s
+    RCP Log Should Contain    → STREAMING TRACKS    timeout=5s
+    RCP Log Should Contain    Zamboni Waltz    timeout=5s
+    Type Into    term-input    LOADBG 1-60 rock
+    Press Key    Tab    item=term-input
+    Should Be Visible    term-completions
+    Text Should Be    term-cand-0    Rock And Roll Part Ice – Blue Line Band
+    Text Should Be    term-cand-1    Rock The Rink – The Zambonis
+    Text Should Be    term-input    LOADBG 1-60 rock
+    Terminal Shot    tracks
+    Press Key    Down    item=term-input
+    Press Key    Return    item=term-input
+    Should Not Be Visible    term-completions
+    Text Should Be    term-input    LOADBG 1-60 spotify:track:0RinkDjFixtureTrack001${SPACE}
+    # by the artist, one candidate: straight into the line; the server takes the clip
+    Type Into    term-input    LOADBG 1-60 crew
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    LOADBG 1-60 spotify:track:0RinkDjFixtureTrack004${SPACE}
+    Press Key    Return    item=term-input
+    RCP Log Should Contain    ← 202 LOADBG OK
+    # files still complete by their names
+    Type Into    term-input    LOADBG 1-60 goals/r
+    Press Key    Tab    item=term-input
+    Text Should Be    term-input    LOADBG 1-60 goals/rock-the-rink${SPACE}
+    Type Into    term-input    ${EMPTY}

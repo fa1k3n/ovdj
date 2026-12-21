@@ -1039,9 +1039,19 @@ mod tests {
         for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "VERSION", "BYE"] {
             assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
-        for l in
-            ["SUBSCRIBE", "INFO", "CLS", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "STREAMING", "STREAMING SPOTIFY", "STREAMING TRACKS"]
-        {
+        for l in [
+            "SUBSCRIBE",
+            "INFO",
+            "CLS",
+            "MIXER 1 DUCK",
+            "MATCH LOG",
+            "SESSION LIST",
+            "LANE LIST",
+            "START 1-60 a",
+            "STREAMING",
+            "STREAMING SPOTIFY",
+            "STREAMING TRACKS",
+        ] {
             assert!(!cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
         for l in [

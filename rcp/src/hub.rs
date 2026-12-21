@@ -840,7 +840,8 @@ impl Hub {
             }
             // Kept for the next start (#42).
             if new {
-                let json = serde_json::to_string(&state::Tracks { version: state::VERSION, tracks: self.streaming_tracks() }).expect("tracks as JSON");
+                let json =
+                    serde_json::to_string(&state::Tracks { version: state::VERSION, tracks: self.streaming_tracks() }).expect("tracks as JSON");
                 if let Err(e) = self.store.put_tracks(json) {
                     eprintln!("{e}");
                 }
