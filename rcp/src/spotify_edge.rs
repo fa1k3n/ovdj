@@ -73,6 +73,7 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
         Done::Refused(code)
     };
     match op {
+        JobOp::Waveform(_) => Done::Refused(501), // the server's own (`crate::wave`)
         JobOp::Login => match sp.login() {
             Ok(url) => Done::Url(url),
             Err(e) => refused(503, e),

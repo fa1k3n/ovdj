@@ -217,6 +217,12 @@ pub enum Command {
     GameType(GameTypeOp),
     Pause(Addr),
     Resume(Addr),
+    /// `CALL ch-layer SEEK ms` (#94, as in CasparCG): the song playing or paused on the lane goes on from there. The
+    /// lane's start point stays.
+    Seek {
+        addr: Addr,
+        ms: u64,
+    },
     Stop {
         addr: Addr,
         mix: Option<u64>,
@@ -248,6 +254,8 @@ pub enum Command {
     },
     Cls(Option<String>),
     Cinf(String),
+    /// `WAVEFORM clip` (#94): how loud the file is along its length, to draw it.
+    Waveform(String),
     Info(Option<Addr>),
     /// `HELLO version name [TOKEN token]`: the token a paired screen was given by `PAIR`.
     Hello {
@@ -291,7 +299,7 @@ impl Command {
     pub fn reads_only(&self) -> bool {
         self.before_pairing()
             || match self {
-                Command::Subscribe(_) | Command::Unsubscribe | Command::Info(_) | Command::Cls(_) | Command::Cinf(_) => true,
+                Command::Subscribe(_) | Command::Unsubscribe | Command::Info(_) | Command::Cls(_) | Command::Cinf(_) | Command::Waveform(_) => true,
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
@@ -622,6 +630,19 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "CLS" => Command::Cls(p.first().cloned()),
         "CINF" => Command::Cinf(p.first().ok_or(Refusal::Missing)?.clone()),
+        "WAVEFORM" => {
+            none_after(1)?;
+            Command::Waveform(p.first().ok_or(Refusal::Missing)?.clone())
+        }
+        "CALL" => {
+            let addr = lane(p, 0)?;
+            // SEEK is the only one built of CasparCG's calls.
+            if !p.get(1).ok_or(Refusal::Missing)?.eq_ignore_ascii_case("SEEK") {
+                return Err(Refusal::Bad);
+            }
+            none_after(3)?;
+            Command::Seek { addr, ms: num(p.get(2).ok_or(Refusal::Missing)?)? }
+        }
         "INFO" => Command::Info(p.first().map(|s| parse_addr(s).ok_or(Refusal::NoLane)).transpose()?),
         "HELLO" => {
             let version = p.first().ok_or(Refusal::Missing)?.clone();
@@ -1030,6 +1051,9 @@ mod tests {
             parse("PLAY 2-20 ALONGSIDE MIX 5").cmd,
             Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false })
         );
+        assert_eq!(parse("CALL 1-60 seek 41300").cmd, Ok(Command::Seek { addr: a, ms: 41_300 }));
+        assert_eq!(parse("CALL 1-60 SEEK").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("CALL 1-60 LOOP 1").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800) }));
         // Playback commands take one lane, as in CasparCG: a bare channel is no lane.
         for l in ["STOP 1", "STOP 1 MIX 800", "PAUSE 1", "RESUME 1", "CLEAR 1", "LOADBG 1 goals/x"] {
@@ -1097,6 +1121,7 @@ mod tests {
             "SESSION LIST",
             "LANE LIST",
             "START 1-60 a",
+            "WAVEFORM goals/a",
             "STREAMING",
             "STREAMING SPOTIFY",
             "STREAMING TRACKS",

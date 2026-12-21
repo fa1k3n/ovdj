@@ -4,6 +4,7 @@
 #include "rcpline.h"
 #include "rcprules.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <algorithm>
@@ -20,6 +21,16 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
     connect(game, &RcpGame::ticked, this, &RcpViews::scoreChanged);
     connect(client, &RcpClient::clipsChanged, this, &RcpViews::build);
     connect(client, &RcpClient::tracksChanged, this, &RcpViews::build);
+    // a file may have changed, and another server has its own
+    auto forget = [this] {
+        m_waves.clear();
+        emit waveformsChanged();
+    };
+    connect(client, &RcpClient::subscribed, this, forget);
+    connect(client, &RcpClient::event, this, [forget](const QString &name) {
+        if (name == "MEDIA")
+            forget();
+    });
     connect(client, &RcpClient::sessionsChanged, this, &RcpViews::sessionsChanged);
     // the game chosen is marked in the list
     connect(game, &RcpGame::changed, this, &RcpViews::buildGames);
@@ -378,8 +389,52 @@ void RcpViews::clearEnd(const QString &addr, const QString &clip) { send(QString
 
 void RcpViews::startAtPlayhead(const QString &addr, const QString &clip) {
     const double at = playhead(addr, clip);
-    if (at >= 0)
-        send(QString("START %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(at * 1000)), "Start point");
+    if (at < 0)
+        return;
+    // heard past the end point: that one goes, or the server refuses a start after it
+    const QJsonValue end = lane(addr).value("ends").toObject().value(clip);
+    if (end.isDouble() && at * 1000 >= end.toDouble())
+        clearEnd(addr, clip);
+    setStart(addr, clip, at);
+}
+
+void RcpViews::setStart(const QString &addr, const QString &clip, double sec) {
+    if (!addr.isEmpty() && !clip.isEmpty())
+        send(QString("START %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(std::max(0.0, sec) * 1000)), "Start point");
+}
+
+void RcpViews::setEnd(const QString &addr, const QString &clip, double sec) {
+    if (addr.isEmpty() || clip.isEmpty())
+        return;
+    if (sec * 1000 >= m_client->clipLength(clip) - 50)
+        clearEnd(addr, clip);
+    else
+        send(QString("ENDPOINT %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(sec * 1000)), "End point");
+}
+
+void RcpViews::playFrom(const QString &addr, const QString &clip, double sec) {
+    if (addr.isEmpty() || clip.isEmpty())
+        return;
+    const qint64 ms = qint64(std::max(0.0, sec) * 1000);
+    if (playhead(addr, clip) >= 0)
+        send(QString("CALL %1 SEEK %2").arg(addr).arg(ms), "Play from here");
+    else
+        send(QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(addr, RcpLine::quote(clip)).arg(ms), "Preview");
+}
+
+QVariantList RcpViews::waveform(const QString &clip) {
+    if (clip.isEmpty() || clip.startsWith("spotify:") || !m_client->connected())
+        return {};
+    if (const auto it = m_waves.constFind(clip); it != m_waves.constEnd())
+        return *it;
+    m_waves.insert(clip, {}); // asked once
+    m_client->request("WAVEFORM " + RcpLine::quote(clip), [this, clip](const RcpMessage &m) {
+        if (!m.ok())
+            return; // a line without one
+        m_waves[clip] = m.json().value("peaks").toArray().toVariantList();
+        emit waveformsChanged();
+    });
+    return {};
 }
 
 // ---------- Sessions ----------

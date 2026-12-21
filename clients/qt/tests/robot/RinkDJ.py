@@ -57,6 +57,23 @@ class RinkDJ:
     ]
 
     @keyword
+    def make_music_folder(self):
+        """A music folder with one song, `test/quiet-then-loud`: 20 s, a quiet half and a loud one."""
+        import array
+        import math
+        import wave
+        folder = Path(tempfile.mkdtemp(prefix="rinkdj-music-"))
+        (folder / "test").mkdir()
+        rate = 8000
+        with wave.open(str(folder / "test/quiet-then-loud.wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(array.array("h", (int((6000 if i < 10 * rate else 24000) * math.sin(i / 5) * (0.6 + 0.4 * math.sin(i / 1500)))
+                                            for i in range(20 * rate))).tobytes())
+        return str(folder)
+
+    @keyword
     def start_rcp_server(self, *extra):
         """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the

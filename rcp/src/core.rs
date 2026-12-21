@@ -506,7 +506,12 @@ impl Core {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
                 self.lane(*addr)?.fails = 0;
-                let seek = self.seek_for(*addr, clip, *seek, info.length)?;
+                // A preview changes nothing of the lane (#94): its SEEK is for this once, and may be past the end point.
+                let seek = match seek {
+                    Some(ms) if *preview && *ms < info.length => *ms,
+                    Some(_) if *preview => return Err(403),
+                    _ => self.seek_for(*addr, clip, *seek, info.length)?,
+                };
                 let dip = self.dips(*addr, clip, true);
                 let mix = mix.unwrap_or(0);
                 if self.lane(*addr)?.fg.is_some() {
@@ -555,6 +560,26 @@ impl Core {
                 match lane.fg.as_ref().ok_or(403u16)?.run {
                     Run::Running => {}
                     _ => self.wake(*addr, 0, now, &mut fx),
+                }
+                Reply::Ok
+            }
+            Command::Seek { addr, ms } => {
+                let clip = self.lane(*addr)?.fg.as_ref().filter(|f| f.sounding()).ok_or(403u16)?.clip.clone();
+                let file = self.clip(&clip)?.length;
+                if *ms >= file {
+                    return Err(403);
+                }
+                let lane = self.lane(*addr)?;
+                // From past the end point it plays to the end of the song, this once.
+                let end = lane.ends.get(&clip).copied().filter(|e| *e < file && e > ms);
+                let fg = lane.fg.as_mut().expect("fg");
+                (fg.pos, fg.start, fg.since) = (*ms, *ms, now);
+                (fg.end, fg.length) = (end, end.unwrap_or(file));
+                let paused = fg.run == Run::Paused;
+                fx.ev("SEEK", json!({"layer": addr.to_string(), "clip": clip, "position": ms, "length": fg.length}));
+                fx.audio.push(Audio::Start { lane: *addr, clip, from: *ms, fade_in: 0 });
+                if paused {
+                    fx.audio.push(Audio::Pause { lane: *addr, fade: 0 });
                 }
                 Reply::Ok
             }
@@ -1989,6 +2014,47 @@ mod tests {
 
     fn output_event(fx: &Fx) -> Value {
         Value::Object(fx.events.iter().find(|e| e.name == "OUTPUT").expect("OUTPUT").body.clone())
+    }
+
+    /// Requirements: RP-90.
+    #[test]
+    fn a_song_goes_on_from_another_place() {
+        let mut c = core();
+        let seek = |ms| Command::Seek { addr: at(60), ms };
+        assert_eq!(c.apply(&seek(1_000), 0).unwrap_err(), 403, "nothing plays");
+        c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
+        c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
+        let play = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false };
+        c.apply(&play, 0).unwrap();
+        let (_, fx) = c.apply(&seek(20_000), 1_000).unwrap();
+        assert_eq!(fx.events[0].name, "SEEK");
+        assert_eq!(Value::Object(fx.events[0].body.clone()), json!({"layer": "1-60", "clip": "goals/a", "position": 20_000, "length": 40_000}));
+        assert_eq!(fx.audio, [Audio::Start { lane: at(60), clip: "goals/a".into(), from: 20_000, fade_in: 0 }]);
+        let info = c.info(Some(at(60)), 3_000).unwrap();
+        assert_eq!((&info["foreground"]["position"], &info["starts"]["goals/a"]), (&json!(22_000), &json!(5_000)), "the start point stays");
+        // Past the end point it plays on; past the song's end it does not go.
+        c.apply(&seek(50_000), 3_000).unwrap();
+        assert!(c.tick(4_000).events.is_empty());
+        assert_eq!(c.apply(&seek(100_000), 4_000).unwrap_err(), 403);
+        // Paused it moves and stays paused.
+        c.apply(&Command::Pause(at(60)), 4_000).unwrap();
+        let (_, fx) = c.apply(&seek(7_000), 5_000).unwrap();
+        assert_eq!(fx.audio[1], Audio::Pause { lane: at(60), fade: 0 });
+        let fg = c.info(Some(at(60)), 9_000).unwrap()["foreground"].clone();
+        assert_eq!((&fg["position"], &fg["paused"]), (&json!(7_000), &json!(true)));
+    }
+
+    /// Requirements: RP-90.
+    #[test]
+    fn a_preview_from_another_place_leaves_the_start_point() {
+        let mut c = core();
+        c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
+        c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
+        let from = |ms| Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(ms), mix: None, alongside: false, preview: true };
+        let (_, fx) = c.apply(&from(50_000), 0).unwrap();
+        assert_eq!(fx.events[0].body["position"], 50_000);
+        assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"]["goals/a"], 5_000);
+        assert_eq!(c.apply(&from(100_000), 0).unwrap_err(), 403);
     }
 
     /// Requirements: RP-72, RP-74.

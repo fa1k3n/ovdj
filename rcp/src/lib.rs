@@ -33,6 +33,8 @@ pub mod speakers;
 #[cfg(feature = "spotify")]
 pub mod spotify_edge;
 pub mod state;
+#[cfg(all(feature = "server", feature = "sound"))]
+pub mod wave;
 
 /// The protocol version that HELLO accepts.
 pub const PROTOCOL: &str = "0.1";
