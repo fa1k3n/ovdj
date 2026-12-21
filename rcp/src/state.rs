@@ -1,5 +1,5 @@
-//! What the server keeps on disk: its state (DATA/rcp-state.json, after every change) and the saved sessions
-//! (DATA/sessions/NAME.rcp.json). The files follow the save rules of `rinkdj-store` (#2): written whole through a
+//! What the server keeps on disk: its state (DATA/rcp-state.json, after every change), the saved sessions
+//! (DATA/sessions/NAME.rcp.json) and the streaming tracks it has learned (DATA/rcp-streaming-tracks.json, #42). The files follow the save rules of `rinkdj-store` (#2): written whole through a
 //! temporary file, a `.bak` of the last but one, and a damaged file kept aside with the backup used instead.
 //!
 //! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, LOOP, volume), what each has cued, what
@@ -321,6 +321,32 @@ pub trait Store: Send {
     fn put_screens(&mut self, _json: String) -> Result<(), String> {
         Ok(())
     }
+    /// The streaming tracks learned so far, as JSON (see [`Tracks`]); None when there are none yet.
+    fn tracks(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// Keep the streaming tracks learned, at once.
+    fn put_tracks(&mut self, _json: String) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// The streaming tracks the server has learned (from `STREAMING LINK`, and the lengths it asked for), so their
+/// titles, artists and lengths are known after a restart too (#42): `STREAMING TRACKS` lists them, `CINF` knows them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Tracks {
+    pub version: u32,
+    pub tracks: Vec<SavedTrack>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedTrack {
+    pub clip: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub artist: Option<String>,
+    pub length: u64,
 }
 
 /// The files in DATA.
@@ -334,6 +360,8 @@ pub struct DiskStore {
 pub const STATE_FILE: &str = "rcp-state.json";
 /// The paired screens and their tokens, readable by the server's user only.
 pub const SCREENS_FILE: &str = "rcp-screens.json";
+/// The streaming tracks learned (#42).
+pub const TRACKS_FILE: &str = "rcp-streaming-tracks.json";
 const SESSION_EXT: &str = ".rcp.json";
 
 impl DiskStore {
@@ -430,6 +458,19 @@ impl Store for DiskStore {
         let path = self.data.join(SCREENS_FILE);
         rinkdj_store::write_private(&path, json.as_bytes()).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
+
+    fn tracks(&mut self) -> Result<Option<String>, String> {
+        match rinkdj_store::load::<serde_json::Value>(&self.data.join(TRACKS_FILE)) {
+            Loaded::Missing => Ok(None),
+            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
+            Loaded::Broken(why) => Err(why),
+        }
+    }
+
+    fn put_tracks(&mut self, json: String) -> Result<(), String> {
+        let path = self.data.join(TRACKS_FILE);
+        rinkdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
+    }
 }
 
 /// A store in memory, shared by its clones (so a test can restart the hub on the same "disk").
@@ -440,6 +481,7 @@ pub struct MemStore(Arc<Mutex<Mem>>);
 struct Mem {
     state: Option<String>,
     screens: Option<String>,
+    tracks: Option<String>,
     sessions: BTreeMap<String, SessionFile>,
     clock: u64,
 }
@@ -463,6 +505,13 @@ impl Store for MemStore {
     }
     fn put_screens(&mut self, json: String) -> Result<(), String> {
         self.mem().screens = Some(json);
+        Ok(())
+    }
+    fn tracks(&mut self) -> Result<Option<String>, String> {
+        Ok(self.mem().tracks.clone())
+    }
+    fn put_tracks(&mut self, json: String) -> Result<(), String> {
+        self.mem().tracks = Some(json);
         Ok(())
     }
     fn list(&mut self) -> Vec<SessionFile> {
