@@ -103,6 +103,9 @@ struct Match {
 
 /// The server's state as far as the deck shows it.
 struct State {
+    /// The streaming tracks' own names, by clip; without one a song's name is made from its clip.
+    QHash<QString, QString> titles;
+    QString title(const QString &clip) const;
     QList<Lane> lanes;
     /// Channel → duck level (1.0: not ducked).
     QMap<int, double> duck;

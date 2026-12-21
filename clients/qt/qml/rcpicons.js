@@ -27,6 +27,8 @@ var paths = {
     trophy: "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4",
     swap: "M4 8h14l-3-3M20 16H6l3 3",
     flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+    fullscreen: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+    window: "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
     star: "m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z",
     clock: circle(12, 12, 8.5) + "M12 7v5l3.5 2"
 };

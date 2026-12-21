@@ -68,6 +68,10 @@ A Spotify Link Adds Its Track To The Pad
     RCP Log Should Contain    → LOADBG 1-60 spotify:track:${TRACK}
     Text Should Contain    toast    Added Sim 4uLU6h 1 to Home goal
     Text Should Be    track-0    Sim 4uLU6h 1
+    # In-game names it the same, not "Spotify track"
+    Go To    in-game
+    Text Should Contain    rcp-pad-song-1-60    Sim 4uLU6h 1
+    Go To    tracks
     Text Should Be    add-link    ${EMPTY}
     # its cover is shown, not made-up art (#82)
     Click    track-0

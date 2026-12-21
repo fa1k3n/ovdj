@@ -7,6 +7,7 @@ Text {
     property real px: 15
     color: Rink.ink
     font.family: num ? Rink.mono : Rink.font
+    font.features: num ? { "tnum": 1 } : {} // digits of one width, so that times do not jump
     font.pixelSize: px
     font.capitalization: u ? Rink.caps : Font.MixedCase
     font.letterSpacing: u ? Rink.tracking * px : 0

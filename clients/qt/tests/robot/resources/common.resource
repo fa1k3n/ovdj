@@ -19,10 +19,7 @@ Screenshot If Failed
 
 Go To
     [Arguments]    ${view}
-    # In-game is the RCP screen over the whole window (#14): its nav leads to the other views
-    ${ingame}=    Run Keyword And Return Status    Should Be Visible    rcp-ingame    timeout=0.3s
-    IF    ${ingame} and '${view}' != 'in-game'    Click    rcp-nav-planning
-    Click    nav-${view}
+    Click    rcp-nav-${view}
     IF    '${view}' == 'in-game'
         Should Be Visible    rcp-ingame
     ELSE

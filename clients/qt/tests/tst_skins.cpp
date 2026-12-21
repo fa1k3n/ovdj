@@ -5,7 +5,7 @@
 
 class TestSkins : public QObject {
     Q_OBJECT
-    const QStringList skins{"lcars", "solarized-dark", "solarized-light"};
+    const QStringList skins{"dark", "light", "lcars", "solarized-dark", "solarized-light"};
     const QStringList colours{"bg", "panel", "panel2", "line", "ink", "strong", "mute", "onAcc", "acc", "home", "away", "pause", "blue",
                               "pen", "warn", "danger", "ok", "warm", "ice", "boards", "rblue", "rred", "led", "sb"};
 private slots:

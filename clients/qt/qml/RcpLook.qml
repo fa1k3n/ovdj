@@ -5,7 +5,7 @@ import RinkDJ.Core
 // The look of the RCP In-game screen, as the approved #14 mockups (design/ux/14-*.png) and the web screen's style.css:
 // dark, or Solarized light with the skin Solarized Light (DC-31). Pad text sizes from RcpGame.padText (DC-32).
 QtObject {
-    readonly property bool light: AppSettings.skin === "solarized-light"
+    readonly property bool light: AppSettings.skin === "light"
     readonly property color bg: light ? "#fdf6e3" : "#0d1f26"
     readonly property color panel: light ? Qt.rgba(253 / 255, 246 / 255, 227 / 255, .9) : Qt.rgba(17 / 255, 39 / 255, 47 / 255, .82)
     readonly property color panel2: light ? "#eee8d5" : "#173a40"

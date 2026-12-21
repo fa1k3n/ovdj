@@ -13,7 +13,7 @@ Rectangle {
     radius: Rink.pillRadius(height)
     opacity: enabled ? 1 : 0.45
     color: kind === "acc" ? Rink.acc : kind === "red" ? Rink.danger : ma.containsMouse ? Rink.line : Rink.panel2
-    border.width: Rink.lcars || kind ? 0 : 1
+    border.width: kind ? 0 : 1
     border.color: Rink.line
     activeFocusOnTab: true
     Keys.onReturnPressed: if (enabled) clicked()
@@ -30,7 +30,7 @@ Rectangle {
             u: true
             px: b.size
             font.weight: Font.DemiBold
-            color: b.kind ? Rink.onAcc : Rink.strong
+            color: b.kind ? Rink.accInk : Rink.strong
             anchors.verticalCenter: parent.verticalCenter
         }
     }

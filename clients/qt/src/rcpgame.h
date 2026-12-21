@@ -177,6 +177,8 @@ private:
     void buildLive();
     void saveSheet();
 
+    /// A song's name: a streaming track's own, else made from the clip.
+    QString titleOf(const QString &clip) const;
     RcpClient *m_client;
     bool m_up = false, m_wasUp = false;
     QStringList m_padOrder, m_hiddenPads;
