@@ -22,4 +22,4 @@ pub mod keys;
 #[cfg(feature = "helper")]
 pub mod rcp;
 
-pub use face::{COLS, Event, Frame, KEYS, KeyFace, ROWS, SKINS, mmss};
+pub use face::{COLS, Event, Frame, ICONS, KEYS, KeyFace, ROWS, SKINS, mmss};

@@ -1,4 +1,4 @@
-//! rinkdj-deck: drives a Stream Deck XL as an RCP client (requirements/04-sd-stream-deck.md, SD-11 to SD-16).
+//! rinkdj-deck: drives a Stream Deck XL as an RCP client (requirements/04-sd-stream-deck.md, SD-11 to SD-19).
 //! The desktop app starts it when its Stream Deck setting is on; it also runs on its own, beside Companion.
 
 use std::path::PathBuf;

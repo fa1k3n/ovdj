@@ -1,6 +1,6 @@
 # rinkdj-deck
 
-The Stream Deck XL over RCP (requirements/04-sd-stream-deck.md, SD-11 to SD-16). `rinkdj-deck` is a small helper
+The Stream Deck XL over RCP (requirements/04-sd-stream-deck.md, SD-11 to SD-19). `rinkdj-deck` is a small helper
 that drives the deck as an ordinary RCP client of `rinkdj-rcp`: TCP to the server, `HELLO 0.1 deck-<hostname>`,
 `SUBSCRIBE`, a keepalive `PING` every 5 s, every command tagged with `REQ`, and a reconnect with backoff. The
 desktop app starts it when its Stream Deck setting is on and stops it when it quits; it also runs on its own, so a
@@ -45,16 +45,19 @@ the music, in per cent (the web screen's default).
     0  1  2  3  4  5  6  7    lane pads (every lane but the presets): by channel, the highest layer first
     8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | – | Stop now
     16 17 18 19 20 21 22 23   Home +1, Home −1, score, Away +1, Away −1, clock, period, New game
-    24 … 31                   more lane pads, then the presets (2-20 and up)
+    24 … 31                   more lane pads, then the sound-effect pads (lanes set PAD ON)
 
-With the default lanes the top row is Home goal, Away goal, Penalty, Power play, Break music, Intermission and
-Crowd SFX. The keys are worked out from the server's state only (SUBSCRIBE, INFO and the events), never from the
+With the standard game type the top row is Home goal, Away goal, Penalty, Power play, Break music and
+Intermission, and Crowd SFX (a sound-effect pad) starts the bottom row. A lane key shows the lane's own colour
+(`COLOR`) and icon (`ICON`: a built-in name, drawn with the deck's pictures, or SVG path data, drawn as one path
+clipped to the icon's box) when the server has them; without them the key picks both by the lane's name, as
+before. The keys are worked out from the server's state only (SUBSCRIBE, INFO and the events), never from the
 deck's own presses, by the same rules as the web screen (`clients/rcp-web/app.js`):
 
 | Key | Sends |
 |---|---|
-| A lane pad | `PLAY ch-layer`; when it plays, `STOP ch-layer MIX 800`. Channel 2 (Crowd SFX) adds `ALONGSIDE`. Shows the lane's name, and Cued (with the song), the time left (lit), Covered, Paused or Nothing cued (gray) |
-| A preset (2-20 and up) | `PLAY ch-layer "clip" ALONGSIDE` (its one sound, by name, so the cue stays); when it plays, `STOP ch-layer MIX 800` |
+| A lane pad | `PLAY ch-layer`; when it plays, `STOP ch-layer MIX 800`. Shows the lane's name, and Cued (with the song), the time left (lit), Covered, Paused or Nothing cued (gray) |
+| A sound-effect pad (`PAD ON`) | `PLAY ch-layer "clip" ALONGSIDE` (its one sound, by name, so the cue stays); when it plays, `STOP ch-layer MIX 800` |
 | Stop music | `STOP ch-layer MIX 800` for every sounding or covered lane, the lowest layer first on each channel |
 | Stop now | The same with `MIX 0`; set apart at the end of the row |
 | Pause / Resume | `PAUSE` or `RESUME` of the top lane that plays (never a toggle) |
