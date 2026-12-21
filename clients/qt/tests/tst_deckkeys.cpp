@@ -261,7 +261,7 @@ private slots:
         QCOMPARE(action(v, HomeDown), hold("MATCH SET HOME 1"));
         QCOMPARE(action(v, AwayUp), hold("MATCH SET AWAY 2"));
         QCOMPARE(action(v, AwayDown), hold("MATCH SET AWAY 0"));
-        QCOMPARE(action(v, NewGame), hold("SESSION LOAD \"Final 3\" FRESH"));
+        QCOMPARE(action(v, NewGame), hold("SESSION RESTART"));
         QCOMPARE(action(v, Period), now({"MATCH SET PERIOD 3"}));
         QCOMPARE(action(v, Score), std::nullopt);
         QCOMPARE(action(v, Clock), std::nullopt);
@@ -281,7 +281,7 @@ private slots:
         QCOMPARE(action(v, HomeDown), std::nullopt);  // not below 0
         QVERIFY(faces(v)[HomeDown].gray);
         QCOMPARE(action(v, Period), std::nullopt);  // overtime is the last
-        QCOMPARE(action(v, NewGame), hold("SESSION NEW"));
+        QCOMPARE(action(v, NewGame), hold("SESSION RESTART"));
         QCOMPARE(faces(v)[Clock].big, QString("1:30"));
 
         f.match["connected"] = true;

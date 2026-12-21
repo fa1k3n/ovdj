@@ -727,6 +727,19 @@ impl Hub {
                 self.base = base;
                 Ok(Reply::Ok)
             }
+            // A new game with the pads as they are (#98): the session stays the same one.
+            SessionOp::Restart => {
+                if self.playing() {
+                    return Err(403);
+                }
+                let mut show = self.show();
+                for l in show.lanes.values_mut().flat_map(|l| l.values_mut()) {
+                    *l = state::restart(l);
+                }
+                show.match_ = SavedMatch { home: show.match_.home.clone(), away: show.match_.away.clone(), ..SavedMatch::default() };
+                self.replace(&show, now, fx);
+                Ok(Reply::Ok)
+            }
             SessionOp::New => {
                 if self.playing() {
                     return Err(403);

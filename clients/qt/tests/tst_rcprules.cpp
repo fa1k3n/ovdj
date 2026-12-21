@@ -44,8 +44,6 @@ private slots:
         QCOMPARE(padCommand("cued", "1-70", J(R"({"pad":true})")), "PLAY 1-70 ALONGSIDE");
         QCOMPARE(alongside(J(R"({"name":"Crowd SFX"})")), "");
         QCOMPARE(alongside(J(R"({"pad":true})")), " ALONGSIDE");
-        QCOMPARE(newGameCommand(J(R"({"name":"Final 3","modified":true})")), "SESSION LOAD \"Final 3\" FRESH");
-        QCOMPARE(newGameCommand({}), "SESSION NEW");
         QVERIFY(resendsItself("MATCH READ \"3152-penalty-HAM\"") && resendsItself("MATCH UNREAD x"));
         for (const char *c : {"PLAY 1-60", "STOP 1-60 MIX 0", "PAUSE 1-20", "MIXER 1 DUCK 0.20 300", "MATCH SET HOME 2", "SESSION NEW"})
             QVERIFY2(!resendsItself(c), c);
@@ -242,13 +240,20 @@ private slots:
         const char *mid = R"({"played":[{"clip":"a"},{"clip":"z"}],"foreground":{"clip":"b","auto":true},
             "background":{"clip":"c","auto":true},"waiting":[{"clip":"d"},{"clip":"e"}]})";
         QCOMPARE(say(mid), QStringList({"x 0+1 e0+0", "p 1+3 e1+1", "n 4+1 e2+1", "w 5+1 e3+1"}));
-        // a place among what has played counts down from 0; nothing is put into what plays
-        const QList<LaneMix> m = laneMixes(laneSongs(J(mid)));
-        QCOMPARE(placeBefore(m, 0), -1);
-        QCOMPARE(placeBefore(m, 2), 2);
-        QCOMPARE(placeBefore(m, 3), 3);
-        QCOMPARE(placeBefore(m, 4), 4);
-        QCOMPARE(placeBefore({}, 0), 1);
+        // in the pause between two of its songs a mix is still one, and the next one
+        QCOMPARE(say(R"({"played":[{"clip":"a"}],"background":{"clip":"b","auto":true}})"), QStringList({"n 0+2 e1+1"}));
+    }
+    // Requirements: DC-60. The plan's order, not the one a shuffled pad plays in.
+    void aPlanKeepsItsOrder() {
+        const QJsonObject lane = J(R"({"played":[{"clip":"d","place":3},{"clip":"a","place":0}],"foreground":{"clip":"b","place":1},
+            "background":{"clip":"e","place":4},"waiting":[{"clip":"c","place":2}]})");
+        QStringList got;
+        for (const LaneSong &x : laneSongs(lane))
+            got << QString("%1 %2 %3 %4").arg(x.place).arg(x.clip, x.st).arg(x.entry);
+        QCOMPARE(got, QStringList({"1 a x 0", "2 b p 0", "3 c w 2", "4 d x 0", "5 e n 1"}));
+        // one played by its name has no place: after the one before it
+        const QJsonObject named = J(R"({"played":[{"clip":"a","place":4}],"foreground":{"clip":"z"},"background":{"clip":"e","place":7}})");
+        QCOMPARE(laneSongs(named)[1].clip, "z");
     }
     void aPlayedSongIsLoadedAsItWas() {
         QCOMPARE(loadAgain("1-20", J(R"({"clip":"a b","seek":500})"), 1), "LOADBG 1-20 \"a b\" AT 1");

@@ -66,10 +66,8 @@ assert.equal(setupNote(undefined), 'No channels set up — see default.toml on t
 assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No pads set up yet', 'operator words: pads, not lanes');
 assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 'a lane on channel 3 is enough');
 
-// New game: the session loaded, fresh; else a new one.
-assert.equal(newGameCommand({ name: 'Final 3', modified: true }), 'SESSION LOAD "Final 3" FRESH');
-assert.equal(newGameCommand({ name: null, modified: false }), 'SESSION NEW');
-assert.equal(newGameCommand(null), 'SESSION NEW');
+// New game: the pads as they are, from the first song of each.
+assert.equal(newGameCommand(), 'SESSION RESTART');
 // Only read marks go again by themselves after a reconnect; music commands wait for the operator.
 assert.ok(resendsItself('MATCH READ "3152-penalty-HAM"') && resendsItself('MATCH UNREAD x'));
 for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-20', 'MIXER 1 DUCK 0.20 300', 'MATCH SET HOME 2', 'SESSION NEW']) assert.ok(!resendsItself(c), c);

@@ -42,6 +42,9 @@ pub struct SavedCue {
     pub delay: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fade: Option<u64>,
+    /// Its place in the lane's plan, when the lane plays in another order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -178,11 +181,30 @@ pub struct SessionFile {
 
 pub(crate) fn cue(c: &Cue) -> SavedCue {
     let Piece { length, auto, delay, fade } = c.piece;
-    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, length, auto, delay, fade }
+    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, length, auto, delay, fade, place: c.place }
 }
 
 fn unsave(c: &SavedCue) -> Cue {
-    Cue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, piece: Piece { length: c.length, auto: c.auto, delay: c.delay, fade: c.fade } }
+    Cue {
+        clip: c.clip.clone(),
+        seek: c.seek,
+        mix: c.mix,
+        piece: Piece { length: c.length, auto: c.auto, delay: c.delay, fade: c.fade },
+        place: c.place,
+    }
+}
+
+/// A lane as it starts a new game: its plan from the first song on, nothing played. A sound-effect pad plays its sounds by
+/// name: what it has played is no plan.
+pub fn restart(l: &SavedLane) -> SavedLane {
+    let mut all: Vec<SavedCue> = if l.pad { Vec::new() } else { l.played.iter().rev().cloned().collect() };
+    all.extend(l.cued.iter().chain(&l.waiting).cloned());
+    all.sort_by_key(|c| c.place); // stable: all None, as they are
+    for c in &mut all {
+        c.place = None;
+    }
+    let waiting = all.split_off(all.len().min(1));
+    SavedLane { cued: all.pop(), waiting, played: Vec::new(), ..l.clone() }
 }
 
 /// A lane as saved: the song playing (or paused, or covered) is cued again at its start point.
@@ -267,6 +289,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
             })
             .collect();
     }
+    core.begin_rounds();
     // The first Spotify cue is the one held ready.
     let first = core
         .channels
@@ -687,7 +710,7 @@ mod tests {
         let pause = &fresh.channels[&1].lanes[&20];
         assert_eq!(
             pause.bg,
-            Some(Cue { clip: "pause/p".into(), seek: 5_000, mix: None, piece: Default::default() }),
+            Some(Cue { clip: "pause/p".into(), seek: 5_000, mix: None, piece: Default::default(), place: None }),
             "what played is cued at its start point"
         );
         assert_eq!(pause.waiting[0].clip, "goals/b", "what was cued goes first among the waiting");
@@ -803,5 +826,29 @@ mod tests {
         assert!(!s.delete("Final 3").unwrap());
         assert!(!s.exists("Final 3"));
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Requirements: RP-103.
+    #[test]
+    fn a_new_game_starts_the_plan_again() {
+        let mut c = core();
+        let mut say = |l: &str| {
+            let Ok(cmd) = crate::line::parse(l).cmd else { panic!("{l}") };
+            c.apply(&cmd, 0).unwrap_or_else(|e| panic!("{l}: {e}"));
+        };
+        for l in
+            ["LOADBG 1-60 goals/a", "LOADBG 1-60 goals/b", "LOADBG 1-60 pause/p", "LANE SET 1-60 SHUFFLE ON", "CUE 1-60 3", "PLAY 1-60", "STOP 1-60"]
+        {
+            say(l);
+        }
+        let l = restart(&save_lane(&c.channels[&1].lanes[&60]));
+        let clips: Vec<_> = l.cued.iter().chain(&l.waiting).map(|c| c.clip.as_str()).collect();
+        assert_eq!(clips, ["goals/a", "goals/b", "pause/p"], "every song, in the order of the plan");
+        assert!(l.played.is_empty() && l.shuffle == Some(true));
+        assert_eq!(
+            restart(&SavedLane { cued: None, waiting: Vec::new(), played: vec![l.cued.clone().unwrap()], pad: true, ..l }).cued,
+            None,
+            "a sound-effect pad has no plan"
+        );
     }
 }

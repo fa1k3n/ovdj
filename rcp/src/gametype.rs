@@ -210,7 +210,9 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
         || format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms, \"end\": ms}}", n + 1);
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= 500 && !s.chars().any(char::is_control);
     match c {
-        Value::String(s) if ok(s) => Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None, fade: None }, None)),
+        Value::String(s) if ok(s) => {
+            Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None, fade: None, place: None }, None))
+        }
         Value::Object(o) => {
             if o.keys().any(|k| !["clip", "seek", "end", "length", "auto", "mix", "delay", "fade"].contains(&k.as_str())) {
                 return Err(bad());
@@ -238,7 +240,7 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
             if length == Some(0) || length.is_some() && end.is_some() || delay.is_some() && (!auto || mix.is_some()) {
                 return Err(bad());
             }
-            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay, fade }, end))
+            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay, fade, place: None }, end))
         }
         _ => Err(bad()),
     }
@@ -305,7 +307,7 @@ pub fn to_json(gt: &GameType) -> Value {
 /// preview), the cue and what waits. Each song once, with its start and end point on the lane; where songs follow each
 /// other by themselves or have parts of their own (#98), every entry as it is.
 fn playlist(l: &Lane) -> Vec<(SavedCue, Option<u64>)> {
-    let all: Vec<Cue> = l
+    let mut all: Vec<Cue> = l
         .played
         .iter()
         .rev()
@@ -313,6 +315,11 @@ fn playlist(l: &Lane) -> Vec<(SavedCue, Option<u64>)> {
         .chain(l.fg.iter().filter(|f| !f.preview).map(|f| f.played()))
         .chain(l.bg.iter().chain(&l.waiting).cloned())
         .collect();
+    // In the order of the plan, when the lane plays in another one.
+    all.sort_by_key(|c| c.place);
+    for c in &mut all {
+        c.place = None;
+    }
     let mixes = all.iter().any(|c| c.piece != Default::default());
     let mut out: Vec<(SavedCue, Option<u64>)> = Vec::new();
     for c in &all {
