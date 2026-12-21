@@ -208,19 +208,56 @@ private slots:
         QCOMPARE(views->sessions()[1].toMap().value("songs").toInt(), -1);
     }
 
+    // Requirements: DC-60. A mix is moved, cued again and taken off as one.
+    void aMixMovesAsOne() {
+        const char *lane = R"({"name":"Home goal","played":[{"clip":"goals/b","auto":true,"mix":1000,"seek":0,"end":5000},{"clip":"goals/a","seek":1000,"end":9000}],)"
+                             R"("background":{"clip":"goals/a","seek":0},"waiting":[{"clip":"goals/b","auto":true,"seek":0},{"clip":"goals/c","seek":0}]})";
+        // the server has it so when the app comes back
+        QJsonObject ch = fake->channels["1"].toObject(), layers = ch["layers"].toObject();
+        layers["60"] = QJsonDocument::fromJson(lane).object();
+        ch["layers"] = layers;
+        fake->channels["1"] = ch;
+        for (QTcpSocket *k : fake->sockets)
+            k->disconnectFromHost();
+        QVERIFY(QTest::qWaitFor([&] { return laneOf("1-60").value("mixes").toList().size() == 3; }, 6000));
+        const QVariantList m = laneOf("1-60").value("mixes").toList();
+        QCOMPARE(m[1].toMap().value("name").toString(), QStringLiteral("A → B"));
+        QCOMPARE(m[1].toMap().value("st").toString(), "n");
+        QCOMPARE(m[1].toMap().value("songs").toList().size(), 2);
+        views->makeMixNext("1-60", 2); // the song alone, before the mix
+        QVERIFY(gotCommand("MOVE 1-60 3 1"));
+        views->moveMix("1-60", 1, "1-60", 3); // to the end of its own pad
+        QVERIFY(gotCommand("MOVE 1-60 1 2 COUNT 2"));
+        views->moveMix("1-60", 1, "1-20", 99); // to the end of another
+        QVERIFY(gotCommand("MOVE 1-60 1 5 COUNT 2 TO 1-20"));
+        views->makeMixNext("1-60", 0); // played: again, as it was
+        QVERIFY(gotCommand("LOADBG 1-60 goals/a SEEK 1000 LENGTH 8000 AT 1"));
+        QVERIFY(gotCommand("LOADBG 1-60 goals/b SEEK 0 LENGTH 5000 AUTO MIX 1000 AT 2"));
+        views->removeMix("1-60", 1);
+        QVERIFY(gotCommand("CLEAR 1-60 2"));
+        QVERIFY(gotCommand("CLEAR 1-60 1"));
+        const qsizetype n = views->sent.size();
+        views->makeMixNext("1-60", 1);         // next already
+        views->moveMix("1-60", 1, "1-60", 1);  // where it is
+        views->moveMix("1-60", 1, "1-60", 2);  // where it is, seen from the other side
+        views->moveMix("1-60", 9, "1-20", 0);  // no such mix
+        QCOMPARE(views->sent.size(), n);
+        views->dropSong("goals/a", "1-60", 2);
+        QVERIFY(gotCommand("LOADBG 1-60 goals/a AT 3"));
+    }
+    void theSongsToDragIn() {
+        const QVariantList all = views->library("");
+        QVERIFY(all.size() >= client->clips().size());
+        QVERIFY(QTest::qWaitFor([&] { return views->library("blades").size() == 1; }, 2000)); // a Spotify track, by its artist
+        QCOMPARE(views->library("blades")[0].toMap().value("title").toString(), "Skate On");
+        QVERIFY(views->library("no such song").isEmpty());
+    }
+
     void planningPresses() {
-        views->makeNext("1-20", "w", 3, "pause/skate");
-        QVERIFY(gotCommand("MOVE 1-20 3 1"));
-        views->makeNext("1-20", "x", 0, "pause/intro");
-        QVERIFY(gotCommand("LOADBG 1-20 pause/intro AT 1"));
-        views->makeNext("1-20", "n", 1, "pause/breathe"); // the cue already: nothing
         views->moveSong("1-20", 2, 3);
         QVERIFY(gotCommand("MOVE 1-20 2 3"));
         views->removeSong("1-20", 4);
         QVERIFY(gotCommand("CLEAR 1-20 4"));
-        views->setAuto("1-20", false);
-        QVERIFY(gotCommand("LANE SET 1-20 AUTO OFF"));
-        QVERIFY(!views->sent.contains("MOVE 1-20 1 1"));
         views->newGame();
         QVERIFY(gotCommand("SESSION LOAD Saturday FRESH"));
     }

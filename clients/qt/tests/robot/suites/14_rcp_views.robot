@@ -52,42 +52,78 @@ F1 To F8 And Esc Act On The Other Views Too
     Press Key    Escape    item=view-planning
     RCP Log Should Contain    → STOP 1-60 MIX 800
 
-Planning Shows A Pad's Songs In Play Order And Moves Them
-    [Tags]    DC-38
+Planning Shows What Each Press Plays And Moves It
+    [Tags]    DC-60
     RCP Send    LOADBG 1-20 pause/organ-loop
     RCP Send    LOADBG 1-20 pause/warmup-mix
-    RCP Send    LOADBG 1-20 goals/rock-the-rink
+    # a mix: two songs on one press
+    RCP Send    LOADBG 1-20 goals/rock-the-rink LENGTH 10000
+    RCP Send    LOADBG 1-20 goals/away-horn SEEK 1000 LENGTH 5000 AUTO
     Go To    planning
     Text Should Be    plan-1-20-0    › Organ Loop
     Text Should Be    plan-1-20-1    · Warmup Mix
-    # a waiting song becomes the next one
+    Text Should Be    plan-1-20-2    · Rock The Rink → Away Horn
+    # a click makes the whole mix the next one
     Click    plan-1-20-2
-    RCP Log Should Contain    → MOVE 1-20 3 1
-    Text Should Be    plan-1-20-0    › Rock The Rink
-    # the songs coming up on the pad clicked: up, down, off
-    Text Should Be    queue-1    Organ Loop
-    Click    queue-1-down
-    RCP Log Should Contain    → MOVE 1-20 2 3
-    Text Should Be    queue-2    Organ Loop
-    Click    queue-2-up
-    RCP Log Should Contain    → MOVE 1-20 3 2
-    Click    queue-0-remove
-    RCP Log Should Contain    → CLEAR 1-20 1
+    RCP Log Should Contain    → MOVE 1-20 3 1 COUNT 2
+    Text Should Be    plan-1-20-0    › Rock The Rink → Away Horn
+    Take Screenshot    planning-mix
+    # dragged to another pad, whole
+    Drag    plan-1-20-0    plan-1-40
+    RCP Log Should Contain    → MOVE 1-20 1 1 COUNT 2 TO 1-40
+    Text Should Be    plan-1-40-0    › Rock The Rink → Away Horn
     Text Should Be    plan-1-20-0    › Organ Loop
-    # Auto-advance is the pad's
-    Click    toggle-auto-plan
-    RCP Log Should Contain    → LANE SET 1-20 AUTO OFF
-    Item Property Should Be    toggle-auto-plan    on    false
-    Click    toggle-auto-plan
-    RCP Log Should Contain    → LANE SET 1-20 AUTO ON
+    # within its pad: before the song it is let go on
+    Drag    plan-1-20-1    plan-1-20-0
+    RCP Log Should Contain    → MOVE 1-20 2 1
+    Text Should Be    plan-1-20-0    › Warmup Mix
+    # taken off, both its songs
+    Click    plan-1-40-0-remove
+    RCP Log Should Contain    → CLEAR 1-40 2
+    RCP Log Should Contain    → CLEAR 1-40 1
+    Should Not Be Visible    plan-1-40-0
     # a played song can be cued again
     RCP Send    PLAY 1-20
     RCP Send    STOP 1-20 MIX 0
-    Text Should Be    plan-1-20-0    ✓ Organ Loop
-    Click    plan-1-20-0
-    RCP Log Should Contain    → LOADBG 1-20 pause/organ-loop AT 1
+    Text Should Be    plan-1-20-0    ✓ Warmup Mix
     Text Should Be    plan-1-20-1    › Organ Loop
+    Click    plan-1-20-0
+    RCP Log Should Contain    → LOADBG 1-20 pause/warmup-mix
+    Text Should Be    plan-1-20-1    › Warmup Mix
     Take Screenshot    planning-songs
+
+A Song Is Found And Dragged To A Pad
+    [Tags]    DC-60
+    Go To    planning
+    Type Into    plan-search    horn aw
+    Text Should Be    plan-song-0    Away Horn
+    Drag    plan-song-0    plan-1-30
+    RCP Log Should Contain    → LOADBG 1-30 goals/away-horn AT 1
+    Text Should Be    plan-1-30-0    › Away Horn
+    RCP Send    CLEAR 1-30 1
+
+The Pads Are The Tracks Of Planning
+    [Tags]    DC-61
+    Go To    planning
+    # added, and named at once
+    Click    plan-addpad
+    RCP Log Should Contain    → LANE ADD 1-70 "New pad"
+    Type Into    plan-1-70-name    Timeout
+    Press Key    Return    item=plan-1-70-name
+    RCP Log Should Contain    → LANE SET 1-70 NAME Timeout
+    Item Property Should Be    plan-1-70    title    Timeout
+    # dragged by its name to another place: the order on the screen, not the server's
+    ${before}=    Get Property    plan-1-70    y
+    Drag    plan-1-70-head    plan-1-50-head
+    ${after}=    Get Property    plan-1-70    y
+    Should Be True    ${after} < ${before}
+    Take Screenshot    planning-pads
+    # taken away on the second click
+    Click    plan-1-70-off
+    Text Should Contain    plan-1-70-note    again
+    Click    plan-1-70-off
+    RCP Log Should Contain    → LANE REMOVE 1-70
+    Should Not Be Visible    plan-1-70
 
 Reshuffle Is One Command Per Pad
     [Tags]    DC-49

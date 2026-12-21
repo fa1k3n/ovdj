@@ -87,6 +87,19 @@ void RcpViews::build() {
             if (s.st == "x")
                 ++played;
         }
+        const QList<LaneSong> all = laneSongs(r.lane);
+        QVariantList mixes;
+        for (const LaneMix &m : laneMixes(all)) {
+            QVariantList parts;
+            QStringList names;
+            bool missing = false;
+            for (int i = m.first; i < m.first + m.size; ++i) {
+                parts << QVariantMap{{"clip", all[i].clip}, {"st", all[i].st}};
+                names << songTitle(all[i].clip).section(QStringLiteral(" – "), -1); // the song without the artist: short
+                missing |= all[i].missing;
+            }
+            mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"songs", parts}};
+        }
         const auto [icon, color] = lookOf(r.lane);
         out << QVariantMap{{"addr", r.addr},
                            {"name", r.lane.value("name").toString()},
@@ -101,6 +114,7 @@ void RcpViews::build() {
                            {"preview", previewClip(r.lane)},
                            {"played", played},
                            {"total", songs.size()},
+                           {"mixes", mixes},
                            {"songs", songs}};
     }
     if (out != m_lanes) {
@@ -232,11 +246,101 @@ QVariantMap RcpViews::score() const {
 
 // ---------- Planning ----------
 
-void RcpViews::makeNext(const QString &addr, const QString &st, int entry, const QString &clip) {
-    if (st == "w" && entry > 1)
-        send(QString("MOVE %1 %2 1").arg(addr).arg(entry), "Next");
-    else if (st == "x" && !clip.isEmpty())
-        send(QString("LOADBG %1 %2 AT 1").arg(addr, RcpLine::quote(clip)), "Next");
+/// As people type it: small letters, no accents, and no apostrophes or dashes ("own/Lioness – Lejoninnorna").
+static QString plain(const QString &s) {
+    static const QRegularExpression none("[\\p{M}'’`]"), space("[^\\p{L}\\p{N}]+");
+    return s.normalized(QString::NormalizationForm_KD).toLower().remove(none).replace(space, " ");
+}
+
+QString RcpViews::songTitle(const QString &clip) const {
+    const QString t = m_client->trackTitle(clip);
+    return t.isEmpty() ? title(clip) : t;
+}
+
+QList<LaneMix> RcpViews::mixesOf(const QString &addr) const { return laneMixes(laneSongs(lane(addr))); }
+
+void RcpViews::cueAgain(const QString &addr, const LaneMix &mix, const QString &to, int at) {
+    const QJsonArray played = lane(addr).value("played").toArray(); // the newest first; laneSongs() has the oldest first
+    for (int i = 0; i < mix.size; ++i) {
+        const QJsonValue e = played.at(played.size() - 1 - mix.first - i);
+        if (e.isObject())
+            send(loadAgain(to, e.toObject(), at + i), "Next");
+    }
+}
+
+void RcpViews::makeMixNext(const QString &addr, int mix) {
+    const QList<LaneMix> all = mixesOf(addr);
+    if (mix < 0 || mix >= all.size() || all[mix].st == "p" || all[mix].st == "n")
+        return;
+    moveMix(addr, mix, addr, 0);
+}
+
+void RcpViews::moveMix(const QString &addr, int mix, const QString &to, int before) {
+    const QList<LaneMix> all = mixesOf(addr);
+    if (mix < 0 || mix >= all.size() || all[mix].st == "p" || lane(to).isEmpty())
+        return;
+    const LaneMix &m = all[mix];
+    int at = entryBefore(addr == to ? all : mixesOf(to), before);
+    if (m.st == "x")
+        return cueAgain(addr, m, to, at);
+    if (addr == to && at > m.entry)
+        at -= m.count; // the places are counted without what is moved
+    if (addr == to && at == m.entry)
+        return;
+    QString c = QString("MOVE %1 %2 %3").arg(addr).arg(m.entry).arg(at);
+    if (m.count > 1)
+        c += QString(" COUNT %1").arg(m.count);
+    if (addr != to)
+        c += " TO " + to;
+    send(c, "Move");
+}
+
+void RcpViews::removeMix(const QString &addr, int mix) {
+    const QList<LaneMix> all = mixesOf(addr);
+    if (mix < 0 || mix >= all.size() || all[mix].st == "p")
+        return;
+    for (int i = all[mix].count; i > 0; --i) // the last first, so that the places before it stay
+        send(QString("CLEAR %1 %2").arg(addr).arg(all[mix].entry + i - 1), "Remove");
+}
+
+void RcpViews::dropSong(const QString &clip, const QString &to, int before) {
+    if (!clip.isEmpty() && !lane(to).isEmpty())
+        send(QString("LOADBG %1 %2 AT %3").arg(to, RcpLine::quote(clip)).arg(entryBefore(mixesOf(to), before)), "Add");
+}
+
+void RcpViews::lookUp(const QString &link) {
+    const QString l = link.trimmed();
+    if (l == m_link)
+        return;
+    m_link = l;
+    m_linked.clear();
+    emit linkedChanged();
+    send("STREAMING LINK " + RcpLine::quote(l), "Link", [this, l](const RcpMessage &m) {
+        if (l != m_link)
+            return; // another one was written since
+        if (!m.ok()) {
+            m_link.clear();
+            emit toast(m.code == 503 ? QString("Spotify is off or not logged in on the server (Setup › Spotify)")
+                                     : m.code == 404 ? QString("Nothing found at that link") : QString("Link: ") + reason(m));
+            return;
+        }
+        for (const QJsonValue &v : QJsonDocument::fromJson(m.body.value(0).toUtf8()).array())
+            m_linked << v.toObject().value("clip").toString();
+        emit linkedChanged();
+    });
+}
+
+QVariantList RcpViews::library(const QString &text) const {
+    const QString t = text.trimmed();
+    const bool link = t.startsWith("http", Qt::CaseInsensitive) || t.startsWith("spotify:", Qt::CaseInsensitive);
+    const QStringList words = link ? QStringList() : plain(t).split(' ', Qt::SkipEmptyParts);
+    QVariantList out;
+    for (const QString &c : link ? m_linked : m_client->clips() + m_client->trackClips()) {
+        const QString name = songTitle(c), hay = plain(c + " " + name + " " + m_client->trackArtist(c));
+        if (std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
+            out << QVariantMap{{"clip", c}, {"title", name}, {"length", m_client->clipLength(c) / 1000.0}};
+    }
+    return out;
 }
 
 void RcpViews::moveSong(const QString &addr, int from, int to) {
@@ -248,8 +352,6 @@ void RcpViews::removeSong(const QString &addr, int entry) {
     if (entry >= 1)
         send(QString("CLEAR %1 %2").arg(addr).arg(entry), "Remove");
 }
-
-void RcpViews::setAuto(const QString &addr, bool on) { send(QString("LANE SET %1 AUTO %2").arg(addr, on ? "ON" : "OFF"), "Auto-advance"); }
 
 void RcpViews::reshuffle() {
     int n = 0;
@@ -312,11 +414,6 @@ bool RcpViews::add(const QString &addr, const QString &text) {
     return true;
 }
 
-/// As people type it: small letters, no accents, and no apostrophes or dashes ("own/Lioness – Lejoninnorna").
-static QString plain(const QString &s) {
-    static const QRegularExpression none("[\\p{M}'’`]"), space("[^\\p{L}\\p{N}]+");
-    return s.normalized(QString::NormalizationForm_KD).toLower().remove(none).replace(space, " ");
-}
 
 QVariantList RcpViews::findSongs(const QString &text, int most) const {
     const QStringList words = plain(text).split(' ', Qt::SkipEmptyParts);

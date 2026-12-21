@@ -226,6 +226,37 @@ private slots:
         QVERIFY(previewClip(J(R"({"foreground":{"clip":"c"}})")).isEmpty());
     }
 
+    // Requirements: DC-60. What one press plays: a song and those joined to it.
+    void aLanesMixes() {
+        const auto say = [](const char *json) {
+            QStringList got;
+            for (const LaneMix &m : laneMixes(laneSongs(J(json))))
+                got << QString("%1 %2+%3 e%4+%5").arg(m.st).arg(m.first).arg(m.size).arg(m.entry).arg(m.count);
+            return got;
+        };
+        // nothing plays: a played mix, then the next one of three songs, then a song alone
+        QCOMPARE(say(R"({"played":[{"clip":"b","auto":true},{"clip":"a"}],"background":{"clip":"c"},
+            "waiting":[{"clip":"d","auto":true},{"clip":"e","auto":true},{"clip":"f"}]})"),
+                 QStringList({"x 0+2 e0+0", "n 2+3 e1+3", "w 5+1 e4+1"}));
+        // in the middle of a mix: what it has played and what is left are one, and the one after it is next
+        const char *mid = R"({"played":[{"clip":"a"},{"clip":"z"}],"foreground":{"clip":"b","auto":true},
+            "background":{"clip":"c","auto":true},"waiting":[{"clip":"d"},{"clip":"e"}]})";
+        QCOMPARE(say(mid), QStringList({"x 0+1 e0+0", "p 1+3 e1+1", "n 4+1 e2+1", "w 5+1 e3+1"}));
+        // nothing is put before what has played, or into what plays
+        const QList<LaneMix> m = laneMixes(laneSongs(J(mid)));
+        QCOMPARE(entryBefore(m, 0), 2);
+        QCOMPARE(entryBefore(m, 2), 2);
+        QCOMPARE(entryBefore(m, 3), 3);
+        QCOMPARE(entryBefore(m, 4), 4);
+        QCOMPARE(entryBefore({}, 0), 1);
+    }
+    void aPlayedSongIsLoadedAsItWas() {
+        QCOMPARE(loadAgain("1-20", J(R"({"clip":"a b","seek":500})"), 1), "LOADBG 1-20 \"a b\" AT 1");
+        QCOMPARE(loadAgain("1-20", J(R"({"clip":"a","seek":39500,"end":55500,"auto":true,"mix":4000,"fade":4000})"), 3),
+                 "LOADBG 1-20 a SEEK 39500 LENGTH 16000 AUTO MIX 4000 FADE 4000 AT 3");
+        QCOMPARE(loadAgain("1-20", J(R"({"clip":"a","auto":true,"mix":0,"delay":500})"), 2), "LOADBG 1-20 a AUTO DELAY 500 AT 2");
+    }
+
     // Requirements: DC-50. A preview is not one of the lane's songs: the previewed cue is shown once, not also as
     // playing; a song the preview covers is still the one playing.
     void aPreviewIsNoSongOfTheLane() {

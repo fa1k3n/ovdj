@@ -110,6 +110,8 @@ public:
     /// A clip's length in ms from CLS (or, for a streaming track, from what the server said of it), 0 when unknown.
     qint64 clipLength(const QString &clip) const { return m_clipLen.contains(clip) ? m_clipLen.value(clip) : m_tracks.value(clip).length; }
     /// A streaming track's title and artist when known (else an empty title).
+    /// The streaming tracks known, in order of title.
+    QStringList trackClips() const;
     QString trackTitle(const QString &clip) const { return m_tracks.value(clip).title; }
     QString trackArtist(const QString &clip) const { return m_tracks.value(clip).artist; }
     /// A song's cover address: a streaming track's when the server gave one (#82); for a file `clip:<clip>`, which

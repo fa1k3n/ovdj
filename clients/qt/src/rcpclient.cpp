@@ -481,6 +481,13 @@ QList<RcpClient::Track> RcpClient::tracks() const {
     return out;
 }
 
+QStringList RcpClient::trackClips() const {
+    QStringList out;
+    for (const Track &t : tracks())
+        out << t.clip;
+    return out;
+}
+
 QList<RcpClient::Lane> RcpClient::lanes() const {
     QList<Lane> out;
     const QJsonObject chans = m_state["channels"].toObject();

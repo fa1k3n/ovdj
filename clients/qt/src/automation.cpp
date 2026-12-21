@@ -320,7 +320,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         const int steps = 12;
         for (int i = 1; i <= steps; ++i)
             send(QEvent::MouseMove, from + (dest - from) * i / steps, Qt::LeftButton);
-        send(QEvent::MouseButtonRelease, dest, Qt::NoButton);
+        if (!req.value("hold").toBool()) // held: to look at the screen in the middle of a drag
+            send(QEvent::MouseButtonRelease, dest, Qt::NoButton);
         return {{"ok", true}};
     }
     return fail("unknown op " + op);
