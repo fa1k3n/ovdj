@@ -1,5 +1,8 @@
+# Requirements: RP-24, RP-45, RP-47
 # Read marks, shared by every screen; the penalties running in MATCHINFO.
+setup standard
 ovr poller
+>> MATCH OVR ON
 >> SUBSCRIBE MATCH
 [tablet]
 >> SUBSCRIBE MATCH
@@ -9,7 +12,7 @@ ovr poller
 < 101 MATCHGAME
 < ...
 < 101 OVR
-< {"game":"1000001","polling":true,"connected":false,"last_update":null}
+< {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":null}
 [tablet]
 < 101 MATCHGAME
 < ...
@@ -18,7 +21,7 @@ ovr poller
 [screen]
 ovr page ../ovr/events-live-1.html
 < 101 OVR
-< {"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:20:00"}
+< {"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:20:00"}
 < 101 MATCH
 < {"id":"0000-gk_in-TBY","type":"gk_in","period":1,"clock":"00:00","team":"TBY","details":{"player":{"number":1,"first":"Greta","last":"Påhittad"}},"read":false,"changed":false}
 < 101 MATCH
@@ -80,7 +83,7 @@ ovr page ../ovr/events-live-1.html
 [late]
 > SUBSCRIBE MATCH
 < 201 SUBSCRIBE OK
-<~ {"match":{"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:20:00","events":[{"id":"0000-gk_in-TBY","type":"gk_in","period":1,"clock":"00:00","team":"TBY","details":{"player":{"number":1,"first":"Greta","last":"Påhittad"}},"read":false,"changed":false},{"id":"0000-gk_in-PRV","type":"gk_in","period":1,"clock":"00:00","team":"PRV","details":{"player":{"number":30,"first":"Iris","last":"Dummy"}},"read":false,"changed":false},{"id":"0106-penalty-TBY","type":"penalty","period":1,"clock":"01:06","team":"TBY","details":{"penalty":"2 min","minutes":2,"player":{"number":5,"first":"Dora","last":"Låtsas Berg"},"reason":"Interference","from":"01:06","to":"03:06"},"read":false,"changed":false},{"id":"0614-penalty-TBY","type":"penalty","period":1,"clock":"06:14","team":"TBY","details":{"penalty":"2 min","minutes":2,"player":null,"reason":"Too many players on the ice","from":"06:14","to":"08:14"},"read":false,"changed":false},{"id":"0724-goal-PRV","type":"goal","period":1,"clock":"07:24","team":"PRV","details":{"score":[0,1],"situation":"PP1","scorer":{"number":21,"first":"Anna","last":"Testsson"},"assists":[]},"read":true,"changed":false},{"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","details":{},"read":false,"changed":false}]}}
+<~ {"match":{"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:20:00","events":[{"id":"0000-gk_in-TBY","type":"gk_in","period":1,"clock":"00:00","team":"TBY","details":{"player":{"number":1,"first":"Greta","last":"Påhittad"}},"read":false,"changed":false},{"id":"0000-gk_in-PRV","type":"gk_in","period":1,"clock":"00:00","team":"PRV","details":{"player":{"number":30,"first":"Iris","last":"Dummy"}},"read":false,"changed":false},{"id":"0106-penalty-TBY","type":"penalty","period":1,"clock":"01:06","team":"TBY","details":{"penalty":"2 min","minutes":2,"player":{"number":5,"first":"Dora","last":"Låtsas Berg"},"reason":"Interference","from":"01:06","to":"03:06"},"read":false,"changed":false},{"id":"0614-penalty-TBY","type":"penalty","period":1,"clock":"06:14","team":"TBY","details":{"penalty":"2 min","minutes":2,"player":null,"reason":"Too many players on the ice","from":"06:14","to":"08:14"},"read":false,"changed":false},{"id":"0724-goal-PRV","type":"goal","period":1,"clock":"07:24","team":"PRV","details":{"score":[0,1],"situation":"PP1","scorer":{"number":21,"first":"Anna","last":"Testsson"},"assists":[]},"read":true,"changed":false},{"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","details":{},"read":false,"changed":false}]}}
 # OVR corrects the read goal (an assist added): it stays read and says it changed. The unread penalty that is
 # corrected stays unread, without changed. The read mark of the removed timeout goes with it.
 [screen]
@@ -98,7 +101,7 @@ ovr page ../ovr/events-live-1.html
 < ...
 ovr page ../ovr/events-live-2.html
 < 101 OVR
-< {"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:41:12"}
+< {"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:41:12"}
 < 101 MATCH
 < {"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","removed":true,"read":true,"changed":false}
 < 101 MATCH
@@ -131,7 +134,7 @@ ovr fail
 ovr fail
 ovr fail
 < 101 OVR
-< {"game":"1000001","polling":true,"connected":false,"last_update":"2026-12-20 10:41:12"}
+< {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":"2026-12-20 10:41:12"}
 > MATCH SET PERIOD 1 CLOCK 2:00
 < 202 MATCH OK
 < 101 MATCHINFO
@@ -155,7 +158,7 @@ ovr fail
 < 101 MATCHGAME
 <~ {"game":null,"events":[],"score":{"home":0,"away":0},"clock":null,"period":0}
 < 101 OVR
-< {"game":null,"polling":false,"connected":false,"last_update":null}
+< {"on":true,"game":null,"polling":false,"connected":false,"last_update":null}
 < 101 MATCHINFO
 <~ {"home":null,"away":null,"penalties":[]}
 > MATCH READ 0724-goal-PRV

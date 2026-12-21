@@ -1,0 +1,51 @@
+# Requirements: RP-01, RP-33, RP-58, RP-59
+# #47: the venue's channels come from default.toml, any number: here channel 3 alone. A new state has no lanes;
+# a lane added on channel 3 works end to end, and the saved state wins at a restart.
+channel 3
+media goals/glory 198000
+>> SUBSCRIBE STATE
+> LANE LIST
+< 200 LANE OK
+<
+> INFO
+< 201 INFO OK
+<~ {"setup":{"file":null,"message":null}}
+> LANE ADD 3-10 "Bells" RESUME ON
+< 202 LANE OK
+< 101 LANE
+< {"layer":"3-10","name":"Bells","resume":true,"auto":false,"mix":0,"loop":false,"volume":1.0}
+< 101 SESSION
+< {"name":null,"modified":true}
+> LOADBG 3-10 goals/glory SEEK 10000
+< 202 LOADBG OK
+< 101 LOADBG
+< {"layer":"3-10","clip":"goals/glory","seek":10000,"hot":true}
+> PLAY 3-10
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"3-10","clip":"goals/glory","position":10000,"length":198000}
+> MIXER 3 DUCK 0.5 300
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":3,"property":"DUCK","level":0.5,"duration":300}
+@ +5000
+> INFO 3-10
+< 201 INFO OK
+<~ {"name":"Bells","foreground":{"clip":"goals/glory","position":15000,"paused":false}}
+# Channel 1 is not in this venue.
+> LANE ADD 1-10 "Intermission"
+< 401 LANE ERROR channel 1 is not in this server's setup (default.toml)
+> MIXER 1 DUCK 0.5
+< 401 MIXER ERROR
+# A restart: the lane is back from the saved state, its song cued again at its start point, nothing playing.
+restart
+> LANE LIST
+< 200 LANE OK
+< 3-10 Bells RESUME ON AUTO OFF MIX 0 LOOP OFF
+<
+> INFO 3-10
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/glory","seek":10000}}
+> INFO 3
+< 201 INFO OK
+<~ {"duck":0.5}

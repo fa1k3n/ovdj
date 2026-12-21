@@ -1,0 +1,75 @@
+# Requirements: RP-84, RP-85, RP-86, RP-87
+# SHUFFLE (#77): the songs waiting behind the cue in a new random order, in one step; the cue stays.
+# Team names by hand (MATCH SET HOMENAME …) for a game without OVR, kept as the score is, and a new game keeps
+# them. SESSION LIST gives each session's teams and how many songs and lanes it holds. End points are kept over
+# a restart and in sessions.
+setup standard
+media pause/a 60000
+media pause/b 60000
+media pause/c 60000
+media pause/d 60000
+media pause/e 60000
+>> LOADBG 1-20 pause/a
+>> LOADBG 1-20 pause/b
+>> LOADBG 1-20 pause/c
+>> LOADBG 1-20 pause/d
+>> LOADBG 1-20 pause/e
+>> SUBSCRIBE STATE
+@ +5000
+# The same time and songs give the same order here (the clock stirs it); b, c, d, e waited.
+> SHUFFLE 1-20
+< 202 SHUFFLE OK
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"pause/e","seek":0},{"clip":"pause/c","seek":0},{"clip":"pause/b","seek":0},{"clip":"pause/d","seek":0}],"played":[]}
+> INFO 1-20
+< 201 INFO OK
+<~ {"background":{"clip":"pause/a"}}
+# Nothing to shuffle: one song waiting, or none; a channel is no lane.
+>> CLEAR 1-20 3
+>> CLEAR 1-20 3
+>> CLEAR 1-20 3
+> SHUFFLE 1-20
+< 202 SHUFFLE OK
+> SHUFFLE 1
+< 401 SHUFFLE ERROR
+> SHUFFLE 1-99
+< 401 SHUFFLE ERROR
+>> UNSUBSCRIBE
+>> SUBSCRIBE MATCH
+> MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"
+< 202 MATCH OK
+< 101 MATCHINFO
+< {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRO"},"penalties":[]}
+> MATCH SET AWAYCODE PIF
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"away":{"name":"Provstads IF","code":"PIF"}}
+>> MATCH SET SCORE 3 2
+>> ENDPOINT 1-20 pause/a 40000
+> SESSION SAVE "Poolspel 1"
+< 202 SESSION OK
+> SESSION LIST
+< 200 SESSION OK
+< {"name":"Poolspel 1","saved":1,"game":null,"score":{"home":3,"away":2},"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PIF"},"songs":2,"lanes":7}
+<
+# A new game keeps the teams; the score starts from 0–0.
+> SESSION LOAD "Poolspel 1" FRESH
+< 202 SESSION OK
+< 101 MATCHINFO
+< {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PIF"},"penalties":[]}
+> ENDPOINT 1-20 pause/a
+< 201 ENDPOINT OK
+< 40000
+# An empty name takes a team off.
+> MATCH SET AWAYNAME ""
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"home":{"name":"Testby HC","code":"TBY"},"away":null}
+# Kept over a restart: the teams and the end points.
+restart
+> MATCH INFO
+< 201 MATCH OK
+<~ {"home":{"name":"Testby HC","code":"TBY"},"away":null}
+> ENDPOINT 1-20 pause/a
+< 201 ENDPOINT OK
+< 40000

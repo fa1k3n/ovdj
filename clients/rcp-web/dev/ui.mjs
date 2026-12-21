@@ -17,9 +17,13 @@ const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 const PORT = 18000 + Math.floor(Math.random() * 2000);
 const BASE = `http://127.0.0.1:${PORT}`;
+// The fake and the browser run in a zone where it is now 12:xx, so a game "in 30 min" never crosses midnight
+// (the games list gives today's "HH:MM"). Etc/GMT-N is UTC+N.
+const off = ((12 - new Date().getUTCHours() + 36) % 24) - 12;
+const TZ = `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}`;
 const { chromium } = await import(PW);
 
-const fake = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake.mjs'), '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
+const fake = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake.mjs'), '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TZ } });
 await new Promise(r => fake.stdout.once('data', r));
 const hook = async (p) => (await fetch(BASE + p)).text();
 const log = async () => JSON.parse(await hook('/fake/log'));
@@ -29,7 +33,7 @@ let passed = 0;
 const check = async (name, f) => { await f(); passed++; console.log('ok', name); };
 
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
   const page = await ctx.newPage();
   page.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
   await page.goto(BASE + '/');
@@ -61,10 +65,14 @@ try {
     await hook('/fake/play?lane=1-20&at=30000');
     await page.waitForSelector('#pz:not([hidden])');
     assert.equal(await page.textContent('#pz'), '❚❚ Pause');
-    const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ })).newPage();
     await other.goto(BASE + '/');
     await other.waitForSelector('#pz:not([hidden])');
+    // At once: neither screen hears of the other's PAUSE before its own press. Without the lag the second click can
+    // land after the first PAUSE's event has turned its button into Resume, and it then rightly sends RESUME (#70).
+    await hook('/fake/lag?ms=1500');
     await Promise.all([page.click('#pz'), other.click('#pz')]);
+    await hook('/fake/lag?ms=0');
     await page.waitForFunction(() => document.getElementById('pz').textContent === '▶ Resume');
     await other.waitForFunction(() => document.getElementById('pz').textContent === '▶ Resume');
     const pauses = (await log()).ran.filter(c => c.startsWith('PAUSE') || c.startsWith('RESUME'));
@@ -121,7 +129,7 @@ try {
   await check('RW-17 New game needs a second press, and says to stop the music first', async () => {
     await hook('/fake/play?lane=1-60');
     await page.waitForSelector('#pz:not([hidden])');
-    await page.click('#nav-setup');
+    await page.click('#nav-setup'); await page.click('[data-page=game]');
     await page.click('#newgame');
     await page.waitForFunction(() => /Press again/.test(document.getElementById('newgame').textContent));
     await shot('newgame-armed');
@@ -131,7 +139,7 @@ try {
     await page.click('#nav-game');
     await page.click('#stopnow');
     await page.waitForSelector('#pz', { state: 'hidden' });
-    await page.click('#nav-setup');
+    await page.click('#nav-setup'); await page.click('[data-page=game]');
     await page.click('#newgame');
     await page.click('#newgame');
     await page.waitForFunction(() => [...document.querySelectorAll('#score .n')].map(e => e.textContent).join('-') === '0-0');
@@ -142,6 +150,20 @@ try {
     await page.click('#newgame');
     await sleep(4300);
     assert.equal(await page.textContent('#newgame'), 'New game');
+    await page.click('#nav-game');
+  });
+
+  await check('RW-27 Setup › Game sets the teams by hand: one MATCH SET, the short form made by the server when left empty', async () => {
+    await page.click('#nav-setup'); await page.click('[data-page=game]');
+    await page.fill('#thome', 'Testby HC'); await page.fill('#thomec', 'tby');
+    await page.fill('#taway', 'Provstads IF'); await page.fill('#tawayc', '');
+    await page.click('#teamsuse');
+    await page.waitForFunction(() => /Teams set/.test(document.getElementById('toast').textContent));
+    // the fake logs the parameters as split (quotes gone): the names arrived whole
+    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH SET HOMENAME')).pop(), 'MATCH SET HOMENAME Testby HC HOMECODE TBY AWAYNAME Provstads IF');
+    await page.waitForFunction(() => document.getElementById('tawayc').value === 'PRO');
+    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
+    await shot('setup-teams');
     await page.click('#nav-game');
   });
 
@@ -196,25 +218,34 @@ try {
     console.log(`   (banner after ${took} ms)`);
   });
 
-  await check('RW-15 Setup › OVR connection: the switch on (with a game picked) shows the Game sheet; off hides it', async () => {
-    // New game above left OVR off: no Game sheet.
-    assert.ok(await page.$eval('#dock', el => el.hidden), 'hidden while OVR is off');
+  await check('RW-15 RW-26 Setup › OVR connection sends MATCH OVR ON|OFF; every screen\'s Game sheet follows the server\'s connection', async () => {
+    // New game above chose no game; the connection stays on: the Game sheet shows and asks for a game.
+    await page.waitForSelector('#dock:not([hidden])');
+    await page.waitForFunction(() => /No game chosen/.test(document.getElementById('sheetlive').textContent));
     await page.click('#nav-setup');
     await page.click('[data-page=ovr]');
+    await page.waitForSelector('#ovrsw.on');
+    await page.click('#ovrsw');
+    await page.waitForSelector('#ovrsw:not(.on)');
+    assert.equal(await page.textContent('#ovrswl'), 'Off');
     await shot('settings-ovr-off');
+    // On with no game chosen: the day's games open to pick one.
     await page.click('#ovrsw');
     await page.waitForSelector('#gamelist [data-game="1195846"]');
     await page.click('#gamelist [data-game="1195846"]');
     await page.waitForSelector('#ovrsw.on');
     assert.equal(await page.textContent('#ovrswl'), 'On');
+    await page.waitForFunction(() => /Norrtuna/.test(document.getElementById('ovrgame').textContent));
     await shot('settings-ovr');
-    await page.click('#ovrsw');
-    await page.waitForSelector('#ovrsw:not(.on)');
-    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH GAME ')).slice(-2).join(', '), 'MATCH GAME 1195846, MATCH GAME OFF');
-    await page.click('#ovrsw');   // on again: the game last picked, without asking
-    await page.waitForSelector('#ovrsw.on');
+    assert.equal((await log()).ran.filter(c => /^MATCH (OVR|GAME) /.test(c)).slice(-3).join(', '), 'MATCH OVR OFF, MATCH OVR ON, MATCH GAME 1195846');
     await page.click('#nav-game');
     await page.waitForSelector('#dock:not([hidden])');
+    // Another screen turns it off (the server's state): the Game sheet goes here too, and comes back with it.
+    await hook('/fake/ovr?on=false');
+    await page.waitForSelector('#dock', { state: 'hidden' });
+    await hook('/fake/ovr?on=true');
+    await page.waitForSelector('#dock:not([hidden])');
+    await page.waitForFunction(() => !/Waiting|No game/.test(document.getElementById('sheetlive').textContent));
   });
 
   await check('RW-11 RW-18 a read mark that was not delivered is sent again by itself after the reconnect', async () => {
@@ -373,6 +404,48 @@ try {
     assert.ok((await padCheck()).row);
   });
 
+  await check('RW-19 Setup › Screen › Pad text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
+    const fit = () => page.evaluate(() => {
+      const bad = [];
+      for (const pad of document.querySelectorAll('#pads .pad, #presets:not([hidden]) .ppad:not([hidden])')) {
+        const r = pad.getBoundingClientRect(), name = pad.querySelector('b'), n = name.getBoundingClientRect();
+        const top = pad.querySelector('.ptop'), t = top && top.getBoundingClientRect();
+        const tr = pad.querySelector('.tr, .len'), x = tr && tr.getBoundingClientRect();
+        if (name.scrollWidth > name.clientWidth + 1) bad.push(`${name.textContent}: name cut`);
+        if (n.top < r.top || n.bottom > r.bottom) bad.push(`${name.textContent}: name outside`);
+        if (t && n.top < t.bottom - 1) bad.push(`${name.textContent}: name over the top row`);
+        if (x && (x.bottom > r.bottom - 2 || x.top < n.bottom - 1)) bad.push(`${name.textContent}: song outside`);
+      }
+      return { bad, size: parseFloat(getComputedStyle(document.querySelector('#pads .pad b')).fontSize) };
+    });
+    const sizes = {};
+    for (const t of ['small', 'medium', 'large']) {
+      await page.click('#nav-setup'); await page.click('[data-page=screen]');
+      await page.click(`[data-padtext=${t}]`);
+      await page.click('#nav-game'); await sleep(80);
+      for (const [w, h] of [[1366, 768], [1456, 816], [1920, 1080]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const mode of ['open', 'collapsed']) {
+          await page.click(`#dock [data-size=${mode}]`); await sleep(120);
+          const f = await fit(), c = await padCheck();
+          assert.deepEqual(f.bad, [], `${t} ${w}×${h} ${mode}`);
+          assert.equal(c.row, c.col >= 2 * 130 + 12 + 12 + 54, `${t} ${w}×${h} ${mode}: the preset row rule`);
+          assert.ok(c.pads <= 2 * 245 + 12 + 1, `${t} ${w}×${h} ${mode}: slot pads capped`);
+          if (w === 1456) sizes[t] = f.size;
+          if (mode === 'collapsed') await shot(`padtext-${t}-${w}x${h}`);
+        }
+      }
+    }
+    assert.ok(sizes.small < sizes.medium && sizes.medium < sizes.large, JSON.stringify(sizes));
+    assert.ok(sizes.medium < 25, 'Medium is a little smaller than before (25 px)');
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.padtext), 'large', 'kept over a reload');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rinkdj.padText')), 'large');
+    await page.click('#nav-setup'); await page.click('[data-page=screen]'); await page.click('[data-padtext=medium]'); await page.click('#nav-game');
+    await page.setViewportSize({ width: 1456, height: 816 });
+    await page.click('#dock [data-size=collapsed]'); await sleep(80);
+  });
+
   await check('RW-06 a sound-effect pad plays its one sound by name, alongside, and stops on a second tap', async () => {
     const pad = '[data-preset="2-20"]';
     // Another sound plays on channel 2 first: the horn mixes with it instead of ending it (ALONGSIDE, #36).
@@ -405,7 +478,7 @@ try {
     await page.click('#padd');
     await page.waitForSelector('#presetlist [data-psound="2-110"]');
     const ran = (await log()).ran.filter(c => /^(LANE|LOADBG)/.test(c));
-    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn', 'LOADBG 2-110 sfx/siren REPLACE']);
+    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn PAD ON', 'LOADBG 2-110 sfx/siren REPLACE'], 'RW-24 a sound effect is a PAD ON lane');
     await page.selectOption('#presetlist [data-psound="2-110"]', 'sfx/buzzer');
     await page.waitForFunction(() => (document.querySelector('#presetlist [data-psound="2-110"]').closest('.srow').textContent).includes('Buzzer'));
     assert.equal((await log()).ran.filter(c => c.startsWith('LOADBG')).at(-1), 'LOADBG 2-110 sfx/buzzer REPLACE');
@@ -442,6 +515,240 @@ try {
     await page.click('#gamelist [data-game="1195846"]');
     await page.click('#nav-game');
     await page.waitForSelector('#rows .row');
+  });
+
+  await check('RW-21 a server with no channels set up: the screen says so, and the note goes once it has them', async () => {
+    assert.ok(await page.isHidden('#nosetup'));
+    await hook('/fake/nochannels');
+    await page.waitForSelector('#nosetup:not([hidden])');
+    assert.equal(await page.textContent('#nosetup'), 'No channels set up — see default.toml on the server');
+    await shot('no-channels');
+    await hook('/fake/nochannels?back=1');
+    await page.waitForSelector('#nosetup', { state: 'hidden' });
+  });
+
+  await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
+    await page.setViewportSize({ width: 1456, height: 816 });
+    await page.click('#nav-game');
+    await page.click('#dock [data-size=open]'); await sleep(80);
+    await page.click('#tabs [data-tab=events]'); await sleep(80);
+    const ids = [];
+    for (let i = 0; i < 30; i++) await hook('/fake/timeout');
+    await page.waitForFunction(() => document.querySelectorAll('#rows .row:not(.read)').length >= 30);
+    ids.push(...await page.$$eval('#rows .row:not(.read)', els => els.slice(-30).map(e => e.dataset.id)));
+    await hook('/fake/storm?ms=50&for=120000&keep=1-20');
+    await sleep(300);
+    // A tap: down, 70 ms (a redraw or more in between), up.
+    const tapAt = async b => { await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await sleep(70); await page.mouse.up(); };
+    const tap = async sel => tapAt(await page.$eval(sel, el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+    const count = async (n0, re) => (await log()).received.slice(n0).filter(r => re.test(r.cmd)).length;
+    const lost = [];
+    // Game sheet rows: each tap marks one row read.
+    let n0 = (await log()).received.length;
+    for (const id of ids) {
+      const sel = `#rows .row[data-id="${id}"]`;
+      await page.$eval(sel, el => el.scrollIntoView({ block: 'center' }));
+      await tap(sel); await sleep(40);
+    }
+    await sleep(300);
+    const reads = await count(n0, /^MATCH READ /);
+    if (reads !== 30) lost.push(`rows ${reads}/30`);
+    await page.click('#dock [data-size=collapsed]'); await sleep(120);
+    // A slot pad, played and stopped by turns.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 60; i++) { await tap('[data-key="pad:1-50"]'); await sleep(80); }
+    await sleep(300);
+    const pads = await count(n0, /^(PLAY|STOP) 1-50\b/);
+    if (pads !== 60) lost.push(`pad ${pads}/60`);
+    // A sound-effect pad.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 30; i++) { await tap('[data-preset="2-30"]'); await sleep(80); }
+    await sleep(300);
+    const pre = await count(n0, /^(PLAY|STOP) 2-30\b/);
+    if (pre !== 30) lost.push(`preset ${pre}/30`);
+    // Announce: down and back up by turns, one command per channel.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 40; i++) { await tap('#ann'); await sleep(80); }
+    await sleep(300);
+    const ann = await count(n0, /^MIXER 1 DUCK /);
+    if (ann !== 40) lost.push(`announce ${ann}/40`);
+    // Stop music: the storm starts Break music again after each.
+    n0 = (await log()).received.length;
+    for (let i = 0; i < 40; i++) { await page.waitForSelector('[data-key="pad:1-20"].playing, [data-key="pad:1-20"].suspended'); await tap('#stop'); await sleep(150); }
+    await sleep(300);
+    const stops = await count(n0, /^STOP 1-20 MIX 800/);
+    if (stops !== 40) lost.push(`stop ${stops}/40`);
+    // The 3 s hold-to-undo still works through the storm.
+    await page.click('#dock [data-size=open]'); await sleep(120);
+    const held = `#rows .row[data-id="${ids[29]}"]`;
+    await page.$eval(held, el => el.scrollIntoView({ block: 'center' }));
+    n0 = (await log()).received.length;
+    const hb = await page.$eval(held, el => { const r = el.getBoundingClientRect(); return { x: r.x + 300, y: r.y + r.height / 2 }; });
+    await page.mouse.move(hb.x, hb.y); await page.mouse.down(); await sleep(3300); await page.mouse.up();
+    await sleep(300);
+    const undo = await count(n0, new RegExp(`^MATCH UNREAD ${ids[29]}$`));
+    if (undo !== 1) lost.push(`hold-to-undo ${undo}/1`);
+    await hook('/fake/storm?for=0');
+    console.log(`   (rows ${reads}/30, pad ${pads}/60, preset ${pre}/30, announce ${ann}/40, stop ${stops}/40)`);
+    assert.deepEqual(lost, [], 'taps lost');
+    if (await page.$eval('#ann', el => el.classList.contains('on'))) await page.click('#ann');
+    await page.click('#stopnow');
+  });
+
+  await check('RW-21 RW-22 a server with no pads offers the standard game type, which loads with one click', async () => {
+    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.click('#nav-game');
+    await hook('/fake/nolanes');
+    await page.waitForSelector('#nosetup:not([hidden]) [data-loadstd]');
+    assert.match(await page.textContent('#nosetup'), /^No pads set up yet/);
+    await shot('gametype-empty');
+    await page.click('[data-loadstd]');
+    await page.waitForSelector('[data-key="pad:1-60"]');
+    assert.ok((await log()).ran.some(c => c.startsWith('GAMETYPE LOAD')), 'one GAMETYPE LOAD');
+    await page.waitForSelector('#nosetup', { state: 'hidden' });
+    assert.equal(await page.$$eval('#pads .pad', els => els.length), 6, 'six slot pads; Crowd SFX is a sound effect');
+    assert.ok(await page.$('[data-preset="2-10"]'), 'Crowd SFX in the sound-effect row');
+    // RW-23 the pad's colour and icon are the lane's own, from the game type.
+    assert.equal(await page.$eval('[data-key="pad:1-30"] .ic', el => getComputedStyle(el).color), 'rgb(240, 201, 74)');
+    await shot('gametype-standard-loaded');
+  });
+
+  await check('RW-22 Setup › Game type: a preview, then load; refused while music plays; save as a file; a bad file says why', async () => {
+    await page.click('#nav-setup'); await page.click('[data-page=gametype]');
+    await page.waitForSelector('[data-gtload="f10-poolspel.json"]');
+    assert.match(await page.textContent('#gtnowtxt'), /6 pads, 1 sound effect/);
+    // The music plays: the preview says to stop it first, and Load is off.
+    await hook('/fake/play?lane=1-20&clip=pause/organ-loop');
+    await sleep(300);
+    await page.click('[data-gtload="f10-poolspel.json"]');
+    await page.waitForSelector('#gtprev .prev [data-gtconfirm]');
+    assert.match(await page.textContent('#gtprev'), /Stop the music first/);
+    assert.ok(await page.$eval('[data-gtconfirm]', b => b.disabled));
+    await page.click('#nav-game'); await page.click('#stopnow'); await sleep(200);
+    await page.click('#nav-setup');
+    await page.click('[data-gtcancel]');
+    await page.click('[data-gtload="f10-poolspel.json"]');
+    await page.waitForSelector('#gtprev .prev [data-gtconfirm]:not([disabled])');
+    const prev = await page.textContent('#gtprev');
+    assert.match(prev, /F10 poolspel/); assert.match(prev, /Medals/); assert.match(prev, /GONE/); assert.match(prev, /Home goal/); assert.match(prev, /GONE.*Intermission/s);
+    assert.match(prev, /1 song is not in this computer's music folder/); assert.match(prev, /warmup\/arena-anthem/);
+    assert.ok((await log()).ran.some(c => c.startsWith('GAMETYPE CHECK')), 'the server says what it would do');
+    await shot('gametype-preview');
+    await page.click('[data-gtconfirm]');
+    await page.waitForFunction(() => /LOADED/.test(document.getElementById('gtprev').textContent));
+    assert.match(await page.textContent('#gtprev'), /warmup\/arena-anthem/);
+    await page.waitForFunction(() => /5 pads, 0 sound effects/.test(document.getElementById('gtnowtxt').textContent));
+    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer|GAMETYPE/i, 'RW-01: no lanes, channels or RCP words on show');
+    // Save this setup: the server's GAMETYPE GET, kept as a file.
+    await page.fill('#gtname', 'Pool day');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#gtsave')]);
+    assert.equal(dl.suggestedFilename(), 'pool-day.json');
+    const saved = JSON.parse(await (await import('node:fs')).promises.readFile(await dl.path(), 'utf8'));
+    assert.equal(saved.format, 'rinkdj-game-type'); assert.equal(saved.name, 'Pool day');
+    assert.deepEqual(saved.lanes.map(l => l.name), ['Warm-up', 'Match music', 'Team change', 'Start/stop signal', 'Medals']);
+    // A file from elsewhere with an unsafe icon: refused, with the reason, and nothing changes.
+    const bad = { ...saved, lanes: [{ lane: '1-20', name: 'Break music', icon: '<svg onload=alert(1)>' }] };
+    await page.setInputFiles('#gtfile', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bad)) });
+    await page.waitForSelector('#gtprev .prev.bad');
+    assert.match(await page.textContent('#gtprev'), /lane 1-20 \("Break music"\): "icon" must be a built-in icon/);
+    await page.click('[data-gtcancel]');
+    await hook('/fake/nolanes?back=1');
+    await page.click('#nav-game');
+    await page.waitForSelector('[data-key="pad:1-60"]');
+  });
+
+  // ---------- #60: a channel's standby output ----------
+  let lane = null;   // the pad playing through the loss
+  const mutes = async () => (await log()).ran.filter(c => / OUTPUT \d+ MUTE /.test(c));
+  const sound = () => page.evaluate(() => { const b = document.getElementById('sound'); return b.hidden ? '' : b.className + ': ' + b.innerText; });
+  await check('RW-25 the Scarlett is lost while a song plays: the standby is offered, and taking it unmutes it', async () => {
+    await page.click('#nav-game');
+    lane = await page.getAttribute('#pads .pad', 'data-play');
+    await hook(`/fake/play?lane=${lane}&clip=goals/glory-days&at=30000`);
+    await page.waitForSelector(`[data-play="${lane}"].playing`);
+    const before = (await log()).ran.length;
+    await hook('/fake/output?output=1&state=lost&error=The+sound+output+stopped');
+    await page.waitForSelector('#sound [data-standby="switch"]');
+    assert.match(await sound(), /sound: Sound lost on Scarlett 2i2 USB — switch to System default \(Built-in Audio\)\?\s*Switch to standby$/);
+    assert.doesNotMatch(await sound(), /channel|MIXER|OUTPUT|layer|\b[12]-\d0\b/i, 'RW-01');
+    assert.equal(await page.textContent('#soundstate'), 'Lost');
+    assert.deepEqual(await mutes(), [], 'Ask (the default): nothing sent before the press');
+    await shot('standby-lost');
+    await page.click('#sound [data-standby="switch"]');
+    await page.waitForFunction(() => document.getElementById('sound').classList.contains('standby'));
+    assert.deepEqual(await mutes(), ['MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON'], 'the standby is unmuted before the lost one is muted');
+    assert.match(await sound(), /Sound on standby: System default \(Built-in Audio\) \(Scarlett 2i2 USB lost\)/);
+    assert.equal(await page.textContent('#soundstate'), 'Standby');
+    // The song goes on from where it was: nothing was started, stopped or moved.
+    assert.deepEqual((await log()).ran.slice(before).filter(c => /^(PLAY|STOP|PAUSE|RESUME|LOADBG|CLEAR|SEEK|CALL)\b/.test(c)), [], 'no song was started, stopped or moved');
+    assert.ok(await page.$(`[data-play="${lane}"].playing`), 'still playing');
+    await shot('standby-on');
+  });
+
+  await check('RW-25 switching back is one button, never done by itself', async () => {
+    await hook('/fake/output?output=1&state=ok');
+    await page.waitForSelector('#sound [data-standby="back"]');
+    assert.match(await sound(), /standby: Sound on standby: System default \(Built-in Audio\)\. Scarlett 2i2 USB is back\.\s*Switch back to Scarlett 2i2 USB/);
+    await sleep(800);
+    assert.equal((await mutes()).length, 4, 'the Scarlett coming back unmutes nothing');
+    await shot('standby-back');
+    await page.click('#sound [data-standby="back"]');
+    await page.waitForSelector('#sound', { state: 'hidden' });
+    assert.deepEqual((await mutes()).slice(4), ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON', 'MIXER 2 OUTPUT 1 MUTE OFF', 'MIXER 2 OUTPUT 2 MUTE ON']);
+    assert.equal(await page.textContent('#soundstate'), 'Online');
+  });
+
+  await check('RW-25 Setup › Screen "Switch at once" unmutes the standby without asking', async () => {
+    await page.click('#nav-setup');
+    await page.click('#subnav [data-page="screen"]');
+    assert.equal(await page.getAttribute('#standbyset .on', 'data-standby'), 'ask', 'Ask is the default');
+    await shot('standby-setting');
+    await page.click('#standbyset [data-standby="auto"]');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rinkdj.standby')), 'auto');
+    await page.click('#nav-game');
+    await hook('/fake/output?output=1&state=lost&error=unplugged');
+    await page.waitForFunction(() => document.getElementById('sound').classList.contains('standby'));
+    await page.waitForFunction(() => /switched to System default/.test(document.getElementById('toast').textContent));
+    const sent = (await mutes()).slice(8);
+    // The channels' OUTPUT events come one by one, so the channels may switch in either order; each unmutes first.
+    assert.deepEqual([...sent].sort(), ['MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF']);
+    for (const c of [1, 2]) assert.ok(sent.indexOf(`MIXER ${c} OUTPUT 2 MUTE OFF`) < sent.indexOf(`MIXER ${c} OUTPUT 1 MUTE ON`), 'the standby is unmuted first');
+    // Back is still the operator's, even with "Switch at once".
+    await hook('/fake/output?output=1&state=ok');
+    await page.waitForSelector('#sound [data-standby="back"]');
+    await sleep(800);
+    assert.equal((await mutes()).length, 12, 'nothing switches back by itself');
+    await page.click('#sound [data-standby="back"]');
+    await page.waitForSelector('#sound', { state: 'hidden' });
+    // Kept over a reload.
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    assert.equal(await page.evaluate(() => localStorage.getItem('rinkdj.standby')), 'auto');
+    await page.click('#nav-setup'); await page.click('#subnav [data-page="screen"]');
+    assert.equal(await page.getAttribute('#standbyset .on', 'data-standby'), 'auto');
+    await page.click('#standbyset [data-standby="ask"]');
+    await page.click('#nav-game');
+  });
+
+  await check('RW-25 a standby that is missing or lost is not offered; with no standby the usual lost banner shows', async () => {
+    for (const st of ['missing', 'lost']) {
+      await hook(`/fake/output?output=2&state=${st}`);
+      await hook('/fake/output?output=1&state=lost&error=unplugged');
+      await page.waitForFunction(() => /Sound output lost/.test(document.getElementById('sound').textContent));
+      assert.ok(!(await page.$('#sound [data-standby]')), `a ${st} standby: no button`);
+      assert.match(await sound(), /sound: Sound output lost — Scarlett 2i2 USB: unplugged/);
+      await hook('/fake/output?state=ok');
+      await page.waitForSelector('#sound', { state: 'hidden' });
+    }
+    await hook('/fake/output?count=1');
+    await hook('/fake/output?state=lost&error=unplugged');
+    await page.waitForFunction(() => /Sound output lost — unplugged/.test(document.getElementById('sound').textContent));
+    assert.ok(!(await page.$('#sound [data-standby]')), 'no standby: no button');
+    await shot('standby-none');
+    await hook('/fake/output?count=2');
+    await page.waitForSelector('#sound', { state: 'hidden' });
+    assert.equal((await mutes()).length, 16, 'nothing was sent');
+    await page.click(`[data-play="${lane}"]`);   // stop the song again
+    await page.waitForSelector(`[data-play="${lane}"]:not(.playing)`);
   });
 
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {

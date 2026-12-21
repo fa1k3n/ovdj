@@ -1,0 +1,347 @@
+// The RCP In-game screen's model against a fake RCP server (DC-21 to DC-30): what it shows from the server's state and
+// events, what its presses send, "not delivered" with the same REQ id again, keyed updates, the Game sheet.
+#include "rcpclient.h"
+#include "rcpgame.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QFile>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+
+// invented names only
+static const char *Channels = R"({
+ "1":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
+   "20":{"name":"Break music","color":"#4a7bd0","icon":"star","foreground":null,"suspended":null,"background":{"clip":"pause/breathe"},"waiting":[],"played":[]},
+   "50":{"name":"Away goal","foreground":null,"suspended":null,"background":{"clip":"goals/unstoppable"},"waiting":[],"played":[{"clip":"goals/unstoppable"}]},
+   "60":{"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","position":86000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[]}}},
+ "2":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
+   "10":{"name":"Crowd SFX","foreground":null,"suspended":null,"background":{"clip":"sfx/crowd"},"waiting":[],"played":[]},
+   "30":{"name":"Air horn","pad":true,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"sfx/air horn"}]},
+   "20":{"name":"Goal horn","pad":true,"foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
+static const char *Match = R"({"on":true,"game":"1195846","ovr":true,"connected":true,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
+ "score":{"home":2,"away":1},"period":2,"clock":"32:47","final":false,"last_update":null,
+ "penalties":[{"team":"HAM","side":"away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]})";
+static const char *Events[] = {
+    R"({"id":"2610-goal-NOR","type":"goal","period":2,"clock":"26:10","team":"NOR","read":true,"details":{"scorer":{"number":19,"first":"Elias","last":"Norrby"},"assists":[{"number":8,"first":"Viktor","last":"Hallén"}],"situation":"EQ"}})",
+    R"({"id":"3152-penalty-HAM","type":"penalty","period":2,"clock":"31:52","team":"HAM","read":false,"details":{"penalty":"2 min","minutes":2,"player":{"number":44,"first":"Jonas","last":"Brandell"},"reason":"Hooking"}})",
+};
+static const char *Roster = R"({"home":{"name":"Norrtuna HC","players":[{"number":1,"first":"Hugo","last":"Ekström","position":"G","line":null},
+ {"number":19,"first":"Elias","last":"Norrby","position":"F","line":1},{"number":5,"first":"Albin","last":"Forsgård","position":"D","line":1}],
+ "coaches":[{"role":"Head coach","name":"Ekdahl, Mats"}]},"away":null,"referees":["Domarsson, Anna"],"linesmen":[]})";
+
+class FakeServer : public QObject {
+    Q_OBJECT
+public:
+    QTcpServer server;
+    QList<QTcpSocket *> sockets;
+    QStringList lines;   // every line received
+    QStringList hold;    // commands whose reply is held back
+    QJsonObject channels = QJsonDocument::fromJson(Channels).object();
+    FakeServer() {
+        connect(&server, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket *s = server.nextPendingConnection()) {
+                sockets << s;
+                connect(s, &QTcpSocket::readyRead, this, [this, s] {
+                    while (s->canReadLine())
+                        answer(s, QString::fromUtf8(s->readLine()).trimmed());
+                });
+            }
+        });
+        server.listen(QHostAddress::LocalHost);
+    }
+    ~FakeServer() override {
+        for (QTcpSocket *s : std::exchange(sockets, {})) {
+            s->disconnect(this);
+            s->abort();
+            delete s;
+        }
+    }
+    QString address() const { return QString("127.0.0.1:%1").arg(server.serverPort()); }
+    void push(const QString &name, const QString &json) {
+        for (QTcpSocket *s : sockets)
+            s->write(QString("101 %1\r\n%2\r\n").arg(name, json).toUtf8());
+    }
+    /// The commands received, without REQ tags.
+    QStringList commands() const {
+        QStringList out;
+        for (const QString &l : lines)
+            out << (l.startsWith("REQ ") ? l.section(' ', 2) : l);
+        return out;
+    }
+    QString state() const {
+        QJsonObject m = QJsonDocument::fromJson(Match).object();
+        QJsonArray ev;
+        for (const char *e : Events)
+            ev << QJsonDocument::fromJson(e).object();
+        m["events"] = ev;
+        return QString::fromUtf8(QJsonDocument(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", m},
+                                                           {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}})
+                                     .toJson(QJsonDocument::Compact));
+    }
+    void answer(QTcpSocket *s, const QString &line) {
+        lines << line;
+        const QString req = line.section(' ', 1, 1), cmd = line.section(' ', 2);
+        const QString res = "RES " + req + " ";
+        const QString name = cmd.section(' ', 0, 0);
+        for (const QString &h : hold)
+            if (cmd.startsWith(h))
+                return;
+        QString out;
+        if (name == "HELLO")
+            out = res + "201 HELLO OK\r\n{\"server\":\"RinkDJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
+        else if (name == "SUBSCRIBE")
+            out = res + "201 SUBSCRIBE OK\r\n" + state() + "\r\n";
+        else if (name == "INFO")
+            out = res + "201 INFO OK\r\n" + QJsonDocument(QJsonObject{{"channels", channels}}).toJson(QJsonDocument::Compact) + "\r\n";
+        else if (name == "CLS")
+            out = res + "200 CLS OK\r\ngoals/rock-the-rink 198000\r\n\"sfx/air horn\" 2000\r\n\r\n";
+        else if (cmd == "SESSION LIST")
+            out = res + "200 SESSION OK\r\n\r\n";
+        else if (cmd == "MATCH LOG")
+            out = res + "200 MATCH OK\r\n" + QString(Events[0]) + "\r\n" + QString(Events[1]) + "\r\n\r\n";
+        else if (cmd == "MATCH ROSTER")
+            out = res + "201 MATCH OK\r\n" + QString(Roster).replace('\n', ' ') + "\r\n";
+        else if (cmd == "MATCH GAMES")
+            out = res + "201 MATCH OK\r\n[{\"id\":\"1195846\",\"time\":\"10:30\",\"home\":\"Norrtuna HC\",\"away\":\"Hamreby IK\"}]\r\n";
+        else if (name == "PING")
+            out = res + "201 PING OK\r\nPONG\r\n";
+        else if (cmd == "PLAY 1-10")
+            out = res + "401 PLAY ERROR\r\n";
+        else
+            out = res + "202 " + name + " OK\r\n";
+        s->write(out.toUtf8());
+    }
+};
+
+class TestRcpGame : public QObject {
+    Q_OBJECT
+    QTemporaryDir dir;
+    FakeServer *fake = nullptr;
+    RcpClient *client = nullptr;
+    RcpGame *game = nullptr;
+
+    QStringList keys(KeyedModel *m) {
+        QStringList out;
+        for (int i = 0; i < m->count(); ++i)
+            out << m->get(i).value("key").toString();
+        return out;
+    }
+    bool gotCommand(const QString &c, int ms = 2000) {
+        return QTest::qWaitFor([&] { return fake->commands().contains(c); }, ms);
+    }
+
+private slots:
+    void initTestCase() { QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path()); }
+    void init() {
+        QFile::remove(dir.path() + "/rinkdj/desktop.ini");
+        fake = new FakeServer;
+        client = new RcpClient;
+        client->setName("desktop-test");
+        client->setAddress(fake->address());
+        game = new RcpGame(client, true);
+        client->start();
+        QVERIFY(QTest::qWaitFor([&] { return game->up() && game->events()->count() == 2; }, 3000));
+    }
+    void cleanup() {
+        delete game;
+        delete client;
+        delete fake;
+    }
+
+    void padsAndPresetsFromTheLanes() {
+        // slot pads: channel by channel, the highest layer first; the first is wide
+        QCOMPARE(keys(game->pads()), QStringList({"pad:1-60", "pad:1-50", "pad:1-20", "pad:2-10"}));
+        QVariantMap home = game->pads()->get(0);
+        QCOMPARE(home.value("st").toString(), "playing");
+        QCOMPARE(home.value("title").toString(), "Rock The Rink");
+        QVERIFY(home.value("wide").toBool());
+        QCOMPARE(game->pads()->get(1).value("played").toBool(), true); // cued and played before: gray
+        QCOMPARE(game->pads()->get(1).value("icon").toString(), "net");
+        // a lane's own colour and icon (#49, #65)
+        QCOMPARE(game->pads()->get(2).value("icon").toString(), "star");
+        QCOMPARE(game->pads()->get(2).value("color").toString(), "#4a7bd0");
+        // sound-effect pads: the lanes set PAD ON (not by channel), in layer order; one has no cue but played before
+        QCOMPARE(keys(game->presets()), QStringList({"pad:2-20", "pad:2-30"}));
+        QCOMPARE(game->presets()->get(1).value("song").toString(), "sfx/air horn");
+        QCOMPARE(game->presets()->get(1).value("len").toString(), "0:02");
+        // now playing: the top lane that plays
+        QCOMPARE(game->now().value("title").toString(), "Rock The Rink");
+        QCOMPARE(game->now().value("lane").toString(), "Home goal");
+        QVERIFY(game->now().value("time").toString().endsWith(" / 3:18"));
+        QVERIFY(game->leftText("1-60", "PLAYING").startsWith("PLAYING · 1:5"));
+    }
+
+    void tapsSendWhatThePadSays() {
+        game->tapPad("1-60"); // playing: stops, as Stop music does
+        QVERIFY(gotCommand("STOP 1-60 MIX 800"));
+        game->tapPad("1-50");
+        QVERIFY(gotCommand("PLAY 1-50"));
+        game->tapPad("2-10"); // a slot pad on channel 2: a plain PLAY (only PAD lanes mix, #65)
+        QVERIFY(gotCommand("PLAY 2-10"));
+        game->tapPreset("2-30"); // its one sound by name, so the cue stays
+        QVERIFY(gotCommand("PLAY 2-30 \"sfx/air horn\" ALONGSIDE"));
+        game->pauseResume();
+        QVERIFY(gotCommand("PAUSE 1-60"));
+    }
+
+    void stopAndAnnounceOnEveryChannel() {
+        game->stopMusic();
+        QVERIFY(gotCommand("STOP 1-60 MIX 800"));
+        game->stopNow();
+        QVERIFY(gotCommand("STOP 1-60 MIX 0"));
+        game->announcePress();
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300") && gotCommand("MIXER 2 DUCK 0.20 300"));
+        // the server says it is ducked: the next press brings it back
+        fake->push("MIXER", R"({"seq":1,"channel":1,"property":"DUCK","level":0.2,"duration":300})");
+        QVERIFY(QTest::qWaitFor([&] { return game->announce().value("on").toBool(); }, 2000));
+        QCOMPARE(game->announce().value("title").toString(), "Announcing");
+        game->announcePress();
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+        game->setDuck(35);
+        QCOMPARE(game->duck(), 35);
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop");
+        QCOMPARE(s.value("ingame/duck").toInt(), 35);
+    }
+
+    void aPressWithoutAReplyIsNotDeliveredAndGoesAgainWithItsId() {
+        fake->hold = {"PLAY 1-50"};
+        QSignalSpy nd(game, &RcpGame::undeliveredChanged);
+        game->tapPad("1-50");
+        QVERIFY(gotCommand("PLAY 1-50"));
+        QVERIFY(QTest::qWaitFor([&] { return game->undelivered().contains("pad:1-50"); }, 4000));
+        const QString first = fake->lines.filter(" PLAY 1-50").last().section(' ', 1, 1);
+        fake->hold.clear();
+        game->tapPad("1-50"); // again: the same REQ id, so it runs once if the first did land
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.filter(" PLAY 1-50").size() == 2; }, 2000));
+        QCOMPARE(fake->lines.filter(" PLAY 1-50").last().section(' ', 1, 1), first);
+        QVERIFY(QTest::qWaitFor([&] { return !game->undelivered().contains("pad:1-50"); }, 2000));
+        // a refused press: a toast and a red flash
+        QSignalSpy toast(game, &RcpGame::toast);
+        QSignalSpy refused(game, &RcpGame::refused);
+        fake->channels["1"] = QJsonDocument::fromJson(R"({"duck":1,"layers":{"10":{"name":"Intermission"}}})").object();
+        fake->push("LANE", R"({"seq":2,"layer":"1-10","name":"Intermission"})");
+        QVERIFY(QTest::qWaitFor([&] { return !game->pads()->byKey("pad:1-10").isEmpty(); }, 2000));
+        game->tapPad("1-10");
+        QVERIFY(QTest::qWaitFor([&] { return !refused.isEmpty(); }, 2000));
+        QCOMPARE(refused.first().value(0).toString(), "pad:1-10");
+    }
+
+    void updatesKeepTheRows() {
+        const int made = game->pads()->created();
+        // the server's state again and again (#12): the pads stay the same rows
+        for (int i = 0; i < 20; ++i) {
+            fake->push("LOADBG", QString(R"({"seq":%1,"layer":"1-20","clip":"pause/organ"})").arg(10 + i));
+            fake->push("TIME", QString(R"({"seq":%1,"layer":"1-60","position":%2})").arg(40 + i).arg(90000 + i * 50));
+        }
+        QVERIFY(QTest::qWaitFor([&] { return fake->commands().count("INFO") >= 1; }, 2000));
+        QTest::qWait(150);
+        QCOMPARE(game->pads()->created(), made);
+        QCOMPARE(game->pads()->count(), 4);
+    }
+
+    void theGameSheet() {
+        // events from MATCH LOG, the first unread marked
+        QCOMPARE(keys(game->events()), QStringList({"e:2610-goal-NOR", "e:3152-penalty-HAM"}));
+        QVariantMap goal = game->events()->get(0), pen = game->events()->get(1);
+        QCOMPARE(goal.value("who").toString(), "#19 Elias Norrby");
+        QCOMPARE(goal.value("more").toString(), "ass #8 Viktor Hallén");
+        QVERIFY(goal.value("read").toBool());
+        QCOMPARE(pen.value("more").toString(), "2 min, Hooking");
+        QVERIFY(pen.value("next").toBool());
+        QCOMPARE(game->sheet().value("unread").toInt(), 1);
+        // a click strikes a row through on every screen
+        game->clickRow("e:3152-penalty-HAM");
+        QVERIFY(gotCommand("MATCH READ 3152-penalty-HAM"));
+        game->clickRow("e:2610-goal-NOR"); // read already: nothing
+        QTest::qWait(100);
+        QVERIFY(!fake->commands().contains("MATCH READ 2610-goal-NOR"));
+        game->undoRow("e:2610-goal-NOR");
+        QVERIFY(gotCommand("MATCH UNREAD 2610-goal-NOR"));
+        // a new event while another tab shows: a count on Events
+        game->selectTab("home");
+        fake->push("MATCH", R"({"seq":3,"id":"3405-goal-NOR","type":"goal","clock":"34:05","team":"NOR","read":false,"details":{}})");
+        QVERIFY(QTest::qWaitFor([&] { return game->sheet().value("badge").toInt() == 1; }, 2000));
+        // the line-up in read-out order: goalies, line 1 (forwards first), coaches
+        QStringList lu;
+        for (int i = 0; i < game->lineup()->count(); ++i)
+            lu << game->lineup()->get(i).value("number").toString() + game->lineup()->get(i).value("label").toString();
+        QCOMPARE(lu, QStringList({"GOALIES", "#1", "LINE 1", "#19", "#5", "COACHES", ""}));
+        game->clickRow("home:#19");
+        QVERIFY(game->rowRead("home:#19"));
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop");
+        QCOMPARE(s.value("ingame/lu/1195846").toStringList(), QStringList({"home:#19"}));
+        game->undoRow("home:#19");
+        QVERIFY(!game->rowRead("home:#19"));
+        // the away line-up is not published
+        game->selectTab("away");
+        QCOMPARE(game->lineup()->count(), 0);
+        QVERIFY(game->sheet().value("msg").toMap().value("title").toString().startsWith("Line-up "));
+        game->selectTab("events");
+        QCOMPARE(game->sheet().value("badge").toInt(), 0);
+        // sizes, kept
+        game->setSheetMode("collapsed");
+        QCOMPARE(game->sheet().value("tab").toString(), "");
+        game->setSheetMode("open");
+        QCOMPARE(game->sheetHeight(700, 816), 300);
+        QCOMPARE(game->sheetHeight(700, 768), 254);
+        game->setSheetHeight(400);
+        QCOMPARE(game->sheetHeight(700, 816), 400);
+        QCOMPARE(game->sheetHeight(500, 816), 270);   // never more than the stage leaves
+        QCOMPARE(s.value("ingame/sheeth").toInt(), 400);
+    }
+
+    /// DC-35: the Game sheet follows the server's OVR connection (#40), whoever turns it.
+    void theGameSheetFollowsTheServersOvrConnection() {
+        QVERIFY(game->sheet().value("show").toBool());
+        fake->push("OVR", R"({"seq":50,"on":false,"game":"1195846","polling":false,"connected":false,"last_update":null})");
+        QVERIFY(QTest::qWaitFor([&] { return !game->sheet().value("show").toBool(); }, 2000));
+        fake->push("OVR", R"({"seq":51,"on":true,"game":"1195846","polling":true,"connected":true,"last_update":null})");
+        QVERIFY(QTest::qWaitFor([&] { return game->sheet().value("show").toBool(); }, 2000));
+    }
+
+    void theScoreBar() {
+        const QVariantMap s = game->score();
+        QCOMPARE(s.value("homeCode").toString(), "NOR");
+        QCOMPARE(s.value("home").toInt(), 2);
+        QCOMPARE(s.value("clock").toString(), "12:47");
+        QCOMPARE(s.value("top").toString(), "Period 2 · from OVR");
+        QCOMPARE(s.value("penAway").toStringList().value(0).left(8), "#44 · 1:");
+        QVERIFY(s.value("ppHome").toBool());
+        QVERIFY(!s.value("ppAway").toBool());
+        fake->push("MATCHINFO", R"({"seq":4,"score":{"home":3,"away":1},"clock":"34:05"})");
+        QVERIFY(QTest::qWaitFor([&] { return game->score().value("home").toInt() == 3; }, 2000));
+        // the score by hand: the editor starts from the score, each press sends it
+        game->toggleScoreEditor();
+        QCOMPARE(game->edit().value("home").toInt(), 3);
+        game->editScore("away", 1);
+        QVERIFY(gotCommand("MATCH SET AWAY 2"));
+        game->editScore("home", -1);
+        QVERIFY(gotCommand("MATCH SET HOME 2"));
+        game->closeScoreEditor();
+        QVERIFY(game->edit().isEmpty());
+    }
+
+    void offlineThenBack() {
+        QSignalSpy changed(game, &RcpGame::changed);
+        const quint16 port = fake->server.serverPort();
+        delete fake;
+        fake = nullptr;
+        QVERIFY(QTest::qWaitFor([&] { return !game->up(); }, 3000));
+        QVERIFY(game->wasUp());
+        // a press while away: not delivered at once
+        game->tapPad("1-50");
+        QVERIFY(QTest::qWaitFor([&] { return game->undelivered().contains("pad:1-50"); }, 500));
+        fake = new FakeServer;
+        fake->server.close();
+        QVERIFY(fake->server.listen(QHostAddress::LocalHost, port));
+        QVERIFY(QTest::qWaitFor([&] { return game->up(); }, 8000));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestRcpGame)
+#include "tst_rcpgame.moc"

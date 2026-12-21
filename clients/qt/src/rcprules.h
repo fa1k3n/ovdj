@@ -1,0 +1,168 @@
+#pragma once
+// The operator rules of the RCP In-game screen, apart from the screen so they can be tested: the same as the web
+// screen's (clients/rcp-web/app.js, requirements/05-rw-rcp-web.md). `channels` is the state's channel map
+// ({"1": {"duck": 1.0, "layers": {"60": lane}}}), a lane as SUBSCRIBE and INFO give it.
+
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+namespace RcpRules {
+
+/// Is any channel ducked?
+bool anyDucked(const QJsonObject &channels);
+/// Announce: duck every channel to `pct` %, or bring every channel back when one is ducked.
+QStringList announceCommands(const QJsonObject &channels, int pct);
+/// The lanes that sound or are covered (also paused), as "ch-layer", the lowest layer first on each channel.
+QStringList stoppableLanes(const QJsonObject &channels);
+/// Stop music: each of them fades out, the lowest layer first (a covered lane goes before the one above it).
+QStringList stopCommands(const QJsonObject &channels);
+/// Stop now: each of them cut at once.
+QStringList stopNowCommands(const QJsonObject &channels);
+/// STOP commands once per lane, the lowest layer first on each channel.
+QStringList stopOrder(const QStringList &commands);
+/// Sound effects (lanes set PAD ON, #49) play ALONGSIDE: " ALONGSIDE" or "".
+QString alongside(const QJsonObject &lane);
+/// A tap on a pad: a playing pad stops (as Stop music does); any other plays (ALONGSIDE for a sound-effect lane).
+QString padCommand(const QString &state, const QString &addr, const QJsonObject &lane = {});
+/// Only read marks and output mutes (both idempotent) are sent again by themselves after a reconnect; music
+/// commands wait for the operator.
+bool resendsItself(const QString &command);
+/// New game: the session loaded, FRESH, else SESSION NEW. `session` is {"name", "modified"} or empty.
+QString newGameCommand(const QJsonObject &session);
+
+/// Sound-effect pads (presets): the lanes the server has with PAD ON (#49; a game type says which). Every other
+/// lane is a slot pad.
+bool isPreset(const QJsonObject &lane);
+/// Where a new sound effect goes ("ch-layer"): on the channel of the sound effects there are (else the last channel),
+/// 10 above the highest lane there and at least 20. Empty with no channels.
+QString nextPresetAddr(const QJsonObject &channels);
+/// A preset's one sound: its cue, else the last it played (Played is newest first), else what plays.
+QString presetClip(const QJsonObject &lane);
+/// A tap on a preset: stop it while it plays, else play its one sound by name, ALONGSIDE; empty when it has none.
+QString presetCommand(const QJsonObject &lane, const QString &addr);
+
+/// The pad column: slot pads get 130 to 245 px a row; the preset row (54 px) only when they keep 130 px.
+constexpr int SlotMin = 130, SlotMax = 245, PresetRow = 54, PadGap = 12, PresetW = 160;
+struct PadLayout {
+    bool show;
+    int slotH;
+    int across;
+};
+PadLayout padLayout(int h, int w, int rows, int presets);
+
+/// The Game sheet's default height: 5 event rows, 4 on windows under 800 px tall.
+int sheetDefaultHeight(int windowHeight);
+/// "Lastname, First" (as OVR writes coaches and officials) → "First Lastname".
+QString personName(const QString &name);
+
+struct LineupRow {
+    /// The read mark's key: "#19" (a number, never a name), "c0" for a coach.
+    QString key;
+    QString number; // empty for a coach
+    QString name;
+    QString pos;
+};
+struct LineupGroup {
+    QString label;
+    QList<LineupRow> rows;
+};
+/// A team's line-up in read-out order: goalies, line 1, 2, 3…, players without a line, coaches last; within a line
+/// the forwards before the defence.
+QList<LineupGroup> readoutOrder(const QJsonObject &team);
+/// "ready" when OVR has the line-up; else "missing" from 10 min before the start (`start` ms, -1 unknown), "pending".
+QString lineupState(const QJsonObject &team, qint64 start, qint64 now);
+/// A game's start today from "HH:MM", in ms since the epoch; -1 when it is not a time.
+qint64 startOf(const QString &hhmm, qint64 now);
+
+/// A small stable hash of a string (as the web screen's, so a song gets the same picture there and here).
+quint32 hash(const QString &s);
+/// The now-playing waveform: n bar heights (18–90 %), the same for the same clip.
+QList<int> waveBars(const QString &clip, int n);
+/// A clip's title from its name: "goals/rock-the-rink" → "Rock The Rink".
+QString title(const QString &clip);
+/// m:ss
+QString mmss(qint64 ms);
+
+/// What a slot pad shows: its state (playing, suspended, cued, empty), its song and the word for the state.
+struct LaneView {
+    QString st;
+    QString clip;
+    QString label;
+};
+LaneView laneView(const QJsonObject &lane);
+/// Has the lane played this clip already (its cover is gray then)?
+bool played(const QJsonObject &lane, const QString &clip);
+/// The game clock within its period: `clock` is the total time ("27:00" is 7:00 into the 2nd period).
+QString clockInPeriod(const QString &clock, const QJsonValue &period);
+/// "mm:ss" → seconds; -1 when it is not one.
+int seconds(const QString &mmss);
+
+/// A pad's pictogram and its colour's name, by the lane's name.
+QPair<QString, QString> slotIcon(const QString &name);
+QPair<QString, QString> presetIcon(const QString &name);
+/// A lane's pictogram and colour: the lane's own (`icon`, `color`, #49), else picked by its name (a colour's name
+/// then, such as "violet"; a lane's own colour is "#rrggbb"). An icon is a built-in name or SVG path data.
+QPair<QString, QString> lookOf(const QJsonObject &lane);
+
+/// The songs of a lane in the order it plays them from the start (as GAMETYPE GET gives them): Played oldest first
+/// (st "x"), the song playing or paused or covered ("p"), the cue ("n"), what waits ("w"). `entry` is the song's
+/// place for MOVE and CLEAR (1 is the cue), 0 for a played or playing one.
+struct LaneSong {
+    QString clip;
+    QString st;
+    int entry = 0;
+    bool missing = false;
+};
+QList<LaneSong> laneSongs(const QJsonObject &lane);
+/// A start point moved by `deltaMs`, kept within the song (0 to its length less 1 s; no upper bound when unknown).
+/// With an end point, pass it as the length: the start stays a second before it.
+qint64 nudged(qint64 startMs, qint64 deltaMs, qint64 lengthMs);
+/// An end point moved by `deltaMs` (#77), kept a second after the start point; at or past the song's length it is
+/// the length (no end point: ENDPOINT … NONE).
+qint64 endNudged(qint64 endMs, qint64 deltaMs, qint64 startMs, qint64 lengthMs);
+/// `MATCH SET HOMENAME … HOMECODE … AWAYNAME … AWAYCODE …` (#77): the teams by hand; an empty short form is left out,
+/// so the server makes one from the name.
+QString teamsCommand(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode);
+
+/// What a setup lacks, in words, or empty: no channels (the venue's default.toml), or no pads yet.
+QString setupNote(const QJsonObject &channels, bool known);
+
+/// A game type's preview (#49), from the server's GAMETYPE CHECK answer and the file: its name and description,
+/// the pads after (name, icon, colour, pad), the pads gone (their "ch-layer"), the songs the music folder lacks
+/// ("Pad: clip") and whether the music must stop first.
+struct GameTypePreview {
+    QString name, description;
+    QList<QJsonObject> after; // {name, icon, color, pad}
+    QStringList gone;
+    QStringList missing;
+    bool mustStop = false;
+};
+GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan);
+/// A file name for a saved game type: its name in lower case, letters and digits, dashes between.
+QString gameTypeFile(const QString &name);
+/// The reason in a refusal ("403 GAMETYPE ERROR lane 1-20 …" → "lane 1-20 …"), in words for the operator.
+QString refusalReason(const QString &head);
+
+/// The sound outputs: a channel's standby (#60), as the web screen's standbyPlan. A channel's `outputs` is
+/// [{output, name, state, muted, error}]; the first is its main output, the others standbys.
+struct StandbyLost {
+    bool any = false;    // a channel is not heard: its unmuted outputs are lost or missing
+    QString from, state, error;
+    QString to;          // the first muted output that is ok; empty: no standby (the usual lost banner)
+    QStringList cmds;    // unmute the standby, then mute the lost outputs, for every channel losing the same one
+};
+struct StandbyOn {
+    bool any = false;    // a channel is heard on a standby while its main output is muted
+    QString main, mainState, on;
+    bool back = false;   // the main output is ok again: switching back is offered (never done by itself)
+    QStringList cmds;    // unmute the main output, then mute the standby
+};
+struct StandbyPlan {
+    StandbyLost lost;
+    StandbyOn standby;
+};
+StandbyPlan standbyPlan(const QJsonObject &channels);
+
+} // namespace RcpRules

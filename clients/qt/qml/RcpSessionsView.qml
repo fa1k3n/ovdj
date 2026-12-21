@@ -1,0 +1,151 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import RinkDJ.Core
+
+// Sessions on RCP (#23), in the engine's look (DC-09): save, save as, load, load as a new game and delete the
+// server's sessions. The teams are set here by hand, as on the engine, for a game OVR does not report (#77); while
+// OVR is connected they come from OVR.
+Item {
+    id: v
+    objectName: "view-sessions"
+    property string arm: ""
+    function doArm(k) { arm = k; disarm.restart() }
+    Timer { id: disarm; interval: 4000; onTriggered: v.arm = "" }
+    readonly property var cur: RcpViews.session
+    readonly property var teams: RcpViews.teams
+    // the fields follow the server unless being edited
+    property bool teamsEdited: false
+    function teamsFromServer() {
+        homeName.text = teams.home || ""; homeShort.text = teams.homeCode || ""
+        awayName.text = teams.away || ""; awayShort.text = teams.awayCode || ""
+    }
+    Component.onCompleted: teamsFromServer()
+    onTeamsChanged: if (!teamsEdited && !homeName.activeFocus && !homeShort.activeFocus && !awayName.activeFocus && !awayShort.activeFocus) teamsFromServer()
+    Connections {
+        target: RcpViews
+        function onNameTaken(name) { v.doArm("overwrite:" + name) }
+        // only when it is the name still typed: the reply can come after the user typed the next one
+        function onSaved(name) { if (name === saveName.text.trim()) saveName.text = "" }
+    }
+
+    Panel {
+        id: curPanel
+        width: parent.width * 0.42; height: parent.height
+        title: qsTr("Current session")
+        accent: Rink.warn
+        Column {
+            width: parent.width
+            spacing: 10
+            Txt { objectName: "session-current"; width: parent.width; text: v.cur.name || qsTr("Not saved yet"); px: 26; font.weight: Font.ExtraBold; color: Rink.lcars ? Rink.warn : Rink.strong }
+            Txt { objectName: "session-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
+                  color: v.cur.modified ? Rink.warn : Rink.mute
+                  text: v.cur.modified ? qsTr("Changes since it was last saved. The server keeps them anyway, until you load another session.")
+                                       : v.cur.name ? qsTr("Saved: no changes since.") : qsTr("Give it a name to keep it.") }
+            Btn { objectName: "btn-save"; kind: "acc"; text: qsTr("Save"); enabled: !!v.cur.name; onClicked: RcpViews.sessionSave("", false) }
+            Txt { text: qsTr("Save as"); u: true; px: 11; color: Rink.mute; topPadding: 6 }
+            Row { width: parent.width; spacing: 8
+                Field { id: saveName; objectName: "session-name"; width: parent.width - saveAs.width - 8; maximumLength: 60; placeholderText: qsTr("For example Norrby U16")
+                        onTextEdited: if (v.arm.startsWith("overwrite:")) v.arm = ""
+                        onAccepted: saveAs.clicked() }
+                Btn { id: saveAs; objectName: "btn-saveas"; height: 40
+                      readonly property bool replacing: v.arm === "overwrite:" + saveName.text.trim()
+                      kind: replacing ? "red" : ""
+                      text: replacing ? qsTr("Replace it") : qsTr("Save as")
+                      onClicked: {
+                          const name = saveName.text.trim()
+                          if (!name) { RcpViews.toast(qsTr("Type a name for the session")); return }
+                          RcpViews.sessionSave(name, replacing)
+                          if (replacing) v.arm = ""
+                      } }
+            }
+            Txt { text: qsTr("Teams"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.lcars ? Rink.warn : Rink.mute; topPadding: 14 }
+            Row { width: parent.width; spacing: 8
+                Field { id: homeName; objectName: "team-home-name"; width: parent.width - 88; maximumLength: 40; enabled: !v.teams.ovr
+                        placeholderText: qsTr("Home team"); onTextEdited: v.teamsEdited = true }
+                Field { id: homeShort; objectName: "team-home-short"; width: 80; maximumLength: 4; enabled: !v.teams.ovr; font.capitalization: Font.AllUppercase
+                        placeholderText: qsTr("Short"); onTextEdited: v.teamsEdited = true } }
+            Row { width: parent.width; spacing: 8
+                Field { id: awayName; objectName: "team-away-name"; width: parent.width - 88; maximumLength: 40; enabled: !v.teams.ovr
+                        placeholderText: qsTr("Away team"); onTextEdited: v.teamsEdited = true }
+                Field { id: awayShort; objectName: "team-away-short"; width: 80; maximumLength: 4; enabled: !v.teams.ovr; font.capitalization: Font.AllUppercase
+                        placeholderText: qsTr("Short"); onTextEdited: v.teamsEdited = true } }
+            Btn { objectName: "btn-teams"; text: qsTr("Use these teams"); enabled: !v.teams.ovr
+                  onClicked: { v.teamsEdited = false; RcpViews.setTeams(homeName.text, homeShort.text.toUpperCase(), awayName.text, awayShort.text.toUpperCase()) } }
+            Txt { objectName: "teams-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                  text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR (Settings › Game on OVR).")
+                                    : qsTr("For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Settings) takes its teams.") }
+        }
+    }
+
+    Panel {
+        anchors.left: curPanel.right; anchors.leftMargin: 14; anchors.right: parent.right; height: parent.height
+        title: qsTr("Saved sessions · %1").arg(RcpViews.sessions.length)
+        accent: Rink.warn
+        ListView {
+            id: lv
+            anchors.fill: parent
+            anchors.bottomMargin: 46
+            clip: true
+            spacing: 6
+            model: RcpViews.sessions
+            delegate: Rectangle {
+                id: row
+                required property var modelData
+                required property int index
+                readonly property bool current: modelData.name === v.cur.name
+                objectName: "session-" + index
+                width: lv.width; height: 60
+                radius: Rink.radius
+                color: current ? Rink.panel2 : "transparent"
+                border.width: current ? 1 : 0
+                border.color: Rink.warn
+                Column {
+                    x: 12; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - buttons.width - 30
+                    Txt { objectName: "session-" + row.index + "-name"; width: parent.width; text: row.modelData.name; color: Rink.strong; px: 16; font.weight: Font.Bold }
+                    Txt { width: parent.width; px: 12; color: Rink.mute
+                          objectName: "session-" + row.index + "-info"
+                          text: (row.modelData.homeTeam || row.modelData.awayTeam
+                                 ? (row.modelData.homeTeam || "–") + " – " + (row.modelData.awayTeam || "–")
+                                 : row.modelData.game ? qsTr("Game %1").arg(row.modelData.game) : qsTr("No game")) + " · "
+                                + qsTr("%1–%2").arg(row.modelData.home).arg(row.modelData.away)
+                                + (row.modelData.songs >= 0 ? " · " + (row.modelData.songs === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(row.modelData.songs)) : "")
+                                + " · " + qsTr("saved %1").arg(Util.when(row.modelData.saved)) }
+                }
+                Row {
+                    id: buttons
+                    anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    function load(fresh) {
+                        const k = (fresh ? "fresh:" : "load:") + row.modelData.name
+                        if ((RcpViews.playing || v.cur.modified) && v.arm !== k) {
+                            v.doArm(k)
+                            RcpViews.toast(RcpViews.playing ? qsTr("Music is playing: click again to stop it and load") : qsTr("This session has unsaved changes: click again to load anyway"))
+                            return
+                        }
+                        v.arm = ""
+                        RcpViews.sessionLoad(row.modelData.name, fresh)
+                    }
+                    Btn { objectName: "session-" + row.index + "-continue"; size: 13; height: 34
+                          kind: v.arm === "load:" + row.modelData.name ? "red" : ""
+                          text: v.arm === "load:" + row.modelData.name ? qsTr("Click again") : qsTr("Continue"); onClicked: buttons.load(false) }
+                    Btn { objectName: "session-" + row.index + "-fresh"; size: 13; height: 34
+                          kind: v.arm === "fresh:" + row.modelData.name ? "red" : "acc"
+                          text: v.arm === "fresh:" + row.modelData.name ? qsTr("Click again") : qsTr("New game"); onClicked: buttons.load(true) }
+                    Btn { objectName: "session-" + row.index + "-delete"; size: 13; height: 34
+                          kind: v.arm === "del:" + row.modelData.name ? "red" : ""
+                          text: v.arm === "del:" + row.modelData.name ? qsTr("Delete?") : "✕"
+                          onClicked: {
+                              const k = "del:" + row.modelData.name
+                              if (v.arm !== k) { v.doArm(k); RcpViews.toast(qsTr("Click again to delete %1").arg(row.modelData.name)); return }
+                              v.arm = ""
+                              RcpViews.sessionDelete(row.modelData.name)
+                          } }
+                }
+            }
+        }
+        Txt { objectName: "sessions-empty"; visible: RcpViews.sessions.length === 0; text: qsTr("No saved sessions yet. Save this one to start."); color: Rink.mute }
+        Txt { anchors.bottom: parent.bottom; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+              text: qsTr("Continue loads a session as it was saved. New game loads its setup with the played marks cleared and the score 0–0. Loading stops the music.") }
+    }
+}

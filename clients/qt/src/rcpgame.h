@@ -1,0 +1,220 @@
+#pragma once
+// The In-game screen on RCP (issue #14, DC-21 to DC-33): what it shows, from the server's state and events only (never
+// from its own presses), and what its presses send, through the app's one RCP connection (RcpClient). The same
+// behaviour as the web screen (clients/rcp-web, requirements/05-rw-rcp-web.md); the rules are in RcpRules.
+//
+// Lists (pads, sound-effect pads, Game sheet rows) are KeyedModels, updated in place, so a tap is never lost to a
+// redraw (#12). What moves by the second (positions, clocks, "updated N s ago") is redrawn by `ticked`.
+
+#include "keyedmodel.h"
+
+#include <QHash>
+#include <QSet>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QSettings>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantMap>
+#include <functional>
+
+class RcpClient;
+struct RcpMessage;
+
+class RcpGame : public QObject {
+    Q_OBJECT
+    /// An RCP server is configured (--rcp or desktop.ini): In-game is this screen, else the engine's.
+    Q_PROPERTY(bool enabled READ enabled CONSTANT)
+    Q_PROPERTY(bool up READ up NOTIFY changed)
+    Q_PROPERTY(bool wasUp READ wasUp NOTIFY changed)
+    Q_PROPERTY(KeyedModel *pads READ pads CONSTANT)
+    Q_PROPERTY(KeyedModel *presets READ presets CONSTANT)
+    Q_PROPERTY(KeyedModel *events READ events CONSTANT)
+    Q_PROPERTY(KeyedModel *lineup READ lineup CONSTANT)
+    Q_PROPERTY(int slotCount READ slotCount NOTIFY changed)
+    Q_PROPERTY(QVariantMap now READ now NOTIFY ticked)
+    Q_PROPERTY(QVariantMap score READ score NOTIFY ticked)
+    Q_PROPERTY(QVariantMap announce READ announce NOTIFY changed)
+    Q_PROPERTY(QVariantMap sound READ sound NOTIFY changed)
+    Q_PROPERTY(QVariantMap sheet READ sheet NOTIFY changed)
+    Q_PROPERTY(QString live READ live NOTIFY ticked)
+    Q_PROPERTY(QStringList undelivered READ undelivered NOTIFY undeliveredChanged)
+    Q_PROPERTY(int duck READ duck WRITE setDuck NOTIFY duckChanged)
+    Q_PROPERTY(QString padText READ padText WRITE setPadText NOTIFY padTextChanged)
+    /// When the sound is lost and a standby output is ready (#60): "ask" (the default) or "auto" (switch at once).
+    Q_PROPERTY(QString standbyMode READ standbyMode WRITE setStandbyMode NOTIFY standbyModeChanged)
+    Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
+    Q_PROPERTY(int tick READ tick NOTIFY ticked)
+    /// What the server's setup lacks, in words ("No pads set up yet"), or empty (#49).
+    Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
+
+public:
+    explicit RcpGame(RcpClient *client, bool enabled, QObject *parent = nullptr);
+
+    bool enabled() const { return m_enabled; }
+    bool up() const { return m_up; }
+    bool wasUp() const { return m_wasUp; }
+    KeyedModel *pads() { return &m_pads; }
+    KeyedModel *presets() { return &m_presets; }
+    KeyedModel *events() { return &m_events; }
+    KeyedModel *lineup() { return &m_lineup; }
+    int slotCount() const { return m_pads.count(); }
+    QVariantMap now() const { return m_now; }
+    QVariantMap score() const { return m_score; }
+    QVariantMap announce() const { return m_announce; }
+    QVariantMap sound() const { return m_sound; }
+    QVariantMap sheet() const { return m_sheet; }
+    QString live() const { return m_live; }
+    QStringList undelivered() const { return m_nd.keys(); }
+    int duck() const { return m_duckPct; }
+    void setDuck(int pct);
+    QString padText() const { return m_padText; }
+    void setPadText(const QString &size);
+    QString standbyMode() const { return m_standbyMode; }
+    void setStandbyMode(const QString &mode);
+    /// The sound banner's button: "switch" to the standby, or "back" to the main output (#60).
+    Q_INVOKABLE void standbyPress(const QString &which);
+    QVariantMap edit() const { return m_edit; }
+    int tick() const { return m_tick; }
+    QJsonObject channels() const { return m_channels; }
+    QString setupNote() const;
+    /// The session loaded or saved last ({name, modified}, empty for a new one) and the match, as the server has them.
+    QJsonObject session() const { return m_session; }
+    QJsonObject match() const { return m_match; }
+    /// The server's OVR connection: {on, game, polling, connected, last_update} (#40).
+    QJsonObject ovr() const { return m_ovr; }
+    /// Where a lane's song is now, in ms (from its TIME events).
+    qint64 position(const QString &addr) const { return posNow(addr); }
+    /// A lane's song is playing (TIME events come for it).
+    bool running(const QString &addr) const { return m_pos.value(addr).running; }
+
+    // ---- presses ----
+    Q_INVOKABLE void tapPad(const QString &addr);
+    Q_INVOKABLE void tapPreset(const QString &addr);
+    Q_INVOKABLE void announcePress();
+    Q_INVOKABLE void stopMusic();
+    Q_INVOKABLE void stopNow();
+    Q_INVOKABLE void pauseResume();
+    /// A click on a Game sheet row: strikes it through (MATCH READ for an event, a mark here for a line-up row).
+    Q_INVOKABLE void clickRow(const QString &key);
+    /// A struck row held 3 s: undone.
+    Q_INVOKABLE void undoRow(const QString &key);
+    Q_INVOKABLE bool rowRead(const QString &key) const;
+    Q_INVOKABLE void selectTab(const QString &tab);
+    Q_INVOKABLE void setSheetMode(const QString &mode);
+    Q_INVOKABLE void setSheetHeight(int h);
+    /// The open sheet's height for a stage this tall in a window this tall.
+    Q_INVOKABLE int sheetHeight(int stageH, int windowH) const;
+    Q_INVOKABLE void toggleScoreEditor();
+    Q_INVOKABLE void closeScoreEditor();
+    Q_INVOKABLE void editScore(const QString &side, int delta);
+    /// Plays slot pad n (F1–F8).
+    Q_INVOKABLE void tapSlot(int n);
+
+    // ---- what moves by the second ----
+    /// A playing or paused pad's label: "PLAYING · 1:52".
+    Q_INVOKABLE QString leftText(const QString &addr, const QString &label) const;
+    /// How far a lane's song is, 0 to 1.
+    Q_INVOKABLE double fill(const QString &addr) const;
+    Q_INVOKABLE QList<int> waveBars(const QString &clip, int n) const;
+    /// {show, slotH, across} for the pad column (RcpRules::padLayout).
+    Q_INVOKABLE QVariantMap padLayout(int h, int w) const;
+
+    /// Each press's command goes here too (for the tests).
+    QStringList sent;
+
+signals:
+    void changed();
+    void ticked();
+    void undeliveredChanged();
+    void duckChanged();
+    void padTextChanged();
+    void standbyModeChanged();
+    /// A short message for the operator ("Home goal: nothing cued").
+    void toast(const QString &text);
+    /// A press the server refused: the element shakes red.
+    void refused(const QString &key);
+
+private:
+    using Then = std::function<void(const RcpMessage &)>;
+    void act(const QString &cmd, const QString &what, const QString &key, Then then = {});
+    void onSubscribed(const QJsonObject &state);
+    void onEvent(const QString &name, const QJsonObject &body);
+    void applyState(const QJsonObject &st);
+    void applyMatch(const QJsonObject &m, bool full);
+    void resetMatch();
+    void setEvents(const QJsonArray &list);
+    void gameChanged();
+    void loadLog();
+    void loadRoster();
+    void loadGames();
+    void refresh();
+    void rebuild();
+    void onTick();
+    QJsonObject lane(const QString &addr) const;
+    qint64 posNow(const QString &addr) const;
+    qint64 lenOf(const QString &addr, const QString &clip) const;
+    qint64 gameStart() const;
+    QSet<QString> luMarks();
+    void luMark(const QString &key, bool read);
+    void buildPads();
+    void buildSheet();
+    void buildNow();
+    void buildScore();
+    void buildLive();
+    void saveSheet();
+
+    RcpClient *m_client;
+    bool m_enabled;
+    bool m_up = false, m_wasUp = false;
+    QSettings m_store;
+    KeyedModel m_pads, m_presets, m_events, m_lineup;
+
+    // from the server
+    QJsonObject m_channels;
+    QHash<QString, double> m_duckOverride; // channel → the DUCK level of the last MIXER event (INFO gives it mid-fade)
+    struct Pos {
+        qint64 pos = 0, at = 0, length = 0;
+        bool running = false;
+    };
+    QHash<QString, Pos> m_pos;
+    QJsonObject m_match;
+    qint64 m_matchAt = 0;
+    QJsonObject m_ovr; // on, game, polling, connected, last_update (the server's OVR connection, #40)
+    QStringList m_eventOrder;
+    QHash<QString, QJsonObject> m_eventById;
+    QHash<QString, int> m_seenAssists;
+    QJsonObject m_roster;
+    bool m_hasRoster = false;
+    qint64 m_rosterAt = 0;
+    QJsonArray m_games;
+    QString m_gamesFor;
+    QJsonObject m_session;
+    QString m_lastGame = "\x01"; // never a game id
+
+    // this screen's own
+    struct Nd {
+        QString id, cmd;
+        qint64 at;
+    };
+    QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
+    QList<Nd> m_resend;        // read marks to send again after a reconnect
+    int m_duckPct = 20;
+    QString m_padText;
+    QString m_standbyMode = "ask";
+    QHash<QString, qint64> m_autoAt; // "Switch at once": each mute sent, and when (not sent again for 5 s)
+    void sendAll(const QStringList &cmds, const QString &what, const QString &key, std::function<void()> done = {});
+    QString m_mode = "open", m_tab = "events";
+    int m_sheetH = 0; // 0: the default
+    int m_badge = 0;
+    QSet<QString> m_luRead;
+    QString m_luGame = "\x01";
+    QVariantMap m_edit;
+    int m_editing = 0;
+
+    QVariantMap m_now, m_score, m_announce, m_sound, m_sheet;
+    QString m_live;
+    int m_tick = 0;
+    QTimer m_ticker, m_refresh, m_rosterTimer;
+};

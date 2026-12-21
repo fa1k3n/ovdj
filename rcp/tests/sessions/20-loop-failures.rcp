@@ -1,0 +1,141 @@
+# Requirements: RP-17, RP-56, RP-60, RP-61
+# Songs that cannot play on AUTO and LOOP lanes (#52): an AUTO lane skips a song that fails (or whose file is
+# missing) and starts the next with its MIX. After one full round of failures in a row a LOOP lane stops with
+# song 1 cued, and every screen is warned in plain words; a song that plays starts the count again. AUTO OFF
+# lanes only cue the next.
+setup standard
+media loop/a 60000
+media loop/b 50000
+media goals/glory 30000
+>> SUBSCRIBE STATE
+# Break music, AUTO ON and LOOP ON: song 1 fails, so song 2 starts.
+>> LOADBG 1-20 loop/a
+>> LOADBG 1-20 loop/b
+>> PLAY 1-20
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FAILED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/a"}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"loop/b","position":0,"length":50000}
+# Song 2 fails too: a whole round of failures. The lane stops with song 1 cued, and the screens are told.
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/b","reason":"FAILED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/b"},{"clip":"loop/a"}]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/a","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[{"clip":"loop/b","seek":0}],"played":[]}
+< 101 WARNING
+< {"message":"Break music stopped: none of its songs can be played"}
+@ +1000000
+> INFO 1-20
+< 201 INFO OK
+<~ {"auto":true,"loop":true,"foreground":null,"background":{"clip":"loop/a"},"waiting":[{"clip":"loop/b","seek":0}]}
+# One good song among failing ones keeps the lane going: song 1 fails, song 2 plays to its end and the lane
+# wraps into song 1 again (song 2 played, so the count starts over), which fails again, and so on.
+>> PLAY 1-20
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FAILED"}
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"loop/b","position":0,"length":50000}
+@ +48000
+< 101 END
+< {"layer":"1-20","clip":"loop/b","reason":"FINISHED"}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/a","seek":0,"hot":true}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/b","seek":0,"hot":true}
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"loop/a","position":0,"length":60000}
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FAILED"}
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"loop/b","position":0,"length":50000}
+>> STOP 1-20
+>> CLEAR 1-20
+>> CLEAR 1-20
+# A cue whose file is missing is skipped the same way: song 1 finishes, song 2 is missing, song 1 plays again.
+>> LOADBG 1-20 loop/a
+>> LOADBG 1-20 loop/b
+>> PLAY 1-20
+missing loop/b
+< 101 MEDIA
+< {"added":[],"removed":["loop/b"],"renamed":[]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/b","missing":true,"seek":0,"hot":true}
+@ +60000
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FINISHED"}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< {"layer":"1-20","clip":null}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"loop/b"},{"clip":"loop/a"}]}
+< 101 LOADBG
+< {"layer":"1-20","clip":"loop/a","seek":0,"hot":true}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< ...
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"loop/a","position":0,"length":60000}
+>> STOP 1-20
+>> CLEAR 1-20
+>> CLEAR 1-20
+# AUTO ON without LOOP: failing songs are skipped to the end of the lane, then it simply stops (no warning).
+>> LANE SET 1-20 LOOP OFF
+>> LOADBG 1-20 loop/a
+>> LOADBG 1-20 goals/glory
+>> PLAY 1-20
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"loop/a","reason":"FAILED"}
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"goals/glory","position":0,"length":30000}
+fail 1-20
+< 101 END
+< {"layer":"1-20","clip":"goals/glory","reason":"FAILED"}
+< 101 WAITING
+< ...
+@ +1000000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":null}
+# AUTO OFF + LOOP: unchanged. A failure wraps the cue as any end does, and nothing starts.
+>> LANE SET 1-60 LOOP ON
+>> LOADBG 1-60 goals/glory
+>> PLAY 1-60
+fail 1-60
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"FAILED"}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/glory","seek":0,"hot":true}
+< 101 WAITING
+< ...
+@ +1000000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/glory"}}

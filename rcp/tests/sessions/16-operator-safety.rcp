@@ -1,5 +1,7 @@
+# Requirements: RP-05, RP-11, RP-12, RP-16
 # Operator safety (#8). PAUSE and RESUME say what they want, so two screens pressing at once cannot cancel out:
 # the second press finds it done, answers OK and sends nothing.
+setup standard
 media pause/warmup-mix 240000
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
@@ -36,6 +38,11 @@ media goals/rock-the-rink 198000
 < 202 STOP OK
 < 101 END
 < {"layer":"1-20","clip":"pause/warmup-mix","reason":"STOPPED"}
+< 101 WAITING
+< ...
+# Break music loops: the song it stopped is cued again, and nothing starts.
+< 101 LOADBG
+< {"layer":"1-20","clip":"pause/warmup-mix","seek":0,"hot":true}
 < 101 WAITING
 < ...
 > STOP 1-60 MIX 0

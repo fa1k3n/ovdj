@@ -16,7 +16,7 @@ jobs:
         run: >
           dnf -y -q install git cargo rust gcc-c++ cmake ninja-build alsa-lib-devel systemd-devel pkgconf-pkg-config
           qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebsockets-devel
-          python3 google-noto-sans-fonts google-noto-sans-mono-fonts
+          python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts
       - uses: actions/checkout@v4
       - name: Engine
         run: |
@@ -24,6 +24,7 @@ jobs:
           cargo test --locked -p rinkdj-rcp --all-features
           cargo build --release --locked -p rinkdj-engine
           cargo build --release --locked -p rinkdj-rcp --features server
+          cargo build --release --locked -p rinkdj-deck
       - name: Desktop client
         run: |
           cmake -S clients/qt -B clients/qt/build -G Ninja
@@ -79,7 +80,7 @@ jobs:
           cargo build -p rinkdj-engine --locked ${{ matrix.features }}
           cargo clippy -p rinkdj-engine --all-targets --locked ${{ matrix.features }} -- -D warnings
 
-  # The shared Spotify crate with each of its features on its own, and RCP with Spotify alone.
+  # The shared Spotify crate with each of its features on its own, RCP with Spotify alone, and the deck crate's features.
   spotify-features:
     strategy:
       fail-fast: false
@@ -90,6 +91,9 @@ jobs:
           - -p rinkdj-spotify --no-default-features --features audio
           - -p rinkdj-spotify --no-default-features --features browser
           - -p rinkdj-rcp --no-default-features --features spotify
+          - -p rinkdj-deck --no-default-features
+          - -p rinkdj-deck --no-default-features --features device
+          - -p rinkdj-deck --no-default-features --features helper
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45
     steps:

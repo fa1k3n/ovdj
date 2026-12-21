@@ -12,13 +12,21 @@
 //! - When a song ends for any reason but CLEAR, it goes to Played. `END` is sent when the song starts to fade out.
 //! - STOP ends the lane's song and never starts the next, so the next press plays the next song.
 //! - A lane set to AUTO starts its cue by itself when its song finishes: at the end with MIX 0, else crossfaded
-//!   over the MIX. A song that is stopped, cleared, replaced or failed does not.
+//!   over the MIX. A song that is stopped, cleared or replaced does not.
+//! - On an AUTO lane a song that fails (or a cue whose file is missing) is skipped: the next one starts with the
+//!   lane's MIX. After one full round of failures in a row on a LOOP lane, the lane stops with song 1 cued and
+//!   the screens are warned.
+//! - With real sound ([`Core::audio_timing`]) a song's position and end come from the sound edge ([`Core::heard`],
+//!   [`Core::ended`]): the samples it played, so a slow start or a file longer or shorter than its metadata counts.
+//!   Without it (fake audio, the session files) songs play by the clock.
+//! - A lane set to LOOP starts over once its last song has ended (any end but CLEAR) and nothing waits: Played
+//!   goes back to waiting in the order it played, its first the cue. With AUTO it plays on into song 1.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Map, Value, json};
 
-use crate::line::{Addr, Command, LaneOp, MixerProp, Topic};
+use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, Topic};
 
 /// What the media index knows of a clip.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +60,11 @@ pub struct Fg {
     /// Played with ALONGSIDE: it mixes with whatever sounds on the channel. It neither covers nor ends other
     /// lanes, and is neither covered nor ended when another lane starts.
     pub alongside: bool,
+    /// Played with PREVIEW (#77): it leaves the lane as it was. It does not go to Played when it ends, and an AUTO
+    /// lane does not go on after it.
+    pub preview: bool,
+    /// The song's end point on the lane, when it stops before the file's end: `length` is then the end point.
+    pub end: Option<u64>,
 }
 
 impl Fg {
@@ -95,8 +108,20 @@ pub struct Lane {
     pub auto: bool,
     /// With AUTO, the crossfade into the next song in ms; 0 is gapless.
     pub mix: u64,
+    /// LOOP: after the last song, Played goes back to waiting and the lane starts over.
+    pub looping: bool,
+    /// Songs that failed in a row since the last one that played (AUTO skips them; a full round stops it).
+    pub fails: usize,
     /// Each song's start point on this lane (the last one used), in ms; a song not here starts at 0.
     pub starts: BTreeMap<String, u64>,
+    /// Each song's end point on this lane (#77), in ms: where it stops; a song not here plays to its end.
+    pub ends: BTreeMap<String, u64>,
+    /// `#rrggbb`, the same on every screen (#49); None: the screen picks one.
+    pub color: Option<String>,
+    /// A built-in icon's name or SVG path data (never markup, see [`crate::gametype::icon`]); None: the screen picks.
+    pub icon: Option<String>,
+    /// A sound-effect pad: screens show it with the sound effects and play it ALONGSIDE.
+    pub pad: bool,
 }
 
 impl Lane {
@@ -111,7 +136,39 @@ impl Lane {
             played: Vec::new(),
             auto: false,
             mix: 0,
+            looping: false,
+            fails: 0,
             starts: BTreeMap::new(),
+            ends: BTreeMap::new(),
+            color: None,
+            icon: None,
+            pad: false,
+        }
+    }
+
+    /// The look's keys for a lane's JSON: `color` and `icon` when set, `pad` when on (left out otherwise, as
+    /// `missing` and `alongside` are).
+    pub fn look_json(&self, v: &mut Value) {
+        if let Some(c) = &self.color {
+            v["color"] = c.clone().into();
+        }
+        if let Some(i) = &self.icon {
+            v["icon"] = i.clone().into();
+        }
+        if self.pad {
+            v["pad"] = true.into();
+        }
+    }
+
+    fn set_look(&mut self, look: &crate::line::LaneLook) {
+        if let Some(c) = &look.color {
+            self.color = c.clone();
+        }
+        if let Some(i) = &look.icon {
+            self.icon = i.clone();
+        }
+        if let Some(p) = look.pad {
+            self.pad = p;
         }
     }
 
@@ -128,8 +185,9 @@ pub struct Channel {
     /// How the channel's levels map to gain.
     pub curve: Curve,
     pub lanes: BTreeMap<u32, Lane>,
-    /// How the sound output is, as the audio edge last said; none until an edge says.
-    pub output: Option<OutputState>,
+    /// The sound outputs (`[[channel]] outputs` in `default.toml`, numbered from 1) and how each is, as the
+    /// audio edge last said; none until the setup or an edge says.
+    pub outputs: Vec<OutputState>,
 }
 
 /// How a channel's levels (lane volume, duck, master volume and fades, 0 to 2) map to gain. Each level is
@@ -175,12 +233,22 @@ impl Curve {
     }
 }
 
-/// The channel's sound output: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no sound
-/// on purpose), and what went wrong last, in words for the operator.
+/// One of the channel's sound outputs: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no
+/// sound on purpose), and what went wrong last, in words for the operator. A muted output gets silence but stays
+/// open; only a command mutes or unmutes it, never the server by itself.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutputState {
+    /// What people see: the device's description once the edge found it, else the name in `default.toml`.
+    pub name: String,
+    pub muted: bool,
     pub state: String,
     pub error: Option<String>,
+}
+
+impl OutputState {
+    pub fn new(name: &str, muted: bool) -> OutputState {
+        OutputState { name: name.into(), muted, state: "missing".into(), error: None }
+    }
 }
 
 /// A change for the screens: `101 NAME` and a line of JSON.
@@ -230,6 +298,17 @@ pub enum Audio {
         channel: u32,
         curve: Curve,
     },
+    /// Silence on one output of the channel (counted from 1), or sound again, from where the channel's mix is.
+    Mute {
+        channel: u32,
+        output: usize,
+        muted: bool,
+    },
+    /// A test tone on the channel's unmuted outputs, or on output `output` alone (muted or not).
+    Test {
+        channel: u32,
+        output: Option<usize>,
+    },
 }
 
 /// The answer to a command, before the hub adds the code and the command's name.
@@ -247,6 +326,8 @@ pub enum Reply {
 pub struct Fx {
     pub events: Vec<Event>,
     pub audio: Vec<Audio>,
+    /// Things the operator should know, in plain words: the hub sends them as `WARNING`.
+    pub warnings: Vec<String>,
 }
 
 impl Fx {
@@ -277,8 +358,12 @@ impl MediaChange {
 /// How long a covered or resumed song fades when no MIX is given.
 pub const FADE: u64 = 800;
 
-/// The crossfade of the lanes that are AUTO by default (Intermission, Break music).
+/// The crossfade of a lane made AUTO ON without a MIX.
 pub const AUTO_MIX: u64 = 2000;
+
+/// How long a song fades out before its end point (#77), so it does not stop with a click; an AUTO lane's longer
+/// MIX counts instead. At most half of what plays.
+pub const END_FADE: u64 = 1000;
 
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
@@ -288,7 +373,15 @@ pub struct Core {
     pub missing: BTreeSet<String>,
     /// The one Spotify cue held ready (only one Spotify track can sound at a time).
     pub(crate) hot: Option<Addr>,
+    /// SHUFFLE's random numbers (xorshift), stirred with the time of each shuffle.
+    rng: u64,
+    /// Positions and ends come from the sound edge rather than the clock (`--sound`).
+    pub audio_timing: bool,
 }
+
+/// With [`Core::audio_timing`], a playing song the sound edge has said nothing of for this long goes by the
+/// clock again (no output, or the edge is stuck), so it still ends.
+pub const HEARD_STALE: u64 = 2_000;
 
 pub fn is_spotify(clip: &str) -> bool {
     clip.starts_with("spotify:")
@@ -313,6 +406,7 @@ impl Core {
     fn seek_for(&mut self, a: Addr, clip: &str, seek: Option<u64>, length: u64) -> Result<u64, u16> {
         let lane = self.lane(a)?;
         let ms = seek.unwrap_or_else(|| lane.starts.get(clip).copied().unwrap_or(0));
+        let length = lane.ends.get(clip).map_or(length, |e| length.min(*e));
         if ms >= length.max(1) {
             return Err(403);
         }
@@ -336,33 +430,26 @@ impl Core {
         }
     }
 
-    /// The default lanes: background music low, interruptions high, crowd sound effects on channel 2.
+    /// No channels and no lanes: nothing is built in (#47). The venue's channels come from `default.toml`
+    /// ([`Core::with_channels`]); the lanes from the saved state, or from a game type a screen loads.
     pub fn new() -> Core {
-        // Layer, name, resume, AUTO: background music plays back to back.
-        let music = [
-            (10, "Intermission", true, true),
-            (20, "Break music", true, true),
-            (30, "Power play", false, false),
-            (40, "Penalty", false, false),
-            (50, "Away goal", false, false),
-            (60, "Home goal", false, false),
-        ];
-        let lane = |n: &str, r: bool, auto: bool| Lane { auto, mix: if auto { AUTO_MIX } else { 0 }, ..Lane::new(n, r) };
-        let ch1 = Channel {
-            master: 1.0,
-            duck: 1.0,
-            curve: Curve::default(),
-            output: None,
-            lanes: music.iter().map(|&(l, n, r, auto)| (l, lane(n, r, auto))).collect(),
-        };
-        let ch2 = Channel {
-            master: 1.0,
-            duck: 1.0,
-            curve: Curve::default(),
-            output: None,
-            lanes: [(10, Lane::new("Crowd SFX", false))].into_iter().collect(),
-        };
-        Core { channels: [(1, ch1), (2, ch2)].into_iter().collect(), media: BTreeMap::new(), missing: BTreeSet::new(), hot: None }
+        Core {
+            channels: BTreeMap::new(),
+            media: BTreeMap::new(),
+            missing: BTreeSet::new(),
+            hot: None,
+            rng: 0x2545_f491_4f6c_dd1d,
+            audio_timing: false,
+        }
+    }
+
+    /// The venue's channels, each at full level with no lanes. Channels have no priority between them.
+    pub fn with_channels(ids: impl IntoIterator<Item = u32>) -> Core {
+        let mut c = Core::new();
+        for id in ids {
+            c.channels.insert(id, Channel { master: 1.0, duck: 1.0, curve: Curve::default(), lanes: BTreeMap::new(), outputs: Vec::new() });
+        }
+        c
     }
 
     fn lane(&mut self, a: Addr) -> Result<&mut Lane, u16> {
@@ -371,6 +458,14 @@ impl Core {
 
     fn clip(&self, clip: &str) -> Result<ClipInfo, u16> {
         self.media.get(clip).cloned().ok_or(404u16)
+    }
+
+    /// A song as it starts in lane `a`: its length is its end point on the lane when that comes before the file's end.
+    fn fg(&self, a: Addr, clip: String, length: u64, start: u64, alongside: bool, preview: bool) -> Fg {
+        let end = self.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)).and_then(|l| l.ends.get(&clip)).copied();
+        let end = end.filter(|e| *e < length && *e > start);
+        // `since` is set as it starts (`Core::start`).
+        Fg { clip, length: end.unwrap_or(length), start, pos: start, since: 0, run: Run::Running, alongside, preview, end }
     }
 
     pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
@@ -396,16 +491,17 @@ impl Core {
                 self.put_list(*addr, list, n == 0, &mut fx);
                 Reply::Ok
             }
-            Command::Play { addr, clip: Some(clip), seek, mix, alongside } => {
+            Command::Play { addr, clip: Some(clip), seek, mix, alongside, preview } => {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
+                self.lane(*addr)?.fails = 0;
                 let seek = self.seek_for(*addr, clip, *seek, info.length)?;
                 let dip = self.dips(*addr, clip, true);
                 let mix = mix.unwrap_or(0);
                 if self.lane(*addr)?.fg.is_some() {
                     self.end(*addr, "REPLACED", if dip { mix / 2 } else { mix }, &mut fx);
                 }
-                let fg = Fg { clip: clip.clone(), length: info.length, start: seek, pos: seek, since: now, run: Run::Running, alongside: *alongside };
+                let fg = self.fg(*addr, clip.clone(), info.length, seek, *alongside, *preview);
                 self.start(*addr, fg, mix, dip, now, &mut fx);
                 Reply::Ok
             }
@@ -423,17 +519,10 @@ impl Core {
                         // A missing clip answers 404 and stays cued, so it plays once its file is back.
                         let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
                         let info = self.clip(&clip)?;
+                        self.lane(*addr)?.fails = 0; // a press tries a whole round again
                         let cue = self.take_cue(*addr, &mut fx);
                         let dip = self.dips(*addr, &cue.clip, false);
-                        let fg = Fg {
-                            clip: cue.clip,
-                            length: info.length,
-                            start: cue.seek,
-                            pos: cue.seek,
-                            since: now,
-                            run: Run::Running,
-                            alongside: *alongside,
-                        };
+                        let fg = self.fg(*addr, cue.clip, info.length, cue.seek, *alongside, false);
                         self.start(*addr, fg, mix.or(cue.mix).unwrap_or(0), dip, now, &mut fx);
                     }
                 }
@@ -501,6 +590,7 @@ impl Core {
                 Reply::Ok
             }
             Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
+            Command::Output { channel, output, op } => self.output_op(*channel, *output, *op, &mut fx)?,
             Command::Curve { channel, curve } => {
                 let ch = self.channels.get_mut(channel).ok_or(401u16)?;
                 let Some(curve) = curve else { return Ok((Reply::One(ch.curve.name().into()), fx)) };
@@ -516,9 +606,9 @@ impl Core {
                 Reply::One(lane.starts.get(clip).copied().unwrap_or(0).to_string())
             }
             Command::Start { addr, clip, ms: Some(ms) } => {
-                self.lane(*addr)?;
+                let end = self.lane(*addr)?.ends.get(clip).copied();
                 let info = self.clip(clip)?;
-                if *ms >= info.length.max(1) {
+                if *ms >= end.unwrap_or(info.length).min(info.length).max(1) {
                     return Err(403);
                 }
                 self.set_start(*addr, clip, *ms, &mut fx);
@@ -539,6 +629,35 @@ impl Core {
                 }
                 if waits {
                     self.waiting_event(*addr, &mut fx);
+                }
+                Reply::Ok
+            }
+            Command::EndPoint { addr, clip, ms: None } => {
+                let lane = self.lane(*addr)?;
+                Reply::One(lane.ends.get(clip).map_or("NONE".into(), u64::to_string))
+            }
+            Command::EndPoint { addr, clip, ms: Some(ms) } => {
+                let start = self.lane(*addr)?.starts.get(clip).copied().unwrap_or(0);
+                let info = self.clip(clip)?;
+                // After the start point and before the file's end; NONE plays to the end.
+                if ms.is_some_and(|ms| ms <= start || ms >= info.length) {
+                    return Err(403);
+                }
+                self.set_end(*addr, clip, *ms, info.length, now, &mut fx);
+                Reply::Ok
+            }
+            Command::Shuffle(addr) => {
+                self.lane(*addr)?;
+                self.rng ^= now.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+                let mut list = self.list(*addr)?;
+                // The cue stays (the operator sees it as the next one); what waits behind it gets a new order.
+                if list.len() > 2 {
+                    let waiting = list.make_contiguous();
+                    for i in (2..waiting.len()).rev() {
+                        let j = 1 + (self.random() % i as u64) as usize;
+                        waiting.swap(i, j);
+                    }
+                    self.put_list(*addr, list, false, &mut fx);
                 }
                 Reply::Ok
             }
@@ -563,6 +682,36 @@ impl Core {
             _ => return Err(400),
         };
         Ok((reply, fx))
+    }
+
+    /// The next of SHUFFLE's random numbers (xorshift64).
+    fn random(&mut self) -> u64 {
+        let mut x = if self.rng == 0 { 0x2545_f491_4f6c_dd1d } else { self.rng };
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.rng = x;
+        x
+    }
+
+    /// A song's end point on a lane (None: to its end); `ENDPOINT` when it changed. A song of the lane playing now
+    /// takes it at once: past it, it ends (fading) at the next tick.
+    fn set_end(&mut self, a: Addr, clip: &str, ms: Option<u64>, file: u64, now: u64, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        let was = lane.ends.get(clip).copied();
+        match ms {
+            Some(ms) => lane.ends.insert(clip.to_string(), ms),
+            None => lane.ends.remove(clip),
+        };
+        if let Some(f) = lane.fg.as_mut().filter(|f| f.clip == clip) {
+            f.settle(now);
+            f.end = ms.filter(|e| *e < file && *e > f.start);
+            // By the audio the length may be the file's real one: keep it when there is no end point.
+            f.length = f.end.unwrap_or(file.max(f.length));
+        }
+        if was != ms {
+            fx.ev("ENDPOINT", json!({"layer": a.to_string(), "clip": clip, "end": ms}));
+        }
     }
 
     /// The lane's list: the cue, then what waits behind it (entries 1, 2, …).
@@ -692,6 +841,9 @@ impl Core {
         if fg.alongside {
             ev["alongside"] = true.into();
         }
+        if fg.preview {
+            ev["preview"] = true.into();
+        }
         fx.ev("PLAY", ev);
         fx.audio.push(Audio::Start { lane: a, clip: fg.clip.clone(), from: fg.pos, fade_in: mix });
         self.channels.get_mut(&a.channel).expect("channel").lanes.get_mut(&layer).expect("lane").fg = Some(fg);
@@ -754,26 +906,98 @@ impl Core {
         let Some(fg) = lane.fg.take() else { return };
         fx.ev("END", json!({"layer": a.to_string(), "clip": fg.clip, "reason": reason}));
         fx.audio.push(Audio::Stop { lane: a, fade });
-        if reason == "CLEARED" {
+        // A preview leaves the lane as it was: not to Played, no LOOP round, the count of failures untouched.
+        if reason == "CLEARED" || fg.preview {
             return;
         }
+        // A song that sounded resets the count of failures in a row.
+        lane.fails = if reason == "FAILED" { lane.fails + 1 } else { 0 };
         // Played keeps where the song was cued from, not where it stopped.
         lane.played.insert(0, Cue { clip: fg.clip, seek: fg.start, mix: None });
         self.waiting_event(a, fx);
+        self.wrap(a, fx);
     }
 
-    /// On an AUTO lane whose song finishes: start the cue, crossfading over `fade` (0: at the end). False when
-    /// there is nothing to start (no cue, or its file is missing).
-    fn advance(&mut self, a: Addr, fade: u64, now: u64, fx: &mut Fx) -> bool {
-        let Some(clip) = self.lane(a).expect("lane").bg.as_ref().map(|c| c.clip.clone()) else { return false };
-        let Ok(info) = self.clip(&clip) else { return false };
-        let dip = self.dips(a, &clip, true);
-        let alongside = self.lane(a).expect("lane").fg.as_ref().is_some_and(|f| f.alongside);
-        self.end(a, "FINISHED", if dip { fade / 2 } else { fade }, fx);
-        let cue = self.take_cue(a, fx);
-        let fg = Fg { clip: cue.clip, length: info.length, start: cue.seek, pos: cue.seek, since: now, run: Run::Running, alongside };
-        self.start(a, fg, fade, dip, now, fx);
-        true
+    /// LOOP: once the lane's last song has ended and nothing waits, Played goes back to waiting in the order it
+    /// played (first played, first again) and its first becomes the cue (`LOADBG`, `WAITING`). Nothing starts.
+    fn wrap(&mut self, a: Addr, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        if !lane.looping || lane.fg.is_some() || lane.entries() > 0 || lane.played.is_empty() {
+            return;
+        }
+        let mut list: VecDeque<Cue> = lane.played.drain(..).rev().collect();
+        lane.bg = list.pop_front();
+        lane.waiting = list;
+        self.cued(a, false, fx);
+        // Played is empty now: screens hear it even when nothing waits (a single song).
+        self.waiting_event(a, fx);
+    }
+
+    /// What lane `l` plays next on its own: the cue, or on a LOOP lane with nothing cued the song it starts over
+    /// with (the first in Played, or the song playing when it is the only one).
+    fn next_clip(l: &Lane) -> Option<&str> {
+        match &l.bg {
+            Some(c) => Some(&c.clip),
+            None if l.looping && l.waiting.is_empty() => l.played.last().map(|c| c.clip.as_str()).or(l.fg.as_ref().map(|f| f.clip.as_str())),
+            None => None,
+        }
+    }
+
+    /// On an AUTO lane whose song ends (`reason`: it finished, or it failed): end it and start the next song,
+    /// crossfading over `fade` (0: at the end). Cues whose file is missing are skipped (to Played, as failed
+    /// ones). On a LOOP lane with nothing cued the song ending wraps the lane first (in `end`), and song 1 starts.
+    /// After one full round of failures in a row on a LOOP lane, the lane stops with song 1 cued and a warning.
+    /// With nothing left to start (a lane without LOOP at its end) the lane simply ends.
+    fn advance(&mut self, a: Addr, reason: &str, fade: u64, now: u64, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        let alongside = lane.fg.as_ref().is_some_and(|f| f.alongside);
+        let first = Core::next_clip(lane).map(str::to_string);
+        let dip = first.is_some_and(|c| self.media.contains_key(&c) && self.dips(a, &c, true));
+        self.end(a, reason, if dip { fade / 2 } else { fade }, fx);
+        loop {
+            let lane = self.lane(a).expect("lane");
+            if lane.looping && lane.fails > 0 && lane.fails >= lane.entries() + lane.played.len() {
+                self.give_up(a, fx);
+                break;
+            }
+            let Some(clip) = lane.bg.as_ref().map(|c| c.clip.clone()) else { break };
+            let cue = self.take_cue(a, fx);
+            let Ok(info) = self.clip(&clip) else {
+                // Its file is missing: skipped, as a song that failed.
+                let lane = self.lane(a).expect("lane");
+                lane.fails += 1;
+                lane.played.insert(0, cue);
+                if lane.bg.is_none() {
+                    self.loadbg_event(a, fx); // it was the last: nothing is cued now
+                }
+                self.waiting_event(a, fx);
+                self.wrap(a, fx);
+                continue;
+            };
+            let fade = if reason == "FAILED" { self.lane(a).expect("lane").mix } else { fade };
+            let fg = self.fg(a, cue.clip, info.length, cue.seek, alongside, false);
+            self.start(a, fg, fade, dip, now, fx);
+            return;
+        }
+        self.resume_covered(a.channel, now, fx);
+    }
+
+    /// A LOOP lane whose songs all failed, a whole round in a row: it stops with song 1 cued (what played this
+    /// round goes back in front), and the operator is told in plain words.
+    fn give_up(&mut self, a: Addr, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        lane.fails = 0;
+        let name = lane.name.clone();
+        if !lane.played.is_empty() {
+            let mut list: VecDeque<Cue> = lane.played.drain(..).rev().collect();
+            list.extend(lane.bg.take());
+            list.extend(lane.waiting.drain(..));
+            lane.bg = list.pop_front();
+            lane.waiting = list;
+            self.cued(a, false, fx);
+            self.waiting_event(a, fx);
+        }
+        fx.warnings.push(format!("{name} stopped: none of its songs can be played"));
     }
 
     /// Once nothing on the channel sounds (lanes playing alongside do not count), the highest suspended lane
@@ -801,35 +1025,80 @@ impl Core {
     /// (at most half the song), where the next one starts.
     pub fn tick(&mut self, now: u64) -> Fx {
         let mut fx = Fx::default();
-        let media = &self.media;
+        let (media, timing) = (&self.media, self.audio_timing);
         let done: Vec<(Addr, u64)> = self
             .channels
             .iter()
             .flat_map(|(c, ch)| {
                 ch.lanes.iter().filter_map(move |(n, l)| {
                     let f = l.fg.as_ref().filter(|f| f.run == Run::Running)?;
-                    let next = l.auto && l.bg.as_ref().is_some_and(|b| media.contains_key(&b.clip));
+                    let next = l.auto && !f.preview && Core::next_clip(l).is_some_and(|b| media.contains_key(b));
                     let fade = if next { l.mix.min(f.length / 2) } else { 0 };
-                    (f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
+                    // Before an end point the song fades out (over the MIX when that is longer), as it stops mid-song.
+                    let fade = if f.end.is_some() { fade.max(END_FADE.min(f.length.saturating_sub(f.start) / 2)) } else { fade };
+                    // By the audio, a file ends when its sound has run out (`ended`); a Spotify track by its position.
+                    let wait = timing && fade == 0 && f.end.is_none() && !is_spotify(&f.clip) && now.saturating_sub(f.since) < HEARD_STALE;
+                    (!wait && f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
                 })
             })
             .collect();
         for (a, fade) in done {
-            let auto = self.lane(a).is_ok_and(|l| l.auto);
-            if !(auto && self.advance(a, fade, now, &mut fx)) {
-                self.end(a, "FINISHED", 0, &mut fx);
-                self.resume_covered(a.channel, now, &mut fx);
-            }
+            self.finish(a, fade, now, &mut fx);
         }
         fx
     }
 
-    /// The song in a lane failed to play (from the audio engine): it ends, and the next is cued but not started.
+    /// Lane `a`'s song finished: on an AUTO lane the cue starts (crossfading over `fade`), else the lane ends
+    /// (fading over `fade`: before an end point). After a preview an AUTO lane does not go on.
+    fn finish(&mut self, a: Addr, fade: u64, now: u64, fx: &mut Fx) {
+        if self.lane(a).is_ok_and(|l| l.auto && l.fg.as_ref().is_some_and(|f| !f.preview)) {
+            self.advance(a, "FINISHED", fade, now, fx);
+        } else {
+            self.end(a, "FINISHED", fade, fx);
+            self.resume_covered(a.channel, now, fx);
+        }
+    }
+
+    /// The sound edge heard lane `a`'s song at `ms` (the samples it played; a Spotify track's slow start does not
+    /// count), and its real length when the file says. Only with [`Core::audio_timing`], and while it plays.
+    pub fn heard(&mut self, a: Addr, ms: u64, length: Option<u64>, now: u64) {
+        let timing = self.audio_timing;
+        let Ok(lane) = self.lane(a) else { return };
+        if let Some(f) = lane.fg.as_mut().filter(|f| timing && f.run == Run::Running) {
+            // An end point before the file's real end stays where the song stops.
+            let real = length.filter(|l| *l > 0);
+            f.length = match (f.end, real) {
+                (Some(e), Some(l)) if e < l => e,
+                (_, Some(l)) => l,
+                (_, None) => f.length,
+            };
+            f.pos = ms.min(f.length);
+            f.since = now;
+        }
+    }
+
+    /// The sound of lane `a`'s song ran out: it finished (on an AUTO lane the cue starts at once). Only with
+    /// [`Core::audio_timing`], and while it plays.
+    pub fn ended(&mut self, a: Addr, now: u64) -> Fx {
+        let mut fx = Fx::default();
+        if self.audio_timing && self.lane(a).is_ok_and(|l| l.fg.as_ref().is_some_and(|f| f.run == Run::Running)) {
+            self.finish(a, 0, now, &mut fx);
+        }
+        fx
+    }
+
+    /// The song in a lane failed to play (from the audio engine): it ends. On an AUTO lane where it was playing
+    /// the next one starts (see [`Core::advance`]); otherwise the next is cued but not started.
     pub fn failed(&mut self, a: Addr, now: u64) -> Fx {
         let mut fx = Fx::default();
-        if self.lane(a).is_ok_and(|l| l.fg.is_some()) {
-            self.end(a, "FAILED", 0, &mut fx);
-            self.resume_covered(a.channel, now, &mut fx);
+        let Ok(lane) = self.lane(a) else { return fx };
+        match lane.fg.as_ref().map(|f| f.run) {
+            Some(Run::Running) if lane.auto && !lane.fg.as_ref().is_some_and(|f| f.preview) => self.advance(a, "FAILED", 0, now, &mut fx),
+            Some(_) => {
+                self.end(a, "FAILED", 0, &mut fx);
+                self.resume_covered(a.channel, now, &mut fx);
+            }
+            None => {}
         }
         fx
     }
@@ -851,20 +1120,79 @@ impl Core {
             let f = self.failed(a, now);
             fx.events.extend(f.events);
             fx.audio.extend(f.audio);
+            fx.warnings.extend(f.warnings);
         }
         fx
     }
 
-    /// The sound output of a channel changed (from the audio edge): `OUTPUT` when it is news.
-    pub fn set_output(&mut self, channel: u32, state: &str, error: Option<String>) -> Fx {
+    /// The channel's outputs from the setup, before any edge says how they are.
+    pub fn set_outputs(&mut self, channel: u32, outputs: Vec<OutputState>) {
+        if let Some(ch) = self.channels.get_mut(&channel) {
+            ch.outputs = outputs;
+        }
+    }
+
+    /// Output `n` (from 1) of a channel changed (from the audio edge): `OUTPUT` when it is news. `name` is the
+    /// device's description, when the edge found it. A channel with no outputs set up gets them as they come.
+    pub fn set_output(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>) -> Fx {
         let mut fx = Fx::default();
         let Some(ch) = self.channels.get_mut(&channel) else { return fx };
-        let new = OutputState { state: state.into(), error };
-        if ch.output.as_ref() != Some(&new) {
-            fx.ev("OUTPUT", json!({"channel": channel, "output": new.state, "error": new.error}));
-            ch.output = Some(new);
+        if n == 0 {
+            return fx;
+        }
+        while ch.outputs.len() < n {
+            ch.outputs.push(OutputState::new("default", false));
+        }
+        let o = &mut ch.outputs[n - 1];
+        let new = OutputState { name: name.unwrap_or(&o.name).into(), muted: o.muted, state: state.into(), error };
+        if *o != new {
+            *o = new;
+            fx.ev("OUTPUT", outputs_json(channel, ch));
         }
         fx
+    }
+
+    /// The channel has an output that is `ok`, muted or not: its voices play on.
+    pub fn output_up(&self, channel: u32) -> bool {
+        self.channels.get(&channel).is_some_and(|c| c.outputs.iter().any(|o| o.state == "ok"))
+    }
+
+    /// `MIXER ch OUTPUT …` and `MIXER ch TEST`.
+    fn output_op(&mut self, channel: u32, n: Option<usize>, op: OutputOp, fx: &mut Fx) -> Result<Reply, u16> {
+        let ch = self.channels.get_mut(&channel).ok_or(401u16)?;
+        if let Some(n) = n {
+            if n == 0 || n > ch.outputs.len() {
+                return Err(403);
+            }
+        }
+        let on = |b: bool| if b { "ON" } else { "OFF" };
+        match (op, n) {
+            (OutputOp::List, _) => Ok(Reply::List(
+                ch.outputs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| format!("{} {} {} MUTE {}", i + 1, crate::line::quote(&o.name), o.state, on(o.muted)))
+                    .collect(),
+            )),
+            (OutputOp::Mute(None), Some(n)) => Ok(Reply::One(on(ch.outputs[n - 1].muted).into())),
+            (OutputOp::Mute(Some(muted)), Some(n)) => {
+                if ch.outputs[n - 1].muted != muted {
+                    ch.outputs[n - 1].muted = muted;
+                    fx.ev("OUTPUT", outputs_json(channel, ch));
+                    fx.audio.push(Audio::Mute { channel, output: n, muted });
+                }
+                Ok(Reply::Ok)
+            }
+            (OutputOp::Test, output) => {
+                // The tone is for checking the cable before the game, never over a song.
+                if ch.lanes.values().any(|l| l.fg.as_ref().is_some_and(|f| f.run == Run::Running)) {
+                    return Err(403);
+                }
+                fx.audio.push(Audio::Test { channel, output });
+                Ok(Reply::Ok)
+            }
+            (OutputOp::Mute(_), None) => Err(402),
+        }
     }
 
     /// What the audio engine needs to sound as the core says, after it lost its output: the playing lanes from
@@ -923,7 +1251,9 @@ impl Core {
 
     fn lane_op(&mut self, op: &LaneOp, fx: &mut Fx) -> Result<Reply, u16> {
         let lane_event = |a: Addr, l: &Lane, fx: &mut Fx| {
-            fx.ev("LANE", json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "volume": l.volume}));
+            let mut v = json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "loop": l.looping, "volume": l.volume});
+            l.look_json(&mut v);
+            fx.ev("LANE", v);
         };
         let on = |b: bool| if b { "ON" } else { "OFF" };
         match op {
@@ -934,19 +1264,39 @@ impl Core {
                 let mut lines = Vec::new();
                 for (c, ch) in self.channels.iter().filter(|(c, _)| channel.is_none_or(|w| w == **c)) {
                     for (n, l) in &ch.lanes {
-                        lines.push(format!("{c}-{n} {} RESUME {} AUTO {} MIX {}", crate::line::quote(&l.name), on(l.resume), on(l.auto), l.mix));
+                        let mut line = format!(
+                            "{c}-{n} {} RESUME {} AUTO {} MIX {} LOOP {}",
+                            crate::line::quote(&l.name),
+                            on(l.resume),
+                            on(l.auto),
+                            l.mix,
+                            on(l.looping)
+                        );
+                        // The look only when set, so a plain lane's line stays as it was.
+                        if let Some(c) = &l.color {
+                            line += &format!(" COLOR {c}");
+                        }
+                        if let Some(i) = &l.icon {
+                            line += &format!(" ICON {}", crate::line::quote(i));
+                        }
+                        if l.pad {
+                            line += " PAD ON";
+                        }
+                        lines.push(line);
                     }
                 }
                 Ok(Reply::List(lines))
             }
-            LaneOp::Add { addr, name, resume, auto, mix } => {
+            LaneOp::Add { addr, name, resume, auto, mix, looping, look } => {
                 let name = Core::lane_name(name)?;
                 let layer = addr.layer.expect("a lane");
                 let ch = self.channels.get_mut(&addr.channel).ok_or(401u16)?;
                 if layer == 0 || ch.lanes.contains_key(&layer) {
                     return Err(403);
                 }
-                let l = Lane { auto: *auto, mix: mix.unwrap_or(if *auto { AUTO_MIX } else { 0 }), ..Lane::new(&name, *resume) };
+                let mut l =
+                    Lane { auto: *auto, mix: mix.unwrap_or(if *auto { AUTO_MIX } else { 0 }), looping: *looping, ..Lane::new(&name, *resume) };
+                l.set_look(look);
                 lane_event(*addr, &l, fx);
                 ch.lanes.insert(layer, l);
                 Ok(Reply::Ok)
@@ -963,10 +1313,12 @@ impl Core {
                 fx.ev("LANE", json!({"layer": addr.to_string(), "removed": true}));
                 Ok(Reply::Ok)
             }
-            LaneOp::Set { addr, name, resume, auto, mix } => {
+            LaneOp::Set { addr, name, resume, auto, mix, looping, look } => {
                 let name = name.as_deref().map(Core::lane_name).transpose()?;
                 let lane = self.lane(*addr)?;
-                let before = (lane.name.clone(), lane.resume, lane.auto, lane.mix);
+                let looks = |l: &Lane| (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.pad);
+                let before = looks(lane);
+                lane.set_look(look);
                 if let Some(n) = name {
                     lane.name = n;
                 }
@@ -979,9 +1331,14 @@ impl Core {
                 if let Some(m) = mix {
                     lane.mix = *m;
                 }
-                if (lane.name.clone(), lane.resume, lane.auto, lane.mix) != before {
+                if let Some(x) = looping {
+                    lane.looping = *x;
+                }
+                if looks(lane) != before {
                     lane_event(*addr, lane, fx);
                 }
+                // LOOP turned on for a lane that has played everything: it starts over now.
+                self.wrap(*addr, fx);
                 Ok(Reply::Ok)
             }
         }
@@ -994,14 +1351,18 @@ impl Core {
                 if f.alongside {
                     v["alongside"] = true.into();
                 }
+                if f.preview {
+                    v["preview"] = true.into();
+                }
                 v
             })
         };
-        json!({
+        let mut v = json!({
             "name": l.name,
             "resume": l.resume,
             "auto": l.auto,
             "mix": l.mix,
+            "loop": l.looping,
             "volume": l.volume,
             "foreground": fg(true),
             "suspended": fg(false),
@@ -1013,15 +1374,20 @@ impl Core {
             "waiting": self.waiting_json(&l.waiting),
             "played": played_json(&l.played),
             "starts": l.starts,
-        })
+            "ends": l.ends,
+        });
+        l.look_json(&mut v);
+        v
     }
 
     fn channel_json(&self, c: u32, ch: &Channel, now: u64) -> Value {
         let layers: Map<String, Value> =
             ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
         let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "layers": layers});
-        if let Some(o) = &ch.output {
-            v["output"] = json!({"state": o.state, "error": o.error});
+        if !ch.outputs.is_empty() {
+            let o = outputs_json(c, ch);
+            v["output"] = json!({"state": o["output"], "error": o["error"]});
+            v["outputs"] = o["outputs"].clone();
         }
         v
     }
@@ -1112,6 +1478,9 @@ impl Core {
             if let Some(ms) = l.starts.remove(old) {
                 l.starts.insert(new.into(), ms);
             }
+            if let Some(ms) = l.ends.remove(old) {
+                l.ends.insert(new.into(), ms);
+            }
         }
     }
 
@@ -1142,6 +1511,29 @@ impl Core {
     }
 }
 
+/// The body of `OUTPUT`: each output, and the channel as a whole in `output` and `error` (as before #58): `ok`
+/// while an unmuted output is `ok` (the channel is heard), else the state of its unmuted outputs (`lost` before
+/// `missing` before `off`), or `muted` when every output is muted.
+fn outputs_json(channel: u32, ch: &Channel) -> Value {
+    let outputs: Vec<Value> = ch
+        .outputs
+        .iter()
+        .enumerate()
+        .map(|(i, o)| json!({"output": i + 1, "name": o.name, "state": o.state, "muted": o.muted, "error": o.error}))
+        .collect();
+    let heard: Vec<&OutputState> = ch.outputs.iter().filter(|o| !o.muted).collect();
+    let rank = |s: &str| ["ok", "lost", "missing", "off"].iter().position(|x| *x == s).unwrap_or(4);
+    let (state, error) = match heard.iter().min_by_key(|o| rank(&o.state)) {
+        None => ("muted".to_string(), None),
+        Some(o) if o.state == "ok" => ("ok".into(), None),
+        Some(o) => {
+            let error = o.error.as_ref().map(|e| if ch.outputs.len() > 1 { format!("{}: {e}", o.name) } else { e.clone() });
+            (o.state.clone(), error)
+        }
+    };
+    json!({"channel": channel, "output": state, "error": error, "outputs": outputs})
+}
+
 fn played_json(h: &[Cue]) -> Value {
     h.iter().map(|c| json!({"clip": c.clip})).collect()
 }
@@ -1151,7 +1543,7 @@ mod tests {
     use super::*;
 
     fn core() -> Core {
-        let mut c = Core::new();
+        let mut c = crate::script::standard();
         for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
             c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
         }
@@ -1164,10 +1556,10 @@ mod tests {
         fx.events.iter().map(|e| e.name).collect()
     }
     fn play(clip: &str, layer: u32) -> Command {
-        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: false }
+        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: false, preview: false }
     }
     fn press(layer: u32) -> Command {
-        Command::Play { addr: at(layer), clip: None, seek: None, mix: None, alongside: false }
+        Command::Play { addr: at(layer), clip: None, seek: None, mix: None, alongside: false, preview: false }
     }
     fn load(clip: &str, layer: u32) -> Command {
         Command::LoadBg { addr: at(layer), clip: clip.into(), seek: None, mix: None, at: None, replace: false }
@@ -1176,7 +1568,10 @@ mod tests {
         Command::Stop { addr: at(layer), mix: Some(mix) }
     }
     fn set_auto(layer: u32, auto: bool, mix: Option<u64>) -> Command {
-        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: Some(auto), mix })
+        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: Some(auto), mix, looping: None, look: Default::default() })
+    }
+    fn set_loop(layer: u32, on: bool) -> Command {
+        Command::Lane(LaneOp::Set { addr: at(layer), name: None, resume: None, auto: None, mix: None, looping: Some(on), look: Default::default() })
     }
     /// The lane's list: the cue, then the waiting ones.
     fn list(c: &Core, layer: u32) -> Vec<String> {
@@ -1184,6 +1579,7 @@ mod tests {
         l.bg.iter().chain(&l.waiting).map(|q| q.clip.clone()).collect()
     }
 
+    /// Requirements: RP-02, RP-03.
     #[test]
     fn a_goal_covers_the_pause_music_and_it_comes_back() {
         let mut c = core();
@@ -1197,6 +1593,7 @@ mod tests {
         assert_eq!(c.running(106_000), [(at(20), 6_000)]);
     }
 
+    /// Requirements: RP-02.
     #[test]
     fn starting_a_lower_lane_ends_the_ones_above() {
         let mut c = core();
@@ -1206,6 +1603,7 @@ mod tests {
         assert_eq!(fx.events[0].body["reason"], "REPLACED");
     }
 
+    /// Requirements: RP-02.
     #[test]
     fn lanes_that_end_when_covered_act_as_equals() {
         let mut c = core();
@@ -1215,6 +1613,7 @@ mod tests {
         assert!(c.running(2_000).iter().all(|(a, _)| a.layer == Some(60)));
     }
 
+    /// Requirements: RP-05.
     #[test]
     fn stop_music_bottom_up_over_a_goal_resumes_nothing() {
         let mut c = core();
@@ -1222,7 +1621,11 @@ mod tests {
         c.apply(&play("goals/a", 60), 1_000).unwrap();
         // The screen's Stop music: each sounding or covered lane, lowest layer first.
         let (_, fx) = c.apply(&stop(20, 800), 2_000).unwrap();
-        assert_eq!(names(&fx), ["END", "WAITING"], "the covered break music goes; the goal song plays on");
+        assert_eq!(
+            names(&fx),
+            ["END", "WAITING", "LOADBG", "WAITING"],
+            "the covered break music goes (its LOOP cues it again); the goal song plays on"
+        );
         let (_, fx) = c.apply(&stop(60, 800), 2_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING"], "nothing comes back");
         assert!(c.running(3_000).is_empty());
@@ -1233,10 +1636,12 @@ mod tests {
         assert!(names(&c.apply(&stop(60, 800), 2_000).unwrap().1).contains(&"RESUME"));
     }
 
+    /// Requirements: RP-13.
     #[test]
     fn alongside_neither_covers_nor_is_covered() {
         let mut c = core();
-        let along = |clip: &str, layer| Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: true };
+        let along =
+            |clip: &str, layer| Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: true, preview: false };
         c.apply(&play("pause/p", 20), 0).unwrap();
         let (_, fx) = c.apply(&along("goals/a", 60), 1_000).unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the break music plays on under it");
@@ -1255,6 +1660,7 @@ mod tests {
         assert!(c.running(5_000).is_empty());
     }
 
+    /// Requirements: RP-06.
     #[test]
     fn loadbg_adds_to_the_lane_in_order_and_at_n() {
         let mut c = core();
@@ -1289,6 +1695,7 @@ mod tests {
         assert_eq!(list(&c, 60), ["goals/b", "pause/p", "goals/b", "pause/p", "pause/p", "goals/a"]);
     }
 
+    /// Requirements: RP-08.
     #[test]
     fn clear_n_removes_entry_n() {
         let mut c = core();
@@ -1315,6 +1722,7 @@ mod tests {
         assert!(list(&c, 60).is_empty());
     }
 
+    /// Requirements: RP-09.
     #[test]
     fn move_takes_an_entry_elsewhere_in_one_step() {
         let mut c = core();
@@ -1337,6 +1745,7 @@ mod tests {
         assert_eq!(c.apply(&Command::Move { addr: Addr { channel: 1, layer: Some(99) }, from: 1, to: 1 }, 0).unwrap_err(), 401);
     }
 
+    /// Requirements: RP-08.
     #[test]
     fn clear_drops_the_song_and_the_cue_and_the_next_moves_up() {
         let mut c = core();
@@ -1349,6 +1758,7 @@ mod tests {
         assert!(c.channels[&1].lanes[&60].played.is_empty(), "a cleared song is not Played");
     }
 
+    /// Requirements: RP-07.
     #[test]
     fn playing_the_cue_cues_the_next() {
         let mut c = core();
@@ -1361,6 +1771,7 @@ mod tests {
         assert!(c.apply(&press(60), 1_000).unwrap().1.events.is_empty(), "a double tap starts nothing");
     }
 
+    /// Requirements: RP-10.
     #[test]
     fn auto_off_is_one_press_one_clip() {
         let mut c = core();
@@ -1375,9 +1786,11 @@ mod tests {
         assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, "goals/b");
     }
 
+    /// Requirements: RP-10.
     #[test]
     fn auto_on_with_mix_0_is_gapless() {
         let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
         let (_, fx) = c.apply(&set_auto(20, true, Some(0)), 0).unwrap();
         assert_eq!(fx.events[0].body["auto"], true);
         assert_eq!(fx.events[0].body["mix"], 0);
@@ -1397,6 +1810,7 @@ mod tests {
         assert!(c.running(190_000).is_empty());
     }
 
+    /// Requirements: RP-10.
     #[test]
     fn auto_on_with_mix_n_crossfades() {
         let mut c = core();
@@ -1417,6 +1831,7 @@ mod tests {
         );
     }
 
+    /// Requirements: RP-11.
     #[test]
     fn stop_skips_to_the_next_song_and_never_starts_it() {
         let mut c = core();
@@ -1438,12 +1853,14 @@ mod tests {
         assert!(c.apply(&stop(60, 0), 0).unwrap().1.events.is_empty());
     }
 
+    /// Requirements: RP-07.
     #[test]
     fn a_preset_play_with_a_clip_keeps_the_cue() {
         let mut c = core();
         let pad = Addr { channel: 2, layer: Some(10) };
         c.apply(&Command::LoadBg { addr: pad, clip: "goals/b".into(), seek: None, mix: None, at: None, replace: false }, 0).unwrap();
-        let (_, fx) = c.apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false }, 0).unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the cue is not touched");
         c.tick(100_000);
         let l = &c.channels[&2].lanes[&10];
@@ -1451,6 +1868,7 @@ mod tests {
         assert_eq!(l.played[0].clip, "goals/a");
     }
 
+    /// Requirements: RP-41.
     #[test]
     fn a_renamed_clip_is_followed_by_the_lanes() {
         let mut c = core();
@@ -1472,6 +1890,7 @@ mod tests {
         assert_eq!(c.channels[&1].lanes[&60].played[0].clip, "goals/b2");
     }
 
+    /// Requirements: RP-41.
     #[test]
     fn a_missing_clip_stays_cued_answers_404_and_comes_back() {
         let mut c = core();
@@ -1481,7 +1900,10 @@ mod tests {
         assert_eq!(names(&fx), ["MEDIA", "LOADBG", "WAITING"]);
         assert_eq!(fx.events[1].body["missing"], true);
         assert_eq!(fx.events[2].body["waiting"][0]["missing"], true);
-        assert_eq!(c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false }, 0).unwrap_err(), 404);
+        assert_eq!(
+            c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap_err(),
+            404
+        );
         assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
         assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
         assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
@@ -1495,10 +1917,11 @@ mod tests {
         assert!(c.missing.is_empty());
         let info = c.info(Some(at(60)), 0).unwrap();
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
-        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
     }
 
+    /// Requirements: RP-20.
     #[test]
     fn the_curve_is_a_channel_setting() {
         let mut c = core();
@@ -1514,6 +1937,7 @@ mod tests {
         assert_eq!(c.apply(&Command::Curve { channel: 9, curve: None }, 0).unwrap_err(), 401);
     }
 
+    /// Requirements: RP-20.
     #[test]
     fn the_curves_map_levels_to_gain() {
         let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
@@ -1535,11 +1959,12 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-42.
     #[test]
     fn the_output_is_news_once_and_replays_what_should_sound() {
         let mut c = core();
-        assert_eq!(names(&c.set_output(1, "ok", None)), ["OUTPUT"]);
-        assert!(c.set_output(1, "ok", None).events.is_empty(), "no news");
+        assert_eq!(names(&c.set_output(1, 1, "ok", None, None)), ["OUTPUT"]);
+        assert!(c.set_output(1, 1, "ok", None, None).events.is_empty(), "no news");
         assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"], json!({"state": "ok", "error": null}));
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&play("goals/a", 60), 1_000).unwrap();
@@ -1551,6 +1976,70 @@ mod tests {
         );
     }
 
+    fn output_event(fx: &Fx) -> Value {
+        Value::Object(fx.events.iter().find(|e| e.name == "OUTPUT").expect("OUTPUT").body.clone())
+    }
+
+    /// Requirements: RP-72, RP-74.
+    #[test]
+    fn each_output_has_its_state_and_the_channel_is_heard_while_an_unmuted_one_is_ok() {
+        let mut c = core();
+        c.set_outputs(1, vec![OutputState::new("Scarlett 2i2", false), OutputState::new("default", true)]);
+        let fx = c.set_output(1, 1, "ok", None, Some("Scarlett 2i2 USB"));
+        assert_eq!(
+            output_event(&fx),
+            json!({"channel": 1, "output": "ok", "error": null, "outputs": [
+                {"output": 1, "name": "Scarlett 2i2 USB", "state": "ok", "muted": false, "error": null},
+                {"output": 2, "name": "default", "state": "missing", "muted": true, "error": null},
+            ]})
+        );
+        c.set_output(1, 2, "ok", None, Some("System default (Built-in)"));
+        // The Scarlett is lost: the channel is not heard (its standby is muted), and nothing unmutes it.
+        let fx = c.set_output(1, 1, "lost", Some("The sound output stopped: unplugged".into()), None);
+        let ev = output_event(&fx);
+        assert_eq!((&ev["output"], &ev["error"]), (&json!("lost"), &json!("Scarlett 2i2 USB: The sound output stopped: unplugged")));
+        assert_eq!(ev["outputs"][1]["muted"], true, "the standby stays muted");
+        assert!(fx.audio.is_empty(), "nothing moves by itself");
+        assert!(c.output_up(1), "its voices play on, silent, on the standby");
+        let info = c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap();
+        assert_eq!(info["output"]["state"], "lost");
+        assert_eq!(info["outputs"][0]["state"], "lost");
+        // A screen unmutes the standby: the channel is heard again.
+        let (_, fx) = c.apply(&Command::Output { channel: 1, output: Some(2), op: OutputOp::Mute(Some(false)) }, 0).unwrap();
+        assert_eq!(output_event(&fx)["output"], "ok");
+        assert_eq!(fx.audio, [Audio::Mute { channel: 1, output: 2, muted: false }]);
+        let (_, fx) = c.apply(&Command::Output { channel: 1, output: Some(2), op: OutputOp::Mute(Some(false)) }, 0).unwrap();
+        assert!(fx.events.is_empty() && fx.audio.is_empty(), "no news");
+        // Every output muted: the channel is muted.
+        c.apply(&Command::Output { channel: 1, output: Some(1), op: OutputOp::Mute(Some(true)) }, 0).unwrap();
+        c.apply(&Command::Output { channel: 1, output: Some(2), op: OutputOp::Mute(Some(true)) }, 0).unwrap();
+        assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"]["state"], "muted");
+        c.set_output(1, 2, "lost", None, None);
+        assert!(!c.output_up(1), "no output left");
+    }
+
+    /// Requirements: RP-73, RP-75.
+    #[test]
+    fn the_outputs_are_listed_muted_and_tested_by_command() {
+        let mut c = core();
+        c.set_outputs(1, vec![OutputState::new("Scarlett 2i2", false), OutputState::new("default", true)]);
+        let out = |output, op| Command::Output { channel: 1, output, op };
+        let (r, _) = c.apply(&out(None, OutputOp::List), 0).unwrap();
+        assert_eq!(r, Reply::List(vec![r#"1 "Scarlett 2i2" missing MUTE OFF"#.into(), "2 default missing MUTE ON".into()]));
+        assert_eq!(c.apply(&out(Some(2), OutputOp::Mute(None)), 0).unwrap().0, Reply::One("ON".into()));
+        assert_eq!(c.apply(&out(Some(3), OutputOp::Mute(Some(true))), 0).unwrap_err(), 403);
+        assert_eq!(c.apply(&out(Some(0), OutputOp::Mute(None)), 0).unwrap_err(), 403);
+        assert_eq!(c.apply(&Command::Output { channel: 9, output: None, op: OutputOp::List }, 0).unwrap_err(), 401);
+        let (_, fx) = c.apply(&out(None, OutputOp::Test), 0).unwrap();
+        assert_eq!(fx.audio, [Audio::Test { channel: 1, output: None }]);
+        // Not while the channel plays; a paused song is no sound.
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        assert_eq!(c.apply(&out(Some(1), OutputOp::Test), 0).unwrap_err(), 403);
+        c.apply(&Command::Pause(at(60)), 0).unwrap();
+        assert_eq!(c.apply(&out(Some(2), OutputOp::Test), 0).unwrap().1.audio, [Audio::Test { channel: 1, output: Some(2) }]);
+    }
+
+    /// Requirements: RP-15.
     #[test]
     fn a_start_point_is_per_song_per_lane_and_defaults_from_the_last_one() {
         let mut c = core();
@@ -1573,32 +2062,51 @@ mod tests {
         assert_eq!(c.apply(&start(Some(100_000)), 0).unwrap_err(), 403, "past the end");
         assert_eq!(c.apply(&Command::Start { addr: at(60), clip: "nope".into(), ms: Some(1) }, 0).unwrap_err(), 404);
         // PLAY with a clip and no SEEK starts there too.
-        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 31_000)]);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"], json!({"goals/a": 30_000}));
     }
 
+    /// Requirements: RP-01.
     #[test]
     fn lanes_are_added_set_and_removed() {
         let mut c = core();
-        let add = LaneOp::Add { addr: at(35), name: "Face-off".into(), resume: true, auto: false, mix: None };
+        let add =
+            LaneOp::Add { addr: at(35), name: "Face-off".into(), resume: true, auto: false, mix: None, looping: false, look: Default::default() };
         let (_, fx) = c.apply(&Command::Lane(add.clone()), 0).unwrap();
         assert_eq!(
             fx.events[0].body,
-            *json!({"layer": "1-35", "name": "Face-off", "resume": true, "auto": false, "mix": 0, "volume": 1.0}).as_object().unwrap()
+            *json!({"layer": "1-35", "name": "Face-off", "resume": true, "auto": false, "mix": 0, "loop": false, "volume": 1.0}).as_object().unwrap()
         );
         assert_eq!(c.apply(&Command::Lane(add), 0).unwrap_err(), 403, "taken");
-        let bad = LaneOp::Add { addr: Addr { channel: 9, layer: Some(1) }, name: "X".into(), resume: false, auto: false, mix: None };
+        let bad = LaneOp::Add {
+            addr: Addr { channel: 9, layer: Some(1) },
+            name: "X".into(),
+            resume: false,
+            auto: false,
+            mix: None,
+            looping: false,
+            look: Default::default(),
+        };
         assert_eq!(c.apply(&Command::Lane(bad), 0).unwrap_err(), 401);
         let (r, _) = c.apply(&Command::Lane(LaneOp::List(Some(1))), 0).unwrap();
         let Reply::List(lines) = r else { panic!() };
-        assert_eq!(lines[3], r#"1-35 Face-off RESUME ON AUTO OFF MIX 0"#);
-        assert_eq!(lines[1], r#"1-20 "Break music" RESUME ON AUTO ON MIX 2000"#);
-        let set = LaneOp::Set { addr: at(35), name: Some("Big save".into()), resume: Some(false), auto: None, mix: None };
+        assert_eq!(lines[3], r#"1-35 Face-off RESUME ON AUTO OFF MIX 0 LOOP OFF"#);
+        assert_eq!(lines[1], r#"1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON"#);
+        let set = LaneOp::Set {
+            addr: at(35),
+            name: Some("Big save".into()),
+            resume: Some(false),
+            auto: None,
+            mix: None,
+            looping: None,
+            look: Default::default(),
+        };
         let (_, fx) = c.apply(&Command::Lane(set.clone()), 0).unwrap();
         assert_eq!(names(&fx), ["LANE"]);
         assert!(c.apply(&Command::Lane(set), 0).unwrap().1.events.is_empty(), "no news");
-        let blank = LaneOp::Set { addr: at(35), name: Some("  ".into()), resume: None, auto: None, mix: None };
+        let blank =
+            LaneOp::Set { addr: at(35), name: Some("  ".into()), resume: None, auto: None, mix: None, looping: None, look: Default::default() };
         assert_eq!(c.apply(&Command::Lane(blank), 0).unwrap_err(), 403);
         c.apply(&play("goals/a", 35), 0).unwrap();
         assert_eq!(c.apply(&Command::Lane(LaneOp::Remove(at(35))), 0).unwrap_err(), 403, "not while playing");
@@ -1608,21 +2116,282 @@ mod tests {
         assert_eq!(c.apply(&Command::Lane(LaneOp::Remove(at(35))), 0).unwrap_err(), 401);
     }
 
+    /// Requirements: RP-17.
     #[test]
-    fn a_failed_song_cues_the_next_without_starting_it() {
+    fn a_failed_song_on_an_auto_off_lane_cues_the_next_without_starting_it() {
         let mut c = core();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        c.apply(&press(60), 0).unwrap();
+        let fx = c.failed(at(60), 500);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert_eq!(fx.events[0].body["reason"], "FAILED");
+        assert!(c.running(600).is_empty());
+        assert_eq!(list(&c, 60), ["goals/b"]);
+    }
+
+    /// Requirements: RP-60.
+    #[test]
+    fn an_auto_lane_skips_a_failed_song_with_its_mix() {
+        let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
         c.apply(&load("goals/a", 20), 0).unwrap();
         c.apply(&load("goals/b", 20), 0).unwrap();
         c.apply(&press(20), 0).unwrap();
         let fx = c.failed(at(20), 500);
+        assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
+        assert_eq!(fx.events[2].body["clip"], "goals/b");
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: 0 }, Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+        // Without LOOP, the last one failing ends the lane: nothing is left to skip to.
+        let fx = c.failed(at(20), 1_000);
         assert_eq!(names(&fx), ["END", "WAITING"]);
-        assert_eq!(fx.events[0].body["reason"], "FAILED");
-        assert!(c.running(600).is_empty(), "not even on an AUTO lane");
-        assert_eq!(list(&c, 20), ["goals/b"]);
+        assert!(c.running(2_000).is_empty() && fx.warnings.is_empty());
+    }
+
+    /// Requirements: RP-60.
+    #[test]
+    fn an_auto_lane_skips_a_cue_whose_file_is_missing() {
+        let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None });
+        for clip in ["goals/a", "goals/b", "goals/c"] {
+            c.apply(&load(clip, 20), 0).unwrap();
+        }
+        c.apply(&press(20), 0).unwrap();
+        c.clip_missing("goals/b");
+        // a finishes at its end (no crossfade into a missing song); b is skipped, c starts.
+        let fx = c.tick(100_000);
+        assert_eq!(names(&fx), ["END", "WAITING", "LOADBG", "WAITING", "WAITING", "PLAY"]);
+        assert_eq!(fx.events[2].body["clip"], "goals/c", "b is taken off the lane: c is the cue");
+        assert_eq!(fx.events[5].body["clip"], "goals/c");
+        assert_eq!(c.channels[&1].lanes[&20].played[0].clip, "goals/b", "the skipped song is in Played");
+    }
+
+    /// Requirements: RP-61.
+    #[test]
+    fn a_loop_lane_whose_songs_all_fail_stops_after_one_round_with_a_warning() {
+        let mut c = core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        assert_eq!(names(&c.failed(at(20), 100)).last(), Some(&"PLAY"), "a fails: b starts");
+        let fx = c.failed(at(20), 200);
+        assert!(c.running(300).is_empty(), "b fails too: a whole round, so the lane stops");
+        assert_eq!(fx.warnings, ["Break music stopped: none of its songs can be played"]);
+        assert_eq!(list(&c, 20), ["goals/a", "goals/b"], "song 1 cued");
+        assert!(c.channels[&1].lanes[&20].played.is_empty());
+        // A press tries a whole round again.
+        c.apply(&press(20), 1_000).unwrap();
+        assert_eq!(names(&c.failed(at(20), 1_100)).last(), Some(&"PLAY"));
+    }
+
+    /// Requirements: RP-61.
+    #[test]
+    fn one_good_song_among_failing_ones_keeps_a_loop_lane_going() {
+        let mut c = core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        let mut now = 0;
+        for _ in 0..3 {
+            // a fails, b plays to its end and wraps into a, which fails again …
+            now += 100;
+            let fx = c.failed(at(20), now);
+            assert!(fx.warnings.is_empty());
+            assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().clip, "goals/b");
+            now += 90_000 - AUTO_MIX;
+            c.tick(now);
+            assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().clip, "goals/a", "b played: the count starts again");
+        }
+    }
+
+    /// Requirements: RP-61.
+    #[test]
+    fn a_loop_lane_whose_middle_round_fails_stops_with_song_1_cued() {
+        let mut c = core();
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None });
+        for clip in ["goals/a", "goals/b", "goals/c"] {
+            c.apply(&load(clip, 20), 0).unwrap();
+        }
+        c.apply(&press(20), 0).unwrap();
+        c.tick(100_000 - AUTO_MIX); // a played; b starts
+        c.failed(at(20), 100_000); // b
+        c.failed(at(20), 100_100); // c, then the wrap: a
+        let fx = c.failed(at(20), 100_200); // a: b, c and a failed in a row
+        assert_eq!(fx.warnings.len(), 1);
+        assert!(c.running(100_300).is_empty());
+        assert_eq!(list(&c, 20), ["goals/a", "goals/b", "goals/c"]);
     }
 
     const SA: &str = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
     const SB: &str = "spotify:track:7ouMYWpwJ422jRcDASZB7P";
+
+    /// A core that takes the songs' timing from the audio, as with `--sound`.
+    fn audio_core() -> Core {
+        Core { audio_timing: true, ..core() }
+    }
+
+    /// Requirements: RP-83.
+    #[test]
+    fn a_preview_covers_as_a_play_does_and_leaves_the_lane_as_it_was() {
+        let mut c = core();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        let preview = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true };
+        let (_, fx) = c.apply(&preview, 5_000).unwrap();
+        assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
+        assert_eq!(fx.events[1].body["preview"], true);
+        // It ends: nothing to Played, and the break music comes back.
+        let fx = c.tick(105_000);
+        assert_eq!(names(&fx), ["END", "RESUME"]);
+        assert_eq!(list(&c, 60), ["goals/b"]);
+        assert!(c.channels[&1].lanes[&60].played.is_empty());
+        // Not saved as cued again, nor in a game type's playlist.
+        c.apply(&preview, 106_000).unwrap();
+        assert_eq!(crate::state::save_lane(&c.channels[&1].lanes[&60]).cued.unwrap().clip, "goals/b");
+        let gt = crate::gametype::from_core(&c, "x");
+        let goal = gt.lanes.iter().find(|l| l.addr == at(60)).unwrap();
+        assert_eq!(goal.clips, [("goals/b".to_string(), 0, None)]);
+    }
+
+    /// Requirements: RP-84.
+    #[test]
+    fn an_end_point_fades_the_song_out_before_it_and_holds_by_the_audio() {
+        let mut c = audio_core();
+        c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
+        let (_, fx) = c.apply(&play("goals/a", 60), 0).unwrap();
+        assert_eq!(fx.events[0].body["length"], 40_000);
+        // The file's real length from the audio does not move the end point.
+        c.heard(at(60), 38_000, Some(103_000), 38_000);
+        assert_eq!(c.info(Some(at(60)), 38_000).unwrap()["foreground"]["length"], 40_000);
+        assert!(c.tick(38_999).events.is_empty());
+        let fx = c.tick(39_000);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert!(fx.audio.contains(&Audio::Stop { lane: at(60), fade: END_FADE }), "{:?}", fx.audio);
+        // A start point at or past it is refused; NONE takes it off and the song plays to its end.
+        assert_eq!(c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(40_000) }, 0).unwrap_err(), 403);
+        c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(None) }, 0).unwrap();
+        let (_, fx) = c.apply(&play("goals/a", 60), 50_000).unwrap();
+        assert_eq!(fx.events[0].body["length"], 100_000);
+    }
+
+    /// Requirements: RP-85.
+    #[test]
+    fn shuffle_keeps_the_cue_and_gives_the_waiting_songs_a_new_order() {
+        let mut c = core();
+        for n in 0..8 {
+            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None });
+            c.apply(&load(&format!("p/{n}"), 20), 0).unwrap();
+        }
+        let before = list(&c, 20);
+        let mut orders = BTreeSet::new();
+        for t in 1..20 {
+            let (_, fx) = c.apply(&Command::Shuffle(at(20)), t * 1000).unwrap();
+            let now = list(&c, 20);
+            assert_eq!(now[0], "p/0", "the cue stays");
+            let mut sorted = now.clone();
+            sorted.sort();
+            assert_eq!(sorted, before, "the same songs");
+            if !fx.events.is_empty() {
+                assert_eq!(names(&fx), ["WAITING"]);
+            }
+            orders.insert(now);
+        }
+        assert!(orders.len() > 10, "a new order each time, mostly: {}", orders.len());
+    }
+
+    #[test]
+    fn by_the_audio_a_song_longer_than_its_metadata_ends_on_its_real_end() {
+        let mut c = audio_core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        // The file is 103 s, not the 100 s the index says.
+        c.heard(at(60), 99_000, Some(103_000), 99_000);
+        assert!(c.tick(100_500).events.is_empty(), "past the metadata's end it plays on");
+        assert_eq!(c.info(Some(at(60)), 100_500).unwrap()["foreground"]["length"], 103_000);
+        c.heard(at(60), 102_990, Some(103_000), 102_990);
+        let fx = c.ended(at(60), 103_000);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert_eq!(fx.events[0].body["reason"], "FINISHED");
+        assert!(c.ended(at(60), 103_100).events.is_empty(), "once");
+    }
+
+    #[test]
+    fn by_the_audio_a_song_shorter_than_its_metadata_ends_when_its_sound_runs_out() {
+        let mut c = audio_core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        c.heard(at(60), 95_000, None, 95_000);
+        assert!(c.tick(95_100).events.is_empty());
+        let fx = c.ended(at(60), 95_100);
+        assert_eq!(fx.events[0].body["reason"], "FINISHED");
+        assert!(c.running(95_100).is_empty());
+    }
+
+    #[test]
+    fn by_the_audio_auto_mixes_n_ms_before_the_real_end() {
+        let mut c = audio_core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        // A slow start: 600 ms before the first sound, and the file is 101 s long.
+        c.heard(at(20), 0, Some(101_000), 600);
+        c.heard(at(20), 50_000, Some(101_000), 50_600);
+        assert!(c.tick(100_000 - AUTO_MIX).events.is_empty(), "the clock's moment is too early");
+        assert!(c.tick(101_000 + 600 - AUTO_MIX - 1).events.is_empty());
+        let fx = c.tick(101_000 + 600 - AUTO_MIX);
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: AUTO_MIX }, Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+    }
+
+    #[test]
+    fn by_the_audio_auto_and_loop_crossfade_into_song_1_before_the_real_end() {
+        let mut c = audio_core();
+        assert!(c.channels[&1].lanes[&20].looping);
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        c.heard(at(20), 0, Some(101_000), 600);
+        assert!(c.tick(100_000 - AUTO_MIX).events.is_empty(), "the clock's moment is too early");
+        let fx = c.tick(101_000 + 600 - AUTO_MIX);
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: AUTO_MIX }, Audio::Start { lane: at(20), clip: "goals/a".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+    }
+
+    #[test]
+    fn by_the_audio_an_auto_song_that_ends_early_goes_on_at_once() {
+        let mut c = audio_core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        c.heard(at(20), 80_000, None, 80_000);
+        let fx = c.ended(at(20), 80_000);
+        assert_eq!(fx.audio[1], Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: 0 }, "gapless");
+    }
+
+    #[test]
+    fn by_the_audio_a_song_not_heard_of_goes_by_the_clock() {
+        let mut c = audio_core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        c.heard(at(60), 90_000, None, 90_000);
+        // Nothing more from the audio (no output, say): 2 s on, the clock rules again.
+        assert!(c.tick(90_000 + HEARD_STALE - 1).events.is_empty());
+        assert_eq!(names(&c.tick(100_000)), ["END", "WAITING"]);
+    }
+
+    #[test]
+    fn by_the_clock_what_the_audio_says_is_ignored() {
+        let mut c = core();
+        c.apply(&play("goals/a", 60), 0).unwrap();
+        c.heard(at(60), 10_000, Some(200_000), 50_000);
+        assert!(c.ended(at(60), 50_000).events.is_empty());
+        assert_eq!(c.running(50_000), [(at(60), 50_000)]);
+        assert_eq!(names(&c.tick(100_000)), ["END", "WAITING"]);
+    }
 
     fn spotify_core() -> Core {
         let mut c = core();
@@ -1632,12 +2401,14 @@ mod tests {
         c
     }
 
+    /// Requirements: RP-53.
     #[test]
     fn spotify_after_spotify_is_a_dip() {
         let mut c = spotify_core();
         c.apply(&play(SA, 20), 0).unwrap();
-        let (_, fx) =
-            c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false }, 5_000).unwrap();
+        let (_, fx) = c
+            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false }, 5_000)
+            .unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["mix"], "dip");
         assert_eq!(
@@ -1646,27 +2417,35 @@ mod tests {
             "half the MIX out, without the cover's 800 ms floor, and half in"
         );
         // A local song over Spotify mixes as before.
-        let (_, fx) =
-            c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000), alongside: false }, 6_000).unwrap();
+        let (_, fx) = c
+            .apply(
+                &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false },
+                6_000,
+            )
+            .unwrap();
         assert!(fx.events.iter().all(|e| e.body.get("mix").is_none()));
         assert!(fx.audio.contains(&Audio::Start { lane: at(60), clip: "goals/a".into(), from: 0, fade_in: 1000 }));
     }
 
+    /// Requirements: RP-53.
     #[test]
     fn a_spotify_song_replacing_one_in_its_lane_dips_too() {
         let mut c = spotify_core();
         c.apply(&play(SA, 60), 0).unwrap();
-        let (_, fx) =
-            c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false }, 1_000).unwrap();
+        let (_, fx) = c
+            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false, preview: false }, 1_000)
+            .unwrap();
         assert_eq!(fx.audio[0], Audio::Stop { lane: at(60), fade: 300 });
         assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["mix"], "dip");
         // Spotify on another channel ends.
         let ch2 = Addr { channel: 2, layer: Some(10) };
-        let (_, fx) = c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false }, 2_000).unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false, preview: false }, 2_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
         assert_eq!(fx.events[0].body["layer"], "1-60");
     }
 
+    /// Requirements: RP-54.
     #[test]
     fn one_spotify_cue_is_hot() {
         let mut c = spotify_core();
@@ -1690,6 +2469,7 @@ mod tests {
         assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Cue { .. })));
     }
 
+    /// Requirements: RP-55.
     #[test]
     fn a_spotify_failure_ends_the_lanes_playing_it() {
         let mut c = spotify_core();
@@ -1697,5 +2477,114 @@ mod tests {
         assert!(c.spotify_failed(SB, 100).events.is_empty());
         let fx = c.spotify_failed(SA, 100);
         assert_eq!(fx.events[0].body["reason"], "FAILED");
+    }
+
+    /// Requirements: RP-56.
+    #[test]
+    fn intermission_and_break_music_loop_by_default() {
+        let c = core();
+        assert!(c.channels[&1].lanes[&10].looping && c.channels[&1].lanes[&20].looping);
+        assert!(!c.channels[&1].lanes[&60].looping && !c.channels[&2].lanes[&10].looping);
+        assert_eq!(c.info(Some(at(20)), 0).unwrap()["loop"], true);
+    }
+
+    /// Requirements: RP-56.
+    #[test]
+    fn auto_and_loop_crossfade_from_the_last_song_into_song_1() {
+        let mut c = core();
+        for clip in ["goals/a", "goals/b"] {
+            c.apply(&load(clip, 20), 0).unwrap();
+        }
+        c.apply(&press(20), 0).unwrap();
+        c.tick(100_000 - AUTO_MIX); // a → b
+        assert_eq!(c.channels[&1].lanes[&20].bg, None, "b is the last: nothing cued");
+        // b (90 s, from 98 s) ends less the MIX: the lane starts over with a, the first played.
+        let fx = c.tick(98_000 + 90_000 - AUTO_MIX);
+        assert_eq!(names(&fx), ["END", "WAITING", "LOADBG", "WAITING", "LOADBG", "WAITING", "PLAY"]);
+        assert_eq!(fx.events[2].body["clip"], "goals/a", "the wrap cues song 1");
+        assert_eq!(fx.events[4].body["clip"], "goals/b", "which plays, and song 2 is the cue");
+        assert_eq!(fx.events[6].body["clip"], "goals/a");
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: AUTO_MIX }, Audio::Start { lane: at(20), clip: "goals/a".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+        assert_eq!(list(&c, 20), ["goals/b"]);
+        assert!(c.channels[&1].lanes[&20].played.is_empty(), "Played went back to waiting");
+    }
+
+    /// Requirements: RP-56.
+    #[test]
+    fn auto_off_and_loop_the_press_after_the_last_plays_song_1() {
+        let mut c = core();
+        c.apply(&set_loop(60, true), 0).unwrap();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 60), 0).unwrap();
+        c.apply(&press(60), 0).unwrap();
+        c.tick(100_000);
+        c.apply(&press(60), 100_000).unwrap();
+        let fx = c.tick(190_000);
+        assert_eq!(names(&fx), ["END", "WAITING", "LOADBG", "WAITING"]);
+        assert!(c.running(190_000).is_empty(), "AUTO OFF: nothing starts");
+        assert_eq!(list(&c, 60), ["goals/a", "goals/b"], "in the order they played");
+        c.apply(&press(60), 200_000).unwrap();
+        assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, "goals/a");
+    }
+
+    /// Requirements: RP-57.
+    #[test]
+    fn stop_on_the_last_song_of_a_loop_wraps_the_cue_and_starts_nothing() {
+        let mut c = core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        c.apply(&stop(20, 0), 1_000).unwrap();
+        c.apply(&press(20), 2_000).unwrap();
+        let (_, fx) = c.apply(&stop(20, 800), 3_000).unwrap();
+        assert_eq!(names(&fx), ["END", "WAITING", "LOADBG", "WAITING"]);
+        assert_eq!(fx.events[2].body["clip"], "goals/a");
+        assert!(c.running(3_000).is_empty());
+        assert!(c.tick(500_000).events.is_empty(), "not even on an AUTO lane");
+        assert_eq!(list(&c, 20), ["goals/a", "goals/b"]);
+    }
+
+    /// Requirements: RP-56.
+    #[test]
+    fn a_single_song_with_loop_repeats() {
+        let mut c = core();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        let fx = c.tick(100_000 - AUTO_MIX);
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: at(20), fade: AUTO_MIX }, Audio::Start { lane: at(20), clip: "goals/a".into(), from: 0, fade_in: AUTO_MIX }]
+        );
+        let fx = c.tick(2 * (100_000 - AUTO_MIX));
+        assert_eq!(names(&fx).last(), Some(&"PLAY"), "and again");
+        assert!(list(&c, 20).is_empty() && c.channels[&1].lanes[&20].played.is_empty());
+    }
+
+    /// Requirements: RP-56.
+    #[test]
+    fn loop_off_still_ends() {
+        let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
+        c.apply(&load("goals/a", 20), 0).unwrap();
+        c.apply(&press(20), 0).unwrap();
+        let fx = c.tick(100_000);
+        assert_eq!(names(&fx), ["END", "WAITING"]);
+        assert!(c.running(100_000).is_empty() && list(&c, 20).is_empty());
+    }
+
+    /// Requirements: RP-56.
+    #[test]
+    fn loop_turned_on_after_everything_played_starts_over() {
+        let mut c = core();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&press(60), 0).unwrap();
+        c.tick(100_000);
+        let (_, fx) = c.apply(&set_loop(60, true), 100_000).unwrap();
+        assert_eq!(names(&fx), ["LANE", "LOADBG", "WAITING"]);
+        assert_eq!(fx.events[0].body["loop"], true);
+        assert_eq!(list(&c, 60), ["goals/a"]);
     }
 }

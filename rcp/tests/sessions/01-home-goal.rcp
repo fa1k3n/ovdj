@@ -1,4 +1,6 @@
+# Requirements: RP-18
 # Spec example "A home goal with an announcement": the goal song from its start point, ducked for the speaker.
+setup standard
 media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
 > LOADBG 1-60 goals/rock-the-rink SEEK 24000
@@ -23,4 +25,4 @@ media goals/rock-the-rink 198000
 < {"channel":1,"property":"DUCK","level":1.0,"duration":800}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":{"clip":"goals/rock-the-rink","position":37000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[],"starts":{"goals/rock-the-rink":24000}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":{"clip":"goals/rock-the-rink","position":37000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[],"starts":{"goals/rock-the-rink":24000},"ends":{}}

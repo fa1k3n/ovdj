@@ -17,6 +17,7 @@ private slots:
         QCOMPARE(s.skin(), "lcars");
         QVERIFY(s.covers());
         QCOMPARE(s.engineUrl(), Settings::DefaultUrl);
+        QVERIFY(!s.deck());
     }
     void remembersTheChoices() {
         {
@@ -25,12 +26,16 @@ private slots:
             s.setSkin("solarized-light");
             s.setCovers(false);
             s.setEngineUrl("nuc.local");
+            QSignalSpy deck(&s, &Settings::deckChanged);
+            s.setDeck(true);
+            QCOMPARE(deck.count(), 1);
             QCOMPARE(skin.count(), 1);
         }
         Settings again;
         QCOMPARE(again.skin(), "solarized-light");
         QVERIFY(!again.covers());
         QCOMPARE(again.engineUrl(), "ws://nuc.local:7878/ws");
+        QVERIFY(again.deck());
     }
     void ignoresWhatCannotBe() {
         Settings s;

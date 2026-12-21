@@ -11,8 +11,8 @@
 //! - `[name]` talks as another screen from here on (a new connection the first time, from the server's own
 //!   machine); `[name] remote` connects it from another computer, so it must pair first.
 //! - `pin 123456` sets the pairing PIN.
-//! - `<$ key`: the next line is a JSON object; its `key` is kept, and `$key` in a later `>` line is replaced
-//!   by it (a token from `PAIR`).
+//! - `<$ key`: the next line is a JSON object; its `key` is kept, and `$key` in a later `>` or `<` line is replaced
+//!   by it (a token from `PAIR`). `<= name`: the next line is kept whole as `$name` (a game type from `GAMETYPE GET`).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length` puts a clip in the fake media index.
 //! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
@@ -22,7 +22,18 @@
 //! - `restart`: the server stops and starts again from the state it saved (in memory here); every screen's
 //!   connection is closed and the current one connects again, not subscribed.
 //! - `spotify fail URI`: Spotify could not play this track after it started.
+//! - `fail ch-layer`: the audio engine could not play the lane's song (no file, cannot be decoded).
+//! - `sound ch n ok|missing|lost|off [error words]`: the audio engine says how output n of the channel is.
 //! - `#` starts a comment; empty lines are skipped.
+//!
+//! Nothing is built in (#47): without setup the server has no channels and no lanes, as one started without a
+//! `default.toml`. The setup lines come first, before anything else:
+//! - `channel N`: the venue has channel N, as a `[[channel]]` in `default.toml`.
+//! - `output N "name" [MUTED]`: channel N's next output, as in its `outputs` (#58).
+//! - `lane ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF]`: the lane is there when the server
+//!   starts (as `LANE ADD` takes it), as when a saved state or a game type had it; no event, nothing saved yet.
+//! - `setup standard`: channels 1 and 2 and the lanes of a normal match ([`STANDARD`]), the lanes the server had
+//!   built in before #47.
 //!
 //! Spotify is simulated, as `--spotify-sim` does it: any login works (the sign-in page's state is `sim`), a link
 //! gives made-up tracks (a track is 181 000 ms long, an album or a playlist has three), and a track whose ID starts
@@ -39,6 +50,61 @@ use crate::hub::{Done, Hub, Id, Job, JobOp, Out, spotify_json};
 use crate::ovr;
 use crate::state::{MemStore, State};
 
+/// A normal match: the lanes the server had built in before #47. Background music low and back to back, round
+/// and round (AUTO and LOOP); interruptions high; crowd sound effects on channel 2.
+pub const STANDARD: &str = r#"channel 1
+channel 2
+lane 1-10 "Intermission" RESUME ON AUTO ON LOOP ON
+lane 1-20 "Break music" RESUME ON AUTO ON LOOP ON
+lane 1-30 "Power play"
+lane 1-40 "Penalty"
+lane 1-50 "Away goal"
+lane 1-60 "Home goal"
+lane 2-10 "Crowd SFX"
+"#;
+
+/// The core of [`STANDARD`], for tests.
+pub fn standard() -> Core {
+    let mut core = Core::new();
+    for l in STANDARD.lines() {
+        setup_line(&mut core, l).expect("the standard setup").expect("a setup line");
+    }
+    core
+}
+
+/// A setup line into the core: `None` when it is not one.
+fn setup_line(core: &mut Core, l: &str) -> Option<Result<(), String>> {
+    if l.trim() == "setup standard" {
+        for s in STANDARD.lines() {
+            if let Some(Err(e)) = setup_line(core, s) {
+                return Some(Err(e));
+            }
+        }
+        return Some(Ok(()));
+    }
+    if let Some(n) = l.strip_prefix("channel ") {
+        let Ok(n) = n.trim().parse::<u32>() else { return Some(Err("channel takes a number".into())) };
+        core.channels.extend(Core::with_channels([n]).channels);
+        return Some(Ok(()));
+    }
+    if let Some(rest) = l.strip_prefix("output ") {
+        let w = crate::line::split(rest).unwrap_or_default();
+        let (Some(n), Some(name)) = (w.first().and_then(|n| n.parse::<u32>().ok()), w.get(1)) else {
+            return Some(Err("output takes a channel and a name".into()));
+        };
+        let muted = w.get(2).is_some_and(|m| m.eq_ignore_ascii_case("MUTED"));
+        let Some(ch) = core.channels.get_mut(&n) else { return Some(Err(format!("channel {n} is not set up"))) };
+        ch.outputs.push(crate::core::OutputState::new(name, muted));
+        return Some(Ok(()));
+    }
+    let rest = l.strip_prefix("lane ")?;
+    let cmd = match crate::line::parse(&format!("LANE ADD {rest}")).cmd {
+        Ok(c) => c,
+        Err(_) => return Some(Err("lane takes what LANE ADD takes".into())),
+    };
+    Some(core.apply(&cmd, 0).map(|_| ()).map_err(|code| format!("LANE ADD {rest}: {code}")))
+}
+
 struct Screen {
     id: Id,
     got: VecDeque<String>,
@@ -54,7 +120,24 @@ pub fn run(text: &str) -> Result<(), String> {
 /// Run a session file whose `ovr` pages are read from `dir`.
 pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let disk = MemStore::default();
-    let mut hub = Hub::new(Core::new()).with_store(Box::new(disk.clone()));
+    // The setup lines at the top.
+    let mut core = Core::new();
+    let mut first = 0;
+    for (n, raw) in text.lines().enumerate() {
+        let l = raw.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        match setup_line(&mut core, l) {
+            None => break,
+            Some(r) => r.map_err(|e| format!("line {}: {}\n    {}", n + 1, raw, e))?,
+        }
+        first = n + 1;
+    }
+    // The venue: its channels stay over a restart; their lanes come from the saved state.
+    let venue: Vec<u32> = core.channels.keys().copied().collect();
+    let venue_outputs: Vec<(u32, Vec<crate::core::OutputState>)> = core.channels.iter().map(|(c, ch)| (*c, ch.outputs.clone())).collect();
+    let mut hub = Hub::new(core).with_store(Box::new(disk.clone()));
     hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
     let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
@@ -62,11 +145,14 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let mut vars: Vec<(String, String)> = Vec::new();
     screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new(), remote: false });
 
-    for (n, raw) in text.lines().enumerate() {
+    for (n, raw) in text.lines().enumerate().skip(first) {
         let at = |msg: String| format!("line {}: {}\n    {}", n + 1, raw, msg);
         let l = raw.trim_end();
         if l.trim().is_empty() || l.trim_start().starts_with('#') {
             continue;
+        }
+        if setup_line(&mut Core::new(), l).is_some() {
+            return Err(at("setup lines (channel, lane, setup) go at the top, before anything else".into()));
         }
         let ensure_read = |s: &Screen| match s.got.front() {
             Some(x) => Err(at(format!("{} line(s) not expected, first: {x}", s.got.len()))),
@@ -92,13 +178,24 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let v = v.ok_or_else(|| at(format!("got: {got}")))?;
             vars.retain(|(k, _)| k != key.trim());
             vars.push((key.trim().to_string(), v));
+        } else if let Some(key) = l.strip_prefix("<= ") {
+            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
+            vars.retain(|(k, _)| k != key.trim());
+            vars.push((key.trim().to_string(), got));
         } else if l == "restart" {
             for s in screens.values() {
                 ensure_read(s)?;
             }
-            let mut core = Core::new();
+            let mut core = Core::with_channels(venue.iter().copied());
+            for (c, outs) in &venue_outputs {
+                core.set_outputs(*c, outs.clone());
+            }
             core.media = std::mem::take(&mut hub.core.media);
+            // The same server again: built with what it had (the OVR fetcher, the game lists).
+            let (poller, lists) = (hub.game.poller, hub.game.lists);
             hub = Hub::new(core).with_store(Box::new(disk.clone()));
+            (hub.game.poller, hub.game.lists) = (poller, lists);
             if let Some(json) = disk.state() {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
                 hub.restore(st);
@@ -162,6 +259,19 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
             };
             deliver(out, &mut hub, now, &mut screens);
+        } else if let Some(lane) = l.strip_prefix("fail ") {
+            ensure_read(&screens[&cur])?;
+            let a = crate::line::parse_addr(lane.trim()).filter(|a| a.layer.is_some()).ok_or_else(|| at("fail takes a lane".into()))?;
+            let out = hub.failed(a, now);
+            deliver(out, &mut hub, now, &mut screens);
+        } else if let Some(rest) = l.strip_prefix("sound ") {
+            ensure_read(&screens[&cur])?;
+            let mut w = rest.splitn(4, ' ');
+            let (Some(c), Some(n), Some(state)) = (w.next().and_then(|c| c.parse().ok()), w.next().and_then(|n| n.parse().ok()), w.next()) else {
+                return Err(at("sound takes a channel, an output and a state".into()));
+            };
+            let out = hub.output_of(c, n, state, w.next().map(String::from), None, now);
+            deliver(out, &mut hub, now, &mut screens);
         } else if let Some(uri) = l.strip_prefix("spotify fail ") {
             ensure_read(&screens[&cur])?;
             let out = hub.spotify_failed(uri.trim(), now);
@@ -184,7 +294,8 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 return Err(at(format!("got: {got}")));
             }
         } else if l == "<" || l.starts_with("< ") {
-            let want = l.get(2..).unwrap_or("");
+            let want = sub(l.get(2..).unwrap_or(""));
+            let want = want.as_str();
             let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
             if !same(want, &got) {
@@ -251,7 +362,7 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, screens: &mut HashMap<String, Scr
             Done::Ok
         }
         JobOp::Link(l) => tracks(l),
-        JobOp::Length { clip, .. } => tracks(clip),
+        JobOp::Length { clip, .. } | JobOp::Learn(clip) => tracks(clip),
     }
 }
 
@@ -317,5 +428,20 @@ mod tests {
         assert!(has(r#"{"a":1}"#, r#"{"a":1,"b":2}"#));
         assert!(!has(r#"{"a":1,"c":3}"#, r#"{"a":1,"b":2}"#));
         assert!(has(r#"{"m":{"a":1}}"#, r#"{"m":{"a":1,"b":2}}"#));
+    }
+
+    /// Requirements: RP-59.
+    #[test]
+    fn the_setup_lines_come_first_and_make_the_venue_and_its_lanes() {
+        let c = standard();
+        assert_eq!(c.channels.keys().copied().collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(c.channels[&1].lanes.len(), 6);
+        assert!(c.channels[&1].lanes[&20].auto && c.channels[&1].lanes[&20].looping && c.channels[&1].lanes[&20].resume);
+        assert_eq!(c.channels[&2].lanes[&10].name, "Crowd SFX");
+        assert!(run("# a venue\nchannel 3\nlane 3-10 \"Bells\" AUTO ON\n> LANE LIST\n< 200 LANE OK\n< 3-10 Bells RESUME OFF AUTO ON MIX 2000 LOOP OFF\n<\n").is_ok());
+        let e = run("> PING\n< 201 PING OK\n< PONG\nchannel 3\n").unwrap_err();
+        assert!(e.contains("line 4") && e.contains("at the top"), "{e}");
+        let e = run("lane 3-10 \"Bells\"\n").unwrap_err();
+        assert!(e.contains("line 1") && e.contains("401"), "no channel 3: {e}");
     }
 }

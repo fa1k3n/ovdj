@@ -67,8 +67,7 @@ New Game Needs A Two Second Hold
     Click    deck-key-23
     Engine State Should Not Be Reset
     Controller Sends    {"cmd":"deck_press","key":23,"down":true}
-    Sleep    1s
-    Engine State Should Not Be Reset
+    Keyword Should Keep Succeeding    1s    Engine State Should Not Be Reset
     Engine State Should Be    score.home    0    timeout=2s
     Engine State Should Be    score.away    0
     Engine State Should Be    period    1

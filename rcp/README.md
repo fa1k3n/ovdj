@@ -7,14 +7,19 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/core.rs`: lanes as layers (a higher layer covers a lower one; resume lanes are suspended and come back),
   what each lane holds (the cue, the songs waiting behind it, Played), AUTO, mixer levels. No network, disk or sound: it takes the time and gives events and audio instructions.
 - `src/hub.rs`: replies and framing, `REQ` replies remembered for 60 s, subscriptions, `seq` and `rev`, `HELLO` takeover.
+- `src/gametype.rs`: game types (#49), the lanes of a game and their playlists as a JSON file: read, checked,
+  loaded all or nothing, and made from the lanes as they are.
 - `src/game.rs`: the match (score, period, clock, the OVR game followed) and the MATCH commands and events.
 - `src/ovr.rs`: OVR's public pages (stats.swehockey.se) parsed into events and a line-up, and two parses compared.
   No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.rcp`: session files played with a fake clock and fake audio
-  (`>` send, `<` expect, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
+  (`>` send, `<` expect, `<= name` keep a line as `$name`, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
   `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state,
-  `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). The OVR pages in `tests/ovr/` have the site's
-  structure with invented teams and people.
+  `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). Nothing is built in, so a
+  file starts with its setup: `channel N` (a channel of the venue), `lane ch-layer "Name" [RESUME|AUTO|MIX|LOOP …]`
+  (a lane there at the start, as `LANE ADD` takes it), or `setup standard` (channels 1 and 2 and the lanes of a
+  normal match, the ones built in before #47); none is a server with no channels. The OVR pages in `tests/ovr/`
+  have the site's structure with invented teams and people.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
@@ -25,14 +30,16 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
-- `src/config.rs` (feature `server`): `rinkdj.toml`.
-- `src/spotify_edge.rs` (feature `spotify`): the SPOTIFY commands and Spotify lengths, done with the
+- `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
+- `src/spotify_edge.rs` (feature `spotify`): the STREAMING commands for Spotify and Spotify lengths, done with the
   `rinkdj-spotify` crate (shared with the engine), and Spotify's player page served at `/spotify/player` on the
   WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
 
-Try it by hand (fake audio, demo clips):
+Try it by hand (fake audio, demo clips; the venue from `default.example.toml`, channels 1 and 2 with no lanes):
 
-    cargo run -p rinkdj-rcp --features server     # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp
+    cargo run -p rinkdj-rcp --features server -- --config rcp/default.example.toml
+    # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp, and add lanes:
+    # LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON
 
 With sound, the clips being the files in the media folder (`goals/a` is `DIR/goals/a.mp3`; see below):
 
@@ -42,8 +49,11 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
 
     cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
 
+`--ovr` turns the OVR connection on at the first start only (no saved state yet); after that the server keeps
+what a screen last set with `MATCH OVR ON|OFF` (see "Match and OVR").
+
 Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
-`--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override the config file. Without a media folder, a few demo clips.
+`--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override `default.toml`. Without a media folder, a few demo clips.
 
 A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
 `DIR/index.html` while `ws://host:5271/rcp` stays RCP:
@@ -80,7 +90,7 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
   reconnects and reloads.
 - **Slow lookups.** A command that has to read another site (`MATCH GAMES`, when the day's list is older than
   60 s) is run beside the connection's later commands, with an 8 s limit: they are answered at once, and its
-  reply comes when it is done, possibly after theirs (match by `REQ`). Spotify's lookups (`SPOTIFY LINK`, and a
+  reply comes when it is done, possibly after theirs (match by `REQ`). Spotify's lookups (`STREAMING LINK`, and a
   `spotify:` clip's length) are jobs of the Spotify edge, beside the commands too, with the same 8 s limit (then
   `503`). The OVR poller has its own task and never runs on a connection.
 
@@ -133,10 +143,39 @@ After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (
 A cue or waiting entry whose file is gone carries `"missing": true` in `LOADBG`, `WAITING` and `INFO`; the key is
 left out otherwise.
 
-## rinkdj.toml
+## default.toml: the venue
 
-The server's settings, in the spirit of `casparcg.config`. Every key may be left out; command-line options
-override the file. `rinkdj.example.toml` shows them all. Unknown keys are an error, so typos don't pass.
+As in CasparCG, the server's setup describes the **venue**, and nothing is built in. The **game type** (the lanes
+and what is prepared in them) is not a server setting: a screen loads it (`GAMETYPE LOAD`, see "Game types"), and
+the server keeps it in its saved state.
+
+| | What | Where | How it changes |
+|---|---|---|---|
+| Venue | Channels and their outputs, ports, the media folder, OVR, the Spotify app | `default.toml` on the server | Edit the file and restart the server |
+| Game type | Lanes, what they hold, AUTO/MIX/LOOP/RESUME | Loaded from a screen | RCP commands while the server runs |
+
+- The server reads `$XDG_CONFIG_HOME/rinkdj/default.toml` (`~/.config/rinkdj/default.toml`) at startup;
+  `--config FILE` reads another file instead (which must be there). There is no RCP command to load a setup:
+  changing channels or outputs needs a restart.
+- **Nothing built in.** Without the file, or with a file that has no `[[channel]]`, the server starts with no
+  channels and no lanes, opens no sound device, and says so in its log and in the state (`setup`, below).
+- `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
+  `outputs = [{ name = "…", muted = true }, …]`; see "Sound outputs" below) and `mono`. Any number of channels:
+  channel 3 and up work.
+- **No lanes in the file.** They come from the game type, or from the saved state: a saved state's lanes win over
+  a fresh start, so after a restart the lanes are back; only a new state starts with none. Lanes saved on a
+  channel the venue no longer has are left out, with a `WARNING`.
+- **Channels have no priority between them.** Priority is between the layers within a channel. Channels on the
+  same output are mixed, each with its own master volume and duck. The one exception: Spotify plays one track at
+  a time, so a Spotify track on one channel ends one on another (see "Spotify").
+- An invalid file stops the server at start with an error that names the line and the key. Unknown keys are an
+  error, so typos don't pass. Every key may be left out; command-line options override the file.
+  `default.example.toml` shows them all (channels 1 and 2 on the default output), and can be used as it is.
+
+The state in `SUBSCRIBE` and `INFO` has `"setup": {"file": "/home/op/.config/rinkdj/default.toml", "message": null}`:
+the file the venue came from (null: none), and, when it set up no channels, a message for the screens to show
+instead of an empty page (`"No channels set up: add [[channel]] to … and restart the server"`). `LANE ADD` on a
+channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's setup (default.toml)`.
 
 | Key | Default | |
 |---|---|---|
@@ -146,10 +185,74 @@ override the file. `rinkdj.example.toml` shows them all. Unknown keys are an err
 | `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `output` | none | The sound output of each channel (not used yet). |
+| `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
-| `ovr.follow` | `false` | Follow a game on stats.swehockey.se (feature `ovr`). `--ovr` |
+| `ovr.follow` | `false` | The OVR connection on at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH OVR ON\|OFF` set. `--ovr` |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
+
+## Sound outputs (#58)
+
+Each channel plays on one or more outputs, as CasparCG's consumers: its mix goes to every one of them.
+
+```toml
+[[channel]]
+id = 1
+mono = true            # both sides of a song to one: for a PA that takes one cable
+outputs = [
+  { name = "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo" },
+  { name = "default", muted = true },     # a standby: open and in step, but silent
+]
+
+[[channel]]
+id = 2
+output = "default"     # one output: the same as outputs = [{ name = "default" }]
+```
+
+- **Names.** `default` is the system's default output. Any other is a device as `rinkdj-rcp --list-outputs`
+  prints it: its id (first, stable over reboots and re-plugging: use this one) or its description in brackets
+  (`Scarlett 2i2 USB`; the server keeps the id it stands for). The list comes from the sound server (PipeWire or
+  PulseAudio, through cpal's PulseAudio host), so a connected Bluetooth speaker is there (`bluez_output.…`); on a
+  machine without a sound server it is ALSA's devices. A name that is no output stops the server at start with
+  the list of outputs found, unless it looks like an id (`alsa_output.…`, `bluez_output.…`): a device that is
+  not plugged in yet starts `missing`.
+- **Every output is opened at start**, so a missing standby shows before the game. Channels that name the same
+  device are mixed into one stream there, each with its own master volume and duck.
+- **A muted output gets silence, not nothing**: its stream stays open (a Bluetooth speaker stays connected) and
+  the song moves on there too, so unmuting it makes the music heard from where it is, with no restart.
+- **Health per output**: `ok`, `missing`, `lost`; a missing or lost output is tried again every 2 s and comes back on
+  the same device. A device that goes from the sound server's list is `lost` within half a second, even when the
+  sound server moved its stream elsewhere without a word. The channel is heard while one unmuted output is `ok`.
+- **No automatic fallback.** The server never unmutes, mutes or moves an output by itself: a screen does (#60).
+- **Drift.** Each device has its own clock, so two outputs of a channel drift apart a little over a game (a few
+  ms): fine for a standby, not meant for two speaker systems in step. A Bluetooth output is about 0.2 s behind a
+  wired one.
+- **Spotify** plays on its channel's outputs as a file does: its tapped sound is one more voice of the channel.
+- **The server's own sound only.** Other programs and system notifications are not RinkDJ's business: keep them
+  off the PA's output (another default output, or notifications off).
+- Changing outputs means editing `default.toml` and restarting; a mute set over RCP lasts until the next start.
+
+Over RCP (`MIXER` keeps its channel form):
+
+    MIXER 1 OUTPUT                → 200 MIXER OK, a line per output, then an empty line:
+                                    1 "Scarlett 2i2 USB" ok MUTE OFF
+                                    2 "System default (Built-in Audio)" ok MUTE ON
+    MIXER 1 OUTPUT 2 MUTE         → 201 MIXER OK, then ON or OFF
+    MIXER 1 OUTPUT 2 MUTE ON|OFF  → 202 MIXER OK, and OUTPUT to every screen when it changed
+    MIXER 1 TEST                  → 202 MIXER OK: a test tone (440 Hz, 1.5 s) on the channel's unmuted outputs
+    MIXER 1 OUTPUT 2 TEST         → 202 MIXER OK: the tone on output 2 alone, muted or not
+
+Outputs count from 1 in the file's order; one that is not there is `403`. The test tone is `403` while a lane of
+the channel plays (a paused song is fine), so it cannot sound over a song. Read-only screens may list the outputs
+and ask for a mute.
+
+**Bluetooth.** Ask the venue for an AUX or microphone input first: a cable is safer.
+- The delay is about 100–250 ms with SBC: fine for music, barely noticeable on a horn.
+- Pair and trust the speaker once (`bluetoothctl`: `pair`, `trust`, `connect`); the server then finds it by name
+  whenever it is connected. Another phone that connects to a venue's speaker takes it over: say so to the venue.
+- On a server without a screen, WirePlumber's seat monitoring must be off, or Bluetooth audio does not work
+  without a desktop login: `~/.config/wireplumber/wireplumber.conf.d/51-bluez-no-seat.conf` with
+  `wireplumber.profiles = { main = { monitor.bluez.seat-monitoring = disabled } }`, and user lingering
+  (`loginctl enable-linger`, #13).
 
 ## Pairing
 
@@ -188,7 +291,7 @@ don't put one in front of a server that others can reach.
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `MIXER`/`START` without a value,
-`SESSION INFO|LIST`, `MATCH INFO|LOG|ROSTER|GAMES`, `SPOTIFY` (the status). Paired, or on the server's machine: everything.
+`ENDPOINT` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -219,22 +322,40 @@ and maps every step, so a fade sounds even.
 The channel's state in `SUBSCRIBE` and `INFO` has `"curve": "SQUARE"`. A curve is a channel's, not a lane's:
 `MIXER 1-60 CURVE …` is `403`.
 
-**The sound output.** The server says how each channel's sound output is, so every screen can warn the operator:
+**The sound output.** The server says how each output of each channel is (#58, "Sound outputs" above), so every
+screen can warn the operator:
 
     101 OUTPUT
-    {"seq":7,"rev":12,"channel":1,"output":"lost","error":"The sound output stopped: …"}
+    {"seq":7,"rev":12,"channel":1,"output":"lost","error":"Scarlett 2i2 USB: The sound output stopped: …",
+     "outputs":[{"output":1,"name":"Scarlett 2i2 USB","state":"lost","muted":false,"error":"The sound output stopped: …"},
+                {"output":2,"name":"System default (Built-in Audio)","state":"ok","muted":true,"error":null}]}
 
-on topic `STATE`, when it changes. `output` is `ok`, `missing` (no device found yet; tried again every 2 s),
-`lost` (the device went away while running; tried again every 2 s) or `off` (no sound on purpose, as without
-`--sound`). `error` is what went wrong last, in words for the operator, or null. The channel's state in
-`SUBSCRIBE` and `INFO` (all, or a channel) has the same as `"output": {"state": "ok", "error": null}`. When the
-output comes back, the lanes that were playing start again where the clock says they are; paused lanes come back
-paused, covered lanes stay covered.
+on topic `STATE`, when an output's state, name or mute changes. In `outputs`, each output's `state` is `ok`,
+`missing` (no device found yet; tried again every 2 s), `lost` (the device went away while running; tried again
+every 2 s) or `off` (no sound on purpose, as without `--sound`); `name` is the device's description once found
+(else the name in `default.toml`); `error` is what went wrong last, in words for the operator, or null. `output`
+and `error` are the channel as a whole, as before #58: `ok` while an unmuted output is `ok` (the channel is
+heard), else the state of its unmuted outputs (`lost` before `missing` before `off`) with that output's error
+(named when the channel has more than one), or `muted` when every output is muted. The channel's state in
+`SUBSCRIBE` and `INFO` (all, or a channel) has the same as `"output": {"state": "ok", "error": null}` and
+`"outputs": […]`. While one output of a channel is `ok` (muted or not) its songs play on; when the last one goes
+and one comes back, the lanes that were playing start again where the clock says they are; paused lanes come
+back paused, covered lanes stay covered. With no channels no sound device is opened.
 
-For now every channel plays on the default output, so channel 2 reports the same as channel 1.
+**A song that cannot play** (no file, one that cannot be decoded, a track Spotify refuses) ends `END … FAILED` at
+once. On an AUTO OFF lane the next song is cued but not started. **An AUTO lane skips it** (#52), so one broken
+file does not silence Break music during a game: the next song starts with the lane's MIX (fading in; nothing
+fades out). A cue whose file is missing is skipped the same way: it goes to Played (`WAITING`) without playing.
+A lane without LOOP skips to its end and then stops, as it would anyway. On a LOOP lane, after one full round of
+failures in a row (every entry failed or was skipped since the last song that played) the lane stops, song 1 is
+cued (what failed this round goes back in front, in order), and every screen is told in plain words through the
+usual warning:
 
-**A song that cannot play** (no file, or one that cannot be decoded) ends `END … FAILED` at once, and the next
-song is cued but not started, as the core already does.
+    101 WARNING
+    {"seq":31,"rev":40,"message":"Break music stopped: none of its songs can be played"}
+
+A song that plays (it finishes, or is stopped or replaced) starts the count again, and so does a press of PLAY,
+which tries a whole round again.
 
 **WebSocket framing.** A text message holds one or more complete lines (`\r\n` or `\n`). The server sends what
 one command or tick gives a screen as one message, so a `101` and its JSON always arrive together.
@@ -242,24 +363,33 @@ one command or tick gives a screen as one message, so a `101` and its JSON alway
 **Spotify.** `spotify:track:<id>` clips play in lanes like files (fades, duck, volume, curve and pause act on
 them the same way), through Spotify's web player in a browser the server starts, its sound tapped into the lane.
 
+Streaming services are reached with one command, `STREAMING`, the service named in it (#39; it was `SPOTIFY`
+before, which is now `400`). Only Spotify is built; Apple Music and others can come later under their own name.
+
 | Command | Reply |
 |---|---|
-| `SPOTIFY` | `201` and the status, `{"state","user","text","url","redirect","sim"}` |
-| `SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
-| `SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
-| `SPOTIFY LOGOUT` | `202`; the login is forgotten |
-| `SPOTIFY LINK <url\|uri>` | `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` not a Spotify link, `404` nothing found, `503` not logged in or Spotify not reached |
+| `STREAMING` | `201` and every service's status by its name: `{"spotify":{"service","state","user","text","url","redirect","sim"}}` |
+| `STREAMING SPOTIFY` | `201` and Spotify's status, `{"service":"spotify","state","user","text","url","redirect","sim"}` |
+| `STREAMING SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
+| `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
+| `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
+| `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length"}]` for a track, an album or a playlist (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
+| `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length"}` a line, by title (#42); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
+| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK` or `TRACKS`, e.g. `APPLEMUSIC`) |
 
 `state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
-`ready` or `error`; `text` says why, in words for the operator. The status comes as `101 SPOTIFY` on `STATE`
-when it changes, and is `spotify` in the state of `SUBSCRIBE` and `INFO` (without an address). Every SPOTIFY command
-but the status is `503 SPOTIFY FAILED` when the state is `off`. The server listens on 127.0.0.1:8898 for the
-browser coming back from the sign in, when that browser runs on the server's machine; else a screen catches it
-and passes it on with `SPOTIFY CODE`.
+`ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
+`"service":"spotify"` on `STATE` when it changes, and is under `streaming` (by service) in the state of `SUBSCRIBE`
+and `INFO` (without an address), the same object as the event's. Every Spotify command but the status is
+`503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` answers still). The server listens on 127.0.0.1:8898 for the browser coming back
+from the sign in, when that browser runs on the server's machine; else a screen catches it and passes it on with
+`STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
 
 A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
-`PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `SPOTIFY LINK` gives (`CINF`
-knows them, `CLS` does not list them). A track Spotify does not know is `404`; `503` when Spotify cannot be asked.
+`PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `STREAMING LINK` gives (`CINF`
+knows them, `STREAMING TRACKS` lists them, `CLS` does not). A track Spotify does not know is `404`; `503` when
+Spotify cannot be asked. What is learned (title, artist, length) is kept in `DATA/rcp-streaming-tracks.json`, so it
+is known after a restart too; a damaged file is only a line in the log (the tracks are looked up again).
 
 Only one Spotify track can sound at a time (one stream per account):
 
@@ -277,9 +407,9 @@ Only one Spotify track can sound at a time (one stream per account):
 ## Saved state
 
 The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
-each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, the start points, the mixer (master volume, duck, curve per channel), the match's
-own values (the OVR game followed; score, period and clock as last set by hand; never names or events from OVR),
-and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
+each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, LOOP, the start and end points, the mixer (master volume, duck, curve per channel), the match's
+own values (the OVR game followed; score, period, clock and teams as last set by hand; never names or events from OVR),
+the OVR connection on or off (`"ovr"`, not part of a session), and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
 and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
 latest snapshot, so an older one never lands over a newer one.
 
@@ -288,11 +418,11 @@ lane too): a song that was playing (or paused, or covered) is back in its lane a
 what was cued then goes first among the waiting ones.
 
 Files from before the lane model still load: a lane's `queue` becomes its waiting songs (the first of them the
-cue when nothing was cued), and a lane without `auto` gets the default lane's setting (Intermission and Break
-music ON, others OFF).
+cue when nothing was cued), and a lane without `auto` gets what the lanes built in then had (Intermission 1-10 and
+Break music 1-20 ON with MIX 2000, others OFF). A lane without `loop` (a file from before #46) gets LOOP the same way.
 
 **A damaged file** is kept aside as `rcp-state.json.broken-TIME` and the backup used; with no usable backup the
-server starts with the default lanes. Either way every screen is told:
+server starts with no lanes. Either way every screen is told:
 
     101 WARNING
     {"seq":4,"rev":9,"message":"rcp-state.json was damaged (…), kept as rcp-state.json.broken-1766230000; started from the backup of the last save but one"}
@@ -318,7 +448,10 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
 | `PLAY ch-layer [clip] [SEEK ms] [MIX ms] ALONGSIDE` | That play **mixes** with whatever sounds on the channel: it neither covers, suspends nor ends the other lanes, and a lane that starts later (higher or lower) neither covers nor ends it. It does not count as sounding over a covered lane, so that lane comes back as usual when the plain play above it stops. DUCK, VOLUME, MASTERVOLUME, CURVE and STOP apply as usual, and Stop music's per-lane STOPs stop it too. `PLAY` and `INFO` show `"alongside": true` on it (the key is left out otherwise). For preset pads and crowd sound effects (a horn over a cheer). A plain PLAY keeps the covering model. Only one Spotify track can sound at a time still (the dip) |
-| `LANE SET ch-layer AUTO ON\|OFF [MIX ms]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared, replaced or failed does not |
+| `PLAY ch-layer clip [SEEK ms] [MIX ms] PREVIEW` | (#77) Plays the song now as `PLAY ch-layer clip` does (its start and end point on the lane, the lane's volume, covering as usual), but it leaves the lane as it was: it does not go to Played when it ends (any end), the cue and what waits stay, LOOP does not count it and an AUTO lane does not go on after it. A restart, a session and `GAMETYPE GET` leave it out. `PLAY` and the lane's `foreground` show `"preview": true`. For trying a song or its start and end point before the game (the desktop app's Tracks). `PLAY ch-layer PREVIEW` (no clip) is `403`: the cue is the next song played |
+| `SHUFFLE ch-layer` | (#77) `202`: the songs waiting behind the cue get a new random order in one step (`WAITING` when it changed); the cue stays, as the operator sees it as the next one. Nothing for fewer than two waiting songs. One command, so it cannot race with another screen or a song ending, as a `MOVE` per song could |
+| `LANE SET ch-layer AUTO ON\|OFF [MIX ms]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared or replaced does not. One that fails is skipped (see "A song that cannot play") |
+| `LANE SET ch-layer LOOP ON\|OFF` | `202`. OFF (the default): the lane ends after its last song. ON: once the last song has ended (nothing cued or waiting), the lane starts over: Played goes back to waiting in the order it played (first played, first again) and the first becomes the cue (`LOADBG`, `WAITING`). With AUTO ON the lane plays on into song 1 with its MIX, an endless playlist; with AUTO OFF the next press plays song 1. STOP on the last song wraps the cue to song 1 and starts nothing, as STOP never does. Any end but CLEAR wraps (finished, stopped, replaced, failed); a song played with `PLAY lane clip` is in Played and so comes round too. Turning LOOP ON on a lane that has played everything and plays nothing wraps it at once |
 
 This differs from CasparCG on purpose: there `LOADBG` replaces the background; here it adds to the lane, and
 `REPLACE` gives CasparCG's behaviour. A move (Planning's drag) is `MOVE ch-layer from to`.
@@ -329,7 +462,11 @@ What waits and Played come as an event on topic STATE when they change (the cue 
     {"seq":9,"rev":21,"layer":"1-20","waiting":[{"clip":"break/c","seek":0}],"played":[{"clip":"break/a"}]}
 
 `played` is newest first. A lane's state in `SUBSCRIBE` and `INFO` has `"background"` (the cue), `"waiting"`,
-`"played"`, `"auto"` and `"mix"`, so no list command is needed.
+`"played"`, `"auto"`, `"mix"` and `"loop"`, so no list command is needed.
+
+**LOOP is the lane's list, not one clip.** CasparCG's `LOOP` repeats one clip; ours starts the lane's list over.
+With one song in the lane that is the same thing: the song repeats (gapless with `MIX 0`, else crossfaded into
+itself). In a normal match (`setup standard` in the session files) Intermission (1-10) and Break music (1-20) are LOOP ON.
 
 **Stop music, bottom-up.** A screen that stops "everything" sends one `STOP` per sounding or covered lane, the
 lowest layer first on each channel (`MIX 800` for Stop music, `MIX 0` for Stop now). Stopping the top lane first
@@ -340,22 +477,75 @@ for a moment before its own STOP arrived; bottom-up, it is gone first and nothin
 
 | Command | Reply |
 |---|---|
-| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000` (the name quoted when it needs it) |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms]` | `202`; `403` when the layer is taken (or 0) or the name empty; `401` for no such channel. RESUME and AUTO are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause` and ` PAD ON` when set |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [COLOR #rrggbb] [ICON i] [PAD ON\|OFF]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered (its cue, waiting songs and Played go with it) |
-| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms]` | `202`, any of them |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [PAD ON\|OFF]` | `202`, any of them |
+
+**The lane's look** (#49), the same on every screen and the Stream Deck: `COLOR` is `#rrggbb`; `ICON` is a built-in
+name (`music`, `crowd`, `mic`, `puck`, `net`, `pause`, `whistle`, `bolt`, `burst`, `horn`, `drum`, `bell`, `loop`,
+`trophy`, `swap`, `flag`, `star`, `clock`) or SVG path data for a 24×24 box, quoted (`ICON "M4 4h16v16H4z"`: path
+command letters, digits, `.,+-` and spaces only, so never markup or script); `NONE` takes either off and the screen
+picks its own. `PAD ON` makes the lane a sound-effect pad: screens show it with the sound effects (not as a slot) and
+play it `ALONGSIDE`, so it mixes with the music. The server keeps them (saved state, sessions, game types) but plays
+a pad lane as any other: the screen sends `ALONGSIDE`. In the lane's JSON `color` and `icon` are there when set and
+`pad` when on (left out otherwise, as `missing` and `alongside` are).
 
 Names are 1 to 60 characters. Events, on topic STATE, when something changed:
 
     101 LANE
-    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"auto":false,"mix":0,"volume":1.0}
+    {"seq":5,"rev":12,"layer":"1-35","name":"Big save","resume":true,"auto":false,"mix":0,"loop":false,"volume":1.0}
     101 LANE
     {"seq":6,"rev":13,"layer":"1-35","removed":true}
 
-The default lanes (1-10 … 1-60, 2-10) are the lanes of a new state; the channels are fixed (1 and 2). Intermission
-(1-10) and Break music (1-20) are AUTO ON with MIX 2000; the others are AUTO OFF.
+Nothing is built in (#47): a new state has no lanes, and the channels are the venue's (`default.toml`). A `LANE
+ADD` on a channel the venue lacks is `401`, its error text naming the channel. The lanes of a normal match, the
+ones built in before, are the session files' `setup standard`: 1-10 Intermission and 1-20 Break music (RESUME ON,
+AUTO ON with MIX 2000, LOOP ON), 1-30 Power play, 1-40 Penalty, 1-50 Away goal, 1-60 Home goal, 2-10 Crowd SFX.
 
-## Start points
+## Game types (#49)
+
+A **game type** is the lanes of a game and what is prepared in them: a plain JSON file a club can keep, copy and
+share. A screen loads it (the web screen's Setup › Game type); the server's `default.toml` only describes the venue.
+
+    {"format": "rinkdj-game-type", "version": 1, "name": "Standard", "description": "…",
+     "lanes": [{"lane": "1-20", "name": "Break music", "color": "#a99cf0", "icon": "pause",
+                "resume": true, "auto": true, "mix": 2000, "loop": true, "pad": false,
+                "clips": ["pause/organ-loop", {"clip": "pause/breathe", "seek": 12000}]}]}
+
+`lane` and `name` are needed; `resume`, `auto`, `loop` and `pad` are false and `mix` as `LANE ADD` makes it when left
+out. `clips` is the prepared playlist in order (the first is the cue): media-folder names or `spotify:track:` links,
+with a start point (`seek`, ms) when not 0. An unknown field is an error, so a typo does not pass.
+
+| Command | Reply |
+|---|---|
+| `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
+| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD` |
+| `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
+
+The JSON is the rest of the line as it is (one line; not quoted). Refusals name what is wrong, and nothing changes:
+
+- `403 GAMETYPE ERROR stop the music first: 1-20 is playing, paused or covered`: nothing loads while a song plays,
+  is paused or is covered.
+- `401 GAMETYPE ERROR channel 3 is not in this server's setup (default.toml)`: a lane on a channel the venue lacks.
+- `403 GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"`: a bad file is
+  refused whole, naming the lane and the field (a lane without a good address by its place: `lane 3 in the file`).
+  An icon that is not a built-in name or path data is a bad file too.
+
+A song the media folder lacks still goes in its lane, shown `"missing": true` (as a file that went away is) until
+it turns up, and the reply lists it. A Spotify track the server has not looked up yet goes in as it is, and the
+server asks Spotify for its length in the background; without Spotify in the server it is missing.
+
+`GAMETYPE GET` gives each lane's whole playlist in the order it plays from the start (Played oldest first, the song
+playing, the cue, what waits; each song once), with its start point, so a prepared game can be saved after it was
+played and loaded again next week. Loading what GET gave gives the same lanes and playlists again.
+
+The package ships game types in `/usr/share/rinkdj/gametypes/` (the web screen's `gametypes/` too, listed in
+`index.json`): `standard.json`, the lanes of a normal match (the ones built in before #47 and the session files'
+`setup standard`, with colours and icons, Crowd SFX a pad), and the examples `normal-match.json` and
+`f10-poolspel.json`. A server with no lanes is set up by loading one; the web screen offers the standard one.
+
+## Start and end points
 
 A start point is per song per lane. `LOADBG` and `PLAY lane clip` without `SEEK` use the song's last
 start point on that lane (0 the first time); with `SEEK` they set it. The command's own event says it (`seek` in
@@ -372,9 +562,31 @@ sends, when it changed:
 
 Each lane's state in `SUBSCRIBE` and `INFO` has `"starts": {"goals/glory": 30000}` (songs at 0 are left out).
 
+An **end point** (#77) is where a song stops on a lane, also per song per lane, for a song whose good part ends
+before the file does:
+
+    ENDPOINT ch-layer clip         → 201 ENDPOINT OK, then the end point in ms, or NONE
+    ENDPOINT ch-layer clip ms      → 202 ENDPOINT OK; 403 at or before the song's start point on the lane, or at or past its end; 404 for no such clip
+    ENDPOINT ch-layer clip NONE    → 202 ENDPOINT OK: it plays to its end again
+
+and, when it changed, `101 ENDPOINT {"layer":"1-60","clip":"goals/glory","end":54000}` (`end` null for NONE).
+Each lane's state has `"ends": {"goals/glory": 54000}`. The song then ends there as if the file ended there:
+
+- `PLAY`'s `length` (and the foreground's) is the end point, so a screen counts down to it.
+- It fades out over the last second before it (`END … FINISHED` as the fade starts), so it never stops with a click.
+- On an AUTO lane the next song starts before it, crossfading over the lane's MIX (at least that second); LOOP
+  goes round as usual. A preview stops there too.
+- A start point at or past it is refused (`START`, `SEEK`: `403`). Set while the song plays on the lane, it counts
+  at once (past it already, the song fades out now).
+- With real sound the file's real length does not move it.
+
+End points are kept as start points are: saved state, sessions (`SESSION NEW` clears them with the rest) and game
+types (`{"clip": "goals/glory", "seek": 24000, "end": 54000}`; an end point past the song's length on this server is
+left out when loaded).
+
 ## Sessions
 
-A session is a saved show: the lanes (with AUTO and its MIX), what is cued, what waits, Played, the start points and the match's own
+A session is a saved show: the lanes (with AUTO and its MIX, and LOOP), what is cued, what waits, Played, the start points and the match's own
 values (as in the saved state, without the mixer). Sessions are files in `DATA/sessions/` (`NAME.rcp.json`,
 the name in lower case with dashes, so they do not collide with the engine's), written by the same rules, each
 with its `.bak`.
@@ -382,7 +594,7 @@ with its `.bak`.
 | Command | Reply |
 |---|---|
 | `SESSION INFO` | `201` and `{"name","modified"}` |
-| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1}}` |
+| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1},"home":{"name","code"},"away":{…},"songs":24,"lanes":7}`. `home` and `away` are the teams shown when it was saved (OVR's, or set by hand; null when none), `songs` the songs in its lanes (cued, waiting and Played) (#77) |
 | `SESSION SAVE "name" [OVERWRITE]` | `202`; `403` when a session of that name exists (without OVERWRITE) or the name is not 1–60 characters with a letter or digit; `500 SESSION FAILED` when it cannot be written |
 | `SESSION SAVE` | `202`: saves the current session again; `402` when it has no name yet |
 | `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
@@ -415,8 +627,9 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss]` | `202`; `403` while OVR is connected (its data rules) |
-| `MATCH GAME id` / `MATCH GAME OFF` | `202`: follow this game on OVR, or none; another game starts from nothing (see `MATCHGAME`) |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`; `403` while OVR is connected (its data rules). The team names by hand: see "Teams by hand" |
+| `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
+| `MATCH OVR ON` / `MATCH OVR OFF` | `202`: the OVR connection on (the game chosen is polled) or off (polling stops, the game is kept); `501` for ON on a server built without `ovr` |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
 | `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
 
@@ -453,6 +666,17 @@ and are never written to disk or to a log; the fetcher logs counts, times, event
 use invented names only. Ask the federation (Svenska Ishockeyförbundet; the site is made with Impleo IT Solutions)
 before spreading an app that reads the site automatically.
 
+### Teams by hand (#77)
+
+For a game OVR does not report (an F10 poolspel), the teams can be set by hand: `MATCH SET HOMENAME "Testby HC"
+HOMECODE TBY AWAYNAME "Provstads IF"`, any of them. A name is trimmed to 40 characters; `""` takes the team off. The
+short form (the scoreboard's) is up to 4 letters or digits in capitals, made from the name's first three when not
+given; `HOMECODE` alone changes the team set before (`403` with none). They are `home`/`away` in `MATCHINFO`
+and the match state, shown **until OVR names the teams**: OVR's page then rules, and `MATCH SET` is `403` while
+OVR is connected. They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
+`SESSION NEW`) keeps them, as the engine did, and following another OVR game (`MATCH GAME`) drops them with the
+other values set by hand.
+
 ### Proposed additions to the spec: the first RCP screen
 
 Not in the spec doc yet; built so a browser screen can follow a game with RCP alone.
@@ -483,12 +707,19 @@ an events page are listed (the others cannot be followed). The list shows a resu
 time has passed, `later` before. `501 MATCH FAILED` without the `ovr` feature; `500 MATCH FAILED` when the site
 could not be read; `403` for a date that is not one.
 
-**The poller.** `MATCH GAME <id>` starts following a game, `MATCH GAME OFF` stops. `OVR` and the state carry
+**The OVR connection (#40)** is the server's, not a screen's: every screen follows it, and a screen shows its
+Game sheet while it is on. `MATCH GAME <id>` chooses the game and `MATCH GAME OFF` chooses none (and drops the
+game's data); `MATCH OVR ON|OFF` turns the connection on or off for the game chosen. Off stops polling (a page
+still on its way is dropped), OVR is no longer connected (so `MATCH SET` works), and the game chosen and what was
+read of it stay; on again, polling goes on from there. On/off is saved in the state (not in sessions); `--ovr` (or
+`ovr.follow`) is only its value at the first start, when there is no saved state (or one from before #40).
+`OVR` and the state carry
 
-    {"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
+    {"on":true|false,"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
 
-`polling` is true when a game is set and the fetcher runs (`--ovr`); `last_update` is the site's "Last update"
-of the last page read. `OVR` is sent when one of them changes (so at every new "Last update").
+`polling` is true when the connection is on, a game is chosen and the fetcher runs (feature `ovr`);
+`last_update` is the site's "Last update" of the last page read. `OVR` is sent when one of them changes (so at
+every new "Last update").
 
 **MATCHINFO** is
 
@@ -505,7 +736,7 @@ after the game. `number` is null for a team penalty, `side` null when the team c
 counts down from `end`. `MATCH SET CLOCK` sets the total game time.
 
 **The match state** (`MATCH INFO`, `match` in `SUBSCRIBE`/`INFO`) is MATCHINFO's fields and OVR's, and
-`"ovr"` (= `connected`), `"updated"` (= `last_update`), `"stats"` (on a final page) and `"events"` (every event,
+`"ovr"` (= `connected`; the connection on or off is `"on"`), `"updated"` (= `last_update`), `"stats"` (on a final page) and `"events"` (every event,
 oldest first, with `read` and `changed`).
 
 **Web files.** `rinkdj-rcp --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);

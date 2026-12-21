@@ -15,6 +15,7 @@
 pub mod config;
 pub mod core;
 pub mod game;
+pub mod gametype;
 pub mod hub;
 pub mod line;
 #[cfg(feature = "media")]
@@ -27,6 +28,8 @@ pub mod script;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod sound;
+#[cfg(feature = "sound")]
+pub mod speakers;
 #[cfg(feature = "spotify")]
 pub mod spotify_edge;
 pub mod state;

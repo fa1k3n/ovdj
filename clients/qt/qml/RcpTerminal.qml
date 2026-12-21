@@ -233,7 +233,8 @@ Window {
             objectName: "term-completions"
             visible: term.cands.length > 1
             readonly property int rowH: 24
-            width: 320
+            // a streaming track shows as "title – artist" (#42): room for it
+            width: Math.min(parent.width - 16, term.cands.some(x => x.label) ? 560 : 320)
             height: Math.min(term.cands.length, 10) * rowH + 8
             x: Math.min(parent.width - width - 8, input.x + input.positionToRectangle(term.candStart).x - 10)
             y: inputBar.y - height - 4
@@ -249,13 +250,14 @@ Window {
                     required property var modelData
                     required property int index
                     objectName: "term-cand-" + index
-                    property string text: modelData.insert
+                    property string text: modelData.label || modelData.insert
                     width: candList.width; height: popup.rowH
                     color: index === term.sel ? c.acc : "transparent"
-                    Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: modelData.insert; textFormat: Text.PlainText
+                    Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: modelData.label || modelData.insert; textFormat: Text.PlainText
+                           width: parent.width - 16 - hintText.contentWidth - 12; elide: Text.ElideRight
                            font.family: term.mono; font.pixelSize: 13; color: index === term.sel ? c.onAcc : c.strong }
-                    Text { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                           width: parent.width / 2; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; textFormat: Text.PlainText
+                    Text { id: hintText; anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                           width: parent.width * (modelData.label ? 0.3 : 0.5); horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; textFormat: Text.PlainText
                            text: modelData.hint; font.family: term.mono; font.pixelSize: 12; color: index === term.sel ? "#d7e6f0" : c.mute }
                     MouseArea { anchors.fill: parent; onClicked: { term.pick(index); input.forceActiveFocus() } }
                 }

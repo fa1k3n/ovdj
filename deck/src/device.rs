@@ -1,5 +1,5 @@
 //! The Stream Deck XL itself (SD-01, SD-06, SD-07), on a thread of its own: it finds the deck, shows the keys
-//! the engine gives it, and sends key presses back. Without a deck it looks again every two seconds.
+//! its owner (the engine, or rinkdj-deck) gives it, and sends key presses back. Without a deck it looks again every two seconds.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,15 +8,15 @@ use elgato_streamdeck::info::Kind;
 use elgato_streamdeck::{DeviceStateUpdate, StreamDeck, StreamDeckError, list_devices, new_hidapi, refresh_device_list};
 use tokio::sync::{mpsc, watch};
 
-use super::layout::KeyFace;
-use super::{Event, Frame, render};
+use crate::face::{Event, Frame, KeyFace};
+use crate::render;
 
 /// How often to look for a deck that isn't there.
 const LOOK: Duration = Duration::from_secs(2);
 /// How long a read waits for a key before the pictures are brought up to date.
 const POLL: Duration = Duration::from_millis(20);
 
-/// Start the deck thread. It stops when the engine stops listening to it.
+/// Start the deck thread. It stops when its owner stops listening to it.
 pub fn start(frames: watch::Receiver<Frame>, events: mpsc::UnboundedSender<Event>) {
     if let Err(e) = std::thread::Builder::new().name("deck".into()).spawn(move || run(frames, events)) {
         tracing::warn!("no Stream Deck thread: {e}");
@@ -108,7 +108,7 @@ fn serve(d: Arc<StreamDeck>, frames: &mut watch::Receiver<Frame>, events: &mpsc:
         }
     })();
     match r {
-        Ok(()) => "the engine stops".into(),
+        Ok(()) => "its owner stops".into(),
         Err(e) => e.to_string(),
     }
 }

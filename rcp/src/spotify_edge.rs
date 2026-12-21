@@ -81,9 +81,9 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
             sp.logout();
             Done::Ok
         }
-        JobOp::Link(l) | JobOp::Length { clip: l, .. } => {
+        JobOp::Link(l) | JobOp::Length { clip: l, .. } | JobOp::Learn(l) => {
             let Some(link) = spotify::parse_link(l) else { return refused(403, format!("{l}: not a Spotify track, album or playlist")) };
-            if matches!(op, JobOp::Length { .. }) && link.kind != Kind::Track {
+            if matches!(op, JobOp::Length { .. } | JobOp::Learn(_)) && link.kind != Kind::Track {
                 return refused(404, format!("{l}: not a track"));
             }
             match sp.lookup(&link).await {
@@ -121,6 +121,7 @@ async fn page_ws(ws: WebSocketUpgrade, Query(k): Query<PageKey>, State(sp): Stat
 mod tests {
     use super::*;
 
+    /// Requirements: RP-27, RP-52.
     #[test]
     fn lookup_failures_have_codes() {
         assert_eq!(lookup_code("Log in to Spotify first"), 503);
@@ -128,6 +129,7 @@ mod tests {
         assert_eq!(lookup_code("Cannot get the track: Not found"), 404);
     }
 
+    /// Requirements: RP-51.
     #[tokio::test]
     async fn the_simulation_answers_jobs() {
         let (tx, _rx) = mpsc::unbounded_channel();

@@ -1,0 +1,27 @@
+#!/bin/sh
+# Starts the RinkDJ server (rinkdj-rcp) for the user service rinkdj-rcp.service. Options given to this script
+# are added at the end, so they win (in rinkdj-rcp the last option counts, and options beat the setup file).
+#
+# The venue (channels, media folder, data folder, addresses and ports, OVR) is ~/.config/rinkdj/default.toml, which
+# rinkdj-rcp reads by itself (copy /usr/share/rinkdj/default.toml and edit it); this script adds only --sound and
+# --web. Without it: the shipped /usr/share/rinkdj/default.toml (channels 1 and 2 on the default output), the media
+# folder ~/Music (when it exists; else a few demo clips), this computer only (127.0.0.1:5270 and :5271), and
+# the OVR connection on at the first start (--ovr; later starts keep what Setup › OVR connection set).
+# The web screen is then at http://localhost:5271/.
+#
+# RINKDJ_RCP and RINKDJ_RCP_WEB name the program and the web screen's folder (the development build sets them);
+# the shipped default.toml is next to the web screen's folder.
+rcp=${RINKDJ_RCP:-rinkdj-rcp}
+web=${RINKDJ_RCP_WEB:-/usr/share/rinkdj/rcp-web}
+config=${XDG_CONFIG_HOME:-$HOME/.config}/rinkdj/default.toml
+if [ -f "$config" ]; then
+    echo "the venue from $config" >&2
+    exec "$rcp" --sound --web "$web" "$@"
+fi
+shipped=$(dirname "$web")/default.toml
+music=$HOME/Music
+if [ -d "$music" ]; then
+    exec "$rcp" --config "$shipped" --sound --media "$music" --ws 127.0.0.1:5271 --web "$web" --ovr "$@"
+fi
+echo "no $music folder and no $config: the venue from $shipped, a few demo clips" >&2
+exec "$rcp" --config "$shipped" --sound --ws 127.0.0.1:5271 --web "$web" --ovr "$@"

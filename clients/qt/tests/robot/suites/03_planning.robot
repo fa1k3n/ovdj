@@ -40,8 +40,9 @@ Reshuffle During A Goal Song Keeps What Comes Back
     ${title}=    Engine State    slots.2.tracks.${i}.t
     Controller Sends    {"cmd":"play_slot","slot":"home"}
     Engine State Should Be    now.id    home
+    ${order}=    Engine State    slots.2.tracks
     Click    btn-reshuffle
-    Sleep    0.3s
+    Engine State Should Change    slots.2.tracks    ${order}
     ${i}=    Engine State    resume.i
     Engine State Should Be    slots.2.tracks.${i}.t    ${title}
     ${next}=    Engine State    slots.2.next
@@ -63,8 +64,7 @@ New Game Asks For A Second Click
     [Tags]    DC-07
     Click    btn-newgame
     Text Should Be    btn-newgame    Click again: new game
-    Sleep    0.3s
-    Engine State Should Be    score.home    2
+    Engine State Should Stay    score.home    2    during=0.3s
     Click    btn-newgame
     Engine State Should Be    score.home    0
     Text Should Be    sb-home-score    0

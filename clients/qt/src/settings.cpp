@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include "rcpclient.h"
+
 #include <QUrl>
 
 Settings::Settings(QObject *parent)
@@ -8,10 +10,12 @@ Settings::Settings(QObject *parent)
     if (!skins().contains(m_skin))
         m_skin = "lcars";
     m_covers = m_store.value("covers", true).toBool();
+    m_deck = m_store.value("deck", false).toBool();
     m_url = normalizeUrl(m_store.value("engine", DefaultUrl).toString());
     if (m_url.isEmpty())
         m_url = DefaultUrl;
     m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
+    m_rcpSet = m_store.contains("rcp") && m_rcp != "off";
     m_rcpName = m_store.value("rcp-name").toString().trimmed();
 }
 
@@ -29,6 +33,14 @@ void Settings::setCovers(bool on) {
     m_covers = on;
     m_store.setValue("covers", on);
     emit coversChanged();
+}
+
+void Settings::setDeck(bool on) {
+    if (on == m_deck)
+        return;
+    m_deck = on;
+    m_store.setValue("deck", on);
+    emit deckChanged();
 }
 
 void Settings::setEngineUrl(const QString &text) {
@@ -55,3 +67,17 @@ QString Settings::normalizeUrl(const QString &text) {
         u.setPath("/ws");
     return u.toString();
 }
+
+void Settings::setRcpAddress(const QString &address) {
+    QString host;
+    quint16 port = 0;
+    if (address.trimmed() == "off" || !RcpClient::parseAddress(address.trimmed(), &host, &port))
+        return;
+    // the same address again connects again
+    const QString a = QString("%1:%2").arg(host).arg(port);
+    m_rcp = a;
+    m_store.setValue("rcp", a);
+    emit rcpAddressChanged();
+}
+
+bool Settings::rcpValid(const QString &address) { return address.trimmed() != "off" && RcpClient::parseAddress(address.trimmed()); }

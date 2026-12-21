@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "deckhelper.h"
 #include "util.h"
 
 #include "engineclient.h"
@@ -7,6 +8,7 @@
 #include "settings.h"
 
 #include <QCoreApplication>
+#include <algorithm>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -105,6 +107,23 @@ QString Automation::textOf(QQuickItem *item) {
     return text;
 }
 
+/// Scrolls the Flickables an item is in so that it shows in the window, as a user would before clicking it.
+static void reveal(QQuickItem *it) {
+    for (QQuickItem *p = it->parentItem(); p; p = p->parentItem()) {
+        if (!p->inherits("QQuickFlickable"))
+            continue;
+        auto *content = p->property("contentItem").value<QQuickItem *>();
+        if (!content)
+            continue;
+        const double y = it->mapToItem(content, QPointF(0, 0)).y();
+        const double top = p->property("contentY").toDouble(), h = p->height();
+        if (y >= top && y + it->height() <= top + h)
+            continue;
+        const double max = std::max(0.0, p->property("contentHeight").toDouble() - h);
+        p->setProperty("contentY", std::clamp(y - 20, 0.0, max));
+    }
+}
+
 static int keyCode(const QString &k, QString *text) {
     static const QHash<QString, int> keys{{"Space", Qt::Key_Space}, {"Escape", Qt::Key_Escape}, {"Return", Qt::Key_Return},
                                          {"Tab", Qt::Key_Tab}, {"Backspace", Qt::Key_Backspace},
@@ -144,7 +163,15 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         return r;
     }
     if (op == "settings")
-        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"engine", m_settings->engineUrl()}};
+        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"engine", m_settings->engineUrl()},
+                {"deck", m_settings->deck()}};
+    if (op == "deck") {
+        if (!deck)
+            return fail("no deck helper");
+        return {{"ok", true}, {"enabled", deck->enabled()}, {"running", deck->running()}, {"pid", deck->running() ? deck->pid() : 0},
+                {"rcp", deck->rcpConnected()}, {"deck", deck->deckConnected()}, {"error", deck->error()}, {"program", deck->program()},
+                {"skin", deck->skin()}, {"brightness", deck->brightness()}, {"config", deck->configFile()}};
+    }
     if (op == "shot") {
         QQuickWindow *w = m_window;
         if (req.contains("name")) {
@@ -155,6 +182,10 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         }
         const bool ok = w->grabWindow().save(req.value("path").toString());
         return ok ? QJsonObject{{"ok", true}} : fail("cannot save the screenshot");
+    }
+    if (op == "resize") {
+        m_window->resize(req.value("w").toInt(m_window->width()), req.value("h").toInt(m_window->height()));
+        return {{"ok", true}};
     }
     if (op == "quit") {
         QTimer::singleShot(0, qApp, &QCoreApplication::quit);
@@ -175,8 +206,11 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             QQuickItem *it = find(name);
             if (!it || !it->window())
                 return fail("no item called " + name);
-            it->forceActiveFocus();
             w = it->window();
+            // the item's window gets the key: make it the active one (another window, such as the RCP terminal, may be)
+            w->requestActivate();
+            QCoreApplication::processEvents();
+            it->forceActiveFocus();
         }
         if (mods) {
             // through the window system, as a real key: shortcuts see it (QTest is the public way in)
@@ -213,7 +247,21 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             return fail(name + " takes no text");
         return {{"ok", true}};
     }
+    if (op == "press" || op == "release") {
+        if (!shown(it))
+            return fail(name + " is not visible");
+        QQuickWindow *w = it->window();
+        const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        const QPointF g = w->mapToGlobal(p);
+        const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
+        const bool down = op == "press";
+        QMouseEvent e(down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, p, p, g, Qt::LeftButton, down ? Qt::LeftButton : Qt::NoButton,
+                      Qt::NoModifier, dev);
+        QCoreApplication::sendEvent(w, &e);
+        return {{"ok", true}};
+    }
     if (op == "click") {
+        reveal(it);
         if (!shown(it))
             return fail(name + " is not visible");
         if (!it->isEnabled())

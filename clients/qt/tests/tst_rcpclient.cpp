@@ -22,6 +22,8 @@ public:
     QStringList lines;
     QStringList clips{"goals/rock-the-rink 95000", "\"pause/warm up\" 240000"};
     QStringList sessions{R"({"name":"Final 3","saved":1})"};
+    /// STREAMING TRACKS: one JSON a line.
+    QStringList tracks{R"({"clip":"spotify:track:aaa","title":"Rock The Rink","artist":"The Zambonis","length":200000})"};
     bool hold = false;
     /// No reply to PING: a server, or a way to it, that is gone without closing.
     bool pingSilent = false;
@@ -82,13 +84,19 @@ public:
             return;
         else if (cmd.startsWith("PING"))
             out = res + "201 PING OK\r\nPONG" + cmd.mid(4) + "\r\n";
+        else if (cmd == "STREAMING TRACKS")
+            out = res + "200 STREAMING OK\r\n" + tracks.join("\r\n") + (tracks.isEmpty() ? "" : "\r\n") + "\r\n";
+        else if (cmd.startsWith("STREAMING LINK"))
+            out = res + "201 STREAMING OK\r\n" + R"([{"clip":"spotify:track:bbb","title":"Organ Fanfare","artist":"Blue Line Band","length":1000}])" + "\r\n";
+        else if (cmd == "CINF goals/rock-the-rink")
+            out = res + "201 CINF OK\r\n" + R"({"clip":"goals/rock-the-rink","title":"Rock the Rink","artist":null,"length":95000})" + "\r\n";
         else if (cmd.startsWith("SESSION SAVE"))
             out = res + "202 SESSION OK\r\n";
         else if (cmd == "PLYA")
             out = res + "400 ERROR\r\nPLYA\r\n";
         else
             out = res + "401 " + cmd.section(' ', 0, 0).toUpper() + " ERROR\r\n";
-        if (hold && !cmd.startsWith("HELLO") && cmd != "SUBSCRIBE" && cmd != "CLS" && cmd != "SESSION LIST")
+        if (hold && !cmd.startsWith("HELLO") && cmd != "SUBSCRIBE" && cmd != "CLS" && cmd != "SESSION LIST" && cmd != "STREAMING TRACKS")
             held << qMakePair(s, out.toUtf8());
         else
             s->write(out.toUtf8());
@@ -283,8 +291,8 @@ private slots:
         fake->push("101 MATCHINFO\r\n{\"seq\":7,\"score\":{\"home\":1,\"away\":0}}\r\n");
         QVERIFY(QTest::qWaitFor([&] { return client->state()["match"].toObject()["score"].toObject()["home"].toInt() == 1; }, 2000));
         QCOMPARE(client->matchEvents().size(), 1);
-        fake->push("101 SPOTIFY\r\n{\"seq\":8,\"rev\":9,\"state\":\"ready\",\"user\":\"x\"}\r\n");
-        QVERIFY(QTest::qWaitFor([&] { return client->state()["spotify"].toObject()["state"].toString() == "ready"; }, 2000));
+        fake->push("101 STREAMING\r\n{\"seq\":8,\"rev\":9,\"service\":\"spotify\",\"state\":\"ready\",\"user\":\"x\"}\r\n");
+        QVERIFY(QTest::qWaitFor([&] { return client->state()["streaming"].toObject()["spotify"].toObject()["state"].toString() == "ready"; }, 2000));
         QVERIFY(changed.size() >= 7);
 
         // new clips and sessions are asked for again
@@ -294,6 +302,39 @@ private slots:
         fake->sessions << R"({"name":"Cup","saved":2})";
         client->send("SESSION SAVE Cup");
         QVERIFY(QTest::qWaitFor([&] { return client->sessions().contains("Cup"); }, 2000));
+    }
+
+    // The titles of streaming tracks (#42, DC-36): the server's list at connect, a link's tracks, CINF, and the
+    // list again when an event names a track not known yet (once per track).
+    void learnsTrackTitles() {
+        ready();
+        QVERIFY(QTest::qWaitFor([&] { return client->tracks().size() == 1; }, 2000));
+        QCOMPARE(client->tracks()[0].title, "Rock The Rink");
+        QCOMPARE(client->tracks()[0].artist, "The Zambonis");
+        client->send("STREAMING LINK https://open.spotify.com/album/x");
+        QVERIFY(QTest::qWaitFor([&] { return client->tracks().size() == 2; }, 2000));
+        QCOMPARE(client->tracks()[0].clip, "spotify:track:bbb"); // by title
+        client->send("CINF goals/rock-the-rink");
+        QVERIFY(QTest::qWaitFor([&] { return client->tracks().size() == 3; }, 2000));
+        QCOMPARE(client->tracks()[1].clip, "goals/rock-the-rink");
+        QCOMPARE(client->tracks()[1].artist, "");
+        const auto asked = [&] { return fake->lines.filter(" STREAMING TRACKS").size(); };
+        QCOMPARE(asked(), 1);
+        // another screen cued a track this one has not seen
+        fake->tracks << R"({"clip":"spotify:track:ccc","title":"Zamboni Waltz","artist":"Ice Crew","length":1000})";
+        fake->push("101 LOADBG\r\n{\"seq\":9,\"layer\":\"1-60\",\"clip\":\"spotify:track:ccc\",\"seek\":0}\r\n");
+        QVERIFY(QTest::qWaitFor([&] { return client->tracks().size() == 4; }, 2000));
+        QCOMPARE(asked(), 2);
+        // known now, or files: not asked again
+        fake->push("101 WAITING\r\n{\"seq\":10,\"layer\":\"1-60\",\"waiting\":[{\"clip\":\"spotify:track:ccc\"}],\"played\":[{\"clip\":\"goals/x\"}]}\r\n");
+        // one the server does not know either: asked once only
+        fake->push("101 PLAY\r\n{\"seq\":11,\"layer\":\"1-60\",\"clip\":\"spotify:track:ddd\"}\r\n");
+        QVERIFY(QTest::qWaitFor([&] { return asked() == 3; }, 2000));
+        fake->push("101 PLAY\r\n{\"seq\":12,\"layer\":\"1-60\",\"clip\":\"spotify:track:ddd\"}\r\n");
+        client->send("PING");
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.last().endsWith("PING"); }, 2000));
+        QCOMPARE(asked(), 3);
+        QCOMPARE(client->tracks().size(), 4);
     }
 
     void reconnectsByItself() {

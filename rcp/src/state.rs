@@ -1,10 +1,10 @@
-//! What the server keeps on disk: its state (DATA/rcp-state.json, after every change) and the saved sessions
-//! (DATA/sessions/NAME.rcp.json). The files follow the save rules of `rinkdj-store` (#2): written whole through a
+//! What the server keeps on disk: its state (DATA/rcp-state.json, after every change), the saved sessions
+//! (DATA/sessions/NAME.rcp.json) and the streaming tracks it has learned (DATA/rcp-streaming-tracks.json, #42). The files follow the save rules of `rinkdj-store` (#2): written whole through a
 //! temporary file, a `.bak` of the last but one, and a damaged file kept aside with the backup used instead.
 //!
-//! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, volume), what each has cued, what
+//! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, LOOP, volume), what each has cued, what
 //! waits behind the cue, Played, the start points, and the match's manual values and the OVR game followed; never names read from OVR. The state is a
-//! show plus the mixer (master volume, duck, curve per channel) and which session it came from.
+//! show plus the mixer (master volume, duck, curve per channel), the OVR connection on or off, and which session it came from.
 //!
 //! Nothing plays after a restart or a SESSION LOAD: a song that was playing goes back to its lane as cued, at its
 //! start point (what was cued before it goes first among the waiting ones).
@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use rinkdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
-use crate::core::{Audio, Core, Cue, Curve, Lane};
+use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane};
 use crate::game::Game;
 use crate::line::{Addr, MatchOp, MixerProp};
 
@@ -41,11 +41,15 @@ pub struct SavedLane {
     pub resume: bool,
     #[serde(default = "one")]
     pub volume: f64,
-    /// Back to back; a file from before AUTO has none, and the lane gets the default lane's (OFF for others).
+    /// Back to back; a file from before AUTO has none, and the lane gets what the lanes built in then
+    /// had (see `old_default`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<u64>,
+    /// LOOP; a file from before LOOP has none: as AUTO.
+    #[serde(rename = "loop", default, skip_serializing_if = "Option::is_none")]
+    pub looping: Option<bool>,
     #[serde(default)]
     pub cued: Option<SavedCue>,
     /// What waits behind the cue. Files from before the lane model call it `queue`.
@@ -57,6 +61,17 @@ pub struct SavedLane {
     /// Each song's start point on the lane, in ms.
     #[serde(default)]
     pub starts: BTreeMap<String, u64>,
+    /// Each song's end point on the lane, in ms (#77): left out when none, so older files and their fingerprints
+    /// stay as they were.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ends: BTreeMap<String, u64>,
+    /// The lane's look (#49): left out when not set, so older files and their fingerprints stay as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pad: bool,
 }
 
 fn one() -> f64 {
@@ -74,6 +89,28 @@ pub struct SavedMatch {
     pub period: u32,
     #[serde(default)]
     pub clock: Option<String>,
+    /// The teams set by hand (#77); left out when none, so older files and their fingerprints stay as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<SavedTeam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<SavedTeam>,
+}
+
+/// A team's name and short form: set by hand in [`SavedMatch`], or as shown (also OVR's) in a session's list entry.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedTeam {
+    pub name: String,
+    #[serde(default)]
+    pub code: String,
+}
+
+impl SavedTeam {
+    pub fn from(t: &crate::ovr::Team) -> SavedTeam {
+        SavedTeam { name: t.name.clone(), code: t.code.clone() }
+    }
+    pub fn team(&self) -> crate::ovr::Team {
+        crate::ovr::Team { name: self.name.clone(), code: self.code.clone() }
+    }
 }
 
 /// What a session holds.
@@ -104,6 +141,10 @@ pub struct State {
     pub base: String,
     #[serde(default)]
     pub mixer: BTreeMap<u32, SavedMixer>,
+    /// The OVR connection on or off (`MATCH OVR`, #40); not in sessions. A file from before it has none: the
+    /// server then starts with `--ovr`'s value, as at the first start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ovr: Option<bool>,
     pub show: Show,
 }
 
@@ -116,6 +157,10 @@ pub struct SessionFile {
     #[serde(default)]
     pub saved: u64,
     pub show: Show,
+    /// The teams shown when it was saved (#77), OVR's or set by hand, for `SESSION LIST` only: a session does not
+    /// bring OVR's names back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teams: Option<(Option<SavedTeam>, Option<SavedTeam>)>,
 }
 
 fn cue(c: &Cue) -> SavedCue {
@@ -130,7 +175,8 @@ fn unsave(c: &SavedCue) -> Cue {
 pub fn save_lane(l: &Lane) -> SavedLane {
     let mut cued = l.bg.as_ref().map(cue);
     let mut waiting: Vec<SavedCue> = l.waiting.iter().map(cue).collect();
-    if let Some(fg) = &l.fg {
+    // A preview leaves the lane as it was (#77): it is not cued again.
+    if let Some(fg) = l.fg.as_ref().filter(|f| !f.preview) {
         if let Some(c) = cued.take() {
             waiting.insert(0, c);
         }
@@ -141,11 +187,16 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         resume: l.resume,
         auto: Some(l.auto),
         mix: Some(l.mix),
+        looping: Some(l.looping),
         volume: l.volume,
         cued,
         waiting,
         played: l.played.iter().map(cue).collect(),
         starts: l.starts.clone(),
+        ends: l.ends.clone(),
+        color: l.color.clone(),
+        icon: l.icon.clone(),
+        pad: l.pad,
     }
 }
 
@@ -157,20 +208,31 @@ pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
     core.channels.iter().map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: ch.duck, curve: ch.curve.name().into() })).collect()
 }
 
+/// A file from before AUTO (or LOOP) has none: its lane gets what the lanes built in then had. Intermission (1-10)
+/// and Break music (1-20) were AUTO ON (MIX 2000) and LOOP ON, the others OFF.
+fn old_default(channel: u32, layer: u32) -> bool {
+    channel == 1 && (layer == 10 || layer == 20)
+}
+
+/// The channels a show has lanes on that the core (the venue) does not have.
+pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
+    show.lanes.iter().filter(|(c, l)| !l.is_empty() && !core.channels.contains_key(c)).map(|(c, _)| *c).collect()
+}
+
 /// Put a show's lanes in the core, nothing playing. A channel the core does not have is left out; a channel the
 /// show does not have keeps its lanes. Gives what the audio engine must hear: every lane's volume.
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
-    let defaults = Core::new();
     for (c, lanes) in &show.lanes {
         let Some(ch) = core.channels.get_mut(c) else { continue };
         ch.lanes = lanes
             .iter()
             .map(|(n, s)| {
                 let mut l = Lane::new(&s.name, s.resume);
-                let default = defaults.channels.get(c).and_then(|ch| ch.lanes.get(n));
-                l.auto = s.auto.unwrap_or_else(|| default.is_some_and(|d| d.auto));
-                l.mix = s.mix.unwrap_or_else(|| default.filter(|d| d.auto == l.auto).map_or(0, |d| d.mix));
+                let old = old_default(*c, *n);
+                l.auto = s.auto.unwrap_or(old);
+                l.mix = s.mix.unwrap_or(if old && l.auto { AUTO_MIX } else { 0 });
+                l.looping = s.looping.unwrap_or(old);
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
                 l.waiting = s.waiting.iter().map(unsave).collect();
@@ -180,6 +242,11 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 }
                 l.played = s.played.iter().map(unsave).collect();
                 l.starts = s.starts.clone();
+                l.ends = s.ends.clone();
+                // A look from a file is untrusted too: what is not a colour or a safe icon is left out.
+                l.color = s.color.as_deref().and_then(crate::gametype::color);
+                l.icon = s.icon.as_deref().and_then(crate::gametype::icon);
+                l.pad = s.pad;
                 (*n, l)
             })
             .collect();
@@ -235,6 +302,8 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
         game.clock = m.clock.clone();
         game.final_ = false;
     }
+    // Names by hand are shown only while OVR names no teams, so they can come back as they were.
+    game.hand = (m.home.as_ref().map(SavedTeam::team), m.away.as_ref().map(SavedTeam::team));
     events
 }
 
@@ -287,6 +356,32 @@ pub trait Store: Send {
     fn put_screens(&mut self, _json: String) -> Result<(), String> {
         Ok(())
     }
+    /// The streaming tracks learned so far, as JSON (see [`Tracks`]); None when there are none yet.
+    fn tracks(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// Keep the streaming tracks learned, at once.
+    fn put_tracks(&mut self, _json: String) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// The streaming tracks the server has learned (from `STREAMING LINK`, and the lengths it asked for), so their
+/// titles, artists and lengths are known after a restart too (#42): `STREAMING TRACKS` lists them, `CINF` knows them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Tracks {
+    pub version: u32,
+    pub tracks: Vec<SavedTrack>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedTrack {
+    pub clip: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub artist: Option<String>,
+    pub length: u64,
 }
 
 /// The files in DATA.
@@ -300,6 +395,8 @@ pub struct DiskStore {
 pub const STATE_FILE: &str = "rcp-state.json";
 /// The paired screens and their tokens, readable by the server's user only.
 pub const SCREENS_FILE: &str = "rcp-screens.json";
+/// The streaming tracks learned (#42).
+pub const TRACKS_FILE: &str = "rcp-streaming-tracks.json";
 const SESSION_EXT: &str = ".rcp.json";
 
 impl DiskStore {
@@ -396,6 +493,19 @@ impl Store for DiskStore {
         let path = self.data.join(SCREENS_FILE);
         rinkdj_store::write_private(&path, json.as_bytes()).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
+
+    fn tracks(&mut self) -> Result<Option<String>, String> {
+        match rinkdj_store::load::<serde_json::Value>(&self.data.join(TRACKS_FILE)) {
+            Loaded::Missing => Ok(None),
+            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
+            Loaded::Broken(why) => Err(why),
+        }
+    }
+
+    fn put_tracks(&mut self, json: String) -> Result<(), String> {
+        let path = self.data.join(TRACKS_FILE);
+        rinkdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
+    }
 }
 
 /// A store in memory, shared by its clones (so a test can restart the hub on the same "disk").
@@ -406,6 +516,7 @@ pub struct MemStore(Arc<Mutex<Mem>>);
 struct Mem {
     state: Option<String>,
     screens: Option<String>,
+    tracks: Option<String>,
     sessions: BTreeMap<String, SessionFile>,
     clock: u64,
 }
@@ -429,6 +540,13 @@ impl Store for MemStore {
     }
     fn put_screens(&mut self, json: String) -> Result<(), String> {
         self.mem().screens = Some(json);
+        Ok(())
+    }
+    fn tracks(&mut self) -> Result<Option<String>, String> {
+        Ok(self.mem().tracks.clone())
+    }
+    fn put_tracks(&mut self, json: String) -> Result<(), String> {
+        self.mem().tracks = Some(json);
         Ok(())
     }
     fn list(&mut self) -> Vec<SessionFile> {
@@ -468,27 +586,67 @@ mod tests {
     }
 
     fn core() -> Core {
-        let mut c = Core::new();
+        let mut c = crate::script::standard();
         for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
             c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
         }
         c
     }
 
+    /// Requirements: RP-32, RP-33.
     #[test]
     fn a_show_goes_round_and_what_played_comes_back_cued() {
         let mut c = core();
         let load = |layer, clip: &str, seek| Command::LoadBg { addr: at(layer), clip: clip.into(), seek, mix: None, at: None, replace: false };
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false, preview: false }, 0)
+            .unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: Some(true), mix: Some(0) }), 0).unwrap();
-        c.apply(&Command::Lane(LaneOp::Set { addr: at(20), name: None, resume: None, auto: Some(false), mix: None }), 0).unwrap();
+        c.apply(
+            &Command::Lane(LaneOp::Set {
+                addr: at(60),
+                name: None,
+                resume: None,
+                auto: Some(true),
+                mix: Some(0),
+                looping: None,
+                look: Default::default(),
+            }),
+            0,
+        )
+        .unwrap();
+        c.apply(
+            &Command::Lane(LaneOp::Set {
+                addr: at(20),
+                name: None,
+                resume: None,
+                auto: Some(false),
+                mix: None,
+                looping: Some(false),
+                look: Default::default(),
+            }),
+            0,
+        )
+        .unwrap();
+        c.apply(
+            &Command::Lane(LaneOp::Set {
+                addr: at(60),
+                name: None,
+                resume: None,
+                auto: None,
+                mix: None,
+                looping: Some(true),
+                look: Default::default(),
+            }),
+            0,
+        )
+        .unwrap();
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
-        let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };
-        let st = State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), show: show(&c, &m) };
+        let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()), ..SavedMatch::default() };
+        let st =
+            State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
         let json = serde_json::to_string(&st).unwrap();
         let back: State = serde_json::from_str(&json).unwrap();
         assert_eq!(back, st);
@@ -504,6 +662,9 @@ mod tests {
         assert_eq!(pause.waiting[0].clip, "goals/b", "what was cued goes first among the waiting");
         assert!(!pause.auto, "AUTO OFF is kept");
         assert_eq!(pause.mix, crate::core::AUTO_MIX, "and its MIX");
+        assert!(!pause.looping, "LOOP OFF is kept");
+        assert!(fresh.channels[&1].lanes[&60].looping, "LOOP ON is kept");
+        assert!(fresh.channels[&1].lanes[&10].looping, "Intermission keeps its default LOOP");
         let goal = &fresh.channels[&1].lanes[&60];
         assert_eq!(goal.bg.as_ref().unwrap().seek, 24_000);
         assert_eq!(goal.waiting[0].clip, "goals/b");
@@ -513,6 +674,7 @@ mod tests {
         assert_eq!(show(&fresh, &m), back.show, "the same show again");
     }
 
+    /// Requirements: RP-34.
     #[test]
     fn an_old_file_with_a_queue_loads_and_its_queue_waits() {
         // A state from before the lane model: `queue`, no AUTO; one lane with a queue and nothing cued.
@@ -532,11 +694,34 @@ mod tests {
         assert_eq!(save.waiting.len(), 1);
         assert!(!save.auto && save.mix == 0, "a lane of its own is OFF");
         assert!(!c.channels[&1].lanes[&60].auto);
+        assert!(pause.looping, "Break music gets its default LOOP");
+        assert!(!save.looping && !c.channels[&1].lanes[&60].looping, "the others are LOOP OFF");
         // Saved again, it says `waiting` and AUTO.
         let json = serde_json::to_value(show(&c, &SavedMatch::default())).unwrap();
         assert_eq!(json["lanes"]["1"]["20"]["waiting"][0]["clip"], "goals/a");
         assert_eq!(json["lanes"]["1"]["20"]["auto"], true);
+        assert_eq!(json["lanes"]["1"]["20"]["loop"], true);
+        assert_eq!(json["lanes"]["1"]["35"]["loop"], false);
         assert!(json["lanes"]["1"]["20"].get("queue").is_none());
+    }
+
+    /// Requirements: RP-37.
+    /// Requirements: RP-33, RP-34.
+    #[test]
+    fn a_saved_state_brings_its_lanes_into_a_venue_with_none_and_a_channel_it_lacks_is_named() {
+        // A state from before #47, with the lanes that were built in then; the venue now has channel 1 only.
+        let old = r#"{"version":1,"show":{"lanes":{
+            "1":{"10":{"name":"Intermission","resume":true},"60":{"name":"Home goal","cued":{"clip":"goals/a"}}},
+            "2":{"10":{"name":"Crowd SFX"}}}}}"#;
+        let st: State = serde_json::from_str(old).unwrap();
+        let mut c = Core::with_channels([1]);
+        assert_eq!(channels_missing(&c, &st.show), [2]);
+        apply_show(&mut c, &st.show);
+        assert_eq!(c.channels[&1].lanes.keys().copied().collect::<Vec<_>>(), [10, 60], "the saved lanes win");
+        assert!(c.channels[&1].lanes[&10].auto && c.channels[&1].lanes[&10].looping, "as the built-in Intermission was");
+        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().clip, "goals/a");
+        assert!(!c.channels.contains_key(&2), "no channel 2 in this venue");
+        assert!(channels_missing(&Core::with_channels([1, 2]), &st.show).is_empty());
     }
 
     #[test]
@@ -548,6 +733,7 @@ mod tests {
         assert_ne!(a, fingerprint(&show(&c, &SavedMatch { score: (1, 0), ..m })));
     }
 
+    /// Requirements: RP-36.
     #[test]
     fn names_and_slugs() {
         assert_eq!(slug("  Final, game 3! "), "final-game-3");
@@ -556,6 +742,7 @@ mod tests {
         assert_eq!(check_name(&"x".repeat(61)), None);
     }
 
+    /// Requirements: RP-35, RP-36.
     #[test]
     fn the_disk_store_keeps_sessions_and_a_damaged_one_comes_from_its_backup() {
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
@@ -567,6 +754,7 @@ mod tests {
             name: "Final 3".into(),
             saved: 0,
             show: Show { lanes: BTreeMap::new(), match_: SavedMatch { score, ..Default::default() } },
+            teams: None,
         };
         s.write(file((1, 0))).unwrap();
         s.write(file((2, 0))).unwrap();

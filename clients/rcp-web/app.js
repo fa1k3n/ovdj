@@ -80,12 +80,22 @@ function newGameCommand(session) {
 }
 
 /**
+ * The teams by hand (#77), for a game OVR does not report: MATCH SET with both names; a short form left empty is
+ * left out, so the server makes one from the name.
+ */
+function teamsCommand(home, homeCode, away, awayCode) {
+  const t = s => String(s || '').trim();
+  return `MATCH SET HOMENAME ${quote(t(home))}${t(homeCode) ? ' HOMECODE ' + quote(t(homeCode).toUpperCase()) : ''}` +
+    ` AWAYNAME ${quote(t(away))}${t(awayCode) ? ' AWAYCODE ' + quote(t(awayCode).toUpperCase()) : ''}`;
+}
+
+/**
  * Whether a command that was not delivered is sent again by itself after a reconnect. Only read marks: they are
  * idempotent and nothing goes wrong when they land late. Music commands (PLAY, STOP, PAUSE, DUCK…) are time-bound:
  * a goal song 20 s late is worse than none, so their button says "not delivered" and the operator presses again.
  */
 function resendsItself(cmd) {
-  return /^MATCH (UN)?READ /.test(cmd);
+  return /^MATCH (UN)?READ /.test(cmd) || /^MIXER \d+ OUTPUT \d+ MUTE (ON|OFF)$/.test(cmd);
 }
 
 /**
@@ -110,7 +120,7 @@ function stopOrder(cmds) {
   return out.sort((x, y) => { const [a, b] = [lane(x), lane(y)]; return a[0] - b[0] || a[1] - b[1]; });
 }
 
-/** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, crowd sound effects on channel 2 too). */
+/** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, sound effects too). */
 function stopNowCommands(channels) {
   return stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
 }
@@ -118,7 +128,7 @@ function stopNowCommands(channels) {
 /** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
 const REMEMBER_MS = 55000;
 
-// Stop and Announce act on every channel: music can play on any lane, crowd sound effects included (channel 2).
+// Stop and Announce act on every channel: music can play on any lane, sound effects included.
 /** Is any channel ducked? `channels` is the state's channel map. */
 function anyDucked(channels) {
   return Object.values(channels).some(c => c && c.duck !== undefined && c.duck < 0.999);
@@ -134,26 +144,67 @@ function stopCommands(channels) {
 }
 
 /** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
-function padCommand(state, addr) {
-  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}${alongside(addr)}`;
+function padCommand(state, addr, lane) {
+  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}${alongside(lane)}`;
 }
-/** Sound effects (channel 2: Crowd SFX and the presets) play ALONGSIDE: they mix with what sounds, a horn over a cheer. */
-function alongside(addr) { return +String(addr).split('-')[0] === PRESET_CHANNEL ? ' ALONGSIDE' : ''; }
+/**
+ * What to show instead of an empty page when the server has no channels (no default.toml, #47) or no lanes yet;
+ * null when it has lanes. `channels` is the state's channel map.
+ */
+function setupNote(channels) {
+  const chans = Object.values(channels || {});
+  if (!chans.length) return 'No channels set up — see default.toml on the server';
+  if (!chans.some(c => c && Object.keys(c.layers || {}).length)) return 'No pads set up yet';
+  return null;
+}
+
+/** Sound effects (lanes set PAD ON, #49) play ALONGSIDE: they mix with what sounds, a horn over a cheer. */
+function alongside(lane) { return lane && lane.pad ? ' ALONGSIDE' : ''; }
 
 
 // ---------- lanes: slot pads and sound-effect pads ----------
 
 /**
- * Which lanes are sound-effect pads (presets). Convention: channel 2 is the sound-effects channel; its lane 2-10
- * is the Crowd SFX slot (a big pad), and its lanes from 2-20 up are the presets, one sound each. Every other lane
- * is a slot pad.
+ * Which lanes are sound-effect pads (presets): the lanes the server has with PAD ON (#49; a game type says which).
+ * They show in the row of small pads, one sound each, and play ALONGSIDE. Every other lane is a slot pad.
  */
-const PRESET_CHANNEL = 2, PRESET_FROM = 20;
-function isPreset(ch, layer) { return +ch === PRESET_CHANNEL && +layer >= PRESET_FROM; }
-/** The layer for a new preset: 10 above the highest preset (or 2-20 for the first). */
-function nextPresetLayer(layers) {
-  const ps = layers.map(Number).filter(l => l >= PRESET_FROM);
-  return ps.length ? Math.max(...ps) + 10 : PRESET_FROM;
+function isPreset(lane) { return !!(lane && lane.pad); }
+/**
+ * Where a new sound effect goes (`ch-layer`): on the channel of the sound effects there are (else the last
+ * channel), 10 above the highest lane there and at least 20. Null with no channels. `channels`: the state's map.
+ */
+function nextPresetAddr(channels) {
+  const chans = Object.keys(channels || {}).map(Number).sort((a, b) => a - b);
+  if (!chans.length) return null;
+  const withPads = chans.filter(c => Object.values(channels[c].layers || {}).some(isPreset));
+  const ch = withPads.length ? withPads[0] : chans[chans.length - 1];
+  const layers = Object.keys(channels[ch].layers || {}).map(Number);
+  return `${ch}-${Math.max(20, layers.length ? Math.max(...layers) + 10 : 20)}`;
+}
+
+// ---------- game types (#49) ----------
+
+/**
+ * The preview of a game type, from the server's `GAMETYPE CHECK` answer and the lanes now: the pads after (with
+ * the look the file gives), the pads gone (their `ch-layer`), the songs not in the music folder, and whether the music must stop
+ * first. `gt`: the file (parsed), `plan`: the answer.
+ */
+function gameTypePreview(gt, plan) {
+  const after = (gt.lanes || []).map(l => ({ name: l.name, icon: l.icon || null, color: l.color || null, pad: !!l.pad }));
+  // Gone: the pads the file does not have, and those it puts another pad in place of (another name).
+  const gone = [...(plan.removed || []).map(r => r.lane), ...(plan.replaced || []).filter(r => r.was !== r.name).map(r => r.lane)];
+  const names = Object.fromEntries((gt.lanes || []).map(l => [l.lane, l.name]));
+  const missing = (plan.missing || []).map(m => `${names[m.lane] || m.lane}: ${m.clip}`);
+  return { name: plan.name || gt.name, description: plan.description || gt.description || '', after, gone, missing, mustStop: (plan.playing || []).length > 0 };
+}
+/** A file name for a saved game type: its name in lower case, letters and digits, dashes between. */
+function gameTypeFile(name) {
+  const s = String(name || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return (s || 'game-type') + '.json';
+}
+/** The reason in a refusal (`403 GAMETYPE ERROR lane 1-20 …`), in words for the operator. */
+function refusalReason(r) {
+  return String((r && r.text) || '').replace(/^\S+ (ERROR|FAILED) ?/, '');
 }
 /** A preset's one sound: what its lane has cued, else the last it played. */
 function presetClip(lane) {
@@ -253,10 +304,53 @@ function waveBars(clip, n) {
   return out;
 }
 
+// ---------- the sound outputs: a channel's standby (#60) ----------
+/**
+ * What the screen says and offers about the channels' sound outputs (#58, #60). `channels` is the state's channel
+ * map; each channel's `outputs` is [{output, name, state, muted, error}] (a server before #58 has none: then
+ * nothing is offered). The first output of a channel is its main one, the others its standbys (default.toml's order).
+ * - `lost`: a channel is not heard because its unmuted outputs are lost or missing. `to` is the first muted output
+ *   that is `ok` (null: no standby, the usual lost banner); `cmds` unmute it first and then mute the lost ones, so a
+ *   returning cable never makes the sound jump back by itself. Channels losing the same output switch together.
+ * - `standby`: a channel is heard on a standby while its main output is muted. `back` is true once the main output
+ *   is `ok` again; `cmds` unmute it first and then mute the standby. Never sent by the screen on its own.
+ * Null for either when there is nothing to say.
+ */
+function standbyPlan(channels) {
+  const lost = [], standby = [];
+  for (const [c, ch] of Object.entries(channels || {}).sort((a, b) => a[0] - b[0])) {
+    const outs = (ch && Array.isArray(ch.outputs)) ? ch.outputs : [];
+    if (!outs.length) continue;
+    const heard = outs.filter(o => !o.muted);
+    const down = heard.filter(o => o.state === 'lost' || o.state === 'missing');
+    if (!heard.some(o => o.state === 'ok') && down.length) {
+      const to = outs.find(o => o.muted && o.state === 'ok') || null;
+      lost.push({ c, from: down[0], to, cmds: to ? [`MIXER ${c} OUTPUT ${to.output} MUTE OFF`, ...down.map(o => `MIXER ${c} OUTPUT ${o.output} MUTE ON`)] : [] });
+    } else if (outs.length > 1 && outs[0].muted && heard.some(o => o.state === 'ok')) {
+      const main = outs[0], on = heard.find(o => o.state === 'ok');
+      const back = main.state === 'ok';
+      standby.push({ c, main, on, back, cmds: back ? [`MIXER ${c} OUTPUT ${main.output} MUTE OFF`, ...heard.map(o => `MIXER ${c} OUTPUT ${o.output} MUTE ON`)] : [] });
+    }
+  }
+  let L = null, B = null;
+  if (lost.length) {
+    // The first lost output that has a standby, else the first lost one; every channel losing the same output goes too.
+    const first = lost.find(x => x.to) || lost[0];
+    const same = lost.filter(x => x.from.name === first.from.name && x.to);
+    L = { from: first.from.name, state: first.from.state, error: first.from.error, to: first.to ? first.to.name : null, cmds: same.flatMap(x => x.cmds) };
+  }
+  if (standby.length) {
+    const first = standby.find(x => x.back) || standby[0];
+    const same = standby.filter(x => x.main.name === first.main.name && x.back === first.back);
+    B = { main: first.main.name, mainState: first.main.state, on: first.on.name, back: first.back, cmds: same.flatMap(x => x.cmds) };
+  }
+  return { lost: L, standby: B };
+}
+
 if (typeof module !== 'undefined') {
   module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-    stoppableLanes, stopOrder, alongside, isPreset, nextPresetLayer, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, SLOT_MIN, SLOT_MAX };
+    stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    lineupState, startOf, waveBars, setupNote, standbyPlan, teamsCommand, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
@@ -268,7 +362,7 @@ function main() {
     channels: {},          // channel → {duck, layers: {n: lane}, output}
     match: {},             // MATCH INFO object, merged with MATCHINFO events
     matchAt: Date.now(),   // when the match's clock was last given
-    ovr: {},               // {game, polling, connected, last_update}
+    ovr: {},               // {on, game, polling, connected, last_update}: the server's OVR connection (#40)
     events: new Map(),     // id → MATCH event, kept in the order given
     seen: new Map(),       // id → assist count first seen, for "ASSIST ADDED"
     pos: {},               // "1-60" → {pos, at, length, running}
@@ -286,11 +380,11 @@ function main() {
     tab: localStorage.getItem('rinkdj.sheetTab') || 'events',
     badge: 0,              // events that came while the Events tab was not shown
     view: 'game',          // game or setup
-    page: 'game',          // the Setup page shown
+    page: 'gametype',      // the Setup page shown
     skin: localStorage.getItem('rinkdj.skin') || 'dark',
     duck: +(localStorage.getItem('rinkdj.duck') || 20),
-    lastGame: localStorage.getItem('rinkdj.lastGame') || null,
     lane: localStorage.getItem('rinkdj.songLane') || '1-60',
+    standby: localStorage.getItem('rinkdj.standby') === 'auto' ? 'auto' : 'ask',   // #60: when the sound is lost, ask or switch at once
     filter: '',
     armed: 0,              // New game: when the first press was (a second within 4 s starts it)
     edit: null,            // the score being corrected: {home, away}, or null when the editor is closed
@@ -568,6 +662,7 @@ function main() {
 
   function applyState(st) {
     if (st.channels) {
+      S.stated = true;
       S.channels = st.channels;
       for (const [c, d] of Object.entries(S.duck)) if (S.channels[c]) S.channels[c].duck = d;
       const now = Date.now();
@@ -599,7 +694,7 @@ function main() {
     if ('clock' in m) S.matchAt = Date.now();
     // OVR's link: in the match as an object, or as fields of the match.
     const o = (m.ovr && typeof m.ovr === 'object') ? m.ovr : m;
-    for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in o) S.ovr[k] = o[k];
+    for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in o) S.ovr[k] = o[k];
     if (!('connected' in o) && typeof m.ovr === 'boolean') S.ovr.connected = m.ovr;
     if (!('last_update' in o) && 'updated' in m) S.ovr.last_update = m.updated;
     if (Array.isArray(m.events)) setEvents(m.events);
@@ -630,11 +725,11 @@ function main() {
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
-      case 'OVR': for (const k of ['game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
+      case 'OVR': for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
       case 'MEDIA': loadClips(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
-        if (ch) ch.output = { state: b.output, error: b.error };
+        if (ch) { ch.output = { state: b.output, error: b.error }; if (Array.isArray(b.outputs)) ch.outputs = b.outputs; }
         render();
         return;
       }
@@ -689,8 +784,8 @@ function main() {
     }
     return out.sort((a, b) => a.ch - b.ch || b.layer - a.layer);
   }
-  const slotLanes = () => lanes().filter(x => !isPreset(x.ch, x.layer));
-  const presetLanes = () => lanes().filter(x => isPreset(x.ch, x.layer)).sort((a, b) => a.layer - b.layer);
+  const slotLanes = () => lanes().filter(x => !isPreset(x.lane));
+  const presetLanes = () => lanes().filter(x => isPreset(x.lane)).sort((a, b) => a.ch - b.ch || a.layer - b.layer);
   function laneView(x) {
     const { lane } = x;
     if (lane.foreground && !lane.foreground.paused) return { st: 'playing', clip: lane.foreground.clip, label: 'Playing' };
@@ -720,8 +815,19 @@ function main() {
     drum: '<ellipse cx="12" cy="9" rx="8" ry="3"/><path d="M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M6 4l5 4M18 4l-5 4"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     loop: '<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/>',
+    swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   };
-  const svg = (k, w = 22, extra = '') => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${ICONS[k]}</svg>`;
+  // The icon names a game type uses (rcp/src/gametype.rs ICONS) that are drawn with another pictogram.
+  ICONS.music = ICONS.tracks; ICONS.crowd = ICONS.ingame;
+  /** A pictogram: a built-in name, or SVG path data (a lane's icon from a game type; the server lets nothing else through). */
+  const svg = (k, w = 22, extra = '') => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${
+    ICONS[k] || (/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,+\-eE ]*$/.test(k || '') ? `<path d="${esc(k)}"/>` : ICONS.tracks)}</svg>`;
+  /** A lane's pictogram and colour: the lane's own (#49), else picked by its name (`pick`: slotIcon or presetIcon). */
+  const lookOf = (lane, pick) => { const [ic, col] = pick(lane.name); return [lane.icon || ic, lane.color || col]; };
   /** A slot pad's pictogram and colour, by the lane's name. */
   function slotIcon(name) {
     const n = (name || '').toLowerCase();
@@ -760,6 +866,37 @@ function main() {
   for (const b of document.querySelectorAll('#nav [data-icon]')) b.insertAdjacentHTML('afterbegin', svg(b.dataset.icon, 24));
 
   // ---------- drawing ----------
+  // Redraws never replace what a finger may be on (#12): lists are updated in place, element by element, keyed by
+  // the pad, event or line-up row they show, so a tap that spans a redraw still lands on the same element (and the
+  // elements inside pads, rows and buttons take no pointer events, see style.css).
+  const keyOf = el => el.dataset && (el.dataset.key || el.dataset.id || el.dataset.lu || el.dataset.preset) || null;
+  function syncAttrs(el, n) {
+    for (const a of [...el.attributes]) if (!n.hasAttribute(a.name)) el.removeAttribute(a.name);
+    for (const a of n.attributes) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
+  }
+  function morphChildren(parent, src) {
+    const keyed = new Map();
+    for (const c of parent.children) { const k = keyOf(c); if (k) keyed.set(k, c); }
+    let cur = parent.firstChild;
+    for (const n of [...src.childNodes]) {
+      const k = n.nodeType === 1 ? keyOf(n) : null;
+      let el = n;
+      if (k && keyed.get(k)?.tagName === n.tagName) { el = keyed.get(k); keyed.delete(k); syncAttrs(el, n); morphChildren(el, n); }
+      else if (!k && cur && cur.nodeType === n.nodeType && (n.nodeType !== 1 || (cur.tagName === n.tagName && !keyOf(cur)))) {
+        el = cur;
+        if (n.nodeType === 1) { syncAttrs(el, n); morphChildren(el, n); } else if (el.nodeValue !== n.nodeValue) el.nodeValue = n.nodeValue;
+      }
+      if (el === cur) cur = cur.nextSibling; else parent.insertBefore(el, cur);
+    }
+    while (cur) { const next = cur.nextSibling; cur.remove(); cur = next; }
+  }
+  /** Set an element's content to `html`, keeping the elements that stay. */
+  function morph(parent, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    morphChildren(parent, t.content);
+  }
+
   let frame = 0;
   function render() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); }
 
@@ -776,6 +913,11 @@ function main() {
     $('nav-game').classList.toggle('on', !setup && $('drawer').hidden);
     $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
+    const note = S.up && S.stated ? setupNote(S.channels) : null;
+    $('nosetup').hidden = !note;
+    // A server with channels and no pads: one button loads the standard game type (#49).
+    const nsHtml = note && Object.keys(S.channels).length ? `${esc(note)}<button class="btnx" data-loadstd>Load the standard game type</button>` : esc(note || '');
+    if (note && $('nosetup').dataset.k !== nsHtml) { $('nosetup').innerHTML = nsHtml; $('nosetup').dataset.k = nsHtml; }
     drawPads();
     drawAnn();
     drawEdit();
@@ -791,6 +933,10 @@ function main() {
     }
   }
 
+  // The sound outputs (#60): the lost banner offers the standby (or switches at once, as set in Setup › Screen); on
+  // standby a calm banner says so and, once the main output is back, offers switching back. Never back by itself.
+  let soundKey = '';
+  const autoAt = new Map();   // "Switch at once": each mute sent, and when (not sent again for 5 s)
   function drawSound() {
     let bad = null, any = null;
     for (const [c, ch] of Object.entries(S.channels)) {
@@ -798,17 +944,54 @@ function main() {
       any = any || o.state;
       if ((o.state === 'missing' || o.state === 'lost') && !bad) bad = { c, ...o };
     }
+    const plan = standbyPlan(S.channels);
+    const L = plan.lost, B = plan.standby;
+    if (S.up && L && L.to && local.standby === 'auto') autoSwitch(L);
+    let cls = '', html = '';
+    if (L && L.to) {
+      cls = 'sound';
+      html = `<span>Sound ${L.state === 'lost' ? 'lost on' : 'not found:'} ${esc(L.from)} — switch to ${esc(L.to)}?</span><button class="btnx" data-standby="switch" data-key="standby">Switch to standby</button>`;
+    } else if (bad) {
+      cls = 'sound';
+      html = esc((bad.state === 'lost' ? 'Sound output lost' : 'No sound output found') + (bad.error ? ` — ${bad.error}` : ' — trying again'));
+    } else if (B) {
+      cls = 'standby';
+      html = B.back
+        ? `<span>Sound on standby: ${esc(B.on)}. ${esc(B.main)} is back.</span><button class="btnx" data-standby="back" data-key="standby-back">Switch back to ${esc(B.main)}</button>`
+        : `<span>Sound on standby: ${esc(B.on)} (${esc(B.main)} ${B.mainState === 'lost' ? 'lost' : B.mainState === 'missing' ? 'not found' : B.mainState})</span>`;
+    }
     const el = $('sound');
-    el.hidden = !bad || !S.up;
-    if (bad) el.textContent = (bad.state === 'lost' ? 'Sound output lost' : 'No sound output found') + (bad.error ? ` — ${bad.error}` : ' — trying again');
+    el.hidden = !cls || !S.up;
+    if (cls + html !== soundKey) { el.className = 'banner ' + cls; el.innerHTML = html; soundKey = cls + html; }
     const ss = $('soundstate');
-    ss.textContent = bad ? (bad.state === 'lost' ? 'Lost' : 'Missing') : any === 'ok' ? 'Online' : any === 'off' ? 'Off' : '–';
-    ss.className = bad ? 'bad' : any === 'ok' ? 'ok' : 'mute';
+    ss.textContent = bad ? (bad.state === 'lost' ? 'Lost' : 'Missing') : B ? 'Standby' : any === 'ok' ? 'Online' : any === 'off' ? 'Off' : '–';
+    ss.className = bad ? 'bad' : B ? 'warn' : any === 'ok' ? 'ok' : 'mute';
   }
+  /** "Switch at once": send each mute of the switch once (again after 5 s if it did not take). The channels'
+   * OUTPUT events come one by one, so a later draw may see more of them: only the mutes not sent yet go. */
+  function autoSwitch(L) {
+    const now = Date.now();
+    const cmds = L.cmds.filter(c => !(now - (autoAt.get(c) || 0) < 5000));
+    if (!cmds.length) return;
+    for (const c of cmds) autoAt.set(c, now);
+    sendAll(cmds, 'Switch to standby').then(ok => { if (ok) toast(`Sound lost on ${L.from} — switched to ${L.to}`); });
+  }
+  /** Send the switch's commands in order (the standby is unmuted before the lost output is muted). */
+  async function sendAll(cmds, what, key) {
+    for (const cmd of cmds) { const r = await act(cmd, what, key); if (!r || !r.ok) return false; }
+    return true;
+  }
+  $('sound').addEventListener('click', e => {
+    const b = e.target.closest('[data-standby]');
+    if (!b) return;
+    const plan = standbyPlan(S.channels);
+    const x = b.dataset.standby === 'back' ? plan.standby : plan.lost;
+    if (x && x.cmds.length) sendAll(x.cmds, b.textContent, b.dataset.key);
+  });
 
   function padHtml(x, wide) {
     const v = laneView(x), name = x.lane.name || 'Pad';
-    const [ic, col] = slotIcon(name);
+    const [ic, col] = lookOf(x.lane, slotIcon);
     const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}">${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${art(v.clip)}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}" title="${v.st === 'playing' ? 'Tap to stop' : ''}">
@@ -818,7 +1001,7 @@ function main() {
 
   function presetHtml(x) {
     const clip = presetClip(x.lane), on = !!(x.lane.foreground && !x.lane.foreground.paused);
-    const [ic, col] = presetIcon(x.lane.name);
+    const [ic, col] = lookOf(x.lane, presetIcon);
     const len = lenOf(x.addr, clip);
     return `<button class="card ppad ${on ? 'playing' : ''} ${clip ? '' : 'empty'}" data-preset="${x.addr}" data-key="pad:${x.addr}" title="${on ? 'Tap to stop' : ''}">
       <span class="fill"></span><span class="ic" style="color:${col}">${svg(ic, 22)}</span>
@@ -831,12 +1014,12 @@ function main() {
     const html = slots.map((x, i) => padHtml(x, i === 0)).join('');
     const phtml = pre.map(presetHtml).join('');
     // Drawn only when something changed, so a press in progress is not lost.
-    if (html + phtml !== padsKey) { $('pads').innerHTML = html; $('presets').innerHTML = phtml; padsKey = html + phtml; }
+    if (html + phtml !== padsKey) { morph($('pads'), html); morph($('presets'), phtml); padsKey = html + phtml; }
     // A pad marked "not delivered" whose tap would now send something else: its state changed (the press did
     // land, its reply was lost, or another screen acted), so the mark goes.
     for (const x of slots) {
       const nd = ND.get(`pad:${x.addr}`);
-      if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr)) ND.delete(`pad:${x.addr}`);
+      if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr, x.lane)) ND.delete(`pad:${x.addr}`);
     }
     for (const x of pre) {
       const nd = ND.get(`pad:${x.addr}`);
@@ -909,7 +1092,7 @@ function main() {
       <div class="clk">${clk}</div>
       <span class="n">${a ?? 0}</span>${crest(away, true)}<span class="t">${esc(away)}</span>
       <div class="side2">${pens.away.join('')}${pp('away')}</div>`;
-    if (html !== lastScore) { $('score').innerHTML = html; lastScore = html; }   // only when it changed, so a tap is not lost
+    if (html !== lastScore) { morph($('score'), html); lastScore = html; }   // only when it changed, so a tap is not lost
     const d = new Date();
     $('today').textContent = `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${hhmm(d)}`;
   }
@@ -997,12 +1180,11 @@ function main() {
   }
 
   // ---------- the Game sheet ----------
-  // OVR on or off. Today a game followed is OVR on (MATCH GAME id / OFF); issue #40 makes it the server's own state
-  // (MATCH OVR ON|OFF): these two functions are all that changes then.
-  /** Is OVR on (the Game sheet shown, the server fetching)? */
-  const ovrOn = () => S.ovr.game != null;
-  /** Turn OVR on (following `game`) or off. */
-  const setOvr = (on, game) => act(on ? `MATCH GAME ${quote(game)}` : 'MATCH GAME OFF', on ? 'Follow game' : 'OVR off');
+  // OVR on or off is the server's (#40, MATCH OVR ON|OFF): every screen follows it.
+  /** Is the server's OVR connection on (the Game sheet shown, the server fetching the game chosen)? */
+  const ovrOn = () => !!S.ovr.on;
+  /** Turn the server's OVR connection on or off; the game chosen stays. */
+  const setOvr = on => act(on ? 'MATCH OVR ON' : 'MATCH OVR OFF', on ? 'OVR on' : 'OVR off');
   function sheetHeight() {
     const max = Math.max(170, $('stage').clientHeight - 230);
     return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
@@ -1039,7 +1221,8 @@ function main() {
     let cls = 'live', txt;
     const st = gameStart(), now = Date.now();
     const pending = !S.match.period && !S.match.final && ['home', 'away'].some(s => lineupState(S.roster && S.roster[s], st, now) !== 'ready');
-    if (!o.connected) { cls = 'live wait'; txt = 'Waiting for OVR'; }
+    if (!o.game) { cls = 'live wait'; txt = 'No game chosen'; }
+    else if (!o.connected) { cls = 'live wait'; txt = 'Waiting for OVR'; }
     else if (pending) { cls = 'live wait'; txt = 'Live · line-ups pending'; }
     else {
       txt = 'Live';
@@ -1084,7 +1267,7 @@ function main() {
     const first = list.find(e => !e.read);
     const html = list.length ? list.map(e => rowHtml(e, e === first)).join('')
       : `<div class="empty-rows">${S.ovr.game ? 'No events yet.' : 'Pick a game in Setup › OVR connection to follow its events.'}</div>`;
-    if (html !== rowsKey) { rows.innerHTML = html; rowsKey = html; }
+    if (html !== rowsKey) { morph(rows, html); rowsKey = html; }
     if ((scroll && atBottom) || list.length !== lastCount) rows.scrollTop = rows.scrollHeight;
     lastCount = list.length;
     drawSheetHead();
@@ -1157,7 +1340,7 @@ function main() {
     }
     if (html !== luKeyHtml) {
       const lu = pane.querySelector('.lu'), top = lu ? lu.scrollTop : 0;
-      pane.innerHTML = html; luKeyHtml = html;
+      morph(pane, html); luKeyHtml = html;
       const lu2 = pane.querySelector('.lu'); if (lu2) lu2.scrollTop = top;
     }
   }
@@ -1166,7 +1349,8 @@ function main() {
   document.addEventListener('click', e => {
     const pad = e.target.closest('[data-play]');
     if (pad) {
-      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
+      const x = lanes().find(y => y.addr === pad.dataset.play);
+      act(padCommand(pad.dataset.st, pad.dataset.play, x && x.lane), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
     const pre = e.target.closest('[data-preset]');
@@ -1200,6 +1384,24 @@ function main() {
     if (r && r.code === 403) toast('Stop the music first, then press New game');
     else if (r && r.ok) toast('New game: 0–0');
   };
+  // Setup › Game: the teams by hand (#77); while OVR is connected they come from OVR.
+  $('teamsuse').onclick = async () => {
+    const v = id => $(id).value;
+    const r = await act(teamsCommand(v('thome'), v('thomec'), v('taway'), v('tawayc')), 'Teams');
+    if (r && r.code === 403) toast('OVR is connected: the teams come from OVR');
+    else if (r && r.ok) { local.teamsEdited = false; toast('Teams set'); }
+  };
+  for (const id of ['thome', 'thomec', 'taway', 'tawayc']) $(id).oninput = () => { local.teamsEdited = true; };
+  function drawTeams() {
+    const ovr = !!S.ovr.connected;
+    for (const id of ['thome', 'thomec', 'taway', 'tawayc', 'teamsuse']) $(id).disabled = ovr;
+    $('teamsnote').textContent = ovr ? 'The teams come from the game followed on OVR.'
+      : 'For a game OVR does not report. A short form left empty is made from the name. New game keeps the teams.';
+    if (local.teamsEdited || ['thome', 'thomec', 'taway', 'tawayc'].includes(document.activeElement && document.activeElement.id)) return;
+    const t = (side, k) => (S.match[side] && typeof S.match[side] === 'object' && S.match[side][k]) || '';
+    $('thome').value = t('home', 'name'); $('thomec').value = t('home', 'code');
+    $('taway').value = t('away', 'name'); $('tawayc').value = t('away', 'code');
+  }
   $('score').onclick = () => { local.edit = local.edit ? null : scoreDraft(); render(); };
   $('scoreedit').addEventListener('click', async e => {
     const b = e.target.closest('[data-edit]');
@@ -1320,17 +1522,21 @@ function main() {
     $('ovrsw').classList.toggle('on', on);
     $('ovrsw').setAttribute('aria-checked', on);
     $('ovrswl').textContent = on ? 'On' : 'Off';
-    const g = gameOf(), id = S.ovr.game || local.lastGame;
-    $('ovrgame').textContent = g ? `${g.home} – ${g.away} · today ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : 'The game last followed') : 'No game chosen';
+    const g = gameOf(), id = S.ovr.game;
+    $('ovrgame').textContent = g ? `${g.home} – ${g.away} · today ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : `Game ${id}`) : 'No game chosen';
     // Skin.
     for (const b of $('skin').children) b.classList.toggle('on', b.dataset.skin === local.skin);
+    for (const b of $('standbyset').children) b.classList.toggle('on', b.dataset.standby === local.standby);
     if (local.page === 'presets') drawPresetSetup();
+    if (local.page === 'gametype') drawGameType();
+    if (local.page === 'game') drawTeams();
   }
 
+  // The switch only turns the connection on or off; on with no game chosen, the day's games open to pick one.
   $('ovrsw').onclick = () => {
     if (ovrOn()) return setOvr(false);
-    const g = S.ovr.game || local.lastGame;
-    if (g) setOvr(true, g); else openGames();
+    setOvr(true);
+    if (!S.ovr.game) openGames();
   };
   $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
   async function openGames() {
@@ -1347,17 +1553,34 @@ function main() {
   $('gamelist').addEventListener('click', e => {
     const b = e.target.closest('[data-game]');
     if (!b) return;
-    local.lastGame = b.dataset.game; localStorage.setItem('rinkdj.lastGame', local.lastGame);
     $('gamelist').hidden = true;
-    setOvr(true, b.dataset.game);
+    act(`MATCH GAME ${quote(b.dataset.game)}`, 'Choose game');
   });
   $('skin').addEventListener('click', e => {
     const b = e.target.closest('[data-skin]');
     if (!b) return;
     local.skin = b.dataset.skin; localStorage.setItem('rinkdj.skin', local.skin); render();
   });
+  // When the sound is lost (#60): ask (the default) or switch to the standby at once, kept on this screen.
+  $('standbyset').addEventListener('click', e => {
+    const b = e.target.closest('[data-standby]');
+    if (!b) return;
+    local.standby = b.dataset.standby; localStorage.setItem('rinkdj.standby', local.standby); render();
+  });
+  // Pad text: Small, Medium or Large, kept on this screen (the pads' font sizes in style.css follow it).
+  function padText(v) {
+    if (!['small', 'medium', 'large'].includes(v)) v = 'medium';
+    document.documentElement.dataset.padtext = v;
+    for (const b of $('padtext').children) b.classList.toggle('on', b.dataset.padtext === v);
+  }
+  padText(localStorage.getItem('rinkdj.padText'));
+  $('padtext').addEventListener('click', e => {
+    const b = e.target.closest('[data-padtext]');
+    if (!b) return;
+    localStorage.setItem('rinkdj.padText', b.dataset.padtext); padText(b.dataset.padtext);
+  });
 
-  // Sound effects: each a lane of its own on channel 2 with one sound, picked here (never shown as lanes).
+  // Sound effects: each a lane of its own (PAD ON) with one sound, picked here (never shown as lanes).
   const sfxClips = () => S.clips.filter(c => /^sfx\//i.test(c.clip));
   let presetKey = '';
   function drawPresetSetup() {
@@ -1365,7 +1588,7 @@ function main() {
     const opts = sel => `<option value="">Pick a sound…</option><optgroup label="Sound effects">${sfx.map(c => `<option value="${esc(c.clip)}" ${c.clip === sel ? 'selected' : ''}>${esc(title(c.clip))} · ${mmss(c.length)}</option>`).join('')}</optgroup>
       <optgroup label="All songs">${others.map(c => `<option value="${esc(c.clip)}" ${c.clip === sel ? 'selected' : ''}>${esc(title(c.clip))} · ${mmss(c.length)}</option>`).join('')}</optgroup>`;
     const html = pre.length ? pre.map(x => {
-      const clip = presetClip(x.lane), [ic, col] = presetIcon(x.lane.name);
+      const clip = presetClip(x.lane), [ic, col] = lookOf(x.lane, presetIcon);
       return `<div class="srow prow"><span class="ic" style="color:${col}">${svg(ic, 26)}</span><div class="lbl"><b>${esc(x.lane.name)}</b><span>${clip ? esc(title(clip)) : 'No sound set'}</span></div>
         <select class="txt" data-psound="${x.addr}">${opts(clip)}</select><button class="btnx danger" data-premove="${x.addr}">Remove</button></div>`;
     }).join('') : '<div class="srow"><div class="lbl"><span>No sound effects yet.</span></div></div>';
@@ -1378,12 +1601,12 @@ function main() {
     $('pdefaultstxt').textContent = `${fresh.length} sound${fresh.length === 1 ? '' : 's'} in the media folder's sfx folder ${pre.length ? 'not used yet' : ''}: one pad each.`;
   }
   async function addPreset(name, clip) {
-    const ch = S.channels[PRESET_CHANNEL];
-    if (!ch) { toast('No sound-effects channel on this server'); return false; }
-    const addr = `${PRESET_CHANNEL}-${nextPresetLayer(Object.keys(ch.layers || {}))}`;
-    const r = await act(`LANE ADD ${addr} ${quote(name)}`, 'Add sound effect');
+    const addr = nextPresetAddr(S.channels);
+    if (!addr) { toast('No channels set up on this server'); return false; }
+    const r = await act(`LANE ADD ${addr} ${quote(name)} PAD ON`, 'Add sound effect');
     if (!r || !r.ok) return false;
-    (ch.layers = ch.layers || {})[addr.split('-')[1]] = { name, played: [], waiting: [] };   // until the server's state comes
+    const ch = S.channels[addr.split('-')[0]];
+    (ch.layers = ch.layers || {})[addr.split('-')[1]] = { name, pad: true, played: [], waiting: [] };   // until the server's state comes
     if (clip) await act(cueOnLane(addr, clip), 'Sound');
     return true;
   }
@@ -1404,6 +1627,116 @@ function main() {
     const b = e.target.closest('[data-premove]');
     if (b) act(`LANE REMOVE ${b.dataset.premove}`, 'Remove').then(r => { if (r && r.code === 403) toast('Stop it first: it is playing'); });
   });
+
+  // ---------- Setup › Game type (#49): load one (a preview, then confirm), save this setup as one ----------
+  // The game types shipped with the screen (gametypes/index.json), read once.
+  const GT = { list: null, prev: null, busy: false };
+  async function shippedGameTypes() {
+    if (GT.list) return GT.list;
+    try { GT.list = await (await fetch('gametypes/index.json')).json(); } catch (e) { GT.list = []; }
+    render();
+    return GT.list;
+  }
+  async function shippedGameType(file) {
+    const r = await fetch('gametypes/' + encodeURIComponent(file));
+    if (!r.ok) throw new Error(`${file}: ${r.status}`);
+    return r.text();
+  }
+  const chip = (l, cls = '') => { const [ic, col] = lookOf(l, l.pad ? presetIcon : slotIcon); return `<span class="chip ${l.pad ? 'fx' : ''} ${cls}"><span style="color:${esc(col)}">${svg(ic, 18)}</span>${esc(l.name)}</span>`; };
+  let gtKey = '';
+  function drawGameType() {
+    if (!GT.list) shippedGameTypes();
+    const all = lanes().sort((a, b) => a.ch - b.ch || a.layer - b.layer), slots = all.filter(x => !isPreset(x.lane)), fx = all.filter(x => isPreset(x.lane));
+    const nowTxt = all.length ? `${S.session && S.session.name ? esc(S.session.name) + ' · ' : ''}${slots.length} pad${slots.length === 1 ? '' : 's'}, ${fx.length} sound effect${fx.length === 1 ? '' : 's'}` : 'No pads yet: load a game type.';
+    const empty = !all.length;
+    const list = (GT.list || []).map(g => `<div class="srow"><div class="lbl"><b>${esc(g.name)}</b><span data-gtdesc="${esc(g.file)}">${esc(g.description || '')}</span></div>
+      <button class="btnx ${empty && g.standard ? 'go' : ''}" data-gtload="${esc(g.file)}">${empty && g.standard ? 'Load' : 'Load…'}</button></div>`).join('')
+      || `<div class="srow"><div class="lbl"><span>${GT.list ? 'No game types came with this screen.' : 'Reading the game types…'}</span></div></div>`;
+    const p = GT.prev;
+    let prev = '';
+    if (p && p.error) prev = `<div class="prev bad"><div class="gh">${esc(p.title || 'NOT LOADED')}</div><div class="err">${esc(p.error)}</div><div class="acts"><button class="btnx" data-gtcancel>Close</button></div></div>`;
+    else if (p && p.done) prev = `<div class="prev"><div class="gh">LOADED</div><h3>${esc(p.name)}</h3>${p.missing.length ? `<div class="miss">${p.missing.length} song${p.missing.length === 1 ? ' is' : 's are'} not in this computer's music folder: they show as missing on their pads.<small>${esc(p.missing.join(' · '))}</small></div>` : '<div class="d">Every song was found.</div>'}<div class="acts"><button class="btnx" data-gtcancel>Close</button></div></div>`;
+    else if (p) prev = `<div class="prev"><div class="gh">LOAD THIS GAME TYPE?</div><h3>${esc(p.name)}</h3>${p.description ? `<div class="d">${esc(p.description)}</div>` : ''}
+      <div class="gh">THE PADS AFTER</div><div class="gt-now">${p.after.map(l => chip(l, 'add')).join('') || '<span class="d">None</span>'}</div>
+      ${p.gone.length ? `<div class="gh">GONE</div><div class="gt-now">${all.filter(x => p.gone.includes(x.addr)).map(x => chip(x.lane, 'del')).join('')}</div>` : ''}
+      ${p.missing.length ? `<div class="miss">${p.missing.length} song${p.missing.length === 1 ? ' is' : 's are'} not in this computer's music folder: they will show as missing on their pads.<small>${esc(p.missing.join(' · '))}</small></div>` : ''}
+      ${p.mustStop ? '<div class="err">Stop the music first: a game type loads only while nothing plays.</div>' : ''}
+      <div class="acts"><button class="btnx go" data-gtconfirm ${p.mustStop ? 'disabled' : ''}>Load ${esc(p.name)}</button><button class="btnx" data-gtcancel>Cancel</button></div></div>`;
+    const html = prev + '\u0000' + nowTxt + '\u0000' + all.map(x => chip(x.lane)).join('') + '\u0000' + list;
+    if (html !== gtKey) {
+      gtKey = html;
+      const [a, b, c, d] = html.split('\u0000');
+      morph($('gtprev'), a); $('gtnowtxt').innerHTML = b; morph($('gtnow'), c); morph($('gtlist'), d);
+    }
+    if (!$('gtname').value && document.activeElement !== $('gtname')) $('gtname').value = (S.session && S.session.name) || '';
+  }
+  /** The preview of a game type file's text: the server says what it would do (GAMETYPE CHECK), changing nothing. */
+  async function previewGameType(text) {
+    let gt;
+    try { gt = JSON.parse(text); } catch (e) { GT.prev = { error: `Not a game type file: ${e.message}` }; render(); return; }
+    const json = JSON.stringify(gt);
+    const r = await act(`GAMETYPE CHECK ${json}`, 'Game type', null, 8000);
+    if (!r) return;
+    GT.prev = r.ok ? { ...gameTypePreview(gt, JSON.parse(r.line)), json } : { error: refusalReason(r) || `${r.code}` };
+    render();
+  }
+  /** Load it: every pad replaced, all or nothing. What the music folder lacks is listed. */
+  async function loadGameType(json, name) {
+    if (GT.busy) return;
+    GT.busy = true;
+    try {
+      const r = await act(`GAMETYPE LOAD ${json}`, 'Load game type', null, 8000);
+      if (!r) return;
+      if (!r.ok) { GT.prev = { title: `${name || 'THE GAME TYPE'} WAS NOT LOADED`.toUpperCase(), error: r.code === 403 && /stop the music/.test(r.text) ? 'Stop the music first: a game type loads only while nothing plays.' : refusalReason(r) }; render(); return; }
+      const done = JSON.parse(r.line);
+      const missing = (done.missing || []).map(m => m.clip);
+      GT.prev = { done: true, name: done.name, missing };
+      toast(`${done.name} loaded`);
+      refresh();
+    } finally { GT.busy = false; }
+  }
+  /** The standard game type in one click: straight away on a server with no pads, else through the preview. */
+  async function loadStandard() {
+    const list = await shippedGameTypes(), std = list.find(g => g.standard) || list[0];
+    if (!std) { toast('No standard game type came with this screen'); return; }
+    const text = await shippedGameType(std.file).catch(() => null);
+    if (!text) { toast('The standard game type could not be read'); return; }
+    if (!lanes().length) return loadGameType(JSON.stringify(JSON.parse(text)), std.name);
+    local.view = 'setup'; local.page = 'gametype';
+    return previewGameType(text);
+  }
+  document.addEventListener('click', async e => {
+    if (e.target.closest('[data-loadstd]')) { loadStandard(); return; }
+    const b = e.target.closest('[data-gtload]');
+    if (b) {
+      const g = (GT.list || []).find(x => x.file === b.dataset.gtload);
+      if (g && g.standard && !lanes().length) { loadStandard(); return; }
+      const text = await shippedGameType(b.dataset.gtload).catch(() => null);
+      if (text) previewGameType(text); else toast('That game type could not be read');
+      return;
+    }
+    if (e.target.closest('[data-gtconfirm]') && GT.prev && GT.prev.json) { loadGameType(GT.prev.json, GT.prev.name); return; }
+    if (e.target.closest('[data-gtcancel]')) { GT.prev = null; render(); }
+  });
+  $('gtchoose').onclick = () => $('gtfile').click();
+  $('gtfile').onchange = async () => {
+    const f = $('gtfile').files[0];
+    $('gtfile').value = '';
+    if (f) previewGameType(await f.text());
+  };
+  /** Save: the server gives the lanes as a game type (GAMETYPE GET), and the browser keeps it as a file. */
+  $('gtsave').onclick = async () => {
+    const name = $('gtname').value.trim() || 'My game type';
+    const r = await act(`GAMETYPE GET ${quote(name)}`, 'Save game type');
+    if (!r || !r.ok) return;
+    const text = JSON.stringify(JSON.parse(r.line), null, 2) + '\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = gameTypeFile(name);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(`Saved as ${a.download}`);
+  };
 
   // ---------- Tracks drawer ----------
   $('nav-songs').onclick = async () => {
@@ -1442,7 +1775,7 @@ function main() {
 
   setInterval(() => { if (S.up) tick(); else drawSheetHead(); }, 250);
   // The line-up has no event: read it again every 30 s while a game is followed (the server re-reads OVR's page).
-  setInterval(() => { if (S.up && S.ovr.game) loadRoster(); }, 30000);
+  setInterval(() => { if (S.up && ovrOn() && S.ovr.game) loadRoster(); }, 30000);
   render();
   claimName().then(connect);
 }

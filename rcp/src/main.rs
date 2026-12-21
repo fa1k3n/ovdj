@@ -1,16 +1,20 @@
 //! `rinkdj-rcp`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
-//! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock.
-//! The clips come from the media folder (`--media` or `rinkdj.toml`), scanned and watched; without one, a few
-//! demo clips.
+//! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock. With it,
+//! each channel plays on its outputs from `default.toml` (#58; `--list-outputs` lists them) and the songs'
+//! positions and ends come from the samples played.
+//! The venue (channels, ports, the media folder, OVR) comes from `default.toml` in `$XDG_CONFIG_HOME/rinkdj`, or
+//! `--config FILE`; nothing is built in, so without one the server has no channels and no lanes (#47). The clips
+//! come from the media folder (`--media` or `default.toml`), scanned and watched; without one, a few demo clips.
 //!
 //! With the `spotify` feature, `spotify:track:…` clips play through Spotify's web player in a browser the server
-//! starts (with `--sound`), and the SPOTIFY commands log in and look up links. The login is kept in DATA/spotify,
+//! starts (with `--sound`), and the STREAMING commands (Spotify) log in and look up links. The login is kept in DATA/spotify,
 //! as the engine keeps it, so a login made with the engine works here too.
 //!
-//! With `--ovr` (feature `ovr`) it follows a game on stats.swehockey.se: the one given with `--game ID`, or the
-//! one a screen picks with `MATCH GAME ID`.
+//! With the `ovr` feature it can follow a game on stats.swehockey.se: the one given with `--game ID`, or the one a
+//! screen picks with `MATCH GAME ID`, while the OVR connection is on (`MATCH OVR ON|OFF`, kept in the state).
+//! `--ovr` turns it on at the first start, when there is no saved state; later starts follow the saved state.
 //!
-//! The state (lanes, what they hold, Played, AUTO, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
+//! The state (lanes, what they hold, Played, AUTO, LOOP, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
 //! after every change and comes back at the next start, nothing playing; sessions are kept in DATA/sessions.
 
 use std::path::PathBuf;
@@ -28,15 +32,19 @@ use tokio::net::TcpListener;
 const HELP: &str =
     "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
-  --config  settings (see rinkdj.example.toml); the options below override it
+rinkdj-rcp --list-outputs
+  --config  the venue instead of ~/.config/rinkdj/default.toml (see default.example.toml); the options below
+            override it. Without either: no channels and no lanes
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
   --data    where the state, the sessions, the media index, the Spotify login and the paired screens are kept
             (default ~/.local/share/rinkdj)
   --listen  RCP over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271; 0.0.0.0:5271 for other computers)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
-  --sound   play through the default sound output (needs the `sound` feature)
-  --ovr     follow a game on stats.swehockey.se (needs the `ovr` feature)
+  --sound   play on each channel's outputs from default.toml (needs the `sound` feature)
+  --list-outputs  the sound outputs there are now (Bluetooth speakers included), as default.toml names them
+  --ovr     the OVR connection on at the first start (no saved state yet): follow the game chosen on
+            stats.swehockey.se (needs the `ovr` feature). Later starts keep what MATCH OVR ON|OFF last set
   --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)
   --spotify-sim        simulate Spotify: any login works and links give made-up tracks (needs the `spotify` feature)
   --spotify-client-id  your Spotify app's Client ID (kept in DATA/spotify/app.json for later starts)
@@ -65,6 +73,7 @@ async fn main() -> std::io::Result<()> {
             "--listen" => listen = Some(value()),
             "--ws" => ws = Some(value()),
             "--sound" => sound = true,
+            "--list-outputs" => list_outputs(),
             "--ovr" => ovr = true,
             "--web" => web = Some(PathBuf::from(value())),
             "--game" => game = Some(value()),
@@ -74,13 +83,14 @@ async fn main() -> std::io::Result<()> {
             _ => exit_help(),
         }
     }
-    let mut config = match &config_file {
-        Some(f) => Config::load(f).unwrap_or_else(|e| {
-            eprintln!("{e}");
-            std::process::exit(2)
-        }),
-        None => Config::default(),
-    };
+    let (mut config, config_file) = Config::find(config_file.as_deref()).unwrap_or_else(|e| {
+        eprintln!("the setup: {e}");
+        std::process::exit(2)
+    });
+    match &config_file {
+        Some(f) => eprintln!("setup from {}", f.display()),
+        None => eprintln!("no setup file ({} not found)", rcp::config::default_path().unwrap_or_else(|| rcp::config::FILE.into()).display()),
+    }
     config.paths.media = media_dir.or(config.paths.media);
     config.paths.data = data_dir.or(config.paths.data);
     let listen = listen.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.tcp_port));
@@ -91,7 +101,29 @@ async fn main() -> std::io::Result<()> {
         eprintln!("--sound: this rinkdj-rcp is built without the `sound` feature");
         std::process::exit(2);
     }
-    let mut core = Core::new();
+    let mut core = Core::with_channels(config.channel_ids());
+    if core.channels.is_empty() {
+        eprintln!("no channels set up: no lanes, and no sound device is opened. Add [[channel]] to default.toml and restart");
+    } else {
+        let list: Vec<String> = config
+            .channels
+            .iter()
+            .map(|c| {
+                let outs: Vec<String> = c.outputs().iter().map(|o| format!("{:?}{}", o.name, if o.muted { " (muted)" } else { "" })).collect();
+                format!("{} on {}{}", c.id.get_ref(), outs.join(" and "), if c.mono { ", mono" } else { "" })
+            })
+            .collect();
+        eprintln!("channels: {}", list.join("; "));
+    }
+    // No channels: nothing can play, so no sound device is opened.
+    let sound = sound && !core.channels.is_empty();
+    let routes = if sound { routes(&config) } else { Vec::new() };
+    for ch in &config.channels {
+        let outs = ch.outputs().iter().map(|o| rcp::core::OutputState::new(&o.name, o.muted)).collect();
+        core.set_outputs(*ch.id.get_ref(), outs);
+    }
+    // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
+    core.audio_timing = sound;
     let index = match &config.paths.media {
         Some(root) => {
             if !root.is_dir() {
@@ -119,7 +151,6 @@ async fn main() -> std::io::Result<()> {
             None
         }
     };
-    let channels: Vec<u32> = core.channels.keys().copied().collect();
     if let Some(dir) = web.as_ref().filter(|d| !d.join("index.html").is_file()) {
         eprintln!("--web: no index.html in {}", dir.display());
         std::process::exit(2);
@@ -132,9 +163,13 @@ async fn main() -> std::io::Result<()> {
     let mut hub =
         Hub::new(core).with_pairing(rcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
     hub = hub.with_store(Box::new(store));
+    hub.setup_file = config_file.map(|f| f.display().to_string());
     hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    // A damaged state does not stop the server: it starts from the backup, or from the default lanes, and says so.
+    // A damaged state does not stop the server: it starts from the backup, or with no lanes, and says so. A saved
+    // state's lanes win: only a new state starts with none.
     let mut restored = Vec::new();
+    // The OVR connection as at the first start; a saved state says otherwise.
+    hub.game.on = ovr;
     match loaded {
         rinkdj_store::Loaded::Ok(st) => {
             eprintln!("state from {}", data.join(rcp::state::STATE_FILE).display());
@@ -145,15 +180,19 @@ async fn main() -> std::io::Result<()> {
             hub.warn(why);
         }
         rinkdj_store::Loaded::Broken(why) => {
-            hub.warn(format!("{why}. Started with the default lanes: load a saved session."));
+            hub.warn(format!("{why}. Started with no lanes: load a saved session."));
         }
         rinkdj_store::Loaded::Missing => {}
     }
-    hub.game.poller = ovr;
+    hub.game.poller = cfg!(feature = "ovr");
+    eprintln!("the OVR connection is {}", if hub.game.on { "on" } else { "off" });
     hub.game.lists = cfg!(feature = "ovr");
-    let state = if sound { "missing" } else { "off" };
-    for c in &channels {
-        hub.output(*c, state, None, 0);
+    if !sound {
+        for ch in &config.channels {
+            for n in 1..=ch.outputs().len() {
+                hub.output_of(*ch.id.get_ref(), n, "off", None, None, 0);
+            }
+        }
     }
     if let Some(g) = game {
         let Ok(Command::Match(op @ MatchOp::Game(_))) = rcp::line::parse(&format!("MATCH GAME {g}")).cmd else { exit_help() };
@@ -169,8 +208,11 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let player = start_spotify(&sp, config.data(), &ws);
-    let (audio, reports) =
-        if sound { start_sound(locate, sp_ref(&player)) } else { (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None) };
+    let (audio, reports) = if sound {
+        start_sound(locate, sp_ref(&player), routes)
+    } else {
+        (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None)
+    };
     for a in &restored {
         audio(a);
     }
@@ -193,20 +235,23 @@ async fn main() -> std::io::Result<()> {
         })
         .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
     });
-    if ovr {
+    if cfg!(feature = "ovr") {
         follow(shared.clone());
+    } else if ovr {
+        eprintln!("--ovr: this rinkdj-rcp is built without the `ovr` feature");
+        std::process::exit(2)
     }
     if let Some(mut rx) = reports {
         let s = shared.clone();
         tokio::spawn(async move {
             while let Some(r) = rx.recv().await {
-                on_report(&s, r, &channels).await;
+                on_report(&s, r).await;
             }
         });
     }
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
-    eprintln!("RCP on {listen} (TCP) and ws://{ws}/rcp; {}", if sound { "sound on the default output" } else { "the audio is fake" });
+    eprintln!("RCP on {listen} (TCP) and ws://{ws}/rcp; {}", if sound { "sound on the channels' outputs" } else { "the audio is fake" });
     if [&tcp, &wsl].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback())) {
         eprintln!(
             "screens on other computers must pair: they ask for the PIN shown below (paired screens are in {})",
@@ -310,15 +355,20 @@ type Reports = Option<tokio::sync::mpsc::UnboundedReceiver<()>>;
 
 /// The sound thread; what it reports comes back on the channel.
 #[cfg(feature = "sound")]
-fn start_sound(locate: Box<dyn Locate>, player: SpRef) -> (AudioOut, Reports) {
-    use rcp::sound::{Speakers, spawn};
+fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers::Route>) -> (AudioOut, Reports) {
+    use rcp::sound::spawn;
+    use rcp::speakers::{Cpal, Speakers};
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    #[cfg(feature = "spotify")]
-    let speakers = move || player.map(Speakers::with_spotify).unwrap_or_default();
-    #[cfg(not(feature = "spotify"))]
-    let speakers = {
+    let speakers = move || {
+        let s = Speakers::new(Cpal::new(), &routes);
+        #[cfg(feature = "spotify")]
+        let s = match player {
+            Some(sp) => s.with_spotify(sp),
+            None => s,
+        };
+        #[cfg(not(feature = "spotify"))]
         let _ = player;
-        Speakers::default
+        s
     };
     let h = spawn(speakers, locate, move |r| {
         let _ = tx.send(r);
@@ -333,42 +383,96 @@ fn start_sound(locate: Box<dyn Locate>, player: SpRef) -> (AudioOut, Reports) {
 }
 
 #[cfg(not(feature = "sound"))]
-fn start_sound(_locate: Box<dyn Locate>, _player: SpRef) -> (AudioOut, Reports) {
+fn start_sound(_locate: Box<dyn Locate>, _player: SpRef, _routes: Vec<()>) -> (AudioOut, Reports) {
     unreachable!("checked in main")
 }
 
+/// Each channel's outputs as devices to open: a name in `default.toml` that is no output (and does not look like
+/// one that is unplugged now) stops the server, listing the outputs found.
 #[cfg(feature = "sound")]
-async fn on_report(s: &Shared, r: rcp::sound::Report, channels: &[u32]) {
+fn routes(config: &Config) -> Vec<rcp::speakers::Route> {
+    use rcp::speakers::{Backend, Cpal, Route};
+    let mut cpal = Cpal::new();
+    let found = cpal.list().unwrap_or_else(|e| {
+        eprintln!("sound: cannot list the outputs: {e}");
+        Vec::new()
+    });
+    let mut routes = Vec::new();
+    for ch in &config.channels {
+        let mut outputs = Vec::new();
+        for o in ch.outputs() {
+            match rcp::sound::resolve(&o.name, &found) {
+                Ok(id) => outputs.push((id, o.muted)),
+                Err(e) => {
+                    eprintln!("the setup: channel {}: {e}", ch.id.get_ref());
+                    std::process::exit(2);
+                }
+            }
+        }
+        routes.push(Route { channel: *ch.id.get_ref(), outputs, mono: ch.mono });
+    }
+    routes
+}
+
+#[cfg(not(feature = "sound"))]
+fn routes(_config: &Config) -> Vec<()> {
+    Vec::new()
+}
+
+#[cfg(feature = "sound")]
+fn list_outputs() -> ! {
+    match rcp::speakers::list_outputs() {
+        Ok(s) => {
+            print!("{s}");
+            std::process::exit(0)
+        }
+        Err(e) => {
+            eprintln!("cannot list the sound outputs: {e}");
+            std::process::exit(1)
+        }
+    }
+}
+
+#[cfg(not(feature = "sound"))]
+fn list_outputs() -> ! {
+    eprintln!("--list-outputs: this rinkdj-rcp is built without the `sound` feature");
+    std::process::exit(2)
+}
+
+#[cfg(feature = "sound")]
+async fn on_report(s: &Shared, r: rcp::sound::Report) {
     use rcp::sound::Report;
     match r {
         Report::Failed { lane, error } => {
             eprintln!("sound: {lane}: {error}");
             s.act(|hub, now| hub.failed(lane, now)).await;
         }
-        // One output for every channel for now.
-        Report::Output(h) => {
-            eprintln!("sound: output {}{}", h.output.as_str(), h.error.as_deref().map(|e| format!(" ({e})")).unwrap_or_default());
-            for c in channels {
-                s.act(|hub, now| hub.output(*c, h.output.as_str(), h.error.clone(), now)).await;
-            }
+        Report::Position { lane, take, ms, length } => s.act(|hub, now| hub.position(lane, take, ms, length, now)).await,
+        Report::Ended { lane, take } => s.act(|hub, now| hub.ended(lane, take, now)).await,
+        Report::Output { channel, output, health: h } => {
+            eprintln!(
+                "sound: channel {channel} output {output} ({}) {}{}",
+                h.name.as_deref().unwrap_or("?"),
+                h.output.as_str(),
+                h.error.as_deref().map(|e| format!(" ({e})")).unwrap_or_default()
+            );
+            s.act(|hub, now| hub.output_of(channel, output, h.output.as_str(), h.error.clone(), h.name.as_deref(), now)).await;
         }
     }
 }
 
 #[cfg(not(feature = "sound"))]
-async fn on_report(_s: &Shared, _r: (), _channels: &[u32]) {}
+async fn on_report(_s: &Shared, _r: ()) {}
 
+/// The OVR fetcher: it reads the game chosen while the connection is on (`MATCH OVR`).
 #[cfg(feature = "ovr")]
 fn follow(s: Shared) {
     tokio::spawn(rcp::ovr_fetch::run(s));
-    eprintln!("following OVR on {} every {} s", rcp::ovr_fetch::BASE, rcp::ovr_fetch::POLL.as_secs());
+    eprintln!("OVR on {}: the game chosen is read every {} s while the OVR connection is on", rcp::ovr_fetch::BASE, rcp::ovr_fetch::POLL.as_secs());
 }
 
 #[cfg(not(feature = "ovr"))]
-fn follow(_: Shared) {
-    eprintln!("--ovr: this rinkdj-rcp is built without the `ovr` feature");
-    std::process::exit(2)
-}
+fn follow(_: Shared) {}
 
 fn exit_help() -> ! {
     eprintln!("{HELP}");

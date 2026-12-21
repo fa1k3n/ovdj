@@ -1,4 +1,6 @@
+# Requirements: RP-02, RP-03, RP-14, RP-16
 # Lanes that end when covered act as equals; starting a lower lane ends the lanes above it.
+setup standard
 media pp/power 120000
 media goals/away 20000
 media pause/organ 60000
@@ -35,7 +37,7 @@ media pause/organ 60000
 < {"layer":"1-20","clip":"pause/organ","position":0}
 > INFO 1-20
 < 201 INFO OK
-< {"name":"Break music","resume":true,"auto":true,"mix":2000,"volume":1.0,"foreground":{"clip":"pause/organ","position":0,"length":60000,"paused":true},"suspended":null,"background":null,"waiting":[],"played":[],"starts":{}}
+< {"name":"Break music","resume":true,"auto":true,"mix":2000,"loop":true,"volume":1.0,"foreground":{"clip":"pause/organ","position":0,"length":60000,"paused":true},"suspended":null,"background":null,"waiting":[],"played":[],"starts":{},"ends":{}}
 # Crowd SFX on channel 2 do not touch channel 1.
 media sfx/noise 4000
 > PLAY 2-10 sfx/noise

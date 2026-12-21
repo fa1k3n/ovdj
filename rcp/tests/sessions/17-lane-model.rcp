@@ -1,5 +1,7 @@
+# Requirements: RP-05, RP-06, RP-07, RP-08, RP-09, RP-10, RP-11, RP-12, RP-14
 # The lane model (#36): LOADBG adds to a lane, AUTO plays a lane back to back, CLEAR n removes an entry, and
 # STOP skips to the next song without starting it.
+setup standard
 media break/a 60000
 media break/b 50000
 media break/c 40000
@@ -78,7 +80,7 @@ media sfx/noise 4000
 > LANE SET 1-20 AUTO ON MIX 0
 < 202 LANE OK
 < 101 LANE
-< {"layer":"1-20","name":"Break music","resume":true,"auto":true,"mix":0,"volume":1.0}
+< {"layer":"1-20","name":"Break music","resume":true,"auto":true,"mix":0,"loop":true,"volume":1.0}
 >> LOADBG 1-20 break/a
 @ +39999
 @ +1
@@ -92,7 +94,7 @@ media sfx/noise 4000
 > LANE SET 1-20 AUTO OFF
 < 202 LANE OK
 < 101 LANE
-< {"layer":"1-20","name":"Break music","resume":true,"auto":false,"mix":0,"volume":1.0}
+< {"layer":"1-20","name":"Break music","resume":true,"auto":false,"mix":0,"loop":true,"volume":1.0}
 >> LOADBG 1-20 break/b
 @ +60000
 < 101 END
@@ -104,8 +106,8 @@ media sfx/noise 4000
 <~ {"foreground":null,"background":{"clip":"break/b"}}
 > LANE LIST 1
 < 200 LANE OK
-< 1-10 Intermission RESUME ON AUTO ON MIX 2000
-< 1-20 "Break music" RESUME ON AUTO OFF MIX 0
+< 1-10 Intermission RESUME ON AUTO ON MIX 2000 LOOP ON
+< 1-20 "Break music" RESUME ON AUTO OFF MIX 0 LOOP ON
 < ...
 < ...
 < ...

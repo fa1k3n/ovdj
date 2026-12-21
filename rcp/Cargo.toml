@@ -9,10 +9,11 @@ license = "GPL-3.0-only"
 name = "rcp"
 
 [features]
-# The network edges (rinkdj-rcp): TCP for trying RCP by hand from a terminal, and WebSocket; rinkdj.toml.
+# The network edges (rinkdj-rcp): TCP for trying RCP by hand from a terminal, and WebSocket; default.toml (the venue).
 server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "media"]
-# Real sound through rodio (rinkdj-rcp --sound). Without it the sound edge only has fakes.
-sound = ["dep:rodio"]
+# Real sound through rodio (rinkdj-rcp --sound), on the sound server's outputs through cpal's PulseAudio host (pure
+# Rust, no system library: it lists PipeWire's and PulseAudio's sinks, Bluetooth included). Without it the sound edge only has fakes.
+sound = ["dep:rodio", "dep:cpal"]
 # Spotify in the sound edge: Spotify's web player in a browser the server starts, its sound tapped into the lanes
 # (rinkdj-rcp --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
 spotify = ["server", "sound", "axum/query", "rinkdj-spotify/browser", "rinkdj-spotify/audio"]
@@ -31,6 +32,7 @@ getrandom = { version = "0.3", optional = true }
 rinkdj-spotify = { path = "../spotify" }
 rinkdj-store = { path = "../store" }
 rodio = { version = "0.23", optional = true }
+cpal = { version = "0.18.2", features = ["pulseaudio"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 lofty = { version = "0.26", optional = true }

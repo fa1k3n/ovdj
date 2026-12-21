@@ -1,5 +1,7 @@
+# Requirements: RP-33
 # After a restart the lanes and what they hold, start points, mixer and match are back, but nothing plays until someone
 # presses a button. What was playing is cued again at its start point.
+setup standard
 media goals/glory 198000
 media pause/organ 60000
 >> SUBSCRIBE STATE
@@ -17,13 +19,13 @@ media pause/organ 60000
 restart
 > INFO 1-20
 < 201 INFO OK
-< {"name":"Break music","resume":true,"auto":true,"mix":2000,"volume":0.5,"foreground":null,"suspended":null,"background":{"clip":"pause/organ","seek":5000,"length":60000,"hot":true},"waiting":[{"clip":"goals/glory","seek":0}],"played":[],"starts":{"pause/organ":5000}}
+< {"name":"Break music","resume":true,"auto":true,"mix":2000,"loop":true,"volume":0.5,"foreground":null,"suspended":null,"background":{"clip":"pause/organ","seek":5000,"length":60000,"hot":true},"waiting":[{"clip":"goals/glory","seek":0}],"played":[],"starts":{"pause/organ":5000},"ends":{}}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"goals/glory","seek":24000,"length":198000,"hot":true},"waiting":[],"played":[],"starts":{"goals/glory":24000}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"goals/glory","seek":24000,"length":198000,"hot":true},"waiting":[],"played":[],"starts":{"goals/glory":24000},"ends":{}}
 > INFO 1-35
 < 201 INFO OK
-< {"name":"Big save","resume":true,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{}}
+< {"name":"Big save","resume":true,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{},"ends":{}}
 > MIXER 1 CURVE
 < 201 MIXER OK
 < LOG
@@ -35,7 +37,7 @@ restart
 < {"name":"Derby","modified":true}
 > MATCH INFO
 < 201 MATCH OK
-< {"game":null,"ovr":false,"score":{"home":1,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+< {"game":null,"on":false,"ovr":false,"score":{"home":1,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
 # Nothing plays by itself; a button press starts the cued song from its start point.
 > SUBSCRIBE STATE TIME
 < 201 SUBSCRIBE OK

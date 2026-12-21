@@ -60,12 +60,35 @@ private slots:
         QCOMPARE(inserts(at("CLEAR ")).size(), 4);
         QVERIFY(at("CLEAR 1-60 ").candidates.isEmpty()); // an entry number
         QCOMPARE(at("PLAY 2-10 sfx/make-some-noise A").line, "PLAY 2-10 sfx/make-some-noise ALONGSIDE ");
-        QCOMPARE(inserts(at("PLAY 2-10 sfx/make-some-noise ALONGSIDE ")), QStringList({"SEEK", "MIX"}));
+        QCOMPARE(inserts(at("PLAY 2-10 sfx/make-some-noise ALONGSIDE ")), QStringList({"SEEK", "MIX", "PREVIEW"}));
         QCOMPARE(inserts(at("PLAY 2-10 AL")), QStringList({"ALONGSIDE"}));
+        // PREVIEW goes with a clip (#77)
+        QCOMPARE(inserts(at("PLAY 2-10 sfx/make-some-noise PR")), QStringList({"PREVIEW"}));
+        QVERIFY(!inserts(at("PLAY 2-10 MIX 5 ")).contains("PREVIEW"));
+        QCOMPARE(at("ENDPOINT 1-60 goals/rock-the-rink N").line, "ENDPOINT 1-60 goals/rock-the-rink NONE ");
+        QCOMPARE(at("SHUF").line, "SHUFFLE ");
         QVERIFY(at("PLAY 2-10 x MIX ").candidates.isEmpty()); // a number
         QCOMPARE(at("MO").line, "MOVE ");
         QCOMPARE(at("MOVE 1-6").line, "MOVE 1-60 ");
         QVERIFY(at("MOVE 1-60 ").candidates.isEmpty()); // positions
+    }
+
+    // A server with no channels or no lanes yet (#47): nothing to offer where a lane goes, the rest as usual.
+    void noChannelsOrLanes() {
+        RcpCompleter::Sources none;
+        auto at0 = [&](const QString &line) { return RcpCompleter::complete(line, int(line.size()), none); };
+        QVERIFY(at0("PLAY ").candidates.isEmpty());
+        QVERIFY(at0("PLAY 1-").candidates.isEmpty());
+        QCOMPARE(at0("PLAY 1-6").line, "PLAY 1-6");
+        QVERIFY(at0("INFO ").candidates.isEmpty());
+        QVERIFY(at0("LANE LIST ").candidates.isEmpty());
+        QCOMPARE(at0("LANE A").line, "LANE ADD ");
+        QVERIFY(at0("LANE ADD ").candidates.isEmpty()); // an address of a lane to be
+        QCOMPARE(at0("LANE ADD 3-10 Bells AU").line, "LANE ADD 3-10 Bells AUTO ");
+        QVERIFY(at0("LOADBG 1-60 go").candidates.isEmpty()); // no clips either
+        none.channels = {"3"};
+        QCOMPARE(inserts(at0("INFO ")), QStringList({"3"}));
+        QCOMPARE(inserts(at0("MIXER ")), QStringList({"3"}));
     }
 
     void clipsQuotedWhenNeeded() {
@@ -91,18 +114,30 @@ private slots:
         QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH"}));
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME o")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 RESUME of").line, "LANE SET 1-20 RESUME OFF ");
-        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX", "LOOP"}));
         QCOMPARE(at("LANE SET 1-20 AU").line, "LANE SET 1-20 AUTO ");
         QCOMPARE(inserts(at("LANE SET 1-20 AUTO ")), QStringList({"ON", "OFF"}));
-        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX", "LOOP"}));
         QVERIFY(at("LANE SET 1-20 AUTO ON MIX ").candidates.isEmpty()); // a number
         QCOMPARE(at("LANE ADD 1-35 x RES").line, "LANE ADD 1-35 x RESUME ");
-        QCOMPARE(inserts(at("LANE ADD 1-35 x RESUME ON ")), QStringList({"AUTO", "MIX"}));
+        QCOMPARE(inserts(at("LANE ADD 1-35 x RESUME ON ")), QStringList({"AUTO", "MIX", "LOOP"}));
+        // LOOP (#46): the lane starts over after its last song.
+        QCOMPARE(at("LANE SET 1-20 LO").line, "LANE SET 1-20 LOOP ");
+        QCOMPARE(inserts(at("LANE SET 1-20 LOOP ")), QStringList({"ON", "OFF"}));
+        QCOMPARE(at("LANE SET 1-20 LOOP o").candidates.size(), 2);
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON LOOP ON ")), QStringList({"NAME", "RESUME", "MIX"}));
+        QCOMPARE(inserts(at("LANE ADD 1-35 x LOOP ON ")), QStringList({"RESUME", "AUTO", "MIX"}));
         QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
         QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");
-        QCOMPARE(at("SPOTIFY li").line, "SPOTIFY LINK ");
-        QCOMPARE(inserts(at("SPOTIFY LO")), QStringList({"LOGIN", "LOGOUT"}));
+        QCOMPARE(inserts(at("MATCH OVR ")), QStringList({"ON", "OFF"}));
+        QCOMPARE(at("STREAM").line, "STREAMING ");
+        QCOMPARE(inserts(at("STREAMING ")), QStringList({"SPOTIFY", "LINK"}));
+        QCOMPARE(at("STREAMING li").line, "STREAMING LINK ");
+        QCOMPARE(at("STREAMING sp").line, "STREAMING SPOTIFY ");
+        QCOMPARE(inserts(at("STREAMING SPOTIFY LO")), QStringList({"LOGIN", "LOGOUT"}));
+        QVERIFY(at("STREAMING LINK ").candidates.isEmpty()); // a link
+        QVERIFY(at("SPOTIFY ").candidates.isEmpty());        // gone (#39)
     }
 
     void matchEventsAndSessions() {
@@ -132,6 +167,36 @@ private slots:
         r = at("PLAY 9-");
         QCOMPARE(r.line, "PLAY 9-");
         QVERIFY(at("PING ").candidates.isEmpty());
+    }
+
+    // A streaming track by its title or artist (DC-36, #42): the list shows "title – artist", the line gets the clip.
+    void streamingTracksByTitleOrArtist() {
+        RcpCompleter::Sources t = s;
+        t.tracks = {{"spotify:track:aaa", "Rock The Rink", "The Zambonis"},
+                    {"spotify:track:bbb", "Organ Fanfare", "Blue Line Band"},
+                    {"goals/rock-the-rink", "Rock the Rink", "Arena Band"}};
+        auto at = [&](const QString &line) { return RcpCompleter::complete(line, int(line.size()), t); };
+        auto r = at("LOADBG 1-50 rock");
+        QCOMPARE(inserts(r), QStringList({"goals/rock-the-rink", "spotify:track:aaa"}));
+        QCOMPARE(r.line, "LOADBG 1-50 rock"); // nothing in common to fill in: what is typed stays
+        QCOMPARE(r.candidates[0].label, ""); // a file shows its name, its title as the hint
+        QCOMPARE(r.candidates[0].hint, "Rock the Rink");
+        QCOMPARE(r.candidates[1].label, "Rock The Rink – The Zambonis");
+        QCOMPARE(r.candidates[1].hint, "spotify:track:aaa");
+        QCOMPARE(at("LOADBG 1-50 zamb").line, "LOADBG 1-50 spotify:track:aaa ");
+        QCOMPARE(at("PLAY 1-60 organ").line, "PLAY 1-60 spotify:track:bbb ");
+        QCOMPARE(at("PLAY 1-60 BLUE line").line, "PLAY 1-60 BLUE line"); // one word at a time unquoted …
+        QCOMPARE(at("PLAY 1-60 \"blue line").line, "PLAY 1-60 spotify:track:bbb "); // … several in quotes
+        QCOMPARE(inserts(at("START 1-60 rink")), QStringList({"goals/rock-the-rink", "spotify:track:aaa"})); // any word
+        QVERIFY(at("LOADBG 1-50 ink").candidates.isEmpty()); // the beginning of a word only
+        QCOMPARE(at("CINF fanf").line, "CINF spotify:track:bbb ");
+        QCOMPARE(at("LOADBG 1-50 spotify:track:b").line, "LOADBG 1-50 spotify:track:bbb "); // by its id too
+        QCOMPARE(at("LOADBG 1-50 spo").line, "LOADBG 1-50 spotify:track:"); // the common beginning, as for files
+        // every track where a clip goes, after the files; CLS takes a folder: files only
+        QCOMPARE(inserts(at("PLAY 1-60 ")).mid(4, 2), QStringList({"spotify:track:aaa", "spotify:track:bbb"}));
+        QCOMPARE(inserts(at("CLS ")), s.clips.mid(0, 2) + QStringList({"\"pause/warm up\"", "sfx/make-some-noise"}));
+        // a lane is still found by its name, not by a track's
+        QCOMPARE(at("PLAY Hom").line, "PLAY 1-60 ");
     }
 
     void applyingACandidate() {

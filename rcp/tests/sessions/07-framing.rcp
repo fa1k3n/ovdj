@@ -1,4 +1,6 @@
+# Requirements: RP-08, RP-21, RP-22, RP-23, RP-24
 # Framing: PING, VERSION, HELLO, REQ resends, lists, the TIME topic, HELLO takeover and BYE.
+setup standard
 > PING
 < 201 PING OK
 < PONG

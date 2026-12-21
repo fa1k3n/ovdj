@@ -1,5 +1,7 @@
+# Requirements: RP-06, RP-15
 # Start points are per song per lane: without SEEK a song starts where it last started on that lane, a SEEK
 # moves it, and START reads or sets it (and moves it wherever the song waits on the lane).
+setup standard
 media goals/glory 198000
 >> SUBSCRIBE STATE
 >> LOADBG 1-60 goals/glory SEEK 24000

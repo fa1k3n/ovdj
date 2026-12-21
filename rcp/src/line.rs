@@ -35,18 +35,41 @@ pub enum MixerProp {
     MasterVolume,
 }
 
-/// `SPOTIFY …`: the login, the status, and looking up links.
+/// `MIXER ch OUTPUT …` and `MIXER ch TEST`: a channel's sound outputs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputOp {
+    /// `MIXER ch OUTPUT`: each output, its state and mute.
+    List,
+    /// `MIXER ch OUTPUT n MUTE [ON|OFF]`.
+    Mute(Option<bool>),
+    /// `MIXER ch TEST` (the unmuted outputs) or `MIXER ch OUTPUT n TEST`: a test tone.
+    Test,
+}
+
+/// `STREAMING …` (#39): the streaming services' logins and status, and looking up links. Only Spotify is built.
 #[derive(Clone, Debug, PartialEq)]
-pub enum SpotifyOp {
-    /// `SPOTIFY`: the status.
+pub enum StreamingOp {
+    /// `STREAMING`: every service's status.
     Status,
-    /// `SPOTIFY LOGIN`: begin a login; gives the sign-in page.
+    /// `STREAMING <service> [LOGIN | CODE <url> | LOGOUT]`: one service; its name in capitals.
+    Service(String, ServiceOp),
+    /// `STREAMING LINK <url|uri>`: a track's, an album's or a playlist's tracks; the service comes from the link.
+    Link(String),
+    /// `STREAMING TRACKS`: every streaming track the server knows (from links, and tracks cued or played), with
+    /// title and artist (#42).
+    Tracks,
+}
+
+/// What `STREAMING <service> …` asks of the service.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ServiceOp {
+    /// Nothing more: the service's status.
+    Status,
+    /// `LOGIN`: begin a login; gives the sign-in page.
     Login,
-    /// `SPOTIFY CODE <redirect-url>`: finish it with where the browser ended up.
+    /// `CODE <redirect-url>`: finish it with where the browser ended up.
     Code(String),
     Logout,
-    /// `SPOTIFY LINK <url|uri>`: a track's, an album's or a playlist's tracks.
-    Link(String),
 }
 
 /// `MATCH SET`: what is set by hand; the rest is kept.
@@ -56,6 +79,22 @@ pub struct MatchSet {
     pub away: Option<u32>,
     pub period: Option<u32>,
     pub clock: Option<String>,
+    /// `HOMENAME "x"` / `AWAYNAME "x"`: a team's name by hand (#77), for a game without OVR; `""` takes it off.
+    pub home_name: Option<String>,
+    pub away_name: Option<String>,
+    /// `HOMECODE x` / `AWAYCODE x`: the short form the scoreboard shows; made from the name when left out.
+    pub home_code: Option<String>,
+    pub away_code: Option<String>,
+}
+
+/// How a lane looks on every screen (#49): `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`. None:
+/// not given; `Some(None)` for COLOR and ICON: NONE, taken off.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LaneLook {
+    pub color: Option<Option<String>>,
+    pub icon: Option<Option<String>>,
+    /// A sound-effect pad: screens show it with the sound effects and play it ALONGSIDE.
+    pub pad: Option<bool>,
 }
 
 /// `LANE …`: the lanes themselves.
@@ -63,23 +102,39 @@ pub struct MatchSet {
 pub enum LaneOp {
     /// Every lane, or a channel's.
     List(Option<u32>),
-    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms]`.
+    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`.
     Add {
         addr: Addr,
         name: String,
         resume: bool,
         auto: bool,
         mix: Option<u64>,
+        looping: bool,
+        look: LaneLook,
     },
     Remove(Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms]`, any of them.
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`,
+    /// any of them.
     Set {
         addr: Addr,
         name: Option<String>,
         resume: Option<bool>,
         auto: Option<bool>,
         mix: Option<u64>,
+        looping: Option<bool>,
+        look: LaneLook,
     },
+}
+
+/// `GAMETYPE …`: a game type (#49), the lanes of a game and what is prepared in them, as one JSON file.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GameTypeOp {
+    /// `GAMETYPE CHECK {json}`: what loading it would do, changing nothing.
+    Check(String),
+    /// `GAMETYPE LOAD {json}`: every lane replaced by the file's, all or nothing.
+    Load(String),
+    /// `GAMETYPE GET ["name"]`: the lanes as they are, as a game type file.
+    Get(Option<String>),
 }
 
 /// `SESSION …`: saved shows in DATA/sessions.
@@ -107,8 +162,10 @@ pub enum MatchOp {
     /// The latest n events, or all.
     Log(Option<usize>),
     Set(MatchSet),
-    /// Follow a game on OVR, or stop (None).
+    /// Choose the game on OVR, or none (None: its data goes too).
     Game(Option<String>),
+    /// `MATCH OVR ON|OFF`: the OVR connection (polling the game chosen) on or off; the game is kept.
+    Ovr(bool),
     Roster,
     /// `MATCH READ id` / `MATCH UNREAD id`: an event marked read or not, for every screen.
     Read(String, bool),
@@ -136,6 +193,9 @@ pub enum Command {
         seek: Option<u64>,
         mix: Option<u64>,
         alongside: bool,
+        /// `PREVIEW` (with a clip, #77): heard as it will play, but it changes nothing of the lane: it does not go
+        /// to Played, and an AUTO lane does not go on after it.
+        preview: bool,
     },
     /// `START ch-layer clip [ms]`: a song's start point on a lane, read or set.
     Start {
@@ -143,8 +203,18 @@ pub enum Command {
         clip: String,
         ms: Option<u64>,
     },
+    /// `ENDPOINT ch-layer clip [ms|NONE]` (#77): where a song stops on a lane, read or set; `Some(None)` is NONE
+    /// (it plays to its end).
+    EndPoint {
+        addr: Addr,
+        clip: String,
+        ms: Option<Option<u64>>,
+    },
+    /// `SHUFFLE ch-layer` (#77): the songs waiting behind the cue in a new random order, in one step.
+    Shuffle(Addr),
     Lane(LaneOp),
     Session(SessionOp),
+    GameType(GameTypeOp),
     Pause(Addr),
     Resume(Addr),
     Stop {
@@ -164,6 +234,12 @@ pub enum Command {
         prop: MixerProp,
         level: Option<f64>,
         ms: u64,
+    },
+    /// `MIXER channel OUTPUT [n MUTE [ON|OFF] | n TEST]` and `MIXER channel TEST`.
+    Output {
+        channel: u32,
+        output: Option<usize>,
+        op: OutputOp,
     },
     /// `MIXER channel CURVE [LINEAR|SQUARE|LOG]`: how the channel's levels map to gain.
     Curve {
@@ -191,7 +267,7 @@ pub enum Command {
     Version,
     Bye,
     Match(MatchOp),
-    Spotify(SpotifyOp),
+    Streaming(StreamingOp),
     /// In the spec, but not built yet: answered 501.
     NotBuilt,
 }
@@ -218,11 +294,14 @@ impl Command {
                 Command::Subscribe(_) | Command::Unsubscribe | Command::Info(_) | Command::Cls(_) | Command::Cinf(_) => true,
                 Command::Mixer { level, .. } => level.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
+                Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
                 Command::Start { ms, .. } => ms.is_none(),
+                Command::EndPoint { ms, .. } => ms.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
+                Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
-                Command::Spotify(op) => matches!(op, SpotifyOp::Status),
+                Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,
             }
     }
@@ -367,8 +446,28 @@ pub fn parse(line: &str) -> Request {
         return Request { req, name: String::new(), cmd: Err(Refusal::Unknown), text };
     };
     let name = first.to_ascii_uppercase();
+    // A game type is JSON: the rest of the line as it was typed, not split.
+    if name == "GAMETYPE" && p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("LOAD") || w.eq_ignore_ascii_case("CHECK")) {
+        let json = words_after(&text, 2).to_string();
+        let load = p[1].eq_ignore_ascii_case("LOAD");
+        let cmd = if json.is_empty() {
+            Err(Refusal::Missing)
+        } else {
+            Ok(Command::GameType(if load { GameTypeOp::Load(json) } else { GameTypeOp::Check(json) }))
+        };
+        return Request { req, name, cmd, text };
+    }
     let cmd = command(&name, &p[1..]);
     Request { req, name, cmd, text }
+}
+
+/// `text` without its first `n` words, as typed.
+fn words_after(text: &str, n: usize) -> &str {
+    let mut rest = text.trim_start();
+    for _ in 0..n {
+        rest = rest.split_once(char::is_whitespace).map(|x| x.1).unwrap_or("").trim_start();
+    }
+    rest.trim_end()
 }
 
 fn num(s: &str) -> Result<u64, Refusal> {
@@ -434,16 +533,19 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "PLAY" => {
             let addr = lane(p, 0)?;
             // A second word that is a keyword starts the options; anything else is a clip.
-            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE")).cloned();
+            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE" | "PREVIEW")).cloned();
             let from = if clip.is_some() { 2 } else { 1 };
             let rest = &p[from.min(p.len())..];
-            let alongside = rest.iter().any(|w| w.eq_ignore_ascii_case("ALONGSIDE"));
-            let rest: Vec<String> = rest.iter().filter(|w| !w.eq_ignore_ascii_case("ALONGSIDE")).cloned().collect();
+            let flag = |k: &str| rest.iter().any(|w| w.eq_ignore_ascii_case(k));
+            let (alongside, preview) = (flag("ALONGSIDE"), flag("PREVIEW"));
+            let rest: Vec<String> =
+                rest.iter().filter(|w| !w.eq_ignore_ascii_case("ALONGSIDE") && !w.eq_ignore_ascii_case("PREVIEW")).cloned().collect();
             let o = opts(&rest, &["SEEK", "MIX"])?;
-            if clip.is_none() && o.seek.is_some() {
+            // SEEK and PREVIEW go with a clip: the cue has its own start point and is the lane's next song.
+            if clip.is_none() && (o.seek.is_some() || preview) {
                 return Err(Refusal::Bad);
             }
-            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside }
+            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside, preview }
         }
         "PAUSE" => {
             none_after(1)?;
@@ -477,6 +579,28 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 }
                 let curve = p.get(2).map(|w| Curve::parse(w).ok_or(Refusal::Bad)).transpose()?;
                 return Ok(Command::Curve { channel: addr.channel, curve });
+            }
+            let word = |i: usize| p.get(i).map(|w| w.to_ascii_uppercase());
+            match word(1).as_deref() {
+                Some("TEST") if addr.layer.is_none() && p.len() == 2 => {
+                    return Ok(Command::Output { channel: addr.channel, output: None, op: OutputOp::Test });
+                }
+                Some("OUTPUT") => {
+                    if addr.layer.is_some() {
+                        return Err(Refusal::Bad);
+                    }
+                    let channel = addr.channel;
+                    let Some(n) = p.get(2) else { return Ok(Command::Output { channel, output: None, op: OutputOp::List }) };
+                    let n = num(n)? as usize;
+                    let op = match (word(3).as_deref(), p.get(4)) {
+                        (Some("MUTE"), w) if p.len() <= 5 => OutputOp::Mute(w.map(|w| on_off(w)).transpose()?),
+                        (Some("TEST"), None) => OutputOp::Test,
+                        (None, _) => return Err(Refusal::Missing),
+                        _ => return Err(Refusal::Bad),
+                    };
+                    return Ok(Command::Output { channel, output: Some(n), op });
+                }
+                _ => {}
             }
             let prop = match p.get(1).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
                 "DUCK" => MixerProp::Duck,
@@ -550,24 +674,31 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "VERSION" => Command::Version,
         "BYE" => Command::Bye,
         "MATCH" => Command::Match(match_op(p)?),
-        "SPOTIFY" => Command::Spotify(match p.first().map(|w| w.to_ascii_uppercase()).as_deref() {
-            None => SpotifyOp::Status,
-            Some("LOGIN" | "LOGOUT") if p.len() > 1 => return Err(Refusal::Bad),
-            Some("LOGIN") => SpotifyOp::Login,
-            Some("LOGOUT") => SpotifyOp::Logout,
-            Some("CODE" | "LINK") if p.len() > 2 => return Err(Refusal::Bad),
-            Some("CODE") => SpotifyOp::Code(p.get(1).ok_or(Refusal::Missing)?.clone()),
-            Some("LINK") => SpotifyOp::Link(p.get(1).ok_or(Refusal::Missing)?.clone()),
-            Some(_) => return Err(Refusal::Bad),
-        }),
+        "STREAMING" => Command::Streaming(streaming_op(p)?),
         "START" => {
             let addr = lane(p, 0)?;
             let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
             none_after(3)?;
             Command::Start { addr, clip, ms: p.get(2).map(|s| num(s)).transpose()? }
         }
+        "ENDPOINT" => {
+            let addr = lane(p, 0)?;
+            let clip = p.get(1).ok_or(Refusal::Missing)?.clone();
+            none_after(3)?;
+            let ms = p.get(2).map(|s| if s.eq_ignore_ascii_case("NONE") { Ok(None) } else { num(s).map(Some) }).transpose()?;
+            Command::EndPoint { addr, clip, ms }
+        }
+        "SHUFFLE" => {
+            none_after(1)?;
+            Command::Shuffle(lane(p, 0)?)
+        }
         "LANE" => Command::Lane(lane_op(p)?),
         "SESSION" => Command::Session(session_op(p)?),
+        "GAMETYPE" => Command::GameType(match p.first().map(|w| w.to_ascii_uppercase()).as_deref() {
+            None => return Err(Refusal::Missing),
+            Some("GET") if p.len() <= 2 => GameTypeOp::Get(p.get(1).cloned()),
+            Some(_) => return Err(Refusal::Bad),
+        }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
     })
@@ -581,27 +712,38 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
     }
 }
 
-/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`.
+/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`,
+/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`.
 #[derive(Default)]
 struct LaneSettings {
     name: Option<String>,
     resume: Option<bool>,
     auto: Option<bool>,
     mix: Option<u64>,
+    looping: Option<bool>,
+    look: LaneLook,
 }
 
 fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
     for pair in p.chunks(2) {
         let k = pair[0].to_ascii_uppercase();
-        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX") {
+        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "COLOR" | "ICON" | "PAD") {
             return Err(Refusal::Bad);
         }
         let v = pair.get(1).ok_or(Refusal::Missing)?;
+        let none = v.eq_ignore_ascii_case("NONE");
         match k.as_str() {
             "NAME" => s.name = Some(v.clone()),
             "RESUME" => s.resume = Some(on_off(v)?),
             "AUTO" => s.auto = Some(on_off(v)?),
+            "LOOP" => s.looping = Some(on_off(v)?),
+            "PAD" => s.look.pad = Some(on_off(v)?),
+            "COLOR" if none => s.look.color = Some(None),
+            "COLOR" => s.look.color = Some(Some(crate::gametype::color(v).ok_or(Refusal::Bad)?)),
+            "ICON" if none => s.look.icon = Some(None),
+            // Untrusted: a built-in name or path data only, never markup.
+            "ICON" => s.look.icon = Some(Some(crate::gametype::icon(v).ok_or(Refusal::Bad)?)),
             _ => s.mix = Some(num(v)?),
         }
     }
@@ -630,7 +772,15 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
             if s.name.is_some() {
                 return Err(Refusal::Bad);
             }
-            LaneOp::Add { addr, name, resume: s.resume.unwrap_or(false), auto: s.auto.unwrap_or(false), mix: s.mix }
+            LaneOp::Add {
+                addr,
+                name,
+                resume: s.resume.unwrap_or(false),
+                auto: s.auto.unwrap_or(false),
+                mix: s.mix,
+                looping: s.looping.unwrap_or(false),
+                look: s.look,
+            }
         }
         "REMOVE" => {
             if rest.len() > 1 {
@@ -644,10 +794,41 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
                 return Err(Refusal::Missing);
             }
             let s = lane_settings(&rest[1..])?;
-            LaneOp::Set { addr, name: s.name, resume: s.resume, auto: s.auto, mix: s.mix }
+            LaneOp::Set { addr, name: s.name, resume: s.resume, auto: s.auto, mix: s.mix, looping: s.looping, look: s.look }
         }
         _ => return Err(Refusal::Bad),
     })
+}
+
+/// `STREAMING [LINK url | TRACKS | <service> [LOGIN | CODE url | LOGOUT]]`. Any other word can name a service
+/// here; the hub answers 404 for one it does not have.
+fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
+    let Some(first) = p.first() else { return Ok(StreamingOp::Status) };
+    let first = first.to_ascii_uppercase();
+    if first == "LINK" {
+        return match p {
+            [_] => Err(Refusal::Missing),
+            [_, url] => Ok(StreamingOp::Link(url.clone())),
+            _ => Err(Refusal::Bad),
+        };
+    }
+    if first == "TRACKS" {
+        return if p.len() == 1 { Ok(StreamingOp::Tracks) } else { Err(Refusal::Bad) };
+    }
+    let rest = &p[1..];
+    let op = match rest.first().map(|w| w.to_ascii_uppercase()).as_deref() {
+        None => ServiceOp::Status,
+        Some("LOGIN" | "LOGOUT") if rest.len() > 1 => return Err(Refusal::Bad),
+        Some("LOGIN") => ServiceOp::Login,
+        Some("LOGOUT") => ServiceOp::Logout,
+        Some("CODE") => match rest {
+            [_] => return Err(Refusal::Missing),
+            [_, url] => ServiceOp::Code(url.clone()),
+            _ => return Err(Refusal::Bad),
+        },
+        Some(_) => return Err(Refusal::Bad),
+    };
+    Ok(StreamingOp::Service(first, op))
 }
 
 fn session_op(p: &[String]) -> Result<SessionOp, Refusal> {
@@ -730,6 +911,12 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
             [n] => MatchOp::Log(Some(num(n)? as usize)),
             _ => return Err(Refusal::Bad),
         },
+        "OVR" => match rest {
+            [] => return Err(Refusal::Missing),
+            [v] if v.eq_ignore_ascii_case("ON") => MatchOp::Ovr(true),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::Ovr(false),
+            _ => return Err(Refusal::Bad),
+        },
         "GAME" => match rest {
             [] => return Err(Refusal::Missing),
             [g] if g.eq_ignore_ascii_case("OFF") => MatchOp::Game(None),
@@ -757,6 +944,10 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
                     "AWAY" => s.away = Some(num(v(1)?)? as u32),
                     "PERIOD" => s.period = Some(num(v(1)?)? as u32),
                     "CLOCK" => s.clock = Some(clock(v(1)?)?),
+                    "HOMENAME" => s.home_name = Some(v(1)?.clone()),
+                    "AWAYNAME" => s.away_name = Some(v(1)?.clone()),
+                    "HOMECODE" => s.home_code = Some(v(1)?.clone()),
+                    "AWAYCODE" => s.away_code = Some(v(1)?.clone()),
                     _ => return Err(Refusal::Bad),
                 }
                 i += 2;
@@ -771,6 +962,7 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
 mod tests {
     use super::*;
 
+    /// Requirements: RP-21.
     #[test]
     fn splitting_quotes_and_escapes() {
         assert_eq!(split("PLAY 1-60  goals/x").unwrap(), ["PLAY", "1-60", "goals/x"]);
@@ -784,18 +976,23 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-22.
     #[test]
     fn req_tags() {
         let r = parse("REQ 41 play 1-60\r\n");
         assert_eq!(r.req.as_deref(), Some("41"));
         assert_eq!(r.name, "PLAY");
         assert_eq!(r.text, "play 1-60");
-        assert_eq!(r.cmd, Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false }));
+        assert_eq!(
+            r.cmd,
+            Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false, preview: false })
+        );
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
         assert!(valid_req("a-B_9") && !valid_req("") && !valid_req(&"x".repeat(33)));
     }
 
+    /// Requirements: RP-21.
     #[test]
     fn commands_and_refusals() {
         let a = Addr { channel: 1, layer: Some(60) };
@@ -812,18 +1009,27 @@ mod tests {
             Ok(Command::LoadBg { addr: a, clip: "goals/y".into(), seek: None, mix: None, at: None, replace: true })
         );
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
-        assert_eq!(parse("PLAY 1-60 MIX 500").cmd, Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false }));
+        assert_eq!(
+            parse("PLAY 1-60 MIX 500").cmd,
+            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false, preview: false })
+        );
         assert_eq!(
             parse("PLAY 1-60 goals/x SEEK 5").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false, preview: false })
         );
         let pad = Addr { channel: 2, layer: Some(20) };
         assert_eq!(
             parse("PLAY 2-20 sfx/horn MIX 100 alongside").cmd,
-            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true })
+            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true, preview: false })
         );
-        assert_eq!(parse("PLAY 2-20 ALONGSIDE").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true }));
-        assert_eq!(parse("PLAY 2-20 ALONGSIDE MIX 5").cmd, Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true }));
+        assert_eq!(
+            parse("PLAY 2-20 ALONGSIDE").cmd,
+            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true, preview: false })
+        );
+        assert_eq!(
+            parse("PLAY 2-20 ALONGSIDE MIX 5").cmd,
+            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false })
+        );
         assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800) }));
         // Playback commands take one lane, as in CasparCG: a bare channel is no lane.
         for l in ["STOP 1", "STOP 1 MIX 800", "PAUSE 1", "RESUME 1", "CLEAR 1", "LOADBG 1 goals/x"] {
@@ -875,18 +1081,32 @@ mod tests {
         assert_eq!(parse("UNPAIR").cmd, Err(Refusal::Missing));
     }
 
+    /// Requirements: RP-29.
     #[test]
     fn what_a_screen_may_send_before_pairing_and_read_only() {
         let cmd = |l: &str| parse(l).cmd.unwrap();
         for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "VERSION", "BYE"] {
             assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
-        for l in ["SUBSCRIBE", "INFO", "CLS", "MIXER 1 DUCK", "MATCH LOG", "SESSION LIST", "LANE LIST", "START 1-60 a", "SPOTIFY"] {
+        for l in [
+            "SUBSCRIBE",
+            "INFO",
+            "CLS",
+            "MIXER 1 DUCK",
+            "MATCH LOG",
+            "SESSION LIST",
+            "LANE LIST",
+            "START 1-60 a",
+            "STREAMING",
+            "STREAMING SPOTIFY",
+            "STREAMING TRACKS",
+        ] {
             assert!(!cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
         for l in [
-            "SPOTIFY LOGIN",
-            "SPOTIFY LOGOUT",
+            "STREAMING SPOTIFY LOGIN",
+            "STREAMING SPOTIFY LOGOUT",
+            "STREAMING LINK spotify:track:x",
             "PAIR",
             "PAIRED",
             "UNPAIR x",
@@ -904,6 +1124,7 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-12.
     #[test]
     fn lane_session_and_start_commands() {
         let a = Addr { channel: 1, layer: Some(35) };
@@ -912,15 +1133,39 @@ mod tests {
         assert_eq!(parse("LANE LIST 1-10").cmd, Err(Refusal::Bad));
         assert_eq!(
             parse(r#"LANE ADD 1-35 "Face-off" RESUME on"#).cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Face-off".into(), resume: true, auto: false, mix: None }))
+            Ok(Command::Lane(LaneOp::Add {
+                addr: a,
+                name: "Face-off".into(),
+                resume: true,
+                auto: false,
+                mix: None,
+                looping: false,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(
             parse("LANE ADD 1-35 Warm-up").cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: false, mix: None }))
+            Ok(Command::Lane(LaneOp::Add {
+                addr: a,
+                name: "Warm-up".into(),
+                resume: false,
+                auto: false,
+                mix: None,
+                looping: false,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(
             parse("LANE ADD 1-35 Warm-up AUTO ON MIX 0").cmd,
-            Ok(Command::Lane(LaneOp::Add { addr: a, name: "Warm-up".into(), resume: false, auto: true, mix: Some(0) }))
+            Ok(Command::Lane(LaneOp::Add {
+                addr: a,
+                name: "Warm-up".into(),
+                resume: false,
+                auto: true,
+                mix: Some(0),
+                looping: false,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(parse("LANE ADD 1 X").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("LANE ADD 1-35").cmd, Err(Refusal::Missing));
@@ -929,11 +1174,27 @@ mod tests {
         assert_eq!(parse("LANE REMOVE 1-35").cmd, Ok(Command::Lane(LaneOp::Remove(a))));
         assert_eq!(
             parse(r#"LANE SET 1-35 NAME "Big save" RESUME OFF"#).cmd,
-            Ok(Command::Lane(LaneOp::Set { addr: a, name: Some("Big save".into()), resume: Some(false), auto: None, mix: None }))
+            Ok(Command::Lane(LaneOp::Set {
+                addr: a,
+                name: Some("Big save".into()),
+                resume: Some(false),
+                auto: None,
+                mix: None,
+                looping: None,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(
             parse("LANE SET 1-35 auto on mix 1500").cmd,
-            Ok(Command::Lane(LaneOp::Set { addr: a, name: None, resume: None, auto: Some(true), mix: Some(1500) }))
+            Ok(Command::Lane(LaneOp::Set {
+                addr: a,
+                name: None,
+                resume: None,
+                auto: Some(true),
+                mix: Some(1500),
+                looping: None,
+                look: LaneLook::default()
+            }))
         );
         assert_eq!(parse("LANE SET 1-35 AUTO MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LANE SET 1-35 AUTO ON MIX").cmd, Err(Refusal::Missing));
@@ -964,34 +1225,118 @@ mod tests {
         assert_eq!(parse("START 1-60 x soon").cmd, Err(Refusal::Bad));
     }
 
+    /// Requirements: RP-83, RP-84, RP-85.
     #[test]
-    fn spotify_commands() {
-        let sp = |op| Ok(Command::Spotify(op));
-        assert_eq!(parse("SPOTIFY").cmd, sp(SpotifyOp::Status));
-        assert_eq!(parse("spotify login").cmd, sp(SpotifyOp::Login));
-        assert_eq!(parse("SPOTIFY LOGOUT").cmd, sp(SpotifyOp::Logout));
-        let url = "http://127.0.0.1:8898/login?code=c&state=s";
-        assert_eq!(parse(&format!("SPOTIFY CODE {url}")).cmd, sp(SpotifyOp::Code(url.into())));
-        assert_eq!(parse("SPOTIFY LINK spotify:track:x").cmd, sp(SpotifyOp::Link("spotify:track:x".into())));
-        assert_eq!(parse("SPOTIFY LINK").cmd, Err(Refusal::Missing));
-        assert_eq!(parse("SPOTIFY LINK a b").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("SPOTIFY PLAY").cmd, Err(Refusal::Bad));
+    fn preview_end_points_and_shuffle() {
+        let a = Addr { channel: 1, layer: Some(60) };
+        assert_eq!(
+            parse("PLAY 1-60 goals/x PREVIEW").cmd,
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, alongside: false, preview: true })
+        );
+        assert_eq!(
+            parse("play 1-60 goals/x seek 0 preview").cmd,
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, alongside: false, preview: true })
+        );
+        // The cue is the lane's next song, never a preview.
+        assert_eq!(parse("PLAY 1-60 PREVIEW").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("ENDPOINT 1-60 goals/x 90000").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(Some(90000)) }));
+        assert_eq!(parse("endpoint 1-60 goals/x none").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(None) }));
+        assert_eq!(parse("ENDPOINT 1-60 goals/x").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: None }));
+        assert_eq!(parse("ENDPOINT 1-60").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("ENDPOINT 1 goals/x 5").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("ENDPOINT 1-60 goals/x soon").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("SHUFFLE 1-20").cmd, Ok(Command::Shuffle(Addr { channel: 1, layer: Some(20) })));
+        assert_eq!(parse("SHUFFLE 1").cmd, Err(Refusal::NoLane));
+        assert_eq!(parse("SHUFFLE 1-20 now").cmd, Err(Refusal::Bad));
+        assert!(parse("ENDPOINT 1-60 goals/x").cmd.unwrap().reads_only());
+        assert!(!parse("ENDPOINT 1-60 goals/x 5").cmd.unwrap().reads_only());
+        assert!(!parse("SHUFFLE 1-20").cmd.unwrap().reads_only());
     }
 
+    /// Requirements: RP-73, RP-75.
+    #[test]
+    fn output_commands() {
+        let out = |output, op| Ok(Command::Output { channel: 1, output, op });
+        assert_eq!(parse("MIXER 1 OUTPUT").cmd, out(None, OutputOp::List));
+        assert_eq!(parse("MIXER 1 OUTPUT 2 MUTE OFF").cmd, out(Some(2), OutputOp::Mute(Some(false))));
+        assert_eq!(parse("mixer 1 output 2 mute on").cmd, out(Some(2), OutputOp::Mute(Some(true))));
+        assert_eq!(parse("MIXER 1 OUTPUT 2 MUTE").cmd, out(Some(2), OutputOp::Mute(None)));
+        assert_eq!(parse("MIXER 1 OUTPUT 1 TEST").cmd, out(Some(1), OutputOp::Test));
+        assert_eq!(parse("MIXER 1 TEST").cmd, out(None, OutputOp::Test));
+        assert_eq!(parse("MIXER 1 OUTPUT 2").cmd, Err(Refusal::Missing));
+        for l in [
+            "MIXER 1-60 OUTPUT",
+            "MIXER 1-60 TEST",
+            "MIXER 1 OUTPUT 2 MUTE MAYBE",
+            "MIXER 1 OUTPUT 2 MUTE ON 300",
+            "MIXER 1 OUTPUT x MUTE",
+            "MIXER 1 TEST 2",
+        ] {
+            assert_eq!(parse(l).cmd, Err(Refusal::Bad), "{l}");
+        }
+        let cmd = |l: &str| parse(l).cmd.unwrap();
+        assert!(cmd("MIXER 1 OUTPUT").reads_only() && cmd("MIXER 1 OUTPUT 2 MUTE").reads_only());
+        assert!(!cmd("MIXER 1 OUTPUT 2 MUTE OFF").reads_only() && !cmd("MIXER 1 TEST").reads_only());
+    }
+
+    /// Requirements: RP-52, RP-79.
+    #[test]
+    fn streaming_commands() {
+        let st = |op| Ok(Command::Streaming(op));
+        let sp = |op| st(StreamingOp::Service("SPOTIFY".into(), op));
+        assert_eq!(parse("STREAMING").cmd, st(StreamingOp::Status));
+        assert_eq!(parse("STREAMING SPOTIFY").cmd, sp(ServiceOp::Status));
+        assert_eq!(parse("streaming spotify login").cmd, sp(ServiceOp::Login));
+        assert_eq!(parse("STREAMING SPOTIFY LOGOUT").cmd, sp(ServiceOp::Logout));
+        let url = "http://127.0.0.1:8898/login?code=c&state=s";
+        assert_eq!(parse(&format!("STREAMING SPOTIFY CODE {url}")).cmd, sp(ServiceOp::Code(url.into())));
+        assert_eq!(parse("STREAMING SPOTIFY CODE").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("STREAMING LINK spotify:track:x").cmd, st(StreamingOp::Link("spotify:track:x".into())));
+        assert_eq!(parse("STREAMING link spotify:track:x").cmd, st(StreamingOp::Link("spotify:track:x".into())));
+        assert_eq!(parse("STREAMING LINK").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("STREAMING LINK a b").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("STREAMING TRACKS").cmd, st(StreamingOp::Tracks));
+        assert_eq!(parse("streaming tracks").cmd, st(StreamingOp::Tracks));
+        assert_eq!(parse("STREAMING TRACKS rock").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("STREAMING SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("STREAMING SPOTIFY PLAY").cmd, Err(Refusal::Bad));
+        // Another service reads; the hub says it is not available.
+        assert_eq!(parse("STREAMING applemusic login").cmd, st(StreamingOp::Service("APPLEMUSIC".into(), ServiceOp::Login)));
+        // SPOTIFY is gone (#39): not understood.
+        assert_eq!(parse("SPOTIFY").cmd, Err(Refusal::Unknown));
+        assert_eq!(parse("SPOTIFY LINK spotify:track:x").cmd, Err(Refusal::Unknown));
+    }
+
+    /// Requirements: RP-43, RP-86.
     #[test]
     fn match_commands() {
-        let set =
-            |home, away, period, clock: Option<&str>| Ok(Command::Match(MatchOp::Set(MatchSet { home, away, period, clock: clock.map(Into::into) })));
+        let set = |home, away, period, clock: Option<&str>| {
+            Ok(Command::Match(MatchOp::Set(MatchSet { home, away, period, clock: clock.map(Into::into), ..MatchSet::default() })))
+        };
         assert_eq!(parse("MATCH SET SCORE 2 1 PERIOD 3 CLOCK 5:07").cmd, set(Some(2), Some(1), Some(3), Some("05:07")));
         assert_eq!(parse("match set away 4").cmd, set(None, Some(4), None, None));
         assert_eq!(parse("MATCH SET CLOCK 12:60").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MATCH SET SCORE 2").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH SET").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH SET GOALS 1").cmd, Err(Refusal::Bad));
+        // Team names by hand (#77): each on its own, a name quoted.
+        assert_eq!(
+            parse(r#"MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME Norrby"#).cmd,
+            Ok(Command::Match(MatchOp::Set(MatchSet {
+                home_name: Some("Testby HC".into()),
+                home_code: Some("TBY".into()),
+                away_name: Some("Norrby".into()),
+                ..MatchSet::default()
+            })))
+        );
+        assert_eq!(parse("MATCH SET AWAYCODE").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH GAME 1195846").cmd, Ok(Command::Match(MatchOp::Game(Some("1195846".into())))));
         assert_eq!(parse("MATCH GAME off").cmd, Ok(Command::Match(MatchOp::Game(None))));
         assert_eq!(parse("MATCH GAME ../x").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("MATCH OVR on").cmd, Ok(Command::Match(MatchOp::Ovr(true))));
+        assert_eq!(parse("MATCH OVR OFF").cmd, Ok(Command::Match(MatchOp::Ovr(false))));
+        assert_eq!(parse("MATCH OVR").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("MATCH OVR MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MATCH LOG 5").cmd, Ok(Command::Match(MatchOp::Log(Some(5)))));
         assert_eq!(parse("MATCH").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH SCORE").cmd, Err(Refusal::Bad));

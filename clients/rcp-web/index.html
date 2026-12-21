@@ -10,6 +10,7 @@
 <body>
 <div id="down" class="banner down" hidden>Connecting to RinkDJ… The screen shows what it last knew.</div>
 <div id="sound" class="banner sound" hidden></div>
+<div id="nosetup" class="banner nosetup" hidden></div>
 
 <header class="top">
   <div class="brand"><img src="rinkdj.svg" alt=""><div><b>RinkDJ</b><small>Hockey music planner</small></div></div>
@@ -83,25 +84,50 @@
   <!-- Setup: everything that is set before a game -->
   <div class="setup" id="setup" hidden>
     <div class="subnav" id="subnav">
-      <button data-page="game" class="on">Game</button>
+      <button data-page="gametype" class="on">Game type</button>
+      <button data-page="game">Game</button>
       <button data-page="ovr">OVR connection</button>
       <button data-page="presets">Sound effects</button>
       <button data-page="screen">Screen</button>
     </div>
     <div class="pages">
-      <section class="page" data-page="game">
+      <section class="page" data-page="gametype">
+        <div class="sp-h">Game type</div>
+        <div class="sp-s">The pads of a game and the songs prepared on them. Load one before the game, save yours to use again next week.</div>
+        <div id="gtprev"></div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>Now</b><span id="gtnowtxt"></span></div></div>
+          <div class="gt-now" id="gtnow"></div>
+        </div>
+        <div class="card setcard gtlist" id="gtlist"></div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>From a file</b><span>A game type saved here or shared by another club (.json).</span></div>
+            <input type="file" id="gtfile" accept=".json,application/json" hidden><button class="btnx" id="gtchoose">Choose a file…</button></div>
+        </div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>Save this setup</b><span>The pads, their colours and settings, and the songs on them, as a file.</span></div>
+            <input class="txt" id="gtname" maxlength="60" placeholder="My game type"><button class="btnx" id="gtsave">Save file</button></div>
+        </div>
+      </section>
+      <section class="page" data-page="game" hidden>
         <div class="sp-h">Game</div>
         <div class="sp-s">Between games: start the next one from 0–0.</div>
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>New game</b><span>Played lists cleared, the score 0–0, no OVR game. The music must be stopped first.</span></div>
             <button class="newgame btnx" id="newgame" data-key="newgame">New game</button></div>
         </div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>Teams</b><span id="teamsnote">For a game OVR does not report.</span></div></div>
+          <div class="srow teams"><input class="txt" id="thome" maxlength="40" placeholder="Home team"><input class="txt short" id="thomec" maxlength="4" placeholder="Short">
+            <input class="txt" id="taway" maxlength="40" placeholder="Away team"><input class="txt short" id="tawayc" maxlength="4" placeholder="Short">
+            <button class="btnx" id="teamsuse">Use these teams</button></div>
+        </div>
       </section>
       <section class="page" data-page="ovr" hidden>
         <div class="sp-h">OVR connection</div>
         <div class="sp-s">Match events and line-ups from the league's game service (OVR).</div>
         <div class="card setcard">
-          <div class="srow big"><div class="lbl"><b>OVR connection</b><span>On: the Game sheet shows at the bottom of In-game (events, line-ups, officials) and RinkDJ keeps fetching from OVR. Off: the Game sheet is hidden and fetching stops.</span></div>
+          <div class="srow big"><div class="lbl"><b>OVR connection</b><span>On: the Game sheet shows at the bottom of In-game on every screen (events, line-ups, officials) and RinkDJ keeps fetching the game from OVR. Off: the Game sheet is hidden everywhere and fetching stops; the game stays chosen.</span></div>
             <span class="swl" id="ovrswl">Off</span><button class="sw" id="ovrsw" role="switch" aria-checked="false" aria-label="OVR connection"></button></div>
           <div class="srow sub"><div class="lbl"><b>Game</b><span id="ovrgame">No game chosen</span></div><button class="btnx" id="gamebtn">Change…</button></div>
           <div class="gamelist" id="gamelist" hidden></div>
@@ -119,10 +145,15 @@
       </section>
       <section class="page" data-page="screen" hidden>
         <div class="sp-h">Screen</div>
-        <div class="sp-s">How this screen looks. Kept on this screen only.</div>
+        <div class="sp-s">How this screen looks and acts. Kept on this screen only.</div>
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>Skin</b><span>Solarized light is easier to read in bright light.</span></div>
             <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Solarized light</button></div></div>
+          <div class="srow"><div class="lbl"><b>Pad text</b><span>The size of the names and songs on the pads.</span></div>
+            <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
+          <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this screen can ask first or switch to the standby at once. Switching back is always yours, with one button.
+            <small class="help">The standby is set on the server (default.toml). A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
+            <div class="seg" id="standbyset"><button data-standby="ask">Ask</button><button data-standby="auto">Switch at once</button></div></div>
         </div>
       </section>
     </div>

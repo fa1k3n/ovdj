@@ -34,7 +34,7 @@ A Track Can Be Previewed From Its Start
 
 The Start Can Be Set To Where It Plays
     [Tags]    DC-08
-    Sleep    1.2s
+    Engine Message Should Reach    tick    pos    41
     Click    btn-setstart
     ${start}=    Engine State    slots.3.tracks.2.start
     Should Be True    ${start} > 40.5

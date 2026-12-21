@@ -2,8 +2,8 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, alongside, isPreset, nextPresetLayer, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars } = createRequire(import.meta.url)('../app.js');
+  stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  lineupState, startOf, waveBars, setupNote, standbyPlan, teamsCommand } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -47,12 +47,23 @@ assert.deepEqual(announceCommands(chans, 20), ['MIXER 1 DUCK 0.20 300', 'MIXER 2
 assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked channel counts');
 assert.deepEqual(announceCommands({ 1: { duck: 1 }, 2: { duck: 0.2 } }, 20), ['MIXER 1 DUCK 1.0 800', 'MIXER 2 DUCK 1.0 800']);
 // A tap on a playing pad stops it; on a covered, paused, cued or empty pad it plays.
-assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
+const crowd = { name: 'Crowd SFX', pad: true };
+assert.equal(padCommand('playing', '2-10', crowd), 'STOP 2-10 MIX 800');
 assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Stop music does');
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
-// The Crowd SFX pad plays ALONGSIDE: it mixes with what sounds on channel 2 instead of covering it.
-for (const st of ['cued', 'empty']) assert.equal(padCommand(st, '2-10'), 'PLAY 2-10 ALONGSIDE');
-assert.equal(alongside('1-60'), '');
+// RW-24 A sound-effect lane (PAD ON, #49) plays ALONGSIDE: it mixes with what sounds instead of covering it. The
+// channel says nothing any more: a lane on channel 2 without PAD covers as any other, one on channel 1 with it mixes.
+for (const st of ['cued', 'empty']) assert.equal(padCommand(st, '2-10', crowd), 'PLAY 2-10 ALONGSIDE');
+assert.equal(padCommand('cued', '2-10', { name: 'Crowd SFX' }), 'PLAY 2-10');
+assert.equal(padCommand('cued', '1-70', { name: 'Horn', pad: true }), 'PLAY 1-70 ALONGSIDE');
+assert.equal(alongside({ name: 'Home goal' }), '');
+assert.equal(alongside(undefined), '');
+
+// RW-21 No channels (no default.toml, #47) or no lanes: the screen says so instead of an empty page.
+assert.equal(setupNote({}), 'No channels set up — see default.toml on the server');
+assert.equal(setupNote(undefined), 'No channels set up — see default.toml on the server');
+assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No pads set up yet', 'operator words: pads, not lanes');
+assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 'a lane on channel 3 is enough');
 
 // New game: the session loaded, fresh; else a new one.
 assert.equal(newGameCommand({ name: 'Final 3', modified: true }), 'SESSION LOAD "Final 3" FRESH');
@@ -65,11 +76,31 @@ for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-2
 assert.deepEqual(stopNowCommands(playing), ['STOP 1-20 MIX 0', 'STOP 1-60 MIX 0', 'STOP 1-100 MIX 0', 'STOP 2-10 MIX 0', 'STOP 2-20 MIX 0']);
 assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), []);
 
-// RW-06: sound-effect pads are lanes 2-20 and up; 2-10 is the Crowd SFX slot pad.
-assert.ok(isPreset(2, 20) && isPreset('2', '90'));
-assert.ok(!isPreset(2, 10) && !isPreset(1, 60) && !isPreset(1, 20));
-assert.equal(nextPresetLayer(['10']), 20);
-assert.equal(nextPresetLayer(['10', '20', '40']), 50);
+// RW-06, RW-24: sound-effect pads are the lanes set PAD ON (#49), on any channel.
+assert.ok(isPreset({ pad: true }) && isPreset(crowd));
+assert.ok(!isPreset({ name: 'Home goal' }) && !isPreset(null) && !isPreset({ pad: false }));
+// A new one goes on the channel of the sound effects there are, 10 above its highest lane (at least 20), else on the
+// last channel.
+assert.equal(nextPresetAddr({ 1: { layers: { 10: {}, 60: {} } }, 2: { layers: { 10: { pad: true } } } }), '2-20');
+assert.equal(nextPresetAddr({ 1: { layers: { 10: {}, 70: { pad: true } } }, 2: { layers: {} } }), '1-80');
+assert.equal(nextPresetAddr({ 1: { layers: { 10: {} } }, 2: { layers: { 10: {}, 20: {}, 40: { pad: true } } } }), '2-50');
+assert.equal(nextPresetAddr({ 1: { layers: {} } }), '1-20');
+assert.equal(nextPresetAddr({}), null);
+
+// RW-22 Game types (#49): the preview from the server's GAMETYPE CHECK answer, a file name to save as, a refusal's reason.
+const gt = { name: 'F10 poolspel', description: 'Pool play', lanes: [{ lane: '1-20', name: 'Match music', icon: 'music', color: '#a99cf0' }, { lane: '1-40', name: 'Signal', pad: true }] };
+const plan = { name: 'F10 poolspel', description: 'Pool play', added: [{ lane: '1-40', name: 'Signal' }], replaced: [{ lane: '1-20', name: 'Match music', was: 'Break music' }],
+  removed: [{ lane: '1-60', name: 'Home goal' }], missing: [{ lane: '1-20', clip: 'pause/organ' }], playing: [] };
+assert.deepEqual(gameTypePreview(gt, plan), { name: 'F10 poolspel', description: 'Pool play',
+  after: [{ name: 'Match music', icon: 'music', color: '#a99cf0', pad: false }, { name: 'Signal', icon: null, color: null, pad: true }],
+  gone: ['1-60', '1-20'], missing: ['Match music: pause/organ'], mustStop: false });
+assert.equal(gameTypePreview(gt, { ...plan, playing: ['1-60'] }).mustStop, true, 'the music must stop first');
+assert.deepEqual(gameTypePreview(gt, { ...plan, replaced: [{ lane: '1-20', name: 'Match music', was: 'Match music' }] }).gone, ['1-60'], 'the same pad again is not gone');
+assert.equal(gameTypeFile('F10 poolspel – Höst'), 'f10-poolspel-host.json');
+assert.equal(gameTypeFile('  '), 'game-type.json');
+assert.equal(refusalReason({ code: 403, text: 'GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"' }),
+  'lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"');
+assert.equal(refusalReason({ code: 401, text: 'GAMETYPE ERROR channel 3 is not in this server\'s setup (default.toml)' }), 'channel 3 is not in this server\'s setup (default.toml)');
 // A preset plays its one sound by name (so the cue stays) and ALONGSIDE (a horn over the cheer): its cue, else the
 // last it played (Played is newest first); a tap while it plays stops it.
 assert.equal(presetCommand({ background: { clip: 'sfx/goal-horn' }, played: [] }, '2-20'), 'PLAY 2-20 sfx/goal-horn ALONGSIDE');
@@ -120,4 +151,36 @@ assert.equal(lineupState({ players: [P(1, 'G', null)] }, start, now), 'ready');
 // The waveform is the same for the same song.
 assert.deepEqual(waveBars('goals/a', 10), waveBars('goals/a', 10));
 assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
-console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups ok');
+// RW-25 The standby output (#60). Output 1 is the main one, the others standbys.
+{
+  const O = (output, name, state, muted) => ({ output, name, state, muted, error: state === 'ok' ? null : 'gone' });
+  const SC = 'Scarlett 2i2 USB', PC = 'System default (Built-in Audio)';
+  const chs = (a, b) => ({ 1: { outputs: [O(1, SC, a[0], a[1]), O(2, PC, b[0], b[1])] }, 2: { outputs: [O(1, SC, a[0], a[1]), O(2, PC, b[0], b[1])] } });
+  assert.deepEqual(standbyPlan(chs(['ok', false], ['ok', true])), { lost: null, standby: null }, 'all well: nothing to say');
+  assert.deepEqual(standbyPlan({ 1: { output: { state: 'lost' } } }), { lost: null, standby: null }, 'a server before #58: nothing offered');
+  // The Scarlett is lost and the standby is ok: offered, both channels together, unmute first, then mute the lost one.
+  const lost = standbyPlan(chs(['lost', false], ['ok', true])).lost;
+  assert.deepEqual(lost, { from: SC, state: 'lost', error: 'gone', to: PC,
+    cmds: ['MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON'] });
+  // A standby that is missing or lost is not offered: the usual lost banner.
+  for (const st of ['missing', 'lost', 'off']) {
+    const p = standbyPlan(chs(['lost', false], [st, true])).lost;
+    assert.equal(p.to, null, `a ${st} standby is not offered`); assert.deepEqual(p.cmds, []);
+  }
+  // No standby at all.
+  assert.equal(standbyPlan({ 1: { outputs: [O(1, SC, 'lost', false)] } }).lost.to, null);
+  // On standby while the Scarlett is still lost: said, nothing to press.
+  assert.deepEqual(standbyPlan(chs(['lost', true], ['ok', false])).standby, { main: SC, mainState: 'lost', on: PC, back: false, cmds: [] });
+  // The Scarlett is back: nothing changes by itself, switching back is offered (unmute it, then mute the standby).
+  const back = standbyPlan(chs(['ok', true], ['ok', false]));
+  assert.equal(back.lost, null, 'the channel is heard: no alarm');
+  assert.deepEqual(back.standby.cmds, ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON', 'MIXER 2 OUTPUT 1 MUTE OFF', 'MIXER 2 OUTPUT 2 MUTE ON']);
+  // The standby is lost while the Scarlett is back (muted): the Scarlett is offered.
+  assert.deepEqual(standbyPlan(chs(['ok', true], ['lost', false])).lost.cmds.slice(0, 2), ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON']);
+  // A mute is idempotent, so it is sent again after a reconnect.
+  assert.ok(resendsItself('MIXER 1 OUTPUT 2 MUTE OFF')); assert.ok(!resendsItself('MIXER 1 DUCK 0.20 300'));
+}
+// RW-27: the teams by hand (#77), both names; an empty short form is left out (the server makes one).
+assert.equal(teamsCommand(' Testby HC ', 'tby', 'Provstads IF', ''), 'MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"');
+assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYNAME Norrby AWAYCODE NOR');
+console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups, standby output, teams ok');

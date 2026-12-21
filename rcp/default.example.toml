@@ -1,0 +1,62 @@
+# default.toml: the venue, the RinkDJ server's setup. Nothing is built in: the channels come from here.
+#
+# The server reads $XDG_CONFIG_HOME/rinkdj/default.toml (~/.config/rinkdj/default.toml) when it starts, or the
+# file given with --config FILE. Changing it needs a restart of the server; there is no command to load another.
+# Every key may be left out (the defaults are shown); command-line options override this file. An unknown key or
+# a bad value stops the server at start, naming the line and the key.
+#
+# The lanes (names, AUTO, LOOP, what they hold) are not set here: they are the game type, which a screen loads,
+# and the server keeps them in its saved state.
+
+[paths]
+# The media folder: every song file under it is a clip, named by its path without the extension
+# (goals/rock-the-rink.mp3 is goals/rock-the-rink). Copy files in, or use a network share.
+# Left out: the server runs with a few demo clips.
+# media = "/srv/rinkdj/media"
+# Where the server keeps its own files: the saved state, the sessions, the media index cache.
+# Default: $XDG_DATA_HOME/rinkdj, or ~/.local/share/rinkdj.
+# data = "/var/lib/rinkdj"
+
+[rcp]
+# The address TCP and WebSocket listen on; 0.0.0.0 lets the other computers in the rink in.
+# A screen on another computer must then be paired once: it asks for the PIN in the server's log.
+address = "127.0.0.1"
+tcp_port = 5270
+# RCP over WebSocket (path /rcp), for browser screens.
+ws_port = 5271
+# Web pages that may open the WebSocket besides the server's own (--web) and pages on its machine.
+origins = []
+
+# The channels: any number, each with its own lanes, master volume and duck. A lane is ch-layer (1-60 is
+# layer 60 on channel 1). Channels have no priority between them: priority is between the layers of a channel.
+# Channels on the same output are mixed. Without any [[channel]] the server has no channels and no lanes, opens
+# no sound device, and says so to every screen.
+#
+#   id       1 and up, each once
+#   output   the sound output by name: "default" is the system's; `rinkdj-rcp --list-outputs` lists the others
+#            (put the id, the first word, here: it stays the same over reboots and re-plugging)
+#   outputs  instead of output, several: the channel's mix goes to each, e.g. a Scarlett and a muted standby:
+#              outputs = [
+#                { name = "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo" },
+#                { name = "default", muted = true },
+#              ]
+#            A muted output stays open and plays silence; a screen can unmute it (MIXER 1 OUTPUT 2 MUTE OFF).
+#   mono     true: both sides of a song to one, for a PA that takes one cable (default false)
+[[channel]]
+id = 1
+output = "default"
+
+[[channel]]
+id = 2
+output = "default"
+
+[spotify]
+# Not used yet: the client id of the Spotify app the server plays through.
+# client_id = "0123456789abcdef0123456789abcdef"
+
+[ovr]
+# The OVR connection on at the first start, before there is a saved state (needs the ovr feature); after that the
+# server keeps what a screen set (Setup > OVR connection, MATCH OVR ON|OFF). --ovr
+follow = false
+# The game to follow, its id on the site; else a screen picks one with MATCH GAME ID. --game
+# game = "1195846"

@@ -88,8 +88,7 @@ The Keys Do Nothing While Typing
     Type Into    team-home-name    Norrby
     Press Key    F1
     Press Key    Space
-    Sleep    0.5s
-    Engine State Should Be    now    None
+    Engine State Should Stay    now    None    during=0.5s
     Go To    in-game
 
 Auto-Advance Can Be Switched

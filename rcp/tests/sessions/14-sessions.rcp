@@ -1,5 +1,7 @@
+# Requirements: RP-14, RP-36, RP-37, RP-38
 # SESSION: saved shows. A session keeps the lanes, what is cued, Up next, Played, the start points and the
 # match's own values; the state says its name and whether it has unsaved changes.
+setup standard
 media goals/glory 198000
 >> SUBSCRIBE STATE
 > SESSION INFO
@@ -41,7 +43,7 @@ media goals/glory 198000
 < {"name":"Final 3","modified":false}
 > SESSION LIST
 < 200 SESSION OK
-< {"name":"Final 3","saved":2,"game":null,"score":{"home":2,"away":1}}
+< {"name":"Final 3","saved":2,"game":null,"score":{"home":2,"away":1},"home":null,"away":null,"songs":1,"lanes":7}
 <
 # A new session keeps the lanes and empties them.
 > SESSION NEW
@@ -52,7 +54,7 @@ media goals/glory 198000
 < {"name":null,"modified":false}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{},"ends":{}}
 > SESSION LOAD "final 3"
 < 202 SESSION OK
 < 101 STATE
@@ -61,10 +63,10 @@ media goals/glory 198000
 < {"name":"Final 3","modified":false}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"auto":false,"mix":0,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"goals/glory"}],"starts":{"goals/glory":24000}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"goals/glory"}],"starts":{"goals/glory":24000},"ends":{}}
 > MATCH INFO
 < 201 MATCH OK
-< {"game":null,"ovr":false,"score":{"home":2,"away":1},"period":2,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+< {"game":null,"on":false,"ovr":false,"score":{"home":2,"away":1},"period":2,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
 # FRESH: a new game with the session's music.
 > SESSION LOAD "Final 3" FRESH
 < 202 SESSION OK
@@ -77,7 +79,7 @@ media goals/glory 198000
 <~ {"played":[]}
 > MATCH INFO
 < 201 MATCH OK
-< {"game":null,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+< {"game":null,"on":false,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
 > SESSION LOAD nothing
 < 404 SESSION ERROR
 > SESSION DELETE "Final 3"

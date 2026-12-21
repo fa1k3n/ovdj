@@ -1,6 +1,7 @@
 """Robot Framework keywords for RinkDJ: a fresh engine, the desktop client driven through its
-automation port (DC-15), a second controller on the engine's WebSocket (DC-14), and an RCP server
-(rinkdj-rcp) for the client's RCP connection and its terminal (DC-16 to DC-20)."""
+automation port (DC-15), a second controller on the engine's WebSocket (DC-14), an RCP server
+(rinkdj-rcp) for the client's RCP connection and its terminal (DC-16 to DC-20), and the Stream Deck helper
+(rinkdj-deck) the client starts (SD-11, SD-12)."""
 
 import json
 import os
@@ -87,9 +88,22 @@ class RinkDJ:
 
     # ---------- the RCP server ----------
 
+    # The lanes of a normal match, as a screen loading a game type sends them (#47: nothing is built in).
+    STANDARD_LANES = [
+        'LANE ADD 1-10 "Intermission" RESUME ON AUTO ON LOOP ON',
+        'LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON',
+        'LANE ADD 1-30 "Power play"',
+        'LANE ADD 1-40 "Penalty"',
+        'LANE ADD 1-50 "Away goal"',
+        'LANE ADD 1-60 "Home goal"',
+        'LANE ADD 2-10 "Crowd SFX"',
+    ]
+
     @keyword
     def start_rcp_server(self):
-        """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder.
+        """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder and a
+        default.toml with channels 1 and 2. The first start adds the lanes of a normal match, as a screen loading a
+        game type does; a restart gets them back from the saved state.
 
         Restarting keeps the port and the data folder, so the client can reconnect.
 
@@ -98,8 +112,13 @@ class RinkDJ:
             self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
         if self.rcp_port is None:
             self.rcp_port = _free_port()
+        first = not os.path.exists(f"{self.tmp}/rcp-data")
+        config = f"{self.tmp}/default.toml"
+        with open(config, "w") as f:
+            f.write('[[channel]]\nid = 1\noutput = "default"\n\n[[channel]]\nid = 2\noutput = "default"\n')
         exe = os.environ.get("RINKDJ_RCP", str(ROOT / "target/release/rinkdj-rcp"))
-        args = [exe, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}", "--data", f"{self.tmp}/rcp-data"]
+        args = [exe, "--config", config, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
+                "--data", f"{self.tmp}/rcp-data"]
         log = open(f"{self.tmp}/rcp.log", "a")
         self.rcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 15
@@ -107,11 +126,35 @@ class RinkDJ:
             if self.rcp.poll() is not None:
                 raise AssertionError("The RCP server stopped: " + self._tail("rcp.log"))
             try:
-                socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1).close()
-                return
+                conn = socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1)
             except OSError:
                 time.sleep(0.1)
+                continue
+            with conn:
+                if first:
+                    self._rcp_lines(conn, self.STANDARD_LANES)
+            return
         raise AssertionError("The RCP server did not start: " + self._tail("rcp.log"))
+
+    def _rcp_lines(self, conn, lines):
+        """Send RCP lines on a connection and check each is answered 202."""
+        conn.settimeout(5)
+        replies = conn.makefile("r", encoding="utf-8", newline="\r\n")
+        for line in lines:
+            conn.sendall((line + "\r\n").encode())
+            got = replies.readline().strip()
+            if not got.startswith("202"):
+                raise AssertionError(f"{line}: {got}")
+
+    @keyword
+    def seed_streaming_tracks(self, fixture):
+        """Put a fixture (clients/qt/tests/fixtures/NAME) as the RCP server's streaming tracks learned before
+        (DATA/rcp-streaming-tracks.json, #42): with no Spotify, the server knows them as after a restart. Takes effect
+        at the server's next start."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+        os.makedirs(f"{self.tmp}/rcp-data", exist_ok=True)
+        shutil.copyfile(ROOT / "clients/qt/tests/fixtures" / fixture, f"{self.tmp}/rcp-data/rcp-streaming-tracks.json")
 
     @keyword
     def stop_rcp_server(self):
@@ -131,6 +174,52 @@ class RinkDJ:
             self.engine.wait(5)
             self.engine = None
 
+    # ---------- the fake RCP server (clients/rcp-web/dev/fake.mjs): a game from OVR with invented names ----------
+
+    @keyword
+    def start_fake_rcp(self):
+        """Start the web screen's fake RCP server with RCP over TCP: lanes, sound-effect pads, a game followed from OVR
+        with events, line-ups and penalties (invented names), and test hooks (`Fake`)."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+        self.fake_http, self.rcp_port = _free_port(), _free_port()
+        log = open(f"{self.tmp}/fake.log", "a")
+        self.fake_proc = subprocess.Popen(["node", str(ROOT / "clients/rcp-web/dev/fake.mjs"), "--port", str(self.fake_http), "--tcp", str(self.rcp_port)],
+                                     stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.time() + 10
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1).close()
+                return
+            except OSError:
+                if time.time() > deadline:
+                    raise AssertionError("The fake RCP server did not start: " + self._tail("fake.log"))
+                time.sleep(0.1)
+
+    @keyword
+    def stop_fake_rcp(self):
+        if getattr(self, "fake_proc", None):
+            self.fake_proc.terminate()
+            self.fake_proc.wait(5)
+            self.fake_proc = None
+
+    @keyword
+    def fake(self, path):
+        """A test hook of the fake server, such as /fake/goal or /fake/storm?ms=50&for=10000."""
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.fake_http}{path}", timeout=5) as r:
+            r.read()
+
+    @keyword
+    def fake_commands(self, prefix=""):
+        """The commands the fake server received (without REQ tags) that start with `prefix`."""
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.fake_http}/fake/log", timeout=5) as r:
+            got = json.loads(r.read())["received"]
+        return [x["cmd"] for x in got if x["cmd"].startswith(prefix)]
+
+    @keyword
+    def fake_should_have_received(self, command, timeout="3s"):
+        self._wait(f"The fake server did not receive {command!r}", lambda: (command in self.fake_commands(), self.fake_commands()[-5:]), timeout)
+
     # ---------- the desktop client ----------
 
     @keyword
@@ -138,14 +227,16 @@ class RinkDJ:
         """Start rinkdj-desktop headless, connected to the engine, with its own settings folder; `extra` are more
         options, such as --rcp-terminal.
 
-        Its RCP connection goes to the RCP server when one was started, else to a port nobody listens on, so a
-        test never reaches a real server on this computer."""
+        Its RCP connection goes to the RCP server (or the fake one) when one was started, and In-game is then the RCP
+        screen (#14); else it has none (`--rcp off`), so a test never reaches a real server on this computer."""
         exe = os.environ.get("RINKDJ_DESKTOP", str(ROOT / "clients/qt/build/rinkdj-desktop"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
                    XDG_CONFIG_HOME=f"{self.tmp}/config", LANG="C.UTF-8")
+        # the Stream Deck helper the client starts when its setting is on (build: cargo build --release -p rinkdj-deck)
+        env.setdefault("RINKDJ_DECK", str(ROOT / "target/release/rinkdj-deck"))
         log = open(f"{self.tmp}/client.log", "a")
-        rcp = f"127.0.0.1:{self.rcp_port or _free_port()}"
+        rcp = f"127.0.0.1:{self.rcp_port}" if self.rcp_port else "off"
         self.client = subprocess.Popen([exe, "--engine", f"127.0.0.1:{self.engine_port}", "--automation", str(self.auto_port), "--rcp", rcp, *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
@@ -174,6 +265,15 @@ class RinkDJ:
             self.conn = None
 
     @keyword
+    def kill_client(self):
+        """Stop the client as a crash would: SIGKILL, with no chance to stop what it started."""
+        if self.client:
+            self.client.kill()
+            self.client.wait(5)
+            self.client = None
+            self.conn = None
+
+    @keyword
     def stop_everything(self):
         """Stop the client, the controller and the engine; keep their logs in the output folder."""
         self.stop_client()
@@ -182,10 +282,11 @@ class RinkDJ:
             self.controller = None
         self.stop_engine()
         self.stop_rcp_server()
+        self.stop_fake_rcp()
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
-            for name in ("engine.log", "client.log", "rcp.log"):
+            for name in ("engine.log", "client.log", "rcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             shutil.rmtree(self.tmp, ignore_errors=True)
@@ -226,12 +327,47 @@ class RinkDJ:
                 raise AssertionError(f"{what}; last seen: {last!r}")
             time.sleep(0.1)
 
+    def _stays(self, what, check, during):
+        """`check` holds for the whole of `during`, polled every 0.1 s: for what must not happen (a key that
+        does nothing, a press not held long enough yet), where there is no event to wait for."""
+        deadline = time.time() + _seconds(during)
+        while True:
+            ok, last = check()
+            if not ok:
+                raise AssertionError(f"{what}; seen: {last!r}")
+            if time.time() > deadline:
+                return
+            time.sleep(0.1)
+
+    @keyword
+    def keyword_should_keep_succeeding(self, during, name, *args):
+        """Run the keyword every 0.1 s for `during`; it must succeed every time."""
+        def check():
+            try:
+                BuiltIn().run_keyword(name, *args)
+                return True, None
+            except AssertionError as e:
+                return False, str(e)
+        self._stays(f"{name} failed within {during}", check, during)
+
     # ---------- what the user sees and does ----------
 
     @keyword
     def click(self, name, button="left"):
         """Click the item with this objectName, waiting up to 5 s for it to be there."""
         self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button) is not None, None), 5)
+
+    @keyword
+    def press_and_hold(self, name, seconds):
+        """Hold the mouse button down on the item for `seconds`, then let go (the 3 s undo)."""
+        self._call("press", name=name)
+        time.sleep(_seconds(seconds))
+        self._call("release", name=name)
+
+    @keyword
+    def resize_window(self, width, height):
+        self._call("resize", w=int(width), h=int(height))
+        time.sleep(0.5)
 
     @keyword
     def right_click(self, name):
@@ -288,6 +424,15 @@ class RinkDJ:
         return self._call("prop", name=name, prop=prop)["value"]
 
     @keyword
+    def item_property_should_be(self, name, prop, expected, timeout="3s"):
+        """Wait until an element's property, as text, is `expected` (true/false for a boolean)."""
+        def check():
+            v = self.get_property(name, prop)
+            got = str(v).lower() if isinstance(v, bool) else str(v)
+            return got == str(expected), got
+        self._wait(f"{name}.{prop} is not {expected!r}", check, timeout)
+
+    @keyword
     def visible_names(self, prefix):
         return self._call("names", prefix=prefix)["names"]
 
@@ -327,6 +472,48 @@ class RinkDJ:
 
     # ---------- the RCP connection and its terminal ----------
 
+    # ---------- the Stream Deck helper (SD-11, SD-12) ----------
+
+    @keyword
+    def deck_helper(self, key):
+        """A value of the client's Stream Deck helper: enabled, running, pid, rcp, deck, error, program, skin, brightness."""
+        return self._call("deck").get(key)
+
+    @keyword
+    def deck_helper_should_be(self, key, expected, timeout="5s"):
+        def check():
+            v = self.deck_helper(key)
+            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
+        self._wait(f"the deck helper's {key} is not {expected}", check, timeout)
+
+    @keyword
+    def deck_helper_config_should_be(self, key, expected, timeout="3s"):
+        """A value in the helper's own settings file, deck.json."""
+        def check():
+            with open(self.deck_helper("config")) as f:
+                v = json.load(f).get(key)
+            return str(v) == str(expected), v
+        self._wait(f"deck.json's {key} is not {expected}", check, timeout)
+
+    @keyword
+    def process_should_be_gone(self, pid, timeout="5s"):
+        """No process `pid` any more (a zombie waiting to be reaped counts as gone)."""
+        def check():
+            try:
+                with open(f"/proc/{int(pid)}/stat") as f:
+                    state = f.read().rsplit(")", 1)[1].split()[0]
+                return state == "Z", f"state {state}"
+            except (FileNotFoundError, ProcessLookupError):
+                # gone, also when it goes while /proc is read
+                return True, None
+        self._wait(f"process {pid} still runs", check, timeout)
+
+    @keyword
+    def process_command_line(self, pid):
+        """The command line of process `pid`, its arguments separated by spaces."""
+        with open(f"/proc/{int(pid)}/cmdline", "rb") as f:
+            return f.read().replace(b"\0", b" ").decode().strip()
+
     @keyword
     def rcp_should_be_connected(self, timeout="5s"):
         self._wait("The client's RCP connection is not up", lambda: (lambda r: (r["connected"], r))(self._call("state")["rcp"]), timeout)
@@ -349,6 +536,12 @@ class RinkDJ:
         t = self.rcp_log()
         if str(unexpected) in t:
             raise AssertionError(f"The RCP terminal shows {unexpected!r}: {t[-2000:]}")
+
+    @keyword
+    def rcp_log_should_count(self, text, at_least, timeout="3s"):
+        """Wait until the RCP terminal shows `text` at least `at_least` times."""
+        self._wait(f"The RCP terminal does not show {text!r} {at_least} times",
+                   lambda: (lambda n: (n >= int(at_least), n))(self.rcp_log().count(str(text))), timeout)
 
     @keyword
     def rcp_send(self, line):
@@ -437,6 +630,30 @@ class RinkDJ:
             v = self.engine_state(path)
             return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
         self._wait(f"engine {path} is not {expected}", check, timeout)
+
+    @keyword
+    def engine_state_should_stay(self, path, expected, during="1s"):
+        """The value stays `expected` for the whole of `during` (for what must not change)."""
+        def check():
+            v = self.engine_state(path)
+            return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
+        self._stays(f"engine {path} did not stay {expected}", check, during)
+
+    @keyword
+    def engine_state_should_change(self, path, before, timeout="3s"):
+        """Wait until the value differs from `before` (a slot's tracks after a reshuffle)."""
+        def check():
+            v = self.engine_state(path)
+            return json.dumps(v) != json.dumps(before), v
+        self._wait(f"engine {path} did not change", check, timeout)
+
+    @keyword
+    def engine_message_should_reach(self, type_, path, minimum, timeout="5s"):
+        """Wait until a number in the engine's last message of a type is at least `minimum` (a playhead)."""
+        def check():
+            v = self.engine_message(type_, path)
+            return v is not None and float(v) >= float(minimum), v
+        return self._wait(f"engine {type_} {path} did not reach {minimum}", check, timeout)
 
     @keyword
     def engine_deck_should_be(self, path, expected, timeout="3s"):

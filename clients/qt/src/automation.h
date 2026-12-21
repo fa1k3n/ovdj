@@ -4,6 +4,7 @@
 //
 //   {"op":"find","name":N}             exists, visible, enabled, text
 //   {"op":"click","name":N,"button":"left|right"}
+//   {"op":"press","name":N} / {"op":"release","name":N}   a mouse button held down on N and let go (a 3 s hold)
 //   {"op":"text","name":N}             the item's text, or its first descendant's that has one
 //   {"op":"prop","name":N,"prop":P}
 //   {"op":"type","name":N,"text":T}    sets a text field's text
@@ -13,9 +14,11 @@
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
 //   {"op":"state"}                     the game state the client holds, and whether it is connected; its RCP
 //                                      connection and the latest 200 messages the RCP terminal shows
-//   {"op":"settings"}                  skin, covers, engine
+//   {"op":"settings"}                  skin, covers, engine, deck
+//   {"op":"deck"}                      the Stream Deck helper: enabled, running, pid, rcp, deck, error, program
 //   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
 // Items are found in every window of the client: the main window first, then the others (the RCP terminal).
+//   {"op":"resize","w":W,"h":H}         the main window's size
 //   {"op":"quit"}
 
 #include <QJsonObject>
@@ -29,6 +32,7 @@ class EngineClient;
 class Settings;
 class RcpClient;
 class RcpLogView;
+class DeckHelper;
 
 class Automation : public QObject {
     Q_OBJECT
@@ -40,6 +44,7 @@ public:
     class Util *util = nullptr;
     RcpClient *rcp = nullptr;
     RcpLogView *rcpLog = nullptr;
+    DeckHelper *deck = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 

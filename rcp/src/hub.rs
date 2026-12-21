@@ -10,7 +10,8 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify};
 use crate::game::Game;
-use crate::line::{self, Addr, Command, PairWith, Refusal, SessionOp, SpotifyOp, Topic};
+use crate::gametype;
+use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
@@ -52,6 +53,8 @@ pub enum JobOp {
         clip: String,
         then: Command,
     },
+    /// A Spotify track's length, kept in the media index, with no reply: a game type loaded it (#49).
+    Learn(String),
 }
 
 /// What the Spotify edge gives back for a job.
@@ -66,9 +69,10 @@ pub enum Done {
     Refused(u16),
 }
 
-/// The status as RCP sends it: every field there, null when unknown.
+/// Spotify's status as RCP sends it (#39: a streaming service's, with `"service":"spotify"`): every field there,
+/// null when unknown.
 pub fn spotify_json(s: &spotify::Status) -> Value {
-    json!({"state": s.state, "user": s.user, "text": s.text, "url": s.url, "redirect": s.redirect, "sim": s.sim})
+    json!({"service": "spotify", "state": s.state, "user": s.user, "text": s.text, "url": s.url, "redirect": s.redirect, "sim": s.sim})
 }
 
 struct Client {
@@ -109,6 +113,11 @@ pub struct Hub {
     pub pairing: Pairing,
     /// Unix seconds at the hub's time 0, for when a screen was last seen.
     pub epoch: u64,
+    /// How many songs each lane was told to start (`Audio::Start`): the sound edge counts them too, so a report
+    /// about a song that has since been replaced is known for what it is.
+    takes: HashMap<Addr, u64>,
+    /// The file the venue (the channels) came from, for `setup` in the state; None: no file.
+    pub setup_file: Option<String>,
 }
 
 impl Hub {
@@ -132,6 +141,8 @@ impl Hub {
             warning: None,
             pairing: Pairing::fixed(),
             epoch: 0,
+            takes: HashMap::new(),
+            setup_file: None,
         };
         h.base = state::fingerprint(&h.show());
         h
@@ -144,7 +155,33 @@ impl Hub {
         if let Err(e) = self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(()))) {
             self.warn(format!("{e}: pair the screens again"));
         }
+        // The streaming tracks learned before (#42). Losing them costs only lookups again: no warning for the
+        // operator, a line in the log.
+        let tracks = self.store.tracks().and_then(|j| j.map(|j| serde_json::from_str::<state::Tracks>(&j).map_err(|e| e.to_string())).transpose());
+        match tracks {
+            Ok(Some(t)) => {
+                for t in t.tracks.into_iter().filter(|t| is_spotify(&t.clip)) {
+                    self.core.media.entry(t.clip).or_insert(ClipInfo { length: t.length, title: t.title, artist: t.artist });
+                }
+            }
+            Ok(None) => {}
+            Err(e) => eprintln!("the streaming tracks learned before are not read: {e}"),
+        }
         self
+    }
+
+    /// Every streaming track known, by title (then artist, then clip): `STREAMING TRACKS` (#42).
+    fn streaming_tracks(&self) -> Vec<state::SavedTrack> {
+        let mut v: Vec<state::SavedTrack> = self
+            .core
+            .media
+            .iter()
+            .filter(|(c, _)| is_spotify(c))
+            .map(|(c, i)| state::SavedTrack { clip: c.clone(), title: i.title.clone(), artist: i.artist.clone(), length: i.length })
+            .collect();
+        let key = |t: &state::SavedTrack| (t.title.as_deref().unwrap_or("").to_lowercase(), t.artist.as_deref().unwrap_or("").to_lowercase());
+        v.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| a.clip.cmp(&b.clip)));
+        v
     }
 
     /// Pair with these: the operating system's random bytes in the server.
@@ -167,9 +204,21 @@ impl Hub {
 
     /// Start from a saved state, nothing playing. Gives the audio instructions for its levels and curves.
     pub fn restore(&mut self, st: state::State) -> Vec<Audio> {
+        let lost = state::channels_missing(&self.core, &st.show);
+        if !lost.is_empty() {
+            let list = lost.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+            let (s, have) = if lost.len() == 1 { ("", "is") } else { ("s", "are") };
+            self.warn(format!(
+                "The saved state has lanes on channel{s} {list}, which {have} not in this server's setup (default.toml): those lanes are left out"
+            ));
+        }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
         audio.extend(state::apply_show(&mut self.core, &st.show));
         state::apply_match(&mut self.game, &st.show.match_);
+        // Without one saved, the connection stays as the server was started (`--ovr`).
+        if let Some(on) = st.ovr {
+            self.game.on = on;
+        }
         self.manual = st.show.match_.clone();
         self.session = st.session;
         self.base = st.base;
@@ -201,11 +250,18 @@ impl Hub {
     /// The show as it is: what a session holds.
     fn show(&mut self) -> state::Show {
         if !self.game.connected {
-            self.manual =
-                SavedMatch { game: self.game.game.clone(), score: self.game.score, period: self.game.period, clock: self.game.clock.clone() };
+            self.manual = SavedMatch {
+                game: self.game.game.clone(),
+                score: self.game.score,
+                period: self.game.period,
+                clock: self.game.clock.clone(),
+                ..SavedMatch::default()
+            };
         } else {
             self.manual.game = self.game.game.clone();
         }
+        let saved = |t: &Option<crate::ovr::Team>| t.as_ref().map(state::SavedTeam::from);
+        (self.manual.home, self.manual.away) = (saved(&self.game.hand.0), saved(&self.game.hand.1));
         state::show(&self.core, &self.manual)
     }
 
@@ -219,6 +275,7 @@ impl Hub {
             session: self.session.clone(),
             base: self.base.clone(),
             mixer: state::mixer(&self.core),
+            ovr: Some(self.game.on),
             show: self.show(),
         };
         serde_json::to_string_pretty(&st).expect("the state as JSON")
@@ -254,8 +311,21 @@ impl Hub {
         self.game.state(&mut state);
         state.insert("session".into(), self.session_json());
         state.insert("warning".into(), self.warning.clone().into());
-        state.insert("spotify".into(), self.spotify.clone());
+        state.insert("streaming".into(), self.streaming_json());
+        state.insert("setup".into(), self.setup_json());
         state
+    }
+
+    /// Every streaming service's status by its name, as `STREAMING` and the state give it (only Spotify is built).
+    fn streaming_json(&self) -> Value {
+        json!({"spotify": self.spotify})
+    }
+
+    /// The venue as the server read it: the file, and what to tell the operator when it set up no channels.
+    fn setup_json(&self) -> Value {
+        let file = self.setup_file.as_deref().unwrap_or("default.toml");
+        let message = self.core.channels.is_empty().then(|| format!("No channels set up: add [[channel]] to {file} and restart the server"));
+        json!({"file": self.setup_file, "message": message})
     }
 
     /// A screen on the server's own machine: trusted.
@@ -344,15 +414,30 @@ impl Hub {
             }
         }
         match cmd {
-            Command::Spotify(SpotifyOp::Status) => vec![ok(201), self.spotify.to_string()],
-            Command::Spotify(_) if !spotify_on => vec![format!("503 {name} FAILED")],
-            Command::Spotify(op) => {
+            Command::Streaming(StreamingOp::Status) => vec![ok(201), self.streaming_json().to_string()],
+            // Only Spotify is built (#39): another service is not available here.
+            Command::Streaming(StreamingOp::Service(s, _)) if s != "SPOTIFY" => vec![format!("404 {name} ERROR")],
+            // A link no service knows.
+            Command::Streaming(StreamingOp::Link(l)) if spotify::parse_link(&l).is_none() => vec![format!("403 {name} ERROR")],
+            Command::Streaming(StreamingOp::Service(_, ServiceOp::Status)) => vec![ok(201), self.spotify.to_string()],
+            // What is known is known with the service off too.
+            Command::Streaming(StreamingOp::Tracks) => reply_lines(
+                name,
+                Reply::List(
+                    self.streaming_tracks()
+                        .into_iter()
+                        .map(|t| json!({"clip": t.clip, "title": t.title, "artist": t.artist, "length": t.length}).to_string())
+                        .collect(),
+                ),
+            ),
+            Command::Streaming(_) if !spotify_on => vec![format!("503 {name} FAILED")],
+            Command::Streaming(op) => {
                 out.jobs.push(job(match op {
-                    SpotifyOp::Login => JobOp::Login,
-                    SpotifyOp::Code(u) => JobOp::Code(u),
-                    SpotifyOp::Logout => JobOp::Logout,
-                    SpotifyOp::Link(l) => JobOp::Link(l),
-                    SpotifyOp::Status => unreachable!("answered above"),
+                    StreamingOp::Service(_, ServiceOp::Login) => JobOp::Login,
+                    StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u),
+                    StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
+                    StreamingOp::Link(l) => JobOp::Link(l),
+                    StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status) => unreachable!("answered above"),
                 }));
                 Vec::new()
             }
@@ -480,6 +565,10 @@ impl Hub {
                 vec![ok(201), Value::Object(state).to_string()]
             }
             Command::Info(None) => vec![ok(201), Value::Object(self.full_state(now)).to_string()],
+            Command::GameType(op) => match self.gametype_op(op, id, now, fx, out) {
+                Ok(json) => vec![ok(201), json.to_string()],
+                Err(r) => vec![format!("{} {name} ERROR {}", r.code, r.why).trim_end().to_string()],
+            },
             Command::Session(op) => match self.session_op(op, now, fx, out) {
                 Ok(reply) => reply_lines(name, reply),
                 Err(500) => vec![format!("500 {name} FAILED")],
@@ -516,7 +605,16 @@ impl Hub {
                     *fx = f;
                     reply_lines(name, reply)
                 }
-                Err(code) => vec![format!("{code} {name} ERROR")],
+                Err(code) => {
+                    // A lane on a channel the venue lacks: the reason, for the one setting it up.
+                    let why = match &cmd {
+                        Command::Lane(LaneOp::Add { addr, .. }) if code == 401 && !self.core.channels.contains_key(&addr.channel) => {
+                            format!(" channel {} is not in this server's setup (default.toml)", addr.channel)
+                        }
+                        _ => String::new(),
+                    };
+                    vec![format!("{code} {name} ERROR{why}")]
+                }
             },
         }
     }
@@ -524,11 +622,23 @@ impl Hub {
     fn session_op(&mut self, op: SessionOp, now: u64, fx: &mut Fx, out: &mut Out) -> Result<Reply, u16> {
         match op {
             SessionOp::Info => Ok(Reply::One(self.session_json().to_string())),
+            // With the teams shown when it was saved (else those set by hand) and how many songs and lanes it holds (#77).
             SessionOp::List => Ok(Reply::List(
                 self.store
                     .list()
                     .into_iter()
-                    .map(|f| json!({"name": f.name, "saved": f.saved, "game": f.show.match_.game, "score": {"home": f.show.match_.score.0, "away": f.show.match_.score.1}}).to_string())
+                    .map(|f| {
+                        let m = &f.show.match_;
+                        let (home, away) = f.teams.clone().unwrap_or((m.home.clone(), m.away.clone()));
+                        let team = |t: Option<state::SavedTeam>| t.map_or(Value::Null, |t| json!({"name": t.name, "code": t.code}));
+                        let lanes = f.show.lanes.values().flat_map(|l| l.values());
+                        let songs: usize = lanes.clone().map(|l| l.cued.iter().count() + l.waiting.len() + l.played.len()).sum();
+                        json!({
+                            "name": f.name, "saved": f.saved, "game": m.game, "score": {"home": m.score.0, "away": m.score.1},
+                            "home": team(home), "away": team(away), "songs": songs, "lanes": lanes.count(),
+                        })
+                        .to_string()
+                    })
                     .collect(),
             )),
             SessionOp::Save { name, overwrite } => {
@@ -541,7 +651,9 @@ impl Hub {
                 }
                 let show = self.show();
                 let base = state::fingerprint(&show);
-                if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show }) {
+                let shown = |side: &str| serde_json::from_value::<state::SavedTeam>(self.game.json()[side].clone()).ok();
+                let teams = Some((shown("home"), shown("away")));
+                if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show, teams }) {
                     self.warn_into(e, out);
                     return Err(500);
                 }
@@ -573,7 +685,9 @@ impl Hub {
                             l.played.clear();
                         }
                     }
-                    file.show.match_ = SavedMatch::default();
+                    // The teams stay: a new game, mostly the same teams (#77).
+                    let m = &file.show.match_;
+                    file.show.match_ = SavedMatch { home: m.home.clone(), away: m.away.clone(), ..SavedMatch::default() };
                 }
                 self.replace(&file.show, now, fx);
                 self.session = Some(file.name);
@@ -588,10 +702,18 @@ impl Hub {
                 let mut show = self.show();
                 for lanes in show.lanes.values_mut() {
                     for l in lanes.values_mut() {
-                        *l = state::SavedLane { cued: None, waiting: Vec::new(), played: Vec::new(), starts: Default::default(), ..l.clone() };
+                        *l = state::SavedLane {
+                            cued: None,
+                            waiting: Vec::new(),
+                            played: Vec::new(),
+                            starts: Default::default(),
+                            ends: Default::default(),
+                            ..l.clone()
+                        };
                     }
                 }
-                show.match_ = SavedMatch::default();
+                // The match from 0–0; the teams set by hand stay, as on the engine (#77).
+                show.match_ = SavedMatch { home: show.match_.home.clone(), away: show.match_.away.clone(), ..SavedMatch::default() };
                 self.replace(&show, now, fx);
                 self.session = None;
                 self.base = state::fingerprint(&self.show());
@@ -612,6 +734,35 @@ impl Hub {
                     self.base = String::new();
                 }
                 Ok(Reply::Ok)
+            }
+        }
+    }
+
+    /// `GAMETYPE`: a game type checked, loaded (every screen gets the whole state again, as after SESSION LOAD), or
+    /// the lanes as one.
+    fn gametype_op(&mut self, op: GameTypeOp, id: Id, now: u64, fx: &mut Fx, out: &mut Out) -> Result<Value, gametype::Refused> {
+        let spotify_on = self.spotify["state"] != "off";
+        let bad = |why: String| gametype::Refused { code: 403, why };
+        match op {
+            GameTypeOp::Get(name) => {
+                let name = name.or_else(|| self.session.clone()).unwrap_or_default();
+                Ok(gametype::to_json(&gametype::from_core(&self.core, &name)))
+            }
+            GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?, spotify_on),
+            GameTypeOp::Load(json) => {
+                let gt = gametype::parse(&json).map_err(bad)?;
+                let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
+                fx.audio.extend(loaded.audio);
+                for clip in loaded.learn {
+                    out.jobs.push(Job { client: id, req: None, name: "GAMETYPE".into(), op: JobOp::Learn(clip) });
+                }
+                let mut st = match self.core.info(None, now) {
+                    Ok(Value::Object(m)) => m,
+                    _ => Map::new(),
+                };
+                self.game.state(&mut st);
+                fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
+                Ok(json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing}))
             }
         }
     }
@@ -654,17 +805,20 @@ impl Hub {
 
     fn events(&mut self, events: Vec<Event>) -> Out {
         let mut out = Out::default();
-        self.send(Fx { events, audio: Vec::new() }, &mut out);
+        self.send(Fx { events, ..Fx::default() }, &mut out);
         out
     }
 
     /// Send events to the screens subscribed to their topics, with their `seq` and the server's `rev`.
     fn send(&mut self, fx: Fx, out: &mut Out) {
-        out.audio.extend(fx.audio);
+        self.audio(fx.audio, out);
         let changed = !fx.events.is_empty();
         for e in fx.events {
             self.rev += 1;
             self.broadcast(&e, true, out);
+        }
+        for w in fx.warnings {
+            self.warn_into(w, out);
         }
         if changed {
             self.persist(out);
@@ -686,13 +840,13 @@ impl Hub {
         }
     }
 
-    /// Spotify's status changed: `101 SPOTIFY` on STATE when it is news.
+    /// Spotify's status changed: `101 STREAMING` (with `"service":"spotify"`) on STATE when it is news.
     pub fn spotify_status(&mut self, status: Value, now: u64) -> Out {
         let mut out = self.tick(now);
         if status != self.spotify {
             self.spotify = status.clone();
             let Value::Object(body) = status else { return out };
-            self.send(Fx { events: vec![Event { name: "SPOTIFY", topic: Topic::State, body }], audio: Vec::new() }, &mut out);
+            self.send(Fx { events: vec![Event { name: "STREAMING", topic: Topic::State, body }], ..Fx::default() }, &mut out);
         }
         out
     }
@@ -710,15 +864,26 @@ impl Hub {
     pub fn spotify_done(&mut self, job: Job, done: Done, now: u64) -> Out {
         let mut out = self.tick(now);
         if let Done::Tracks(ts) = &done {
+            let mut new = false;
             for t in ts {
                 let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()) };
-                self.core.media.insert(t.uri.clone(), info);
+                new |= self.core.media.insert(t.uri.clone(), info.clone()).is_none_or(|old| old != info);
+            }
+            // Kept for the next start (#42).
+            if new {
+                let json =
+                    serde_json::to_string(&state::Tracks { version: state::VERSION, tracks: self.streaming_tracks() }).expect("tracks as JSON");
+                if let Err(e) = self.store.put_tracks(json) {
+                    eprintln!("{e}");
+                }
             }
         }
         let name = job.name.as_str();
         let refused = |code: u16| vec![format!("{code} {name} {}", if code >= 500 { "FAILED" } else { "ERROR" })];
         let mut fx = Fx::default();
         let mut reply = match (job.op, done) {
+            // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
+            (JobOp::Learn(_), _) => Vec::new(),
             (_, Done::Refused(code)) => refused(code),
             (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
                 Ok((r, f)) => {
@@ -736,7 +901,7 @@ impl Hub {
             (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
-        if self.clients.contains_key(&job.client) {
+        if self.clients.contains_key(&job.client) && !reply.is_empty() {
             if let Some(req) = &job.req {
                 reply[0] = format!("RES {req} {}", reply[0]);
                 let key = self.key(job.client);
@@ -749,11 +914,40 @@ impl Hub {
     }
 
     /// The audio engine could not play the song in `lane` (a missing file, one it cannot decode): it ends
-    /// `FAILED` and the next song is cued.
+    /// `FAILED` and the next song is cued; an AUTO lane starts it (and warns after a whole round of failures).
     pub fn failed(&mut self, lane: Addr, now: u64) -> Out {
         let mut out = self.tick(now);
         let fx = self.core.failed(lane, now);
         self.send(fx, &mut out);
+        out
+    }
+
+    /// Audio instructions out, each lane's starts counted (see [`Hub::position`]).
+    fn audio(&mut self, audio: Vec<Audio>, out: &mut Out) {
+        for a in &audio {
+            if let Audio::Start { lane, .. } = a {
+                *self.takes.entry(*lane).or_default() += 1;
+            }
+        }
+        out.audio.extend(audio);
+    }
+
+    /// The sound edge says where the song it started as lane `lane`'s `take`-th is: `ms` from the samples played,
+    /// and the file's real length when it knows it. A report about an earlier song in the lane is dropped.
+    pub fn position(&mut self, lane: Addr, take: u64, ms: u64, length: Option<u64>, now: u64) -> Out {
+        if self.takes.get(&lane) == Some(&take) {
+            self.core.heard(lane, ms, length, now);
+        }
+        self.tick(now)
+    }
+
+    /// The sound of lane `lane`'s `take`-th song ran out: it finished (see [`Core::ended`]).
+    pub fn ended(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if self.takes.get(&lane) == Some(&take) {
+            let fx = self.core.ended(lane, now);
+            self.send(fx, &mut out);
+        }
         out
     }
 
@@ -765,14 +959,21 @@ impl Hub {
         out
     }
 
-    /// The sound output of a channel changed. When it is back, the audio engine is told again what should sound.
+    /// The channel's first sound output changed (see [`Hub::output_of`]).
     pub fn output(&mut self, channel: u32, state: &str, error: Option<String>, now: u64) -> Out {
+        self.output_of(channel, 1, state, error, None, now)
+    }
+
+    /// Output `n` (from 1) of a channel changed; `name` is the device's description when the edge found it. When
+    /// the channel had no output left and one is back, the audio engine is told again what should sound.
+    pub fn output_of(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>, now: u64) -> Out {
         let mut out = self.tick(now);
-        let was = self.core.channels.get(&channel).and_then(|c| c.output.as_ref()).map(|o| o.state.clone());
-        let fx = self.core.set_output(channel, state, error);
+        let was = self.core.output_up(channel);
+        let fx = self.core.set_output(channel, n, state, error, name);
         self.send(fx, &mut out);
-        if state == "ok" && was.as_deref() != Some("ok") {
-            out.audio.extend(self.core.replay(channel, now));
+        if !was && self.core.output_up(channel) {
+            let replay = self.core.replay(channel, now);
+            self.audio(replay, &mut out);
         }
         out
     }
@@ -841,7 +1042,7 @@ mod tests {
     use crate::core::ClipInfo;
 
     fn hub() -> (Hub, Id) {
-        let mut core = Core::new();
+        let mut core = crate::script::standard();
         core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None });
         let mut h = Hub::new(core);
         let id = h.connect();
@@ -850,6 +1051,37 @@ mod tests {
     }
     fn lines(out: &Out) -> Vec<&str> {
         out.lines.iter().map(|(_, l)| l.as_str()).collect()
+    }
+
+    /// Requirements: RP-17.
+    #[test]
+    fn the_audio_reports_a_song_and_a_report_about_an_earlier_one_is_dropped() {
+        let (mut h, _) = hub();
+        h.core.audio_timing = true;
+        let lane = Addr { channel: 1, layer: Some(60) };
+        h.line(1, "PLAY 1-60 goals/a", 0);
+        h.position(lane, 1, 1_000, Some(103_000), 1_500);
+        assert_eq!(h.core.running(2_000), [(lane, 1_500)], "where the audio is, not the clock");
+        // The song is played again: a late report about take 1 changes nothing.
+        h.line(1, "STOP 1-60", 3_000);
+        h.line(1, "PLAY 1-60 goals/a", 3_000);
+        h.position(lane, 1, 90_000, None, 3_100);
+        assert!(h.ended(lane, 1, 3_100).lines.is_empty());
+        assert_eq!(h.core.running(3_100), [(lane, 100)]);
+        h.position(lane, 2, 50, None, 3_100);
+        let out = h.ended(lane, 2, 3_200);
+        assert_eq!(lines(&out)[0], "101 END");
+        assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
+    }
+
+    #[test]
+    fn a_replayed_lane_counts_as_a_take() {
+        let (mut h, _) = hub();
+        h.line(1, "PLAY 1-60 goals/a", 0);
+        h.output(1, "lost", None, 1_000);
+        let out = h.output(1, "ok", None, 2_000);
+        assert_eq!(out.audio.len(), 1);
+        assert_eq!(h.takes[&Addr { channel: 1, layer: Some(60) }], 2);
     }
 
     #[test]
@@ -861,12 +1093,19 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""reason":"FAILED""#), "{:?}", lines(&out));
     }
 
+    /// Requirements: RP-42.
     #[test]
     fn the_output_is_an_event_and_its_return_replays_the_lanes() {
         let (mut h, id) = hub();
         h.line(id, "PLAY 1-60 goals/a", 0);
         let out = h.output(1, "lost", Some("unplugged".into()), 1_000);
-        assert_eq!(lines(&out), ["101 OUTPUT", r#"{"seq":3,"rev":3,"channel":1,"output":"lost","error":"unplugged"}"#]);
+        assert_eq!(
+            lines(&out),
+            [
+                "101 OUTPUT",
+                r#"{"seq":3,"rev":3,"channel":1,"output":"lost","error":"unplugged","outputs":[{"output":1,"name":"default","state":"lost","muted":false,"error":"unplugged"}]}"#
+            ]
+        );
         assert!(out.audio.is_empty());
         let out = h.output(1, "ok", None, 4_000);
         assert_eq!(
@@ -877,6 +1116,7 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""output":{"state":"ok","error":null}"#), "{:?}", lines(&out));
     }
 
+    /// Requirements: RP-11, RP-12.
     #[test]
     fn stop_without_mix_is_instant_and_a_channel_is_no_lane() {
         let (mut h, id) = hub();
@@ -886,6 +1126,70 @@ mod tests {
         assert!(out.audio.is_empty(), "the song plays on");
         let out = h.line(id, "STOP 1-60", 2_000);
         assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
+    }
+
+    /// Requirements: RP-59.
+    #[test]
+    fn with_no_channels_the_state_says_so_and_a_lane_on_a_missing_channel_says_why() {
+        let mut hub = Hub::new(Core::new());
+        let id = hub.connect();
+        let out = hub.line(id, "INFO", 0);
+        let state: Value = serde_json::from_str(&out.lines[1].1).unwrap();
+        assert_eq!(state["channels"], json!({}));
+        assert_eq!(state["setup"]["file"], Value::Null);
+        assert!(state["setup"]["message"].as_str().unwrap().starts_with("No channels set up"), "{state}");
+        let out = hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0);
+        assert_eq!(lines(&out), ["401 LANE ERROR channel 3 is not in this server's setup (default.toml)"]);
+
+        let mut hub = Hub::new(Core::with_channels([1, 3]));
+        hub.setup_file = Some("/etc/rinkdj/default.toml".into());
+        let id = hub.connect();
+        let state: Value = serde_json::from_str(&hub.line(id, "INFO", 0).lines[1].1).unwrap();
+        assert_eq!(state["setup"], json!({"file": "/etc/rinkdj/default.toml", "message": null}));
+        assert_eq!(lines(&hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0)), ["202 LANE OK"]);
+        assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR"], "only LANE ADD names the channel");
+    }
+
+    /// Requirements: RP-33, RP-58.
+    #[test]
+    fn a_saved_state_with_lanes_on_a_channel_the_venue_lacks_warns() {
+        let mut from = Hub::new(crate::script::standard());
+        let id = from.connect();
+        from.line(id, "MIXER 1 DUCK 0.5", 0);
+        let st: state::State = serde_json::from_str(&from.state_json()).unwrap();
+        let mut hub = Hub::new(Core::with_channels([1]));
+        hub.restore(st);
+        assert_eq!(hub.core.channels[&1].lanes.len(), 6, "the saved lanes win");
+        let w = hub.warning.clone().expect("a warning");
+        assert!(w.contains("channel 2,") && w.contains("left out"), "{w}");
+    }
+
+    /// `--ovr` is only the first start's value: a saved state's on/off wins, and a state from before #40 (none
+    /// saved) keeps the value the server was started with.
+    /// Requirements: RP-80.
+    #[test]
+    fn the_ovr_connection_is_saved_and_the_start_value_only_a_default() {
+        let mut from = Hub::new(crate::script::standard());
+        from.game.poller = true;
+        let id = from.connect();
+        assert_eq!(lines(&from.line(id, "MATCH OVR ON", 0)), ["202 MATCH OK"]);
+        let saved: Value = serde_json::from_str(&from.state_json()).unwrap();
+        assert_eq!(saved["ovr"], json!(true));
+        let back = |json: &Value, start: bool| {
+            let mut hub = Hub::new(crate::script::standard());
+            hub.game.on = start;
+            hub.restore(serde_json::from_value(json.clone()).unwrap());
+            hub.game.on
+        };
+        assert!(back(&saved, false), "saved on, started without --ovr");
+        from.line(id, "MATCH OVR OFF", 0);
+        let off: Value = serde_json::from_str(&from.state_json()).unwrap();
+        assert!(!back(&off, true), "saved off, started with --ovr");
+        let mut old = off.clone();
+        old.as_object_mut().unwrap().remove("ovr");
+        assert!(back(&old, true) && !back(&old, false), "none saved: as started");
+        // Not in a session, so on/off is no unsaved change.
+        assert_eq!(from.session_json()["modified"], json!(false));
     }
 
     #[test]
@@ -900,6 +1204,71 @@ mod tests {
             assert_eq!(state["match"]["penalties"], json!([]), "{cmd}");
             assert_eq!(state["match"]["polling"], false, "{cmd}");
             assert_eq!(state["match"]["ovr"], false, "{cmd}");
+            assert_eq!(state["match"]["on"], false, "{cmd}");
         }
+    }
+
+    /// Requirements: RP-52, RP-79.
+    #[test]
+    fn streaming_state_is_by_service() {
+        let (mut h, id) = hub();
+        let state: Value = serde_json::from_str(&h.line(id, "INFO", 0).lines[1].1).unwrap();
+        assert_eq!(state["streaming"]["spotify"]["service"], "spotify");
+        assert_eq!(state["streaming"]["spotify"]["state"], "off");
+        assert!(state.get("spotify").is_none(), "only under streaming");
+        // No Spotify here: the status is read, the rest refused; another service is not available at all.
+        assert_eq!(lines(&h.line(id, "STREAMING SPOTIFY LOGIN", 0)), ["503 STREAMING FAILED"]);
+        assert_eq!(lines(&h.line(id, "STREAMING LINK spotify:track:7ouMYWpwJ422jRcDASZB7P", 0)), ["503 STREAMING FAILED"]);
+        assert_eq!(lines(&h.line(id, "STREAMING TIDAL", 0)), ["404 STREAMING ERROR"]);
+        // A new status is an event with its service, and the state follows it.
+        let mut on = spotify_json(&spotify::Status::off("x"));
+        on["state"] = "ready".into();
+        let out = h.spotify_status(on.clone(), 0);
+        assert_eq!(lines(&out)[0], "101 STREAMING");
+        let event: Value = serde_json::from_str(lines(&out)[1]).unwrap();
+        assert_eq!((event["service"].as_str(), event["state"].as_str()), (Some("spotify"), Some("ready")));
+        let out = h.line(id, "STREAMING", 0);
+        assert_eq!(lines(&out)[0], "201 STREAMING OK");
+        assert_eq!(serde_json::from_str::<Value>(lines(&out)[1]).unwrap(), json!({"spotify": on}));
+    }
+
+    /// Requirements: RP-81, RP-82.
+    #[test]
+    fn the_streaming_tracks_learned_are_listed_and_kept_over_a_restart() {
+        let disk = MemStore::default();
+        let start = || {
+            let mut core = crate::script::standard();
+            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None });
+            let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
+            let id = h.connect();
+            (h, id)
+        };
+        let (mut h, id) = start();
+        // Nothing learned yet: an empty list, with Spotify off too. Files are not streaming tracks.
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), ["200 STREAMING OK", ""]);
+        let track = |id: &str, title: &str, artist: &str| spotify::Track {
+            uri: format!("spotify:track:{id}"),
+            title: title.into(),
+            artist: artist.into(),
+            ms: 200_000,
+        };
+        let job = Job { client: id, req: None, name: "STREAMING".into(), op: JobOp::Link("spotify:album:x".into()) };
+        let tracks = vec![track("b", "Rock The Rink", "The Zambonis"), track("a", "Organ Fanfare", "Blue Line Band")];
+        h.spotify_done(job, Done::Tracks(tracks), 0);
+        let listed = [
+            r#"{"clip":"spotify:track:a","title":"Organ Fanfare","artist":"Blue Line Band","length":200000}"#,
+            r#"{"clip":"spotify:track:b","title":"Rock The Rink","artist":"The Zambonis","length":200000}"#,
+        ];
+        let want: Vec<&str> = ["200 STREAMING OK"].into_iter().chain(listed).chain([""]).collect();
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want, "by title");
+        // After a restart they are known still: listed, and CINF has their title and artist.
+        let (mut h, id) = start();
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want);
+        let out = h.line(id, "CINF spotify:track:b", 0);
+        assert_eq!(serde_json::from_str::<Value>(lines(&out)[1]).unwrap()["title"], "Rock The Rink");
+        // A damaged file is left alone: nothing known, and the server runs.
+        disk.clone().put_tracks("{".into()).unwrap();
+        let (mut h, id) = start();
+        assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), ["200 STREAMING OK", ""]);
     }
 }
