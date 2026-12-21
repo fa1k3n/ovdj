@@ -209,9 +209,9 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
         || format!("{who}: song {} in \"clips\" must be a name like \"goals/rock-the-rink\" or {{\"clip\": name, \"seek\": ms, \"end\": ms}}", n + 1);
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= 500 && !s.chars().any(char::is_control);
     match c {
-        Value::String(s) if ok(s) => Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None }, None)),
+        Value::String(s) if ok(s) => Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None, fade: None }, None)),
         Value::Object(o) => {
-            if o.keys().any(|k| !["clip", "seek", "end", "length", "auto", "mix", "delay"].contains(&k.as_str())) {
+            if o.keys().any(|k| !["clip", "seek", "end", "length", "auto", "mix", "delay", "fade"].contains(&k.as_str())) {
                 return Err(bad());
             }
             let s = o.get("clip").and_then(Value::as_str).filter(|s| ok(s)).ok_or_else(bad)?;
@@ -233,11 +233,11 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
                 None | Some(Value::Null) => false,
                 Some(v) => v.as_bool().ok_or_else(bad)?,
             };
-            let (length, mix, delay) = (ms("length")?, ms("mix")?, ms("delay")?);
+            let (length, mix, delay, fade) = (ms("length")?, ms("mix")?, ms("delay")?, ms("fade")?);
             if length == Some(0) || length.is_some() && end.is_some() || delay.is_some() && (!auto || mix.is_some()) {
                 return Err(bad());
             }
-            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay }, end))
+            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay, fade }, end))
         }
         _ => Err(bad()),
     }
@@ -271,7 +271,7 @@ pub fn to_json(gt: &GameType) -> Value {
                     if c.seek > 0 {
                         v["seek"] = c.seek.into();
                     }
-                    for (k, ms) in [("end", *end), ("length", c.length), ("mix", c.mix), ("delay", c.delay)] {
+                    for (k, ms) in [("end", *end), ("length", c.length), ("mix", c.mix), ("delay", c.delay), ("fade", c.fade)] {
                         if let Some(ms) = ms {
                             v[k] = ms.into();
                         }

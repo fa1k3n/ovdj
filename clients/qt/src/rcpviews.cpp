@@ -443,6 +443,11 @@ QVariantList RcpViews::waveform(const QString &clip) {
     return {};
 }
 
+QList<int> RcpViews::nowBars(int n) {
+    const RcpRules::Mix &m = m_game->nowMix();
+    return m.parts.isEmpty() ? RcpRules::waveBars("idle", n) : RcpRules::mixBars(m, n, [this](const QString &clip) { return waveform(clip); });
+}
+
 // ---------- Sessions ----------
 
 static QString sessionKey(const QString &name) { return name.toLower().remove(QRegularExpression("[^\\p{L}\\p{N}]")); }

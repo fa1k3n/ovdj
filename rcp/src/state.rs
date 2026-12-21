@@ -40,6 +40,8 @@ pub struct SavedCue {
     pub auto: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -172,12 +174,12 @@ pub struct SessionFile {
 }
 
 pub(crate) fn cue(c: &Cue) -> SavedCue {
-    let Piece { length, auto, delay } = c.piece;
-    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, length, auto, delay }
+    let Piece { length, auto, delay, fade } = c.piece;
+    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, length, auto, delay, fade }
 }
 
 fn unsave(c: &SavedCue) -> Cue {
-    Cue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, piece: Piece { length: c.length, auto: c.auto, delay: c.delay } }
+    Cue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, piece: Piece { length: c.length, auto: c.auto, delay: c.delay, fade: c.fade } }
 }
 
 /// A lane as saved: the song playing (or paused, or covered) is cued again at its start point.

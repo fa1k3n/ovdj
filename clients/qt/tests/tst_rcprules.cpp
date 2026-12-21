@@ -1,6 +1,7 @@
 // The RCP In-game screen's operator rules (DC-24 to DC-30), the cases of the web screen's clients/rcp-web/dev/test.mjs.
 #include "rcprules.h"
 
+#include <QJsonObject>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -141,6 +142,36 @@ private slots:
         QCOMPARE(laneView(J(R"({"waiting":[{"clip":"w"}]})")).st, "cued");
         QCOMPARE(laneView({}).st, "empty");
         QVERIFY(played(J(R"({"played":[{"clip":"b"}]})"), "b"));
+    }
+    void aMixIsOne() { // DC-58
+        const auto lane = [](const char *json) { return QJsonDocument::fromJson(json).object(); };
+        const auto length = [](const QString &) { return qint64(100000); };
+        const QJsonObject l = lane(R"({"foreground":{"clip":"b","position":21000,"length":30000,"seek":20000,"end":30000,"auto":true,"mix":0},
+          "played":[{"clip":"a","seek":0,"end":10000},{"clip":"x","auto":true}],
+          "background":{"clip":"a","seek":40000,"end":60000,"auto":true,"mix":4000,"fade":5000},"waiting":[{"clip":"c","seek":0}]})");
+        const Mix m = mixOf(l, length);
+        QCOMPARE(m.parts.size(), 3); // not the mix before it, nor the next press
+        QCOMPARE(m.now, 1);
+        QCOMPARE(QList<qint64>({m.parts[0].at, m.parts[1].at, m.parts[2].at, m.length}), QList<qint64>({0, 10000, 16000, 36000}));
+        QCOMPARE(m.position(21000), 11000);
+        QCOMPARE(m.parts[2].fade, 4000);
+        // a loud first song, a silent second, then the first one's own later part, going down at the end
+        const auto peaks = [](const QString &c) { return c == "a" ? QVariantList({50, 50, 50, 50, 100, 100, 100, 100, 100, 100}) : QVariantList({0, 0}); };
+        const QList<int> bars = mixBars(m, 36, peaks);
+        QCOMPARE(bars[5], 50);
+        QCOMPARE(bars[12], 4);
+        QVERIFY(bars[17] > 20 && bars[17] < 60); // in the crossfade
+        QCOMPARE(bars[25], 100);
+        QVERIFY(bars[35] < 20);
+        // the same picture whichever part plays
+        Mix other = m;
+        other.now = 2;
+        QCOMPARE(other.key(), m.key());
+        // a song alone is whole, with its place in it
+        const Mix one = mixOf(lane(R"({"foreground":{"clip":"a","position":15000,"length":100000},"played":[{"clip":"b"}],"waiting":[],"starts":{"a":10000}})"), length);
+        QCOMPARE(one.parts.size(), 1);
+        QCOMPARE(one.position(15000), 15000);
+        QVERIFY(mixOf(lane(R"({"foreground":null})"), length).parts.isEmpty());
     }
     // DC-34 the standby output (#60), as the web screen's RW-25 cases
     void standbyOutput() {

@@ -52,8 +52,10 @@ Rectangle {
                 x: play.padL; y: play.padT; width: play.leftW; height: 108
                 radius: 13; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5
                 readonly property var n: RcpGame.now
-                RcpCover {
+                RcpFadeCover {
                     id: npCover
+                    objectName: "rcp-np-cover"
+                    fade: () => np.n.fade || 0
                     x: 16; anchors.verticalCenter: parent.verticalCenter; width: 84; height: 84; radius: 9; side: 84
                     song: np.n.has ? np.n.clip : ""
                     Rectangle { anchors.fill: parent; radius: 9; visible: !np.n.has; color: RcpLook.light ? "#e6dfc8" : Qt.rgba(26 / 255, 49 / 255, 56 / 255, .8) }
@@ -93,7 +95,12 @@ Rectangle {
                         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                         height: 50
                         readonly property int n: Math.max(20, Math.floor(width / 13))
-                        readonly property var bars: RcpGame.waveBars(np.n.has ? np.n.clip : "idle", n)
+                        objectName: "rcp-np-wave"
+                        // the whole mix, drawn again only when it is another, or a file's waveform came
+                        readonly property string mix: np.n.mix || ""
+                        property int waves: 0
+                        Connections { target: RcpViews; function onWaveformsChanged() { wave.waves++ } }
+                        readonly property var bars: (mix, waves, RcpViews.nowBars(n))
                         readonly property real f: np.n.fraction || 0
                         Row {
                             anchors.fill: parent; spacing: 3

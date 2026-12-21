@@ -606,14 +606,38 @@ qint64 RcpGame::gameStart() const {
     return -1;
 }
 
+std::optional<qint64> RcpGame::left(const QString &addr) const {
+    const RcpRules::Mix m = m_mix.value(addr);
+    if (m.length <= 0)
+        return std::nullopt;
+    return std::max<qint64>(0, m.length - m.position(posNow(addr)));
+}
+
 QString RcpGame::leftText(const QString &addr, const QString &label) const {
-    const qint64 len = m_pos.value(addr).length;
-    return len ? QString("%1 · %2").arg(label, mmss(len - posNow(addr))) : label;
+    const std::optional<qint64> l = left(addr);
+    return l ? QString("%1 · %2").arg(label, mmss(*l)) : label;
 }
 
 double RcpGame::fill(const QString &addr) const {
-    const qint64 len = m_pos.value(addr).length;
-    return len ? std::min(1.0, double(posNow(addr)) / len) : 0;
+    const RcpRules::Mix m = m_mix.value(addr);
+    return m.length ? std::min(1.0, double(m.position(posNow(addr))) / m.length) : 0;
+}
+
+int RcpGame::fadeIn(const QString &addr) const {
+    const RcpRules::Mix m = m_mix.value(addr);
+    return m.now < m.parts.size() ? int(m.parts[m.now].fade) : 0;
+}
+
+void RcpGame::buildMixes() {
+    m_mix.clear();
+    for (auto c = m_channels.begin(); c != m_channels.end(); ++c) {
+        const QJsonObject layers = c->toObject().value("layers").toObject();
+        for (auto l = layers.begin(); l != layers.end(); ++l) {
+            const RcpRules::Mix m = RcpRules::mixOf(l->toObject(), [this](const QString &clip) { return m_client->clipLength(clip); });
+            if (!m.parts.isEmpty())
+                m_mix.insert(c.key() + "-" + l.key(), m);
+        }
+    }
 }
 
 QList<int> RcpGame::waveBars(const QString &clip, int n) const { return RcpRules::waveBars(clip, n); }
@@ -716,17 +740,22 @@ void RcpGame::buildNow() {
         if (x.lane.value("foreground").isObject() && (!top || rank(x) < rank(*top)))
             top = &x;
     if (!top) {
+        m_nowMix = {};
         m_now = {{"has", false}, {"title", "Nothing playing"}, {"clip", ""}};
         return;
     }
     const QJsonObject fg = top->lane.value("foreground").toObject();
     const QString clip = fg.value("clip").toString();
-    const qint64 pos = posNow(top->addr);
-    const qint64 len = fg.value("length").toInteger() ? fg.value("length").toInteger() : lenOf(top->addr, clip);
+    // the whole mix as one (#98)
+    m_nowMix = m_mix.value(top->addr);
+    const qint64 pos = m_nowMix.position(posNow(top->addr));
+    const qint64 len = m_nowMix.length;
     const bool paused = fg.value("paused").toBool();
     m_now = {{"has", true},
              {"title", titleOf(clip)},
              {"clip", clip},
+             {"mix", m_nowMix.key()},
+             {"fade", fadeIn(top->addr)},
              {"lane", top->lane.value("name").toString() + (paused ? " · Paused" : "")},
              {"time", QString("%1 / %2").arg(mmss(pos), mmss(len))},
              {"fraction", len ? std::min(1.0, double(pos) / len) : 0.0},
@@ -988,6 +1017,7 @@ QString RcpGame::titleOf(const QString &clip) const {
 }
 
 void RcpGame::rebuild() {
+    buildMixes();
     buildPads();
     buildSheet();
     // Announce and the sound output

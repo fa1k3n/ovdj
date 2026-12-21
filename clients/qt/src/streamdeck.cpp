@@ -103,6 +103,7 @@ Deck::State StreamDeck::state() const {
             shown << l.addr;
     st.shown = shown;
     st.position = [game = QPointer<RcpGame>(m_game)](const QString &addr) { return game ? game->position(addr) : 0; };
+    st.mixLeft = [game = QPointer<RcpGame>(m_game)](const QString &addr) { return game ? game->left(addr) : std::nullopt; };
     return st;
 }
 
