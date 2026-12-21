@@ -403,6 +403,16 @@ function run(c, p) {
       if (op === 'SET') {
         // OVR's data rules while it is connected.
         if (match.connected) return ['403 MATCH ERROR'];
+        // The teams by hand (#77): HOMENAME "x" HOMECODE x AWAYNAME "x" AWAYCODE x, as the server cleans them.
+        if (/^(HOME|AWAY)(NAME|CODE)$/i.test(p[2] || '')) {
+          for (let i = 2; i + 1 < p.length; i += 2) {
+            const k = p[i].toUpperCase(), side = k.startsWith('HOME') ? 'home' : 'away', v = p[i + 1].trim();
+            if (k.endsWith('NAME')) match[side] = v ? { name: v.slice(0, 40), code: v.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase() } : null;
+            else if (match[side] && v) match[side].code = v.slice(0, 4).toUpperCase();
+          }
+          setTimeout(() => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, home: match.home, away: match.away, penalties: match.penalties }, 'MATCH'));
+          return [ok(202)];
+        }
         const side = (p[2] || '').toUpperCase(), n = +p[3];
         if (!['HOME', 'AWAY'].includes(side) || !(n >= 0)) return ['403 MATCH ERROR'];
         const sc = [...match.score]; sc[side === 'HOME' ? 0 : 1] = n;

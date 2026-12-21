@@ -291,7 +291,7 @@ don't put one in front of a server that others can reach.
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `MIXER`/`START` without a value,
-`SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
+`ENDPOINT` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -407,8 +407,8 @@ Only one Spotify track can sound at a time (one stream per account):
 ## Saved state
 
 The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
-each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, LOOP, the start points, the mixer (master volume, duck, curve per channel), the match's
-own values (the OVR game followed; score, period and clock as last set by hand; never names or events from OVR),
+each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, LOOP, the start and end points, the mixer (master volume, duck, curve per channel), the match's
+own values (the OVR game followed; score, period, clock and teams as last set by hand; never names or events from OVR),
 the OVR connection on or off (`"ovr"`, not part of a session), and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
 and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
 latest snapshot, so an older one never lands over a newer one.
@@ -448,6 +448,8 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
 | `PLAY ch-layer [clip] [SEEK ms] [MIX ms] ALONGSIDE` | That play **mixes** with whatever sounds on the channel: it neither covers, suspends nor ends the other lanes, and a lane that starts later (higher or lower) neither covers nor ends it. It does not count as sounding over a covered lane, so that lane comes back as usual when the plain play above it stops. DUCK, VOLUME, MASTERVOLUME, CURVE and STOP apply as usual, and Stop music's per-lane STOPs stop it too. `PLAY` and `INFO` show `"alongside": true` on it (the key is left out otherwise). For preset pads and crowd sound effects (a horn over a cheer). A plain PLAY keeps the covering model. Only one Spotify track can sound at a time still (the dip) |
+| `PLAY ch-layer clip [SEEK ms] [MIX ms] PREVIEW` | (#77) Plays the song now as `PLAY ch-layer clip` does (its start and end point on the lane, the lane's volume, covering as usual), but it leaves the lane as it was: it does not go to Played when it ends (any end), the cue and what waits stay, LOOP does not count it and an AUTO lane does not go on after it. A restart, a session and `GAMETYPE GET` leave it out. `PLAY` and the lane's `foreground` show `"preview": true`. For trying a song or its start and end point before the game (the desktop app's Tracks). `PLAY ch-layer PREVIEW` (no clip) is `403`: the cue is the next song played |
+| `SHUFFLE ch-layer` | (#77) `202`: the songs waiting behind the cue get a new random order in one step (`WAITING` when it changed); the cue stays, as the operator sees it as the next one. Nothing for fewer than two waiting songs. One command, so it cannot race with another screen or a song ending, as a `MOVE` per song could |
 | `LANE SET ch-layer AUTO ON\|OFF [MIX ms]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared or replaced does not. One that fails is skipped (see "A song that cannot play") |
 | `LANE SET ch-layer LOOP ON\|OFF` | `202`. OFF (the default): the lane ends after its last song. ON: once the last song has ended (nothing cued or waiting), the lane starts over: Played goes back to waiting in the order it played (first played, first again) and the first becomes the cue (`LOADBG`, `WAITING`). With AUTO ON the lane plays on into song 1 with its MIX, an endless playlist; with AUTO OFF the next press plays song 1. STOP on the last song wraps the cue to song 1 and starts nothing, as STOP never does. Any end but CLEAR wraps (finished, stopped, replaced, failed); a song played with `PLAY lane clip` is in Played and so comes round too. Turning LOOP ON on a lane that has played everything and plays nothing wraps it at once |
 
@@ -543,7 +545,7 @@ The package ships game types in `/usr/share/rinkdj/gametypes/` (the web screen's
 `setup standard`, with colours and icons, Crowd SFX a pad), and the examples `normal-match.json` and
 `f10-poolspel.json`. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
-## Start points
+## Start and end points
 
 A start point is per song per lane. `LOADBG` and `PLAY lane clip` without `SEEK` use the song's last
 start point on that lane (0 the first time); with `SEEK` they set it. The command's own event says it (`seek` in
@@ -560,6 +562,28 @@ sends, when it changed:
 
 Each lane's state in `SUBSCRIBE` and `INFO` has `"starts": {"goals/glory": 30000}` (songs at 0 are left out).
 
+An **end point** (#77) is where a song stops on a lane, also per song per lane, for a song whose good part ends
+before the file does:
+
+    ENDPOINT ch-layer clip         → 201 ENDPOINT OK, then the end point in ms, or NONE
+    ENDPOINT ch-layer clip ms      → 202 ENDPOINT OK; 403 at or before the song's start point on the lane, or at or past its end; 404 for no such clip
+    ENDPOINT ch-layer clip NONE    → 202 ENDPOINT OK: it plays to its end again
+
+and, when it changed, `101 ENDPOINT {"layer":"1-60","clip":"goals/glory","end":54000}` (`end` null for NONE).
+Each lane's state has `"ends": {"goals/glory": 54000}`. The song then ends there as if the file ended there:
+
+- `PLAY`'s `length` (and the foreground's) is the end point, so a screen counts down to it.
+- It fades out over the last second before it (`END … FINISHED` as the fade starts), so it never stops with a click.
+- On an AUTO lane the next song starts before it, crossfading over the lane's MIX (at least that second); LOOP
+  goes round as usual. A preview stops there too.
+- A start point at or past it is refused (`START`, `SEEK`: `403`). Set while the song plays on the lane, it counts
+  at once (past it already, the song fades out now).
+- With real sound the file's real length does not move it.
+
+End points are kept as start points are: saved state, sessions (`SESSION NEW` clears them with the rest) and game
+types (`{"clip": "goals/glory", "seek": 24000, "end": 54000}`; an end point past the song's length on this server is
+left out when loaded).
+
 ## Sessions
 
 A session is a saved show: the lanes (with AUTO and its MIX, and LOOP), what is cued, what waits, Played, the start points and the match's own
@@ -570,7 +594,7 @@ with its `.bak`.
 | Command | Reply |
 |---|---|
 | `SESSION INFO` | `201` and `{"name","modified"}` |
-| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1}}` |
+| `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1},"home":{"name","code"},"away":{…},"songs":24,"lanes":7}`. `home` and `away` are the teams shown when it was saved (OVR's, or set by hand; null when none), `songs` the songs in its lanes (cued, waiting and Played) (#77) |
 | `SESSION SAVE "name" [OVERWRITE]` | `202`; `403` when a session of that name exists (without OVERWRITE) or the name is not 1–60 characters with a letter or digit; `500 SESSION FAILED` when it cannot be written |
 | `SESSION SAVE` | `202`: saves the current session again; `402` when it has no name yet |
 | `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
@@ -603,7 +627,7 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss]` | `202`; `403` while OVR is connected (its data rules) |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`; `403` while OVR is connected (its data rules). The team names by hand: see "Teams by hand" |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
 | `MATCH OVR ON` / `MATCH OVR OFF` | `202`: the OVR connection on (the game chosen is polled) or off (polling stops, the game is kept); `501` for ON on a server built without `ovr` |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
@@ -641,6 +665,17 @@ the cache is not bypassed. A finished game is read once a minute. The User-Agent
 and are never written to disk or to a log; the fetcher logs counts, times, event types and team codes. Test pages
 use invented names only. Ask the federation (Svenska Ishockeyförbundet; the site is made with Impleo IT Solutions)
 before spreading an app that reads the site automatically.
+
+### Teams by hand (#77)
+
+For a game OVR does not report (an F10 poolspel), the teams can be set by hand: `MATCH SET HOMENAME "Testby HC"
+HOMECODE TBY AWAYNAME "Provstads IF"`, any of them. A name is trimmed to 40 characters; `""` takes the team off. The
+short form (the scoreboard's) is up to 4 letters or digits in capitals, made from the name's first three when not
+given; `HOMECODE` alone changes the team set before (`403` with none). They are `home`/`away` in `MATCHINFO`
+and the match state, shown **until OVR names the teams**: OVR's page then rules, and `MATCH SET` is `403` while
+OVR is connected. They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
+`SESSION NEW`) keeps them, as the engine did, and following another OVR game (`MATCH GAME`) drops them with the
+other values set by hand.
 
 ### Proposed additions to the spec: the first RCP screen
 

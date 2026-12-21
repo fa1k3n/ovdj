@@ -250,11 +250,18 @@ impl Hub {
     /// The show as it is: what a session holds.
     fn show(&mut self) -> state::Show {
         if !self.game.connected {
-            self.manual =
-                SavedMatch { game: self.game.game.clone(), score: self.game.score, period: self.game.period, clock: self.game.clock.clone() };
+            self.manual = SavedMatch {
+                game: self.game.game.clone(),
+                score: self.game.score,
+                period: self.game.period,
+                clock: self.game.clock.clone(),
+                ..SavedMatch::default()
+            };
         } else {
             self.manual.game = self.game.game.clone();
         }
+        let saved = |t: &Option<crate::ovr::Team>| t.as_ref().map(state::SavedTeam::from);
+        (self.manual.home, self.manual.away) = (saved(&self.game.hand.0), saved(&self.game.hand.1));
         state::show(&self.core, &self.manual)
     }
 
@@ -615,11 +622,23 @@ impl Hub {
     fn session_op(&mut self, op: SessionOp, now: u64, fx: &mut Fx, out: &mut Out) -> Result<Reply, u16> {
         match op {
             SessionOp::Info => Ok(Reply::One(self.session_json().to_string())),
+            // With the teams shown when it was saved (else those set by hand) and how many songs and lanes it holds (#77).
             SessionOp::List => Ok(Reply::List(
                 self.store
                     .list()
                     .into_iter()
-                    .map(|f| json!({"name": f.name, "saved": f.saved, "game": f.show.match_.game, "score": {"home": f.show.match_.score.0, "away": f.show.match_.score.1}}).to_string())
+                    .map(|f| {
+                        let m = &f.show.match_;
+                        let (home, away) = f.teams.clone().unwrap_or((m.home.clone(), m.away.clone()));
+                        let team = |t: Option<state::SavedTeam>| t.map_or(Value::Null, |t| json!({"name": t.name, "code": t.code}));
+                        let lanes = f.show.lanes.values().flat_map(|l| l.values());
+                        let songs: usize = lanes.clone().map(|l| l.cued.iter().count() + l.waiting.len() + l.played.len()).sum();
+                        json!({
+                            "name": f.name, "saved": f.saved, "game": m.game, "score": {"home": m.score.0, "away": m.score.1},
+                            "home": team(home), "away": team(away), "songs": songs, "lanes": lanes.count(),
+                        })
+                        .to_string()
+                    })
                     .collect(),
             )),
             SessionOp::Save { name, overwrite } => {
@@ -632,7 +651,9 @@ impl Hub {
                 }
                 let show = self.show();
                 let base = state::fingerprint(&show);
-                if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show }) {
+                let shown = |side: &str| serde_json::from_value::<state::SavedTeam>(self.game.json()[side].clone()).ok();
+                let teams = Some((shown("home"), shown("away")));
+                if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show, teams }) {
                     self.warn_into(e, out);
                     return Err(500);
                 }
@@ -664,7 +685,9 @@ impl Hub {
                             l.played.clear();
                         }
                     }
-                    file.show.match_ = SavedMatch::default();
+                    // The teams stay: a new game, mostly the same teams (#77).
+                    let m = &file.show.match_;
+                    file.show.match_ = SavedMatch { home: m.home.clone(), away: m.away.clone(), ..SavedMatch::default() };
                 }
                 self.replace(&file.show, now, fx);
                 self.session = Some(file.name);
@@ -679,10 +702,18 @@ impl Hub {
                 let mut show = self.show();
                 for lanes in show.lanes.values_mut() {
                     for l in lanes.values_mut() {
-                        *l = state::SavedLane { cued: None, waiting: Vec::new(), played: Vec::new(), starts: Default::default(), ..l.clone() };
+                        *l = state::SavedLane {
+                            cued: None,
+                            waiting: Vec::new(),
+                            played: Vec::new(),
+                            starts: Default::default(),
+                            ends: Default::default(),
+                            ..l.clone()
+                        };
                     }
                 }
-                show.match_ = SavedMatch::default();
+                // The match from 0–0; the teams set by hand stay, as on the engine (#77).
+                show.match_ = SavedMatch { home: show.match_.home.clone(), away: show.match_.away.clone(), ..SavedMatch::default() };
                 self.replace(&show, now, fx);
                 self.session = None;
                 self.base = state::fingerprint(&self.show());

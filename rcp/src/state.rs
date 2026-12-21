@@ -61,6 +61,10 @@ pub struct SavedLane {
     /// Each song's start point on the lane, in ms.
     #[serde(default)]
     pub starts: BTreeMap<String, u64>,
+    /// Each song's end point on the lane, in ms (#77): left out when none, so older files and their fingerprints
+    /// stay as they were.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ends: BTreeMap<String, u64>,
     /// The lane's look (#49): left out when not set, so older files and their fingerprints stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -85,6 +89,28 @@ pub struct SavedMatch {
     pub period: u32,
     #[serde(default)]
     pub clock: Option<String>,
+    /// The teams set by hand (#77); left out when none, so older files and their fingerprints stay as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<SavedTeam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<SavedTeam>,
+}
+
+/// A team's name and short form: set by hand in [`SavedMatch`], or as shown (also OVR's) in a session's list entry.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedTeam {
+    pub name: String,
+    #[serde(default)]
+    pub code: String,
+}
+
+impl SavedTeam {
+    pub fn from(t: &crate::ovr::Team) -> SavedTeam {
+        SavedTeam { name: t.name.clone(), code: t.code.clone() }
+    }
+    pub fn team(&self) -> crate::ovr::Team {
+        crate::ovr::Team { name: self.name.clone(), code: self.code.clone() }
+    }
 }
 
 /// What a session holds.
@@ -131,6 +157,10 @@ pub struct SessionFile {
     #[serde(default)]
     pub saved: u64,
     pub show: Show,
+    /// The teams shown when it was saved (#77), OVR's or set by hand, for `SESSION LIST` only: a session does not
+    /// bring OVR's names back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teams: Option<(Option<SavedTeam>, Option<SavedTeam>)>,
 }
 
 fn cue(c: &Cue) -> SavedCue {
@@ -145,7 +175,8 @@ fn unsave(c: &SavedCue) -> Cue {
 pub fn save_lane(l: &Lane) -> SavedLane {
     let mut cued = l.bg.as_ref().map(cue);
     let mut waiting: Vec<SavedCue> = l.waiting.iter().map(cue).collect();
-    if let Some(fg) = &l.fg {
+    // A preview leaves the lane as it was (#77): it is not cued again.
+    if let Some(fg) = l.fg.as_ref().filter(|f| !f.preview) {
         if let Some(c) = cued.take() {
             waiting.insert(0, c);
         }
@@ -162,6 +193,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         waiting,
         played: l.played.iter().map(cue).collect(),
         starts: l.starts.clone(),
+        ends: l.ends.clone(),
         color: l.color.clone(),
         icon: l.icon.clone(),
         pad: l.pad,
@@ -210,6 +242,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 }
                 l.played = s.played.iter().map(unsave).collect();
                 l.starts = s.starts.clone();
+                l.ends = s.ends.clone();
                 // A look from a file is untrusted too: what is not a colour or a safe icon is left out.
                 l.color = s.color.as_deref().and_then(crate::gametype::color);
                 l.icon = s.icon.as_deref().and_then(crate::gametype::icon);
@@ -269,6 +302,8 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
         game.clock = m.clock.clone();
         game.final_ = false;
     }
+    // Names by hand are shown only while OVR names no teams, so they can come back as they were.
+    game.hand = (m.home.as_ref().map(SavedTeam::team), m.away.as_ref().map(SavedTeam::team));
     events
 }
 
@@ -565,7 +600,8 @@ mod tests {
         let load = |layer, clip: &str, seek| Command::LoadBg { addr: at(layer), clip: clip.into(), seek, mix: None, at: None, replace: false };
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false, preview: false }, 0)
+            .unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
         c.apply(
             &Command::Lane(LaneOp::Set {
@@ -608,7 +644,7 @@ mod tests {
         .unwrap();
         c.apply(&Command::Mixer { addr: at(60), prop: MixerProp::Volume, level: Some(0.7), ms: 0 }, 0).unwrap();
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
-        let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()) };
+        let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()), ..SavedMatch::default() };
         let st =
             State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
         let json = serde_json::to_string(&st).unwrap();
@@ -718,6 +754,7 @@ mod tests {
             name: "Final 3".into(),
             saved: 0,
             show: Show { lanes: BTreeMap::new(), match_: SavedMatch { score, ..Default::default() } },
+            teams: None,
         };
         s.write(file((1, 0))).unwrap();
         s.write(file((2, 0))).unwrap();

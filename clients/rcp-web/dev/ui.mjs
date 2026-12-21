@@ -153,6 +153,20 @@ try {
     await page.click('#nav-game');
   });
 
+  await check('RW-27 Setup › Game sets the teams by hand: one MATCH SET, the short form made by the server when left empty', async () => {
+    await page.click('#nav-setup'); await page.click('[data-page=game]');
+    await page.fill('#thome', 'Testby HC'); await page.fill('#thomec', 'tby');
+    await page.fill('#taway', 'Provstads IF'); await page.fill('#tawayc', '');
+    await page.click('#teamsuse');
+    await page.waitForFunction(() => /Teams set/.test(document.getElementById('toast').textContent));
+    // the fake logs the parameters as split (quotes gone): the names arrived whole
+    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH SET HOMENAME')).pop(), 'MATCH SET HOMENAME Testby HC HOMECODE TBY AWAYNAME Provstads IF');
+    await page.waitForFunction(() => document.getElementById('tawayc').value === 'PRO');
+    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
+    await shot('setup-teams');
+    await page.click('#nav-game');
+  });
+
   await check('RW-18 a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
     await hook('/fake/play?lane=1-40');
     await page.waitForSelector('#pz:not([hidden])');

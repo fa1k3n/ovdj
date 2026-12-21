@@ -1,0 +1,124 @@
+# Requirements: RP-83, RP-84
+# PREVIEW (#77): a song heard as it will play on its lane (its start and end point, the lane's volume), but the
+# lane stays as it was: not to Played, the cue untouched, and an AUTO lane does not go on after it.
+# ENDPOINT: where a song stops on a lane, per song per lane like START; it fades out over the last second.
+setup standard
+media goals/glory 198000
+media goals/rock 150000
+media pause/organ 60000
+media pause/air 50000
+>> SUBSCRIBE STATE
+>> LOADBG 1-60 goals/glory SEEK 24000
+# A preview of another song: the cue stays, and the song is not Played when it ends.
+> PLAY 1-60 goals/rock PREVIEW
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/rock","position":0,"length":150000,"preview":true}
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/rock","preview":true},"background":{"clip":"goals/glory","seek":24000},"played":[]}
+> STOP 1-60
+< 202 STOP OK
+< 101 END
+< {"layer":"1-60","clip":"goals/rock","reason":"STOPPED"}
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/glory"},"waiting":[],"played":[]}
+# The cue previewed from its start point: it stays the cue.
+> PLAY 1-60 goals/glory PREVIEW
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":24000,"length":198000,"preview":true}
+@ +174000
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"FINISHED"}
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/glory","seek":24000},"played":[]}
+# A preview on an AUTO LOOP lane: it covers what plays below, and the lane does not go on after it.
+>> LOADBG 1-20 pause/organ
+>> LOADBG 1-20 pause/air
+> PLAY 1-20 pause/air PREVIEW
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-20","clip":"pause/air","position":0,"length":50000,"preview":true}
+@ +50000
+< 101 END
+< {"layer":"1-20","clip":"pause/air","reason":"FINISHED"}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"pause/organ"},"waiting":[{"clip":"pause/air","seek":0}],"played":[]}
+# The end point: read, set (after the start point, before the end), and the song stops there.
+> ENDPOINT 1-60 goals/glory
+< 201 ENDPOINT OK
+< NONE
+> ENDPOINT 1-60 goals/glory 24000
+< 403 ENDPOINT ERROR
+> ENDPOINT 1-60 goals/glory 198000
+< 403 ENDPOINT ERROR
+> ENDPOINT 1-60 goals/nothing 1000
+< 404 ENDPOINT ERROR
+> ENDPOINT 1-99 goals/glory 1000
+< 401 ENDPOINT ERROR
+> ENDPOINT 1-60 goals/glory 54000
+< 202 ENDPOINT OK
+< 101 ENDPOINT
+< {"layer":"1-60","clip":"goals/glory","end":54000}
+> ENDPOINT 1-60 goals/glory 54000
+< 202 ENDPOINT OK
+> ENDPOINT 1-60 goals/glory
+< 201 ENDPOINT OK
+< 54000
+# Another lane has its own; a start point at or past the end point is refused.
+> ENDPOINT 1-50 goals/glory
+< 201 ENDPOINT OK
+< NONE
+> START 1-60 goals/glory 54000
+< 403 START ERROR
+# PLAY says where it stops: the length is the end point. It fades out over the last second.
+> PLAY 1-60
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/glory","position":24000,"length":54000}
+@ +28999
+@ +1
+< 101 END
+< {"layer":"1-60","clip":"goals/glory","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/glory"}]}
+# The state has each lane's end points; NONE takes one off.
+> INFO 1-60
+< 201 INFO OK
+<~ {"starts":{"goals/glory":24000},"ends":{"goals/glory":54000}}
+> ENDPOINT 1-60 goals/glory NONE
+< 202 ENDPOINT OK
+< 101 ENDPOINT
+< {"layer":"1-60","clip":"goals/glory","end":null}
+# On an AUTO lane the next song starts before the end point, over the MIX (2 s on Break music).
+> ENDPOINT 1-20 pause/organ 30000
+< 202 ENDPOINT OK
+< 101 ENDPOINT
+< {"layer":"1-20","clip":"pause/organ","end":30000}
+> PLAY 1-20
+< 202 PLAY OK
+< 101 LOADBG
+< {"layer":"1-20","clip":"pause/air","seek":0,"hot":true}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[]}
+< 101 PLAY
+< {"layer":"1-20","clip":"pause/organ","position":0,"length":30000}
+@ +28000
+< 101 END
+< {"layer":"1-20","clip":"pause/organ","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-20","waiting":[],"played":[{"clip":"pause/organ"}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"pause/air","position":0,"length":50000}
+# An end point set while the song plays takes it at once.
+> ENDPOINT 1-20 pause/air 10000
+< 202 ENDPOINT OK
+< 101 ENDPOINT
+< {"layer":"1-20","clip":"pause/air","end":10000}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/air","position":0,"length":10000}}

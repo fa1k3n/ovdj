@@ -3,7 +3,8 @@ import QtQuick.Controls.Basic
 import RinkDJ.Core
 
 // Sessions on RCP (#23), in the engine's look (DC-09): save, save as, load, load as a new game and delete the
-// server's sessions. The teams come from the game followed on OVR.
+// server's sessions. The teams are set here by hand, as on the engine, for a game OVR does not report (#77); while
+// OVR is connected they come from OVR.
 Item {
     id: v
     objectName: "view-sessions"
@@ -12,6 +13,14 @@ Item {
     Timer { id: disarm; interval: 4000; onTriggered: v.arm = "" }
     readonly property var cur: RcpViews.session
     readonly property var teams: RcpViews.teams
+    // the fields follow the server unless being edited
+    property bool teamsEdited: false
+    function teamsFromServer() {
+        homeName.text = teams.home || ""; homeShort.text = teams.homeCode || ""
+        awayName.text = teams.away || ""; awayShort.text = teams.awayCode || ""
+    }
+    Component.onCompleted: teamsFromServer()
+    onTeamsChanged: if (!teamsEdited && !homeName.activeFocus && !homeShort.activeFocus && !awayName.activeFocus && !awayShort.activeFocus) teamsFromServer()
     Connections {
         target: RcpViews
         function onNameTaken(name) { v.doArm("overwrite:" + name) }
@@ -50,12 +59,21 @@ Item {
                       } }
             }
             Txt { text: qsTr("Teams"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.lcars ? Rink.warn : Rink.mute; topPadding: 14 }
-            Txt { objectName: "team-home-name"; width: parent.width; px: 15; color: Rink.strong
-                  text: qsTr("Home: %1").arg(v.teams.home ? v.teams.home + (v.teams.homeCode ? " (" + v.teams.homeCode + ")" : "") : "–") }
-            Txt { objectName: "team-away-name"; width: parent.width; px: 15; color: Rink.strong
-                  text: qsTr("Away: %1").arg(v.teams.away ? v.teams.away + (v.teams.awayCode ? " (" + v.teams.awayCode + ")" : "") : "–") }
-            Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: qsTr("The teams come from the game followed on OVR, chosen on the server's web screen (Setup › Game). A session keeps the game.") }
+            Row { width: parent.width; spacing: 8
+                Field { id: homeName; objectName: "team-home-name"; width: parent.width - 88; maximumLength: 40; enabled: !v.teams.ovr
+                        placeholderText: qsTr("Home team"); onTextEdited: v.teamsEdited = true }
+                Field { id: homeShort; objectName: "team-home-short"; width: 80; maximumLength: 4; enabled: !v.teams.ovr; font.capitalization: Font.AllUppercase
+                        placeholderText: qsTr("Short"); onTextEdited: v.teamsEdited = true } }
+            Row { width: parent.width; spacing: 8
+                Field { id: awayName; objectName: "team-away-name"; width: parent.width - 88; maximumLength: 40; enabled: !v.teams.ovr
+                        placeholderText: qsTr("Away team"); onTextEdited: v.teamsEdited = true }
+                Field { id: awayShort; objectName: "team-away-short"; width: 80; maximumLength: 4; enabled: !v.teams.ovr; font.capitalization: Font.AllUppercase
+                        placeholderText: qsTr("Short"); onTextEdited: v.teamsEdited = true } }
+            Btn { objectName: "btn-teams"; text: qsTr("Use these teams"); enabled: !v.teams.ovr
+                  onClicked: { v.teamsEdited = false; RcpViews.setTeams(homeName.text, homeShort.text.toUpperCase(), awayName.text, awayShort.text.toUpperCase()) } }
+            Txt { objectName: "teams-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                  text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR (Settings › Game on OVR).")
+                                    : qsTr("For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Settings) takes its teams.") }
         }
     }
 
@@ -86,8 +104,13 @@ Item {
                     width: parent.width - buttons.width - 30
                     Txt { objectName: "session-" + row.index + "-name"; width: parent.width; text: row.modelData.name; color: Rink.strong; px: 16; font.weight: Font.Bold }
                     Txt { width: parent.width; px: 12; color: Rink.mute
-                          text: (row.modelData.game ? qsTr("Game %1").arg(row.modelData.game) : qsTr("No game")) + " · "
-                                + qsTr("%1–%2").arg(row.modelData.home).arg(row.modelData.away) + " · " + qsTr("saved %1").arg(Util.when(row.modelData.saved)) }
+                          objectName: "session-" + row.index + "-info"
+                          text: (row.modelData.homeTeam || row.modelData.awayTeam
+                                 ? (row.modelData.homeTeam || "–") + " – " + (row.modelData.awayTeam || "–")
+                                 : row.modelData.game ? qsTr("Game %1").arg(row.modelData.game) : qsTr("No game")) + " · "
+                                + qsTr("%1–%2").arg(row.modelData.home).arg(row.modelData.away)
+                                + (row.modelData.songs >= 0 ? " · " + (row.modelData.songs === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(row.modelData.songs)) : "")
+                                + " · " + qsTr("saved %1").arg(Util.when(row.modelData.saved)) }
                 }
                 Row {
                     id: buttons

@@ -12,10 +12,10 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [MIX ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE]"},
+    {"LOADBG", "lane clip [SEEK ms] [MIX ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to"},
     {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE …"},
-    {"START", "lane clip [ms]"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
+    {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"SHUFFLE", "lane"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|DELETE"},
     {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
@@ -93,6 +93,9 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     const QString c = cmd.toUpper();
     if (c == "START")
         return n == 0 ? lanes(s) : n == 1 ? clips(s) : Cands();
+    // an end point is a number, or NONE (to the end)
+    if (c == "ENDPOINT")
+        return n == 0 ? lanes(s) : n == 1 ? clips(s) : n == 2 ? words({"NONE"}) : Cands();
     if (c == "LOADBG") {
         if (n < 2)
             return n == 0 ? lanes(s) : clips(s);
@@ -112,19 +115,24 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
             return lanes(s);
         if (n == 1)
             return clips(s) + words({"SEEK", "MIX", "ALONGSIDE"});
-        // SEEK and MIX take a number; ALONGSIDE (mix with the channel instead of covering) stands alone.
+        // SEEK and MIX take a number; ALONGSIDE (mix with the channel instead of covering) stands alone, and so does
+        // PREVIEW after a clip (heard without changing the lane, #77).
         QStringList done = a.mid(1);
-        const bool alongside = done.contains("ALONGSIDE", Qt::CaseInsensitive);
-        done.removeIf([](const QString &w) { return is(w, "ALONGSIDE"); });
+        const bool clip = !QStringList({"SEEK", "MIX", "ALONGSIDE"}).contains(a.value(1).toUpper());
+        QStringList flags;
+        for (const char *f : {"ALONGSIDE", "PREVIEW"})
+            if (!done.contains(f, Qt::CaseInsensitive) && (clip || QString(f) != "PREVIEW"))
+                flags << f;
+        done.removeIf([](const QString &w) { return is(w, "ALONGSIDE") || is(w, "PREVIEW"); });
         if (!done.isEmpty() && QStringList({"SEEK", "MIX"}).contains(done.last().toUpper()))
             return {};
         Cands out = options(done, {"SEEK", "MIX"});
-        if (!alongside)
-            out << Candidate{"ALONGSIDE", {}};
+        for (const QString &f : flags)
+            out << Candidate{f, {}};
         return out;
     }
     // Playback commands take one lane, as in CasparCG; CLEAR lane n takes entry n off the lane (a number).
-    if (c == "PAUSE" || c == "RESUME" || c == "CLEAR" || c == "MOVE")
+    if (c == "PAUSE" || c == "RESUME" || c == "CLEAR" || c == "MOVE" || c == "SHUFFLE")
         return n == 0 ? lanes(s) : Cands();
     if (c == "STOP")
         return n == 0 ? lanes(s) : options(a.mid(1), {"MIX"});

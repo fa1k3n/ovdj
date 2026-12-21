@@ -60,8 +60,13 @@ private slots:
         QCOMPARE(inserts(at("CLEAR ")).size(), 4);
         QVERIFY(at("CLEAR 1-60 ").candidates.isEmpty()); // an entry number
         QCOMPARE(at("PLAY 2-10 sfx/make-some-noise A").line, "PLAY 2-10 sfx/make-some-noise ALONGSIDE ");
-        QCOMPARE(inserts(at("PLAY 2-10 sfx/make-some-noise ALONGSIDE ")), QStringList({"SEEK", "MIX"}));
+        QCOMPARE(inserts(at("PLAY 2-10 sfx/make-some-noise ALONGSIDE ")), QStringList({"SEEK", "MIX", "PREVIEW"}));
         QCOMPARE(inserts(at("PLAY 2-10 AL")), QStringList({"ALONGSIDE"}));
+        // PREVIEW goes with a clip (#77)
+        QCOMPARE(inserts(at("PLAY 2-10 sfx/make-some-noise PR")), QStringList({"PREVIEW"}));
+        QVERIFY(!inserts(at("PLAY 2-10 MIX 5 ")).contains("PREVIEW"));
+        QCOMPARE(at("ENDPOINT 1-60 goals/rock-the-rink N").line, "ENDPOINT 1-60 goals/rock-the-rink NONE ");
+        QCOMPARE(at("SHUF").line, "SHUFFLE ");
         QVERIFY(at("PLAY 2-10 x MIX ").candidates.isEmpty()); // a number
         QCOMPARE(at("MO").line, "MOVE ");
         QCOMPARE(at("MOVE 1-6").line, "MOVE 1-60 ");

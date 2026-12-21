@@ -80,6 +80,16 @@ function newGameCommand(session) {
 }
 
 /**
+ * The teams by hand (#77), for a game OVR does not report: MATCH SET with both names; a short form left empty is
+ * left out, so the server makes one from the name.
+ */
+function teamsCommand(home, homeCode, away, awayCode) {
+  const t = s => String(s || '').trim();
+  return `MATCH SET HOMENAME ${quote(t(home))}${t(homeCode) ? ' HOMECODE ' + quote(t(homeCode).toUpperCase()) : ''}` +
+    ` AWAYNAME ${quote(t(away))}${t(awayCode) ? ' AWAYCODE ' + quote(t(awayCode).toUpperCase()) : ''}`;
+}
+
+/**
  * Whether a command that was not delivered is sent again by itself after a reconnect. Only read marks: they are
  * idempotent and nothing goes wrong when they land late. Music commands (PLAY, STOP, PAUSE, DUCK…) are time-bound:
  * a goal song 20 s late is worse than none, so their button says "not delivered" and the operator presses again.
@@ -340,7 +350,7 @@ function standbyPlan(channels) {
 if (typeof module !== 'undefined') {
   module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, standbyPlan, SLOT_MIN, SLOT_MAX };
+    lineupState, startOf, waveBars, setupNote, standbyPlan, teamsCommand, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
@@ -1374,6 +1384,24 @@ function main() {
     if (r && r.code === 403) toast('Stop the music first, then press New game');
     else if (r && r.ok) toast('New game: 0–0');
   };
+  // Setup › Game: the teams by hand (#77); while OVR is connected they come from OVR.
+  $('teamsuse').onclick = async () => {
+    const v = id => $(id).value;
+    const r = await act(teamsCommand(v('thome'), v('thomec'), v('taway'), v('tawayc')), 'Teams');
+    if (r && r.code === 403) toast('OVR is connected: the teams come from OVR');
+    else if (r && r.ok) { local.teamsEdited = false; toast('Teams set'); }
+  };
+  for (const id of ['thome', 'thomec', 'taway', 'tawayc']) $(id).oninput = () => { local.teamsEdited = true; };
+  function drawTeams() {
+    const ovr = !!S.ovr.connected;
+    for (const id of ['thome', 'thomec', 'taway', 'tawayc', 'teamsuse']) $(id).disabled = ovr;
+    $('teamsnote').textContent = ovr ? 'The teams come from the game followed on OVR.'
+      : 'For a game OVR does not report. A short form left empty is made from the name. New game keeps the teams.';
+    if (local.teamsEdited || ['thome', 'thomec', 'taway', 'tawayc'].includes(document.activeElement && document.activeElement.id)) return;
+    const t = (side, k) => (S.match[side] && typeof S.match[side] === 'object' && S.match[side][k]) || '';
+    $('thome').value = t('home', 'name'); $('thomec').value = t('home', 'code');
+    $('taway').value = t('away', 'name'); $('tawayc').value = t('away', 'code');
+  }
   $('score').onclick = () => { local.edit = local.edit ? null : scoreDraft(); render(); };
   $('scoreedit').addEventListener('click', async e => {
     const b = e.target.closest('[data-edit]');
@@ -1501,6 +1529,7 @@ function main() {
     for (const b of $('standbyset').children) b.classList.toggle('on', b.dataset.standby === local.standby);
     if (local.page === 'presets') drawPresetSetup();
     if (local.page === 'gametype') drawGameType();
+    if (local.page === 'game') drawTeams();
   }
 
   // The switch only turns the connection on or off; on with no game chosen, the day's games open to pick one.

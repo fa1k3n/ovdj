@@ -261,6 +261,7 @@ body.light .ppad.playing .len{color:var(--home)}
 .srow .lbl{flex:1;min-width:0}.srow .lbl b{font-size:18px;font-weight:600;display:block}.srow .lbl span{color:var(--mute);font-size:15px}
 .srow.big .lbl b{font-size:22px;font-weight:700}
 .srow.sub{padding-left:26px}
+.srow.teams{gap:10px;flex-wrap:wrap}.srow.teams .txt{flex:1;min-width:140px}.srow.teams .txt.short{flex:0 0 76px;min-width:76px;text-transform:uppercase}
 .sw{width:60px;height:32px;border-radius:16px;background:#3a5158;flex:none}
 .sw:after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#dfe8ea;transition:left .15s}
 .sw.on{background:var(--acc2)}.sw.on:after{left:31px;background:var(--onacc)}

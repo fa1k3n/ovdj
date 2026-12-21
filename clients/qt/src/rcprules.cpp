@@ -377,20 +377,21 @@ QList<LaneSong> laneSongs(const QJsonObject &lane) {
     return out;
 }
 
-QStringList reorderCommands(const QString &addr, const QList<int> &order) {
-    // where each song is now (index 0 is entry 2); moved one by one into place, front to back
-    QList<int> at;
-    for (int i = 0; i < order.size(); ++i)
-        at << i;
-    QStringList out;
-    for (int i = 0; i < order.size(); ++i) {
-        const int from = int(at.indexOf(order[i]));
-        if (from < 0 || from == i)
-            continue;
-        at.move(from, i);
-        out << QString("MOVE %1 %2 %3").arg(addr).arg(from + 2).arg(i + 2);
-    }
-    return out;
+qint64 endNudged(qint64 endMs, qint64 deltaMs, qint64 startMs, qint64 lengthMs) {
+    qint64 v = std::max<qint64>(startMs + 1000, endMs + deltaMs);
+    if (lengthMs > 0)
+        v = std::min(v, lengthMs);
+    return v;
+}
+
+QString teamsCommand(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode) {
+    QString c = "MATCH SET HOMENAME " + RcpLine::quote(homeName.trimmed());
+    if (!homeCode.trimmed().isEmpty())
+        c += " HOMECODE " + RcpLine::quote(homeCode.trimmed());
+    c += " AWAYNAME " + RcpLine::quote(awayName.trimmed());
+    if (!awayCode.trimmed().isEmpty())
+        c += " AWAYCODE " + RcpLine::quote(awayCode.trimmed());
+    return c;
 }
 
 qint64 nudged(qint64 startMs, qint64 deltaMs, qint64 lengthMs) {
