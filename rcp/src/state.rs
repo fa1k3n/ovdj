@@ -382,6 +382,9 @@ pub struct SavedTrack {
     #[serde(default)]
     pub artist: Option<String>,
     pub length: u64,
+    /// The cover (#82); missing in files from before it, and fetched again once Spotify is ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<String>,
 }
 
 /// The files in DATA.
@@ -588,7 +591,7 @@ mod tests {
     fn core() -> Core {
         let mut c = crate::script::standard();
         for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
-            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None });
+            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None, art: None });
         }
         c
     }

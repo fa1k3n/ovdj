@@ -119,7 +119,18 @@ pub fn track(v: &Value) -> Option<Track> {
         artist: v["artists"][0]["name"].as_str().unwrap_or_default().to_string(),
         uri: v["uri"].as_str()?.to_string(),
         ms: v["duration_ms"].as_u64().unwrap_or(0),
+        art: art(&v["album"]["images"]),
     })
+}
+
+/// The cover to show from Spotify's `images` (largest first, usually 640, 300 and 64 px): the smallest at least
+/// 160 px, sharp on the largest cover a screen draws (In-game's, twice its size on a scaled screen) without
+/// fetching the 640 px one; else the largest there is.
+pub fn art(images: &Value) -> Option<String> {
+    let list = images.as_array()?;
+    let side = |i: &Value| i["height"].as_u64().or(i["width"].as_u64()).unwrap_or(0);
+    let url = |i: &Value| i["url"].as_str().filter(|u| !u.is_empty()).map(String::from);
+    list.iter().filter(|i| side(i) >= 160).min_by_key(|i| side(i)).and_then(url).or_else(|| list.iter().max_by_key(|i| side(i)).and_then(url))
 }
 
 /// The tracks on one page of an album's or a playlist's items, and the address of the next page.
@@ -150,13 +161,15 @@ pub async fn lookup(http: &reqwest::Client, token: &str, link: &Link) -> Result<
             let v = get(http, token, &format!("{API}/tracks/{id}")).await.map_err(|(_, e)| format!("Cannot get the track: {e}"))?;
             return track(&v).map(|t| vec![t]).ok_or_else(|| "That is not a track".into());
         }
-        Kind::Album => format!("{API}/albums/{id}/tracks?limit=50"),
+        // The album itself first: its cover (its tracks carry none) and its first 50 tracks.
+        Kind::Album => format!("{API}/albums/{id}"),
         Kind::Playlist => format!("{API}/playlists/{id}/items?limit=100"),
     };
     let what = if link.kind == Kind::Album { "album" } else { "playlist" };
     let mut url = Some(first);
     let mut out = Vec::new();
     let mut tried_old = false;
+    let mut album_art = None;
     while let Some(u) = url.take() {
         let v = match get(http, token, &u).await {
             Ok(v) => v,
@@ -168,8 +181,18 @@ pub async fn lookup(http: &reqwest::Client, token: &str, link: &Link) -> Result<
             }
             Err((_, e)) => return Err(format!("Cannot get the {what}: {e}")),
         };
-        let (tracks, next) = page(&v);
-        out.extend(tracks);
+        let (tracks, next) = if link.kind == Kind::Album && v["tracks"].is_object() {
+            album_art = art(&v["images"]);
+            page(&v["tracks"])
+        } else {
+            page(&v)
+        };
+        out.extend(tracks.into_iter().map(|mut t| {
+            if t.art.is_none() {
+                t.art = album_art.clone();
+            }
+            t
+        }));
         if out.len() >= MAX_TRACKS {
             out.truncate(MAX_TRACKS);
             break;
@@ -199,6 +222,20 @@ mod tests {
         assert!(track(&json!({"type": "episode", "name": "x", "uri": "spotify:episode:x"})).is_none());
         assert!(track(&json!({"type": "track", "name": "x", "uri": "spotify:local:x", "is_local": true})).is_none());
         assert!(track(&Value::Null).is_none());
+        assert_eq!(got.art, None, "no album, no cover");
+    }
+
+    /// The cover of a track (#82): the smallest image of 160 px or more, else the largest.
+    #[test]
+    fn covers_from_the_web_api() {
+        let img = |h: u64| json!({"url": format!("https://i.scdn.co/image/{h}"), "height": h, "width": h});
+        let mut v = t("Ghosts");
+        v["album"] = json!({"images": [img(640), img(300), img(64)]});
+        assert_eq!(track(&v).unwrap().art.as_deref(), Some("https://i.scdn.co/image/300"));
+        assert_eq!(art(&json!([img(64), img(120)])).as_deref(), Some("https://i.scdn.co/image/120"), "all small: the largest");
+        assert_eq!(art(&json!([{"url": "https://x/a"}])).as_deref(), Some("https://x/a"), "no sizes given");
+        assert_eq!(art(&json!([])), None);
+        assert_eq!(art(&Value::Null), None);
     }
 
     #[test]

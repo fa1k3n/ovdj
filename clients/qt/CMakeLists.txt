@@ -50,7 +50,7 @@ qt_add_qml_module(rinkdj-desktop
     URI RinkDJ
     VERSION 1.0
     QML_FILES
-        qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Cover.qml qml/Panel.qml
+        qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Panel.qml
         qml/Toggle.qml qml/Field.qml qml/Toast.qml
         qml/RcpTerminal.qml
         qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml qml/RcpPreset.qml

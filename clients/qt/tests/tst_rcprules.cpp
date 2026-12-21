@@ -197,6 +197,21 @@ private slots:
         QCOMPARE(t[0].st, "p");
         QCOMPARE(t[1].entry, 1);
         QVERIFY(laneSongs({}).isEmpty());
+        QVERIFY(previewClip(J(R"({"foreground":{"clip":"c"}})")).isEmpty());
+    }
+
+    // Requirements: DC-50. A preview is not one of the lane's songs: the previewed cue is shown once, not also as
+    // playing; a song the preview covers is still the one playing.
+    void aPreviewIsNoSongOfTheLane() {
+        const QJsonObject lane = J(R"({"foreground":{"clip":"g","preview":true},"background":{"clip":"g"},"played":[{"clip":"a"}]})");
+        QStringList got;
+        for (const LaneSong &x : laneSongs(lane))
+            got << QString("%1 %2 %3").arg(x.clip, x.st).arg(x.entry);
+        QCOMPARE(got, QStringList({"a x 0", "g n 1"}));
+        QCOMPARE(previewClip(lane), "g");
+        const QJsonObject covering = J(R"({"foreground":{"clip":"r","preview":true},"suspended":{"clip":"b"},"background":{"clip":"c"}})");
+        QCOMPARE(laneSongs(covering).first().clip, "b");
+        QCOMPARE(laneSongs(covering).first().st, "p");
     }
 
     // Requirements: DC-44

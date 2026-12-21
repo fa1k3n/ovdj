@@ -58,7 +58,7 @@ pub struct Entry {
 
 impl Entry {
     fn info(&self) -> ClipInfo {
-        ClipInfo { length: self.length, title: self.title.clone(), artist: self.artist.clone() }
+        ClipInfo { length: self.length, title: self.title.clone(), artist: self.artist.clone(), art: None }
     }
 }
 
@@ -396,7 +396,7 @@ mod tests {
         tag.save_to_path(&f, lofty::config::WriteOptions::default()).unwrap();
         let mut ix = MediaIndex::open(dir.path(), None);
         ix.scan();
-        assert_eq!(ix.clips()["goals/horn"], ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()) });
+        assert_eq!(ix.clips()["goals/horn"], ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()), art: None });
     }
 
     /// Requirements: RP-40.

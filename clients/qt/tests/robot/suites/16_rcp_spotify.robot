@@ -58,7 +58,7 @@ Logging In When The Browser Comes Back On This Computer
     Text Should Be    spotify-status    Logged in as Test User (simulated)
 
 A Spotify Link Adds Its Track To The Pad
-    [Tags]    SP-06
+    [Tags]    SP-06    SP-13
     Go To    tracks
     Text Should Be    tab-0    Home goal
     Click    tab-0
@@ -69,6 +69,9 @@ A Spotify Link Adds Its Track To The Pad
     Text Should Contain    toast    Added Sim 4uLU6h 1 to Home goal
     Text Should Be    track-0    Sim 4uLU6h 1
     Text Should Be    add-link    ${EMPTY}
+    # its cover is shown, not made-up art (#82)
+    Click    track-0
+    Item Property Should Be    edit-cover    real    true
 
 An Album Link Adds All Its Tracks
     [Tags]    SP-07

@@ -359,13 +359,20 @@ QPair<QString, QString> lookOf(const QJsonObject &lane) {
     return {own.isEmpty() ? icon : own, col.isEmpty() ? color : col};
 }
 
+QString previewClip(const QJsonObject &lane) {
+    const QJsonObject fg = lane.value("foreground").toObject();
+    return fg.value("preview").toBool() ? fg.value("clip").toString() : QString();
+}
+
 QList<LaneSong> laneSongs(const QJsonObject &lane) {
     QList<LaneSong> out;
     const QJsonArray played = lane.value("played").toArray();
     for (qsizetype i = played.size() - 1; i >= 0; --i)
         out << LaneSong{played[i].toObject().value("clip").toString(), "x", 0, played[i].toObject().value("missing").toBool()};
     const QJsonObject fg = lane.value("foreground").toObject(), sus = lane.value("suspended").toObject();
-    const QJsonObject now = fg.isEmpty() ? sus : fg;
+    // A preview (#77) leaves the lane as it was, so it is no song of the lane (#82): the song it covers, if any,
+    // is the one playing. previewClip() tells which song is previewed.
+    const QJsonObject now = fg.isEmpty() || fg.value("preview").toBool() ? sus : fg;
     if (!now.value("clip").toString().isEmpty())
         out << LaneSong{now.value("clip").toString(), "p", 0, false};
     const QJsonObject bg = lane.value("background").toObject();

@@ -77,7 +77,7 @@ Item {
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter; x: 6; spacing: 8
                                     Txt { width: 14; text: v.mark[parent.parent.st]; color: card.accent; font.weight: Font.Bold }
-                                    Cover { title: modelData.title; played: parent.parent.st === "x"; size: 20; anchors.verticalCenter: parent.verticalCenter }
+                                    RcpCover { song: modelData.clip; gray: parent.parent.st === "x"; side: 20; radius: 4; visible: AppSettings.covers; anchors.verticalCenter: parent.verticalCenter }
                                     Txt { width: card.width - 90; text: modelData.title + (modelData.missing ? " · " + qsTr("missing") : ""); px: 14
                                           color: parent.parent.st === "x" || modelData.missing ? Rink.mute : Rink.strong }
                                 }
@@ -119,7 +119,7 @@ Item {
                 Row {
                     anchors.verticalCenter: parent.verticalCenter; x: 4; spacing: 10
                     Txt { width: 14; text: row.playing ? "▶" : row.modelData.st === "n" ? "›" : "·"; color: Rink.acc }
-                    Cover { title: row.modelData.title; size: 34; anchors.verticalCenter: parent.verticalCenter }
+                    RcpCover { song: row.modelData.clip; side: 34; radius: 6; visible: AppSettings.covers; anchors.verticalCenter: parent.verticalCenter }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         Txt { width: q.width - 230; text: row.modelData.title; px: 14; color: Rink.strong }

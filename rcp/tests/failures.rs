@@ -11,7 +11,7 @@ use serde_json::Value;
 fn hub() -> Hub {
     let mut core = rcp::script::standard();
     for (clip, length) in [("goals/a", 100_000), ("pause/p", 60_000), ("break/a", 60_000), ("break/b", 50_000), ("sfx/cheer", 20_000)] {
-        core.media.insert(clip.into(), ClipInfo { length, title: None, artist: None });
+        core.media.insert(clip.into(), ClipInfo { length, title: None, artist: None, art: None });
     }
     Hub::new(core)
 }

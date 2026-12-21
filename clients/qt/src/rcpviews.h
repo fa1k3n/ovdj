@@ -78,6 +78,8 @@ public:
     Q_INVOKABLE double playhead(const QString &addr, const QString &clip) const;
     /// Plays the song on its lane from its start point to its end point, as it will play, without marking it played.
     Q_INVOKABLE void preview(const QString &addr, const QString &clip);
+    /// Stop the lane's preview (`STOP lane`), only while it previews (#82).
+    Q_INVOKABLE void stopPreview(const QString &addr);
     /// Moves a song's end point on a lane by `deltaSec`; from the song's end when it has none.
     Q_INVOKABLE void nudgeEnd(const QString &addr, const QString &clip, double deltaSec);
     /// The song playing on the lane stops where it is now, next time.

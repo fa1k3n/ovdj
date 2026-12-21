@@ -296,5 +296,29 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         QCoreApplication::sendEvent(w, &release);
         return {{"ok", true}};
     }
+    if (op == "drag") {
+        // press on the item, move in steps to the middle of the item `to`, let go: a drag as a hand makes it (#82)
+        QQuickItem *to = find(req.value("to").toString());
+        if (!to)
+            return fail("no item called " + req.value("to").toString());
+        if (!shown(it) || !shown(to))
+            return fail("not visible");
+        QQuickWindow *w = it->window();
+        const QPointF from = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        const QPointF dest = to->mapToScene(QPointF(to->width() / 2, to->height() / 2));
+        const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
+        auto send = [&](QEvent::Type t, QPointF p, Qt::MouseButtons held) {
+            QMouseEvent e(t, p, p, w->mapToGlobal(p), Qt::LeftButton, held, Qt::NoModifier, dev);
+            QCoreApplication::sendEvent(w, &e);
+            QCoreApplication::processEvents();
+        };
+        send(QEvent::MouseMove, from, Qt::NoButton);
+        send(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        const int steps = 12;
+        for (int i = 1; i <= steps; ++i)
+            send(QEvent::MouseMove, from + (dest - from) * i / steps, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, dest, Qt::NoButton);
+        return {{"ok", true}};
+    }
     return fail("unknown op " + op);
 }

@@ -1,6 +1,8 @@
 #include "images.h"
+#include "rcpart.h"
 #include "util.h"
 
+#include <QSignalSpy>
 #include <QTest>
 
 class TestImages : public QObject {
@@ -27,6 +29,29 @@ private slots:
         const QImage img = cp.requestImage(QUrl::toPercentEncoding("AC/DC #1?"), &size, QSize(40, 40));
         QCOMPARE(size, QSize(40, 40));
         QCOMPARE(img, CoverProvider::cover("AC/DC #1?", 40, false));
+    }
+
+    // Requirements: DC-52. A real cover fills the square (its middle part), rounded, gray once played; the cache
+    // reads a data: address and tells when it is in.
+    void aRealCoverIsDrawnRoundedAndGray() {
+        QImage red(80, 40, QImage::Format_ARGB32);
+        red.fill(QColor(200, 40, 30));
+        const QImage c = RcpArtProvider::cover("spotify:track:x", 20, 4, false, red);
+        QCOMPARE(c.size(), QSize(40, 40)); // twice the size, for scaled screens
+        QCOMPARE(QColor(c.pixel(20, 20)), QColor(200, 40, 30));
+        QCOMPARE(qAlpha(c.pixel(0, 0)), 0); // the corner is rounded off
+        const QImage g = RcpArtProvider::cover("spotify:track:x", 20, 4, true, red);
+        QCOMPARE(qRed(g.pixel(20, 20)), qGreen(g.pixel(20, 20)));
+        QVERIFY(RcpArtProvider::cover("spotify:track:x", 20, 4, false) != c); // no real one: made up
+
+        ArtCache *cache = ArtCache::instance();
+        const QString url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC";
+        QSignalSpy spy(cache, &ArtCache::changed);
+        QVERIFY(!cache->ready(url));
+        QVERIFY(spy.wait(1000));
+        QVERIFY(cache->ready(url));
+        QCOMPARE(cache->image(url).size(), QSize(2, 2));
+        QVERIFY(cache->image("https://example.invalid/none").isNull());
     }
 };
 

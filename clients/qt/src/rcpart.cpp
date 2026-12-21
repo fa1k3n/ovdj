@@ -1,6 +1,8 @@
 #include "rcpart.h"
 #include "rcprules.h"
 
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QPainter>
 #include <QPainterPath>
 #include <QUrl>
@@ -27,7 +29,71 @@ static void spot(QPainter &p, QPointF at, double rx, double ry, const QColor &c)
     p.restore();
 }
 
-QImage RcpArtProvider::cover(const QString &clip, int side, int radius, bool gray) {
+/// grayscale(1) brightness(.75), as the web screen: a song played already.
+static void grayed(QImage &img) {
+    for (int yy = 0; yy < img.height(); ++yy) {
+        auto *line = reinterpret_cast<QRgb *>(img.scanLine(yy));
+        for (int xx = 0; xx < img.width(); ++xx) {
+            const int v = qGray(line[xx]) * 3 / 4;
+            line[xx] = qRgba(v, v, v, qAlpha(line[xx]));
+        }
+    }
+}
+
+ArtCache *ArtCache::instance() {
+    static ArtCache cache;
+    return &cache;
+}
+
+bool ArtCache::ready(const QString &url) {
+    {
+        QMutexLocker l(&m_lock);
+        if (m_images.contains(url))
+            return true;
+        if (url.isEmpty() || m_asked.contains(url))
+            return false;
+        m_asked.insert(url);
+    }
+    if (url.startsWith("data:")) {
+        // data:image/png;base64,…: here at once, but told later, as a fetched one is (ready() runs inside bindings)
+        const QByteArray data = QByteArray::fromBase64(url.section(',', 1).toLatin1());
+        const QImage img = QImage::fromData(data);
+        QMetaObject::invokeMethod(this, [this, url, img] { keep(url, img); }, Qt::QueuedConnection);
+        return false;
+    }
+    if (!m_net)
+        m_net = new QNetworkAccessManager(this);
+    QNetworkRequest req{QUrl(url)};
+    req.setTransferTimeout(15000);
+    QNetworkReply *r = m_net->get(req);
+    connect(r, &QNetworkReply::finished, this, [this, r, url] {
+        r->deleteLater();
+        if (r->error() != QNetworkReply::NoError) {
+            qWarning("cover %s: %s", qPrintable(url), qPrintable(r->errorString()));
+            return; // not asked again until the app starts again: the made-up cover stays
+        }
+        keep(url, QImage::fromData(r->readAll()));
+    });
+    return false;
+}
+
+void ArtCache::keep(const QString &url, const QImage &img) {
+    if (img.isNull())
+        return;
+    {
+        QMutexLocker l(&m_lock);
+        m_images.insert(url, img);
+    }
+    ++m_rev;
+    emit changed();
+}
+
+QImage ArtCache::image(const QString &url) const {
+    QMutexLocker l(&m_lock);
+    return m_images.value(url);
+}
+
+QImage RcpArtProvider::cover(const QString &clip, int side, int radius, bool gray, const QImage &real) {
     // the same numbers as art() in clients/rcp-web/app.js
     const quint32 h = RcpRules::hash(clip);
     const int a = h % 360, b = (a + 40 + (h >> 9) % 140) % 360, x = 20 + (h >> 3) % 60, y = 15 + (h >> 6) % 50;
@@ -43,6 +109,21 @@ QImage RcpArtProvider::cover(const QString &clip, int side, int radius, bool gra
         p.setClipPath(round);
     }
     const double w = side, deg = (h % 180) * M_PI / 180;
+    if (!real.isNull()) {
+        // the real cover, its middle square filling the cover
+        const QImage sq = real.scaled(side * scale, side * scale, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        p.resetTransform();
+        if (radius > 0) {
+            QPainterPath round;
+            round.addRoundedRect(QRectF(0, 0, side * scale, side * scale), radius * scale, radius * scale);
+            p.setClipPath(round);
+        }
+        p.drawImage(QPointF(-(sq.width() - side * scale) / 2.0, -(sq.height() - side * scale) / 2.0), sq);
+        p.end();
+        if (gray)
+            grayed(img);
+        return img;
+    }
     const QPointF dir(std::sin(deg), -std::cos(deg));
     const double len = std::abs(w * std::sin(deg)) + std::abs(w * std::cos(deg));
     const QPointF c(w / 2, w / 2);
@@ -54,20 +135,16 @@ QImage RcpArtProvider::cover(const QString &clip, int side, int radius, bool gra
     spot(p, QPointF(w * (100 - x) / 100, w * (100 - y / 2.0) / 100), 60, 46, hsl(b, .60, .45));
     spot(p, QPointF(w * x / 100, w * y / 100), 30, 26, hsl(a, .90, .85));
     p.end();
-    if (gray) // grayscale(1) brightness(.75), as the web screen
-        for (int yy = 0; yy < img.height(); ++yy) {
-            auto *line = reinterpret_cast<QRgb *>(img.scanLine(yy));
-            for (int xx = 0; xx < img.width(); ++xx) {
-                const int v = qGray(line[xx]) * 3 / 4;
-                line[xx] = qRgba(v, v, v, qAlpha(line[xx]));
-            }
-        }
+    if (gray)
+        grayed(img);
     return img;
 }
 
 QImage RcpArtProvider::requestImage(const QString &id, QSize *size, const QSize &) {
     const int side = qBound(8, id.section('/', 0, 0).toInt(), 512);
-    const QImage img = cover(QUrl::fromPercentEncoding(id.section('/', 3).toUtf8()), side, id.section('/', 1, 1).toInt(), id.section('/', 2, 2) == "1");
+    const QString art = QUrl::fromPercentEncoding(id.section('/', 4, 4).toUtf8());
+    const QImage img = cover(QUrl::fromPercentEncoding(id.section('/', 3, 3).toUtf8()), side, id.section('/', 1, 1).toInt(), id.section('/', 2, 2) == "1",
+                             art.isEmpty() ? QImage() : ArtCache::instance()->image(art));
     if (size)
         *size = img.size();
     return img;

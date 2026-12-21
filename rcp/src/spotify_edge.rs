@@ -44,10 +44,14 @@ pub fn start(s: &Shared, sp: Arc<Spotify>, mut fails: mpsc::UnboundedReceiver<Fa
         let _ = tx.send(j);
     }));
     let s = s.clone();
+    // Lookups the server starts by itself (a game type's songs, covers fetched for tracks known without one, #82)
+    // go two at a time, so a long list does not flood Spotify; a screen's own lookups never wait for them.
+    let background = Arc::new(tokio::sync::Semaphore::new(2));
     tokio::spawn(async move {
         while let Some(job) = rx.recv().await {
-            let (s, sp) = (s.clone(), sp.clone());
+            let (s, sp, background) = (s.clone(), sp.clone(), background.clone());
             tokio::spawn(async move {
+                let _turn = if matches!(job.op, JobOp::Learn(_)) { background.acquire_owned().await.ok() } else { None };
                 // A lookup that hangs answers 503 after the limit (it never holds up the screen's other commands).
                 let done = match tokio::time::timeout(crate::server::LOOKUP, run(&sp, &job.op)).await {
                     Ok(d) => d,

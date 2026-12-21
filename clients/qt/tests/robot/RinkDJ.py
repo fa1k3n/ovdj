@@ -311,6 +311,11 @@ class RinkDJ:
         self._call("release", name=name)
 
     @keyword
+    def drag(self, name, to):
+        """Drag the item with this objectName onto the item `to`, as a hand does (press, move, let go)."""
+        self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to) is not None, None), 5)
+
+    @keyword
     def resize_window(self, width, height):
         self._call("resize", w=int(width), h=int(height))
         time.sleep(0.5)
