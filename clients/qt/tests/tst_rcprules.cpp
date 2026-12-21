@@ -258,8 +258,15 @@ private slots:
         QCOMPARE(p.missing, QStringList({"Warm-up: warmup/anthem"}));
         QVERIFY(!p.mustStop);
         QVERIFY(gameTypePreview(file, J(R"({"playing":["1-20"]})")).mustStop);
-        QCOMPARE(gameTypeFile("Lördag U16 – Final!"), "lordag-u16-final.json");
-        QCOMPARE(gameTypeFile("  "), "game-type.json");
+        QCOMPARE(gameTypeFile("F14 - Göta"), "F14 - Göta.json");
+        QCOMPARE(gameTypeFile("  "), "My game type.json");
+        // never out of the folder, never hidden
+        QCOMPARE(gameTypeFile("../../F12: a/b"), "F12 a b.json");
+        QCOMPARE(gameTypeFile(".."), "My game type.json");
+        // a new pad covers the others: over the highest lane of the channel with the most pads
+        QCOMPARE(nextPadAddr(J(R"({"1":{"layers":{"10":{},"60":{}}},"2":{"layers":{"20":{"pad":true},"30":{"pad":true},"40":{"pad":true}}}})")), "1-70");
+        QCOMPARE(nextPadAddr(J(R"({"1":{"layers":{}}})")), "1-10");
+        QCOMPARE(nextPadAddr({}), "");
         QCOMPARE(refusalReason("403 GAMETYPE ERROR stop the music first: 1-20 is playing"), "stop the music first: 1-20 is playing");
         QCOMPARE(refusalReason("404 SESSION ERROR"), "");
     }

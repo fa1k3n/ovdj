@@ -4,12 +4,14 @@
 #include "rcpline.h"
 #include "rcprules.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QUrl>
 
 using namespace RcpRules;
@@ -19,123 +21,203 @@ static QString localPath(const QString &pathOrUrl) {
     return u.isLocalFile() ? u.toLocalFile() : pathOrUrl;
 }
 
+static QString readText(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+
+static QString compact(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
+
 RcpGameTypes::RcpGameTypes(RcpClient *client, RcpGame *game, const QString &dir, QObject *parent)
-    : QObject(parent), m_client(client), m_game(game), m_dir(dir) {
-    QFile f(m_dir + "/index.json");
-    if (f.open(QIODevice::ReadOnly))
-        m_shipped = QJsonDocument::fromJson(f.readAll()).array().toVariantList();
-    connect(game, &RcpGame::changed, this, &RcpGameTypes::changed);
-}
-
-bool RcpGameTypes::hasLanes() const {
-    for (const QJsonValue &c : m_game->channels())
-        if (!c.toObject().value("layers").toObject().isEmpty())
-            return true;
-    return false;
-}
-
-QVariantList RcpGameTypes::now() const {
-    QList<QPair<QJsonObject, QString>> all; // lane, "ch-layer"
-    const QJsonObject chans = m_game->channels();
-    for (auto c = chans.begin(); c != chans.end(); ++c) {
-        const QJsonObject layers = c->toObject().value("layers").toObject();
-        for (auto l = layers.begin(); l != layers.end(); ++l)
-            all << qMakePair(l->toObject(), c.key() + "-" + l.key());
-    }
-    auto num = [](const QString &a) { return qMakePair(a.section('-', 0, 0).toInt(), a.section('-', 1, 1).toInt()); };
-    std::sort(all.begin(), all.end(), [&](const auto &a, const auto &b) {
-        const bool pa = isPreset(a.first), pb = isPreset(b.first);
-        return pa != pb ? pb : num(a.second) < num(b.second);
+    : QObject(parent), m_client(client), m_game(game), m_dir(dir), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop") {
+    m_folder = qEnvironmentVariable("RINKDJ_PRESETS");
+    if (m_folder.isEmpty())
+        m_folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/RinkDJ";
+    m_path = m_store.value("preset/path").toString();
+    m_name = m_store.value("preset/name").toString();
+    m_description = m_store.value("preset/description").toString();
+    m_saved = m_store.value("preset/saved").toString();
+    applyClient(QJsonDocument::fromJson(m_store.value("preset/client").toString().toUtf8()).object());
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(400);
+    connect(&m_settle, &QTimer::timeout, this, [this] {
+        m_saved = mark();
+        keep();
+        check();
     });
-    QVariantList out;
-    for (const auto &[lane, addr] : all) {
-        const auto [icon, color] = lookOf(lane);
-        out << QVariantMap{{"name", lane.value("name").toString()}, {"icon", icon}, {"color", color}, {"pad", isPreset(lane)}, {"addr", addr}};
-    }
-    return out;
+    connect(game, &RcpGame::changed, this, [this] {
+        if (m_settle.isActive())
+            m_settle.start();
+        check();
+    });
+    // the order of the songs is not in mark() (they move as they play): a move is a change
+    connect(client, &RcpClient::sentLine, this, [this](const QString &line) {
+        if (line.startsWith("MOVE ") && !m_saved.isEmpty()) {
+            m_saved = "moved";
+            keep();
+            check();
+        }
+    });
 }
+
+QString RcpGameTypes::file() const { return QFileInfo(m_path).fileName(); }
 
 QString RcpGameTypes::nowText() const {
-    const QVariantList all = now();
-    if (all.isEmpty())
+    int pads = 0, fx = 0;
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+        ++(isPreset(l.lane) ? fx : pads);
+    if (!pads && !fx)
         return "No pads yet: load a game type.";
-    int fx = 0;
-    for (const QVariant &v : all)
-        fx += v.toMap().value("pad").toBool();
-    const int pads = int(all.size()) - fx;
-    const QString name = m_game->session().value("name").toString();
-    return (name.isEmpty() ? QString() : name + " · ") + QString("%1 pad%2, %3 sound effect%4").arg(pads).arg(pads == 1 ? "" : "s").arg(fx).arg(fx == 1 ? "" : "s");
+    return (m_path.isEmpty() ? QString() : file() + " · ") + QString("%1 pad%2, %3 sound effect%4").arg(pads).arg(pads == 1 ? "" : "s").arg(fx).arg(fx == 1 ? "" : "s");
 }
 
-QString RcpGameTypes::readShipped(const QString &file) const {
-    // only the files index.json names
-    for (const QVariant &v : m_shipped)
-        if (v.toMap().value("file").toString() == file) {
-            QFile f(m_dir + "/" + file);
-            if (f.open(QIODevice::ReadOnly))
-                return QString::fromUtf8(f.readAll());
-        }
-    return {};
-}
+// ---------- what is this app's alone ----------
 
-void RcpGameTypes::loadShipped(const QString &file) {
-    for (const QVariant &v : m_shipped)
-        if (v.toMap().value("file").toString() == file && v.toMap().value("standard").toBool() && !hasLanes()) {
-            loadStandard();
-            return;
-        }
-    const QString text = readShipped(file);
-    if (text.isEmpty()) {
-        emit toast("That game type could not be read");
-        return;
+void RcpGameTypes::applyClient(const QJsonObject &client) {
+    m_own = client;
+    QStringList order, hidden;
+    for (const QJsonValue &v : client.value("pads").toArray()) {
+        const QString addr = v.toObject().value("lane").toString();
+        if (addr.isEmpty() || order.contains(addr))
+            continue;
+        order << addr;
+        if (!v.toObject().value("show").toBool(true))
+            hidden << addr;
     }
-    previewText(text);
+    m_game->setPadView(order, hidden);
+}
+
+QJsonObject RcpGameTypes::clientPart() const {
+    QJsonArray pads;
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes()) {
+        QJsonObject p{{"lane", l.addr}};
+        if (m_game->hiddenPads().contains(l.addr))
+            p["show"] = false;
+        pads << p;
+    }
+    QJsonObject own = m_own;
+    own["pads"] = pads;
+    return own;
+}
+
+QString RcpGameTypes::mark() const {
+    QJsonArray all;
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes()) {
+        QStringList clips;
+        for (const LaneSong &s : laneSongs(l.lane))
+            clips << s.clip;
+        // a sound effect is played by its name, so its one sound comes to Played again and again
+        if (isPreset(l.lane))
+            clips.removeDuplicates();
+        clips.sort();
+        QJsonObject o{{"lane", l.addr}, {"clips", QJsonArray::fromStringList(clips)}, {"show", !m_game->hiddenPads().contains(l.addr)}};
+        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "pad", "starts", "ends"})
+            if (const QJsonValue v = l.lane.value(k); !v.isNull() && !v.isUndefined() && v != QJsonValue(false) && v != QJsonValue(QJsonObject()))
+                o[k] = v;
+        all << o;
+    }
+    return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(all).toJson(QJsonDocument::Compact), QCryptographicHash::Sha1).toHex());
+}
+
+void RcpGameTypes::check() {
+    // away from the server nothing is known of the pads; while what was loaded or saved settles, nothing is changed
+    if (m_game->up())
+        m_dirty = !m_settle.isActive() && !m_saved.isEmpty() && m_saved != mark();
+    emit changed();
+}
+
+void RcpGameTypes::settle() {
+    m_settle.start();
+    keep();
+    check();
+}
+
+void RcpGameTypes::keep() {
+    m_store.setValue("preset/path", m_path);
+    m_store.setValue("preset/name", m_name);
+    m_store.setValue("preset/description", m_description);
+    m_store.setValue("preset/saved", m_saved);
+    m_store.setValue("preset/client", compact(m_own));
+}
+
+// ---------- the files ----------
+
+void RcpGameTypes::readPresets() {
+    if (!QDir(m_folder).exists() && QDir().mkpath(m_folder)) {
+        for (const QJsonValue &v : QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array()) {
+            QFile f(m_folder + "/" + gameTypeFile(v.toObject().value("name").toString()));
+            if (f.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+                f.write(readText(m_dir + "/" + v.toObject().value("file").toString()).toUtf8());
+        }
+    }
+    m_presets.clear();
+    const QDir dir(m_folder);
+    for (const QString &name : dir.entryList({"*.json"}, QDir::Files, QDir::Name | QDir::IgnoreCase | QDir::LocaleAware)) {
+        const QString path = dir.filePath(name);
+        const QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
+        if (o.value("format").toString() != "rinkdj-game-type")
+            continue;
+        int pads = 0, sounds = 0;
+        qsizetype songs = 0;
+        for (const QJsonValue &l : o.value("lanes").toArray()) {
+            ++(l.toObject().value("pad").toBool() ? sounds : pads);
+            songs += l.toObject().value("clips").toArray().size();
+        }
+        m_presets << QVariantMap{{"file", path}, {"name", o.value("name").toString()}, {"description", o.value("description").toString()},
+                                 {"pads", pads}, {"sounds", sounds}, {"songs", int(songs)}, {"current", path == m_path}};
+    }
+    emit presetsChanged();
+}
+
+void RcpGameTypes::fail(const QString &why) {
+    m_preview = {{"kind", "error"}, {"title", "NOT LOADED"}, {"error", why}};
+    m_json.clear();
+    emit previewChanged();
 }
 
 void RcpGameTypes::loadFile(const QString &pathOrUrl) {
-    QFile f(localPath(pathOrUrl));
+    const QString path = localPath(pathOrUrl);
+    QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        m_preview = {{"kind", "error"}, {"title", "NOT LOADED"}, {"error", QString("%1 could not be read").arg(QFileInfo(f).fileName())}};
-        emit previewChanged();
+        fail(QString("%1 could not be read").arg(QFileInfo(path).fileName()));
         return;
     }
-    previewText(QString::fromUtf8(f.readAll()));
+    previewText(QString::fromUtf8(f.readAll()), path);
 }
 
-void RcpGameTypes::previewText(const QString &text) {
+void RcpGameTypes::previewText(const QString &text, const QString &path) {
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8(), &err);
     if (!doc.isObject()) {
-        m_preview = {{"kind", "error"}, {"title", "NOT LOADED"}, {"error", "Not a game type file: " + (err.error ? err.errorString() : QString("not a JSON object"))}};
-        m_json.clear();
-        emit previewChanged();
+        fail("Not a game type file: " + (err.error ? err.errorString() : QString("not a JSON object")));
         return;
     }
-    const QJsonObject gt = doc.object();
-    const QString json = QString::fromUtf8(QJsonDocument(gt).toJson(QJsonDocument::Compact));
-    sent << "GAMETYPE CHECK";
-    const QString id = m_client->request("GAMETYPE CHECK " + json, [this, gt, json](const RcpMessage &m) {
+    QJsonObject gt = doc.object();
+    const QJsonObject own = gt.take("client").toObject();
+    const QString json = compact(gt);
+    const QString id = m_client->request("GAMETYPE CHECK " + json, [this, gt, json, own, path](const RcpMessage &m) {
         if (!m.ok()) {
-            m_preview = {{"kind", "error"}, {"title", "NOT LOADED"}, {"error", refusalReason(m.head)}};
-            m_json.clear();
-        } else {
-            const GameTypePreview p = gameTypePreview(gt, m.json());
-            // the pads gone, as they look now
-            QVariantList gone;
-            for (const QVariant &v : now())
-                if (p.gone.contains(v.toMap().value("addr").toString()))
-                    gone << v;
-            QVariantList after;
-            for (const QJsonObject &l : p.after) {
-                QJsonObject x = l;
-                x["pad"] = l.value("pad").toBool();
-                const auto [icon, color] = lookOf(x);
-                after << QVariantMap{{"name", l.value("name").toString()}, {"icon", icon}, {"color", color}, {"pad", l.value("pad").toBool()}};
-            }
-            m_preview = {{"kind", "preview"}, {"name", p.name}, {"description", p.description}, {"after", after}, {"gone", gone},
-                         {"missing", p.missing}, {"mustStop", p.mustStop}};
-            m_json = json;
+            fail(refusalReason(m.head));
+            return;
         }
+        const GameTypePreview p = gameTypePreview(gt, m.json());
+        // the pads gone, as they look now
+        QVariantList gone, after;
+        for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+            if (p.gone.contains(l.addr)) {
+                const auto [icon, color] = lookOf(l.lane);
+                gone << QVariantMap{{"name", l.lane.value("name").toString()}, {"icon", icon}, {"color", color}, {"pad", isPreset(l.lane)}};
+            }
+        for (const QJsonObject &l : p.after) {
+            const auto [icon, color] = lookOf(l);
+            after << QVariantMap{{"name", l.value("name").toString()}, {"icon", icon}, {"color", color}, {"pad", l.value("pad").toBool()}};
+        }
+        m_preview = {{"kind", "preview"}, {"name", p.name}, {"description", p.description}, {"after", after}, {"gone", gone},
+                     {"missing", p.missing}, {"mustStop", p.mustStop}, {"unsaved", m_dirty ? m_name : QString()}};
+        m_json = json;
+        m_newOwn = own;
+        m_newPath = path;
+        m_newDescription = gt.value("description").toString();
         emit previewChanged();
     });
     if (id.isEmpty())
@@ -143,9 +225,8 @@ void RcpGameTypes::previewText(const QString &text) {
 }
 
 void RcpGameTypes::confirm() {
-    if (m_json.isEmpty() || m_preview.value("kind") != "preview")
-        return;
-    load(m_json, m_preview.value("name").toString());
+    if (!m_json.isEmpty() && m_preview.value("kind") == "preview")
+        load(m_json, m_preview.value("name").toString());
 }
 
 void RcpGameTypes::cancel() {
@@ -159,7 +240,6 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
         return;
     m_busy = true;
     emit previewChanged();
-    sent << "GAMETYPE LOAD";
     const QString id = m_client->request("GAMETYPE LOAD " + json, [this, name](const RcpMessage &m) {
         m_busy = false;
         if (!m.ok()) {
@@ -172,8 +252,13 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
             QStringList missing;
             for (const QJsonValue &v : done.value("missing").toArray())
                 missing << v.toObject().value("clip").toString();
-            m_preview = {{"kind", "done"}, {"name", done.value("name").toString(name)}, {"missing", missing}};
-            emit toast(done.value("name").toString(name) + " loaded");
+            m_name = done.value("name").toString(name);
+            m_path = m_newPath;
+            m_description = m_newDescription;
+            m_preview = {{"kind", "done"}, {"name", m_name}, {"missing", missing}};
+            applyClient(m_newOwn);
+            settle();
+            emit toast(m_name + " loaded");
         }
         m_json.clear();
         emit previewChanged();
@@ -186,54 +271,150 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
 }
 
 void RcpGameTypes::loadStandard() {
-    QVariantMap standard;
-    for (const QVariant &v : m_shipped)
-        if (v.toMap().value("standard").toBool())
-            standard = v.toMap();
-    if (standard.isEmpty() && !m_shipped.isEmpty())
-        standard = m_shipped.first().toMap();
-    if (standard.isEmpty()) {
-        emit toast("No standard game type came with this app");
-        return;
-    }
-    const QString text = readShipped(standard.value("file").toString());
-    const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8());
-    if (!doc.isObject()) {
+    const QJsonArray shipped = QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array();
+    QJsonObject standard = shipped.first().toObject();
+    for (const QJsonValue &v : shipped)
+        if (v.toObject().value("standard").toBool())
+            standard = v.toObject();
+    const QString text = readText(m_dir + "/" + standard.value("file").toString());
+    const QJsonObject gt = QJsonDocument::fromJson(text.toUtf8()).object();
+    if (gt.isEmpty()) {
         emit toast("The standard game type could not be read");
         return;
     }
-    if (!hasLanes())
-        load(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)), standard.value("name").toString());
-    else
-        previewText(text);
+    if (!m_game->orderedLanes().isEmpty()) {
+        previewText(text, {});
+        return;
+    }
+    m_newPath.clear();
+    m_newOwn = {};
+    m_newDescription = gt.value("description").toString();
+    load(compact(gt), standard.value("name").toString());
 }
 
-QString RcpGameTypes::fileName(const QString &name) const { return gameTypeFile(name.trimmed().isEmpty() ? QString("My game type") : name); }
+void RcpGameTypes::save() {
+    if (!m_path.isEmpty())
+        write(m_name, m_path);
+}
 
-void RcpGameTypes::save(const QString &name, const QString &pathOrUrl) {
+bool RcpGameTypes::saveAs(const QString &name, bool replace) {
     const QString n = name.trimmed().isEmpty() ? QString("My game type") : name.trimmed();
-    QString path = localPath(pathOrUrl);
-    if (QFileInfo(path).isDir())
-        path = QDir(path).filePath(gameTypeFile(n));
-    sent << "GAMETYPE GET " + RcpLine::quote(n);
-    const QString id = m_client->request("GAMETYPE GET " + RcpLine::quote(n), [this, path](const RcpMessage &m) {
-        if (!m.ok()) {
-            emit toast("Save game type: " + refusalReason(m.head));
+    readPresets(); // makes the folder
+    const QString path = m_folder + "/" + gameTypeFile(n);
+    if (!replace && path != m_path && QFile::exists(path))
+        return false;
+    write(n, path);
+    return true;
+}
+
+void RcpGameTypes::write(const QString &name, const QString &path) {
+    const QString id = m_client->request("GAMETYPE GET " + RcpLine::quote(name), [this, name, path](const RcpMessage &m) {
+        QJsonObject gt = m.json();
+        if (!m.ok() || gt.isEmpty()) {
+            emit toast("Not saved: " + refusalReason(m.head));
             return;
         }
+        // GAMETYPE GET knows no description, and nothing of this app's part
+        if (!m_description.isEmpty())
+            gt["description"] = m_description;
+        const QJsonObject own = clientPart();
+        gt["client"] = own;
         QSaveFile f(path);
-        if (!f.open(QIODevice::WriteOnly)) {
+        if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(gt).toJson(QJsonDocument::Indented)) < 0 || !f.commit()) {
             emit toast("Cannot write " + path);
             return;
         }
-        f.write(QJsonDocument(m.json()).toJson(QJsonDocument::Indented));
-        if (!f.commit()) {
-            emit toast("Cannot write " + path);
-            return;
-        }
-        emit toast("Saved as " + QFileInfo(path).fileName());
+        m_name = name;
+        m_path = path;
+        m_own = own;
+        // what is there now is what was saved: a change right after is a change
+        m_settle.stop();
+        m_saved = mark();
+        keep();
+        check();
+        readPresets();
+        emit toast("Saved " + name);
         emit savedTo(path);
     });
     if (id.isEmpty())
-        emit toast("Save game type: not connected to the server");
+        emit toast("Not saved: not connected to the server");
 }
+
+// ---------- the pads ----------
+
+void RcpGameTypes::send(const QString &cmd, const QString &what, std::function<void()> done) {
+    const QString id = m_client->request(cmd, [this, what, done](const RcpMessage &m) {
+        if (!m.ok()) {
+            const QString why = refusalReason(m.head);
+            emit toast(what + ": " + (why.isEmpty() ? QString("the server refused it") : why));
+        } else if (done) {
+            done();
+        }
+    });
+    if (id.isEmpty())
+        emit toast(what + ": not connected to the server");
+}
+
+void RcpGameTypes::setShow(const QString &addr, bool on) {
+    QStringList hidden = m_game->hiddenPads();
+    hidden.removeAll(addr);
+    if (!on)
+        hidden << addr;
+    m_game->setPadView(m_game->padOrder(), hidden);
+    m_own = clientPart();
+    keep();
+}
+
+void RcpGameTypes::movePad(const QString &addr, int by) {
+    // the pads and the sound effects each have their own place on the screen
+    QStringList pads, sounds;
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+        (isPreset(l.lane) ? sounds : pads) << l.addr;
+    QStringList &of = pads.contains(addr) ? pads : sounds;
+    const qsizetype from = of.indexOf(addr);
+    if (from < 0)
+        return;
+    const qsizetype to = qBound(qsizetype(0), from + by, of.size() - 1);
+    if (to == from)
+        return;
+    of.move(from, to);
+    m_game->setPadView(pads + sounds, m_game->hiddenPads());
+    m_own = clientPart();
+    keep();
+}
+
+void RcpGameTypes::addPad(bool sound) {
+    const QString addr = sound ? nextPresetAddr(m_game->channels()) : nextPadAddr(m_game->channels());
+    if (addr.isEmpty()) {
+        emit toast("No channels set up: see default.toml on the server");
+        return;
+    }
+    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(sound ? "New sound" : "New pad"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
+        // last on the screen, whatever its layer; one that was there before may have been hidden
+        QStringList order, hidden = m_game->hiddenPads();
+        for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+            if (l.addr != addr)
+                order << l.addr;
+        hidden.removeAll(addr);
+        m_game->setPadView(order << addr, hidden);
+        emit added(addr);
+    });
+}
+
+void RcpGameTypes::removePad(const QString &addr) { send("LANE REMOVE " + addr, "Remove pad"); }
+
+void RcpGameTypes::rename(const QString &addr, const QString &name) {
+    if (!name.trimmed().isEmpty())
+        send(QString("LANE SET %1 NAME %2").arg(addr, RcpLine::quote(name.trimmed())), "Name");
+}
+
+void RcpGameTypes::setColor(const QString &addr, const QString &color) { send(QString("LANE SET %1 COLOR %2").arg(addr, color), "Colour"); }
+
+void RcpGameTypes::setIcon(const QString &addr, const QString &icon) { send(QString("LANE SET %1 ICON %2").arg(addr, RcpLine::quote(icon)), "Icon"); }
+
+void RcpGameTypes::setFlag(const QString &addr, const QString &flag, bool on) {
+    if (QStringList({"AUTO", "LOOP", "RESUME"}).contains(flag))
+        send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), "Pad");
+}
+
+void RcpGameTypes::setMix(const QString &addr, int ms) { send(QString("LANE SET %1 MIX %2").arg(addr).arg(qBound(0, ms, 60000)), "Fade"); }

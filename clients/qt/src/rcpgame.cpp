@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <algorithm>
+#include <tuple>
 
 using namespace RcpRules;
 
@@ -622,28 +623,53 @@ QVariantMap RcpGame::padLayout(int h, int w) const {
     return {{"show", L.show}, {"slotH", L.slotH}, {"across", L.across}, {"rows", rows}};
 }
 
-struct LaneRef {
-    QString addr;
-    int ch, layer;
-    QJsonObject lane;
-};
-static QList<LaneRef> allLanes(const QJsonObject &channels) {
-    QList<LaneRef> out;
-    for (auto c = channels.begin(); c != channels.end(); ++c) {
+QList<RcpGame::LaneAt> RcpGame::orderedLanes() const {
+    struct Ref {
+        LaneAt at;
+        bool pad;
+        qsizetype own;
+        int ch, layer;
+    };
+    QList<Ref> all;
+    for (auto c = m_channels.begin(); c != m_channels.end(); ++c) {
         const QJsonObject layers = c->toObject().value("layers").toObject();
-        for (auto l = layers.begin(); l != layers.end(); ++l)
-            out << LaneRef{c.key() + "-" + l.key(), c.key().toInt(), l.key().toInt(), l->toObject()};
+        for (auto l = layers.begin(); l != layers.end(); ++l) {
+            const QString addr = c.key() + "-" + l.key();
+            const qsizetype own = m_padOrder.indexOf(addr);
+            // a pad the operator's order does not have comes after those it has
+            all << Ref{{addr, l->toObject()}, isPreset(l->toObject()), own < 0 ? m_padOrder.size() : own, c.key().toInt(), l.key().toInt()};
+        }
     }
-    // channel by channel, the highest layer first (the goal songs first)
-    std::sort(out.begin(), out.end(), [](const LaneRef &a, const LaneRef &b) { return a.ch != b.ch ? a.ch < b.ch : a.layer > b.layer; });
+    std::sort(all.begin(), all.end(), [](const Ref &a, const Ref &b) {
+        if (a.pad != b.pad)
+            return b.pad;
+        if (a.own != b.own)
+            return a.own < b.own;
+        if (a.ch != b.ch)
+            return a.ch < b.ch;
+        return a.pad ? a.layer < b.layer : a.layer > b.layer;
+    });
+    QList<LaneAt> out;
+    for (const Ref &r : all)
+        out << r.at;
     return out;
+}
+
+void RcpGame::setPadView(const QStringList &order, const QStringList &hidden) {
+    if (order == m_padOrder && hidden == m_hiddenPads)
+        return;
+    m_padOrder = order;
+    m_hiddenPads = hidden;
+    rebuild();
 }
 
 void RcpGame::buildPads() {
     QVariantList pads, presets;
-    QList<LaneRef> pre;
+    QList<LaneAt> pre;
     int i = 0;
-    for (const LaneRef &x : allLanes(m_channels)) {
+    for (const LaneAt &x : orderedLanes()) {
+        if (m_hiddenPads.contains(x.addr))
+            continue;
         if (isPreset(x.lane)) {
             pre << x;
             continue;
@@ -659,8 +685,7 @@ void RcpGame::buildPads() {
             emit undeliveredChanged();
         }
     }
-    std::sort(pre.begin(), pre.end(), [](const LaneRef &a, const LaneRef &b) { return a.layer < b.layer; });
-    for (const LaneRef &x : pre) {
+    for (const LaneAt &x : pre) {
         const QString clip = presetClip(x.lane);
         const bool on = x.lane.value("foreground").isObject() && !x.lane.value("foreground").toObject().value("paused").toBool();
         const auto [icon, color] = lookOf(x.lane);
@@ -678,19 +703,17 @@ void RcpGame::buildPads() {
 }
 
 void RcpGame::buildNow() {
-    const QList<LaneRef> all = allLanes(m_channels);
-    const LaneRef *top = nullptr;
-    for (const LaneRef &x : all)
-        if (x.lane.value("foreground").isObject() && !x.lane.value("foreground").toObject().value("paused").toBool()) {
+    // what covers the rest: by channel, the highest layer, whatever the pads' order on the screen; a playing song
+    // before a paused one
+    const QList<LaneAt> all = orderedLanes();
+    const LaneAt *top = nullptr;
+    auto rank = [](const LaneAt &x) {
+        const QJsonObject fg = x.lane.value("foreground").toObject();
+        return std::make_tuple(fg.value("paused").toBool(), x.addr.section('-', 0, 0).toInt(), -x.addr.section('-', 1, 1).toInt());
+    };
+    for (const LaneAt &x : all)
+        if (x.lane.value("foreground").isObject() && (!top || rank(x) < rank(*top)))
             top = &x;
-            break;
-        }
-    if (!top)
-        for (const LaneRef &x : all)
-            if (x.lane.value("foreground").isObject()) {
-                top = &x;
-                break;
-            }
     if (!top) {
         m_now = {{"has", false}, {"title", "Nothing playing"}, {"clip", ""}};
         return;

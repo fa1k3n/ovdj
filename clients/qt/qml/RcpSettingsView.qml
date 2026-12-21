@@ -1,7 +1,7 @@
 import QtQuick
 import RinkDJ.Core
 
-// Settings: where the RCP server is, the game type (#49, #65), the game on OVR (#77), the Spotify login through the
+// Settings: where the RCP server is, the game on OVR (#77), the Spotify login through the
 // server, the Stream Deck, the skin, cover art and pad text.
 Item {
     id: v
@@ -42,7 +42,6 @@ Item {
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }
             }
         }
-        GameTypePanel { width: parent.width }
         OvrGamePanel { width: parent.width }
         Panel {
             width: parent.width; height: spCol.height + 60

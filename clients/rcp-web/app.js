@@ -1674,6 +1674,8 @@ function main() {
   async function previewGameType(text) {
     let gt;
     try { gt = JSON.parse(text); } catch (e) { GT.prev = { error: `Not a game type file: ${e.message}` }; render(); return; }
+    // the desktop app's own part of its preset files (#88): never the server's
+    if (gt && typeof gt === 'object') delete gt.client;
     const json = JSON.stringify(gt);
     const r = await act(`GAMETYPE CHECK ${json}`, 'Game type', null, 8000);
     if (!r) return;

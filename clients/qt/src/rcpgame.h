@@ -75,6 +75,19 @@ public:
     QVariantMap edit() const { return m_edit; }
     int tick() const { return m_tick; }
     QJsonObject channels() const { return m_channels; }
+    /// A lane of the server: "ch-layer" and the lane as SUBSCRIBE gives it.
+    struct LaneAt {
+        QString addr;
+        QJsonObject lane;
+    };
+    /// Every lane as the screens list them: the pads (channel by channel, the highest layer first), then the
+    /// sound-effect pads (the lowest first), each in the operator's own order where there is one (setPadView).
+    QList<LaneAt> orderedLanes() const;
+    /// The operator's order of the pads and the pads left out of In-game and the Stream Deck (#88): this client's
+    /// alone, never the server's, and never what covers what (the layers).
+    void setPadView(const QStringList &order, const QStringList &hidden);
+    QStringList padOrder() const { return m_padOrder; }
+    QStringList hiddenPads() const { return m_hiddenPads; }
     QString setupNote() const;
     /// The session loaded or saved last ({name, modified}, empty for a new one) and the match, as the server has them.
     QJsonObject session() const { return m_session; }
@@ -164,6 +177,7 @@ private:
 
     RcpClient *m_client;
     bool m_up = false, m_wasUp = false;
+    QStringList m_padOrder, m_hiddenPads;
     QSettings m_store;
     KeyedModel m_pads, m_presets, m_events, m_lineup;
 

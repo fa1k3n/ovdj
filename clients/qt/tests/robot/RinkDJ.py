@@ -179,7 +179,7 @@ class RinkDJ:
         exe = os.environ.get("RINKDJ_DESKTOP", str(ROOT / "clients/qt/build/rinkdj-desktop"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
-                   XDG_CONFIG_HOME=f"{self.tmp}/config", LANG="C.UTF-8")
+                   XDG_CONFIG_HOME=f"{self.tmp}/config", RINKDJ_PRESETS=f"{self.tmp}/presets", LANG="C.UTF-8")
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
         env.setdefault("RINKDJ_DECK_DEVICE", "fake")
         log = open(f"{self.tmp}/client.log", "a")

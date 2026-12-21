@@ -1,10 +1,11 @@
-// The other views on RCP (#23) and Settings › Game type (#49, #65) against a fake RCP server: what Planning, Tracks,
+// The other views on RCP (#23) and Game type (#49, #65, #88) against a fake RCP server: what Planning, Tracks,
 // Sessions and Settings show from the server's state, and what their presses send.
 #include "rcpclient.h"
 #include "rcpgame.h"
 #include "rcpgametypes.h"
 #include "rcpviews.h"
 
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -91,7 +92,7 @@ public:
             out = res + "201 GAMETYPE OK\r\n{\"name\":\"Normal match\",\"description\":\"An example\",\"added\":[],\"replaced\":[],\"removed\":[{\"lane\":\"1-60\",\"name\":\"Home goal\"}],"
                         "\"missing\":[{\"lane\":\"1-20\",\"clip\":\"pause/organ-loop\"}],\"playing\":[]}\r\n";
         else if (cmd.startsWith("GAMETYPE LOAD"))
-            out = res + "201 GAMETYPE OK\r\n{\"name\":\"Normal match\",\"lanes\":9,\"missing\":[{\"lane\":\"1-20\",\"clip\":\"pause/organ-loop\"}]}\r\n";
+            out = res + "201 GAMETYPE OK\r\n{\"name\":\"" + QJsonDocument::fromJson(cmd.section(' ', 2).toUtf8())["name"].toString() + "\",\"lanes\":9,\"missing\":[{\"lane\":\"1-20\",\"clip\":\"pause/organ-loop\"}]}\r\n";
         else if (cmd.startsWith("GAMETYPE GET"))
             out = res + "201 GAMETYPE OK\r\n{\"format\":\"rinkdj-game-type\",\"version\":1,\"name\":\"Saturday\",\"lanes\":[{\"lane\":\"1-20\",\"name\":\"Break music\"}]}\r\n";
         else if (cmd == "MATCH GAMES")
@@ -125,9 +126,33 @@ class TestRcpViews : public QObject {
         return {};
     }
 
+    QString presets() const { return dir.path() + "/presets"; }
+    QString writeFile(const QString &name, const QByteArray &text) {
+        QDir().mkpath(presets());
+        QFile f(presets() + "/" + name);
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size() ? f.fileName() : QString();
+    }
+    QJsonObject readFile(const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+    }
+    QStringList addrs() const {
+        QStringList out;
+        for (const RcpGame::LaneAt &l : game->orderedLanes())
+            out << l.addr;
+        return out;
+    }
+    void push(const QString &name, const QString &json) {
+        for (QTcpSocket *s : fake->sockets)
+            s->write(QString("101 %1\r\n%2\r\n").arg(name, json).toUtf8());
+    }
+
 private slots:
     void initTestCase() { QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path()); }
     void init() {
+        QFile::remove(dir.path() + "/rinkdj/desktop.ini");
+        QDir(presets()).removeRecursively();
+        qputenv("RINKDJ_PRESETS", presets().toUtf8());
         fake = new FakeServer;
         client = new RcpClient;
         client->setName("desktop-test");
@@ -309,16 +334,25 @@ private slots:
         QVERIFY(gotCommand("MATCH SET PERIOD 3"));
     }
 
-    void gameTypes() {
-        // shipped with the app
-        QStringList files;
-        for (const QVariant &v : types->shipped())
-            files << v.toMap().value("file").toString();
-        QCOMPARE(files, QStringList({"standard.json", "normal-match.json", "f10-poolspel.json"}));
-        QCOMPARE(types->nowText(), "Saturday · 2 pads, 1 sound effect");
-        QCOMPARE(types->now().size(), 3);
-        // a preview first (GAMETYPE CHECK), then load once confirmed
-        types->loadShipped("normal-match.json");
+    /// DC-42, DC-53: the presets are files of a folder, which starts with the shipped game types.
+    void thePresetsOfTheFolder() {
+        types->readPresets();
+        QStringList names;
+        for (const QVariant &v : types->presets())
+            names << v.toMap().value("name").toString();
+        QCOMPARE(names, QStringList({"F10 poolspel", "Normal match", "Standard"}));
+        QVERIFY(types->presets()[1].toMap().value("pads").toInt() > 0);
+        // one deleted stays deleted; a file that is no game type is not listed
+        QVERIFY(QFile::remove(presets() + "/Standard.json"));
+        writeFile("notes.json", "{}");
+        types->readPresets();
+        QCOMPARE(types->presets().size(), 2);
+    }
+
+    void aPresetIsPreviewedThenLoaded() {
+        QCOMPARE(types->nowText(), "2 pads, 1 sound effect");
+        types->readPresets();
+        types->loadFile(presets() + "/Normal match.json");
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
         QVERIFY(fake->commands().last().startsWith("GAMETYPE CHECK {"));
         QCOMPARE(types->preview().value("name").toString(), "Normal match");
@@ -330,25 +364,119 @@ private slots:
         types->confirm();
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
         QCOMPARE(types->preview().value("missing").toStringList(), QStringList({"pause/organ-loop"}));
+        QCOMPARE(types->name(), "Normal match");
+        QCOMPARE(types->file(), "Normal match.json");
         types->cancel();
         QVERIFY(types->preview().isEmpty());
         // not a game type file
-        QTemporaryDir tmp;
-        QFile bad(tmp.filePath("bad.json"));
-        QVERIFY(bad.open(QIODevice::WriteOnly) && bad.write("{nope") > 0);
-        bad.close();
-        types->loadFile(QUrl::fromLocalFile(bad.fileName()).toString());
+        types->loadFile(QUrl::fromLocalFile(writeFile("bad.json", "{nope")).toString());
         QCOMPARE(types->preview().value("kind").toString(), "error");
         QVERIFY(types->preview().value("error").toString().startsWith("Not a game type file"));
-        // saved as a file: what GAMETYPE GET gives, to a folder by its name
+    }
+
+    /// DC-53: the app's own part of a preset (the pads' order, those hidden) never goes to the server, and comes back
+    /// after a restart.
+    void theAppsPartOfAPresetStaysHere() {
+        const QString path = writeFile("mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"Break music"}],
+            "client":{"pads":[{"lane":"1-20"},{"lane":"1-60","show":false}],"deck":{"later":1}}})");
+        types->loadFile(path);
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+        QVERIFY(game->hiddenPads().isEmpty()); // only once loaded
+        types->confirm();
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+        QVERIFY(!fake->commands().join("\n").contains("client"));
+        QCOMPARE(game->hiddenPads(), QStringList({"1-60"}));
+        QCOMPARE(addrs(), QStringList({"1-20", "1-60", "2-20"}));
+        QVERIFY(!laneOf("1-60").value("show").toBool());
+        delete types;
+        game->setPadView({}, {});
+        types = new RcpGameTypes(client, game);
+        QCOMPARE(game->hiddenPads(), QStringList({"1-60"}));
+        QCOMPARE(types->name(), "Mine");
+        // saved: the pads as they are now, and what a later version put there
         QSignalSpy saved(types, &RcpGameTypes::savedTo);
-        types->save("Lördag", tmp.path());
+        types->setShow("1-60", true);
+        types->movePad("1-60", -1);
+        types->save();
         QVERIFY(saved.wait(2000));
-        QVERIFY(gotCommand("GAMETYPE GET Lördag"));
-        QCOMPARE(saved.first().first().toString(), tmp.filePath("lordag.json"));
-        QFile out(tmp.filePath("lordag.json"));
-        QVERIFY(out.open(QIODevice::ReadOnly));
-        QCOMPARE(QJsonDocument::fromJson(out.readAll()).object().value("format").toString(), "rinkdj-game-type");
+        const QJsonObject own = readFile(path).value("client").toObject();
+        QCOMPARE(own.value("deck").toObject().value("later").toInt(), 1);
+        QCOMPARE(QJsonDocument(own.value("pads").toArray()).toJson(QJsonDocument::Compact), R"([{"lane":"1-60"},{"lane":"1-20"},{"lane":"2-20"}])");
+    }
+
+    void saveAsNeverReplacesUnasked() {
+        QSignalSpy saved(types, &RcpGameTypes::savedTo);
+        QVERIFY(types->saveAs("F14 - Göta", false));
+        QVERIFY(saved.wait(2000));
+        QVERIFY(gotCommand("GAMETYPE GET \"F14 - Göta\""));
+        QCOMPARE(saved.first().first().toString(), presets() + "/F14 - Göta.json");
+        QCOMPARE(readFile(presets() + "/F14 - Göta.json").value("format").toString(), "rinkdj-game-type");
+        QCOMPARE(types->file(), "F14 - Göta.json");
+        // another preset's name: asked first
+        QVERIFY(!types->saveAs("Standard", false));
+        QVERIFY(!readFile(presets() + "/Standard.json").contains("client"));
+        QVERIFY(types->saveAs("Standard", true));
+        QVERIFY(saved.wait(2000));
+        QVERIFY(readFile(presets() + "/Standard.json").contains("client"));
+    }
+
+    /// DC-54: changed since it was saved, and saved again.
+    void unsavedChanges() {
+        QSignalSpy saved(types, &RcpGameTypes::savedTo);
+        QVERIFY(!types->dirty()); // nothing to compare with yet
+        types->saveAs("Mine", false);
+        QVERIFY(saved.wait(2000));
+        QTest::qWait(600);
+        QVERIFY(!types->dirty());
+        // a song that plays, or has played, is no change
+        push("PLAY", R"({"seq":1,"layer":"1-20","clip":"pause/breathe","length":180000,"position":0})");
+        QTest::qWait(50);
+        QVERIFY(!types->dirty());
+        types->setShow("1-20", false);
+        QVERIFY(types->dirty());
+        types->setShow("1-20", true);
+        QVERIFY(!types->dirty());
+        // (the client asks for the state again after an event: the server has the name too)
+        QJsonObject ch = fake->channels["1"].toObject(), layers = ch["layers"].toObject(), goal = layers["60"].toObject();
+        goal["name"] = "Goal!";
+        layers["60"] = goal;
+        ch["layers"] = layers;
+        fake->channels["1"] = ch;
+        push("LANE", R"({"seq":2,"layer":"1-60","name":"Goal!"})");
+        QVERIFY(QTest::qWaitFor([&] { return types->dirty(); }, 2000));
+        types->loadFile(presets() + "/Standard.json");
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("unsaved") == "Mine"; }, 2000));
+        types->cancel();
+        types->save();
+        QVERIFY(saved.wait(2000));
+        QTest::qWait(600);
+        QVERIFY(!types->dirty());
+    }
+
+    /// DC-54: what the pad editor sends.
+    void thePadsAreEdited() {
+        QSignalSpy added(types, &RcpGameTypes::added);
+        types->addPad(false);
+        QVERIFY(added.wait(2000));
+        QVERIFY(gotCommand("LANE ADD 1-70 \"New pad\""));
+        QCOMPARE(added.last().first().toString(), "1-70");
+        types->addPad(true);
+        QVERIFY(gotCommand("LANE ADD 2-30 \"New sound\" PAD ON"));
+        types->rename("1-60", " Mål hemma ");
+        QVERIFY(gotCommand("LANE SET 1-60 NAME \"Mål hemma\""));
+        types->setColor("1-60", "#2aa198");
+        QVERIFY(gotCommand("LANE SET 1-60 COLOR #2aa198"));
+        types->setIcon("1-60", "drum");
+        QVERIFY(gotCommand("LANE SET 1-60 ICON drum"));
+        types->setFlag("1-60", "AUTO", true);
+        QVERIFY(gotCommand("LANE SET 1-60 AUTO ON"));
+        types->setMix("1-60", 2000);
+        QVERIFY(gotCommand("LANE SET 1-60 MIX 2000"));
+        types->removePad("1-60");
+        QVERIFY(gotCommand("LANE REMOVE 1-60"));
+        const QVariantList found = views->findSongs("rock rink", 5);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found[0].toMap().value("clip").toString(), "goals/rock-the-rink");
     }
 
     void theStandardOneAtOnceOnAnEmptyServer() {

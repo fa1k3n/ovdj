@@ -201,7 +201,14 @@ QStringList pads(const State &st) {
         order << i;
     for (int i = More; i < Keys; ++i)
         order << i;
-    const QList<const Lane *> all = st.sorted();
+    QList<const Lane *> all;
+    if (st.shown) {
+        for (const QString &addr : *st.shown)
+            if (const Lane *l = st.lane(addr))
+                all << l;
+    } else {
+        all = st.sorted();
+    }
     int next = 0;
     for (const Lane *l : all) {
         if (l->pad)
@@ -215,7 +222,8 @@ QStringList pads(const State &st) {
     for (const Lane *l : all)
         if (l->pad)
             presets << l;
-    std::sort(presets.begin(), presets.end(), [](const Lane *a, const Lane *b) { return a->ch != b->ch ? a->ch < b->ch : a->layer < b->layer; });
+    if (!st.shown)
+        std::sort(presets.begin(), presets.end(), [](const Lane *a, const Lane *b) { return a->ch != b->ch ? a->ch < b->ch : a->layer < b->layer; });
     int key = std::max(next < order.size() ? order[next] : int(Keys), int(More));
     for (const Lane *l : presets) {
         if (key >= Keys)

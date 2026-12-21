@@ -23,6 +23,7 @@ Window {
         ["planning", qsTr("Planning"), "--away"],
         ["tracks", qsTr("Tracks"), "--pause"],
         ["sessions", qsTr("Sessions"), "--warn"],
+        ["gametype", qsTr("Game type"), "--ok"],
         ["settings", qsTr("Settings"), "--blue"]
     ]
     function go(v) { view = v; root.forceActiveFocus() }
@@ -187,7 +188,7 @@ Window {
                 id: page
                 anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
-                source: ({ planning: "RcpPlanningView.qml", tracks: "RcpTracksView.qml", sessions: "RcpSessionsView.qml",
+                source: ({ planning: "RcpPlanningView.qml", tracks: "RcpTracksView.qml", sessions: "RcpSessionsView.qml", gametype: "GameTypeView.qml",
                            settings: "RcpSettingsView.qml" })[win.view] || ""
             }
         }

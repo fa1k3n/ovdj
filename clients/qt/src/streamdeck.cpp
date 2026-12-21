@@ -95,6 +95,11 @@ Deck::State StreamDeck::state() const {
     QJsonObject match = m_game->match();
     match["connected"] = m_game->ovr().value("connected").toBool();
     Deck::State st = Deck::State::from(m_game->channels(), match, m_game->session());
+    QStringList shown;
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+        if (!m_game->hiddenPads().contains(l.addr))
+            shown << l.addr;
+    st.shown = shown;
     st.position = [game = QPointer<RcpGame>(m_game)](const QString &addr) { return game ? game->position(addr) : 0; };
     return st;
 }

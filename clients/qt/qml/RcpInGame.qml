@@ -80,7 +80,7 @@ Rectangle {
             y: 14; anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
             Repeater {
                 model: [["in-game", "In-game", "ingame"], ["planning", "Planning", "planning"], ["tracks", "Tracks", "tracks"],
-                        ["sessions", "Sessions", "sessions"], ["settings", "Setup", "setup"]]
+                        ["sessions", "Sessions", "sessions"], ["gametype", "Game type", "flag"], ["settings", "Setup", "setup"]]
                 Rectangle {
                     required property var modelData
                     readonly property bool on: modelData[0] === "in-game"

@@ -52,29 +52,8 @@ QString RcpViews::reason(const RcpMessage &m) {
 // ---------- what the views show ----------
 
 void RcpViews::build() {
-    struct Ref {
-        QString addr;
-        int ch, layer;
-        QJsonObject lane;
-    };
-    QList<Ref> all;
-    const QJsonObject chans = m_game->channels();
-    for (auto c = chans.begin(); c != chans.end(); ++c) {
-        const QJsonObject layers = c->toObject().value("layers").toObject();
-        for (auto l = layers.begin(); l != layers.end(); ++l)
-            all << Ref{c.key() + "-" + l.key(), c.key().toInt(), l.key().toInt(), l->toObject()};
-    }
-    // as In-game shows them: the slot pads channel by channel, the highest layer first; the sound effects last
-    std::sort(all.begin(), all.end(), [](const Ref &a, const Ref &b) {
-        const bool pa = isPreset(a.lane), pb = isPreset(b.lane);
-        if (pa != pb)
-            return pb;
-        if (pa)
-            return a.ch != b.ch ? a.ch < b.ch : a.layer < b.layer;
-        return a.ch != b.ch ? a.ch < b.ch : a.layer > b.layer;
-    });
     QVariantList out;
-    for (const Ref &r : all) {
+    for (const RcpGame::LaneAt &r : m_game->orderedLanes()) {
         const QJsonObject starts = r.lane.value("starts").toObject();
         const QJsonObject ends = r.lane.value("ends").toObject();
         QVariantList songs;
@@ -104,6 +83,10 @@ void RcpViews::build() {
                            {"color", color},
                            {"pad", isPreset(r.lane)},
                            {"auto", r.lane.value("auto").toBool()},
+                           {"loop", r.lane.value("loop").toBool()},
+                           {"resume", r.lane.value("resume").toBool()},
+                           {"mix", r.lane.value("mix").toInt()},
+                           {"show", !m_game->hiddenPads().contains(r.addr)},
                            {"preview", previewClip(r.lane)},
                            {"played", played},
                            {"total", songs.size()},
@@ -316,6 +299,22 @@ bool RcpViews::add(const QString &addr, const QString &text) {
         emit toast(m.ok() ? QString("Added %1 to %2").arg(title(t), name) : "Add: " + reason(m));
     });
     return true;
+}
+
+QVariantList RcpViews::findSongs(const QString &text, int most) const {
+    const QStringList words = text.toLower().split(' ', Qt::SkipEmptyParts);
+    QVariantList out;
+    if (words.isEmpty())
+        return out;
+    for (const QString &c : m_client->clips()) {
+        const QString hay = c.toLower() + " " + title(c).toLower();
+        if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
+            continue;
+        out << QVariantMap{{"clip", c}, {"title", title(c)}, {"folder", c.section('/', 0, -2)}, {"length", m_client->clipLength(c) / 1000.0}};
+        if (out.size() >= most)
+            break;
+    }
+    return out;
 }
 
 void RcpViews::nudgeStart(const QString &addr, const QString &clip, double deltaSec) {

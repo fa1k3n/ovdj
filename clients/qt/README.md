@@ -52,6 +52,12 @@ server every key is gray and does nothing, and the now-playing key says "Not con
 
 ### In-game (#14) and the other views (#23)
 
+**Game types.** The Game type view has the pads of a game and the songs loaded on them, saved as presets such as
+"F14 - Brinken": files in `Documents/RinkDJ`, to copy to another computer or share. A preset is a game type as the server
+reads it (`rcp/README.md`), plus `client`, which is this app's alone and never sent to the server:
+`{"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]}`, the pads' order on the screen and those not shown in
+In-game and on the Stream Deck.
+
 In-game is the RCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/rcp-web`, requirements/05-rw-rcp-web.md). It has the score bar, now playing, the slot pads and sound-effect pads, Announce, Stop music, Stop now, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. Planning, Tracks, Sessions and Settings (`RcpViews`, `src/rcpviews.*`, and `Rcp*View.qml`) keep the app's own look and talk RCP too (DC-37 to DC-49); Settings › Game type is `RcpGameTypes`. There is no Deck view: the Stream Deck shows its keys on the deck itself.
 
 - `RcpGame` (`src/rcpgame.*`) is the screen's model on `RcpClient`: what it shows, from the server's state and events only, and what its presses send. A press with no reply in 3 s is marked "Not delivered"; pressed again, it goes with the same REQ id. The rules are in `src/rcprules.*`, the same as the web screen's.

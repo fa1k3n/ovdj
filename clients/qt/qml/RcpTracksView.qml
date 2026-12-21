@@ -76,7 +76,7 @@ Item {
         width: parent.width * 0.55
         title: (v.s.name || "") + (v.s.auto ? " · " + qsTr("back to back") : "")
         accent: Rink.lane(v.s.color)
-        Txt { visible: v.tracks.length === 0; text: RcpViews.lanes.length ? qsTr("No songs yet: add one above.") : qsTr("No pads yet: load a game type in Settings."); color: Rink.mute }
+        Txt { visible: v.tracks.length === 0; text: RcpViews.lanes.length ? qsTr("No songs yet: add one above.") : qsTr("No pads yet: load one in Game type."); color: Rink.mute }
         ListView {
             id: lv
             anchors.fill: parent

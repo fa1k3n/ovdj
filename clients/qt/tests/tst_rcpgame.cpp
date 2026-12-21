@@ -176,6 +176,21 @@ private slots:
         QVERIFY(game->leftText("1-60", "PLAYING").startsWith("PLAYING · 1:5"));
     }
 
+    /// DC-53: the operator's own order, and pads left out; what covers what is the server's all the same.
+    void thePadsInTheOperatorsOrderWithoutTheHidden() {
+        game->setPadView({"2-10", "1-20", "2-30", "9-90"}, {"1-50", "2-20"});
+        // those the order does not have come after
+        QCOMPARE(keys(game->pads()), QStringList({"pad:2-10", "pad:1-20", "pad:1-60"}));
+        QCOMPARE(keys(game->presets()), QStringList({"pad:2-30"}));
+        QCOMPARE(game->now().value("lane").toString(), "Home goal");
+        QStringList all;
+        for (const RcpGame::LaneAt &l : game->orderedLanes())
+            all << l.addr;
+        QCOMPARE(all, QStringList({"2-10", "1-20", "1-60", "1-50", "2-30", "2-20"}));
+        game->setPadView({}, {});
+        QCOMPARE(keys(game->pads()), QStringList({"pad:1-60", "pad:1-50", "pad:1-20", "pad:2-10"}));
+    }
+
     void tapsSendWhatThePadSays() {
         game->tapPad("1-60"); // playing: stops, as Stop music does
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));

@@ -1,13 +1,21 @@
 #pragma once
-// Settings › Game type on RCP (#49, #65): the lanes of a game and the songs prepared on them, as a file. Load one
-// (shipped with the app, or a file): the server says what it would do (GAMETYPE CHECK), the operator confirms, then
-// GAMETYPE LOAD. Save the setup as a file (GAMETYPE GET). On a server with no pads, the standard one in one click.
-// The same as the web screen's Setup › Game type (clients/rcp-web).
+// The Game type view (#49, #65, #88): the pads of a game and the songs loaded on them, as a file on this computer (a
+// preset, such as "F14 - Brinken"). Load one: the server says what it would do (GAMETYPE CHECK), the operator
+// confirms, then GAMETYPE LOAD. Change the pads (LANE ADD, SET, REMOVE), and save them (GAMETYPE GET).
+//
+// A preset is a game type as the server reads it, plus "client": what is this app's alone, taken off before the
+// server gets it. {"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]} is the pads' order on the screen and
+// those left out of In-game and the Stream Deck. Keys of it that this version does not know are kept.
+//
+// The presets are the .json files of a folder (Documents/RinkDJ), which starts with the game types shipped.
 
 #include <QJsonObject>
 #include <QObject>
+#include <QSettings>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
 
 class RcpClient;
 class RcpGame;
@@ -15,14 +23,18 @@ struct RcpMessage;
 
 class RcpGameTypes : public QObject {
     Q_OBJECT
-    /// The game types shipped with the app: {file, name, description, standard}.
-    Q_PROPERTY(QVariantList shipped READ shipped CONSTANT)
-    /// The pads now: {name, icon, color, pad}, slot pads first.
-    Q_PROPERTY(QVariantList now READ now NOTIFY changed)
-    /// "Saturday · 7 pads, 2 sound effects", or "No pads yet: load a game type."
+    /// The presets of the folder, by name: {file (its path), name, description, pads, sounds, songs, current}.
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
+    Q_PROPERTY(QString folder READ folder CONSTANT)
+    /// The preset loaded or saved last: its name and file name, empty for none.
+    Q_PROPERTY(QString name READ name NOTIFY changed)
+    Q_PROPERTY(QString file READ file NOTIFY changed)
+    /// The pads, their songs or their look are not as in that file.
+    Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
+    /// "7 pads, 2 sound effects", or "No pads yet: load a game type."
     Q_PROPERTY(QString nowText READ nowText NOTIFY changed)
     /// The preview card, empty when none: {kind: "preview"|"done"|"error", title, name, description, after, gone,
-    /// missing, mustStop}.
+    /// missing, mustStop, unsaved (the preset whose changes would be lost)}.
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY previewChanged)
 
@@ -30,49 +42,88 @@ public:
     /// `dir`: where the shipped game types are (index.json and the files), a qrc path in the app.
     RcpGameTypes(RcpClient *client, RcpGame *game, const QString &dir = ":/gametypes", QObject *parent = nullptr);
 
-    QVariantList shipped() const { return m_shipped; }
-    QVariantList now() const;
+    QVariantList presets() const { return m_presets; }
+    /// RINKDJ_PRESETS (the tests), else Documents/RinkDJ.
+    QString folder() const { return m_folder; }
+    void setFolder(const QString &path) { m_folder = path; }
+    QString name() const { return m_name; }
+    QString file() const;
+    bool dirty() const { return m_dirty; }
     QString nowText() const;
     QVariantMap preview() const { return m_preview; }
     bool busy() const { return m_busy; }
 
-    /// Preview a shipped game type (its file name in index.json); the standard one loads at once on a server
-    /// with no pads.
-    Q_INVOKABLE void loadShipped(const QString &file);
-    /// Preview a game type file on this computer (a path or a file:// URL).
+    // ---- the files ----
+    /// Reads the folder again; made, with the shipped game types in it, when it is not there yet.
+    Q_INVOKABLE void readPresets();
+    /// Previews a preset (a path or a file:// URL).
     Q_INVOKABLE void loadFile(const QString &pathOrUrl);
-    /// Preview a game type from its text.
-    Q_INVOKABLE void previewText(const QString &text);
-    /// Load the game type previewed.
+    /// Loads the preset previewed.
     Q_INVOKABLE void confirm();
     Q_INVOKABLE void cancel();
     /// The standard game type in one click: at once on a server with no pads, else through the preview.
     Q_INVOKABLE void loadStandard();
-    /// Save the setup as a game type named `name` to a file (a path or a file:// URL; a folder gets the name's file).
-    Q_INVOKABLE void save(const QString &name, const QString &pathOrUrl);
-    /// The file name a game type of this name is saved as.
-    Q_INVOKABLE QString fileName(const QString &name) const;
+    /// Saves the pads to the preset's own file.
+    Q_INVOKABLE void save();
+    /// Saves them as a preset named `name` in the folder. False, and nothing saved, when another preset has that file
+    /// name and `replace` is not set.
+    Q_INVOKABLE bool saveAs(const QString &name, bool replace);
 
-    /// Each command sent, for the tests.
-    QStringList sent;
+    // ---- the pads ----
+    Q_INVOKABLE void setShow(const QString &addr, bool on);
+    /// Moves a pad `by` places among the pads (or the sound-effect pads) on the screen.
+    Q_INVOKABLE void movePad(const QString &addr, int by);
+    /// A new pad, or a sound-effect pad; `added` tells its address.
+    Q_INVOKABLE void addPad(bool sound);
+    Q_INVOKABLE void removePad(const QString &addr);
+    Q_INVOKABLE void rename(const QString &addr, const QString &name);
+    Q_INVOKABLE void setColor(const QString &addr, const QString &color);
+    Q_INVOKABLE void setIcon(const QString &addr, const QString &icon);
+    /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song) or "RESUME"
+    /// (it comes back after another pad).
+    Q_INVOKABLE void setFlag(const QString &addr, const QString &flag, bool on);
+    /// How long one song fades into the next, ms.
+    Q_INVOKABLE void setMix(const QString &addr, int ms);
 
 signals:
     void changed();
+    void presetsChanged();
     void previewChanged();
     void toast(const QString &text);
     /// Saved to this path.
     void savedTo(const QString &path);
+    void added(const QString &addr);
 
 private:
-    QString readShipped(const QString &file) const;
+    void previewText(const QString &text, const QString &path);
     void load(const QString &json, const QString &name);
-    bool hasLanes() const;
+    void write(const QString &name, const QString &path);
+    void fail(const QString &why);
+    /// Sends a pad's change; a refusal is told.
+    void send(const QString &cmd, const QString &what, std::function<void()> done = {});
+    /// Takes `client` as this app's part: the pads' order and those hidden.
+    void applyClient(const QJsonObject &client);
+    QJsonObject clientPart() const;
+    /// What a file would hold now, as a hash: the same however far the songs have played.
+    QString mark() const;
+    void check();
+    /// The pads as they are are the file's: taken once the server's events have settled.
+    void settle();
+    void keep();
 
     RcpClient *m_client;
     RcpGame *m_game;
-    QString m_dir;
-    QVariantList m_shipped;
+    QString m_dir, m_folder;
+    QVariantList m_presets;
+    QSettings m_store;
+    QString m_path, m_name, m_description;
+    QJsonObject m_own; // "client" of the file, as loaded
+    QString m_saved;   // mark() of the file
+    bool m_dirty = false;
+    QTimer m_settle;
     QVariantMap m_preview;
-    QString m_json; // the game type previewed, as one line
+    // the preset previewed: for the server as one line, its path and this app's part
+    QString m_json, m_newPath, m_newDescription;
+    QJsonObject m_newOwn;
     bool m_busy = false;
 };

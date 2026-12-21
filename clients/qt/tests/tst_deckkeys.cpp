@@ -113,6 +113,15 @@ private slots:
         QVERIFY(k[7].blank() && k[More + 2].blank());
     }
 
+    /// SD-21: the keys follow the app's order and leave its hidden pads out.
+    void theKeysFollowTheAppsOrder() {
+        State s = Fixture().state();
+        s.shown = QStringList({"1-20", "1-60", "2-30", "2-20"});
+        const QStringList p = pads(s);
+        QCOMPARE(p.mid(0, 8), QStringList({"1-20", "1-60", "", "", "", "", "", ""}));
+        QCOMPARE(p.mid(More, 3), QStringList({"2-30", "2-20", ""}));
+    }
+
     /// SD-13, SD-18: a tap plays a lane; on a playing one it stops it with a fade; a sound-effect pad plays its one
     /// sound by name, ALONGSIDE.
     void padsSendWhatTheWebScreenSends() {
