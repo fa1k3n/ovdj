@@ -143,6 +143,9 @@ pub struct Show {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedMixer {
     pub mastervolume: f64,
+    /// The headphones' channel alone (#90): how much of the arena is in them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blend: Option<f64>,
     pub duck: f64,
     pub curve: String,
     /// LUFS; None: off.
@@ -281,7 +284,18 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
     core.channels
         .iter()
-        .map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: ch.duck, curve: ch.curve.name().into(), loudness: ch.loudness }))
+        .map(|(c, ch)| {
+            (
+                *c,
+                SavedMixer {
+                    mastervolume: ch.master,
+                    duck: ch.duck,
+                    curve: ch.curve.name().into(),
+                    loudness: ch.loudness,
+                    blend: ch.headphones.then_some(ch.blend),
+                },
+            )
+        })
         .collect()
 }
 
@@ -377,6 +391,10 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
         audio.push(Audio::Loudness { channel: *c, target: ch.loudness });
         audio.push(Audio::Level { target, prop: MixerProp::MasterVolume, level: ch.master, ms: 0 });
         audio.push(Audio::Level { target, prop: MixerProp::Duck, level: ch.duck, ms: 0 });
+        if let Some(b) = m.blend.filter(|_| ch.headphones) {
+            ch.blend = b.clamp(0.0, 1.0);
+            audio.push(Audio::Level { target, prop: MixerProp::Blend, level: ch.blend, ms: 0 });
+        }
     }
     audio
 }

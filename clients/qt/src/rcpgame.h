@@ -54,7 +54,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
     Q_PROPERTY(int tick READ tick NOTIFY ticked)
     /// The operator's headphones (#90), empty when the venue has none: {lane, clip (what is heard, empty for nothing), from (the
-    /// shortcut it is heard for, "" for a song by itself), ok, error}.
+    /// shortcut it is heard for, "" for a song by itself), level and blend (0 to 1: only what is listened to, only the arena), ok, error}.
     Q_PROPERTY(QVariantMap headphones READ headphones NOTIFY changed)
     /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
@@ -172,6 +172,9 @@ public:
     /// Whether there is anything of that to hear.
     Q_INVOKABLE bool canHearJoin(const QString &addr, int place) const;
     Q_INVOKABLE void stopHearing();
+    /// Their level, and how much of the arena is in them, 0 to 1. Sent at most every 50 ms while a slider moves.
+    Q_INVOKABLE void setEarLevel(double x) { setEar("MASTERVOLUME", x); }
+    Q_INVOKABLE void setEarBlend(double x) { setEar("BLEND", x); }
 
     // ---- what moves by the second ----
     /// A playing or paused pad's label: "PLAYING · 1:52".
@@ -217,6 +220,8 @@ private:
     void rebuild();
     void onTick();
     void hearAll(const QStringList &cmds, const QString &from);
+    void setEar(const QString &prop, double x);
+    void sendEar();
     qint64 posNow(const QString &addr) const;
     qint64 lenOf(const QString &addr, const QString &clip) const;
     qint64 gameStart() const;
@@ -242,6 +247,10 @@ private:
     // from the server
     QJsonObject m_channels;
     QJsonObject m_headphones;
+    QMap<QString, double> m_earSet;  // what a slider asks for, until the server has it
+    QSet<QString> m_earLeft;         // … and is still to be sent
+    int m_earAsked = 0;              // answers still to come
+    QTimer m_earTimer;
     QString m_heardFrom;       // the shortcut that is heard
     QStringList m_heardSongs;  // what this desk asked to hear: another desk may have chosen since
     QHash<QString, double> m_duckOverride; // channel → the DUCK level of the last MIXER event (INFO gives it mid-fade)

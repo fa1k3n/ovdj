@@ -36,6 +36,8 @@ pub enum MixerProp {
     Duck,
     Volume,
     MasterVolume,
+    /// How much of the arena is in the headphones (#90): 0 only what is listened to, 1 only the arena.
+    Blend,
 }
 
 /// `MIXER ch OUTPUT …` and `MIXER ch TEST`: a channel's sound outputs.
@@ -810,16 +812,20 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 "DUCK" => MixerProp::Duck,
                 "VOLUME" => MixerProp::Volume,
                 "MASTERVOLUME" => MixerProp::MasterVolume,
+                "BLEND" => MixerProp::Blend,
                 _ => return Err(Refusal::Bad),
             };
             match (prop, addr.layer) {
                 (MixerProp::Volume, None) => return Err(Refusal::NoLane),
-                (MixerProp::Duck | MixerProp::MasterVolume, Some(_)) => return Err(Refusal::Bad),
+                (MixerProp::Duck | MixerProp::MasterVolume | MixerProp::Blend, Some(_)) => return Err(Refusal::Bad),
                 _ => {}
             }
             let lv = p.get(2).map(|s| level(s)).transpose()?;
             let ms = p.get(3).map(|s| num(s)).transpose()?.unwrap_or(0);
-            if prop == MixerProp::MasterVolume && p.len() > 3 || p.len() > 4 {
+            if matches!(prop, MixerProp::MasterVolume | MixerProp::Blend) && p.len() > 3 || p.len() > 4 {
+                return Err(Refusal::Bad);
+            }
+            if prop == MixerProp::Blend && lv.is_some_and(|l| l > 1.0) {
                 return Err(Refusal::Bad);
             }
             Command::Mixer { addr, prop, level: lv, ms }

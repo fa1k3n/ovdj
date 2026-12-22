@@ -507,7 +507,14 @@ fn routes(config: &Config) -> Vec<rcp::speakers::Route> {
                 }
             }
         }
-        routes.push(Route { channel: *ch.id.get_ref(), outputs, mono: ch.mono });
+        routes.push(Route { channel: *ch.id.get_ref(), outputs, mono: ch.mono, headphones: config.headphones() == Some(*ch.id.get_ref()) });
+    }
+    // the same device by two names: the arena would hear what is listened to
+    if let Some(h) = routes.iter().find(|r| r.headphones) {
+        if let Some((id, _)) = h.outputs.iter().find(|(id, _)| routes.iter().any(|r| !r.headphones && r.outputs.iter().any(|(o, _)| o == id))) {
+            eprintln!("the setup: channel {}: the headphones need an output of their own: {id} is the arena's too", h.channel);
+            std::process::exit(2);
+        }
     }
     routes
 }

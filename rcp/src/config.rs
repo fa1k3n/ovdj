@@ -170,6 +170,21 @@ impl Config {
         if let (Some(_), Some(two)) = (phones.next(), phones.next()) {
             return Err(format!("line {}, key `headphones`: only one channel is the headphones", line(two.span().start)));
         }
+        // on an output of the arena's, the arena would hear what is listened to
+        if let Some(h) = c.channels.iter().find(|ch| ch.headphones.as_ref().is_some_and(|h| *h.get_ref())) {
+            let own = h.outputs();
+            for ch in c.channels.iter().filter(|ch| ch.id.get_ref() != h.id.get_ref()) {
+                if let Some(o) = ch.outputs().iter().find(|o| own.iter().any(|w| w.name == o.name)) {
+                    let at = h.headphones.as_ref().expect("the headphones").span().start;
+                    return Err(format!(
+                        "line {}, key `headphones`: the headphones need an output of their own: {} is channel {}'s too",
+                        line(at),
+                        o.name,
+                        ch.id.get_ref()
+                    ));
+                }
+            }
+        }
         for ch in &c.channels {
             let id = *ch.id.get_ref();
             if id == 0 {
@@ -349,12 +364,14 @@ mod tests {
     /// Requirements: RP-125.
     #[test]
     fn one_channel_can_be_the_headphones() {
-        let ch = |id: u32, h: &str| format!("[[channel]]\nid = {id}\noutput = \"default\"\n{h}\n");
+        let ch = |id: u32, h: &str| format!("[[channel]]\nid = {id}\noutput = \"out{id}\"\n{h}\n");
         assert_eq!(Config::parse(&ch(1, "")).unwrap().headphones(), None);
         assert_eq!(Config::parse(&(ch(1, "") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
         assert_eq!(Config::parse(&(ch(1, "headphones = false") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
         let e = Config::parse(&(ch(8, "headphones = true") + &ch(9, "headphones = true"))).unwrap_err();
         assert_eq!(e, "line 8, key `headphones`: only one channel is the headphones");
+        let e = Config::parse("[[channel]]\nid = 1\noutput = \"default\"\n[[channel]]\nid = 9\noutputs = [{ name = \"jack\" }, { name = \"default\" }]\nheadphones = true\n").unwrap_err();
+        assert_eq!(e, "line 7, key `headphones`: the headphones need an output of their own: default is channel 1's too");
     }
 
     /// Requirements: RP-58, RP-59.

@@ -14,7 +14,7 @@ namespace {
 const QList<QPair<QString, QString>> Commands = {
     {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
-    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS …"},
+    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS|BLEND …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
@@ -156,7 +156,7 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         if (n == 0)
             return addrs(s);
         if (n == 1)
-            return a[0].contains('-') ? words({"VOLUME"}) : words({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"});
+            return a[0].contains('-') ? words({"VOLUME"}) : words({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS", "BLEND"});
         if (n == 2 && is(a[1], "CURVE"))
             return words({"LINEAR", "SQUARE", "LOG"});
         if (n == 2 && is(a[1], "LOUDNESS"))

@@ -1,0 +1,34 @@
+# Requirements: RP-127
+# #90: the arena, blended into the headphones: 0 only what is listened to, 1 only the arena. Their level is their
+# channel's MASTERVOLUME. Both are kept over a restart, so that nobody gets it loud in the ears.
+channel 1
+headphones 9
+output 9 "Headphones"
+lane 1-60 "Home goal"
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"headphones":{"channel":9,"blend":0.0,"mastervolume":1.0}}
+> MIXER 9 BLEND
+< 201 MIXER OK
+< 0.0
+> MIXER 9 BLEND 0.4
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":9,"property":"BLEND","level":0.4,"duration":0}
+> MIXER 9 MASTERVOLUME 0.5
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":9,"property":"MASTERVOLUME","level":0.5,"duration":0}
+# Not more than all of it, not on a lane, and not on a channel of the arena.
+> MIXER 9 BLEND 1.1
+< 403 MIXER ERROR
+> MIXER 9-1 BLEND 0.5
+< 403 MIXER ERROR
+> MIXER 1 BLEND 0.5
+< 403 MIXER ERROR
+> MIXER 7 BLEND
+< 401 MIXER ERROR
+restart
+> INFO 
+< 201 INFO OK
+<~ {"headphones":{"blend":0.4,"mastervolume":0.5}}
