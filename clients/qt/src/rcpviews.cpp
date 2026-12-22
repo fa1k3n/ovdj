@@ -24,7 +24,7 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
     connect(client, &RcpClient::tracksChanged, this, &RcpViews::build);
     // a file may have changed, and another server has its own
     auto forget = [this] {
-        m_waves.clear();
+        m_parts.clear();
         emit waveformsChanged();
     };
     connect(client, &RcpClient::subscribed, this, forget);
@@ -286,6 +286,22 @@ void RcpViews::setIn(const QString &clip, double sec) { sendPoints(clip, "IN", q
 void RcpViews::setOut(const QString &clip, double sec) {
     const qint64 length = m_client->clipLength(clip), ms = qRound64(sec * 1000);
     sendPoints(clip, "OUT", length > 0 && ms >= length - 50 ? 0 : ms);
+}
+
+void RcpViews::setPoints(const QString &clip, double in, double out) {
+    if (clip.isEmpty())
+        return;
+    const qint64 length = m_client->clipLength(clip), a = qRound64(in * 1000);
+    qint64 b = qRound64(out * 1000);
+    if (length > 0 && b >= length - 50)
+        b = 0;
+    auto ms = [](qint64 v) { return v > 0 ? QString::number(v) : QString("NONE"); };
+    send(QString("POINTS %1 IN %2 OUT %3").arg(RcpLine::quote(clip), ms(a), ms(b)), "In and out", [this](const RcpMessage &m) {
+        if (m.code == 403)
+            emit toast("The in point comes before the out point");
+        else if (!m.ok())
+            emit toast("Points: " + reason(m));
+    });
 }
 
 void RcpViews::nudgeIn(const QString &clip, double deltaSec) {
@@ -759,21 +775,6 @@ void RcpViews::playFrom(const QString &addr, const QString &clip, double sec) {
         send(QString("CALL %1 SEEK %2").arg(addr).arg(ms), "Play from here");
     else
         send(QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(addr, RcpLine::quote(clip)).arg(ms), "Preview");
-}
-
-QVariantList RcpViews::waveform(const QString &clip) {
-    if (clip.isEmpty() || clip.startsWith("spotify:") || !m_client->connected())
-        return {};
-    if (const auto it = m_waves.constFind(clip); it != m_waves.constEnd())
-        return *it;
-    m_waves.insert(clip, {}); // asked once
-    m_client->request("WAVEFORM " + RcpLine::quote(clip), [this, clip](const RcpMessage &m) {
-        if (!m.ok())
-            return; // a line without one
-        m_waves[clip] = m.json().value("peaks").toArray().toVariantList();
-        emit waveformsChanged();
-    });
-    return {};
 }
 
 // ---------- Sessions ----------

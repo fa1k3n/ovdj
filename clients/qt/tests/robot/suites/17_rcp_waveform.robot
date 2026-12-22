@@ -10,6 +10,10 @@ Start With A Music Folder
     ${music}=    Make Music Folder
     Start Puckspin    --media    ${music}
 
+The Waveform Is Drawn
+    ${bars}=    Get Property    waveform    loud
+    Should Be True    ${bars} > 100
+
 *** Test Cases ***
 The Pads Show A File's Own Cover, Large
     [Tags]    DC-52
@@ -29,16 +33,16 @@ The Pads Show A File's Own Cover, Large
     RCP Send    CLEAR 1-50 1
 
 Media Draws A File's Waveform
-    [Tags]    DC-55
+    [Tags]    DC-55    DC-76
     RCP Send    POINTS test/quiet-then-loud IN 4000 OUT 15000
     Go To    tracks
     Type Into    media-search    quiet then loud
     Click    media-song-0
-    Text Should Be    waveform    600 bars
+    Wait Until Keyword Succeeds    3s    0.1s    The Waveform Is Drawn
     Text Should Be    start-value    In 0:04.0
     Text Should Be    end-value    Out 0:15.0
-    Text Should Be    plays-value    Plays 0:11.0 of 0:20.0
-    Click    track-line
-    RCP Log Should Contain    test/quiet-then-loud SEEK
+    Item Property Should Be    media-length    text    11.0 s
+    Click    media-play
+    RCP Log Should Contain    test/quiet-then-loud SEEK 4000 PREVIEW
     Should Be Visible    playhead
     Take Screenshot    tracks-waveform

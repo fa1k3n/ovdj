@@ -71,7 +71,8 @@ A Spotify Link Finds Its Track In Media, Which Adds It To A Lane
     Click    media-song-0
     # its cover is shown, not made-up art (#82)
     Item Property Should Be    edit-cover    real    true
-    Click    media-add-1-60
+    Click    media-lane-1-60
+    Press Key    E    item=view-tracks
     RCP Log Should Contain    → LOADBG 1-60 spotify:track:${TRACK}
     Text Should Contain    toast    Added Sim 4uLU6h 1 to Home goal
     # In-game names it the same, not "Spotify track"

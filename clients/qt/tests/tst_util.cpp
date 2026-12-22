@@ -1,6 +1,7 @@
 #include "util.h"
 
 #include <QTest>
+#include <cmath>
 
 class TestUtil : public QObject {
     Q_OBJECT
@@ -14,6 +15,25 @@ private slots:
         QCOMPARE(Util::fmt1(75.44), "1:15.4");
         QCOMPARE(Util::fmt1(3.5), "0:03.5");
         QCOMPARE(Util::fmt1(59.96), "1:00.0");
+    }
+    // What is typed in Media's fields. Requirements: DC-76
+    void readsATypedTime() {
+        QCOMPARE(Util::seconds("1:15.4"), 75.4);
+        QCOMPARE(Util::seconds(" 0:21,5 "), 21.5);
+        QCOMPARE(Util::seconds("75.4"), 75.4);
+        QCOMPARE(Util::seconds("17.5 s"), 17.5);
+        QCOMPARE(Util::seconds("1:02:03"), 3723.0);
+        QCOMPARE(Util::seconds("0"), 0.0);
+        for (const char *bad : {"", "abc", "1:75", "-3", "1:", ":30", "1:2:3:4", "nan", "inf"})
+            QCOMPARE(Util::seconds(bad), -1.0);
+    }
+    void readsATypedLevel() {
+        QCOMPARE(Util::decibels("+3.0 dB"), 3.0);
+        QCOMPARE(Util::decibels("3"), 3.0);
+        QCOMPARE(Util::decibels("-2,5"), -2.5);
+        QCOMPARE(Util::decibels("\u2212" "2.5 db"), -2.5);
+        for (const char *bad : {"", "loud", "+-3", "nan"})
+            QVERIFY(std::isnan(Util::decibels(bad)));
     }
     void coverUrlsSurviveAnyTitle() {
         QCOMPARE(Util::coverUrl("AC/DC #1? 100%", false), "image://cover/AC%2FDC%20%231%3F%20100%25");
