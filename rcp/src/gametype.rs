@@ -755,7 +755,7 @@ mod tests {
     use crate::core::ClipInfo;
     use crate::hub::{Hub, Out};
 
-    /// Requirements: RP-124.
+    /// Requirements: RP-125.
     #[test]
     fn the_headphones_are_no_part_of_a_game_type_or_a_session() {
         let mut core = crate::script::standard();

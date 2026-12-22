@@ -346,7 +346,7 @@ mod tests {
         assert!(e.contains("empty"), "{e}");
     }
 
-    /// Requirements: RP-124.
+    /// Requirements: RP-125.
     #[test]
     fn one_channel_can_be_the_headphones() {
         let ch = |id: u32, h: &str| format!("[[channel]]\nid = {id}\noutput = \"default\"\n{h}\n");
