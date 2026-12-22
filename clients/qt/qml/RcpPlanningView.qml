@@ -67,7 +67,7 @@ Item {
                 return
             rows.contentY = v.scroll(rows.contentY, v.pull(p.y, rows.height) * .6, rows.contentHeight - rows.height)
             if (v.lifted)
-                v.lifted.head.follow()
+                v.lifted.grip.follow()
             else if (v.target)
                 lanes.itemAt(v.pads.findIndex(l => l.addr === v.target.addr)).pullStrip()
             if (v.held)
@@ -115,35 +115,20 @@ Item {
     // the frame the line is in, in sight
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
     focus: true
-    Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted; if (lifted) lifted.head.letGo(); letGo() }
+    Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted; if (lifted) lifted.grip.letGo(); letGo() }
     Keys.onPressed: e => { if (e.key === Qt.Key_Home && !byTime) { deck.toStart(); e.accepted = true } }
 
     // Drags what it lies on; a press without a move is a click.
-    component Grab: MouseArea {
-        id: grab
+    component Grab: Grip {
         property var what: null
-        property bool movable: true
-        property bool dragging: false
-        property point from
-        signal tapped()
-        preventStealing: true
-        hoverEnabled: true
-        cursorShape: dragging ? Qt.ClosedHandCursor : movable ? Qt.OpenHandCursor : Qt.ArrowCursor
-        onPressed: m => { from = Qt.point(m.x, m.y); dragging = false; if (v.landing) v.letGo() }
-        onPositionChanged: m => {
-            if (!pressed || !movable)
-                return
-            if (!dragging && Math.hypot(m.x - from.x, m.y - from.y) > 8) {
-                dragging = true
-                v.held = what
-                if (what.addr) v.forceActiveFocus() // Esc is for what is in the hand, not for the music
-            }
-            if (dragging && v.held)
-                v.aim(mapToItem(v, m.x, m.y))
+        onBegan: if (v.landing) v.letGo()
+        onLifted: {
+            v.held = what
+            if (what.addr) v.forceActiveFocus() // Esc is for what is in the hand, not for the music
         }
-        // where it is let go counts, also without a move to there first (touch)
-        onReleased: m => { if (dragging) { if (v.held) v.aim(mapToItem(v, m.x, m.y)); v.drop() } else if (containsMouse) tapped(); dragging = false }
-        onCanceled: { dragging = false; v.letGo() }
+        onCarried: (x, y) => { if (v.held) v.aim(mapToItem(v, x, y)) }
+        onDropped: (x, y) => { if (v.held) v.aim(mapToItem(v, x, y)); v.drop() }
+        onLost: v.letGo()
     }
 
     // The covers of a mix, overlapping, the one that plays in front.
@@ -331,8 +316,8 @@ Item {
                     property real dy: 0
                     readonly property int by: v.binned ? 0 : Math.max(-index, Math.min(v.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
                     required property int index
-                    z: head.dragging ? 10 : 0
-                    opacity: !head.dragging ? 1 : v.binned ? .3 : .9
+                    z: carried ? 10 : 0
+                    opacity: !carried ? 1 : v.binned ? .3 : .9
                     // the others make room for the one in the hand
                     readonly property real aside: {
                         const l = v.lifted, step = height + col.spacing
@@ -341,7 +326,8 @@ Item {
                     transform: Translate { y: lane.dy + lane.slide }
                     property real slide: aside
                     Behavior on slide { enabled: !!v.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                    readonly property alias head: head
+                    property var grip: null // what it is held by
+                    readonly property bool carried: v.lifted === lane
                     function pullStrip() {
                         const x = strip.mapFromItem(v, v.hand.x, v.hand.y).x
                         strip.contentX = v.scroll(strip.contentX, v.pull(x, strip.width), strip.contentWidth - strip.width)
@@ -349,7 +335,7 @@ Item {
                     // what is in the hand, when it would land here; `same`: it is of this pad
                     readonly property bool same: aimed && !!v.held && v.held.addr === s.addr
                     readonly property real room: aimed ? ghost.width + line.spacing : 0
-                    color: aimed || head.dragging ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
+                    color: aimed || carried ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
                     border.width: aimed || chosen ? 2 : 1; border.color: aimed || chosen ? tint : RcpLook.line
                     function showMix(i) {
                         const f = mixes.itemAt(i)
@@ -429,6 +415,7 @@ Item {
                     Rectangle { x: 138; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
                     Flickable {
                         id: strip
+                        readonly property Item owner: lane
                         objectName: "plan-" + lane.s.addr + "-strip"
                         x: 139; width: parent.width - x - 6; height: parent.height
                         clip: true
@@ -452,7 +439,14 @@ Item {
                         onContentXChanged: if (of === addr) v.scrolled[addr] = contentX
                         onAddrChanged: Qt.callLater(settle)
                         Component.onCompleted: Qt.callLater(settle)
-                        MouseArea { width: Math.max(strip.width, strip.contentWidth); height: strip.height; onClicked: v.choose(lane.s.addr) }
+                        LaneHead {
+                            objectName: "plan-" + lane.s.addr + "-empty"
+                            width: Math.max(strip.width, strip.contentWidth); height: strip.height
+                            view: v; lane: strip.owner; column: col; songs: strip
+                            onTapped: v.choose(lane.s.addr)
+                            onMoved: by => GameTypes.movePad(lane.s.addr, by)
+                            onThrown: v.remove(lane.s.addr)
+                        }
                         Txt { visible: lane.s.mixes.length === 0 && !lane.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Row {
                             id: line

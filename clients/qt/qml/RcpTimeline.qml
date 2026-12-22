@@ -252,7 +252,7 @@ Item {
             if (t.binned) return
             const p = rows.mapFromItem(t, t.hand.x, t.hand.y)
             rows.contentY = Math.max(0, Math.min(Math.max(0, rows.contentHeight - rows.height), rows.contentY + 10 * t.pull(p.y, rows.height)))
-            if (t.lifted) return t.lifted.head.follow()
+            if (t.lifted) return t.lifted.grip.follow()
             const l = t.target ? lanes.itemAt(t.pads.findIndex(x => x.addr === t.target.addr)) : null
             if (l) {
                 const f = l.strip, x = f.mapFromItem(t, t.hand.x, t.hand.y).x
@@ -262,7 +262,7 @@ Item {
         }
     }
     focus: true
-    Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted || cutting || !!sel; if (lifted) lifted.head.letGo(); else if (held) letGo(); else if (cutting) cutting = false; else sel = null }
+    Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted || cutting || !!sel; if (lifted) lifted.grip.letGo(); else if (held) letGo(); else if (cutting) cutting = false; else sel = null }
     Keys.onPressed: e => {
         if (e.key === Qt.Key_Z && e.modifiers === Qt.ShiftModifier) whole()
         else if (e.modifiers & Qt.ControlModifier && (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal)) zoom(1.35)
@@ -276,24 +276,16 @@ Item {
         e.accepted = true
     }
 
-    component Grab: MouseArea {
+    component Grab: Grip {
         property var what: null
-        property bool movable: true
-        property bool dragging: false
-        property point from
-        signal tapped()
-        preventStealing: true
-        hoverEnabled: true
-        cursorShape: dragging ? Qt.ClosedHandCursor : movable ? Qt.OpenHandCursor : Qt.ArrowCursor
-        onPressed: m => { from = Qt.point(m.x, m.y); dragging = false; if (t.landing) t.letGo() }
-        onPositionChanged: m => {
-            if (!pressed || !movable) return
-            if (!dragging && Math.hypot(m.x - from.x, m.y - from.y) > 8) { dragging = true; t.held = what; if (what.addr || what.kind === "tool") t.forceActiveFocus() } // Esc is for what is in the hand, not for the music
-            if (dragging && t.held) t.aim(mapToItem(t, m.x, m.y))
+        onBegan: if (t.landing) t.letGo()
+        onLifted: {
+            t.held = what
+            if (what.addr || what.kind === "tool") t.forceActiveFocus() // Esc is for what is in the hand, not for the music
         }
-        // where it is let go counts, also without a move to there first (touch)
-        onReleased: m => { if (dragging) { if (t.held) t.aim(mapToItem(t, m.x, m.y)); t.drop() } else if (containsMouse) tapped(); dragging = false }
-        onCanceled: { dragging = false; t.letGo() }
+        onCarried: (x, y) => { if (t.held) t.aim(mapToItem(t, x, y)) }
+        onDropped: (x, y) => { if (t.held) t.aim(mapToItem(t, x, y)); t.drop() }
+        onLost: t.letGo()
     }
 
     component Curve: Canvas {
@@ -452,7 +444,7 @@ Item {
                     readonly property alias strip: strip
                     objectName: "tl-" + s.addr
                     width: col.width; height: t.tall; radius: 12
-                    color: aimed || over.dragging ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
+                    color: aimed || carried ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
                     border.width: chosen || aimed ? 2 : 1; border.color: chosen || aimed ? tint : RcpLook.line
                     // each mix: its songs' places, and its own
                     readonly property var geo: {
@@ -515,11 +507,12 @@ Item {
                         onDoubleClicked: { t.written = row.s.name; t.naming = row.s.addr }
                     }
                     // dragged by its name: how far, and to how many places from its own; the others make room (#165)
-                    readonly property alias head: over
+                    property var grip: null // what it is held by
+                    readonly property bool carried: t.lifted === row
                     property real dy: 0
                     readonly property int by: t.binned ? 0 : Math.max(-index, Math.min(t.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
-                    z: over.dragging ? 10 : 0
-                    opacity: !over.dragging ? 1 : t.binned ? .3 : .9
+                    z: carried ? 10 : 0
+                    opacity: !carried ? 1 : t.binned ? .3 : .9
                     readonly property real aside: {
                         const l = t.lifted, step = height + col.spacing
                         return !l || l === row ? 0 : index > l.index && index <= l.index + l.by ? -step : index < l.index && index >= l.index + l.by ? step : 0
@@ -596,7 +589,14 @@ Item {
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
                         WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => t.zoom(Math.pow(1.25, e.angleDelta.y / 120), strip, point.position.x) }
                         WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => t.size(t.tall + e.angleDelta.y / 120 * 14) }
-                        MouseArea { width: strip.contentWidth; height: strip.height; onClicked: { t.player.open = row.s.addr; t.sel = null; t.forceActiveFocus() } }
+                        LaneHead {
+                            objectName: row.objectName + "-empty"
+                            width: Math.max(strip.width, strip.contentWidth); height: strip.height
+                            view: t; lane: row; column: col; songs: strip
+                            onTapped: { t.player.open = row.s.addr; t.sel = null; t.forceActiveFocus() }
+                            onMoved: by => GameTypes.movePad(row.s.addr, by)
+                            onThrown: t.thrown(row.s.addr)
+                        }
                         Txt { visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Repeater {
                             model: row.s.mixes.length

@@ -660,6 +660,83 @@ The Pads Are The Tracks Of Planning
     Click    plan-view-covers
     Should Not Be Visible    plan-1-70
 
+A Lane Is Dragged By Its Empty Part Too
+    [Tags]    DC-61    DC-76
+    # the owner's choice (#165): the name or an empty part moves the lane, a song moves the song
+    Go To    planning
+    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    LOADBG 1-40 pause/warmup-mix
+    Should Be Visible    plan-1-40-0
+    # in the timeline an empty lane: a song may fill the other
+    FOR    ${view}    ${tab}    ${lane}    ${next}    IN
+    ...    plan    covers    1-40    1-50
+    ...    tl    timeline    1-50    1-60
+        Click    plan-view-${tab}
+        Should Be Visible    ${view}-${lane}
+        ${before}=    Get Property    ${view}-${lane}    y
+        ${other}=    Get Property    ${view}-${next}    y
+        Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
+        Item Property Should Be    ${view}-${lane}    carried    true
+        Sleep    0.2s
+        Take Screenshot    lane-by-empty-${view}
+        # Esc puts it back
+        Press Key    Escape
+        Item Property Should Be    ${view}-${lane}    carried    false
+        Let Go    ${view}-${next}-strip    at=0.97
+        Sleep    0.3s
+        ${kept}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${kept}    ${before}
+        Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
+        Let Go    ${view}-${next}-strip    at=0.97
+        ${after}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${after}    ${other}
+        Sleep    0.3s
+        # a click there only chooses
+        Click    ${view}-${next}-empty
+        Click    ${view}-${lane}-empty
+        Item Property Should Be    ${view}-${lane}    chosen    true
+        ${kept}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${kept}    ${after}
+        # back to where it was, for the next view
+        Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
+        Let Go    ${view}-${next}-strip    at=0.97
+        ${kept}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${kept}    ${before}
+        Sleep    0.3s
+    END
+    Click    plan-view-covers
+    # and in the bin, as by its name
+    Drag And Hold    plan-1-40-strip    plan-1-50-strip    at=0.97    begin=0.97
+    Carry    plan-bin
+    Text Should Be    plan-bin-says    Remove the lane
+    Let Go    plan-bin
+    Click    lane-remove-no
+    Sleep    0.3s
+    # the lanes of Media: a drag moves one, a click still gives the ring
+    Go To    tracks
+    Should Be Visible    media-lane-1-40
+    ${before}=    Get Property    media-lane-1-40    y
+    ${other}=    Get Property    media-lane-1-50    y
+    Drag And Hold    media-lane-1-40    media-lane-1-50
+    Should Be Visible    media-lane-ghost
+    Sleep    0.2s
+    Take Screenshot    media-lane-drag
+    Press Key    Escape
+    Should Not Be Visible    media-lane-ghost
+    Let Go    media-lane-1-50
+    Sleep    0.3s
+    Drag    media-lane-1-40    media-lane-1-50
+    ${after}=    Get Property    media-lane-1-40    y
+    Should Be Equal    ${after}    ${other}
+    Sleep    0.3s
+    Drag    media-lane-1-40    media-lane-1-50
+    ${after}=    Get Property    media-lane-1-40    y
+    Should Be Equal    ${after}    ${before}
+    Click    media-lane-1-50
+    Should Be Visible    media-lane-1-50-ring
+    Go To    planning
+    RCP Send    CLEAR 1-40
+
 Shuffle Keeps The Order Of The Plan
     [Tags]    DC-61
     RCP Send    CLEAR 1-20 PLAN 1
