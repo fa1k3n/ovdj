@@ -180,7 +180,7 @@ async fn main() -> std::io::Result<()> {
     // state's lanes win: only a new state starts with none.
     let mut restored = Vec::new();
     // The OVR connection as at the first start; a saved state says otherwise.
-    hub.game.on = ovr;
+    (hub.game.gametime, hub.game.matchdata) = if ovr { rcp::game::OVR } else { rcp::game::BY_HAND };
     match loaded {
         ovdj_store::Loaded::Ok(st) => {
             eprintln!("state from {}", data.join(rcp::state::STATE_FILE).display());
@@ -196,7 +196,7 @@ async fn main() -> std::io::Result<()> {
         ovdj_store::Loaded::Missing => {}
     }
     hub.game.poller = cfg!(feature = "ovr");
-    eprintln!("the OVR connection is {}", if hub.game.on { "on" } else { "off" });
+    eprintln!("the OVR connection is {}", if hub.game.on() { "on" } else { "off" });
     hub.game.lists = cfg!(feature = "ovr");
     if !sound {
         for ch in &config.channels {

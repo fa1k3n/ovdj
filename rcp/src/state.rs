@@ -19,7 +19,7 @@ use ovdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
-use crate::game::Game;
+use crate::game::{Game, GameTime, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, Piece};
 
 /// The format of the files; a file says which one it has.
@@ -359,14 +359,11 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
 /// The match's own values into the game: the game followed, then the values set by hand.
 pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     let events = game.apply(&MatchOp::Game(m.game.clone())).map(|(_, e)| e).unwrap_or_default();
-    // While OVR is connected its data rules.
-    if !game.connected {
-        game.score = m.score;
-        game.period = m.period;
-        game.clock = m.clock.clone();
-        game.final_ = false;
+    // While OVR gives the game time, its data rules.
+    if game.gametime != Some(TimeAdapter::Ovr) || !game.connected {
+        game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
     }
-    // Names by hand are shown only while OVR names no teams, so they can come back as they were.
+    // OVR's names come before those by hand while it feeds a section, so they can come back as they were.
     game.hand = (m.home.as_ref().map(SavedTeam::team), m.away.as_ref().map(SavedTeam::team));
     events
 }

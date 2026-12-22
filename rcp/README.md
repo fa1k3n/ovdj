@@ -790,7 +790,7 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`; `403` while OVR is connected (its data rules). The team names by hand: see "Teams by hand" |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`; `403` for the score, period and clock while OVR gives the game time, also when it does not answer. The team names by hand: see "Teams by hand" |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
 | `MATCH OVR ON` / `MATCH OVR OFF` | `202`: the OVR connection on (the game chosen is polled) or off (polling stops, the game is kept); `501` for ON on a server built without `ovr` |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
@@ -835,8 +835,8 @@ For a game OVR does not report (an F10 poolspel), the teams can be set by hand: 
 HOMECODE TBY AWAYNAME "Provstads IF"`, any of them. A name is trimmed to 40 characters; `""` takes the team off. The
 short form (the scoreboard's) is up to 4 letters or digits in capitals, made from the name's first three when not
 given; `HOMECODE` alone changes the team set before (`403` with none). They are `home`/`away` in `MATCHINFO`
-and the match state, shown **until OVR names the teams**: OVR's page then rules, and `MATCH SET` is `403` while
-OVR is connected. They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
+and the match state, shown **until OVR names the teams**: OVR's page then rules, and the names are `403` while
+OVR is on. They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
 `SESSION NEW`) keeps them, and following another OVR game (`MATCH GAME`) drops them with the
 other values set by hand.
 
@@ -873,7 +873,7 @@ could not be read; `403` for a date that is not one.
 **The OVR connection (#40)** is the server's, not a screen's: every screen follows it, and a screen shows its
 Game sheet while it is on. `MATCH GAME <id>` chooses the game and `MATCH GAME OFF` chooses none (and drops the
 game's data); `MATCH OVR ON|OFF` turns the connection on or off for the game chosen. Off stops polling (a page
-still on its way is dropped), OVR is no longer connected (so `MATCH SET` works), and the game chosen and what was
+still on its way is dropped), OVR is no longer connected, the score is by hand and goes on from what OVR said last, and the game chosen and what was
 read of it stay; on again, polling goes on from there. On/off is saved in the state (not in sessions); `--ovr` (or
 `ovr.follow`) is only its value at the first start, when there is no saved state (or one from before #40).
 `OVR` and the state carry
@@ -884,15 +884,33 @@ read of it stay; on again, polling goes on from there. On/off is saved in the st
 `last_update` is the site's "Last update" of the last page read. `OVR` is sent when one of them changes (so at
 every new "Last update").
 
+**Game time and match data (#191)** are two sections, each fed by one adapter; nothing is merged between them.
+
+- **Game time** is what a venue's scoreboard shows: `score`, `period`, `clock` and `left`, `running`, `overtime`,
+  `final`, `timeouts` (taken) and `penalties`. It is shaped by what score tables send; an adapter leaves what it does not
+  know null. OVR and by hand do not know `running` and the length of the `overtime`; by hand gives the score, period and clock.
+- **Match data** is the game's record: the events, the stats and the line-up.
+- `gametime` and `matchdata` say each section's `adapter` (`hand` or `ovr`; null: off) and its `state`: `ok`, `waiting`
+  (nothing read of this game yet) or `stale` (3 failed reads in a row: what was read last stays).
+- `matchdata.score` is the score of the record, and `mismatch` is true when the game time has another one. A screen
+  shows both then. A goal is on the score table some 20 s before OVR has it, and a mistake on either side stays.
+- Following another game leaves a score that is not OVR's: the wrong game followed, and changed for the right one, does
+  not touch the scoreboard.
+- **OVR is 10 to 25 s late.** As game time it is to show. Music started by a goal, a penalty or a period's end needs a live
+  adapter: by hand, or later a score table.
+
 **MATCHINFO** is
 
-    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","final":false,
+    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"final":false,
+     "timeouts":{"home":1,"away":0},
+     "gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":false,
      "home":{"name":"Testby HC","code":"TBY"},"away":{…},
      "penalties":[{"team":"TBY","side":"home|away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]}
 
 `clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
 shows the time within the period over the score, and the periods before are added; it is never before the last
-event. It moves only when the site reports (or by hand), and is null after the game. `period` is 1–3, `"OT"` from
+event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
+unknown length). `period` is 1–3, `"OT"` from
 the 4th on, 0 before the game. `home`/`away` are null until a page is read. `penalties` are the penalties that have
 started and whose `end` (the event's span, as OVR shortens it after a power-play goal) is after `clock`; none
 after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The screen

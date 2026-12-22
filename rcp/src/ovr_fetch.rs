@@ -83,8 +83,8 @@ pub async fn before_line(s: &Shared, line: &str) {
     }
 }
 
-/// Runs for ever: follows whatever game the hub has chosen (`MATCH GAME`) while the OVR connection is on
-/// (`MATCH OVR ON`); the screens get the changes. Off, nothing is read.
+/// Runs for ever: follows whatever game the hub has chosen (`MATCH GAME`) while OVR feeds the game
+/// time or the match data; the screens get the changes. Else nothing is read. The line-up is match data.
 pub async fn run(s: Shared) {
     let client = client();
     let mut every = tokio::time::interval(POLL);
@@ -98,10 +98,10 @@ pub async fn run(s: Shared) {
         every.tick().await;
         tick += 1;
         let mut now = (None, 0);
-        let mut polling = false;
+        let (mut polling, mut lineup) = (false, false);
         s.act(|hub, _| {
             now = (hub.game.game.clone(), hub.game.switches);
-            polling = hub.game.polling();
+            (polling, lineup) = (hub.game.polling(), hub.game.lineup_wanted());
             Out::default()
         })
         .await;
@@ -121,7 +121,7 @@ pub async fn run(s: Shared) {
             None => true,
             Some((read, at)) => (!read || !started) && at.elapsed() >= LINEUP_EVERY,
         };
-        if due {
+        if due && lineup {
             let r = get(client, &format!("/Game/LineUps/{game}"))
                 .await
                 .and_then(|b| ovr::parse_lineup(&b).ok_or_else(|| "not a line-up page".to_string()));

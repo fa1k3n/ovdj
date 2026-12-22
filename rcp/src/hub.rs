@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, track_json};
-use crate::game::Game;
+use crate::game::{BY_HAND, Game, OVR, TimeAdapter};
 use crate::gametype;
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic};
 use crate::ovr;
@@ -150,7 +150,7 @@ impl Hub {
     pub fn new(core: Core) -> Hub {
         let mut h = Hub {
             core,
-            game: Game::default(),
+            game: Game::fed_by(BY_HAND),
             clients: BTreeMap::new(),
             next: 1,
             rev: 0,
@@ -267,7 +267,7 @@ impl Hub {
         state::apply_match(&mut self.game, &st.show.match_);
         // Without one saved, the connection stays as the server was started (`--ovr`).
         if let Some(on) = st.ovr {
-            self.game.on = on;
+            (self.game.gametime, self.game.matchdata) = if on { OVR } else { BY_HAND };
         }
         self.manual = st.show.match_.clone();
         self.session = st.session;
@@ -299,12 +299,12 @@ impl Hub {
 
     /// The show as it is: what a session holds.
     fn show(&mut self) -> state::Show {
-        if !self.game.connected {
+        if self.game.gametime != Some(TimeAdapter::Ovr) || !self.game.connected {
             self.manual = SavedMatch {
                 game: self.game.game.clone(),
-                score: self.game.score,
-                period: self.game.period,
-                clock: self.game.clock.clone(),
+                score: self.game.time.score,
+                period: self.game.time.period,
+                clock: self.game.time.clock.clone(),
                 ..SavedMatch::default()
             };
         } else {
@@ -325,7 +325,7 @@ impl Hub {
             session: self.session.clone(),
             base: self.base.clone(),
             mixer: state::mixer(&self.core),
-            ovr: Some(self.game.on),
+            ovr: Some(self.game.on()),
             points: self.core.points.clone(),
             gains: self.core.gains.clone(),
             show: self.show(),
@@ -1461,9 +1461,9 @@ mod tests {
         assert_eq!(saved["ovr"], json!(true));
         let back = |json: &Value, start: bool| {
             let mut hub = Hub::new(crate::script::standard());
-            hub.game.on = start;
+            (hub.game.gametime, hub.game.matchdata) = if start { OVR } else { BY_HAND };
             hub.restore(serde_json::from_value(json.clone()).unwrap());
-            hub.game.on
+            hub.game.on()
         };
         assert!(back(&saved, false), "saved on, started without --ovr");
         from.line(id, "MATCH OVR OFF", 0);
@@ -1682,5 +1682,24 @@ mod tests {
         h.line(id, "PLAY 1-60 goals/a", 10);
         assert!(h.failed_take(lane, 1, 20).lines.is_empty());
         assert!(lines(&h.failed_take(lane, 2, 20))[1].contains("FAILED"));
+    }
+
+    /// A score that is not OVR's is saved while OVR gives the match data, and no player's name with it.
+    /// Requirements: RP-50, RP-115.
+    #[test]
+    fn a_score_by_hand_next_to_ovrs_match_data_is_saved() {
+        let mut hub = Hub::new(crate::script::standard());
+        hub.game.poller = true;
+        let id = hub.connect();
+        hub.game.feed((BY_HAND.0, OVR.1)).unwrap();
+        hub.line(id, "MATCH GAME 1", 0);
+        hub.ovr_page("1", ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
+        assert_eq!(lines(&hub.line(id, "MATCH SET SCORE 3 2 PERIOD 2", 0)), ["202 MATCH OK"]);
+        assert_eq!(hub.game.json()["mismatch"], json!(true));
+        let saved = hub.state_json();
+        assert!(!saved.contains("Testsson"));
+        let mut again = Hub::new(crate::script::standard());
+        again.restore(serde_json::from_str(&saved).unwrap());
+        assert_eq!((again.game.time.score, again.game.time.period), ((3, 2), 2));
     }
 }

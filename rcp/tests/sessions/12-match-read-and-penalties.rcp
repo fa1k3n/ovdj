@@ -35,7 +35,7 @@ ovr page ../ovr/events-live-1.html
 < 101 MATCH
 < ...
 < 101 MATCHINFO
-< {"score":{"home":0,"away":1},"period":1,"clock":"09:30","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+<~ {"score":{"home":0,"away":1},"period":1,"clock":"09:30","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
 [tablet]
 < 101 OVR
 < ...
@@ -128,17 +128,25 @@ ovr page ../ovr/events-live-2.html
 < 202 MATCH OK
 < 101 MATCH
 <~ {"id":"0724-goal-PRV","read":true,"changed":false}
-# OVR goes down and the clock is set by hand: the penalties of the last page read run by it. A penalty is
+# OVR goes down and the clock is taken over by hand: the penalties of the last page read run by it. A penalty is
 # listed from its start until its end (OVR shortened the team penalty to 07:24, when the power-play goal came).
 ovr fail
 ovr fail
 ovr fail
 < 101 OVR
 < {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":"2026-12-20 10:41:12"}
+< 101 MATCHINFO
+< ...
+> MATCH OVR OFF
+< 202 MATCH OK
+< 101 OVR
+< ...
+< 101 MATCHINFO
+< ...
 > MATCH SET PERIOD 1 CLOCK 2:00
 < 202 MATCH OK
 < 101 MATCHINFO
-< {"score":{"home":0,"away":2},"period":1,"clock":"02:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[{"team":"TBY","side":"home","number":"5","minutes":2,"start":"01:06","end":"03:06"}]}
+<~ {"score":{"home":0,"away":2},"period":1,"clock":"02:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[{"team":"TBY","side":"home","number":"5","minutes":2,"start":"01:06","end":"03:06"}]}
 > MATCH SET CLOCK 6:30
 < 202 MATCH OK
 < 101 MATCHINFO
@@ -152,13 +160,13 @@ ovr fail
 < 202 MATCH OK
 < 101 MATCHINFO
 <~ {"period":"OT"}
-# Another game: the marks are gone.
+# Another game: the marks are gone, the penalties too; the score and clock by hand are not the old game's.
 > MATCH GAME OFF
 < 202 MATCH OK
 < 101 MATCHGAME
-<~ {"game":null,"events":[],"score":{"home":0,"away":0},"clock":null,"period":0}
+<~ {"game":null,"events":[],"score":{"home":0,"away":2},"clock":"07:24","period":"OT","penalties":[],"timeouts":{"home":0,"away":0}}
 < 101 OVR
-< {"on":true,"game":null,"polling":false,"connected":false,"last_update":null}
+< {"on":false,"game":null,"polling":false,"connected":false,"last_update":null}
 < 101 MATCHINFO
 <~ {"home":null,"away":null,"penalties":[]}
 > MATCH READ 0724-goal-PRV
