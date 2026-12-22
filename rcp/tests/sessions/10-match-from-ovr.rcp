@@ -1,15 +1,13 @@
 # Requirements: RP-43, RP-44, RP-48
 # Following a game on OVR: pages read by the fetcher (fake teams and players), turned into MATCH events.
 setup standard
-# The OVR connection on (#40): the game chosen is polled.
+# OVR for both sections (#40): the game chosen is polled.
 ovr poller
->> MATCH OVR ON
+>> MATCH SET SCORE 2 0
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
 >> SUBSCRIBE MATCH
-> MATCH SET SCORE 2 0
-< 202 MATCH OK
-< 101 MATCHINFO
-< {"score":{"home":2,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
-# Following a game starts it from nothing: the values set by hand go too.
+# With the game time from OVR a game starts from nothing: what was set by hand before goes too.
 > MATCH GAME 1000001
 < 202 MATCH OK
 < 101 MATCHGAME
@@ -17,7 +15,7 @@ ovr poller
 < 101 OVR
 < {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":null}
 < 101 MATCHINFO
-< {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
+<~ {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
 # Failed fetches before the first page: still not connected, so nothing is sent.
 ovr fail
 ovr fail
@@ -39,10 +37,12 @@ ovr page ../ovr/events-live-1.html
 < 101 MATCH
 < {"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","details":{},"read":false,"changed":false}
 < 101 MATCHINFO
-< {"score":{"home":0,"away":1},"period":1,"clock":"09:30","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
-# OVR's data rules while it is connected.
+<~ {"score":{"home":0,"away":1},"period":1,"clock":"09:30","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+# A change by hand always works (#191), and holds until OVR's next report.
 > MATCH SET HOME 3
-< 403 MATCH ERROR
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"score":{"home":3,"away":1},"gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":0,"away":1}},"mismatch":true}
 > MATCH LOG 2
 < 200 MATCH OK
 < {"id":"0724-goal-PRV","type":"goal","period":1,"clock":"07:24","team":"PRV","details":{"score":[0,1],"situation":"PP1","scorer":{"number":21,"first":"Anna","last":"Testsson"},"assists":[]},"read":false,"changed":false}
@@ -51,7 +51,10 @@ ovr page ../ovr/events-live-1.html
 > MATCH ROSTER
 < 201 MATCH OK
 < ...
-# The same page again: nothing new.
+# The same page again: a report, so the score is OVR's again. Once more: nothing new.
+ovr page ../ovr/events-live-1.html
+< 101 MATCHINFO
+<~ {"score":{"home":0,"away":1},"mismatch":false}
 ovr page ../ovr/events-live-1.html
 # Later: the timeout taken back, the penalty cut short by the goal, the goal's assist added, a new goal, a goalie change.
 ovr page ../ovr/events-live-2.html
@@ -70,36 +73,48 @@ ovr page ../ovr/events-live-2.html
 < 101 MATCH
 < {"id":"2000-gk_in-TBY","type":"gk_in","period":2,"clock":"20:00","team":"TBY","details":{"player":{"number":31,"first":"Hanna","last":"Fejk-Lund"}},"read":false,"changed":false}
 < 101 MATCHINFO
-< {"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+<~ {"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
 > MATCH INFO
 < 201 MATCH OK
 <~ {"on":true,"game":"1000001","ovr":true,"polling":true,"connected":true,"last_update":"2026-12-20 10:41:12","home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"penalties":[],"updated":"2026-12-20 10:41:12","stats":null}
-# Two failed fetches are a hiccup; the third means OVR is down, and the score can be set by hand again.
+# Two failed fetches are a hiccup; the third means OVR is down: what it said last stays, stale, until it answers again
+# and the operator goes on by hand from there (#191).
 ovr fail
 ovr fail
 ovr fail
 < 101 OVR
 < {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":"2026-12-20 10:41:12"}
+< 101 MATCHINFO
+<~ {"score":{"home":0,"away":2},"gametime":{"adapter":"ovr","state":"stale"},"matchdata":{"adapter":"ovr","state":"stale","score":{"home":0,"away":2}}}
 > MATCH SET HOME 1
 < 202 MATCH OK
 < 101 MATCHINFO
-< {"score":{"home":1,"away":2},"period":2,"clock":"20:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
-# Back: the page is the same as the last one read, so only the link and the score come back.
+<~ {"score":{"home":1,"away":2},"gametime":{"adapter":"ovr","state":"stale"},"mismatch":true}
+# For good: no adapter for the game time. The events are still OVR's.
+> MATCH GAMETIME OFF
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"score":{"home":1,"away":2},"period":2,"clock":"20:00","gametime":{"adapter":null,"state":null},"matchdata":{"adapter":"ovr","state":"stale","score":{"home":0,"away":2}}}
 ovr page ../ovr/events-live-2.html
 < 101 OVR
 < {"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:41:12"}
 < 101 MATCHINFO
-< {"score":{"home":0,"away":2},"period":2,"clock":"20:00","final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+<~ {"score":{"home":1,"away":2},"left":"20:00","matchdata":{"adapter":"ovr","state":"ok","score":{"home":0,"away":2}},"mismatch":true}
+# Back to OVR while it answers: its score at once.
+> MATCH GAMETIME OVR
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"score":{"home":0,"away":2},"period":2,"clock":"20:00","mismatch":false,"gametime":{"adapter":"ovr","state":"ok"}}
 # Another game: nothing of the old one stays (MATCHGAME has the new game's whole state); the link is down until
 # its first page, and the old game's pages are dropped.
 > MATCH GAME 1000002
 < 202 MATCH OK
 < 101 MATCHGAME
-< {"on":true,"game":"1000002","ovr":false,"polling":true,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[],"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
+<~ {"on":true,"game":"1000002","ovr":false,"polling":true,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[],"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
 < 101 OVR
 < {"on":true,"game":"1000002","polling":true,"connected":false,"last_update":null}
 < 101 MATCHINFO
-< {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
+<~ {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
 > MATCH LOG
 < 200 MATCH OK
 <

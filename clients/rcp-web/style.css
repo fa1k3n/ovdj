@@ -59,6 +59,8 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .score .n{font-size:38px;font-weight:700;min-width:28px;text-align:center;font-variant-numeric:tabular-nums}
 .score .clk{border-left:1px solid var(--line);border-right:1px solid var(--line);padding:0 26px;text-align:center;line-height:1.05;min-width:150px}
 .score .clk small{display:block;color:var(--mute);font-size:13px;white-space:nowrap}
+.score .clk small.src{display:inline;font-size:12px}.score .clk small.late,.score .clk small.rec,.lbl .feed.late{color:var(--yellow);font-weight:700}
+.lbl .feed{color:var(--ok);font-weight:600;margin-top:4px}.lbl .feed:not([hidden]){display:block}
 .score .clk span{font-size:30px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.score .clk span.pre{font-size:24px}
 .score .logo{width:44px;height:44px;flex:none}
 .side2{display:flex;gap:6px}

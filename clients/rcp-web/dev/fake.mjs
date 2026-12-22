@@ -11,7 +11,8 @@
 // With --proxy it serves the files only and passes /rcp through to a real ovdj WebSocket.
 // Test hooks (GET): /fake/nolanes (lanes gone, as on a fresh server; ?back=1), /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…[&output=1|&count=1],
 // /fake/play?lane=1-60&at=86000[&clip=…], /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
-// /fake/ovr?on=false (the server's OVR connection off, as MATCH OVR OFF from another screen; on=true),
+// /fake/ovr?on=false (OVR feeds nothing, as MATCH GAMETIME OFF and MATCH MATCHDATA OFF from another screen; on=true: both),
+// /fake/ovr?report=true (OVR's next report: its own score again, unless the score is kept by hand),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
@@ -138,7 +139,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, events }, session };
+  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, ...sections(), events }, session };
 }
 // The channel as a whole, as rcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -158,22 +159,38 @@ function outputEvent(c) {
 function event(name, body, topic = 'STATE') {
   rev++;
   if (silent()) return;
-  for (const c of clients) if (c.topics.has(topic)) { c.seq++; c.send(`101 ${name}\r\n${JSON.stringify({ seq: c.seq, rev, ...body })}\r\n`); }
+  for (const c of clients) if (c.topics.has(topic)) { c.seq++; c.send(`101 ${name}\r\n${JSON.stringify({ seq: c.seq, rev, ...(name === 'MATCHINFO' ? sections() : {}), ...body })}\r\n`); }
 }
 const ovrBody = () => ({ on: match.on, game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
-// The server's OVR connection on or off (#40, MATCH OVR ON|OFF): off stops polling and OVR is no longer connected, the
-// game stays chosen; on, the game chosen is "read" again a moment later.
-function setOvr(on) {
-  if (on === match.on) return;
+// What feeds the game time and the match data (#191), and OVR's own score: the last goal's.
+const feeds = { gametime: 'ovr', matchdata: 'ovr' };
+function sections() {
+  const state = a => !a ? null : match.connected ? 'ok' : match.last_update ? 'stale' : 'waiting';
+  const goal = events.filter(e => e.type === 'goal').at(-1);
+  const [home, away] = goal ? goal.details.score : [0, 0];
+  const score = feeds.matchdata === 'ovr' && match.last_update ? { home, away } : null;
+  return { gametime: { adapter: feeds.gametime, state: state(feeds.gametime) }, matchdata: { adapter: feeds.matchdata, state: state(feeds.matchdata), score },
+    mismatch: !!score && (home !== match.score[0] || away !== match.score[1]) };
+}
+const matchInfo = () => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, home: match.home, away: match.away, penalties: match.penalties }, 'MATCH');
+// MATCH GAMETIME, MATCH MATCHDATA, MATCH OVR ON|OFF: with OVR nowhere polling stops and OVR is no longer connected, the game
+// stays chosen; with it somewhere the game chosen is "read" again a moment later.
+function setFeeds(f) {
+  Object.assign(feeds, f);
+  const on = feeds.gametime === 'ovr' || feeds.matchdata === 'ovr', was = match.on;
   Object.assign(match, { on, polling: on && match.game !== null });
   if (!on) Object.assign(match, { connected: false, ovr: false });
-  event('OVR', ovrBody(), 'MATCH');
-  if (on && match.game) setTimeout(() => {
+  if (feeds.gametime === 'ovr' && match.connected) match.score = Object.values(sections().matchdata.score || { h: match.score[0], a: match.score[1] });
+  if (on !== was) event('OVR', ovrBody(), 'MATCH');
+  matchInfo();
+  if (on && !was && match.game) setTimeout(() => {
     if (!match.on || match.connected) return;
     Object.assign(match, { connected: true, ovr: true, last_update: match.last_update || stamp(new Date()) });
     event('OVR', ovrBody(), 'MATCH');
+    matchInfo();
   }, 600);
 }
+const setOvr = on => setFeeds(on ? { gametime: 'ovr', matchdata: 'ovr' } : { gametime: null, matchdata: null });   // of both, for /fake/ovr?on=
 
 function endLane(a, reason) {
   const [c, l] = a.split('-'); const ln = channels[c].layers[l];
@@ -239,7 +256,7 @@ function gameType(c, op, rawJson) {
     channels[ch].layers[n] = { ...lane(l.name, !!l.resume, null, !!l.auto), mix: l.mix ?? (l.auto ? 2000 : 0), loop: !!l.loop,
       ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), ...(l.pad ? { pad: true } : {}), background: list[0] || null, waiting: list.slice(1) };
   }
-  setTimeout(() => event('STATE', { channels: snapshot(), match: { ...match, events } }));
+  setTimeout(() => event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } }));
   return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, lanes: g.lanes.length, missing })];
 }
 
@@ -272,7 +289,7 @@ function run(c, p) {
       return [ok(202)];
     }
     case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
-    case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, events } })];
+    case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, ...sections(), events } })];
     case 'PING': return [ok(201), 'PONG'];
     case 'PAUSE': case 'RESUME': {
       // Explicit, as the real server: pausing a paused lane (or resuming a playing one) is OK and changes nothing.
@@ -297,7 +314,7 @@ function run(c, p) {
       events.length = 0;
       if (op === 'NEW') session = { name: null, modified: false };
       setTimeout(() => {
-        event('STATE', { channels: snapshot(), match: { ...match, events } });
+        event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
         event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [] }, 'MATCH');
         event('OVR', ovrBody(), 'MATCH');
       });
@@ -399,10 +416,9 @@ function run(c, p) {
     }
     case 'MATCH': {
       const op = (p[1] || '').toUpperCase();
-      if (op === 'INFO') return [ok(201), JSON.stringify(match)];
+      if (op === 'INFO') return [ok(201), JSON.stringify({ ...match, ...sections(), events })];
       if (op === 'SET') {
-        // OVR's data rules while it is connected.
-        if (match.connected) return ['403 MATCH ERROR'];
+        // By hand always works, until OVR's next report (/fake/ovr?report=true, #191).
         // The teams by hand (#77): HOMENAME "x" HOMECODE x AWAYNAME "x" AWAYCODE x, as the server cleans them.
         if (/^(HOME|AWAY)(NAME|CODE)$/i.test(p[2] || '')) {
           for (let i = 2; i + 1 < p.length; i += 2) {
@@ -431,11 +447,18 @@ function run(c, p) {
         setTimeout(() => event('MATCH', e, 'MATCH'));
         return [ok(202)];
       }
+      if (op === 'GAMETIME' || op === 'MATCHDATA') {
+        const v = (p[2] || '').toUpperCase();
+        if (!v) return ['402 MATCH ERROR'];
+        if (v !== 'OVR' && v !== 'OFF') return ['403 MATCH ERROR'];
+        setTimeout(() => setFeeds({ [op.toLowerCase()]: v === 'OVR' ? 'ovr' : null }));
+        return [ok(202)];
+      }
       if (op === 'OVR') {
         const v = (p[2] || '').toUpperCase();
         if (!v) return ['402 MATCH ERROR'];
         if (v !== 'ON' && v !== 'OFF') return ['400 MATCH ERROR'];
-        setTimeout(() => setOvr(v === 'ON'));
+        setTimeout(() => setFeeds({ matchdata: v === 'ON' ? 'ovr' : null }));
         return [ok(202)];
       }
       if (op === 'GAME') {
@@ -447,7 +470,7 @@ function run(c, p) {
         for (const k of Object.keys(match)) delete match[k];
         Object.assign(match, kept.match, { on: onNow, polling: onNow && g !== null });
         events = kept.events;
-        setTimeout(() => { event('MATCHGAME', { ...match, events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
+        setTimeout(() => { event('MATCHGAME', { ...match, ...sections(), events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
         return [ok(202)];
       }
       return ['400 ERROR', p.join(' ')];
@@ -555,14 +578,14 @@ const server = http.createServer((req, res) => {
       case '/fake/nolanes': {
         if (q.back) { Object.assign(channels, JSON.parse(noLanes || '{}')); noLanes = null; }
         else { noLanes = noLanes || JSON.stringify(channels); for (const x of Object.values(channels)) x.layers = {}; }
-        event('STATE', { channels: snapshot(), match: { ...match, events } });
+        event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
         break;
       }
       // A server with no channels set up (no default.toml, #47), and back (?back=1).
       case '/fake/nochannels': {
         if (q.back) { Object.assign(channels, JSON.parse(noChannels || '{}')); noChannels = null; }
         else { noChannels = noChannels || JSON.stringify(channels); for (const c of Object.keys(channels)) delete channels[c]; }
-        event('STATE', { channels: snapshot(), match: { ...match, events } });
+        event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
         break;
       }
       // ?state=lost&error=…: every output of both channels (no standby left); with &output=1 only that output.
@@ -592,7 +615,8 @@ const server = http.createServer((req, res) => {
       }
       case '/fake/ovr':
         if ('on' in q) { setOvr(q.on !== 'false'); break; }
-        match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); break;
+        if ('report' in q) { const r = sections().matchdata.score; if (r && feeds.gametime === 'ovr') match.score = [r.home, r.away]; matchInfo(); break; }
+        match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); matchInfo(); break;
       case '/fake/read': { const e = events.find(x => x.id === q.id); if (e) { e.read = q.read !== 'false'; event('MATCH', e, 'MATCH'); } break; }
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
@@ -631,7 +655,7 @@ const server = http.createServer((req, res) => {
             const [c, l] = keep.split('-'), k = channels[c].layers[l];
             if (!k.foreground && !k.suspended) { if (!k.background) k.background = { clip: 'pause/breathe-instrumental', seek: 0 }; run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', keep]); }
           }
-          event('STATE', { channels: snapshot(), match: { ...match, events } });
+          event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
           for (const [a, t] of Object.entries(started)) event('TIME', { layer: a, position: Date.now() - t }, 'TIME');
         }, +q.ms || 50);
         break;

@@ -35,6 +35,15 @@ Rectangle {
         Word { objectName: "rcp-score-home"; text: tab.s.home ?? 0; font.pixelSize: 25; font.weight: Font.Bold }
         Word { objectName: "rcp-period"; text: tab.s.top || ""; color: "#cfc29a"; font.pixelSize: 13; font.weight: Font.Medium }
         Word { objectName: "rcp-clock"; visible: text !== "––:––"; text: tab.s.clock || "––:––"; color: "#5fe0d4"; font.pixelSize: 19; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+        // where it comes from; yellow when OVR has not answered, and OVR's own score when it has another one
+        Word { objectName: "rcp-score-source"; text: tab.s.source || ""; color: tab.s.warn ? "#d8b24a" : "#a89c74"; font.pixelSize: 12
+               font.weight: tab.s.warn ? Font.Bold : Font.Medium }
+        Rectangle {
+            visible: !!tab.s.record
+            height: 21; width: rec.implicitWidth + 14; radius: 5; color: "transparent"; border.color: "#d8b24a"
+            anchors.verticalCenter: parent.verticalCenter
+            Text { id: rec; objectName: "rcp-score-record"; anchors.centerIn: parent; text: tab.s.record || ""; color: "#d8b24a"; font.family: RcpLook.font; font.pixelSize: 12; font.weight: Font.Bold }
+        }
         Word { objectName: "rcp-score-away"; text: tab.s.away ?? 0; font.pixelSize: 25; font.weight: Font.Bold }
         Crest { side: "away"; code: tab.s.awayCode || "AWAY" }
         Word { objectName: "rcp-score-awaycode"; text: tab.s.awayCode || "AWAY"; font.pixelSize: 16; font.weight: Font.DemiBold }
