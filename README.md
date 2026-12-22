@@ -124,6 +124,9 @@ alone, `ovdj-….aarch64.rpm` (the server, its web screen and the user service, 
 
 It is set up and started as above. Spotify does not play there.
 
+A portable kit to lend to others, with its own Wi-Fi and sample songs, is the package `ovdj-kit` beside it:
+[packaging/kit/GUIDE.md](packaging/kit/GUIDE.md).
+
 ## On the laptop (development)
 
 `packaging/laptop-deploy.sh` builds this checkout for the laptop's Fedora, copies it there and starts the user

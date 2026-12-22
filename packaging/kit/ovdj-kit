@@ -1,0 +1,241 @@
+#!/bin/bash
+# Makes this computer an OV DJ kit (#147): a box that starts by itself, with its own Wi-Fi and sample songs, so that
+# somebody with a phone or tablet can play a game at once. For a Raspberry Pi with Fedora; run as root.
+usage='ovdj-kit setup [--country CC] [--name NAME] [--password PASSWORD]
+                         make this computer a kit (again: nothing of yours is lost). CC: SE, FI, NO …
+ovdj-kit wifi own        the kit makes its own network
+ovdj-kit wifi join NAME  it joins this network instead; the password is asked for (or read from a pipe).
+                         If that fails, its own network comes back
+ovdj-kit sound [OUTPUT]  the sound outputs there are; with one of them: play there
+ovdj-kit pin             the PIN that lets a new screen in
+ovdj-kit label           what to write on the kit: the network, its password and the address
+ovdj-kit remove          take the settings away again. The user ovdj, its songs and its games stay'
+set -euo pipefail
+umask 022
+
+R=${OVDJ_KIT_ROOT:-}   # the tests: another root folder
+SHARE=${OVDJ_KIT_SHARE:-/usr/share/ovdj/kit}
+WHO=ovdj
+HOME_OF=$R/home/$WHO
+CONFIG=$HOME_OF/.config/ovdj/default.toml
+NM=$R/etc/NetworkManager/system-connections
+OWN=$NM/ovdj-own.nmconnection
+VENUE=$NM/ovdj-venue.nmconnection
+ADDRESS=10.42.0.1
+PORT=${OVDJ_KIT_PORT:-5270}
+
+die() { echo "ovdj-kit: $*" >&2; exit 1; }
+say() { echo "- $*"; }
+as_ovdj() { systemctl --user -M "$WHO@" "$@"; }
+
+# a value in a NetworkManager file: a backslash is doubled, and a space at the start is \s
+value() { local v=${1//\\/\\\\}; [[ $v == ' '* ]] && v="\\s${v# }"; printf '%s' "$v"; }
+# what a file has for a key; empty without the file
+kept() { [ -f "$1" ] && sed -n "s/^$2=//p" "$1" | head -1 | sed 's/^\\s/ /; s/\\\\/\\/g' || true; }
+
+check_name() { [ -n "$1" ] && [ "$(printf %s "$1" | LC_ALL=C wc -c)" -le 32 ] && [[ $1 != *[[:cntrl:]\;]* ]] || die "a network's name has 1 to 32 characters, and no ;"; }
+check_password() { LC_ALL=C grep -qxE '[ -~]{8,63}' <<<"$1" || die "a Wi-Fi password has 8 to 63 characters, and only plain letters, digits and signs"; }
+
+# FILE ID SSID PASSWORD own|venue
+network() {
+    local tmp
+    mkdir -p "$NM"
+    tmp=$(mktemp "$NM/.ovdj.XXXXXX")   # 0600: it holds the password
+    {
+        echo "# written by ovdj-kit"
+        printf '[connection]\nid=%s\ntype=wifi\nzone=ovdj\n' "$2"
+        # the venue's network is tried first; where it is not, the kit makes its own
+        if [ "$5" = own ]; then echo autoconnect-priority=0; else printf 'autoconnect-priority=10\nautoconnect-retries=2\n'; fi
+        printf '\n[wifi]\nssid=%s\n' "$(value "$3")"
+        if [ "$5" = own ]; then printf 'mode=ap\nband=bg\n'; else echo mode=infrastructure; fi
+        if [ -n "$4" ]; then
+            printf '\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n' "$(value "$4")"
+            if [ "$5" = own ]; then printf 'proto=rsn\npairwise=ccmp\ngroup=ccmp\n'; fi
+        fi
+        if [ "$5" = own ]; then printf '\n[ipv4]\nmethod=shared\naddress1=%s/24\n\n[ipv6]\nmethod=disabled\n' "$ADDRESS"
+        else printf '\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'; fi
+    } >"$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$1"
+    nmcli connection load "${1#"$R"}" >/dev/null
+}
+
+label() {
+    [ -f "$OWN" ] || die "not set up yet: ovdj-kit setup"
+    printf 'Wi-Fi:     %s\nPassword:  %s\nOpen:      http://ovdj.local   (or http://%s)\n' "$(kept "$OWN" ssid)" "$(kept "$OWN" psk)" "$ADDRESS"
+}
+
+# Send the server a command as ID and wait for its reply, in $answer (events in between are passed over). The server
+# remembers its replies for a minute, so another run numbers them anew.
+ask() {
+    local id=$1-$$-$RANDOM
+    printf 'REQ %s %s\r\n' "$id" "$2" >&3
+    while read -r -t 10 answer <&3; do
+        if [[ $answer == "RES $id "* ]]; then answer=${answer#"RES $id "}; return; fi
+    done
+    die "the server does not answer: $1"
+}
+
+# The game with the sample songs, once: a kit that has shortcuts already keeps them.
+load_game() {
+    local answer='' n=0
+    until (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; do
+        n=$((n + 1)); [ $n -lt 60 ] || die "the server does not start: journalctl _UID=$(id -u $WHO)"
+        sleep 0.5
+    done
+    exec 3<>"/dev/tcp/127.0.0.1/$PORT"
+    ask hello 'HELLO 0.1 ovdj-kit'
+    ask lanes INFO
+    [[ $answer == "201 "* ]] || die "the server does not say what it holds: $answer"
+    read -r -t 10 answer <&3
+    if [[ $answer == *'"layers":{"'* ]]; then say "the shortcuts there are stay"; exec 3>&-; return; fi
+    # the music folder is read after the start
+    for n in {1..60}; do
+        ask song 'CINF goals/red-light'
+        if [[ $answer == "20"* ]]; then break; fi
+        sleep 0.5
+    done
+    ask game "GAMETYPE LOAD $(tr -d '\n' <"$SHARE/kit.json")"
+    exec 3>&-
+    [[ $answer == "201 "* ]] || die "the sample game was not loaded: $answer"
+    say "the sample game is loaded"
+}
+
+pin() {
+    local answer=''
+    exec 3<>"/dev/tcp/127.0.0.1/$PORT" || die "OV DJ is not running"
+    ask hello 'HELLO 0.1 ovdj-kit'
+    ask pin PAIR
+    read -r -t 10 answer <&3
+    exec 3>&-
+    [[ $answer =~ \"pin\":\"([0-9]{6})\" ]] || die "no PIN now, after wrong ones: try again in 5 minutes"
+    echo "PIN: ${BASH_REMATCH[1]}   (for one screen, at most 5 minutes)"
+}
+
+setup() {
+    local country='' name password
+    name=$(kept "$OWN" ssid); password=$(kept "$OWN" psk)
+    while [ $# -gt 0 ]; do
+        [ $# -ge 2 ] || die "$usage"
+        case $1 in
+            --country) country=${2^^}; [[ $country =~ ^[A-Z]{2}$ ]] || die "a country is two letters, such as SE" ;;
+            --name) name=$2 ;;
+            --password) password=$2 ;;
+            *) die "$usage" ;;
+        esac
+        shift 2
+    done
+    name=${name:-OV DJ}
+    # no letters or digits that look alike on a label
+    [ -n "$password" ] || password=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' </dev/urandom | head -c 10 || true)
+    check_name "$name"; check_password "$password"
+    nmcli -t -f TYPE device | grep -qx wifi || die "NetworkManager finds no Wi-Fi on this computer"
+
+    id -u $WHO >/dev/null 2>&1 || { useradd --create-home --comment "OV DJ kit" $WHO; say "the user $WHO"; }
+    # nobody logs in at a kit, so the sound card is not given to the one at the screen
+    usermod -aG audio $WHO
+    mkdir -p "$HOME_OF/Music" "$(dirname "$CONFIG")"
+    cp -rn "$SHARE/music/." "$HOME_OF/Music/"
+    say "the sample songs in /home/$WHO/Music"
+    if [ ! -f "$CONFIG" ]; then
+        cat >"$CONFIG" <<EOF
+# The kit's setup, written by ovdj-kit. All there is to set: /usr/share/ovdj/default.toml
+[paths]
+media = "/home/$WHO/Music"
+
+[rcp]
+address = "0.0.0.0"
+# the port of a plain http://ovdj.local
+ws_port = 80
+
+[[channel]]
+id = 1
+output = "default"
+
+[[channel]]
+id = 2
+output = "default"
+EOF
+    fi
+    chown -R $WHO: "$HOME_OF/Music" "$HOME_OF/.config"
+
+    mkdir -p "$R/etc/sysctl.d" "$R/etc/modprobe.d"
+    echo 'net.ipv4.ip_unprivileged_port_start=80' >"$R/etc/sysctl.d/60-ovdj-kit.conf"
+    sysctl -q -p "$R/etc/sysctl.d/60-ovdj-kit.conf"
+    if [ -n "$country" ]; then
+        echo "options cfg80211 ieee80211_regdom=$country" >"$R/etc/modprobe.d/ovdj-kit.conf"
+        iw reg set "$country" || true
+    fi
+    hostnamectl set-hostname ovdj
+    systemctl enable --now avahi-daemon
+    systemctl try-restart avahi-daemon
+    say "the name ovdj.local"
+    if systemctl -q is-active firewalld; then firewall-cmd -q --reload; say "the firewall lets screens in on the kit's networks"; fi
+
+    loginctl enable-linger $WHO
+    as_ovdj enable ovdj.service
+    as_ovdj restart ovdj.service
+    say "OV DJ starts by itself"
+    load_game
+
+    # last: whoever does this over Wi-Fi loses the connection here
+    network "$OWN" "OV DJ kit" "$name" "$password" own
+    label
+    [ -f "$VENUE" ] || nmcli --wait 30 connection up "OV DJ kit" >/dev/null || die "the network does not start: journalctl -u NetworkManager. Give the country, as --country SE"
+}
+
+wifi() {
+    [ -f "$OWN" ] || die "not set up yet: ovdj-kit setup"
+    case ${1:-} in
+        own)
+            if [ -f "$VENUE" ]; then nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true; rm -f "$VENUE"; fi
+            nmcli --wait 30 connection up "OV DJ kit" >/dev/null
+            label ;;
+        join)
+            local name=${2:-} password=
+            check_name "$name"
+            if [ -t 0 ]; then read -r -s -p "Password for $name (none: Enter): " password; echo; else IFS= read -r password || true; fi
+            [ -z "$password" ] || check_password "$password"
+            network "$VENUE" "OV DJ venue" "$name" "$password" venue
+            if nmcli --wait 60 connection up "OV DJ venue" >/dev/null; then
+                echo "The kit is on $name. Open http://ovdj.local on a phone on the same network."
+            else
+                nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true
+                rm -f "$VENUE"
+                nmcli --wait 30 connection up "OV DJ kit" >/dev/null
+                die "the kit could not join $name, and makes its own network again"
+            fi ;;
+        *) die "$usage" ;;
+    esac
+}
+
+sound() {
+    local list id
+    id=$(id -u $WHO)
+    list=$(runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$id" ovdj --list-outputs)
+    if [ $# -eq 0 ]; then echo "$list"; return; fi
+    [[ $1 != *[\"\\\|\&]* ]] || die "not an output's name: $1"
+    [ "$1" = default ] || grep -qF -- "$1" <<<"$list" || die "no output $1. There are:
+$list"
+    sed -i "s|^output = .*|output = \"$1\"|" "$CONFIG"
+    as_ovdj restart ovdj.service
+    echo "OV DJ plays on $1"
+}
+
+remove() {
+    as_ovdj disable --now ovdj.service || true
+    loginctl disable-linger $WHO || true
+    for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
+    rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$R/etc/modprobe.d/ovdj-kit.conf"
+    echo "The kit's network and start are gone. The computer is still called ovdj; the user $WHO, its songs and its games stay in /home/$WHO."
+}
+
+cmd=${1:-}
+[ $# -eq 0 ] || shift
+case $cmd in
+    setup | wifi | sound | pin | label | remove) ;;
+    -h | --help | help) echo "$usage"; exit ;;
+    *) die "$usage" ;;
+esac
+[ "$(id -u)" = 0 ] || [ -n "$R" ] || die "run it as root: sudo ovdj-kit $cmd"
+"$cmd" "$@"

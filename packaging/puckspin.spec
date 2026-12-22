@@ -38,6 +38,10 @@ BuildRequires:  hidapi-devel
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  desktop-file-utils
+%else
+# the kit's sample songs are made in the build (packaging/kit/samples.py)
+BuildRequires:  python3-numpy
+BuildRequires:  flac
 %endif
 BuildRequires:  systemd-rpm-macros
 Requires:       hidapi
@@ -72,6 +76,23 @@ OV DJ is the box at the venue that plays the music at hockey games into the
 venue's sound system and serves every screen over RCP. This package holds the
 server (ovdj) with its web screen, as the user service ovdj (not enabled by
 default). The desk, Puckspin, runs on another computer.
+
+%package -n ovdj-kit
+Summary:        Makes a Raspberry Pi a portable OV DJ kit
+BuildArch:      noarch
+Requires:       ovdj = %{version}-%{release}
+# its own Wi-Fi with addresses for the phones, and the name ovdj.local
+Requires:       NetworkManager-wifi
+Requires:       dnsmasq
+Requires:       avahi
+Requires:       iw
+Requires:       pipewire-pulseaudio
+Requires:       wireplumber
+
+%description -n ovdj-kit
+A portable OV DJ to lend to others: a Raspberry Pi that starts OV DJ by itself,
+with its own Wi-Fi and a game with sample songs. Installing this changes
+nothing yet: "sudo ovdj-kit setup" makes the computer a kit.
 %endif
 
 %prep
@@ -87,6 +108,8 @@ cargo build --release --locked -p ovdj --features %{rcp_features}
 %if %{with desk}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
+%else
+packaging/kit/samples.py kit
 %endif
 
 %check
@@ -95,6 +118,8 @@ cargo test --release --locked -p ovdj --features %{rcp_features}
 %if %{with desk}
 cd %{__cmake_builddir}
 QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
+%else
+packaging/kit/test.sh target/release/ovdj kit
 %endif
 
 %install
@@ -119,6 +144,11 @@ install -Dm644 assets/puckspin-256.png %{buildroot}%{_datadir}/icons/hicolor/256
 install -Dm644 assets/puckspin-64.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/puckspin.png
 install -Dm644 packaging/60-puckspin-streamdeck.rules %{buildroot}%{_udevrulesdir}/60-puckspin-streamdeck.rules
 desktop-file-validate %{buildroot}%{_datadir}/applications/puckspin.desktop
+%else
+mkdir -p %{buildroot}%{_datadir}/ovdj/kit
+cp -r kit/. %{buildroot}%{_datadir}/ovdj/kit/
+install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
+install -Dm644 packaging/kit/ovdj.xml %{buildroot}%{_prefix}/lib/firewalld/zones/ovdj.xml
 %endif
 
 %if %{with desk}
@@ -130,7 +160,15 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/puckspin.desktop
 %{_datadir}/icons/hicolor/*/apps/puckspin.*
 %{_udevrulesdir}/60-puckspin-streamdeck.rules
 %else
+%files -n ovdj-kit
+%license LICENSE
+%doc packaging/kit/GUIDE.md
+%{_bindir}/ovdj-kit
+%{_datadir}/ovdj/kit/
+%{_prefix}/lib/firewalld/zones/ovdj.xml
+
 %files -n ovdj
+%exclude %{_datadir}/ovdj/kit
 %endif
 # the box
 %license LICENSE OFL-Barlow.txt
@@ -142,7 +180,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/puckspin.desktop
 
 %changelog
 * Tue Dec 22 2026 Puckspin <noreply@users.noreply.github.com> - 0.1.0-3
-- On aarch64 the box alone, as the package ovdj (#146)
+- On aarch64 the box alone, as the package ovdj (#146), and the portable kit, ovdj-kit (#147)
 
 * Tue Dec 22 2026 Puckspin <noreply@users.noreply.github.com> - 0.1.0-2
 - RinkDJ is now Puckspin (the desk, puckspin) and OV DJ (the server, ovdj) (#136)

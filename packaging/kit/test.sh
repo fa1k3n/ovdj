@@ -1,0 +1,131 @@
+#!/bin/bash
+# Tests ovdj-kit (#147) without a Pi and without touching this computer: another root folder, stand-ins for the commands
+# that change a system, and the real server.
+#   packaging/kit/test.sh OVDJ SHARE     the server, and what samples.py made
+set -euo pipefail
+ovdj=$(realpath "$1")
+share=$(realpath "$2")
+here=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d)
+server=
+trap '[ -z "$server" ] || kill $server 2>/dev/null; rm -rf "$T"' EXIT
+export OVDJ_KIT_ROOT=$T/root OVDJ_KIT_SHARE=$share OVDJ_KIT_PORT=5992 LOG=$T/log T
+export PATH=$T/bin:$PATH
+mkdir -p "$T/bin" "$T/root"; : >"$LOG"
+own=$T/root/etc/NetworkManager/system-connections/ovdj-own.nmconnection
+venue=${own/own/venue}
+home=$T/root/home/ovdj
+
+for c in useradd usermod chown sysctl iw hostnamectl loginctl firewall-cmd systemctl runuser; do
+    printf '#!/bin/sh\necho "%s $*" >>"$LOG"\n' $c >"$T/bin/$c"
+done
+echo 'echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
+echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exit 1; exit; }; exec /usr/bin/id "$@"' >"$T/bin/id"
+echo 'touch "$T/user"' >>"$T/bin/useradd"
+cat >"$T/bin/nmcli" <<'N'
+echo "nmcli $*" >>"$LOG"
+case "$*" in
+    *"-f TYPE device") [ -e "$T/no-wifi" ] || echo wifi; echo ethernet ;;
+    *'up OV DJ venue') [ ! -e "$T/wrong-password" ] ;;
+esac
+N
+sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli"
+chmod +x "$T/bin/"*
+
+n=0
+ok() { n=$((n + 1)); echo "ok $*"; }
+bad() { echo "FAILED: $*" >&2; tail -5 "$T/out" >&2 || true; exit 1; }
+kit() { "$here/ovdj-kit" "$@" >"$T/out" 2>&1; }
+refused() { local why=$1; shift; if kit "$@"; then bad "should be refused: $*"; fi; grep -qF -- "$why" "$T/out" || bad "no \"$why\" for: $*"; }
+says() { grep -qF -- "$1" "${2:-$T/out}" || bad "no \"$1\" in ${2:-the answer}"; }
+# NetworkManager itself reads the file, and says what it has for a key
+nm() { if [ -x /usr/bin/nmcli ]; then /usr/bin/nmcli --offline connection modify connection.autoconnect yes <"$1" | sed -n "s/^$2=//p"; else sed -n "s/^$2=//p" "$1"; fi; }
+same() { [ "$1" = "$2" ] || bad "\"$1\" is not \"$2\""; }
+
+touch "$T/no-wifi"; refused "no Wi-Fi" setup; rm "$T/no-wifi"
+[ ! -e "$T/user" ] || bad "a user on a computer without Wi-Fi"
+refused "8 to 63" setup --password short
+refused "1 to 32" setup --name "a name that is much too long for a network"
+refused "two letters" setup --country Sweden
+refused "not set up yet" wifi own
+ok "a wrong setup is refused before anything changes"
+
+mkdir -p "$home/Music/goals" "$home/.config/ovdj"
+start() {
+    "$ovdj" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data" --listen 127.0.0.1:5992 --ws 127.0.0.1:5993 >"$T/server" 2>&1 &
+    server=$!
+}
+# the server starts when the setup file is there, as systemd would start it
+(until [ -s "$home/.config/ovdj/default.toml" ]; do sleep 0.1; done; sleep 0.3; touch "$T/go") &
+{ until [ -e "$T/go" ]; do sleep 0.1; done; start; echo $server >"$T/pid"; wait; } &
+kit setup --country se || bad "setup"
+server=$(cat "$T/pid")
+says "the sample game is loaded"; says "http://ovdj.local"
+for c in "loginctl enable-linger ovdj" "systemctl --user -M ovdj@ enable ovdj.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE"; do says "$c" "$LOG"; done
+same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
+ok "a kit is set up, and its network comes last"
+
+same "$(stat -c %a "$own")" 600
+same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" mode)" ap; same "$(nm "$own" zone)" ovdj
+same "$(nm "$own" address1)" 10.42.0.1/24
+[[ $(nm "$own" psk) =~ ^[a-z2-9]{10}$ ]] || bad "the password"
+says "ws_port = 80" "$home/.config/ovdj/default.toml"
+ok "its own network: WPA2, a fixed address and a password for the label"
+
+rcp() {   # the reply to a command, and the line after it when there is one
+    local a='' b='' id=x$RANDOM
+    exec 4<>/dev/tcp/127.0.0.1/5992
+    printf 'HELLO 0.1 test\r\nREQ %s %s\r\n' $id "$1" >&4
+    while read -r -t 5 a <&4; do [[ $a != "RES $id "* ]] || break; done
+    read -r -t 0.3 b <&4 || true
+    exec 4>&-
+    echo "$a $b"
+}
+info=$(rcp INFO)
+[[ $info == *'"goals/red-light"'* && $info == *'"sfx/goal-horn"'* && $info != *'"missing":true'* ]] || bad "the lanes: $info"
+[[ $(rcp 'PLAY 1-60') == *"202 PLAY OK"* ]] || bad "no goal song: $(rcp "PLAY 1-60")"
+sleep 0.3
+[[ $(rcp INFO) == *'"foreground":{'*'"clip":"goals/red-light"'* ]] || bad "the goal song does not play"
+rcp 'STOP 1-60' >/dev/null
+ok "the sample game: every song is there, and a press plays the goal song"
+
+kit pin || bad "pin"
+grep -qE '^PIN: [0-9]{6} ' "$T/out" || bad "no PIN"
+ok "the PIN for a new screen"
+
+password=$(nm "$own" psk)
+kit setup --name "Vår läktare" || bad "setup again"
+says "the shortcuts there are stay"
+same "$(nm "$own" psk)" "$password"
+says "Vår läktare"
+kit setup --password 'a\b c$"d#=1' || bad "a password with signs"
+[ ! -x /usr/bin/nmcli ] || same "$(/usr/bin/nmcli --offline connection modify connection.id x <"$own" | sed -n 's/^psk=//p')" 'a\\b c$"d#=1'
+kit label; says 'a\b c$"d#=1'
+ok "set up again: the shortcuts, the songs and the password stay"
+
+echo 'arena1234' | kit wifi join "Norrvik Arena" || bad "join"
+same "$(nm "$venue" ssid)" "Norrvik Arena"; same "$(stat -c %a "$venue")" 600; same "$(nm "$venue" autoconnect-priority)" 10
+kit setup || bad "setup on the venue's network"
+[ "$(tail -1 "$LOG")" != "nmcli --wait 30 connection up OV DJ kit" ] || bad "setup threw the kit off the venue's network"
+kit wifi own || bad "own"; [ ! -e "$venue" ] || bad "the venue's network is still there"
+touch "$T/wrong-password"
+if echo 'wrong1234' | kit wifi join "Norrvik Arena"; then bad "joined with a wrong password"; fi
+says "makes its own network again"; [ ! -e "$venue" ] || bad "the wrong password is kept"
+same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
+! grep -q 'arena1234\|wrong1234' "$LOG" || bad "a password on a command line"
+ok "the venue's network, and back when it cannot be joined"
+
+kit sound; says "USB card"
+refused "no output" sound nothing
+kit sound alsa_output.usb-card.analog-stereo || bad "sound"
+same "$(grep -c 'output = "alsa_output.usb-card.analog-stereo"' "$home/.config/ovdj/default.toml")" 2
+ok "the sound output is chosen"
+
+kit remove || bad "remove"
+[ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] || bad "remove"
+ok "removed again, and the songs stay"
+
+if command -v firewall-offline-cmd >/dev/null && [ "$(/usr/bin/id -u)" = 0 ]; then
+    cp "$here/ovdj.xml" /etc/firewalld/zones/ovdj.xml; firewall-offline-cmd --check-config >/dev/null; ok "firewalld takes the zone"
+fi
+echo "$n tests passed"

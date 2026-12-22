@@ -52,6 +52,12 @@ jobs:
         run: |
           cargo build --release --locked -p ovdj --features server,sound,media,ovr,spotify
           packaging/check-start.sh target/release/ovdj clients/rcp-web
+      - name: The portable kit (#147)
+        if: matrix.arch == 'aarch64'
+        run: |
+          dnf -y -q install python3-numpy flac NetworkManager firewalld
+          packaging/kit/samples.py /tmp/kit
+          packaging/kit/test.sh target/release/ovdj /tmp/kit
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
         with:

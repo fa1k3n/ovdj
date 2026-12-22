@@ -60,12 +60,19 @@ jobs:
         run: |
           dnf -y -q install ./dist/${{ matrix.package }}-[0-9]*.${{ matrix.arch }}.rpm
           packaging/check-start.sh
+      - name: The kit (#147) installs, and sets up a computer
+        if: matrix.arch == 'aarch64'
+        run: |
+          packaging/check-rpm.sh dist/ovdj-kit-[0-9]*.noarch.rpm
+          dnf -y -q install ./dist/ovdj-kit-[0-9]*.noarch.rpm firewalld
+          packaging/kit/test.sh /usr/bin/ovdj /usr/share/ovdj/kit
       - uses: actions/upload-artifact@v4
         with:
           name: rpms-fc${{ matrix.fedora }}-${{ matrix.arch }}
           # the source RPM is the same for both: x86_64 has it
           path: |
             dist/*.${{ matrix.arch }}.rpm
+            dist/*.noarch.rpm
             ${{ matrix.arch == 'x86_64' && 'dist/*.src.rpm' || '' }}
 
   publish:
@@ -92,5 +99,5 @@ jobs:
             gh release create nightly -R "$R" --target "$GITHUB_SHA" --prerelease --title "Nightly" \
               --notes "Built every night from main, when it has changed."
           fi
-          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44). A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-*.fc45.aarch64.rpm (or fc44)."
+          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44). A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-0*.fc45.aarch64.rpm (or fc44); a portable kit: also ./ovdj-kit-*.fc45.noarch.rpm."
           gh release upload nightly rpms/*.rpm -R "$R" --clobber
