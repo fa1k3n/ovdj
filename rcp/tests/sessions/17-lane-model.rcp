@@ -121,7 +121,7 @@ media sfx/noise 4000
 > PLAY 1-60 goals/glory
 < 202 PLAY OK
 < 101 SUSPEND
-< {"layer":"1-20","clip":"break/b","position":0}
+< {"layer":"1-20","clip":"break/b","position":800}
 < 101 PLAY
 < {"layer":"1-60","clip":"goals/glory","position":0,"length":30000}
 > STOP 1-20 MIX 800

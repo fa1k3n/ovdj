@@ -71,7 +71,7 @@ media break/a 60000
 > PLAY 1-60 goals/glory
 < 202 PLAY OK
 < 101 SUSPEND
-< {"layer":"1-20","clip":"break/a","position":0}
+< {"layer":"1-20","clip":"break/a","position":800}
 < 101 PLAY
 < {"layer":"1-60","clip":"goals/glory","position":0,"length":30000}
 > PLAY 1-30 sfx/horn ALONGSIDE
