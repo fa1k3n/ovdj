@@ -86,6 +86,10 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
             sp.logout();
             Done::Ok
         }
+        JobOp::Find(want) => match sp.find(want).await {
+            Ok(f) => Done::Found(f),
+            Err(e) => refused(lookup_code(&e), format!("a search: {e}")),
+        },
         JobOp::Link(l) | JobOp::Length { clip: l, .. } | JobOp::Learn(l) => {
             let Some(link) = spotify::parse_link(l) else { return refused(403, format!("{l}: not a Spotify track, album or playlist")) };
             if matches!(op, JobOp::Length { .. } | JobOp::Learn(_)) && link.kind != Kind::Track {
@@ -150,6 +154,9 @@ mod tests {
         let length = JobOp::Length { clip: format!("spotify:album:{id}"), then: crate::line::Command::Version };
         assert_eq!(run(&sp, &length).await, Done::Refused(404), "only a track has a length");
         assert_eq!(run(&sp, &JobOp::Link("nonsense".into())).await, Done::Refused(403));
+        let want = spotify::Wanted { title: "Rock".into(), artist: "The Rink".into(), ms: 100_000, isrc: None };
+        let Done::Found(f) = run(&sp, &JobOp::Find(want)).await else { panic!("suggestions") };
+        assert_eq!(f[0].track.title, "Rock");
         assert_eq!(run(&sp, &JobOp::Logout).await, Done::Ok);
     }
 }

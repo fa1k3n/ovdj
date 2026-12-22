@@ -41,6 +41,10 @@ pub struct ClipInfo {
     pub style: Option<String>,
     /// Beats a minute: the tag's, else measured ([`crate::tempo`]). None when neither gives one.
     pub tempo: Option<u32>,
+    /// The recording's code (ISRC), as the file's tag has it (#176).
+    pub isrc: Option<String>,
+    /// The file's own mark, from its content: the same under another name. None for a streaming track.
+    pub mark: Option<String>,
     /// When it was first seen, seconds since 1970; 0 when that is not known.
     pub added: u64,
 }
@@ -55,6 +59,9 @@ impl ClipInfo {
         }
         if let Some(t) = self.tempo {
             v["tempo"] = t.into();
+        }
+        if let Some(i) = &self.isrc {
+            v["isrc"] = i.as_str().into();
         }
         if self.added > 0 {
             v["added"] = self.added.into();
@@ -605,6 +612,8 @@ pub struct Core {
     /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
     pub gains: BTreeMap<String, f64>,
     pub media: BTreeMap<String, ClipInfo>,
+    /// The Spotify track a file is, confirmed by the DJ on this computer (#176): the file's mark → `spotify:track:…`.
+    pub matches: BTreeMap<String, String>,
     /// How many of the media folder's files have their loudness measured, and of how many; None: nothing measures.
     pub measured: Option<(usize, usize)>,
     /// The media folder is being read for the first time since the start: so many files, and of how many (0: not known yet).
@@ -698,6 +707,7 @@ impl Core {
             gains: BTreeMap::new(),
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
+            matches: BTreeMap::new(),
             missing: BTreeSet::new(),
             hot: None,
             rng: 0x2545_f491_4f6c_dd1d,
@@ -1461,13 +1471,24 @@ impl Core {
                         .collect(),
                 )
             }
-            Command::MediaList => Reply::List(self.media.iter().filter(|(c, _)| !is_spotify(c)).map(|(c, i)| i.json(c).to_string()).collect()),
-            Command::Cinf(clip) => Reply::One(self.clip(clip)?.json(clip).to_string()),
+            Command::MediaList => {
+                Reply::List(self.media.iter().filter(|(c, _)| !is_spotify(c)).map(|(c, i)| self.clip_json(c, i).to_string()).collect())
+            }
+            Command::Cinf(clip) => Reply::One(self.clip_json(clip, &self.clip(clip)?).to_string()),
             Command::Info(addr) => Reply::One(self.info(*addr, now)?.to_string()),
             // Session commands belong to the hub.
             _ => return Err(400),
         };
         Ok((reply, fx))
+    }
+
+    /// The clip as `CINF` and `MEDIA LIST` give it: with the Spotify track confirmed for it.
+    fn clip_json(&self, clip: &str, info: &ClipInfo) -> Value {
+        let mut v = info.json(clip);
+        if let Some(t) = info.mark.as_ref().and_then(|m| self.matches.get(m)) {
+            v["spotify"] = t.as_str().into();
+        }
+        v
     }
 
     /// The next of SHUFFLE's random numbers (xorshift64).

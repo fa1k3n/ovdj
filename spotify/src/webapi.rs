@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Kind, Link, MAX_TRACKS, TOKEN, Track};
+use crate::{Found, Kind, Link, MAX_TRACKS, TOKEN, Track, Wanted, likeliest};
 
 /// What the web player needs: playing, and reading the account's name.
 pub const SCOPES: &[&str] = &["streaming", "user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state"];
@@ -205,6 +205,40 @@ pub async fn lookup(http: &reqwest::Client, token: &str, link: &Link) -> Result<
     Ok(out)
 }
 
+/// What to search for: by the recording's code, by title and artist, and last by the words alone.
+fn searches(want: &Wanted) -> Vec<(String, bool)> {
+    // Quotes and colons are Spotify's own marks in a search.
+    let words = |s: &str| s.replace(['"', ':'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let (title, artist) = (words(&want.title), words(&want.artist));
+    let mut q = Vec::new();
+    if let Some(i) = &want.isrc {
+        q.push((format!("isrc:{i}"), true));
+    }
+    if !title.is_empty() && !artist.is_empty() {
+        q.push((format!("track:\"{title}\" artist:\"{artist}\""), false));
+    }
+    if !title.is_empty() {
+        q.push((format!("{title} {artist}").trim().to_string(), false));
+    }
+    q
+}
+
+/// The tracks a file may be, the likeliest first (#176): the first search that finds any is the last one made, as Spotify counts
+/// them. At most 10, as it gives no more.
+pub async fn find(http: &reqwest::Client, token: &str, want: &Wanted) -> Result<Vec<Found>, String> {
+    for (q, isrc) in searches(want) {
+        let url =
+            reqwest::Url::parse_with_params(&format!("{API}/search"), [("type", "track"), ("limit", "10"), ("q", q.as_str())]).expect("a search");
+        let v = get(http, token, url.as_str()).await.map_err(|(_, e)| format!("Cannot search: {e}"))?;
+        let mut found: Vec<Found> = page(&v["tracks"]).0.into_iter().map(|track| Found { track, isrc }).collect();
+        if !found.is_empty() {
+            likeliest(want, &mut found);
+            return Ok(found);
+        }
+    }
+    Ok(Vec::new())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +270,16 @@ mod tests {
         assert_eq!(art(&json!([{"url": "https://x/a"}])).as_deref(), Some("https://x/a"), "no sizes given");
         assert_eq!(art(&json!([])), None);
         assert_eq!(art(&Value::Null), None);
+    }
+
+    /// RP-117.
+    #[test]
+    fn a_file_is_searched_by_its_code_then_its_name() {
+        let mut w = Wanted { title: "Rock: \"The\" Rink".into(), artist: "The Zambonis".into(), ms: 1, isrc: Some("SEABC1234567".into()) };
+        let q = |w: &Wanted| searches(w).into_iter().map(|(q, _)| q).collect::<Vec<_>>();
+        assert_eq!(q(&w), ["isrc:SEABC1234567", "track:\"Rock The Rink\" artist:\"The Zambonis\"", "Rock The Rink The Zambonis"]);
+        (w.artist, w.isrc) = (String::new(), None);
+        assert_eq!(q(&w), ["Rock The Rink"]);
     }
 
     #[test]

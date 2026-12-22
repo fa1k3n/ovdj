@@ -48,6 +48,8 @@ pub enum JobOp {
     Code(String),
     Logout,
     Link(String),
+    /// The Spotify tracks a file may be (#176).
+    Find(spotify::Wanted),
     /// A Spotify track's length (and title) before `then` can run: the Web API's answer is kept in the media index.
     Length {
         clip: String,
@@ -68,6 +70,8 @@ pub enum Done {
     /// The sign-in page.
     Url(String),
     Tracks(Vec<spotify::Track>),
+    /// The tracks a file may be, the likeliest first: only suggestions, so none is kept.
+    Found(Vec<spotify::Found>),
     /// A file's waveform: evenly along it, 0 to 100.
     Peaks(Vec<u8>),
     /// A file's picture (JPEG or PNG), in base64.
@@ -207,6 +211,14 @@ impl Hub {
             }
             Ok(None) => {}
             Err(e) => eprintln!("the streaming tracks learned before are not read: {e}"),
+        }
+        // The files' Spotify tracks (#176). They were confirmed by hand: the operator is told when they are lost.
+        let matches = self.store.matches().and_then(|j| j.map(|j| serde_json::from_str::<state::Matches>(&j).map_err(|e| e.to_string())).transpose());
+        match matches {
+            Ok(m) => self.core.matches = m.unwrap_or_default().matches,
+            Err(e) => {
+                self.warn(format!("The Spotify matches confirmed before are not read: {e}"));
+            }
         }
         self
     }
@@ -513,6 +525,16 @@ impl Hub {
                 out.jobs.push(job(JobOp::Thumbnail(clip)));
                 Vec::new()
             }
+            // Only a file has a Spotify track to find: 404 for no such file, 403 for one with no mark (a demo clip).
+            Command::Streaming(StreamingOp::Find(clip) | StreamingOp::Match(clip, _))
+                if is_spotify(&clip) || !self.core.media.contains_key(&clip) =>
+            {
+                vec![format!("404 {name} ERROR")]
+            }
+            Command::Streaming(StreamingOp::Match(clip, to)) => match self.match_file(&clip, to.as_deref(), fx) {
+                Ok(()) => vec![ok(202)],
+                Err(code) => vec![format!("{code} {name} ERROR")],
+            },
             Command::Streaming(_) if !spotify_on => vec![format!("503 {name} FAILED")],
             Command::Streaming(op) => {
                 out.jobs.push(job(match op {
@@ -520,7 +542,14 @@ impl Hub {
                     StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u),
                     StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
                     StreamingOp::Link(l) => JobOp::Link(l),
-                    StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status) => unreachable!("answered above"),
+                    StreamingOp::Find(clip) => {
+                        let i = &self.core.media[&clip];
+                        let title = i.title.clone().unwrap_or_else(|| clip.rsplit('/').next().unwrap_or(&clip).to_string());
+                        JobOp::Find(spotify::Wanted { title, artist: i.artist.clone().unwrap_or_default(), ms: i.length, isrc: i.isrc.clone() })
+                    }
+                    StreamingOp::Match(..) | StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status) => {
+                        unreachable!("answered above")
+                    }
                 }));
                 Vec::new()
             }
@@ -942,6 +971,30 @@ impl Hub {
         }
     }
 
+    /// The DJ says which Spotify track a file is, or that it has none (#176). Kept by the file's mark, at once; screens that
+    /// know the file ask `CINF` again. Nothing more of the track is asked or kept: its length comes when it is cued.
+    fn match_file(&mut self, clip: &str, to: Option<&str>, fx: &mut Fx) -> Result<(), u16> {
+        let mark = self.core.media.get(clip).ok_or(404u16)?.mark.clone().ok_or(403u16)?;
+        let uri = match to {
+            None => None,
+            Some(l) => Some(spotify::parse_link(l).filter(|l| l.kind == spotify::Kind::Track).ok_or(403u16)?.uri()),
+        };
+        let was = match &uri {
+            Some(u) => self.core.matches.insert(mark, u.clone()),
+            None => self.core.matches.remove(&mark),
+        };
+        if was == uri {
+            return Ok(());
+        }
+        let json = serde_json::to_string(&state::Matches { version: state::VERSION, matches: self.core.matches.clone() }).expect("matches as JSON");
+        if let Err(e) = self.store.put_matches(json) {
+            fx.warnings.push(e);
+        }
+        let Value::Object(body) = json!({"added": [clip], "removed": [], "renamed": []}) else { unreachable!() };
+        fx.events.push(Event { name: "MEDIA", topic: Topic::State, body });
+        Ok(())
+    }
+
     /// Spotify's status changed: `101 STREAMING` (with `"service":"spotify"`) on STATE when it is news.
     pub fn spotify_status(&mut self, status: Value, now: u64) -> Out {
         let mut out = self.tick(now);
@@ -1038,6 +1091,19 @@ impl Hub {
             (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
             (JobOp::Link(_), Done::Tracks(ts)) => {
                 let list: Vec<Value> = ts.iter().map(|t| track_json(&t.uri, Some(&t.title), Some(&t.artist), t.ms, t.art.as_deref())).collect();
+                vec![format!("201 {name} OK"), Value::Array(list).to_string()]
+            }
+            (JobOp::Find(want), Done::Found(found)) => {
+                let list: Vec<Value> = found
+                    .iter()
+                    .map(|f| {
+                        let t = &f.track;
+                        let mut v = track_json(&t.uri, Some(&t.title), Some(&t.artist), t.ms, t.art.as_deref());
+                        v["by"] = if f.isrc { "isrc" } else { "name" }.into();
+                        v["longer"] = (t.ms as i64 - want.ms as i64).into();
+                        v
+                    })
+                    .collect();
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
@@ -1451,6 +1517,39 @@ mod tests {
         hub.restore(serde_json::from_str(&from.state_json()).unwrap());
         let id = hub.connect();
         assert_eq!(hub.line(id, "POINTS goals/a", 0).lines[1].1, r#"{"in":5000,"out":40000}"#);
+    }
+
+    /// Requirements: RP-117.
+    #[test]
+    fn a_files_spotify_track_is_confirmed_and_kept_by_the_files_mark() {
+        let disk = MemStore::default();
+        let start = |clip: &str| {
+            let mut c = Core::new();
+            c.media.insert(clip.into(), ClipInfo { length: 1000, mark: Some("m1".into()), ..Default::default() });
+            c.media.insert("demo".into(), ClipInfo::default());
+            let mut h = Hub::new(c).with_store(Box::new(disk.clone()));
+            let id = h.connect();
+            (h, id)
+        };
+        let uri = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
+        let (mut h, id) = start("goals/a");
+        // With Spotify off too: a link is a link. Nothing is looked up then.
+        let out = h.line(id, "STREAMING MATCH goals/a https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=x", 0);
+        assert_eq!((lines(&out), out.jobs.len()), (vec!["202 STREAMING OK"], 0));
+        assert_eq!(lines(&h.line(id, "STREAMING MATCH demo spotify:track:4uLU6hMCjMI75M1A2tKUQC", 0)), ["403 STREAMING ERROR"], "no mark");
+        assert_eq!(lines(&h.line(id, "STREAMING FIND goals/a", 0)), ["503 STREAMING FAILED"]);
+        let kept = disk.clone().matches().unwrap().unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&kept).unwrap()["matches"], json!({"m1": uri}));
+        assert!(!h.state_json().contains("spotify:track"), "not in the state, nor in a session");
+        // The file renamed while the server was off: the same file.
+        let (mut h, id) = start("goals/b");
+        assert!(h.line(id, "CINF goals/b", 0).lines[1].1.contains(uri));
+        assert_eq!(lines(&h.line(id, "STREAMING MATCH goals/b NONE", 0)), ["202 STREAMING OK"]);
+        assert!(!h.line(id, "CINF goals/b", 0).lines[1].1.contains("spotify"));
+        // Damaged: told, as they were confirmed by hand.
+        disk.clone().put_matches("{".into()).unwrap();
+        let (h, _) = start("goals/b");
+        assert!(h.warning.as_deref().is_some_and(|w| w.contains("Spotify matches")));
     }
 
     /// The songs' own levels (#92) are kept over a restart and go to the audio edge again; they are no session's.

@@ -14,7 +14,7 @@
 //! - `<$ key`: the next line is a JSON object; its `key` is kept, and `$key` in a later `>` or `<` line is replaced
 //!   by it (a token from `PAIR`). `<= name`: the next line is kept whole as `$name` (a game type from `GAMETYPE GET`).
 //! - `disconnect` drops the current screen's connection.
-//! - `media clip length` puts a clip in the fake media index.
+//! - `media clip length [isrc]` puts a clip in the fake media index; its mark is its first name.
 //! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
 //! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
 //!   for the game followed; `ovr fail`: a fetch failed; `ovr games DATE FILE HH:MM`: the day's list for DATE
@@ -232,7 +232,9 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else {
                 return Err(at("media takes a clip and a length".into()));
             };
-            hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None, art: None, ..Default::default() });
+            hub.core
+                .media
+                .insert(clip.into(), ClipInfo { length: len, isrc: w.next().map(String::from), mark: Some(clip.into()), ..Default::default() });
         } else if let Some(rest) = l.strip_prefix("rename ").or(l.strip_prefix("missing ")) {
             ensure_read(&room.screens[&cur])?;
             let w: Vec<&str> = rest.split_whitespace().collect();
@@ -383,6 +385,7 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
             Done::Ok
         }
         JobOp::Link(l) => tracks(l),
+        JobOp::Find(want) => Done::Found(spotify::sim_find(want)),
         // a made-up one: the scripts have no files
         JobOp::Waveform(..) => Done::Peaks(vec![20, 100, 60]),
         JobOp::Thumbnail(_) => Done::Picture("iVBORw0KGgo=".into()),
