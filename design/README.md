@@ -42,4 +42,4 @@ shown while a Spotify song plays: Spotify's sound is never measured. The time an
 `mockup-181/index.html` (over a screenshot of Media with invented songs), rendered by `mockup-181/shoot.mjs` to
 `ux/181-sheet.png` and, in the window, `ux/181-a.png`, `-b.png` and `-c.png`: three proposals. A, the In-game pads,
 small; B, the covers of what is in each lane; C, how long each lane is. In all of them the chosen part itself is
-dragged, so the bar over it and the I-beam button are gone. None is picked yet.
+dragged, so the bar over it and the I-beam button are gone. The owner picked A on 2026-12-22.
