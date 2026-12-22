@@ -79,7 +79,6 @@ Window {
                 Item {
                     RcpTopBar { id: top; width: parent.width }
                     RcpNav { y: top.height; height: parent.height - y; view: win.view; onGo: (v) => win.go(v) }
-                    RcpScoreEditor { anchors.horizontalCenter: parent.horizontalCenter; y: 66 }
                 }
             }
         }
