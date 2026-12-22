@@ -8,6 +8,7 @@
 //   image://rcpbg/<dark|light>                     the arena picture; light: a gray, flat version for Solarized light
 // Drawn here rather than with shader effects, so they show with every scene graph backend (also the tests' software one).
 
+#include <QColor>
 #include <QHash>
 #include <QImage>
 #include <QMutex>
@@ -56,6 +57,15 @@ public:
 class RcpBackgroundProvider : public QQuickImageProvider {
 public:
     RcpBackgroundProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString &id, QSize *size, const QSize &requested) override;
+};
+
+/// Where a song comes from (#134): image://rcpmark/spotify|folder/<size>/<rrggbb>, the folder in that colour. An image, as
+/// shapes draw outside a list's edge.
+class RcpMarkProvider : public QQuickImageProvider {
+public:
+    RcpMarkProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    static QImage mark(bool spotify, int side, const QColor &color);
     QImage requestImage(const QString &id, QSize *size, const QSize &requested) override;
 };
 

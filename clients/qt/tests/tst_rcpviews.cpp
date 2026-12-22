@@ -75,9 +75,14 @@ public:
         else if (name == "INFO")
             out = res + "201 INFO OK\r\n" + chans + "\r\n";
         else if (name == "CLS")
-            out = res + "200 CLS OK\r\ngoals/rock-the-rink 198000\r\npause/breathe 180000\r\n\"own/Lioness – Lejoninnorna\" 208800\r\n\r\n";
+            out = res + "200 CLS OK\r\ngoals/rock-the-rink 198000\r\npause/breathe 180000\r\n\"own/Lioness – Lejoninnorna\" 208800\r\nown/horn 60000\r\n\r\n";
         else if (cmd == "STREAMING TRACKS")
             out = res + "200 STREAMING OK\r\n{\"clip\":\"spotify:track:abc\",\"title\":\"Skate On\",\"artist\":\"The Blades\",\"length\":200000}\r\n\r\n";
+        else if (cmd == "MEDIA LIST")
+            out = res + "200 MEDIA OK\r\n"
+                        "{\"clip\":\"goals/rock-the-rink\",\"title\":\"Rock the Rink\",\"artist\":\"The Zambonis\",\"length\":198000,\"style\":\"Rock\",\"tempo\":142,\"added\":300}\r\n"
+                        "{\"clip\":\"own/horn\",\"title\":\"horn\",\"artist\":null,\"length\":60000,\"style\":\"rock\",\"tempo\":96,\"added\":100}\r\n"
+                        "{\"clip\":\"pause/breathe\",\"title\":\"breathe\",\"artist\":null,\"length\":200000,\"style\":\"Electronic\",\"added\":200}\r\n\r\n";
         else if (cmd == "SESSION LIST")
             out = res + "200 SESSION OK\r\n{\"name\":\"Saturday\",\"saved\":1766230000,\"game\":\"1198283\",\"score\":{\"home\":2,\"away\":1},"
                         "\"home\":{\"name\":\"Norrtuna HC\",\"code\":\"NOR\"},\"away\":null,\"songs\":12,\"lanes\":7}\r\n"
@@ -268,6 +273,62 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return views->library("blades").size() == 1; }, 2000)); // a Spotify track, by its artist
         QCOMPARE(views->library("blades")[0].toMap().value("title").toString(), "Skate On");
         QVERIFY(views->library("no such song").isEmpty());
+    }
+
+    // #134: the clips the list shows, by their last word, in its order
+    QString listed(const QString &sort = {}, bool down = false, const QString &text = {}) {
+        QStringList out;
+        for (const QVariant &v : views->library(text, sort, down))
+            out << v.toMap().value("clip").toString().section(QRegularExpression("[/:]"), -1);
+        return out.join(' ');
+    }
+    void theSongListIsSorted() {
+        QVERIFY(QTest::qWaitFor([&] { return listed("tempo").startsWith("horn rock-the-rink "); }, 2000));
+        QVERIFY(listed("tempo", true).startsWith("rock-the-rink horn ")); // those without a tempo stay last
+        QVERIFY(listed("added", true).startsWith("rock-the-rink breathe horn "));
+        QVERIFY(QTest::qWaitFor([&] { return listed().contains("abc"); }, 2000));
+        const QStringList byArtist = listed("artist").split(' ');
+        QVERIFY(byArtist.indexOf("abc") < byArtist.indexOf("rock-the-rink")); // The Blades, The Zambonis
+        const QVariantMap s = views->library("zambonis")[0].toMap(); // found by the artist in its tag
+        QCOMPARE(s.value("name").toString() + "|" + s.value("artist").toString() + "|" + s.value("more").toString(), "Rock the Rink|The Zambonis|The Zambonis");
+        QCOMPARE(s.value("style").toString(), "Rock");
+        QCOMPARE(s.value("tempo").toInt(), 142);
+        QVERIFY(!s.value("spotify").toBool());
+    }
+    void theSongListIsFiltered() {
+        QVERIFY(QTest::qWaitFor([&] { return listed("tempo").startsWith("horn rock-the-rink ") && listed().contains("abc"); }, 2000));
+        const QVariantList styles = views->styles();
+        QCOMPARE(styles[0].toMap().value("name").toString(), "Rock"); // "rock" is the same
+        QCOMPARE(styles[0].toMap().value("count").toInt(), 2);
+        QCOMPARE(styles.last().toMap().value("name").toString(), "");
+        views->setSongFilter("styles", QVariantList{"Rock"});
+        QCOMPARE(listed("tempo"), "horn rock-the-rink");
+        views->setSongFilter("tempoFrom", 120);
+        QCOMPARE(listed("tempo"), "rock-the-rink");
+        views->setSongFilter("styles", QVariantList());
+        views->setSongFilter("tempoFrom", 0);
+        QVERIFY(views->songFilter().isEmpty());
+        views->setSongFilter("tempoTo", 100);
+        QCOMPARE(listed(), "horn"); // no tempo known: out
+        views->clearSongFilter();
+        views->setSongFilter("from", "spotify");
+        QCOMPARE(listed(), "abc");
+        // a link gives what it gives
+        views->lookUp("https://open.spotify.com/album/x");
+        QVERIFY(QTest::qWaitFor([&] { return listed({}, false, "https://open.spotify.com/album/x") == "t1 t2"; }, 2000));
+        views->setSongFilter("from", "file");
+        QCOMPARE(listed({}, false, "https://open.spotify.com/album/x"), "t1 t2");
+        views->clearSongFilter();
+        views->setSongFilter("used", "in");
+        QVERIFY(listed().contains("breathe") && listed().contains("abc") && !listed().contains("horn"));
+        views->setSongFilter("used", "out");
+        QVERIFY(!listed().contains("breathe") && listed().contains("horn") && listed().contains("t1"));
+        views->clearSongFilter();
+        // a tempo measured now
+        const int rev = views->songsRev();
+        push("TEMPO", R"({"seq":9,"rev":2,"clip":"pause/breathe","tempo":84})");
+        QVERIFY(QTest::qWaitFor([&] { return views->songsRev() > rev; }, 3000));
+        QVERIFY(listed("tempo").startsWith("breathe horn rock-the-rink"));
     }
 
     void planningPresses() {

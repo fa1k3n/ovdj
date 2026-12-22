@@ -87,7 +87,7 @@ impl WsScreen {
 #[tokio::test]
 async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     let mut core = rcp::script::standard();
-    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None });
+    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
     let played: Arc<Mutex<Vec<Audio>>> = Arc::default();
     let p = played.clone();
     let shared = Shared::new(Hub::new(core), Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone())));
@@ -162,7 +162,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
 #[tokio::test]
 async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused() {
     let mut core = rcp::script::standard();
-    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None });
+    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
     let shared = Shared::new(Hub::new(core), Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -297,7 +297,7 @@ async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
 #[tokio::test]
 async fn a_screen_that_reconnects_and_resends_gets_its_reply_and_the_command_runs_once() {
     let mut core = rcp::script::standard();
-    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None });
+    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
     let (_, ws_at) = start(Hub::new(core), Duration::from_secs(15)).await;
     let mut bench = WsScreen::new(ws_at).await;
     bench.send("HELLO 0.1 bench").await;

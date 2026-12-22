@@ -37,6 +37,8 @@ pub mod spectrum;
 pub mod spotify_edge;
 pub mod state;
 #[cfg(all(feature = "server", feature = "sound"))]
+pub mod tempo;
+#[cfg(all(feature = "server", feature = "sound"))]
 pub mod wave;
 
 /// The protocol version that HELLO accepts.

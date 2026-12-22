@@ -22,6 +22,10 @@ class Settings : public QObject {
     /// Media's column of lanes is shown (#132), and how much of its room the song's waveform takes, %.
     Q_PROPERTY(bool mediaLanes READ mediaLanes WRITE setMediaLanes NOTIFY mediaLanesChanged)
     Q_PROPERTY(int songHeight READ songHeight WRITE setSongHeight NOTIFY songHeightChanged)
+    /// The song list (#134): "list", "covers" or "grid"; by "artist", "name", "length", "tempo" or "added", and the other way.
+    Q_PROPERTY(QString songView READ songView WRITE setSongView NOTIFY songViewChanged)
+    Q_PROPERTY(QString songSort READ songSort WRITE setSongSort NOTIFY songSortChanged)
+    Q_PROPERTY(bool songDown READ songDown WRITE setSongDown NOTIFY songSortChanged)
     /// Planning's timeline instead of its covers (#98).
     Q_PROPERTY(bool timeline READ timeline WRITE setTimeline NOTIFY timelineChanged)
     Q_PROPERTY(bool covers READ covers WRITE setCovers NOTIFY coversChanged)
@@ -48,6 +52,12 @@ public:
     void setMediaLanes(bool on);
     int songHeight() const { return m_songHeight; }
     void setSongHeight(int percent);
+    QString songView() const { return m_songView; }
+    void setSongView(const QString &view);
+    QString songSort() const { return m_songSort; }
+    void setSongSort(const QString &sort);
+    bool songDown() const { return m_songDown; }
+    void setSongDown(bool down);
     bool timeline() const { return m_timeline; }
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
@@ -95,6 +105,8 @@ signals:
     void libraryChanged();
     void mediaLanesChanged();
     void songHeightChanged();
+    void songViewChanged();
+    void songSortChanged();
     void laneHeightChanged();
     void deckChanged();
     void deckSkinChanged();
@@ -112,6 +124,8 @@ private:
     bool m_library;
     bool m_mediaLanes;
     int m_songHeight;
+    QString m_songView, m_songSort;
+    bool m_songDown;
     int m_laneHeight;
     bool m_deck;
     QString m_deckSkin;

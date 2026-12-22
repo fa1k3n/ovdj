@@ -79,6 +79,17 @@ A Spotify Link Finds Its Track In Media, Which Adds It To A Lane
     Go To    in-game
     Text Should Contain    rcp-pad-song-1-60    Sim 4uLU6h 1
 
+A Spotify Song Is Marked In The Editor And In The Lanes
+    [Tags]    DC-77
+    Go To    tracks
+    Item Property Should Be    edit-from    spotify    true
+    Text Should Contain    edit-facts    Spotify (simulated)
+    Go To    planning
+    Should Be Visible    plan-spotify
+    Click    plan-view-timeline
+    Should Be Visible    tl-spotify
+    Click    plan-view-covers
+
 An Album Link Lists All Its Tracks
     [Tags]    SP-07
     Go To    tracks

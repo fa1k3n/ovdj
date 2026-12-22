@@ -138,6 +138,20 @@ Topic `STATE`. Sent when the media folder changed:
 - `renamed`: the old name has left `CLS`; everything that held it now holds the new name.
 
 After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
+
+**Style, tempo and when it was added (#134).** `CINF` also has `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
+`©gen`; the first of several), `"tempo"` (whole beats a minute) and `"added"` (Unix seconds), each left out when it is
+not known. The tempo is the file's BPM tag, else measured in the background in the same reading as the loudness; a song
+goes as well at half or twice its tempo, so a slow or very fast one may be given the other. A streaming service's songs
+are never measured and have neither style nor tempo. `added` is when the server first saw the file, or the file's own
+time when it was there at the first scan; for a streaming track, when it was looked up.
+
+    MEDIA LIST                     → 200 MEDIA OK, then every file as CINF gives it, one a line, by name
+
+and on `STATE`, when a file's tempo has been measured:
+
+    101 TEMPO
+    {"seq":8,"rev":12,"clip":"goals/rock-the-rink","tempo":142}
 A cue or waiting entry whose file is gone carries `"missing": true` in `LOADBG`, `WAITING` and `INFO`; the key is
 left out otherwise.
 
@@ -300,7 +314,7 @@ The sides are measured as their mean, as for a song whose two sides are the same
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
-`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, the `LIST`s, `MIXER`/`START` without a value,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, the `LIST`s, `MIXER`/`START` without a value,
 `ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that

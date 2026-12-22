@@ -150,6 +150,8 @@ Item {
                 z: modelData.st === "p" ? 99 : 50 - index
                 song: modelData.clip; side: Math.round(cs.side); radius: 8
                 Rectangle { anchors.fill: parent; anchors.margins: -2; z: -1; radius: 10; color: RcpLook.bg; visible: cs.songs.length > 1 }
+                // a song of Spotify is told from the own files (#134)
+                SourceMark { visible: one.modelData.clip.startsWith("spotify:"); objectName: "plan-spotify"; spotify: true; badge: true; size: Math.min(14, cs.side / 4); z: 2; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 3 }
                 // no art of its own: its name, on the part that the covers before it leave free
                 Txt {
                     readonly property bool front: one.index === 0 || one.modelData.st === "p"
@@ -532,41 +534,17 @@ Item {
         anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: foot.top; anchors.bottomMargin: 10
         width: Math.max(260, Math.min(320, parent.width * .24))
         radius: 12; color: RcpLook.panel; border.width: 1; border.color: RcpLook.line
-        Field {
-            id: search
-            objectName: "plan-search"
-            x: 12; y: 12; width: parent.width - 24
-            placeholderText: qsTr("Search, or paste a link")
-            readonly property bool isLink: /^(http|spotify:)/i.test(text.trim())
-            onTextChanged: if (/^(http|spotify:)/i.test(text.trim())) RcpViews.lookUp(text) // not isLink: it may not have followed yet
-        }
-        ListView {
-            id: list
-            anchors.top: search.bottom; anchors.topMargin: 8; anchors.bottom: tip.top; anchors.bottomMargin: 6
-            x: 12; width: parent.width - 24
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
-            // asked again when the server tells of new files or titles
-            model: (Rcp.tracksRev, Rcp.clips, RcpViews.linked, RcpViews.library(search.text))
-            delegate: Item {
-                id: row
-                required property var modelData
-                required property int index
-                objectName: "plan-song-" + index
-                property string text: modelData.title
-                width: list.width; height: 52
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line; opacity: .5 }
-                RcpCover { id: pic; visible: AppSettings.covers; song: row.modelData.clip; side: 38; radius: 6; anchors.verticalCenter: parent.verticalCenter }
-                Txt { anchors.left: pic.visible ? pic.right : parent.left; anchors.leftMargin: 10; anchors.right: len.left; anchors.rightMargin: 8; height: parent.height
-                      text: row.modelData.title; px: 14; font.weight: Font.Medium; color: Rink.strong; wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: .95 }
-                Txt { id: len; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: row.modelData.length ? Util.fmt(row.modelData.length) : ""; num: true; px: 12; color: Rink.mute }
-                Grab { anchors.fill: parent
-                       what: ({ addr: "", clip: row.modelData.clip, songs: [{ clip: row.modelData.clip, st: "w", name: row.modelData.title }], name: row.modelData.title, long: row.modelData.length || 30, color: Rink.acc }) }
+        SongList {
+            name: "plan"
+            anchors.fill: parent; anchors.margins: 12
+            sounding: { const out = []; for (const l of RcpViews.lanes) if (l.sounds) for (const m of l.mixes) for (const s of m.songs) if (s.st === "p") out.push(s.clip); return out }
+            moving: RcpViews.lanes.some(l => l.sounds && !l.paused)
+            hint: qsTr("Drag one to a lane")
+            hand: Grab {
+                readonly property var s: parent.song
+                what: ({ addr: "", clip: s.clip, songs: [{ clip: s.clip, st: "w", name: s.title }], name: s.title, long: s.length || 30, color: Rink.acc })
             }
         }
-        Txt { id: tip; x: 12; width: parent.width - 24; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; px: 13; color: Rink.mute
-              text: list.count ? qsTr("Drag a song to a lane.") : search.isLink ? qsTr("Looking up the link …") : search.text ? qsTr("Nothing found.") : qsTr("The music folder is empty.") }
     }
 
     RcpBin {

@@ -11,6 +11,8 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 
+static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
+
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {
     m_skin = m_store.value("skin").toString();
@@ -22,6 +24,13 @@ Settings::Settings(QObject *parent)
     m_library = m_store.value("library", true).toBool();
     m_mediaLanes = m_store.value("mediaLanes", true).toBool();
     m_songHeight = qBound(30, m_store.value("songHeight", 100).toInt(), 100);
+    m_songView = m_store.value("songView").toString();
+    if (!SongViews.contains(m_songView))
+        m_songView = "covers";
+    m_songSort = m_store.value("songSort").toString();
+    if (!SongSorts.contains(m_songSort))
+        m_songSort = "artist";
+    m_songDown = m_store.value("songDown", false).toBool();
     m_laneHeight = qBound(44, m_store.value("laneHeight", 120).toInt(), 260);
     m_deck = m_store.value("deck", false).toBool();
     // the deck's look was the old helper's own file (before #81): taken over once
@@ -98,6 +107,30 @@ void Settings::setSongHeight(int percent) {
     m_songHeight = percent;
     m_store.setValue("songHeight", percent);
     emit songHeightChanged();
+}
+
+void Settings::setSongView(const QString &view) {
+    if (view == m_songView || !SongViews.contains(view))
+        return;
+    m_songView = view;
+    m_store.setValue("songView", view);
+    emit songViewChanged();
+}
+
+void Settings::setSongSort(const QString &sort) {
+    if (sort == m_songSort || !SongSorts.contains(sort))
+        return;
+    m_songSort = sort;
+    m_store.setValue("songSort", sort);
+    emit songSortChanged();
+}
+
+void Settings::setSongDown(bool down) {
+    if (down == m_songDown)
+        return;
+    m_songDown = down;
+    m_store.setValue("songDown", down);
+    emit songSortChanged();
 }
 
 void Settings::setTimeline(bool on) {

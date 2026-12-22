@@ -64,6 +64,9 @@ RcpClient::RcpClient(QObject *parent) : QObject(parent), m_name(defaultName()) {
     connect(&m_retry, &QTimer::timeout, this, &RcpClient::open);
     connect(ArtCache::instance(), &ArtCache::changed, this, &RcpClient::artChanged);
     m_ping.setInterval(5000);
+    m_factsSoon.setSingleShot(true);
+    m_factsSoon.setInterval(1000);
+    connect(&m_factsSoon, &QTimer::timeout, this, &RcpClient::factsChanged);
     connect(&m_ping, &QTimer::timeout, this, &RcpClient::keepalive);
     connect(&m_socket, &QTcpSocket::connected, this, &RcpClient::onConnected);
     connect(&m_socket, &QTcpSocket::disconnected, this, &RcpClient::onLost);
@@ -375,10 +378,29 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
                 break;
             }
         return;
+    } else if (name == "TEMPO") {
+        m_facts[body.value("clip").toString()].tempo = body.value("tempo").toInt();
+        if (!m_factsSoon.isActive())
+            m_factsSoon.start();
+        return;
     } else {
         return;
     }
     emit stateChanged();
+}
+
+void RcpClient::refreshFacts() {
+    request("MEDIA LIST", [this](const RcpMessage &m) {
+        if (m.code != 200)
+            return; // a server from before #134
+        m_facts.clear();
+        for (const QString &l : m.body) {
+            const QJsonObject o = QJsonDocument::fromJson(l.toUtf8()).object();
+            m_facts.insert(o.value("clip").toString(), {o.value("title").toString(), o.value("artist").toString(), o.value("style").toString(),
+                                                        o.value("tempo").toInt(), o.value("added").toInteger()});
+        }
+        emit factsChanged();
+    });
 }
 
 void RcpClient::refreshClips() {
@@ -397,6 +419,7 @@ void RcpClient::refreshClips() {
         ++m_tracksRev; // the files are known now, and with them where their covers are
         emit tracksChanged();
     });
+    refreshFacts();
 }
 
 void RcpClient::refreshSessions() {
@@ -443,12 +466,12 @@ void RcpClient::learnTracks(const RcpMessage &m) {
     }
     bool changed = false;
     for (const QJsonObject &o : found) {
-        const Track t{o.value("clip").toString(), o.value("title").toString(), o.value("artist").toString(), o.value("length").toInteger(),
-                      o.value("art").toString()};
+        const Track t{o.value("clip").toString(),      o.value("title").toString(), o.value("artist").toString(),
+                      o.value("length").toInteger(), o.value("art").toString(),   o.value("added").toInteger()};
         if (t.clip.isEmpty() || t.title.isEmpty())
             continue;
         const auto it = m_tracks.constFind(t.clip);
-        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist || it->length != t.length || it->art != t.art) {
+        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist || it->length != t.length || it->art != t.art || (t.added && it->added != t.added)) {
             m_tracks.insert(t.clip, t);
             changed = true;
         }

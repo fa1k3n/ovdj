@@ -206,6 +206,41 @@ QImage RcpCrestProvider::crest(const QString &code, bool away, int side) {
     return img;
 }
 
+QImage RcpMarkProvider::mark(bool spotify, int side, const QColor &color) {
+    QImage img(side * 2, side * 2, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(side * 2 / 24.0, side * 2 / 24.0);
+    if (!spotify) {
+        p.setPen(QPen(color, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolygon(QPolygonF({{3.5, 6.5}, {9.5, 6.5}, {11.5, 8.5}, {20.5, 8.5}, {20.5, 18.5}, {3.5, 18.5}}));
+        return img;
+    }
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#1ed760"));
+    p.drawEllipse(QPointF(12, 12), 12, 12);
+    p.setBrush(Qt::NoBrush);
+    const struct {
+        double width;
+        QPointF a, b, c, d;
+    } waves[] = {{2.5, {5.4, 8.4}, {10, 7.1}, {15, 7.6}, {18.8, 9.8}}, {2.2, {6.1, 12.3}, {10, 11.2}, {14.1, 11.7}, {17.3, 13.5}}, {1.9, {6.8, 15.9}, {10, 15}, {13.3, 15.4}, {15.9, 16.9}}};
+    for (const auto &w : waves) {
+        QPainterPath arc(w.a);
+        arc.cubicTo(w.b, w.c, w.d);
+        p.setPen(QPen(QColor("#0b1a20"), w.width, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(arc);
+    }
+    return img;
+}
+
+QImage RcpMarkProvider::requestImage(const QString &id, QSize *size, const QSize &) {
+    const QImage img = mark(id.section('/', 0, 0) == "spotify", qBound(8, id.section('/', 1, 1).toInt(), 64), QColor("#" + id.section('/', 2, 2)));
+    if (size)
+        *size = img.size();
+    return img;
+}
+
 QImage RcpCrestProvider::requestImage(const QString &id, QSize *size, const QSize &requested) {
     const int side = requested.width() > 0 ? requested.width() / 2 : 44;
     const QImage img = crest(QUrl::fromPercentEncoding(id.section('/', 1).toUtf8()), id.section('/', 0, 0) == "away", side);
