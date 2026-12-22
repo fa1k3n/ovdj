@@ -151,12 +151,18 @@ Item {
     }
     Component.onDestruction: if (going) RcpViews.stopPreview(opened)
     function sec(s) { return s < 0.05 ? "0 s" : (Math.round(s * 10) / 10) + " s" }
+    // ---- snapping: a time in the song `place` of the lane `addr`, within 8 px of the line, is the line's
+    readonly property real near: 8
+    function onLine(addr, place, sec) { const a = at; return !live && addr === opened && !!a && a.place === place && Math.abs(sec - a.sec) * scale <= near }
+    function snap(addr, place, sec) { return onLine(addr, place, sec) ? at.sec : sec }
+    // something in the hand, or the scissors, is on the line: it is shown brighter
+    property bool snapped: false
 
     // ---- where everything is
     // an edge, a fade or a transition in the hand: {addr, place, start, end, fade, left, join}
     property var edge: null
     // a new press begins with nothing left of the last one
-    function fresh() { hold.stop(); edge = null }
+    function fresh() { hold.stop(); edge = null; snapped = false }
     function part(addr, s) { return edge && edge.addr === addr && edge.place === s.place ? edge : s }
     // the songs of a mix: [{x, w}] in px, and how long it all is
     function layout(addr, songs) {
@@ -179,7 +185,7 @@ Item {
     readonly property string lengths: first ? first.songs.map(s => s.length).join() : ""
     onLengthsChanged: Qt.callLater(fit)
     onHeldChanged: if (held) touched = true
-    onEdgeChanged: if (edge) touched = true
+    onEdgeChanged: if (edge) touched = true; else snapped = false
     function fit() { if (first && !touched) scale = Math.max(3, Math.min(40, (width - 220) / Math.max(5, layout("", first.songs).sec))) }
     // px a second, at least and at most
     readonly property real least: .4
@@ -432,7 +438,7 @@ Item {
             Tip { objectName: chip.objectName + "-tip"; on: over.containsMouse && !t.held; text: chip.tip }
             Grab { id: over; anchors.fill: parent; movable: chip.dragged; cursorShape: dragging ? Qt.ClosedHandCursor : chip.dragged ? Qt.OpenHandCursor : Qt.PointingHandCursor; onTapped: chip.clicked() }
         }
-        Chip { objectName: "tl-arrow"; icon: "M5 3l14 8-6 2-3 7z"; tip: qsTr("Select and drag (V)"); on: !t.cutting; onClicked: t.cutting = false }
+        Chip { objectName: "tl-arrow"; icon: "M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-8a1.5 1.5 0 0 1 3 0V12M14 6.5a1.5 1.5 0 0 1 3 0V12M17 8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.2 14.6a1.6 1.6 0 0 1 2.4-2.1L8 14"; tip: qsTr("Select and drag (V)"); on: !t.cutting; onClicked: t.cutting = false }
         Chip { objectName: "tl-scissors"; icon: "M6 4a3 3 0 1 0 .01 0M6 14a3 3 0 1 0 .01 0M8.5 8.8L20 18M8.5 15.2L20 6"; tip: qsTr("Cut: click in a song (C)"); on: t.cutting; onClicked: t.cutting = !t.cutting }
         Item { width: 6; height: 1 }
         Chip { objectName: "tl-tool-mix"; dragged: true; icon: "M4 6c8 0 8 12 16 12M4 18c8 0 8-12 16-12"; tip: qsTr("Crossfade: drag it between two songs")
@@ -744,15 +750,19 @@ Item {
                                         }
                                         Grab { id: body; anchors.fill: parent; movable: !mix.playing && !t.cutting
                                                cursorShape: t.cutting && !mix.playing ? Qt.CrossCursor : dragging ? Qt.ClosedHandCursor : movable ? Qt.OpenHandCursor : Qt.ArrowCursor
-                                               readonly property real sec: piece.o.start + mouseX / t.scale // under the mouse
+                                               // under the mouse, or the line when it is near
+                                               readonly property real raw: piece.o.start + mouseX / t.scale
+                                               readonly property bool onLine: t.cutting && !mix.playing && containsMouse && t.onLine(row.s.addr, piece.o.place, raw)
+                                               readonly property real sec: onLine ? t.at.sec : raw
+                                               onOnLineChanged: t.snapped = onLine
                                                onTapped: {
-                                                   const s = piece.o.start + from.x / t.scale
+                                                   const s = t.cutting ? t.snap(row.s.addr, piece.o.place, piece.o.start + from.x / t.scale) : piece.o.start + from.x / t.scale
                                                    if (t.cutting && !mix.playing) { t.open = row.s.addr; t.sel = null; t.forceActiveFocus(); RcpViews.cutSong(row.s.addr, piece.o.place, piece.o.start, s, piece.o.end); t.line = { addr: row.s.addr, place: piece.o.place + 1, sec: s }; return }
                                                    t.pick(row.s.addr, piece.o.place, "song")
                                                    if (!mix.playing) t.put(piece.o.place, s)
                                                }
                                                // where the scissors would cut
-                                               Rectangle { visible: t.cutting && !mix.playing && body.containsMouse; x: body.mouseX; width: 1; height: parent.height; color: Rink.strong
+                                               Rectangle { visible: t.cutting && !mix.playing && body.containsMouse; x: (body.sec - piece.o.start) * t.scale; width: body.onLine ? 2 : 1; height: parent.height; color: body.onLine ? Rink.acc : Rink.strong
                                                            Txt { x: 5; y: parent.height - 20; text: Util.fmt1(body.sec); px: 11; num: true; font.weight: Font.Bold; color: Rink.strong; style: Text.Outline; styleColor: RcpLook.bg } }
                                                what: ({ kind: "song", addr: row.s.addr, mix: mix.index, alone: mix.m.songs.length === 1, place: piece.o.place, songs: [piece.o], name: piece.o.name, long: piece.o.end - piece.o.start }) }
                                         // the names stay in sight while a long song is scrolled past
@@ -794,9 +804,10 @@ Item {
                                                 onPositionChanged: m => {
                                                     if (!pressed || !t.edge && Math.abs(mapToItem(t, m.x, 0).x - x0) < 3) return // a click is no drag
                                                     const by = (mapToItem(t, m.x, 0).x - x0) / t.scale, o = piece.o, long = o.length > 0 ? o.length : o.end + 600
-                                                    t.edge = { addr: row.s.addr, place: o.place, left: side.atStart,
-                                                               start: side.atStart ? Math.max(0, Math.min(o.end - .5, o.start + by)) : o.start,
-                                                               end: side.atStart ? o.end : Math.max(o.start + .5, Math.min(long, o.end + by)) }
+                                                    const raw = side.atStart ? Math.max(0, Math.min(o.end - .5, o.start + by)) : Math.max(o.start + .5, Math.min(long, o.end + by))
+                                                    const sec = t.snap(row.s.addr, o.place, raw)
+                                                    t.edge = { addr: row.s.addr, place: o.place, left: side.atStart, start: side.atStart ? sec : o.start, end: side.atStart ? o.end : sec }
+                                                    t.snapped = sec !== raw
                                                 }
                                                 onReleased: { const e = t.edge; if (e) { RcpViews.setPart(e.addr, e.place, e.start, e.end); hold.restart() } }
                                                 onCanceled: t.edge = null
@@ -826,7 +837,12 @@ Item {
                                                     const dx = mapToItem(t, m.x, 0).x - x0, o = piece.o
                                                     if (!pressed || !t.edge && Math.abs(dx) < 3) return
                                                     const most = o.join === "delay" ? 30 : Math.min(o.end - o.start, mix.g.songs[piece.index - 1].d)
-                                                    t.edge = { addr: row.s.addr, place: o.place, start: o.start, end: o.end, left: false, join: Math.max(.1, Math.min(most, o.joinSec + (o.join === "delay" ? dx : -dx) / t.scale)) }
+                                                    let join = Math.max(.1, Math.min(most, o.joinSec + (o.join === "delay" ? dx : -dx) / t.scale))
+                                                    // a crossfade begins on the line, in the song before
+                                                    const was = mix.m.songs[piece.index - 1]
+                                                    if (o.join === "mix" && t.onLine(row.s.addr, was.place, was.end - join) && was.end - t.at.sec >= .1 && was.end - t.at.sec <= most) { join = was.end - t.at.sec; t.snapped = true }
+                                                    else t.snapped = false
+                                                    t.edge = { addr: row.s.addr, place: o.place, start: o.start, end: o.end, left: false, join: join }
                                                 }
                                                 onReleased: { const e = t.edge; if (e) { RcpViews.setJoin(e.addr, e.place, piece.o.join, e.join); hold.restart() } }
                                                 onCanceled: t.edge = null
@@ -844,8 +860,12 @@ Item {
                                                 property real was
                                                 onPressed: m => { t.fresh(); x0 = mapToItem(t, m.x, 0).x; was = piece.o.fade }
                                                 onPositionChanged: m => {
-                                                    if (pressed && (t.edge || Math.abs(mapToItem(t, m.x, 0).x - x0) >= 3)) t.edge = { addr: row.s.addr, place: piece.o.place, start: piece.o.start, end: piece.o.end, left: false,
-                                                                            fade: Math.max(.2, Math.min(piece.o.end - piece.o.start, was - (mapToItem(t, m.x, 0).x - x0) / t.scale)) }
+                                                    if (!pressed || !t.edge && Math.abs(mapToItem(t, m.x, 0).x - x0) < 3) return
+                                                    const o = piece.o, raw = Math.max(.2, Math.min(o.end - o.start, was - (mapToItem(t, m.x, 0).x - x0) / t.scale))
+                                                    // the fade-out begins on the line
+                                                    const fade = t.onLine(row.s.addr, o.place, o.end - raw) && o.end - t.at.sec >= .2 ? o.end - t.at.sec : raw
+                                                    t.snapped = fade !== raw
+                                                    t.edge = { addr: row.s.addr, place: o.place, start: o.start, end: o.end, left: false, fade: fade }
                                                 }
                                                 onReleased: { const e = t.edge; if (e) { RcpViews.setFade(e.addr, e.place, e.fade); hold.restart() } t.pick(row.s.addr, piece.o.place, "end") }
                                                 onCanceled: t.edge = null
@@ -878,10 +898,12 @@ Item {
                                 Rectangle {
                                     objectName: "tl-" + row.s.addr + "-head"
                                     readonly property var f: row.chosen && !t.live && t.at ? t.find(row.s.addr, t.at.place) : null
+                                    readonly property real sec: f ? t.at.sec : 0
+                                    readonly property bool snapped: visible && t.snapped
                                     visible: !!f && f.mix === mix.index
-                                    x: visible ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - 1 : 0
-                                    y: -4; z: 30; width: 2; height: parent.height + 6; color: Rink.strong
-                                    Rectangle { x: -5; y: -2; width: 12; height: 12; radius: 3; color: Rink.strong; border.width: 1; border.color: RcpLook.bg }
+                                    x: visible ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - (snapped ? 1.5 : 1) : 0
+                                    y: -4; z: 30; width: snapped ? 3 : 2; height: parent.height + 6; color: snapped ? Rink.acc : Rink.strong
+                                    Rectangle { x: -5; y: -2; width: 12; height: 12; radius: 3; color: parent.color; border.width: 1; border.color: RcpLook.bg }
                                     MouseArea {
                                         x: -10; y: -6; width: 22; height: 22; preventStealing: true; cursorShape: Qt.SizeHorCursor
                                         onPositionChanged: m => {
