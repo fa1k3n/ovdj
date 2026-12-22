@@ -11,7 +11,7 @@ namespace Deck {
 
 QJsonObject Face::json() const {
     return {{"label", label}, {"sub", sub}, {"big", big}, {"icon", icon}, {"color", color},
-            {"lit", lit}, {"gray", gray}, {"hold", hold}, {"press", press}};
+            {"lit", lit}, {"gray", gray}, {"press", press}};
 }
 
 std::optional<QString> color(const QString &s) {
@@ -82,51 +82,12 @@ static QStringList clips(const QJsonValue &v) {
     return out;
 }
 
-static QString teamCode(const QJsonValue &v) {
-    if (v.isObject()) {
-        const QJsonObject o = v.toObject();
-        return o.value(o.contains("code") ? "code" : "name").toString();
-    }
-    return v.toString();
-}
-
-static Match matchOf(const QJsonObject &m) {
-    Match g;
-    const QJsonValue score = m.value("score");
-    if (score.isObject()) {
-        g.home = score.toObject().value("home").toInt();
-        g.away = score.toObject().value("away").toInt();
-    } else if (score.isArray()) {
-        g.home = score.toArray().at(0).toInt();
-        g.away = score.toArray().at(1).toInt();
-    }
-    const QJsonValue period = m.value("period");
-    if (period.isDouble())
-        g.period = period.toInt();
-    else if (period.toString() == "OT")
-        g.period = 4;
-    g.clock = m.value("clock").toString();
-    g.homeCode = teamCode(m.value("home"));
-    g.awayCode = teamCode(m.value("away"));
-    // OVR feeds the game time (#191); from a server that does not say: OVR's link, `connected`, or the match's `ovr` flag
-    // (or the OVR connection's own `connected`)
-    if (m.value("gametime").isObject())
-        g.ovr = m.value("gametime").toObject().value("adapter").toString() == "ovr";
-    else if (m.value("connected").isBool())
-        g.ovr = m.value("connected").toBool();
-    else if (m.value("ovr").isBool())
-        g.ovr = m.value("ovr").toBool();
-    else
-        g.ovr = m.value("ovr").toObject().value("connected").toBool();
-    return g;
-}
-
 QString State::title(const QString &clip) const {
     const QString t = titles.value(clip);
     return t.isEmpty() ? RcpRules::title(clip) : t;
 }
 
-State State::from(const QJsonObject &channels, const QJsonObject &match, const QJsonObject &session) {
+State State::from(const QJsonObject &channels) {
     State st;
     st.channels = channels;
     for (auto c = channels.begin(); c != channels.end(); ++c) {
@@ -160,8 +121,6 @@ State State::from(const QJsonObject &channels, const QJsonObject &match, const Q
             st.lanes << x;
         }
     }
-    st.game = matchOf(match);
-    st.session = session;
     st.position = [lanes = st.lanes](const QString &addr) -> qint64 {
         for (const Lane &l : lanes)
             if (l.addr() == addr)
@@ -222,43 +181,82 @@ const Model &model(const QString &id) {
 
 QString fnName(const QString &fn) {
     static const QHash<QString, QString> names{
-        {"", "Nothing"},         {"pad", "Shortcut"},           {"sfx", "Sound-effect shortcut"}, {"stop-music", "Stop music"},
-        {"stop-now", "Stop now"}, {"pause", "Pause"},        {"announce", "Announce"},     {"now-lane", "Now playing"},
-        {"now-title", "Title"},   {"now-left", "Time left"}, {"home-up", "Home +1"},       {"home-down", "Home −1"},
-        {"score", "Score"},       {"away-up", "Away +1"},    {"away-down", "Away −1"},     {"clock", "Clock"},
-        {"period", "Period"},     {"new-game", "New game"}};
+        {"", "Nothing"},          {"pad", "Shortcut"},     {"sfx", "Sound-effect shortcut"}, {"stop-music", "Stop music"},
+        {"stop-now", "Stop now"}, {"pause", "Pause"},      {"announce", "Announce"},         {"now-lane", "Now playing"},
+        {"now-title", "Title"},   {"now-left", "Time left"}, {"commands", "Commands"}};
     return names.value(fn, fn);
 }
 
-QStringList standard(const QString &id) {
-    const QStringList pad8(8, "pad"), sfx8(8, "sfx");
-    if (id == "mk2")
-        return QStringList(5, "pad") + QStringList{"stop-music", "pause", "announce", "now-left", "stop-now"} + QStringList(5, "sfx");
-    if (id == "neo")
-        return QStringList(4, "pad") + QStringList{"stop-music", "announce", "now-left", "stop-now"};
-    if (id == "mini")
-        return QStringList(3, "pad") + QStringList{"stop-music", "announce", "stop-now"};
-    if (id == "pedal")
-        return {"pause", "announce", "stop-music"};
-    return pad8 + QStringList{"stop-music", "pause", "announce", "now-lane", "now-title", "now-left", "", "stop-now"} +
-           QStringList{"home-up", "home-down", "score", "away-up", "away-down", "clock", "period", "new-game"} + sfx8;
+QStringList Binding::lines() const {
+    QStringList out;
+    for (const QString &l : commands.split('\n'))
+        if (const QString t = l.trimmed(); !t.isEmpty())
+            out << t;
+    return out;
 }
 
-QStringList layout(const QString &id, const QStringList &saved) {
-    const bool good = saved.size() == model(id).keys() && std::all_of(saved.begin(), saved.end(), [](const QString &f) { return Fns.contains(f); });
-    return good ? saved : standard(id);
+QJsonObject Binding::json() const {
+    QJsonObject o{{"fn", fn}};
+    if (!name.isEmpty())
+        o["name"] = name;
+    if (!icon.isEmpty())
+        o["icon"] = icon;
+    if (!commands.isEmpty())
+        o["commands"] = commands;
+    return o;
 }
 
-QStringList View::layout() const { return keys.isEmpty() ? standard("xl") : keys; }
+Binding Binding::from(const QJsonObject &o) {
+    Binding b(o.value("fn").toString());
+    if (!Fns.contains(b.fn))
+        return {};
+    b.name = o.value("name").toString();
+    b.icon = Deck::icon(o.value("icon").toString()).value_or("");
+    b.commands = o.value("commands").toString();
+    return b;
+}
 
-QStringList pads(const State &st, const QStringList &layoutIn) {
-    const QStringList layout = layoutIn.isEmpty() ? standard("xl") : layoutIn;
+/// The keys that steer the music, on a row of so many: the more room, the more of them; Stop now at the end.
+static QStringList steering(int cols) {
+    static const QList<QStringList> rows{{"stop-music"},
+                                         {"stop-music", "stop-now"},
+                                         {"stop-music", "announce", "stop-now"},
+                                         {"stop-music", "announce", "now-left", "stop-now"},
+                                         {"stop-music", "pause", "announce", "now-left", "stop-now"},
+                                         {"stop-music", "pause", "announce", "now-title", "now-left", "stop-now"},
+                                         {"stop-music", "pause", "announce", "now-lane", "now-title", "now-left", "stop-now"},
+                                         {"stop-music", "pause", "announce", "now-lane", "now-title", "now-left", "", "stop-now"}};
+    return rows[std::clamp(cols, 1, int(rows.size())) - 1];
+}
+
+Bindings standard(int cols, int rows) {
+    QStringList fns;
+    if (rows == 1) {
+        // the Pedal's three, pressed without looking: Stop music never beside Pause
+        fns = cols == 3 ? QStringList{"pause", "announce", "stop-music"} : steering(cols);
+    } else {
+        fns = QStringList(cols, "pad") + steering(cols) + QStringList(cols * (rows - 2), "sfx");
+    }
+    return Bindings(fns.begin(), fns.end());
+}
+
+Bindings fromBefore(const QString &id, const QStringList &saved) {
+    if (saved.size() != model(id).keys())
+        return {};
+    Bindings out;
+    for (const QString &f : saved)
+        out << Binding(Fns.contains(f) && f != "commands" ? f : QString());
+    return out;
+}
+
+QStringList pads(const State &st, const Bindings &layoutIn) {
+    const Bindings layout = layoutIn.isEmpty() ? standard() : layoutIn;
     QStringList k(layout.size());
     QList<int> order, more;
     for (int i = 0; i < layout.size(); ++i) {
-        if (layout[i] == "pad")
+        if (layout[i].fn == "pad")
             order << i;
-        else if (layout[i] == "sfx")
+        else if (layout[i].fn == "sfx")
             more << i;
     }
     QList<const Lane *> all;
@@ -321,55 +319,31 @@ const Lane *top(const State &st) {
     return nullptr;
 }
 
-std::optional<Action> action(const View &v, int key) {
-    const QStringList layout = v.layout();
+QStringList action(const View &v, int key) {
+    const Bindings layout = v.layout();
     if (!v.connected || key < 0 || key >= layout.size())
-        return std::nullopt;
+        return {};
     const State &st = *v.state;
-    auto now = [](const QStringList &c) -> std::optional<Action> {
-        if (c.isEmpty())
-            return std::nullopt;
-        return Action{false, c};
-    };
     if (const QString addr = pads(st, layout).value(key); !addr.isEmpty()) {
         const Lane *l = st.lane(addr);
         const QString c = l ? padCommand(*l) : QString();
-        return c.isEmpty() ? std::nullopt : std::optional<Action>(Action{false, {c}});
+        return c.isEmpty() ? QStringList() : QStringList{c};
     }
-    const Match &g = st.game;
-    auto score = [&](const char *side, int n) -> std::optional<Action> {
-        if (n < 0)
-            return std::nullopt;
-        return Action{true, {QString("MATCH SET %1 %2").arg(side).arg(n)}};
-    };
-    const QString fn = layout[key];
+    const QString fn = layout[key].fn;
     if (fn == "stop-music")
-        return now(RcpRules::stopCommands(st.channels));
+        return RcpRules::stopCommands(st.channels);
     if (fn == "stop-now")
-        return now(RcpRules::stopNowCommands(st.channels));
+        return RcpRules::stopNowCommands(st.channels);
     if (fn == "pause") {
         if (const Lane *l = top(st))
-            return Action{false, {QString("%1 %2").arg(l->foreground->paused ? "RESUME" : "PAUSE", l->addr())}};
-        return std::nullopt;
+            return {QString("%1 %2").arg(l->foreground->paused ? "RESUME" : "PAUSE", l->addr())};
+        return {};
     }
     if (fn == "announce")
-        return now(RcpRules::announceCommands(st.channels, std::clamp(v.announce, 0, 100)));
-    if (fn == "home-up")
-        return score("HOME", g.home + 1);
-    if (fn == "home-down")
-        return score("HOME", g.home - 1);
-    if (fn == "away-up")
-        return score("AWAY", g.away + 1);
-    if (fn == "away-down")
-        return score("AWAY", g.away - 1);
-    if (fn == "period") {
-        if (g.period >= 4)
-            return std::nullopt;
-        return Action{false, {QString("MATCH SET PERIOD %1").arg(g.period + 1)}};
-    }
-    if (fn == "new-game")
-        return Action{true, {"SESSION RESTART"}};
-    return std::nullopt;
+        return RcpRules::announceCommands(st.channels, std::clamp(v.announce, 0, 100));
+    if (fn == "commands")
+        return layout[key].lines();
+    return {};
 }
 
 QPair<QString, QString> laneLook(const QString &name) {
@@ -473,47 +447,38 @@ static Face padFace(const State &st, const Lane &l) {
     return f;
 }
 
-/// The game clock within its period (the total time is given).
-static QString periodClock(const QString &total, int period) {
-    const int c = RcpRules::seconds(total.trimmed());
-    if (c < 0)
-        return {};
-    const int start = period >= 4 ? 3600 : std::max(0, period - 1) * 1200;
-    return mmss(c >= start ? c - start : c);
-}
-
 QList<Face> faces(const View &v) {
     const State &st = *v.state;
-    const QStringList layout = v.layout();
-    // the faces of the functions, by name, as on the XL's standard keys; then each key takes its function's
-    QList<Face> k(Keys);
+    const Bindings layout = v.layout();
+    // the faces of the functions, by name; then each key takes its function's
+    QHash<QString, Face> k;
 
     const bool idle = stoppable(st).isEmpty();
-    k[StopMusic] = face("Stop music", "fade", "warn");
-    k[StopMusic].sub = "Fade out";
-    k[StopMusic].gray = idle;
-    k[StopNow] = face("Stop now", "", "danger");
-    k[StopNow].sub = "No fade";
-    k[StopNow].gray = idle;
+    k["stop-music"] = face("Stop music", "fade", "warn");
+    k["stop-music"].sub = "Fade out";
+    k["stop-music"].gray = idle;
+    k["stop-now"] = face("Stop now", "", "danger");
+    k["stop-now"].sub = "No fade";
+    k["stop-now"].gray = idle;
     const Lane *t = top(st);
     const bool paused = t && t->foreground && t->foreground->paused;
     if (paused) {
-        k[Pause] = face("Resume", "play", "ok");
-        k[Pause].lit = true;
+        k["pause"] = face("Resume", "play", "ok");
+        k["pause"].lit = true;
     } else {
-        k[Pause] = face("Pause", "pause", "acc");
+        k["pause"] = face("Pause", "pause", "acc");
     }
-    k[Pause].gray = !t;
+    k["pause"].gray = !t;
     // red while the music is down: it must not be left so
-    k[Announce] = st.ducked() ? face("Announcing", "", "danger") : face("Announce", "", "blue");
+    k["announce"] = st.ducked() ? face("Announcing", "", "danger") : face("Announce", "", "blue");
     if (st.ducked()) {
         double level = 1.0;
         for (double d : st.duck)
             level = std::min(level, d);
-        k[Announce].lit = true;
-        k[Announce].sub = QString("Music at %1%").arg(qRound(level * 100));
+        k["announce"].lit = true;
+        k["announce"].sub = QString("Music at %1%").arg(qRound(level * 100));
     } else {
-        k[Announce].sub = QString(v.announceHold ? "Hold · to %1%" : "Music to %1%").arg(v.announce);
+        k["announce"].sub = QString(v.announceHold ? "Hold · to %1%" : "Music to %1%").arg(v.announce);
     }
 
     // Now playing, over three keys.
@@ -525,15 +490,15 @@ QList<Face> faces(const View &v) {
             f.color = color;
             return f;
         };
-        k[NowLane] = info(t->name);
-        k[NowLane].icon = icon;
-        k[NowLane].sub = t->foreground->paused ? "Paused" : "Now playing";
-        k[NowTitle] = info(st.title(t->foreground->clip));
-        k[NowTitle].sub = "Title";
+        k["now-lane"] = info(t->name);
+        k["now-lane"].icon = icon;
+        k["now-lane"].sub = t->foreground->paused ? "Paused" : "Now playing";
+        k["now-title"] = info(st.title(t->foreground->clip));
+        k["now-title"].sub = "Title";
         const QString left = leftText(st, t->addr());
-        k[NowLeft] = info("");
-        k[NowLeft].big = left.isEmpty() ? "–:––" : left;
-        k[NowLeft].sub = "Left";
+        k["now-left"] = info("");
+        k["now-left"].big = left.isEmpty() ? "–:––" : left;
+        k["now-left"].sub = "Left";
     } else {
         auto info = [](const QString &label) {
             Face f;
@@ -542,75 +507,41 @@ QList<Face> faces(const View &v) {
             f.gray = true;
             return f;
         };
-        k[NowLane] = info("Now");
-        k[NowLane].icon = "play";
-        k[NowLane].sub = "Nothing plays";
-        k[NowLeft] = info("");
-        k[NowLeft].big = "–:––";
-        k[NowLeft].sub = "Left";
+        k["now-lane"] = info("Now");
+        k["now-lane"].icon = "play";
+        k["now-lane"].sub = "Nothing plays";
+        k["now-left"] = info("");
+        k["now-left"].big = "–:––";
+        k["now-left"].sub = "Left";
     }
-
-    // Score, clock, period, New game.
-    const Match &g = st.game;
-    const QString home = g.homeCode.isEmpty() ? "Home" : g.homeCode;
-    const QString away = g.awayCode.isEmpty() ? "Away" : g.awayCode;
-    auto team = [&](const QString &shortName, const QString &big, const QString &color, bool gray) {
-        Face f = face(shortName, "", color);
-        f.big = big;
-        f.sub = "Hold 2 s";
-        f.hold = !gray;
-        f.press = !gray;
-        f.gray = gray;
-        return f;
-    };
-    k[HomeUp] = team(home, "+1", "home", false);
-    k[HomeDown] = team(home, "−1", "home", g.home <= 0);
-    k[AwayUp] = team(away, "+1", "away", false);
-    k[AwayDown] = team(away, "−1", "away", g.away <= 0);
-    k[Score] = Face{};
-    k[Score].label = home + " · " + away;
-    k[Score].big = QString("%1–%2").arg(g.home).arg(g.away);
-    k[Score].color = "led";
-    k[Clock] = Face{};
-    k[Clock].label = "Clock";
-    const QString clock = periodClock(g.clock, g.period);
-    k[Clock].big = clock.isEmpty() ? "–:––" : clock;
-    k[Clock].sub = g.ovr ? "From OVR" : QString();
-    k[Clock].color = "blue";
-    const bool next = g.period < 4;
-    k[Period] = face("Period", "", "blue");
-    k[Period].big = g.period == 0 ? "–" : g.period >= 4 ? "OT" : QString("P%1").arg(g.period);
-    k[Period].sub = next ? "Next ›" : QString();
-    k[Period].press = next;
-    k[NewGame] = face("New game", "whistle", "danger");
-    k[NewGame].sub = "Hold 2 s";
-    k[NewGame].hold = true;
 
     if (!v.connected) {
-        // Nothing acts without the server: every key gray, and the now-playing key says why.
-        for (Face &f : k) {
-            f.press = f.hold = f.lit = false;
-            if (!f.blank())
-                f.gray = true;
-        }
-        k[NowLane] = Face{};
-        k[NowLane].label = "Puckspin";
-        k[NowLane].sub = "Not connected";
-        k[NowLane].color = "warn";
+        // the now-playing key says why nothing acts
+        k["now-lane"] = Face{};
+        k["now-lane"].label = "Puckspin";
+        k["now-lane"].sub = "Not connected";
+        k["now-lane"].color = "warn";
     }
-    const QStringList xl = standard("xl");
-    QList<Face> out(layout.size());
+    QList<Face> out;
     const QStringList p = pads(st, layout);
     for (int key = 0; key < layout.size(); ++key) {
+        const Binding &b = layout[key];
+        Face f;
         if (const Lane *l = p[key].isEmpty() ? nullptr : st.lane(p[key])) {
-            out[key] = padFace(st, *l);
-            if (!v.connected) {
-                out[key].press = out[key].hold = out[key].lit = false;
-                out[key].gray = true;
-            }
-        } else if (const QString &fn = layout[key]; !fn.isEmpty() && fn != "pad" && fn != "sfx") {
-            out[key] = k[xl.indexOf(fn)];
+            f = padFace(st, *l);
+        } else if (b.fn == "commands") {
+            f = face(b.name.isEmpty() ? "Commands" : b.name, b.icon, "acc");
+            f.gray = b.lines().isEmpty();
+            f.sub = f.gray ? "Nothing to send" : QString();
+        } else {
+            f = k.value(b.fn);
         }
+        if (!v.connected) {
+            // nothing acts without the server: every key gray
+            f.press = f.lit = false;
+            f.gray = !f.blank() && b.fn != "now-lane";
+        }
+        out << f;
     }
     return out;
 }

@@ -83,14 +83,14 @@ A Sound-effect Pad Plays Its One Sound Alongside
 
 The Level Of Announcements Is Set In Setup
     [Tags]    DC-24
-    Go To    settings
+    Go To Setup    sound
     Text Should Be    announce-level-text    20 %
     Press Key    Right    item=announce-level
     Text Should Be    announce-level-text    25 %
     Take Screenshot    settings-announce
     Go To    in-game
     Text Should Be    rcp-announce-sub    Lowers music to 25%
-    Go To    settings
+    Go To Setup    sound
     Press Key    Left    item=announce-level
     Text Should Be    announce-level-text    20 %
     Go To    in-game
@@ -159,7 +159,7 @@ Space Does What A Press Of The Playing Shortcut Does
 
 Pad Text Can Be Larger And Names Stay Whole
     [Tags]    DC-32
-    Go To    settings
+    Go To Setup    look
     Click    padtext-large
     Go To    in-game
     FOR    ${lane}    IN    1-60    1-50    1-40    1-30    1-20    1-10    2-10
@@ -167,7 +167,7 @@ Pad Text Can Be Larger And Names Stay Whole
         Should Not Be True    ${cut}    the name of ${lane} is cut
     END
     Take Screenshot    pad-text-large
-    Go To    settings
+    Go To Setup    look
     Click    padtext-medium
     Go To    in-game
 

@@ -23,7 +23,7 @@ Deck Should Be Ready
 *** Test Cases ***
 The Stream Deck Is Off By Default
     [Tags]    SD-12
-    Go To    settings
+    Go To Setup    deck
     Text Should Be    deck-status    Off
     Client Setting Should Be    deck    False
     Stream Deck Should Be    enabled    false
@@ -31,17 +31,18 @@ The Stream Deck Is Off By Default
 
 Turning The Stream Deck On Shows The Server's Lanes On Its Keys
     [Tags]    SD-02    SD-11    SD-12    SD-14
-    Go To    settings
+    Go To Setup    deck
     Click    toggle-deck
     Client Setting Should Be    deck    True
     Deck Should Be Ready
-    Text Should Be    deck-status    Stream Deck ready
+    Text Should Be    deck-status    Stream Deck XL connected
     Text Should Be    status-deck    Deck
     # the lanes of a normal match, by channel, the highest layer first
     Deck Key Should Be    0    label    Home goal
     Deck Key Should Be    0    sub    Nothing cued
     Deck Key Should Be    8    label    Stop music
-    Deck Key Should Be    23    label    New game
+    # no keys for the score, the clock or a new game (SD-26)
+    Deck Key Should Be    16    label    ${EMPTY}
     Take Screenshot    deck-settings    item=toggle-deck
     Deck Pictures    deck-on
 
@@ -63,7 +64,7 @@ A Key Press Goes Out On The App's Own Connection
 Announce On The Deck Ducks Every Channel
     [Tags]    SD-13
     # on and off: a setting; held is the default
-    Go To    settings
+    Go To Setup    deck
     Click    deck-announce-toggle
     Press Deck Key    10
     RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
@@ -75,7 +76,7 @@ Announce On The Deck Ducks Every Channel
 
 Announce Is Held
     [Tags]    SD-20
-    Go To    settings
+    Go To Setup    deck
     Click    deck-announce-hold
     Client Setting Should Be    deckAnnounce    hold
     Deck Key Should Be    10    sub    Hold · to 20%
@@ -87,16 +88,6 @@ Announce Is Held
     Client Setting Should Be    deckAnnounce    toggle
     Click    deck-announce-hold
 
-The Score Needs A Two-second Hold
-    [Tags]    SD-06    SD-15
-    Deck Key Should Be    18    big    0–0
-    Press Deck Key    16    hold=0.5s
-    Sleep    2.5s
-    Deck Key Should Be    18    big    0–0
-    Press Deck Key    16    hold=2.4s
-    RCP Log Should Contain    → MATCH SET HOME 1
-    Deck Key Should Be    18    big    1–0
-
 The Keys Follow A Change From Another Screen
     [Tags]    SD-14    SD-17    SD-18
     ${reply}=    Other Client Sends    LANE SET 1-50 COLOR #aa3311 ICON trophy
@@ -105,19 +96,24 @@ The Keys Follow A Change From Another Screen
     Deck Key Should Be    1    icon    trophy
     ${reply}=    Other Client Sends    LANE ADD 2-40 "Air horn" PAD ON
     Should Start With    ${reply}    202
-    Deck Key Should Be    24    label    Air horn
+    Deck Key Should Be    16    label    Air horn
 
-Every Deck Size Has Its Own Layout, Set In Setup
-    [Tags]    SD-22    SD-23
-    Go To    settings
+The Keys Are One Grid, Set In Setup
+    [Tags]    SD-24
+    Go To Setup    deck
+    Text Should Be    deck-cols    8
+    Text Should Be    deck-rows    4
     Plug In Deck Model    mini
     Stream Deck Should Be    model    mini
-    # the Mini's standard keys: three pads, then Stop music, Announce, Stop now
+    Text Should Be    deck-status    Stream Deck Mini connected
+    # as large as the deck: three shortcuts, then Stop music, Announce, Stop now
+    Text Should Be    deck-cols    3
+    Text Should Be    deck-rows    2
     Deck Key Should Be    0    label    Home goal
     Deck Key Should Be    3    label    Stop music
     Deck Key Should Be    4    label    Announce
     Deck Key Should Be    5    label    Stop now
-    Text Should Contain    deck-model-mini    ●
+    Should Not Be Visible    deck-part
     Click    deck-edit-5
     Text Should Contain    deck-edit-hint    Stop now
     Click    deck-fn-pause
@@ -125,25 +121,63 @@ Every Deck Size Has Its Own Layout, Set In Setup
     # dragged onto another key, they trade places
     Drag    deck-edit-4    deck-edit-0
     Deck Key Should Be    0    label    Announce
-    # the pad keys take the pads in their order
+    # the shortcut keys take the shortcuts in their order
     Deck Key Should Be    1    label    Home goal
     Deck Key Should Be    4    label    Penalty
+    # a larger grid than the deck: the deck shows its part
+    Click    deck-cols-more
+    Text Should Be    deck-cols    4
+    Text Should Contain    deck-part    3 × 2 keys
+    Text Should Be    deck-edit-3    ${EMPTY}
+    Deck Key Should Be    3    label    Stop music
     Take Screenshot    deck-editor    item=deck-grid
     Deck Pictures    deck-mini
-    # the XL keeps its own
-    Click    deck-model-xl
-    Text Should Be    deck-edit-0    Shortcut
-    Plug In Deck Model    xl
-    Deck Key Should Be    8    label    Stop music
-    Click    deck-model-mini
+    Click    deck-size-auto
+    Should Not Be Visible    deck-part
     Click    deck-reset
-    Plug In Deck Model    mini
     Deck Key Should Be    5    label    Stop now
     Plug In Deck Model    xl
+    Text Should Be    deck-cols    8
+
+A Key Sends Commands Of One's Own
+    [Tags]    SD-25
+    Go To Setup    deck
+    Click    deck-edit-7
+    Click    deck-fn-commands
+    Type Into    deck-own-name    Horn and pause
+    Click    deck-own-icon-horn
+    Type Into    deck-own-commands    PLAY 1-10 pause/organ\nPAUSE 1-10
+    Text Should Be    deck-edit-7    Horn and pause
+    Deck Key Should Be    7    label    Horn and pause
+    Deck Key Should Be    7    icon    horn
+    # F1 while writing there plays no music, though a song is cued
+    Other Client Sends    LOADBG 1-60 goals/rock-the-rink
+    Deck Key Should Be    0    sub    Cued · Rock The Rink
+    ${before}=    RCP Log
+    Press Key    F1    item=deck-own-commands
+    Sleep    0.3s
+    ${after}=    RCP Log
+    Should Be Equal As Integers    ${{$after.count("→ PLAY 1-60")}}    ${{$before.count("→ PLAY 1-60")}}
+    Take Screenshot    deck-commands    item=deck-own
+    Press Deck Key    7
+    RCP Log Should Contain    → PLAY 1-10 pause/organ
+    RCP Log Should Contain    → PAUSE 1-10
+    # an error shows on the key for a moment
+    Type Into    deck-own-commands    PLAY 1-10 no/such-song
+    Press Deck Key    7
+    Deck Key Should Be    7    sub    Error 404
+    Deck Key Should Be    7    sub    ${EMPTY}    timeout=6s
+    # the next key picked has none of it, and this one keeps it
+    Click    deck-edit-6
+    Click    deck-fn-commands
+    Text Should Be    deck-own-name    ${EMPTY}
+    Click    deck-edit-7
+    Text Should Be    deck-own-commands    PLAY 1-10 no/such-song
+    Click    deck-reset
 
 The Deck's Skin And Brightness Are The App's Settings
     [Tags]    SD-07    SD-12
-    Go To    settings
+    Go To Setup    deck
     Click    deck-skin-solarized-dark
     Click    deck-bright-50
     Stream Deck Should Be    skin    solarized-dark
@@ -173,9 +207,21 @@ Without The Server Every Key Is Gray And Does Nothing
     Stream Deck Should Be    rcp    true    timeout=15s
     Deck Key Should Be    0    press    true
 
+A Deck That Is Not Found Has A Dot On Its Tab
+    [Tags]    DC-85
+    Go To Setup    deck
+    Should Not Be Visible    setup-wrong-deck
+    Unplug The Deck
+    Should Be Visible    setup-wrong-deck
+    Text Should Contain    deck-status    No deck found. Check that
+    Take Screenshot    setup-deck-gone
+    Plug In Deck Model    xl
+    Deck Should Be Ready
+    Should Not Be Visible    setup-wrong-deck
+
 Turning The Stream Deck Off Lets It Go
     [Tags]    SD-12
-    Go To    settings
+    Go To Setup    deck
     Click    toggle-deck
     Stream Deck Should Be    enabled    false
     Stream Deck Should Be    keys    []

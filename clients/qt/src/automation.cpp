@@ -175,12 +175,17 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "deck") {
         if (!deck)
             return fail("no Stream Deck");
-        if (req.contains("model")) {
-            // another model plugged in (the fake deck only)
+        if (req.contains("model") || req.contains("unplug")) {
+            // another model plugged in, or none (the fake deck only)
             auto *fake = qobject_cast<FakeDeck *>(deck->device());
             if (!fake)
                 return fail("not a fake Stream Deck");
-            fake->setModel(req.value("model").toString());
+            if (req.contains("unplug")) {
+                fake->plug(false);
+            } else {
+                fake->setModel(req.value("model").toString());
+                fake->plug(true);
+            }
         }
         if (req.contains("key")) {
             if (!deck->enabled())
