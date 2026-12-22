@@ -17,18 +17,15 @@ Item {
     readonly property real side: laneH - 26
     property var told: null // the frame under the mouse: the bar says its name
 
-    // ---- the pads themselves: the one whose ✕ was clicked once, and the one being named (with what is written so far)
-    property string armed: ""
-    Timer { id: calm; interval: 4000; onTriggered: v.armed = "" }
+    // ---- the pads themselves: the one being named, with what is written so far
     property string naming: ""
     property string written: ""
     function rename(addr, name) { written = name; naming = addr }
     function named(ok) { if (ok && naming) GameTypes.rename(naming, written); naming = "" }
-    function remove(addr) {
-        if (armed !== addr) { armed = addr; calm.restart(); return }
-        armed = ""
-        GameTypes.removePad(addr)
-    }
+    // a lane was let go of over the bin: asked first; one that plays for the arena is not taken (#170)
+    function remove(addr) { const l = pads.find(x => x.addr === addr); if (l && !onAir(l)) going.open(addr) }
+    function onAir(l) { return !!l.sounds && !l.paused }
+    function overBin(p) { return bin.holds(v, p) }
     Connections { target: GameTypes; function onAdded(addr) { v.rename(addr, ""); Qt.callLater(() => rows.contentY = Math.max(0, rows.contentHeight - rows.height)) } }
 
     // ---- what the hand holds: {addr, mix, songs, name, color} of a pad, or {clip, songs, name} of the list
@@ -156,7 +153,7 @@ Item {
         property real side: 70
         readonly property real step: songs.length > 4 ? side * .36 : side * .64
         visible: AppSettings.covers
-        width: visible ? side + Math.max(0, songs.length - 1) * step : 0
+        width: visible && songs.length ? side + (songs.length - 1) * step : 0
         height: side
         Repeater {
             model: cs.songs
@@ -292,7 +289,7 @@ Item {
         active: v.byTime
         anchors.bottomMargin: foot.height + 10
         z: 1 // its bin stands over the buttons at the bottom
-        sourceComponent: RcpTimeline { player: deck; under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
+        sourceComponent: RcpTimeline { onThrown: addr => v.remove(addr); player: deck; under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {
@@ -332,10 +329,10 @@ Item {
                     width: col.width; height: v.laneH
                     radius: 12
                     property real dy: 0
-                    readonly property int by: Math.max(-index, Math.min(v.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
+                    readonly property int by: v.binned ? 0 : Math.max(-index, Math.min(v.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
                     required property int index
                     z: head.dragging ? 10 : 0
-                    opacity: head.dragging ? .9 : 1
+                    opacity: !head.dragging ? 1 : v.binned ? .3 : .9
                     // the others make room for the one in the hand
                     readonly property real aside: {
                         const l = v.lifted, step = height + col.spacing
@@ -378,6 +375,7 @@ Item {
                         view: v; lane: parent; column: col
                         onTapped: v.choose(lane.s.addr)
                         onMoved: by => GameTypes.movePad(lane.s.addr, by)
+                        onThrown: v.remove(lane.s.addr)
                         onDoubleClicked: v.rename(lane.s.addr, lane.s.name)
                     }
                     Field {
@@ -393,16 +391,6 @@ Item {
                         onActiveFocusChanged: if (!activeFocus && v.naming === lane.s.addr && v.written) Qt.callLater(v.named, true)
                         Keys.onEscapePressed: v.named(false)
                     }
-                    Rectangle {
-                        objectName: "plan-" + lane.s.addr + "-off"
-                        visible: v.naming !== lane.s.addr
-                        x: 111; y: 2; width: 23; height: 23; radius: 12
-                        readonly property bool hot: v.armed === lane.s.addr
-                        color: hot || gone.containsMouse ? Rink.mix(Rink.mute, Rink.panel, .3) : "transparent"
-                        opacity: hot || head.containsMouse || gone.containsMouse ? 1 : .45
-                        Txt { anchors.centerIn: parent; text: "✕"; px: 12; color: parent.hot ? Rink.danger : gone.containsMouse ? Rink.strong : Rink.mute }
-                        MouseArea { id: gone; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: v.remove(lane.s.addr) }
-                    }
                     // under the name, small, as in an audio editor: its songs in a random order, over again after the last,
                     // and paused rather than ended by a stop
                     Column {
@@ -414,24 +402,22 @@ Item {
                                       readonly property string rest: (RcpGame.tick, lane.s, RcpViews.laneLeft(lane.s.addr))
                                       text: (lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "")
                                       visible: !!lane.s.sounds && !(note.asked && note.tight) }
-                        Txt { id: note; objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 12; color: v.armed === lane.s.addr ? Rink.danger : Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
+                        Txt { id: note; objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
                               // no room for both it and that the lane plays: that, until something is asked
                               readonly property bool tight: v.laneH < 75
                               // room for a second line
                               readonly property bool roomy: v.laneH >= (lane.s.sounds ? 106 : 91)
-                              readonly property bool asked: v.armed === lane.s.addr || mixed.over || kept.over || again.over
+                              readonly property bool asked: mixed.over || kept.over || again.over
                               visible: !lane.s.sounds || !tight || asked
                               readonly property string long: (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, !roomy))
                               // what the switch under the mouse does, else how long the lane is and what is left (#135)
-                              text: v.armed === lane.s.addr ? qsTr("Click ✕ again: remove it all")
-                                  : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                              text: mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (lane.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
                                   : lane.s.auto && (!long || head.containsMouse) ? qsTr("Runs by itself") : long || qsTr("Empty") }
                         Item { visible: modes.visible && !parent.dense; width: 1; height: 2 }
                         Row {
                             id: modes
-                            visible: v.armed !== lane.s.addr
                             // their icons are not clipped by the list (Qt's Shape), nor hidden with it: only while they are in sight
                             opacity: !v.byTime && lane.y + lane.height / 2 + 8 > rows.contentY && lane.y + lane.height - 4 < rows.contentY + rows.height ? 1 : 0
                             spacing: 5
@@ -593,8 +579,9 @@ Item {
         id: bin
         objectName: "plan-bin"
         anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
-        up: !!v.held && !!v.held.addr && !v.landing
+        up: (!!v.held && !!v.held.addr && !v.landing) || !!v.lifted
         over: v.binned
+        lane: v.lifted ? v.lifted.s : null
         text: qsTr("Take it off the lane"); note: v.held && v.held.songs.length > 1 ? qsTr("The songs stay in Media") : qsTr("The song stays in Media")
     }
 
@@ -602,12 +589,14 @@ Item {
     Rectangle {
         objectName: "plan-held"
         rotation: v.binned ? -6 : 0
-        visible: !!v.held && !v.landing
+        visible: (!!v.held && !v.landing) || (!!v.lifted && v.binned)
         x: v.hand.x + 8; y: v.hand.y + 12; z: 100 // beside the hand, so that the place it lands is seen
         width: lift.width + ghostName.width + 30; height: 68
         radius: 10; color: RcpLook.bg; opacity: .94
-        border.width: 2; border.color: v.held ? v.held.color : Rink.acc
+        border.width: 2; border.color: v.held ? v.held.color : v.lifted ? v.lifted.tint : Rink.acc
         Covers { id: lift; x: 6; y: 6; side: 56; songs: v.held ? v.held.songs : [] }
-        Txt { id: ghostName; anchors.left: lift.right; anchors.leftMargin: 10; height: parent.height; width: Math.min(260, implicitWidth); text: v.held ? v.held.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
+        Txt { id: ghostName; anchors.left: lift.right; anchors.leftMargin: 10; height: parent.height; width: Math.min(260, implicitWidth); text: v.held ? v.held.name : v.lifted ? v.lifted.s.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
     }
+
+    LaneRemove { id: going; anchors.fill: parent; z: 200; onClosed: v.forceActiveFocus() }
 }
