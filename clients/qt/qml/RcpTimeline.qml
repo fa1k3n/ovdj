@@ -9,10 +9,9 @@ import Puckspin.Core
 Item {
     id: t
     objectName: "timeline"
-    readonly property var pads: RcpViews.lanes.filter(l => !l.pad)
-    property string open: ""
-    readonly property var lane: pads.find(l => l.addr === open) || pads[0] || null
-    readonly property string opened: lane ? lane.addr : ""
+    readonly property var pads: player.pads
+    readonly property var lane: player.lane
+    readonly property string opened: player.opened
     property real inset: 0 // the tools begin here
     property real under: 0 // the page goes on this far below
     property real drawer: 0 // and the lanes here
@@ -52,7 +51,7 @@ Item {
         return !f || (sel.kind === "join" && !f.before) || (sel.kind === "end" && !f.last) ? null : f
     }
     function pick(addr, place, kind) {
-        open = addr; sel = { addr: addr, place: place, kind: kind }; forceActiveFocus()
+        player.open = addr; sel = { addr: addr, place: place, kind: kind }; forceActiveFocus()
         // a transition or a fade-out is heard from a little before it
         const f = find(addr, place), o = kind === "join" ? f && f.before : f && f.song
         if (o && (kind === "join" || kind === "end"))
@@ -76,71 +75,13 @@ Item {
         else RcpViews.removeAlone(s.addr, s.place)
     }
 
-    // ---- the line that plays: {addr, place, sec}, in the chosen lane; without one, where its next press begins
-    property var line: null
-    property var from: null // where the listening began
-    // it plays for the arena, not for us
-    readonly property bool live: !!lane && !lane.preview && lane.mixes.some(m => m.st === "p")
-    readonly property bool going: !!lane && !!lane.preview
-    readonly property var at: (RcpGame.tick, now())
-    function now() {
-        if (!lane || !lane.mixes.length) return null
-        if (going && from && from.addr === opened) {
-            const f = find(opened, from.place), sec = RcpViews.playhead(opened, lane.preview)
-            const s = f && lane.mixes[f.mix].songs.find((x, i) => i >= f.i && x.clip === lane.preview && sec > x.start - .1 && sec < x.end + .1)
-            if (s) return { place: s.place, sec: Math.max(s.start, Math.min(s.end, sec)) }
-        }
-        const f = line && line.addr === opened ? find(opened, line.place) : null
-        if (f) return { place: line.place, sec: Math.max(f.song.start, Math.min(f.song.end, line.sec)) }
-        const s = (lane.mixes.find(m => m.st === "n") || lane.mixes[0]).songs[0]
-        return { place: s.place, sec: s.start }
-    }
-    // in its mix, and how long that is
-    readonly property var clock: {
-        const f = at ? find(opened, at.place) : null
-        if (!f) return { at: 0, of: 0 }
-        const l = layout(opened, lane.mixes[f.mix].songs)
-        return { at: Math.max(0, l.songs[f.i].x / scale + at.sec - f.song.start), of: l.sec }
-    }
-    function play(p) {
-        let f = find(opened, p.place)
-        if (!f) return
-        // at the very end there is nothing more to hear: the next song of the mix, or from its start
-        if (p.sec > f.song.end - .1) {
-            const all = lane.mixes[f.mix].songs, s = all[f.last ? 0 : f.i + 1]
-            p = { place: s.place, sec: s.start }
-            f = find(opened, p.place)
-        }
-        from = { addr: opened, place: p.place }
-        RcpViews.listen(opened, p.place, p.sec < f.song.start + .02 ? -1 : p.sec)
-    }
-    function playPause() {
-        if (live) return RcpGame.space()
-        const p = now()
-        if (!p) return
-        if (!going) return play(p)
-        line = { addr: opened, place: p.place, sec: p.sec }
-        RcpViews.stopPreview(opened)
-    }
-    function put(place, sec) {
-        line = { addr: opened, place: place, sec: sec }
-        if (going) play(line)
-        show()
-    }
-    function toStart() { const f = at ? find(opened, at.place) : null; if (f) put(lane.mixes[f.mix].songs[0].place, lane.mixes[f.mix].songs[0].start) }
-    function stop() { const g = going; if (g) RcpViews.stopPreview(opened); const f = at ? find(opened, at.place) : null
-                      if (f) { const s = lane.mixes[f.mix].songs[0]; line = { addr: opened, place: s.place, sec: s.start }; show() } }
-    function jump(by) {
-        const f = at ? find(opened, at.place) : null
-        if (!f) return
-        const all = lane.mixes.reduce((a, m) => a.concat(m.songs), []), i = all.findIndex(s => s.place === at.place)
-        const s = by < 0 && at.sec > f.song.start + (going ? 1 : .05) ? f.song : all[i + by]
-        if (s) put(s.place, s.start)
-    }
-    function step(sec) {
-        const f = at ? find(opened, at.place) : null
-        if (f) put(at.place, Math.max(f.song.start, Math.min(f.song.end, at.sec + sec)))
-    }
+    // ---- what plays the chosen lane, from the line: the page's, one for both its views (#164)
+    required property var player
+    readonly property bool live: player.live
+    readonly property bool going: player.going
+    readonly property var at: player.at
+    function put(place, sec) { player.put(place, sec) }
+    Connections { target: t.player; function onMoved() { t.show() } function onOpenedChanged() { t.sel = null } }
     // the line in sight
     function show() {
         const l = lanes.itemAt(pads.findIndex(x => x.addr === opened)), x = l ? l.lineX() : -1
@@ -152,7 +93,6 @@ Item {
         const l = going ? lanes.itemAt(pads.findIndex(x => x.addr === opened)) : null, x = l ? l.lineX() : -1
         if (l && x > l.strip.contentX + l.strip.width - 10 && x < l.strip.contentX + l.strip.width + 2 * scale) show()
     }
-    Component.onDestruction: if (going) RcpViews.stopPreview(opened)
     function sec(s) { return s < 0.05 ? "0 s" : (Math.round(s * 10) / 10) + " s" }
     // ---- snapping: a time in the song `place` of the lane `addr`, within 8 px of the line, is the line's
     readonly property real near: 8
@@ -236,7 +176,6 @@ Item {
         for (const a of all)
             a.f.contentX = a.x === 0 && a.f !== on ? 0 : Math.max(0, Math.min(Math.max(0, a.f.contentWidth - a.f.width), Math.max(0, a.c - a.still) * scale / was + a.still - a.x))
     }
-    onOpenedChanged: { sel = null; line = null; if (from && from.addr !== opened) { RcpViews.stopPreview(from.addr); from = null } }
     Component.onCompleted: Qt.callLater(fit)
 
     // ---- the hand: {kind: "mix"|"song"|"join"|"new"|"tool", addr, mix, place, alone, clip, tool, sec, songs, name, long}
@@ -324,8 +263,8 @@ Item {
         else if (e.modifiers & Qt.ControlModifier && (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal)) zoom(1.35)
         else if (e.modifiers & Qt.ControlModifier && e.key === Qt.Key_Minus) zoom(1 / 1.35)
         else if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) remove()
-        else if (e.key === Qt.Key_Home) toStart()
-        else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) step((e.key === Qt.Key_Left ? -1 : 1) * (e.modifiers & Qt.ShiftModifier ? 1 : .1))
+        else if (e.key === Qt.Key_Home) player.toStart()
+        else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) player.step((e.key === Qt.Key_Left ? -1 : 1) * (e.modifiers & Qt.ShiftModifier ? 1 : .1))
         else if (e.key === Qt.Key_C && !e.modifiers) cutting = true
         else if (e.key === Qt.Key_V && !e.modifiers) cutting = false
         else return
@@ -466,40 +405,10 @@ Item {
                what: ({ kind: "tool", addr: "", tool: "delay", sec: 1, songs: [], name: qsTr("Delay"), long: 0 }) }
     }
     // ---- the transport, for the lane that is chosen
-    Row {
-        id: transport
-        z: 49; height: 40; spacing: 2
+    Transport {
+        name: "tl"; player: t.player
+        z: 49; room: t.width > 1180
         x: Math.max(tools.x + tools.width + 10, Math.min((parent.width - width) / 2, looks.x - width - 10))
-        component Go: Item {
-            id: go
-            property alias icon: sign.name
-            property string tip
-            signal clicked()
-            width: 36; height: 40; opacity: enabled ? 1 : .4
-            enabled: !!t.at && !t.live
-            Rectangle { anchors.centerIn: parent; width: 34; height: 34; radius: 8; color: on.containsMouse ? Rink.line : "transparent" }
-            RcpIcon { id: sign; anchors.centerIn: parent; size: 18; stroke: 2; color: on.containsMouse ? Rink.strong : Rink.ink }
-            MouseArea { id: on; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: go.clicked() }
-            Tip { on: on.containsMouse; text: go.tip }
-        }
-        Go { objectName: "tl-first"; icon: "M6 5v14M19 5l-9 7 9 7z"; tip: qsTr("To the start (Home)"); onClicked: t.toStart() }
-        Go { objectName: "tl-prev"; icon: "M20 12H9M13 7l-5 5 5 5M4 5v14"; tip: qsTr("To the song before"); onClicked: t.jump(-1) }
-        Rectangle {
-            id: main
-            objectName: "tl-play"
-            readonly property bool sounds: t.live ? !t.lane.paused : t.going
-            property string text: sounds ? "Pause" : "Play"
-            width: 52; height: 40; radius: 20
-            enabled: t.live || !!t.at; opacity: enabled ? 1 : .4
-            color: go1.containsMouse ? Rink.mix(Rink.acc, Rink.strong, .85) : Rink.acc
-            RcpIcon { anchors.centerIn: parent; size: 20; stroke: 2.4; name: main.sounds ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z"; color: Rink.accInk }
-            MouseArea { id: go1; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: t.playPause() }
-            Tip { on: go1.containsMouse; text: main.sounds ? qsTr("Pause (Space)") : qsTr("Play from the line (Space)") }
-        }
-        Go { objectName: "tl-stop"; icon: "M7 7h10v10H7z"; tip: qsTr("Stop, and back to the start"); onClicked: t.stop() }
-        Go { objectName: "tl-next"; icon: "M4 12h11M11 7l5 5-5 5M20 5v14"; tip: qsTr("To the next song"); onClicked: t.jump(1) }
-        Txt { objectName: "tl-time"; leftPadding: 10; height: 40; px: 18; num: true; font.weight: Font.Bold; color: Rink.strong; visible: !!t.at && !t.live; text: Util.fmt1(t.clock.at) }
-        Txt { height: 40; px: 13; num: true; color: Rink.mute; visible: !!t.at && !t.live && t.width > 1180; text: " / " + Util.fmt(t.clock.of) }
     }
     Row {
         id: looks
@@ -645,7 +554,7 @@ Item {
                         return { addr: s.addr, before: before, place: before < ms.length ? ms[before].songs[0].place : n + 1, joined: false,
                                  x: before < geo.length ? geo[before].x : full + (geo.length ? t.gap : 10) }
                     }
-                    MouseArea { id: over; width: 134; height: parent.height; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { t.open = row.s.addr; t.forceActiveFocus() }
+                    MouseArea { id: over; width: 134; height: parent.height; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { t.player.open = row.s.addr; t.forceActiveFocus() }
                                 onDoubleClicked: { t.written = row.s.name; t.naming = row.s.addr } }
                     // where the line is in the strip
                     function lineX() {
@@ -700,7 +609,7 @@ Item {
                         preventStealing: true; cursorShape: Qt.SizeVerCursor
                         property real y0
                         property int was
-                        onPressed: m => { t.open = row.s.addr; y0 = mapToItem(t, 0, m.y).y; was = t.tall }
+                        onPressed: m => { t.player.open = row.s.addr; y0 = mapToItem(t, 0, m.y).y; was = t.tall }
                         onPositionChanged: m => { if (pressed) t.size(was + mapToItem(t, 0, m.y).y - y0) }
                     }
                     Rectangle { x: 134; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
@@ -716,7 +625,7 @@ Item {
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
                         WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => t.zoom(Math.pow(1.25, e.angleDelta.y / 120), strip, point.position.x) }
                         WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => t.size(t.tall + e.angleDelta.y / 120 * 14) }
-                        MouseArea { width: strip.contentWidth; height: strip.height; onClicked: { t.open = row.s.addr; t.sel = null; t.forceActiveFocus() } }
+                        MouseArea { width: strip.contentWidth; height: strip.height; onClicked: { t.player.open = row.s.addr; t.sel = null; t.forceActiveFocus() } }
                         Txt { visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Repeater {
                             model: row.s.mixes.length
@@ -798,7 +707,7 @@ Item {
                                                onOnLineChanged: t.snapped = onLine
                                                onTapped: {
                                                    const s = t.cutting ? t.snap(row.s.addr, piece.o.place, piece.o.start + from.x / t.scale) : piece.o.start + from.x / t.scale
-                                                   if (t.cutting && !mix.playing) { t.open = row.s.addr; t.sel = null; t.forceActiveFocus(); RcpViews.cutSong(row.s.addr, piece.o.place, piece.o.start, s, piece.o.end); t.line = { addr: row.s.addr, place: piece.o.place + 1, sec: s }; return }
+                                                   if (t.cutting && !mix.playing) { t.player.open = row.s.addr; t.sel = null; t.forceActiveFocus(); RcpViews.cutSong(row.s.addr, piece.o.place, piece.o.start, s, piece.o.end); t.player.line = { addr: row.s.addr, place: piece.o.place + 1, sec: s }; return }
                                                    t.pick(row.s.addr, piece.o.place, "song")
                                                    if (!mix.playing) t.put(piece.o.place, s)
                                                }
@@ -954,7 +863,7 @@ Item {
                                             let i = gs.length - 1
                                             while (i > 0 && gs[i].x > x) --i
                                             const o = mix.m.songs[i]
-                                            t.line = { addr: row.s.addr, place: o.place, sec: Math.max(o.start, Math.min(o.end, o.start + (x - gs[i].x) / t.scale)) }
+                                            t.player.line = { addr: row.s.addr, place: o.place, sec: Math.max(o.start, Math.min(o.end, o.start + (x - gs[i].x) / t.scale)) }
                                             if (t.going) RcpViews.stopPreview(row.s.addr)
                                         }
                                     }

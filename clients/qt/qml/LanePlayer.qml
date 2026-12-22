@@ -1,0 +1,107 @@
+import QtQuick
+import Puckspin.Core
+
+// The set list's chosen lane, and what plays it (#120, #164): by ourselves (a preview), from the line, a place in one of its
+// songs. One for both views, so that the lane and the line stay when the view is changed. A lane that plays for the arena is
+// not wound: Play is its shortcut's press. Times in seconds.
+QtObject {
+    id: p
+    property var pads: []
+    property string open: ""
+    readonly property var lane: pads.find(l => l.addr === open) || pads[0] || null
+    readonly property string opened: lane ? lane.addr : ""
+    // the line was put somewhere: it is to be in sight
+    signal moved()
+
+    // the line: {addr, place, sec}, `place` the song's in the lane's plan; without one, where its next press begins
+    property var line: null
+    property var from: null // where the listening began
+    // it plays for the arena, not for us
+    readonly property bool live: !!lane && !lane.preview && lane.mixes.some(m => m.st === "p")
+    readonly property bool going: !!lane && !!lane.preview
+    readonly property var at: (RcpGame.tick, now())
+    readonly property int mix: { const f = at ? find(at.place) : null; return f ? f.mix : -1 }
+    onOpenedChanged: { line = null; if (from && from.addr !== opened) { RcpViews.stopPreview(from.addr); from = null } }
+
+    function find(place) {
+        for (let m = 0; lane && m < lane.mixes.length; ++m) {
+            const i = lane.mixes[m].songs.findIndex(s => s.place === place)
+            if (i >= 0) return { mix: m, i: i, song: lane.mixes[m].songs[i], last: i === lane.mixes[m].songs.length - 1 }
+        }
+        return null
+    }
+    function now() {
+        if (!lane || !lane.mixes.length) return null
+        if (going && from && from.addr === opened) {
+            const f = find(from.place), sec = RcpViews.playhead(opened, lane.preview)
+            const s = f && lane.mixes[f.mix].songs.find((x, i) => i >= f.i && x.clip === lane.preview && sec > x.start - .1 && sec < x.end + .1)
+            if (s) return { place: s.place, sec: Math.max(s.start, Math.min(s.end, sec)) }
+        }
+        const f = line && line.addr === opened ? find(line.place) : null
+        if (f) return { place: line.place, sec: Math.max(f.song.start, Math.min(f.song.end, line.sec)) }
+        const s = (lane.mixes.find(m => m.st === "n") || lane.mixes[0]).songs[0]
+        return { place: s.place, sec: s.start }
+    }
+    // in its mix, and how long that is
+    readonly property var clock: {
+        const f = at ? find(at.place) : null
+        if (!f) return { at: 0, of: 0 }
+        let sec = 0, was = 0, here = 0
+        lane.mixes[f.mix].songs.forEach((s, i) => {
+            const d = s.end - s.start
+            if (i && s.join === "mix") sec -= Math.min(s.joinSec, d, was)
+            else if (i && s.join === "delay") sec += s.joinSec
+            if (i === f.i) here = sec
+            sec += d
+            was = d
+        })
+        return { at: Math.max(0, here + at.sec - f.song.start), of: sec }
+    }
+
+    function play(o) {
+        let f = find(o.place)
+        if (!f) return
+        // at the very end there is nothing more to hear: the next song of the mix, or from its start
+        if (o.sec > f.song.end - .1) {
+            const all = lane.mixes[f.mix].songs, s = all[f.last ? 0 : f.i + 1]
+            o = { place: s.place, sec: s.start }
+            f = find(o.place)
+        }
+        from = { addr: opened, place: o.place }
+        RcpViews.listen(opened, o.place, o.sec < f.song.start + .02 ? -1 : o.sec)
+    }
+    function playPause() {
+        if (live) return RcpGame.space()
+        const o = now()
+        if (!o) return
+        if (!going) return play(o)
+        line = { addr: opened, place: o.place, sec: o.sec }
+        RcpViews.stopPreview(opened)
+    }
+    function put(place, sec) {
+        line = { addr: opened, place: place, sec: sec }
+        if (going) play(line)
+        moved()
+    }
+    function toStart() { const f = at ? find(at.place) : null; if (f) put(lane.mixes[f.mix].songs[0].place, lane.mixes[f.mix].songs[0].start) }
+    function stop() {
+        if (going) RcpViews.stopPreview(opened)
+        const f = at ? find(at.place) : null
+        if (!f) return
+        const s = lane.mixes[f.mix].songs[0]
+        line = { addr: opened, place: s.place, sec: s.start }
+        moved()
+    }
+    function jump(by) {
+        const f = at ? find(at.place) : null
+        if (!f) return
+        const all = lane.mixes.reduce((a, m) => a.concat(m.songs), []), i = all.findIndex(s => s.place === at.place)
+        const s = by < 0 && at.sec > f.song.start + (going ? 1 : .05) ? f.song : all[i + by]
+        if (s) put(s.place, s.start)
+    }
+    function step(sec) {
+        const f = at ? find(at.place) : null
+        if (f) put(at.place, Math.max(f.song.start, Math.min(f.song.end, at.sec + sec)))
+    }
+    Component.onDestruction: if (going) RcpViews.stopPreview(opened)
+}
