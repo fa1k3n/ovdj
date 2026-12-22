@@ -832,22 +832,31 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     RCP Send    CLEAR 1-50 PLAN 1
     RCP Send    POINTS goals/rock-the-rink OUT NONE
 
-A Drag Across The Waveform Chooses What Plays, And The Part Is Dragged Onto A Lane
-    [Tags]    DC-76
+The Chosen Part Is Dragged Onto A Lane
+    [Tags]    DC-76    DC-79
     Go To    tracks
     Type Into    media-search    rock the
     Click    media-song-0
     Text Should Be    end-value    To the end
-    # In and Out in one command
-    Drag Along    track-line    .25    .75
-    RCP Log Should Contain    → POINTS goals/rock-the-rink IN 23
-    Text Should Contain    start-value    In 0:23.
-    Text Should Contain    end-value    Out 1:1
-    ${in}=    Get Property    media-in    text
-    Should Start With    ${in}    0:23.
-    # Space plays it from its beginning
-    Text Should Contain    media-time    0:23.
-    # its bar is dragged onto a lane, which says where it goes; Esc lets go of it, and stops nothing
+    # no in or out: the whole song is chosen, and a drag anywhere takes it, and sets nothing
+    Drag And Hold    track-line    media-lane-1-40
+    Should Be Visible    media-held
+    Press Key    Escape
+    Should Not Be Visible    media-held
+    Let Go    media-lane-1-40
+    Text Should Be    start-value    In 0:00.0
+    Text Should Be    end-value    To the end
+    Type Into    media-in    23.5
+    Press Key    Return    item=media-in
+    Type Into    media-out    47.5
+    Press Key    Return    item=media-out
+    RCP Log Should Contain    → POINTS goals/rock-the-rink OUT 47500
+    # a drag from outside the part moves the line, and chooses nothing
+    Drag Along    track-line    .9    .7
+    Text Should Contain    media-time    1:0
+    Text Should Be    start-value    In 0:23.5
+    Text Should Be    end-value    Out 0:47.5
+    # the part is dragged onto a lane, which says where it goes; Esc lets go of it, and stops nothing
     Drag And Hold    media-part    media-lane-1-40
     Should Be Visible    media-held
     Text Should Contain    media-held    Rock The Rink · 0:23.
@@ -873,17 +882,11 @@ A Drag Across The Waveform Chooses What Plays, And The Part Is Dragged Onto A La
     Should Not Be Visible    media-column
     Click    media-lanes
     Should Be Visible    media-column
-    Text Should Contain    media-lane-1-40-note    1 song · 0:4
-    # with the hand, a drag anywhere takes the part and chooses nothing
-    Click    media-choose
-    Drag And Hold    track-line    media-lane-1-50
-    Should Be Visible    media-held
-    Let Go    media-lane-1-50
-    RCP Log Should Contain    → LOADBG 1-50 goals/rock-the-rink
-    Text Should Contain    start-value    In 0:23.
-    Click    media-choose
+    Text Should Contain    media-lane-1-40-note    1 song · 0:24
+    # the lane shows its next song
+    Item Property Should Be    media-lane-1-40-cover    song    goals/rock-the-rink
     RCP Send    CLEAR 1-40 PLAN 1
-    RCP Send    CLEAR 1-50 PLAN 1
+    Should Not Be Visible    media-lane-1-40-cover
     RCP Send    POINTS goals/rock-the-rink IN NONE OUT NONE
 
 The Times Are Typed In Media

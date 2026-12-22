@@ -10,7 +10,7 @@ Image {
     property bool gray: false
     property int radius: 8
     property int side: 46
-    // "left", "down": it goes out softly that way
+    // "left", "down": it goes out softly that way; "pad": a strip of it, for a lane in Media
     property string soft: ""
     // the cover's address: read again when the server tells of new titles or covers
     readonly property string art: (Rcp.tracksRev, song ? Rcp.trackArt(song) : "")

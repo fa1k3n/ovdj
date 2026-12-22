@@ -35,8 +35,8 @@ with the scissors, drag where songs start and end, delete what you select, and p
 
 In Media you find a song of the music folder or a Spotify link and listen to it. The songs are shown as a list, with
 covers or as a grid, filtered by style, tempo and length; the tempo of your own files is measured when they do not say it.
-Drag across its waveform to choose what
-plays, drag the yellow line for its level, and drag the chosen part onto a lane. The in and out points belong to the song:
+Set what plays by the yellow edges, drag the yellow line for its level, and drag the chosen part onto a lane.
+The in and out points belong to the song:
 it has them in every lane it is added to, and there each place can still be cut shorter on its own.
 
 ## How it fits together

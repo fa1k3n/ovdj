@@ -52,6 +52,9 @@ public:
     static QImage cover(const QString &clip, int side, int radius = 0, bool gray = false, const QImage &real = {});
     /// The same, going out softly to the `left`, `down` or both (`corner`), into what is behind it.
     static QImage soft(QImage cover, const QString &to);
+    /// Its middle as a strip, .69 as high as wide, for a lane's pad in Media (#181): it comes in from the left, and its
+    /// right corners are round.
+    static QImage strip(const QImage &cover, int radius);
 };
 
 class RcpBackgroundProvider : public QQuickImageProvider {

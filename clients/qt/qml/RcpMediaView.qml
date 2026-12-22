@@ -223,14 +223,15 @@ Item {
                 parent: names.contentItem
                 objectName: "media-lane-ghost"
                 visible: !!v.lifted
-                width: names.width; height: 52; radius: 9
+                width: names.width; height: 72; radius: 12
                 y: v.lifted ? (v.lifted.index + v.lifted.by) * (height + names.spacing) : 0
                 color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .18) : "transparent"
                 border.width: 2; border.color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .6) : "transparent"
             }
-            delegate: Rectangle {
+            // as the shortcuts of In-game, small (#181): the lane's icon and colour, and the cover of what plays or comes next;
+            // under a song in the hand, that one's
+            delegate: Item {
                 id: lane
-                readonly property color tint: Rink.lane(s.color)
                 property var grip: null // what it is held by
                 readonly property bool carried: v.lifted === lane
                 property real dy: 0
@@ -246,33 +247,57 @@ Item {
                 property real slide: aside
                 Behavior on slide { enabled: !!v.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                 required property int index
-                readonly property var s: v.lanes[index] || ({ addr: "", name: "", color: "", mixes: [] })
+                readonly property var s: v.lanes[index] || ({ addr: "", name: "", color: "", icon: "", mixes: [] })
                 readonly property bool aimed: v.held && v.target === s.addr
                 readonly property bool ringed: v.ring === s.addr
+                readonly property color tint: Rink.lane(s.color)
+                readonly property string next: {
+                    const m = s.mixes.find(m => m.st === "p") || s.mixes.find(m => m.st === "n")
+                    return aimed ? v.picked : m ? (m.songs.find(x => x.st === "p") || m.songs[0]).clip : ""
+                }
                 objectName: "media-lane-" + s.addr
                 property string text: s.name
-                width: names.width; height: 52; radius: 9
-                color: aimed || carried ? Rink.mix(tint, Rink.panel, .22) : on.containsMouse ? Qt.alpha(Rink.line, .5) : "transparent"
+                width: names.width; height: 72
+                Rectangle { visible: !!lane.s.sounds; anchors.fill: face; anchors.margins: -2; radius: 12; color: Qt.alpha(lane.tint, .35) }
+                Rectangle {
+                    id: face
+                    anchors.fill: parent; anchors.margins: 2; radius: 10
+                    color: Rink.mix(lane.tint, Rink.panel, lane.aimed || lane.carried ? .26 : on.containsMouse ? .16 : .08)
+                    RcpCover {
+                        objectName: lane.objectName + "-cover"
+                        visible: AppSettings.covers && !!lane.next
+                        song: lane.next; soft: "pad"; radius: 10
+                        side: Math.round(face.height / .69); height: face.height
+                        anchors.right: parent.right
+                        opacity: lane.aimed ? 1 : .75
+                    }
+                    Rectangle { anchors.fill: parent; radius: 10; color: "transparent"; visible: !lane.aimed; border.width: lane.s.sounds ? 2 : 1.5; border.color: lane.s.sounds ? lane.tint : Rink.mix(lane.tint, Rink.line, .3) }
+                }
                 Shape {
-                    anchors.fill: parent; visible: lane.aimed
+                    anchors.fill: face; visible: lane.aimed
                     ShapePath {
-                        strokeColor: Rink.lane(lane.s.color); strokeWidth: 2; fillColor: "transparent"; strokeStyle: ShapePath.DashLine; dashPattern: [3, 3]
-                        PathRectangle { x: 1; y: 1; width: lane.width - 2; height: lane.height - 2; radius: 8 }
+                        strokeColor: lane.tint; strokeWidth: 2; fillColor: "transparent"; strokeStyle: ShapePath.DashLine; dashPattern: [3, 3]
+                        PathRectangle { x: 1; y: 1; width: face.width - 2; height: face.height - 2; radius: 9 }
                     }
                 }
-                LaneBar { x: 8; y: 11; height: parent.height - 22; tint: Rink.lane(lane.s.color); lit: !!lane.s.sounds }
+                RcpIcon { x: 12; y: 10; size: 20; stroke: 2; name: lane.s.icon; color: lane.tint }
+                component Word: Txt { width: parent.width; style: Text.Outline; styleColor: Qt.alpha(Rink.panel, .7) }
                 Column {
-                    x: 22; width: parent.width - x - (ring.visible ? 34 : 6); anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                    Txt { width: parent.width; text: lane.s.name; px: 14; font.weight: Font.Bold; color: Rink.strong }
-                    Txt { objectName: lane.objectName + "-note"; width: parent.width; px: 11; num: true; color: lane.aimed ? Rink.strong : Rink.mute
-                          text: lane.aimed ? qsTr("+ at the end") : (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, false)) || qsTr("Empty") }
+                    x: 12; width: parent.width - 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                    Word { text: lane.s.name; px: 15; font.weight: Font.Bold; color: Rink.strong }
+                    Word {
+                        objectName: lane.objectName + "-note"; leftPadding: bars.visible ? 17 : 0; px: 11; num: true; color: lane.aimed || lane.s.sounds ? Rink.strong : Rink.ink
+                        text: lane.aimed ? qsTr("+ at the end")
+                            : lane.s.sounds ? [lane.s.paused ? qsTr("paused") : qsTr("plays"), (RcpGame.tick, lane.s.loop ? qsTr("loops") : RcpViews.laneLeft(lane.s.addr))].filter(x => x).join(" · ")
+                            : RcpViews.laneNote(lane.s.addr, false) || qsTr("Empty")
+                        PlayingMark { id: bars; objectName: lane.objectName + "-playing"; visible: !!lane.s.sounds && !lane.aimed; px: 9; tint: lane.tint; moving: !lane.s.paused; anchors.verticalCenter: parent.verticalCenter }
+                    }
                 }
                 Rectangle {
-                    id: ring
                     objectName: lane.objectName + "-ring"
                     visible: lane.ringed
-                    anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter
-                    width: 20; height: 20; radius: 10; color: "transparent"; border.width: 2; border.color: Rink.strong
+                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 9
+                    width: 20; height: 20; radius: 10; color: Qt.alpha(Rink.panel, .8); border.width: 2; border.color: Rink.strong
                     Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Rink.strong }
                 }
                 LaneHead {
@@ -285,7 +310,7 @@ Item {
             }
         }
         Txt { id: how; x: 6; anchors.bottom: parent.bottom; width: parent.width - 12; px: 12; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.15
-              text: qsTr("Drop the chosen part here. Click a lane for the ring: E adds to it.") }
+              text: qsTr("Click a lane for the ring: E adds to it.") }
     }
 
     // ---- the song picked, as an editor
@@ -324,12 +349,6 @@ Item {
                     tip: on ? qsTr("Hide the lanes: they come back when something is dragged") : qsTr("Show the lanes")
                     onClicked: AppSettings.mediaLanes = !AppSettings.mediaLanes
                     Txt { anchors.centerIn: parent; text: qsTr("Lanes"); px: 13; font.weight: Font.Bold; color: Rink.strong }
-                }
-                Switch {
-                    objectName: "media-choose"; width: 38; on: wave.choosing
-                    tip: on ? qsTr("A drag chooses what plays. Click: a drag takes it to a lane") : qsTr("A drag takes the part to a lane. Click: a drag chooses what plays")
-                    onClicked: wave.choosing = !wave.choosing
-                    RcpIcon { anchors.centerIn: parent; size: 18; stroke: 2; color: Rink.strong; name: "M8 4c2 0 4 .8 4 2.500c0-1.700 2-2.500 4-2.500M12 6.500v11M8 20c2 0 4-.8 4-2.500c0 1.700 2 2.500 4 2.500M10 12h4" }
                 }
             }
             Transport { id: transport; name: "media"; player: player; z: 49; anchors.left: tools.right; anchors.leftMargin: desk.tight ? 2 : 10; room: !desk.tight }
@@ -398,8 +417,6 @@ Item {
                 at: v.at; going: v.previewing
                 tall: AppSettings.songHeight
                 onPut: s => { v.forceActiveFocus(); v.put(s) }
-                // chosen: Space plays it from its beginning
-                onChosen: (a, b) => { v.forceActiveFocus(); if (!v.previewing) v.line = -1; RcpViews.setPoints(v.picked, a, b) }
                 onMoveStart: s => RcpViews.setIn(v.picked, s)
                 onMoveEnd: s => RcpViews.setOut(v.picked, s)
                 onStepStart: by => RcpViews.nudgeIn(v.picked, by)
@@ -417,7 +434,7 @@ Item {
                 font.family: Rink.font; font.pixelSize: 13; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.2
                 textFormat: Text.StyledText // our own words alone, never a song's (DC-13)
                 function key(k) { return "<b><font color=\"" + Rink.strong + "\">" + k + "</font></b>" }
-                text: qsTr("Drag across the waveform to choose what plays: that sets In and Out. Fine-tune by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the part by its bar onto a lane to add it at its end, or press %4 for the lane with the ring.")
+                text: qsTr("Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane with the ring.")
                       .arg(key("I")).arg(key("O")).arg(key("Alt")).arg(key("E"))
             }
         }

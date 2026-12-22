@@ -2,9 +2,9 @@ import QtQuick
 import Puckspin.Core
 
 // One song as an editor's track (#132): a ruler, its waveform with the part that plays between two yellow edges, its level
-// as a line across, and under it the whole song with a box round what is seen. A drag across the waveform chooses what
-// plays, or with the hand takes it out to a lane, as the bar at the top of the part always does. A click puts the line.
-// What is dragged is told once, when it is let go. Times in seconds.
+// as a line across, and under it the whole song with a box round what is seen. A drag that begins inside the part takes it
+// out to a lane (#181); one from outside it moves the line, as a click does. What is dragged is told once, when it is let
+// go. Times in seconds.
 Item {
     id: w
     property string song
@@ -14,12 +14,10 @@ Item {
     property real db: 0
     property real at: -1          // the line
     property bool going: false    // the line moves
-    property bool choosing: true  // a drag chooses, else it takes the part
     property int tall: 100        // of the room, %
     property int under: 0         // below the overview, for the page
     property color tint: Rink.acc
     signal put(real sec)
-    signal chosen(real from, real to)
     signal moveStart(real to)
     signal moveEnd(real to)
     signal stepStart(real by)
@@ -69,10 +67,12 @@ Item {
     // while it plays the page is turned, unless someone looks elsewhere
     onAtChanged: if (going && !mode && at > from + span && at < from + span + 2) begin = at - span / 20
 
-    // ---- what is in the hand: "choose", "take", "level", "start", "end" or "look"
+    // ---- what is in the hand: "take", "line", "level", "start" or "end"
     property string mode: ""
     property var part: null       // {a, b}, until the server has answered
     property var lev: null
+    property real spot: -1        // the line in the hand
+    readonly property real line: spot >= 0 ? spot : at
     readonly property real a: part ? part.a : start
     readonly property real b: part ? part.b : end > 0 ? end : length
     readonly property real gainDb: lev !== null ? lev : db
@@ -80,7 +80,7 @@ Item {
     readonly property real shortest: .5
     // a time within 8 px of the line, when it stands still, is the line's
     function snap(s) { snapped = !going && at >= 0 && Math.abs(s - at) * pps <= 8; return snapped ? at : s }
-    function cancel() { const m = mode; mode = ""; snapped = false; if (m === "take") lost(); if (m) { part = null; lev = null } }
+    function cancel() { const m = mode; mode = ""; snapped = false; if (m === "take") lost(); if (m) { part = null; lev = null; spot = -1 } }
     function kept() { mode = ""; snapped = false; hold.restart() }
     Timer { id: hold; interval: 600; onTriggered: { w.part = null; w.lev = null } }
     // the server has answered: its word is the same as what was let go
@@ -93,18 +93,12 @@ Item {
     onStartChanged: Qt.callLater(answered)
     onEndChanged: Qt.callLater(answered)
     onDbChanged: Qt.callLater(answered)
-    function choose(from, to) {
-        let a = snap(Math.min(from, to)), b = Math.max(from, to)
-        if (!snapped) b = snap(b)
-        if (b - a < shortest) { b = Math.min(length, a + shortest); a = Math.max(0, b - shortest) }
-        part = { a: a, b: b }
-    }
     // dragged past the end of what is seen: it goes on
     property real pulled: 0
     Timer {
         interval: 30; repeat: true
-        running: (w.mode === "choose" || w.mode === "start" || w.mode === "end") && w.pulled !== 0
-        onTriggered: { w.begin = Math.max(0, Math.min(w.length - w.span, w.from + w.pulled * w.span / 60)); if (w.mode === "choose") w.choose(ground.s0, w.sOf(ground.mouseX)) }
+        running: (w.mode === "line" || w.mode === "start" || w.mode === "end") && w.pulled !== 0
+        onTriggered: { w.begin = Math.max(0, Math.min(w.length - w.span, w.from + w.pulled * w.span / 60)); if (w.mode === "line") w.spot = w.sOf(ground.mouseX) }
     }
     function pull(x) { pulled = x < 0 ? -1 : x > width ? 1 : 0 }
 
@@ -141,13 +135,20 @@ Item {
         function dbOf(y) { const d = (mid - y) / reach, v = d >= 0 ? d * 10 : d * 20; return Math.abs(v) < .35 ? 0 : Math.max(-20, Math.min(10, Math.round(v * 10) / 10)) }
         readonly property real levelY: yOf(w.gainDb)
 
-        Rectangle { x: w.xOf(w.a); width: Math.max(0, w.xOf(w.b) - x); height: parent.height; color: Qt.alpha(w.tint, .12) }
+        Rectangle {
+            id: chosen
+            objectName: "media-part"
+            readonly property bool roomy: width > 210
+            x: Math.max(0, w.xOf(w.a)); width: Math.max(0, Math.min(track.width, w.xOf(w.b)) - x); height: parent.height
+            visible: w.length > 0
+            color: Qt.alpha(w.tint, w.mode === "take" ? .3 : ground.containsMouse && ground.inside(ground.mouseX) ? .2 : .12)
+        }
         Wave {
             id: wave
             objectName: "waveform"
             readonly property real x1: Math.max(0, w.xOf(0))
             x: x1; width: Math.max(0, Math.min(track.width, w.xOf(w.length)) - x1)
-            y: 26; height: parent.height - 2 * y // the loudest is under the bar
+            y: 26; height: parent.height - 2 * y // the loudest is under the times
             from: w.sOf(x1); to: w.sOf(x1 + width)
             song: w.length > 0 ? w.song : ""
             tint: w.tint
@@ -186,29 +187,30 @@ Item {
             hoverEnabled: true; preventStealing: true
             property real x0
             property real y0
-            property real s0
+            property bool taken // the press was inside the part
+            function inside(x) { return x >= w.xOf(w.a) && x <= w.xOf(w.b) }
             readonly property bool onLevel: Math.abs(mouseY - track.levelY) < 6
-            cursorShape: w.mode === "take" ? Qt.ClosedHandCursor : w.mode === "level" || (!pressed && onLevel) ? Qt.SizeVerCursor : w.choosing ? Qt.IBeamCursor : Qt.OpenHandCursor
+            cursorShape: w.mode === "take" ? Qt.ClosedHandCursor : w.mode === "level" || (!pressed && onLevel) ? Qt.SizeVerCursor : (pressed ? w.mode !== "line" && taken : inside(mouseX)) ? Qt.OpenHandCursor : Qt.PointingHandCursor
             property bool live: false
-            onPressed: m => { x0 = m.x; y0 = m.y; s0 = w.sOf(m.x); live = true; w.mode = ""; hold.stop(); w.part = null; w.lev = null }
+            onPressed: m => { x0 = m.x; y0 = m.y; taken = inside(m.x); live = true; w.mode = ""; hold.stop(); w.part = null; w.lev = null }
             onPositionChanged: m => {
                 if (!pressed || !live) return
                 const dx = m.x - x0, dy = m.y - y0
                 if (!w.mode) {
-                    // on the level's line, up or down is the level and along is the song
+                    // on the level's line, up or down is the level and along is the part
                     if (Math.abs(y0 - track.levelY) < 6 && Math.abs(dy) > 3 && Math.abs(dy) > Math.abs(dx)) w.mode = "level"
-                    else if (w.choosing ? Math.abs(dx) > 4 : Math.hypot(dx, dy) > 8) w.mode = w.choosing ? "choose" : "take"
+                    else if (taken ? Math.hypot(dx, dy) > 8 : Math.abs(dx) > 4) w.mode = taken ? "take" : "line"
                     else return
                 }
                 if (w.mode === "level") w.lev = track.dbOf(m.y)
-                else if (w.mode === "choose") { w.pull(m.x); w.choose(s0, w.sOf(m.x)) }
+                else if (w.mode === "line") { w.pull(m.x); w.spot = w.sOf(m.x) }
                 else if (w.mode === "take") w.carried(mapToItem(w, m.x, m.y))
             }
             onReleased: m => {
                 if (!live) return
                 live = false
-                const mode = w.mode, p = w.part
-                if (mode === "choose") { w.kept(); w.chosen(p.a, p.b) }
+                const mode = w.mode
+                if (mode === "line") { const s = w.spot; w.mode = ""; w.spot = -1; w.put(s) }
                 else if (mode === "level") { const d = w.lev; w.kept(); w.level(d) }
                 else if (mode === "take") { w.mode = ""; w.dropped(mapToItem(w, m.x, m.y)) }
                 else w.put(w.sOf(m.x))
@@ -218,40 +220,6 @@ Item {
         }
         // the drag was let go of with Esc: the rest of it is nothing
         Connections { target: w; function onModeChanged() { if (!w.mode) ground.live = false } }
-
-        // the part, taken by its bar as a mix is in the timeline
-        Rectangle {
-            id: bar
-            objectName: "media-part"
-            readonly property real x1: Math.max(0, w.xOf(w.a))
-            x: x1; width: Math.max(0, Math.min(track.width, w.xOf(w.b)) - x1); height: 24
-            visible: w.length > 0 && width > 8
-            color: hand.containsMouse || w.mode === "take" ? Rink.mix(w.tint, RcpLook.bg, .55) : Rink.mix(w.tint, RcpLook.bg, .35)
-            readonly property bool roomy: width > 210
-            // the times stand at its ends, outside when there is no room between them
-            Row {
-                anchors.centerIn: parent; spacing: 8
-                Grid { columns: 2; spacing: 3; anchors.verticalCenter: parent.verticalCenter; visible: bar.width > 24
-                       Repeater { model: 6; Rectangle { width: 3; height: 3; radius: 2; color: Rink.strong } } }
-                Txt { visible: bar.width > 330; text: qsTr("Drag to a lane"); px: 12; font.weight: Font.DemiBold; color: Rink.strong; anchors.verticalCenter: parent.verticalCenter }
-            }
-            MouseArea {
-                id: hand
-                anchors.fill: parent; hoverEnabled: true; preventStealing: true
-                cursorShape: w.mode === "take" ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                property point p0
-                property bool live: false
-                onPressed: m => { p0 = Qt.point(m.x, m.y); live = true; w.mode = "" }
-                onPositionChanged: m => {
-                    if (!pressed || !live) return
-                    if (!w.mode && Math.hypot(m.x - p0.x, m.y - p0.y) > 8) w.mode = "take"
-                    if (w.mode === "take") w.carried(mapToItem(w, m.x, m.y))
-                }
-                onReleased: m => { if (live && w.mode === "take") { w.mode = ""; w.dropped(mapToItem(w, m.x, m.y)) } else if (live) w.put(w.sOf(bar.x + m.x)); live = false }
-                onCanceled: { live = false; w.cancel() }
-                Connections { target: w; function onModeChanged() { if (!w.mode) hand.live = false } }
-            }
-        }
 
         component Edge: Rectangle {
             id: edge
@@ -271,7 +239,7 @@ Item {
             }
             // its time: beside it inside the part, or outside where the part is narrow
             Rectangle {
-                readonly property bool inside: bar.roomy
+                readonly property bool inside: chosen.roomy
                 x: edge.first === inside ? edge.width : -width
                 width: says.implicitWidth + 14; height: 20; radius: 5; color: edge.color
                 Txt { id: says; objectName: edge.first ? "start-value" : "end-value"; anchors.centerIn: parent; num: true; px: 12; font.weight: Font.Bold; color: Rink.bg; elide: Text.ElideNone
@@ -304,8 +272,8 @@ Item {
         // the line
         Rectangle {
             objectName: "playhead"
-            visible: w.at >= 0 && w.length > 0 && w.at >= w.from - .01 && w.at <= w.from + w.span + .01
-            x: w.xOf(w.at) - width / 2; width: w.snapped ? 3 : 2; height: parent.height; color: w.snapped ? Rink.acc : Rink.strong
+            visible: w.line >= 0 && w.length > 0 && w.line >= w.from - .01 && w.line <= w.from + w.span + .01
+            x: w.xOf(w.line) - width / 2; width: w.snapped ? 3 : 2; height: parent.height; color: w.snapped ? Rink.acc : Rink.strong
             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 0; width: 12; height: 8; radius: 3; color: parent.color; border.width: 1; border.color: RcpLook.bg }
         }
 
@@ -347,7 +315,7 @@ Item {
         Wave { anchors.fill: parent; song: w.length > 0 ? w.song : ""; from: 0; to: w.length; tint: Rink.mix(w.tint, RcpLook.bg, .6); gain: wave.gain }
         Rectangle { width: w.a * strip.k; height: parent.height; color: Qt.alpha(RcpLook.bg, .6) }
         Rectangle { x: w.b * strip.k; width: parent.width - x; height: parent.height; color: Qt.alpha(RcpLook.bg, .6) }
-        Rectangle { visible: w.at >= 0 && w.length > 0; x: w.at * strip.k - 1; width: 1; height: parent.height; color: Rink.strong }
+        Rectangle { visible: w.line >= 0 && w.length > 0; x: w.line * strip.k - 1; width: 1; height: parent.height; color: Rink.strong }
         Rectangle {
             id: seen
             objectName: "media-seen"
