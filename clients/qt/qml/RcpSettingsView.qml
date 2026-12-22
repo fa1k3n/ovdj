@@ -378,12 +378,13 @@ Item {
                 width: parent.width; spacing: 10
                 Toggle { objectName: "toggle-deck"; on: AppSettings.deck; text: qsTr("Stream Deck"); onToggled: AppSettings.deck = !AppSettings.deck }
                 Txt { objectName: "deck-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
-                      color: !AppSettings.deck ? Rink.mute : StreamDeck.error ? Rink.warn : StreamDeck.deckConnected ? Rink.ok : Rink.ink
+                      color: !AppSettings.deck ? Rink.mute : StreamDeck.error || !StreamDeck.deckConnected ? Rink.warn : Rink.ok
                       text: {
                           if (!AppSettings.deck) return qsTr("Off")
                           if (StreamDeck.error) return StreamDeck.error
-                          if (!StreamDeck.deckConnected) return qsTr("No Stream Deck plugged in")
-                          return StreamDeck.rcpConnected ? qsTr("Stream Deck ready") : qsTr("Stream Deck ready · not connected to the server")
+                          if (!StreamDeck.deckConnected) return qsTr("No deck found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.")
+                          const is = qsTr("%1 connected").arg(StreamDeck.plugged.name)
+                          return StreamDeck.rcpConnected ? is : is + " · " + qsTr("not connected to the server")
                       } }
                 Row { spacing: 8
                     visible: AppSettings.deck

@@ -18,20 +18,21 @@ Settings (skin, cover art, the server's address, the Stream Deck switch) are kep
 
 With the Stream Deck switch on (Settings; key `deck`, off by default) the app drives a Stream Deck plugged into this computer itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`RcpGame`), and its presses go out on the app's own RCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-puckspin-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (keys `deck-skin` and `deck-brightness`; the first time, the old helper's `~/.config/puckspin/deck.json` is taken over). Announce on the deck takes the music to the In-game screen's level.
 
-Every size has a key layout of its own (#88): the XL (32 keys), the 15-key deck (MK.2, Original v2), the Neo, the Mini and the Pedal (keys without pictures), whichever is plugged in. Setup › Stream Deck has the deck editor: click a key and choose what it does (a pad, a sound-effect pad, Stop music, Announce, the score, …), or drag it onto another key to trade places; Standard layout puts it back. The layouts are kept per size (`deck-layout-xl`, `deck-layout-mini`, …). Pad keys take the pads in their order; sound-effect pad keys the pads that did not fit, then the sound-effect pads. Only the XL could be tried on hardware: the others follow Elgato's protocol as python-elgato-streamdeck documents it (`src/deckdevice.cpp`). Requirements: [requirements/04-sd-stream-deck.md](../../requirements/04-sd-stream-deck.md).
+The keys are one grid of columns × rows (#139), up to 8 × 4 and as large as the deck plugged in until another size is chosen (key `deck-size`); the XL (32 keys), the 15-key deck (MK.2, Original v2), the Neo, the Mini and the Pedal (keys without pictures) show its upper left part. Setup › Stream Deck has the deck editor: click a key and choose what it does, or drag it onto another key to trade places; Standard layout puts it back. The keys are kept as JSON in `deck-keys`, by column and row; a layout from before there was one grid (`deck-layout-xl`, …) is taken over for that size. A Commands key sends RCP lines of your own, in order, with a name and an icon; an error shows on it for 3 s. Only the XL has been tried on hardware: the others follow Elgato's protocol as python-elgato-streamdeck documents it (`src/deckdevice.cpp`). Requirements: [requirements/04-sd-stream-deck.md](../../requirements/04-sd-stream-deck.md).
 
 - `src/deckkeys.*`: what each key shows and sends; `src/deckrender.*`: the key pictures (QPainter, the skins of `skins.json`, the pictograms of `qml/Icon.qml` and RCP's lane icons; a lane's own icon is SVG path data, parsed and drawn as one path clipped to its box, never as markup); `src/deckdevice.*`: the deck on USB, and a fake one; `src/streamdeck.*`: the deck in the app.
 - `PUCKSPIN_DECK_DEVICE=fake` uses a deck in memory (the Robot tests); the automation port's `deck` op presses its keys and writes their pictures.
 
 #### The keys
 
+The standard layout of 8 × 4 keys:
+
     0  1  2  3  4  5  6  7    lane pads (every lane but the presets): by channel, the highest layer first
     8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | – | Stop now
-    16 17 18 19 20 21 22 23   Home +1, Home −1, score, Away +1, Away −1, clock, period, New game
-    24 … 31                   more lane pads, then the sound-effect pads (lanes set PAD ON)
+    16 … 31                   more lane pads, then the sound-effect pads (lanes set PAD ON)
 
 With the standard game type the top row is Home goal, Away goal, Penalty, Power play, Break music and
-Intermission, and Crowd SFX (a sound-effect pad) starts the bottom row. A lane key shows the lane's own colour
+Intermission, and Crowd SFX (a sound-effect pad) starts the third row. A lane key shows the lane's own colour
 (`COLOR`) and icon (`ICON`: a built-in name, drawn with the deck's pictures, or SVG path data, drawn as one path
 clipped to the icon's box) when the server has them; without them the key picks both by the lane's name, as
 before. The keys are worked out from the server's state only, never from the deck's own presses, by the same rules as the web screen (`clients/rcp-web/app.js`):
@@ -44,11 +45,9 @@ before. The keys are worked out from the server's state only, never from the dec
 | Stop now | The same with `MIX 0`; set apart at the end of the row |
 | Pause / Resume | `PAUSE` or `RESUME` of the top lane that plays (never a toggle) |
 | Announce | `MIXER c DUCK 0.20 300` on every channel; lit while ducked, and then `MIXER c DUCK 1.0 800` |
-| Home/Away +1, −1 | `MATCH SET HOME n` / `AWAY n` (absolute), held 2 s. Gray while OVR is connected (its score rules) |
-| Period | `MATCH SET PERIOD n+1`, up to overtime. Gray while OVR is connected |
-| New game | `SESSION RESTART`, held 2 s. The server refuses it while a song plays |
+| Commands | Its own RCP lines, in order |
 
-A key that is held shows lit ("Keep holding") until it acts; let go sooner and nothing happens. Without the
+Without the
 server every key is gray and does nothing, and the now-playing key says "Not connected".
 
 
@@ -98,7 +97,7 @@ The unit tests check the RCP connection, In-game and the other views against a f
 The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) and drive it through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. Each suite has its own server on free ports: a real `ovdj` (demo clips, fake audio; `target/release/ovdj`, or `$OVDJ`), or for suite 13 the web screen's fake server (`node clients/rcp-web/dev/fake.mjs --tcp`, a game from OVR with invented names), so a test never reaches a real server on this computer. The Stream Deck is a fake one in memory (`PUCKSPIN_DECK_DEVICE=fake`). The suites:
 
 - `10_rcp_terminal`: the RCP connection and the hidden terminal.
-- `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses and holds, the other sizes and the deck editor.
+- `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses, the grid and the deck editor, a key with commands.
 - `12_rcp_ingame`, `13_rcp_game_sheet`: In-game, its pads, the Game sheet, the sound banners.
 - `14_rcp_views`: Set list, Media, Sessions, Settings and Game type.
 - `15_rcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another RCP client.

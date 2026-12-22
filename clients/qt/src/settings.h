@@ -2,8 +2,10 @@
 // What this computer remembers: the skin, cover art on or off (DC-10, DC-11), where the RCP server is and the name
 // the client gives it (DC-16), and the Stream Deck: on or off, its skin and brightness (SD-07, SD-12).
 
+#include <QJsonObject>
 #include <QObject>
 #include <QSettings>
+#include <QSize>
 #include <QStringList>
 
 /// The desk's files under its old name, RinkDJ (#136, DC-67): desktop.ini and deck.json in configDir/rinkdj, and the
@@ -88,10 +90,17 @@ public:
     /// default) or `toggle` (a press lowers the music, the next brings it back).
     QString deckAnnounce() const { return m_deckAnnounce; }
     void setDeckAnnounce(const QString &how);
-    /// A deck model's key layout as set in the deck editor (key `deck-layout-MODEL`: a function per key, `,` between,
-    /// see Deck::Fns); empty: its standard one.
-    QStringList deckLayout(const QString &model) const;
-    void setDeckLayout(const QString &model, const QStringList &keys);
+    /// The deck editor's grid, columns × rows (key `deck-size`, "8x4"); empty (not chosen): as the deck plugged in.
+    QSize deckSize() const;
+    void setDeckSize(const QSize &size);
+    /// What the grid's keys do as set in the editor (key `deck-keys`): "column,row" → a Deck::Binding's JSON, also for
+    /// keys outside a grid made smaller; empty: the standard layout.
+    QJsonObject deckKeys() const;
+    void setDeckKeys(const QJsonObject &keys);
+    /// A model's layout from before there was one grid (#88, key `deck-layout-MODEL`: a function per key).
+    QStringList deckLayoutBefore(const QString &model) const;
+    /// The standard layout again: forgets `deck-keys` and the layouts from before.
+    void clearDeckKeys();
     /// The RCP server, "host:port" (key `rcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
     QString rcpAddress() const { return m_rcp; }

@@ -1,5 +1,5 @@
 #pragma once
-// The Stream Deck XL, driven by the desktop app itself (#81; SD-11 to SD-15): on when Settings › Stream Deck is on.
+// The Stream Deck XL, driven by the desktop app itself (#81; SD-11 to SD-14, SD-24, SD-25): on when Settings › Stream Deck is on.
 // Its keys are worked out from the In-game screen's view of the server (RcpGame: the lanes, the duck, the match,
 // the session, where each song is), so the deck shows what the app shows; its presses go out on the app's one RCP
 // connection (RcpClient), REQ-tagged as every command. No connection, no presses: every key gray.
@@ -8,9 +8,11 @@
 #include "deckkeys.h"
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QJsonArray>
 #include <QObject>
 #include <QPointer>
+#include <QSize>
 #include <QTimer>
 #include <functional>
 
@@ -27,15 +29,21 @@ class StreamDeck : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     /// The model plugged in ("xl", "mk2", "neo", "mini", "pedal"), "" while none is.
     Q_PROPERTY(QString model READ model NOTIFY changed)
-    /// The decks known, for the editor: [{id, name, short, cols, rows, screens}].
-    Q_PROPERTY(QVariantList models READ models CONSTANT)
+    /// The deck plugged in: {name, cols, rows}; empty while none is.
+    Q_PROPERTY(QVariantMap plugged READ plugged NOTIFY gridChanged)
+    /// The editor's grid (#139): columns and rows, whether they were chosen (else they are the plugged deck's, or 8 × 4),
+    /// and its keys, row by row: [{fn, name, icon, commands}].
+    Q_PROPERTY(int cols READ cols NOTIFY gridChanged)
+    Q_PROPERTY(int rows READ rows NOTIFY gridChanged)
+    Q_PROPERTY(bool sized READ sized NOTIFY gridChanged)
+    Q_PROPERTY(QVariantList keys READ keys NOTIFY gridChanged)
     /// What a key can do: [{fn, name}].
     Q_PROPERTY(QVariantList functions READ functions CONSTANT)
 
 public:
-    /// How long the score keys and New game must be held (SD-06, SD-15).
-    static constexpr int HoldMs = 2000;
-    /// How often the keys are worked out again (the time left moves, a hold comes due).
+    /// How long a key shows that the server said no to its commands (SD-25).
+    static constexpr int ErrorMs = 3000;
+    /// How often the keys are worked out again (the time left moves).
     static constexpr int TickMs = 100;
     using Factory = std::function<DeckDevice *()>;
 
@@ -54,19 +62,27 @@ public:
     bool deckConnected() const;
     QString error() const;
     QString model() const;
-    QVariantList models() const;
+    QVariantMap plugged() const;
+    int cols() const { return size().width(); }
+    int rows() const { return size().height(); }
+    bool sized() const;
+    QVariantList keys() const;
     QVariantList functions() const;
     DeckDevice *device() const { return m_device; }
 
     // ---- the deck editor (#88) ----
-    /// A model's layout: a function per key, row by row (its standard one until it is changed).
-    Q_INVOKABLE QStringList layout(const QString &model) const;
-    /// What key `key` of the model does.
-    Q_INVOKABLE void setKey(const QString &model, int key, const QString &fn);
+    /// What the grid's keys do now, row by row.
+    Deck::Bindings grid() const;
+    /// So many columns and rows (1 × 1 to 8 × 4); 0 × 0: as the deck plugged in. The keys left out are kept.
+    Q_INVOKABLE void setSize(int cols, int rows);
+    /// What key `key` of the grid does; a key made "commands" keeps what it had of its own.
+    Q_INVOKABLE void setKey(int key, const QString &fn);
+    /// The name, the icon and the RCP lines of a "commands" key.
+    Q_INVOKABLE void setCommands(int key, const QString &name, const QString &icon, const QString &commands);
     /// Two keys trade places (a key dragged onto another).
-    Q_INVOKABLE void swapKeys(const QString &model, int a, int b);
-    /// Back to the model's standard layout.
-    Q_INVOKABLE void resetLayout(const QString &model);
+    Q_INVOKABLE void swapKeys(int a, int b);
+    /// Back to the standard layout.
+    Q_INVOKABLE void resetLayout();
 
     /// The keys as they are shown now.
     QList<Deck::Face> faces() const { return m_shown; }
@@ -80,12 +96,19 @@ public:
 
 signals:
     void changed();
+    void gridChanged();
 
 private:
+    QSize size() const;
+    /// The key of the grid that is on key `key` of the deck, -1 for none: the deck shows the grid's upper left part.
+    int onGrid(int key) const;
+    /// Changes one or more keys of the grid and keeps them all.
+    void keep(const Deck::Bindings &grid);
     Deck::State state() const;
     Deck::View view(const Deck::State &st) const;
     void tick();
-    void send(const QStringList &commands);
+    /// Sends in order; with `key`, a key of the grid, an error is shown on it for a moment.
+    void send(const QStringList &commands, int key = -1);
     /// Announce set to `hold` (SD-20): down lowers the music; up, or the deck gone, brings it back.
     void announceDown();
     void announceUp();
@@ -100,9 +123,12 @@ private:
     QTimer m_ticker;
     QList<Deck::Face> m_shown;
     QString m_shownSkin;
-    /// A key held for its 2 s (the score, New game), and since when.
-    int m_held = -1;
-    QElapsedTimer m_heldSince;
+    /// The keys of the grid whose commands the server said no to: what it said, and since when.
+    struct Failed {
+        QString said;
+        QElapsedTimer since;
+    };
+    QHash<int, Failed> m_failed;
     QString m_lastError;
     /// The Announce key is down and holds the music low.
     bool m_announcing = false;
