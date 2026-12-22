@@ -89,6 +89,8 @@ pub struct Fg {
     pub length: u64,
     /// Where it was cued from: its start point, kept in Played.
     pub start: u64,
+    /// Where it plays from: `start`, or where `CALL … SEEK` put it. What plays from here on sets how long it can fade out.
+    pub from: u64,
     /// The position at `since`.
     pub pos: u64,
     pub since: u64,
@@ -105,6 +107,11 @@ pub struct Fg {
     pub cue: Option<Cue>,
     /// Its `FADE` runs: it plays on, softer, until its end.
     pub fading: bool,
+    /// STOP paused it (HOLD): it waits for the next press, and the lanes it covered are heard meanwhile. PAUSE keeps them
+    /// silent.
+    pub stopped: bool,
+    /// The output went away while it was covered, and its voice with it: it is started again, not resumed.
+    pub lost: bool,
 }
 
 impl Fg {
@@ -121,10 +128,18 @@ impl Fg {
         // What comes next (a pause, a resume, a seek) sets the level anew.
         self.fading = false;
     }
+    /// What lets it sound again after a pause.
+    fn sound_again(&mut self, lane: Addr, fade_in: u64) -> Audio {
+        if std::mem::take(&mut self.lost) {
+            Audio::Start { lane, clip: self.clip.clone(), from: self.pos, fade_in }
+        } else {
+            Audio::Resume { lane, fade_in }
+        }
+    }
     /// The entry's own `FADE`, at most the part that plays.
     fn fade_out(&self) -> Option<u64> {
         let f = self.cue.as_ref()?.piece.fade?;
-        Some(f.min(self.length.saturating_sub(self.start)))
+        Some(f.min(self.length.saturating_sub(self.from)))
     }
     fn heard_lately(&self, now: u64) -> bool {
         now.saturating_sub(self.since) < HEARD_STALE
@@ -500,6 +515,11 @@ pub enum Audio {
         clip: String,
         db: Option<f64>,
     },
+    /// A file has another name now: the song that plays and its level go by that one.
+    Rename {
+        clip: String,
+        to: String,
+    },
     /// How loud the channel's songs should be, LUFS, from the next one that starts; None: as they are.
     Loudness {
         channel: u32,
@@ -703,6 +723,13 @@ impl Core {
         lane.is_some_and(|l| l.hold && l.fg.as_ref().is_some_and(|f| f.run == Run::Paused && !f.preview))
     }
 
+    /// The lanes in use: a song playing, paused or covered, or the pause between two songs. One held by a STOP does not
+    /// count: it is ended ([`Core::end_held`]) when its lane is to go.
+    pub(crate) fn playing(&self) -> Vec<Addr> {
+        let lanes = self.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
+        lanes.filter(|(a, l)| l.due.is_some() || l.fg.is_some() && !self.held(*a)).map(|(a, _)| a).collect()
+    }
+
     /// Ends every held song: the lanes are about to be others, or to start again.
     pub(crate) fn end_held(&mut self, fx: &mut Fx) {
         let all: Vec<Addr> = self.channels.iter().flat_map(|(c, ch)| ch.lanes.keys().map(|n| Addr { channel: *c, layer: Some(*n) })).collect();
@@ -861,7 +888,22 @@ impl Core {
         let end = self.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)).and_then(|l| l.ends.get(&clip)).copied();
         let end = end.filter(|e| *e < length && *e > start);
         // `since` is set as it starts (`Core::start`).
-        Fg { clip, length: end.unwrap_or(length), start, pos: start, since: 0, run: Run::Running, alongside, preview, end, cue: None, fading: false }
+        Fg {
+            clip,
+            length: end.unwrap_or(length),
+            start,
+            from: start,
+            pos: start,
+            since: 0,
+            run: Run::Running,
+            alongside,
+            preview,
+            end,
+            cue: None,
+            fading: false,
+            stopped: false,
+            lost: false,
+        }
     }
 
     /// An entry of the list as it starts: its own part of the song when it has one.
@@ -1006,7 +1048,7 @@ impl Core {
                 // From past the end point it plays to the end of the song, this once.
                 let own = fg.cue.as_ref().and_then(|c| Some(c.seek + c.piece.length?));
                 let end = own.or(lane.ends.get(&clip).copied()).filter(|e| *e < file && e > ms);
-                (fg.pos, fg.start, fg.since) = (*ms, *ms, now);
+                (fg.pos, fg.from, fg.since, fg.fading) = (*ms, *ms, now, false);
                 (fg.end, fg.length) = (end, end.unwrap_or(file));
                 let paused = fg.run == Run::Paused;
                 (lane.ahead, lane.no_ahead) = (None, false);
@@ -1024,6 +1066,7 @@ impl Core {
                 let lane = self.lane(*addr)?;
                 let fg = lane.fg.as_mut().filter(|f| lane.hold && !lane.pad && !f.preview);
                 if let Some(fg) = fg.filter(|f| !matches!(f.run, Run::Paused | Run::Suspended { paused: true })) {
+                    fg.stopped = true;
                     if fg.run == Run::Running {
                         fg.settle(now);
                         fg.run = Run::Paused;
@@ -1195,6 +1238,8 @@ impl Core {
                 if self.lane(*addr)?.fg.is_some() {
                     self.end(*addr, "CLEARED", 0, &mut fx);
                 }
+                // In the pause between two songs: nothing starts after it.
+                self.undue(*addr, false, &mut fx);
                 // The cue goes; what waits stays, its first now the cue.
                 let mut list = self.list(*addr)?;
                 if list.pop_front().is_some() {
@@ -1323,7 +1368,7 @@ impl Core {
                 self.shuffle_waiting(*addr, &mut fx);
                 Reply::Ok
             }
-            Command::Lane(op) => self.lane_op(op, &mut fx)?,
+            Command::Lane(op) => self.lane_op(op, now, &mut fx)?,
             Command::Cls(folder) => {
                 let prefix = folder.as_deref().map(|f| format!("{}/", f.trim_end_matches('/')));
                 Reply::List(
@@ -1577,12 +1622,14 @@ impl Core {
         let fg = self.lane(a).expect("lane").fg.as_mut().expect("fg");
         fg.since = now;
         fg.run = Run::Running;
+        fg.stopped = false;
+        let sound = fg.sound_again(a, fade_in);
         let mut ev = json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos});
         if dip {
             ev["mix"] = "dip".into();
         }
         fx.ev("RESUME", ev);
-        fx.audio.push(Audio::Resume { lane: a, fade_in });
+        fx.audio.push(sound);
     }
 
     /// End lane `a`'s song: to Played, except after CLEAR. The cue (the next song) is left as it is.
@@ -1619,8 +1666,7 @@ impl Core {
         self.wrap(a, fx);
     }
 
-    /// LOOP: once the lane's last song has ended and nothing waits, Played goes back to waiting in the order it
-    /// played (first played, first again) and its first becomes the cue (`LOADBG`, `WAITING`). Nothing starts.
+    /// The songs next in the list that would have followed by themselves (`AUTO`) go to Played: their mix is over.
     fn skip_auto(&mut self, a: Addr, fx: &mut Fx) {
         let mut list = self.list(a).expect("lane");
         let n = list.iter().take_while(|c| c.piece.auto).count();
@@ -1781,6 +1827,8 @@ impl Core {
         }
     }
 
+    /// LOOP: once the lane's last song has ended and nothing waits, Played goes back to waiting in the order it
+    /// played (first played, first again) and its first becomes the cue (`LOADBG`, `WAITING`). Nothing starts.
     fn wrap(&mut self, a: Addr, fx: &mut Fx) {
         let lane = self.lane(a).expect("lane");
         if !lane.looping || lane.fg.is_some() || lane.entries() > 0 || lane.played.is_empty() {
@@ -1913,13 +1961,20 @@ impl Core {
         fx.warnings.push(format!("{name} stopped: none of its songs can be played"));
     }
 
-    /// Once nothing on the channel sounds (lanes playing alongside do not count), the highest suspended lane
-    /// comes back.
+    /// Once nothing on the channel sounds (lanes playing alongside do not count, nor songs a STOP holds), the highest
+    /// suspended lane comes back. One that a STOP held while it was covered comes back silent, and the next one too.
     fn resume_covered(&mut self, channel: u32, now: u64, fx: &mut Fx) {
-        let Some(ch) = self.channels.get(&channel) else { return };
-        let busy = |l: &Lane| l.fg.as_ref().is_some_and(|f| f.sounding() && !f.alongside) || l.due.is_some_and(|d| d.at.is_some() && !d.alongside);
+        while self.resume_top(channel, now, fx) {}
+    }
+
+    /// One step of [`Core::resume_covered`]: true when the lane that came back is silent, so that another one may.
+    fn resume_top(&mut self, channel: u32, now: u64, fx: &mut Fx) -> bool {
+        let Some(ch) = self.channels.get(&channel) else { return false };
+        let busy = |l: &Lane| {
+            l.fg.as_ref().is_some_and(|f| f.sounding() && !f.alongside && !f.stopped) || l.due.is_some_and(|d| d.at.is_some() && !d.alongside)
+        };
         if ch.lanes.values().any(busy) {
-            return;
+            return false;
         }
         let held = ch.lanes.iter().rev().find(|(_, l)| l.due.is_some_and(|d| d.at.is_none())).map(|(n, _)| *n);
         let top = ch.lanes.iter().rev().find(|(_, l)| matches!(l.fg.as_ref().map(|f| f.run), Some(Run::Suspended { .. }))).map(|(n, _)| *n);
@@ -1933,9 +1988,11 @@ impl Core {
             fg.run = if paused { Run::Paused } else { Run::Running };
             fx.ev("RESUME", json!({"layer": a.to_string(), "clip": fg.clip, "position": fg.pos}));
             if !paused {
-                fx.audio.push(Audio::Resume { lane: a, fade_in: FADE });
+                fx.audio.push(fg.sound_again(a, FADE));
             }
+            return paused && fg.stopped;
         }
+        false
     }
 
     /// Songs whose `FADE` begins by `now`: the sound goes down as for a pause, so that STOP, PAUSE and RESUME act on it
@@ -1978,7 +2035,7 @@ impl Core {
                     let fade = if own.is_some() {
                         0
                     } else if f.end.is_some() && !next {
-                        fade.max(END_FADE.min(f.length.saturating_sub(f.start) / 2))
+                        fade.max(END_FADE.min(f.length.saturating_sub(f.from) / 2))
                     } else {
                         fade
                     };
@@ -2173,10 +2230,15 @@ impl Core {
     }
 
     /// What the audio engine needs to sound as the core says, after it lost its output: the playing lanes from
-    /// where they are now, and the paused ones paused there. Suspended lanes stay silent.
+    /// where they are now, and the paused ones paused there. Covered lanes stay silent, and are started when their turn comes.
     pub fn replay(&mut self, channel: u32, now: u64) -> Vec<Audio> {
         for l in self.channels.get_mut(&channel).into_iter().flat_map(|c| c.lanes.values_mut()) {
             (l.ahead, l.no_ahead) = (None, false);
+            // It comes back at its full level: its fade out begins anew.
+            if let Some(f) = &mut l.fg {
+                f.fading = false;
+                f.lost = !f.sounding();
+            }
         }
         let Some(ch) = self.channels.get(&channel) else { return Vec::new() };
         let mut audio = Vec::new();
@@ -2229,7 +2291,7 @@ impl Core {
         Ok(Reply::Ok)
     }
 
-    fn lane_op(&mut self, op: &LaneOp, fx: &mut Fx) -> Result<Reply, u16> {
+    fn lane_op(&mut self, op: &LaneOp, now: u64, fx: &mut Fx) -> Result<Reply, u16> {
         let lane_event = |a: Addr, l: &Lane, fx: &mut Fx| {
             let mut v = json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "loop": l.looping, "volume": l.volume});
             l.look_json(&mut v);
@@ -2289,18 +2351,18 @@ impl Core {
             }
             LaneOp::Remove(addr) => {
                 self.lane(*addr)?;
+                if self.playing().contains(addr) {
+                    return Err(403);
+                }
                 if self.held(*addr) {
                     self.end(*addr, "STOPPED", 0, fx);
-                }
-                let lane = self.lane(*addr)?;
-                if lane.fg.is_some() {
-                    return Err(403); // not while it plays, is paused or is covered
                 }
                 self.channels.get_mut(&addr.channel).expect("channel").lanes.remove(&addr.layer.expect("a lane"));
                 if self.hot == Some(*addr) {
                     self.hot = None;
                 }
                 fx.ev("LANE", json!({"layer": addr.to_string(), "removed": true}));
+                self.resume_covered(addr.channel, now, fx);
                 Ok(Reply::Ok)
             }
             LaneOp::Set { addr, name, resume, auto, mix, looping, look } => {
@@ -2410,7 +2472,7 @@ impl Core {
             let file = self.media.get(&c.clip).map(|i| i.length);
             let end = c.piece.length.map(|n| c.seek + n).or(l.ends.get(&c.clip).copied());
             let end = end.map(|e| file.map_or(e, |f| e.min(f))).or(file);
-            if self.missing.contains(&c.clip) {
+            if self.gone(&c.clip) {
                 return None;
             }
             about |= end.is_none();
@@ -2471,9 +2533,15 @@ impl Core {
         v
     }
 
+    /// Whether a clip cannot play for want of its file: it went away, or this server never had it (a session or a game type
+    /// from another computer). A streaming track has no file.
+    fn gone(&self, clip: &str) -> bool {
+        self.missing.contains(clip) || !is_spotify(clip) && !self.media.contains_key(clip)
+    }
+
     /// `"missing": true` on a cue whose file is gone; nothing otherwise, so the usual JSON stays as it was.
     fn mark(&self, body: &mut Value, clip: &str) {
-        if self.missing.contains(clip) {
+        if self.gone(clip) {
             body["missing"] = true.into();
         }
     }
@@ -2507,11 +2575,12 @@ impl Core {
         let mut touched = BTreeSet::new();
         for (old, new) in &ch.renamed {
             self.rename_clip(old, new);
+            fx.audio.push(Audio::Rename { clip: old.clone(), to: new.clone() });
             touched.insert(new.clone());
         }
         for (clip, info) in &ch.added {
-            self.media.insert(clip.clone(), info.clone());
-            if self.missing.remove(clip) {
+            let new = self.media.insert(clip.clone(), info.clone()).is_none();
+            if self.missing.remove(clip) || new {
                 touched.insert(clip.clone());
             }
         }
@@ -4391,11 +4460,13 @@ mod tests {
             assert_eq!(time(&mut c, 60, 0), (total, Some(total)));
         }
         assert!(c.info(Some(at(60)), 0).unwrap()["time"].get("about").is_none());
-        c.media.remove("pause/p");
+        // A streaming track not looked up yet.
+        c.rename_clip("pause/p", "spotify:track:p");
+        c.media.remove("spotify:track:p");
         let t = c.info(Some(at(60)), 0).unwrap()["time"].clone();
         assert_eq!((&t["about"], t["total"].as_u64()), (&json!(true), Some(total - 200_000 + LENGTH_GUESS)));
         // One whose file is gone does not play: it is not counted.
-        c.missing.insert("pause/p".into());
+        c.missing.insert("spotify:track:p".into());
         let t = c.info(Some(at(60)), 0).unwrap()["time"].clone();
         assert_eq!((t.get("about"), t["total"].as_u64()), (None, Some(total - 200_000)));
     }
@@ -4546,5 +4617,134 @@ mod tests {
         assert_eq!(starts(&c.tick(10_000)), [("goals/b".into(), 15_000, 0)]);
         let mut c = set();
         assert_eq!(starts(&c.tick(10_200)), [("goals/b".into(), 15_000, 0)]);
+    }
+
+    fn at_time(c: &mut Core, t: u64, line: &str) -> Result<Fx, u16> {
+        let Ok(cmd) = crate::line::parse(line).cmd else { panic!("{line}") };
+        c.apply(&cmd, t).map(|(_, fx)| fx)
+    }
+
+    /// Requirements: RP-90 (#160): a song that was moved in comes round again, and back after a restart, from its start point.
+    #[test]
+    fn a_song_moved_in_keeps_its_start_point_when_it_comes_again() {
+        let mut c = core();
+        for l in ["LANE SET 1-60 LOOP ON", "LOADBG 1-60 goals/a SEEK 5000", "PLAY 1-60"] {
+            at_time(&mut c, 0, l).unwrap();
+        }
+        at_time(&mut c, 1_000, "CALL 1-60 SEEK 40000").unwrap();
+        let saved = crate::state::save_lane(&c.channels[&1].lanes[&60]);
+        assert_eq!(saved.cued.unwrap().seek, 5_000, "after a restart");
+        at_time(&mut c, 2_000, "STOP 1-60").unwrap();
+        assert_eq!(c.info(Some(at(60)), 2_000).unwrap()["background"]["seek"], 5_000, "the next round");
+    }
+
+    /// Requirements: RP-94 (#160): back from its fade out, by a SEEK or because the output came back, a song fades out again.
+    #[test]
+    fn a_song_moved_back_from_its_fade_out_fades_out_again() {
+        let set = || {
+            let mut c = core();
+            piece(&mut c, 60, "goals/a", 0, Piece { fade: Some(2_000), ..len(10_000) }, None);
+            go(&mut c, 60, 0);
+            assert_eq!(c.tick(8_000).audio, [Audio::Pause { lane: at(60), fade: 2_000 }]);
+            c
+        };
+        let mut c = set();
+        at_time(&mut c, 9_000, "CALL 1-60 SEEK 1000").unwrap();
+        assert!(c.tick(15_000).audio.is_empty());
+        assert_eq!(c.tick(16_000).audio, [Audio::Pause { lane: at(60), fade: 2_000 }]);
+        let mut c = set();
+        c.replay(1, 8_500);
+        assert_eq!(c.tick(8_550).audio, [Audio::Pause { lane: at(60), fade: 1_450 }]);
+    }
+
+    /// Lane `layer` in the pause between two songs, at 10 000.
+    fn in_a_pause(c: &mut Core, layer: u32) {
+        piece(c, layer, "goals/a", 0, len(10_000), None);
+        piece(c, layer, "goals/b", 0, Piece { delay: Some(5_000), ..auto(5_000) }, None);
+        piece(c, layer, "goals/a", 20_000, auto(5_000), None);
+        go(c, layer, 0);
+        c.tick(9_000);
+        assert!(c.channels[&1].lanes[&layer].due.is_some());
+    }
+
+    /// Requirements: RP-08, RP-93 (#160).
+    #[test]
+    fn a_lane_cleared_in_its_pause_starts_nothing() {
+        let mut c = core();
+        in_a_pause(&mut c, 60);
+        let fx = at_time(&mut c, 10_000, "CLEAR 1-60").unwrap();
+        assert!(names(&fx).contains(&"DELAY"), "the screens hear that the pause is over");
+        assert!(starts(&c.tick(30_000)).is_empty());
+        assert_eq!(list(&c, 60), ["goals/a"], "what waits stays");
+        // The music it covered comes back.
+        let mut c = core();
+        at_time(&mut c, 0, "PLAY 1-20 pause/p").unwrap();
+        in_a_pause(&mut c, 60);
+        assert!(names(&at_time(&mut c, 10_000, "CLEAR 1-60").unwrap()).contains(&"RESUME"));
+    }
+
+    /// Requirements: RP-01, RP-62, RP-93 (#160): in the pause between two songs a lane plays.
+    #[test]
+    fn a_lane_in_its_pause_counts_as_playing() {
+        let mut c = core();
+        in_a_pause(&mut c, 60);
+        assert_eq!(at_time(&mut c, 10_000, "LANE REMOVE 1-60").unwrap_err(), 403);
+        let gt = crate::gametype::from_core(&c, "x");
+        assert_eq!(crate::gametype::load(&mut c, &gt, false).unwrap_err().code, 403);
+        assert_eq!(starts(&c.tick(15_000)).len(), 1, "it goes on");
+    }
+
+    /// Requirements: RP-03, RP-104 (#160): a song that STOP holds does not sound: what it covered comes back.
+    #[test]
+    fn music_covered_by_a_song_comes_back_when_a_stop_holds_it() {
+        let set = |stop: &str| {
+            let mut c = core();
+            for l in ["LANE SET 1-20 HOLD ON", "PLAY 1-10 pause/p", "PLAY 1-20 goals/a"] {
+                at_time(&mut c, 0, l).unwrap();
+            }
+            (names(&at_time(&mut c, 1_000, stop).unwrap()).join(" "), c)
+        };
+        let run = |c: &Core, n: u32| c.channels[&1].lanes[&n].fg.as_ref().map(|f| f.run);
+        let (said, mut c) = set("STOP 1-20");
+        assert_eq!((said.as_str(), run(&c, 10), run(&c, 20)), ("PAUSE RESUME", Some(Run::Running), Some(Run::Paused)));
+        // The press goes on with it, over the music again.
+        assert_eq!(names(&at_time(&mut c, 2_000, "PLAY 1-20").unwrap()), ["SUSPEND", "RESUME"]);
+        assert_eq!((run(&c, 10), run(&c, 20)), (Some(Run::Suspended { paused: false }), Some(Run::Running)));
+        // PAUSE is another thing: the lane keeps the channel, as before.
+        let (said, c) = set("PAUSE 1-20");
+        assert_eq!((said.as_str(), run(&c, 10)), ("PAUSE", Some(Run::Suspended { paused: false })));
+        // Held under a goal: when the goal ends it stays silent, and the music under it comes back.
+        let (_, mut c) = set("PLAY 1-60 goals/b");
+        at_time(&mut c, 2_000, "STOP 1-20").unwrap();
+        at_time(&mut c, 3_000, "STOP 1-60").unwrap();
+        assert_eq!((run(&c, 10), run(&c, 20)), (Some(Run::Running), Some(Run::Paused)));
+        // Paused, then its lane is taken away: the same.
+        let (_, mut c) = set("PAUSE 1-20");
+        at_time(&mut c, 2_000, "LANE REMOVE 1-20").unwrap();
+        assert_eq!(run(&c, 10), Some(Run::Running));
+    }
+
+    /// Requirements: RP-03, RP-42 (#160): the output was away while a goal covered the music: the edge has no voice for the
+    /// music any more, so it is started again where it was, not resumed.
+    #[test]
+    fn covered_music_is_heard_again_after_the_output_was_away() {
+        let mut c = core();
+        at_time(&mut c, 0, "PLAY 1-20 pause/p").unwrap();
+        at_time(&mut c, 5_000, "PLAY 1-60 goals/a").unwrap();
+        assert_eq!(starts(&Fx { audio: c.replay(1, 6_000), ..Fx::default() }), [("goals/a".into(), 1_000, FADE)]);
+        let fx = at_time(&mut c, 9_000, "STOP 1-60").unwrap();
+        assert_eq!(starts(&fx), [("pause/p".into(), 5_000, FADE)]);
+        assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Resume { .. })));
+        // Once: from then on it has a voice.
+        at_time(&mut c, 10_000, "PAUSE 1-20").unwrap();
+        assert!(starts(&at_time(&mut c, 11_000, "RESUME 1-20").unwrap()).is_empty());
+        // Paused when it was covered: heard from the press.
+        let mut c = core();
+        for (t, l) in [(0, "PLAY 1-20 pause/p"), (4_000, "PAUSE 1-20"), (5_000, "PLAY 1-60 goals/a")] {
+            at_time(&mut c, t, l).unwrap();
+        }
+        c.replay(1, 6_000);
+        assert!(starts(&at_time(&mut c, 9_000, "STOP 1-60").unwrap()).is_empty());
+        assert_eq!(starts(&at_time(&mut c, 9_500, "RESUME 1-20").unwrap()), [("pause/p".into(), 4_000, 0)]);
     }
 }

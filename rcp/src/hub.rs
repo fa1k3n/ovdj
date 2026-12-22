@@ -94,6 +94,17 @@ struct Client {
     seq: u64,
 }
 
+/// A command with a `REQ` whose reply comes with [`Hub::spotify_done`]: sent again meanwhile it does not run twice, and the
+/// reply goes to the connection it was sent on last.
+struct Waiting {
+    /// The screen, as `replies` has it.
+    key: String,
+    req: String,
+    /// The connection the job names, and the one to answer.
+    asked: Id,
+    answer: Id,
+}
+
 pub struct Hub {
     pub core: Core,
     pub game: Game,
@@ -102,6 +113,8 @@ pub struct Hub {
     rev: u64,
     /// Per screen (its HELLO name, else its connection): REQ ID → the reply's lines and when.
     replies: HashMap<String, HashMap<String, (Vec<String>, u64)>>,
+    /// The commands with a `REQ` that wait for an edge's answer.
+    waiting: Vec<Waiting>,
     last_time: u64,
     /// Spotify's status, as the Spotify edge last said; `off` without one.
     spotify: Value,
@@ -142,6 +155,7 @@ impl Hub {
             next: 1,
             rev: 0,
             replies: HashMap::new(),
+            waiting: Vec::new(),
             last_time: 0,
             spotify: spotify_json(&spotify::Status::off("This server plays no Spotify")),
             art_asked: Default::default(),
@@ -414,6 +428,10 @@ impl Hub {
                 out.lines.extend(lines.iter().map(|l| (id, l.clone())));
                 return out;
             }
+            if let Some(w) = self.waiting.iter_mut().find(|w| w.key == key && w.req == *req) {
+                w.answer = id;
+                return out;
+            }
         }
         let mut fx = Fx::default();
         let mut reply: Vec<String> = match r.cmd {
@@ -425,6 +443,9 @@ impl Hub {
         };
         if reply.is_empty() {
             // Waiting for Spotify: the reply comes with `spotify_done`.
+            if let Some(req) = r.req {
+                self.waiting.push(Waiting { key: self.key(id), req, asked: id, answer: id });
+            }
             return out;
         }
         if let Some(req) = &r.req {
@@ -537,6 +558,9 @@ impl Hub {
                 }
                 let mine = self.replies.remove(&format!("#{id}")).unwrap_or_default();
                 self.replies.entry(format!("@{who}")).or_default().extend(mine);
+                for w in self.waiting.iter_mut().filter(|w| w.key == format!("#{id}")) {
+                    w.key = format!("@{who}");
+                }
                 let c = self.clients.get_mut(&id).expect("client");
                 c.name = Some(who);
                 hello(c.access)
@@ -842,13 +866,9 @@ impl Hub {
         }
     }
 
-    /// Whether any lane has a song playing, paused or covered.
+    /// Whether any lane is in use (see [`Core::playing`]).
     fn playing(&self) -> bool {
-        // One held by a STOP (HOLD) does not count: it is ended (`end_held`).
-        self.core
-            .channels
-            .iter()
-            .any(|(c, ch)| ch.lanes.iter().any(|(n, l)| l.fg.is_some() && !self.core.held(Addr { channel: *c, layer: Some(*n) })))
+        !self.core.playing().is_empty()
     }
 
     /// Put a show in place of the one running (nothing plays): the screens get the whole state again as `STATE`,
@@ -1021,16 +1041,19 @@ impl Hub {
             (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
-        if self.clients.contains_key(&job.client) && !reply.is_empty() {
-            if let Some(req) = &job.req {
-                reply[0] = format!("RES {req} {}", reply[0]);
-                let key = self.key(job.client);
-                // A picture is large, and asking for it again does no harm: not kept for a resend.
-                if !picture {
-                    self.replies.entry(key).or_default().insert(req.clone(), (reply.clone(), now));
-                }
+        let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());
+        let waited = waited.map(|i| self.waiting.swap_remove(i));
+        let answer = waited.as_ref().map_or(job.client, |w| w.answer);
+        if let (Some(w), false) = (waited, reply.is_empty()) {
+            reply[0] = format!("RES {} {}", w.req, reply[0]);
+            // A picture is large, and asking for it again does no harm: not kept for a resend. Nor is anything for a
+            // connection without a name that is gone: it cannot come back.
+            if !picture && (w.key.starts_with('@') || self.clients.contains_key(&answer)) {
+                self.replies.entry(w.key).or_default().insert(w.req, (reply.clone(), now));
             }
-            out.lines.extend(reply.into_iter().map(|l| (job.client, l)));
+        }
+        if self.clients.contains_key(&answer) {
+            out.lines.extend(reply.into_iter().map(|l| (answer, l)));
         }
         self.send(fx, &mut out);
         out
@@ -1043,6 +1066,11 @@ impl Hub {
         let fx = self.core.failed(lane, now);
         self.send(fx, &mut out);
         out
+    }
+
+    /// As [`Hub::failed`], for lane `lane`'s `take`-th song: a report about an earlier one is dropped.
+    pub fn failed_take(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        if self.takes.get(&lane) == Some(&take) { self.failed(lane, now) } else { self.tick(now) }
     }
 
     /// Audio instructions out, each lane's starts counted (see [`Hub::position`]).
@@ -1192,7 +1220,7 @@ fn may(c: &Client, cmd: &Command) -> bool {
 /// The Spotify clip a command would cue or start, if any.
 fn new_spotify_clip(cmd: &Command) -> Option<&str> {
     let clip = match cmd {
-        Command::LoadBg { clip, .. } | Command::Play { clip: Some(clip), .. } => clip,
+        Command::LoadBg { clip, .. } | Command::PlanLoad { clip, .. } | Command::Play { clip: Some(clip), .. } => clip,
         _ => return None,
     };
     is_spotify(clip).then_some(clip.as_str())
@@ -1583,5 +1611,76 @@ mod tests {
         assert_eq!(got.first().map(|l| l.split(' ').nth(1)), Some(Some("MEDIA")), "no answer, a MEDIA event: {got:?}");
         assert!(got[1].contains(r#""added":["spotify:track:old"]"#));
         assert!(disk.clone().tracks().unwrap().unwrap().contains("https://i.scdn.co/image/o"), "kept");
+    }
+
+    fn spotify_ready(h: &mut Hub) {
+        let mut ready = spotify_json(&spotify::Status::off("x"));
+        ready["state"] = "ready".into();
+        h.spotify_status(ready, 0);
+    }
+    fn found(id: &str) -> Done {
+        Done::Tracks(vec![spotify::Track { uri: format!("spotify:track:{id}"), title: "T".into(), artist: "A".into(), ms: 60_000, art: None }])
+    }
+    const TRACK: &str = "4uLU6hMCjMI75M1A2tKUQC";
+
+    /// Requirements: RP-102 (#160): a track put in the plan is looked up first, as one added at the end.
+    #[test]
+    fn a_new_spotify_track_can_be_put_in_the_plan() {
+        let (mut h, id) = hub();
+        spotify_ready(&mut h);
+        let out = h.line(id, &format!("LOADBG 1-60 spotify:track:{TRACK} PLAN 1"), 0);
+        assert!(out.lines.is_empty() && out.jobs.len() == 1, "{out:?}");
+        let out = h.spotify_done(out.jobs[0].clone(), found(TRACK), 10);
+        assert_eq!(lines(&out)[0], "202 LOADBG OK");
+    }
+
+    /// Requirements: RP-22 (#160).
+    #[test]
+    fn a_command_resent_while_spotify_is_asked_runs_once() {
+        let (mut h, id) = hub();
+        spotify_ready(&mut h);
+        h.line(id, "HELLO 0.1 desk", 0);
+        let load = format!("REQ 7 LOADBG 1-60 spotify:track:{TRACK}");
+        let job = h.line(id, &load, 0).jobs.remove(0);
+        assert!(h.line(id, &load, 10).jobs.is_empty(), "it is on its way");
+        // The screen comes back on a new connection and sends it again: the answer goes there.
+        h.disconnect(id);
+        let id = h.connect();
+        h.line(id, "HELLO 0.1 desk", 20);
+        assert!(h.line(id, &load, 20).jobs.is_empty());
+        let out = h.spotify_done(job, found(TRACK), 30);
+        assert_eq!(out.lines, [(id, "RES 7 202 LOADBG OK".to_string())]);
+        assert_eq!(lines(&h.line(id, &load, 40)), ["RES 7 202 LOADBG OK"]);
+        assert_eq!(h.core.channels[&1].lanes[&60].entries(), 1);
+    }
+
+    /// Requirements: RP-64 (#160): a file that is not here is missing after a restart too, until it turns up.
+    #[test]
+    fn a_song_the_folder_lacks_is_missing_after_a_restart() {
+        let disk = MemStore::default();
+        let (mut h, id) = hub();
+        h = h.with_store(Box::new(disk.clone()));
+        h.line(id, "LOADBG 1-60 goals/a", 0);
+        let mut h = Hub::new(crate::script::standard());
+        h.restore(serde_json::from_str(&disk.state().unwrap()).unwrap());
+        let id = h.connect();
+        h.line(id, "SUBSCRIBE", 0);
+        let cue = |h: &Hub| h.core.info(Some(Addr { channel: 1, layer: Some(60) }), 0).unwrap()["background"].clone();
+        assert_eq!(cue(&h)["missing"], true);
+        let change = MediaChange { added: vec![("goals/a".into(), ClipInfo { length: 1_000, ..Default::default() })], ..Default::default() };
+        assert!(lines(&h.media(&change, 0)).contains(&"101 LOADBG"), "the lane's screens hear that it is there");
+        assert!(cue(&h).get("missing").is_none());
+    }
+
+    /// Requirements: RP-17 (#160): a song that failed as the next press came does not end the one that press started.
+    #[test]
+    fn a_failure_of_an_earlier_song_is_dropped() {
+        let (mut h, id) = hub();
+        let lane = Addr { channel: 1, layer: Some(60) };
+        h.line(id, "PLAY 1-60 goals/a", 0);
+        h.line(id, "STOP 1-60", 10);
+        h.line(id, "PLAY 1-60 goals/a", 10);
+        assert!(h.failed_take(lane, 1, 20).lines.is_empty());
+        assert!(lines(&h.failed_take(lane, 2, 20))[1].contains("FAILED"));
     }
 }

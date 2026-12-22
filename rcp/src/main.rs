@@ -306,7 +306,7 @@ async fn main() -> std::io::Result<()> {
     }
     let r = tokio::select! {
         r = serve_with(shared.clone(), tcp, wsl, web, more) => r,
-        _ = tokio::signal::ctrl_c() => Ok(()),
+        _ = told_to_stop() => Ok(()),
     };
     shared
         .act(|hub, _| {
@@ -317,6 +317,19 @@ async fn main() -> std::io::Result<()> {
     // The Spotify player's browser and its tap go with the server.
     shutdown(spotify);
     r
+}
+
+/// Ctrl-C, or the system's word to stop (`systemctl stop`, a shutdown): the state is written and the player's browser goes.
+async fn told_to_stop() {
+    #[cfg(unix)]
+    if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 #[cfg(feature = "spotify")]
@@ -485,9 +498,9 @@ fn list_outputs() -> ! {
 async fn on_report(s: &Shared, r: rcp::sound::Report) {
     use rcp::sound::Report;
     match r {
-        Report::Failed { lane, error } => {
+        Report::Failed { lane, take, error } => {
             eprintln!("sound: {lane}: {error}");
-            s.act(|hub, now| hub.failed(lane, now)).await;
+            s.act(|hub, now| hub.failed_take(lane, take, now)).await;
         }
         Report::Position { lane, take, ms, length } => s.act(|hub, now| hub.position(lane, take, ms, length, now)).await,
         Report::Switched { lane, take } => s.act(|hub, now| hub.switched(lane, take, now)).await,

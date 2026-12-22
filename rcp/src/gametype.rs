@@ -387,17 +387,9 @@ fn channels_lacking(core: &Core, gt: &GameType) -> Result<(), Refused> {
     }
 }
 
-/// The lanes with a song playing, paused or covered; one held by a STOP does not count.
+/// The lanes in use, by name (see [`Core::playing`]).
 fn playing(core: &Core) -> Vec<String> {
-    core.channels
-        .iter()
-        .flat_map(|(c, ch)| {
-            ch.lanes
-                .iter()
-                .filter(|(n, l)| l.fg.is_some() && !core.held(Addr { channel: *c, layer: Some(**n) }))
-                .map(move |(n, _)| format!("{c}-{n}"))
-        })
-        .collect()
+    core.playing().iter().map(Addr::to_string).collect()
 }
 
 /// Whether a clip can be played here: in the media folder, or a Spotify track while Spotify is on.

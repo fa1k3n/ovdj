@@ -119,7 +119,8 @@ pub enum LaneOp {
         look: LaneLook,
     },
     Remove(Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`,
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF]
+    /// [COLOR c] [ICON i] [PAD ON|OFF]`,
     /// any of them.
     Set {
         addr: Addr,

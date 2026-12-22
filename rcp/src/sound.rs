@@ -211,7 +211,7 @@ pub fn resolve(name: &str, found: &[Found]) -> Result<String, String> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Report {
     /// The song in this lane cannot play; the core ends it `FAILED`.
-    Failed { lane: Addr, error: String },
+    Failed { lane: Addr, take: u64, error: String },
     /// Output `output` (from 1) of the channel changed.
     Output { channel: u32, output: usize, health: Health },
     /// Where the lane's playing song is (every [`REPORT`] ms), and the file's real length when known.
@@ -576,7 +576,7 @@ impl<D: Device> Sound<D> {
                 self.lanes.entry(lane).or_default().now = Some(Playing::new(voice, fade, then, paused, true, clip, song));
             }
             Ok(None) => {}
-            Err(e) => reports.push(Report::Failed { lane, error: format!("{clip} {e}") }),
+            Err(e) => reports.push(Report::Failed { lane, take: self.lanes.get(&lane).map_or(0, |l| l.take), error: format!("{clip} {e}") }),
         }
     }
 
@@ -584,7 +584,6 @@ impl<D: Device> Sound<D> {
         self.channels.entry(c).or_insert(ChannelSound { target: None, duck: Ramp::at(1.0), master: Ramp::at(1.0), curve: Curve::default() })
     }
 
-    /// Carry out one instruction; a song that cannot play is reported.
     /// The gain that makes `clip` as loud as the channel wants its songs; 1 when it wants nothing, or does not know.
     fn matched(&self, channel: u32, clip: &str) -> f32 {
         let target = self.channels.get(&channel).and_then(|c| c.target);
@@ -607,6 +606,7 @@ impl<D: Device> Sound<D> {
         10f64.powf(db / 20.0) as f32
     }
 
+    /// Carry out one instruction; a song that cannot play is reported.
     pub fn apply(&mut self, a: &Audio, now: u64) -> Vec<Report> {
         let mut reports = Vec::new();
         match a {
@@ -642,7 +642,7 @@ impl<D: Device> Sound<D> {
                         self.lanes.get_mut(lane).expect("lane").now = Some(Playing::new(voice, fade, Then::Play, false, false, clip, song));
                     }
                     Ok(None) => {} // no output now; the hub replays it when the output is back
-                    Err(error) => reports.push(Report::Failed { lane: *lane, error }),
+                    Err(error) => reports.push(Report::Failed { lane: *lane, take: self.lanes[lane].take, error }),
                 }
             }
             Audio::Next { lane, next } => {
@@ -742,6 +742,22 @@ impl<D: Device> Sound<D> {
                     let l = self.lanes.get_mut(&a).expect("lane");
                     if let Some(p) = l.now.iter_mut().chain(l.leaving.iter_mut()).nth(i) {
                         p.song.go(g, GAIN_MS, now);
+                    }
+                }
+            }
+            Audio::Rename { clip, to } => {
+                if let Some(g) = self.gains.remove(clip) {
+                    self.gains.insert(to.clone(), g);
+                }
+                let follow = |c: &mut String| {
+                    if c == clip {
+                        c.clone_from(to);
+                    }
+                };
+                for l in self.lanes.values_mut() {
+                    for p in l.now.iter_mut().chain(&mut l.leaving) {
+                        follow(&mut p.clip);
+                        p.next.iter_mut().for_each(follow);
                     }
                 }
             }
@@ -1282,7 +1298,7 @@ mod tests {
         let mut s = sound();
         s.device.bad.push(PathBuf::from("/media/goals/bad.wav"));
         let r = s.apply(&start(60, "missing/x", 0), 0);
-        assert!(matches!(&r[..], [Report::Failed { lane, error }] if *lane == at(60) && error.contains("no such file")), "{r:?}");
+        assert!(matches!(&r[..], [Report::Failed { lane, take: 1, error }] if *lane == at(60) && error.contains("no such file")), "{r:?}");
         let r = s.apply(&start(60, "goals/bad", 0), 0);
         assert!(matches!(&r[..], [Report::Failed { error, .. }] if error.contains("decoded")), "{r:?}");
         // With no output, a good file is no failure: the hub replays it when the output is back.
@@ -1473,7 +1489,7 @@ mod tests {
     fn a_spotify_track_that_cannot_play_is_reported() {
         let mut s = sound();
         let r = s.apply(&start(60, "spotify:track:bad", 0), 0);
-        assert!(matches!(&r[..], [Report::Failed { lane, error }] if *lane == at(60) && error.contains("refused")), "{r:?}");
+        assert!(matches!(&r[..], [Report::Failed { lane, error, .. }] if *lane == at(60) && error.contains("refused")), "{r:?}");
         // Without Spotify in the device, every Spotify track fails.
         struct NoSpotify;
         impl Device for NoSpotify {
@@ -1576,5 +1592,19 @@ mod tests {
         g.set(&volume(Curve::Linear, Move { from: 1.0, to: 0.0, ms: 0 }), 1000);
         let v = frames(&mut g, 7);
         assert_eq!(v[..6].iter().map(|x| (x * 10.0).round() / 10.0).collect::<Vec<_>>(), [1.0, 0.8, 0.6, 0.4, 0.2, 0.0]);
+    }
+
+    /// Requirements: RP-108 (#160): a renamed song keeps its level, the one that plays too.
+    #[test]
+    fn a_renamed_song_keeps_its_own_level() {
+        let mut s = sound();
+        s.apply(&Audio::Gain { clip: "quiet".into(), db: Some(-20.0) }, 0);
+        s.apply(&start(60, "quiet", 0), 0);
+        s.apply(&Audio::Rename { clip: "quiet".into(), to: "slow".into() }, 100);
+        assert_eq!(gain(&s, 1, 1_000), "gain 0.10", "nothing is heard of it");
+        s.apply(&start(50, "slow", 0), 1_000);
+        assert_eq!(gain(&s, 2, 1_100), "gain 0.10");
+        s.apply(&Audio::Gain { clip: "slow".into(), db: None }, 2_000);
+        assert_eq!((gain(&s, 1, 3_000), gain(&s, 2, 3_000)), ("gain 1.00".into(), "gain 1.00".into()));
     }
 }
