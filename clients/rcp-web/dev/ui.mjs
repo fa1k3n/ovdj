@@ -65,6 +65,7 @@ try {
     await hook('/fake/play?lane=1-20&at=30000');
     await page.waitForSelector('#pz:not([hidden])');
     assert.equal(await page.textContent('#pz'), '❚❚ Pause');
+    assert.equal(await page.textContent('[data-play="1-20"] .st'), 'PLAYING', 'the pad says no time: that is the header\'s (#163)');
     const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ })).newPage();
     await other.goto(BASE + '/');
     await other.waitForSelector('#pz:not([hidden])');

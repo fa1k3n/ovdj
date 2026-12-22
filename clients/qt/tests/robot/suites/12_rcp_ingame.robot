@@ -40,9 +40,17 @@ A Tap Plays A Pad And A Tap While It Plays Stops It
     Text Should Be    rcp-pad-state-1-60    CUED
     Click    rcp-pad-1-60
     RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
-    Text Should Contain    rcp-pad-state-1-60    PLAYING ·
+    # the pad says its state and no time: that is the header's (#163)
+    Text Should Be    rcp-pad-state-1-60    PLAYING
     Text Should Be    rcp-np-title    Rock The Rink
+    Text Should Contain    rcp-np-time    0:01 /
     Take Screenshot    playing
+    RCP Send    PAUSE 1-60
+    Text Should Be    rcp-pad-state-1-60    PAUSED
+    Text Should Contain    rcp-np-time    /
+    Take Screenshot    paused
+    RCP Send    RESUME 1-60
+    Text Should Be    rcp-pad-state-1-60    PLAYING
     Click    rcp-pad-1-60
     RCP Log Should Contain    → STOP 1-60 MIX 800
     Text Should Be    rcp-np-title    Nothing playing    timeout=5s
