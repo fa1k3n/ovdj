@@ -99,6 +99,8 @@ public:
             out = res + (gamesRefused ? QString("501 MATCH FAILED\r\n")
                                       : QString("201 MATCH OK\r\n[{\"id\":\"1195846\",\"time\":\"10:30\",\"home\":\"Testby HC\",\"away\":\"Provstads IF\","
                                                 "\"league\":\"U14 Grupp B\",\"arena\":\"Testhallen\",\"status\":\"later\"}]\r\n"));
+        else if (cmd.startsWith("GAIN locked/"))
+            out = res + "403 GAIN ERROR\r\n";
         else if (name == "PING")
             out = res + "201 PING OK\r\nPONG\r\n";
         else
@@ -311,6 +313,40 @@ private slots:
         QVERIFY(gotCommand("GAIN pause/organ NONE"));
         push("GAIN", R"({"seq":41,"clip":"pause/organ","db":0})");
         QVERIFY(QTest::qWaitFor([&] { return !views->gains().contains("pause/organ"); }, 2000));
+    }
+
+    // Quick steps on a level all count (#180): each goes on from the last level asked for, until the server has told what it is.
+    // Requirements: DC-66
+    void quickStepsOnALevelAllCount() {
+        const auto answered = [&](const QString &c) {
+            // a command sent after it has come back: so has its answer
+            return gotCommand(c) && [&] {
+                bool back = false;
+                client->request("PING", [&](const RcpMessage &) { back = true; });
+                return QTest::qWaitFor([&] { return back; }, 2000);
+            }();
+        };
+        views->nudgeGain("pause/organ", -1);
+        views->nudgeGain("pause/organ", -1);
+        views->nudgeGain("pause/organ", -0.1);
+        QVERIFY(answered("GAIN pause/organ -2.1"));
+        QVERIFY(fake->commands().contains("GAIN pause/organ -1.0") && fake->commands().contains("GAIN pause/organ -2.0"));
+        // answered, but not told yet: still from what was asked for
+        views->nudgeGain("pause/organ", -1);
+        QVERIFY(answered("GAIN pause/organ -3.1"));
+        push("GAIN", R"({"seq":40,"clip":"pause/organ","db":-3.1})");
+        QVERIFY(QTest::qWaitFor([&] { return views->gains().value("pause/organ").toDouble() == -3.1; }, 2000));
+        // another screen changes it: from there
+        push("GAIN", R"({"seq":41,"clip":"pause/organ","db":4})");
+        QVERIFY(QTest::qWaitFor([&] { return views->gains().value("pause/organ").toDouble() == 4; }, 2000));
+        views->nudgeGain("pause/organ", 1);
+        QVERIFY(gotCommand("GAIN pause/organ 5.0"));
+        // refused: from what it was
+        views->nudgeGain("locked/song", -1);
+        QVERIFY(answered("GAIN locked/song -1.0"));
+        fake->lines.clear();
+        views->nudgeGain("locked/song", -1);
+        QVERIFY(gotCommand("GAIN locked/song -1.0"));
     }
 
     // Requirements: DC-55

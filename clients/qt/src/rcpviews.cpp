@@ -28,6 +28,13 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
         emit waveformsChanged();
     };
     connect(client, &RcpClient::subscribed, this, forget);
+    // the state is told anew, and what was asked for before is never answered
+    connect(client, &RcpClient::subscribed, this, [this] { m_askedGains.clear(); });
+    connect(client, &RcpClient::event, this, [this](const QString &name, const QJsonObject &b) {
+        const QString clip = b.value("clip").toString();
+        if (name == "GAIN" && m_askedGains.value(clip).open == 0)
+            m_askedGains.remove(clip);
+    });
     connect(client, &RcpClient::event, this, [forget](const QString &name) {
         if (name == "MEDIA")
             forget();
@@ -43,13 +50,18 @@ void RcpViews::send(const QString &cmd, const QString &what, Then then) {
     const QString id = m_client->request(cmd, [this, what, then](const RcpMessage &m) {
         if (then)
             then(m);
-        else if (m.code == 503)
-            emit toast("This screen may not do that (pair it with the server)");
-        else if (!m.ok())
-            emit toast(QString("%1: %2").arg(what, reason(m)));
+        else
+            refusal(m, what);
     });
     if (id.isEmpty())
         emit toast(what + ": not connected to the server");
+}
+
+void RcpViews::refusal(const RcpMessage &m, const QString &what) {
+    if (m.code == 503)
+        emit toast("This screen may not do that (pair it with the server)");
+    else if (!m.ok())
+        emit toast(QString("%1: %2").arg(what, reason(m)));
 }
 
 QJsonObject RcpViews::lane(const QString &addr) const {
@@ -322,10 +334,25 @@ void RcpViews::setGain(const QString &clip, double db) {
     if (clip.isEmpty())
         return;
     db = std::clamp(std::round(db * 10) / 10, -20.0, 10.0);
-    send(QString("GAIN %1 %2").arg(RcpLine::quote(clip), db == 0 ? QString("NONE") : QString::number(db, 'f', 1)), "Level");
+    const QString cmd = QString("GAIN %1 %2").arg(RcpLine::quote(clip), db == 0 ? QString("NONE") : QString::number(db, 'f', 1));
+    if (m_client->connected()) {
+        AskedGain &a = m_askedGains[clip];
+        a.db = db;
+        ++a.open;
+    }
+    send(cmd, "Level", [this, clip](const RcpMessage &m) {
+        const auto a = m_askedGains.find(clip);
+        // the event follows the answer; none does when it was refused, or was that already
+        if (a != m_askedGains.end() && --a->open <= 0 && (!m.ok() || qFuzzyCompare(1 + a->db, 1 + m_game->gains().value(clip).toDouble())))
+            m_askedGains.erase(a);
+        refusal(m, "Level");
+    });
 }
 
-void RcpViews::nudgeGain(const QString &clip, double deltaDb) { setGain(clip, m_game->gains().value(clip).toDouble() + deltaDb); }
+void RcpViews::nudgeGain(const QString &clip, double deltaDb) {
+    const auto a = m_askedGains.constFind(clip);
+    setGain(clip, (a != m_askedGains.constEnd() ? a->db : m_game->gains().value(clip).toDouble()) + deltaDb);
+}
 
 QVariantMap RcpViews::spotify() const {
     return m_client->state().value("streaming").toObject().value("spotify").toObject().toVariantMap();
