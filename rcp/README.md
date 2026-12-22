@@ -153,7 +153,7 @@ Topic `STATE`. Sent when the media folder changed:
 
 After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
 
-**Style, tempo and when it was added (#134).** `CINF` also has `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
+**Style, tempo and when it was added (#134).** `CINF` also has `"isrc"` (the recording's code, from the tag, #176), `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
 `©gen`; the first of several), `"tempo"` (whole beats a minute) and `"added"` (Unix seconds), each left out when it is
 not known. The tempo is the file's BPM tag, else measured in the background in the same reading as the loudness; a song
 goes as well at half or twice its tempo, so a slow or very fast one may be given the other. A streaming service's songs
@@ -428,7 +428,9 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
 | `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
-| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK` or `TRACKS`, e.g. `APPLEMUSIC`) |
+| `STREAMING FIND clip` | (#176) Which Spotify track is this file? `201` and at most 10 suggestions, the likeliest first, `[{"clip","title","artist","length","art","by","longer"}]`: `by` is `isrc` (the recording's code in the file's tag) or `name` (artist and title), `longer` how many ms the track is longer than the file (below 0: shorter). `[]` when Spotify has nothing like it. `404` no such file, `503` not logged in or Spotify not reached. Nothing is kept: it only suggests |
+| `STREAMING MATCH clip <url\|uri>\|NONE` | (#176) The DJ says which track the file is, or that it has none. `202`, and `MEDIA` names the file when that is news. `403` when it is not a track's link, `404` no such file. Works with Spotify off too |
+| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK`, `TRACKS`, `FIND` or `MATCH`, e.g. `APPLEMUSIC`) |
 
 `state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
 `ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
@@ -437,6 +439,11 @@ and `INFO` (without an address), the same object as the event's. Every Spotify c
 `503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` answers still). The server listens on 127.0.0.1:8898 for the browser coming back
 from the sign in, when that browser runs on the server's machine; else a screen catches it and passes it on with
 `STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
+
+A file's confirmed Spotify track is `"spotify"` in `CINF` and `MEDIA LIST`; a file without one simply has none. It is kept in
+`DATA/rcp-spotify-matches.json` by the file's own mark (its content), so it holds when the file is renamed, and it is only
+the track's address. It stays on this computer: no session, game type or export has it. A song is looked up only
+when a screen asks; the library is never gone through.
 
 A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
 `PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `STREAMING LINK` gives (`CINF`

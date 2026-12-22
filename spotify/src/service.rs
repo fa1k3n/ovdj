@@ -355,6 +355,20 @@ impl Spotify {
         Err("This server is built without Spotify".into())
     }
 
+    /// The tracks a file may be, the likeliest first (#176); none when Spotify has nothing like it.
+    pub async fn find(&self, want: &crate::Wanted) -> Result<Vec<crate::Found>, String> {
+        if self.sim {
+            return if self.status().state == "ready" { Ok(crate::sim_find(want)) } else { Err("Log in to Spotify first".into()) };
+        }
+        #[cfg(feature = "browser")]
+        {
+            let token = self.access().await?;
+            webapi::find(&self.http, &token, want).await
+        }
+        #[cfg(not(feature = "browser"))]
+        Err("This server is built without Spotify".into())
+    }
+
     /// Start a track at `start` seconds (SP-01). Gives the samples to play; nothing when simulated or failed.
     #[cfg(feature = "audio")]
     pub fn play(&self, uri: &str, start: f64) -> Option<PcmSource> {

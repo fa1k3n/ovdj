@@ -428,6 +428,14 @@ pub trait Store: Send {
     fn put_tracks(&mut self, _json: String) -> Result<(), String> {
         Ok(())
     }
+    /// The Spotify tracks confirmed for files, as JSON (see [`Matches`]); None when there are none yet.
+    fn matches(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// Keep them, at once.
+    fn put_matches(&mut self, _json: String) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// The streaming tracks the server has learned (from `STREAMING LINK`, and the lengths it asked for), so their
@@ -436,6 +444,14 @@ pub trait Store: Send {
 pub struct Tracks {
     pub version: u32,
     pub tracks: Vec<SavedTrack>,
+}
+
+/// The files whose Spotify track the DJ confirmed on this computer (#176): the file's mark → `spotify:track:…`, and nothing
+/// else of Spotify's. It stays here: no session, game type or export has it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Matches {
+    pub version: u32,
+    pub matches: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -471,6 +487,8 @@ pub const STATE_FILE: &str = "rcp-state.json";
 pub const SCREENS_FILE: &str = "rcp-screens.json";
 /// The streaming tracks learned (#42).
 pub const TRACKS_FILE: &str = "rcp-streaming-tracks.json";
+/// The files' Spotify tracks, confirmed here (#176).
+pub const MATCHES_FILE: &str = "rcp-spotify-matches.json";
 const SESSION_EXT: &str = ".rcp.json";
 
 impl DiskStore {
@@ -580,6 +598,19 @@ impl Store for DiskStore {
         let path = self.data.join(TRACKS_FILE);
         ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
+
+    fn matches(&mut self) -> Result<Option<String>, String> {
+        match ovdj_store::load::<serde_json::Value>(&self.data.join(MATCHES_FILE)) {
+            Loaded::Missing => Ok(None),
+            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
+            Loaded::Broken(why) => Err(why),
+        }
+    }
+
+    fn put_matches(&mut self, json: String) -> Result<(), String> {
+        let path = self.data.join(MATCHES_FILE);
+        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
+    }
 }
 
 /// A store in memory, shared by its clones (so a test can restart the hub on the same "disk").
@@ -591,6 +622,7 @@ struct Mem {
     state: Option<String>,
     screens: Option<String>,
     tracks: Option<String>,
+    matches: Option<String>,
     sessions: BTreeMap<String, SessionFile>,
     clock: u64,
 }
@@ -621,6 +653,13 @@ impl Store for MemStore {
     }
     fn put_tracks(&mut self, json: String) -> Result<(), String> {
         self.mem().tracks = Some(json);
+        Ok(())
+    }
+    fn matches(&mut self) -> Result<Option<String>, String> {
+        Ok(self.mem().matches.clone())
+    }
+    fn put_matches(&mut self, json: String) -> Result<(), String> {
+        self.mem().matches = Some(json);
         Ok(())
     }
     fn list(&mut self) -> Vec<SessionFile> {

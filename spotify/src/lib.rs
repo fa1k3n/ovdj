@@ -173,6 +173,63 @@ pub fn sim_tracks(link: &Link) -> Vec<Track> {
     }
 }
 
+/// A file to find on Spotify (#176).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wanted {
+    pub title: String,
+    /// Empty when the file does not say.
+    pub artist: String,
+    pub ms: u64,
+    pub isrc: Option<String>,
+}
+
+/// A track that may be the one wanted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub track: Track,
+    /// Found by the recording's code, not by its name. A code can still be wrong in a file's tag.
+    pub isrc: bool,
+}
+
+/// The likeliest first: by the recording's code, then the same title, the same artist, and the nearest in length. A live take or
+/// a remaster has a title of its own, and goes after.
+pub fn likeliest(want: &Wanted, found: &mut [Found]) {
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let (title, artist) = (plain(&want.title), plain(&want.artist));
+    // "Song (feat. X)" and "Song - Radio Edit" are nearer than another song.
+    let start = |s: &str| plain(s.split(['(', '[']).next().unwrap_or(s).split(" - ").next().unwrap_or(s));
+    found.sort_by_key(|f| {
+        let t = plain(&f.track.title);
+        let title = if t == title {
+            0
+        } else if start(&f.track.title) == start(&want.title) {
+            1
+        } else {
+            2
+        };
+        (!f.isrc, title, plain(&f.track.artist) != artist, f.track.ms.abs_diff(want.ms))
+    });
+}
+
+/// Made-up suggestions for the simulation: the song, a live take and a remaster; none for a title with "unknown" in it.
+pub fn sim_find(want: &Wanted) -> Vec<Found> {
+    if want.title.to_lowercase().contains("unknown") {
+        return Vec::new();
+    }
+    let id: String = want.title.chars().filter(char::is_ascii_alphanumeric).take(21).collect();
+    let one = |n: usize, title: String, ms: u64, isrc: bool| Found {
+        track: Track { uri: format!("spotify:track:{n}{id:0>21}"), title, artist: want.artist.clone(), ms, art: Some(SIM_ART.into()) },
+        isrc,
+    };
+    let mut all = vec![
+        one(1, format!("{} - Live", want.title), want.ms + 12_000, false),
+        one(2, format!("{} - Remastered", want.title), want.ms + 900, false),
+        one(3, want.title.clone(), want.ms + 200, want.isrc.is_some()),
+    ];
+    likeliest(want, &mut all);
+    all
+}
+
 /// In the simulation, a track whose ID starts with 0000 is not available.
 pub fn sim_unavailable(uri: &str) -> bool {
     uri.rsplit(':').next().is_some_and(|id| id.starts_with("0000"))
@@ -333,6 +390,39 @@ mod tests {
         );
         assert_eq!(sim_tracks(&parse_link(&format!("spotify:album:{ID}")).unwrap()).len(), 3);
         assert!(sim_unavailable("spotify:track:0000U6hMCjMI75M1A2tKUQ") && !sim_unavailable(&t[0].uri));
+    }
+
+    /// RP-117.
+    #[test]
+    fn the_likeliest_track_comes_first() {
+        let want = Wanted { title: "Rock The Rink".into(), artist: "The Zambonis".into(), ms: 100_000, isrc: None };
+        let f = |title: &str, artist: &str, ms, isrc| Found {
+            track: Track { uri: format!("{title}/{artist}/{ms}"), title: title.into(), artist: artist.into(), ms, art: None },
+            isrc,
+        };
+        let mut all = vec![
+            f("Another Song", "The Zambonis", 100_000, false),
+            f("Rock the Rink (Live)", "The Zambonis", 100_000, false),
+            f("Rock The Rink", "A Cover Band", 100_000, false),
+            f("Rock the rink", "the zambonis", 104_000, false),
+            f("Rock The Rink", "The Zambonis", 100_300, false),
+            f("Rink Rock", "Zambonis", 90_000, true),
+        ];
+        likeliest(&want, &mut all);
+        let order: Vec<&str> = all.iter().map(|f| f.track.uri.as_str()).collect();
+        assert_eq!(
+            order,
+            [
+                "Rink Rock/Zambonis/90000",
+                "Rock The Rink/The Zambonis/100300",
+                "Rock the rink/the zambonis/104000",
+                "Rock The Rink/A Cover Band/100000",
+                "Rock the Rink (Live)/The Zambonis/100000",
+                "Another Song/The Zambonis/100000"
+            ]
+        );
+        let sim = sim_find(&want);
+        assert!(sim[0].track.title == want.title && sim.iter().all(|f| parse_link(&f.track.uri).is_some()));
     }
 
     #[test]

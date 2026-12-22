@@ -43,7 +43,7 @@ const PROGRESS: Duration = Duration::from_millis(500);
 const EDGE: u64 = 64 * 1024;
 const CACHE_VERSION: u32 = 1;
 /// What is read from a file's tags: an entry of the cache from before something new was, is read again.
-const READS: u32 = 2;
+const READS: u32 = 3;
 
 /// One file in the index.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -67,6 +67,9 @@ pub struct Entry {
     /// Beats a minute, from the tag or measured ([`crate::tempo`]); 0: measured, and none found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tempo: Option<u32>,
+    /// The recording's code, from the tag (#176): 12 letters and digits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isrc: Option<String>,
     /// When it was first seen, seconds since 1970; the file's own time for those there from the beginning.
     #[serde(default)]
     pub added: u64,
@@ -86,6 +89,8 @@ impl Entry {
             art: None,
             style: self.style.clone(),
             tempo: self.tempo.filter(|t| *t > 0),
+            isrc: self.isrc.clone(),
+            mark: Some(self.hash.clone()),
             added: self.added,
         }
     }
@@ -389,6 +394,7 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
     let bpm =
         |k| tag.and_then(|t| t.get_string(k)).and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()).filter(|b| (30.0..=300.0).contains(b));
     let tempo = bpm(ItemKey::Bpm).or_else(|| bpm(ItemKey::IntegerBpm)).map(|b| b.round() as u32);
+    let isrc = tag.and_then(|t| t.get_string(ItemKey::Isrc)).and_then(isrc);
     let length = tagged.properties().duration().as_millis() as u64;
     let hash = hash(path, f.size).map_err(|e| e.to_string())?;
     Ok(Entry {
@@ -402,10 +408,24 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
         loudness: None,
         style,
         tempo,
+        isrc,
         added: 0,
         reads: READS,
         missing: false,
     })
+}
+
+/// An ISRC as it is written on its own: two letters, three letters or digits, seven digits, in capitals. The first of several;
+/// None when it is not one.
+fn isrc(tag: &str) -> Option<String> {
+    let one = tag.split([';', '/', ',', '\0']).map(str::trim).find(|s| !s.is_empty())?;
+    let s: String = one.chars().filter(|c| !matches!(c, '-' | ' ' | '.')).collect::<String>().to_ascii_uppercase();
+    let b = s.as_bytes();
+    let ok = b.len() == 12
+        && b[..2].iter().all(u8::is_ascii_uppercase)
+        && b[2..5].iter().all(u8::is_ascii_alphanumeric)
+        && b[5..].iter().all(u8::is_ascii_digit);
+    ok.then_some(s)
 }
 
 /// SHA-256 over the size and the first and last 64 KiB (the whole file when it is smaller), 128 bits in hex.
@@ -594,8 +614,33 @@ mod tests {
         let added = ix.clips()["goals/horn"].added;
         assert_eq!(
             ix.clips()["goals/horn"],
-            ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()), art: None, added, ..Default::default() }
+            ClipInfo {
+                length: 1_500,
+                title: Some("Goal Horn".into()),
+                artist: Some("The Rink".into()),
+                mark: Some(ix.entry("goals/horn").unwrap().hash.clone()),
+                added,
+                ..Default::default()
+            }
         );
+    }
+
+    /// Requirements: RP-117.
+    #[test]
+    fn a_tag_gives_the_isrc_when_it_is_one() {
+        let dir = tempfile::tempdir().unwrap();
+        for (file, code) in [("a.wav", "se-abc-12-34567"), ("b.wav", "SEABC1234567; USXYZ7654321"), ("c.wav", "unknown")] {
+            let f = dir.path().join(file);
+            wav(&f, 1_000, file.as_bytes()[0]);
+            let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
+            tag.insert_text(ItemKey::Isrc, code.into());
+            tag.save_to_path(&f, lofty::config::WriteOptions::default()).unwrap();
+        }
+        let mut ix = MediaIndex::open(dir.path(), None);
+        ix.scan();
+        let of = |c: &str| ix.clips()[c].isrc.clone();
+        assert_eq!((of("a").as_deref(), of("b").as_deref(), of("c")), (Some("SEABC1234567"), Some("SEABC1234567"), None));
+        assert_eq!(ix.clips()["a"].json("a")["isrc"], "SEABC1234567");
     }
 
     /// Requirements: RP-111.

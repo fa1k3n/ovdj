@@ -60,6 +60,10 @@ pub enum StreamingOp {
     /// `STREAMING TRACKS`: every streaming track the server knows (from links, and tracks cued or played), with
     /// title and artist (#42).
     Tracks,
+    /// `STREAMING FIND clip`: the Spotify tracks a file may be, the likeliest first (#176).
+    Find(String),
+    /// `STREAMING MATCH clip link|NONE`: this is the file's Spotify track, or it has none.
+    Match(String, Option<String>),
 }
 
 /// What `STREAMING <service> …` asks of the service.
@@ -1037,7 +1041,7 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
     })
 }
 
-/// `STREAMING [LINK url | TRACKS | <service> [LOGIN | CODE url | LOGOUT]]`. Any other word can name a service
+/// `STREAMING [LINK url | TRACKS | FIND clip | MATCH clip link|NONE | <service> [LOGIN | CODE url | LOGOUT]]`. Any other word can name a service
 /// here; the hub answers 404 for one it does not have.
 fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     let Some(first) = p.first() else { return Ok(StreamingOp::Status) };
@@ -1051,6 +1055,20 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     }
     if first == "TRACKS" {
         return if p.len() == 1 { Ok(StreamingOp::Tracks) } else { Err(Refusal::Bad) };
+    }
+    if first == "FIND" {
+        return match p {
+            [_] => Err(Refusal::Missing),
+            [_, clip] => Ok(StreamingOp::Find(clip.clone())),
+            _ => Err(Refusal::Bad),
+        };
+    }
+    if first == "MATCH" {
+        return match p {
+            [_] | [_, _] => Err(Refusal::Missing),
+            [_, clip, to] => Ok(StreamingOp::Match(clip.clone(), Some(to.clone()).filter(|t| !t.eq_ignore_ascii_case("NONE")))),
+            _ => Err(Refusal::Bad),
+        };
     }
     let rest = &p[1..];
     let op = match rest.first().map(|w| w.to_ascii_uppercase()).as_deref() {
@@ -1375,6 +1393,8 @@ mod tests {
             "STREAMING SPOTIFY LOGIN",
             "STREAMING SPOTIFY LOGOUT",
             "STREAMING LINK spotify:track:x",
+            "STREAMING FIND goals/a",
+            "STREAMING MATCH goals/a NONE",
             "PAIR",
             "PAIRED",
             "UNPAIR x",
@@ -1593,6 +1613,11 @@ mod tests {
         assert_eq!(parse("STREAMING LINK a b").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING TRACKS").cmd, st(StreamingOp::Tracks));
         assert_eq!(parse("streaming tracks").cmd, st(StreamingOp::Tracks));
+        assert_eq!(parse("STREAMING FIND \"goals/my song\"").cmd, st(StreamingOp::Find("goals/my song".into())));
+        assert_eq!(parse("STREAMING MATCH goals/a spotify:track:x").cmd, st(StreamingOp::Match("goals/a".into(), Some("spotify:track:x".into()))));
+        assert_eq!(parse("STREAMING match goals/a none").cmd, st(StreamingOp::Match("goals/a".into(), None)));
+        assert_eq!((parse("STREAMING FIND").cmd, parse("STREAMING MATCH goals/a").cmd), (Err(Refusal::Missing), Err(Refusal::Missing)));
+        assert_eq!(parse("STREAMING MATCH goals/a x y").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING TRACKS rock").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING SPOTIFY PLAY").cmd, Err(Refusal::Bad));
