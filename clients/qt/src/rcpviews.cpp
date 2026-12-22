@@ -288,6 +288,22 @@ void RcpViews::setOut(const QString &clip, double sec) {
     sendPoints(clip, "OUT", length > 0 && ms >= length - 50 ? 0 : ms);
 }
 
+void RcpViews::setPoints(const QString &clip, double in, double out) {
+    if (clip.isEmpty())
+        return;
+    const qint64 length = m_client->clipLength(clip), a = qRound64(in * 1000);
+    qint64 b = qRound64(out * 1000);
+    if (length > 0 && b >= length - 50)
+        b = 0;
+    auto ms = [](qint64 v) { return v > 0 ? QString::number(v) : QString("NONE"); };
+    send(QString("POINTS %1 IN %2 OUT %3").arg(RcpLine::quote(clip), ms(a), ms(b)), "In and out", [this](const RcpMessage &m) {
+        if (m.code == 403)
+            emit toast("The in point comes before the out point");
+        else if (!m.ok())
+            emit toast("Points: " + reason(m));
+    });
+}
+
 void RcpViews::nudgeIn(const QString &clip, double deltaSec) {
     const QJsonObject p = m_game->points().value(clip).toObject();
     setIn(clip, p.value("in").toDouble() / 1000 + deltaSec);

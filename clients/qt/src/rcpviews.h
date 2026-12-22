@@ -50,6 +50,8 @@ class RcpViews : public QObject {
     Q_PROPERTY(QVariantMap points READ points NOTIFY changed)
     /// The song Media had last, to begin with when nothing plays (#138); empty at start.
     Q_PROPERTY(QString mediaSong MEMBER m_mediaSong NOTIFY mediaSongChanged)
+    /// The lane with the ring in Media, that E adds to (#132); empty at start.
+    Q_PROPERTY(QString mediaLane MEMBER m_mediaLane NOTIFY mediaLaneChanged)
     /// A lane sounds, is paused or is covered.
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     /// The score bar of the header: {home, away, homeCode, awayCode, top, clock}.
@@ -122,6 +124,8 @@ public:
     /// A song's own in or out point, s: what it has when it is added to any lane. At 0, or at the song's end: none.
     Q_INVOKABLE void setIn(const QString &clip, double sec);
     Q_INVOKABLE void setOut(const QString &clip, double sec);
+    /// Both at once (#132); an out point of 0, or at the song's end: none.
+    Q_INVOKABLE void setPoints(const QString &clip, double in, double out);
     /// Moves them by `deltaSec`; the out point from the song's end when it has none.
     Q_INVOKABLE void nudgeIn(const QString &clip, double deltaSec);
     Q_INVOKABLE void nudgeOut(const QString &clip, double deltaSec);
@@ -197,6 +201,7 @@ signals:
     void waveformsChanged();
     void linkedChanged();
     void mediaSongChanged();
+    void mediaLaneChanged();
     void toast(const QString &text);
     /// SESSION SAVE refused as the name is taken: "Replace it" is offered.
     void nameTaken(const QString &name);
@@ -220,7 +225,7 @@ private:
     QHash<QString, QVariantList> m_parts;
     void replace(const QString &addr, int entry, const QJsonObject &e, const QString &what);
     QStringList m_linked;
-    QString m_mediaSong;
+    QString m_mediaSong, m_mediaLane;
     QString m_link;
     QString songTitle(const QString &clip) const;
     /// The mixes of a lane, from its state now.

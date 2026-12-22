@@ -422,6 +422,13 @@ private slots:
         QVERIFY(gotCommand("POINTS pause/breathe OUT 149500"));
         views->nudgeIn("pause/breathe", 0.5);
         QVERIFY(gotCommand("POINTS pause/breathe IN 12500"));
+        // both at once (#132): one command, so that neither is refused for the other's old place
+        views->setPoints("pause/breathe", 21.5, 39);
+        QVERIFY(gotCommand("POINTS pause/breathe IN 21500 OUT 39000"));
+        views->setPoints("pause/breathe", 21.5, 0); // no out: to its end
+        QVERIFY(gotCommand("POINTS pause/breathe IN 21500 OUT NONE"));
+        views->setPoints("pause/breathe", 0, 179.99);
+        QVERIFY(gotCommand("POINTS pause/breathe IN NONE OUT NONE"));
         // a song without: the out point moves from its end
         views->nudgeOut("goals/rock-the-rink", -1);
         QVERIFY(gotCommand("POINTS goals/rock-the-rink OUT 197000"));
