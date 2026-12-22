@@ -77,6 +77,11 @@ public:
     Q_INVOKABLE void makeMixNext(const QString &addr, int mix);
     /// Moves a mix, whole, before mix `before` of a lane (the same or another).
     Q_INVOKABLE void moveMix(const QString &addr, int mix, const QString &to, int before);
+    /// Under a lane's name (#135): "4 songs · 5:40 · 2:15 left", or "· loops". While it plays what is left is laneLeft()'s.
+    /// `brief`: where there is little room, the number of songs is left out when there is more to say than the total.
+    Q_INVOKABLE QString laneNote(const QString &addr, bool brief) const;
+    /// What is left of a lane now, "2:15 left"; empty for one that loops.
+    Q_INVOKABLE QString laneLeft(const QString &addr) const;
     Q_INVOKABLE void removeMix(const QString &addr, int mix);
     /// Puts a song before mix `before` of a lane.
     Q_INVOKABLE void dropSong(const QString &clip, const QString &to, int before);

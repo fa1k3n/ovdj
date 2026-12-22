@@ -114,6 +114,8 @@ public:
     QJsonObject ovr() const { return m_ovr; }
     /// Where a lane's song is now, in ms (from its TIME events).
     qint64 position(const QString &addr) const { return posNow(addr); }
+    /// How long since the lanes were read, ms: what of a lane's `time` has gone by when it plays (#135).
+    qint64 sinceRead() const;
     /// A lane's song is playing (TIME events come for it).
     bool running(const QString &addr) const { return m_pos.value(addr).running; }
 
@@ -261,6 +263,7 @@ private:
     QVariantMap m_now, m_score, m_announce, m_sound, m_sheet;
     QString m_live;
     int m_tick = 0;
+    qint64 m_readAt = 0;
     QTimer m_ticker, m_refresh, m_rosterTimer;
     QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152)
 };

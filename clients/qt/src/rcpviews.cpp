@@ -371,6 +371,37 @@ int RcpViews::placeBefore(const QString &addr, int mix) const {
     return (mix >= 0 && mix < all.size() ? all[mix].first : all.isEmpty() ? 0 : all.last().first + all.last().size) + 1;
 }
 
+QString RcpViews::laneLeft(const QString &addr) const {
+    const QJsonObject l = lane(addr), fg = l.value("foreground").toObject();
+    const QJsonValue left = l.value("time").toObject().value("left");
+    if (!left.isDouble())
+        return {};
+    // it goes down while the lane plays for the arena, and in the pause before its next song
+    const bool runs = fg.isEmpty() ? l.value("delay").isDouble() : !fg.value("paused").toBool() && !fg.value("preview").toBool();
+    return mmss(std::max<qint64>(0, left.toInteger() - (runs ? m_game->sinceRead() : 0))) + " left";
+}
+
+QString RcpViews::laneNote(const QString &addr, bool brief) const {
+    const QList<LaneMix> mixes = mixesOf(addr);
+    if (mixes.isEmpty())
+        return {};
+    const bool many = std::any_of(mixes.begin(), mixes.end(), [](const LaneMix &m) { return m.size > 1; });
+    const QString what = many ? QStringLiteral("mix") : QStringLiteral("song"), more = many ? QStringLiteral("es") : QStringLiteral("s");
+    QStringList out{QString("%1 %2%3").arg(mixes.size()).arg(what, mixes.size() == 1 ? QString() : more)};
+    const QJsonObject l = lane(addr), time = l.value("time").toObject(), fg = l.value("foreground").toObject();
+    if (time.isEmpty())
+        return out.first(); // a server from before #135
+    out << (time.value("about").toBool() ? QStringLiteral("≈ ") : QString()) + mmss(time.value("total").toInteger());
+    const bool sounds = !fg.isEmpty() && !fg.value("preview").toBool();
+    if (time.value("left").isNull())
+        out << "loops";
+    else if (!sounds && time.value("left").toInteger() < time.value("total").toInteger())
+        out << laneLeft(addr).replace(' ', QChar::Nbsp); // never "1:00" on one line and "left" on the next
+    if (brief && out.size() > 2)
+        out.removeFirst();
+    return out.join(QStringLiteral(" · "));
+}
+
 void RcpViews::removeMix(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p")

@@ -935,8 +935,10 @@ impl Hub {
             for t in ts {
                 let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()), art: t.art.clone() };
                 let old = self.core.media.insert(t.uri.clone(), info.clone());
-                // A known track with a new cover (#82): screens that know it ask `CINF` again.
-                if old.as_ref().is_some_and(|o| o.art != info.art && info.art.is_some()) {
+                // A known track with a new cover (#82): screens that know it ask `CINF` again. One of a lane whose length is
+                // news (#135): they read the lane's time again.
+                let longer = old.as_ref().is_none_or(|o| o.length != info.length) && self.core.on_a_lane(&t.uri);
+                if longer || old.as_ref().is_some_and(|o| o.art != info.art && info.art.is_some()) {
                     covers.push(t.uri.clone());
                 }
                 new |= old.is_none_or(|old| old != info);
@@ -1446,6 +1448,20 @@ mod tests {
         ];
         let want: Vec<&str> = ["200 STREAMING OK"].into_iter().chain(listed).chain([""]).collect();
         assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want, "by title");
+        // Its length learned anew while it is on a lane, the lane's time is another: the screens are told (#135).
+        h.line(id, "SUBSCRIBE STATE", 0);
+        h.line(id, "LOADBG 1-20 spotify:track:a", 0);
+        let total = |h: &mut Hub| h.core.info(Some(Addr { channel: 1, layer: Some(20) }), 0).unwrap()["time"]["total"].clone();
+        assert_eq!(total(&mut h), 200_000);
+        let job = || Job { client: id, req: None, name: "STREAMING".into(), op: JobOp::Link("spotify:track:a".into()) };
+        let longer = spotify::Track { ms: 210_000, ..track("a", "Organ Fanfare", "Blue Line Band") };
+        let out = h.spotify_done(job(), Done::Tracks(vec![longer]), 0);
+        assert!(lines(&out).contains(&"101 MEDIA"), "{:?}", lines(&out));
+        assert_eq!(total(&mut h), 210_000);
+        let out = h.spotify_done(job(), Done::Tracks(vec![track("a", "Organ Fanfare", "Blue Line Band")]), 0);
+        assert!(lines(&out).contains(&"101 MEDIA"));
+        let out = h.spotify_done(job(), Done::Tracks(vec![track("a", "Organ Fanfare", "Blue Line Band")]), 0);
+        assert!(!lines(&out).contains(&"101 MEDIA"), "nothing new");
         // After a restart they are known still: listed, and CINF has their title and artist.
         let (mut h, id) = start();
         assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)), want);

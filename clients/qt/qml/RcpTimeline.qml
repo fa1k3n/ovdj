@@ -645,7 +645,7 @@ Item {
                         return { addr: s.addr, before: before, place: before < ms.length ? ms[before].songs[0].place : n + 1, joined: false,
                                  x: before < geo.length ? geo[before].x : full + (geo.length ? t.gap : 10) }
                     }
-                    MouseArea { width: 134; height: parent.height; cursorShape: Qt.PointingHandCursor; onClicked: { t.open = row.s.addr; t.forceActiveFocus() }
+                    MouseArea { id: over; width: 134; height: parent.height; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { t.open = row.s.addr; t.forceActiveFocus() }
                                 onDoubleClicked: { t.written = row.s.name; t.naming = row.s.addr } }
                     // where the line is in the strip
                     function lineX() {
@@ -670,13 +670,16 @@ Item {
                         visible: t.naming !== row.s.addr
                         x: 16; width: 112; anchors.verticalCenter: parent.verticalCenter; spacing: 1
                         Txt { width: parent.width; text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
-                        PlayingMark { objectName: row.objectName + "-playing"; visible: !!row.s.sounds; tint: row.tint; moving: !row.s.paused; text: row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING") }
+                        PlayingMark { objectName: row.objectName + "-playing"; visible: !!row.s.sounds; tint: row.tint; moving: !row.s.paused; most: 117
+                                      readonly property string rest: (RcpGame.tick, row.s, RcpViews.laneLeft(row.s.addr))
+                                      text: (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "") }
                         // what the switch under the mouse does, else what is on the lane
                         Txt { objectName: row.objectName + "-note"; visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
                               text: mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (row.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (row.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
-                                  : row.s.auto ? qsTr("Runs by itself") : row.s.mixes.length ? "" : qsTr("Empty") }
+                                  : row.s.auto && (!long || over.containsMouse) ? qsTr("Runs by itself") : long || qsTr("Empty")
+                              readonly property string long: (RcpGame.tick, row.s, RcpViews.laneNote(row.s.addr, t.tall < (row.s.sounds ? 106 : 91))) }
                         Item { visible: modes.visible; width: 1; height: 2 }
                         // the lane's switches, as in the covers (#151)
                         Row {
