@@ -1,0 +1,1 @@
+@media (min-width:600px) and (max-width:1023px){.play{grid-template-columns:minmax(0,1fr) 196px}.pads{grid-template-columns:repeat(2,minmax(0,1fr))}.ann span{white-space:normal}.stop span{white-space:normal}.slider .l label{white-space:normal}}

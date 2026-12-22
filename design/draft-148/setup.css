@@ -1,0 +1,4 @@
+@media (max-width:1023px){.setup{grid-template-columns:minmax(0,1fr);padding:16px;gap:14px}.subnav{flex-direction:row;overflow-x:auto;padding-bottom:4px}.subnav button{white-space:nowrap;font-size:15px;padding:9px 12px}}
+@media (max-width:599px){.srow{flex-wrap:wrap;gap:12px}.srow .lbl{flex:1 1 100%}.setcard{padding:4px 16px}.srow>.txt,.srow>.seg{flex:1}.seg button{flex:1;text-align:center}.sp-h{font-size:22px}}
+.wl{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;width:100%;padding:12px 10px;border-radius:8px}.wl.cur{background:var(--navon)}.wl small{color:var(--mute)}
+.subnav{min-height:46px}.setup{grid-auto-rows:max-content}
