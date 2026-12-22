@@ -4,6 +4,7 @@
 
 #include <QDir>
 
+#include "deckkeys.h"
 #include "rcpclient.h"
 
 #include <QFile>
@@ -186,18 +187,41 @@ void Settings::setDeckAnnounce(const QString &how) {
     emit deckAnnounceChanged();
 }
 
-QStringList Settings::deckLayout(const QString &model) const {
+QSize Settings::deckSize() const {
+    const QStringList v = m_store.value("deck-size").toString().split('x');
+    const QSize s(v.value(0).toInt(), v.value(1).toInt());
+    return s.isEmpty() ? QSize() : s.boundedTo({Deck::Cols, Deck::Rows});
+}
+
+void Settings::setDeckSize(const QSize &size) {
+    const QSize s = size.isEmpty() ? QSize() : size.boundedTo({Deck::Cols, Deck::Rows});
+    if (s == deckSize())
+        return;
+    if (s.isEmpty())
+        m_store.remove("deck-size");
+    else
+        m_store.setValue("deck-size", QString("%1x%2").arg(s.width()).arg(s.height()));
+    emit deckLayoutChanged();
+}
+
+QJsonObject Settings::deckKeys() const { return QJsonDocument::fromJson(m_store.value("deck-keys").toString().toUtf8()).object(); }
+
+void Settings::setDeckKeys(const QJsonObject &keys) {
+    if (keys == deckKeys())
+        return;
+    m_store.setValue("deck-keys", QString::fromUtf8(QJsonDocument(keys).toJson(QJsonDocument::Compact)));
+    emit deckLayoutChanged();
+}
+
+QStringList Settings::deckLayoutBefore(const QString &model) const {
     const QString v = m_store.value("deck-layout-" + model).toString();
     return v.isEmpty() ? QStringList() : v.split(',');
 }
 
-void Settings::setDeckLayout(const QString &model, const QStringList &keys) {
-    if (keys == deckLayout(model))
-        return;
-    if (keys.isEmpty())
-        m_store.remove("deck-layout-" + model);
-    else
-        m_store.setValue("deck-layout-" + model, keys.join(','));
+void Settings::clearDeckKeys() {
+    m_store.remove("deck-keys");
+    for (const Deck::Model &m : Deck::models())
+        m_store.remove("deck-layout-" + m.id);
     emit deckLayoutChanged();
 }
 

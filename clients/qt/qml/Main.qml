@@ -65,7 +65,7 @@ Window {
         // F1–F8, Space, Esc (DC-06); not while typing
         Keys.onPressed: (e) => {
             const f = win.activeFocusItem
-            if (f && f.hasOwnProperty("echoMode")) return
+            if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
             else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
