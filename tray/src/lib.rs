@@ -117,7 +117,9 @@ mod tests {
 
         let own = f.own_setup().unwrap();
         let text = std::fs::read_to_string(&own).unwrap();
-        assert!(text.contains(&format!("\nmedia = '{}'\n", dir.path().join("Music").display())), "{text}");
+        // by line: Windows ends them with \r\n
+        let media = format!("media = '{}'", dir.path().join("Music").display());
+        assert!(text.lines().any(|l| l == media), "{text}");
         assert!(!words(&f).contains("--config") && !words(&f).contains("--ovr") && words(&f).contains("--sound"));
         std::fs::write(&own, "# mine").unwrap();
         f.own_setup().unwrap();
