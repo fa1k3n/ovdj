@@ -18,7 +18,11 @@ cmake -S clients\qt -B build\windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE
 cmake --build build\windows || exit /b 1
 rem without a screen Qt looks for fonts in a folder of its own, which is empty
 set "QT_QPA_FONTDIR=%SystemRoot%\Fonts"
-ctest --test-dir build\windows -L unit --output-on-failure -j 4 || exit /b 1
+rem QtTest's own output does not reach ctest here: each test writes a file, and the failures are shown from them
+ctest --test-dir build\windows -L unit --output-on-failure -j 4 || (
+  findstr /s /n /c:"FAIL!" /c:"Actual" /c:"Expected" /c:"Loc:" /c:"QFATAL" /c:"QWARN" /c:"Totals" build\windows\*.results.txt
+  exit /b 1
+)
 
 if exist dist\puckspin rmdir /s /q dist\puckspin
 mkdir dist\puckspin || exit /b 1

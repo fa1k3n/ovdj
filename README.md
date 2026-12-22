@@ -127,6 +127,19 @@ It is set up and started as above. Spotify does not play there.
 A portable kit to lend to others, with its own Wi-Fi and sample songs, is the package `ovdj-kit` beside it:
 [packaging/kit/GUIDE.md](packaging/kit/GUIDE.md).
 
+## On Windows
+
+Puckspin, the desk, runs on Windows 10 and 11; OV DJ, the box, runs on another computer. The installer,
+`puckspin-…-windows-x64.exe`, is in the [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly). It needs no
+administrator. It is not signed, so SmartScreen warns: press More info, then Run anyway. Then set the box's address in
+Setup › Server.
+
+The settings are in `%APPDATA%\puckspin` and the presets in `Documents\Puckspin`; both stay when Puckspin is removed. A Stream
+Deck works here only while Elgato's Stream Deck app is closed.
+
+To build it: `packaging\windows\build.cmd C:\Qt\6.10.3\msvc2022_64`, with Visual Studio's C++ tools, CMake, Ninja, Inno Setup 6
+and Qt.
+
 ## On the laptop (development)
 
 `packaging/laptop-deploy.sh` builds this checkout for the laptop's Fedora, copies it there and starts the user
