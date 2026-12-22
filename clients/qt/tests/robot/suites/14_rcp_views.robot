@@ -296,6 +296,7 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Take Screenshot    bin-open
     Let Go    plan-search
     Should Not Be Visible    plan-bin
+    Sleep    0.3s
     # Esc keeps it, and the arena's music plays on
     RCP Send    LOADBG 1-50 pause/warmup-mix
     RCP Send    PLAY 1-50
@@ -307,6 +308,7 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Should Not Be Visible    plan-bin
     Let Go    plan-1-40-strip
     Text Should Be    plan-1-40-1    · Organ Loop
+    Sleep    0.3s
     Text Should Be    plan-1-50-0    ▶ Warmup Mix
     # what plays for the arena is not picked up
     Drag And Hold    plan-1-50-0    plan-1-40-strip
@@ -319,6 +321,8 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Carry    plan-view-covers    -4
     Let Go    plan-view-covers    -4
     Text Should Be    plan-1-40-1    · Organ Loop
+    # the covers beside it slide back (0.12 s): before that another one is under the mouse
+    Sleep    0.3s
     # let go in it
     Drag And Hold    plan-1-40-1    plan-1-40-strip
     Carry    plan-bin
@@ -456,6 +460,75 @@ Each Lane Says How Long It Is And What Is Left
     RCP Send    LANE SET 1-40 LOOP OFF
     RCP Send    CLEAR 1-40 PLAN 1 COUNT 3
     Text Should Be    tl-1-40-note    Empty
+
+A Lane Is Chosen And Heard In The Covers
+    [Tags]    DC-75
+    [Teardown]    Click    plan-view-covers
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    RCP Send    LOADBG 1-60 goals/away-horn
+    Go To    planning
+    Should Be Visible    plan-1-60-1
+    # chosen by its name, by an empty part of it, and by a song
+    Click    plan-1-40-head
+    Item Property Should Be    plan-1-40    chosen    true
+    Drag    plan-1-60-strip    plan-1-60-strip
+    Item Property Should Be    plan-1-60    chosen    true
+    Item Property Should Be    plan-1-40    chosen    false
+    Click    plan-1-40-0
+    Item Property Should Be    plan-1-40    chosen    true
+    # played from its start, to the next song, and paused there
+    Text Should Be    plan-play    Play
+    Text Should Be    plan-time    0:00.0
+    Click    plan-play
+    RCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN 1
+    Text Should Be    plan-play    Pause
+    Item Property Should Be    plan-1-40-0-heard    visible    true
+    Take Screenshot    covers-transport
+    Click    plan-next
+    RCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN 2
+    Item Property Should Be    plan-1-40-1-heard    visible    true
+    Item Property Should Be    plan-1-40-0-heard    visible    false
+    Text Should Contain    plan-time    0:01.
+    Press Key    Space    item=view-planning
+    Text Should Be    plan-play    Play
+    Text Should Not Contain    plan-time    0:00.0
+    # the timeline has the same lane chosen, and its line where the covers were
+    Click    plan-view-timeline
+    Item Property Should Be    tl-1-40    chosen    true
+    Text Should Not Contain    tl-time    0:00.0
+    Click    plan-view-covers
+    Click    plan-stop
+    Text Should Be    plan-time    0:00.0
+    # another lane chosen ends what was heard, and Space plays that one
+    Click    plan-play
+    Text Should Be    plan-play    Pause
+    Click    plan-1-60-head
+    RCP Log Should Contain    → STOP 1-40
+    Text Should Be    plan-play    Play
+    Press Key    Space    item=view-planning
+    RCP Log Should Contain    → PLAY 1-60 PREVIEW PLAN 2
+    Text Should Be    plan-play    Pause
+    Click    plan-stop
+    Text Should Be    plan-play    Play
+    # one that plays for the arena is not wound: its buttons are out, and Play is its shortcut's press
+    RCP Send    PLAY 1-60
+    Text Should Be    plan-play    Pause
+    Item Property Should Be    plan-next    enabled    false
+    Click    plan-play
+    Text Should Be    plan-play    Play
+    # while it plays for the arena Space is its press, whatever lane is chosen: never another song over it
+    RCP Send    STOP 1-60 MIX 0
+    RCP Send    LOADBG 1-60 goals/away-horn
+    RCP Send    PLAY 1-60
+    Should Be Visible    plan-1-60-playing
+    Click    plan-1-40-head
+    Text Should Be    plan-play    Play
+    Press Key    Space    item=view-planning
+    Should Not Be Visible    plan-1-60-playing
+    Text Should Be    plan-play    Play
+    RCP Send    STOP 1-60 MIX 0
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 2
 
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60

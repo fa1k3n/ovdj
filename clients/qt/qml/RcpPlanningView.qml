@@ -110,10 +110,16 @@ Item {
         else
             RcpViews.moveMix(h.addr, h.mix, t.addr, t.before)
     }
-    // Space: the timeline's lane, from its line; in the covers what sounds is paused, as elsewhere
-    function space() { if (byTime) line.item.playPause(); else RcpGame.space() }
+    // the chosen lane, and what plays it, in both views (#164)
+    LanePlayer { id: deck; pads: v.pads; onMoved: if (!v.byTime) v.show() }
+    // in the covers, when a lane plays for the arena (or is paused), Space is that one's press: what we listen to would cover it
+    function space() { if (!byTime && pads.some(l => l.sounds)) RcpGame.space(); else deck.playPause() }
+    function choose(addr) { deck.open = addr; forceActiveFocus() }
+    // the frame the line is in, in sight
+    function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
     focus: true
     Keys.onEscapePressed: e => { e.accepted = !!held; letGo() }
+    Keys.onPressed: e => { if (e.key === Qt.Key_Home && !byTime) { deck.toStart(); e.accepted = true } }
 
     // Drags what it lies on; a press without a move is a click.
     component Grab: MouseArea {
@@ -216,6 +222,7 @@ Item {
 
     Item {
         id: bar
+        z: 2 // what its buttons say lies over the lanes
         width: parent.width; height: 40
         // the songs to drag in: a drawer at the left
         Rectangle {
@@ -228,9 +235,15 @@ Item {
             RcpIcon { anchors.centerIn: parent; size: 18; stroke: 2; name: "M4 5h16M4 10h16M4 15h9M4 20h9"; color: parent.on ? Rink.strong : Rink.mute }
             MouseArea { id: pull; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.library = !AppSettings.library }
         }
-        Txt { visible: !v.byTime; anchors.left: shelf.right; anchors.leftMargin: 14; anchors.right: keys.left; anchors.rightMargin: 16; height: parent.height; px: 14
+        Txt { visible: !v.byTime; anchors.left: shelf.right; anchors.leftMargin: 14; anchors.right: plays.left; anchors.rightMargin: 16; height: parent.height; px: 13; wrapMode: Text.Wrap; maximumLineCount: 2
               color: v.told ? Rink.strong : Rink.mute
-              text: v.told ? v.told.name : qsTr("One frame is one press. The coloured one is next: click another to choose it. Drag to move, Delete takes it off.") }
+              text: v.told ? v.told.name : qsTr("One frame is one press, the coloured one is next. Click to choose, drag to move, Delete takes it off.") }
+        Transport {
+            id: plays
+            name: "plan"; player: deck
+            visible: !v.byTime
+            z: 49; x: Math.min((parent.width - width) / 2, keys.x - width - 16)
+        }
         Row {
             id: keys
             visible: !v.byTime
@@ -279,7 +292,7 @@ Item {
         active: v.byTime
         anchors.bottomMargin: foot.height + 10
         z: 1 // its bin stands over the buttons at the bottom
-        sourceComponent: RcpTimeline { under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
+        sourceComponent: RcpTimeline { player: deck; under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {
@@ -313,6 +326,7 @@ Item {
                     readonly property var s: v.pads[index] || ({ addr: "", name: "", color: "", mixes: [] })
                     readonly property color tint: Rink.lane(s.color)
                     readonly property bool aimed: !!v.target && v.target.addr === s.addr
+                    readonly property bool chosen: s.addr !== "" && s.addr === deck.opened
                     readonly property string title: s.name
                     objectName: "plan-" + s.addr
                     width: col.width; height: v.laneH
@@ -339,7 +353,12 @@ Item {
                     readonly property bool same: aimed && !!v.held && v.held.addr === s.addr
                     readonly property real room: aimed ? ghost.width + line.spacing : 0
                     color: aimed || head.dragging ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
-                    border.width: aimed ? 2 : 1; border.color: aimed ? tint : RcpLook.line
+                    border.width: aimed || chosen ? 2 : 1; border.color: aimed || chosen ? tint : RcpLook.line
+                    function showMix(i) {
+                        const f = mixes.itemAt(i)
+                        if (f && (f.x < strip.contentX || f.x + f.width + 24 > strip.contentX + strip.width))
+                            strip.contentX = Math.max(0, Math.min(Math.max(0, strip.contentWidth - strip.width), f.x - 90))
+                    }
                     // the mix a thing let go here comes before
                     function placeAt(x) {
                         const px = x - strip.x + strip.contentX - line.x - 1
@@ -369,7 +388,7 @@ Item {
                             if (dragging) lane.follow()
                         }
                         function letGo() { const by = dragging ? lane.by : 0; dragging = false; v.lifted = null; lane.dy = 0; return by }
-                        onReleased: { const by = letGo(); if (by) GameTypes.movePad(lane.s.addr, by) }
+                        onReleased: { const moved = dragging, by = letGo(); if (!moved) v.choose(lane.s.addr); if (by) GameTypes.movePad(lane.s.addr, by) }
                         onCanceled: letGo()
                         onDoubleClicked: v.rename(lane.s.addr, lane.s.name)
                     }
@@ -457,6 +476,7 @@ Item {
                         onContentXChanged: if (of === addr) v.scrolled[addr] = contentX
                         onAddrChanged: Qt.callLater(settle)
                         Component.onCompleted: Qt.callLater(settle)
+                        MouseArea { width: Math.max(strip.width, strip.contentWidth); height: strip.height; onClicked: v.choose(lane.s.addr) }
                         Txt { visible: lane.s.mixes.length === 0 && !lane.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Row {
                             id: line
@@ -486,7 +506,22 @@ Item {
                                         anchors.fill: parent
                                         movable: frame.st !== "p"
                                         what: ({ addr: lane.s.addr, mix: frame.index, songs: frame.modelData.songs, name: frame.modelData.name, st: frame.st, color: lane.tint })
-                                        onTapped: { frame.forceActiveFocus(); RcpViews.makeMixNext(lane.s.addr, frame.index) }
+                                        onTapped: {
+                                            deck.open = lane.s.addr
+                                            frame.forceActiveFocus()
+                                            // heard from its start; another is left alone when it is the arena's
+                                            const s = frame.modelData.songs[0]
+                                            if (s && !deck.live) deck.put(s.place, s.start)
+                                            RcpViews.makeMixNext(lane.s.addr, frame.index)
+                                        }
+                                    }
+                                    // how far it is heard
+                                    Rectangle {
+                                        objectName: frame.objectName + "-heard"
+                                        readonly property var clock: deck.clock
+                                        visible: lane.chosen && !deck.live && deck.mix === frame.index && (deck.going || clock.at > 0)
+                                        x: 6; y: parent.height - 5; width: parent.width - 12; height: 3; radius: 1.5; color: Rink.mix(Rink.mute, Rink.panel, .5)
+                                        Rectangle { width: parent.width * Math.min(1, parent.clock.at / Math.max(.1, parent.clock.of)); height: 3; radius: 1.5; color: Rink.strong }
                                     }
                                 }
                             }
