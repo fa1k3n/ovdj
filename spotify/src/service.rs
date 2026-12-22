@@ -37,7 +37,7 @@ pub fn no_player(os: &str, arch: &str) -> Option<&'static str> {
 
 /// Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only.
 const NO_WIDEVINE: &str =
-    "Spotify cannot play on this computer: its Firefox has no Widevine, the copy protection Spotify needs, on ARM. The music folder plays as usual.";
+    "Spotify is off: the server's computer has an ARM processor, and Firefox there has no Widevine, the copy protection Spotify needs. The music folder plays as usual.";
 const NOT_BUILT: &str = "This server is built without Spotify";
 
 impl Options {
@@ -603,7 +603,7 @@ impl Spotify {
     /// Why there is no player page to play a track.
     fn no_page(&self) -> &'static str {
         if self.opts.no_player.is_some() {
-            "cannot play: this computer cannot play Spotify"
+            "cannot play: the server's computer cannot play Spotify"
         } else if self.who().is_none() {
             "cannot play: Spotify is not logged in"
         } else {
@@ -899,7 +899,7 @@ mod tests {
         assert!(why.contains("Widevine") && why.contains("music folder"), "{why}");
         assert_eq!(s.login().unwrap_err(), why);
         assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), why);
-        assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("this computer cannot play Spotify"));
+        assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("the server's computer cannot play Spotify"));
         assert!(rx.try_recv().is_err());
         // the simulation needs no browser
         assert_eq!(Spotify::new(dir.clone(), opts(true), tx).status().state, "out");
