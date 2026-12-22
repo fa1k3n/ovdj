@@ -345,6 +345,8 @@ pub enum Command {
     Cls(Option<String>),
     /// `MEDIA LIST` (#134): every file as `CINF` gives it, a line each.
     MediaList,
+    /// `MEDIA EXPORT venue` (#177): the songs the server holds, as a file to plan from somewhere else.
+    MediaExport(String),
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -398,6 +400,7 @@ impl Command {
                 | Command::Info(_)
                 | Command::Cls(_)
                 | Command::MediaList
+                | Command::MediaExport(_)
                 | Command::Cinf(_)
                 | Command::Waveform(..)
                 | Command::Thumbnail(_) => true,
@@ -801,9 +804,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "CLS" => Command::Cls(p.first().cloned()),
         "MEDIA" => {
-            none_after(1)?;
+            none_after(2)?;
             match p.first() {
-                Some(w) if w.eq_ignore_ascii_case("LIST") => Command::MediaList,
+                Some(w) if w.eq_ignore_ascii_case("EXPORT") => match p.get(1).map(|v| v.trim()) {
+                    None => return Err(Refusal::Missing),
+                    Some("") => return Err(Refusal::Bad),
+                    Some(venue) => Command::MediaExport(venue.to_string()),
+                },
+                Some(w) if w.eq_ignore_ascii_case("LIST") && p.len() == 1 => Command::MediaList,
                 Some(_) => return Err(Refusal::Bad),
                 None => return Err(Refusal::Missing),
             }
@@ -1390,6 +1398,7 @@ mod tests {
             "INFO",
             "CLS",
             "MEDIA LIST",
+            "MEDIA EXPORT Rink",
             "MIXER 1 DUCK",
             "MATCH LOG",
             "SESSION LIST",

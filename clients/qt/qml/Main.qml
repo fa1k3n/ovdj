@@ -55,6 +55,7 @@ Window {
 
     Connections { target: RcpViews; function onToast(text) { toast.show(text) } }
     Connections { target: GameTypes; function onToast(text) { toast.show(text) } }
+    Connections { target: Venues; function onToast(text) { toast.show(text) } }
     Connections { target: RcpGame; enabled: win.view !== "in-game"; function onToast(text) { toast.show(text) } }
 
     Item {

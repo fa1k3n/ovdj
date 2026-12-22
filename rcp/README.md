@@ -163,6 +163,14 @@ time when it was there at the first scan; for a streaming track, when it was loo
 
     MEDIA LIST                     → 200 MEDIA OK, then every file as CINF gives it, one a line, by name
 
+    MEDIA EXPORT <venue>           → 201 MEDIA OK, then the songs the server holds as one JSON object (#177)
+
+The export is for a DJ who plans somewhere else, such as at home; the screen that asks saves it to a file.
+`{"format":"ovdj-songs","version":1,"venue","made","songs":[{"clip","title","artist","length","isrc","mark"}]}`: `made` is
+Unix seconds, `mark` the file's own mark (from its content, the same under another name), and `artist`, `isrc` and `mark`
+are left out when there is none. It has only what the files say: no Spotify track, and not the ones confirmed for files here.
+`503` while the music folder is read for the first time.
+
 and on `STATE`, when a file's tempo has been measured:
 
     101 TEMPO
@@ -331,7 +339,7 @@ The sides are measured as their mean, as for a song whose two sides are the same
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
-`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, the `LIST`s, `MIXER`/`START` without a value,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA EXPORT`, the `LIST`s, `MIXER`/`START` without a value,
 `ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that

@@ -27,6 +27,7 @@ qt_add_library(puckspin_core STATIC
     src/rcpgame.h src/rcpgame.cpp
     src/rcpviews.h src/rcpviews.cpp
     src/rcpgametypes.h src/rcpgametypes.cpp
+    src/rcpvenues.h src/rcpvenues.cpp
     src/rcpart.h src/rcpart.cpp
     src/landscape.h src/landscape.cpp src/levelmeter.h src/levelmeter.cpp
     src/deckkeys.h src/deckkeys.cpp

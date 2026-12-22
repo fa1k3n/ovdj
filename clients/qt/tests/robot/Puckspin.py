@@ -222,7 +222,7 @@ class Puckspin:
         exe = os.environ.get("PUCKSPIN_DESKTOP", str(ROOT / "clients/qt/build/puckspin"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
-                   XDG_CONFIG_HOME=f"{self.tmp}/config", PUCKSPIN_PRESETS=f"{self.tmp}/presets", LANG="C.UTF-8")
+                   XDG_CONFIG_HOME=f"{self.tmp}/config", PUCKSPIN_PRESETS=f"{self.tmp}/presets", PUCKSPIN_STICKS=f"{self.tmp}/sticks", LANG="C.UTF-8")
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
         env.setdefault("PUCKSPIN_DECK_DEVICE", "fake")
         log = open(f"{self.tmp}/client.log", "a")
@@ -240,6 +240,19 @@ class Puckspin:
             except OSError:
                 time.sleep(0.2)
         raise AssertionError("The client did not open its automation port: " + self._tail("client.log"))
+
+    @keyword
+    def plug_in_usb_stick(self, name):
+        """A folder that the client takes for a USB stick; never a real one on this computer."""
+        os.makedirs(f"{self.tmp}/sticks/{name}")
+
+    @keyword
+    def usb_stick_song_list(self, name):
+        """The one song list on the stick, read."""
+        files = list(Path(f"{self.tmp}/sticks/{name}").glob("*.json"))
+        if len(files) != 1:
+            raise AssertionError(f"Not one file on the stick: {files}")
+        return json.loads(files[0].read_text())
 
     @keyword
     def stop_client(self):

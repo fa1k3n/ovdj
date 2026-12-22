@@ -1190,6 +1190,25 @@ Settings Show The Server And Spotify Through It
     Should Be Visible    padtext-medium
     Take Screenshot    settings
 
+The Venue's Songs Are Saved To A USB Stick
+    [Tags]    DC-82
+    Go To    settings
+    Text Should Contain    venue-note    Plug in a USB stick
+    Plug In USB Stick    DJ STICK
+    Should Be Visible    venue-save-0    timeout=5s
+    Text Should Be    venue-save-0    Save to DJ STICK
+    # no list without the venue's name
+    Should Be Disabled    venue-save-0
+    Type Into    venue-name    Brinken
+    Click    venue-save-0
+    RCP Log Should Contain    → MEDIA EXPORT Brinken
+    Text Should Contain    venue-note    songs to DJ STICK. Eject it
+    ${list}=    USB Stick Song List    DJ STICK
+    Should Be Equal    ${list}[venue]    Brinken
+    Should Not Be Empty    ${list}[songs]
+    Should Not Contain    ${{ str($list) }}    spotify
+    Take Screenshot    settings-venue
+
 The Songs Are Made Equally Loud From Setup
     [Tags]    DC-63
     Go To    settings
