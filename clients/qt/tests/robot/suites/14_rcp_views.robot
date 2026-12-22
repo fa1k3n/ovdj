@@ -26,7 +26,10 @@ The Other Views Talk To The Server And Name The Pads
     Should Be Visible    plan-1-20
     ${title}=    Get Property    plan-1-20    title
     Should Be Equal    ${title}    Break music
-    # the header's scoreboard is the match's
+    # the score is In-game's alone (#168), and is corrected there
+    Should Not Be Visible    rcp-score
+    Take Screenshot    planning
+    Go To    in-game
     Text Should Be    rcp-score-home    0
     Click    rcp-score
     Click    rcp-score-home-plus
@@ -38,7 +41,6 @@ The Other Views Talk To The Server And Name The Pads
     RCP Log Should Contain    → MATCH SET PERIOD
     Click    rcp-score
     Should Not Be Visible    rcp-score-editor
-    Take Screenshot    planning
 
 F1 To F8 And Esc Act On The Other Views Too
     [Tags]    DC-37
@@ -992,10 +994,12 @@ Sessions Set The Teams By Hand And List Them
     Type Into    team-away-name    Provstads IF
     Click    btn-teams
     RCP Log Should Contain    → MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"
-    # the header shows the short forms; the server made the away one from the name
+    # the server made the away short form from the name; In-game's score shows both
+    Text Should Be    team-away-short    PRO
+    Go To    in-game
     Text Should Be    rcp-score-homecode    TBY
     Text Should Be    rcp-score-awaycode    PRO
-    Text Should Be    team-away-short    PRO
+    Go To    sessions
     Type Into    session-name    Robot teams
     Click    btn-saveas
     Text Should Be    session-0-name    Robot teams
