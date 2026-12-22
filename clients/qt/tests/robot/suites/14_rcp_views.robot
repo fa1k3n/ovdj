@@ -605,7 +605,7 @@ Shuffle Keeps The Order Of The Plan
     Click    plan-1-20-shuffle
 
 Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
-    [Tags]    DC-64    DC-55
+    [Tags]    DC-64    DC-55    DC-76
     Go To    tracks
     Text Should Be    rcp-nav-tracks    Media
     Text Should Be    rcp-nav-planning    Set list
@@ -616,7 +616,7 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     Text Should Be    edit-title    Rock The Rink
     Text Should Be    start-value    In 0:00.0
     Text Should Be    end-value    To the end
-    # the handles: a click and the arrow keys, a tenth of a second at a time
+    # the edges: a click and the arrow keys, a tenth of a second at a time
     Click    start-grip
     Press Key    Right    item=start-grip
     RCP Log Should Contain    → POINTS goals/rock-the-rink IN 100
@@ -628,34 +628,44 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     Press Key    Left    item=end-grip
     RCP Log Should Contain    → POINTS goals/rock-the-rink OUT 94900
     Text Should Be    end-value    Out 1:34.9
-    Click    btn-out-none
+    # the keys at the line; with Alt there is none
+    Press Key    O    alt    item=view-tracks
     RCP Log Should Contain    → POINTS goals/rock-the-rink OUT NONE
     Text Should Be    end-value    To the end
-    # heard on the first lane that plays nothing for the arena; a click in the line plays from there
-    Click    btn-preview
+    # heard on the first lane that plays nothing for the arena, from the line; a click in the waveform puts it there
+    Click    media-play
     RCP Log Should Contain    → PLAY 1-60 goals/rock-the-rink SEEK 0 PREVIEW
-    Text Should Be    btn-preview    Stop
+    Text Should Be    media-play    Pause
     Should Be Visible    playhead
     Click    track-line
     RCP Log Should Contain    → CALL 1-60 SEEK 47
-    Text Should Contain    now-value    0:4
-    # In here and Out here, where it plays now
-    Click    btn-setout
+    Text Should Contain    media-time    0:4
+    # O where it plays now: it plays on
+    Press Key    O    item=view-tracks
     RCP Log Should Contain    → POINTS goals/rock-the-rink OUT 4
     Text Should Contain    end-value    Out 0:4
     Text Should Contain    media-song-0-points    0:00.0 – 0:4
-    # Space stops it, and the lane is as it was
+    Text Should Be    media-play    Pause
+    # Space pauses it, and the lane is as it was; Stop goes back to the in point
     Press Key    Space    item=view-tracks
     RCP Log Should Contain    → STOP 1-60
-    Text Should Be    btn-preview    Play
-    Should Not Be Visible    now-value
+    Text Should Be    media-play    Play
+    Text Should Contain    media-time    0:4
+    Click    media-stop
+    Text Should Be    media-time    0:00.0
+    # added to a lane, the song has its part: in every lane. The lane with the ring gets it by E
+    Should Not Be Visible    media-lane-1-40-ring
+    Click    media-lane-1-40
+    Should Be Visible    media-lane-1-40-ring
     Take Screenshot    media
-    # added to a lane, the song has its part: in every lane
-    Click    media-add-1-40
+    Press Key    E    item=view-tracks
     RCP Log Should Contain    → LOADBG 1-40 goals/rock-the-rink
     Text Should Contain    toast    Added Rock The Rink to Penalty
-    Click    media-add-1-50
+    # or by a right click on the song
+    Right Click    media-song-0
+    Click    media-menu-1-50
     RCP Log Should Contain    → LOADBG 1-50 goals/rock-the-rink
+    Should Not Be Visible    media-menu-1-50
     Go To    planning
     Click    plan-view-timeline
     Text Should Contain    tl-1-40-song-1    0:00.0–0:4
@@ -664,6 +674,172 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     RCP Send    CLEAR 1-40 PLAN 1
     RCP Send    CLEAR 1-50 PLAN 1
     RCP Send    POINTS goals/rock-the-rink OUT NONE
+
+A Drag Across The Waveform Chooses What Plays, And The Part Is Dragged Onto A Lane
+    [Tags]    DC-76
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    Text Should Be    end-value    To the end
+    # In and Out in one command
+    Drag Along    track-line    .25    .75
+    RCP Log Should Contain    → POINTS goals/rock-the-rink IN 23
+    Text Should Contain    start-value    In 0:23.
+    Text Should Contain    end-value    Out 1:1
+    ${in}=    Get Property    media-in    text
+    Should Start With    ${in}    0:23.
+    # Space plays it from its beginning
+    Text Should Contain    media-time    0:23.
+    # its bar is dragged onto a lane, which says where it goes; Esc lets go of it, and stops nothing
+    Drag And Hold    media-part    media-lane-1-40
+    Should Be Visible    media-held
+    Text Should Contain    media-held    Rock The Rink · 0:23.
+    Text Should Be    media-lane-1-40-note    + at the end
+    Take Screenshot    media-drag
+    Press Key    Escape
+    Should Not Be Visible    media-held
+    Let Go    media-lane-1-40
+    Text Should Be    media-lane-1-40-note    Empty
+    # the column closed: it is remembered, and comes back while something is dragged
+    Click    media-lanes
+    Should Not Be Visible    media-column
+    Go To    planning
+    Go To    tracks
+    Should Not Be Visible    media-column
+    Drag And Hold    media-part    media-search
+    Should Be Visible    media-column
+    Carry    media-lane-1-40
+    Take Screenshot    media-drag-closed
+    Let Go    media-lane-1-40
+    RCP Log Should Contain    → LOADBG 1-40 goals/rock-the-rink
+    Text Should Contain    toast    Added Rock The Rink to Penalty
+    Should Not Be Visible    media-column
+    Click    media-lanes
+    Should Be Visible    media-column
+    Text Should Contain    media-lane-1-40-note    1 song · 0:4
+    # with the hand, a drag anywhere takes the part and chooses nothing
+    Click    media-choose
+    Drag And Hold    track-line    media-lane-1-50
+    Should Be Visible    media-held
+    Let Go    media-lane-1-50
+    RCP Log Should Contain    → LOADBG 1-50 goals/rock-the-rink
+    Text Should Contain    start-value    In 0:23.
+    Click    media-choose
+    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    CLEAR 1-50 PLAN 1
+    RCP Send    POINTS goals/rock-the-rink IN NONE OUT NONE
+
+The Times Are Typed In Media
+    [Tags]    DC-76
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    Type Into    media-in    0:21,5
+    Press Key    Return    item=media-in
+    RCP Log Should Contain    → POINTS goals/rock-the-rink IN 21500
+    Text Should Be    start-value    In 0:21.5
+    Type Into    media-length    17.5
+    Press Key    Return    item=media-length
+    RCP Log Should Contain    → POINTS goals/rock-the-rink OUT 39000
+    Text Should Be    end-value    Out 0:39.0
+    Item Property Should Be    media-length    text    17.5 s
+    # up is a tenth more; Esc leaves it as it was
+    Press Key    Up    item=media-out
+    RCP Log Should Contain    → POINTS goals/rock-the-rink OUT 39100
+    Type Into    media-out    1:00
+    Press Key    Escape    item=media-out
+    Item Property Should Be    media-out    text    0:39.1
+    # no time at all is told, and changes nothing
+    Type Into    media-in    soon
+    Press Key    Return    item=media-in
+    Text Should Contain    toast    A time is written as
+    Item Property Should Be    media-in    text    0:21.5
+    # I after Out: that one goes
+    Click    track-line    at=.8
+    Press Key    I    item=view-tracks
+    RCP Log Should Contain    OUT NONE
+    Text Should Contain    start-value    In 1:1
+    Text Should Be    end-value    To the end
+    # an empty field: none
+    Type Into    media-in    ${EMPTY}
+    Press Key    Return    item=media-in
+    Text Should Be    start-value    In 0:00.0
+
+What Is Heard In Media Stops Where The Part Ends
+    [Tags]    DC-76
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    RCP Send    POINTS goals/rock-the-rink IN 10000 OUT 11500
+    Text Should Be    end-value    Out 0:11.5
+    Click    media-stop
+    Text Should Be    media-time    0:10.0
+    Click    media-play
+    Text Should Be    media-play    Pause
+    Text Should Be    media-play    Play    timeout=4s
+    Text Should Be    media-time    0:10.0
+    # from after it, it plays on
+    Click    track-line    at=.5
+    Press Key    Space    item=view-tracks
+    Text Should Be    media-play    Pause
+    Keyword Should Keep Succeeding    1s    Text Should Be    media-play    Pause
+    Click    media-stop
+    Text Should Be    media-play    Play
+    RCP Send    POINTS goals/rock-the-rink IN NONE OUT NONE
+
+Media Is Zoomed Into, And The Whole Song Shows Where
+    [Tags]    DC-76
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    ${whole}=    Get Property    media-seen    width
+    ${strip}=    Get Property    media-overview    width
+    Should Be Equal As Integers    ${whole}    ${strip}
+    Pinch    media-wave    4
+    ${seen}=    Get Property    media-seen    width
+    Should Be True    ${seen} < ${whole} / 3
+    ${x}=    Get Property    media-seen    x
+    # a click beside the box brings it there, and it is dragged
+    Click    media-overview    at=.9
+    ${right}=    Get Property    media-seen    x
+    Should Be True    ${right} > ${x}
+    Drag Along    media-overview    .9    .3
+    ${back}=    Get Property    media-seen    x
+    Should Be True    ${back} < ${right}
+    Take Screenshot    media-zoomed
+    # all of it, and back
+    Press Key    Z    shift    item=view-tracks
+    Item Property Should Be    media-seen    width    ${strip}
+    Press Key    Z    shift    item=view-tracks
+    Item Property Should Be    media-seen    width    ${seen}
+    Click    media-zoom-less
+    Click    media-whole
+    # how high it is, remembered
+    ${high}=    Get Property    media-wave    height
+    Click    media-tall
+    Click    media-height-less
+    ${low}=    Get Property    media-wave    height
+    Should Be True    ${low} < ${high}
+    Click    media-height-more
+    Click    media-tall
+
+The Next Song In Media Is Heard When This One Was
+    [Tags]    DC-76
+    Go To    tracks
+    Type Into    media-search    ${EMPTY}
+    Click    media-song-0
+    ${first}=    Get Text    edit-title
+    Click    media-next
+    Text Should Not Contain    edit-title    ${first}
+    Text Should Be    media-play    Play
+    ${second}=    Get Text    edit-title
+    Click    media-play
+    Text Should Be    media-play    Pause
+    Click    media-prev
+    Text Should Be    edit-title    ${first}
+    Text Should Be    media-play    Pause
+    Click    media-stop
+    Text Should Be    media-play    Play
 
 Media Opens On The Song That Plays
     [Tags]    DC-73
@@ -723,26 +899,34 @@ The Timeline Has The Lane's Switches
     RCP Send    LANE SET 1-40 SHUFFLE OFF LOOP OFF HOLD OFF
 
 A Song Has Its Own Level
-    [Tags]    DC-66    RP-108
+    [Tags]    DC-66    DC-76    RP-108
     Go To    tracks
     Type Into    media-search    rink
     Click    media-song-0
     Text Should Be    edit-title    Rock The Rink
-    Text Should Be    gain-value    0 dB
-    Click    btn-gain-down
-    RCP Log Should Contain    → GAIN goals/rock-the-rink -1.0
+    Text Should Be    media-level    0 dB
+    # typed, or a tenth at a time
+    Type Into    media-db    -2
+    Press Key    Return    item=media-db
+    RCP Log Should Contain    → GAIN goals/rock-the-rink -2.0
     RCP Log Should Contain    101 GAIN
-    Text Should Be    gain-value    −1.0 dB
-    Click    btn-gain-down
-    Text Should Be    gain-value    −2.0 dB
+    Text Should Be    media-level    −2.0 dB
+    Press Key    Up    item=media-db
+    RCP Log Should Contain    → GAIN goals/rock-the-rink -1.9
+    Text Should Be    media-level    −1.9 dB
     Take Screenshot    media-level
     # the same song elsewhere has it too: it is the song's
     RCP Send    GAIN goals/rock-the-rink
-    RCP Log Should Contain    -2.0
-    Click    btn-gain-up
-    Click    btn-gain-up
+    RCP Log Should Contain    -1.9
+    # the line across the waveform is dragged up, and the waveform grows
+    Drag    media-level    start-value
+    Text Should Contain    media-level    +
+    ${gain}=    Get Property    waveform    gain
+    Should Be True    ${gain} > 1.2
+    # a double click: 0 dB
+    Double Click    media-level
     RCP Log Should Contain    → GAIN goals/rock-the-rink NONE
-    Text Should Be    gain-value    0 dB
+    Text Should Be    media-level    0 dB
 
 Media Finds Songs By Their Words Or A Link And Previews Without Changing The Lane
     [Tags]    DC-64    DC-50
@@ -756,15 +940,14 @@ Media Finds Songs By Their Words Or A Link And Previews Without Changing The Lan
     Type Into    media-search    organ
     Click    media-song-0
     Text Should Be    edit-title    Organ Loop
-    Should Not Be Visible    now-value
-    Click    btn-preview
+    Click    media-play
     RCP Log Should Contain    → PLAY 1-60 pause/organ-loop SEEK 0 PREVIEW
-    Text Should Be    btn-preview    Stop
+    Text Should Be    media-play    Pause
     Should Be Visible    playhead
     Take Screenshot    media-preview
-    Click    btn-preview
+    Click    media-play
     RCP Log Should Contain    → STOP 1-60
-    Text Should Be    btn-preview    Play
+    Text Should Be    media-play    Play
 
 Sessions Are The Server's
     [Tags]    DC-40

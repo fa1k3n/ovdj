@@ -310,6 +310,12 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         QMouseEvent release(QEvent::MouseButtonRelease, p, p, g, b, Qt::NoButton, Qt::NoModifier, dev);
         QCoreApplication::sendEvent(w, &press);
         QCoreApplication::sendEvent(w, &release);
+        if (req.value("double").toBool()) {
+            QMouseEvent twice(QEvent::MouseButtonDblClick, p, p, g, b, b, Qt::NoModifier, dev);
+            QCoreApplication::sendEvent(w, &press);
+            QCoreApplication::sendEvent(w, &twice);
+            QCoreApplication::sendEvent(w, &release);
+        }
         return {{"ok", true}};
     }
     if (op == "pinch") {
@@ -337,7 +343,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         if (!shown(it) || !shown(to))
             return fail("not visible");
         QQuickWindow *w = it->window();
-        const QPointF from = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        // `begin`: how far along the item it is taken, its middle when not given
+        const QPointF from = it->mapToScene(QPointF(it->width() * req.value("begin").toDouble(.5), it->height() / 2));
         // `at`: how far along `to` it is taken, 0 its left edge and 1 its right one
         const QPointF dest = to->mapToScene(QPointF(to->width() * req.value("at").toDouble(.5), to->height() / 2));
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();

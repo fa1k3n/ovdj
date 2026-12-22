@@ -326,13 +326,17 @@ private slots:
         QVERIFY(gotCommand("CALL 1-60 SEEK 20000"));
         views->playFrom("1-20", "pause/organ", 3);
         QVERIFY(gotCommand("PLAY 1-20 pause/organ SEEK 3000 PREVIEW"));
-        // the waveform: asked for once, never for Spotify
-        QVERIFY(views->waveform("pause/organ").isEmpty());
-        QVERIFY(views->waveform("pause/organ").isEmpty());
-        QVERIFY(views->waveform("spotify:track:t1").isEmpty());
-        QVERIFY(gotCommand("WAVEFORM pause/organ"));
+        // the waveform: a piece of the song is asked for once, and never for Spotify
+        QCOMPARE(views->wavePart("pause/organ", 0, 30, 10).size(), 10);
+        views->wavePart("pause/organ", 5, 40, 10);
+        QVERIFY(views->wavePart("spotify:track:t1", 0, 30, 10).isEmpty());
+        QVERIFY(gotCommand("WAVEFORM pause/organ SEEK 0 LENGTH 60000"));
         QCOMPARE(fake->commands().filter("WAVEFORM").size(), 1);
-        fake->commands().clear();
+        // the music folder changed: the file may be another one
+        QSignalSpy again(views, &RcpViews::waveformsChanged);
+        push("MEDIA", R"({"seq":50})");
+        QVERIFY(QTest::qWaitFor([&] { return again.count() > 0; }, 2000));
+        QTRY_VERIFY((views->wavePart("pause/organ", 0, 30, 10), fake->commands().filter("WAVEFORM").size() == 2));
     }
 
     // Requirements: DC-44, DC-45
@@ -422,6 +426,13 @@ private slots:
         QVERIFY(gotCommand("POINTS pause/breathe OUT 149500"));
         views->nudgeIn("pause/breathe", 0.5);
         QVERIFY(gotCommand("POINTS pause/breathe IN 12500"));
+        // both at once (#132): one command, so that neither is refused for the other's old place
+        views->setPoints("pause/breathe", 21.5, 39);
+        QVERIFY(gotCommand("POINTS pause/breathe IN 21500 OUT 39000"));
+        views->setPoints("pause/breathe", 21.5, 0); // no out: to its end
+        QVERIFY(gotCommand("POINTS pause/breathe IN 21500 OUT NONE"));
+        views->setPoints("pause/breathe", 0, 179.99);
+        QVERIFY(gotCommand("POINTS pause/breathe IN NONE OUT NONE"));
         // a song without: the out point moves from its end
         views->nudgeOut("goals/rock-the-rink", -1);
         QVERIFY(gotCommand("POINTS goals/rock-the-rink OUT 197000"));
