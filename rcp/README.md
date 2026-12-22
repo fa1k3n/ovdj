@@ -283,6 +283,11 @@ don't put one in front of a server that others can reach.
 45 Hz to 9 kHz, evenly spaced as the ear hears them. It is measured on the samples that go out, after volumes and fades, so
 crossfades and ANNOUNCE show in it, and Spotify is as a file. When the channel goes silent it comes once with zeros.
 
+With the bands come how loud the channel is (#109): `"lufs"`, its short-term loudness (the last 3 s, BS.1770's
+K-weighting, ungated) to a tenth of a LUFS, and `"peak"`, the largest sample of the last 40 ms in dBFS. Both are null
+while nothing that is measured sounds: silence (below −70 LUFS), or Spotify, whose sound is never measured (its rules).
+The sides are measured as their mean, as for a song whose two sides are the same.
+
 ### Proposed additions to the spec: pairing
 
 | Command | Reply |

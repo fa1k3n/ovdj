@@ -118,6 +118,21 @@ void Settings::setDeckAnnounce(const QString &how) {
     emit deckAnnounceChanged();
 }
 
+QStringList Settings::deckLayout(const QString &model) const {
+    const QString v = m_store.value("deck-layout-" + model).toString();
+    return v.isEmpty() ? QStringList() : v.split(',');
+}
+
+void Settings::setDeckLayout(const QString &model, const QStringList &keys) {
+    if (keys == deckLayout(model))
+        return;
+    if (keys.isEmpty())
+        m_store.remove("deck-layout-" + model);
+    else
+        m_store.setValue("deck-layout-" + model, keys.join(','));
+    emit deckLayoutChanged();
+}
+
 void Settings::setRcpAddress(const QString &address) {
     QString host;
     quint16 port = 0;

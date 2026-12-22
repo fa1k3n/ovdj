@@ -1,0 +1,65 @@
+#pragma once
+// How loud the arena is, round, beside the landscape in In-game (#109; design/ux/109-meter-*.png): the short-term loudness
+// in the middle, a decimal LUFS; a ring round it for the peaks, green, yellow from −18 dBFS and red from −6; a line on
+// the ring at the highest recent peak, held 1.5 s, then falling 8 dB a second. From the server's SPECTRUM (RP-107), for
+// one channel. Spotify's sound is never measured: the server sends nothing for it, and In-game hides the meter.
+
+#include <QPointer>
+#include <QQuickPaintedItem>
+#include <QTimer>
+
+class RcpClient;
+
+class LevelMeter : public QQuickPaintedItem {
+    Q_OBJECT
+    Q_PROPERTY(QObject *source READ source WRITE setSource NOTIFY sourceChanged)
+    /// The channel it shows (the music's).
+    Q_PROPERTY(int channel MEMBER m_channel NOTIFY channelChanged)
+    Q_PROPERTY(bool light MEMBER m_light NOTIFY lightChanged)
+    /// The level set in Setup, LUFS; 0: none. Said under the number.
+    Q_PROPERTY(int target MEMBER m_target NOTIFY targetChanged)
+    /// The number as shown: "−13.8", or "–" when nothing is measured.
+    Q_PROPERTY(QString text READ text NOTIFY levelChanged)
+    Q_PROPERTY(double peak READ peak NOTIFY levelChanged)
+    Q_PROPERTY(double top READ top NOTIFY levelChanged)
+
+public:
+    /// The ring's range, dBFS, and where its colours change.
+    static constexpr double Low = -48, Yellow = -18, Red = -6;
+    static constexpr int HoldMs = 1500, Every = 40;
+    static constexpr double FallPerSec = 8;
+
+    explicit LevelMeter(QQuickItem *parent = nullptr);
+    QObject *source() const;
+    void setSource(QObject *client);
+    QString text() const;
+    /// dBFS; at or under Low: nothing.
+    double peak() const { return m_peak; }
+    /// The highest recent peak, dBFS; at or under Low: none.
+    double top() const { return m_top; }
+    void paint(QPainter *p) override;
+
+    /// A channel's level came at `now` ms: LUFS and dBFS, NaN for none.
+    void hear(int channel, double lufs, double peak, qint64 now);
+    /// Time goes on: the highest peak falls once held long enough.
+    void tick(qint64 now);
+
+signals:
+    void sourceChanged();
+    void channelChanged();
+    void lightChanged();
+    void targetChanged();
+    void levelChanged();
+
+private:
+    QPointer<RcpClient> m_client;
+    int m_channel = 1;
+    bool m_light = false;
+    int m_target = 0;
+    double m_lufs = qQNaN();
+    double m_peak = Low;
+    double m_top = Low;
+    qint64 m_held = 0;  // the top is held until then
+    qint64 m_last = 0;  // the last tick
+    QTimer m_timer;
+};

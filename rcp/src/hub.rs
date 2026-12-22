@@ -1029,9 +1029,11 @@ impl Hub {
     }
 
     /// What a channel sounds like now, to the screens that draw it.
-    pub fn spectrum(&mut self, channel: u32, bands: Vec<u8>) -> Out {
+    pub fn spectrum(&mut self, channel: u32, h: crate::sound::Hearing) -> Out {
         let mut out = Out::default();
-        let body = json!({"channel": channel, "bands": bands}).as_object().expect("object").clone();
+        // to a tenth: LUFS and dBFS
+        let tenth = |v: Option<f32>| v.map(|v| (v as f64 * 10.0).round() / 10.0);
+        let body = json!({"channel": channel, "bands": h.bands, "lufs": tenth(h.lufs), "peak": tenth(h.peak)}).as_object().expect("object").clone();
         self.broadcast(&Event { name: "SPECTRUM", topic: Topic::Spectrum, body }, false, &mut out);
         out
     }
@@ -1199,16 +1201,21 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
     }
 
-    /// Requirements: RP-97.
+    /// Requirements: RP-97, RP-107.
     #[test]
     fn the_spectrum_goes_to_who_asks_for_it() {
         let (mut h, id) = hub();
         h.line(id, "SUBSCRIBE", 0);
-        assert!(h.spectrum(1, vec![0, 99]).lines.is_empty(), "not to a screen that did not ask by name");
+        let heard = |lufs, peak| crate::sound::Hearing { bands: vec![0, 99], lufs, peak };
+        assert!(h.spectrum(1, heard(None, None)).lines.is_empty(), "not to a screen that did not ask by name");
         h.line(id, "SUBSCRIBE SPECTRUM", 0);
-        let out = h.spectrum(1, vec![0, 99]);
+        let out = h.spectrum(1, heard(Some(-13.84), Some(-9.06)));
         assert_eq!(lines(&out)[0], "101 SPECTRUM");
         assert!(lines(&out)[1].contains(r#""channel":1"#) && lines(&out)[1].contains(r#""bands":[0,99]"#), "{out:?}");
+        // how loud it is (#109), to a tenth; nothing measured (silence, Spotify) is null
+        assert!(lines(&out)[1].contains(r#""lufs":-13.8"#) && lines(&out)[1].contains(r#""peak":-9.1"#), "{out:?}");
+        let out = h.spectrum(1, heard(None, None));
+        assert!(lines(&out)[1].contains(r#""lufs":null"#) && lines(&out)[1].contains(r#""peak":null"#), "{out:?}");
     }
 
     #[test]

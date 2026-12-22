@@ -107,6 +107,40 @@ The Keys Follow A Change From Another Screen
     Should Start With    ${reply}    202
     Deck Key Should Be    24    label    Air horn
 
+Every Deck Size Has Its Own Layout, Set In Setup
+    [Tags]    SD-22    SD-23
+    Go To    settings
+    Plug In Deck Model    mini
+    Stream Deck Should Be    model    mini
+    # the Mini's standard keys: three pads, then Stop music, Announce, Stop now
+    Deck Key Should Be    0    label    Home goal
+    Deck Key Should Be    3    label    Stop music
+    Deck Key Should Be    4    label    Announce
+    Deck Key Should Be    5    label    Stop now
+    Text Should Contain    deck-model-mini    ●
+    Click    deck-edit-5
+    Text Should Contain    deck-edit-hint    Stop now
+    Click    deck-fn-pause
+    Deck Key Should Be    5    label    Pause
+    # dragged onto another key, they trade places
+    Drag    deck-edit-4    deck-edit-0
+    Deck Key Should Be    0    label    Announce
+    # the pad keys take the pads in their order
+    Deck Key Should Be    1    label    Home goal
+    Deck Key Should Be    4    label    Penalty
+    Take Screenshot    deck-editor    item=deck-grid
+    Deck Pictures    deck-mini
+    # the XL keeps its own
+    Click    deck-model-xl
+    Text Should Be    deck-edit-0    Pad
+    Plug In Deck Model    xl
+    Deck Key Should Be    8    label    Stop music
+    Click    deck-model-mini
+    Click    deck-reset
+    Plug In Deck Model    mini
+    Deck Key Should Be    5    label    Stop now
+    Plug In Deck Model    xl
+
 The Deck's Skin And Brightness Are The App's Settings
     [Tags]    SD-07    SD-12
     Go To    settings

@@ -42,6 +42,8 @@ class RcpGame : public QObject {
     Q_PROPERTY(QStringList undelivered READ undelivered NOTIFY undeliveredChanged)
     /// Songs equally loud (`MIXER ch LOUDNESS`): on, how loud (LUFS), and how far the server is with measuring them.
     Q_PROPERTY(bool loudnessOn READ loudnessOn WRITE setLoudnessOn NOTIFY changed)
+    /// The channel the music plays on: the first with a lane that is not a sound-effect pad.
+    Q_PROPERTY(int music READ music NOTIFY changed)
     Q_PROPERTY(int loudness READ loudness WRITE setLoudness NOTIFY changed)
     Q_PROPERTY(QJsonObject loudnessMeasured READ loudnessMeasured NOTIFY changed)
     Q_PROPERTY(int duck READ duck WRITE setDuck NOTIFY duckChanged)
@@ -75,6 +77,7 @@ public:
     void setLoudnessOn(bool on);
     void setLoudness(int lufs);
     QJsonObject loudnessMeasured() const { return m_measured; }
+    int music() const { return musicChannel().toInt(); }
     int duck() const { return m_duckPct; }
     void setDuck(int pct);
     QString padText() const { return m_padText; }
