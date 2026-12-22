@@ -36,6 +36,7 @@ Name=Puckspin (dev)
 Comment=The development build of Puckspin, with its server on this computer
 Exec=systemctl --user restart ovdj-dev puckspin-dev
 Icon=$dest/share/ovdj/puckspin.svg
+StartupWMClass=puckspin
 Categories=AudioVideo;Audio;Player;
 DESKTOP
 # puckspin and ovdj on the PATH run this build, ahead of an installed package (~/.local/bin comes first)
