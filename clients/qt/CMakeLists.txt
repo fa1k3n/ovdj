@@ -28,7 +28,7 @@ qt_add_library(rinkdj_core STATIC
     src/rcpviews.h src/rcpviews.cpp
     src/rcpgametypes.h src/rcpgametypes.cpp
     src/rcpart.h src/rcpart.cpp
-    src/landscape.h src/landscape.cpp
+    src/landscape.h src/landscape.cpp src/levelmeter.h src/levelmeter.cpp
     src/deckkeys.h src/deckkeys.cpp
     src/deckrender.h src/deckrender.cpp
     src/deckdevice.h src/deckdevice.cpp
@@ -57,7 +57,7 @@ qt_add_qml_module(rinkdj-desktop
         qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml qml/RcpPreset.qml
         qml/RcpScore.qml qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml
         qml/RcpFadeCover.qml qml/RcpScoreTab.qml qml/RcpBackdrop.qml qml/RcpTopBar.qml qml/RcpNav.qml qml/RcpScoreEditor.qml qml/RcpPlanningView.qml qml/RcpTimeline.qml qml/RcpMediaView.qml qml/RcpSessionsView.qml
-        qml/RcpSettingsView.qml qml/TrackLine.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/SongLevel.qml)
+        qml/RcpSettingsView.qml qml/TrackLine.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/SongLevel.qml qml/DeckEditor.qml)
 qt_add_resources(rinkdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/rinkdj-64.png ../../assets/rinkdj-256.png)
 # The RCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/rcp-web, CREDITS.md)
 qt_add_resources(rinkdj-desktop "rcplook" PREFIX "/rcp" BASE ../rcp-web FILES ../rcp-web/bg-arena.jpg

@@ -1,6 +1,10 @@
 //! What a channel sounds like now, for the screens to draw (`SUBSCRIBE SPECTRUM`): the level of [`BANDS`] bands from
 //! 45 Hz to 9 kHz, [`EVERY`] ms apart, from the samples on their way to the outputs. It is after the volumes and the
 //! fades, so a crossfade and ANNOUNCE show, and the same for a file and for Spotify.
+//!
+//! With the bands goes how loud the channel is (#109): short-term loudness (the last 3 s, ITU-R BS.1770's K-weighting,
+//! ungated) in LUFS, and the peak of the last look in dBFS. Spotify's sound is never measured (its rules): a voice
+//! of Spotify is left out of both.
 
 use std::f32::consts::PI;
 
@@ -12,9 +16,71 @@ pub const N: usize = 2048;
 const LOW: f32 = 45.0;
 const HIGH: f32 = 9_000.0;
 
+/// How many looks make the short-term loudness's 3 s.
+pub const SHORT: usize = (3_000 / EVERY) as usize;
+
+/// One filter of the K-weighting, direct form II transposed.
+#[derive(Clone, Copy, Debug)]
+struct Biquad {
+    b: [f64; 3],
+    a: [f64; 2],
+    z: [f64; 2],
+}
+
+impl Biquad {
+    fn run(&mut self, x: f64) -> f64 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
+/// BS.1770's K-weighting at any rate: the head's high shelf, then the high pass (as libebur128 works them out).
+fn k_weighting(rate: u32) -> [Biquad; 2] {
+    let r = rate as f64;
+    let (f0, g, q) = (1681.974450955533, 3.999843853973347, 0.7071752369554196);
+    let k = (std::f64::consts::PI * f0 / r).tan();
+    let vh = 10f64.powf(g / 20.0);
+    let vb = vh.powf(0.4996667741545416);
+    let a0 = 1.0 + k / q + k * k;
+    let shelf = Biquad {
+        b: [(vh + vb * k / q + k * k) / a0, 2.0 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0],
+        a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0],
+        z: [0.0; 2],
+    };
+    let (f0, q) = (38.13547087602444, 0.5003270373238773);
+    let k = (std::f64::consts::PI * f0 / r).tan();
+    let a0 = 1.0 + k / q + k * k;
+    let pass = Biquad { b: [1.0, -2.0, 1.0], a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0], z: [0.0; 2] };
+    [shelf, pass]
+}
+
+/// What one look heard of a voice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub power: [f32; BANDS],
+    /// The mean square of the new samples, K-weighted; None for a voice that is not measured (Spotify).
+    pub energy: Option<f32>,
+    /// The largest new sample, 0 to 1; None as `energy`.
+    pub peak: Option<f32>,
+}
+
+/// LUFS from the mean K-weighted square of the mono sound (the mean of the sides): as for a song whose two sides are
+/// the same. None below −70, where BS.1770 hears nothing.
+pub fn lufs(energy: f32) -> Option<f32> {
+    let l = -0.691 + 10.0 * (2.0 * energy as f64).log10();
+    (energy > 0.0 && l > -70.0).then_some(l as f32)
+}
+
 /// The sound of one voice, mono: the audio thread writes it in lumps, and [`Ear::next`] reads it evenly.
 pub struct Ear {
     rate: u32,
+    /// Its loudness and peaks are measured: not for Spotify.
+    pub measured: bool,
+    k: [Biquad; 2],
+    /// The new samples of the last look.
+    fresh: usize,
     /// The last second.
     ring: Vec<f32>,
     /// Samples written and read since the start.
@@ -27,7 +93,17 @@ pub struct Ear {
 
 impl Ear {
     pub fn new(rate: u32) -> Ear {
-        Ear { rate, ring: vec![0.0; (rate as usize).max(N * 2)], written: 0, read: 0, idle: 0, last: [0.0; BANDS] }
+        Ear {
+            rate,
+            measured: true,
+            k: k_weighting(rate),
+            fresh: 0,
+            ring: vec![0.0; (rate as usize).max(N * 2)],
+            written: 0,
+            read: 0,
+            idle: 0,
+            last: [0.0; BANDS],
+        }
     }
 
     /// Whole frames of `channels` samples.
@@ -50,6 +126,7 @@ impl Ear {
         if to == self.read {
             return None;
         }
+        self.fresh = ((to - self.read) as usize).min(N);
         self.read = to;
         let len = self.ring.len() as u64;
         Some((0..N as u64).map(|i| (to + i).checked_sub(N as u64).map_or(0.0, |k| self.ring[(k % len) as usize])).collect())
@@ -58,21 +135,37 @@ impl Ear {
 
 /// The power in each band at the ear's next look. An output asks for sound in lumps, so a look with nothing new gives the
 /// last again; after a few, the voice is paused or over.
-pub fn listen(ear: &std::sync::Mutex<Ear>) -> [f32; BANDS] {
-    let (samples, rate) = {
+pub fn listen(ear: &std::sync::Mutex<Ear>) -> Look {
+    let (samples, rate, measured) = {
         let mut e = ear.lock().unwrap_or_else(|p| p.into_inner());
         match e.advance() {
-            Some(s) => (s, e.rate),
+            Some(s) => (s, e.rate, e.measured),
             None => {
                 e.idle += 1;
-                return if e.idle > 4 { [0.0; BANDS] } else { e.last };
+                let power = if e.idle > 4 { [0.0; BANDS] } else { e.last };
+                // nothing new: silence for the loudness
+                let none = e.measured.then_some(0.0);
+                return Look { power, energy: none, peak: none };
             }
         }
     };
     let p = power(&samples, rate);
     let mut e = ear.lock().unwrap_or_else(|p| p.into_inner());
     (e.idle, e.last) = (0, p);
-    p
+    let (mut energy, mut peak) = (None, None);
+    if measured {
+        let new = &samples[N - e.fresh..];
+        let (mut sum, mut top) = (0.0f64, 0.0f32);
+        for x in new {
+            let w = e.k[0].run(*x as f64);
+            let y = e.k[1].run(w);
+            sum += y * y;
+            top = top.max(x.abs());
+        }
+        energy = Some((sum / new.len().max(1) as f64) as f32);
+        peak = Some(top);
+    }
+    Look { power: p, energy, peak }
 }
 
 /// The power in each band of `N` samples.
@@ -154,7 +247,7 @@ mod tests {
                 let at = |amp| {
                     let ear = Mutex::new(Ear::new(rate));
                     ear.lock().unwrap().write(&tone(hz, amp, rate, N * 2), 2);
-                    (0..3).map(|_| listen(&ear)).last().unwrap()
+                    (0..3).map(|_| listen(&ear).power).last().unwrap()
                 };
                 let (loud, soft) = (peak(&at(0.5)), peak(&at(0.05)));
                 assert!(loud.0.abs_diff(band) <= 1, "{hz} Hz at {rate}: band {} not {band}", loud.0);
@@ -172,10 +265,46 @@ mod tests {
         ear.lock().unwrap().write(&tone(440.0, 0.5, 48_000, 4_800), 2);
         let mut read = Vec::new();
         for _ in 0..4 {
-            assert!(peak(&listen(&ear)).1 > 0);
+            assert!(peak(&listen(&ear).power).1 > 0);
             read.push(ear.lock().unwrap().read);
         }
         assert_eq!(read, [1_920, 3_840, 4_800, 4_800]);
-        assert!((0..5).map(|_| listen(&ear)).last().unwrap().iter().all(|p| *p == 0.0));
+        assert!((0..5).map(|_| listen(&ear).power).last().unwrap().iter().all(|p| *p == 0.0));
+    }
+
+    /// A 1 kHz tone at −23 dBFS on both sides is −23 LUFS (EBU Tech 3341, case 1), at either rate; its peak is its
+    /// amplitude. Spotify's voice is not measured.
+    /// Requirements: RP-107.
+    #[test]
+    fn a_tone_is_as_loud_as_bs_1770_says_and_spotify_is_not_measured() {
+        for rate in [44_100, 48_000] {
+            let amp = 10f32.powf(-23.0 / 20.0);
+            let ear = Mutex::new(Ear::new(rate));
+            // as an output asks: a look's worth at a time
+            let all = tone(1_000.0, amp, rate, rate as usize * 3);
+            let step = 2 * (rate as u64 * EVERY / 1000) as usize;
+            let looks: Vec<Look> = all
+                .chunks(step)
+                .map(|c| {
+                    ear.lock().unwrap().write(c, 2);
+                    listen(&ear)
+                })
+                .collect();
+            // past the filters' start
+            let late = &looks[10..];
+            let mean = late.iter().map(|l| l.energy.unwrap()).sum::<f32>() / late.len() as f32;
+            let l = lufs(mean).unwrap();
+            assert!((l + 23.0).abs() < 0.2, "{l} at {rate}");
+            let p = late[0].peak.unwrap();
+            assert!((p - amp).abs() < 0.01, "{p}");
+        }
+        assert_eq!(lufs(0.0), None);
+        assert_eq!(lufs(1e-9), None, "below −70: nothing");
+        let ear = Mutex::new(Ear::new(48_000));
+        ear.lock().unwrap().measured = false;
+        ear.lock().unwrap().write(&tone(1_000.0, 0.5, 48_000, 9_600), 2);
+        let look = listen(&ear);
+        assert_eq!((look.energy, look.peak), (None, None));
+        assert!(peak(&look.power).1 > 0, "it is drawn still");
     }
 }

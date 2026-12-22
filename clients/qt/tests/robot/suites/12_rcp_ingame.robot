@@ -18,7 +18,7 @@ Start RinkDJ On RCP
 
 *** Test Cases ***
 In-game Is The RCP Screen
-    [Tags]    DC-21    DC-22
+    [Tags]    DC-21    DC-22    DC-65
     Should Be Visible    rcp-pad-1-60
     # the lanes by their names; no layer numbers
     Text Should Be    rcp-pad-name-1-60    Home goal
@@ -26,6 +26,9 @@ In-game Is The RCP Screen
     ${name}=    Get Text    rcp-pad-name-1-50
     Should Not Contain    ${name}    1-
     Text Should Be    rcp-np-title    Nothing playing
+    # the level meter beside the landscape: nothing measured here (fake audio)
+    Should Be Visible    rcp-meter
+    Text Should Be    rcp-meter    –
     # the other views are on RCP too (#23)
     Go To    planning
     Go To    in-game

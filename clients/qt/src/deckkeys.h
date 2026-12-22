@@ -1,6 +1,6 @@
 #pragma once
-// The Stream Deck XL's keys (requirements/04-sd-stream-deck.md, SD-03 to SD-06, SD-13 to SD-19): what each of the 32
-// keys shows and sends, worked out from the RCP state alone, as the In-game screen has it (RcpGame: the lanes with
+// The Stream Deck's keys (requirements/04-sd-stream-deck.md, SD-03 to SD-06, SD-13 to SD-19, SD-21 to SD-23): what each
+// key shows and sends, worked out from the RCP state alone, as the In-game screen has it (RcpGame: the lanes with
 // the duck of the last MIXER event, the match, the session, where each song is). The lane pads follow the web
 // screen's rules (clients/rcp-web/app.js); the commands are RcpRules'.
 //
@@ -8,6 +8,9 @@
 //  8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | · | Stop now
 // 16 17 18 19 20 21 22 23    Home +1, Home −1, score, Away +1, Away −1, clock, period, New game (hold)
 // 24 25 26 27 28 29 30 31    more lane pads, then the sound-effect pads (lanes set PAD ON)
+//
+// That is the XL's standard layout. A key's function is a name ("pad", "announce", …, Fns), so every deck size has a
+// layout of its own (standard(), or one set in Setup's deck editor, #88): a View says which.
 
 #include <QHash>
 #include <QJsonObject>
@@ -139,6 +142,28 @@ struct Action {
     bool operator==(const Action &) const = default;
 };
 
+/// A deck model: its keys, cols × rows, and how large their pictures are (0: keys without screens, the Pedal).
+struct Model {
+    QString id, name;
+    int cols = 8, rows = 4, px = 96;
+    int keys() const { return cols * rows; }
+};
+/// The decks RinkDJ knows: xl, mk2 (15 keys), neo, mini, pedal.
+const QList<Model> &models();
+/// The model by id; the XL for one not known.
+const Model &model(const QString &id);
+/// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "sfx": the lane pads that did not fit,
+/// then the sound-effect pads.
+inline const QStringList Fns{"",         "pad",       "sfx",      "stop-music", "stop-now",  "pause", "announce", "now-lane", "now-title",
+                             "now-left", "home-up",   "home-down", "score",     "away-up",   "away-down", "clock", "period",  "new-game"};
+/// A function in words, for the editor.
+QString fnName(const QString &fn);
+/// The model's standard layout: a function per key, row by row.
+QStringList standard(const QString &model);
+/// A layout as kept in the settings, for the model: the standard one when it is not one (wrong length, a function
+/// not known).
+QStringList layout(const QString &model, const QStringList &saved);
+
 struct View {
     const State *state;
     /// Connected to the RCP server and subscribed.
@@ -147,6 +172,11 @@ struct View {
     int announce = 20;
     /// Announce lowers the music only while its key is down.
     bool announceHold = false;
+    /// A function per key; empty: the XL's standard layout.
+    QStringList keys;
+    QStringList layout() const;
+    /// The function of a key ("" for none, or no such key).
+    QString fn(int key) const { return layout().value(key); }
 };
 
 enum Key {
@@ -156,8 +186,8 @@ enum Key {
     More = 24,
 };
 
-/// The lane on each key, by address (empty for none).
-QStringList pads(const State &st);
+/// The lane on each key, by address (empty for none), for the layout (the XL's standard one by default).
+QStringList pads(const State &st, const QStringList &layout = {});
 /// A tap on a lane pad: a playing one stops (fading); any other plays. Empty for nothing to play.
 QString padCommand(const Lane &l);
 /// The lanes Stop music and Stop now act on, the lowest layer first on each channel.
@@ -170,7 +200,7 @@ std::optional<Action> action(const View &v, int key);
 QPair<QString, QString> look(const Lane &l);
 QPair<QString, QString> laneLook(const QString &name);
 QPair<QString, QString> presetLook(const QString &name);
-/// The 32 keys, row by row, left to right.
+/// The keys, row by row, left to right, as many as the view's layout has.
 QList<Face> faces(const View &v);
 
 } // namespace Deck

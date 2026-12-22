@@ -1,4 +1,5 @@
 #include "automation.h"
+#include "deckdevice.h"
 #include "deckrender.h"
 #include "streamdeck.h"
 #include "util.h"
@@ -173,6 +174,13 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "deck") {
         if (!deck)
             return fail("no Stream Deck");
+        if (req.contains("model")) {
+            // another model plugged in (the fake deck only)
+            auto *fake = qobject_cast<FakeDeck *>(deck->device());
+            if (!fake)
+                return fail("not a fake Stream Deck");
+            fake->setModel(req.value("model").toString());
+        }
         if (req.contains("key")) {
             if (!deck->enabled())
                 return fail("the Stream Deck is off");
@@ -185,7 +193,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
                     return fail("cannot write the key pictures");
         }
         return {{"ok", true}, {"enabled", deck->enabled()}, {"rcp", deck->rcpConnected()}, {"deck", deck->deckConnected()},
-                {"error", deck->error()}, {"skin", m_settings->deckSkin()}, {"brightness", m_settings->deckBrightness()},
+                {"error", deck->error()}, {"skin", m_settings->deckSkin()}, {"brightness", m_settings->deckBrightness()}, {"model", deck->model()},
                 {"keys", deck->facesJson()}};
     }
     if (op == "shot") {
@@ -279,7 +287,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "click") {
         reveal(it);
         QQuickWindow *w = it->window();
-        const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        // `at` of the way along it, from 0 to 1: its middle when not given
+        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() / 2));
         const QPointF g = w ? w->mapToGlobal(p) : p;
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         // the mouse gets there first, as a hand's does: some things show only then

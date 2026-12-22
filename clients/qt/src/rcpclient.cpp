@@ -268,6 +268,8 @@ void RcpClient::handle(RcpMessage m) {
         for (const QJsonValue &v : b.value("bands").toArray())
             bands << v.toInt();
         emit spectrum(b.value("channel").toInt(), bands);
+        const auto num = [](const QJsonValue &v) { return v.isDouble() ? v.toDouble() : qQNaN(); };
+        emit loudness(b.value("channel").toInt(), num(b.value("lufs")), num(b.value("peak")));
         return; // 25 a second: not for the terminal and the log
     }
     m.keepalive = !m.req.isEmpty() && m.req == m_pingReq;

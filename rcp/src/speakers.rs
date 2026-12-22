@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
-use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Levels, Output, Voice, file_problem};
+use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Voice, file_problem};
 use crate::spectrum::{self, Ear};
 
 /// How long between tries when a device is not there, ms.
@@ -753,6 +753,8 @@ pub struct Speakers<B: Backend> {
     mono: Vec<u32>,
     /// Each channel's voices, to give them a leg on an output that is back.
     voices: HashMap<u32, Vec<Weak<Legs>>>,
+    /// Each channel's last 3 s of loudness, a look at a time (#109).
+    short: HashMap<u32, VecDeque<f32>>,
     /// Test tones that sound, and until when.
     tones: Vec<(u64, Box<dyn Play>)>,
     listed: Option<u64>,
@@ -781,6 +783,7 @@ impl<B: Backend> Speakers<B> {
             outs,
             mono: routes.iter().filter(|r| r.mono).map(|r| r.channel).collect(),
             voices: HashMap::new(),
+            short: HashMap::new(),
             tones: Vec::new(),
             listed: None,
             now: 0,
@@ -857,6 +860,8 @@ impl<B: Backend> Device for Speakers<B> {
         let ctl = Arc::new(Ctl::default());
         ctl.gate();
         let legs = self.voice(channel, Box::new(spotify::PcmSource::new(sp.pcm())), ctl).expect("an output is open");
+        // Spotify's sound is not measured (#109, its rules)
+        lock(&legs.tee.ear).measured = false;
         Ok(Some(Box::new(SpotifyVoice { legs, sp, uri: uri.to_string(), take, from })))
     }
 
@@ -873,14 +878,36 @@ impl<B: Backend> Device for Speakers<B> {
         }
     }
 
-    fn hear(&mut self) -> Vec<(u32, Vec<u8>)> {
+    fn hear(&mut self) -> Vec<(u32, Hearing)> {
         let mut all = Vec::new();
         for (c, voices) in &self.voices {
             let mut sum = [0.0; spectrum::BANDS];
+            let (mut energy, mut peak) = (None::<f32>, None::<f32>);
             for v in voices.iter().filter_map(Weak::upgrade) {
-                sum.iter_mut().zip(spectrum::listen(&v.tee.ear)).for_each(|(s, p)| *s += p);
+                let look = spectrum::listen(&v.tee.ear);
+                sum.iter_mut().zip(look.power).for_each(|(s, p)| *s += p);
+                // the voices' sound adds up; the peak is the largest
+                if let Some(e) = look.energy {
+                    energy = Some(energy.unwrap_or(0.0) + e);
+                }
+                if let Some(p) = look.peak {
+                    peak = Some(peak.unwrap_or(0.0).max(p));
+                }
             }
-            all.push((*c, sum.iter().enumerate().map(|(b, p)| spectrum::level(b, *p)).collect()));
+            let short = self.short.entry(*c).or_default();
+            // only Spotify, or nothing, sounds: nothing to measure, and the last 3 s start again
+            let lufs = energy.and_then(|e| {
+                short.push_back(e);
+                if short.len() > spectrum::SHORT {
+                    short.pop_front();
+                }
+                spectrum::lufs(short.iter().sum::<f32>() / spectrum::SHORT as f32)
+            });
+            if energy.is_none() {
+                short.clear();
+            }
+            let peak = peak.filter(|p| *p > 0.0).map(|p| 20.0 * p.log10());
+            all.push((*c, Hearing { bands: sum.iter().enumerate().map(|(b, p)| spectrum::level(b, *p)).collect(), lufs, peak }));
         }
         all
     }

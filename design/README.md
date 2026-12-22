@@ -27,3 +27,12 @@ one button: "Load the standard game type". No lanes, channels or RCP words on sc
 banner asks in plain words ("Sound lost on the Scarlett 2i2 — switch to laptop output?") with one big button. While on
 standby a calm banner says so; once the main output is back it offers "Switch back to …" (never automatic). Setup ›
 Screen has "When the sound is lost": Ask (the default) or Switch at once. No channels or RCP words on screen.
+
+## The level meter (#109, 2026-12-21)
+
+`mockup-109/index.html` (over a screenshot of In-game with invented songs, `mockup-109/base.png`), rendered by
+`mockup-109/shoot.mjs` to `ux/109-meter-file.png`, `-loud.png`, `-quiet.png`, `-spotify.png` and `-zoom.png`; as
+built: `ux/109-meter-built.png`. A round meter at the right end of In-game's top, beside the landscape: the short-term
+loudness in the middle (a decimal LUFS), a ring for the peak now (−48 to 0 dBFS; green, yellow from −18, red from −6),
+a line at the highest recent peak that is held and then falls slowly, and under it the level aimed at in Setup. Not
+shown while a Spotify song plays: Spotify's sound is never measured. The time and Pause move to its left.
