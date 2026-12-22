@@ -1335,9 +1335,7 @@ impl Core {
                 )
             }
             Command::MediaList => Reply::List(self.media.iter().filter(|(c, _)| !is_spotify(c)).map(|(c, i)| i.json(c).to_string()).collect()),
-            Command::Cinf(clip) => {
-                Reply::One(self.clip(clip)?.json(clip).to_string())
-            }
+            Command::Cinf(clip) => Reply::One(self.clip(clip)?.json(clip).to_string()),
             Command::Info(addr) => Reply::One(self.info(*addr, now)?.to_string()),
             // Session commands belong to the hub.
             _ => return Err(400),

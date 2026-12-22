@@ -168,7 +168,7 @@ mod tests {
         let path = dir.path().join("clicks.wav");
         sine(&path, 0.5, 12.0);
         let mut wav = std::fs::read(&path).unwrap();
-        for (i, frame) in wav[44..].chunks_exact_mut(4).enumerate() {
+        for (i, frame) in wav[44..].as_chunks_mut::<4>().0.iter_mut().enumerate() {
             if i % 24_000 > 960 {
                 frame.fill(0);
             }

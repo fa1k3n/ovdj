@@ -181,7 +181,14 @@ impl Hub {
         match tracks {
             Ok(Some(t)) => {
                 for t in t.tracks.into_iter().filter(|t| is_spotify(&t.clip)) {
-                    self.core.media.entry(t.clip).or_insert(ClipInfo { length: t.length, title: t.title, artist: t.artist, art: t.art, added: t.added, ..Default::default() });
+                    self.core.media.entry(t.clip).or_insert(ClipInfo {
+                        length: t.length,
+                        title: t.title,
+                        artist: t.artist,
+                        art: t.art,
+                        added: t.added,
+                        ..Default::default()
+                    });
                 }
             }
             Ok(None) => {}
@@ -951,7 +958,14 @@ impl Hub {
             for t in ts {
                 // when it was first seen stays
                 let added = self.core.media.get(&t.uri).map_or_else(|| if self.born > 0 { self.born + now / 1000 } else { 0 }, |o| o.added);
-                let info = ClipInfo { added, length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()), art: t.art.clone(), ..Default::default() };
+                let info = ClipInfo {
+                    added,
+                    length: t.ms,
+                    title: Some(t.title.clone()),
+                    artist: Some(t.artist.clone()),
+                    art: t.art.clone(),
+                    ..Default::default()
+                };
                 let old = self.core.media.insert(t.uri.clone(), info.clone());
                 // A known track with a new cover (#82): screens that know it ask `CINF` again. One of a lane whose length is
                 // news (#135): they read the lane's time again.
@@ -1480,7 +1494,8 @@ mod tests {
         let disk = MemStore::default();
         let start = || {
             let mut core = crate::script::standard();
-            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None, art: None, ..Default::default() });
+            core.media
+                .insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None, art: None, ..Default::default() });
             let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
             let id = h.connect();
             (h, id)

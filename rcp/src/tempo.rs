@@ -33,7 +33,8 @@ impl Beats {
     pub fn new(channels: u32, rate: u32) -> Beats {
         let hop = (rate / FPS).max(1) as usize;
         let top = (rate as f32 / 2.0).min(10_000.0);
-        let mut edges: Vec<usize> = (0..=BANDS).map(|b| (40.0 * (top / 40.0).powf(b as f32 / BANDS as f32) * N as f32 / rate as f32) as usize).collect();
+        let mut edges: Vec<usize> =
+            (0..=BANDS).map(|b| (40.0 * (top / 40.0).powf(b as f32 / BANDS as f32) * N as f32 / rate as f32) as usize).collect();
         // at least one bin a band
         for i in 1..edges.len() {
             edges[i] = edges[i].max(edges[i - 1] + 1).min(N / 2);
@@ -153,8 +154,12 @@ mod tests {
                 let t = i as f32 / RATE as f32;
                 let (n, since, hat) = ((t / beat) as usize, t % beat, t % (beat / 2.0));
                 let x = noise(&mut seed);
-                let hit = if n % 2 == 0 { (since * 55.0 * std::f32::consts::TAU).sin() * (-since * 18.0).exp() } else { x * 0.6 * (-since * 22.0).exp() };
-                let v = 0.6 * hit + 0.12 * x * (-hat * 60.0).exp() + 0.1 * (t * 220.0 * std::f32::consts::TAU).sin() + 0.08 * (t * 277.0 * std::f32::consts::TAU).sin();
+                let hit =
+                    if n % 2 == 0 { (since * 55.0 * std::f32::consts::TAU).sin() * (-since * 18.0).exp() } else { x * 0.6 * (-since * 22.0).exp() };
+                let v = 0.6 * hit
+                    + 0.12 * x * (-hat * 60.0).exp()
+                    + 0.1 * (t * 220.0 * std::f32::consts::TAU).sin()
+                    + 0.08 * (t * 277.0 * std::f32::consts::TAU).sin();
                 [v, v]
             })
             .collect()

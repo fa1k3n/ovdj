@@ -146,7 +146,10 @@ impl MediaIndex {
     pub fn unmeasured(&self, bad: &HashSet<(String, u64)>) -> (Option<(String, PathBuf, u64)>, usize, usize) {
         let ok = || self.clips.iter().filter(|(c, e)| !e.missing && (bad.is_empty() || !bad.contains(&((*c).clone(), e.mtime))));
         // the loudness first: it changes what is heard
-        let next = ok().find(|(_, e)| e.loudness.is_none()).or_else(|| ok().find(|(_, e)| e.tempo.is_none())).map(|(c, e)| (c.clone(), self.root.join(&e.file), e.mtime));
+        let next = ok()
+            .find(|(_, e)| e.loudness.is_none())
+            .or_else(|| ok().find(|(_, e)| e.tempo.is_none()))
+            .map(|(c, e)| (c.clone(), self.root.join(&e.file), e.mtime));
         (next, ok().filter(|(_, e)| e.loudness.is_some()).count(), ok().count())
     }
 
@@ -190,7 +193,11 @@ impl MediaIndex {
                     Ok(mut e) => {
                         reads += 1;
                         // there from the beginning, or before this was kept: the file's own time
-                        e.added = before.map(|b| b.added).filter(|a| *a > 0).unwrap_or(if old.is_empty() || before.is_some() { e.mtime / 1_000_000_000 } else { today });
+                        e.added = before.map(|b| b.added).filter(|a| *a > 0).unwrap_or(if old.is_empty() || before.is_some() {
+                            e.mtime / 1_000_000_000
+                        } else {
+                            today
+                        });
                         // the same file, read again for what is new in the tags: what was measured holds
                         if let Some(b) = before.filter(|b| b.size == e.size && b.mtime == e.mtime) {
                             e.loudness = b.loudness;
@@ -347,11 +354,26 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
     let artist = text(tag.and_then(|t| t.artist()));
     // the first of several
     let style = text(tag.and_then(|t| t.genre())).and_then(|s| s.split([';', '\0']).map(str::trim).find(|s| !s.is_empty()).map(String::from));
-    let bpm = |k| tag.and_then(|t| t.get_string(k)).and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()).filter(|b| (30.0..=300.0).contains(b));
+    let bpm =
+        |k| tag.and_then(|t| t.get_string(k)).and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()).filter(|b| (30.0..=300.0).contains(b));
     let tempo = bpm(ItemKey::Bpm).or_else(|| bpm(ItemKey::IntegerBpm)).map(|b| b.round() as u32);
     let length = tagged.properties().duration().as_millis() as u64;
     let hash = hash(path, f.size).map_err(|e| e.to_string())?;
-    Ok(Entry { file: f.file.clone(), size: f.size, mtime: f.mtime, hash, length, title, artist, loudness: None, style, tempo, added: 0, reads: READS, missing: false })
+    Ok(Entry {
+        file: f.file.clone(),
+        size: f.size,
+        mtime: f.mtime,
+        hash,
+        length,
+        title,
+        artist,
+        loudness: None,
+        style,
+        tempo,
+        added: 0,
+        reads: READS,
+        missing: false,
+    })
 }
 
 /// SHA-256 over the size and the first and last 64 KiB (the whole file when it is smaller), 128 bits in hex.
@@ -515,7 +537,10 @@ mod tests {
         let mut ix = MediaIndex::open(dir.path(), None);
         ix.scan();
         let added = ix.clips()["goals/horn"].added;
-        assert_eq!(ix.clips()["goals/horn"], ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()), art: None, added, ..Default::default() });
+        assert_eq!(
+            ix.clips()["goals/horn"],
+            ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()), art: None, added, ..Default::default() }
+        );
     }
 
     /// Requirements: RP-111.

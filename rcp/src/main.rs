@@ -152,7 +152,10 @@ async fn main() -> std::io::Result<()> {
                 ("pause/organ-loop", 60_000, "Organ loop", Some("Organ"), Some(96)),
                 ("sfx/make-some-noise", 4_000, "Make some noise", None, None),
             ] {
-                core.media.insert(clip.into(), ClipInfo { length: ms, title: Some(title.into()), style: style.map(String::from), tempo, ..Default::default() });
+                core.media.insert(
+                    clip.into(),
+                    ClipInfo { length: ms, title: Some(title.into()), style: style.map(String::from), tempo, ..Default::default() },
+                );
             }
             eprintln!("{} demo clips", core.media.len());
             None
