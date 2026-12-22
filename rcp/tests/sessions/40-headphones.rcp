@@ -1,4 +1,4 @@
-# Requirements: RP-121, RP-122
+# Requirements: RP-124, RP-125
 # #90: the operator listens before the arena does. Channel 9 is the headphones: one lane, the server's own, and no part of
 # what is done to "every channel": the state has it under `headphones`.
 channel 1

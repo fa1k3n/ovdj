@@ -4482,7 +4482,7 @@ mod tests {
         c
     }
 
-    /// Requirements: RP-122.
+    /// Requirements: RP-125.
     #[test]
     fn spotify_in_the_headphones_never_stops_the_arenas_and_gives_way_to_it() {
         let mut c = spotify_core();

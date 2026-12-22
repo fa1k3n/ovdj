@@ -1499,7 +1499,7 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
     }
 
-    /// Requirements: RP-97, RP-107, RP-121.
+    /// Requirements: RP-97, RP-107, RP-124.
     #[test]
     fn the_spectrum_goes_to_who_asks_for_it() {
         let (mut h, id) = hub();
@@ -1514,7 +1514,7 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""lufs":-13.8"#) && lines(&out)[1].contains(r#""peak":-9.1"#), "{out:?}");
         let out = h.spectrum(1, heard(None, None));
         assert!(lines(&out)[1].contains(r#""lufs":null"#) && lines(&out)[1].contains(r#""peak":null"#), "{out:?}");
-        // what the operator listens to is not what the arena sounds like (RP-121)
+        // what the operator listens to is not what the arena sounds like (RP-124)
         h.core.set_headphones(2);
         assert!(h.spectrum(2, heard(Some(-13.84), None)).lines.is_empty());
         assert!(!h.spectrum(1, heard(None, None)).lines.is_empty());
