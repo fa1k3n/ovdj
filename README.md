@@ -37,7 +37,7 @@ The commands are the same in both. See [rcp/README.md](rcp/README.md).
 |---|---|
 | `rcp/` | The server, `rinkdj-rcp`, in Rust ([rcp/README.md](rcp/README.md)) |
 | `spotify/`, `store/` | Parts of the server: Spotify through its web player, and files kept whole on disk |
-| `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck XL ([clients/qt/README.md](clients/qt/README.md)) |
+| `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck: the XL, the 15-key one, the Neo, the Mini or the Pedal ([clients/qt/README.md](clients/qt/README.md)) |
 | `clients/rcp-web/` | The web screen, which the server serves at `http://SERVER:5271/`. On a phone it is the remote |
 | `requirements/` | What RinkDJ must do, one file per area, with the tests that check it |
 | `design/` | The pictures each screen was built from |

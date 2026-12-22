@@ -17,6 +17,8 @@ class DeckDevice : public QObject {
 public:
     using QObject::QObject;
     virtual bool connected() const = 0;
+    /// The model plugged in (Deck::models), "" while none is.
+    virtual QString model() const = 0;
     /// A key's picture (Deck::Size square, upright); shown at once, and again after the deck is plugged back.
     virtual void setImage(int key, const QImage &image) = 0;
     /// 0–100.
@@ -30,13 +32,14 @@ signals:
     void key(int key, bool down);
 };
 
-/// A Stream Deck XL (USB 0fd9:006c, 008f or 00ba).
+/// A Stream Deck on USB: the XL, the 15-key one (MK.2, Original v2), the Neo, the Mini or the Pedal (#88).
 class HidDeck : public DeckDevice {
     Q_OBJECT
 public:
     explicit HidDeck(QObject *parent = nullptr);
     ~HidDeck() override;
     bool connected() const override { return m_connected; }
+    QString model() const override;
     void setImage(int key, const QImage &image) override;
     void setBrightness(int percent) override;
     void close() override;
@@ -51,7 +54,8 @@ private:
     std::atomic<bool> m_connected{false};
     mutable QMutex m_lock;
     // guarded by m_lock
-    QList<QByteArray> m_jpeg;
+    QList<QImage> m_images;
+    QString m_model;
     QList<bool> m_dirty;
     int m_brightness = 70;
     bool m_brightnessDirty = true;
@@ -64,6 +68,9 @@ class FakeDeck : public DeckDevice {
 public:
     explicit FakeDeck(QObject *parent = nullptr);
     bool connected() const override { return m_connected; }
+    QString model() const override { return m_connected ? m_model : QString(); }
+    /// Another model plugged in (RINKDJ_DECK_MODEL for --automation; the XL by default).
+    void setModel(const QString &id);
     void setImage(int key, const QImage &image) override;
     void setBrightness(int percent) override { brightness = percent; }
     void close() override { closed = true; }
@@ -78,4 +85,5 @@ public:
 
 private:
     bool m_connected = true;
+    QString m_model = "xl";
 };

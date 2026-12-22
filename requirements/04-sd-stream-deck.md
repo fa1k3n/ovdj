@@ -1,12 +1,12 @@
 # SD: Stream Deck
 
-A Stream Deck XL (32 keys, 8 × 4) plugged into the computer that runs RinkDJ. The deck is one more controller: it shows the game's state and sends the same commands as the others.
+A Stream Deck plugged into the computer that runs RinkDJ: the XL (32 keys, 8 × 4) or, since #88, another size (SD-22). The deck is one more controller: it shows the game's state and sends the same commands as the others.
 
 **Architecture (#81).** The desktop app drives the deck itself (`clients/qt/src/deck*.*`, `streamdeck.*`): its keys come from the app's In-game view of the server, and its presses go out on the app's own RCP connection. There is no separate program. A deck without the desktop app is Bitfocus Companion's (SD-16). From #21 to #81 the deck was driven by a helper, `rinkdj-deck` (an RCP client of its own, started by the app); until #23 the old engine had a deck of its own. Rows that applied only to those are reworded below or Retired.
 
 | ID | Requirement | Pri | Ver | Status |
 |----|-------------|-----|-----|--------|
-| SD-01 | The desktop app finds a Stream Deck XL when the deck is switched on or when it is plugged in later, and finds it again after it is unplugged and plugged back, without a restart. | M | D | Implemented |
+| SD-01 | The desktop app finds a Stream Deck (an XL, or another size, SD-22) when the deck is switched on or when it is plugged in later, and finds it again after it is unplugged and plugged back, without a restart. | M | D | Implemented |
 | SD-02 | The desktop app runs as usual without a Stream Deck. Its Settings and status bar show whether a deck is plugged in (SD-12). | M | T | Implemented |
 | SD-03 | The default layout has a key for each of the first eight slots in the top row; Fade out, Pause or Play, Next and Auto-advance; +1 and −1 for each team; the clock and the period; and the track that plays, with its time left. Replaced by SD-13 and SD-14. | M | T | Retired |
 | SD-04 | A slot's key shows its icon, its name and its colour, and the track that comes next. The key of the slot that plays is lit. A slot whose tracks have all played is gray. Replaced by SD-14 and SD-17. | M | T | Retired |
@@ -27,6 +27,8 @@ A Stream Deck XL (32 keys, 8 × 4) plugged into the computer that runs RinkDJ. T
 | SD-19 | A lane's own icon is drawn only when it is SVG path data (path commands, numbers, commas and spaces), clipped to the icon's box; anything else is never put in the key's picture. | M | T | Implemented |
 | SD-20 | The deck's Announce key works as the desktop app's Settings say (`deck-announce`): while held (the music is low while the key is down, and comes back when it is let go; the default), or on and off (a press lowers the music, the next brings it back). The server knows nothing of it. Let go, unplugged, switched off, or the app quit while the key is held, the music comes back; without the server then, as soon as it is there again. | S | T | Implemented |
 | SD-21 | The pads are on the deck in the app's own order, without those not shown (DC-54). With no order set, as before: the highest layer first. | S | T | Implemented |
+| SD-22 | Each Stream Deck size has its own key layout (#88): the XL (32 keys), the 15-key deck (MK.2, Original v2), the Neo (8), the Mini (6) and the Pedal (3, no pictures), each with a standard layout; the XL's is the one of SD-13. The app finds whichever is plugged in. A key's function is one of: pad, sound-effect pad, Stop music, Stop now, Pause, Announce, Now playing, Title, Time left, Home ±1, Score, Away ±1, Clock, Period, New game, or nothing. Pad keys take the pads in their order; sound-effect pad keys take the pads that did not fit, then the sound-effect pads. Only the XL could be tried on hardware. | S | T | Implemented |
+| SD-23 | Setup has a deck editor (#88): for each size, a key is clicked and given its function, or dragged onto another key to trade places; Standard layout puts it back. The layout is kept per size (`deck-layout-MODEL`) and counts on the deck at once; Announce works as SD-20 on whatever key it is. | S | T | Implemented |
 
 **Verification (2026-12-19, Fedora 45):**
 - Engine unit tests (`deck/`): the layout, the key commands, the hold and the key pictures in every skin.
