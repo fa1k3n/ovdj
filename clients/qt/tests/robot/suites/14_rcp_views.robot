@@ -297,9 +297,9 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Let Go    plan-search
     Should Not Be Visible    plan-bin
     # Esc keeps it, and the arena's music plays on
-    RCP Send    LOADBG 1-20 pause/warmup-mix
-    RCP Send    PLAY 1-20
-    Text Should Be    plan-1-20-0    ▶ Warmup Mix
+    RCP Send    LOADBG 1-50 pause/warmup-mix
+    RCP Send    PLAY 1-50
+    Text Should Be    plan-1-50-0    ▶ Warmup Mix
     Drag And Hold    plan-1-40-1    plan-1-40-strip
     Carry    plan-bin
     Item Property Should Be    plan-bin    over    true
@@ -307,13 +307,13 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Should Not Be Visible    plan-bin
     Let Go    plan-1-40-strip
     Text Should Be    plan-1-40-1    · Organ Loop
-    Text Should Be    plan-1-20-0    ▶ Warmup Mix
+    Text Should Be    plan-1-50-0    ▶ Warmup Mix
     # what plays for the arena is not picked up
-    Drag And Hold    plan-1-20-0    plan-1-40-strip
+    Drag And Hold    plan-1-50-0    plan-1-40-strip
     Should Not Be Visible    plan-bin
     Let Go    plan-1-40-strip
-    RCP Send    STOP 1-20 MIX 0
-    RCP Send    CLEAR 1-20 PLAN 1
+    RCP Send    STOP 1-50 MIX 0
+    RCP Send    CLEAR 1-50 PLAN 1
     # let go somewhere else than on a lane or the bin: kept
     Drag And Hold    plan-1-40-1    plan-1-40-strip
     Carry    plan-view-covers    -4
@@ -351,7 +351,7 @@ The Timeline Has The Bin Too
     Let Go    tl-tool-mix
     Text Should Be    tl-1-40-song-2-join    Crossfade 9 s
     # one song out of a mix
-    Click    tl-1-40-0-bar
+    Click    tl-1-40-0-bar    at=0.02
     Click    tl-whole
     Drag And Hold    tl-1-40-song-3    tl-1-40-strip
     Should Be Visible    tl-bin
@@ -387,46 +387,46 @@ The Timeline Has The Bin Too
 The Lane That Plays Is Marked
     [Tags]    DC-72
     [Teardown]    Click    plan-view-covers
-    RCP Send    LOADBG 1-20 pause/organ-loop
-    RCP Send    LOADBG 1-20 pause/warmup-mix
-    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-50 pause/organ-loop
+    RCP Send    LOADBG 1-50 pause/warmup-mix
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
     Go To    planning
-    Should Not Be Visible    plan-1-20-playing
+    Should Not Be Visible    plan-1-50-playing
     # heard by us alone is not playing for the arena
-    RCP Send    PLAY 1-20 PREVIEW
-    Should Not Be Visible    plan-1-20-playing
-    RCP Send    STOP 1-20 MIX 0
-    RCP Send    PLAY 1-20
-    Should Be Visible    plan-1-20-playing
-    Text Should Be    plan-1-20-playing    PLAYING
-    Should Not Be Visible    plan-1-40-playing
+    RCP Send    PLAY 1-50 PREVIEW
+    Should Not Be Visible    plan-1-50-playing
+    RCP Send    STOP 1-50 MIX 0
+    RCP Send    PLAY 1-50
+    Should Be Visible    plan-1-50-playing
+    Text Should Be    plan-1-50-playing    PLAYING
+    Should Not Be Visible    plan-1-60-playing
     Take Screenshot    lane-plays
-    RCP Send    PAUSE 1-20
-    Text Should Be    plan-1-20-playing    PAUSED
-    RCP Send    RESUME 1-20
-    Text Should Be    plan-1-20-playing    PLAYING
+    RCP Send    PAUSE 1-50
+    Text Should Be    plan-1-50-playing    PAUSED
+    RCP Send    RESUME 1-50
+    Text Should Be    plan-1-50-playing    PLAYING
     # the timeline, low lanes too
     Click    plan-view-timeline
-    Text Should Be    tl-1-20-playing    PLAYING
+    Text Should Be    tl-1-50-playing    PLAYING
     Take Screenshot    lane-plays-timeline
     Click    tl-view
     FOR    ${i}    IN RANGE    6
         Click    tl-height-less
     END
-    Should Be Visible    tl-1-20-playing
+    Should Be Visible    tl-1-50-playing
     FOR    ${i}    IN RANGE    3
         Click    tl-height-more
     END
     Click    tl-view
     # a lane over it takes the sound: that one is marked
-    RCP Send    PLAY 1-40
-    Should Be Visible    tl-1-40-playing
-    Should Not Be Visible    tl-1-20-playing
-    RCP Send    STOP 1-40 MIX 0
-    RCP Send    STOP 1-20 MIX 0
-    Should Not Be Visible    tl-1-20-playing
-    RCP Send    CLEAR 1-20 PLAN 1 COUNT 2
-    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    PLAY 1-60
+    Should Be Visible    tl-1-60-playing
+    Should Not Be Visible    tl-1-50-playing
+    RCP Send    STOP 1-60 MIX 0
+    RCP Send    STOP 1-50 MIX 0
+    Should Not Be Visible    tl-1-50-playing
+    RCP Send    CLEAR 1-50 PLAN 1 COUNT 2
+    RCP Send    CLEAR 1-60 PLAN 1
 
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60
@@ -574,11 +574,11 @@ Media Opens On The Song That Plays
     Go To    tracks
     Text Should Be    edit-title    Organ Loop
     # the one that plays, marked
-    RCP Send    LOADBG 1-20 pause/warmup-mix
-    RCP Send    LOADBG 1-40 goals/away-horn
-    RCP Send    PLAY 1-20
+    RCP Send    LOADBG 1-50 pause/warmup-mix
+    RCP Send    LOADBG 1-60 goals/away-horn
+    RCP Send    PLAY 1-50
     Go To    planning
-    Should Be Visible    plan-1-20-playing
+    Should Be Visible    plan-1-50-playing
     Go To    tracks
     Text Should Be    edit-title    Warmup Mix
     Type Into    media-search    warmup
@@ -589,16 +589,36 @@ Media Opens On The Song That Plays
     Click    media-song-0
     Text Should Be    edit-title    Rock The Rink
     Should Not Be Visible    media-song-0-playing
-    RCP Send    PLAY 1-40
+    RCP Send    PLAY 1-60
     Sleep    0.5s
     Text Should Be    edit-title    Rock The Rink
     Type Into    media-search    horn aw
     Should Be Visible    media-song-0-playing
-    RCP Send    STOP 1-40 MIX 0
-    RCP Send    STOP 1-20 MIX 0
+    RCP Send    STOP 1-60 MIX 0
+    RCP Send    STOP 1-50 MIX 0
     Should Not Be Visible    media-song-0-playing
-    RCP Send    CLEAR 1-20 PLAN 1
-    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    CLEAR 1-50 PLAN 1
+    RCP Send    CLEAR 1-60 PLAN 1
+
+The Timeline Has The Lane's Switches
+    [Tags]    DC-68
+    Go To    planning
+    Click    plan-view-timeline
+    # the same switches as the covers, under the lane's name: they set the lane
+    Item Property Should Be    tl-1-40-shuffle    on    false
+    Click    tl-1-40-shuffle
+    RCP Log Should Contain    → LANE SET 1-40 SHUFFLE ON
+    Item Property Should Be    tl-1-40-shuffle    on    true
+    Click    tl-1-40-loop
+    RCP Log Should Contain    → LANE SET 1-40 LOOP ON
+    Click    tl-1-40-hold
+    RCP Log Should Contain    → LANE SET 1-40 HOLD ON
+    Item Property Should Be    tl-1-40-hold    on    true
+    # the covers show the same
+    Click    plan-view-covers
+    Item Property Should Be    plan-1-40-shuffle    on    true
+    Item Property Should Be    plan-1-40-hold    on    true
+    RCP Send    LANE SET 1-40 SHUFFLE OFF LOOP OFF HOLD OFF
 
 A Song Has Its Own Level
     [Tags]    DC-66    RP-108
