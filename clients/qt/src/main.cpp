@@ -46,7 +46,9 @@ int main(int argc, char **argv) {
     QCommandLineOption rcpOpt("rcp", "The RCP server, for this run only (host or host:port; 127.0.0.1:5270 by default).", "address");
     QCommandLineOption termOpt("rcp-terminal", "Open the RCP terminal at start.");
     termOpt.setFlags(QCommandLineOption::HiddenFromHelp); // hidden, as the terminal is (DC-17)
-    cli.addOptions({autoOpt, rcpOpt, termOpt});
+    QCommandLineOption splashOpt("splash", "Show the splash also with --automation (for its tests).");
+    splashOpt.setFlags(QCommandLineOption::HiddenFromHelp);
+    cli.addOptions({autoOpt, rcpOpt, termOpt, splashOpt});
     cli.process(app);
 
     QFontDatabase::addApplicationFont(":/fonts/Antonio.ttf");
@@ -60,6 +62,7 @@ int main(int argc, char **argv) {
     SpotifyCatcher catcher;
     if (cli.isSet(autoOpt))
         util.browser = false; // tests: never open a browser
+    util.splash = !cli.isSet(autoOpt) || cli.isSet(splashOpt); // tests start at once, unless they test the splash
 
     // the app's one RCP connection (DC-16), the log of its lines and the completion of the hidden terminal (DC-17 to DC-20)
     RcpClient rcp;

@@ -160,4 +160,10 @@ Window {
 
         Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 54 }
     }
+    // the splash at start (#131), over everything until the app has read the server
+    Loader {
+        anchors.fill: parent; z: 1000
+        active: Util.splash
+        sourceComponent: Splash { onClosed: root.forceActiveFocus() }
+    }
 }
