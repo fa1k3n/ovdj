@@ -154,9 +154,6 @@ public:
     /// A song's start and end point on a lane, s; an end at the song's length or past it: to its end.
     Q_INVOKABLE void setStart(const QString &addr, const QString &clip, double sec);
     Q_INVOKABLE void setEnd(const QString &addr, const QString &clip, double sec);
-    /// How loud a file is along its length, 0 to 100, for the line to draw (#94): empty until the server has answered
-    /// (`waveformsChanged`), and for Spotify, which gives no sound ahead of time.
-    Q_INVOKABLE QVariantList waveform(const QString &clip);
     /// Stop the lane's preview (`STOP lane`), only while it previews (#82).
     Q_INVOKABLE void stopPreview(const QString &addr);
     /// Moves a song's end point on a lane by `deltaSec`; from the song's end when it has none.
@@ -220,7 +217,6 @@ private:
     /// `POINTS clip IN|OUT ms`, NONE at 0.
     void sendPoints(const QString &clip, const QString &which, qint64 ms);
 
-    QHash<QString, QVariantList> m_waves;
     /// Parts of files, by "length ms:which:clip".
     QHash<QString, QVariantList> m_parts;
     void replace(const QString &addr, int entry, const QJsonObject &e, const QString &what);

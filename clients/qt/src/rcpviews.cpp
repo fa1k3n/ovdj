@@ -24,7 +24,7 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
     connect(client, &RcpClient::tracksChanged, this, &RcpViews::build);
     // a file may have changed, and another server has its own
     auto forget = [this] {
-        m_waves.clear();
+        m_parts.clear();
         emit waveformsChanged();
     };
     connect(client, &RcpClient::subscribed, this, forget);
@@ -775,21 +775,6 @@ void RcpViews::playFrom(const QString &addr, const QString &clip, double sec) {
         send(QString("CALL %1 SEEK %2").arg(addr).arg(ms), "Play from here");
     else
         send(QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(addr, RcpLine::quote(clip)).arg(ms), "Preview");
-}
-
-QVariantList RcpViews::waveform(const QString &clip) {
-    if (clip.isEmpty() || clip.startsWith("spotify:") || !m_client->connected())
-        return {};
-    if (const auto it = m_waves.constFind(clip); it != m_waves.constEnd())
-        return *it;
-    m_waves.insert(clip, {}); // asked once
-    m_client->request("WAVEFORM " + RcpLine::quote(clip), [this, clip](const RcpMessage &m) {
-        if (!m.ok())
-            return; // a line without one
-        m_waves[clip] = m.json().value("peaks").toArray().toVariantList();
-        emit waveformsChanged();
-    });
-    return {};
 }
 
 // ---------- Sessions ----------
