@@ -1138,6 +1138,26 @@ impl Hub {
         out
     }
 
+    /// The media folder is being read for the first time: so many files, and of how many (`READING`, on STATE).
+    pub fn reading(&mut self, n: usize, of: usize, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if self.core.reading.is_some_and(|r| r != (n, of)) {
+            self.core.reading = Some((n, of));
+            let mut fx = Fx::default();
+            fx.ev("READING", json!({"read": n, "of": of}));
+            self.send(fx, &mut out);
+        }
+        out
+    }
+
+    /// The media folder is read (`READING` with null, then `MEDIA` and the lanes it changed).
+    pub fn media_read(&mut self, change: &MediaChange, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.media_read(change);
+        self.send(fx, &mut out);
+        out
+    }
+
     /// How many files have their loudness measured, and of how many (`LOUDNESS`, on STATE).
     pub fn measured(&mut self, n: usize, of: usize, now: u64) -> Out {
         let mut out = self.tick(now);

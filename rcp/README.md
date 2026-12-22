@@ -125,6 +125,12 @@ As in CasparCG, songs are files in one folder on the server, and the server inde
   can't be read is left out and tried again at the next scan (it may still be being copied).
 - The index is cached in the data folder (`media-index.json`), keyed by path, size and modification time, so a
   restart reads only new and changed files.
+- The server waits at most 1 s for the folder to be read, then listens and reads on (a first start with a big folder, or
+  one on a slow disk). Until then it has the songs of its last run; `PLAY` of one not seen yet is `404`, and lanes do not call
+  it missing. The state has `"reading": {"read": 120, "of": 2000}` (new and changed files; `of` 0: not known yet), and STATE gets
+  `READING` with the same twice a second. At the end comes `READING {"read": null}`, then `MEDIA` if anything changed,
+  and `LOADBG` and `WAITING` of the lanes with songs that came or are not there.
+- Files are read without holding up what plays: a song starts at once also while many new ones are copied in.
 - The folder is watched: a new, changed or removed file shows within 2 s (scanned once the folder has been
   quiet for 0.3 s, at most 1.5 s after the first change).
 - A removed file's clip leaves `CLS`, and lanes that hold it report it `"missing": true`; `PLAY` of it answers

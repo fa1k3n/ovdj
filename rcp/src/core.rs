@@ -607,6 +607,9 @@ pub struct Core {
     pub media: BTreeMap<String, ClipInfo>,
     /// How many of the media folder's files have their loudness measured, and of how many; None: nothing measures.
     pub measured: Option<(usize, usize)>,
+    /// The media folder is being read for the first time since the start: so many files, and of how many (0: not known yet).
+    /// Until it is, a song that is not in the index is not called missing.
+    pub reading: Option<(usize, usize)>,
     /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
     /// under another name.
     pub missing: BTreeSet<String>,
@@ -691,6 +694,7 @@ impl Core {
     pub fn new() -> Core {
         Core {
             measured: None,
+            reading: None,
             gains: BTreeMap::new(),
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
@@ -2650,7 +2654,7 @@ impl Core {
     /// Whether a clip cannot play for want of its file: it went away, or this server never had it (a session or a game type
     /// from another computer). A streaming track has no file.
     fn gone(&self, clip: &str) -> bool {
-        self.missing.contains(clip) || !is_spotify(clip) && !self.media.contains_key(clip)
+        self.missing.contains(clip) || self.reading.is_none() && !is_spotify(clip) && !self.media.contains_key(clip)
     }
 
     /// `"missing": true` on a cue whose file is gone; nothing otherwise, so the usual JSON stays as it was.
@@ -2678,14 +2682,25 @@ impl Core {
         if ch.is_empty() {
             return fx;
         }
-        fx.ev(
-            "MEDIA",
-            json!({
-                "added": ch.added.iter().map(|(c, _)| c).collect::<Vec<_>>(),
-                "removed": ch.removed,
-                "renamed": ch.renamed.iter().map(|(from, to)| json!({"from": from, "to": to})).collect::<Vec<_>>(),
-            }),
-        );
+        media_event(ch, &mut fx);
+        self.take_in(ch, false, &mut fx);
+        fx
+    }
+
+    /// The first look at the media folder is over: what it found, and the songs in the lanes that are not there are missing.
+    pub fn media_read(&mut self, ch: &MediaChange) -> Fx {
+        self.reading = None;
+        let mut fx = Fx::default();
+        fx.ev("READING", json!({"read": null}));
+        if !ch.is_empty() {
+            media_event(ch, &mut fx);
+        }
+        self.take_in(ch, true, &mut fx);
+        fx
+    }
+
+    /// The index follows the folder, and the screens of the lanes with those songs hear of it; `first`: also of those not there.
+    fn take_in(&mut self, ch: &MediaChange, first: bool, fx: &mut Fx) {
         let mut touched = BTreeSet::new();
         for (old, new) in &ch.renamed {
             self.rename_clip(old, new);
@@ -2702,18 +2717,18 @@ impl Core {
             self.clip_missing(clip);
             touched.insert(clip.clone());
         }
+        let news = |c: &Cue| touched.contains(&c.clip) || first && self.gone(&c.clip);
         for (c, ch) in &self.channels {
             for (n, l) in &ch.lanes {
                 let a = Addr { channel: *c, layer: Some(*n) };
-                if l.bg.as_ref().is_some_and(|b| touched.contains(&b.clip)) {
-                    self.loadbg_event(a, &mut fx);
+                if l.bg.as_ref().is_some_and(news) {
+                    self.loadbg_event(a, fx);
                 }
-                if l.waiting.iter().chain(&l.played).any(|q| touched.contains(&q.clip)) {
-                    self.waiting_event(a, &mut fx);
+                if l.waiting.iter().chain(&l.played).any(news) {
+                    self.waiting_event(a, fx);
                 }
             }
         }
-        fx
     }
 
     /// A file was renamed or moved: the clip takes the new name, and so does every lane that holds it (playing,
@@ -2773,6 +2788,9 @@ impl Core {
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});
                     }
+                    if let Some((n, of)) = self.reading {
+                        v["reading"] = json!({"read": n, "of": of});
+                    }
                     Ok(v)
                 }
             }
@@ -2809,6 +2827,17 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
         }
     };
     json!({"channel": channel, "output": state, "error": error, "outputs": outputs})
+}
+
+fn media_event(ch: &MediaChange, fx: &mut Fx) {
+    fx.ev(
+        "MEDIA",
+        json!({
+            "added": ch.added.iter().map(|(c, _)| c).collect::<Vec<_>>(),
+            "removed": ch.removed,
+            "renamed": ch.renamed.iter().map(|(from, to)| json!({"from": from, "to": to})).collect::<Vec<_>>(),
+        }),
+    );
 }
 
 fn played_json(h: &[Cue]) -> Value {
@@ -4909,5 +4938,31 @@ mod tests {
         let before = c.info(Some(at(60)), 0).unwrap();
         assert_eq!(at_time(&mut c, 0, "LOADBG 1-60 goals/b PLAN 9").unwrap_err(), 403);
         assert_eq!(c.info(Some(at(60)), 0).unwrap(), before);
+    }
+
+    /// Requirements: RP-113 (#160): the server is there before a big folder is read: a song not seen yet is not missing, and
+    /// when all is read, those that are not there are.
+    #[test]
+    fn a_song_is_not_missing_while_the_folder_is_still_read() {
+        let mut c = core();
+        let info = c.media.remove("goals/b").unwrap();
+        c.reading = Some((0, 0));
+        for (n, clip) in [(60, "goals/b"), (50, "goals/x")] {
+            c.lane(at(n)).unwrap().bg = Some(Cue { clip: clip.into(), seek: 0, mix: None, piece: Default::default(), place: None });
+        }
+        let cue = |c: &Core, n| c.info(Some(at(n)), 0).unwrap()["background"].clone();
+        assert!(cue(&c, 60).get("missing").is_none() && cue(&c, 50).get("missing").is_none());
+        assert_eq!(c.info(None, 0).unwrap()["reading"], json!({"read": 0, "of": 0}));
+        assert_eq!(at_time(&mut c, 0, "PLAY 1-60").unwrap_err(), 404, "it cannot play yet");
+        let fx = c.media_read(&MediaChange { added: vec![("goals/b".into(), info)], ..Default::default() });
+        assert_eq!(names(&fx), ["READING", "MEDIA", "LOADBG", "LOADBG"]);
+        assert!(cue(&c, 60).get("missing").is_none());
+        assert_eq!(cue(&c, 50)["missing"], true);
+        assert!(c.info(None, 0).unwrap().get("reading").is_none());
+        at_time(&mut c, 0, "PLAY 1-60").unwrap();
+        // Nothing new in the folder: only the end of it is told.
+        let mut c = core();
+        c.reading = Some((0, 0));
+        assert_eq!(names(&c.media_read(&MediaChange::default())), ["READING"]);
     }
 }
