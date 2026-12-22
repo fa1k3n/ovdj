@@ -226,7 +226,7 @@ function gameTypePreview(gt, plan) {
   // Gone: the pads the file does not have, and those it puts another pad in place of (another name).
   const gone = [...(plan.removed || []).map(r => r.lane), ...(plan.replaced || []).filter(r => r.was !== r.name).map(r => r.lane)];
   const names = Object.fromEntries((gt.lanes || []).map(l => [l.lane, l.name]));
-  const missing = (plan.missing || []).map(m => `${names[m.lane] || m.lane}: ${m.clip}`);
+  const missing = (plan.missing || []).map(m => `${names[m.lane] || m.lane}: ${m.title || m.clip}`);
   return { name: plan.name || gt.name, description: plan.description || gt.description || '', after, gone, missing, mustStop: (plan.playing || []).length > 0 };
 }
 /** A file name for a saved game type: its name in lower case, letters and digits, dashes between. */
@@ -1732,7 +1732,7 @@ function main() {
       if (!r) return;
       if (!r.ok) { GT.prev = { title: `${name || 'THE GAME TYPE'} WAS NOT LOADED`.toUpperCase(), error: r.code === 403 && /stop the music/.test(r.text) ? 'Stop the music first: a game type loads only while nothing plays.' : refusalReason(r) }; render(); return; }
       const done = JSON.parse(r.line);
-      const missing = (done.missing || []).map(m => m.clip);
+      const missing = (done.missing || []).map(m => m.title || m.clip);
       GT.prev = { done: true, name: done.name, missing };
       toast(`${done.name} loaded`);
       refresh();

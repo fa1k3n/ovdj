@@ -153,6 +153,8 @@ public:
         /// The Spotify track confirmed for it, and for a venue's song its length.
         QString spotify = {};
         qint64 length = 0;
+        /// Planned at home with a version of another length: its points are to be checked (#179).
+        bool check = false;
     };
     Facts facts(const QString &clip) const {
         if (const auto t = m_tracks.constFind(clip); t != m_tracks.cend() && clip.startsWith("spotify:"))

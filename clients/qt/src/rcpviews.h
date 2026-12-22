@@ -95,7 +95,7 @@ public:
     // ---- the song list (#134), Media's and the Set list's
     /// The songs of the music folder and the Spotify tracks known, those with every word of `text` (all without words) that
     /// the filter lets through, or, whatever the filter, what the link in it gave: {clip, title, name, artist, more, length,
-    /// style, tempo, spotify, venue, away, track}. `sort`: "name", "artist", "length", "tempo" or "added", else as the server has them; `down`:
+    /// style, tempo, spotify, venue, away, check, track}. `sort`: "name", "artist", "length", "tempo" or "added", else as the server has them; `down`:
     /// the other way. What a song has no value for comes last, both ways.
     Q_INVOKABLE QVariantList library(const QString &text, const QString &sort = {}, bool down = false) const;
     /// How many songs there are, whatever the filter.

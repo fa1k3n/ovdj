@@ -171,6 +171,7 @@ Item {
         property string name
         property string st: "w"
         property bool missing: false
+        property bool check: false // planned at home with another version of the song (#179)
         property bool silent: false // a venue's song with no Spotify track to hear it by (#178)
         property bool paused: false
         property color tint
@@ -190,8 +191,8 @@ Item {
             width: says.implicitWidth + 12; height: 17; radius: 5; color: fr.tint
             Txt { id: says; anchors.centerIn: parent; text: fr.paused ? qsTr("PAUSED") : qsTr("PLAYING"); px: 9; font.weight: Font.Bold; color: Rink.accInk }
         }
-        Rectangle { visible: art.visible && (fr.missing || fr.silent); anchors.fill: art; radius: 8; color: Qt.alpha(RcpLook.bg, .6)
-                    Txt { anchors.centerIn: parent; text: fr.missing ? qsTr("missing") : qsTr("silent"); px: 11; font.weight: Font.Bold; color: Rink.warn } }
+        Rectangle { visible: art.visible && (fr.missing || fr.silent || fr.check); anchors.fill: art; radius: 8; color: Qt.alpha(RcpLook.bg, .6)
+                    Txt { anchors.centerIn: parent; text: fr.missing ? qsTr("missing") : fr.silent ? qsTr("silent") : qsTr("check"); px: 11; font.weight: Font.Bold; color: Rink.warn } }
         Column {
             id: label
             visible: !art.visible
@@ -201,7 +202,7 @@ Item {
             Txt { visible: fr.st === "p"; text: fr.paused ? qsTr("PAUSED") : qsTr("PLAYING"); px: 11; font.weight: Font.Bold; font.letterSpacing: 1; color: fr.tint }
             Txt { id: name; width: parent.width; text: fr.name; px: 14; font.weight: Font.DemiBold; wrapMode: Text.Wrap; maximumLineCount: 3; lineHeight: .95
                   color: fr.missing ? Rink.warn : Rink.strong }
-            Txt { visible: fr.missing || fr.silent; text: fr.missing ? qsTr("missing") : qsTr("not heard here"); px: 12; color: Rink.warn }
+            Txt { visible: fr.missing || fr.silent || fr.check; text: fr.missing ? qsTr("missing") : fr.silent ? qsTr("not heard here") : qsTr("check the points"); px: 12; color: Rink.warn }
         }
     }
 
@@ -464,7 +465,7 @@ Item {
                                     readonly property bool inHand: !!v.held && v.held.addr === lane.s.addr && v.held.mix === index
                                     objectName: "plan-" + lane.s.addr + "-" + index
                                     property string text: v.mark[st] + " " + modelData.name
-                                    songs: modelData.songs; name: modelData.name; st: modelData.st; paused: !!lane.s.paused; missing: !!modelData.missing; silent: !!modelData.silent; tint: lane.tint
+                                    songs: modelData.songs; name: modelData.name; st: modelData.st; paused: !!lane.s.paused; missing: !!modelData.missing; silent: !!modelData.silent; check: !!modelData.check; tint: lane.tint
                                     anchors.verticalCenter: parent.verticalCenter
                                     opacity: !inHand ? 1 : lane.same ? 0 : .35
                                     // the others make room for it

@@ -1,0 +1,54 @@
+# Requirements: RP-120
+# A plan made at home is loaded at the venue (#179): each song is the venue's own file, found by its mark under whatever name;
+# what was set at home counts when the lengths agree, else the song plays whole and is marked "check".
+setup standard
+media goals/horn-2026 8000
+media goals/rock 198000
+media goals/cut 60000
+> GAIN goals/rock -2
+< 202 GAIN OK
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Final","venue":"Rink Two","lanes":[{"lane":"1-60","name":"Home goal","clips":[{"clip":"venue:goals/horn-2026","seek":1000,"end":5000},{"clip":"venue:goals/rock","seek":3000},"venue:gone","spotify:track:4uLU6hMCjMI75M1A2tKUQC"]},{"lane":"1-70","name":"Mix","clips":[{"clip":"venue:goals/cut","length":5000},{"clip":"venue:goals/cut","seek":9000,"length":4000,"auto":true}]}],"songs":[{"clip":"venue:goals/horn-2026","title":"Horn","length":8400,"mark":"goals/horn-2026","in":500,"out":7000,"db":-3.5},{"clip":"venue:goals/rock","title":"Rock","length":198000,"mark":"goals/rock","in":4000,"db":6,"check":true},{"clip":"venue:gone","title":"Gone Song","length":5,"mark":"gone"},{"clip":"venue:goals/cut","length":70000,"mark":"goals/cut"}]}
+< 201 GAMETYPE OK
+< {"name":"Final","lanes":2,"missing":[{"lane":"1-60","clip":"venue:gone","title":"Gone Song"}],"venue":"Rink Two","check":["goals/cut","goals/rock"],"uncovered":["spotify:track:4uLU6hMCjMI75M1A2tKUQC"]}
+> GAMETYPE GET Final
+< 201 GAMETYPE OK
+<~ {"lanes":[{"lane":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"pad":false,"clips":[{"clip":"goals/horn-2026","seek":1000,"end":5000},"goals/rock","venue:gone","spotify:track:4uLU6hMCjMI75M1A2tKUQC"]},{"lane":"1-70","name":"Mix","resume":false,"auto":false,"mix":0,"loop":false,"pad":false,"clips":["goals/cut"]}]}
+# The points and the level of the one that agrees; the other keeps the venue's.
+> POINTS goals/horn-2026
+< 201 POINTS OK
+< {"in":500,"out":7000}
+> GAIN goals/horn-2026
+< 201 GAIN OK
+< -3.5
+> POINTS goals/rock
+< 201 POINTS OK
+< {"in":null,"out":null}
+> GAIN goals/rock
+< 201 GAIN OK
+< -2.0
+> CINF goals/rock
+< 201 CINF OK
+<~ {"check":true}
+# The mark goes when the points are set, or are said to be right.
+>> SUBSCRIBE STATE
+> POINTS goals/rock IN 4000
+< 202 POINTS OK
+< 101 MEDIA
+< {"added":["goals/rock"],"removed":[],"renamed":[]}
+< 101 POINTS
+<~ {"clip":"goals/rock","in":4000}
+> CINF goals/rock
+< 201 CINF OK
+< {"clip":"goals/rock","title":"rock","artist":null,"length":198000}
+>> UNSUBSCRIBE
+restart
+> CINF goals/cut
+< 201 CINF OK
+<~ {"check":true}
+> POINTS goals/cut CHECKED
+< 202 POINTS OK
+> CINF goals/cut
+< 201 CINF OK
+< {"clip":"goals/cut","title":"cut","artist":null,"length":60000}
+> POINTS goals/nope CHECKED
+< 404 POINTS ERROR

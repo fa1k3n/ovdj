@@ -405,7 +405,7 @@ void RcpClient::refreshFacts() {
             const QJsonObject o = QJsonDocument::fromJson(l.toUtf8()).object();
             const QString clip = o.value("clip").toString();
             m_facts.insert(clip, {o.value("title").toString(), o.value("artist").toString(), o.value("style").toString(), o.value("tempo").toInt(),
-                                  o.value("added").toInteger(), o.value("away").toBool(), o.value("spotify").toString(), o.value("length").toInteger()});
+                                  o.value("added").toInteger(), o.value("away").toBool(), o.value("spotify").toString(), o.value("length").toInteger(), o.value("check").toBool()});
             if (isVenue(clip))
                 m_venueClips << clip;
         }

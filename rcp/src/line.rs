@@ -269,6 +269,8 @@ pub enum Command {
         start: Option<Option<u64>>,
         end: Option<Option<u64>>,
     },
+    /// `POINTS clip CHECKED` (#179): the DJ says a song marked "check the points" is right as it is.
+    Checked(String),
     /// `CUE lane n`: the n-th song of the lane's plan is the next one played. The plan keeps its order.
     Cue {
         addr: Addr,
@@ -944,6 +946,9 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "POINTS" => {
             let clip = p.first().ok_or(Refusal::Missing)?.clone();
+            if p.len() == 2 && p[1].eq_ignore_ascii_case("CHECKED") {
+                return Ok(Command::Checked(clip));
+            }
             let (mut start, mut end) = (None, None);
             let mut i = 1;
             while let Some(w) = p.get(i) {

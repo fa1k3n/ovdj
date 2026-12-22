@@ -634,7 +634,8 @@ GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan
             p.gone << v.toObject().value("lane").toString();
     for (const QJsonValue &v : plan.value("missing").toArray()) {
         const QString lane = v.toObject().value("lane").toString();
-        p.missing << names.value(lane, lane) + ": " + v.toObject().value("clip").toString();
+        const QString title = v.toObject().value("title").toString();
+        p.missing << names.value(lane, lane) + ": " + (title.isEmpty() ? v.toObject().value("clip").toString() : title);
     }
     p.mustStop = !plan.value("playing").toArray().isEmpty();
     return p;

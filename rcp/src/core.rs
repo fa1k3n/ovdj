@@ -615,6 +615,12 @@ pub struct Core {
     pub media: BTreeMap<String, ClipInfo>,
     /// The Spotify track a file is, confirmed by the DJ on this computer (#176): the file's mark → `spotify:track:…`.
     pub matches: BTreeMap<String, String>,
+    /// The marks of those whose track is of another length than the file, by more than [`crate::gametype::AGREE`]; or of one not
+    /// known (#179).
+    pub other: BTreeSet<String>,
+    /// The songs of a plan made at home whose points are to be checked here, and its Spotify songs, which no file here covers.
+    pub check: BTreeSet<String>,
+    pub uncovered: BTreeSet<String>,
     /// The venues' lists (#178), their songs as clips, and what the venue planned for has.
     pub venues: Venues,
     pub remotes: BTreeMap<String, ClipInfo>,
@@ -718,6 +724,9 @@ impl Core {
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
             matches: BTreeMap::new(),
+            other: BTreeSet::new(),
+            check: BTreeSet::new(),
+            uncovered: BTreeSet::new(),
             venues: Venues::default(),
             remotes: BTreeMap::new(),
             there: None,
@@ -769,7 +778,7 @@ impl Core {
 
     /// Is the song not at the venue planned for? Never a lock, only something to show.
     pub fn away(&self, clip: &str, mark: Option<&str>) -> bool {
-        let Some(t) = &self.there else { return false };
+        let Some(t) = &self.there else { return self.uncovered.contains(clip) };
         let there = t.clips.contains(clip)
             || mark.is_some_and(|m| t.marks.contains(m))
             || is_spotify(clip) && self.matches.iter().any(|(m, u)| u == clip && t.marks.contains(m));
@@ -1510,6 +1519,11 @@ impl Core {
                 self.known(clip)?;
                 Reply::One(self.points.get(clip).copied().unwrap_or_default().json().to_string())
             }
+            Command::Checked(clip) => {
+                self.known(clip)?;
+                self.checked(clip, &mut fx);
+                Reply::Ok
+            }
             Command::Points { clip, start, end } => {
                 let length = self.known(clip)?.length;
                 let was = self.points.get(clip).copied().unwrap_or_default();
@@ -1525,6 +1539,7 @@ impl Core {
                 } else {
                     self.points.insert(clip.clone(), now);
                 }
+                self.checked(clip, &mut fx);
                 if now != was {
                     let mut ev = now.json();
                     ev["clip"] = clip.clone().into();
@@ -1573,7 +1588,17 @@ impl Core {
         if self.away(clip, info.mark.as_deref()) {
             v["away"] = true.into();
         }
+        if self.check.contains(clip) {
+            v["check"] = true.into();
+        }
         v
+    }
+
+    /// The DJ has seen to a song's points: it is marked no more.
+    fn checked(&mut self, clip: &str, fx: &mut Fx) {
+        if self.check.remove(clip) {
+            fx.ev("MEDIA", json!({"added": [clip], "removed": [], "renamed": []}));
+        }
     }
 
     /// The next of SHUFFLE's random numbers (xorshift64).
@@ -2851,6 +2876,9 @@ impl Core {
         }
         if let Some(g) = self.gains.remove(old) {
             self.gains.insert(new.into(), g);
+        }
+        if self.check.remove(old) {
+            self.check.insert(new.into());
         }
         if self.missing.remove(old) {
             self.missing.remove(new);

@@ -68,6 +68,10 @@ public:
     /// Saves them as a preset named `name` in the folder. False, and nothing saved, when another preset has that file
     /// name and `replace` is not set.
     Q_INVOKABLE bool saveAs(const QString &name, bool replace);
+    /// A plan taken to another computer on a stick (#179): a copy there, in place of an older one of that name; and one read
+    /// from there, which is no file of this computer until it is saved.
+    Q_INVOKABLE void saveCopy(const QString &name, const QString &folder);
+    Q_INVOKABLE void loadCopy(const QString &path);
 
     // ---- the pads ----
     Q_INVOKABLE void setShow(const QString &addr, bool on);
@@ -97,7 +101,8 @@ signals:
 private:
     void previewText(const QString &text, const QString &path);
     void load(const QString &json, const QString &name);
-    void write(const QString &name, const QString &path);
+    void write(const QString &name, const QString &path, bool copy = false);
+    QVariantMap planFound(const QJsonObject &said) const;
     void fail(const QString &why);
     /// Sends a pad's change; a refusal is told.
     void send(const QString &cmd, const QString &what, std::function<void()> done = {});

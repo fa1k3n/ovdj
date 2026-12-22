@@ -32,6 +32,8 @@ Item {
     }
     function pick(addr) { commitName(); sel = addr }
 
+    Component.onCompleted: Venues.looking = true
+    Component.onDestruction: Venues.looking = false
     function openLoad() { GameTypes.readPresets(); open = open === "load" ? "" : "load" }
     Connections {
         target: GameTypes
@@ -83,15 +85,24 @@ Item {
                 Rectangle {
                     objectName: "gt-saveas-card"
                     visible: v.open === "save"
-                    width: parent.width; height: visible ? 100 : 0; radius: Rink.radius; color: Rink.panel2
-                    Column { x: 14; y: 12; width: parent.width - 28; spacing: 8
+                    width: parent.width; height: visible ? saveCol.height + 24 : 0; radius: Rink.radius; color: Rink.panel2
+                    Column { id: saveCol; x: 14; y: 12; width: parent.width - 28; spacing: 8
                         Row { width: parent.width; spacing: 8
                             Field { id: asName; objectName: "gt-saveas-name"; width: parent.width - asBtn.width - 8; maximumLength: 60; placeholderText: qsTr("F14 - Brinken")
                                     onTextEdited: v.taken = false; onAccepted: asBtn.clicked() }
                             Btn { id: asBtn; objectName: "gt-saveas-ok"; height: 40; kind: v.taken ? "red" : "acc"; text: v.taken ? qsTr("Replace it") : qsTr("Save"); enabled: asName.text.trim() !== ""
                                   onClicked: { v.commitName(); v.taken = !GameTypes.saveAs(asName.text, v.taken) } } }
                         Txt { width: parent.width; px: 12; color: v.taken ? Rink.warn : Rink.mute
-                              text: v.taken ? qsTr("There is a game type with this name already.") : qsTr("Saved in %1").arg(GameTypes.folder) } } }
+                              text: v.taken ? qsTr("There is a game type with this name already.") : qsTr("Saved in %1").arg(GameTypes.folder) }
+                        // to another computer: the venue's, or from it
+                        Flow { width: parent.width; spacing: 8; visible: Venues.sticks.length > 0
+                            Repeater { model: Venues.sticks
+                                Btn { required property var modelData
+                                      required property int index
+                                      objectName: "gt-save-stick-" + index; height: 32; size: 13; text: qsTr("Save to %1").arg(modelData.name); enabled: asName.text.trim() !== ""
+                                      onClicked: { v.commitName(); GameTypes.saveCopy(asName.text, modelData.path) } } } }
+                        Txt { objectName: "gt-save-venue"; visible: !!Venues.planned.venue; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                              text: qsTr("Planned for %1: its computer plays its own files, with the points and levels set here.").arg(Venues.planned.venue || "") } } }
 
                 // Load: the presets of the folder
                 Rectangle {
@@ -101,6 +112,23 @@ Item {
                     Column {
                         id: list
                         x: 10; y: 10; width: parent.width - 20
+                        Repeater {
+                            model: Venues.plans
+                            Rectangle {
+                                required property var modelData
+                                required property int index
+                                objectName: "gt-stick-" + index
+                                property string text: modelData.name
+                                width: list.width; height: 50; radius: Rink.radius / 2
+                                color: sm.containsMouse ? Rink.line : "transparent"
+                                Column { x: 10; width: parent.width - 180; anchors.verticalCenter: parent.verticalCenter
+                                    Txt { width: parent.width; text: modelData.name; px: 15; font.weight: Font.DemiBold; color: Rink.strong }
+                                    Txt { width: parent.width; visible: text !== ""; text: modelData.venue ? qsTr("Planned for %1").arg(modelData.venue) : ""; px: 12; color: Rink.mute } }
+                                Txt { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; px: 12; color: Rink.acc; text: qsTr("on %1").arg(modelData.stick) }
+                                MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: { v.open = ""; GameTypes.loadCopy(modelData.path) } }
+                            }
+                        }
                         Repeater {
                             model: GameTypes.presets
                             Rectangle {
@@ -161,7 +189,11 @@ Item {
                               } }
                         Txt { visible: (v.p.missing || []).length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 11; color: Rink.mute
                               text: (v.p.missing || []).join(" · ") }
-                        Txt { visible: v.p.kind === "done" && (v.p.missing || []).length === 0; text: qsTr("Every song was found."); px: 13; color: Rink.ink }
+                        Txt { objectName: "gametype-check"; visible: (v.p.check || []).length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.warn
+                              text: qsTr("Check the points of: %1. The file here is another version than the one heard at home, so it plays whole.").arg((v.p.check || []).join(" · ")) }
+                        Txt { objectName: "gametype-uncovered"; visible: (v.p.uncovered || []).length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.ink
+                              text: (v.p.uncovered || []).length === 1 ? qsTr("1 song is from Spotify, as no file here covers it.") : qsTr("%1 songs are from Spotify, as no file here covers them.").arg((v.p.uncovered || []).length) }
+                        Txt { visible: v.p.kind === "done" && (v.p.missing || []).length === 0; text: v.p.venue && (v.p.uncovered || []).length === 0 ? qsTr("Every song is a file on this computer.") : qsTr("Every song was found."); px: 13; color: Rink.ink }
                         Txt { objectName: "gametype-error"; visible: v.p.kind === "error" || !!v.p.mustStop; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.danger
                               text: v.p.kind === "error" ? (v.p.error || "") : qsTr("Stop the music first: a game type loads only while nothing plays.") }
                         Row { spacing: 8
