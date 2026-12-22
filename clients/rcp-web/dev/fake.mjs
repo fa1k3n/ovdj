@@ -36,7 +36,7 @@ const PAIRING = args.includes('--pair');
 const TCP = opt('--tcp', null);
 const PIN = '123456';
 const tokens = new Map();   // token → {name, readonly}
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
 // ---------- the fake state ----------
 const t0 = Date.now();

@@ -6,7 +6,7 @@ set -e
 rpm=${1:?the RPM to check}
 files=$(rpm -qlp "$rpm")
 for f in /usr/bin/ovdj /usr/bin/puckspin /usr/libexec/ovdj/ovdj-start \
-         /usr/share/ovdj/rcp-web/index.html /usr/share/ovdj/rcp-web/fonts/OFL.txt \
+         /usr/share/ovdj/rcp-web/index.html /usr/share/ovdj/rcp-web/app.webmanifest /usr/share/ovdj/rcp-web/icons/touch-180.png /usr/share/ovdj/rcp-web/fonts/OFL.txt \
          /usr/share/ovdj/default.toml /usr/share/ovdj/gametypes/standard.json /usr/share/ovdj/gametypes/normal-match.json \
          /usr/share/ovdj/gametypes/f10-poolspel.json /usr/share/ovdj/rcp-web/gametypes/index.json \
          /usr/lib/systemd/user/ovdj.service /usr/lib/udev/rules.d/60-puckspin-streamdeck.rules; do
