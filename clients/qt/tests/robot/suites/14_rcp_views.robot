@@ -556,6 +556,40 @@ The Pads Are The Tracks Of Planning
     ${after}=    Get Property    plan-1-70    y
     Should Be True    ${after} < ${before}
     Take Screenshot    planning-pads
+    # Esc lets go of it where it was
+    Drag And Hold    plan-1-70-head    plan-1-60-head
+    Should Be Visible    plan-pad-ghost
+    Press Key    Escape
+    Should Not Be Visible    plan-pad-ghost
+    Let Go    plan-1-60-head
+    # the lane that made room slides back
+    Sleep    0.3s
+    ${kept}=    Get Property    plan-1-70    y
+    Should Be Equal    ${kept}    ${after}
+    # the same in the timeline (#165)
+    Click    plan-view-timeline
+    ${before}=    Get Property    tl-1-70    y
+    Should Be True    ${before} > 0
+    Drag And Hold    tl-1-70-title    tl-1-60-title
+    Should Be Visible    tl-lane-ghost
+    Take Screenshot    timeline-lane-drag
+    Press Key    Escape
+    Should Not Be Visible    tl-lane-ghost
+    Let Go    tl-1-60-title
+    # the lane that made room slides back
+    Sleep    0.3s
+    ${kept}=    Get Property    tl-1-70    y
+    Should Be Equal    ${kept}    ${before}
+    Drag    tl-1-70-title    tl-1-60-title
+    ${after}=    Get Property    tl-1-70    y
+    Should Be Equal As Numbers    ${after}    0
+    Sleep    0.3s
+    Drag    tl-1-70-title    tl-1-60-title
+    ${after}=    Get Property    tl-1-70    y
+    Should Be Equal    ${after}    ${before}
+    Click    tl-1-70-title
+    Item Property Should Be    tl-1-70    chosen    true
+    Click    plan-view-covers
     # after its last song it stops, or starts over
     Item Property Should Be    plan-1-70-loop    on    false
     Click    plan-1-70-loop

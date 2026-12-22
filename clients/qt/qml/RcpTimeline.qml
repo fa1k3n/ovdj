@@ -128,6 +128,7 @@ Item {
     readonly property string lengths: first ? first.songs.map(s => s.length).join() : ""
     onLengthsChanged: Qt.callLater(fit)
     onHeldChanged: if (held) touched = true
+    onLiftedChanged: if (lifted) touched = true // another lane first is no reason to change the scale
     onEdgeChanged: if (edge) touched = true; else snapped = false
     function fit() { if (first && !touched) scale = Math.max(3, Math.min(40, (width - 220) / Math.max(5, layout("", first.songs).sec))) }
     // px a second, at least and at most
@@ -181,6 +182,7 @@ Item {
     // ---- the hand: {kind: "mix"|"song"|"join"|"new"|"tool", addr, mix, place, alone, clip, tool, sec, songs, name, long}
     property var held: null
     property point hand
+    property var lifted: null // the lane dragged by its name
     // where it lands: {addr, before, place, joined, x}: before mix `before`, or as the song `place`, into a mix
     property var target: null
     // it is over the bin: let go there, it is taken off its lane (#138)
@@ -243,11 +245,12 @@ Item {
     function pull(at, size) { return at < 60 ? -Math.min(1, (60 - at) / 60) : at > size - 60 ? Math.min(1, (at - size + 60) / 60) : 0 }
     Timer {
         interval: 16; repeat: true
-        running: !!t.held && !t.landing
+        running: (!!t.held && !t.landing) || !!t.lifted
         onTriggered: {
             if (t.binned) return
             const p = rows.mapFromItem(t, t.hand.x, t.hand.y)
             rows.contentY = Math.max(0, Math.min(Math.max(0, rows.contentHeight - rows.height), rows.contentY + 10 * t.pull(p.y, rows.height)))
+            if (t.lifted) return t.lifted.head.follow()
             const l = t.target ? lanes.itemAt(t.pads.findIndex(x => x.addr === t.target.addr)) : null
             if (l) {
                 const f = l.strip, x = f.mapFromItem(t, t.hand.x, t.hand.y).x
@@ -257,7 +260,7 @@ Item {
         }
     }
     focus: true
-    Keys.onEscapePressed: e => { e.accepted = !!held || cutting || !!sel; if (held) letGo(); else if (cutting) cutting = false; else sel = null }
+    Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted || cutting || !!sel; if (lifted) lifted.head.letGo(); else if (held) letGo(); else if (cutting) cutting = false; else sel = null }
     Keys.onPressed: e => {
         if (e.key === Qt.Key_Z && e.modifiers === Qt.ShiftModifier) whole()
         else if (e.modifiers & Qt.ControlModifier && (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal)) zoom(1.35)
@@ -485,6 +488,15 @@ Item {
         contentHeight: col.height
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+        // where the lane in the hand lands
+        Rectangle {
+            objectName: "tl-lane-ghost"
+            visible: !!t.lifted
+            width: col.width; height: t.tall; radius: 12
+            y: t.lifted ? (t.lifted.index + t.lifted.by) * (t.tall + col.spacing) : 0
+            color: t.lifted ? Rink.mix(t.lifted.tint, RcpLook.bg, .18) : "transparent"
+            border.width: 2; border.color: t.lifted ? Rink.mix(t.lifted.tint, RcpLook.bg, .6) : "transparent"
+        }
         Column {
             id: col
             width: rows.width - (rows.contentHeight > rows.height + 1 ? 14 : 0)
@@ -502,7 +514,7 @@ Item {
                     readonly property alias strip: strip
                     objectName: "tl-" + s.addr
                     width: col.width; height: t.tall; radius: 12
-                    color: aimed ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
+                    color: aimed || over.dragging ? Rink.mix(tint, Rink.panel, .16) : RcpLook.panel
                     border.width: chosen || aimed ? 2 : 1; border.color: chosen || aimed ? tint : RcpLook.line
                     // each mix: its songs' places, and its own
                     readonly property var geo: {
@@ -554,8 +566,28 @@ Item {
                         return { addr: s.addr, before: before, place: before < ms.length ? ms[before].songs[0].place : n + 1, joined: false,
                                  x: before < geo.length ? geo[before].x : full + (geo.length ? t.gap : 10) }
                     }
-                    MouseArea { id: over; width: 134; height: parent.height; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { t.player.open = row.s.addr; t.forceActiveFocus() }
-                                onDoubleClicked: { t.written = row.s.name; t.naming = row.s.addr } }
+                    LaneHead {
+                        id: over
+                        objectName: row.objectName + "-title"
+                        width: 134; height: parent.height
+                        view: t; lane: parent; column: col
+                        onTapped: { t.player.open = row.s.addr; t.forceActiveFocus() }
+                        onMoved: by => GameTypes.movePad(row.s.addr, by)
+                        onDoubleClicked: { t.written = row.s.name; t.naming = row.s.addr }
+                    }
+                    // dragged by its name: how far, and to how many places from its own; the others make room (#165)
+                    readonly property alias head: over
+                    property real dy: 0
+                    readonly property int by: Math.max(-index, Math.min(t.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
+                    z: over.dragging ? 10 : 0
+                    opacity: over.dragging ? .9 : 1
+                    readonly property real aside: {
+                        const l = t.lifted, step = height + col.spacing
+                        return !l || l === row ? 0 : index > l.index && index <= l.index + l.by ? -step : index < l.index && index >= l.index + l.by ? step : 0
+                    }
+                    transform: Translate { y: row.dy + row.slide }
+                    property real slide: aside
+                    Behavior on slide { enabled: !!t.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                     // where the line is in the strip
                     function lineX() {
                         const f = chosen && t.at ? t.find(s.addr, t.at.place) : null, g = f ? geo[f.mix] : null

@@ -70,7 +70,7 @@ Item {
                 return
             rows.contentY = v.scroll(rows.contentY, v.pull(p.y, rows.height) * .6, rows.contentHeight - rows.height)
             if (v.lifted)
-                v.lifted.follow()
+                v.lifted.head.follow()
             else if (v.target)
                 lanes.itemAt(v.pads.findIndex(l => l.addr === v.target.addr)).pullStrip()
             if (v.held)
@@ -118,7 +118,7 @@ Item {
     // the frame the line is in, in sight
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
     focus: true
-    Keys.onEscapePressed: e => { e.accepted = !!held; letGo() }
+    Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted; if (lifted) lifted.head.letGo(); letGo() }
     Keys.onPressed: e => { if (e.key === Qt.Key_Home && !byTime) { deck.toStart(); e.accepted = true } }
 
     // Drags what it lies on; a press without a move is a click.
@@ -344,7 +344,7 @@ Item {
                     transform: Translate { y: lane.dy + lane.slide }
                     property real slide: aside
                     Behavior on slide { enabled: !!v.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                    function follow() { dy = col.mapFromItem(v, v.hand.x, v.hand.y).y - head.startY }
+                    readonly property alias head: head
                     function pullStrip() {
                         const x = strip.mapFromItem(v, v.hand.x, v.hand.y).x
                         strip.contentX = v.scroll(strip.contentX, v.pull(x, strip.width), strip.contentWidth - strip.width)
@@ -371,25 +371,13 @@ Item {
                     }
                     LaneBar { x: 1; y: 10; height: parent.height - 20; tint: lane.tint; lit: !!lane.s.sounds }
                     // the pad's name: dragged up and down, a double click names it
-                    MouseArea {
+                    LaneHead {
                         id: head
                         objectName: "plan-" + lane.s.addr + "-head"
                         width: 138; height: parent.height
-                        preventStealing: true
-                        hoverEnabled: true
-                        cursorShape: dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                        property bool dragging: false
-                        property real startY: 0
-                        onPressed: m => { startY = mapToItem(col, m.x, m.y).y; dragging = false }
-                        onPositionChanged: m => {
-                            if (!pressed) return
-                            v.hand = mapToItem(v, m.x, m.y)
-                            if (!dragging && Math.abs(mapToItem(col, m.x, m.y).y - startY) > 8) { dragging = true; v.lifted = lane }
-                            if (dragging) lane.follow()
-                        }
-                        function letGo() { const by = dragging ? lane.by : 0; dragging = false; v.lifted = null; lane.dy = 0; return by }
-                        onReleased: { const moved = dragging, by = letGo(); if (!moved) v.choose(lane.s.addr); if (by) GameTypes.movePad(lane.s.addr, by) }
-                        onCanceled: letGo()
+                        view: v; lane: parent; column: col
+                        onTapped: v.choose(lane.s.addr)
+                        onMoved: by => GameTypes.movePad(lane.s.addr, by)
                         onDoubleClicked: v.rename(lane.s.addr, lane.s.name)
                     }
                     Field {
@@ -444,6 +432,8 @@ Item {
                         Row {
                             id: modes
                             visible: v.armed !== lane.s.addr
+                            // their icons are not clipped by the list (Qt's Shape), nor hidden with it: only while they are in sight
+                            opacity: !v.byTime && lane.y + lane.height / 2 + 8 > rows.contentY && lane.y + lane.height - 4 < rows.contentY + rows.height ? 1 : 0
                             spacing: 5
                             LaneMode { id: mixed; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
                             LaneMode { id: again; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
