@@ -31,6 +31,22 @@ private slots:
         QCOMPARE(img, CoverProvider::cover("AC/DC #1?", 40, false));
     }
 
+    // Requirements: DC-79.
+    void aLanesCoverIsAStripThatComesInFromTheLeft() {
+        QImage red(40, 40, QImage::Format_ARGB32);
+        red.fill(QColor(200, 40, 30));
+        const QImage s = RcpArtProvider::strip(RcpArtProvider::cover("x", 100, 0, false, red), 9);
+        QCOMPARE(s.size(), QSize(200, 138));
+        QVERIFY(qAlpha(s.pixel(1, 69)) < 10);
+        QVERIFY(qAlpha(s.pixel(100, 69)) > 100 && qAlpha(s.pixel(100, 69)) < 180);
+        QVERIFY(qAlpha(s.pixel(197, 69)) > 240);
+        QCOMPARE(qAlpha(s.pixel(199, 0)), 0); // its right corners are round
+        QSize size;
+        RcpArtProvider art;
+        art.requestImage("100/9-pad/0/x", &size, {});
+        QCOMPARE(size, QSize(200, 138));
+    }
+
     // Requirements: DC-77.
     void aSongsMarkIsAFolderOrSpotifys() {
         QSize size;

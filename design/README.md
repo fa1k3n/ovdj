@@ -44,3 +44,11 @@ shown while a Spotify song plays: Spotify's sound is never measured. The time an
 covers, or as a grid of covers; Filter (from, style, tempo, length, used) and the sorting under the search; a mark on
 every song for where it comes from. In the Set list's lanes only Spotify's songs are marked. Agreed by the owner on 2026-12-22; as built: `ux/134-built-list.png`,
 `-grid.png`, `-filter.png`, `-setlist.png`, `-timeline.png` and `-small-light.png`.
+
+## The Lanes column of Media (#181, 2026-12-22)
+
+`mockup-181/index.html` (over a screenshot of Media with invented songs), rendered by `mockup-181/shoot.mjs` to
+`ux/181-sheet.png` and, in the window, `ux/181-a.png`, `-b.png` and `-c.png`: three proposals. A, the In-game pads,
+small; B, the covers of what is in each lane; C, how long each lane is. In all of them the chosen part itself is
+dragged, so the bar over it and the I-beam button are gone. The owner picked A on 2026-12-22. As built: `ux/181-built-drag.png`,
+`-lanes.png` and `-small-light.png`.

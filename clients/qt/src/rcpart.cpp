@@ -164,12 +164,36 @@ QImage RcpArtProvider::soft(QImage img, const QString &to) {
     return img;
 }
 
+QImage RcpArtProvider::strip(const QImage &cover, int radius) {
+    const int w = cover.width(), h = qRound(w * .69);
+    QImage img(w, h, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPainterPath round;
+    round.addRoundedRect(QRectF(-2 * radius, 0, w + 2 * radius, h), 2 * radius, 2 * radius); // drawn at twice the size
+    p.setClipPath(round);
+    p.drawImage(0, (h - cover.height()) / 2, cover);
+    p.end();
+    QLinearGradient g(0, 0, w, 0);
+    g.setColorAt(0, QColor(0, 0, 0, 0));
+    g.setColorAt(.75, QColor(0, 0, 0, 204));
+    g.setColorAt(1, QColor(0, 0, 0, 255));
+    QPainter fade(&img);
+    fade.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+    fade.fillRect(img.rect(), g);
+    return img;
+}
+
 QImage RcpArtProvider::requestImage(const QString &id, QSize *size, const QSize &) {
     const int side = qBound(8, id.section('/', 0, 0).toInt(), 512);
     const QString art = QUrl::fromPercentEncoding(id.section('/', 4, 4).toUtf8());
     const QString edge = id.section('/', 1, 1);
-    const QImage img = soft(cover(QUrl::fromPercentEncoding(id.section('/', 3, 3).toUtf8()), side, edge.section('-', 0, 0).toInt(), id.section('/', 2, 2) == "1",
-                             art.isEmpty() ? QImage() : ArtCache::instance()->image(art)), edge.section('-', 1, 1));
+    const int radius = edge.section('-', 0, 0).toInt();
+    const QString to = edge.section('-', 1, 1);
+    const QImage whole = cover(QUrl::fromPercentEncoding(id.section('/', 3, 3).toUtf8()), side, to == "pad" ? 0 : radius, id.section('/', 2, 2) == "1",
+                               art.isEmpty() ? QImage() : ArtCache::instance()->image(art));
+    const QImage img = to == "pad" ? strip(whole, radius) : soft(whole, to);
     if (size)
         *size = img.size();
     return img;

@@ -1,0 +1,60 @@
+<!DOCTYPE html><meta charset="utf-8"><title>#181: the Lanes column</title><script src="icons.js"></script>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/rcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:500;src:url(../../clients/rcp-web/fonts/Barlow-Medium.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/rcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/rcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#0d1f26;--panel:#11272f;--panel2:#173a40;--line:#2a4a53;--ink:#d3dfe2;--strong:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4}
+*{box-sizing:border-box;margin:0}body{font:14px Barlow;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.win{position:relative;width:1366px;height:768px;background:url(media.png);overflow:hidden}
+.over{position:absolute;background:var(--panel)}
+.col{width:190px;height:636px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.win .col{position:absolute;left:455px;top:86px}
+.col h2{font-size:13px;letter-spacing:1px;color:var(--mute);padding:2px 6px 2px;height:22px}
+.how{margin-top:auto;font-size:12px;line-height:1.25;color:var(--mute);padding:0 6px}
+.k{position:relative;border-radius:10px;overflow:hidden;border:1.5px solid color-mix(in srgb,var(--c) 26%,var(--line));background:color-mix(in srgb,var(--c) 7%,var(--panel));flex:none}
+.k.aim{border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 24%,var(--panel))}
+.k.on{border-color:var(--c);box-shadow:0 0 14px color-mix(in srgb,var(--c) 45%,transparent)}
+.k b{color:var(--strong);font-weight:700;font-size:14.5px;white-space:nowrap}.k small{color:var(--mute);font-size:11px;white-space:nowrap;display:block}.k.aim small,.k.on small{color:var(--strong)}
+.k svg{color:var(--c)}
+.ring{width:18px;height:18px;border-radius:9px;border:2px solid var(--strong);display:grid;place-items:center;background:#0b1a20a0;flex:none}.ring:after{content:"";width:7px;height:7px;border-radius:4px;background:var(--strong)}
+.eq{display:inline-flex;gap:1.5px;align-items:end;height:9px;margin-right:4px}.eq i{width:2px;background:var(--c)}
+/* A: the In-game pads, small */
+.a{height:72px;padding:8px 10px}.a .cv{position:absolute;right:0;top:0;height:100%;width:62%;background-size:cover;background-position:center;-webkit-mask:linear-gradient(90deg,transparent,#000c 75%);opacity:.75}
+.a.aim .cv{opacity:1}.a svg{width:20px;height:20px}.a .n{position:absolute;left:10px;bottom:7px;text-shadow:0 1px 4px var(--panel),0 0 8px var(--panel)}.a .ring{position:absolute;right:9px;top:9px}
+/* B: every song's cover */
+.b{height:75px;padding:7px 9px}.b .top,.c .top{display:flex;align-items:center;gap:7px}.b svg,.c svg{width:17px;height:17px}.b .top small,.c .top small{margin-left:auto}
+.b .row{display:flex;margin-top:6px;align-items:center}.b .cv{width:33px;height:33px;border-radius:6px;background-size:cover;flex:none;border:1px solid #0006;margin-right:4px}.b .cv.mix{margin-left:-18px;box-shadow:-2px 0 5px #000a}
+.b .cv.new{outline:2px dashed var(--c);outline-offset:1px;margin-left:3px}.b .cv.now{outline:2px solid var(--c)}
+/* C: how long, drawn */
+.c{height:68px;padding:8px 9px}.c .t{display:flex;gap:2px;height:20px;margin-top:9px}.c .t i{border-radius:4px;background:color-mix(in srgb,var(--c) 55%,var(--panel));height:100%;position:relative;overflow:hidden}
+.c .t i:before{content:"";position:absolute;inset:3px 3px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--c) 85%,#fff) 0 1.5px,transparent 1.5px 4px);-webkit-mask:radial-gradient(ellipse 60% 60%,#000 60%,#0006);opacity:.65}
+.c .t .new{background:none;outline:2px dashed var(--strong);outline-offset:-1px}.c .t .now:after{content:"";position:absolute;left:45%;top:0;width:2px;height:100%;background:#fff}
+.hand{position:absolute;left:612px;top:246px;width:252px;border:1px solid var(--acc);border-radius:9px;background:#1d4a4cf2;padding:7px 9px;transform:rotate(-2deg);box-shadow:0 6px 18px #0009}
+.hand .w{height:22px;background:repeating-linear-gradient(90deg,var(--acc) 0 2px,transparent 2px 4px);-webkit-mask:linear-gradient(#0000 8%,#000 9% 91%,#0000 92%)}.hand span{font-size:12.5px;display:block;margin-top:3px;white-space:nowrap}
+.cur{position:absolute;left:634px;top:262px;width:22px;height:22px;fill:#fff;stroke:#000;stroke-width:1.2}
+.sheet{width:1010px;height:940px;padding:26px 34px;display:grid;grid-template-columns:repeat(3,1fr);gap:44px}.sheet h3{font-size:20px;color:var(--strong)}.sheet p{font-size:14px;line-height:1.35;color:var(--mute);height:62px;margin-top:4px}.sheet .col{zoom:1.35;width:190px;height:580px}
+</style><body><script>
+const svg=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+// name, colour, icon, note, songs [cover, seconds, mixed into the one before]
+const L=[["Home goal","#f0a050","puck","2 mixes · 2:18",[[5,9],[4,9,1],[1,120]]],["Away goal","#3dd6c4","net","2 songs · 3:00",[[1,120],[4,60]]],["Penalty","#e58bb7","whistle","2 songs · 2:00",[[3,60],[2,60]]],["Power play","#f0c94a","bolt","1 mix · 0:18",[[4,9],[3,9,1]]],["Break music","#a99cf0","pause","6 songs · 8:40",[[6,50],[2,60],[1,120],[5,110],[4,90],[3,90]]],["Intermission","#4ad07a","loop","2 songs · 1:50",[[2,60],[6,50]]]];
+const cv=n=>`background-image:url(covers/${n}.jpg)`, eq='<span class="eq"><i style="height:5px"></i><i style="height:9px"></i><i style="height:6px"></i></span>';
+const short=s=>s.split(' · ')[1];
+function lane(k,l,i){const aim=i==1,on=i==4,ring=i==0?'<span class="ring"></span>':'',cls=`k ${k} ${aim?'aim':''} ${on?'on':''}`,st=`style="--c:${l[1]}"`;
+if(k=='a')return `<div class="${cls}" ${st}><div class="cv" style="${cv(aim?4:l[4][0][0])}"></div>${svg(l[2])}${ring}<div class="n"><b>${l[0]}</b><small>${aim?'+ at the end':on?eq+'plays · 6:12 left':l[3]}</small></div></div>`;
+if(k=='b')return `<div class="${cls}" ${st}><div class="top">${svg(l[2])}<b>${l[0]}</b>${ring?`<span style="margin-left:auto">${ring}</span>`:`<small>${aim?'+ 0:17':on?eq+'6:12':short(l[3])}</small>`}</div><div class="row">${(l[4].length>4?l[4].slice(0,3):l[4]).map((s,j)=>`<span class="cv ${s[2]?'mix':''} ${on&&j==1?'now':''}" style="${cv(s[0])}"></span>`).join('')}${l[4].length>4?`<small style="font-size:13px;font-weight:600;margin-left:4px">+${l[4].length-3}</small>`:''}${aim?`<span class="cv new" style="${cv(4)}"></span>`:''}</div></div>`;
+const px=s=>Math.max(9,s*Math.min(.44,130/l[4].reduce((a,s)=>a+s[1],0)));
+return `<div class="${cls}" ${st}><div class="top">${svg(l[2])}<b>${l[0]}</b>${ring?`<span style="margin-left:auto">${ring}</span>`:`<small>${aim?'→ 3:17':on?eq+'6:12':short(l[3])}</small>`}</div><div class="t">${l[4].map((s,j)=>`<i class="${on&&j==1?'now':''}" style="width:${px(s[1])}px"></i>`).join('')}${aim?`<i class="new" style="width:14px"></i>`:''}</div></div>`}
+const col=k=>`<div class="col"><h2>LANES</h2>${L.map((l,i)=>lane(k,l,i)).join('')}<div class="how">Click a lane for the ring: E adds to it.</div></div>`;
+const s=new URLSearchParams(location.search).get('s')||'sheet';
+if(s=='sheet')document.body.innerHTML=`<div class="sheet"><div><h3>A · Pads</h3><p>The In-game pads, small: the lane’s icon and colour, and the cover of its next song.</p>${col('a')}</div><div><h3>B · Covers</h3><p>What is in the lane, as in the Set list. The song lands as a cover at the end.</p>${col('b')}</div><div><h3>C · Lengths</h3><p>How full each lane is. The part lands as long as it plays, and the new time is shown.</p>${col('c')}</div></div>`;
+else document.body.innerHTML=`<div class="win">${col(s)}
+<div class="over" style="left:736px;top:98px;width:44px;height:46px"></div>
+<div style="position:absolute;left:792px;top:236px;width:430px;height:28px;background:#1f4e50"></div>
+<div style="position:absolute;left:792px;top:236px;width:60px;height:20px;background:#f0c94a;border-radius:0 6px 6px 0;color:#11272f;font-weight:700;font-size:12px;line-height:20px;padding-left:7px">In 0:21.5</div>
+<div style="position:absolute;left:1152px;top:236px;width:70px;height:20px;background:#f0c94a;border-radius:6px 0 0 6px;color:#11272f;font-weight:700;font-size:12px;line-height:20px;padding-left:7px">Out 0:39.0</div>
+<div style="position:absolute;left:1033px;top:236px;width:2px;height:28px;background:#fff"></div>
+<div class="over" style="left:668px;top:645px;width:664px;height:62px;font-size:13.5px;line-height:1.45;color:var(--mute);padding:2px 3px">Set what plays by the yellow edges, with <b style="color:var(--strong)">I</b> and <b style="color:var(--strong)">O</b> at the line (<b style="color:var(--strong)">Alt</b> with them: none), or type the times. The yellow line is the level. Drag the chosen part onto a lane to add it at its end, or press <b style="color:var(--strong)">E</b> for the lane with the ring.</div>
+<div class="hand"><div class="w"></div><span>Rink Rats – Five On Four · 0:21.5 – 0:39.0</span></div><svg class="cur" viewBox="0 0 24 24"><path d="M5 2v17l4.500-4 3 7 3-1.300-3-6.700H19Z"/></svg></div>`;
+</script>
