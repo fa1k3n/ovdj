@@ -326,8 +326,15 @@ private slots:
         f.match["connected"] = true;
         s = f.state();
         v = {&s};
-        QCOMPARE(action(v, HomeUp), std::nullopt);  // MATCH SET is refused while OVR is connected
-        QCOMPARE(faces(v)[HomeUp].sub, QString("From OVR"));
+        // The score by hand always works, also while OVR feeds the game time (#191); the clock key says where it is from.
+        QCOMPARE(action(v, HomeUp), hold("MATCH SET HOME 1"));
+        QCOMPARE(faces(v)[HomeUp].sub, QString("Hold 2 s"));
+        QCOMPARE(faces(v)[Clock].sub, QString("From OVR"));
+        f.match["gametime"] = QJsonObject{{"adapter", QJsonValue()}, {"state", QJsonValue()}};
+        s = f.state();
+        v = {&s};
+        QCOMPARE(action(v, HomeUp), hold("MATCH SET HOME 1"));
+        QCOMPARE(faces(v)[Clock].sub, QString());
     }
 
     /// SD-02, SD-10, SD-11: every key that presses maps to an action and only those; without the server nothing acts.

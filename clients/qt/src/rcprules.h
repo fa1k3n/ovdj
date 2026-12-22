@@ -122,6 +122,16 @@ LaneView laneView(const QJsonObject &lane);
 bool played(const QJsonObject &lane, const QString &clip);
 /// The game clock within its period: `clock` is the total time ("27:00" is 7:00 into the 2nd period).
 QString clockInPeriod(const QString &clock, const QJsonValue &period);
+/// What feeds a section of the match (#191): `section` is "gametime" or "matchdata", `adapter` "ovr" or "off"
+/// (none: the score is by hand, there is no match data); `state` is "ok", "waiting" (nothing read yet) or "stale" (no answer: what was read last stays). `ovr` is the
+/// server's OVR connection, for a server that does not say.
+struct Feed {
+    QString adapter, state;
+    bool ovr() const { return adapter == "ovr"; }
+};
+Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &section);
+/// As the screens say it: "By hand" (no adapter), "OVR", "Waiting for OVR", "No answer from OVR".
+QString feedText(const Feed &f);
 /// "mm:ss" → seconds; -1 when it is not one.
 int seconds(const QString &mmss);
 

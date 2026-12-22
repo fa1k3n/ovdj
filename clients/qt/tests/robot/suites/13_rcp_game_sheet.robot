@@ -118,6 +118,36 @@ The Game Sheet Collapses, Opens And Maximizes
     Click    rcp-sheet-open
     Should Be Visible    rcp-pads
 
+The Score Says Where It Comes From And Is Changed By Hand
+    [Tags]    DC-81
+    Text Should Be    rcp-score-source    OVR
+    # a change by hand always works, and holds until OVR's next report
+    Click    rcp-score
+    Click    rcp-score-home-plus
+    Text Should Be    rcp-score-home    3
+    Text Should Be    rcp-score-record    OVR has 2–1
+    Take Screenshot    score-from-ovr
+    Fake    /fake/ovr?report=true
+    Text Should Be    rcp-score-home    2
+    # OVR stops answering: what it said last stays, marked
+    Fake    /fake/ovr?connected=false
+    Text Should Be    rcp-score-source    No answer from OVR
+    Text Should Contain    rcp-sheet-live    No answer from OVR
+    Take Screenshot    ovr-stale
+    # kept by hand: OVR's reports do not change it any more, and the two scores show when they differ
+    Click    rcp-score-byhand
+    Text Should Be    rcp-score-source    By hand
+    Should Not Be Visible    rcp-score-byhand
+    Click    rcp-score-home-plus
+    Fake    /fake/ovr?connected=true
+    Fake    /fake/ovr?report=true
+    Text Should Be    rcp-score-home    3
+    Text Should Be    rcp-score-record    OVR has 2–1
+    Take Screenshot    score-mismatch
+    Click    rcp-score
+    Fake    /fake/ovr?on=true
+    Text Should Be    rcp-score-source    OVR
+
 The Game Sheet Follows The Server's OVR Connection
     [Tags]    DC-35    DC-27
     # Another screen turns the connection off (MATCH OVR OFF): the Game sheet goes here too, and comes back with it.

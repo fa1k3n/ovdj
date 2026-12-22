@@ -1,12 +1,12 @@
 import QtQuick
 import Puckspin.Core
 
-// Settings › Game on OVR (#77), as the web screen's Setup › OVR connection: the OVR connection on or off, the game
-// followed, and the day's games to choose it from. Setup only: In-game shows the Game sheet while it is on.
+// Settings › Game time and match data (#191), as the web screen's Setup page of that name: what feeds each of the two,
+// the game followed on OVR (#77), and the day's games to choose it from. In-game shows the Game sheet with match data.
 Panel {
     id: og
     objectName: "ovr-game"
-    title: qsTr("Game on OVR")
+    title: qsTr("Game time and match data")
     accent: Rink.home
     height: col.height + 60
     readonly property var o: RcpViews.ovr
@@ -16,20 +16,40 @@ Panel {
         id: col
         width: parent.width
         spacing: 12
-        Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute
-              text: qsTr("Match events, line-ups and the teams from the league's game service (OVR). On: the Game sheet shows on In-game and the server keeps reading the game. Off: reading stops; the game stays chosen.") }
-        Row { spacing: 14
-            Toggle { objectName: "ovr-switch"; on: og.o.on; text: og.o.on ? qsTr("On") : qsTr("Off"); anchors.verticalCenter: parent.verticalCenter
-                     onToggled: {
-                         RcpViews.setOvr(!og.o.on)
-                         if (!og.o.on && !og.o.game) { og.listOpen = true }
-                     } }
-            Txt { objectName: "ovr-state"; anchors.verticalCenter: parent.verticalCenter; px: 13
-                  color: og.o.connected ? Rink.ok : Rink.mute
-                  text: !og.o.on ? "" : og.o.connected ? qsTr("Connected") : og.o.game ? qsTr("Waiting for OVR …") : qsTr("Choose a game") } }
+        component Feed: Row {
+            id: feed
+            property string section
+            property string label
+            property string note
+            property var choices: []   // [adapter, text]
+            spacing: 14
+            Column { width: col.width - pick.width - 14; spacing: 2
+                Txt { text: feed.label; px: 15; font.weight: Font.DemiBold; color: Rink.strong }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute; text: feed.note }
+                Txt { objectName: "feed-" + feed.section + "-state"; visible: text !== ""; px: 13
+                      text: og.o[feed.section + "Text"] || ""; color: og.o[feed.section + "Warn"] ? Rink.warn : Rink.ok } }
+            Row { id: pick; spacing: 6
+                Repeater {
+                    model: feed.choices
+                    Btn {
+                        required property var modelData
+                        objectName: "feed-" + feed.section + "-" + modelData[0]
+                        height: 36; text: modelData[1]
+                        kind: og.o[feed.section] === modelData[0] ? "acc" : ""
+                        onClicked: {
+                            if (modelData[0] === "ovr" && !og.o.game) og.listOpen = true
+                            RcpViews.setFeed(feed.section, modelData[0])
+                        }
+                    }
+                } }
+        }
+        Feed { section: "gametime"; label: qsTr("Game time"); choices: [["off", qsTr("By hand")], ["ovr", qsTr("OVR")]]
+               note: qsTr("The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.") }
+        Feed { section: "matchdata"; label: qsTr("Match data"); choices: [["off", qsTr("Off")], ["ovr", qsTr("OVR")]]
+               note: qsTr("The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.") }
         Row { width: parent.width; spacing: 8
             Column { width: parent.width - change.width - 8
-                Txt { text: qsTr("Game"); u: true; px: 11; color: Rink.mute }
+                Txt { text: qsTr("Game on OVR"); u: true; px: 11; color: Rink.mute }
                 Txt { objectName: "ovr-game-text"; width: parent.width; text: og.o.text || ""; px: 15; color: Rink.strong } }
             Btn { id: change; objectName: "btn-ovr-change"; height: 40; text: og.listOpen ? qsTr("Close") : qsTr("Change …")
                   onClicked: { og.listOpen = !og.listOpen; if (og.listOpen) RcpViews.loadGames() } } }

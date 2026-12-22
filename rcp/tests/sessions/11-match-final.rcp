@@ -2,7 +2,8 @@
 # A finished game: the final flag and the stats, in MATCH INFO.
 setup standard
 ovr poller
->> MATCH OVR ON
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
 >> SUBSCRIBE MATCH
 >> MATCH GAME 1000003
 ovr page ../ovr/events-final.html
@@ -31,7 +32,7 @@ ovr page ../ovr/events-final.html
 < 101 MATCH
 < ...
 < 101 MATCHINFO
-< {"score":{"home":3,"away":3},"period":2,"clock":null,"final":true,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
+<~ {"score":{"home":3,"away":3},"period":2,"clock":null,"final":true,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"penalties":[]}
 > MATCH INFO
 < 201 MATCH OK
 <~ {"game":"1000003","on":true,"ovr":true,"connected":true,"polling":true,"last_update":"2026-12-19 11:33:05","home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"score":{"home":3,"away":3},"period":2,"clock":null,"final":true,"penalties":[],"updated":"2026-12-19 11:33:05","stats":{"shots":[19,11],"saves":[8,16],"pim":[4,0],"pp":["N/A","0,00%"]}}

@@ -26,8 +26,6 @@ pub const LINEUP_EVERY: Duration = Duration::from_secs(180);
 const FINAL_EVERY: u32 = 6;
 /// A plain name, nothing about the person running it.
 const AGENT: &str = "OVDJ/0.1";
-/// The district on `/GamesByDate/{date}/ByTime/{district}`: 15 is Stockholm.
-pub const DISTRICT: u32 = 15;
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -57,17 +55,18 @@ pub async fn before_line(s: &Shared, line: &str) {
     let local = chrono::Local::now();
     let (today, time) = (local.format("%Y-%m-%d").to_string(), local.format("%H:%M").to_string());
     let date = date.unwrap_or_else(|| today.clone());
-    let mut fresh = false;
+    let (mut fresh, mut district) = (false, 0);
     s.act(|hub, now| {
         hub.game.today = Some(today.clone());
         fresh = hub.game.games_fresh(&date, now);
+        district = hub.game.district;
         Out::default()
     })
     .await;
     if fresh {
         return;
     }
-    let r = get(client(), &format!("/GamesByDate/{date}/ByTime/{DISTRICT}"))
+    let r = get(client(), &format!("/GamesByDate/{date}/ByTime/{district}"))
         .await
         .and_then(|b| ovr::parse_games(&b).ok_or_else(|| "not a games page".to_string()));
     match r {
@@ -83,8 +82,8 @@ pub async fn before_line(s: &Shared, line: &str) {
     }
 }
 
-/// Runs for ever: follows whatever game the hub has chosen (`MATCH GAME`) while the OVR connection is on
-/// (`MATCH OVR ON`); the screens get the changes. Off, nothing is read.
+/// Runs for ever: follows whatever game the hub has chosen (`MATCH GAME`) while OVR feeds the game
+/// time or the match data; the screens get the changes. Else nothing is read. The line-up is match data.
 pub async fn run(s: Shared) {
     let client = client();
     let mut every = tokio::time::interval(POLL);
@@ -98,10 +97,10 @@ pub async fn run(s: Shared) {
         every.tick().await;
         tick += 1;
         let mut now = (None, 0);
-        let mut polling = false;
+        let (mut polling, mut lineup) = (false, false);
         s.act(|hub, _| {
             now = (hub.game.game.clone(), hub.game.switches);
-            polling = hub.game.polling();
+            (polling, lineup) = (hub.game.polling(), hub.game.lineup_wanted());
             Out::default()
         })
         .await;
@@ -121,7 +120,7 @@ pub async fn run(s: Shared) {
             None => true,
             Some((read, at)) => (!read || !started) && at.elapsed() >= LINEUP_EVERY,
         };
-        if due {
+        if due && lineup {
             let r = get(client, &format!("/Game/LineUps/{game}"))
                 .await
                 .and_then(|b| ovr::parse_lineup(&b).ok_or_else(|| "not a line-up page".to_string()));

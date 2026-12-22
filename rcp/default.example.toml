@@ -54,9 +54,18 @@ output = "default"
 # Not used yet: the client id of the Spotify app the server plays through.
 # client_id = "0123456789abcdef0123456789abcdef"
 
+# The match: what feeds the game time (what a scoreboard shows: score, period, clock, penalties) and the match data
+# (events, line-ups). Each takes one adapter, a table named by its type under the section; no table: no adapter.
+# Setting the score by hand always works and needs none. This is for the first start, before there is a saved
+# state; after that the server keeps what a screen switched to (Setup > Game time and match data, MATCH GAMETIME and
+# MATCH MATCHDATA OVR|OFF). OVR needs the ovr feature. --ovr is both.
+#
+# [gametime.ovr]
+# [matchdata.ovr]
+
+# OVR's own settings, whichever sections it feeds.
 [ovr]
-# The OVR connection on at the first start, before there is a saved state (needs the ovr feature); after that the
-# server keeps what a screen set (Setup > OVR connection, MATCH OVR ON|OFF). --ovr
-follow = false
+# The district whose games are listed to choose from, its number on stats.swehockey.se: 15 is Stockholm.
+district = 15
 # The game to follow, its id on the site; else a screen picks one with MATCH GAME ID. --game
 # game = "1195846"
