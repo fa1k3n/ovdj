@@ -9,6 +9,8 @@ class Util : public QObject {
     Q_OBJECT
     /// The last address openUrl was given (for tests).
     Q_PROPERTY(QString lastOpened READ lastOpened NOTIFY opened)
+    /// The splash at start (#131): off when tests drive the app, unless they ask for it (--splash).
+    Q_PROPERTY(bool splash MEMBER splash CONSTANT)
 public:
     using QObject::QObject;
 
@@ -16,6 +18,7 @@ public:
     Q_INVOKABLE void openUrl(const QString &url);
     QString lastOpened() const { return m_lastOpened; }
     bool browser = true;
+    bool splash = true;
 
     /// 75.4 → "1:15"
     Q_INVOKABLE static QString fmt(double secs);
