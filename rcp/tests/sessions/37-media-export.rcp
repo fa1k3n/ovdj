@@ -1,0 +1,21 @@
+# Requirements: RP-118
+# MEDIA EXPORT (#177): the songs the server holds, for a DJ who plans at home. Only what the files say: no Spotify track,
+# and not the one confirmed for a file here.
+setup standard
+media goals/rock-the-rink 198000 SEABC1234567
+media goals/away-horn 8000
+> STREAMING LINK spotify:track:4uLU6hMCjMI75M1A2tKUQC
+< 201 STREAMING OK
+< ...
+> STREAMING MATCH goals/rock-the-rink spotify:track:4uLU6hMCjMI75M1A2tKUQC
+< 202 STREAMING OK
+> MEDIA EXPORT "Rink Two"
+< 201 MEDIA OK
+< {"format":"ovdj-songs","version":1,"venue":"Rink Two","made":0,"songs":[{"clip":"goals/away-horn","title":"away-horn","length":8000,"mark":"goals/away-horn"},{"clip":"goals/rock-the-rink","title":"rock-the-rink","length":198000,"isrc":"SEABC1234567","mark":"goals/rock-the-rink"}]}
+# The venue has a name.
+> MEDIA EXPORT
+< 402 MEDIA ERROR
+> MEDIA EXPORT " "
+< 403 MEDIA ERROR
+> MEDIA LIST now
+< 403 MEDIA ERROR

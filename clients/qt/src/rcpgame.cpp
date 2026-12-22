@@ -123,7 +123,12 @@ void RcpGame::act(const QString &cmd, const QString &what, const QString &key, T
         if (m.code == 503)
             emit toast("This screen may not do that (pair it with the server)");
         else if (!m.ok()) {
-            emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? what + ": nothing cued" : QString("%1: %2").arg(what, m.head));
+            const QStringList at = press.cmd.section(' ', 1, 1).split('-');
+            const QJsonObject cue = m_channels.value(at.value(0)).toObject()["layers"].toObject()[at.value(1)].toObject()["background"].toObject();
+            if (m.code == 404 && cue.value("unmatched").toBool()) // a venue's song (#178)
+                emit toast(what + ": that song is at the venue. Pick it on Spotify in Media to hear it here");
+            else
+                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? what + ": nothing cued" : QString("%1: %2").arg(what, m.head));
             if (!key.isEmpty())
                 emit refused(key);
         }
@@ -375,6 +380,10 @@ void RcpGame::closeScoreEditor() {
     rebuild();
 }
 
+void RcpGame::scoreByHand() {
+    act("MATCH GAMETIME OFF", "Score by hand", "gametime:off");
+}
+
 void RcpGame::editScore(const QString &side, int delta) {
     if (m_edit.isEmpty() || (side != "home" && side != "away"))
         return;
@@ -387,8 +396,6 @@ void RcpGame::editScore(const QString &side, int delta) {
     act(QString("MATCH SET %1 %2").arg(side.toUpper()).arg(n), "Score", QString("score:%1:%2").arg(side, delta > 0 ? "+" : "-"),
         [this](const RcpMessage &m) {
             --m_editing;
-            if (m.code == 403)
-                emit toast("OVR is connected: the score comes from OVR");
             if (!m_edit.isEmpty() && !m_editing) {
                 const auto [h, a] = scoreOf(m_match);
                 m_edit = {{"home", h}, {"away", a}};
@@ -424,7 +431,16 @@ void RcpGame::resetMatch() {
     m_edit.clear();
 }
 
+QString RcpGame::reading() const {
+    if (m_reading.isEmpty())
+        return {};
+    const int of = m_reading.value("of").toInt();
+    return of > 0 ? QString("Reading the music: %1 of %2").arg(m_reading.value("read").toInt()).arg(of) : QString("Reading the music …");
+}
+
 void RcpGame::applyState(const QJsonObject &st) {
+    if (st.contains("channels")) // the whole state: without it, all is read
+        m_reading = st.value("reading").toObject();
     if (st.contains("loudness"))
         m_measured = st.value("loudness").toObject();
     if (st.contains("points"))
@@ -645,6 +661,11 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             m_gains.remove(clip);
         else
             m_gains[clip] = db;
+        emit changed();
+        return;
+    }
+    if (name == "READING") {
+        m_reading = b.value("read").isDouble() ? b : QJsonObject();
         emit changed();
         return;
     }
@@ -882,6 +903,13 @@ void RcpGame::buildScore() {
                                                           : p.value("number").isDouble() ? QString::number(p.value("number").toInt()) : QString();
         pens[p.value("side").toString() == "away" ? 1 : 0] << QString("%1 · %2").arg(num.isEmpty() ? QString("Bench") : "#" + num, mmss(qint64(left * 1000)));
     }
+    const Feed feed = feedOf(m, m_ovr, "gametime");
+    // The match data's own score, only when it is another one: shown, never merged.
+    QString record;
+    if (m.value("mismatch").toBool()) {
+        const QJsonObject r = m.value("matchdata").toObject().value("score").toObject();
+        record = QString("OVR has %1–%2").arg(r.value("home").toInt()).arg(r.value("away").toInt());
+    }
     m_score = {{"home", h},
                {"away", a},
                {"homeCode", home},
@@ -893,7 +921,10 @@ void RcpGame::buildScore() {
                {"penAway", pens[1]},
                {"ppHome", pens[0].size() < pens[1].size()},
                {"ppAway", pens[1].size() < pens[0].size()},
-               {"ovr", m_ovr.value("connected").toBool()}};
+               {"ovr", feed.ovr()},
+               {"source", feedText(feed)},
+               {"warn", feed.ovr() && feed.state != "ok"},
+               {"record", record}};
 }
 
 void RcpGame::buildLive() {
@@ -904,16 +935,19 @@ void RcpGame::buildLive() {
         for (const char *s : {"home", "away"})
             if (lineupState(m_roster.value(s).toObject(), st, t) != "ready")
                 pending = true;
+    const Feed feed = feedOf(m_match, m_ovr, "matchdata");
+    const QDateTime u = QDateTime::fromString(m_ovr.value("last_update").toString(), "yyyy-MM-dd HH:mm:ss");
+    const QString updated = u.isValid() ? "Updated " + RcpRules::since(u, QDateTime::fromMSecsSinceEpoch(t)) : QString();
     if (m_ovr.value("game").toString().isEmpty())
         txt = "wait|No game chosen";
-    else if (!m_ovr.value("connected").toBool())
-        txt = "wait|Waiting for OVR";
+    else if (feed.state == "stale")
+        txt = "wait|" + feedText(feed) + (updated.isEmpty() ? QString() : " · " + updated.toLower());
+    else if (feed.state != "ok")
+        txt = "wait|" + feedText(feed);
     else if (pending)
         txt = "wait|Line-ups pending";
-    else {
-        const QDateTime u = QDateTime::fromString(m_ovr.value("last_update").toString(), "yyyy-MM-dd HH:mm:ss");
-        txt = u.isValid() ? "ok|Updated " + RcpRules::since(u, QDateTime::fromMSecsSinceEpoch(t)) : QString("ok|");
-    }
+    else
+        txt = "ok|" + updated;
     m_live = txt;
 }
 
@@ -954,8 +988,8 @@ static QString player(const QJsonValue &v) {
 
 void RcpGame::buildSheet() {
     const QString game = m_ovr.value("game").toString();
-    // The server's OVR connection (#40): every screen shows the Game sheet while it is on.
-    const bool show = m_ovr.value("on").toBool();
+    // Every screen shows the Game sheet while OVR gives the match data (#40, #191).
+    const bool show = feedOf(m_match, m_ovr, "matchdata").ovr();
     const QString tab = m_mode == "collapsed" ? QString() : m_tab;
     if (tab == "events")
         m_badge = 0;

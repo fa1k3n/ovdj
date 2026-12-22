@@ -16,9 +16,9 @@ const QList<QPair<QString, QString>> Commands = {
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
     {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
-    {"MATCH", "INFO|SET|GAME|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
+    {"MATCH", "INFO|SET|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
-    {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
+    {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
     {"REQ", "id command"},
 };
 
@@ -189,17 +189,21 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
             return words({"FRESH"});
         return {};
     }
+    if (c == "VENUE")
+        return n == 0 ? words({"LIST", "IMPORT", "USE", "REMOVE"}) : Cands();
+    if (c == "MEDIA")
+        return n == 0 ? words({"LIST", "EXPORT"}) : Cands();
     if (c == "STREAMING") {
         // The service, then what to ask it; only Spotify is built (#39).
         if (n == 0)
-            return words({"SPOTIFY", "LINK"});
+            return words({"SPOTIFY", "LINK", "FIND", "MATCH"});
         if (n == 1 && is(a[0], "SPOTIFY"))
             return words({"LOGIN", "CODE", "LOGOUT"});
         return {};
     }
     if (c == "MATCH") {
         if (n == 0)
-            return words({"INFO", "SET", "GAME", "OVR", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});
+            return words({"INFO", "SET", "GAME", "GAMETIME", "MATCHDATA", "OVR", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});
         const QString sub = a[0].toUpper();
         if ((sub == "READ" || sub == "UNREAD") && n == 1) {
             Cands out;
@@ -209,6 +213,10 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         }
         if (sub == "GAME" && n == 1)
             return words({"OFF"});
+        if (sub == "GAMETIME" && n == 1)
+            return words({"OVR", "OFF"});
+        if (sub == "MATCHDATA" && n == 1)
+            return words({"OVR", "OFF"});
         if (sub == "OVR" && n == 1)
             return words({"ON", "OFF"});
         if (sub == "SET") {

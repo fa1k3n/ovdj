@@ -108,8 +108,11 @@ static Match matchOf(const QJsonObject &m) {
     g.clock = m.value("clock").toString();
     g.homeCode = teamCode(m.value("home"));
     g.awayCode = teamCode(m.value("away"));
-    // OVR's link: `connected`, or the match's `ovr` flag (or the OVR connection's own `connected`)
-    if (m.value("connected").isBool())
+    // OVR feeds the game time (#191); from a server that does not say: OVR's link, `connected`, or the match's `ovr` flag
+    // (or the OVR connection's own `connected`)
+    if (m.value("gametime").isObject())
+        g.ovr = m.value("gametime").toObject().value("adapter").toString() == "ovr";
+    else if (m.value("connected").isBool())
         g.ovr = m.value("connected").toBool();
     else if (m.value("ovr").isBool())
         g.ovr = m.value("ovr").toBool();
@@ -335,7 +338,7 @@ std::optional<Action> action(const View &v, int key) {
     }
     const Match &g = st.game;
     auto score = [&](const char *side, int n) -> std::optional<Action> {
-        if (g.ovr || n < 0)
+        if (n < 0)
             return std::nullopt;
         return Action{true, {QString("MATCH SET %1 %2").arg(side).arg(n)}};
     };
@@ -360,7 +363,7 @@ std::optional<Action> action(const View &v, int key) {
     if (fn == "away-down")
         return score("AWAY", g.away - 1);
     if (fn == "period") {
-        if (g.ovr || g.period >= 4)
+        if (g.period >= 4)
             return std::nullopt;
         return Action{false, {QString("MATCH SET PERIOD %1").arg(g.period + 1)}};
     }
@@ -554,10 +557,10 @@ QList<Face> faces(const View &v) {
     auto team = [&](const QString &shortName, const QString &big, const QString &color, bool gray) {
         Face f = face(shortName, "", color);
         f.big = big;
-        f.sub = g.ovr ? "From OVR" : "Hold 2 s";
-        f.hold = !g.ovr && !gray;
-        f.press = !g.ovr && !gray;
-        f.gray = g.ovr || gray;
+        f.sub = "Hold 2 s";
+        f.hold = !gray;
+        f.press = !gray;
+        f.gray = gray;
         return f;
     };
     k[HomeUp] = team(home, "+1", "home", false);
@@ -574,7 +577,7 @@ QList<Face> faces(const View &v) {
     k[Clock].big = clock.isEmpty() ? "–:––" : clock;
     k[Clock].sub = g.ovr ? "From OVR" : QString();
     k[Clock].color = "blue";
-    const bool next = !g.ovr && g.period < 4;
+    const bool next = g.period < 4;
     k[Period] = face("Period", "", "blue");
     k[Period].big = g.period == 0 ? "–" : g.period >= 4 ? "OT" : QString("P%1").arg(g.period);
     k[Period].sub = next ? "Next ›" : QString();

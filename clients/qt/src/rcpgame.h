@@ -46,6 +46,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(int music READ music NOTIFY changed)
     Q_PROPERTY(int loudness READ loudness WRITE setLoudness NOTIFY changed)
     Q_PROPERTY(QJsonObject loudnessMeasured READ loudnessMeasured NOTIFY changed)
+    Q_PROPERTY(QString reading READ reading NOTIFY changed)
     Q_PROPERTY(int duck READ duck WRITE setDuck NOTIFY duckChanged)
     Q_PROPERTY(QString padText READ padText WRITE setPadText NOTIFY padTextChanged)
     /// When the sound is lost and a standby output is ready (#60): "ask" (the default) or "auto" (switch at once).
@@ -77,6 +78,8 @@ public:
     void setLoudnessOn(bool on);
     void setLoudness(int lufs);
     QJsonObject loudnessMeasured() const { return m_measured; }
+    /// How far the server is with the music folder when it reads it for the first time, in words; empty when it is read.
+    QString reading() const;
     int music() const { return musicChannel().toInt(); }
     int duck() const { return m_duckPct; }
     void setDuck(int pct);
@@ -143,6 +146,8 @@ public:
     Q_INVOKABLE int sheetHeight(int stageH, int windowH) const;
     Q_INVOKABLE void toggleScoreEditor();
     Q_INVOKABLE void closeScoreEditor();
+    /// The game time by hand from now on (`MATCH GAMETIME OFF`, #191), from what it is: no adapter feeds it.
+    Q_INVOKABLE void scoreByHand();
     Q_INVOKABLE void editScore(const QString &side, int delta);
     /// Plays slot pad n (F1–F8).
     Q_INVOKABLE void tapSlot(int n);
@@ -245,6 +250,7 @@ private:
     QString musicChannel() const;
     QJsonObject m_points;
     QJsonObject m_gains;
+    QJsonObject m_reading;  // {"read": n, "of": n} while the server reads the music folder
     QJsonObject m_measured; // {"measured": n, "of": n}, or nothing when the server measures nothing
     int m_duckPct = 20;
     QString m_padText;

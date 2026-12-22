@@ -100,6 +100,41 @@ class Puckspin:
         return str(folder)
 
     @keyword
+    def make_venue_music_folder(self):
+        """A venue's music folder with two songs of 20 s that differ: `club/blue-line` and `club/red-line`."""
+        import array
+        import math
+        import wave
+        folder = Path(tempfile.mkdtemp(prefix="puckspin-venue-"))
+        (folder / "club").mkdir()
+        for name, pitch in (("blue-line", 5), ("red-line", 7)):
+            with wave.open(str(folder / f"club/{name}.wav"), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(8000)
+                w.writeframes(array.array("h", (int(9000 * math.sin(i / pitch)) for i in range(20 * 8000))).tobytes())
+        return str(folder)
+
+    @keyword
+    def go_to_computer(self, name):
+        """Leave this computer (the client and the server stop) for another, new or used before: each has its own data folders,
+        and all have the same USB sticks."""
+        if self.tmp is None:
+            self.home = tempfile.mkdtemp(prefix="puckspin-robot-")
+        self.stop_client()
+        self.stop_rcp_server()
+        self.rcp_port = None
+        self.tmp = f"{self.home}/{name}"
+        os.makedirs(f"{self.home}/sticks", exist_ok=True)
+        if not os.path.exists(self.tmp):
+            os.makedirs(self.tmp)
+            os.symlink(f"{self.home}/sticks", f"{self.tmp}/sticks")
+
+    @keyword
+    def rename_file(self, was, now):
+        os.rename(was, now)
+
+    @keyword
     def start_rcp_server(self, *extra):
         """Start ovdj (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
@@ -222,7 +257,7 @@ class Puckspin:
         exe = os.environ.get("PUCKSPIN_DESKTOP", str(ROOT / "clients/qt/build/puckspin"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
-                   XDG_CONFIG_HOME=f"{self.tmp}/config", PUCKSPIN_PRESETS=f"{self.tmp}/presets", LANG="C.UTF-8")
+                   XDG_CONFIG_HOME=f"{self.tmp}/config", PUCKSPIN_PRESETS=f"{self.tmp}/presets", PUCKSPIN_STICKS=f"{self.tmp}/sticks", LANG="C.UTF-8")
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
         env.setdefault("PUCKSPIN_DECK_DEVICE", "fake")
         log = open(f"{self.tmp}/client.log", "a")
@@ -240,6 +275,28 @@ class Puckspin:
             except OSError:
                 time.sleep(0.2)
         raise AssertionError("The client did not open its automation port: " + self._tail("client.log"))
+
+    @keyword
+    def plug_in_usb_stick(self, name):
+        """A folder that the client takes for a USB stick; never a real one on this computer."""
+        os.makedirs(f"{self.tmp}/sticks/{name}")
+
+    @keyword
+    def put_song_list_on_stick(self, name, venue, days_old=2):
+        """A venue's list as MEDIA EXPORT makes it: one of the demo server's own songs, and two it does not have."""
+        songs = [{"clip": "goals/rock-the-rink", "title": "Rock The Rink", "length": 95000, "mark": "a1"},
+                 {"clip": "goals/arena-horn", "title": "Arena Horn", "artist": "The Zambonis", "length": 61000, "mark": "b2", "isrc": "SEABC1234567"},
+                 {"clip": "x/unknown", "title": "Unknown Anthem", "length": 90000, "mark": "c3"}]
+        text = {"format": "ovdj-songs", "version": 1, "venue": venue, "made": int(time.time()) - int(days_old) * 86400, "songs": songs}
+        Path(f"{self.tmp}/sticks/{name}/{venue} songs.json").write_text(json.dumps(text))
+
+    @keyword
+    def usb_stick_song_list(self, name):
+        """The one song list on the stick, read."""
+        files = list(Path(f"{self.tmp}/sticks/{name}").glob("*.json"))
+        if len(files) != 1:
+            raise AssertionError(f"Not one file on the stick: {files}")
+        return json.loads(files[0].read_text())
 
     @keyword
     def stop_client(self):
@@ -280,6 +337,9 @@ class Puckspin:
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             shutil.rmtree(self.tmp, ignore_errors=True)
+            if getattr(self, "home", None):
+                shutil.rmtree(self.home, ignore_errors=True)
+                self.home = None
             self.tmp = None
             self.rcp_port = None
 

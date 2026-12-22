@@ -56,6 +56,7 @@ private slots:
         QCOMPARE(QColor(folder.pixel(4, 14)), QColor(255, 0, 0)); // its left side, in the colour asked for
         QCOMPARE(qAlpha(folder.pixel(14, 15)), 0);
         QCOMPARE(QColor(spotify.pixel(14, 2)), QColor(0x1e, 0xd7, 0x60));
+        QVERIFY(marks.requestImage("venue/14/ff0000", &size, {}) != folder); // DC-83
     }
 
     // Requirements: DC-52. A real cover fills the square (its middle part), rounded, gray once played; the cache

@@ -230,13 +230,22 @@ QImage RcpCrestProvider::crest(const QString &code, bool away, int side) {
     return img;
 }
 
-QImage RcpMarkProvider::mark(bool spotify, int side, const QColor &color) {
+QImage RcpMarkProvider::mark(const QString &kind, int side, const QColor &color) {
     QImage img(side * 2, side * 2, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing);
     p.scale(side * 2 / 24.0, side * 2 / 24.0);
-    if (!spotify) {
+    if (kind == "venue") { // an arena: a roof over a house
+        p.setPen(QPen(color, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        QPainterPath roof(QPointF(3, 11));
+        roof.quadTo(QPointF(12, 1), QPointF(21, 11));
+        p.drawPath(roof);
+        p.drawPolyline(QPolygonF({{4.5, 11}, {4.5, 19.5}, {19.5, 19.5}, {19.5, 11}}));
+        p.drawPolyline(QPolygonF({{10, 19.5}, {10, 14.5}, {14, 14.5}, {14, 19.5}}));
+        return img;
+    }
+    if (kind != "spotify") {
         p.setPen(QPen(color, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.drawPolygon(QPolygonF({{3.5, 6.5}, {9.5, 6.5}, {11.5, 8.5}, {20.5, 8.5}, {20.5, 18.5}, {3.5, 18.5}}));
         return img;
@@ -259,7 +268,7 @@ QImage RcpMarkProvider::mark(bool spotify, int side, const QColor &color) {
 }
 
 QImage RcpMarkProvider::requestImage(const QString &id, QSize *size, const QSize &) {
-    const QImage img = mark(id.section('/', 0, 0) == "spotify", qBound(8, id.section('/', 1, 1).toInt(), 64), QColor("#" + id.section('/', 2, 2)));
+    const QImage img = mark(id.section('/', 0, 0), qBound(8, id.section('/', 1, 1).toInt(), 64), QColor("#" + id.section('/', 2, 2)));
     if (size)
         *size = img.size();
     return img;

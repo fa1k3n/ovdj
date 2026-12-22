@@ -318,7 +318,7 @@ QString since(const QDateTime &then, const QDateTime &now) {
 QString title(const QString &clip) {
     if (clip.isEmpty())
         return {};
-    QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.section('/', -1);
+    QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.startsWith("venue:") ? QString("A venue's song") : clip.section('/', -1);
     base.remove(QRegularExpression(R"(\.[a-z0-9]{2,4}$)", QRegularExpression::CaseInsensitiveOption));
     base.replace(" - ", " – "); // artist and song
     base.replace(QRegularExpression("[-_]+"), " ");
@@ -366,6 +366,22 @@ int seconds(const QString &t) {
     static const QRegularExpression re(R"(^(\d+):(\d\d)$)");
     const auto m = re.match(t);
     return m.hasMatch() ? m.captured(1).toInt() * 60 + m.captured(2).toInt() : -1;
+}
+
+Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &section) {
+    const QJsonObject f = match.value(section).toObject();
+    if (!f.isEmpty())
+        return {f.value("adapter").toString("off"), f.value("state").toString()};
+    const bool connected = ovr.value("connected").toBool();
+    if (section == "gametime")
+        return {connected ? "ovr" : "off", "ok"};
+    return {ovr.value("on").toBool() ? "ovr" : "off", connected || !ovr.value("on").toBool() ? "ok" : "waiting"};
+}
+
+QString feedText(const Feed &f) {
+    if (!f.ovr())
+        return "By hand";
+    return f.state == "stale" ? "No answer from OVR" : f.state == "waiting" ? "Waiting for OVR" : "OVR";
 }
 
 QString clockInPeriod(const QString &clock, const QJsonValue &period) {
@@ -618,7 +634,8 @@ GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan
             p.gone << v.toObject().value("lane").toString();
     for (const QJsonValue &v : plan.value("missing").toArray()) {
         const QString lane = v.toObject().value("lane").toString();
-        p.missing << names.value(lane, lane) + ": " + v.toObject().value("clip").toString();
+        const QString title = v.toObject().value("title").toString();
+        p.missing << names.value(lane, lane) + ": " + (title.isEmpty() ? v.toObject().value("clip").toString() : title);
     }
     p.mustStop = !plan.value("playing").toArray().isEmpty();
     return p;

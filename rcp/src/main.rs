@@ -10,8 +10,9 @@
 //! starts (with `--sound`), and the STREAMING commands (Spotify) log in and look up links. The login is kept in DATA/spotify.
 //!
 //! With the `ovr` feature it can follow a game on stats.swehockey.se: the one given with `--game ID`, or the one a
-//! screen picks with `MATCH GAME ID`, while the OVR connection is on (`MATCH OVR ON|OFF`, kept in the state).
-//! `--ovr` turns it on at the first start, when there is no saved state; later starts follow the saved state.
+//! screen picks with `MATCH GAME ID`, while OVR feeds the game time or the match data (#191).
+//! `[gametime.ovr]` and `[matchdata.ovr]` in `default.toml` (both: `--ovr`) say so for the first start, when there is no
+//! saved state; later starts keep what `MATCH GAMETIME` and `MATCH MATCHDATA` switched to.
 //!
 //! The state (lanes, what they hold, Played, AUTO, LOOP, start points, mixer, the match's own values) is saved in DATA/rcp-state.json
 //! after every change and comes back at the next start, nothing playing; sessions are kept in DATA/sessions.
@@ -23,10 +24,13 @@ use rcp::config::Config;
 use rcp::core::{ClipInfo, Core};
 use rcp::hub::{Hub, Out};
 use rcp::line::{Command, MatchOp};
-use rcp::media::{self, MediaIndex};
+use rcp::media::{self, MediaIndex, News};
 use rcp::server::{AudioOut, Shared, serve_with};
 use rcp::sound::Locate;
 use tokio::net::TcpListener;
+
+/// How long the server waits for the media folder to be read before it listens.
+const READ_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
 
 const HELP: &str = "ovdj [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
@@ -41,8 +45,9 @@ ovdj --list-outputs
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
   --sound   play on each channel's outputs from default.toml (needs the `sound` feature)
   --list-outputs  the sound outputs there are now (Bluetooth speakers included), as default.toml names them
-  --ovr     the OVR connection on at the first start (no saved state yet): follow the game chosen on
-            stats.swehockey.se (needs the `ovr` feature). Later starts keep what MATCH OVR ON|OFF last set
+  --ovr     game time and match data from OVR at the first start (no saved state yet), as [gametime.ovr] and
+            [matchdata.ovr] in default.toml: the game chosen on stats.swehockey.se (needs the `ovr` feature).
+            Later starts keep what MATCH GAMETIME and MATCH MATCHDATA last set
   --game    the game to follow, its id on the site (or a screen sends MATCH GAME ID)
   --spotify-sim        simulate Spotify: any login works and links give made-up tracks (needs the `spotify` feature)
   --spotify-client-id  your Spotify app's Client ID (kept in DATA/spotify/app.json for later starts); for private
@@ -101,7 +106,7 @@ async fn main() -> std::io::Result<()> {
     config.paths.data = data_dir.or(config.paths.data);
     let listen = listen.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.tcp_port));
     let ws = ws.unwrap_or_else(|| format!("{}:{}", config.rcp.address, config.rcp.ws_port));
-    let ovr = ovr || config.ovr.follow;
+    let adapters = if ovr { rcp::game::OVR } else { config.adapters() };
     let game = game.or(config.ovr.game.clone());
     if sound && !cfg!(feature = "sound") {
         eprintln!("--sound: this ovdj is built without the `sound` feature");
@@ -137,11 +142,11 @@ async fn main() -> std::io::Result<()> {
                 eprintln!("the media folder {} is not a folder", root.display());
                 std::process::exit(2);
             }
-            let mut index = MediaIndex::open(root, config.data().as_deref());
-            index.scan();
+            // What it was when the server last ran; the folder itself is read further down, when the server is there.
+            let index = MediaIndex::open(root, config.data().as_deref());
             core.media = index.clips();
             core.missing = index.missing().map(String::from).collect();
-            eprintln!("media: {} clips in {} ({} files read, the rest from the cache)", core.media.len(), root.display(), index.reads);
+            core.reading = Some((0, 0));
             Some(Arc::new(std::sync::Mutex::new(index)))
         }
         None => {
@@ -179,8 +184,9 @@ async fn main() -> std::io::Result<()> {
     // A damaged state does not stop the server: it starts from the backup, or with no lanes, and says so. A saved
     // state's lanes win: only a new state starts with none.
     let mut restored = Vec::new();
-    // The OVR connection as at the first start; a saved state says otherwise.
-    hub.game.on = ovr;
+    // The adapters as at the first start; a saved state says otherwise.
+    (hub.game.gametime, hub.game.matchdata) = adapters;
+    hub.game.district = config.ovr.district;
     match loaded {
         ovdj_store::Loaded::Ok(st) => {
             eprintln!("state from {}", data.join(rcp::state::STATE_FILE).display());
@@ -196,7 +202,11 @@ async fn main() -> std::io::Result<()> {
         ovdj_store::Loaded::Missing => {}
     }
     hub.game.poller = cfg!(feature = "ovr");
-    eprintln!("the OVR connection is {}", if hub.game.on { "on" } else { "off" });
+    eprintln!(
+        "game time: {}; match data: {}",
+        hub.game.gametime.map_or("no adapter, by hand", |_| "OVR"),
+        hub.game.matchdata.map_or("no adapter", |_| "OVR")
+    );
     hub.game.lists = cfg!(feature = "ovr");
     if !sound {
         for ch in &config.channels {
@@ -224,7 +234,7 @@ async fn main() -> std::io::Result<()> {
     } else {
         (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None)
     };
-    for a in &restored {
+    for a in &hub.for_the_edge(restored) {
         audio(a);
     }
     let shared = Shared::new(hub, audio).with_origins(config.rcp.origins.clone());
@@ -262,26 +272,51 @@ async fn main() -> std::io::Result<()> {
     let spotify = sp_ref(&player);
     let more = spotify_edge(&shared, player);
     // The watcher lasts as long as the server; what it sees goes to the hub.
+    let (read, is_read) = tokio::sync::oneshot::channel();
     let _watch = index.map(|ix| {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let s = shared.clone();
+        let (s, seen, mut read) = (shared.clone(), ix.clone(), Some(read));
         tokio::spawn(async move {
-            while let Some(change) = rx.recv().await {
-                let change: rcp::core::MediaChange = change;
-                eprintln!("media: {} added, {} removed, {} renamed", change.added.len(), change.removed.len(), change.renamed.len());
-                s.act(|hub, now| hub.media(&change, now)).await;
+            let say =
+                |c: &rcp::core::MediaChange| eprintln!("media: {} added, {} removed, {} renamed", c.added.len(), c.removed.len(), c.renamed.len());
+            while let Some(news) = rx.recv().await {
+                match news {
+                    News::Reading(n, of) => s.act(|hub, now| hub.reading(n, of, now)).await,
+                    News::Read(change) => {
+                        s.act(|hub, now| hub.media_read(&change, now)).await;
+                        {
+                            let ix = seen.lock().unwrap_or_else(|p| p.into_inner());
+                            eprintln!(
+                                "media: {} clips in {} ({} files read, the rest from the cache)",
+                                ix.clips().len(),
+                                ix.root().display(),
+                                ix.reads
+                            );
+                        }
+                        if let Some(read) = read.take() {
+                            let _ = read.send(());
+                        }
+                    }
+                    News::Changed(change) => {
+                        say(&change);
+                        s.act(|hub, now| hub.media(&change, now)).await;
+                    }
+                }
             }
         });
-        media::watch(ix, move |change| {
-            let _ = tx.send(change);
-            let _ = changed.send(());
+        media::watch(ix, move |news| {
+            let files = !matches!(news, News::Reading(..));
+            let _ = tx.send(news);
+            if files {
+                let _ = changed.send(());
+            }
         })
         .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
     });
     if cfg!(feature = "ovr") {
         follow(shared.clone());
-    } else if ovr {
-        eprintln!("--ovr: this ovdj is built without the `ovr` feature");
+    } else if adapters != (None, None) {
+        eprintln!("--ovr, [gametime.ovr], [matchdata.ovr]: this ovdj is built without the `ovr` feature");
         std::process::exit(2)
     }
     if let Some(mut rx) = reports {
@@ -292,6 +327,9 @@ async fn main() -> std::io::Result<()> {
             }
         });
     }
+    // As a rule the folder is read at once, and screens find all there. A big one that is new, or on a slow disk, is read while
+    // they are connected: `READING` says how far it is.
+    let _ = tokio::time::timeout(READ_FIRST, is_read).await;
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
     eprintln!("RCP on {listen} (TCP) and ws://{ws}/rcp; {}", if sound { "sound on the channels' outputs" } else { "the audio is fake" });
@@ -522,11 +560,15 @@ async fn on_report(s: &Shared, r: rcp::sound::Report) {
 #[cfg(not(feature = "sound"))]
 async fn on_report(_s: &Shared, _r: ()) {}
 
-/// The OVR fetcher: it reads the game chosen while the connection is on (`MATCH OVR`).
+/// The OVR fetcher: it reads the game chosen while OVR feeds the game time or the match data.
 #[cfg(feature = "ovr")]
 fn follow(s: Shared) {
     tokio::spawn(rcp::ovr_fetch::run(s));
-    eprintln!("OVR on {}: the game chosen is read every {} s while the OVR connection is on", rcp::ovr_fetch::BASE, rcp::ovr_fetch::POLL.as_secs());
+    eprintln!(
+        "OVR on {}: the game chosen is read every {} s while OVR feeds the game time or the match data",
+        rcp::ovr_fetch::BASE,
+        rcp::ovr_fetch::POLL.as_secs()
+    );
 }
 
 #[cfg(not(feature = "ovr"))]

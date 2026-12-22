@@ -1165,9 +1165,14 @@ Sessions Set The Teams By Hand And List Them
     Text Should Contain    session-0-info    song
     Take Screenshot    sessions-teams
 
-Settings Choose The Game On OVR
-    [Tags]    DC-48
+Settings Choose What Feeds The Match And The Game On OVR
+    [Tags]    DC-48    DC-81
     Go To    settings
+    # what feeds each section is the server's: this one is built without OVR and says so
+    Click    feed-matchdata-ovr
+    RCP Log Should Contain    → MATCH MATCHDATA OVR
+    Should Not Be Visible    feed-matchdata-state
+    Click    btn-ovr-change
     Text Should Be    ovr-game-text    No game chosen
     Click    btn-ovr-change
     RCP Log Should Contain    → MATCH GAMES
@@ -1184,6 +1189,25 @@ Settings Show The Server And Spotify Through It
     Should Be Visible    toggle-deck
     Should Be Visible    padtext-medium
     Take Screenshot    settings
+
+The Venue's Songs Are Saved To A USB Stick
+    [Tags]    DC-82
+    Go To    settings
+    Text Should Contain    venue-note    Plug in a USB stick
+    Plug In USB Stick    DJ STICK
+    Should Be Visible    venue-save-0    timeout=5s
+    Text Should Be    venue-save-0    Save to DJ STICK
+    # no list without the venue's name
+    Should Be Disabled    venue-save-0
+    Type Into    venue-name    Brinken
+    Click    venue-save-0
+    RCP Log Should Contain    → MEDIA EXPORT Brinken
+    Text Should Contain    venue-note    songs to DJ STICK. Eject it
+    ${list}=    USB Stick Song List    DJ STICK
+    Should Be Equal    ${list}[venue]    Brinken
+    Should Not Be Empty    ${list}[songs]
+    Should Not Contain    ${{ str($list) }}    spotify
+    Take Screenshot    settings-venue
 
 The Songs Are Made Equally Loud From Setup
     [Tags]    DC-63

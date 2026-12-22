@@ -249,7 +249,8 @@ QString RcpClient::send(const QString &line, Callback done, bool keepalive) {
     }
     m_pending.insert(req, done ? done : Callback([](const RcpMessage &) {}));
     m_socket.write(QString("REQ %1 %2\r\n").arg(req, rest).toUtf8());
-    emit sentLine(rest, req, keepalive);
+    // a venue's list is hundreds of kB: the terminal shows its beginning
+    emit sentLine(rest.size() > 20000 ? rest.left(200) + QString(" … (%1 characters)").arg(rest.size()) : rest, req, keepalive);
     return req;
 }
 
@@ -368,6 +369,11 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
         m_state["streaming"] = streaming;
     } else if (name == "MATCHINFO" || name == "OVR") {
         m_state["match"] = merged(m_state["match"].toObject(), body);
+    } else if (name == "VENUE") {
+        // The venues' lists, or the one planned for (#178): the songs, and which are not there, are others.
+        m_state["venues"] = body.value("venues");
+        refreshFacts();
+        refreshTracks();
     } else if (name == "MEDIA") {
         m_thumbs.clear(); // a file may have a cover now
         refreshClips();
@@ -394,10 +400,14 @@ void RcpClient::refreshFacts() {
         if (m.code != 200)
             return; // a server from before #134
         m_facts.clear();
+        m_venueClips.clear();
         for (const QString &l : m.body) {
             const QJsonObject o = QJsonDocument::fromJson(l.toUtf8()).object();
-            m_facts.insert(o.value("clip").toString(), {o.value("title").toString(), o.value("artist").toString(), o.value("style").toString(),
-                                                        o.value("tempo").toInt(), o.value("added").toInteger()});
+            const QString clip = o.value("clip").toString();
+            m_facts.insert(clip, {o.value("title").toString(), o.value("artist").toString(), o.value("style").toString(), o.value("tempo").toInt(),
+                                  o.value("added").toInteger(), o.value("away").toBool(), o.value("spotify").toString(), o.value("length").toInteger(), o.value("check").toBool()});
+            if (isVenue(clip))
+                m_venueClips << clip;
         }
         emit factsChanged();
     });
@@ -459,19 +469,22 @@ void RcpClient::learnTracks(const RcpMessage &m) {
     } else if (m.code == 201 && !m.body.isEmpty()) {
         const QJsonDocument d = QJsonDocument::fromJson(m.body.first().toUtf8());
         if (d.isArray()) // STREAMING LINK
-            for (const QJsonValue &v : d.array())
+            for (const QJsonValue &v : d.array()) {
+                if (v.toObject().contains("by"))
+                    return; // STREAMING FIND: only suggestions
                 found << v.toObject();
+            }
         else if (m.name == "CINF")
             found << d.object();
     }
     bool changed = false;
     for (const QJsonObject &o : found) {
         const Track t{o.value("clip").toString(),      o.value("title").toString(), o.value("artist").toString(),
-                      o.value("length").toInteger(), o.value("art").toString(),   o.value("added").toInteger()};
+                      o.value("length").toInteger(), o.value("art").toString(),   o.value("added").toInteger(), o.value("away").toBool()};
         if (t.clip.isEmpty() || t.title.isEmpty())
             continue;
         const auto it = m_tracks.constFind(t.clip);
-        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist || it->length != t.length || it->art != t.art || (t.added && it->added != t.added)) {
+        if (it == m_tracks.cend() || it->title != t.title || it->artist != t.artist || it->length != t.length || it->art != t.art || (t.added && it->added != t.added) || (m.code == 200 && it->away != t.away)) {
             m_tracks.insert(t.clip, t);
             changed = true;
         }

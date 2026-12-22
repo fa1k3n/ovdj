@@ -105,26 +105,49 @@ try {
     assert.notEqual(bg, bg2, 'Stop now looks different from Stop music');
   });
 
-  await check('RW-18 the score cannot be changed while OVR is connected, and says why', async () => {
+  await check('RW-18 RW-29 a score by hand while OVR feeds it holds until its next report', async () => {
+    const homeIs = n => page.waitForFunction(n => document.querySelector('#score .n').textContent === n, n);
+    assert.equal(await page.textContent('#score .src'), 'OVR');
     await page.click('#score');
-    await page.waitForSelector('#scoreedit:not([hidden])');
-    assert.match(await page.textContent('#scoreedit'), /comes from OVR/);
+    await page.waitForSelector('#scoreedit .pm');
+    assert.match(await page.textContent('#scoreedit'), /comes from OVR: a change here holds until its next report/);
+    await page.click('#scoreedit [data-edit="home:1"]');
+    await homeIs('3');
+    await page.waitForSelector('#score .rec');
     await shot('score-ovr');
+    await hook('/fake/ovr?report=true');
+    await homeIs('2');
+    assert.equal(await page.$('#score .rec'), null);
     await page.click('#scoreedit [data-edit=close]');
   });
 
-  await check('RW-18 the score by hand when OVR is not connected', async () => {
+  await check('RW-18 RW-29 OVR stops answering: the score stays, marked, and is kept by hand', async () => {
     await hook('/fake/ovr?connected=false');
+    await page.waitForFunction(() => document.querySelector('#score .src.late')?.textContent === 'No answer from OVR');
+    assert.match(await page.textContent('#sheetlive'), /^No answer from OVR · updated/);
+    await shot('score-stale');
     await page.click('#score');
-    await page.waitForSelector('#scoreedit .pm');
+    await page.click('#scoreedit [data-edit=byhand]');
+    await page.waitForSelector('#scoreedit [data-edit=byhand]', { state: 'detached' });
+    assert.equal(await page.textContent('#score .src'), 'By hand');
     await shot('score-edit');
     await page.click('#scoreedit [data-edit="home:1"]');
     await page.waitForFunction(() => document.querySelector('#score .n').textContent === '3');
     await page.click('#scoreedit [data-edit="away:-1"]');
     await page.waitForFunction(() => document.querySelectorAll('#score .n')[1].textContent === '0');
-    const sets = (await log()).ran.filter(c => c.startsWith('MATCH SET'));
-    assert.deepEqual(sets, ['MATCH SET HOME 3', 'MATCH SET AWAY 0']);
+    const sets = (await log()).ran.filter(c => /^MATCH (SET|GAMETIME)/.test(c));
+    assert.deepEqual(sets, ['MATCH SET HOME 3', 'MATCH GAMETIME OFF', 'MATCH SET HOME 3', 'MATCH SET AWAY 0']);
     await page.click('#scoreedit [data-edit=close]');
+  });
+
+  await check('RW-29 a score by hand that is not the one of the match data: both show', async () => {
+    assert.equal(await page.textContent('#score .rec'), 'OVR has 2–1');
+    await shot('score-mismatch');
+    await hook('/fake/ovr?connected=true');
+    await hook('/fake/ovr?report=true');
+    await page.waitForFunction(() => /^Live/.test(document.getElementById('sheetlive').textContent));
+    assert.equal(await page.textContent('#score .src'), 'By hand', 'OVR is back for the match data alone');
+    assert.equal(await page.textContent('#score .n'), '3');
   });
 
   await check('RW-17 New game needs a second press, and says to stop the music first', async () => {
@@ -144,7 +167,7 @@ try {
     await page.click('#newgame');
     await page.click('#newgame');
     await page.waitForFunction(() => [...document.querySelectorAll('#score .n')].map(e => e.textContent).join('-') === '0-0');
-    assert.equal((await log()).ran.filter(c => c.startsWith('SESSION')).pop(), 'SESSION LOAD Saturday FRESH');
+    assert.equal((await log()).ran.filter(c => c.startsWith('SESSION')).pop(), 'SESSION RESTART');
   });
 
   await check('RW-17 an unarmed New game goes back after 4 s', async () => {
@@ -219,26 +242,28 @@ try {
     console.log(`   (banner after ${took} ms)`);
   });
 
-  await check('RW-15 RW-26 Setup › OVR connection sends MATCH OVR ON|OFF; every screen\'s Game sheet follows the server\'s connection', async () => {
-    // New game above chose no game; the connection stays on: the Game sheet shows and asks for a game.
+  await check('RW-15 RW-26 RW-29 Setup › Game time and match data chooses what feeds each; every screen\'s Game sheet follows the server', async () => {
+    // New game above chose no game; the match data is still OVR's: the Game sheet shows and asks for a game.
     await page.waitForSelector('#dock:not([hidden])');
     await page.waitForFunction(() => /No game chosen/.test(document.getElementById('sheetlive').textContent));
     await page.click('#nav-setup');
     await page.click('[data-page=ovr]');
-    await page.waitForSelector('#ovrsw.on');
-    await page.click('#ovrsw');
-    await page.waitForSelector('#ovrsw:not(.on)');
-    assert.equal(await page.textContent('#ovrswl'), 'Off');
+    await page.waitForSelector('[data-feed="gametime:off"].on');
+    await page.click('[data-feed="matchdata:off"]');
+    await page.waitForSelector('[data-feed="matchdata:off"].on');
+    assert.ok(await page.isHidden('#feed-matchdata'));
     await shot('settings-ovr-off');
-    // On with no game chosen: the day's games open to pick one.
-    await page.click('#ovrsw');
+    // OVR with no game chosen: the day's games open to pick one.
+    await page.click('[data-feed="matchdata:ovr"]');
     await page.waitForSelector('#gamelist [data-game="1195846"]');
     await page.click('#gamelist [data-game="1195846"]');
-    await page.waitForSelector('#ovrsw.on');
-    assert.equal(await page.textContent('#ovrswl'), 'On');
+    await page.waitForSelector('[data-feed="matchdata:ovr"].on');
     await page.waitForFunction(() => /Norrtuna/.test(document.getElementById('ovrgame').textContent));
+    await page.click('[data-feed="gametime:ovr"]');
+    await page.waitForSelector('[data-feed="gametime:ovr"].on');
     await shot('settings-ovr');
-    assert.equal((await log()).ran.filter(c => /^MATCH (OVR|GAME) /.test(c)).slice(-3).join(', '), 'MATCH OVR OFF, MATCH OVR ON, MATCH GAME 1195846');
+    assert.equal((await log()).ran.filter(c => /^MATCH (OVR|GAME|GAMETIME|MATCHDATA) /.test(c)).slice(-4).join(', '),
+      'MATCH MATCHDATA OFF, MATCH MATCHDATA OVR, MATCH GAME 1195846, MATCH GAMETIME OVR');
     await page.click('#nav-game');
     await page.waitForSelector('#dock:not([hidden])');
     // Another screen turns it off (the server's state): the Game sheet goes here too, and comes back with it.

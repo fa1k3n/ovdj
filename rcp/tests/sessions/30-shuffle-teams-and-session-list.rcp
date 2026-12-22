@@ -39,7 +39,7 @@ media pause/e 60000
 > MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"
 < 202 MATCH OK
 < 101 MATCHINFO
-< {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRO"},"penalties":[]}
+<~ {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRO"},"penalties":[]}
 > MATCH SET AWAYCODE PIF
 < 202 MATCH OK
 < 101 MATCHINFO
@@ -56,7 +56,7 @@ media pause/e 60000
 > SESSION LOAD "Poolspel 1" FRESH
 < 202 SESSION OK
 < 101 MATCHINFO
-< {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PIF"},"penalties":[]}
+<~ {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PIF"},"penalties":[]}
 > ENDPOINT 1-20 pause/a
 < 201 ENDPOINT OK
 < 40000

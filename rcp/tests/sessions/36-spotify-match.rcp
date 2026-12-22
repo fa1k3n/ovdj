@@ -1,0 +1,48 @@
+# Requirements: RP-117
+# A file's Spotify track (#176): looked up when asked, confirmed by the DJ, kept on this computer by the file's mark.
+setup standard
+media goals/rock-the-rink 95000 SEABC1234567
+media goals/unknown-song 60000
+>> SUBSCRIBE STATE
+> STREAMING FIND goals/nope
+< 404 STREAMING ERROR
+# Only suggestions, the likeliest first; `longer` is how much longer the track is than the file.
+> STREAMING FIND goals/rock-the-rink
+< 201 STREAMING OK
+< [{"clip":"spotify:track:30000000000rocktherink","title":"rock-the-rink","artist":"","length":95200,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC","by":"isrc","longer":200},{"clip":"spotify:track:20000000000rocktherink","title":"rock-the-rink - Remastered","artist":"","length":95900,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC","by":"name","longer":900},{"clip":"spotify:track:10000000000rocktherink","title":"rock-the-rink - Live","artist":"","length":107000,"art":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC","by":"name","longer":12000}]
+> STREAMING TRACKS
+< 200 STREAMING OK
+<
+> CINF goals/rock-the-rink
+< 201 CINF OK
+< {"clip":"goals/rock-the-rink","title":"rock-the-rink","artist":null,"length":95000,"isrc":"SEABC1234567"}
+# None like it is no error.
+> STREAMING FIND goals/unknown-song
+< 201 STREAMING OK
+< []
+# The DJ confirms one: every screen reads the file again.
+> STREAMING MATCH goals/rock-the-rink spotify:track:30000000000rocktherink
+< 202 STREAMING OK
+< 101 MEDIA
+< {"added":["goals/rock-the-rink"],"removed":[],"renamed":[]}
+> CINF goals/rock-the-rink
+< 201 CINF OK
+<~ {"spotify":"spotify:track:30000000000rocktherink"}
+# The same again is no news; an album, or a track for a track, is not one.
+> STREAMING MATCH goals/rock-the-rink https://open.spotify.com/track/30000000000rocktherink
+< 202 STREAMING OK
+> STREAMING MATCH goals/rock-the-rink https://open.spotify.com/album/30000000000rocktherink
+< 403 STREAMING ERROR
+> STREAMING MATCH spotify:track:30000000000rocktherink NONE
+< 404 STREAMING ERROR
+>> UNSUBSCRIBE
+# Kept over a restart, and taken off.
+restart
+> CINF goals/rock-the-rink
+< 201 CINF OK
+<~ {"spotify":"spotify:track:30000000000rocktherink"}
+> STREAMING MATCH goals/rock-the-rink NONE
+< 202 STREAMING OK
+> CINF goals/rock-the-rink
+< 201 CINF OK
+< {"clip":"goals/rock-the-rink","title":"rock-the-rink","artist":null,"length":95000,"isrc":"SEABC1234567"}

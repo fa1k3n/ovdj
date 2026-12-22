@@ -344,14 +344,14 @@ private slots:
             {"lane":"1-20","name":"Match music"},{"lane":"2-20","name":"Signal","pad":true}]})");
         const QJsonObject plan = J(R"({"name":"F10 poolspel","description":"Pool play","added":[{"lane":"2-20","name":"Signal"}],
             "replaced":[{"lane":"1-10","name":"Warm-up","was":"Intermission"},{"lane":"1-20","name":"Match music","was":"Match music"}],
-            "removed":[{"lane":"1-60","name":"Home goal"}],"missing":[{"lane":"1-10","clip":"warmup/anthem"}],"playing":[]})");
+            "removed":[{"lane":"1-60","name":"Home goal"}],"missing":[{"lane":"1-10","clip":"warmup/anthem"},{"lane":"1-10","clip":"venue:x1","title":"Gone Song"}],"playing":[]})");
         const GameTypePreview p = gameTypePreview(file, plan);
         QCOMPARE(p.name, "F10 poolspel");
         QCOMPARE(p.description, "Pool play");
         QCOMPARE(p.after.size(), 3);
         QVERIFY(p.after[2].value("pad").toBool());
         QCOMPARE(p.gone, QStringList({"1-60", "1-10"}));
-        QCOMPARE(p.missing, QStringList({"Warm-up: warmup/anthem"}));
+        QCOMPARE(p.missing, QStringList({"Warm-up: warmup/anthem", "Warm-up: Gone Song"}));
         QVERIFY(!p.mustStop);
         QVERIFY(gameTypePreview(file, J(R"({"playing":["1-20"]})")).mustStop);
         QCOMPARE(gameTypeFile("F14 - Göta"), "F14 - Göta.json");

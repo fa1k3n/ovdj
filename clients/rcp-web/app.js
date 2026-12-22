@@ -81,6 +81,19 @@ function newGameCommand() {
 }
 
 /**
+ * What feeds a section of the match (#191), `gametime` or `matchdata`: its adapter, `ovr` or `off` (none: the score is by
+ * hand, there is no match data), and its state: `ok`, `waiting` (nothing read yet) or `stale` (no answer: what was read
+ * last stays). `ovr` is the server's OVR connection, for a server that does not say.
+ */
+function feedOf(match, ovr, section) {
+  const f = match[section];
+  if (f) return f.adapter ? f : { adapter: 'off', state: 'ok' };
+  const on = section === 'gametime' ? ovr.connected : ovr.on;
+  return { adapter: on ? 'ovr' : 'off', state: ovr.connected || !on ? 'ok' : 'waiting' };
+}
+const feedText = f => f.adapter !== 'ovr' ? 'By hand' : f.state === 'stale' ? 'No answer from OVR' : f.state === 'waiting' ? 'Waiting for OVR' : 'OVR';
+
+/**
  * The teams by hand (#77), for a game OVR does not report: MATCH SET with both names; a short form left empty is
  * left out, so the server makes one from the name.
  */
@@ -213,7 +226,7 @@ function gameTypePreview(gt, plan) {
   // Gone: the pads the file does not have, and those it puts another pad in place of (another name).
   const gone = [...(plan.removed || []).map(r => r.lane), ...(plan.replaced || []).filter(r => r.was !== r.name).map(r => r.lane)];
   const names = Object.fromEntries((gt.lanes || []).map(l => [l.lane, l.name]));
-  const missing = (plan.missing || []).map(m => `${names[m.lane] || m.lane}: ${m.clip}`);
+  const missing = (plan.missing || []).map(m => `${names[m.lane] || m.lane}: ${m.title || m.clip}`);
   return { name: plan.name || gt.name, description: plan.description || gt.description || '', after, gone, missing, mustStop: (plan.playing || []).length > 0 };
 }
 /** A file name for a saved game type: its name in lower case, letters and digits, dashes between. */
@@ -367,7 +380,7 @@ function standbyPlan(channels) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+  module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, SLOT_MIN, SLOT_MAX };
 }
@@ -780,7 +793,7 @@ function main() {
   const hhmm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const title = clip => {
     if (!clip) return '';
-    const base = clip.replace(/^spotify:.*/, 'Spotify track').split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
+    const base = clip.replace(/^spotify:.*/, 'Spotify track').replace(/^venue:.*/, "A venue's song").split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
     return base.replace(/(^|\s)(\p{Ll})/gu, (m, a, c) => a + c.toUpperCase());
   };
   const teamCode = t => (t && typeof t === 'object') ? (t.code || t.name || '') : (t || '');
@@ -1090,7 +1103,11 @@ function main() {
       const start = per === 'OT' ? 60 * 60 : (typeof per === 'number' && per > 1 ? (per - 1) * 20 * 60 : 0);
       clock = mmss((c - (c >= start ? start : 0)) * 1000);
     }
-    const src = S.ovr.connected ? ' · from OVR' : '';
+    // Where it comes from, marked when OVR has not answered; and the match data's own score when it is another one.
+    const feed = feedOf(m, S.ovr, 'gametime');
+    const src = `<small class="src${feed.adapter === 'ovr' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
+    const rec = m.mismatch && m.matchdata && m.matchdata.score;
+    const other = rec ? `<small class="rec">OVR has ${rec.home}–${rec.away}</small>` : '';
     const st = gameStart();
     const pre = !m.final && !per && !m.clock && st != null;
     const perTxt = m.final ? 'Final' : per === 'OT' ? 'Overtime' : per ? `Period ${per}` : 'Not started';
@@ -1106,7 +1123,7 @@ function main() {
       (pens[p.side] || pens.home).push(`<span class="pen">${p.number ? '#' + esc(p.number) : 'Bench'} · ${mmss(left * 1000)}</span>`);
     }
     const pp = side => (pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? '<span class="pen pp">POWER PLAY</span>' : '';
-    const clk = pre ? `<small>Puck drop</small><span class="pre">${hhmm(st)}</span>` : `<small>${perTxt}${src}</small><span>${esc(clock)}</span>`;
+    const clk = pre ? `<small>Puck drop</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt} · ${src}</small><span>${esc(clock)}</span>${other}`;
     const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
       <span class="t">${esc(home)}</span>${crest(home, false)}<span class="n">${h ?? 0}</span>
       <div class="clk">${clk}</div>
@@ -1158,20 +1175,17 @@ function main() {
     pz.dataset.cmd = `${fg.paused ? 'RESUME' : 'PAUSE'} ${top.addr}`;
   }
 
-  // ---------- the score by hand (only while OVR is not connected: then the score is OVR's) ----------
+  // ---------- the score by hand (always; while OVR feeds it, until its next report, #191) ----------
   let editing = 0;   // corrections sent and not answered yet
   const scoreDraft = () => { const [h, a] = scoreOf(S.match); return { home: h ?? 0, away: a ?? 0 }; };
   function drawEdit() {
     const el = $('scoreedit');
     el.hidden = !local.edit;
     if (!local.edit) return;
-    if (S.ovr.connected) {
-      el.innerHTML = `<p>The score comes from OVR while OVR is connected, so it can't be changed here.</p><button class="btn" data-edit="close">Close</button>`;
-      return;
-    }
+    const byOvr = feedOf(S.match, S.ovr, 'gametime').adapter === 'ovr';
     const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || side.toUpperCase())}</span>
       <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
-    el.innerHTML = `${row('home')}${row('away')}<button class="btn" data-edit="close">Done</button>`;
+    el.innerHTML = `${byOvr ? '<p>The score comes from OVR: a change here holds until its next report.<br><button class="btn" data-edit="byhand">Keep it by hand</button></p>' : ''}${row('home')}${row('away')}<button class="btn" data-edit="close">Done</button>`;
   }
 
   // ---------- New game: two presses ----------
@@ -1201,18 +1215,15 @@ function main() {
   }
 
   // ---------- the Game sheet ----------
-  // OVR on or off is the server's (#40, MATCH OVR ON|OFF): every screen follows it.
-  /** Is the server's OVR connection on (the Game sheet shown, the server fetching the game chosen)? */
-  const ovrOn = () => !!S.ovr.on;
-  /** Turn the server's OVR connection on or off; the game chosen stays. */
-  const setOvr = on => act(on ? 'MATCH OVR ON' : 'MATCH OVR OFF', on ? 'OVR on' : 'OVR off');
+  /** Is the Game sheet shown: every screen follows the server, which has the match data from OVR or not (#40, #191). */
+  const sheetOn = () => feedOf(S.match, S.ovr, 'matchdata').adapter === 'ovr';
   function sheetHeight() {
     const max = Math.max(170, $('stage').clientHeight - 230);
     return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
   }
   function drawSheet() {
     const dock = $('dock');
-    const show = ovrOn() && local.view !== 'setup';
+    const show = sheetOn() && local.view !== 'setup';
     dock.hidden = !show;
     if (!show) return;
     const mode = local.sheet.mode;
@@ -1242,16 +1253,18 @@ function main() {
     let cls = 'live', txt;
     const st = gameStart(), now = Date.now();
     const pending = !S.match.period && !S.match.final && ['home', 'away'].some(s => lineupState(S.roster && S.roster[s], st, now) !== 'ready');
+    const feed = feedOf(S.match, o, 'matchdata');
+    let updated = '';
+    if (o.last_update) {
+      const ago = Math.max(0, Math.round((now - new Date(o.last_update.replace(' ', 'T'))) / 1000));
+      if (!isNaN(ago)) updated = ` · updated ${ago < 120 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago`;
+    }
     if (!o.game) { cls = 'live wait'; txt = 'No game chosen'; }
-    else if (!o.connected) { cls = 'live wait'; txt = 'Waiting for OVR'; }
+    else if (feed.state === 'stale') { cls = 'live wait'; txt = feedText(feed) + updated; }
+    else if (feed.state !== 'ok') { cls = 'live wait'; txt = feedText(feed); }
     else if (pending) { cls = 'live wait'; txt = 'Live · line-ups pending'; }
     else {
-      txt = 'Live';
-      if (o.last_update) {
-        const t = new Date(o.last_update.replace(' ', 'T'));
-        const ago = Math.max(0, Math.round((now - t) / 1000));
-        if (!isNaN(ago)) txt += ` · updated ${ago < 120 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago`;
-      }
+      txt = 'Live' + updated;
     }
     el.className = cls; el.textContent = txt;
     const unread = [...S.events.values()].filter(e => !e.read).length;
@@ -1287,7 +1300,7 @@ function main() {
     const atBottom = rows.scrollTop + rows.clientHeight >= rows.scrollHeight - 8;
     const first = list.find(e => !e.read);
     const html = list.length ? list.map(e => rowHtml(e, e === first)).join('')
-      : `<div class="empty-rows">${S.ovr.game ? 'No events yet.' : 'Pick a game in Setup › OVR connection to follow its events.'}</div>`;
+      : `<div class="empty-rows">${S.ovr.game ? 'No events yet.' : 'Pick a game in Setup › Game time and match data to follow its events.'}</div>`;
     if (html !== rowsKey) { morph(rows, html); rowsKey = html; }
     if ((scroll && atBottom) || list.length !== lastCount) rows.scrollTop = rows.scrollHeight;
     lastCount = list.length;
@@ -1405,18 +1418,16 @@ function main() {
     if (r && r.code === 403) toast('Stop the music first, then press New game');
     else if (r && r.ok) toast('New game: 0–0');
   };
-  // Setup › Game: the teams by hand (#77); while OVR is connected they come from OVR.
+  // Setup › Game: the teams by hand (#77); while OVR names them they are OVR's again at its next report (#191).
   $('teamsuse').onclick = async () => {
     const v = id => $(id).value;
     const r = await act(teamsCommand(v('thome'), v('thomec'), v('taway'), v('tawayc')), 'Teams');
-    if (r && r.code === 403) toast('OVR is connected: the teams come from OVR');
-    else if (r && r.ok) { local.teamsEdited = false; toast('Teams set'); }
+    if (r && r.ok) { local.teamsEdited = false; toast('Teams set'); }
   };
   for (const id of ['thome', 'thomec', 'taway', 'tawayc']) $(id).oninput = () => { local.teamsEdited = true; };
   function drawTeams() {
-    const ovr = !!S.ovr.connected;
-    for (const id of ['thome', 'thomec', 'taway', 'tawayc', 'teamsuse']) $(id).disabled = ovr;
-    $('teamsnote').textContent = ovr ? 'The teams come from the game followed on OVR.'
+    const ovr = !!(S.ovr.on && S.ovr.last_update && (S.match.home || S.match.away));
+    $('teamsnote').textContent = ovr ? 'The teams come from the game followed on OVR: a change here holds until its next report.'
       : 'For a game OVR does not report. A short form left empty is made from the name. New game keeps the teams.';
     if (local.teamsEdited || ['thome', 'thomec', 'taway', 'tawayc'].includes(document.activeElement && document.activeElement.id)) return;
     const t = (side, k) => (S.match[side] && typeof S.match[side] === 'object' && S.match[side][k]) || '';
@@ -1428,13 +1439,13 @@ function main() {
     const b = e.target.closest('[data-edit]');
     if (!b) return;
     if (b.dataset.edit === 'close') { local.edit = null; render(); return; }
+    if (b.dataset.edit === 'byhand') { await act('MATCH GAMETIME OFF', 'Score by hand'); if (local.edit) { local.edit = scoreDraft(); render(); } return; }
     const [side, d] = b.dataset.edit.split(':');
     const n = Math.max(0, local.edit[side] + +d);
     if (n === local.edit[side]) return;
     local.edit[side] = n; render();
     editing++;
     const r = await act(`MATCH SET ${side.toUpperCase()} ${n}`, 'Score', b.dataset.key).finally(() => editing--);
-    if (r && r.code === 403) toast('OVR is connected: the score comes from OVR');
     if (r && local.edit && !editing) { local.edit = scoreDraft(); render(); }
   });
   addEventListener('resize', render);
@@ -1538,11 +1549,17 @@ function main() {
   function drawSetup() {
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
-    // OVR connection: one switch, and the game.
-    const on = !!ovrOn();
-    $('ovrsw').classList.toggle('on', on);
-    $('ovrsw').setAttribute('aria-checked', on);
-    $('ovrswl').textContent = on ? 'On' : 'Off';
+    // What feeds the game time and the match data, and the game.
+    for (const b of $('feeds').querySelectorAll('[data-feed]')) {
+      const [section, adapter] = b.dataset.feed.split(':');
+      b.classList.toggle('on', feedOf(S.match, S.ovr, section).adapter === adapter);
+    }
+    for (const section of ['gametime', 'matchdata']) {
+      const f = feedOf(S.match, S.ovr, section), el = $(`feed-${section}`);
+      el.hidden = f.adapter !== 'ovr';
+      el.textContent = feedText(f);
+      el.classList.toggle('late', f.state !== 'ok');
+    }
     const g = gameOf(), id = S.ovr.game;
     $('ovrgame').textContent = g ? `${g.home} – ${g.away} · today ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : `Game ${id}`) : 'No game chosen';
     // Skin.
@@ -1553,12 +1570,15 @@ function main() {
     if (local.page === 'game') drawTeams();
   }
 
-  // The switch only turns the connection on or off; on with no game chosen, the day's games open to pick one.
-  $('ovrsw').onclick = () => {
-    if (ovrOn()) return setOvr(false);
-    setOvr(true);
-    if (!S.ovr.game) openGames();
-  };
+  // What feeds each section; OVR with no game chosen: the day's games open to pick one.
+  $('feeds').addEventListener('click', async e => {
+    const b = e.target.closest('[data-feed]');
+    if (!b) return;
+    const [section, adapter] = b.dataset.feed.split(':');
+    const r = await act(`MATCH ${section.toUpperCase()} ${adapter.toUpperCase()}`, section === 'gametime' ? 'Game time' : 'Match data');
+    if (r && r.code === 501) toast('This server is built without OVR');
+    else if (r && r.ok && adapter === 'ovr' && !S.ovr.game) openGames();
+  });
   $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
   async function openGames() {
     const gl = $('gamelist');
@@ -1712,7 +1732,7 @@ function main() {
       if (!r) return;
       if (!r.ok) { GT.prev = { title: `${name || 'THE GAME TYPE'} WAS NOT LOADED`.toUpperCase(), error: r.code === 403 && /stop the music/.test(r.text) ? 'Stop the music first: a game type loads only while nothing plays.' : refusalReason(r) }; render(); return; }
       const done = JSON.parse(r.line);
-      const missing = (done.missing || []).map(m => m.clip);
+      const missing = (done.missing || []).map(m => m.title || m.clip);
       GT.prev = { done: true, name: done.name, missing };
       toast(`${done.name} loaded`);
       refresh();
@@ -1805,7 +1825,7 @@ function main() {
 
   setInterval(() => { if (S.up) tick(); else drawSheetHead(); }, 250);
   // The line-up has no event: read it again every 30 s while a game is followed (the server re-reads OVR's page).
-  setInterval(() => { if (S.up && ovrOn() && S.ovr.game) loadRoster(); }, 30000);
+  setInterval(() => { if (S.up && sheetOn() && S.ovr.game) loadRoster(); }, 30000);
   render();
   claimName().then(connect);
 }

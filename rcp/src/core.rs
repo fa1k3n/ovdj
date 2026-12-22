@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, Piece, Topic};
+use crate::venues::{self, There, Venues};
 
 /// What the media index knows of a clip.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -41,6 +42,10 @@ pub struct ClipInfo {
     pub style: Option<String>,
     /// Beats a minute: the tag's, else measured ([`crate::tempo`]). None when neither gives one.
     pub tempo: Option<u32>,
+    /// The recording's code (ISRC), as the file's tag has it (#176).
+    pub isrc: Option<String>,
+    /// The file's own mark, from its content: the same under another name. None for a streaming track.
+    pub mark: Option<String>,
     /// When it was first seen, seconds since 1970; 0 when that is not known.
     pub added: u64,
 }
@@ -55,6 +60,9 @@ impl ClipInfo {
         }
         if let Some(t) = self.tempo {
             v["tempo"] = t.into();
+        }
+        if let Some(i) = &self.isrc {
+            v["isrc"] = i.as_str().into();
         }
         if self.added > 0 {
             v["added"] = self.added.into();
@@ -605,8 +613,23 @@ pub struct Core {
     /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
     pub gains: BTreeMap<String, f64>,
     pub media: BTreeMap<String, ClipInfo>,
+    /// The Spotify track a file is, confirmed by the DJ on this computer (#176): the file's mark → `spotify:track:…`.
+    pub matches: BTreeMap<String, String>,
+    /// The marks of those whose track is of another length than the file, by more than [`crate::gametype::AGREE`]; or of one not
+    /// known (#179).
+    pub other: BTreeSet<String>,
+    /// The songs of a plan made at home whose points are to be checked here, and its Spotify songs, which no file here covers.
+    pub check: BTreeSet<String>,
+    pub uncovered: BTreeSet<String>,
+    /// The venues' lists (#178), their songs as clips, and what the venue planned for has.
+    pub venues: Venues,
+    pub remotes: BTreeMap<String, ClipInfo>,
+    pub there: Option<There>,
     /// How many of the media folder's files have their loudness measured, and of how many; None: nothing measures.
     pub measured: Option<(usize, usize)>,
+    /// The media folder is being read for the first time since the start: so many files, and of how many (0: not known yet).
+    /// Until it is, a song that is not in the index is not called missing.
+    pub reading: Option<(usize, usize)>,
     /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
     /// under another name.
     pub missing: BTreeSet<String>,
@@ -641,6 +664,11 @@ pub const HEARD_STALE: u64 = 2_000;
 
 pub fn is_spotify(clip: &str) -> bool {
     clip.starts_with("spotify:")
+}
+
+/// Is it heard through Spotify's player here: a Spotify track, or a venue's song ([`crate::venues`])? One at a time then.
+pub fn streams(clip: &str) -> bool {
+    is_spotify(clip) || venues::mark_of(clip).is_some()
 }
 
 impl Default for Core {
@@ -691,9 +719,17 @@ impl Core {
     pub fn new() -> Core {
         Core {
             measured: None,
+            reading: None,
             gains: BTreeMap::new(),
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
+            matches: BTreeMap::new(),
+            other: BTreeSet::new(),
+            check: BTreeSet::new(),
+            uncovered: BTreeSet::new(),
+            venues: Venues::default(),
+            remotes: BTreeMap::new(),
+            there: None,
             missing: BTreeSet::new(),
             hot: None,
             rng: 0x2545_f491_4f6c_dd1d,
@@ -725,6 +761,71 @@ impl Core {
         self.media.get(clip).cloned().ok_or(404u16)
     }
 
+    /// A song that can be planned with: also a venue's that cannot be heard here.
+    fn known(&self, clip: &str) -> Result<ClipInfo, u16> {
+        self.media.get(clip).or_else(|| self.remotes.get(clip)).cloned().ok_or(404u16)
+    }
+
+    /// A file of the music folder, or of a venue.
+    pub fn file(&self, clip: &str) -> Option<&ClipInfo> {
+        self.media.get(clip).or_else(|| self.remotes.get(clip)).filter(|_| !is_spotify(clip))
+    }
+
+    /// What the sound edge plays for a clip: for a venue's song, the Spotify track confirmed for it.
+    pub fn track_of<'a>(&'a self, clip: &'a str) -> &'a str {
+        venues::mark_of(clip).and_then(|m| self.matches.get(m)).map_or(clip, String::as_str)
+    }
+
+    /// Is the song not at the venue planned for? Never a lock, only something to show.
+    pub fn away(&self, clip: &str, mark: Option<&str>) -> bool {
+        let Some(t) = &self.there else { return self.uncovered.contains(clip) };
+        let there = t.clips.contains(clip)
+            || mark.is_some_and(|m| t.marks.contains(m))
+            || is_spotify(clip) && self.matches.iter().any(|(m, u)| u == clip && t.marks.contains(m));
+        !there
+    }
+
+    /// The venues' lists or the confirmed tracks changed: their songs again, those that can be heard among `media`. The
+    /// lanes with a song that is another now are told.
+    pub fn venues_changed(&mut self, fx: &mut Fx) {
+        self.there = self.venues.there();
+        let was = std::mem::replace(&mut self.remotes, self.venues.songs());
+        let heard: BTreeMap<String, ClipInfo> =
+            self.remotes.iter().filter(|(c, _)| self.track_of(c) != c.as_str()).map(|(c, i)| (c.clone(), i.clone())).collect();
+        let before: BTreeSet<String> = self.media.keys().filter(|c| venues::mark_of(c).is_some()).cloned().collect();
+        self.media.retain(|c, _| venues::mark_of(c).is_none());
+        let mut touched: BTreeSet<String> = before.iter().filter(|c| !heard.contains_key(*c)).cloned().collect();
+        touched.extend(heard.keys().filter(|c| !before.contains(*c)).cloned());
+        touched.extend(was.keys().filter(|c| !self.remotes.contains_key(*c)).cloned());
+        touched.extend(self.remotes.keys().filter(|c| !was.contains_key(*c)).cloned());
+        self.media.extend(heard);
+        self.missing.retain(|c| !self.remotes.contains_key(c));
+        if self.hot.is_some_and(|h| !self.spotify_cue(h)) {
+            self.hot = None;
+        }
+        self.tell_lanes(|c| touched.contains(&c.clip), fx);
+    }
+
+    /// The track confirmed for a venue's song is another: its level goes to the sound edge under the new one, and so does the
+    /// cue held ready.
+    pub fn track_changed(&mut self, clip: &str, fx: &mut Fx) {
+        if self.gains.contains_key(clip) {
+            fx.audio.push(Audio::Gain { clip: clip.into(), db: self.gains.get(clip).copied() });
+        }
+        let lanes = self.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
+        let cues: Vec<Addr> = lanes.filter(|(_, l)| l.bg.as_ref().is_some_and(|c| c.clip == clip)).map(|(a, _)| a).collect();
+        for a in cues {
+            if self.spotify_cue(a) && self.hot.is_none_or(|h| h == a) {
+                self.cued(a, false, fx);
+            }
+        }
+    }
+
+    /// Has Spotify's player something to play for it: a venue's song only once a track is confirmed?
+    pub fn streams_here(&self, clip: &str) -> bool {
+        streams(clip) && !(venues::mark_of(clip).is_some() && self.track_of(clip) == clip)
+    }
+
     /// A song of a HOLD lane waits, paused, for the next press.
     pub(crate) fn held(&self, a: Addr) -> bool {
         let lane = self.channels.get(&a.channel).zip(a.layer).and_then(|(c, n)| c.lanes.get(&n));
@@ -751,7 +852,7 @@ impl Core {
     /// An entry as LOADBG makes it.
     fn entry(&mut self, a: Addr, clip: &str, seek: Option<u64>, mix: Option<u64>, piece: Piece) -> Result<Cue, u16> {
         self.lane(a)?;
-        let length = self.clip(clip)?.length;
+        let length = self.known(clip)?.length;
         // An entry with a part of its own leaves the song's start and end points on the lane alone, and is not held to them.
         let seek = match (piece.length, seek) {
             (Some(_), Some(ms)) if ms >= length => return Err(403),
@@ -999,7 +1100,7 @@ impl Core {
         let reply = match cmd {
             Command::LoadBg { addr, clip, seek, mix, at, replace, piece } => {
                 let len = self.lane(*addr)?.entries();
-                self.clip(clip)?;
+                self.known(clip)?;
                 // AT n: 1 to one past the end (to add); with REPLACE an entry that is there.
                 let last = if *replace { len.max(1) } else { len + 1 };
                 if at.is_some_and(|n| n < 1 || n > last) {
@@ -1353,11 +1454,11 @@ impl Core {
                 Reply::Ok
             }
             Command::Gain { clip, db: None } => {
-                self.clip(clip)?;
+                self.known(clip)?;
                 Reply::One(self.gains.get(clip).map_or("0.0".into(), |g| format!("{g:.1}")))
             }
             Command::Gain { clip, db: Some(db) } => {
-                self.clip(clip)?;
+                self.known(clip)?;
                 let db = db.filter(|g| *g != 0.0);
                 let was = match db {
                     Some(g) => self.gains.insert(clip.clone(), g),
@@ -1375,7 +1476,7 @@ impl Core {
             }
             Command::Start { addr, clip, ms: Some(ms) } => {
                 let end = self.lane(*addr)?.ends.get(clip).copied();
-                let info = self.clip(clip)?;
+                let info = self.known(clip)?;
                 if *ms >= end.unwrap_or(info.length).min(info.length).max(1) {
                     return Err(403);
                 }
@@ -1406,7 +1507,7 @@ impl Core {
             }
             Command::EndPoint { addr, clip, ms: Some(ms) } => {
                 let start = self.lane(*addr)?.starts.get(clip).copied().unwrap_or(0);
-                let info = self.clip(clip)?;
+                let info = self.known(clip)?;
                 // After the start point and before the file's end; NONE plays to the end.
                 if ms.is_some_and(|ms| ms <= start || ms >= info.length) {
                     return Err(403);
@@ -1415,11 +1516,16 @@ impl Core {
                 Reply::Ok
             }
             Command::Points { clip, start: None, end: None } => {
-                self.clip(clip)?;
+                self.known(clip)?;
                 Reply::One(self.points.get(clip).copied().unwrap_or_default().json().to_string())
             }
+            Command::Checked(clip) => {
+                self.known(clip)?;
+                self.checked(clip, &mut fx);
+                Reply::Ok
+            }
             Command::Points { clip, start, end } => {
-                let length = self.clip(clip)?.length;
+                let length = self.known(clip)?.length;
                 let was = self.points.get(clip).copied().unwrap_or_default();
                 // At the start or the end is none; the in point comes before the out point, both inside the song.
                 let start = start.unwrap_or(was.start).filter(|ms| *ms > 0);
@@ -1433,6 +1539,7 @@ impl Core {
                 } else {
                     self.points.insert(clip.clone(), now);
                 }
+                self.checked(clip, &mut fx);
                 if now != was {
                     let mut ev = now.json();
                     ev["clip"] = clip.clone().into();
@@ -1452,18 +1559,46 @@ impl Core {
                 Reply::List(
                     self.media
                         .iter()
-                        .filter(|(c, _)| !is_spotify(c) && prefix.as_deref().is_none_or(|p| c.starts_with(p)))
+                        .filter(|(c, _)| !streams(c) && prefix.as_deref().is_none_or(|p| c.starts_with(p)))
                         .map(|(c, i)| format!("{} {}", crate::line::quote(c), i.length))
                         .collect(),
                 )
             }
-            Command::MediaList => Reply::List(self.media.iter().filter(|(c, _)| !is_spotify(c)).map(|(c, i)| i.json(c).to_string()).collect()),
-            Command::Cinf(clip) => Reply::One(self.clip(clip)?.json(clip).to_string()),
+            Command::MediaList => {
+                // The files, and the venues' songs that are not among them.
+                let here: BTreeSet<&String> = self.media.iter().filter(|(c, _)| !streams(c)).filter_map(|(_, i)| i.mark.as_ref()).collect();
+                let files = self.media.iter().filter(|(c, _)| !streams(c));
+                let venues = self.remotes.iter().filter(|(_, i)| i.mark.as_ref().is_none_or(|m| !here.contains(m)));
+                Reply::List(files.chain(venues).map(|(c, i)| self.clip_json(c, i).to_string()).collect())
+            }
+            Command::Cinf(clip) => Reply::One(self.clip_json(clip, &self.known(clip)?).to_string()),
             Command::Info(addr) => Reply::One(self.info(*addr, now)?.to_string()),
             // Session commands belong to the hub.
             _ => return Err(400),
         };
         Ok((reply, fx))
+    }
+
+    /// The clip as `CINF` and `MEDIA LIST` give it: with the Spotify track confirmed for it.
+    fn clip_json(&self, clip: &str, info: &ClipInfo) -> Value {
+        let mut v = info.json(clip);
+        if let Some(t) = info.mark.as_ref().and_then(|m| self.matches.get(m)) {
+            v["spotify"] = t.as_str().into();
+        }
+        if self.away(clip, info.mark.as_deref()) {
+            v["away"] = true.into();
+        }
+        if self.check.contains(clip) {
+            v["check"] = true.into();
+        }
+        v
+    }
+
+    /// The DJ has seen to a song's points: it is marked no more.
+    fn checked(&mut self, clip: &str, fx: &mut Fx) {
+        if self.check.remove(clip) {
+            fx.ev("MEDIA", json!({"added": [clip], "removed": [], "renamed": []}));
+        }
     }
 
     /// The next of SHUFFLE's random numbers (xorshift64).
@@ -1546,7 +1681,7 @@ impl Core {
     fn cued(&mut self, a: Addr, take: bool, fx: &mut Fx) {
         let bg = self.channels[&a.channel].lanes[&a.layer.expect("lane")].bg.clone();
         let mut cooled = None;
-        if let Some(c) = bg.as_ref().filter(|c| is_spotify(&c.clip)) {
+        if let Some(c) = bg.as_ref().filter(|c| self.streams_here(&c.clip)) {
             let free = self.hot.is_none_or(|h| h == a || !self.spotify_cue(h));
             if take || free {
                 cooled = self.hot.replace(a).filter(|h| *h != a && self.spotify_cue(*h));
@@ -1563,7 +1698,7 @@ impl Core {
         let lane = &self.channels[&a.channel].lanes[&a.layer.expect("lane")];
         match &lane.bg {
             Some(c) => {
-                let mut body = json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !is_spotify(&c.clip) || self.hot == Some(a)});
+                let mut body = json!({"layer": a.to_string(), "clip": c.clip, "seek": c.seek, "hot": !streams(&c.clip) || self.hot == Some(a)});
                 c.piece_json(&mut body);
                 self.mark(&mut body, &c.clip);
                 fx.ev("LOADBG", body)
@@ -1574,18 +1709,18 @@ impl Core {
 
     /// Has lane `a` a Spotify cue?
     fn spotify_cue(&self, a: Addr) -> bool {
-        self.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)).and_then(|l| l.bg.as_ref()).is_some_and(|c| is_spotify(&c.clip))
+        self.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)).and_then(|l| l.bg.as_ref()).is_some_and(|c| self.streams_here(&c.clip))
     }
 
     /// Would starting `clip` in lane `a` dip? Only one Spotify track can sound at a time, so a Spotify track that
     /// starts while another plays (in this lane too, when `here`) cannot mix with it: the other fades out over
     /// half the MIX, then the new one fades in over the other half.
     fn dips(&self, a: Addr, clip: &str, here: bool) -> bool {
-        is_spotify(clip)
+        streams(clip)
             && self.channels.iter().any(|(c, ch)| {
                 ch.lanes.iter().any(|(n, l)| {
                     let other = Addr { channel: *c, layer: Some(*n) } != a;
-                    (here || other) && l.fg.as_ref().is_some_and(|f| f.run == Run::Running && is_spotify(&f.clip))
+                    (here || other) && l.fg.as_ref().is_some_and(|f| f.run == Run::Running && streams(&f.clip))
                 })
             })
     }
@@ -1599,7 +1734,7 @@ impl Core {
             .flat_map(|(c, ch)| {
                 ch.lanes
                     .iter()
-                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && is_spotify(&f.clip)))
+                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && streams(&f.clip)))
                     .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
             })
             .collect();
@@ -1662,7 +1797,7 @@ impl Core {
             .iter()
             .rev()
             .filter(|(n, l)| **n != layer && l.fg.as_ref().is_some_and(|f| !f.alongside))
-            .map(|(n, l)| (*n, l.fg.as_ref().is_some_and(Fg::sounding), l.resume, l.fg.as_ref().is_some_and(|f| is_spotify(&f.clip))))
+            .map(|(n, l)| (*n, l.fg.as_ref().is_some_and(Fg::sounding), l.resume, l.fg.as_ref().is_some_and(|f| streams(&f.clip))))
             .collect();
         // A lane in the pause between two songs is covered as one that sounds.
         let pauses: Vec<(u32, bool)> =
@@ -1797,7 +1932,7 @@ impl Core {
         let media = &self.media;
         for (c, ch) in self.channels.iter_mut() {
             for (n, l) in ch.lanes.iter_mut().filter(|(_, l)| !l.no_ahead) {
-                let Some(f) = l.fg.as_ref().filter(|f| f.run == Run::Running && !is_spotify(&f.clip) && f.heard_lately(now)) else {
+                let Some(f) = l.fg.as_ref().filter(|f| f.run == Run::Running && !streams(&f.clip) && f.heard_lately(now)) else {
                     continue;
                 };
                 // What plays, and its last moments: not before, as the list may change until then.
@@ -1806,7 +1941,7 @@ impl Core {
                     continue;
                 }
                 let next = first.cloned().or_else(|| (l.looping && !f.preview).then(|| l.played.last().cloned().unwrap_or_else(|| f.played())));
-                let next = next.filter(|b| !is_spotify(&b.clip) && media.contains_key(&b.clip));
+                let next = next.filter(|b| !streams(&b.clip) && media.contains_key(&b.clip));
                 let want = next.zip(Core::follow(l)).filter(|(_, (_, delay))| *delay == 0).map(|(b, (mix, _))| {
                     let fade = mix.min(f.length / 2);
                     Ahead { clip: b.clip, from: b.seek, at: f.end.or((fade > 0).then_some(f.length)), fade }
@@ -2144,8 +2279,7 @@ impl Core {
                         fade
                     };
                     // By the audio, a file ends when its sound has run out (`ended`); a Spotify track by its position.
-                    let wait =
-                        timing && fade == 0 && f.end.is_none() && !f.fading && !is_spotify(&f.clip) && now.saturating_sub(f.since) < HEARD_STALE;
+                    let wait = timing && fade == 0 && f.end.is_none() && !f.fading && !streams(&f.clip) && now.saturating_sub(f.since) < HEARD_STALE;
                     let wait = wait || l.ahead.is_some() && f.heard_lately(now) && f.pos + now.saturating_sub(f.since) < f.length - fade + LATE;
                     (!wait && f.position(now) >= f.length - fade).then_some((Addr { channel: *c, layer: Some(*n) }, fade))
                 })
@@ -2257,7 +2391,7 @@ impl Core {
             .flat_map(|(c, ch)| {
                 ch.lanes
                     .iter()
-                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.clip == clip && f.sounding()))
+                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| (f.clip == clip || self.track_of(&f.clip) == clip) && f.sounding()))
                     .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
             })
             .collect();
@@ -2551,7 +2685,7 @@ impl Core {
             "foreground": fg(true),
             "suspended": fg(false),
             "background": l.bg.as_ref().map(|c| {
-                let mut b = json!({"clip": c.clip, "seek": c.seek, "length": self.media.get(&c.clip).map(|i| i.length), "hot": !is_spotify(&c.clip) || self.hot == Some(a)});
+                let mut b = json!({"clip": c.clip, "seek": c.seek, "length": self.known(&c.clip).ok().map(|i| i.length), "hot": !streams(&c.clip) || self.hot == Some(a)});
                 c.piece_json(&mut b);
                 self.mark(&mut b, &c.clip);
                 b
@@ -2583,7 +2717,7 @@ impl Core {
         // A song's part: how long it plays, and where in the song it ends; None when its file is gone.
         let mut about = false;
         let mut part = |c: &Cue| {
-            let file = self.media.get(&c.clip).map(|i| i.length);
+            let file = self.known(&c.clip).ok().map(|i| i.length);
             let end = c.piece.length.map(|n| c.seek + n).or(l.ends.get(&c.clip).copied());
             let end = end.map(|e| file.map_or(e, |f| e.min(f))).or(file);
             if self.gone(&c.clip) {
@@ -2650,13 +2784,16 @@ impl Core {
     /// Whether a clip cannot play for want of its file: it went away, or this server never had it (a session or a game type
     /// from another computer). A streaming track has no file.
     fn gone(&self, clip: &str) -> bool {
-        self.missing.contains(clip) || !is_spotify(clip) && !self.media.contains_key(clip)
+        self.missing.contains(clip)
+            || self.reading.is_none() && !is_spotify(clip) && !self.media.contains_key(clip) && !self.remotes.contains_key(clip)
     }
 
-    /// `"missing": true` on a cue whose file is gone; nothing otherwise, so the usual JSON stays as it was.
+    /// `"missing": true` on a cue whose file is gone, `"unmatched": true` on a venue's song that cannot be heard here; nothing otherwise, so the usual JSON stays as it was.
     fn mark(&self, body: &mut Value, clip: &str) {
         if self.gone(clip) {
             body["missing"] = true.into();
+        } else if self.remotes.contains_key(clip) && !self.media.contains_key(clip) {
+            body["unmatched"] = true.into(); // a venue's song with no Spotify track to hear it by
         }
     }
 
@@ -2678,14 +2815,25 @@ impl Core {
         if ch.is_empty() {
             return fx;
         }
-        fx.ev(
-            "MEDIA",
-            json!({
-                "added": ch.added.iter().map(|(c, _)| c).collect::<Vec<_>>(),
-                "removed": ch.removed,
-                "renamed": ch.renamed.iter().map(|(from, to)| json!({"from": from, "to": to})).collect::<Vec<_>>(),
-            }),
-        );
+        media_event(ch, &mut fx);
+        self.take_in(ch, false, &mut fx);
+        fx
+    }
+
+    /// The first look at the media folder is over: what it found, and the songs in the lanes that are not there are missing.
+    pub fn media_read(&mut self, ch: &MediaChange) -> Fx {
+        self.reading = None;
+        let mut fx = Fx::default();
+        fx.ev("READING", json!({"read": null}));
+        if !ch.is_empty() {
+            media_event(ch, &mut fx);
+        }
+        self.take_in(ch, true, &mut fx);
+        fx
+    }
+
+    /// The index follows the folder, and the screens of the lanes with those songs hear of it; `first`: also of those not there.
+    fn take_in(&mut self, ch: &MediaChange, first: bool, fx: &mut Fx) {
         let mut touched = BTreeSet::new();
         for (old, new) in &ch.renamed {
             self.rename_clip(old, new);
@@ -2702,18 +2850,22 @@ impl Core {
             self.clip_missing(clip);
             touched.insert(clip.clone());
         }
+        self.tell_lanes(|c| touched.contains(&c.clip) || first && self.gone(&c.clip), fx);
+    }
+
+    /// `LOADBG` and `WAITING` again for the lanes with a song that is news.
+    fn tell_lanes(&self, news: impl Fn(&Cue) -> bool, fx: &mut Fx) {
         for (c, ch) in &self.channels {
             for (n, l) in &ch.lanes {
                 let a = Addr { channel: *c, layer: Some(*n) };
-                if l.bg.as_ref().is_some_and(|b| touched.contains(&b.clip)) {
-                    self.loadbg_event(a, &mut fx);
+                if l.bg.as_ref().is_some_and(&news) {
+                    self.loadbg_event(a, fx);
                 }
-                if l.waiting.iter().chain(&l.played).any(|q| touched.contains(&q.clip)) {
-                    self.waiting_event(a, &mut fx);
+                if l.waiting.iter().chain(&l.played).any(&news) {
+                    self.waiting_event(a, fx);
                 }
             }
         }
-        fx
     }
 
     /// A file was renamed or moved: the clip takes the new name, and so does every lane that holds it (playing,
@@ -2724,6 +2876,9 @@ impl Core {
         }
         if let Some(g) = self.gains.remove(old) {
             self.gains.insert(new.into(), g);
+        }
+        if self.check.remove(old) {
+            self.check.insert(new.into());
         }
         if self.missing.remove(old) {
             self.missing.remove(new);
@@ -2770,8 +2925,14 @@ impl Core {
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
                     let mut v = json!({"channels": chans, "points": points, "gains": self.gains});
+                    if !self.venues.lists.is_empty() {
+                        v["venues"] = self.venues.json().into();
+                    }
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});
+                    }
+                    if let Some((n, of)) = self.reading {
+                        v["reading"] = json!({"read": n, "of": of});
                     }
                     Ok(v)
                 }
@@ -2809,6 +2970,17 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
         }
     };
     json!({"channel": channel, "output": state, "error": error, "outputs": outputs})
+}
+
+fn media_event(ch: &MediaChange, fx: &mut Fx) {
+    fx.ev(
+        "MEDIA",
+        json!({
+            "added": ch.added.iter().map(|(c, _)| c).collect::<Vec<_>>(),
+            "removed": ch.removed,
+            "renamed": ch.renamed.iter().map(|(from, to)| json!({"from": from, "to": to})).collect::<Vec<_>>(),
+        }),
+    );
 }
 
 fn played_json(h: &[Cue]) -> Value {
@@ -4909,5 +5081,31 @@ mod tests {
         let before = c.info(Some(at(60)), 0).unwrap();
         assert_eq!(at_time(&mut c, 0, "LOADBG 1-60 goals/b PLAN 9").unwrap_err(), 403);
         assert_eq!(c.info(Some(at(60)), 0).unwrap(), before);
+    }
+
+    /// Requirements: RP-113 (#160): the server is there before a big folder is read: a song not seen yet is not missing, and
+    /// when all is read, those that are not there are.
+    #[test]
+    fn a_song_is_not_missing_while_the_folder_is_still_read() {
+        let mut c = core();
+        let info = c.media.remove("goals/b").unwrap();
+        c.reading = Some((0, 0));
+        for (n, clip) in [(60, "goals/b"), (50, "goals/x")] {
+            c.lane(at(n)).unwrap().bg = Some(Cue { clip: clip.into(), seek: 0, mix: None, piece: Default::default(), place: None });
+        }
+        let cue = |c: &Core, n| c.info(Some(at(n)), 0).unwrap()["background"].clone();
+        assert!(cue(&c, 60).get("missing").is_none() && cue(&c, 50).get("missing").is_none());
+        assert_eq!(c.info(None, 0).unwrap()["reading"], json!({"read": 0, "of": 0}));
+        assert_eq!(at_time(&mut c, 0, "PLAY 1-60").unwrap_err(), 404, "it cannot play yet");
+        let fx = c.media_read(&MediaChange { added: vec![("goals/b".into(), info)], ..Default::default() });
+        assert_eq!(names(&fx), ["READING", "MEDIA", "LOADBG", "LOADBG"]);
+        assert!(cue(&c, 60).get("missing").is_none());
+        assert_eq!(cue(&c, 50)["missing"], true);
+        assert!(c.info(None, 0).unwrap().get("reading").is_none());
+        at_time(&mut c, 0, "PLAY 1-60").unwrap();
+        // Nothing new in the folder: only the end of it is told.
+        let mut c = core();
+        c.reading = Some((0, 0));
+        assert_eq!(names(&c.media_read(&MediaChange::default())), ["READING"]);
     }
 }

@@ -123,7 +123,7 @@ struct State {
     std::function<std::optional<qint64>(const QString &)> mixLeft;
 
     /// From the state's parts: `channels` ({"1": {"duck", "layers": {…}}}), `match` and `session`. The match's
-    /// `connected` (or `ovr` when a bool) says whether OVR has the score.
+    /// `connected` (or `ovr` when a bool) says whether OVR feeds the game time, for the clock key; the score keys work all the same (#191).
     static State from(const QJsonObject &channels, const QJsonObject &match, const QJsonObject &session);
     /// The lanes that get a key, in the app's order (its hidden pads left out); none: every lane, as sorted().
     std::optional<QStringList> shown;

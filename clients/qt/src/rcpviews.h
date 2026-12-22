@@ -36,6 +36,7 @@ class RcpViews : public QObject {
     /// The match's teams: {home, homeCode, away, awayCode, game, ovr}; names empty until set by hand or read from OVR.
     Q_PROPERTY(QVariantMap teams READ teams NOTIFY changed)
     /// The OVR connection, for Settings › Game: {on, game, connected, polling, text}; `text` says the game chosen.
+    /// And what feeds each section: `gametime`, `matchdata`, each with `…Text` (how OVR answers) and `…Warn`.
     Q_PROPERTY(QVariantMap ovr READ ovr NOTIFY changed)
     /// The day's games on OVR, after loadGames(): {id, time, home, away, league, arena, status, current}.
     Q_PROPERTY(QVariantList games READ games NOTIFY gamesChanged)
@@ -94,12 +95,13 @@ public:
     // ---- the song list (#134), Media's and the Set list's
     /// The songs of the music folder and the Spotify tracks known, those with every word of `text` (all without words) that
     /// the filter lets through, or, whatever the filter, what the link in it gave: {clip, title, name, artist, more, length,
-    /// style, tempo, spotify}. `sort`: "name", "artist", "length", "tempo" or "added", else as the server has them; `down`:
+    /// style, tempo, spotify, venue, away, check, track}. `sort`: "name", "artist", "length", "tempo" or "added", else as the server has them; `down`:
     /// the other way. What a song has no value for comes last, both ways.
     Q_INVOKABLE QVariantList library(const QString &text, const QString &sort = {}, bool down = false) const;
     /// How many songs there are, whatever the filter.
     Q_INVOKABLE int librarySize() const;
-    /// What the list is narrowed to, only what is set: `from` "file" or "spotify"; `styles`, "" for songs without one;
+    QStringList allSongs() const;
+    /// What the list is narrowed to, only what is set: `from` "file", "venue" or "spotify"; `styles`, "" for songs without one;
     /// `tempoFrom`, `tempoTo`, `lengthFrom`, `lengthTo` (s); `used` "in" or "out" of the lanes. Not kept for the next start:
     /// songs would seem to be gone.
     QVariantMap songFilter() const { return m_filter; }
@@ -194,7 +196,8 @@ public:
     /// Reads the day's games from the server (it may ask the site, up to 8 s).
     Q_INVOKABLE void loadGames();
     Q_INVOKABLE void chooseGame(const QString &id);
-    Q_INVOKABLE void setOvr(bool on);
+    /// What feeds a section of the match (#191): "gametime" or "matchdata", from "ovr" or "off".
+    Q_INVOKABLE void setFeed(const QString &section, const QString &adapter);
 
     // ---- Settings: Spotify ----
     Q_INVOKABLE void spotifyLogin();

@@ -107,13 +107,16 @@ public:
     /// The state from SUBSCRIBE, kept up to date by the events (without seq and rev).
     QJsonObject state() const { return m_state; }
     QStringList clips() const { return m_clips; }
+    /// The venues' songs that are not in the music folder (#178): `venue:…`.
+    QStringList venueClips() const { return m_venueClips; }
+    static bool isVenue(const QString &clip) { return clip.startsWith("venue:"); }
     /// A clip's length in ms from CLS (or, for a streaming track, from what the server said of it), 0 when unknown.
-    qint64 clipLength(const QString &clip) const { return m_clipLen.contains(clip) ? m_clipLen.value(clip) : m_tracks.value(clip).length; }
+    qint64 clipLength(const QString &clip) const { return m_clipLen.contains(clip) ? m_clipLen.value(clip) : isVenue(clip) ? m_facts.value(clip).length : m_tracks.value(clip).length; }
     /// A streaming track's title and artist when known (else an empty title).
     /// The streaming tracks known, in order of title.
     QStringList trackClips() const;
-    QString trackTitle(const QString &clip) const { return m_tracks.value(clip).title; }
-    QString trackArtist(const QString &clip) const { return m_tracks.value(clip).artist; }
+    QString trackTitle(const QString &clip) const { return isVenue(clip) ? m_facts.value(clip).title : m_tracks.value(clip).title; }
+    QString trackArtist(const QString &clip) const { return isVenue(clip) ? m_facts.value(clip).artist : m_tracks.value(clip).artist; }
     /// A song's cover address: a streaming track's when the server gave one (#82); for a file `clip:<clip>`, which
     /// artReady() asks the server for. Else empty.
     Q_INVOKABLE QString trackArt(const QString &clip) const;
@@ -138,16 +141,24 @@ public:
         qint64 length = 0;
         QString art;
         qint64 added = 0;
+        bool away = false;
     };
     /// What the server knows of a file (MEDIA LIST, #134); a Spotify track has only `added`.
     struct Facts {
         QString title, artist, style;
         int tempo = 0;
         qint64 added = 0;
+        /// Not at the venue planned for (#178).
+        bool away = false;
+        /// The Spotify track confirmed for it, and for a venue's song its length.
+        QString spotify = {};
+        qint64 length = 0;
+        /// Planned at home with a version of another length: its points are to be checked (#179).
+        bool check = false;
     };
     Facts facts(const QString &clip) const {
         if (const auto t = m_tracks.constFind(clip); t != m_tracks.cend() && clip.startsWith("spotify:"))
-            return {t->title, t->artist, {}, 0, t->added};
+            return {t->title, t->artist, {}, 0, t->added, t->away};
         return m_facts.value(clip);
     }
     /// Every clip whose title is known, by title.
@@ -220,7 +231,7 @@ private:
     quint64 m_reqCount = 0;
     QHash<QString, Callback> m_pending;
     QJsonObject m_state;
-    QStringList m_clips, m_sessions;
+    QStringList m_clips, m_venueClips, m_sessions;
     QSet<QString> m_thumbs; // the files whose covers have been asked for
     QJsonArray m_sessionList;
     QHash<QString, qint64> m_clipLen;

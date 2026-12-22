@@ -1,0 +1,75 @@
+# Requirements: RP-119
+# The songs of a venue, planned with at home (#178): its list read, a song planned before it can be heard, and what the
+# venue lacks marked, never refused.
+setup standard
+media goals/rock-the-rink 198000
+media own/only-here 60000
+>> SUBSCRIBE STATE
+> VENUE LIST
+< 200 VENUE OK
+<
+> VENUE IMPORT {"format":"ovdj-songs","version":1,"venue":"Rink Two","made":1766400000,"songs":[{"clip":"goals/horn","title":"Horn","artist":"The Rink","length":8000,"mark":"h1"},{"clip":"x/rock","title":"Rock","length":198000,"mark":"goals/rock-the-rink"},{"clip":"no/mark","title":"Nothing","length":1}]}
+< 201 VENUE OK
+< {"venue":"Rink Two","made":1766400000,"songs":2}
+< 101 VENUE
+<~ {"venues":[{"venue":"Rink Two","made":1766400000,"songs":2,"using":true}]}
+# The files here, one marked as not there, and the venue's songs that are not here. CLS stays the music folder's.
+> MEDIA LIST
+< 200 MEDIA OK
+< {"clip":"goals/rock-the-rink","title":"rock-the-rink","artist":null,"length":198000}
+< {"clip":"own/only-here","title":"only-here","artist":null,"length":60000,"away":true}
+< {"clip":"venue:h1","title":"Horn","artist":"The Rink","length":8000,"added":1766400000}
+<
+> CLS goals
+< 200 CLS OK
+< goals/rock-the-rink 198000
+<
+# Planned with, but not heard before the DJ says which Spotify track it is.
+> LOADBG 1-60 venue:h1
+< 202 LOADBG OK
+< 101 LOADBG
+<~ {"layer":"1-60","clip":"venue:h1","unmatched":true}
+< 101 SESSION
+< ...
+> PLAY 1-60
+< 404 PLAY ERROR
+> STREAMING MATCH venue:h1 spotify:track:4uLU6hMCjMI75M1A2tKUQC
+< 202 STREAMING OK
+< 101 LOADBG
+<~ {"layer":"1-60","clip":"venue:h1"}
+< 101 LOADBG
+<~ {"layer":"1-60","clip":"venue:h1","hot":true}
+< 101 MEDIA
+<~ {"added":["venue:h1"]}
+>> UNSUBSCRIBE
+# A song the venue lacks is planned and played as any other.
+> LOADBG 1-60 own/only-here
+< 202 LOADBG OK
+# What the venue planned for is, and its list, are kept.
+restart
+> VENUE LIST
+< 200 VENUE OK
+< {"venue":"Rink Two","made":1766400000,"songs":2,"using":true}
+<
+> PLAY 1-60
+< 202 PLAY OK
+> STOP 1-60
+< 202 STOP OK
+# Planned for no venue: nothing is marked.
+> VENUE USE NONE
+< 202 VENUE OK
+> CINF own/only-here
+< 201 CINF OK
+< {"clip":"own/only-here","title":"only-here","artist":null,"length":60000}
+> VENUE USE "rink two"
+< 202 VENUE OK
+> VENUE USE Elsewhere
+< 404 VENUE ERROR
+> VENUE IMPORT {"format":"something"}
+< 403 VENUE ERROR
+> VENUE IMPORT
+< 402 VENUE ERROR
+> VENUE REMOVE "Rink Two"
+< 202 VENUE OK
+> CINF venue:h1
+< 404 CINF ERROR

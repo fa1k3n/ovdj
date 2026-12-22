@@ -53,8 +53,9 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
 
     cargo run -p ovdj --features ovr -- --ovr --game 1198283
 
-`--ovr` turns the OVR connection on at the first start only (no saved state yet); after that the server keeps
-what a screen last set with `MATCH OVR ON|OFF` (see "Match and OVR").
+`--ovr` takes the game time and the match data from OVR, as `[gametime.ovr]` and `[matchdata.ovr]` in `default.toml` do, at
+the first start only (no saved state yet); after that the server keeps what was last set with `MATCH GAMETIME` and
+`MATCH MATCHDATA` (see "Match and OVR").
 
 Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
 `--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override `default.toml`. Without a media folder, a few demo clips.
@@ -125,6 +126,12 @@ As in CasparCG, songs are files in one folder on the server, and the server inde
   can't be read is left out and tried again at the next scan (it may still be being copied).
 - The index is cached in the data folder (`media-index.json`), keyed by path, size and modification time, so a
   restart reads only new and changed files.
+- The server waits at most 1 s for the folder to be read, then listens and reads on (a first start with a big folder, or
+  one on a slow disk). Until then it has the songs of its last run; `PLAY` of one not seen yet is `404`, and lanes do not call
+  it missing. The state has `"reading": {"read": 120, "of": 2000}` (new and changed files; `of` 0: not known yet), and STATE gets
+  `READING` with the same twice a second. At the end comes `READING {"read": null}`, then `MEDIA` if anything changed,
+  and `LOADBG` and `WAITING` of the lanes with songs that came or are not there.
+- Files are read without holding up what plays: a song starts at once also while many new ones are copied in.
 - The folder is watched: a new, changed or removed file shows within 2 s (scanned once the folder has been
   quiet for 0.3 s, at most 1.5 s after the first change).
 - A removed file's clip leaves `CLS`, and lanes that hold it report it `"missing": true`; `PLAY` of it answers
@@ -147,7 +154,7 @@ Topic `STATE`. Sent when the media folder changed:
 
 After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
 
-**Style, tempo and when it was added (#134).** `CINF` also has `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
+**Style, tempo and when it was added (#134).** `CINF` also has `"isrc"` (the recording's code, from the tag, #176), `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
 `©gen`; the first of several), `"tempo"` (whole beats a minute) and `"added"` (Unix seconds), each left out when it is
 not known. The tempo is the file's BPM tag, else measured in the background in the same reading as the loudness; a song
 goes as well at half or twice its tempo, so a slow or very fast one may be given the other. A streaming service's songs
@@ -155,6 +162,34 @@ are never measured and have neither style nor tempo. `added` is when the server 
 time when it was there at the first scan; for a streaming track, when it was looked up.
 
     MEDIA LIST                     → 200 MEDIA OK, then every file as CINF gives it, one a line, by name
+
+    MEDIA EXPORT <venue>           → 201 MEDIA OK, then the songs the server holds as one JSON object (#177)
+
+The export is for a DJ who plans somewhere else, such as at home; the screen that asks saves it to a file.
+`{"format":"ovdj-songs","version":1,"venue","made","songs":[{"clip","title","artist","length","isrc","mark"}]}`: `made` is
+Unix seconds, `mark` the file's own mark (from its content, the same under another name), and `artist`, `isrc` and `mark`
+are left out when there is none. It has only what the files say: no Spotify track, and not the ones confirmed for files here.
+`503` while the music folder is read for the first time.
+
+**The songs of a venue, planned with at home (#178).** A list that `MEDIA EXPORT` made is read on the DJ's own server:
+
+    VENUE IMPORT {json}            → 201 VENUE OK, {"venue","made","songs"}: in place of that venue's older list; it is planned
+                                     for from now. 403 when it is not such a list
+    VENUE LIST                     → 200 VENUE OK, one {"venue","made","songs"} a line, "using": true for the one planned for
+    VENUE USE <name>|NONE          → 202; 404 no such venue
+    VENUE REMOVE <name>            → 202; 404 no such venue
+
+A change comes as `101 VENUE {"venues":[…]}` on `STATE` (ask `MEDIA LIST` and `STREAMING TRACKS` again); the lists are under
+`venues` in the state while there are any. They are kept in `DATA/rcp-venues.json`, with nothing of Spotify's in them.
+
+A venue's song is the clip `venue:<mark>`, after its file's mark at the venue; `MEDIA LIST` and `CINF` have it (`CLS`, the music
+folder, does not), unless the same file is here. It goes into lanes as any song. It is heard here through the Spotify track the
+DJ confirms for it (`STREAMING FIND`, `STREAMING MATCH`), and is a Spotify song as far as playing goes: one at a time, dipped, never
+measured. Its length stays the venue's file's. Until a track is confirmed its cue has `"unmatched": true`, `PLAY` is `404` and an
+AUTO lane goes past it.
+
+`"away": true` in `CINF`, `MEDIA LIST` and `STREAMING TRACKS`: the venue planned for does not have this song. It is something to
+show, never a refusal.
 
 and on `STATE`, when a file's tempo has been measured:
 
@@ -207,7 +242,9 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
 | `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
-| `ovr.follow` | `false` | The OVR connection on at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH OVR ON\|OFF` set. `--ovr` |
+| `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
+| `[matchdata.ovr]` | no table | The same for the match data (events, line-ups); `MATCH MATCHDATA` |
+| `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
 
 ## Sound outputs (#58)
@@ -322,7 +359,7 @@ The sides are measured as their mean, as for a song whose two sides are the same
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
-`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, the `LIST`s, `MIXER`/`START` without a value,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA EXPORT`, `VENUE LIST`, the `LIST`s, `MIXER`/`START` without a value,
 `ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
@@ -422,7 +459,9 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
 | `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
-| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK` or `TRACKS`, e.g. `APPLEMUSIC`) |
+| `STREAMING FIND clip` | (#176) Which Spotify track is this file? `201` and at most 10 suggestions, the likeliest first, `[{"clip","title","artist","length","art","by","longer"}]`: `by` is `isrc` (the recording's code in the file's tag) or `name` (artist and title), `longer` how many ms the track is longer than the file (below 0: shorter). `[]` when Spotify has nothing like it. `404` no such file, `503` not logged in or Spotify not reached. Nothing is kept: it only suggests |
+| `STREAMING MATCH clip <url\|uri>\|NONE` | (#176) The DJ says which track the file is, or that it has none. `202`, and `MEDIA` names the file when that is news. `403` when it is not a track's link, `404` no such file. Works with Spotify off too |
+| `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK`, `TRACKS`, `FIND` or `MATCH`, e.g. `APPLEMUSIC`) |
 
 `state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
 `ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
@@ -431,6 +470,11 @@ and `INFO` (without an address), the same object as the event's. Every Spotify c
 `503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` answers still). The server listens on 127.0.0.1:8898 for the browser coming back
 from the sign in, when that browser runs on the server's machine; else a screen catches it and passes it on with
 `STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
+
+A file's confirmed Spotify track is `"spotify"` in `CINF` and `MEDIA LIST`; a file without one simply has none. It is kept in
+`DATA/rcp-spotify-matches.json` by the file's own mark (its content), so it holds when the file is renamed, and it is only
+the track's address. It stays on this computer: no session, game type or export has it. A song is looked up only
+when a screen asks; the library is never gone through.
 
 A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
 `PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `STREAMING LINK` gives (`CINF`
@@ -459,7 +503,7 @@ Only one Spotify track can sound at a time (one stream per account):
 The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
 each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, LOOP, the start and end points, the mixer (master volume, duck, curve per channel), the match's
 own values (the OVR game followed; score, period, clock and teams as last set by hand; never names or events from OVR),
-the OVR connection on or off (`"ovr"`, not part of a session), and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
+what feeds the game time and the match data (`"adapters"`, not part of a session), and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
 and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
 latest snapshot, so an older one never lands over a newer one.
 
@@ -635,6 +679,26 @@ with a start point (`seek`, ms) when not 0. An unknown field is an error, so a t
 | `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD` |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
 
+**A plan made at home (#179).** While a venue is planned for (`VENUE`), `GAMETYPE GET` also writes `"venue"`, its name, and
+`"songs"`, what each song of the lanes is and what the DJ set for it:
+
+    {"clip":"venue:9f3a…","title":"Horn","length":8000,"mark":"9f3a…","in":500,"out":7000,"db":-3.5,"check":true}
+
+`in`, `out` and `db` are the song's `POINTS` and `GAIN`; `check` says it was heard at home in a version more than 0.5 s longer or
+shorter than the file, or of unknown length. A Spotify song confirmed as one of the venue's songs is written as that one. Another
+Spotify song has its address and the DJ's own settings, nothing else. A server from before #179 refuses such a file
+(`unknown field "venue"`).
+
+Where it is loaded, each song becomes the file there with that mark, under whatever name, else the file of its name. What was set
+at home (`seek`, `end`, `length`, points and level) counts when the two are within 0.5 s of each other. If not, the song plays
+whole, at the level it has there, and has `"check": true` in `CINF` and `MEDIA LIST` until its points are set or
+`POINTS clip CHECKED` says they are right. The replies of `LOAD` and `CHECK` then also have `"venue"`, `"check":[clip]` and
+`"uncovered":[clip]`: the plan's Spotify songs, which have `"away": true` until another game type is loaded. A missing song has its
+`title`. While the music folder is first read such a file is refused (`403`, with the reason). On a computer where a venue is
+planned for, opening the plan again changes no song's own points or level.
+
+Using the venue's files first means less of Spotify is used, and shows where it is. It does not make the rest allowed at a game.
+
 The JSON is the rest of the line as it is (one line; not quoted). Refusals name what is wrong, and nothing changes:
 
 - `403 GAMETYPE ERROR stop the music first: 1-20 is playing, paused or covered`: nothing loads while a song plays,
@@ -712,6 +776,7 @@ A song's own **in and out points** (#122) belong to the song, not to a lane: the
 song added to any lane takes them.
 
     POINTS clip                          → 201 POINTS OK, then {"in":5000,"out":40000} (null for none)
+    POINTS clip CHECKED                  → 202 POINTS OK: a song marked "check" (a plan made at home, #179) is right as it is
     POINTS clip [IN ms|NONE] [OUT ms|NONE] → 202 POINTS OK; 403 when the in point is not before the out point, or
                                             either is past the song's end; 404 for no such clip
 
@@ -790,9 +855,11 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`; `403` while OVR is connected (its data rules). The team names by hand: see "Teams by hand" |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand" |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
-| `MATCH OVR ON` / `MATCH OVR OFF` | `202`: the OVR connection on (the game chosen is polled) or off (polling stops, the game is kept); `501` for ON on a server built without `ovr` |
+| `MATCH GAMETIME OVR` / `MATCH GAMETIME OFF` | `202`: OVR feeds the game time, or nothing does (it goes on by hand from what it was); `501` for OVR on a server built without `ovr` |
+| `MATCH MATCHDATA OVR` / `MATCH MATCHDATA OFF` | The same for the match data: the events, the stats and the line-up |
+| `MATCH OVR ON` / `MATCH OVR OFF` | The older words for `MATCH MATCHDATA OVR` / `OFF`; they leave the game time as it is |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
 | `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
 
@@ -811,7 +878,7 @@ Events:
   of the old game (its events, teams, score, clock, penalties, read marks) and takes this. Nothing of the old game
   stays on the server either: its events, line-up, teams, score, period, clock and penalties go, and so do the
   values set by hand with `MATCH SET` (the new game starts 0–0, period 0, no clock, until OVR reports or they are
-  set again); the saved state keeps only the new game's id and those values. `OVR` and `MATCHINFO` follow, as
+  set again; only while OVR feeds the game time: else the score, period and clock stay); the saved state keeps only the new game's id and those values. `OVR` and `MATCHINFO` follow, as
   they changed. The new game's events come as `MATCH` events from its first page read.
 - `OVR`: see below, when one of its fields changes. `connected` is true at the first page read, false after 3
   failed fetches in a row.
@@ -834,9 +901,9 @@ before spreading an app that reads the site automatically.
 For a game OVR does not report (an F10 poolspel), the teams can be set by hand: `MATCH SET HOMENAME "Testby HC"
 HOMECODE TBY AWAYNAME "Provstads IF"`, any of them. A name is trimmed to 40 characters; `""` takes the team off. The
 short form (the scoreboard's) is up to 4 letters or digits in capitals, made from the name's first three when not
-given; `HOMECODE` alone changes the team set before (`403` with none). They are `home`/`away` in `MATCHINFO`
-and the match state, shown **until OVR names the teams**: OVR's page then rules, and `MATCH SET` is `403` while
-OVR is connected. They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
+given; `HOMECODE` alone changes the team set before (`403` when no team is shown). They are `home`/`away` in `MATCHINFO`
+and the match state, shown **until OVR names the teams**: OVR's page then rules, and a name set while
+it does holds until its next page (#191). They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
 `SESSION NEW`) keeps them, and following another OVR game (`MATCH GAME`) drops them with the
 other values set by hand.
 
@@ -863,19 +930,17 @@ game never followed before has none. They are in memory only, so none after a re
     MATCH GAMES [YYYY-MM-DD]  → 201 MATCH OK, then one JSON line:
     [{"id":"1195846","time":"10:30","home":"…","away":"…","league":"U14F Grupp B","arena":"…","status":"final|live|later"}]
 
-Today (local time) without a date. Read from `/GamesByDate/{date}/ByTime/15` (15 is Stockholm) when asked and
+Today (local time) without a date. Read from `/GamesByDate/{date}/ByTime/{district}` (`[ovr] district`, 15 is Stockholm) when asked and
 the list is older than 60 s; by start time. `league` is the group heading without the district. Only games with
 an events page are listed (the others cannot be followed). The list shows a result only for a finished game, so
 `status` is `final` with a result (or for an earlier day, or 3 hours after the start), `live` once the start
 time has passed, `later` before. `501 MATCH FAILED` without the `ovr` feature; `500 MATCH FAILED` when the site
 could not be read; `403` for a date that is not one.
 
-**The OVR connection (#40)** is the server's, not a screen's: every screen follows it, and a screen shows its
-Game sheet while it is on. `MATCH GAME <id>` chooses the game and `MATCH GAME OFF` chooses none (and drops the
-game's data); `MATCH OVR ON|OFF` turns the connection on or off for the game chosen. Off stops polling (a page
-still on its way is dropped), OVR is no longer connected (so `MATCH SET` works), and the game chosen and what was
-read of it stay; on again, polling goes on from there. On/off is saved in the state (not in sessions); `--ovr` (or
-`ovr.follow`) is only its value at the first start, when there is no saved state (or one from before #40).
+**The OVR connection (#40)** is the server's, not a screen's: every screen follows it. It is on while OVR feeds the game time
+or the match data, and a screen shows its Game sheet while OVR feeds the match data. `MATCH GAME <id>` chooses the game and
+`MATCH GAME OFF` chooses none (and drops the game's data). With OVR feeding neither, polling stops (a page still on its way
+is dropped), OVR is no longer connected, and the game chosen and what was read of it stay; on again, polling goes on from there.
 `OVR` and the state carry
 
     {"on":true|false,"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
@@ -884,15 +949,47 @@ read of it stay; on again, polling goes on from there. On/off is saved in the st
 `last_update` is the site's "Last update" of the last page read. `OVR` is sent when one of them changes (so at
 every new "Last update").
 
+**Game time and match data (#191)** are two sections, each fed by one adapter or none; nothing is merged between them.
+As with a consumer in CasparCG's file, an adapter is a table named by its type under its section in `default.toml`:
+
+    [matchdata.ovr]       # OVR feeds the match data
+    # [gametime.ovr]      # and can feed the game time too
+
+    [ovr]                 # OVR's own settings, once, whichever sections it feeds
+    district = 15
+
+No table: no adapter. One adapter per section. An adapter the server does not have (a score table, `rs232`, is not built yet), or a second one,
+stops the server at start, naming the line. The file is for the first start only; `MATCH GAMETIME` and `MATCH MATCHDATA` switch while the server
+runs, and what they set is kept in the saved state. A file from before the sections (`[ovr] follow = true`) still means both.
+
+- **Game time** is what a venue's scoreboard shows: `score`, `period`, `clock` and `left`, `running`, `overtime`,
+  `final`, `timeouts` (taken) and `penalties`. It is shaped by what score tables send; an adapter leaves what it does not
+  know null. OVR and by hand do not know `running` and the length of the `overtime`; by hand gives the score, period and clock.
+- **Match data** is the game's record: the events, the stats and the line-up.
+- **By hand is no adapter:** `MATCH SET` always works. An adapter's next report replaces what it set (OVR's comes within 10 s
+  while it answers); `MATCH GAMETIME OFF` keeps the score by hand, from what it was. A failed adapter's last state stays,
+  and is corrected by hand in the same way.
+- `gametime` and `matchdata` say each section's `adapter` (`ovr`; null: none) and its `state` (null without an adapter): `ok`, `waiting`
+  (nothing read of this game yet) or `stale` (3 failed reads in a row: what was read last stays).
+- `matchdata.score` is the score of the record, and `mismatch` is true when the game time has another one. A screen
+  shows both then. A goal is on the score table some 20 s before OVR has it, and a mistake on either side stays.
+- Following another game leaves a score that is not OVR's: the wrong game followed, and changed for the right one, does
+  not touch the scoreboard.
+- **OVR is 10 to 25 s late.** As game time it is to show. Music started by a goal, a penalty or a period's end needs live
+  game time: by hand, or later a score table.
+
 **MATCHINFO** is
 
-    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","final":false,
+    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"final":false,
+     "timeouts":{"home":1,"away":0},
+     "gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":false,
      "home":{"name":"Testby HC","code":"TBY"},"away":{…},
      "penalties":[{"team":"TBY","side":"home|away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]}
 
 `clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
 shows the time within the period over the score, and the periods before are added; it is never before the last
-event. It moves only when the site reports (or by hand), and is null after the game. `period` is 1–3, `"OT"` from
+event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
+unknown length). `period` is 1–3, `"OT"` from
 the 4th on, 0 before the game. `home`/`away` are null until a page is read. `penalties` are the penalties that have
 started and whose `end` (the event's span, as OVR shortens it after a power-play goal) is after `clock`; none
 after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The screen

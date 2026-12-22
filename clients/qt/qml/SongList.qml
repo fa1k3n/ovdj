@@ -191,7 +191,7 @@ Item {
             readonly property bool plays: v.sounding.includes(s.clip)
             readonly property var p: RcpViews.points[s.clip]
             readonly property string part: p ? Util.fmt1(p.in) + " – " + (p.out > 0 ? Util.fmt1(p.out) : qsTr("end")) : ""
-            readonly property string facts: [s.more, s.style, s.tempo ? s.tempo + " BPM" : ""].filter(x => x).join(" · ") || "–"
+            readonly property string facts: [s.check ? qsTr("check the points") : "", s.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", s.more, s.style, s.tempo ? s.tempo + " BPM" : ""].filter(x => x).join(" · ") || "–"
             objectName: v.name + "-song-" + index
             property string text: s.title
             width: grid.cellWidth; height: grid.cellHeight; radius: Rink.radius / 2
@@ -203,7 +203,7 @@ Item {
             component Plays: PlayingMark { objectName: cell.objectName + "-playing"; visible: cell.plays; tint: Rink.acc; px: 11; moving: v.moving }
             component Length: Txt { height: parent.height; text: cell.s.length ? Util.fmt(cell.s.length) : "–"; num: true; px: 12; color: Rink.mute }
             component From: SourceMark {
-                spotify: cell.s.spotify
+                spotify: cell.s.spotify; venue: cell.s.venue; away: cell.s.away
                 onOverChanged: { if (over) { const q = mapToItem(v, 0, height); said.x = Math.min(q.x, v.width - said.width); said.y = q.y + 4; said.of = this } else if (said.of === this) said.of = null }
             }
             Component {

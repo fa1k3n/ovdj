@@ -4,6 +4,7 @@
 use std::fmt;
 
 use crate::core::Curve;
+use crate::game::{DataAdapter, TimeAdapter};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -60,6 +61,10 @@ pub enum StreamingOp {
     /// `STREAMING TRACKS`: every streaming track the server knows (from links, and tracks cued or played), with
     /// title and artist (#42).
     Tracks,
+    /// `STREAMING FIND clip`: the Spotify tracks a file may be, the likeliest first (#176).
+    Find(String),
+    /// `STREAMING MATCH clip link|NONE`: this is the file's Spotify track, or it has none.
+    Match(String, Option<String>),
 }
 
 /// What `STREAMING <service> …` asks of the service.
@@ -133,6 +138,17 @@ pub enum LaneOp {
     },
 }
 
+/// `VENUE …`: the lists of songs that `MEDIA EXPORT` made at the venues.
+#[derive(Clone, Debug, PartialEq)]
+pub enum VenueOp {
+    List,
+    /// `VENUE IMPORT {json}`: a venue's list, in place of its older one; it is planned for from now.
+    Import(String),
+    /// `VENUE USE name|NONE`: the venue planned for.
+    Use(Option<String>),
+    Remove(String),
+}
+
 /// `GAMETYPE …`: a game type (#49), the lanes of a game and what is prepared in them, as one JSON file.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GameTypeOp {
@@ -173,8 +189,10 @@ pub enum MatchOp {
     Set(MatchSet),
     /// Choose the game on OVR, or none (None: its data goes too).
     Game(Option<String>),
-    /// `MATCH OVR ON|OFF`: the OVR connection (polling the game chosen) on or off; the game is kept.
-    Ovr(bool),
+    /// `MATCH GAMETIME OVR|OFF`: what feeds the game time (#191); None: nothing, only `MATCH SET`.
+    GameTime(Option<TimeAdapter>),
+    /// `MATCH MATCHDATA OVR|OFF`: what feeds the match data. `MATCH OVR ON|OFF` is the same.
+    MatchData(Option<DataAdapter>),
     Roster,
     /// `MATCH READ id` / `MATCH UNREAD id`: an event marked read or not, for every screen.
     Read(String, bool),
@@ -251,6 +269,8 @@ pub enum Command {
         start: Option<Option<u64>>,
         end: Option<Option<u64>>,
     },
+    /// `POINTS clip CHECKED` (#179): the DJ says a song marked "check the points" is right as it is.
+    Checked(String),
     /// `CUE lane n`: the n-th song of the lane's plan is the next one played. The plan keeps its order.
     Cue {
         addr: Addr,
@@ -338,6 +358,10 @@ pub enum Command {
     Cls(Option<String>),
     /// `MEDIA LIST` (#134): every file as `CINF` gives it, a line each.
     MediaList,
+    /// `MEDIA EXPORT venue` (#177): the songs the server holds, as a file to plan from somewhere else.
+    MediaExport(String),
+    /// `VENUE …` (#178): the venues whose songs are planned with here.
+    Venue(VenueOp),
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -391,6 +415,7 @@ impl Command {
                 | Command::Info(_)
                 | Command::Cls(_)
                 | Command::MediaList
+                | Command::MediaExport(_)
                 | Command::Cinf(_)
                 | Command::Waveform(..)
                 | Command::Thumbnail(_) => true,
@@ -404,6 +429,7 @@ impl Command {
                 Command::Points { start, end, .. } => start.is_none() && end.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
+                Command::Venue(op) => matches!(op, VenueOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
                 Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
@@ -560,6 +586,12 @@ pub fn parse(line: &str) -> Request {
         } else {
             Ok(Command::GameType(if load { GameTypeOp::Load(json) } else { GameTypeOp::Check(json) }))
         };
+        return Request { req, name, cmd, text };
+    }
+    // So is a venue's list.
+    if name == "VENUE" && p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("IMPORT")) {
+        let json = words_after(&text, 2).to_string();
+        let cmd = if json.is_empty() { Err(Refusal::Missing) } else { Ok(Command::Venue(VenueOp::Import(json))) };
         return Request { req, name, cmd, text };
     }
     let cmd = command(&name, &p[1..]);
@@ -794,9 +826,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "CLS" => Command::Cls(p.first().cloned()),
         "MEDIA" => {
-            none_after(1)?;
+            none_after(2)?;
             match p.first() {
-                Some(w) if w.eq_ignore_ascii_case("LIST") => Command::MediaList,
+                Some(w) if w.eq_ignore_ascii_case("EXPORT") => match p.get(1).map(|v| v.trim()) {
+                    None => return Err(Refusal::Missing),
+                    Some("") => return Err(Refusal::Bad),
+                    Some(venue) => Command::MediaExport(venue.to_string()),
+                },
+                Some(w) if w.eq_ignore_ascii_case("LIST") && p.len() == 1 => Command::MediaList,
                 Some(_) => return Err(Refusal::Bad),
                 None => return Err(Refusal::Missing),
             }
@@ -909,6 +946,9 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "POINTS" => {
             let clip = p.first().ok_or(Refusal::Missing)?.clone();
+            if p.len() == 2 && p[1].eq_ignore_ascii_case("CHECKED") {
+                return Ok(Command::Checked(clip));
+            }
             let (mut start, mut end) = (None, None);
             let mut i = 1;
             while let Some(w) = p.get(i) {
@@ -933,6 +973,13 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             None => return Err(Refusal::Missing),
             Some("GET") if p.len() <= 2 => GameTypeOp::Get(p.get(1).cloned()),
             Some(_) => return Err(Refusal::Bad),
+        }),
+        "VENUE" => Command::Venue(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), &p[1.min(p.len())..]) {
+            (None, _) | (Some("USE" | "REMOVE"), []) => return Err(Refusal::Missing),
+            (Some("LIST"), []) => VenueOp::List,
+            (Some("USE"), [v]) => VenueOp::Use(Some(v.clone()).filter(|v| !v.eq_ignore_ascii_case("NONE"))),
+            (Some("REMOVE"), [v]) => VenueOp::Remove(v.clone()),
+            _ => return Err(Refusal::Bad),
         }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
@@ -1037,7 +1084,7 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
     })
 }
 
-/// `STREAMING [LINK url | TRACKS | <service> [LOGIN | CODE url | LOGOUT]]`. Any other word can name a service
+/// `STREAMING [LINK url | TRACKS | FIND clip | MATCH clip link|NONE | <service> [LOGIN | CODE url | LOGOUT]]`. Any other word can name a service
 /// here; the hub answers 404 for one it does not have.
 fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     let Some(first) = p.first() else { return Ok(StreamingOp::Status) };
@@ -1051,6 +1098,20 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     }
     if first == "TRACKS" {
         return if p.len() == 1 { Ok(StreamingOp::Tracks) } else { Err(Refusal::Bad) };
+    }
+    if first == "FIND" {
+        return match p {
+            [_] => Err(Refusal::Missing),
+            [_, clip] => Ok(StreamingOp::Find(clip.clone())),
+            _ => Err(Refusal::Bad),
+        };
+    }
+    if first == "MATCH" {
+        return match p {
+            [_] | [_, _] => Err(Refusal::Missing),
+            [_, clip, to] => Ok(StreamingOp::Match(clip.clone(), Some(to.clone()).filter(|t| !t.eq_ignore_ascii_case("NONE")))),
+            _ => Err(Refusal::Bad),
+        };
     }
     let rest = &p[1..];
     let op = match rest.first().map(|w| w.to_ascii_uppercase()).as_deref() {
@@ -1149,10 +1210,22 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
             [n] => MatchOp::Log(Some(num(n)? as usize)),
             _ => return Err(Refusal::Bad),
         },
+        "GAMETIME" => match rest {
+            [] => return Err(Refusal::Missing),
+            [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::GameTime(Some(TimeAdapter::Ovr)),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::GameTime(None),
+            _ => return Err(Refusal::Bad),
+        },
+        "MATCHDATA" => match rest {
+            [] => return Err(Refusal::Missing),
+            [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::MatchData(Some(DataAdapter::Ovr)),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::MatchData(None),
+            _ => return Err(Refusal::Bad),
+        },
         "OVR" => match rest {
             [] => return Err(Refusal::Missing),
-            [v] if v.eq_ignore_ascii_case("ON") => MatchOp::Ovr(true),
-            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::Ovr(false),
+            [v] if v.eq_ignore_ascii_case("ON") => MatchOp::MatchData(Some(DataAdapter::Ovr)),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::MatchData(None),
             _ => return Err(Refusal::Bad),
         },
         "GAME" => match rest {
@@ -1357,6 +1430,8 @@ mod tests {
             "INFO",
             "CLS",
             "MEDIA LIST",
+            "MEDIA EXPORT Rink",
+            "VENUE LIST",
             "MIXER 1 DUCK",
             "MATCH LOG",
             "SESSION LIST",
@@ -1375,6 +1450,11 @@ mod tests {
             "STREAMING SPOTIFY LOGIN",
             "STREAMING SPOTIFY LOGOUT",
             "STREAMING LINK spotify:track:x",
+            "STREAMING FIND goals/a",
+            "VENUE USE NONE",
+            "VENUE REMOVE Rink",
+            "VENUE IMPORT {}",
+            "STREAMING MATCH goals/a NONE",
             "PAIR",
             "PAIRED",
             "UNPAIR x",
@@ -1593,6 +1673,11 @@ mod tests {
         assert_eq!(parse("STREAMING LINK a b").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING TRACKS").cmd, st(StreamingOp::Tracks));
         assert_eq!(parse("streaming tracks").cmd, st(StreamingOp::Tracks));
+        assert_eq!(parse("STREAMING FIND \"goals/my song\"").cmd, st(StreamingOp::Find("goals/my song".into())));
+        assert_eq!(parse("STREAMING MATCH goals/a spotify:track:x").cmd, st(StreamingOp::Match("goals/a".into(), Some("spotify:track:x".into()))));
+        assert_eq!(parse("STREAMING match goals/a none").cmd, st(StreamingOp::Match("goals/a".into(), None)));
+        assert_eq!((parse("STREAMING FIND").cmd, parse("STREAMING MATCH goals/a").cmd), (Err(Refusal::Missing), Err(Refusal::Missing)));
+        assert_eq!(parse("STREAMING MATCH goals/a x y").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING TRACKS rock").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING SPOTIFY LOGIN now").cmd, Err(Refusal::Bad));
         assert_eq!(parse("STREAMING SPOTIFY PLAY").cmd, Err(Refusal::Bad));
@@ -1629,8 +1714,17 @@ mod tests {
         assert_eq!(parse("MATCH GAME 1195846").cmd, Ok(Command::Match(MatchOp::Game(Some("1195846".into())))));
         assert_eq!(parse("MATCH GAME off").cmd, Ok(Command::Match(MatchOp::Game(None))));
         assert_eq!(parse("MATCH GAME ../x").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("MATCH OVR on").cmd, Ok(Command::Match(MatchOp::Ovr(true))));
-        assert_eq!(parse("MATCH OVR OFF").cmd, Ok(Command::Match(MatchOp::Ovr(false))));
+        assert_eq!(parse("MATCH OVR on").cmd, Ok(Command::Match(MatchOp::MatchData(Some(DataAdapter::Ovr)))));
+        assert_eq!(parse("MATCH OVR OFF").cmd, Ok(Command::Match(MatchOp::MatchData(None))));
+        assert_eq!(parse("match gametime ovr").cmd, Ok(Command::Match(MatchOp::GameTime(Some(TimeAdapter::Ovr)))));
+        assert_eq!(parse("MATCH GAMETIME OFF").cmd, Ok(Command::Match(MatchOp::GameTime(None))));
+        assert_eq!(parse("MATCH MATCHDATA OVR").cmd, Ok(Command::Match(MatchOp::MatchData(Some(DataAdapter::Ovr)))));
+        assert_eq!(parse("MATCH MATCHDATA off").cmd, Ok(Command::Match(MatchOp::MatchData(None))));
+        // By hand is no adapter, and the score table is not built yet.
+        for bad in ["MATCH GAMETIME HAND", "MATCH GAMETIME RS232", "MATCH GAMETIME NONE", "MATCH MATCHDATA NONE", "MATCH MATCHDATA OVR OVR"] {
+            assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
+        assert_eq!((parse("MATCH GAMETIME").cmd, parse("MATCH MATCHDATA").cmd), (Err(Refusal::Missing), Err(Refusal::Missing)));
         assert_eq!(parse("MATCH OVR").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH OVR MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MATCH LOG 5").cmd, Ok(Command::Match(MatchOp::Log(Some(5)))));

@@ -37,10 +37,13 @@ pub const QUIET: Duration = Duration::from_millis(300);
 /// The longest a scan waits for the folder to be quiet (a long copy still shows its finished files).
 pub const MAX_WAIT: Duration = Duration::from_millis(1500);
 
+/// How often the first look says how far it is.
+const PROGRESS: Duration = Duration::from_millis(500);
+
 const EDGE: u64 = 64 * 1024;
 const CACHE_VERSION: u32 = 1;
 /// What is read from a file's tags: an entry of the cache from before something new was, is read again.
-const READS: u32 = 2;
+const READS: u32 = 3;
 
 /// One file in the index.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,6 +67,9 @@ pub struct Entry {
     /// Beats a minute, from the tag or measured ([`crate::tempo`]); 0: measured, and none found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tempo: Option<u32>,
+    /// The recording's code, from the tag (#176): 12 letters and digits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isrc: Option<String>,
     /// When it was first seen, seconds since 1970; the file's own time for those there from the beginning.
     #[serde(default)]
     pub added: u64,
@@ -83,6 +89,8 @@ impl Entry {
             art: None,
             style: self.style.clone(),
             tempo: self.tempo.filter(|t| *t > 0),
+            isrc: self.isrc.clone(),
+            mark: Some(self.hash.clone()),
             added: self.added,
         }
     }
@@ -174,49 +182,20 @@ impl MediaIndex {
 
     /// Look at the folder again, save the cache, and say what changed since the last look.
     pub fn scan(&mut self) -> MediaChange {
-        let mut found = Vec::new();
-        walk(&self.root, &self.root, &mut found);
-        found.sort();
-        let old = std::mem::take(&mut self.clips);
-        let today = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let by_file: HashMap<&str, &Entry> = old.values().map(|e| (e.file.as_str(), e)).collect();
-        let mut now: BTreeMap<String, Entry> = BTreeMap::new();
-        let mut reads = 0;
-        for f in found {
-            if let Some(e) = now.get(&f.clip) {
-                eprintln!("media: {} and {} are both clip {}; {} is left out", e.file, f.file, f.clip, f.file);
-                continue;
-            }
-            let e = match by_file.get(f.file.as_str()) {
-                Some(e) if e.size == f.size && e.mtime == f.mtime && e.reads == READS => Entry { missing: false, ..(*e).clone() },
-                before => match read(&self.root.join(&f.file), &f) {
-                    Ok(mut e) => {
-                        reads += 1;
-                        // there from the beginning, or before this was kept: the file's own time
-                        e.added = before.map(|b| b.added).filter(|a| *a > 0).unwrap_or(if old.is_empty() || before.is_some() {
-                            e.mtime / 1_000_000_000
-                        } else {
-                            today
-                        });
-                        // the same file, read again for what is new in the tags: what was measured holds
-                        if let Some(b) = before.filter(|b| b.size == e.size && b.mtime == e.mtime) {
-                            e.loudness = b.loudness;
-                            e.tempo = e.tempo.or(b.tempo);
-                        }
-                        e
-                    }
-                    Err(err) => {
-                        // Maybe still being copied: tried again at the next scan.
-                        eprintln!("media: {} left out: {err}", f.file);
-                        continue;
-                    }
-                },
-            };
-            now.insert(f.clip, e);
-        }
-        drop(by_file);
-        self.reads = reads;
+        let (now, reads) = look(&self.root, &self.clips, &mut |_, _| {});
+        self.take_in(now, reads)
+    }
 
+    /// What [`look`] saw is the index now: what changed. What was measured while it looked is kept.
+    fn take_in(&mut self, mut now: BTreeMap<String, Entry>, reads: usize) -> MediaChange {
+        let old = std::mem::take(&mut self.clips);
+        for (clip, e) in &mut now {
+            if let Some(o) = old.get(clip).filter(|o| o.file == e.file && o.size == e.size && o.mtime == e.mtime) {
+                e.loudness = o.loudness.or(e.loudness);
+                e.tempo = e.tempo.or(o.tempo);
+            }
+        }
+        self.reads = reads;
         // Clips that are gone now, then those gone before: a new file with the same content is one of them.
         let mut lost: Vec<(&String, &Entry)> = old.iter().filter(|(c, e)| !e.missing && !now.contains_key(*c)).collect();
         let gone = lost.len();
@@ -274,6 +253,64 @@ impl MediaIndex {
         fs::write(&tmp, serde_json::to_vec_pretty(&cache)?)?;
         fs::rename(&tmp, path)
     }
+}
+
+/// The files in `root` now, by clip, and how many of them had to be read: the rest are in `old` as they are. It takes minutes
+/// for a big folder on a slow disk, so it needs no index: songs start meanwhile. `progress` gets how many are read, and of how many.
+fn look(root: &Path, old: &BTreeMap<String, Entry>, progress: &mut dyn FnMut(usize, usize)) -> (BTreeMap<String, Entry>, usize) {
+    let mut found = Vec::new();
+    walk(root, root, &mut found);
+    found.sort();
+    let today = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let by_file: HashMap<&str, &Entry> = old.values().map(|e| (e.file.as_str(), e)).collect();
+    let known = |f: &Found| by_file.get(f.file.as_str()).filter(|e| e.size == f.size && e.mtime == f.mtime && e.reads == READS);
+    let of = found.iter().filter(|f| known(f).is_none()).count();
+    let mut now: BTreeMap<String, Entry> = BTreeMap::new();
+    let (mut reads, mut tried) = (0, 0);
+    for f in found {
+        if let Some(e) = now.get(&f.clip) {
+            eprintln!("media: {} and {} are both clip {}; {} is left out", e.file, f.file, f.clip, f.file);
+            continue;
+        }
+        let e = match known(&f) {
+            Some(e) => Entry { missing: false, ..(**e).clone() },
+            None => {
+                progress(tried, of);
+                tried += 1;
+                let before = by_file.get(f.file.as_str());
+                match read(&root.join(&f.file), &f) {
+                    Ok(mut e) => {
+                        reads += 1;
+                        // there from the beginning, or before this was kept: the file's own time
+                        e.added = before.map(|b| b.added).filter(|a| *a > 0).unwrap_or(if old.is_empty() || before.is_some() {
+                            e.mtime / 1_000_000_000
+                        } else {
+                            today
+                        });
+                        e
+                    }
+                    Err(err) => {
+                        // Maybe still being copied: tried again at the next scan.
+                        eprintln!("media: {} left out: {err}", f.file);
+                        continue;
+                    }
+                }
+            }
+        };
+        now.insert(f.clip, e);
+    }
+    (now, reads)
+}
+
+/// [`MediaIndex::scan`] of an index that others use: it is held only to take in what was seen, not while the files are read.
+pub fn rescan(index: &Mutex<MediaIndex>, progress: &mut dyn FnMut(usize, usize)) -> MediaChange {
+    let lock = || index.lock().unwrap_or_else(|p| p.into_inner());
+    let (root, old) = {
+        let ix = lock();
+        (ix.root.clone(), ix.clips.clone())
+    };
+    let (now, reads) = look(&root, &old, progress);
+    lock().take_in(now, reads)
 }
 
 /// The sound edge finds files through the index, shared with the watcher.
@@ -357,6 +394,7 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
     let bpm =
         |k| tag.and_then(|t| t.get_string(k)).and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()).filter(|b| (30.0..=300.0).contains(b));
     let tempo = bpm(ItemKey::Bpm).or_else(|| bpm(ItemKey::IntegerBpm)).map(|b| b.round() as u32);
+    let isrc = tag.and_then(|t| t.get_string(ItemKey::Isrc)).and_then(isrc);
     let length = tagged.properties().duration().as_millis() as u64;
     let hash = hash(path, f.size).map_err(|e| e.to_string())?;
     Ok(Entry {
@@ -370,10 +408,24 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
         loudness: None,
         style,
         tempo,
+        isrc,
         added: 0,
         reads: READS,
         missing: false,
     })
+}
+
+/// An ISRC as it is written on its own: two letters, three letters or digits, seven digits, in capitals. The first of several;
+/// None when it is not one.
+fn isrc(tag: &str) -> Option<String> {
+    let one = tag.split([';', '/', ',', '\0']).map(str::trim).find(|s| !s.is_empty())?;
+    let s: String = one.chars().filter(|c| !matches!(c, '-' | ' ' | '.')).collect::<String>().to_ascii_uppercase();
+    let b = s.as_bytes();
+    let ok = b.len() == 12
+        && b[..2].iter().all(u8::is_ascii_uppercase)
+        && b[2..5].iter().all(u8::is_ascii_alphanumeric)
+        && b[5..].iter().all(u8::is_ascii_digit);
+    ok.then_some(s)
 }
 
 /// SHA-256 over the size and the first and last 64 KiB (the whole file when it is smaller), 128 bits in hex.
@@ -394,12 +446,23 @@ pub fn hash(path: &Path, size: u64) -> io::Result<String> {
     Ok(h.finalize()[..16].iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Watch the folder: once it has been quiet for [`QUIET`] (at most [`MAX_WAIT`] after the first change), the
-/// index scans again and `on_change` gets what changed. The watch lasts as long as the returned watcher.
-pub fn watch(index: Arc<Mutex<MediaIndex>>, mut on_change: impl FnMut(MediaChange) + Send + 'static) -> notify::Result<notify::RecommendedWatcher> {
+/// What [`watch`] says of the folder.
+#[derive(Debug, PartialEq)]
+pub enum News {
+    /// The first look: so many of the files that are new or changed are read, and of how many.
+    Reading(usize, usize),
+    /// The first look is over: what changed since the server last ran.
+    Read(MediaChange),
+    Changed(MediaChange),
+}
+
+/// Look at the folder, on a thread of its own, and then watch it: once it has been quiet for [`QUIET`] (at most [`MAX_WAIT`]
+/// after the first change), the index scans again. The watch lasts as long as the returned watcher; with an error the
+/// folder is looked at only this once.
+pub fn watch(index: Arc<Mutex<MediaIndex>>, mut say: impl FnMut(News) + Send + 'static) -> notify::Result<notify::RecommendedWatcher> {
     let (tx, rx) = mpsc::channel::<()>();
     let root = index.lock().expect("index").root.clone();
-    let mut w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
+    let w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
         let Ok(e) = e else { return };
         // Reading files (the scan itself, or a player) changes nothing; a finished write does.
         let reading = match e.kind {
@@ -411,19 +474,31 @@ pub fn watch(index: Arc<Mutex<MediaIndex>>, mut on_change: impl FnMut(MediaChang
         if !reading && !hidden {
             let _ = tx.send(());
         }
-    })?;
-    w.watch(&root, notify::RecursiveMode::Recursive)?;
+    })
+    .and_then(|mut w| {
+        w.watch(&root, notify::RecursiveMode::Recursive)?;
+        Ok(w)
+    });
+    // Watched before it is looked at, so that nothing falls between the two.
     std::thread::spawn(move || {
+        let mut told: Option<Instant> = None;
+        let change = rescan(&index, &mut |n, of| {
+            if told.is_none_or(|t| t.elapsed() >= PROGRESS) {
+                told = Some(Instant::now());
+                say(News::Reading(n, of));
+            }
+        });
+        say(News::Read(change));
         while rx.recv().is_ok() {
             let first = Instant::now();
             while first.elapsed() < MAX_WAIT && rx.recv_timeout(QUIET).is_ok() {}
-            let change = index.lock().expect("index").scan();
+            let change = rescan(&index, &mut |_, _| {});
             if !change.is_empty() {
-                on_change(change);
+                say(News::Changed(change));
             }
         }
     });
-    Ok(w)
+    w
 }
 
 #[cfg(test)]
@@ -539,8 +614,33 @@ mod tests {
         let added = ix.clips()["goals/horn"].added;
         assert_eq!(
             ix.clips()["goals/horn"],
-            ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()), art: None, added, ..Default::default() }
+            ClipInfo {
+                length: 1_500,
+                title: Some("Goal Horn".into()),
+                artist: Some("The Rink".into()),
+                mark: Some(ix.entry("goals/horn").unwrap().hash.clone()),
+                added,
+                ..Default::default()
+            }
         );
+    }
+
+    /// Requirements: RP-117.
+    #[test]
+    fn a_tag_gives_the_isrc_when_it_is_one() {
+        let dir = tempfile::tempdir().unwrap();
+        for (file, code) in [("a.wav", "se-abc-12-34567"), ("b.wav", "SEABC1234567; USXYZ7654321"), ("c.wav", "unknown")] {
+            let f = dir.path().join(file);
+            wav(&f, 1_000, file.as_bytes()[0]);
+            let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
+            tag.insert_text(ItemKey::Isrc, code.into());
+            tag.save_to_path(&f, lofty::config::WriteOptions::default()).unwrap();
+        }
+        let mut ix = MediaIndex::open(dir.path(), None);
+        ix.scan();
+        let of = |c: &str| ix.clips()[c].isrc.clone();
+        assert_eq!((of("a").as_deref(), of("b").as_deref(), of("c")), (Some("SEABC1234567"), Some("SEABC1234567"), None));
+        assert_eq!(ix.clips()["a"].json("a")["isrc"], "SEABC1234567");
     }
 
     /// Requirements: RP-111.
@@ -656,14 +756,45 @@ mod tests {
         let mut ix = MediaIndex::open(dir.path(), None);
         ix.scan();
         let (tx, rx) = mpsc::channel();
-        let _w = watch(Arc::new(Mutex::new(ix)), move |ch| tx.send(ch).unwrap()).unwrap();
+        let _w = watch(Arc::new(Mutex::new(ix)), move |n| tx.send(n).unwrap()).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), News::Read(MediaChange::default()), "the first look");
+        let changed = || match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(News::Changed(ch)) => ch,
+            n => panic!("{n:?}"),
+        };
         let t = Instant::now();
         wav(&dir.path().join("sfx/noise.wav"), 500, 6);
-        let ch = rx.recv_timeout(Duration::from_secs(5)).expect("a change");
+        let ch = changed();
         assert_eq!(names(&ch.added), ["sfx/noise"]);
         assert!(t.elapsed() < Duration::from_secs(2), "took {:?}", t.elapsed());
         fs::remove_file(dir.path().join("sfx/noise.wav")).unwrap();
-        let ch = rx.recv_timeout(Duration::from_secs(5)).expect("a change");
+        let ch = changed();
         assert_eq!(ch.removed, ["sfx/noise"]);
+    }
+
+    /// Requirements: RP-113 (#160).
+    #[test]
+    fn the_index_is_free_while_the_folder_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        wav(&dir.path().join("a.wav"), 1_000, 1);
+        let ix = Mutex::new(MediaIndex::open(dir.path(), None));
+        ix.lock().unwrap().scan();
+        for (i, f) in ["b.wav", "c.wav"].iter().enumerate() {
+            wav(&dir.path().join(f), 500, i as u8 + 2);
+        }
+        let mtime = ix.lock().unwrap().entry("a").unwrap().mtime;
+        let loud = Loudness { lufs: -20.0, peak: -3.0 };
+        let mut seen = Vec::new();
+        let change = rescan(&ix, &mut |n, of| {
+            seen.push((n, of));
+            // a song starts, and one is measured, while others are read
+            let mut ix = ix.try_lock().expect("the index is held");
+            assert!(ix.path("a").is_some());
+            ix.measured("a", mtime, loud, Some(120));
+        });
+        assert_eq!(seen, [(0, 2), (1, 2)]);
+        assert_eq!(names(&change.added), ["b", "c"], "a is no news");
+        let ix = ix.lock().unwrap();
+        assert_eq!((ix.entry("a").unwrap().loudness, ix.entry("a").unwrap().tempo), (Some(loud), Some(120)), "what was measured meanwhile is kept");
     }
 }

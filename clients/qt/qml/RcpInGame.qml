@@ -79,7 +79,7 @@ Rectangle {
                     source: Rcp; channel: RcpGame.music; light: RcpLook.light
                     target: RcpGame.loudnessOn ? RcpGame.loudness : 0
                     width: 118; height: 118; anchors.right: parent.right; anchors.verticalCenter: npCover.verticalCenter
-                    visible: !(np.n.has && (np.n.clip || "").startsWith("spotify:"))
+                    visible: !(np.n.has && (np.n.clip || "").match(/^(spotify|venue):/))
                 }
                 Item {
                     anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: meter.left; anchors.rightMargin: 14
