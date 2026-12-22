@@ -26,7 +26,10 @@ The Other Views Talk To The Server And Name The Pads
     Should Be Visible    plan-1-20
     ${title}=    Get Property    plan-1-20    title
     Should Be Equal    ${title}    Break music
-    # the header's scoreboard is the match's
+    # the score is In-game's alone (#168), and is corrected there
+    Should Not Be Visible    rcp-score
+    Take Screenshot    planning
+    Go To    in-game
     Text Should Be    rcp-score-home    0
     Click    rcp-score
     Click    rcp-score-home-plus
@@ -38,7 +41,6 @@ The Other Views Talk To The Server And Name The Pads
     RCP Log Should Contain    → MATCH SET PERIOD
     Click    rcp-score
     Should Not Be Visible    rcp-score-editor
-    Take Screenshot    planning
 
 F1 To F8 And Esc Act On The Other Views Too
     [Tags]    DC-37
@@ -556,6 +558,40 @@ The Pads Are The Tracks Of Planning
     ${after}=    Get Property    plan-1-70    y
     Should Be True    ${after} < ${before}
     Take Screenshot    planning-pads
+    # Esc lets go of it where it was
+    Drag And Hold    plan-1-70-head    plan-1-60-head
+    Should Be Visible    plan-pad-ghost
+    Press Key    Escape
+    Should Not Be Visible    plan-pad-ghost
+    Let Go    plan-1-60-head
+    # the lane that made room slides back
+    Sleep    0.3s
+    ${kept}=    Get Property    plan-1-70    y
+    Should Be Equal    ${kept}    ${after}
+    # the same in the timeline (#165)
+    Click    plan-view-timeline
+    ${before}=    Get Property    tl-1-70    y
+    Should Be True    ${before} > 0
+    Drag And Hold    tl-1-70-title    tl-1-60-title
+    Should Be Visible    tl-lane-ghost
+    Take Screenshot    timeline-lane-drag
+    Press Key    Escape
+    Should Not Be Visible    tl-lane-ghost
+    Let Go    tl-1-60-title
+    # the lane that made room slides back
+    Sleep    0.3s
+    ${kept}=    Get Property    tl-1-70    y
+    Should Be Equal    ${kept}    ${before}
+    Drag    tl-1-70-title    tl-1-60-title
+    ${after}=    Get Property    tl-1-70    y
+    Should Be Equal As Numbers    ${after}    0
+    Sleep    0.3s
+    Drag    tl-1-70-title    tl-1-60-title
+    ${after}=    Get Property    tl-1-70    y
+    Should Be Equal    ${after}    ${before}
+    Click    tl-1-70-title
+    Item Property Should Be    tl-1-70    chosen    true
+    Click    plan-view-covers
     # after its last song it stops, or starts over
     Item Property Should Be    plan-1-70-loop    on    false
     Click    plan-1-70-loop
@@ -573,12 +609,133 @@ The Pads Are The Tracks Of Planning
     RCP Send    PLAY 1-70 goals/rock-the-rink
     RCP Send    STOP 1-70
     Text Should Be    plan-1-70-0    ▶ Rock The Rink
-    # taken away on the second click, with the song it holds
-    Click    plan-1-70-off
-    Text Should Contain    plan-1-70-note    again
-    Click    plan-1-70-off
+    # one that plays for the arena is not taken by the bin (#170)
+    RCP Send    PLAY 1-70
+    Click    plan-1-70-head
+    Should Be Visible    plan-1-70-playing
+    Drag And Hold    plan-1-70-head    plan-1-50-head
+    Carry    plan-bin
+    Text Should Be    plan-bin-says    This lane plays
+    Let Go    plan-bin
+    Should Not Be Visible    lane-remove-title
+    RCP Send    STOP 1-70
+    Text Should Contain    plan-1-70-playing    PAUSED
+    Sleep    0.3s
+    # dragged to the bin, which pops up, and asked about: Keep and Esc keep it
+    Drag And Hold    plan-1-70-head    plan-1-50-head
+    Should Be Visible    plan-bin
+    Item Property Should Be    plan-bin    pop    1
+    Take Screenshot    bin-lane
+    Carry    plan-bin
+    Item Property Should Be    plan-bin    over    true
+    Text Should Be    plan-bin-says    Remove the lane
+    Sleep    0.2s
+    Take Screenshot    bin-lane-over
+    Let Go    plan-bin
+    Text Should Be    lane-remove-title    Remove the lane Timeout?
+    Text Should Be    lane-remove-note    Its song goes with it, but stays in Media.
+    Take Screenshot    bin-lane-asks
+    Click    lane-remove-no
+    Should Not Be Visible    lane-remove-title
+    Should Be Visible    plan-1-70
+    Sleep    0.3s
+    Drag And Hold    plan-1-70-head    plan-1-50-head
+    Carry    plan-bin
+    Let Go    plan-bin
+    Should Be Visible    lane-remove-title
+    Press Key    Escape
+    Should Not Be Visible    lane-remove-title
+    RCP Log Should Not Contain    → LANE REMOVE 1-70
+    # the same from the timeline, and yes: with the song it holds
+    Click    plan-view-timeline
+    Should Be Visible    tl-1-70
+    Drag And Hold    tl-1-70-title    tl-1-60-title
+    Carry    tl-bin
+    Text Should Be    tl-bin-says    Remove the lane
+    Let Go    tl-bin
+    Text Should Be    lane-remove-title    Remove the lane Timeout?
+    Click    lane-remove-yes
     RCP Log Should Contain    → LANE REMOVE 1-70
+    Should Not Be Visible    tl-1-70
+    Click    plan-view-covers
     Should Not Be Visible    plan-1-70
+
+A Lane Is Dragged By Its Empty Part Too
+    [Tags]    DC-61    DC-76
+    # the owner's choice (#165): the name or an empty part moves the lane, a song moves the song
+    Go To    planning
+    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    LOADBG 1-40 pause/warmup-mix
+    Should Be Visible    plan-1-40-0
+    # in the timeline an empty lane: a song may fill the other
+    FOR    ${view}    ${tab}    ${lane}    ${next}    IN
+    ...    plan    covers    1-40    1-50
+    ...    tl    timeline    1-50    1-60
+        Click    plan-view-${tab}
+        Should Be Visible    ${view}-${lane}
+        ${before}=    Get Property    ${view}-${lane}    y
+        ${other}=    Get Property    ${view}-${next}    y
+        Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
+        Item Property Should Be    ${view}-${lane}    carried    true
+        Sleep    0.2s
+        Take Screenshot    lane-by-empty-${view}
+        # Esc puts it back
+        Press Key    Escape
+        Item Property Should Be    ${view}-${lane}    carried    false
+        Let Go    ${view}-${next}-strip    at=0.97
+        Sleep    0.3s
+        ${kept}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${kept}    ${before}
+        Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
+        Let Go    ${view}-${next}-strip    at=0.97
+        ${after}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${after}    ${other}
+        Sleep    0.3s
+        # a click there only chooses
+        Click    ${view}-${next}-empty
+        Click    ${view}-${lane}-empty
+        Item Property Should Be    ${view}-${lane}    chosen    true
+        ${kept}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${kept}    ${after}
+        # back to where it was, for the next view
+        Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
+        Let Go    ${view}-${next}-strip    at=0.97
+        ${kept}=    Get Property    ${view}-${lane}    y
+        Should Be Equal    ${kept}    ${before}
+        Sleep    0.3s
+    END
+    Click    plan-view-covers
+    # and in the bin, as by its name
+    Drag And Hold    plan-1-40-strip    plan-1-50-strip    at=0.97    begin=0.97
+    Carry    plan-bin
+    Text Should Be    plan-bin-says    Remove the lane
+    Let Go    plan-bin
+    Click    lane-remove-no
+    Sleep    0.3s
+    # the lanes of Media: a drag moves one, a click still gives the ring
+    Go To    tracks
+    Should Be Visible    media-lane-1-40
+    ${before}=    Get Property    media-lane-1-40    y
+    ${other}=    Get Property    media-lane-1-50    y
+    Drag And Hold    media-lane-1-40    media-lane-1-50
+    Should Be Visible    media-lane-ghost
+    Sleep    0.2s
+    Take Screenshot    media-lane-drag
+    Press Key    Escape
+    Should Not Be Visible    media-lane-ghost
+    Let Go    media-lane-1-50
+    Sleep    0.3s
+    Drag    media-lane-1-40    media-lane-1-50
+    ${after}=    Get Property    media-lane-1-40    y
+    Should Be Equal    ${after}    ${other}
+    Sleep    0.3s
+    Drag    media-lane-1-40    media-lane-1-50
+    ${after}=    Get Property    media-lane-1-40    y
+    Should Be Equal    ${after}    ${before}
+    Click    media-lane-1-50
+    Should Be Visible    media-lane-1-50-ring
+    Go To    planning
+    RCP Send    CLEAR 1-40
 
 Shuffle Keeps The Order Of The Plan
     [Tags]    DC-61
@@ -992,10 +1149,12 @@ Sessions Set The Teams By Hand And List Them
     Type Into    team-away-name    Provstads IF
     Click    btn-teams
     RCP Log Should Contain    → MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"
-    # the header shows the short forms; the server made the away one from the name
+    # the server made the away short form from the name; In-game's score shows both
+    Text Should Be    team-away-short    PRO
+    Go To    in-game
     Text Should Be    rcp-score-homecode    TBY
     Text Should Be    rcp-score-awaycode    PRO
-    Text Should Be    team-away-short    PRO
+    Go To    sessions
     Type Into    session-name    Robot teams
     Click    btn-saveas
     Text Should Be    session-0-name    Robot teams
@@ -1142,3 +1301,80 @@ New Game Clears The Played Marks
     Text Should Be    btn-newgame    Click again: new game
     Click    btn-newgame
     RCP Log Should Contain    → SESSION
+
+The Song List Is Shown As A List, With Covers Or As A Grid, And Sorted
+    [Tags]    DC-77
+    Go To    tracks
+    Type Into    media-search    ${EMPTY}
+    # each song has its style and tempo; what is not known is a line
+    Click    media-sort
+    Click    media-sort-tempo
+    Text Should Be    media-song-0    Organ Loop
+    Text Should Be    media-song-0-facts    Organ · 96 BPM
+    # the same again: the other way, and those without a tempo stay last
+    Click    media-sort-tempo
+    Text Should Be    media-song-0    Rock The Rink
+    Text Should Be    media-song-0-facts    Rock · 142 BPM
+    Text Should Be    media-song-3-facts    –
+    Press Key    Escape    item=view-tracks
+    Take Screenshot    songs-covers
+    Click    media-view-list
+    Text Should Be    media-song-0    Rock The Rink
+    Should Not Be Visible    media-song-0-facts
+    Take Screenshot    songs-list
+    Click    media-view-grid
+    Click    media-song-1
+    Text Should Be    edit-title    Warmup Mix
+    Text Should Contain    edit-facts    Electronic · 124 BPM
+    Take Screenshot    songs-grid
+    # the Set list's is the same one
+    Go To    planning
+    Text Should Be    plan-song-0    Rock The Rink
+    Should Not Be Visible    plan-song-0-facts
+    Click    plan-view-covers
+    Click    plan-sort
+    Click    plan-sort-artist
+    Press Key    Escape    item=view-planning
+    Text Should Be    plan-song-0    Away Horn
+
+The Song List Is Filtered, And The Filter Is Seen
+    [Tags]    DC-78
+    Go To    tracks
+    Text Should Be    media-tip    5 songs
+    Click    media-filter
+    Click    media-filter-style-Rock
+    Text Should Be    media-tip    1 of 5 songs
+    Text Should Be    media-song-0    Rock The Rink
+    Click    media-filter-style-Electronic
+    Text Should Be    media-tip    2 of 5 songs
+    Take Screenshot    songs-filter
+    # a tempo: from the right end down to the middle
+    Click    media-filter-tempo    at=0.5
+    Text Should Be    media-tip    1 of 5 songs
+    Text Should Be    media-song-0    Warmup Mix
+    # closed, each filter is a chip that takes it away
+    Click    media-filter
+    Text Should Be    media-chip-styles    Rock, Electronic
+    Text Should Contain    media-chip-tempo    BPM
+    Click    media-chip-styles
+    Should Not Be Visible    media-chip-styles
+    Text Should Be    media-tip    2 of 5 songs
+    # the Set list has the same filter
+    Go To    planning
+    Text Should Contain    plan-tip    2 of 5 songs
+    Click    plan-chip-tempo
+    Text Should Contain    plan-tip    5 songs
+    # used in a lane, or not
+    RCP Send    LOADBG 1-30 sfx/make-some-noise
+    Click    plan-filter
+    Click    plan-filter-used-out
+    Type Into    plan-search    noise
+    Text Should Be    plan-tip    Nothing found.
+    Click    plan-filter-used-in
+    Text Should Be    plan-song-0    Make Some Noise
+    Click    plan-filter-from-spotify
+    Text Should Be    plan-tip    Nothing found.
+    Click    plan-filter-clear
+    Click    plan-filter
+    Type Into    plan-search    ${EMPTY}
+    RCP Send    CLEAR 1-30 PLAN 1

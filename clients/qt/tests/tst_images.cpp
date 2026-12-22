@@ -31,6 +31,17 @@ private slots:
         QCOMPARE(img, CoverProvider::cover("AC/DC #1?", 40, false));
     }
 
+    // Requirements: DC-77.
+    void aSongsMarkIsAFolderOrSpotifys() {
+        QSize size;
+        RcpMarkProvider marks;
+        const QImage folder = marks.requestImage("folder/14/ff0000", &size, {}), spotify = marks.requestImage("spotify/14/ff0000", &size, {});
+        QCOMPARE(size, QSize(28, 28)); // twice the size, for scaled screens
+        QCOMPARE(QColor(folder.pixel(4, 14)), QColor(255, 0, 0)); // its left side, in the colour asked for
+        QCOMPARE(qAlpha(folder.pixel(14, 15)), 0);
+        QCOMPARE(QColor(spotify.pixel(14, 2)), QColor(0x1e, 0xd7, 0x60));
+    }
+
     // Requirements: DC-52. A real cover fills the square (its middle part), rounded, gray once played; the cache
     // reads a data: address and tells when it is in.
     void aRealCoverIsDrawnRoundedAndGray() {

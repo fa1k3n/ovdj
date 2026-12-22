@@ -10,8 +10,11 @@ use rcp::state::{DiskStore, STATE_FILE};
 use serde_json::Value;
 
 fn data() -> PathBuf {
+    // a number too: tests that start in the same tick of the clock each have their own
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let i = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    std::env::temp_dir().join(format!("ovdj-restart-{}-{n}", std::process::id()))
+    std::env::temp_dir().join(format!("ovdj-restart-{}-{n}-{i}", std::process::id()))
 }
 
 /// A server starting on DATA, as `main` does it, with the venue's channels 1 and 2 and no lanes (#47): the hub, and
@@ -22,8 +25,8 @@ fn start(data: &Path) -> (Hub, Option<String>) {
 
 /// The same, with lanes there at the start (as after a game type was loaded): the first start of a test.
 fn start_with(data: &Path, mut core: Core) -> (Hub, Option<String>) {
-    core.media.insert("goals/glory".into(), ClipInfo { length: 198_000, title: None, artist: None, art: None });
-    core.media.insert("pause/organ".into(), ClipInfo { length: 60_000, title: None, artist: None, art: None });
+    core.media.insert("goals/glory".into(), ClipInfo { length: 198_000, title: None, artist: None, art: None, ..Default::default() });
+    core.media.insert("pause/organ".into(), ClipInfo { length: 60_000, title: None, artist: None, art: None, ..Default::default() });
     let (store, loaded) = DiskStore::open(data).unwrap();
     let mut hub = Hub::new(core).with_store(Box::new(store));
     let warning = match loaded {

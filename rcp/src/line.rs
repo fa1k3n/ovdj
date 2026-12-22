@@ -335,6 +335,8 @@ pub enum Command {
         curve: Option<Curve>,
     },
     Cls(Option<String>),
+    /// `MEDIA LIST` (#134): every file as `CINF` gives it, a line each.
+    MediaList,
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -387,6 +389,7 @@ impl Command {
                 | Command::Unsubscribe
                 | Command::Info(_)
                 | Command::Cls(_)
+                | Command::MediaList
                 | Command::Cinf(_)
                 | Command::Waveform(..)
                 | Command::Thumbnail(_) => true,
@@ -789,6 +792,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             Command::Mixer { addr, prop, level: lv, ms }
         }
         "CLS" => Command::Cls(p.first().cloned()),
+        "MEDIA" => {
+            none_after(1)?;
+            match p.first() {
+                Some(w) if w.eq_ignore_ascii_case("LIST") => Command::MediaList,
+                Some(_) => return Err(Refusal::Bad),
+                None => return Err(Refusal::Missing),
+            }
+        }
         "CINF" => Command::Cinf(p.first().ok_or(Refusal::Missing)?.clone()),
         "WAVEFORM" => {
             let clip = p.first().ok_or(Refusal::Missing)?.clone();
@@ -1344,6 +1355,7 @@ mod tests {
             "SUBSCRIBE",
             "INFO",
             "CLS",
+            "MEDIA LIST",
             "MIXER 1 DUCK",
             "MATCH LOG",
             "SESSION LIST",

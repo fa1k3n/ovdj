@@ -12,7 +12,7 @@ Item {
     id: v
     objectName: "view-tracks"
     property string clip: ""
-    readonly property var found: (Rcp.tracksRev, Rcp.clips, RcpViews.linked, RcpViews.library(search.text))
+    readonly property var found: list.songs
     readonly property var song: found.find(s => s.clip === clip) || found[0] || null
     readonly property string picked: song ? song.clip : ""
     readonly property bool spotify: picked.startsWith("spotify:")
@@ -37,7 +37,7 @@ Item {
     }
     property bool opened: false
     property bool touched: false // the list stays where the user has it
-    function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched && i >= 0) list.positionViewAtIndex(i, ListView.Center) }
+    function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched) list.show(i, true) }
     onFoundChanged: if (!touched) Qt.callLater(inSight)
     Component.onCompleted: { clip = sounding[0] || RcpViews.mediaSong; opened = true; if (picked) RcpViews.mediaSong = picked; Qt.callLater(inSight); Qt.callLater(v.forceActiveFocus) }
     onPickedChanged: { if (opened && picked) RcpViews.mediaSong = picked; line = -1; if (ear && ear.preview && heard) RcpViews.stopPreview(heard) }
@@ -83,7 +83,7 @@ Item {
             const s = v.found[v.found.findIndex(x => x.clip === v.picked) + by], on = going
             if (!s) return
             v.clip = s.clip
-            list.positionViewAtIndex(v.found.indexOf(s), ListView.Contain)
+            list.show(v.found.findIndex(x => x.clip === s.clip), false)
             if (on) v.listen(v.own.in)
         }
     }
@@ -114,13 +114,17 @@ Item {
     }
     function drop(p) { aim(p); const to = target; letGo(); if (to) RcpViews.add(to, picked) }
     function letGo() { held = false; target = "" }
+    // a lane itself in the hand: moved up or down among the others (#165); there is no bin here
+    property var lifted: null
+    property bool binned: false
+    function overBin(p) { return false }
     Timer { // near its ends the column scrolls
-        interval: 16; repeat: true; running: v.held && names.contentHeight > names.height
+        interval: 16; repeat: true; running: (v.held || !!v.lifted) && names.contentHeight > names.height
         onTriggered: {
             const y = names.mapFromItem(v, v.hand.x, v.hand.y)
             if (y.x < 0 || y.x > names.width) return
             names.contentY = Math.max(0, Math.min(names.contentHeight - names.height, names.contentY + (y.y < 40 ? -6 : y.y > names.height - 40 ? 6 : 0)))
-            v.aim(v.hand)
+            v.lifted ? v.lifted.grip.follow() : v.aim(v.hand)
         }
     }
     readonly property string ring: lanes.some(l => l.addr === RcpViews.mediaLane) ? RcpViews.mediaLane : ""
@@ -132,7 +136,7 @@ Item {
     }
 
     focus: true
-    Keys.onEscapePressed: e => { e.accepted = wave.mode !== ""; wave.cancel() }
+    Keys.onEscapePressed: e => { e.accepted = wave.mode !== "" || !!lifted; if (lifted) lifted.grip.letGo(); wave.cancel() }
     Keys.onPressed: e => {
         const f = v.Window.activeFocusItem
         if (!song || (f && f.hasOwnProperty("echoMode"))) return
@@ -157,51 +161,17 @@ Item {
     Panel {
         id: shelf
         width: v.narrow ? 270 : Math.max(300, Math.min(420, parent.width * .27)); height: parent.height
-        Field {
-            id: search
-            objectName: "media-search"
-            width: parent.width
-            placeholderText: qsTr("Search, or paste a link")
-            readonly property bool isLink: /^(http|spotify:)/i.test(text.trim())
-            onTextEdited: v.touched = true
-            onTextChanged: if (/^(http|spotify:)/i.test(text.trim())) RcpViews.lookUp(text) // not isLink: it may not have followed yet
-        }
-        ListView {
+        SongList {
             id: list
-            anchors.top: search.bottom; anchors.topMargin: 8; anchors.bottom: tip.top; anchors.bottomMargin: 8
-            width: parent.width
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
-            model: v.found
-            onMovementStarted: v.touched = true
-            delegate: Rectangle {
-                id: row
-                required property var modelData
-                required property int index
-                readonly property var p: RcpViews.points[modelData.clip]
-                readonly property bool on: modelData.clip === v.picked
-                objectName: "media-song-" + index
-                property string text: modelData.title
-                width: list.width; height: 52; radius: Rink.radius / 2
-                color: on ? Rink.panel2 : over.containsMouse ? Qt.alpha(Rink.line, .5) : "transparent"
-                border.width: on ? 1 : 0; border.color: Rink.acc
-                RcpCover { id: pic; x: 6; visible: AppSettings.covers; song: row.modelData.clip; side: 38; radius: 6; anchors.verticalCenter: parent.verticalCenter }
-                Column {
-                    anchors.left: pic.visible ? pic.right : parent.left; anchors.leftMargin: 10; anchors.right: len.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                    Txt { width: parent.width; text: row.modelData.title; px: 14; font.weight: Font.Medium; color: Rink.strong }
-                    PlayingMark { objectName: row.objectName + "-playing"; visible: v.sounding.includes(row.modelData.clip); px: 11; tint: Rink.acc; text: qsTr("playing")
-                                  moving: RcpViews.lanes.some(l => l.sounds && !l.paused) }
-                    Txt { objectName: row.objectName + "-points"; visible: !!row.p; width: parent.width; px: 11; num: true; color: Rink.mute
-                          text: row.p ? Util.fmt1(row.p.in) + " – " + (row.p.out > 0 ? Util.fmt1(row.p.out) : qsTr("end")) : "" }
-                }
-                Txt { id: len; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: row.modelData.length ? Util.fmt(row.modelData.length) : ""; num: true; px: 12; color: Rink.mute }
-                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: m => { v.touched = true; v.clip = row.modelData.clip; v.forceActiveFocus(); if (m.button === Qt.RightButton) menu.openAt(mapToItem(v, m.x, m.y)) } }
+            name: "media"
+            anchors.fill: parent
+            picked: v.picked; sounding: v.sounding; moving: RcpViews.lanes.some(l => l.sounds && !l.paused)
+            onTouched: v.touched = true
+            hand: MouseArea {
+                hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: m => { v.touched = true; v.clip = parent.song.clip; v.forceActiveFocus(); if (m.button === Qt.RightButton) menu.openAt(mapToItem(v, m.x, m.y)) }
             }
         }
-        Txt { id: tip; objectName: "media-tip"; anchors.bottom: parent.bottom; width: parent.width; px: 13; color: Rink.mute; wrapMode: Text.Wrap
-              text: list.count ? (list.count === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(list.count)) : search.isLink ? qsTr("Looking up the link …") : search.text ? qsTr("Nothing found.") : qsTr("The music folder is empty.") }
     }
 
     // a right click on a song: added to a lane without going there
@@ -248,8 +218,33 @@ Item {
             ScrollBar.vertical: ScrollBar { }
             // by number: a lane that changes under the hand is still the same row
             model: v.lanes.length
+            // where the lane in the hand lands
+            Rectangle {
+                parent: names.contentItem
+                objectName: "media-lane-ghost"
+                visible: !!v.lifted
+                width: names.width; height: 52; radius: 9
+                y: v.lifted ? (v.lifted.index + v.lifted.by) * (height + names.spacing) : 0
+                color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .18) : "transparent"
+                border.width: 2; border.color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .6) : "transparent"
+            }
             delegate: Rectangle {
                 id: lane
+                readonly property color tint: Rink.lane(s.color)
+                property var grip: null // what it is held by
+                readonly property bool carried: v.lifted === lane
+                property real dy: 0
+                readonly property int by: Math.max(-index, Math.min(v.lanes.length - 1 - index, Math.round(dy / (height + names.spacing))))
+                z: carried ? 10 : 1
+                opacity: carried ? .9 : 1
+                // the others make room for the one in the hand
+                readonly property real aside: {
+                    const l = v.lifted, step = height + names.spacing
+                    return !l || l === lane ? 0 : index > l.index && index <= l.index + l.by ? -step : index < l.index && index >= l.index + l.by ? step : 0
+                }
+                transform: Translate { y: lane.dy + lane.slide }
+                property real slide: aside
+                Behavior on slide { enabled: !!v.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                 required property int index
                 readonly property var s: v.lanes[index] || ({ addr: "", name: "", color: "", mixes: [] })
                 readonly property bool aimed: v.held && v.target === s.addr
@@ -257,7 +252,7 @@ Item {
                 objectName: "media-lane-" + s.addr
                 property string text: s.name
                 width: names.width; height: 52; radius: 9
-                color: aimed ? Rink.mix(Rink.lane(s.color), Rink.panel, .22) : on.containsMouse ? Qt.alpha(Rink.line, .5) : "transparent"
+                color: aimed || carried ? Rink.mix(tint, Rink.panel, .22) : on.containsMouse ? Qt.alpha(Rink.line, .5) : "transparent"
                 Shape {
                     anchors.fill: parent; visible: lane.aimed
                     ShapePath {
@@ -280,7 +275,13 @@ Item {
                     width: 20; height: 20; radius: 10; color: "transparent"; border.width: 2; border.color: Rink.strong
                     Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Rink.strong }
                 }
-                MouseArea { id: on; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { RcpViews.mediaLane = lane.s.addr; v.forceActiveFocus() } }
+                LaneHead {
+                    id: on
+                    anchors.fill: parent
+                    view: v; lane: parent; column: names.contentItem
+                    onTapped: { RcpViews.mediaLane = lane.s.addr; v.forceActiveFocus() }
+                    onMoved: by => GameTypes.movePad(lane.s.addr, by)
+                }
             }
         }
         Txt { id: how; x: 6; anchors.bottom: parent.bottom; width: parent.width - 12; px: 12; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.15
@@ -361,7 +362,12 @@ Item {
                 Column {
                     anchors.left: pic.visible ? pic.right : parent.left; anchors.leftMargin: pic.visible ? 12 : 0; anchors.right: values.left; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                     Txt { objectName: "edit-title"; width: parent.width; text: v.song ? v.song.title : ""; color: Rink.strong; px: 19; font.weight: Font.Bold }
-                    Txt { width: parent.width; text: (v.spotify ? "Spotify" : qsTr("music folder")) + (v.length ? " · " + Util.fmt1(v.length) : ""); color: Rink.mute; px: 13; num: true }
+                    Item {
+                        width: parent.width; height: 17
+                        SourceMark { id: from; objectName: "edit-from"; spotify: v.spotify; size: 14; anchors.verticalCenter: parent.verticalCenter }
+                        Txt { objectName: "edit-facts"; anchors.left: from.right; anchors.leftMargin: 6; anchors.right: parent.right; height: parent.height; color: Rink.mute; px: 13; num: true
+                              text: (from.over || !v.song ? [from.text] : [v.song.more, v.song.style, v.song.tempo ? v.song.tempo + " BPM" : "", v.length ? Util.fmt1(v.length) : ""]).filter(x => x).join(" · ") }
+                    }
                 }
                 Row {
                     id: values

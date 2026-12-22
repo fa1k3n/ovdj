@@ -23,6 +23,12 @@ private slots:
         QVERIFY(!s.deck());
         QVERIFY(s.mediaLanes()); // a new user sees where songs go (DC-76)
         QCOMPARE(s.songHeight(), 100);
+        QCOMPARE(s.songView() + s.songSort(), "coversartist");
+        s.setSongView("grid");
+        s.setSongView("shelf"); // no such view
+        s.setSongSort("tempo");
+        s.setSongSort("mood");
+        s.setSongDown(true);
     }
     void remembersTheChoices() {
         {
@@ -45,6 +51,8 @@ private slots:
         QVERIFY(!again.covers());
         QVERIFY(!again.mediaLanes());
         QCOMPARE(again.songHeight(), 30);
+        QCOMPARE(again.songView() + again.songSort(), "gridtempo");
+        QVERIFY(again.songDown());
         QCOMPARE(again.rcpAddress(), "nuc.local:5270");
         QVERIFY(again.deck());
     }

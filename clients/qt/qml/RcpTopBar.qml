@@ -1,11 +1,10 @@
 import QtQuick
 import Puckspin.Core
 
-// The bar over every view, as In-game's approved mockups: the match, the date and time, the server, full screen.
+// The bar over every view, as In-game's approved mockups: the date and time, the server, full screen.
 Rectangle {
     id: bar
-    readonly property bool offline: !RcpGame.up
-    // In-game: the landscape rises behind it, and the score is in the Game sheet's strip
+    // In-game: the landscape rises behind it. The score is In-game's alone, in the Game sheet's strip (#168)
     property bool open: false
     height: 70
     color: open ? "transparent" : RcpLook.bar
@@ -19,7 +18,6 @@ Rectangle {
             Text { text: "Hockey music planner"; color: RcpLook.acc; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
         }
     }
-    Loader { active: !bar.open; anchors.horizontalCenter: parent.horizontalCenter; sourceComponent: Component { RcpScore { height: 70; opacity: bar.offline ? .35 : 1; enabled: !bar.offline } } }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
         spacing: bar.width < 1400 ? 14 : 22

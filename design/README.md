@@ -37,6 +37,14 @@ loudness in the middle (a decimal LUFS), a ring for the peak now (−48 to 0 dBF
 a line at the highest recent peak that is held and then falls slowly, and under it the level aimed at in Setup. Not
 shown while a Spotify song plays: Spotify's sound is never measured. The time and Pause move to its left.
 
+## The song list: views and filters (#134, 2026-12-22)
+
+`mockup-134/index.html` (over screenshots of Media and the Set list with invented songs), rendered by
+`mockup-134/shoot.mjs` to `ux/134-views.png`, `-media.png` and `-setlist.png`: the song list as a plain list, with
+covers, or as a grid of covers; Filter (from, style, tempo, length, used) and the sorting under the search; a mark on
+every song for where it comes from. In the Set list's lanes only Spotify's songs are marked. Agreed by the owner on 2026-12-22; as built: `ux/134-built-list.png`,
+`-grid.png`, `-filter.png`, `-setlist.png`, `-timeline.png` and `-small-light.png`.
+
 ## The Lanes column of Media (#181, 2026-12-22)
 
 `mockup-181/index.html` (over a screenshot of Media with invented songs), rendered by `mockup-181/shoot.mjs` to

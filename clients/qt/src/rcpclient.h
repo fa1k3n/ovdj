@@ -137,7 +137,19 @@ public:
         QString artist;
         qint64 length = 0;
         QString art;
+        qint64 added = 0;
     };
+    /// What the server knows of a file (MEDIA LIST, #134); a Spotify track has only `added`.
+    struct Facts {
+        QString title, artist, style;
+        int tempo = 0;
+        qint64 added = 0;
+    };
+    Facts facts(const QString &clip) const {
+        if (const auto t = m_tracks.constFind(clip); t != m_tracks.cend() && clip.startsWith("spotify:"))
+            return {t->title, t->artist, {}, 0, t->added};
+        return m_facts.value(clip);
+    }
     /// Every clip whose title is known, by title.
     QList<Track> tracks() const;
     /// Learn titles from a reply: `201 STREAMING` with a link's tracks, `201 CINF`, `200 STREAMING` (the list).
@@ -156,6 +168,8 @@ signals:
     void clipsChanged();
     void sessionsChanged();
     void tracksChanged();
+    /// Styles, tempos and the like of the files are known, or news; tempos being measured come together, once a second.
+    void factsChanged();
     void artChanged();
     /// A line written, without its REQ tag; `req` is the tag's id; `keepalive` for the keepalive PING.
     void sentLine(const QString &line, const QString &req, bool keepalive);
@@ -179,6 +193,7 @@ private:
     void handle(RcpMessage m);
     void applyEvent(const QString &name, QJsonObject body);
     void refreshClips();
+    void refreshFacts();
     void refreshSessions();
     void refreshTracks();
     /// Ask for the tracks again when an event names a streaming track not known yet (once per track).
@@ -210,6 +225,8 @@ private:
     QJsonArray m_sessionList;
     QHash<QString, qint64> m_clipLen;
     QHash<QString, Track> m_tracks;
+    QHash<QString, Facts> m_facts;
+    QTimer m_factsSoon;
     int m_tracksRev = 0;
     /// Streaming tracks an event named before they were known: asked about once.
     QSet<QString> m_asked;

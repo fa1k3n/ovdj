@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
@@ -46,6 +47,9 @@ class RcpViews : public QObject {
     Q_PROPERTY(QVariantMap gains READ gains NOTIFY changed)
     /// The clips the last link looked up gave (Planning).
     Q_PROPERTY(QStringList linked READ linked NOTIFY linkedChanged)
+    Q_PROPERTY(QVariantMap songFilter READ songFilter NOTIFY songsChanged)
+    Q_PROPERTY(QVariantList styles READ styles NOTIFY songsChanged)
+    Q_PROPERTY(int songsRev READ songsRev NOTIFY songsChanged)
     /// Each song's own in and out points (#122), by clip: {in, out} in s, 0 for none.
     Q_PROPERTY(QVariantMap points READ points NOTIFY changed)
     /// The song Media had last, to begin with when nothing plays (#138); empty at start.
@@ -87,9 +91,24 @@ public:
     Q_INVOKABLE void removeMix(const QString &addr, int mix);
     /// Puts a song before mix `before` of a lane.
     Q_INVOKABLE void dropSong(const QString &clip, const QString &to, int before);
-    /// The songs to drag in: the music folder and the Spotify tracks known, those with every word of `text` (all without
-    /// words), or what the link in it gave: {clip, title, length}.
-    Q_INVOKABLE QVariantList library(const QString &text) const;
+    // ---- the song list (#134), Media's and the Set list's
+    /// The songs of the music folder and the Spotify tracks known, those with every word of `text` (all without words) that
+    /// the filter lets through, or, whatever the filter, what the link in it gave: {clip, title, name, artist, more, length,
+    /// style, tempo, spotify}. `sort`: "name", "artist", "length", "tempo" or "added", else as the server has them; `down`:
+    /// the other way. What a song has no value for comes last, both ways.
+    Q_INVOKABLE QVariantList library(const QString &text, const QString &sort = {}, bool down = false) const;
+    /// How many songs there are, whatever the filter.
+    Q_INVOKABLE int librarySize() const;
+    /// What the list is narrowed to, only what is set: `from` "file" or "spotify"; `styles`, "" for songs without one;
+    /// `tempoFrom`, `tempoTo`, `lengthFrom`, `lengthTo` (s); `used` "in" or "out" of the lanes. Not kept for the next start:
+    /// songs would seem to be gone.
+    QVariantMap songFilter() const { return m_filter; }
+    Q_INVOKABLE void setSongFilter(const QString &what, const QVariant &value);
+    Q_INVOKABLE void clearSongFilter();
+    /// Every style there is, the most used first: {name, count}; the songs without one last, named "".
+    QVariantList styles() const;
+    /// Goes up when the songs, what is known of them, or the filter change.
+    int songsRev() const { return m_songsRev; }
     /// Asks the server for a link's tracks; they come in `linked`.
     Q_INVOKABLE void lookUp(const QString &link);
     QStringList linked() const { return m_linked; }
@@ -197,6 +216,7 @@ signals:
     void scoreChanged();
     void waveformsChanged();
     void linkedChanged();
+    void songsChanged();
     void mediaSongChanged();
     void mediaLaneChanged();
     void toast(const QString &text);
@@ -221,6 +241,11 @@ private:
     QHash<QString, QVariantList> m_parts;
     void replace(const QString &addr, int entry, const QJsonObject &e, const QString &what);
     QStringList m_linked;
+    QVariantMap m_filter;
+    int m_songsRev = 0;
+    void songsNews();
+    /// Every song in some lane.
+    QSet<QString> used() const;
     QString m_mediaSong, m_mediaLane;
     QString m_link;
     QString songTitle(const QString &clip) const;

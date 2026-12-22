@@ -526,7 +526,7 @@ mod tests {
     use crate::hub::{Hub, Out};
 
     fn clip(len: u64) -> ClipInfo {
-        ClipInfo { length: len, title: None, artist: None, art: None }
+        ClipInfo { length: len, title: None, artist: None, art: None, ..Default::default() }
     }
 
     fn hub() -> Hub {
