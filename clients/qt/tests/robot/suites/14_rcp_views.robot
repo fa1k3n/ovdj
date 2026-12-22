@@ -1167,7 +1167,7 @@ Sessions Set The Teams By Hand And List Them
 
 Settings Choose What Feeds The Match And The Game On OVR
     [Tags]    DC-48    DC-81
-    Go To    settings
+    Go To Setup    game
     # what feeds each section is the server's: this one is built without OVR and says so
     Click    feed-matchdata-ovr
     RCP Log Should Contain    → MATCH MATCHDATA OVR
@@ -1182,17 +1182,16 @@ Settings Choose What Feeds The Match And The Game On OVR
 
 Settings Show The Server And Spotify Through It
     [Tags]    DC-41
-    Go To    settings
+    Go To Setup    server
     Text Should Contain    server-status    Connected to 127.0.0.1:
     # the server's Spotify, whether or not it is built with it (logging in: 16_rcp_spotify.robot)
+    Go To Setup    spotify
     Should Be Visible    spotify-status
-    Should Be Visible    toggle-deck
-    Should Be Visible    padtext-medium
     Take Screenshot    settings
 
 The Venue's Songs Are Saved To A USB Stick
     [Tags]    DC-82
-    Go To    settings
+    Go To Setup    venues
     Text Should Contain    venue-note    Plug in a USB stick
     Plug In USB Stick    DJ STICK
     Should Be Visible    venue-save-0    timeout=5s
@@ -1211,7 +1210,7 @@ The Venue's Songs Are Saved To A USB Stick
 
 The Songs Are Made Equally Loud From Setup
     [Tags]    DC-63
-    Go To    settings
+    Go To Setup    sound
     Text Should Be    loudness-text    -18 LUFS
     Click    toggle-loudness
     RCP Log Should Contain    → MIXER 1 LOUDNESS -18

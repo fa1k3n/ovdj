@@ -145,7 +145,7 @@ Window {
                 // the venue planned for, and how old its list is (#178)
                 Txt { objectName: "footer-venue"; visible: !!Venues.planned.venue; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Venues.planned.old ? Rink.warn : Rink.mute
                       text: Venues.planned.venue ? qsTr("Planning for %1 · songs %2").arg(Venues.planned.venue).arg(Venues.planned.age) : ""
-                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go("settings") } }
+                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "venues"; win.go("settings") } } }
                 // Spotify's status, from every controller (SP-05)
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
                     readonly property string st: RcpViews.spotify.state || ""

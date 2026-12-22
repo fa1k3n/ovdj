@@ -164,6 +164,10 @@ The Sound Output Lost Shows Loudly
     Text Should Contain    rcp-sound-banner    Sound output lost — Scarlett 2i2 USB: The USB card was pulled
     Text Should Be    rcp-soundstate    Lost
     Take Screenshot    sound-lost
+    # the tab in Setup has a dot too (DC-85)
+    Go To    settings
+    Should Be Visible    setup-wrong-sound
+    Go To    in-game
     Fake    /fake/output?state=ok
     Should Not Be Visible    rcp-sound-banner
 
@@ -195,7 +199,7 @@ The Standby Output Is Offered When The Sound Is Lost And Switching Back Is One B
 Switch At Once Takes The Standby Without Asking
     [Tags]    DC-34
     Resize Window    1366    1000
-    Go To    settings
+    Go To Setup    sound
     Click    standby-auto
     Take Screenshot    standby-setting
     Wait Until Keyword Succeeds    3s    0.1s    Property Should Be    standby-auto    kind    acc
@@ -213,7 +217,7 @@ Switch At Once Takes The Standby Without Asking
     Click    rcp-sound-button
     Should Not Be Visible    rcp-sound-banner
     Resize Window    1366    1000
-    Go To    settings
+    Go To Setup    sound
     Click    standby-ask
     Go To    in-game
     Resize Window    1366    768

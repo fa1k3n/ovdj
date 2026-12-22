@@ -10,7 +10,7 @@ Test Teardown     Screenshot If Failed
 *** Keywords ***
 Start At Home
     Start Puckspin    --spotify-sim
-    Go To    settings
+    Go To Setup    spotify
     Click    spotify-login
     ${page}=    Wait Until Keyword Succeeds    3s    0.1s    Client Opened Page
     ${state}=    Evaluate    re.search("state=([^&]+)", $page).group(1)    modules=re
@@ -22,6 +22,7 @@ Start At Home
 A Venue's List Is Read From A Stick
     [Tags]    DC-83
     Should Not Be Visible    footer-venue
+    Go To Setup    venues
     Plug In USB Stick    DJ STICK
     Put Song List On Stick    DJ STICK    Brinken
     Text Should Be    venue-read-0    Read Brinken songs    timeout=5s
@@ -30,6 +31,10 @@ A Venue's List Is Read From A Stick
     Text Should Be    venue-at-0    Brinken
     Text Should Contain    venue-at-0-age    made 2 days ago
     Text Should Contain    footer-venue    Planning for Brinken
+    # the footer's words lead to its tab (DC-85)
+    Go To Setup    look
+    Click    footer-venue
+    Should Be Visible    setup-venues
     Take Screenshot    venues-setup
 
 A Venue's Song Is Planned Before It Can Be Heard
@@ -93,7 +98,7 @@ What The Venue Lacks Is Marked And Can Be Used
 
 No Venue Is Planned For Any More
     [Tags]    DC-83
-    Go To    settings
+    Go To Setup    venues
     Click    venue-at-0-use
     RCP Log Should Contain    → VENUE USE NONE
     Should Not Be Visible    footer-venue
