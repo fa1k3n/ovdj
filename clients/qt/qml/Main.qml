@@ -65,7 +65,7 @@ Window {
         // F1–F8, Space, Esc (DC-06); not while typing
         Keys.onPressed: (e) => {
             const f = win.activeFocusItem
-            if (f && f.hasOwnProperty("echoMode")) return
+            if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
             else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
@@ -145,7 +145,7 @@ Window {
                 // the venue planned for, and how old its list is (#178)
                 Txt { objectName: "footer-venue"; visible: !!Venues.planned.venue; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Venues.planned.old ? Rink.warn : Rink.mute
                       text: Venues.planned.venue ? qsTr("Planning for %1 · songs %2").arg(Venues.planned.venue).arg(Venues.planned.age) : ""
-                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go("settings") } }
+                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "venues"; win.go("settings") } } }
                 // Spotify's status, from every controller (SP-05)
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
                     readonly property string st: RcpViews.spotify.state || ""

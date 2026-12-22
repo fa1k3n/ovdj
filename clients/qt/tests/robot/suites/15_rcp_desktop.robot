@@ -55,12 +55,12 @@ A Change From Another RCP Client Shows Within A Second
 
 Every Skin Can Be Chosen And Is Remembered
     [Tags]    DC-10
-    Go To    settings
+    Go To Setup    look
     FOR    ${skin}    IN    dark    light
         Choose Skin    ${skin}
         Go To    planning
         Take Screenshot    ${skin}
-        Go To    settings
+        Go To Setup    look
     END
     Choose Skin    light
     Restart The Client
@@ -97,9 +97,52 @@ Full Screen Goes On And Off And Is Remembered
     Press Key    F11    item=view-tracks
     Client Setting Should Be    fullScreen    false
 
+Setup Is In Tabs And Opens On The One Last Open
+    [Tags]    DC-85
+    Go To    settings
+    FOR    ${tab}    IN    server    sound    game    venues    deck    spotify    look
+        Click    setup-tab-${tab}
+        Should Be Visible    setup-${tab}
+        Take Screenshot    setup-${tab}
+    END
+    Should Not Be Visible    setup-server
+    # what is typed and not sent is still there after a look at another tab
+    Click    setup-tab-server
+    Type Into    server-url    not.sent
+    Click    setup-tab-sound
+    Click    setup-tab-server
+    Text Should Be    server-url    not.sent
+    # the arrow keys go along the row
+    Press Key    Right    item=setup-tab-server
+    Should Be Visible    setup-sound
+    Should Be Visible    standby-ask
+    Go To    planning
+    Go To    settings
+    Should Be Visible    setup-sound
+    Restart The Client
+    Go To    settings
+    Should Be Visible    setup-sound
+
+A Dot Says Which Tab Has Something Wrong
+    [Tags]    DC-85
+    Go To Setup    server
+    FOR    ${tab}    IN    server    game    venues    deck    spotify    look
+        Should Not Be Visible    setup-wrong-${tab}
+    END
+    Type Into    server-url    127.0.0.1:1
+    Click    btn-connect
+    Should Be Visible    setup-wrong-server
+    # what only the server knows is not guessed at while it is away
+    Should Not Be Visible    setup-wrong-sound
+    ${addr}=    RCP Address
+    Type Into    server-url    ${addr}
+    Click    btn-connect
+    Client Should Be Connected    timeout=10s
+    Should Not Be Visible    setup-wrong-server
+
 Cover Art Can Be Switched Off And Is Remembered
     [Tags]    DC-11
-    Go To    settings
+    Go To Setup    look
     Click    toggle-covers
     Client Setting Should Be    covers    false
     Restart The Client
@@ -107,7 +150,7 @@ Cover Art Can Be Switched Off And Is Remembered
 
 The Server's Address Can Be Changed And Is Remembered
     [Tags]    DC-16    DC-41
-    Go To    settings
+    Go To Setup    server
     Type Into    server-url    127.0.0.1:1
     Click    btn-connect
     Client Should Be Disconnected

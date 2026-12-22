@@ -23,6 +23,7 @@ private slots:
         QVERIFY(!s.deck());
         QVERIFY(s.mediaLanes()); // a new user sees where songs go (DC-76)
         QCOMPARE(s.songHeight(), 100);
+        QCOMPARE(s.setupTab(), "server");
         QCOMPARE(s.songView() + s.songSort(), "coversartist");
         s.setSongView("grid");
         s.setSongView("shelf"); // no such view
@@ -37,6 +38,8 @@ private slots:
             s.setSkin("light");
             s.setFullScreen(true);
             s.setCovers(false);
+            s.setSetupTab("deck");
+            s.setSetupTab("cellar"); // no such tab
             s.setMediaLanes(false);
             s.setSongHeight(5); // never so low that it is gone
             s.setRcpAddress("nuc.local");
@@ -49,6 +52,7 @@ private slots:
         QCOMPARE(again.skin(), "light");
         QVERIFY(again.fullScreen());
         QVERIFY(!again.covers());
+        QCOMPARE(again.setupTab(), "deck");
         QVERIFY(!again.mediaLanes());
         QCOMPARE(again.songHeight(), 30);
         QCOMPARE(again.songView() + again.songSort(), "gridtempo");

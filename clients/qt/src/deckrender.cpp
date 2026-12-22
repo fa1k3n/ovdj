@@ -448,13 +448,6 @@ QImage image(const Face &face, const QString &skinName) {
         // a thin rule in the colour under the key's text
         p.drawRoundedRect(QRectF(14, 88, 68, 3), 1.5, 1.5);
     }
-    if (face.hold && !face.gray) {
-        QPen dash(color, 2);
-        dash.setDashPattern({3, 2}); // 6 and 4 px at width 2
-        p.setPen(dash);
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(5, 5, 86, 86), r, r);
-    }
     const double big = lcars ? 40 : 32, label = lcars ? 17 : 14, small = lcars ? 13 : 11;
     const int w = face.press ? 600 : 500;
     QString d = iconPath(face.icon);

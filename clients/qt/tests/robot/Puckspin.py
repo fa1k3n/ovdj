@@ -1,6 +1,6 @@
 """Robot Framework keywords for Puckspin: an RCP server (ovdj) or the web screen's fake one, the desktop
 client driven through its automation port (DC-15), another RCP client on the same server (DC-14), the client's
-RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one in memory (SD-11 to SD-15)."""
+RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one in memory (SD-11 to SD-14, SD-24, SD-25)."""
 
 import json
 import os
@@ -561,7 +561,7 @@ class Puckspin:
 
     # ---------- the RCP connection and its terminal ----------
 
-    # ---------- the Stream Deck (SD-11 to SD-15) ----------
+    # ---------- the Stream Deck (SD-11 to SD-14, SD-24, SD-25) ----------
 
     @keyword
     def stream_deck(self, key):
@@ -588,6 +588,11 @@ class Puckspin:
     def plug_in_deck_model(self, model):
         """Another Stream Deck model plugged in, in place of the fake XL: xl, mk2, neo, mini, pedal."""
         self._call("deck", model=model)
+
+    @keyword
+    def unplug_the_deck(self):
+        """The fake Stream Deck is pulled out; `Plug In Deck Model` puts one back."""
+        self._call("deck", unplug=True)
 
     @keyword
     def press_deck_key(self, index, hold="0s"):

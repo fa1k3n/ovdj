@@ -16,8 +16,18 @@ env:
   CARGO_TERM_COLOR: never
 
 jobs:
+  # On aarch64 too, for a box on a Raspberry Pi (#146).
   rust:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: rust (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     container: registry.fedoraproject.org/fedora:45
     steps:
       - name: Tools
@@ -30,12 +40,24 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: rust-${{ hashFiles('**/Cargo.lock') }}-
+          key: rust-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}-
       - name: Tests
         run: |
           cargo test --locked --workspace
           cargo test --locked -p ovdj --all-features
+      # on x86_64 the desktop job builds the server
+      - name: The server as it is installed
+        if: matrix.arch == 'aarch64'
+        run: |
+          cargo build --release --locked -p ovdj --features server,sound,media,ovr,spotify
+          packaging/check-start.sh target/release/ovdj clients/rcp-web
+      - name: The portable kit (#147)
+        if: matrix.arch == 'aarch64'
+        run: |
+          dnf -y -q install python3-numpy flac NetworkManager firewalld
+          packaging/kit/samples.py /tmp/kit
+          packaging/kit/test.sh target/release/ovdj /tmp/kit
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
         with:
@@ -43,7 +65,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          key: rust-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
   desktop:
     runs-on: ubuntu-latest

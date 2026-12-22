@@ -12,7 +12,6 @@ StreamDeck::StreamDeck(RcpClient *rcp, RcpGame *game, Settings *settings, QObjec
     m_ticker.setInterval(TickMs);
     connect(&m_ticker, &QTimer::timeout, this, &StreamDeck::tick);
     connect(m_rcp, &RcpClient::connectedChanged, this, [this] {
-        m_held = -1;
         // what was not answered before the connection went is sent again on the next one
         ++m_release;
         m_unanswered = 0;
@@ -27,7 +26,10 @@ StreamDeck::StreamDeck(RcpClient *rcp, RcpGame *game, Settings *settings, QObjec
     connect(m_settings, &Settings::deckSkinChanged, this, &StreamDeck::draw);
     connect(m_settings, &Settings::deckAnnounceChanged, this, &StreamDeck::draw);
     connect(m_settings, &Settings::deckLayoutChanged, this, [this] {
-        emit changed();
+        // the key held may not be Announce any more
+        announceUp();
+        m_failed.clear();
+        emit gridChanged();
         draw();
     });
     connect(m_settings, &Settings::deckBrightnessChanged, this, [this] {
@@ -50,25 +52,26 @@ void StreamDeck::setEnabled(bool on) {
     if (!on) {
         stop();
         emit changed();
+        emit gridChanged();
         return;
     }
     m_device = m_factory();
     m_device->setParent(this);
     connect(m_device, &DeckDevice::connectedChanged, this, [this] {
-        m_held = -1;
         // another model may have come: every key is drawn again
         m_shown.clear();
         // a deck unplugged never says its key went up
         announceUp();
         emit changed();
+        emit gridChanged();
     });
     connect(m_device, &DeckDevice::key, this, &StreamDeck::key);
     m_device->setBrightness(m_settings->deckBrightness());
     m_shown.clear();
-    m_held = -1;
     draw();
     m_ticker.start();
     emit changed();
+    emit gridChanged();
 }
 
 void StreamDeck::stop() {
@@ -84,7 +87,6 @@ void StreamDeck::stop() {
     m_device->close();
     delete m_device.data();
     m_shown.clear();
-    m_held = -1;
 }
 
 bool StreamDeck::rcpConnected() const { return m_rcp->connected() && m_game->up(); }
@@ -98,9 +100,7 @@ QString StreamDeck::error() const {
 }
 
 Deck::State StreamDeck::state() const {
-    QJsonObject match = m_game->match();
-    match["connected"] = m_game->ovr().value("connected").toBool();
-    Deck::State st = Deck::State::from(m_game->channels(), match, m_game->session());
+    Deck::State st = Deck::State::from(m_game->channels());
     for (const RcpClient::Track &t : m_rcp->tracks())
         st.titles.insert(t.clip, t.title);
     QStringList shown;
@@ -114,17 +114,31 @@ Deck::State StreamDeck::state() const {
 }
 
 Deck::View StreamDeck::view(const Deck::State &st) const {
-    const QString m = model().isEmpty() ? QString("xl") : model();
-    return {&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold", layout(m)};
+    return {&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold", grid()};
 }
 
 QString StreamDeck::model() const { return m_device && m_device->connected() ? m_device->model() : QString(); }
 
-QVariantList StreamDeck::models() const {
+QVariantMap StreamDeck::plugged() const {
+    if (!deckConnected())
+        return {};
+    const Deck::Model &m = Deck::model(model());
+    return {{"name", m.name}, {"cols", m.cols}, {"rows", m.rows}};
+}
+
+bool StreamDeck::sized() const { return !m_settings->deckSize().isEmpty(); }
+
+QSize StreamDeck::size() const {
+    if (sized())
+        return m_settings->deckSize();
+    const Deck::Model &m = Deck::model(model());
+    return {m.cols, m.rows};
+}
+
+QVariantList StreamDeck::keys() const {
     QVariantList out;
-    for (const Deck::Model &m : Deck::models())
-        out << QVariantMap{{"id", m.id}, {"name", m.name}, {"short", m.id == "mk2" ? QString("15 keys") : QString(m.name).remove("Stream Deck ")},
-                           {"cols", m.cols}, {"rows", m.rows}, {"screens", m.px > 0}};
+    for (const Deck::Binding &b : grid())
+        out << QVariantMap{{"fn", b.fn}, {"name", b.name}, {"icon", b.icon}, {"commands", b.commands}};
     return out;
 }
 
@@ -135,25 +149,65 @@ QVariantList StreamDeck::functions() const {
     return out;
 }
 
-QStringList StreamDeck::layout(const QString &model) const { return Deck::layout(model, m_settings->deckLayout(model)); }
-
-void StreamDeck::setKey(const QString &model, int key, const QString &fn) {
-    QStringList l = layout(model);
-    if (key < 0 || key >= l.size() || !Deck::Fns.contains(fn))
-        return;
-    l[key] = fn;
-    m_settings->setDeckLayout(model, l == Deck::standard(model) ? QStringList() : l);
+Deck::Bindings StreamDeck::grid() const {
+    const QSize s = size();
+    const QJsonObject kept = m_settings->deckKeys();
+    if (kept.isEmpty()) {
+        for (const Deck::Model &m : Deck::models())
+            if (QSize(m.cols, m.rows) == s)
+                if (const Deck::Bindings b = Deck::fromBefore(m.id, m_settings->deckLayoutBefore(m.id)); !b.isEmpty())
+                    return b;
+        return Deck::standard(s.width(), s.height());
+    }
+    Deck::Bindings out;
+    for (int r = 0; r < s.height(); ++r)
+        for (int c = 0; c < s.width(); ++c)
+            out << Deck::Binding::from(kept.value(QString("%1,%2").arg(c).arg(r)).toObject());
+    return out;
 }
 
-void StreamDeck::swapKeys(const QString &model, int a, int b) {
-    QStringList l = layout(model);
-    if (a < 0 || b < 0 || a >= l.size() || b >= l.size() || a == b)
-        return;
-    l.swapItemsAt(a, b);
-    m_settings->setDeckLayout(model, l == Deck::standard(model) ? QStringList() : l);
+void StreamDeck::keep(const Deck::Bindings &grid) {
+    QJsonObject kept = m_settings->deckKeys();
+    const int w = cols();
+    for (int i = 0; i < grid.size(); ++i)
+        kept[QString("%1,%2").arg(i % w).arg(i / w)] = grid[i].json();
+    m_settings->setDeckKeys(kept);
 }
 
-void StreamDeck::resetLayout(const QString &model) { m_settings->setDeckLayout(model, {}); }
+void StreamDeck::setSize(int cols, int rows) { m_settings->setDeckSize(cols > 0 && rows > 0 ? QSize(cols, rows) : QSize()); }
+
+void StreamDeck::setKey(int key, const QString &fn) {
+    Deck::Bindings g = grid();
+    if (key < 0 || key >= g.size() || !Deck::Fns.contains(fn))
+        return;
+    g[key].fn = fn;
+    keep(g);
+}
+
+void StreamDeck::setCommands(int key, const QString &name, const QString &icon, const QString &commands) {
+    Deck::Bindings g = grid();
+    if (key < 0 || key >= g.size() || g[key].fn != "commands")
+        return;
+    g[key].name = name.trimmed();
+    g[key].icon = Deck::icon(icon).value_or("");
+    g[key].commands = commands;
+    keep(g);
+}
+
+void StreamDeck::swapKeys(int a, int b) {
+    Deck::Bindings g = grid();
+    if (a < 0 || b < 0 || a >= g.size() || b >= g.size() || a == b)
+        return;
+    g.swapItemsAt(a, b);
+    keep(g);
+}
+
+void StreamDeck::resetLayout() { m_settings->clearDeckKeys(); }
+
+int StreamDeck::onGrid(int key) const {
+    const int w = Deck::model(model()).cols, c = key % w, r = key / w;
+    return key >= 0 && c < cols() && r < rows() ? r * cols() + c : -1;
+}
 
 QJsonArray StreamDeck::facesJson() const {
     QJsonArray a;
@@ -166,12 +220,17 @@ void StreamDeck::draw() {
     if (!m_device)
         return;
     const Deck::State st = state();
-    QList<Deck::Face> keys = Deck::faces(view(st));
-    if (m_held >= 0) {
-        // a hold in progress shows lit until it acts or is let go
-        keys[m_held].lit = true;
-        keys[m_held].sub = "Keep holding";
-    }
+    QList<Deck::Face> grid = Deck::faces(view(st));
+    m_failed.removeIf([](const auto &f) { return f.value().since.elapsed() >= ErrorMs; });
+    for (const auto &[key, failed] : m_failed.asKeyValueRange())
+        if (key < grid.size()) {
+            grid[key].lit = true;
+            grid[key].color = "danger";
+            grid[key].sub = failed.said;
+        }
+    QList<Deck::Face> keys;
+    for (int k = 0; k < Deck::model(model()).keys(); ++k)
+        keys << grid.value(onGrid(k));
     const QString skin = m_settings->deckSkin();
     const bool all = skin != m_shownSkin || m_shown.size() != keys.size();
     for (int k = 0; k < keys.size(); ++k)
@@ -186,38 +245,20 @@ void StreamDeck::tick() {
         m_lastError = e;
         emit changed();
     }
-    if (m_held >= 0 && m_heldSince.elapsed() >= HoldMs) {
-        const int k = m_held;
-        m_held = -1;
-        const Deck::State st = state();
-        if (const auto a = Deck::action(view(st), k); a && a->hold)
-            send(a->commands);
-    }
     draw();
 }
 
 void StreamDeck::key(int key, bool down) {
-    const Deck::State st0 = state();
-    const Deck::View v0 = view(st0);
-    if (!m_device || key < 0 || key >= v0.layout().size())
+    const int at = onGrid(key);
+    if (!m_device || at < 0)
         return;
-    // the release goes by how the press was taken, whatever the setting says by then
-    if (v0.fn(key) == "announce" && (m_announcing || m_settings->deckAnnounce() == "hold")) {
-        down ? announceDown() : announceUp();
-        draw();
-        return;
-    }
     const Deck::State st = state();
-    const std::optional<Deck::Action> a = Deck::action(view(st), key);
-    if (down && a && !a->hold) {
-        send(a->commands);
-    } else if (down && a && a->hold) {
-        m_held = key;
-        m_heldSince.start();
-    } else if (!down && m_held == key) {
-        qInfo("Stream Deck: key %d let go too soon: hold it for %d s", key, HoldMs / 1000);
-        m_held = -1;
-    }
+    const Deck::View v = view(st);
+    // the release goes by how the press was taken, whatever the setting says by then
+    if (v.fn(at) == "announce" && (m_announcing || m_settings->deckAnnounce() == "hold"))
+        down ? announceDown() : announceUp();
+    else if (down)
+        send(Deck::action(v, at), v.fn(at) == "commands" ? at : -1);
     draw();
 }
 
@@ -253,12 +294,21 @@ void StreamDeck::bringBack() {
         });
 }
 
-void StreamDeck::send(const QStringList &commands) {
+void StreamDeck::send(const QStringList &commands, int key) {
+    if (key >= 0)
+        m_failed.remove(key);
     for (const QString &c : commands)
-        m_rcp->request(c, [c](const RcpMessage &m) {
-            // the server said no (a song plays during New game, OVR has the score, …): the keys show the state as
-            // it is, so nothing else to do
-            if (!m.ok())
-                qWarning("Stream Deck: %s: %s", qPrintable(c), qPrintable(m.head));
+        m_rcp->request(c, [self = QPointer<StreamDeck>(this), c, key](const RcpMessage &m) {
+            if (m.ok())
+                return;
+            // the server said no: a key of one's own says so for a moment, with the first error; the others show the
+            // state as it is
+            qWarning("Stream Deck: %s: %s", qPrintable(c), qPrintable(m.head));
+            if (self && key >= 0 && !self->m_failed.contains(key)) {
+                Failed &f = self->m_failed[key];
+                f.said = QString("Error %1").arg(m.code);
+                f.since.start();
+                self->draw();
+            }
         });
 }

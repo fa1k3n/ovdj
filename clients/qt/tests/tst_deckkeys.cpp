@@ -1,4 +1,4 @@
-// The Stream Deck's keys (SD-02, SD-03, SD-06, SD-10, SD-13 to SD-18): the layout, every key's commands and faces
+// The Stream Deck's keys (SD-02, SD-10, SD-13, SD-14, SD-17, SD-18, SD-21, SD-24 to SD-26): the layout, every key's commands and faces
 // from an RCP state, the lane checks. Ported from the Rust deck crate's tests (keys.rs, face.rs, rcp.rs) with #81.
 #include "deckkeys.h"
 #include "deckrender.h"
@@ -22,7 +22,7 @@ QJsonObject lane(const QString &name) {
 /// The lanes of `setup standard` (no PAD, COLOR or ICON), with a cue on Home goal and two sound-effect pads (PAD ON),
 /// one with its horn.
 struct Fixture {
-    QJsonObject ch1, ch2, match, session;
+    QJsonObject ch1, ch2;
 
     Fixture() {
         QJsonObject home = lane("Home goal");
@@ -35,9 +35,6 @@ struct Fixture {
         ch1 = {{"10", lane("Intermission")}, {"20", lane("Break music")}, {"30", lane("Power play")},
                {"40", lane("Penalty")}, {"50", lane("Away goal")}, {"60", home}};
         ch2 = {{"10", lane("Crowd SFX")}, {"20", horn}, {"30", siren}};
-        match = QJsonObject{{"ovr", false}, {"connected", false}, {"score", QJsonObject{{"home", 2}, {"away", 1}}}, {"period", 2},
-                            {"clock", "27:00"}, {"home", QJsonObject{{"name", "Testby HC"}, {"code", "TBY"}}}, {"away", QJsonValue()}};
-        session = {{"name", "Final 3"}, {"modified", false}};
     }
     void set(int ch, const QString &layer, const QString &key, const QJsonValue &v) {
         QJsonObject &c = ch == 1 ? ch1 : ch2;
@@ -49,15 +46,14 @@ struct Fixture {
         return {{"1", QJsonObject{{"mastervolume", 1.0}, {"duck", duck1}, {"layers", ch1}}},
                 {"2", QJsonObject{{"mastervolume", 1.0}, {"duck", duck2}, {"layers", ch2}}}};
     }
-    State state(double duck1 = 1.0, double duck2 = 1.0) const { return State::from(channels(duck1, duck2), match, session); }
+    State state(double duck1 = 1.0, double duck2 = 1.0) const { return State::from(channels(duck1, duck2)); }
 };
 
 QJsonObject song(const QString &clip, qint64 pos, qint64 len, bool paused = false) {
     return {{"clip", clip}, {"position", pos}, {"length", len}, {"paused", paused}};
 }
 
-std::optional<Action> now(const QStringList &c) { return Action{false, c}; }
-std::optional<Action> hold(const QString &c) { return Action{true, {c}}; }
+QStringList now(const QStringList &c) { return c; }
 
 } // namespace
 
@@ -122,18 +118,21 @@ private slots:
         QCOMPARE(p.mid(More, 3), QStringList({"2-30", "2-20", ""}));
     }
 
-    /// SD-22, SD-23: each deck size has a standard layout; a layout of the editor puts any function on any key; "pad"
-    /// keys take the lanes, "sfx" keys those that did not fit and then the sound-effect pads; a layout that is not
-    /// one (wrong length, a function not known) is the standard one.
-    void everyDeckSizeHasItsLayout() {
+    /// SD-24: every grid has a standard layout, with Stop music and, where there is room for two keys, Stop now; "pad" keys
+    /// take the lanes, "sfx" keys those that did not fit and then the sound-effect pads.
+    void everyGridHasAStandardLayout() {
         QCOMPARE(model("mini").keys(), 6);
         QCOMPARE(model("pedal").px, 0);
         QCOMPARE(model("nope").id, QString("xl"));
-        for (const Model &m : models())
-            QCOMPARE(standard(m.id).size(), m.keys());
-        Fixture f;
-        State s = f.state();
-        View mini{&s, true, 20, false, standard("mini")};
+        for (int c = 1; c <= Cols; ++c)
+            for (int r = 1; r <= Rows; ++r) {
+                const Bindings b = standard(c, r);
+                QCOMPARE(b.size(), c * r);
+                QVERIFY(b.contains(Binding("stop-music")));
+                QVERIFY(c == 1 || b.contains(Binding("stop-now")) || (c == 3 && r == 1));
+            }
+        const State s = Fixture().state();
+        const View mini{&s, true, 20, false, standard(3, 2)};
         const QList<Face> k = faces(mini);
         QCOMPARE(k.size(), 6);
         QCOMPARE(k[0].label, QString("Home goal"));
@@ -141,24 +140,52 @@ private slots:
         QCOMPARE(k[3].label, QString("Stop music"));
         QCOMPARE(k[4].label, QString("Announce"));
         QCOMPARE(action(mini, 0), now({"PLAY 1-60"}));
-        QVERIFY(action(mini, 4)->commands.first().startsWith("MIXER 1 DUCK"));
-        QCOMPARE(action(mini, 6), std::nullopt);
-        // the 15 keys: 5 lane pads, then the lanes left over and the sound-effect pads on the bottom row
-        const QStringList p = pads(s, standard("mk2"));
+        QVERIFY(action(mini, 4).first().startsWith("MIXER 1 DUCK"));
+        QCOMPARE(action(mini, 6), QStringList());
+        // 15 keys: 5 lane pads, then the lanes left over and the sound-effect pads on the bottom row
+        const QStringList p = pads(s, standard(5, 3));
         QCOMPARE(p.mid(0, 5), (QStringList{"1-60", "1-50", "1-40", "1-30", "1-20"}));
         QCOMPARE(p.mid(10, 5), (QStringList{"1-10", "2-10", "2-20", "2-30", ""}));
-        // the editor's: Announce first, a pad, the score
-        View mine{&s, true, 20, false, {"announce", "pad", "score", "", "stop-now", "home-up"}};
+        // the editor's: Announce first, a pad
+        const View mine{&s, true, 20, false, {"announce", "pad", "", "stop-now"}};
         const QList<Face> m = faces(mine);
         QCOMPARE(m[0].label, QString("Announce"));
         QCOMPARE(m[1].label, QString("Home goal"));
-        QCOMPARE(m[2].big, QString("2–1"));
-        QVERIFY(m[3].blank());
-        QCOMPARE(action(mine, 5)->hold, true);
+        QVERIFY(m[2].blank());
         QCOMPARE(mine.fn(0), QString("announce"));
-        QCOMPARE(layout("mini", {"announce", "pad"}), standard("mini"));
-        QCOMPARE(layout("mini", {"pad", "pad", "pad", "pad", "pad", "fly"}), standard("mini"));
-        QCOMPARE(layout("mini", mine.keys), mine.keys);
+    }
+
+    /// SD-26: no key sets the score, the clock or the period, or starts a new game; a layout from before keeps the rest.
+    void noKeysForTheGame() {
+        for (const char *gone : {"home-up", "home-down", "score", "away-up", "away-down", "clock", "period", "new-game"})
+            QVERIFY2(!Fns.contains(gone), gone);
+        QCOMPARE(fromBefore("mini", {"announce", "pad", "score", "", "stop-now", "home-up"}), (Bindings{"announce", "pad", "", "", "stop-now", ""}));
+        QVERIFY(fromBefore("mini", {"announce", "pad"}).isEmpty());
+        QCOMPARE(Binding::from({{"fn", "new-game"}}), Binding());
+    }
+
+    /// SD-25: a key of one's own sends its RCP lines in order, and shows its name and icon.
+    void aKeyWithCommandsOfItsOwn() {
+        const State s = Fixture().state();
+        Binding b("commands");
+        View v{&s, true, 20, false, {b}};
+        QVERIFY(faces(v)[0].gray);
+        QCOMPARE(faces(v)[0].label, QString("Commands"));
+        QCOMPARE(action(v, 0), QStringList());
+        b.name = "Horn, then \"Goal\"";
+        b.icon = "horn";
+        b.commands = "PLAY 2-20 sfx/air-horn ALONGSIDE\n\n  PLAY 1-60 \r\n";
+        QCOMPARE(Binding::from(b.json()), b);
+        v.keys = {b};
+        QCOMPARE(action(v, 0), (QStringList{"PLAY 2-20 sfx/air-horn ALONGSIDE", "PLAY 1-60"}));
+        const Face f = faces(v)[0];
+        QCOMPARE(f.label, b.name);
+        QCOMPARE(f.icon, QString("horn"));
+        QVERIFY(f.press && !f.gray);
+        v.connected = false;
+        QCOMPARE(action(v, 0), QStringList());
+        QVERIFY(faces(v)[0].gray);
+        QCOMPARE(Binding::from({{"fn", "commands"}, {"icon", "<script>"}}).icon, QString());
     }
 
     /// SD-13, SD-18: a tap plays a lane; on a playing one it stops it with a fade; a sound-effect pad plays its one
@@ -168,9 +195,9 @@ private slots:
         State s = f.state();
         View v{&s};
         QCOMPARE(action(v, 0), now({"PLAY 1-60"}));
-        QCOMPARE(action(v, 1), std::nullopt);
+        QCOMPARE(action(v, 1), QStringList());
         QCOMPARE(action(v, More), now({"PLAY 2-20 sfx/air-horn ALONGSIDE"}));
-        QCOMPARE(action(v, More + 1), std::nullopt);
+        QCOMPARE(action(v, More + 1), QStringList());
 
         f.set(1, "60", "foreground", song("goals/rock-the-rink", 5000, 95000));
         f.set(1, "20", "suspended", song("pause/organ", 1000, 60000));
@@ -190,8 +217,8 @@ private slots:
         Fixture f;
         State s = f.state();
         View v{&s};
-        QCOMPARE(action(v, StopMusic), std::nullopt);
-        QCOMPARE(action(v, Pause), std::nullopt);
+        QCOMPARE(action(v, StopMusic), QStringList());
+        QCOMPARE(action(v, Pause), QStringList());
         QCOMPARE(action(v, Announce), now({"MIXER 1 DUCK 0.20 300", "MIXER 2 DUCK 0.20 300"}));
         QList<Face> k = faces(v);
         QVERIFY(k[StopMusic].gray && k[StopNow].gray && k[Pause].gray);
@@ -291,52 +318,6 @@ private slots:
         QCOMPARE(k[6].label, QString("Crowd SFX"));
     }
 
-    /// SD-15: the score keys and New game need the hold; while OVR is connected the score is OVR's.
-    void scoreAndNewGameNeedAHold() {
-        Fixture f;
-        State s = f.state();
-        View v{&s};
-        QCOMPARE(action(v, HomeUp), hold("MATCH SET HOME 3"));
-        QCOMPARE(action(v, HomeDown), hold("MATCH SET HOME 1"));
-        QCOMPARE(action(v, AwayUp), hold("MATCH SET AWAY 2"));
-        QCOMPARE(action(v, AwayDown), hold("MATCH SET AWAY 0"));
-        QCOMPARE(action(v, NewGame), hold("SESSION RESTART"));
-        QCOMPARE(action(v, Period), now({"MATCH SET PERIOD 3"}));
-        QCOMPARE(action(v, Score), std::nullopt);
-        QCOMPARE(action(v, Clock), std::nullopt);
-        QList<Face> k = faces(v);
-        QCOMPARE(k[Score].label, QString("TBY · Away"));
-        QCOMPARE(k[Score].big, QString("2–1"));
-        QCOMPARE(k[Clock].big, QString("7:00"));
-        QCOMPARE(k[Period].big, QString("P2"));
-        QVERIFY(k[HomeUp].hold && k[NewGame].hold);
-
-        f.match["score"] = QJsonObject{{"home", 0}, {"away", 1}};
-        f.match["period"] = "OT";
-        f.match["clock"] = "61:30";
-        f.session = {{"name", QJsonValue()}, {"modified", true}};
-        s = f.state();
-        v = {&s};
-        QCOMPARE(action(v, HomeDown), std::nullopt);  // not below 0
-        QVERIFY(faces(v)[HomeDown].gray);
-        QCOMPARE(action(v, Period), std::nullopt);  // overtime is the last
-        QCOMPARE(action(v, NewGame), hold("SESSION RESTART"));
-        QCOMPARE(faces(v)[Clock].big, QString("1:30"));
-
-        f.match["connected"] = true;
-        s = f.state();
-        v = {&s};
-        // The score by hand always works, also while OVR feeds the game time (#191); the clock key says where it is from.
-        QCOMPARE(action(v, HomeUp), hold("MATCH SET HOME 1"));
-        QCOMPARE(faces(v)[HomeUp].sub, QString("Hold 2 s"));
-        QCOMPARE(faces(v)[Clock].sub, QString("From OVR"));
-        f.match["gametime"] = QJsonObject{{"adapter", QJsonValue()}, {"state", QJsonValue()}};
-        s = f.state();
-        v = {&s};
-        QCOMPARE(action(v, HomeUp), hold("MATCH SET HOME 1"));
-        QCOMPARE(faces(v)[Clock].sub, QString());
-    }
-
     /// SD-02, SD-10, SD-11: every key that presses maps to an action and only those; without the server nothing acts.
     void pressFlagsMatchTheActions() {
         Fixture f;
@@ -348,15 +329,14 @@ private slots:
             const QList<Face> k = faces(v);
             for (int key = 0; key < Keys; ++key) {
                 const auto a = action(v, key);
-                QVERIFY2(a.has_value() == (k[key].press && !k[key].gray), qPrintable(QString("key %1").arg(key)));
-                QVERIFY2((a && a->hold) == k[key].hold, qPrintable(QString("key %1: hold").arg(key)));
+                QVERIFY2(!a.isEmpty() == (k[key].press && !k[key].gray), qPrintable(QString("key %1").arg(key)));
             }
         }
         const State s = f.state();
         const View off{&s, false};
         const QList<Face> k = faces(off);
         for (int key = 0; key < Keys; ++key)
-            QVERIFY(!action(off, key) && !k[key].press);
+            QVERIFY(action(off, key).isEmpty() && !k[key].press);
         QCOMPARE(k[NowLane].sub, QString("Not connected"));
     }
 

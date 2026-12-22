@@ -8,7 +8,7 @@
 //! `/spotify/player/ws` with [`ToPage`]; the page answers with [`FromPage`]. A key in the address keeps other
 //! pages out. Nothing in this protocol depends on the platform; only the launch below does.
 //!
-//! Browsers: Firefox on Linux, which carries Widevine. Windows will use Edge or Chrome
+//! Browsers: Firefox on Linux, which carries Widevine on x86_64 (not on ARM: [`no_player`](super::no_player)). Windows will use Edge or Chrome
 //! (`--user-data-dir`, `--autoplay-policy=no-user-gesture-required`); [`find`] is where that goes.
 
 use std::path::{Path, PathBuf};

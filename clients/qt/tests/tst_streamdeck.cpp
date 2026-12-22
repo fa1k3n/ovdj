@@ -1,6 +1,5 @@
-// The Stream Deck in the desktop app (#81; SD-02, SD-06, SD-07, SD-11 to SD-15) against a fake RCP server and a fake
-// deck: the keys come from the In-game view of the app's one connection, presses go out on it, a hold acts after 2 s,
-// the keys follow the server, gray without it, and go blank when the deck is switched off.
+// The Stream Deck in the desktop app (#81; SD-02, SD-07, SD-11 to SD-14, SD-20, SD-24, SD-25) against a fake RCP server and a fake
+// deck: the keys come from the In-game view of the app's one connection, presses go out on it, the keys follow the server, gray without it, and go blank when the deck is switched off.
 #include "deckdevice.h"
 #include "deckrender.h"
 #include "rcpclient.h"
@@ -12,7 +11,9 @@
 #include <QFile>
 #include <QPointer>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -37,6 +38,8 @@ public:
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
     /// Takes MIXER and does not answer.
     bool mute = false;
+    /// Says no to a command that begins so.
+    QString refuse;
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = server.nextPendingConnection()) {
@@ -86,6 +89,8 @@ public:
             out = res + "201 INFO OK\r\n" + QJsonDocument(QJsonObject{{"channels", channels}}).toJson(QJsonDocument::Compact) + "\r\n";
         else if (name == "CLS" || cmd == "SESSION LIST" || cmd == "MATCH LOG")
             out = res + "200 " + name + " OK\r\n\r\n";
+        else if (!refuse.isEmpty() && cmd.startsWith(refuse))
+            out = res + "404 " + name + " ERROR\r\n";
         else if (name == "PING")
             out = res + "201 PING OK\r\nPONG\r\n";
         else
@@ -172,8 +177,6 @@ private slots:
         QCOMPARE(face(0).sub, QString("1:52 left"));
         QCOMPARE(face(1).sub, QString("Cued · Unstoppable"));
         QCOMPARE(face(Deck::More).label, QString("Goal horn"));
-        QCOMPARE(face(Deck::Score).big, QString("2–1"));
-        QCOMPARE(face(Deck::Score).label, QString("NOR · HAM"));
         QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         // a key whose face did not change is not sent again
         const int sent = dev->sent;
@@ -284,21 +287,29 @@ private slots:
         QCOMPARE(fake->commands().count("MIXER 2 DUCK 1.0 800"), 1);
     }
 
-    /// SD-06, SD-15: the score and New game act only when held 2 s; let go sooner, nothing is sent.
-    void scoreNeedsAHold() {
+    /// SD-25: a key of one's own sends its lines in order on the app's connection; an error shows on it for a moment.
+    void commandsOfOnesOwn() {
         deck->setEnabled(true);
-        dev->press(Deck::HomeUp, true);
-        QVERIFY(face(Deck::HomeUp).lit);
-        QCOMPARE(face(Deck::HomeUp).sub, QString("Keep holding"));
-        QTest::qWait(500);
-        dev->press(Deck::HomeUp, false);
-        QTest::qWait(2000);
-        QVERIFY(!fake->commands().contains("MATCH SET HOME 3"));
-        QVERIFY(!face(Deck::HomeUp).lit);
-        dev->press(Deck::HomeUp, true);
-        QVERIFY(gotCommand("MATCH SET HOME 3", 3000));
-        dev->press(Deck::NewGame, true);
-        QVERIFY(gotCommand("SESSION RESTART", 3000));
+        deck->setCommands(0, "Horn", "horn", "PLAY 1-50"); // not a commands key: nothing changes
+        QCOMPARE(face(0).label, QString("Home goal"));
+        deck->setKey(0, "commands");
+        deck->setCommands(0, "Horn", "horn", "PLAY 2-20 sfx/goal-horn ALONGSIDE\nLOADBG 1-50 no/such\nPLAY 1-50");
+        QCOMPARE(face(0).label, QString("Horn"));
+        QCOMPARE(Settings().deckKeys().value("0,0").toObject().value("icon").toString(), QString("horn"));
+        fake->refuse = "LOADBG";
+        fake->lines.clear();
+        dev->press(0, true);
+        dev->press(0, false);
+        QVERIFY(gotCommand("PLAY 1-50"));
+        QCOMPARE(fake->commands().filter(QRegularExpression("^(PLAY|LOADBG)")),
+                 (QStringList{"PLAY 2-20 sfx/goal-horn ALONGSIDE", "LOADBG 1-50 no/such", "PLAY 1-50"}));
+        QTRY_COMPARE(face(0).sub, QString("Error 404"));
+        QCOMPARE(face(0).color, QString("danger"));
+        QTRY_COMPARE_WITH_TIMEOUT(face(0).sub, QString(), StreamDeck::ErrorMs + 1000);
+        // another function and back: what was written is still there
+        deck->setKey(0, "pause");
+        deck->setKey(0, "commands");
+        QCOMPARE(face(0).label, QString("Horn"));
     }
 
     /// SD-14, SD-17: the keys follow the server's events within a second.
@@ -317,8 +328,6 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(face(1).lit, 1000);
         QCOMPARE(face(1).color, QString("#aa3311"));
         QVERIFY(face(1).sub.endsWith(" left"));
-        fake->push("MATCHINFO", R"({"score":{"home":3,"away":1}})");
-        QTRY_COMPARE_WITH_TIMEOUT(face(Deck::Score).big, QString("3–1"), 1000);
         fake->push("MIXER", R"({"channel":1,"property":"DUCK","level":0.2,"duration":300})");
         QTRY_VERIFY_WITH_TIMEOUT(face(Deck::Announce).lit, 1000);
     }
@@ -375,34 +384,79 @@ private slots:
         QVERIFY(deck->deckConnected());
     }
 
-    /// SD-22, SD-23: another model plugged in gets its own keys; the editor's layout is kept per model and counts at
-    /// once; Announce held works on whatever key it is put.
-    void everyModelHasItsLayout() {
+    /// SD-24: the grid is as large as the deck plugged in until a size is chosen; the deck shows its upper left part; keys
+    /// left out by a smaller grid come back with a larger one; Announce held works on whatever key it is put.
+    void oneGridForEveryDeck() {
         deck->setEnabled(true);
-        QCOMPARE(deck->model(), QString("xl"));
-        QCOMPARE(deck->faces().size(), 32);
+        QCOMPARE(QSize(deck->cols(), deck->rows()), QSize(8, 4));
+        QCOMPARE(deck->plugged().value("name").toString(), QString("Stream Deck XL"));
+        QSignalSpy grid(deck, &StreamDeck::gridChanged);
         dev->setModel("mini");
-        QCOMPARE(deck->model(), QString("mini"));
+        QVERIFY(!grid.isEmpty());
+        QCOMPARE(QSize(deck->cols(), deck->rows()), QSize(3, 2));
         QTRY_COMPARE(deck->faces().size(), 6);
-        QCOMPARE(deck->faces()[4].label, QString("Announce"));
-        deck->swapKeys("mini", 4, 0);
-        QCOMPARE(deck->layout("mini").first(), QString("announce"));
-        QCOMPARE(Settings().deckLayout("mini").first(), QString("announce"));
-        QTRY_COMPARE(deck->faces()[0].label, QString("Announce"));
+        QCOMPARE(face(4).label, QString("Announce"));
+        deck->swapKeys(4, 0);
+        QTRY_COMPARE(face(0).label, QString("Announce"));
         dev->press(0, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
         dev->press(0, false);
         QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
-        deck->setKey("mini", 5, "score");
-        QTRY_COMPARE(deck->faces()[5].label, QString("NOR · HAM"));
-        deck->setKey("mini", 5, "fly");
-        QCOMPARE(deck->layout("mini")[5], QString("score"));
-        QCOMPARE(deck->layout("xl"), Deck::standard("xl"));
-        deck->resetLayout("mini");
-        QCOMPARE(Settings().deckLayout("mini"), QStringList());
-        QTRY_COMPARE(deck->faces()[4].label, QString("Announce"));
+        deck->setKey(5, "fly");
+        QCOMPARE(deck->grid()[5].fn, QString("stop-now"));
+
+        // a larger grid than the deck: its upper left part, and a press is the key's own
+        deck->setSize(5, 3);
+        QVERIFY(deck->sized());
+        QCOMPARE(deck->grid().size(), 15);
+        QCOMPARE(face(0).label, QString("Announce"));
+        QCOMPARE(face(5).label, QString("Stop now"));
+        QVERIFY(deck->grid()[3].fn.isEmpty());
+        deck->setKey(3, "pause");
+        deck->setKey(6, "stop-music");
+        QTRY_COMPARE(face(4).label, QString("Stop music"));
+        // smaller than the deck: the rest is dark and does nothing
+        deck->setSize(1, 1);
+        QTRY_VERIFY(face(1).blank() && face(4).blank());
+        fake->lines.clear();
+        dev->press(4, true);
+        QTest::qWait(100);
+        QVERIFY(fake->commands().filter("STOP").isEmpty());
+        deck->setSize(5, 3);
+        QCOMPARE(deck->grid()[3].fn, QString("pause"));
+        deck->setSize(99, 99);
+        QCOMPARE(deck->grid().size(), Deck::Keys);
+
+        deck->setSize(0, 0);
+        QCOMPARE(deck->grid().size(), 6);
+        deck->resetLayout();
+        QCOMPARE(deck->grid(), Deck::standard(3, 2));
+        QVERIFY(Settings().deckKeys().isEmpty());
         dev->setModel("xl");
         QTRY_COMPARE(deck->faces().size(), 32);
+        // what the game does is no change of the grid: the editor's keys are not made again under a drag
+        grid.clear();
+        fake->push("MIXER", R"({"channel":1,"property":"DUCK","level":0.2,"duration":300})");
+        QTRY_VERIFY(face(Deck::Announce).lit);
+        QCOMPARE(grid.count(), 0);
+    }
+
+    /// SD-24: the layout set for a size before there was one grid is taken over, without the keys that are gone.
+    void aLayoutFromBeforeIsKept() {
+        QSettings(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop").setValue("deck-layout-mini", "announce,pad,score,,stop-now,new-game");
+        delete std::exchange(deck, nullptr);
+        delete std::exchange(settings, nullptr);
+        settings = new Settings;
+        deck = new StreamDeck(client, game, settings);
+        deck->setFactory([this] { return dev = new FakeDeck; });
+        deck->setEnabled(true);
+        QCOMPARE(deck->grid(), Deck::standard());
+        dev->setModel("mini");
+        QCOMPARE(deck->grid(), (Deck::Bindings{"announce", "pad", "", "", "stop-now", ""}));
+        deck->setKey(2, "pause");
+        QCOMPARE(deck->grid(), (Deck::Bindings{"announce", "pad", "pause", "", "stop-now", ""}));
+        deck->resetLayout();
+        QCOMPARE(deck->grid(), Deck::standard(3, 2));
     }
 
     /// SD-07: the look the old helper kept in ~/.config/puckspin/deck.json is taken over once.

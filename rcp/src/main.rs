@@ -416,6 +416,7 @@ fn start_spotify(o: &Sp, data: Option<PathBuf>, ws: &str) -> Player {
         client_id: o.client_id.clone().or_else(|| spotify::saved_client_id(&dir)),
         page: Some(format!("http://{}", std::net::SocketAddr::new(host, addr.port()))),
         window: o.window,
+        no_player: spotify::no_player(std::env::consts::OS, std::env::consts::ARCH),
     };
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let sp = spotify::Spotify::new(dir, opts, tx);

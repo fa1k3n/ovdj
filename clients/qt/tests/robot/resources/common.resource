@@ -25,3 +25,9 @@ Go To
     ELSE
         Should Be Visible    view-${view}
     END
+
+Go To Setup
+    [Arguments]    ${tab}
+    Go To    settings
+    Click    setup-tab-${tab}
+    Should Be Visible    setup-${tab}

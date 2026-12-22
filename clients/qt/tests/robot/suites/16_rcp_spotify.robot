@@ -13,7 +13,7 @@ ${TRACK}          4uLU6hMCjMI75M1A2tKUQC
 *** Test Cases ***
 The App Shows That Spotify Is Not Logged In
     [Tags]    SP-05    SP-10
-    Go To    settings
+    Go To Setup    spotify
     Text Should Contain    spotify-status    Not logged in
     Text Should Contain    spotify-status    (simulated)
     Text Should Be    status-spotify    Spotify: log in

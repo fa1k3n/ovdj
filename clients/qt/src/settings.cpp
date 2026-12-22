@@ -4,6 +4,7 @@
 
 #include <QDir>
 
+#include "deckkeys.h"
 #include "rcpclient.h"
 
 #include <QFile>
@@ -12,6 +13,7 @@
 #include <QStandardPaths>
 
 static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
+static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "spotify", "look"};
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {
@@ -24,6 +26,9 @@ Settings::Settings(QObject *parent)
     m_library = m_store.value("library", true).toBool();
     m_mediaLanes = m_store.value("mediaLanes", true).toBool();
     m_songHeight = qBound(30, m_store.value("songHeight", 100).toInt(), 100);
+    m_setupTab = m_store.value("setupTab").toString();
+    if (!SetupTabs.contains(m_setupTab))
+        m_setupTab = SetupTabs.first();
     m_songView = m_store.value("songView").toString();
     if (!SongViews.contains(m_songView))
         m_songView = "covers";
@@ -109,6 +114,14 @@ void Settings::setSongHeight(int percent) {
     emit songHeightChanged();
 }
 
+void Settings::setSetupTab(const QString &tab) {
+    if (tab == m_setupTab || !SetupTabs.contains(tab))
+        return;
+    m_setupTab = tab;
+    m_store.setValue("setupTab", tab);
+    emit setupTabChanged();
+}
+
 void Settings::setSongView(const QString &view) {
     if (view == m_songView || !SongViews.contains(view))
         return;
@@ -174,18 +187,41 @@ void Settings::setDeckAnnounce(const QString &how) {
     emit deckAnnounceChanged();
 }
 
-QStringList Settings::deckLayout(const QString &model) const {
+QSize Settings::deckSize() const {
+    const QStringList v = m_store.value("deck-size").toString().split('x');
+    const QSize s(v.value(0).toInt(), v.value(1).toInt());
+    return s.isEmpty() ? QSize() : s.boundedTo({Deck::Cols, Deck::Rows});
+}
+
+void Settings::setDeckSize(const QSize &size) {
+    const QSize s = size.isEmpty() ? QSize() : size.boundedTo({Deck::Cols, Deck::Rows});
+    if (s == deckSize())
+        return;
+    if (s.isEmpty())
+        m_store.remove("deck-size");
+    else
+        m_store.setValue("deck-size", QString("%1x%2").arg(s.width()).arg(s.height()));
+    emit deckLayoutChanged();
+}
+
+QJsonObject Settings::deckKeys() const { return QJsonDocument::fromJson(m_store.value("deck-keys").toString().toUtf8()).object(); }
+
+void Settings::setDeckKeys(const QJsonObject &keys) {
+    if (keys == deckKeys())
+        return;
+    m_store.setValue("deck-keys", QString::fromUtf8(QJsonDocument(keys).toJson(QJsonDocument::Compact)));
+    emit deckLayoutChanged();
+}
+
+QStringList Settings::deckLayoutBefore(const QString &model) const {
     const QString v = m_store.value("deck-layout-" + model).toString();
     return v.isEmpty() ? QStringList() : v.split(',');
 }
 
-void Settings::setDeckLayout(const QString &model, const QStringList &keys) {
-    if (keys == deckLayout(model))
-        return;
-    if (keys.isEmpty())
-        m_store.remove("deck-layout-" + model);
-    else
-        m_store.setValue("deck-layout-" + model, keys.join(','));
+void Settings::clearDeckKeys() {
+    m_store.remove("deck-keys");
+    for (const Deck::Model &m : Deck::models())
+        m_store.remove("deck-layout-" + m.id);
     emit deckLayoutChanged();
 }
 

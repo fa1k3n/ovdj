@@ -3,8 +3,9 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import Puckspin.Core
 
-// Settings: where the RCP server is, the game on OVR (#77), the venue's songs saved for planning at home (#177), the music's level during announcements (#108), the Spotify login through the
-// server, the Stream Deck, the skin, cover art and pad text.
+// Setup, in tabs (#140, DC-85): a few panels that belong together in each. Server: where the RCP server is. Sound: equally loud songs
+// (#109), the music's level during announcements (#108), a lost output (#60). Game: what feeds the match (#77, #191). Venues: a venue's songs, saved for
+// planning at home (#177) and read there (#178). Then the Stream Deck, the Spotify login through the server, and the look.
 Item {
     id: v
     objectName: "view-settings"
@@ -13,8 +14,64 @@ Item {
         target: RcpViews
         function onChanged() { if (v.sp.state !== "login") paste.text = "" }
     }
+    // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
+    readonly property bool up: Rcp.connected
+    readonly property var tabs: [
+        { is: "server", name: qsTr("Server"), wrong: !up },
+        { is: "sound", name: qsTr("Sound"), wrong: up && !!RcpGame.sound.bad },
+        { is: "game", name: qsTr("Game"), wrong: up && (!!RcpViews.ovr.gametimeWarn || !!RcpViews.ovr.matchdataWarn) },
+        { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
+        { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
+        { is: "spotify", name: qsTr("Spotify"), wrong: up && sp.state === "error" },
+        { is: "look", name: qsTr("Look"), wrong: false }]
+    readonly property string tab: AppSettings.setupTab
+    onTabChanged: flick.contentY = 0
+    function step(by) {
+        const to = tabs[tabs.findIndex(t => t.is === tab) + by]
+        if (to) { AppSettings.setupTab = to.is; names.itemAt(tabs.indexOf(to)).forceActiveFocus() }
+    }
+    Rectangle { y: 43; width: parent.width; height: 1; color: Rink.line }
+    Row {
+        id: bar
+        spacing: 4
+        Repeater {
+            id: names
+            model: v.tabs.map(t => t.is)
+            Item {
+                id: one
+                required property string modelData
+                required property int index
+                readonly property var t: v.tabs[index]
+                readonly property bool on: v.tab === modelData
+                property string text: t.name
+                objectName: "setup-tab-" + modelData
+                width: word.implicitWidth + 40; height: 44
+                activeFocusOnTab: true
+                Keys.onRightPressed: v.step(1)
+                Keys.onLeftPressed: v.step(-1)
+                Keys.onReturnPressed: AppSettings.setupTab = modelData
+                Keys.onSpacePressed: AppSettings.setupTab = modelData
+                Rectangle { anchors.fill: parent; anchors.margins: 3; radius: 6; color: "transparent"; border.width: 2; border.color: Rink.acc; visible: one.activeFocus }
+                Txt { id: word; x: 20; height: 42; text: one.text; px: 15; font.weight: Font.DemiBold; color: one.on || over.containsMouse ? Rink.strong : Rink.mute }
+                Rectangle { objectName: "setup-wrong-" + one.modelData; visible: one.t.wrong; anchors.left: word.right; anchors.leftMargin: 6; y: 17; width: 8; height: 8; radius: 4
+                            color: one.modelData === "server" || one.modelData === "sound" ? Rink.danger : Rink.warn }
+                Rectangle { visible: one.on; y: 41; width: parent.width; height: 3; radius: 1.5; color: Rink.acc }
+                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.setupTab = one.modelData }
+            }
+        }
+    }
+    // a tab's panels; the others stay as they are, with what is typed in them
+    component Tab: Column {
+        property string is
+        objectName: "setup-" + is
+        visible: v.tab === is
+        width: parent.width
+        spacing: 14
+    }
     Flickable {
+    id: flick
     anchors.fill: parent
+    anchors.topMargin: 60
     contentHeight: col.height
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -22,6 +79,7 @@ Item {
         id: col
         width: Math.min(parent.width, 820)
         spacing: 14
+        Tab { is: "server"
         Panel {
             width: parent.width; height: 170
             title: qsTr("Server")
@@ -44,7 +102,11 @@ Item {
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }
             }
         }
+        }
+        Tab { is: "game"
         OvrGamePanel { width: parent.width }
+        }
+        Tab { is: "venues"
         // the songs this venue holds, saved for a DJ who plans at home (#177)
         Panel {
             objectName: "venue-panel"
@@ -55,7 +117,10 @@ Item {
                 id: venueCol
                 property string done: ""
                 width: parent.width; spacing: 10
-                Component.onCompleted: Venues.looking = true
+                // sticks are looked for while the tab is open
+                readonly property bool open: v.tab === "venues"
+                onOpenChanged: Venues.looking = open
+                Component.onCompleted: Venues.looking = open
                 Component.onDestruction: Venues.looking = false
                 Connections {
                     target: Venues
@@ -137,6 +202,8 @@ Item {
                 onAccepted: Venues.read(selectedFile)
             }
         }
+        }
+        Tab { is: "sound"
         // the songs made equally loud (DC-63)
         Panel {
             width: parent.width; height: loudCol.height + 60
@@ -216,6 +283,28 @@ Item {
             }
         }
         Panel {
+            width: parent.width; height: lostCol.height + 60
+            title: qsTr("If the sound is lost")
+            accent: Rink.acc
+            Column {
+                id: lostCol
+                width: parent.width; spacing: 10
+                // when the sound is lost and a standby output is ready (#60), with an RCP server
+                Row { spacing: 8
+                    Txt { text: qsTr("When the sound is lost"); anchors.verticalCenter: parent.verticalCenter; width: 170 }
+                    Repeater {
+                        model: [["ask", qsTr("Ask")], ["auto", qsTr("Switch at once")]]
+                        Btn { required property var modelData
+                              objectName: "standby-" + modelData[0]; text: modelData[1]; height: 32
+                              kind: RcpGame.standbyMode === modelData[0] ? "acc" : ""
+                              onClicked: RcpGame.standbyMode = modelData[0] } } }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("If the sound output stops and a standby output is ready (set in default.toml on the server), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.") }
+            }
+        }
+        }
+        Tab { is: "spotify"
+        Panel {
             width: parent.width; height: spCol.height + 60
             title: qsTr("Spotify")
             accent: Rink.ok
@@ -278,6 +367,8 @@ Item {
                               onClicked: RcpViews.spotifyCode(paste.text) } } }
             }
         }
+        }
+        Tab { is: "deck"
         Panel {
             width: parent.width; height: deckCol.height + 60
             title: qsTr("Stream Deck")
@@ -287,12 +378,13 @@ Item {
                 width: parent.width; spacing: 10
                 Toggle { objectName: "toggle-deck"; on: AppSettings.deck; text: qsTr("Stream Deck"); onToggled: AppSettings.deck = !AppSettings.deck }
                 Txt { objectName: "deck-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
-                      color: !AppSettings.deck ? Rink.mute : StreamDeck.error ? Rink.warn : StreamDeck.deckConnected ? Rink.ok : Rink.ink
+                      color: !AppSettings.deck ? Rink.mute : StreamDeck.error || !StreamDeck.deckConnected ? Rink.warn : Rink.ok
                       text: {
                           if (!AppSettings.deck) return qsTr("Off")
                           if (StreamDeck.error) return StreamDeck.error
-                          if (!StreamDeck.deckConnected) return qsTr("No Stream Deck plugged in")
-                          return StreamDeck.rcpConnected ? qsTr("Stream Deck ready") : qsTr("Stream Deck ready · not connected to the server")
+                          if (!StreamDeck.deckConnected) return qsTr("No deck found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.")
+                          const is = qsTr("%1 connected").arg(StreamDeck.plugged.name)
+                          return StreamDeck.rcpConnected ? is : is + " · " + qsTr("not connected to the server")
                       } }
                 Row { spacing: 8
                     visible: AppSettings.deck
@@ -324,11 +416,14 @@ Item {
                       text: qsTr("Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.") }
             }
         }
+        }
+        Tab { is: "look"
         Panel {
-            width: parent.width; height: 334
+            width: parent.width; height: lookCol.height + 60
             title: qsTr("Look")
             accent: Rink.pause
             Column {
+                id: lookCol
                 spacing: 14
                 Row { spacing: 8
                     Repeater {
@@ -348,18 +443,8 @@ Item {
                               objectName: "padtext-" + modelData[0]; text: modelData[1]; height: 32
                               kind: RcpGame.padText === modelData[0] ? "acc" : ""
                               onClicked: RcpGame.padText = modelData[0] } } }
-                // when the sound is lost and a standby output is ready (#60), with an RCP server
-                Row { spacing: 8; visible: true
-                    Txt { text: qsTr("When the sound is lost"); anchors.verticalCenter: parent.verticalCenter; width: 170 }
-                    Repeater {
-                        model: [["ask", qsTr("Ask")], ["auto", qsTr("Switch at once")]]
-                        Btn { required property var modelData
-                              objectName: "standby-" + modelData[0]; text: modelData[1]; height: 32
-                              kind: RcpGame.standbyMode === modelData[0] ? "acc" : ""
-                              onClicked: RcpGame.standbyMode = modelData[0] } } }
-                Txt { visible: true; width: 640; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("If the sound output stops and a standby output is ready (set in default.toml on the server), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.") }
             }
+        }
         }
         Txt { text: qsTr("Puckspin %1 · GPL-3.0").arg(Qt.application.version); px: 12; color: Rink.mute }
     }
