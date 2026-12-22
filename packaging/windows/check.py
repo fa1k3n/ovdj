@@ -80,6 +80,11 @@ try:
         ask("shot", path=str(out / f"{view}.png"))
         assert (out / f"{view}.png").stat().st_size > 20_000, f"an empty picture: {view}"
     print("ok its views draw")
+    ask("click", name="rcp-nav-gametype")
+    time.sleep(1)
+    ask("click", name="gt-load")  # makes the presets the first time
+    time.sleep(1)
+    ask("shot", path=str(out / "load.png"))
     lines.write('{"op":"quit"}\n')
     lines.flush()
     assert desk.wait(20) == 0, desk.returncode
