@@ -385,7 +385,7 @@ Item {
                         width: parent.width; height: 17
                         SourceMark { id: from; objectName: "edit-from"; spotify: v.spotify; venue: !!v.song && v.song.venue; away: !!v.song && v.song.away; size: 14; anchors.verticalCenter: parent.verticalCenter }
                         Txt { objectName: "edit-facts"; anchors.left: from.right; anchors.leftMargin: 6; anchors.right: parent.right; height: parent.height; color: Rink.mute; px: 13; num: true
-                              text: (from.over || !v.song ? [from.text] : [v.song.away ? qsTr("not at %1").arg(Venues.planned.venue) : "", v.song.more, v.song.style, v.song.tempo ? v.song.tempo + " BPM" : "", v.length ? Util.fmt1(v.length) : ""]).filter(x => x).join(" · ") }
+                              text: (from.over || !v.song ? [from.text] : [v.song.check ? qsTr("check the points") : "", v.song.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", v.song.more, v.song.style, v.song.tempo ? v.song.tempo + " BPM" : "", v.length ? Util.fmt1(v.length) : ""]).filter(x => x).join(" · ") }
                     }
                 }
                 Row {
@@ -409,9 +409,23 @@ Item {
             }
 
             VenueSong { id: venueSong; objectName: "venue-song"; song: v.song; anchors.top: titles.bottom; anchors.topMargin: shown ? 12 : 0; width: parent.width }
+            // planned at home with a version of another length (#179)
+            Rectangle {
+                id: checkBox
+                objectName: "check-points"
+                readonly property bool shown: !!v.song && !!v.song.check
+                visible: shown
+                anchors.top: venueSong.bottom; anchors.topMargin: shown ? 12 : 0
+                width: parent.width; height: shown ? Math.max(checkOk.height, checkSays.height) + 20 : 0
+                radius: Rink.radius; color: Rink.mix(Rink.warn, Rink.panel, .12); border.width: 1; border.color: Rink.mix(Rink.warn, Rink.panel, .45)
+                Txt { id: checkSays; objectName: "check-points-says"; x: 12; anchors.verticalCenter: parent.verticalCenter; width: parent.width - checkOk.width - 36; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.ink
+                      text: qsTr("Planned at home with a version of another length, so its points and level were left out. Set In and Out here, or leave it to play whole.") }
+                Btn { id: checkOk; objectName: "check-points-ok"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; height: 34; size: 13; text: qsTr("It is right")
+                      onClicked: Venues.checked(v.song.clip) }
+            }
             SongWave {
                 id: wave
-                anchors.top: venueSong.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
+                anchors.top: checkBox.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
                 width: parent.width
                 under: help.visible ? help.height + 12 : 0
                 song: v.picked; length: v.length; start: v.own.in; end: v.own.out; db: v.db

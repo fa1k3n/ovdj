@@ -25,6 +25,8 @@ RcpVenues::RcpVenues(RcpClient *client, QObject *parent)
 }
 
 void RcpVenues::setLooking(bool on) {
+    m_lookers = qMax(0, m_lookers + (on ? 1 : -1));
+    on = m_lookers > 0;
     if (on == looking())
         return;
     if (on) {
@@ -52,19 +54,28 @@ void RcpVenues::look() {
         }
     }
     // the venues' lists on them: by what the file says it is, in its first line or two
-    QVariantList files;
+    QVariantList files, plans;
     for (const QVariant &s : now) {
         const QVariantMap stick = s.toMap();
         for (const QFileInfo &i : QDir(stick.value("path").toString()).entryInfoList({"*.json"}, QDir::Files, QDir::Time)) {
             QFile f(i.filePath());
-            if (f.open(QIODevice::ReadOnly) && f.read(120).contains("\"ovdj-songs\""))
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            if (f.peek(120).contains("\"ovdj-songs\"")) {
                 files << QVariantMap{{"name", i.completeBaseName()}, {"path", i.filePath()}, {"stick", stick.value("name")}};
+            } else if (f.size() <= (1 << 20)) {
+                const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+                if (o.value("format").toString() == "rinkdj-game-type")
+                    plans << QVariantMap{{"name", o.value("name").toString()}, {"path", i.filePath()}, {"stick", stick.value("name")},
+                                         {"venue", o.value("venue").toString()}, {"songs", int(o.value("songs").toArray().size())}};
+            }
         }
     }
-    if (now == m_sticks && files == m_files)
+    if (now == m_sticks && files == m_files && plans == m_plans)
         return;
     m_sticks = now;
     m_files = files;
+    m_plans = plans;
     emit sticksChanged();
 }
 
@@ -120,6 +131,8 @@ void RcpVenues::read(const QString &from) {
 void RcpVenues::use(const QString &venue) { ask("VENUE USE " + (venue.isEmpty() ? QString("NONE") : RcpLine::quote(venue)), tr("That venue's list is gone")); }
 
 void RcpVenues::remove(const QString &venue) { ask("VENUE REMOVE " + RcpLine::quote(venue), tr("That venue's list is gone")); }
+
+void RcpVenues::checked(const QString &clip) { ask(QString("POINTS %1 CHECKED").arg(RcpLine::quote(clip)), tr("That song is gone")); }
 
 void RcpVenues::find(const QString &clip) {
     const auto say = [this, clip](const QString &state, const QString &text, const QVariantList &tracks = {}) {

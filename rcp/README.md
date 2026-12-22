@@ -676,6 +676,26 @@ with a start point (`seek`, ms) when not 0. An unknown field is an error, so a t
 | `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD` |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
 
+**A plan made at home (#179).** While a venue is planned for (`VENUE`), `GAMETYPE GET` also writes `"venue"`, its name, and
+`"songs"`, what each song of the lanes is and what the DJ set for it:
+
+    {"clip":"venue:9f3a…","title":"Horn","length":8000,"mark":"9f3a…","in":500,"out":7000,"db":-3.5,"check":true}
+
+`in`, `out` and `db` are the song's `POINTS` and `GAIN`; `check` says it was heard at home in a version more than 0.5 s longer or
+shorter than the file, or of unknown length. A Spotify song confirmed as one of the venue's songs is written as that one. Another
+Spotify song has its address and the DJ's own settings, nothing else. A server from before #179 refuses such a file
+(`unknown field "venue"`).
+
+Where it is loaded, each song becomes the file there with that mark, under whatever name, else the file of its name. What was set
+at home (`seek`, `end`, `length`, points and level) counts when the two are within 0.5 s of each other. If not, the song plays
+whole, at the level it has there, and has `"check": true` in `CINF` and `MEDIA LIST` until its points are set or
+`POINTS clip CHECKED` says they are right. The replies of `LOAD` and `CHECK` then also have `"venue"`, `"check":[clip]` and
+`"uncovered":[clip]`: the plan's Spotify songs, which have `"away": true` until another game type is loaded. A missing song has its
+`title`. While the music folder is first read such a file is refused (`403`, with the reason). On a computer where a venue is
+planned for, opening the plan again changes no song's own points or level.
+
+Using the venue's files first means less of Spotify is used, and shows where it is. It does not make the rest allowed at a game.
+
 The JSON is the rest of the line as it is (one line; not quoted). Refusals name what is wrong, and nothing changes:
 
 - `403 GAMETYPE ERROR stop the music first: 1-20 is playing, paused or covered`: nothing loads while a song plays,
@@ -753,6 +773,7 @@ A song's own **in and out points** (#122) belong to the song, not to a lane: the
 song added to any lane takes them.
 
     POINTS clip                          → 201 POINTS OK, then {"in":5000,"out":40000} (null for none)
+    POINTS clip CHECKED                  → 202 POINTS OK: a song marked "check" (a plan made at home, #179) is right as it is
     POINTS clip [IN ms|NONE] [OUT ms|NONE] → 202 POINTS OK; 403 when the in point is not before the out point, or
                                             either is past the song's end; 404 for no such clip
 

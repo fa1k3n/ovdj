@@ -191,7 +191,7 @@ Item {
             readonly property bool plays: v.sounding.includes(s.clip)
             readonly property var p: RcpViews.points[s.clip]
             readonly property string part: p ? Util.fmt1(p.in) + " – " + (p.out > 0 ? Util.fmt1(p.out) : qsTr("end")) : ""
-            readonly property string facts: [s.away ? qsTr("not at %1").arg(Venues.planned.venue) : "", s.more, s.style, s.tempo ? s.tempo + " BPM" : ""].filter(x => x).join(" · ") || "–"
+            readonly property string facts: [s.check ? qsTr("check the points") : "", s.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", s.more, s.style, s.tempo ? s.tempo + " BPM" : ""].filter(x => x).join(" · ") || "–"
             objectName: v.name + "-song-" + index
             property string text: s.title
             width: grid.cellWidth; height: grid.cellHeight; radius: Rink.radius / 2

@@ -696,9 +696,9 @@ Item {
                                             Rectangle { visible: t.inner < 96; anchors.fill: parent; anchors.margins: -2; radius: 6; color: Qt.alpha(RcpLook.bg, .6) }
                                             RcpCover { id: face; visible: AppSettings.covers; song: piece.o.clip; side: 32; radius: 5 }
                                             SourceMark { id: from; visible: piece.o.spotify || !!piece.o.venue || !!piece.o.away; spotify: piece.o.spotify; venue: !!piece.o.venue; away: !!piece.o.away; size: 13; y: 2; anchors.left: face.visible ? face.right : parent.left; anchors.leftMargin: 8 }
-                                            Txt { anchors.left: from.visible ? from.right : from.left; anchors.leftMargin: from.visible ? 5 : 0; anchors.right: parent.right; text: piece.o.name; px: 13; font.weight: Font.DemiBold; color: piece.o.missing ? Rink.warn : Rink.strong }
+                                            Txt { anchors.left: from.visible ? from.right : from.left; anchors.leftMargin: from.visible ? 5 : 0; anchors.right: parent.right; text: piece.o.name; px: 13; font.weight: Font.DemiBold; color: piece.o.missing || !!piece.o.check ? Rink.warn : Rink.strong }
                                             Txt { anchors.left: face.visible ? face.right : parent.left; anchors.leftMargin: 8; anchors.right: parent.right; y: 17; px: 11; num: true; color: Rink.mute
-                                                  text: piece.o.missing ? qsTr("missing") : Util.fmt(piece.p.start) + " – " + Util.fmt(piece.p.end) }
+                                                  text: piece.o.missing ? qsTr("missing") : piece.o.check ? qsTr("check the points") : Util.fmt(piece.p.start) + " – " + Util.fmt(piece.p.end) }
                                         }
                                         // where it plays now
                                         Rectangle {

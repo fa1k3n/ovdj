@@ -120,7 +120,7 @@ void RcpViews::build() {
         for (const LaneMix &m : laneMixes(all)) {
             QVariantList parts;
             QStringList names;
-            bool missing = false, silent = false;
+            bool missing = false, silent = false, check = false;
             for (int i = m.first; i < m.first + m.size; ++i) {
                 const QJsonObject &e = all[i].e;
                 const double length = m_client->clipLength(all[i].clip) / 1000.0;
@@ -142,6 +142,7 @@ void RcpViews::build() {
                                      {"spotify", all[i].clip.startsWith("spotify:")},
                                      {"venue", RcpClient::isVenue(all[i].clip)},
                                      {"away", m_client->facts(all[i].clip).away},
+                                     {"check", m_client->facts(all[i].clip).check},
                                      {"silent", RcpClient::isVenue(all[i].clip) && m_client->facts(all[i].clip).spotify.isEmpty()},
                                      {"join", !all[i].joined ? "" : delay > 0 ? "delay" : mix > 0 ? "mix" : "cut"},
                                      {"joinSec", delay > 0 ? delay : mix},
@@ -151,8 +152,9 @@ void RcpViews::build() {
                 names << songTitle(all[i].clip).section(QStringLiteral(" – "), -1); // the song without the artist: short
                 missing |= all[i].missing;
                 silent |= parts.last().toMap().value("silent").toBool();
+                check |= parts.last().toMap().value("check").toBool();
             }
-            mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"silent", silent}, {"songs", parts}};
+            mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"silent", silent}, {"check", check}, {"songs", parts}};
         }
         const auto [icon, color] = lookOf(r.lane);
         const QJsonObject fg = r.lane.value("foreground").toObject();
@@ -611,7 +613,7 @@ QVariantList RcpViews::library(const QString &text, const QString &sort, bool do
             name = title.mid(at + 3);
         }
         const QString more = title.contains(artist, Qt::CaseInsensitive) ? QString() : artist;
-        One o{{{"clip", c}, {"title", title}, {"name", name}, {"artist", artist}, {"more", more}, {"length", length}, {"style", k.style}, {"tempo", k.tempo}, {"spotify", spotify}, {"venue", venue}, {"away", k.away}, {"track", k.spotify}}, {}, 0};
+        One o{{{"clip", c}, {"title", title}, {"name", name}, {"artist", artist}, {"more", more}, {"length", length}, {"style", k.style}, {"tempo", k.tempo}, {"spotify", spotify}, {"venue", venue}, {"away", k.away}, {"check", k.check}, {"track", k.spotify}}, {}, 0};
         o.words = sort == "artist" && !artist.isEmpty() ? artist + " " + name : name;
         o.number = sort == "length" ? length : sort == "tempo" ? k.tempo : sort == "added" ? double(k.added) : 0;
         all << o;

@@ -11,7 +11,7 @@
 //!
 //! The hub reaches the disk through a [`Store`]: [`DiskStore`] for the server, [`MemStore`] for tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -172,6 +172,11 @@ pub struct State {
     /// Each song's own level, dB (`GAIN`, #92): the songs' own, as the media are; not in sessions.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub gains: BTreeMap<String, f64>,
+    /// The songs of a plan made at home (#179) whose points are to be checked, and those the files here do not cover.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub check: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub uncovered: BTreeSet<String>,
     pub show: Show,
 }
 
@@ -460,6 +465,9 @@ pub struct Tracks {
 pub struct Matches {
     pub version: u32,
     pub matches: BTreeMap<String, String>,
+    /// The marks of those whose track is not as long as the file, or may not be (#179).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub other: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -806,6 +814,8 @@ mod tests {
             ovr: Some(true),
             points: BTreeMap::new(),
             gains: BTreeMap::new(),
+            check: BTreeSet::new(),
+            uncovered: BTreeSet::new(),
             show: show(&c, &m),
         };
         let json = serde_json::to_string(&st).unwrap();

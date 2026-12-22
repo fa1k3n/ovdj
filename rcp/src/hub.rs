@@ -135,6 +135,8 @@ pub struct Hub {
     told: (Option<String>, bool),
     /// The match's values as last set by hand (OVR's are not saved).
     manual: SavedMatch,
+    /// How long the tracks suggested last are, ms, until one is confirmed; never kept.
+    found: BTreeMap<String, u64>,
     /// The last warning for the operator (a damaged file, a failed save), until the server restarts.
     warning: Option<String>,
     /// The paired screens and the PIN.
@@ -170,6 +172,7 @@ impl Hub {
             base: String::new(),
             told: (None, false),
             manual: SavedMatch::default(),
+            found: BTreeMap::new(),
             warning: None,
             pairing: Pairing::fixed(),
             born: 0,
@@ -216,7 +219,10 @@ impl Hub {
         // The files' Spotify tracks (#176). They were confirmed by hand: the operator is told when they are lost.
         let matches = self.store.matches().and_then(|j| j.map(|j| serde_json::from_str::<state::Matches>(&j).map_err(|e| e.to_string())).transpose());
         match matches {
-            Ok(m) => self.core.matches = m.unwrap_or_default().matches,
+            Ok(m) => {
+                let m = m.unwrap_or_default();
+                (self.core.matches, self.core.other) = (m.matches, m.other);
+            }
             Err(e) => {
                 self.warn(format!("The Spotify matches confirmed before are not read: {e}"));
             }
@@ -283,6 +289,7 @@ impl Hub {
         }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
         self.core.points = st.points;
+        (self.core.check, self.core.uncovered) = (st.check, st.uncovered);
         audio.extend(state::apply_gains(&mut self.core, &st.gains));
         audio.extend(state::apply_show(&mut self.core, &st.show));
         state::apply_match(&mut self.game, &st.show.match_);
@@ -349,6 +356,8 @@ impl Hub {
             ovr: Some(self.game.on),
             points: self.core.points.clone(),
             gains: self.core.gains.clone(),
+            check: self.core.check.clone(),
+            uncovered: self.core.uncovered.clone(),
             show: self.show(),
         };
         serde_json::to_string_pretty(&st).expect("the state as JSON")
@@ -898,6 +907,10 @@ impl Hub {
                 let gt = gametype::parse(&json).map_err(bad)?;
                 let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
                 fx.audio.extend(loaded.audio);
+                if !loaded.marked.is_empty() {
+                    let Value::Object(body) = json!({"added": loaded.marked, "removed": [], "renamed": []}) else { unreachable!() };
+                    fx.events.push(Event { name: "MEDIA", topic: Topic::State, body });
+                }
                 for clip in loaded.learn {
                     out.jobs.push(Job { client: id, req: None, name: "GAMETYPE".into(), op: JobOp::Learn(clip) });
                 }
@@ -907,7 +920,9 @@ impl Hub {
                 };
                 self.game.state(&mut st);
                 fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
-                Ok(json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing}))
+                let mut said = json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing});
+                said.as_object_mut().expect("an object").extend(loaded.plan);
+                Ok(said)
             }
         }
     }
@@ -1010,19 +1025,26 @@ impl Hub {
     /// The DJ says which Spotify track a file is, or that it has none (#176). Kept by the file's mark, at once; screens that
     /// know the file ask `CINF` again. Nothing more of the track is asked or kept: its length comes when it is cued.
     fn match_file(&mut self, clip: &str, to: Option<&str>, fx: &mut Fx) -> Result<(), u16> {
-        let mark = self.core.file(clip).ok_or(404u16)?.mark.clone().ok_or(403u16)?;
+        let file = self.core.file(clip).ok_or(404u16)?;
+        let (mark, length) = (file.mark.clone().ok_or(403u16)?, file.length);
         let uri = match to {
             None => None,
             Some(l) => Some(spotify::parse_link(l).filter(|l| l.kind == spotify::Kind::Track).ok_or(403u16)?.uri()),
         };
+        // Only whether it is as long as the file is kept, not how long: points set on it are right for the file only then.
+        let ms = uri.as_ref().and_then(|u| self.found.get(u).copied().or_else(|| self.core.media.get(u).map(|i| i.length)));
+        let other = uri.is_some() && ms.is_none_or(|ms| ms.abs_diff(length) > gametype::AGREE);
+        let marked = if other { self.core.other.insert(mark.clone()) } else { self.core.other.remove(&mark) };
         let was = match &uri {
             Some(u) => self.core.matches.insert(mark, u.clone()),
             None => self.core.matches.remove(&mark),
         };
-        if was == uri {
+        if was == uri && !marked {
             return Ok(());
         }
-        let json = serde_json::to_string(&state::Matches { version: state::VERSION, matches: self.core.matches.clone() }).expect("matches as JSON");
+        let json =
+            serde_json::to_string(&state::Matches { version: state::VERSION, matches: self.core.matches.clone(), other: self.core.other.clone() })
+                .expect("matches as JSON");
         if let Err(e) = self.store.put_matches(json) {
             fx.warnings.push(e);
         }
@@ -1173,6 +1195,7 @@ impl Hub {
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Find(want), Done::Found(found)) => {
+                self.found = found.iter().map(|f| (f.track.uri.clone(), f.track.ms)).collect();
                 let list: Vec<Value> = found
                     .iter()
                     .map(|f| {

@@ -16,16 +16,22 @@
 //!   playing) and changes nothing.
 //! - `GAMETYPE GET ["name"]` gives the lanes as they are as a game type, to save.
 //!
+//! **A plan made at home** (#179): while a venue is planned for ([`crate::venues`]) the file also has `"venue"` and `"songs"`: what
+//! each song of the lanes is (its file's mark and length, its title), and its own points and level. Where it is loaded, a song
+//! is that computer's own file with the mark; what was set at home counts when the version heard there is as long
+//! ([`AGREE`]), else the song plays whole and is marked `check`.
+//!
 //! The file is untrusted: colours are `#rrggbb`, icons a built-in name or SVG path data (letters of path commands,
 //! digits, `.,+-` and spaces), never markup or script.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{AUTO_MIX, Audio, Core, Cue, Lane, is_spotify};
-use crate::line::{Addr, parse_addr};
+use crate::core::{AUTO_MIX, Audio, Core, Cue, Lane, Points, is_spotify, streams};
+use crate::line::{Addr, GAIN_MAX, GAIN_MIN, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
+use crate::venues;
 
 /// What the file says it is.
 pub const FORMAT: &str = "rinkdj-game-type";
@@ -33,6 +39,8 @@ pub const FORMAT: &str = "rinkdj-game-type";
 pub const VERSION: u64 = 1;
 /// The most a file may be, and hold.
 pub const MAX_BYTES: usize = 1 << 20;
+/// Two versions of a song this near in length, ms, are the same as far as its points go (#179).
+pub const AGREE: u64 = 500;
 const MAX_LANES: usize = 200;
 const MAX_CLIPS: usize = 1000;
 const MAX_MIX: u64 = 60_000;
@@ -65,6 +73,22 @@ pub struct GameType {
     pub name: String,
     pub description: Option<String>,
     pub lanes: Vec<GtLane>,
+    /// The venue it was planned for at home, and what the songs are (#179).
+    pub venue: Option<String>,
+    pub songs: BTreeMap<String, GtSong>,
+}
+
+/// A song of a plan made at home (#179).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GtSong {
+    pub title: Option<String>,
+    /// The file's length, ms, and its mark. None for a Spotify song: nothing of Spotify's is in the file.
+    pub length: Option<u64>,
+    pub mark: Option<String>,
+    pub points: Points,
+    pub gain: Option<f64>,
+    /// It was heard at home in a version of another length: its points are not right for the file.
+    pub check: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -121,7 +145,7 @@ pub fn parse(text: &str) -> Result<GameType, String> {
         return Err(format!("not a game type file: \"format\" must be \"{FORMAT}\""));
     }
     for k in o.keys() {
-        if !["format", "version", "name", "description", "lanes"].contains(&k.as_str()) {
+        if !["format", "version", "name", "description", "lanes", "venue", "songs"].contains(&k.as_str()) {
             return Err(format!("unknown field {}", shown(k)));
         }
     }
@@ -144,7 +168,51 @@ pub fn parse(text: &str) -> Result<GameType, String> {
     for (i, l) in lanes.iter().enumerate() {
         out.push(lane(i, l, &out)?);
     }
-    Ok(GameType { name, description, lanes: out })
+    let venue = match o.get("venue") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_str().and_then(name_ok).ok_or("\"venue\" must be 1 to 60 characters")?),
+    };
+    let mut songs = BTreeMap::new();
+    match o.get("songs") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(a)) => {
+            for (i, s) in a.iter().enumerate() {
+                let (clip, s) = song(s).ok_or(format!("song {} in \"songs\" is not as OV DJ writes it", i + 1))?;
+                songs.insert(clip, s);
+            }
+        }
+        Some(_) => return Err("\"songs\" must be a list".into()),
+    }
+    Ok(GameType { name, description, lanes: out, venue, songs })
+}
+
+fn song(v: &Value) -> Option<(String, GtSong)> {
+    let o = v.as_object()?;
+    if o.keys().any(|k| !["clip", "title", "length", "mark", "in", "out", "db", "check"].contains(&k.as_str())) {
+        return None;
+    }
+    let text = |k: &str, most: usize| match o.get(k) {
+        None | Some(Value::Null) => Some(None),
+        Some(v) => v.as_str().filter(|s| s.chars().count() <= most && !s.chars().any(char::is_control)).map(|s| Some(s.to_string())),
+    };
+    let ms = |k: &str| match o.get(k) {
+        None | Some(Value::Null) => Some(None),
+        Some(v) => v.as_u64().map(Some),
+    };
+    let clip = text("clip", 500)?.filter(|c| !c.trim().is_empty())?;
+    let points = Points { start: ms("in")?.filter(|ms| *ms > 0), end: ms("out")? };
+    if points.end.is_some_and(|e| e <= points.start.unwrap_or(0)) {
+        return None;
+    }
+    let gain = match o.get("db") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some((v.as_f64().filter(|g| (GAIN_MIN..=GAIN_MAX).contains(g))? * 10.0).round() / 10.0),
+    };
+    let check = match o.get("check") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool()?,
+    };
+    Some((clip, GtSong { title: text("title", 300)?, length: ms("length")?, mark: text("mark", 64)?, points, gain, check }))
 }
 
 fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
@@ -306,6 +374,26 @@ pub fn to_json(gt: &GameType) -> Value {
         v.insert("description".into(), d.clone().into());
     }
     v.insert("lanes".into(), lanes.into());
+    if let Some(venue) = &gt.venue {
+        v.insert("venue".into(), venue.clone().into());
+    }
+    if !gt.songs.is_empty() {
+        let songs = gt.songs.iter().map(|(clip, s)| {
+            let mut v = json!({"clip": clip});
+            for (k, x) in
+                [("title", s.title.clone().map(Value::from)), ("length", s.length.map(Value::from)), ("mark", s.mark.clone().map(Value::from))]
+                    .into_iter()
+                    .chain([("in", s.points.start.map(Value::from)), ("out", s.points.end.map(Value::from)), ("db", s.gain.map(Value::from))])
+                    .chain([("check", s.check.then_some(Value::Bool(true)))])
+            {
+                if let Some(x) = x {
+                    v[k] = x;
+                }
+            }
+            v
+        });
+        v.insert("songs".into(), songs.collect());
+    }
     Value::Object(v)
 }
 
@@ -343,7 +431,7 @@ fn playlist(l: &Lane) -> Vec<(SavedCue, Option<u64>)> {
 
 /// The lanes as they are, as a game type named `name`.
 pub fn from_core(core: &Core, name: &str) -> GameType {
-    let lanes = core
+    let mut lanes: Vec<GtLane> = core
         .channels
         .iter()
         .flat_map(|(c, ch)| {
@@ -363,7 +451,124 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
             })
         })
         .collect();
-    GameType { name: name_ok(name).unwrap_or_else(|| "My game type".into()), description: None, lanes }
+    let venue = core.there.as_ref().and(core.venues.using.clone());
+    let songs = if venue.is_some() { songs_of(core, &mut lanes) } else { BTreeMap::new() };
+    GameType { name: name_ok(name).unwrap_or_else(|| "My game type".into()), description: None, lanes, venue, songs }
+}
+
+/// What a plan's songs are, for the venue planned for (#179). A Spotify song the DJ confirmed as one of the venue's becomes that one.
+fn songs_of(core: &Core, lanes: &mut [GtLane]) -> BTreeMap<String, GtSong> {
+    let mut songs = BTreeMap::new();
+    for cue in lanes.iter_mut().flat_map(|l| l.clips.iter_mut().map(|(c, _)| c)) {
+        let was = cue.clip.clone();
+        if is_spotify(&was) {
+            let there = |m: &str| core.there.as_ref().is_some_and(|t| t.marks.contains(m));
+            if let Some((m, _)) = core.matches.iter().find(|(m, u)| **u == was && there(m)) {
+                cue.clip = format!("{}{m}", venues::PREFIX);
+            }
+        }
+        let file = core.file(&cue.clip);
+        let mark = file.and_then(|i| i.mark.clone());
+        let points = core.points.get(&cue.clip).or_else(|| core.points.get(&was)).copied().unwrap_or_default();
+        let gain = core.gains.get(&cue.clip).or_else(|| core.gains.get(&was)).copied();
+        // A file of this computer is heard as it is; the venue's by its track.
+        let check = streams(&cue.clip) && mark.as_ref().is_some_and(|m| core.other.contains(m));
+        songs.insert(
+            cue.clip.clone(),
+            GtSong { title: file.and_then(|i| i.title.clone()), length: file.map(|i| i.length), mark, points, gain, check },
+        );
+    }
+    songs
+}
+
+/// A plan as it is on this computer (#179).
+#[derive(Default)]
+struct Arrived {
+    lanes: Vec<GtLane>,
+    /// The songs' own points and levels that count here.
+    set: Vec<(String, Points, Option<f64>)>,
+    /// Songs whose points are to be checked, and the Spotify songs no file here covers.
+    check: BTreeSet<String>,
+    uncovered: BTreeSet<String>,
+}
+
+/// The file here a song of the plan is: the one with its mark, under whatever name; else the one of its name.
+fn here(core: &Core, clip: &str, mark: Option<&str>) -> Option<String> {
+    let files = || core.media.iter().filter(|(c, _)| !streams(c));
+    let is = |i: &crate::core::ClipInfo| mark.is_some() && i.mark.as_deref() == mark;
+    let named = core.media.get_key_value(clip).filter(|(c, _)| !streams(c));
+    named.filter(|(_, i)| is(i)).or_else(|| files().find(|(_, i)| is(i))).or(named).map(|(c, _)| c.clone())
+}
+
+/// Each song of the plan becomes this computer's own file. What was set at home counts when the lengths agree. On a computer where
+/// a venue is planned for, the plan is only opened again: what is set there stays.
+fn arrive(core: &Core, gt: &GameType) -> Result<Arrived, Refused> {
+    let at_home = core.there.is_some();
+    let mut a = Arrived { lanes: gt.lanes.clone(), ..Arrived::default() };
+    let of_a_venue = |c: &str| venues::mark_of(c).is_some();
+    let clips: BTreeSet<&str> = gt.lanes.iter().flat_map(|l| l.clips.iter().map(|(c, _)| c.clip.as_str())).collect();
+    if gt.venue.is_none() && !clips.iter().any(|c| of_a_venue(c)) {
+        return Ok(a);
+    }
+    if core.reading.is_some() {
+        return Err(Refused { code: 403, why: "the songs on this computer are still being read: try again in a moment".into() });
+    }
+    let nothing = GtSong::default();
+    // Its name here, and whether what was set at home counts (None: it stays as it is).
+    let mut now: BTreeMap<&str, (String, bool)> = BTreeMap::new();
+    for clip in clips {
+        let s = gt.songs.get(clip).unwrap_or(&nothing);
+        if is_spotify(clip) {
+            if !at_home {
+                a.uncovered.insert(clip.into());
+                a.set.push((clip.into(), s.points, s.gain));
+            }
+            continue;
+        }
+        let Some(to) = here(core, clip, s.mark.as_deref().or(venues::mark_of(clip))) else { continue };
+        if at_home && to == clip {
+            continue;
+        }
+        let agrees = !s.check && s.length.is_none_or(|ms| ms.abs_diff(core.media[&to].length) <= AGREE);
+        if agrees {
+            a.set.push((to.clone(), s.points, s.gain));
+        } else if s.points != Points::default() || s.gain.is_some() {
+            a.check.insert(to.clone());
+        }
+        now.insert(clip, (to, agrees));
+    }
+    for l in &mut a.lanes {
+        let mut whole: BTreeSet<String> = BTreeSet::new();
+        l.clips.retain_mut(|(c, end)| {
+            let Some((to, agrees)) = now.get(c.clip.as_str()) else { return true };
+            c.clip = to.clone();
+            if *agrees {
+                return true;
+            }
+            let part = c.length.is_some();
+            if part || c.seek > 0 || end.is_some() {
+                a.check.insert(to.clone());
+            }
+            (c.seek, c.length, *end) = (0, None, None);
+            // A song cut in parts plays whole, once.
+            whole.insert(to.clone()) || !part
+        });
+    }
+    Ok(a)
+}
+
+/// What a plan made at home comes to here, for the replies: `venue`, `check` and `uncovered`, each only when there is something.
+fn plan_json(gt: &GameType, a: &Arrived) -> Map<String, Value> {
+    let mut v = Map::new();
+    if let Some(venue) = &gt.venue {
+        v.insert("venue".into(), venue.clone().into());
+    }
+    for (k, set) in [("check", &a.check), ("uncovered", &a.uncovered)] {
+        if !set.is_empty() {
+            v.insert(k.into(), set.iter().map(|c| Value::from(c.as_str())).collect());
+        }
+    }
+    v
 }
 
 /// Why a game type cannot load here: the reply's code and its reason.
@@ -400,11 +605,17 @@ fn found(core: &Core, clip: &str, spotify_on: bool) -> bool {
         || if is_spotify(clip) { spotify_on } else { core.reading.is_some() && !core.missing.contains(clip) }
 }
 
-fn missing_json(core: &Core, gt: &GameType, spotify_on: bool) -> Vec<Value> {
-    gt.lanes
+fn missing_json(core: &Core, gt: &GameType, lanes: &[GtLane], spotify_on: bool) -> Vec<Value> {
+    lanes
         .iter()
         .flat_map(|l| {
-            l.clips.iter().filter(|(c, _)| !found(core, &c.clip, spotify_on)).map(|(c, _)| json!({"lane": l.addr.to_string(), "clip": c.clip}))
+            l.clips.iter().filter(|(c, _)| !found(core, &c.clip, spotify_on)).map(|(c, _)| {
+                let mut v = json!({"lane": l.addr.to_string(), "clip": c.clip});
+                if let Some(t) = gt.songs.get(&c.clip).and_then(|s| s.title.as_deref()) {
+                    v["title"] = t.into();
+                }
+                v
+            })
         })
         .collect()
 }
@@ -412,6 +623,7 @@ fn missing_json(core: &Core, gt: &GameType, spotify_on: bool) -> Vec<Value> {
 /// What loading would do, changing nothing: `GAMETYPE CHECK`.
 pub fn check(core: &Core, gt: &GameType, spotify_on: bool) -> Result<Value, Refused> {
     channels_lacking(core, gt)?;
+    let plan = arrive(core, gt)?;
     let now: BTreeMap<Addr, &Lane> =
         core.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l))).collect();
     let lane = |a: &Addr, name: &str| json!({"lane": a.to_string(), "name": name});
@@ -419,15 +631,17 @@ pub fn check(core: &Core, gt: &GameType, spotify_on: bool) -> Result<Value, Refu
     let replaced: Vec<Value> =
         gt.lanes.iter().filter_map(|l| now.get(&l.addr).map(|was| json!({"lane": l.addr.to_string(), "name": l.name, "was": was.name}))).collect();
     let removed: Vec<Value> = now.iter().filter(|(a, _)| !gt.lanes.iter().any(|l| l.addr == **a)).map(|(a, l)| lane(a, &l.name)).collect();
-    Ok(json!({
+    let mut v = json!({
         "name": gt.name,
         "description": gt.description,
         "added": added,
         "replaced": replaced,
         "removed": removed,
-        "missing": missing_json(core, gt, spotify_on),
+        "missing": missing_json(core, gt, &plan.lanes, spotify_on),
         "playing": playing(core),
-    }))
+    });
+    v.as_object_mut().expect("an object").extend(plan_json(gt, &plan));
+    Ok(v)
 }
 
 /// What a load did.
@@ -435,6 +649,10 @@ pub fn check(core: &Core, gt: &GameType, spotify_on: bool) -> Result<Value, Refu
 pub struct Loaded {
     /// For the sound edge: every lane's volume.
     pub audio: Vec<Audio>,
+    /// The songs whose marks (to be checked, not covered) are others now.
+    pub marked: BTreeSet<String>,
+    /// `venue`, `check` and `uncovered` of a plan made at home, for the reply.
+    pub plan: Map<String, Value>,
     /// `[{"lane", "clip"}]`: songs the media folder lacks, in their lanes as missing.
     pub missing: Vec<Value>,
     /// Spotify tracks whose length the server does not know yet.
@@ -449,16 +667,18 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     if !busy.is_empty() {
         return Err(Refused { code: 403, why: format!("stop the music first: {} is playing, paused or covered", busy.join(", ")) });
     }
+    let plan = arrive(core, gt)?;
     let mut held = crate::core::Fx::default();
     core.end_held(&mut held);
-    let missing = missing_json(core, gt, spotify_on);
+    let missing = missing_json(core, gt, &plan.lanes, spotify_on);
+    let said = plan_json(gt, &plan);
     let mut learn = Vec::new();
     let mut show = Show::default();
     // Every channel of the venue: one the file has no lanes on is left with none.
     for c in core.channels.keys() {
         show.lanes.insert(*c, BTreeMap::new());
     }
-    for l in &gt.lanes {
+    for l in &plan.lanes {
         let mut cues = Vec::new();
         let mut starts = BTreeMap::new();
         let mut ends = BTreeMap::new();
@@ -511,7 +731,23 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             core.missing.insert(c.to_string());
         }
     }
-    Ok(Loaded { audio, missing, learn })
+    let mut marked: BTreeSet<String> = plan.uncovered.symmetric_difference(&core.uncovered).cloned().collect();
+    core.uncovered = plan.uncovered;
+    for (clip, points, gain) in plan.set {
+        if points != Points::default() {
+            core.points.insert(clip.clone(), points);
+        }
+        if let Some(g) = gain {
+            core.gains.insert(clip.clone(), g);
+            audio.push(Audio::Gain { clip: clip.clone(), db: Some(g) });
+        }
+        if core.check.remove(&clip) {
+            marked.insert(clip);
+        }
+    }
+    marked.extend(plan.check.iter().cloned());
+    core.check.extend(plan.check);
+    Ok(Loaded { audio, missing, learn, marked, plan: said })
 }
 
 #[cfg(test)]
@@ -727,6 +963,61 @@ mod tests {
         assert_eq!(lines(&other.line(id2, &format!("GAMETYPE LOAD {saved}"), 0))[0], "201 GAMETYPE OK");
         assert_eq!(lines(&other.line(id2, "GAMETYPE GET \"Next week\"", 0))[1], saved);
         assert_eq!(lines(&other.line(id2, "LANE LIST", 0)), lines(&h.line(id, "LANE LIST", 2000)));
+    }
+
+    /// Requirements: RP-120.
+    #[test]
+    fn a_plan_made_at_home_says_what_its_songs_are_and_opens_there_as_it_was() {
+        let mut core = Core::with_channels([1, 2]);
+        core.media.insert("own/song".into(), crate::core::ClipInfo { length: 9000, mark: Some("o1".into()), ..Default::default() });
+        let mut h = Hub::new(core);
+        let id = h.connect();
+        let mut say = |l: &str| lines(&h.line(id, l, 0)).iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let track = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
+        say("LANE ADD 1-60 \"Home goal\"");
+        // Planned with before it was confirmed as the venue's song.
+        say(
+            r#"GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"G","lanes":[{"lane":"1-60","name":"Home goal","clips":["spotify:track:4uLU6hMCjMI75M1A2tKUQC","venue:h2","own/song","spotify:track:4uLU6hMCjMI75M1A2tKUQD"]}]}"#,
+        );
+        assert!(!say("GAMETYPE GET G")[1].contains("songs"), "an ordinary game type is as before");
+        say(
+            r#"VENUE IMPORT {"format":"ovdj-songs","version":1,"venue":"Rink","made":1,"songs":[{"clip":"a/horn","title":"Horn","length":8000,"mark":"h1"},{"clip":"a/two","title":"Two","length":7000,"mark":"h2"}]}"#,
+        );
+        assert_eq!(say(&format!("STREAMING MATCH venue:h1 {track}"))[0], "202 STREAMING OK");
+        assert_eq!(say("POINTS venue:h1 IN 500")[0], "202 POINTS OK");
+        assert_eq!(say("GAIN own/song -2")[0], "202 GAIN OK");
+        let plan = say("GAMETYPE GET G")[1].clone();
+        let v: Value = serde_json::from_str(&plan).unwrap();
+        assert_eq!(v["venue"], "Rink");
+        assert_eq!(v["lanes"][0]["clips"], json!(["venue:h1", "venue:h2", "own/song", "spotify:track:4uLU6hMCjMI75M1A2tKUQD"]));
+        // The track's length was never told here: its points are to be checked. Nothing of Spotify's but the song's address.
+        assert_eq!(
+            v["songs"],
+            json!([
+                {"clip": "own/song", "length": 9000, "mark": "o1", "db": -2.0},
+                {"clip": "spotify:track:4uLU6hMCjMI75M1A2tKUQD"},
+                {"clip": "venue:h1", "title": "Horn", "length": 8000, "mark": "h1", "in": 500, "check": true},
+                {"clip": "venue:h2", "title": "Two", "length": 7000, "mark": "h2"},
+            ])
+        );
+        assert_eq!(to_json(&parse(&plan).unwrap()), v);
+        // Opened again at home: what is set there now stays, and nothing is marked.
+        say("GAIN own/song -4");
+        let opened: Value = serde_json::from_str(&say(&format!("GAMETYPE LOAD {plan}"))[1]).unwrap();
+        assert_eq!(
+            opened,
+            json!({"name": "G", "lanes": 1, "missing": [{"lane": "1-60", "clip": "spotify:track:4uLU6hMCjMI75M1A2tKUQD"}], "venue": "Rink"})
+        );
+        assert_eq!(say("GAIN own/song")[1], "-4.0");
+        for bad in [
+            r#""songs":[{"clip":"a","in":5,"out":5}]"#,
+            r#""songs":[{"clip":"a","db":99}]"#,
+            r#""songs":[{"clip":"a","x":1}]"#,
+            r#""songs":{}"#,
+            r#""venue":7"#,
+        ] {
+            assert!(parse(&format!(r#"{{"format":"{FORMAT}","version":1,"name":"G","lanes":[],{bad}}}"#)).is_err(), "{bad}");
+        }
     }
 
     fn shipped() -> Vec<(String, String)> {

@@ -100,6 +100,41 @@ class Puckspin:
         return str(folder)
 
     @keyword
+    def make_venue_music_folder(self):
+        """A venue's music folder with two songs of 20 s that differ: `club/blue-line` and `club/red-line`."""
+        import array
+        import math
+        import wave
+        folder = Path(tempfile.mkdtemp(prefix="puckspin-venue-"))
+        (folder / "club").mkdir()
+        for name, pitch in (("blue-line", 5), ("red-line", 7)):
+            with wave.open(str(folder / f"club/{name}.wav"), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(8000)
+                w.writeframes(array.array("h", (int(9000 * math.sin(i / pitch)) for i in range(20 * 8000))).tobytes())
+        return str(folder)
+
+    @keyword
+    def go_to_computer(self, name):
+        """Leave this computer (the client and the server stop) for another, new or used before: each has its own data folders,
+        and all have the same USB sticks."""
+        if self.tmp is None:
+            self.home = tempfile.mkdtemp(prefix="puckspin-robot-")
+        self.stop_client()
+        self.stop_rcp_server()
+        self.rcp_port = None
+        self.tmp = f"{self.home}/{name}"
+        os.makedirs(f"{self.home}/sticks", exist_ok=True)
+        if not os.path.exists(self.tmp):
+            os.makedirs(self.tmp)
+            os.symlink(f"{self.home}/sticks", f"{self.tmp}/sticks")
+
+    @keyword
+    def rename_file(self, was, now):
+        os.rename(was, now)
+
+    @keyword
     def start_rcp_server(self, *extra):
         """Start ovdj (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
@@ -302,6 +337,9 @@ class Puckspin:
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             shutil.rmtree(self.tmp, ignore_errors=True)
+            if getattr(self, "home", None):
+                shutil.rmtree(self.home, ignore_errors=True)
+                self.home = None
             self.tmp = None
             self.rcp_port = None
 

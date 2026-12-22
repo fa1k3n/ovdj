@@ -19,6 +19,8 @@ class RcpVenues : public QObject {
     Q_PROPERTY(QVariantList sticks READ sticks NOTIFY sticksChanged)
     /// The venues' lists on the sticks: {name, path, stick}.
     Q_PROPERTY(QVariantList files READ files NOTIFY sticksChanged)
+    /// The game types on the sticks (#179): {name, path, stick, venue, songs}.
+    Q_PROPERTY(QVariantList plans READ plans NOTIFY sticksChanged)
     /// The venues whose lists were read: {venue, songs, using, age, old}, and the one planned for (empty: none).
     Q_PROPERTY(QVariantList lists READ lists NOTIFY listsChanged)
     Q_PROPERTY(QVariantMap planned READ planned NOTIFY listsChanged)
@@ -40,6 +42,7 @@ public:
     Q_INVOKABLE void save(const QString &venue, const QString &to);
 
     QVariantList files() const { return m_files; }
+    QVariantList plans() const { return m_plans; }
     QVariantList lists() const { return m_lists; }
     QVariantMap planned() const { return m_planned; }
     QVariantMap search() const { return m_search; }
@@ -52,6 +55,8 @@ public:
     Q_INVOKABLE void find(const QString &clip);
     /// The DJ says: it is this track; empty: none.
     Q_INVOKABLE void match(const QString &clip, const QString &track);
+    /// The DJ says a song marked "check the points" is right as it is (#179).
+    Q_INVOKABLE void checked(const QString &clip);
     /// "made today", "made 3 days ago"
     static QString age(qint64 made, const QDateTime &now);
 
@@ -72,7 +77,8 @@ private:
     RcpClient *m_client;
     QSettings m_store;
     QString m_venue;
-    QVariantList m_sticks, m_files, m_lists;
+    QVariantList m_sticks, m_files, m_plans, m_lists;
+    int m_lookers = 0; // the views that want the sticks; one opens before the other closes
     QVariantMap m_planned, m_search;
     QTimer m_look;
 };

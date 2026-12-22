@@ -778,6 +778,35 @@ private slots:
         QVERIFY(gotCommand("VENUE REMOVE Rink"));
     }
 
+    /// DC-84: a plan goes to a stick as a copy, and one from there is no file of this computer.
+    void aPlanGoesByAStick() {
+        QTemporaryDir plugged;
+        QVERIFY(QDir(plugged.path()).mkdir("S"));
+        qputenv("PUCKSPIN_STICKS", plugged.path().toUtf8());
+        const QString was = types->file();
+        types->saveCopy("Final: 3", plugged.path() + "/S");
+        const QString path = plugged.path() + "/S/Final 3.json";
+        QTRY_VERIFY(QFile::exists(path));
+        QCOMPARE(types->file(), was);
+        RcpVenues venues(client);
+        // the two views that want the sticks: one opens before the other closes
+        venues.setLooking(true);
+        venues.setLooking(true);
+        venues.setLooking(false);
+        QVERIFY(venues.looking());
+        QCOMPARE(venues.plans().size(), 1);
+        QVERIFY(venues.files().isEmpty());
+        types->loadCopy(path);
+        QTRY_COMPARE(types->preview().value("kind").toString(), "preview");
+        types->confirm();
+        QTRY_COMPARE(types->preview().value("kind").toString(), "done");
+        QVERIFY(types->file().isEmpty());
+        types->cancel();
+        venues.checked("own/horn");
+        QVERIFY(gotCommand("POINTS own/horn CHECKED"));
+        qunsetenv("PUCKSPIN_STICKS");
+    }
+
     /// DC-83: the lists on a stick are found by what they say they are.
     void aVenuesListIsReadFromAStick() {
         QTemporaryDir plugged;

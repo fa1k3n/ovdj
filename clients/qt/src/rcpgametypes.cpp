@@ -185,6 +185,27 @@ void RcpGameTypes::loadFile(const QString &pathOrUrl) {
     previewText(QString::fromUtf8(f.readAll()), path);
 }
 
+void RcpGameTypes::loadCopy(const QString &path) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        fail(QString("%1 could not be read").arg(QFileInfo(path).fileName()));
+    else
+        previewText(QString::fromUtf8(f.readAll()), {});
+}
+
+/// Of a plan made at home (#179): the venue it is for, and the songs to be checked and those no file here covers, by title.
+QVariantMap RcpGameTypes::planFound(const QJsonObject &said) const {
+    const auto titles = [&](const char *k) {
+        QStringList out;
+        for (const QJsonValue &v : said.value(k).toArray()) {
+            const QString t = m_client->trackTitle(v.toString()); // a file goes by its name, as everywhere
+            out << (t.isEmpty() ? title(v.toString()) : t);
+        }
+        return out;
+    };
+    return {{"venue", said.value("venue").toString()}, {"check", titles("check")}, {"uncovered", titles("uncovered")}};
+}
+
 void RcpGameTypes::previewText(const QString &text, const QString &path) {
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8(), &err);
@@ -214,6 +235,7 @@ void RcpGameTypes::previewText(const QString &text, const QString &path) {
         }
         m_preview = {{"kind", "preview"}, {"name", p.name}, {"description", p.description}, {"after", after}, {"gone", gone},
                      {"missing", p.missing}, {"mustStop", p.mustStop}, {"unsaved", m_dirty ? m_name : QString()}};
+        m_preview.insert(planFound(m.json()));
         m_json = json;
         m_newOwn = own;
         m_newPath = path;
@@ -251,11 +273,12 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
             const QJsonObject done = m.json();
             QStringList missing;
             for (const QJsonValue &v : done.value("missing").toArray())
-                missing << v.toObject().value("clip").toString();
+                missing << v.toObject().value("title").toString(v.toObject().value("clip").toString());
             m_name = done.value("name").toString(name);
             m_path = m_newPath;
             m_description = m_newDescription;
             m_preview = {{"kind", "done"}, {"name", m_name}, {"missing", missing}};
+            m_preview.insert(planFound(done));
             applyClient(m_newOwn);
             settle();
             emit toast(m_name + " loaded");
@@ -307,8 +330,12 @@ bool RcpGameTypes::saveAs(const QString &name, bool replace) {
     return true;
 }
 
-void RcpGameTypes::write(const QString &name, const QString &path) {
-    const QString id = m_client->request("GAMETYPE GET " + RcpLine::quote(name), [this, name, path](const RcpMessage &m) {
+void RcpGameTypes::saveCopy(const QString &name, const QString &folder) {
+    write(name.trimmed().isEmpty() ? QString("My game type") : name.trimmed(), folder + "/" + gameTypeFile(name), true);
+}
+
+void RcpGameTypes::write(const QString &name, const QString &path, bool copy) {
+    const QString id = m_client->request("GAMETYPE GET " + RcpLine::quote(name), [this, name, path, copy](const RcpMessage &m) {
         QJsonObject gt = m.json();
         if (!m.ok() || gt.isEmpty()) {
             emit toast("Not saved: " + refusalReason(m.head));
@@ -322,6 +349,11 @@ void RcpGameTypes::write(const QString &name, const QString &path) {
         QSaveFile f(path);
         if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(gt).toJson(QJsonDocument::Indented)) < 0 || !f.commit()) {
             emit toast("Cannot write " + path);
+            return;
+        }
+        if (copy) {
+            emit toast(QString("Saved %1 to %2").arg(name, QFileInfo(path).dir().dirName()));
+            emit savedTo(path);
             return;
         }
         m_name = name;
