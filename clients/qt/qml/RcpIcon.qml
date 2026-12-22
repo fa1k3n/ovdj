@@ -9,10 +9,12 @@ Item {
     property color color: "white"
     property real size: 22
     property real stroke: 1.8
+    // CurveRenderer draws outside a clipping list (Qt 6): small icons in scrolled lists use Shape.GeometryRenderer
+    property int renderer: Shape.CurveRenderer
     width: size; height: size
     Shape {
         anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
+        preferredRendererType: icon.renderer
         transform: Scale { xScale: icon.size / 24; yScale: icon.size / 24 }
         ShapePath {
             strokeColor: icon.color
