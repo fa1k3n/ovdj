@@ -43,6 +43,7 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
     });
     for (auto s : {&RcpClient::clipsChanged, &RcpClient::tracksChanged, &RcpClient::factsChanged})
         connect(client, s, this, &RcpViews::songsNews);
+    connect(client, &RcpClient::factsChanged, this, &RcpViews::build); // names of a venue's songs, and what is not there
     connect(this, &RcpViews::linkedChanged, this, &RcpViews::songsNews);
     connect(this, &RcpViews::changed, this, [this, was = QSet<QString>()]() mutable {
         if (!m_filter.contains("used"))
@@ -119,7 +120,7 @@ void RcpViews::build() {
         for (const LaneMix &m : laneMixes(all)) {
             QVariantList parts;
             QStringList names;
-            bool missing = false;
+            bool missing = false, silent = false;
             for (int i = m.first; i < m.first + m.size; ++i) {
                 const QJsonObject &e = all[i].e;
                 const double length = m_client->clipLength(all[i].clip) / 1000.0;
@@ -139,6 +140,9 @@ void RcpViews::build() {
                                      {"end", end},
                                      {"length", length},
                                      {"spotify", all[i].clip.startsWith("spotify:")},
+                                     {"venue", RcpClient::isVenue(all[i].clip)},
+                                     {"away", m_client->facts(all[i].clip).away},
+                                     {"silent", RcpClient::isVenue(all[i].clip) && m_client->facts(all[i].clip).spotify.isEmpty()},
                                      {"join", !all[i].joined ? "" : delay > 0 ? "delay" : mix > 0 ? "mix" : "cut"},
                                      {"joinSec", delay > 0 ? delay : mix},
                                      // without one of its own the server fades a second before an end point
@@ -146,8 +150,9 @@ void RcpViews::build() {
                                      {"missing", all[i].missing}};
                 names << songTitle(all[i].clip).section(QStringLiteral(" – "), -1); // the song without the artist: short
                 missing |= all[i].missing;
+                silent |= parts.last().toMap().value("silent").toBool();
             }
-            mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"songs", parts}};
+            mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"silent", silent}, {"songs", parts}};
         }
         const auto [icon, color] = lookOf(r.lane);
         const QJsonObject fg = r.lane.value("foreground").toObject();
@@ -529,12 +534,24 @@ void RcpViews::clearSongFilter() {
     songsNews();
 }
 
-int RcpViews::librarySize() const { return int(m_client->clips().size() + m_client->trackClips().size()); }
+/// The files, the venues' songs that are none of them (#178), and the Spotify tracks. A track that is a venue's song is that song.
+QStringList RcpViews::allSongs() const {
+    QSet<QString> same;
+    for (const QString &c : m_client->venueClips())
+        same << m_client->facts(c).spotify;
+    QStringList out = m_client->clips() + m_client->venueClips();
+    for (const QString &c : m_client->trackClips())
+        if (!same.contains(c))
+            out << c;
+    return out;
+}
+
+int RcpViews::librarySize() const { return int(allSongs().size()); }
 
 QVariantList RcpViews::styles() const {
     QMap<QString, QPair<QString, int>> all; // by the name in small letters: "rock" is Rock
     int none = 0;
-    for (const QString &c : m_client->clips() + m_client->trackClips()) {
+    for (const QString &c : allSongs()) {
         const QString s = m_client->facts(c).style;
         if (s.isEmpty()) {
             ++none;
@@ -576,11 +593,12 @@ QVariantList RcpViews::library(const QString &text, const QString &sort, bool do
         double number;
     };
     QList<One> all;
-    for (const QString &c : link ? m_linked : m_client->clips() + m_client->trackClips()) {
+    for (const QString &c : link ? m_linked : allSongs()) {
         const RcpClient::Facts k = m_client->facts(c);
         const bool spotify = c.startsWith("spotify:");
         const double length = m_client->clipLength(c) / 1000.0;
-        if ((!from.isEmpty() && spotify != (from == "spotify")) || (!use.isEmpty() && inLanes.contains(c) != (use == "in"))
+        const bool venue = RcpClient::isVenue(c);
+        if ((!from.isEmpty() && from != (spotify ? "spotify" : venue ? "venue" : "file")) || (!use.isEmpty() && inLanes.contains(c) != (use == "in"))
             || (!styles.isEmpty() && !styles.contains(k.style.toLower())) || !within("tempo", k.tempo) || !within("length", length))
             continue;
         const QString title = songTitle(c), hay = words.isEmpty() ? QString() : plain(c + " " + title + " " + k.title + " " + k.artist + " " + k.style);
@@ -593,7 +611,7 @@ QVariantList RcpViews::library(const QString &text, const QString &sort, bool do
             name = title.mid(at + 3);
         }
         const QString more = title.contains(artist, Qt::CaseInsensitive) ? QString() : artist;
-        One o{{{"clip", c}, {"title", title}, {"name", name}, {"artist", artist}, {"more", more}, {"length", length}, {"style", k.style}, {"tempo", k.tempo}, {"spotify", spotify}}, {}, 0};
+        One o{{{"clip", c}, {"title", title}, {"name", name}, {"artist", artist}, {"more", more}, {"length", length}, {"style", k.style}, {"tempo", k.tempo}, {"spotify", spotify}, {"venue", venue}, {"away", k.away}, {"track", k.spotify}}, {}, 0};
         o.words = sort == "artist" && !artist.isEmpty() ? artist + " " + name : name;
         o.number = sort == "length" ? length : sort == "tempo" ? k.tempo : sort == "added" ? double(k.added) : 0;
         all << o;
@@ -729,7 +747,7 @@ void RcpViews::listen(const QString &addr, int entry, double sec) {
 }
 
 QVariantList RcpViews::wavePart(const QString &clip, double from, double to, int bars) {
-    if (clip.isEmpty() || clip.startsWith("spotify:") || !m_client->connected() || bars < 1 || to <= from)
+    if (clip.isEmpty() || clip.startsWith("spotify:") || RcpClient::isVenue(clip) || !m_client->connected() || bars < 1 || to <= from)
         return {};
     // asked for in whole pieces of the song, so that a drag or a zoom asks for nothing new: long ones, or short and fine
     const double piece = (to - from) / bars < 0.09 ? 10 : 60;
@@ -807,12 +825,12 @@ bool RcpViews::add(const QString &addr, const QString &text) {
         });
         return true;
     }
-    if (!m_client->clips().contains(t)) {
+    if (!m_client->clips().contains(t) && !m_client->venueClips().contains(t)) {
         emit toast("Not a Spotify link or a song in the music folder");
         return false;
     }
     send(QString("LOADBG %1 %2").arg(addr, RcpLine::quote(t)), "Add", [this, t, name](const RcpMessage &m) {
-        emit toast(m.ok() ? QString("Added %1 to %2").arg(title(t), name) : "Add: " + reason(m));
+        emit toast(m.ok() ? QString("Added %1 to %2").arg(RcpClient::isVenue(t) ? songTitle(t) : title(t), name) : "Add: " + reason(m));
     });
     return true;
 }
@@ -823,11 +841,11 @@ QVariantList RcpViews::findSongs(const QString &text, int most) const {
     QVariantList out;
     if (words.isEmpty())
         return out;
-    for (const QString &c : m_client->clips()) {
-        const QString hay = plain(c + " " + title(c));
+    for (const QString &c : m_client->clips() + m_client->venueClips()) {
+        const QString hay = plain(c + " " + songTitle(c));
         if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
             continue;
-        out << QVariantMap{{"clip", c}, {"title", title(c)}, {"folder", c.section('/', 0, -2)}, {"length", m_client->clipLength(c) / 1000.0}};
+        out << QVariantMap{{"clip", c}, {"title", songTitle(c)}, {"folder", RcpClient::isVenue(c) ? QString("At the venue") : c.section('/', 0, -2)}, {"length", m_client->clipLength(c) / 1000.0}};
         if (out.size() >= most)
             break;
     }

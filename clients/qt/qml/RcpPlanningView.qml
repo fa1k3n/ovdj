@@ -151,7 +151,7 @@ Item {
                 song: modelData.clip; side: Math.round(cs.side); radius: 8
                 Rectangle { anchors.fill: parent; anchors.margins: -2; z: -1; radius: 10; color: RcpLook.bg; visible: cs.songs.length > 1 }
                 // a song of Spotify is told from the own files (#134)
-                SourceMark { visible: one.modelData.clip.startsWith("spotify:"); objectName: "plan-spotify"; spotify: true; badge: true; size: Math.min(14, cs.side / 4); z: 2; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 3 }
+                SourceMark { visible: one.modelData.clip.startsWith("spotify:") || !!one.modelData.venue || !!one.modelData.away; objectName: "plan-spotify"; spotify: one.modelData.clip.startsWith("spotify:"); venue: !!one.modelData.venue; away: !!one.modelData.away; badge: true; size: Math.min(14, cs.side / 4); z: 2; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 3 }
                 // no art of its own: its name, on the part that the covers before it leave free
                 Txt {
                     readonly property bool front: one.index === 0 || one.modelData.st === "p"
@@ -171,6 +171,7 @@ Item {
         property string name
         property string st: "w"
         property bool missing: false
+        property bool silent: false // a venue's song with no Spotify track to hear it by (#178)
         property bool paused: false
         property color tint
         readonly property alias over: hover.hovered
@@ -189,8 +190,8 @@ Item {
             width: says.implicitWidth + 12; height: 17; radius: 5; color: fr.tint
             Txt { id: says; anchors.centerIn: parent; text: fr.paused ? qsTr("PAUSED") : qsTr("PLAYING"); px: 9; font.weight: Font.Bold; color: Rink.accInk }
         }
-        Rectangle { visible: art.visible && fr.missing; anchors.fill: art; radius: 8; color: Qt.alpha(RcpLook.bg, .6)
-                    Txt { anchors.centerIn: parent; text: qsTr("missing"); px: 11; font.weight: Font.Bold; color: Rink.warn } }
+        Rectangle { visible: art.visible && (fr.missing || fr.silent); anchors.fill: art; radius: 8; color: Qt.alpha(RcpLook.bg, .6)
+                    Txt { anchors.centerIn: parent; text: fr.missing ? qsTr("missing") : qsTr("silent"); px: 11; font.weight: Font.Bold; color: Rink.warn } }
         Column {
             id: label
             visible: !art.visible
@@ -200,7 +201,7 @@ Item {
             Txt { visible: fr.st === "p"; text: fr.paused ? qsTr("PAUSED") : qsTr("PLAYING"); px: 11; font.weight: Font.Bold; font.letterSpacing: 1; color: fr.tint }
             Txt { id: name; width: parent.width; text: fr.name; px: 14; font.weight: Font.DemiBold; wrapMode: Text.Wrap; maximumLineCount: 3; lineHeight: .95
                   color: fr.missing ? Rink.warn : Rink.strong }
-            Txt { visible: fr.missing; text: qsTr("missing"); px: 12; color: Rink.warn }
+            Txt { visible: fr.missing || fr.silent; text: fr.missing ? qsTr("missing") : qsTr("not heard here"); px: 12; color: Rink.warn }
         }
     }
 
@@ -463,7 +464,7 @@ Item {
                                     readonly property bool inHand: !!v.held && v.held.addr === lane.s.addr && v.held.mix === index
                                     objectName: "plan-" + lane.s.addr + "-" + index
                                     property string text: v.mark[st] + " " + modelData.name
-                                    songs: modelData.songs; name: modelData.name; st: modelData.st; paused: !!lane.s.paused; missing: !!modelData.missing; tint: lane.tint
+                                    songs: modelData.songs; name: modelData.name; st: modelData.st; paused: !!lane.s.paused; missing: !!modelData.missing; silent: !!modelData.silent; tint: lane.tint
                                     anchors.verticalCenter: parent.verticalCenter
                                     opacity: !inHand ? 1 : lane.same ? 0 : .35
                                     // the others make room for it

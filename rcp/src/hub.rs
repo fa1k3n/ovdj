@@ -8,13 +8,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, track_json};
+use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, streams, track_json};
 use crate::game::Game;
 use crate::gametype;
-use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic};
+use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
+use crate::venues::{self, Venues};
 
 pub type Id = u64;
 
@@ -220,6 +221,14 @@ impl Hub {
                 self.warn(format!("The Spotify matches confirmed before are not read: {e}"));
             }
         }
+        let venues = self.store.venues().and_then(|j| j.map(|j| serde_json::from_str::<Venues>(&j).map_err(|e| e.to_string())).transpose());
+        match venues {
+            Ok(v) => self.core.venues = v.unwrap_or_default(),
+            Err(e) => {
+                self.warn(format!("The venues' songs are not read: {e}: read their lists again"));
+            }
+        }
+        self.core.venues_changed(&mut Fx::default());
         self
     }
 
@@ -502,13 +511,16 @@ impl Hub {
                             if t.added > 0 {
                                 v["added"] = t.added.into();
                             }
+                            if self.core.away(&t.clip, None) {
+                                v["away"] = true.into();
+                            }
                             v.to_string()
                         })
                         .collect(),
                 ),
             ),
             // Spotify gives no sound to read ahead of time.
-            Command::Waveform(clip, _) if spotify::parse_link(&clip).is_some() || !self.core.media.contains_key(&clip) => {
+            Command::Waveform(clip, _) if streams(&clip) || !self.core.media.contains_key(&clip) => {
                 vec![format!("404 {name} ERROR")]
             }
             Command::Waveform(clip, part) => {
@@ -516,7 +528,7 @@ impl Hub {
                 Vec::new()
             }
             // A streaming track's cover has an address (`art` in CINF); this is for the files.
-            Command::Thumbnail(clip) if spotify::parse_link(&clip).is_some() || !self.core.media.contains_key(&clip) => {
+            Command::Thumbnail(clip) if streams(&clip) || !self.core.media.contains_key(&clip) => {
                 vec![format!("404 {name} ERROR")]
             }
             Command::Thumbnail(clip) => {
@@ -524,9 +536,7 @@ impl Hub {
                 Vec::new()
             }
             // Only a file has a Spotify track to find: 404 for no such file, 403 for one with no mark (a demo clip).
-            Command::Streaming(StreamingOp::Find(clip) | StreamingOp::Match(clip, _))
-                if is_spotify(&clip) || !self.core.media.contains_key(&clip) =>
-            {
+            Command::Streaming(StreamingOp::Find(clip) | StreamingOp::Match(clip, _)) if is_spotify(&clip) || self.core.file(&clip).is_none() => {
                 vec![format!("404 {name} ERROR")]
             }
             Command::Streaming(StreamingOp::Match(clip, to)) => match self.match_file(&clip, to.as_deref(), fx) {
@@ -541,7 +551,7 @@ impl Hub {
                     StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
                     StreamingOp::Link(l) => JobOp::Link(l),
                     StreamingOp::Find(clip) => {
-                        let i = &self.core.media[&clip];
+                        let i = self.core.file(&clip).expect("asked above");
                         let title = i.title.clone().unwrap_or_else(|| clip.rsplit('/').next().unwrap_or(&clip).to_string());
                         JobOp::Find(spotify::Wanted { title, artist: i.artist.clone().unwrap_or_default(), ms: i.length, isrc: i.isrc.clone() })
                     }
@@ -551,6 +561,10 @@ impl Hub {
                 }));
                 Vec::new()
             }
+            Command::Venue(op) => match self.venue_op(op, fx) {
+                Ok(r) => reply_lines(name, r),
+                Err(code) => vec![format!("{code} {name} {}", if code >= 500 { "FAILED" } else { "ERROR" })],
+            },
             // Before every file is read, some would be missing from it.
             Command::MediaExport(_) if self.core.reading.is_some() => vec![format!("503 {name} FAILED")],
             Command::MediaExport(venue) => vec![ok(201), self.export(&venue, now).to_string()],
@@ -978,7 +992,7 @@ impl Hub {
             .core
             .media
             .iter()
-            .filter(|(c, _)| !is_spotify(c))
+            .filter(|(c, _)| !streams(c))
             .map(|(clip, i)| {
                 let title = i.title.as_deref().unwrap_or(clip.rsplit('/').next().unwrap_or(clip));
                 let mut v = json!({"clip": clip, "title": title, "length": i.length});
@@ -996,7 +1010,7 @@ impl Hub {
     /// The DJ says which Spotify track a file is, or that it has none (#176). Kept by the file's mark, at once; screens that
     /// know the file ask `CINF` again. Nothing more of the track is asked or kept: its length comes when it is cued.
     fn match_file(&mut self, clip: &str, to: Option<&str>, fx: &mut Fx) -> Result<(), u16> {
-        let mark = self.core.media.get(clip).ok_or(404u16)?.mark.clone().ok_or(403u16)?;
+        let mark = self.core.file(clip).ok_or(404u16)?.mark.clone().ok_or(403u16)?;
         let uri = match to {
             None => None,
             Some(l) => Some(spotify::parse_link(l).filter(|l| l.kind == spotify::Kind::Track).ok_or(403u16)?.uri()),
@@ -1012,9 +1026,52 @@ impl Hub {
         if let Err(e) = self.store.put_matches(json) {
             fx.warnings.push(e);
         }
+        // A venue's song can be heard now, or no more.
+        self.core.venues_changed(fx);
+        self.core.track_changed(clip, fx);
         let Value::Object(body) = json!({"added": [clip], "removed": [], "renamed": []}) else { unreachable!() };
         fx.events.push(Event { name: "MEDIA", topic: Topic::State, body });
         Ok(())
+    }
+
+    /// `VENUE` (#178). A change is kept at once, and told as `VENUE` on STATE: the songs are to be asked for again.
+    fn venue_op(&mut self, op: VenueOp, fx: &mut Fx) -> Result<Reply, u16> {
+        let reply = match op {
+            VenueOp::List => return Ok(Reply::List(self.core.venues.json().iter().map(Value::to_string).collect())),
+            VenueOp::Import(json) => {
+                let list = venues::parse(&json).map_err(|e| {
+                    eprintln!("VENUE IMPORT: {e}");
+                    403u16
+                })?;
+                let said = json!({"venue": list.venue, "made": list.made, "songs": list.songs.len()});
+                self.core.venues.put(list);
+                Reply::One(said.to_string())
+            }
+            VenueOp::Use(v) => self.core.venues.plan_for(v.as_deref()).then_some(Reply::Ok).ok_or(404u16)?,
+            VenueOp::Remove(v) => self.core.venues.remove(&v).then_some(Reply::Ok).ok_or(404u16)?,
+        };
+        self.core.venues.version = 1;
+        if let Err(e) = self.store.put_venues(serde_json::to_string(&self.core.venues).expect("venues as JSON")) {
+            fx.warnings.push(e);
+        }
+        let Value::Object(body) = json!({"venues": self.core.venues.json()}) else { unreachable!() };
+        fx.events.push(Event { name: "VENUE", topic: Topic::State, body });
+        self.core.venues_changed(fx);
+        Ok(reply)
+    }
+
+    /// The audio instructions as the sound edge takes them: a venue's song is played by the Spotify track confirmed for it.
+    pub fn for_the_edge(&self, audio: Vec<Audio>) -> Vec<Audio> {
+        let own = |clip: String| self.core.track_of(&clip).to_string();
+        audio
+            .into_iter()
+            .map(|a| match a {
+                Audio::Start { lane, clip, from, fade_in } => Audio::Start { lane, clip: own(clip), from, fade_in },
+                Audio::Cue { lane, clip, from } => Audio::Cue { lane, clip: own(clip), from },
+                Audio::Gain { clip, db } => Audio::Gain { clip: own(clip), db },
+                a => a,
+            })
+            .collect()
     }
 
     /// Spotify's status changed: `101 STREAMING` (with `"service":"spotify"`) on STATE when it is news.
@@ -1538,6 +1595,48 @@ mod tests {
         hub.restore(serde_json::from_str(&from.state_json()).unwrap());
         let id = hub.connect();
         assert_eq!(hub.line(id, "POINTS goals/a", 0).lines[1].1, r#"{"in":5000,"out":40000}"#);
+    }
+
+    /// Requirements: RP-119.
+    #[test]
+    fn a_venues_song_is_heard_by_the_track_confirmed_and_kept_over_a_restart() {
+        let disk = MemStore::default();
+        let start = || Hub::new(Core::with_channels([1])).with_store(Box::new(disk.clone()));
+        let mut h = start();
+        let id = h.connect();
+        let run = |h: &mut Hub, l: &str| {
+            let out = h.line(id, l, 0);
+            let audio = h.for_the_edge(out.audio.clone());
+            (lines(&out).first().map(|l| l.to_string()).unwrap_or_default(), audio)
+        };
+        run(&mut h, "LANE ADD 1-60 Goal");
+        let list =
+            r#"{"format":"ovdj-songs","version":1,"venue":"Rink","made":5,"songs":[{"clip":"goals/a","title":"A","length":100000,"mark":"m1"}]}"#;
+        assert_eq!(run(&mut h, &format!("VENUE IMPORT {list}")).0, "201 VENUE OK");
+        // Planned with before a track is confirmed: nothing for the sound edge, and no sound.
+        let (said, audio) = run(&mut h, "LOADBG 1-60 venue:m1");
+        assert_eq!((said.as_str(), audio.len()), ("202 LOADBG OK", 0));
+        assert_eq!(run(&mut h, "PLAY 1-60").0, "404 PLAY ERROR");
+        run(&mut h, "GAIN venue:m1 -3");
+        let uri = "spotify:track:4uLU6hMCjMI75M1A2tKUQC".to_string();
+        let lane = Addr { channel: 1, layer: Some(60) };
+        let (_, audio) = run(&mut h, &format!("STREAMING MATCH venue:m1 {uri}"));
+        assert_eq!(audio, [Audio::Gain { clip: uri.clone(), db: Some(-3.0) }, Audio::Cue { lane, clip: uri.clone(), from: 0 }]);
+        let (_, audio) = run(&mut h, "PLAY 1-60");
+        assert!(audio.contains(&Audio::Start { lane, clip: uri.clone(), from: 0, fade_in: 0 }), "{audio:?}");
+        // Spotify could not play it: the lane with the venue's song ends.
+        assert!(
+            lines(&{
+                h.line(id, "SUBSCRIBE STATE", 0);
+                h.spotify_failed(&uri, 10)
+            })
+            .contains(&"101 END")
+        );
+        let mut h = start();
+        assert_eq!((h.core.venues.lists.len(), h.core.media.contains_key("venue:m1")), (1, true));
+        disk.clone().put_venues("[".into()).unwrap();
+        assert!(start().warning.is_some_and(|w| w.contains("venues")));
+        assert!(h.line(0, "PING", 0).audio.is_empty());
     }
 
     /// Requirements: RP-118.

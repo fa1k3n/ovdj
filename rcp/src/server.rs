@@ -130,7 +130,7 @@ impl Shared {
                 }
             }
         }
-        for a in &out.audio {
+        for a in &hub.for_the_edge(std::mem::take(&mut out.audio)) {
             (self.audio)(a);
         }
         for j in out.jobs {

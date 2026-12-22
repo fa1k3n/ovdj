@@ -1,7 +1,9 @@
 #pragma once
-// The songs a venue holds, for a DJ who plans at home (#177): on the venue's computer the server's list is saved to a file, such as
-// on a USB stick. The file has only what the song files say, nothing of Spotify's (MEDIA EXPORT).
+// The songs a venue holds, for a DJ who plans at home. On the venue's computer the server's list is saved to a file, such as
+// on a USB stick (#177); it has only what the song files say, nothing of Spotify's (MEDIA EXPORT). At home such lists are read,
+// one a venue, and a song is found on Spotify when the DJ asks, and confirmed (#178, VENUE, STREAMING FIND and MATCH).
 
+#include <QDateTime>
 #include <QObject>
 #include <QSettings>
 #include <QTimer>
@@ -15,6 +17,14 @@ class RcpVenues : public QObject {
     Q_PROPERTY(QString venue READ venue NOTIFY venueChanged)
     /// The USB sticks plugged in: {name, path}. Looked for only while `looking`.
     Q_PROPERTY(QVariantList sticks READ sticks NOTIFY sticksChanged)
+    /// The venues' lists on the sticks: {name, path, stick}.
+    Q_PROPERTY(QVariantList files READ files NOTIFY sticksChanged)
+    /// The venues whose lists were read: {venue, songs, using, age, old}, and the one planned for (empty: none).
+    Q_PROPERTY(QVariantList lists READ lists NOTIFY listsChanged)
+    Q_PROPERTY(QVariantMap planned READ planned NOTIFY listsChanged)
+    /// What Spotify may have for the song asked about last: {clip, state: "", "asking", "found" or "failed", text,
+    /// tracks: [{clip, title, artist, length, by, longer}]}, times in seconds.
+    Q_PROPERTY(QVariantMap search READ search NOTIFY searchChanged)
     Q_PROPERTY(bool looking READ looking WRITE setLooking NOTIFY lookingChanged)
 
 public:
@@ -29,7 +39,25 @@ public:
     /// Save the songs of the server's computer to a folder (under fileName) or a file, given as a path or a file: address.
     Q_INVOKABLE void save(const QString &venue, const QString &to);
 
+    QVariantList files() const { return m_files; }
+    QVariantList lists() const { return m_lists; }
+    QVariantMap planned() const { return m_planned; }
+    QVariantMap search() const { return m_search; }
+    /// Read a venue's list from a file: a path or a file: address.
+    Q_INVOKABLE void read(const QString &from);
+    /// Plan for a venue; empty: for none.
+    Q_INVOKABLE void use(const QString &venue);
+    Q_INVOKABLE void remove(const QString &venue);
+    /// Ask Spotify which track a song is; the answer comes in `search`.
+    Q_INVOKABLE void find(const QString &clip);
+    /// The DJ says: it is this track; empty: none.
+    Q_INVOKABLE void match(const QString &clip, const QString &track);
+    /// "made today", "made 3 days ago"
+    static QString age(qint64 made, const QDateTime &now);
+
 signals:
+    void listsChanged();
+    void searchChanged();
     void venueChanged();
     void sticksChanged();
     void lookingChanged();
@@ -39,9 +67,12 @@ signals:
 
 private:
     void look();
+    void takeLists();
+    void ask(const QString &cmd, const QString &failed);
     RcpClient *m_client;
     QSettings m_store;
     QString m_venue;
-    QVariantList m_sticks;
+    QVariantList m_sticks, m_files, m_lists;
+    QVariantMap m_planned, m_search;
     QTimer m_look;
 };

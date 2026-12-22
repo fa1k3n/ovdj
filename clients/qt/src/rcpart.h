@@ -68,7 +68,7 @@ public:
 class RcpMarkProvider : public QQuickImageProvider {
 public:
     RcpMarkProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
-    static QImage mark(bool spotify, int side, const QColor &color);
+    static QImage mark(const QString &kind, int side, const QColor &color);
     QImage requestImage(const QString &id, QSize *size, const QSize &requested) override;
 };
 

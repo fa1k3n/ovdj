@@ -318,7 +318,7 @@ QString since(const QDateTime &then, const QDateTime &now) {
 QString title(const QString &clip) {
     if (clip.isEmpty())
         return {};
-    QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.section('/', -1);
+    QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.startsWith("venue:") ? QString("A venue's song") : clip.section('/', -1);
     base.remove(QRegularExpression(R"(\.[a-z0-9]{2,4}$)", QRegularExpression::CaseInsensitiveOption));
     base.replace(" - ", " – "); // artist and song
     base.replace(QRegularExpression("[-_]+"), " ");

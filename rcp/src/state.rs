@@ -311,7 +311,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
         .channels
         .iter()
         .flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)))
-        .find(|(_, l)| l.bg.as_ref().is_some_and(|b| b.clip.starts_with("spotify:")))
+        .find(|(_, l)| l.bg.as_ref().is_some_and(|b| core.streams_here(&b.clip)))
         .map(|(a, _)| a);
     core.hot = first;
     lane_levels(core)
@@ -428,6 +428,14 @@ pub trait Store: Send {
     fn put_tracks(&mut self, _json: String) -> Result<(), String> {
         Ok(())
     }
+    /// The venues' lists, as JSON (see [`crate::venues::Venues`]); None when there are none yet.
+    fn venues(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// Keep them, at once.
+    fn put_venues(&mut self, _json: String) -> Result<(), String> {
+        Ok(())
+    }
     /// The Spotify tracks confirmed for files, as JSON (see [`Matches`]); None when there are none yet.
     fn matches(&mut self) -> Result<Option<String>, String> {
         Ok(None)
@@ -489,6 +497,8 @@ pub const SCREENS_FILE: &str = "rcp-screens.json";
 pub const TRACKS_FILE: &str = "rcp-streaming-tracks.json";
 /// The files' Spotify tracks, confirmed here (#176).
 pub const MATCHES_FILE: &str = "rcp-spotify-matches.json";
+/// The venues' lists of songs (#178).
+pub const VENUES_FILE: &str = "rcp-venues.json";
 const SESSION_EXT: &str = ".rcp.json";
 
 impl DiskStore {
@@ -599,6 +609,19 @@ impl Store for DiskStore {
         ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
 
+    fn venues(&mut self) -> Result<Option<String>, String> {
+        match ovdj_store::load::<serde_json::Value>(&self.data.join(VENUES_FILE)) {
+            Loaded::Missing => Ok(None),
+            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
+            Loaded::Broken(why) => Err(why),
+        }
+    }
+
+    fn put_venues(&mut self, json: String) -> Result<(), String> {
+        let path = self.data.join(VENUES_FILE);
+        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
+    }
+
     fn matches(&mut self) -> Result<Option<String>, String> {
         match ovdj_store::load::<serde_json::Value>(&self.data.join(MATCHES_FILE)) {
             Loaded::Missing => Ok(None),
@@ -623,6 +646,7 @@ struct Mem {
     screens: Option<String>,
     tracks: Option<String>,
     matches: Option<String>,
+    venues: Option<String>,
     sessions: BTreeMap<String, SessionFile>,
     clock: u64,
 }
@@ -653,6 +677,13 @@ impl Store for MemStore {
     }
     fn put_tracks(&mut self, json: String) -> Result<(), String> {
         self.mem().tracks = Some(json);
+        Ok(())
+    }
+    fn venues(&mut self) -> Result<Option<String>, String> {
+        Ok(self.mem().venues.clone())
+    }
+    fn put_venues(&mut self, json: String) -> Result<(), String> {
+        self.mem().venues = Some(json);
         Ok(())
     }
     fn matches(&mut self) -> Result<Option<String>, String> {

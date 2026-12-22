@@ -780,7 +780,7 @@ function main() {
   const hhmm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const title = clip => {
     if (!clip) return '';
-    const base = clip.replace(/^spotify:.*/, 'Spotify track').split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
+    const base = clip.replace(/^spotify:.*/, 'Spotify track').replace(/^venue:.*/, "A venue's song").split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
     return base.replace(/(^|\s)(\p{Ll})/gu, (m, a, c) => a + c.toUpperCase());
   };
   const teamCode = t => (t && typeof t === 'object') ? (t.code || t.name || '') : (t || '');
