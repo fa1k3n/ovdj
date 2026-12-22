@@ -13,7 +13,7 @@ name = "rcp"
 server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "media"]
 # Real sound through rodio (ovdj --sound), on the sound server's outputs through cpal's PulseAudio host (pure
 # Rust, no system library: it lists PipeWire's and PulseAudio's sinks, Bluetooth included). Without it the sound edge only has fakes.
-sound = ["dep:rodio", "dep:cpal", "dep:ebur128"]
+sound = ["dep:rodio", "dep:cpal", "dep:ebur128", "dep:opusic-c"]
 # Spotify in the sound edge: Spotify's web player in a browser the server starts, its sound tapped into the lanes
 # (ovdj --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
 spotify = ["server", "sound", "axum/query", "ovdj-spotify/browser", "ovdj-spotify/audio", "dep:tracing-subscriber"]
@@ -36,6 +36,8 @@ rodio = { version = "0.23", optional = true }
 cpal = { version = "0.18.2", features = ["pulseaudio"], optional = true }
 # how loud a file is (LUFS, EBU R 128)
 ebur128 = { version = "0.1", optional = true }
+# Opus, for the sound over the network (#90, #158): libopus itself, built from the crate's source
+opusic-c = { version = "1.6.1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 lofty = { version = "0.26", optional = true }

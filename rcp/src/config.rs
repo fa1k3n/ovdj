@@ -195,6 +195,8 @@ impl Config {
             }
             match (&ch.output, &ch.outputs) {
                 (Some(_), Some(o)) => return Err(format!("line {}, key `outputs`: give `output` or `outputs`, not both", line(o.span().start))),
+                // headphones without one: only on the desks, over the network
+                (None, None) if ch.headphones.as_ref().is_some_and(|h| *h.get_ref()) => {}
                 (None, None) => return Err(format!("line {}: channel {id} needs `output` or `outputs`", line(ch.id.span().start))),
                 (None, Some(o)) if o.get_ref().is_empty() => {
                     return Err(format!("line {}, key `outputs`: channel {id} needs at least one output", line(o.span().start)));
@@ -368,6 +370,9 @@ mod tests {
         assert_eq!(Config::parse(&ch(1, "")).unwrap().headphones(), None);
         assert_eq!(Config::parse(&(ch(1, "") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
         assert_eq!(Config::parse(&(ch(1, "headphones = false") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
+        let c = Config::parse(&(ch(1, "") + "[[channel]]\nid = 9\nheadphones = true\n")).unwrap();
+        assert!(c.headphones() == Some(9) && c.channels[1].outputs().is_empty(), "only for desks on the network");
+        assert!(Config::parse("[[channel]]\nid = 9\nheadphones = false\n").is_err());
         let e = Config::parse(&(ch(8, "headphones = true") + &ch(9, "headphones = true"))).unwrap_err();
         assert_eq!(e, "line 8, key `headphones`: only one channel is the headphones");
         let e = Config::parse("[[channel]]\nid = 1\noutput = \"default\"\n[[channel]]\nid = 9\noutputs = [{ name = \"jack\" }, { name = \"default\" }]\nheadphones = true\n").unwrap_err();

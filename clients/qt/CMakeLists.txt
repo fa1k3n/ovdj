@@ -25,6 +25,7 @@ qt_add_library(puckspin_core STATIC
     src/rcprules.h src/rcprules.cpp
     src/keyedmodel.h src/keyedmodel.cpp
     src/rcpgame.h src/rcpgame.cpp
+    src/desksound.h src/desksound.cpp
     src/rcpviews.h src/rcpviews.cpp
     src/rcpgametypes.h src/rcpgametypes.cpp
     src/rcpvenues.h src/rcpvenues.cpp
@@ -35,6 +36,23 @@ qt_add_library(puckspin_core STATIC
     src/deckdevice.h src/deckdevice.cpp
     src/streamdeck.h src/streamdeck.cpp)
 target_include_directories(puckspin_core PUBLIC src)
+
+# This computer's own sound (#90): the Rust library in sound/, built by cargo beside the server, whose crates it shares.
+get_filename_component(REPO ${CMAKE_CURRENT_SOURCE_DIR}/../.. ABSOLUTE)
+set(PUCKSPIN_SOUND ${REPO}/target/release/${CMAKE_STATIC_LIBRARY_PREFIX}puckspin_sound${CMAKE_STATIC_LIBRARY_SUFFIX})
+add_custom_target(puckspin_sound_lib
+    COMMAND cargo build --release --locked --quiet -p puckspin-sound --lib --target-dir ${REPO}/target
+    WORKING_DIRECTORY ${REPO} BYPRODUCTS ${PUCKSPIN_SOUND} USES_TERMINAL VERBATIM)
+add_library(puckspin_sound STATIC IMPORTED)
+set_target_properties(puckspin_sound PROPERTIES IMPORTED_LOCATION ${PUCKSPIN_SOUND} INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/sound)
+add_dependencies(puckspin_sound puckspin_sound_lib)
+if(WIN32)
+    target_link_libraries(puckspin_sound INTERFACE ws2_32 userenv ntdll dbghelp ole32 oleaut32 uuid propsys avrt)
+else()
+    find_library(ASOUND asound REQUIRED)
+    target_link_libraries(puckspin_sound INTERFACE ${ASOUND} pthread dl m)
+endif()
+target_link_libraries(puckspin_core PRIVATE puckspin_sound)
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
 target_link_libraries(puckspin_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE PkgConfig::HIDAPI)
 qt_add_resources(puckspin_core "data" PREFIX "/" FILES skins.json)

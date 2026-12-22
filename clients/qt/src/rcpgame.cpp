@@ -229,6 +229,7 @@ QVariantMap RcpGame::headphones() const {
             {"level", m_earSet.value("MASTERVOLUME", m_headphones.value("mastervolume").toDouble(1))},
             {"blend", m_earSet.value("BLEND", m_headphones.value("blend").toDouble(0))},
             {"from", !clip.isEmpty() && m_heardSongs.contains(clip) ? m_heardFrom : QString()},
+            {"heard", state == "ok" || !m_client->soundPort()},
             {"ok", state.isEmpty() || state == "ok" || state == "off"},
             {"error", out.value("error").toString()}};
 }
@@ -236,6 +237,10 @@ QVariantMap RcpGame::headphones() const {
 void RcpGame::hearAll(const QStringList &cmds, const QString &from) {
     if (cmds.isEmpty())
         return;
+    if (!headphones().value("heard").toBool()) {
+        emit toast("Nobody would hear it: turn on the headphones on this computer in Setup › Sound");
+        return;
+    }
     m_heardFrom = from;
     m_heardSongs.clear();
     auto told = std::make_shared<bool>(false); // one word for the whole of it

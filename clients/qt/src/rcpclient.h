@@ -95,6 +95,9 @@ public:
     void setName(const QString &name);
     bool connected() const { return m_connected; }
     QString access() const { return m_access; }
+    /// Where the server sends sound to desks (/sound, #90), 0: it does not. With the host of the address.
+    quint16 soundPort() const { return m_soundPort; }
+    QString host() const { return m_host; }
     bool paired() const { return m_pairings.contains(m_address); }
     QString pairError() const { return m_pairError; }
     QVariantMap pin() const { return m_pin; }
@@ -255,6 +258,7 @@ private:
     bool m_connected = false;
     QString m_address, m_host, m_name;
     QString m_access, m_pairError;
+    quint16 m_soundPort = 0;
     bool m_begun = false; // SUBSCRIBE is sent on this connection
     QVariantMap m_pin;
     QString m_pairFile;

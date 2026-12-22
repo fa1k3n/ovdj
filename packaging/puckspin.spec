@@ -24,6 +24,8 @@ Obsoletes:      rinkdj < 0.2
 Provides:       rinkdj = %{version}-%{release}
 # the box is in here too
 Provides:       ovdj = %{version}-%{release}
+# libopus, built into both programs from the source in the crate opusic-sys
+Provides:       bundled(opus) = 1.6
 
 BuildRequires:  cargo
 BuildRequires:  rust

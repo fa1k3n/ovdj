@@ -2499,6 +2499,17 @@ impl Core {
         fx
     }
 
+    /// Nobody is left at the headphones: what is in them ends.
+    pub fn stop_listening(&mut self, channel: u32, now: u64) -> Fx {
+        let Some(h) = self.headphones().filter(|h| h.channel == channel) else { return Fx::default() };
+        self.settled(|c| {
+            let mut fx = Fx::default();
+            c.end(h, "STOPPED", 0, &mut fx);
+            c.resume_covered(h.channel, now, &mut fx);
+            Some(fx)
+        })
+    }
+
     /// The channel has an output that is `ok`, muted or not: its voices play on.
     pub fn output_up(&self, channel: u32) -> bool {
         self.channels.get(&channel).is_some_and(|c| c.outputs.iter().any(|o| o.state == "ok"))

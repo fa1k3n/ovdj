@@ -208,6 +208,7 @@ void RcpClient::hello() {
                     return;
                 }
                 const QString a = m.ok() ? m.json().value("access").toString() : QString();
+                m_soundPort = quint16(m.ok() ? m.json().value("sound").toInt() : 0);
                 setAccess(a.isEmpty() ? "full" : a);
                 if (m_access != "none")
                     begin();
@@ -312,6 +313,7 @@ void RcpClient::onLost() {
     if (m_connected) {
         m_connected = false;
         emit notice(QString("lost the connection to %1").arg(m_address));
+        m_soundPort = 0;
         setAccess({});
         if (!m_pin.isEmpty())
             hidePin();

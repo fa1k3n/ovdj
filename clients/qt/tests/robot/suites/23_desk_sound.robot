@@ -1,0 +1,64 @@
+*** Settings ***
+Documentation     The headphones on this computer (#90): a server that mixes them for real and sends them over the network. No output
+...               is used on either side: the arena's is one that no computer has, and here the clock takes the place of one.
+Resource          ../resources/common.resource
+Suite Setup       Start With Headphones On Desks
+Suite Teardown    Stop Puckspin
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start With Headphones On Desks
+    ${folder}=    Make Music Folder
+    Set Suite Variable    ${music}    ${folder}
+    Give The Venue Headphones On Desks
+    Start Puckspin    --sound    --media    ${music}
+    RCP Send    LOADBG 1-60 test/quiet-then-loud SEEK 10000
+
+Sound Comes
+    ${level}=    Get Property    listen-level    level
+    Should Be True    ${level} > 0.2
+
+Silence Comes
+    ${level}=    Get Property    listen-level    level
+    Should Be True    ${level} < 0.01
+
+*** Test Cases ***
+The Headphones Are Heard On This Computer
+    [Tags]    DC-94
+    # nobody hears them yet: said, and nothing is played
+    Click    rcp-pad-ear-1-60
+    RCP Log Should Not Contain    → LOADBG 9-1
+    Go To Setup    sound
+    Text Should Contain    headphones-status    Nobody hears them yet
+    Click    toggle-listen
+    Text Should Be    listen-state    Connected
+    Text Should Be    headphones-status    Ready
+    Should Be Visible    listen-output-0
+    Text Should Contain    listen-output-1    test
+    Silence Comes
+    Take Screenshot    listen-setup
+    # what is listened to comes here
+    Go To    in-game
+    Click    rcp-pad-ear-1-60
+    Text Should Contain    headphones-now    Quiet
+    Go To Setup    sound
+    Wait Until Keyword Succeeds    3s    0.1s    Sound Comes
+    Take Screenshot    listen-hears
+    Click    headphones-now
+    Wait Until Keyword Succeeds    2s    0.1s    Silence Comes
+
+A Desk That Goes Away Ends What Only It Heard
+    [Tags]    DC-94    RP-128
+    Go To    in-game
+    Click    rcp-pad-ear-1-60
+    Text Should Contain    headphones-now    Quiet
+    Go To Setup    sound
+    Click    toggle-listen
+    Should Not Be Visible    headphones-now
+    Should Not Be Visible    listen-state
+    # remembered, also over a restart of the server
+    Click    toggle-listen
+    Text Should Be    listen-state    Connected
+    Stop RCP Server
+    Start RCP Server    --sound    --media    ${music}
+    Text Should Be    listen-state    Connected    timeout=10s

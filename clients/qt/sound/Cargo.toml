@@ -1,0 +1,18 @@
+[package]
+name = "puckspin-sound"
+version = "0.1.0"
+edition = "2024"
+description = "Puckspin's own sound: what OV DJ sends over the network (/sound), played on an output of this computer. A static library with a C interface, linked into the Qt client"
+license = "GPL-3.0-only"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+cpal = { version = "0.18.2", features = ["pulseaudio"] }
+opusic-c = "1.6.1"
+serde_json = "1"
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

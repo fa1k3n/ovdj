@@ -1,5 +1,5 @@
 [workspace]
-members = ["rcp", "spotify", "store"]
+members = ["rcp", "spotify", "store", "clients/qt/sound"]
 resolver = "3"
 
 # Lints for CI (cargo clippy -- -D warnings). These three are style choices the code makes on purpose:

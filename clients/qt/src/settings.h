@@ -38,6 +38,9 @@ class Settings : public QObject {
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
     Q_PROPERTY(QString deckAnnounce READ deckAnnounce WRITE setDeckAnnounce NOTIFY deckAnnounceChanged)
     Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
+    /// The headphones are heard on this computer (#90), and on which output ("": the system's own choice).
+    Q_PROPERTY(bool listenHere READ listenHere WRITE setListenHere NOTIFY listenChanged)
+    Q_PROPERTY(QString listenOutput READ listenOutput NOTIFY listenChanged)
     Q_PROPERTY(QString rcpAddress READ rcpAddress WRITE setRcpAddress NOTIFY rcpAddressChanged)
 
 public:
@@ -111,7 +114,14 @@ public:
     /// The name the client says HELLO with (key `rcp-name`); empty for the default, desktop-<hostname>.
     QString rcpName() const { return m_rcpName; }
 
+    bool listenHere() const { return m_store.value("listen", false).toBool(); }
+    void setListenHere(bool on);
+    QString listenOutput() const { return m_store.value("listen-output").toString(); }
+    QString listenOutputName() const { return m_store.value("listen-output-name").toString(); }
+    Q_INVOKABLE void setListenOutput(const QString &id, const QString &name);
+
 signals:
+    void listenChanged();
     void skinChanged();
     void fullScreenChanged();
     void coversChanged();

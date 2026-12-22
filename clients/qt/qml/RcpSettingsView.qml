@@ -18,7 +18,7 @@ Item {
     readonly property bool up: Rcp.connected
     readonly property var tabs: [
         { is: "server", name: qsTr("Server"), wrong: !up || Rcp.access === "none" },
-        { is: "sound", name: qsTr("Sound"), wrong: up && (!!RcpGame.sound.bad || RcpGame.headphones.ok === false) },
+        { is: "sound", name: qsTr("Sound"), wrong: up && (!!RcpGame.sound.bad || RcpGame.headphones.ok === false || DeskSound.error !== "") },
         { is: "game", name: qsTr("Game"), wrong: up && (!!RcpViews.ovr.gametimeWarn || !!RcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
         { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
@@ -323,11 +323,37 @@ Item {
                 readonly property var hp: RcpGame.headphones
                 width: parent.width; spacing: 8
                 Txt { objectName: "headphones-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
-                      color: !v.up || !earCol.hp.lane ? Rink.ink : earCol.hp.ok ? Rink.ok : Rink.danger
-                      text: !v.up ? qsTr("Not connected to the server") : !earCol.hp.lane ? qsTr("None set up") : earCol.hp.ok ? qsTr("Ready") : qsTr("No sound: %1").arg(earCol.hp.error || qsTr("the output does not open")) }
+                      color: !v.up || !earCol.hp.lane ? Rink.ink : !earCol.hp.ok ? Rink.danger : earCol.hp.heard ? Rink.ok : Rink.warn
+                      text: !v.up ? qsTr("Not connected to the server") : !earCol.hp.lane ? qsTr("None set up") : earCol.hp.ok ? (earCol.hp.heard ? qsTr("Ready") : qsTr("Nobody hears them yet: turn them on here")) : qsTr("No sound: %1").arg(earCol.hp.error || qsTr("the output does not open")) }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: earCol.hp.lane ? qsTr("Listen to what comes next with the headphones button on a shortcut, a song or a transition, or by holding Headphones on the Stream Deck. The arena hears nothing of it.")
-                                           : qsTr("With a second sound output on the server you can listen to songs before the arena hears them. Give it a channel of its own with headphones = true in default.toml.") }
+                                           : qsTr("You can listen to songs before the arena hears them, on this computer or on a second sound output of the server. Give the headphones a channel of their own with headphones = true in default.toml.") }
+                // on this computer, over the network
+                Column {
+                    objectName: "listen-panel"
+                    visible: DeskSound.offered
+                    width: parent.width; spacing: 8
+                    onVisibleChanged: if (visible) DeskSound.lookUp()
+                    Row { spacing: 14
+                        Toggle { objectName: "toggle-listen"; anchors.verticalCenter: parent.verticalCenter; on: AppSettings.listenHere; text: qsTr("On this computer")
+                                 onToggled: AppSettings.listenHere = !AppSettings.listenHere }
+                        Txt { objectName: "listen-state"; anchors.verticalCenter: parent.verticalCenter; visible: DeskSound.state !== "off"; px: 13
+                              color: DeskSound.error ? Rink.danger : DeskSound.state === "on" ? Rink.ok : Rink.warn
+                              text: DeskSound.error || (DeskSound.state === "on" ? qsTr("Connected") : qsTr("Connecting …")) }
+                        // what comes, so that a silent song is not taken for a fault
+                        Rectangle { objectName: "listen-level"; property real level: DeskSound.level; anchors.verticalCenter: parent.verticalCenter
+                                    visible: DeskSound.state === "on" && !DeskSound.error; width: 120; height: 6; radius: 3; color: Rink.line
+                                    Rectangle { height: 6; radius: 3; color: Rink.acc; width: parent.width * Math.min(1, Math.sqrt(parent.level)) } } }
+                    Flow { visible: AppSettings.listenHere; width: parent.width; spacing: 8
+                        Repeater {
+                            model: DeskSound.outputs
+                            Btn { required property var modelData; required property int index
+                                  objectName: "listen-output-" + index; height: 32; text: modelData.name
+                                  kind: AppSettings.listenOutput === modelData.id ? "acc" : ""
+                                  onClicked: AppSettings.setListenOutput(modelData.id, modelData.name) } } }
+                    Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                          text: qsTr("The server mixes the headphones and sends them here, about a tenth of a second late. Spotify is not sent: its rules do not allow it.") }
+                }
             }
         }
         Panel {

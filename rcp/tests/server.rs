@@ -318,3 +318,66 @@ async fn a_screen_that_reconnects_and_resends_gets_its_reply_and_the_command_run
     assert_eq!(info["background"]["clip"], "goals/a");
     assert_eq!(info["waiting"], serde_json::json!([]), "the resend did not run again");
 }
+
+/// Requirements: RP-128, RP-129. A desk listens on `/sound` with the token it was paired with; not without one, not with a
+/// view-only one, and no longer once the server has forgotten it. What it does not take is left out, not kept for later.
+#[cfg(feature = "sound")]
+#[tokio::test]
+async fn a_paired_desk_listens_over_the_network() {
+    use rcp::desks::Desks;
+    let mut hub = Hub::new(rcp::script::standard());
+    hub.pairing.pin(0);
+    let me = hub.connect_from(true);
+    let mut pair = |name: &str| {
+        let pin = hub.pairing.pin(0).0.unwrap();
+        let out = hub.line(me, &format!("PAIR {pin} {name}"), 0);
+        let v: serde_json::Value = serde_json::from_str(&out.lines[1].1).unwrap();
+        v["token"].as_str().unwrap().to_string()
+    };
+    let (full, view) = (pair("laptop"), pair("board READONLY"));
+    let desks: Arc<Desks> = Arc::default();
+    let shared = Shared::new(hub, Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(desks.clone());
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
+    let (tcp_at, port) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap().port());
+    let at = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
+    tokio::spawn(serve(shared, tcp, ws, None));
+    // HELLO says where
+    let mut bench = TcpScreen::new(tcp_at).await;
+    bench.send("HELLO 0.1 bench\r\n").await;
+    bench.next().await;
+    assert!(bench.next().await.contains(&format!(r#""sound":{port}"#)));
+
+    let ask = |first: String| async move {
+        let req = format!("ws://{at}/sound").into_client_request().unwrap();
+        let (mut sock, _) = tokio_tungstenite::client_async(req, from_elsewhere(at).await).await.unwrap();
+        sock.send(Message::text(first)).await.unwrap();
+        let m = timeout(WAIT, sock.next()).await.unwrap().unwrap().unwrap();
+        (sock, m.to_string())
+    };
+    for bad in ["{}".to_string(), format!(r#"{{"token":"{view}"}}"#), r#"{"token":"nonsense"}"#.into()] {
+        assert_eq!(ask(bad).await.1, r#"{"error":"not paired"}"#);
+    }
+    assert!(!desks.any());
+    let (mut sock, said) = ask(format!(r#"{{"token":"{full}"}}"#)).await;
+    assert_eq!(said, r#"{"ok":true}"#);
+    // the packets of a stream, 20 ms apart, from the twentieth on: none is answered, so it gets 15 and no more
+    let _stream = rcp::desks::DeskStream::open(desks.clone()).unwrap();
+    let mut got = Vec::new();
+    while let Ok(Some(Ok(m))) = timeout(Duration::from_millis(300), sock.next()).await {
+        let b = m.into_data();
+        assert_eq!(b[0], 1);
+        got.push(u32::from_le_bytes(b[1..5].try_into().unwrap()));
+    }
+    assert_eq!(got.len(), 15, "{got:?}");
+    // it says what it has: the sound goes on from now, and what was left out does not come
+    let mut has = vec![2u8];
+    has.extend(got.last().unwrap().to_le_bytes());
+    sock.send(Message::binary(has)).await.unwrap();
+    let b = timeout(WAIT, sock.next()).await.unwrap().unwrap().unwrap().into_data();
+    assert!(u32::from_le_bytes(b[1..5].try_into().unwrap()) > got.last().unwrap() + 10);
+    // forgotten: within a second or two it hears nothing more
+    bench.send("UNPAIR laptop\r\n").await;
+    timeout(WAIT, async { while let Some(Ok(_)) = sock.next().await {} }).await.expect("closed");
+    assert!(!desks.any());
+}
