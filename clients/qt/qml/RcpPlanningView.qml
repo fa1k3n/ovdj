@@ -386,18 +386,6 @@ Item {
                     }
                     // under the name, small, as in an audio editor: its songs in a random order, over again after the last,
                     // and paused rather than ended by a stop
-                    component Mode: Rectangle {
-                        id: mode
-                        property string flag
-                        property bool on
-                        property alias icon: pic.name
-                        readonly property alias over: hand.containsMouse
-                        width: 24; height: 18; radius: 5
-                        color: on ? Rink.mix(Rink.acc, Rink.panel, .35) : over ? Rink.line : "transparent"
-                        border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.mute, Rink.panel, .35)
-                        RcpIcon { id: pic; anchors.centerIn: parent; size: 13; color: mode.on ? Rink.strong : Rink.mute }
-                        MouseArea { id: hand; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: GameTypes.setFlag(lane.s.addr, mode.flag, !mode.on) }
-                    }
                     Column {
                         visible: v.naming !== lane.s.addr
                         x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: 1
@@ -416,9 +404,9 @@ Item {
                             id: modes
                             visible: v.armed !== lane.s.addr
                             spacing: 5
-                            Mode { id: mixed; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
-                            Mode { id: again; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
-                            Mode { id: kept; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "carry" }
+                            LaneMode { id: mixed; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
+                            LaneMode { id: again; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
+                            LaneMode { id: kept; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "carry" }
                         }
                     }
                     Rectangle { x: 138; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
