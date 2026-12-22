@@ -8,7 +8,9 @@ Window {
     height: 800
     minimumWidth: 1100
     minimumHeight: 720
-    visible: true
+    // the splash first, in a window of its own (#131, #167); this one when it is over
+    property bool opened: !Util.splash
+    visible: opened
     color: Rink.bg
     // Every view talks to the RCP server (#23).
     readonly property string sessionName: RcpViews.session.name
@@ -25,8 +27,8 @@ Window {
         if (AppSettings.fullScreen) { if (visibility !== Window.FullScreen) { windowed = visibility === Window.Maximized ? Window.Maximized : Window.Windowed; visibility = Window.FullScreen } }
         else if (visibility === Window.FullScreen) visibility = windowed
     }
-    Component.onCompleted: showAsSet()
-    Connections { target: AppSettings; function onFullScreenChanged() { win.showAsSet() } }
+    Component.onCompleted: if (opened) showAsSet()
+    Connections { target: AppSettings; function onFullScreenChanged() { if (win.opened) win.showAsSet() } }
     Shortcut { sequence: "F11"; context: Qt.ApplicationShortcut; onActivated: AppSettings.fullScreen = !AppSettings.fullScreen }
 
     // The hidden RCP terminal (DC-17): Ctrl+Shift+T or --rcp-terminal opens it in a window of its own; nothing on
@@ -159,10 +161,18 @@ Window {
 
         Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 54 }
     }
-    // the splash at start (#131), over everything until the app has read the server
     Loader {
-        anchors.fill: parent; z: 1000
+        id: splash
         active: Util.splash
-        sourceComponent: Splash { onClosed: root.forceActiveFocus() }
+        sourceComponent: Component {
+            Splash {
+                onClosed: {
+                    win.opened = true // before the splash goes: the app ends with its last window
+                    win.showAsSet()
+                    win.requestActivate()
+                    Qt.callLater(() => splash.active = false)
+                }
+            }
+        }
     }
 }

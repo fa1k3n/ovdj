@@ -11,9 +11,13 @@ The Splash Shows The Credits And Goes When The Server Is Read
     Start Client    --splash
     Should Be Visible    splash
     Text Should Contain    splash-step    Puckspin
+    # in a window of its own, with the desktop behind it; the app's window waits (#167)
+    Item Property Should Be    splash    clear    true
+    Should Not Be Visible    rcp-ingame
     # it stays at least as long as its animation, then goes once the app has read the server
     Sleep    1s
     Should Be Visible    splash
+    Should Not Be Visible    rcp-ingame
     Should Not Be Visible    splash    timeout=6s
     Should Be Visible    rcp-ingame
 
@@ -26,6 +30,7 @@ Without A Server It Says So, And The App Opens Anyway
     Should Be Visible    splash
     # at most about 8 s: then the app opens with its banner and keeps trying
     Should Not Be Visible    splash    timeout=10s
+    Should Be Visible    rcp-ingame
 
 A Key Skips It
     [Tags]    DC-70
@@ -34,3 +39,4 @@ A Key Skips It
     Should Be Visible    splash
     Press Key    Escape    item=splash
     Should Not Be Visible    splash    timeout=2s
+    Should Be Visible    rcp-ingame

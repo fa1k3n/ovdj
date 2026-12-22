@@ -58,12 +58,13 @@ static bool shown(QQuickItem *item) {
     return true;
 }
 
-/// The main window, then the client's other windows (the RCP terminal) that are open.
+/// The main window, when it is shown, then the client's other windows (the RCP terminal) that are open.
 QList<QQuickWindow *> Automation::windows() const {
     QList<QQuickWindow *> out;
     if (!m_window)
         return out;
-    out << m_window;
+    if (m_window->isVisible()) // not while the splash is alone (#167)
+        out << m_window;
     for (QWindow *w : QGuiApplication::topLevelWindows())
         if (auto *q = qobject_cast<QQuickWindow *>(w); q && q != m_window && q->isVisible())
             out << q;
