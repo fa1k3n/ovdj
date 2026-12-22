@@ -23,10 +23,13 @@ use rcp::config::Config;
 use rcp::core::{ClipInfo, Core};
 use rcp::hub::{Hub, Out};
 use rcp::line::{Command, MatchOp};
-use rcp::media::{self, MediaIndex};
+use rcp::media::{self, MediaIndex, News};
 use rcp::server::{AudioOut, Shared, serve_with};
 use rcp::sound::Locate;
 use tokio::net::TcpListener;
+
+/// How long the server waits for the media folder to be read before it listens.
+const READ_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
 
 const HELP: &str = "ovdj [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
@@ -137,11 +140,11 @@ async fn main() -> std::io::Result<()> {
                 eprintln!("the media folder {} is not a folder", root.display());
                 std::process::exit(2);
             }
-            let mut index = MediaIndex::open(root, config.data().as_deref());
-            index.scan();
+            // What it was when the server last ran; the folder itself is read further down, when the server is there.
+            let index = MediaIndex::open(root, config.data().as_deref());
             core.media = index.clips();
             core.missing = index.missing().map(String::from).collect();
-            eprintln!("media: {} clips in {} ({} files read, the rest from the cache)", core.media.len(), root.display(), index.reads);
+            core.reading = Some((0, 0));
             Some(Arc::new(std::sync::Mutex::new(index)))
         }
         None => {
@@ -262,19 +265,44 @@ async fn main() -> std::io::Result<()> {
     let spotify = sp_ref(&player);
     let more = spotify_edge(&shared, player);
     // The watcher lasts as long as the server; what it sees goes to the hub.
+    let (read, is_read) = tokio::sync::oneshot::channel();
     let _watch = index.map(|ix| {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let s = shared.clone();
+        let (s, seen, mut read) = (shared.clone(), ix.clone(), Some(read));
         tokio::spawn(async move {
-            while let Some(change) = rx.recv().await {
-                let change: rcp::core::MediaChange = change;
-                eprintln!("media: {} added, {} removed, {} renamed", change.added.len(), change.removed.len(), change.renamed.len());
-                s.act(|hub, now| hub.media(&change, now)).await;
+            let say =
+                |c: &rcp::core::MediaChange| eprintln!("media: {} added, {} removed, {} renamed", c.added.len(), c.removed.len(), c.renamed.len());
+            while let Some(news) = rx.recv().await {
+                match news {
+                    News::Reading(n, of) => s.act(|hub, now| hub.reading(n, of, now)).await,
+                    News::Read(change) => {
+                        s.act(|hub, now| hub.media_read(&change, now)).await;
+                        {
+                            let ix = seen.lock().unwrap_or_else(|p| p.into_inner());
+                            eprintln!(
+                                "media: {} clips in {} ({} files read, the rest from the cache)",
+                                ix.clips().len(),
+                                ix.root().display(),
+                                ix.reads
+                            );
+                        }
+                        if let Some(read) = read.take() {
+                            let _ = read.send(());
+                        }
+                    }
+                    News::Changed(change) => {
+                        say(&change);
+                        s.act(|hub, now| hub.media(&change, now)).await;
+                    }
+                }
             }
         });
-        media::watch(ix, move |change| {
-            let _ = tx.send(change);
-            let _ = changed.send(());
+        media::watch(ix, move |news| {
+            let files = !matches!(news, News::Reading(..));
+            let _ = tx.send(news);
+            if files {
+                let _ = changed.send(());
+            }
         })
         .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
     });
@@ -292,6 +320,9 @@ async fn main() -> std::io::Result<()> {
             }
         });
     }
+    // As a rule the folder is read at once, and screens find all there. A big one that is new, or on a slow disk, is read while
+    // they are connected: `READING` says how far it is.
+    let _ = tokio::time::timeout(READ_FIRST, is_read).await;
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
     eprintln!("RCP on {listen} (TCP) and ws://{ws}/rcp; {}", if sound { "sound on the channels' outputs" } else { "the audio is fake" });

@@ -230,6 +230,12 @@ private slots:
         QTRY_COMPARE(game->loudnessMeasured().value("of").toInt(), 5);
         game->setLoudnessOn(false);
         QVERIFY(gotCommand("MIXER 1 LOUDNESS OFF"));
+        // DC-80: the server reads its music folder while the desk is connected
+        QCOMPARE(game->reading(), QString());
+        fake->push("READING", R"({"seq":4,"read":120,"of":2000})");
+        QTRY_COMPARE(game->reading(), QString("Reading the music: 120 of 2000"));
+        fake->push("READING", R"({"seq":5,"read":null})");
+        QTRY_COMPARE(game->reading(), QString());
         game->setDuck(35);
         QCOMPARE(game->duck(), 35);
         QSettings s(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop");

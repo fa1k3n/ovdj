@@ -392,9 +392,10 @@ fn playing(core: &Core) -> Vec<String> {
     core.playing().iter().map(Addr::to_string).collect()
 }
 
-/// Whether a clip can be played here: in the media folder, or a Spotify track while Spotify is on.
+/// Whether a clip can be played here: in the media folder, or a Spotify track while Spotify is on. While the folder is still
+/// being read nobody knows, and the lanes tell of it after.
 fn found(core: &Core, clip: &str, spotify_on: bool) -> bool {
-    core.media.contains_key(clip) || (is_spotify(clip) && spotify_on)
+    core.media.contains_key(clip) || if is_spotify(clip) { spotify_on } else { core.reading.is_some() && !core.missing.contains(clip) }
 }
 
 fn missing_json(core: &Core, gt: &GameType, spotify_on: bool) -> Vec<Value> {

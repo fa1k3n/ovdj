@@ -140,7 +140,7 @@ Window {
                       text: qsTr("Session %1").arg(win.sessionName || qsTr("not saved")) + (win.dirty ? qsTr(" · unsaved changes") : "")
                       MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go("sessions") } }
                 Txt { objectName: "footer-server"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: win.up ? Rink.mute : Rink.warn
-                      text: win.up ? qsTr("Server %1").arg(Rcp.address) : qsTr("Connecting to the server…") }
+                      text: win.up ? qsTr("Server %1").arg(Rcp.address) + (RcpGame.reading ? " · " + RcpGame.reading : "") : qsTr("Connecting to the server…") }
                 // Spotify's status, from every controller (SP-05)
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
                     readonly property string st: RcpViews.spotify.state || ""
