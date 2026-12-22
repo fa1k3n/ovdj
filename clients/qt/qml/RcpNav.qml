@@ -12,7 +12,7 @@ Rectangle {
     Column {
         y: 14; anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
         Repeater {
-            model: [["in-game", "In-game", "ingame"], ["planning", "Planning", "planning"], ["tracks", "Tracks", "tracks"],
+            model: [["in-game", "In-game", "ingame"], ["planning", "Set list", "planning"], ["tracks", "Media", "tracks"],
                     ["sessions", "Sessions", "sessions"], ["gametype", "Game type", "flag"], ["settings", "Setup", "setup"]]
             Rectangle {
                 required property var modelData

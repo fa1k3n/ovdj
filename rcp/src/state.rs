@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use rinkdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
-use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane};
+use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
 use crate::game::Game;
 use crate::line::{Addr, MatchOp, MixerProp, Piece};
 
@@ -166,6 +166,9 @@ pub struct State {
     /// server then starts with `--ovr`'s value, as at the first start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ovr: Option<bool>,
+    /// Each song's own in and out points (#122); not in sessions: they belong to the songs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub points: BTreeMap<String, Points>,
     pub show: Show,
 }
 
@@ -708,8 +711,15 @@ mod tests {
         c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Log) }, 0).unwrap();
         c.apply(&Command::Loudness { channel: 1, target: Some(Some(-16.0)) }, 0).unwrap();
         let m = SavedMatch { game: None, score: (2, 1), period: 3, clock: Some("05:00".into()), ..SavedMatch::default() };
-        let st =
-            State { version: VERSION, session: Some("Final".into()), base: String::new(), mixer: mixer(&c), ovr: Some(true), show: show(&c, &m) };
+        let st = State {
+            version: VERSION,
+            session: Some("Final".into()),
+            base: String::new(),
+            mixer: mixer(&c),
+            ovr: Some(true),
+            points: BTreeMap::new(),
+            show: show(&c, &m),
+        };
         let json = serde_json::to_string(&st).unwrap();
         let back: State = serde_json::from_str(&json).unwrap();
         assert_eq!(back, st);

@@ -254,6 +254,50 @@ void RcpViews::setOvr(bool on) {
     });
 }
 
+QVariantMap RcpViews::points() const {
+    QVariantMap out;
+    const QJsonObject all = m_game->points();
+    for (auto it = all.begin(); it != all.end(); ++it) {
+        const QJsonObject p = it->toObject();
+        out.insert(it.key(), QVariantMap{{"in", p.value("in").toDouble() / 1000}, {"out", p.value("out").toDouble() / 1000}});
+    }
+    return out;
+}
+
+// ---------- Media ----------
+
+void RcpViews::sendPoints(const QString &clip, const QString &which, qint64 ms) {
+    if (clip.isEmpty())
+        return;
+    send(QString("POINTS %1 %2 %3").arg(RcpLine::quote(clip), which, ms > 0 ? QString::number(ms) : QString("NONE")), which == "IN" ? "In point" : "Out point",
+         [this, which](const RcpMessage &m) {
+             if (m.code == 403)
+                 emit toast(which == "IN" ? QString("The in point comes before the out point") : QString("The out point comes after the in point"));
+             else if (!m.ok())
+                 emit toast("Points: " + reason(m));
+         });
+}
+
+void RcpViews::setIn(const QString &clip, double sec) { sendPoints(clip, "IN", qRound64(std::max(0.0, sec) * 1000)); }
+
+void RcpViews::setOut(const QString &clip, double sec) {
+    const qint64 length = m_client->clipLength(clip), ms = qRound64(sec * 1000);
+    sendPoints(clip, "OUT", length > 0 && ms >= length - 50 ? 0 : ms);
+}
+
+void RcpViews::nudgeIn(const QString &clip, double deltaSec) {
+    const QJsonObject p = m_game->points().value(clip).toObject();
+    setIn(clip, p.value("in").toDouble() / 1000 + deltaSec);
+}
+
+void RcpViews::nudgeOut(const QString &clip, double deltaSec) {
+    const QJsonObject p = m_game->points().value(clip).toObject();
+    const double length = m_client->clipLength(clip) / 1000.0;
+    const double now = p.value("out").isDouble() ? p.value("out").toDouble() / 1000 : length;
+    const double in = p.value("in").toDouble() / 1000;
+    setOut(clip, std::max(in + 1, length > 0 ? std::min(length, now + deltaSec) : now + deltaSec));
+}
+
 QVariantMap RcpViews::spotify() const {
     return m_client->state().value("streaming").toObject().value("spotify").toObject().toVariantMap();
 }
@@ -339,7 +383,9 @@ void RcpViews::lookUp(const QString &link) {
         if (!m.ok()) {
             m_link.clear();
             emit toast(m.code == 503 ? QString("Spotify is off or not logged in on the server (Setup › Spotify)")
-                                     : m.code == 404 ? QString("Nothing found at that link") : QString("Link: ") + reason(m));
+                                     : m.code == 404 ? QString("Nothing found at that link")
+                                     : m.code == 403 ? QString("Not a link of a service the server knows")
+                                                     : QString("Link: ") + reason(m));
             return;
         }
         for (const QJsonValue &v : QJsonDocument::fromJson(m.body.value(0).toUtf8()).array())

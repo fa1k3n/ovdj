@@ -243,6 +243,13 @@ pub enum Command {
     },
     /// `SHUFFLE ch-layer` (#77): the songs waiting behind the cue in a new random order, in one step.
     Shuffle(Addr),
+    /// `POINTS clip [IN ms|NONE] [OUT ms|NONE]` (#122): the song's own in and out points, read or set. They are
+    /// what it has when it is added to any lane. `Some(None)` is NONE (from its start, to its end).
+    Points {
+        clip: String,
+        start: Option<Option<u64>>,
+        end: Option<Option<u64>>,
+    },
     /// `CUE lane n`: the n-th song of the lane's plan is the next one played. The plan keeps its order.
     Cue {
         addr: Addr,
@@ -383,6 +390,7 @@ impl Command {
                 Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
                 Command::Start { ms, .. } => ms.is_none(),
                 Command::EndPoint { ms, .. } => ms.is_none(),
+                Command::Points { start, end, .. } => start.is_none() && end.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
@@ -863,6 +871,22 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             none_after(3)?;
             let ms = p.get(2).map(|s| if s.eq_ignore_ascii_case("NONE") { Ok(None) } else { num(s).map(Some) }).transpose()?;
             Command::EndPoint { addr, clip, ms }
+        }
+        "POINTS" => {
+            let clip = p.first().ok_or(Refusal::Missing)?.clone();
+            let (mut start, mut end) = (None, None);
+            let mut i = 1;
+            while let Some(w) = p.get(i) {
+                let to = p.get(i + 1).ok_or(Refusal::Missing)?;
+                let ms = if to.eq_ignore_ascii_case("NONE") { None } else { Some(num(to)?) };
+                match w.to_ascii_uppercase().as_str() {
+                    "IN" if start.is_none() => start = Some(ms),
+                    "OUT" if end.is_none() => end = Some(ms),
+                    _ => return Err(Refusal::Bad),
+                }
+                i += 2;
+            }
+            Command::Points { clip, start, end }
         }
         "SHUFFLE" => {
             none_after(1)?;
@@ -1463,6 +1487,19 @@ mod tests {
         assert_eq!(parse("SHUFFLE 1").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("SHUFFLE 1-20 now").cmd, Err(Refusal::Bad));
         assert!(parse("ENDPOINT 1-60 goals/x").cmd.unwrap().reads_only());
+        // a song's own points (#122)
+        let points = |clip: &str, start, end| Ok(Command::Points { clip: clip.into(), start, end });
+        assert_eq!(parse("POINTS goals/x").cmd, points("goals/x", None, None));
+        assert_eq!(parse("POINTS goals/x IN 5000 OUT 90000").cmd, points("goals/x", Some(Some(5000)), Some(Some(90000))));
+        assert_eq!(parse("points goals/x out none").cmd, points("goals/x", None, Some(None)));
+        assert_eq!(parse("POINTS \"a b/c d\" IN NONE").cmd, points("a b/c d", Some(None), None));
+        assert_eq!(parse("POINTS").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("POINTS goals/x IN").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("POINTS goals/x IN soon").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("POINTS goals/x IN 1 IN 2").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("POINTS goals/x AT 1").cmd, Err(Refusal::Bad));
+        assert!(parse("POINTS goals/x").cmd.unwrap().reads_only());
+        assert!(!parse("POINTS goals/x IN 5").cmd.unwrap().reads_only());
         assert!(!parse("ENDPOINT 1-60 goals/x 5").cmd.unwrap().reads_only());
         assert!(!parse("SHUFFLE 1-20").cmd.unwrap().reads_only());
     }

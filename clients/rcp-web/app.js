@@ -636,7 +636,7 @@ function main() {
       if (r.code === 201 && r.line) { S.games = JSON.parse(r.line); render(); } else gamesFor = null;
     } catch (e) { gamesFor = null; }
   }
-  /** The library (CLS): lengths for the sound-effect pads, sfx/ for Setup, the Tracks drawer. */
+  /** The library (CLS): lengths for the sound-effect pads, sfx/ for Setup, the Media drawer. */
   async function loadClips() {
     try {
       const r = await send('CLS');
@@ -1504,7 +1504,7 @@ function main() {
     else if (row.dataset.lu) luMark(row.dataset.lu, true);
   });
 
-  // ---------- views: In-game, Tracks (a drawer), Setup ----------
+  // ---------- views: In-game, Media (a drawer), Setup ----------
   const closeDrawer = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); };
   $('nav-game').onclick = () => { closeDrawer(); local.view = 'game'; render(); };
   $('nav-setup').onclick = () => { closeDrawer(); local.view = 'setup'; loadClips(); render(); };
@@ -1741,7 +1741,7 @@ function main() {
     toast(`Saved as ${a.download}`);
   };
 
-  // ---------- Tracks drawer ----------
+  // ---------- Media drawer ----------
   $('nav-songs').onclick = async () => {
     const d = $('drawer');
     d.hidden = !d.hidden;

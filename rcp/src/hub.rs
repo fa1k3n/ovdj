@@ -230,6 +230,7 @@ impl Hub {
             ));
         }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
+        self.core.points = st.points;
         audio.extend(state::apply_show(&mut self.core, &st.show));
         state::apply_match(&mut self.game, &st.show.match_);
         // Without one saved, the connection stays as the server was started (`--ovr`).
@@ -293,6 +294,7 @@ impl Hub {
             base: self.base.clone(),
             mixer: state::mixer(&self.core),
             ovr: Some(self.game.on),
+            points: self.core.points.clone(),
             show: self.show(),
         };
         serde_json::to_string_pretty(&st).expect("the state as JSON")
@@ -1304,6 +1306,26 @@ mod tests {
         assert_eq!(hub.core.channels[&1].lanes.len(), 6, "the saved lanes win");
         let w = hub.warning.clone().expect("a warning");
         assert!(w.contains("channel 2,") && w.contains("left out"), "{w}");
+    }
+
+    /// A song's in and out points are kept over a restart, and are not in a session: no unsaved change (#122).
+    /// Requirements: RP-106.
+    #[test]
+    fn the_points_of_the_songs_are_kept_over_a_restart() {
+        let core = || {
+            let mut c = crate::script::standard();
+            c.media.insert("goals/a".into(), crate::core::ClipInfo { length: 100_000, title: None, artist: None, art: None });
+            c
+        };
+        let mut from = Hub::new(core());
+        let id = from.connect();
+        assert_eq!(lines(&from.line(id, "POINTS goals/a IN 5000 OUT 40000", 0)), ["202 POINTS OK"]);
+        assert_eq!(from.line(id, "POINTS goals/a", 0).lines[1].1, r#"{"in":5000,"out":40000}"#);
+        assert_eq!(from.session_json()["modified"], json!(false));
+        let mut hub = Hub::new(core());
+        hub.restore(serde_json::from_str(&from.state_json()).unwrap());
+        let id = hub.connect();
+        assert_eq!(hub.line(id, "POINTS goals/a", 0).lines[1].1, r#"{"in":5000,"out":40000}"#);
     }
 
     /// `--ovr` is only the first start's value: a saved state's on/off wins, and a state from before #40 (none

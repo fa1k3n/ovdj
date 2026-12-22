@@ -24,6 +24,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, Piece, Topic};
@@ -554,6 +555,23 @@ pub struct Core {
     rng: u64,
     /// Positions and ends come from the sound edge rather than the clock (`--sound`).
     pub audio_timing: bool,
+    /// Each song's own in and out points (`POINTS`, #122), by clip: what it has when it is added to a lane.
+    pub points: BTreeMap<String, Points>,
+}
+
+/// A song's own in and out points, in ms (#122); None: from its start, to its end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Points {
+    #[serde(rename = "in", default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
+    #[serde(rename = "out", default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<u64>,
+}
+
+impl Points {
+    fn json(&self) -> Value {
+        json!({"in": self.start, "out": self.end})
+    }
 }
 
 /// With [`Core::audio_timing`], a playing song the sound edge has said nothing of for this long goes by the
@@ -618,6 +636,7 @@ impl Core {
             hot: None,
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
+            points: BTreeMap::new(),
         }
     }
 
@@ -671,6 +690,18 @@ impl Core {
             (None, ms) => self.seek_for(a, clip, ms, length)?,
         };
         Ok(Cue { clip: clip.into(), seek, mix, piece, place: None })
+    }
+
+    /// A song added to a lane without a part of its own takes the song's in and out points (#122): its own part from
+    /// the in point to the out point, or from the in point on. An entry that is replaced keeps what it is given.
+    fn with_points(&self, clip: &str, seek: Option<u64>, mut piece: Piece, replace: bool) -> (Option<u64>, Piece) {
+        let p = match self.points.get(clip) {
+            Some(p) if !replace && seek.is_none() && piece.length.is_none() => *p,
+            _ => return (seek, piece),
+        };
+        let from = p.start.unwrap_or(0);
+        piece.length = p.end.filter(|e| *e > from).map(|e| e - from);
+        (p.start.or(piece.length.map(|_| 0)), piece)
     }
 
     /// Lane `a`'s plan: each song's place, and its index in the list; None for one that plays; past the list for one that
@@ -821,7 +852,8 @@ impl Core {
                 if at.is_some_and(|n| n < 1 || n > last) {
                     return Err(403);
                 }
-                let mut cue = self.entry(*addr, clip, *seek, *mix, *piece)?;
+                let (seek, piece) = self.with_points(clip, *seek, *piece, *replace);
+                let mut cue = self.entry(*addr, clip, seek, *mix, piece)?;
                 let mut list = self.list(*addr)?;
                 let n = at.unwrap_or(if *replace { 1 } else { len + 1 }) - 1;
                 if *replace && n < list.len() {
@@ -1206,6 +1238,32 @@ impl Core {
                     return Err(403);
                 }
                 self.set_end(*addr, clip, *ms, info.length, now, &mut fx);
+                Reply::Ok
+            }
+            Command::Points { clip, start: None, end: None } => {
+                self.clip(clip)?;
+                Reply::One(self.points.get(clip).copied().unwrap_or_default().json().to_string())
+            }
+            Command::Points { clip, start, end } => {
+                let length = self.clip(clip)?.length;
+                let was = self.points.get(clip).copied().unwrap_or_default();
+                // At the start or the end is none; the in point comes before the out point, both inside the song.
+                let start = start.unwrap_or(was.start).filter(|ms| *ms > 0);
+                let end = end.unwrap_or(was.end).filter(|ms| length == 0 || *ms < length);
+                if start.is_some_and(|s| length > 0 && s >= length) || end.is_some_and(|e| e <= start.unwrap_or(0)) {
+                    return Err(403);
+                }
+                let now = Points { start, end };
+                if now == Points::default() {
+                    self.points.remove(clip);
+                } else {
+                    self.points.insert(clip.clone(), now);
+                }
+                if now != was {
+                    let mut ev = now.json();
+                    ev["clip"] = clip.clone().into();
+                    fx.ev("POINTS", ev);
+                }
                 Reply::Ok
             }
             Command::Shuffle(addr) => {
@@ -2369,6 +2427,10 @@ impl Core {
         if self.missing.remove(old) {
             self.missing.remove(new);
         }
+        // The song's in and out points go with it.
+        if let Some(p) = self.points.remove(old) {
+            self.points.insert(new.into(), p);
+        }
         let follow = |clip: &mut String| {
             if clip == old {
                 *clip = new.into();
@@ -2405,7 +2467,8 @@ impl Core {
             None => {
                 let chans: Map<String, Value> = self.channels.iter().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
-                    let mut v = json!({"channels": chans});
+                    let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
+                    let mut v = json!({"channels": chans, "points": points});
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});
                     }
@@ -2929,6 +2992,65 @@ mod tests {
 
     fn output_event(fx: &Fx) -> Value {
         Value::Object(fx.events.iter().find(|e| e.name == "OUTPUT").expect("OUTPUT").body.clone())
+    }
+
+    /// Requirements: RP-106.
+    #[test]
+    fn a_song_has_its_own_points_and_takes_them_to_every_lane() {
+        let mut c = core();
+        let points = |start, end| Command::Points { clip: "goals/a".into(), start, end };
+        let read = |c: &mut Core| match c.apply(&points(None, None), 0).unwrap().0 {
+            Reply::One(s) => serde_json::from_str::<Value>(&s).unwrap(),
+            r => panic!("{r:?}"),
+        };
+        assert_eq!(read(&mut c), json!({"in": null, "out": null}), "none at first");
+        let (_, fx) = c.apply(&points(Some(Some(5_000)), Some(Some(40_000))), 0).unwrap();
+        assert_eq!(names(&fx), ["POINTS"]);
+        assert_eq!(fx.events[0].body, *json!({"clip": "goals/a", "in": 5_000, "out": 40_000}).as_object().unwrap());
+        assert!(c.apply(&points(Some(Some(5_000)), None), 0).unwrap().1.events.is_empty(), "no news");
+        assert_eq!(c.info(None, 0).unwrap()["points"], json!({"goals/a": {"in": 5_000, "out": 40_000}}));
+        // the in point before the out point, inside the song; an unknown song is not found
+        assert_eq!(c.apply(&points(Some(Some(40_000)), None), 0).err(), Some(403));
+        assert_eq!(c.apply(&points(None, Some(Some(4_000))), 0).err(), Some(403));
+        assert_eq!(c.apply(&points(Some(Some(100_000)), Some(None)), 0).err(), Some(403));
+        assert_eq!(c.apply(&Command::Points { clip: "goals/x".into(), start: None, end: None }, 0).err(), Some(404));
+        // added to any lane, the song has them as a part of its own
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/a", 50), 0).unwrap();
+        for layer in [60, 50] {
+            let cue = c.channels[&1].lanes[&layer].bg.clone().unwrap();
+            assert_eq!((cue.seek, cue.piece.length), (5_000, Some(35_000)), "on {layer}");
+        }
+        // there it is changed for that place alone: given again, or replaced, it keeps what it is given
+        let replace = Command::LoadBg {
+            addr: at(60),
+            clip: "goals/a".into(),
+            seek: Some(1_000),
+            mix: None,
+            at: Some(1),
+            replace: true,
+            piece: Piece { length: Some(2_000), ..Default::default() },
+        };
+        c.apply(&replace, 0).unwrap();
+        let cue = c.channels[&1].lanes[&60].bg.clone().unwrap();
+        assert_eq!((cue.seek, cue.piece.length), (1_000, Some(2_000)));
+        let plain =
+            Command::LoadBg { addr: at(60), clip: "goals/a".into(), seek: None, mix: None, at: Some(1), replace: true, piece: Default::default() };
+        c.apply(&plain, 0).unwrap();
+        assert_eq!(c.channels[&1].lanes[&60].bg.as_ref().unwrap().piece.length, None, "a replaced entry takes no points");
+        // the points change later: the songs in the lanes keep theirs
+        c.apply(&points(Some(None), Some(None)), 0).unwrap();
+        assert_eq!(read(&mut c), json!({"in": null, "out": null}));
+        assert_eq!(c.channels[&1].lanes[&50].bg.as_ref().unwrap().seek, 5_000);
+        assert_eq!(c.info(None, 0).unwrap()["points"], json!({}));
+        // an in point alone: the song starts there and plays to its end
+        c.apply(&points(Some(Some(2_000)), None), 0).unwrap();
+        c.apply(&load("goals/a", 40), 0).unwrap();
+        let cue = c.channels[&1].lanes[&40].bg.clone().unwrap();
+        assert_eq!((cue.seek, cue.piece.length), (2_000, None));
+        // the points go with a file that is renamed
+        c.rename_clip("goals/a", "goals/a2");
+        assert_eq!(c.points.get("goals/a2"), Some(&Points { start: Some(2_000), end: None }));
     }
 
     /// Requirements: RP-90.

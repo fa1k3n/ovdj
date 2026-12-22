@@ -1,6 +1,6 @@
 *** Settings ***
 Documentation     Spotify through the RCP server's simulation (rinkdj-rcp --spotify-sim, built with the feature spotify):
-...               logging in from the desktop app's Settings, logging out, and adding tracks from links in Tracks. No
+...               logging in from the desktop app's Settings, logging out, and adding tracks from links in Media. No
 ...               Spotify account is needed (SP-10).
 Resource          ../resources/common.resource
 Suite Setup       Start RinkDJ    --spotify-sim
@@ -62,38 +62,32 @@ Logging In When The Browser Comes Back On This Computer
     Should Contain    ${reply}    close this page
     Text Should Be    spotify-status    Logged in as Test User (simulated)
 
-A Spotify Link Adds Its Track To The Pad
+A Spotify Link Finds Its Track In Media, Which Adds It To A Lane
     [Tags]    SP-06    SP-13
     Go To    tracks
-    Text Should Be    tab-0    Home goal
-    Click    tab-0
-    Type Into    add-link    https://open.spotify.com/intl-sv/track/${TRACK}?si=0123abcd
-    Click    btn-add-link
+    Type Into    media-search    https://open.spotify.com/intl-sv/track/${TRACK}?si=0123abcd
     RCP Log Should Contain    → STREAMING LINK
+    Text Should Be    media-song-0    Sim 4uLU6h 1
+    Click    media-song-0
+    # its cover is shown, not made-up art (#82)
+    Item Property Should Be    edit-cover    real    true
+    Click    media-add-1-60
     RCP Log Should Contain    → LOADBG 1-60 spotify:track:${TRACK}
     Text Should Contain    toast    Added Sim 4uLU6h 1 to Home goal
-    Text Should Be    track-0    Sim 4uLU6h 1
     # In-game names it the same, not "Spotify track"
     Go To    in-game
     Text Should Contain    rcp-pad-song-1-60    Sim 4uLU6h 1
-    Go To    tracks
-    Text Should Be    add-link    ${EMPTY}
-    # its cover is shown, not made-up art (#82)
-    Click    track-0
-    Item Property Should Be    edit-cover    real    true
 
-An Album Link Adds All Its Tracks
+An Album Link Lists All Its Tracks
     [Tags]    SP-07
-    Type Into    add-link    spotify:album:${TRACK}
-    Click    btn-add-link
-    Text Should Contain    toast    Added 3 songs to Home goal
-    Should Be Visible    track-3
+    Go To    tracks
+    Type Into    media-search    spotify:album:${TRACK}
+    Should Be Visible    media-song-2
     Take Screenshot    spotify-tracks
 
 A Link That Is Not Spotify Is Refused
     [Tags]    SP-06
-    Type Into    add-link    https://example.com/track/${TRACK}
-    Click    btn-add-link
+    Type Into    media-search    https://example.com/track/${TRACK}
     Text Should Contain    toast    Not a link
 
 The Level Meter Is Not Shown For Spotify

@@ -523,7 +523,7 @@ Item {
             x: 12; y: 12; width: parent.width - 24
             placeholderText: qsTr("Search, or paste a link")
             readonly property bool isLink: /^(http|spotify:)/i.test(text.trim())
-            onTextChanged: if (isLink) RcpViews.lookUp(text)
+            onTextChanged: if (/^(http|spotify:)/i.test(text.trim())) RcpViews.lookUp(text) // not isLink: it may not have followed yet
         }
         ListView {
             id: list
