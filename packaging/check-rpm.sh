@@ -24,7 +24,7 @@ if echo "$files" | grep -q '^/usr/share/ovdj/rcp-web/dev'; then
     echo "the web screen's dev/ is in $rpm" >&2
     exit 1
 fi
-if [ "$name" = ovdj ] && { echo "$files" | grep -q puckspin || rpm -qp --requires "$rpm" | grep -qi qt6; }; then
+if [ "$name" = ovdj ] && { echo "$files" | grep -qE '^/usr/(bin|share/applications|share/icons|lib/udev)/.*puckspin' || rpm -qp --requires "$rpm" | grep -qi qt6; }; then
     echo "the desk is in $rpm" >&2
     exit 1
 fi

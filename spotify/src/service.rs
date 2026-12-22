@@ -36,8 +36,7 @@ pub fn no_player(os: &str, arch: &str) -> Option<&'static str> {
 }
 
 /// Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only.
-const NO_WIDEVINE: &str =
-    "Spotify is off: the server's computer has an ARM processor, and Firefox there has no Widevine, the copy protection Spotify needs. The music folder plays as usual.";
+const NO_WIDEVINE: &str = "Spotify is off: the server's computer has an ARM processor, and Firefox there has no Widevine, the copy protection Spotify needs. The music folder plays as usual.";
 const NOT_BUILT: &str = "This server is built without Spotify";
 
 impl Options {
