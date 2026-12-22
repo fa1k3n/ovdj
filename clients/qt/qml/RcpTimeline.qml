@@ -591,7 +591,8 @@ Item {
                                     readonly property color ink: mix.lit ? Rink.accInk : Rink.strong
                                     Dots { id: dots; x: 10; anchors.verticalCenter: parent.verticalCenter; ink: bar.ink }
                                     // the name stays in sight while a long mix is scrolled past
-                                    Txt { x: Math.max(26, Math.min(bar.width - 200, strip.contentX - mix.x + 10)); width: Math.max(0, (apart.visible ? apart.x : lasts.x) - x - 8); height: parent.height; px: 13; font.weight: Font.Bold; color: bar.ink
+                                    SourceMark { id: from; objectName: "tl-spotify"; visible: mix.m.songs.some(s => s.spotify) && bar.width > 60; badge: true; spotify: true; size: 14; x: Math.max(26, Math.min(bar.width - 200, strip.contentX - mix.x + 10)); anchors.verticalCenter: parent.verticalCenter }
+                                    Txt { x: from.x + (from.visible ? from.width + 6 : 0); width: Math.max(0, (apart.visible ? apart.x : lasts.x) - x - 8); height: parent.height; px: 13; font.weight: Font.Bold; color: bar.ink
                                           text: (mix.playing ? (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + "  " : "") + mix.m.name }
                                     Grab { objectName: mix.objectName + "-bar"; anchors.fill: parent; movable: !mix.playing; what: mix.self
                                            onTapped: { t.pick(row.s.addr, mix.m.songs[0].place, "mix"); if (!mix.playing) { t.put(mix.m.songs[0].place, mix.m.songs[0].start); RcpViews.makeMixNext(row.s.addr, mix.index) } } }
@@ -659,7 +660,8 @@ Item {
                                             visible: width > 36 && t.inner >= 36
                                             Rectangle { visible: t.inner < 96; anchors.fill: parent; anchors.margins: -2; radius: 6; color: Qt.alpha(RcpLook.bg, .6) }
                                             RcpCover { id: face; visible: AppSettings.covers; song: piece.o.clip; side: 32; radius: 5 }
-                                            Txt { anchors.left: face.visible ? face.right : parent.left; anchors.leftMargin: 8; anchors.right: parent.right; text: piece.o.name; px: 13; font.weight: Font.DemiBold; color: piece.o.missing ? Rink.warn : Rink.strong }
+                                            SourceMark { id: from; visible: piece.o.spotify; spotify: true; size: 13; y: 2; anchors.left: face.visible ? face.right : parent.left; anchors.leftMargin: 8 }
+                                            Txt { anchors.left: from.visible ? from.right : from.left; anchors.leftMargin: from.visible ? 5 : 0; anchors.right: parent.right; text: piece.o.name; px: 13; font.weight: Font.DemiBold; color: piece.o.missing ? Rink.warn : Rink.strong }
                                             Txt { anchors.left: face.visible ? face.right : parent.left; anchors.leftMargin: 8; anchors.right: parent.right; y: 17; px: 11; num: true; color: Rink.mute
                                                   text: piece.o.missing ? qsTr("missing") : Util.fmt(piece.p.start) + " – " + Util.fmt(piece.p.end) }
                                         }

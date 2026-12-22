@@ -22,8 +22,8 @@ fn start(data: &Path) -> (Hub, Option<String>) {
 
 /// The same, with lanes there at the start (as after a game type was loaded): the first start of a test.
 fn start_with(data: &Path, mut core: Core) -> (Hub, Option<String>) {
-    core.media.insert("goals/glory".into(), ClipInfo { length: 198_000, title: None, artist: None, art: None });
-    core.media.insert("pause/organ".into(), ClipInfo { length: 60_000, title: None, artist: None, art: None });
+    core.media.insert("goals/glory".into(), ClipInfo { length: 198_000, title: None, artist: None, art: None, ..Default::default() });
+    core.media.insert("pause/organ".into(), ClipInfo { length: 60_000, title: None, artist: None, art: None, ..Default::default() });
     let (store, loaded) = DiskStore::open(data).unwrap();
     let mut hub = Hub::new(core).with_store(Box::new(store));
     let warning = match loaded {

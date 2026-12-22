@@ -17,7 +17,7 @@ use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use lofty::prelude::*;
 use notify::Watcher as _;
@@ -39,6 +39,8 @@ pub const MAX_WAIT: Duration = Duration::from_millis(1500);
 
 const EDGE: u64 = 64 * 1024;
 const CACHE_VERSION: u32 = 1;
+/// What is read from a file's tags: an entry of the cache from before something new was, is read again.
+const READS: u32 = 2;
 
 /// One file in the index.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,13 +58,33 @@ pub struct Entry {
     /// How loud it is, once measured ([`crate::loudness`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loudness: Option<Loudness>,
+    /// The genre tag (#134).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// Beats a minute, from the tag or measured ([`crate::tempo`]); 0: measured, and none found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo: Option<u32>,
+    /// When it was first seen, seconds since 1970; the file's own time for those there from the beginning.
+    #[serde(default)]
+    pub added: u64,
+    /// [`READS`] when it was read.
+    #[serde(default)]
+    pub reads: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
 }
 
 impl Entry {
     fn info(&self) -> ClipInfo {
-        ClipInfo { length: self.length, title: self.title.clone(), artist: self.artist.clone(), art: None }
+        ClipInfo {
+            length: self.length,
+            title: self.title.clone(),
+            artist: self.artist.clone(),
+            art: None,
+            style: self.style.clone(),
+            tempo: self.tempo.filter(|t| *t > 0),
+            added: self.added,
+        }
     }
 }
 
@@ -123,15 +145,21 @@ impl MediaIndex {
     #[allow(clippy::type_complexity)]
     pub fn unmeasured(&self, bad: &HashSet<(String, u64)>) -> (Option<(String, PathBuf, u64)>, usize, usize) {
         let ok = || self.clips.iter().filter(|(c, e)| !e.missing && (bad.is_empty() || !bad.contains(&((*c).clone(), e.mtime))));
-        let next = ok().find(|(_, e)| e.loudness.is_none()).map(|(c, e)| (c.clone(), self.root.join(&e.file), e.mtime));
+        // the loudness first: it changes what is heard
+        let next = ok().find(|(_, e)| e.loudness.is_none()).or_else(|| ok().find(|(_, e)| e.tempo.is_none())).map(|(c, e)| (c.clone(), self.root.join(&e.file), e.mtime));
         (next, ok().filter(|(_, e)| e.loudness.is_some()).count(), ok().count())
     }
 
-    /// How loud a clip is, unless its file changed while it was measured.
-    pub fn measured(&mut self, clip: &str, mtime: u64, l: Loudness) {
-        if let Some(e) = self.clips.get_mut(clip).filter(|e| e.mtime == mtime) {
-            e.loudness = Some(l);
+    /// How loud a clip is and how fast, unless its file changed while it was measured. The tag's tempo stays. True when
+    /// the tempo is news.
+    pub fn measured(&mut self, clip: &str, mtime: u64, l: Loudness, tempo: Option<u32>) -> bool {
+        let Some(e) = self.clips.get_mut(clip).filter(|e| e.mtime == mtime) else { return false };
+        e.loudness = Some(l);
+        let news = e.tempo.is_none();
+        if news {
+            e.tempo = Some(tempo.unwrap_or(0));
         }
+        news && tempo.is_some()
     }
 
     /// Save the cache with what was measured.
@@ -147,6 +175,7 @@ impl MediaIndex {
         walk(&self.root, &self.root, &mut found);
         found.sort();
         let old = std::mem::take(&mut self.clips);
+        let today = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let by_file: HashMap<&str, &Entry> = old.values().map(|e| (e.file.as_str(), e)).collect();
         let mut now: BTreeMap<String, Entry> = BTreeMap::new();
         let mut reads = 0;
@@ -156,10 +185,17 @@ impl MediaIndex {
                 continue;
             }
             let e = match by_file.get(f.file.as_str()) {
-                Some(e) if e.size == f.size && e.mtime == f.mtime => Entry { missing: false, ..(*e).clone() },
-                _ => match read(&self.root.join(&f.file), &f) {
-                    Ok(e) => {
+                Some(e) if e.size == f.size && e.mtime == f.mtime && e.reads == READS => Entry { missing: false, ..(*e).clone() },
+                before => match read(&self.root.join(&f.file), &f) {
+                    Ok(mut e) => {
                         reads += 1;
+                        // there from the beginning, or before this was kept: the file's own time
+                        e.added = before.map(|b| b.added).filter(|a| *a > 0).unwrap_or(if old.is_empty() || before.is_some() { e.mtime / 1_000_000_000 } else { today });
+                        // the same file, read again for what is new in the tags: what was measured holds
+                        if let Some(b) = before.filter(|b| b.size == e.size && b.mtime == e.mtime) {
+                            e.loudness = b.loudness;
+                            e.tempo = e.tempo.or(b.tempo);
+                        }
                         e
                     }
                     Err(err) => {
@@ -180,6 +216,8 @@ impl MediaIndex {
         lost.extend(old.iter().filter(|(c, e)| e.missing && !now.contains_key(*c)));
         let mut found_again = vec![false; lost.len()];
         let mut change = MediaChange::default();
+        // a renamed file is as old as it was
+        let mut since: Vec<(String, u64)> = Vec::new();
         for (clip, e) in &now {
             match old.get(clip) {
                 Some(o) if !o.missing && o == e => {}
@@ -188,6 +226,7 @@ impl MediaIndex {
                     let same = lost.iter().enumerate().position(|(i, (_, o))| !found_again[i] && o.hash == e.hash);
                     if let Some(i) = same {
                         found_again[i] = true;
+                        since.push((clip.clone(), lost[i].1.added));
                         change.renamed.push((lost[i].0.clone(), clip.clone()));
                     }
                     change.added.push((clip.clone(), e.info()));
@@ -200,6 +239,14 @@ impl MediaIndex {
                     change.removed.push((*clip).clone());
                 }
                 now.insert((*clip).clone(), Entry { missing: true, ..(*e).clone() });
+            }
+        }
+        for (clip, added) in since.into_iter().filter(|(_, a)| *a > 0) {
+            if let Some(e) = now.get_mut(&clip) {
+                e.added = added;
+            }
+            if let Some((_, i)) = change.added.iter_mut().find(|(c, _)| *c == clip) {
+                i.added = added;
             }
         }
         self.clips = now;
@@ -298,9 +345,13 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
     let text = |s: Option<std::borrow::Cow<'_, str>>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let title = text(tag.and_then(|t| t.title())).or_else(|| Some(f.clip.rsplit('/').next().unwrap_or(&f.clip).to_string()));
     let artist = text(tag.and_then(|t| t.artist()));
+    // the first of several
+    let style = text(tag.and_then(|t| t.genre())).and_then(|s| s.split([';', '\0']).map(str::trim).find(|s| !s.is_empty()).map(String::from));
+    let bpm = |k| tag.and_then(|t| t.get_string(k)).and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()).filter(|b| (30.0..=300.0).contains(b));
+    let tempo = bpm(ItemKey::Bpm).or_else(|| bpm(ItemKey::IntegerBpm)).map(|b| b.round() as u32);
     let length = tagged.properties().duration().as_millis() as u64;
     let hash = hash(path, f.size).map_err(|e| e.to_string())?;
-    Ok(Entry { file: f.file.clone(), size: f.size, mtime: f.mtime, hash, length, title, artist, loudness: None, missing: false })
+    Ok(Entry { file: f.file.clone(), size: f.size, mtime: f.mtime, hash, length, title, artist, loudness: None, style, tempo, added: 0, reads: READS, missing: false })
 }
 
 /// SHA-256 over the size and the first and last 64 KiB (the whole file when it is smaller), 128 bits in hex.
@@ -463,7 +514,76 @@ mod tests {
         tag.save_to_path(&f, lofty::config::WriteOptions::default()).unwrap();
         let mut ix = MediaIndex::open(dir.path(), None);
         ix.scan();
-        assert_eq!(ix.clips()["goals/horn"], ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()), art: None });
+        let added = ix.clips()["goals/horn"].added;
+        assert_eq!(ix.clips()["goals/horn"], ClipInfo { length: 1_500, title: Some("Goal Horn".into()), artist: Some("The Rink".into()), art: None, added, ..Default::default() });
+    }
+
+    /// Requirements: RP-111.
+    #[test]
+    fn tags_give_style_and_tempo_and_a_measured_tempo_never_takes_their_place() {
+        use lofty::config::WriteOptions;
+        use lofty::tag::{Tag, TagType};
+        let dir = tempfile::tempdir().unwrap();
+        let tagged = |file: &str, kind, style: &str, bpm: &str| {
+            let f = dir.path().join(file);
+            wav(&f, 1_000, file.len() as u8);
+            let mut tag = Tag::new(kind);
+            tag.set_genre(style.into());
+            tag.insert_text(if kind == TagType::Id3v2 { ItemKey::IntegerBpm } else { ItemKey::Bpm }, bpm.into());
+            tag.save_to_path(&f, WriteOptions::default()).unwrap();
+        };
+        tagged("rock.wav", TagType::Id3v2, "Punk; Rock", "142");
+        tagged("none.wav", TagType::Id3v2, " ", "0");
+        let mut ix = MediaIndex::open(dir.path(), None);
+        ix.scan();
+        let of = |ix: &MediaIndex, c: &str| (ix.clips()[c].style.clone(), ix.clips()[c].tempo);
+        assert_eq!(of(&ix, "rock"), (Some("Punk".into()), Some(142)));
+        assert_eq!(of(&ix, "none"), (None, None), "an empty style and 0 say nothing");
+        let l = Loudness { lufs: -14.0, peak: -1.0 };
+        let mtime = |ix: &MediaIndex, c: &str| ix.entry(c).unwrap().mtime;
+        let (rock, none) = (mtime(&ix, "rock"), mtime(&ix, "none"));
+        assert!(!ix.measured("rock", rock, l, Some(71)), "the tag knows best");
+        assert!(ix.measured("none", none, l, Some(98)));
+        assert_eq!((of(&ix, "rock").1, of(&ix, "none").1), (Some(142), Some(98)));
+        assert_eq!(ix.unmeasured(&HashSet::new()), (None, 2, 2));
+    }
+
+    /// Requirements: RP-111.
+    #[test]
+    fn an_index_from_before_is_read_again_and_keeps_what_was_measured() {
+        let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        wav(&dir.path().join("a.wav"), 1_000, 1);
+        let mut ix = MediaIndex::open(dir.path(), Some(data.path()));
+        ix.scan();
+        let mtime = ix.entry("a").unwrap().mtime;
+        assert_eq!(ix.entry("a").unwrap().added, mtime / 1_000_000_000, "there from the beginning: the file's own time");
+        ix.measured("a", mtime, Loudness { lufs: -14.0, peak: -1.0 }, None);
+        ix.keep();
+        // as a server from before #134 left it
+        let path = data.path().join(CACHE_FILE);
+        let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let e = old["clips"]["a"].as_object_mut().unwrap();
+        for k in ["reads", "added", "tempo"] {
+            e.remove(k);
+        }
+        fs::write(&path, old.to_string()).unwrap();
+        let mut ix = MediaIndex::open(dir.path(), Some(data.path()));
+        ix.scan();
+        let e = ix.entry("a").unwrap();
+        assert_eq!((ix.reads, e.loudness.is_some(), e.tempo, e.added), (1, true, None, mtime / 1_000_000_000));
+        assert_eq!(ix.unmeasured(&HashSet::new()).0.map(|n| n.0), Some("a".into()), "its tempo is still to be measured");
+        // a file that comes later came now, and one renamed is as old as it was
+        let t = fs::File::options().write(true).open(dir.path().join("a.wav")).unwrap();
+        t.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000)).unwrap();
+        wav(&dir.path().join("b.wav"), 1_000, 2);
+        fs::File::options().write(true).open(dir.path().join("b.wav")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000)).unwrap();
+        ix.scan();
+        let b = ix.entry("b").unwrap().added;
+        assert!(b > 1_700_000_000, "{b}");
+        fs::rename(dir.path().join("a.wav"), dir.path().join("c.wav")).unwrap();
+        let change = ix.scan();
+        assert_eq!(change.renamed, [("a".to_string(), "c".to_string())]);
+        assert_eq!((ix.entry("c").unwrap().added, change.added[0].1.added), (mtime / 1_000_000_000, mtime / 1_000_000_000));
     }
 
     /// Requirements: RP-40.

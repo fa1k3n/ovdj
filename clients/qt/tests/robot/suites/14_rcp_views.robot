@@ -1142,3 +1142,80 @@ New Game Clears The Played Marks
     Text Should Be    btn-newgame    Click again: new game
     Click    btn-newgame
     RCP Log Should Contain    → SESSION
+
+The Song List Is Shown As A List, With Covers Or As A Grid, And Sorted
+    [Tags]    DC-77
+    Go To    tracks
+    Type Into    media-search    ${EMPTY}
+    # each song has its style and tempo; what is not known is a line
+    Click    media-sort
+    Click    media-sort-tempo
+    Text Should Be    media-song-0    Organ Loop
+    Text Should Be    media-song-0-facts    Organ · 96 BPM
+    # the same again: the other way, and those without a tempo stay last
+    Click    media-sort-tempo
+    Text Should Be    media-song-0    Rock The Rink
+    Text Should Be    media-song-0-facts    Rock · 142 BPM
+    Text Should Be    media-song-3-facts    –
+    Press Key    Escape    item=view-tracks
+    Take Screenshot    songs-covers
+    Click    media-view-list
+    Text Should Be    media-song-0    Rock The Rink
+    Should Not Be Visible    media-song-0-facts
+    Take Screenshot    songs-list
+    Click    media-view-grid
+    Click    media-song-1
+    Text Should Be    edit-title    Warmup Mix
+    Text Should Contain    edit-facts    Electronic · 124 BPM
+    Take Screenshot    songs-grid
+    # the Set list's is the same one
+    Go To    planning
+    Text Should Be    plan-song-0    Rock The Rink
+    Should Not Be Visible    plan-song-0-facts
+    Click    plan-view-covers
+    Click    plan-sort
+    Click    plan-sort-artist
+    Press Key    Escape    item=view-planning
+    Text Should Be    plan-song-0    Away Horn
+
+The Song List Is Filtered, And The Filter Is Seen
+    [Tags]    DC-78
+    Go To    tracks
+    Text Should Be    media-tip    5 songs
+    Click    media-filter
+    Click    media-filter-style-Rock
+    Text Should Be    media-tip    1 of 5 songs
+    Text Should Be    media-song-0    Rock The Rink
+    Click    media-filter-style-Electronic
+    Text Should Be    media-tip    2 of 5 songs
+    Take Screenshot    songs-filter
+    # a tempo: from the right end down to the middle
+    Click    media-filter-tempo    at=0.5
+    Text Should Be    media-tip    1 of 5 songs
+    Text Should Be    media-song-0    Warmup Mix
+    # closed, each filter is a chip that takes it away
+    Click    media-filter
+    Text Should Be    media-chip-styles    Rock, Electronic
+    Text Should Contain    media-chip-tempo    BPM
+    Click    media-chip-styles
+    Should Not Be Visible    media-chip-styles
+    Text Should Be    media-tip    2 of 5 songs
+    # the Set list has the same filter
+    Go To    planning
+    Text Should Contain    plan-tip    2 of 5 songs
+    Click    plan-chip-tempo
+    Text Should Contain    plan-tip    5 songs
+    # used in a lane, or not
+    RCP Send    LOADBG 1-30 sfx/make-some-noise
+    Click    plan-filter
+    Click    plan-filter-used-out
+    Type Into    plan-search    noise
+    Text Should Be    plan-tip    Nothing found.
+    Click    plan-filter-used-in
+    Text Should Be    plan-song-0    Make Some Noise
+    Click    plan-filter-from-spotify
+    Text Should Be    plan-tip    Nothing found.
+    Click    plan-filter-clear
+    Click    plan-filter
+    Type Into    plan-search    ${EMPTY}
+    RCP Send    CLEAR 1-30 PLAN 1

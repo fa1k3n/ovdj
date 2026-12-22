@@ -145,14 +145,14 @@ async fn main() -> std::io::Result<()> {
             Some(Arc::new(std::sync::Mutex::new(index)))
         }
         None => {
-            for (clip, ms, title) in [
-                ("goals/rock-the-rink", 95_000, "Rock the Rink"),
-                ("goals/away-horn", 8_000, "Away horn"),
-                ("pause/warmup-mix", 240_000, "Warm-up mix"),
-                ("pause/organ-loop", 60_000, "Organ loop"),
-                ("sfx/make-some-noise", 4_000, "Make some noise"),
+            for (clip, ms, title, style, tempo) in [
+                ("goals/rock-the-rink", 95_000, "Rock the Rink", Some("Rock"), Some(142)),
+                ("goals/away-horn", 8_000, "Away horn", None, None),
+                ("pause/warmup-mix", 240_000, "Warm-up mix", Some("Electronic"), Some(124)),
+                ("pause/organ-loop", 60_000, "Organ loop", Some("Organ"), Some(96)),
+                ("sfx/make-some-noise", 4_000, "Make some noise", None, None),
             ] {
-                core.media.insert(clip.into(), ClipInfo { length: ms, title: Some(title.into()), artist: None, art: None });
+                core.media.insert(clip.into(), ClipInfo { length: ms, title: Some(title.into()), style: style.map(String::from), tempo, ..Default::default() });
             }
             eprintln!("{} demo clips", core.media.len());
             None
@@ -169,6 +169,7 @@ async fn main() -> std::io::Result<()> {
     });
     let mut hub =
         Hub::new(core).with_pairing(rcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
+    hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
     hub = hub.with_store(Box::new(store));
     hub.setup_file = config_file.map(|f| f.display().to_string());
     hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -237,9 +238,23 @@ async fn main() -> std::io::Result<()> {
                 s.act(|hub, now| hub.measured(n, of, now)).await;
             }
         });
-        rcp::loudness::spawn(ix.clone(), changed_rx, move |n, of| {
-            let _ = tx.send((n, of));
+        let (beats, mut heard) = tokio::sync::mpsc::unbounded_channel::<(String, u32)>();
+        let s = shared.clone();
+        tokio::spawn(async move {
+            while let Some((clip, tempo)) = heard.recv().await {
+                s.act(|hub, now| hub.tempo(&clip, tempo, now)).await;
+            }
         });
+        rcp::loudness::spawn(
+            ix.clone(),
+            changed_rx,
+            move |n, of| {
+                let _ = tx.send((n, of));
+            },
+            move |clip, tempo| {
+                let _ = beats.send((clip.into(), tempo));
+            },
+        );
     }
     let spotify = sp_ref(&player);
     let more = spotify_edge(&shared, player);

@@ -1,0 +1,15 @@
+# Requirements: RP-111
+# MEDIA LIST gives every file as CINF does, a line each; the streaming tracks are STREAMING TRACKS's.
+setup standard
+media goals/rock-the-rink 198000
+media goals/away-horn 8000
+>> SUBSCRIBE STATE
+> MEDIA LIST
+< 200 MEDIA OK
+< {"clip":"goals/away-horn","title":"away-horn","artist":null,"length":8000}
+< {"clip":"goals/rock-the-rink","title":"rock-the-rink","artist":null,"length":198000}
+<
+> MEDIA
+< 402 MEDIA ERROR
+> MEDIA FOLDER
+< 403 MEDIA ERROR

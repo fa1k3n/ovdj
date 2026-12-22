@@ -30,13 +30,37 @@ use serde_json::{Map, Value, json};
 use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, Piece, Topic};
 
 /// What the media index knows of a clip.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClipInfo {
     pub length: u64,
     pub title: Option<String>,
     pub artist: Option<String>,
     /// The cover's address (a streaming track's album art, #82); None when there is none.
     pub art: Option<String>,
+    /// The kind of music, as the file's tag has it (#134).
+    pub style: Option<String>,
+    /// Beats a minute: the tag's, else measured ([`crate::tempo`]). None when neither gives one.
+    pub tempo: Option<u32>,
+    /// When it was first seen, seconds since 1970; 0 when that is not known.
+    pub added: u64,
+}
+
+impl ClipInfo {
+    /// The clip as `CINF`, `MEDIA LIST` and `STREAMING TRACKS` give it: what is not known is left out.
+    pub fn json(&self, clip: &str) -> Value {
+        let name = clip.rsplit(['/', ':']).next().unwrap_or(clip);
+        let mut v = track_json(clip, Some(self.title.as_deref().unwrap_or(name)), self.artist.as_deref(), self.length, self.art.as_deref());
+        if let Some(s) = &self.style {
+            v["style"] = s.as_str().into();
+        }
+        if let Some(t) = self.tempo {
+            v["tempo"] = t.into();
+        }
+        if self.added > 0 {
+            v["added"] = self.added.into();
+        }
+        v
+    }
 }
 
 /// A track as `CINF`, `STREAMING LINK` and `STREAMING TRACKS` give it: `art` left out when there is none (#82).
@@ -1310,10 +1334,9 @@ impl Core {
                         .collect(),
                 )
             }
+            Command::MediaList => Reply::List(self.media.iter().filter(|(c, _)| !is_spotify(c)).map(|(c, i)| i.json(c).to_string()).collect()),
             Command::Cinf(clip) => {
-                let i = self.clip(clip)?;
-                let title = i.title.clone().unwrap_or_else(|| clip.rsplit(['/', ':']).next().unwrap_or(clip).to_string());
-                Reply::One(track_json(clip, Some(&title), i.artist.as_deref(), i.length, i.art.as_deref()).to_string())
+                Reply::One(self.clip(clip)?.json(clip).to_string())
             }
             Command::Info(addr) => Reply::One(self.info(*addr, now)?.to_string()),
             // Session commands belong to the hub.
@@ -2624,7 +2647,7 @@ mod tests {
     fn core() -> Core {
         let mut c = crate::script::standard();
         for (n, len) in [("goals/a", 100_000), ("goals/b", 90_000), ("pause/p", 200_000)] {
-            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None, art: None });
+            c.media.insert(n.into(), ClipInfo { length: len, title: None, artist: None, art: None, ..Default::default() });
         }
         c
     }
@@ -3000,7 +3023,7 @@ mod tests {
         assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
         assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
         // Found again under a new name: no longer missing, and it plays.
-        let info = ClipInfo { length: 100_000, title: None, artist: None, art: None };
+        let info = ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() };
         c.media_changed(&MediaChange {
             added: vec![("goals/a2".into(), info)],
             renamed: vec![("goals/a".into(), "goals/a2".into())],
@@ -3399,7 +3422,7 @@ mod tests {
     fn an_auto_lane_skips_a_cue_whose_file_is_missing() {
         let mut c = core();
         c.apply(&set_loop(20, false), 0).unwrap();
-        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None });
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None, ..Default::default() });
         for clip in ["goals/a", "goals/b", "goals/c"] {
             c.apply(&load(clip, 20), 0).unwrap();
         }
@@ -3455,7 +3478,7 @@ mod tests {
     #[test]
     fn a_loop_lane_whose_middle_round_fails_stops_with_song_1_cued() {
         let mut c = core();
-        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None });
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None, ..Default::default() });
         for clip in ["goals/a", "goals/b", "goals/c"] {
             c.apply(&load(clip, 20), 0).unwrap();
         }
@@ -3640,7 +3663,7 @@ mod tests {
     fn shuffle_keeps_the_cue_and_gives_the_waiting_songs_a_new_order() {
         let mut c = core();
         for n in 0..8 {
-            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
+            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None, ..Default::default() });
             c.apply(&load(&format!("p/{n}"), 20), 0).unwrap();
         }
         let before = list(&c, 20);
@@ -3667,7 +3690,7 @@ mod tests {
         for auto in [false, true] {
             let mut c = core();
             for n in 0..6 {
-                c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
+                c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None, ..Default::default() });
                 let line = format!("LOADBG 1-60 p/{n}{}", if n == 3 { " AUTO" } else { "" });
                 let Ok(cmd) = crate::line::parse(&line).cmd else { panic!("{line}") };
                 c.apply(&cmd, 0).unwrap();
@@ -3729,7 +3752,7 @@ mod tests {
     fn five() -> Core {
         let mut c = core();
         for n in 0..5 {
-            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
+            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None, ..Default::default() });
             say(&mut c, &format!("LOADBG 1-60 p/{n}")).unwrap();
         }
         c
@@ -3916,7 +3939,7 @@ mod tests {
     fn shuffle_keeps_a_mix_together() {
         let mut c = core();
         for n in 0..8 {
-            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None });
+            c.media.insert(format!("p/{n}"), ClipInfo { length: 1000, title: None, artist: None, art: None, ..Default::default() });
             let line = format!("LOADBG 1-20 p/{n}{}", if n == 3 || n == 4 { " LENGTH 500 AUTO" } else { "" });
             let Ok(cmd) = crate::line::parse(&line).cmd else { panic!("{line}") };
             c.apply(&cmd, 0).unwrap();
@@ -4026,7 +4049,7 @@ mod tests {
     fn spotify_core() -> Core {
         let mut c = core();
         for n in [SA, SB] {
-            c.media.insert(n.into(), ClipInfo { length: 200_000, title: None, artist: None, art: None });
+            c.media.insert(n.into(), ClipInfo { length: 200_000, title: None, artist: None, art: None, ..Default::default() });
         }
         c
     }

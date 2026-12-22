@@ -121,6 +121,8 @@ pub struct Hub {
     warning: Option<String>,
     /// The paired screens and the PIN.
     pub pairing: Pairing,
+    /// The time when `now` was 0, seconds since 1970; 0 when nobody said ([`Hub::born`]).
+    born: u64,
     /// Unix seconds at the hub's time 0, for when a screen was last seen.
     pub epoch: u64,
     /// How many songs each lane was told to start (`Audio::Start`): the sound edge counts them too, so a report
@@ -151,12 +153,19 @@ impl Hub {
             manual: SavedMatch::default(),
             warning: None,
             pairing: Pairing::fixed(),
+            born: 0,
             epoch: 0,
             takes: HashMap::new(),
             setup_file: None,
         };
         h.base = state::fingerprint(&h.show());
         h
+    }
+
+    /// What the time was, seconds since 1970, when `now` was 0: for when a track was first seen (#134).
+    pub fn born(mut self, unix: u64) -> Hub {
+        self.born = unix;
+        self
     }
 
     /// Keep the state and the sessions in `store`.
@@ -172,7 +181,7 @@ impl Hub {
         match tracks {
             Ok(Some(t)) => {
                 for t in t.tracks.into_iter().filter(|t| is_spotify(&t.clip)) {
-                    self.core.media.entry(t.clip).or_insert(ClipInfo { length: t.length, title: t.title, artist: t.artist, art: t.art });
+                    self.core.media.entry(t.clip).or_insert(ClipInfo { length: t.length, title: t.title, artist: t.artist, art: t.art, added: t.added, ..Default::default() });
                 }
             }
             Ok(None) => {}
@@ -194,6 +203,7 @@ impl Hub {
                 artist: i.artist.clone(),
                 length: i.length,
                 art: i.art.clone(),
+                added: i.added,
             })
             .collect();
         let key = |t: &state::SavedTrack| (t.title.as_deref().unwrap_or("").to_lowercase(), t.artist.as_deref().unwrap_or("").to_lowercase());
@@ -447,7 +457,13 @@ impl Hub {
                 Reply::List(
                     self.streaming_tracks()
                         .into_iter()
-                        .map(|t| track_json(&t.clip, t.title.as_deref(), t.artist.as_deref(), t.length, t.art.as_deref()).to_string())
+                        .map(|t| {
+                            let mut v = track_json(&t.clip, t.title.as_deref(), t.artist.as_deref(), t.length, t.art.as_deref());
+                            if t.added > 0 {
+                                v["added"] = t.added.into();
+                            }
+                            v.to_string()
+                        })
                         .collect(),
                 ),
             ),
@@ -933,7 +949,9 @@ impl Hub {
             let mut new = false;
             let mut covers = Vec::new();
             for t in ts {
-                let info = ClipInfo { length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()), art: t.art.clone() };
+                // when it was first seen stays
+                let added = self.core.media.get(&t.uri).map_or_else(|| if self.born > 0 { self.born + now / 1000 } else { 0 }, |o| o.added);
+                let info = ClipInfo { added, length: t.ms, title: Some(t.title.clone()), artist: Some(t.artist.clone()), art: t.art.clone(), ..Default::default() };
                 let old = self.core.media.insert(t.uri.clone(), info.clone());
                 // A known track with a new cover (#82): screens that know it ask `CINF` again. One of a lane whose length is
                 // news (#135): they read the lane's time again.
@@ -1090,6 +1108,18 @@ impl Hub {
         out
     }
 
+    /// A file's tempo is measured (`TEMPO`, on STATE): the screens' song lists can be told it without reading them again.
+    pub fn tempo(&mut self, clip: &str, tempo: u32, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if let Some(i) = self.core.media.get_mut(clip).filter(|i| i.tempo != Some(tempo)) {
+            i.tempo = Some(tempo);
+            let mut fx = Fx::default();
+            fx.ev("TEMPO", json!({"clip": clip, "tempo": tempo}));
+            self.send(fx, &mut out);
+        }
+        out
+    }
+
     /// The channel's first sound output changed (see [`Hub::output_of`]).
     pub fn output(&mut self, channel: u32, state: &str, error: Option<String>, now: u64) -> Out {
         self.output_of(channel, 1, state, error, None, now)
@@ -1174,7 +1204,7 @@ mod tests {
 
     fn hub() -> (Hub, Id) {
         let mut core = crate::script::standard();
-        core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None });
+        core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
         let mut h = Hub::new(core);
         let id = h.connect();
         h.line(id, "SUBSCRIBE STATE", 0);
@@ -1182,6 +1212,32 @@ mod tests {
     }
     fn lines(out: &Out) -> Vec<&str> {
         out.lines.iter().map(|(_, l)| l.as_str()).collect()
+    }
+
+    /// Requirements: RP-111.
+    #[test]
+    fn a_measured_tempo_is_told_once_and_the_files_are_listed_with_what_is_known() {
+        let mut core = Core::new();
+        let info = ClipInfo { length: 100_000, title: Some("A goal".into()), style: Some("Rock".into()), added: 1_700_000_000, ..Default::default() };
+        core.media.insert("goals/a".into(), info);
+        core.media.insert("goals/b".into(), ClipInfo { length: 5_000, ..Default::default() });
+        let mut hub = Hub::new(core);
+        let id = hub.connect();
+        hub.line(id, "SUBSCRIBE STATE", 0);
+        let told = |o: Out| lines(&o).iter().any(|l| l.contains("TEMPO"));
+        assert!(told(hub.tempo("goals/a", 142, 0)));
+        assert!(!told(hub.tempo("goals/a", 142, 0)), "no news");
+        assert!(!told(hub.tempo("goals/gone", 142, 0)));
+        let out = hub.line(id, "MEDIA LIST", 0);
+        assert_eq!(
+            lines(&out),
+            [
+                "200 MEDIA OK",
+                r#"{"clip":"goals/a","title":"A goal","artist":null,"length":100000,"style":"Rock","tempo":142,"added":1700000000}"#,
+                r#"{"clip":"goals/b","title":"b","artist":null,"length":5000}"#,
+                ""
+            ]
+        );
     }
 
     /// Requirements: RP-17.
@@ -1318,7 +1374,7 @@ mod tests {
     fn the_points_of_the_songs_are_kept_over_a_restart() {
         let core = || {
             let mut c = crate::script::standard();
-            c.media.insert("goals/a".into(), crate::core::ClipInfo { length: 100_000, title: None, artist: None, art: None });
+            c.media.insert("goals/a".into(), crate::core::ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
             c
         };
         let mut from = Hub::new(core());
@@ -1424,7 +1480,7 @@ mod tests {
         let disk = MemStore::default();
         let start = || {
             let mut core = crate::script::standard();
-            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None, art: None });
+            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None, art: None, ..Default::default() });
             let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
             let id = h.connect();
             (h, id)

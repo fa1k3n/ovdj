@@ -1,4 +1,6 @@
 #include "rcpviews.h"
+
+#include <QJSValue>
 #include "rcpclient.h"
 #include "rcpgame.h"
 #include "rcpline.h"
@@ -31,6 +33,17 @@ RcpViews::RcpViews(RcpClient *client, RcpGame *game, QObject *parent) : QObject(
     connect(client, &RcpClient::event, this, [forget](const QString &name) {
         if (name == "MEDIA")
             forget();
+    });
+    for (auto s : {&RcpClient::clipsChanged, &RcpClient::tracksChanged, &RcpClient::factsChanged})
+        connect(client, s, this, &RcpViews::songsNews);
+    connect(this, &RcpViews::linkedChanged, this, &RcpViews::songsNews);
+    connect(this, &RcpViews::changed, this, [this, was = QSet<QString>()]() mutable {
+        if (!m_filter.contains("used"))
+            return;
+        if (const auto now = used(); now != was) {
+            was = now;
+            songsNews();
+        }
     });
     connect(client, &RcpClient::sessionsChanged, this, &RcpViews::sessionsChanged);
     // the game chosen is marked in the list
@@ -454,16 +467,127 @@ void RcpViews::lookUp(const QString &link) {
     });
 }
 
-QVariantList RcpViews::library(const QString &text) const {
+void RcpViews::songsNews() {
+    ++m_songsRev;
+    emit songsChanged();
+}
+
+QSet<QString> RcpViews::used() const {
+    QSet<QString> out;
+    for (const QVariant &l : m_lanes)
+        for (const QVariant &m : l.toMap().value("mixes").toList())
+            for (const QVariant &s : m.toMap().value("songs").toList())
+                out << s.toMap().value("clip").toString();
+    return out;
+}
+
+void RcpViews::setSongFilter(const QString &what, const QVariant &given) {
+    const QVariant value = given.canConvert<QJSValue>() ? given.value<QJSValue>().toVariant() : given;
+    const bool none = !value.isValid() || (value.typeId() == QMetaType::QString ? value.toString().isEmpty()
+                                           : value.canConvert<QVariantList>()   ? value.toList().isEmpty()
+                                                                                : value.toDouble() <= 0);
+    if (none ? !m_filter.contains(what) : m_filter.value(what) == value)
+        return;
+    if (none)
+        m_filter.remove(what);
+    else
+        m_filter[what] = value;
+    songsNews();
+}
+
+void RcpViews::clearSongFilter() {
+    if (m_filter.isEmpty())
+        return;
+    m_filter.clear();
+    songsNews();
+}
+
+int RcpViews::librarySize() const { return int(m_client->clips().size() + m_client->trackClips().size()); }
+
+QVariantList RcpViews::styles() const {
+    QMap<QString, QPair<QString, int>> all; // by the name in small letters: "rock" is Rock
+    int none = 0;
+    for (const QString &c : m_client->clips() + m_client->trackClips()) {
+        const QString s = m_client->facts(c).style;
+        if (s.isEmpty()) {
+            ++none;
+            continue;
+        }
+        auto &one = all[s.toLower()];
+        if (one.first.isEmpty())
+            one.first = s.left(1).toUpper() + s.mid(1);
+        ++one.second;
+    }
+    QList<QPair<QString, int>> order = all.values();
+    std::stable_sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+    if (none)
+        order << qMakePair(QString(), none);
+    QVariantList out;
+    for (const auto &[name, count] : order)
+        out << QVariantMap{{"name", name}, {"count", count}};
+    return out;
+}
+
+QVariantList RcpViews::library(const QString &text, const QString &sort, bool down) const {
     const QString t = text.trimmed();
     const bool link = t.startsWith("http", Qt::CaseInsensitive) || t.startsWith("spotify:", Qt::CaseInsensitive);
     const QStringList words = link ? QStringList() : plain(t).split(' ', Qt::SkipEmptyParts);
-    QVariantList out;
+    const QVariantMap f = link ? QVariantMap() : m_filter;
+    const QString from = f.value("from").toString(), use = f.value("used").toString();
+    QStringList styles;
+    for (const QVariant &s : f.value("styles").toList())
+        styles << s.toString().toLower();
+    const QSet<QString> inLanes = use.isEmpty() ? QSet<QString>() : used();
+    // a limit at either end: a song that has no value is out
+    const auto within = [&f](const QString &what, double x) {
+        const double a = f.value(what + "From").toDouble(), b = f.value(what + "To").toDouble();
+        return (a <= 0 && b <= 0) || (x > 0 && x >= a && (b <= 0 || x <= b));
+    };
+    struct One {
+        QVariantMap song;
+        QString words;
+        double number;
+    };
+    QList<One> all;
     for (const QString &c : link ? m_linked : m_client->clips() + m_client->trackClips()) {
-        const QString name = songTitle(c), hay = plain(c + " " + name + " " + m_client->trackArtist(c));
-        if (std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
-            out << QVariantMap{{"clip", c}, {"title", name}, {"length", m_client->clipLength(c) / 1000.0}};
+        const RcpClient::Facts k = m_client->facts(c);
+        const bool spotify = c.startsWith("spotify:");
+        const double length = m_client->clipLength(c) / 1000.0;
+        if ((!from.isEmpty() && spotify != (from == "spotify")) || (!use.isEmpty() && inLanes.contains(c) != (use == "in"))
+            || (!styles.isEmpty() && !styles.contains(k.style.toLower())) || !within("tempo", k.tempo) || !within("length", length))
+            continue;
+        const QString title = songTitle(c), hay = words.isEmpty() ? QString() : plain(c + " " + title + " " + k.title + " " + k.artist + " " + k.style);
+        if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
+            continue;
+        // by the tags; a file without an artist there often has it in its name
+        QString artist = k.artist, name = k.artist.isEmpty() || k.title.isEmpty() ? title : k.title;
+        if (const qsizetype at = title.indexOf(QStringLiteral(" – ")); artist.isEmpty() && at > 0) {
+            artist = title.left(at);
+            name = title.mid(at + 3);
+        }
+        const QString more = title.contains(artist, Qt::CaseInsensitive) ? QString() : artist;
+        One o{{{"clip", c}, {"title", title}, {"name", name}, {"artist", artist}, {"more", more}, {"length", length}, {"style", k.style}, {"tempo", k.tempo}, {"spotify", spotify}}, {}, 0};
+        o.words = sort == "artist" && !artist.isEmpty() ? artist + " " + name : name;
+        o.number = sort == "length" ? length : sort == "tempo" ? k.tempo : sort == "added" ? double(k.added) : 0;
+        all << o;
     }
+    if (sort == "name" || sort == "artist") {
+        std::stable_sort(all.begin(), all.end(), [down](const One &a, const One &b) {
+            const int c = a.words.localeAwareCompare(b.words);
+            return down ? c > 0 : c < 0;
+        });
+    } else if (!sort.isEmpty()) {
+        std::stable_sort(all.begin(), all.end(), [down](const One &a, const One &b) {
+            if ((a.number > 0) != (b.number > 0))
+                return a.number > 0;
+            if (a.number != b.number)
+                return down ? a.number > b.number : a.number < b.number;
+            return a.words.localeAwareCompare(b.words) < 0;
+        });
+    }
+    QVariantList out;
+    for (const One &o : all)
+        out << o.song;
     return out;
 }
 
