@@ -6,7 +6,8 @@ ovr poller
 [ops]
 > MATCH SET SCORE 4 4
 < 202 MATCH OK
->> MATCH OVR ON
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
 > MATCH GAME 1000001
 < 202 MATCH OK
 ovr lineup ../ovr/lineup.html

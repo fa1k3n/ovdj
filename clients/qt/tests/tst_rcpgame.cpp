@@ -338,6 +338,27 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return game->sheet().value("show").toBool(); }, 2000));
     }
 
+    /// DC-81: the score says what feeds it and when that is stale, and shows the match data's own score when it differs.
+    void theScoreSaysWhereItComesFrom() {
+        QCOMPARE(game->score().value("source").toString(), "OVR");
+        fake->push("MATCHINFO", R"({"seq":50,"gametime":{"adapter":"ovr","state":"stale"},"matchdata":{"adapter":"ovr","state":"stale","score":{"home":2,"away":1}},"mismatch":false})");
+        QVERIFY(QTest::qWaitFor([&] { return game->score().value("warn").toBool(); }, 2000));
+        QCOMPARE(game->score().value("source").toString(), "No answer from OVR");
+        QVERIFY(game->score().value("ovr").toBool());
+        QVERIFY(game->live().startsWith("wait|No answer from OVR"));
+        QCOMPARE(game->score().value("record").toString(), "");
+        game->scoreByHand();
+        QVERIFY(QTest::qWaitFor([&] { return fake->commands().contains("MATCH GAMETIME OFF"); }, 2000));
+        fake->push("MATCHINFO", R"({"seq":51,"score":{"home":3,"away":1},"gametime":{"adapter":null,"state":null},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":true})");
+        QVERIFY(QTest::qWaitFor([&] { return game->score().value("record").toString() == "OVR has 2–1"; }, 2000));
+        QCOMPARE(game->score().value("source").toString(), "By hand");
+        QVERIFY(!game->score().value("ovr").toBool() && !game->score().value("warn").toBool());
+        QVERIFY(game->sheet().value("show").toBool());
+        // no match data: no Game sheet, though OVR gives the score
+        fake->push("MATCHINFO", R"({"seq":52,"gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":null,"state":null,"score":null},"mismatch":false})");
+        QVERIFY(QTest::qWaitFor([&] { return !game->sheet().value("show").toBool(); }, 2000));
+    }
+
     void theScoreBar() {
         const QVariantMap s = game->score();
         QCOMPARE(s.value("homeCode").toString(), "NOR");

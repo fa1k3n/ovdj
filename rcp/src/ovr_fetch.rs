@@ -26,8 +26,6 @@ pub const LINEUP_EVERY: Duration = Duration::from_secs(180);
 const FINAL_EVERY: u32 = 6;
 /// A plain name, nothing about the person running it.
 const AGENT: &str = "OVDJ/0.1";
-/// The district on `/GamesByDate/{date}/ByTime/{district}`: 15 is Stockholm.
-pub const DISTRICT: u32 = 15;
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -57,17 +55,18 @@ pub async fn before_line(s: &Shared, line: &str) {
     let local = chrono::Local::now();
     let (today, time) = (local.format("%Y-%m-%d").to_string(), local.format("%H:%M").to_string());
     let date = date.unwrap_or_else(|| today.clone());
-    let mut fresh = false;
+    let (mut fresh, mut district) = (false, 0);
     s.act(|hub, now| {
         hub.game.today = Some(today.clone());
         fresh = hub.game.games_fresh(&date, now);
+        district = hub.game.district;
         Out::default()
     })
     .await;
     if fresh {
         return;
     }
-    let r = get(client(), &format!("/GamesByDate/{date}/ByTime/{DISTRICT}"))
+    let r = get(client(), &format!("/GamesByDate/{date}/ByTime/{district}"))
         .await
         .and_then(|b| ovr::parse_games(&b).ok_or_else(|| "not a games page".to_string()));
     match r {

@@ -1,7 +1,7 @@
 //! The match, read as two sections (#191): the **game time** ([`GameTime`]: what a venue's scoreboard shows) and
-//! the **match data** ([`Record`]: the game's events; the line-up). Each is fed by one adapter, switched while the
-//! server runs ([`TimeAdapter`], [`DataAdapter`], [`Game::feed`]). Nothing is merged: a section
-//! has what its adapter gave, and when the two disagree about the score the screens are told (`mismatch`).
+//! the **match data** ([`Record`]: the game's events; the line-up). Each is fed by one adapter or none, switched while
+//! the server runs ([`TimeAdapter`], [`DataAdapter`], [`Game::feed`]). Nothing is merged: when the two disagree about
+//! the score the screens are told (`mismatch`). `MATCH SET` always works; an adapter's next report replaces what it set.
 //!
 //! Like the core it takes commands and the OVR edge's results, and gives replies and events (topic MATCH). The
 //! read-out text is built by the screens, not here.
@@ -20,12 +20,10 @@ use crate::ovr::{self, Change, Page, Roster};
 /// Failed fetches in a row before OVR counts as down.
 pub const FAILS: u32 = 3;
 
-/// What feeds the game time. A score table over RS-232 comes later.
+/// What feeds the game time. A score table over RS-232 comes later. By hand is no adapter: `MATCH SET` always works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TimeAdapter {
-    /// By hand: `MATCH SET`. Live, as a score table is: what is set is so now.
-    Hand,
     /// The game followed on OVR. 10 to 25 s late: to show, not to start music from.
     Ovr,
 }
@@ -37,12 +35,10 @@ pub enum DataAdapter {
     Ovr,
 }
 
-/// The adapters of the two sections. None: the section is off, nothing feeds it.
+/// The adapters of the two sections. None: nothing feeds it; the game time is then only what `MATCH SET` says.
 pub type Adapters = (Option<TimeAdapter>, Option<DataAdapter>);
-/// `MATCH OVR ON`: OVR feeds both.
+/// OVR feeds both.
 pub const OVR: Adapters = (Some(TimeAdapter::Ovr), Some(DataAdapter::Ovr));
-/// `MATCH OVR OFF`: the score by hand, no match data.
-pub const BY_HAND: Adapters = (Some(TimeAdapter::Hand), None);
 
 /// The game time: what a venue's scoreboard shows, whichever adapter gives it. Shaped by what score tables send, as
 /// they send the most; an adapter that does not know a field leaves it None. A table counts a period down: its clock
@@ -158,11 +154,13 @@ pub struct Record {
 
 #[derive(Default)]
 pub struct Game {
-    /// What feeds the game time, and the match data. Server state; `MATCH OVR ON|OFF` sets both.
+    /// What feeds the game time, and the match data. Server state (`MATCH GAMETIME`, `MATCH MATCHDATA`).
     pub gametime: Option<TimeAdapter>,
     pub matchdata: Option<DataAdapter>,
-    /// The game time, as its adapter last gave it.
+    /// The game time, as its adapter last gave it, or as set by hand since.
     pub time: GameTime,
+    /// The game time was last set by hand: no report has come since.
+    pub time_set: bool,
     /// The match data, once its adapter gave some for this game.
     record: Option<Record>,
     /// What OVR's last page says of the game time, whichever adapter feeds it.
@@ -176,8 +174,10 @@ pub struct Game {
     pub page: Option<Page>,
     pub roster: Option<Roster>,
     /// The teams set by hand (`MATCH SET HOMENAME …`, #77), for a game without OVR: shown while OVR feeds nothing or
-    /// has not named the teams. Kept as the score is (state, sessions); a new game keeps them, another OVR game drops them.
+    /// has not named the teams, and until its next page. Kept as the score is (state, sessions); a new game keeps them, another OVR game drops them.
     pub hand: (Option<ovr::Team>, Option<ovr::Team>),
+    /// Home and away: the team was set by hand since OVR's last page.
+    hand_set: (bool, bool),
     /// Read marks, shared by every screen: event id → (read, changed since it was read).
     marks: HashMap<String, (bool, bool)>,
     /// The read marks of the other games followed since the server started, by game id: following one of them
@@ -190,6 +190,8 @@ pub struct Game {
     pub poller: bool,
     /// The day's games can be fetched (feature `ovr`); without it `MATCH GAMES` is 501.
     pub lists: bool,
+    /// The district whose games `MATCH GAMES` lists (`[ovr] district`), its number on the site.
+    pub district: u32,
     /// The local date (`YYYY-MM-DD`), for `MATCH GAMES` without one; set by the edge.
     pub today: Option<String>,
     /// `MATCH GAMES`: date → the list's JSON rows and when it was read (ms on the hub's clock).
@@ -251,10 +253,6 @@ fn ev(name: &'static str, body: Value) -> Event {
 }
 
 impl Game {
-    pub fn fed_by((gametime, matchdata): Adapters) -> Game {
-        Game { gametime, matchdata, ..Game::default() }
-    }
-
     /// `MATCH INFO`, and `match` in SUBSCRIBE's and INFO's state.
     pub fn json(&self) -> Value {
         let page = self.page.as_ref();
@@ -302,23 +300,21 @@ impl Game {
     }
 
     /// Whether a section is up to date: `ok`, `waiting` (nothing read of this game yet) or `stale` (OVR no longer
-    /// answers: the last that was read stays); None for one that is off.
-    fn state_of(&self, on: bool, ovr: bool) -> Option<&'static str> {
-        if !ovr {
-            return on.then_some("ok");
-        }
-        Some(match (self.connected, &self.page) {
+    /// answers: the last that was read stays); None for one without an adapter.
+    fn state_of(&self, on: bool, read: bool) -> Option<&'static str> {
+        on.then_some(match (self.connected, read) {
             (true, _) => "ok",
-            (false, None) => "waiting",
-            (false, Some(_)) => "stale",
+            (false, false) => "waiting",
+            (false, true) => "stale",
         })
     }
 
-    /// The teams shown: OVR's when it feeds a section and names them, else those set by hand (else OVR's last).
+    /// The teams shown: OVR's when it feeds a section and names them, unless set by hand since; else those set by hand
+    /// (else OVR's last).
     fn team(&self, home: bool) -> Option<&ovr::Team> {
         let page = self.page.as_ref().and_then(|p| if home { p.home.as_ref() } else { p.away.as_ref() });
-        let hand = if home { self.hand.0.as_ref() } else { self.hand.1.as_ref() };
-        if self.on() { page.or(hand) } else { hand.or(page) }
+        let (hand, set) = if home { (self.hand.0.as_ref(), self.hand_set.0) } else { (self.hand.1.as_ref(), self.hand_set.1) };
+        if self.on() && !set { page.or(hand) } else { hand.or(page) }
     }
 
     /// `MATCHINFO`'s body: the game time, the teams, and for each section its adapter and whether it is up to date.
@@ -336,12 +332,12 @@ impl Game {
             "running": t.running, "overtime": t.overtime.map(mmss), "final": t.final_,
             "timeouts": score(t.timeouts), "penalties": penalties,
             "home": team(self.team(true)), "away": team(self.team(false)),
-            "gametime": {"adapter": self.gametime, "state": self.state_of(self.gametime.is_some(), self.gametime == Some(TimeAdapter::Ovr))},
+            "gametime": {"adapter": self.gametime, "state": self.state_of(self.gametime == Some(TimeAdapter::Ovr), self.ovr_time.is_some())},
             "matchdata": {
-                "adapter": self.matchdata, "state": self.state_of(self.matchdata.is_some(), self.matchdata == Some(DataAdapter::Ovr)),
+                "adapter": self.matchdata, "state": self.state_of(self.matchdata == Some(DataAdapter::Ovr), self.record.is_some()),
                 "score": record.map(score),
             },
-            "mismatch": self.gametime.is_some() && record.is_some_and(|r| r != t.score),
+            "mismatch": record.is_some_and(|r| r != t.score),
         })
     }
 
@@ -401,18 +397,17 @@ impl Game {
             }
             MatchOp::Roster => Reply::One(self.roster.as_ref().ok_or(404u16)?.json().to_string()),
             MatchOp::Set(s) => {
-                // A section has what its adapter gives: the game time by hand only while `hand` feeds it, and the
-                // teams while OVR does not name them.
+                // Always, whatever feeds the match: it holds until the adapter's next report.
                 let time = s.home.is_some() || s.away.is_some() || s.period.is_some() || s.clock.is_some();
-                let names = s.home_name.is_some() || s.home_code.is_some() || s.away_name.is_some() || s.away_code.is_some();
-                let named = self.on() && self.page.as_ref().is_some_and(|p| p.home.is_some() || p.away.is_some());
-                if time && self.gametime != Some(TimeAdapter::Hand) || names && named {
-                    return Err(403);
-                }
-                let home = hand_team(self.hand.0.as_ref(), s.home_name.as_deref(), s.home_code.as_deref())?;
-                let away = hand_team(self.hand.1.as_ref(), s.away_name.as_deref(), s.away_code.as_deref())?;
+                let names = (s.home_name.is_some() || s.home_code.is_some(), s.away_name.is_some() || s.away_code.is_some());
+                // A side it says nothing of keeps its team by hand; a short form alone is for the team shown.
+                let was = |home: bool, hand: &Option<ovr::Team>, set: bool| if set { self.team(home).cloned() } else { hand.clone() };
+                let home = hand_team(was(true, &self.hand.0, names.0).as_ref(), s.home_name.as_deref(), s.home_code.as_deref())?;
+                let away = hand_team(was(false, &self.hand.1, names.1).as_ref(), s.away_name.as_deref(), s.away_code.as_deref())?;
                 let before = self.shown();
                 self.hand = (home, away);
+                self.hand_set = (self.hand_set.0 || names.0, self.hand_set.1 || names.1);
+                self.time_set |= time;
                 let t = &mut self.time;
                 t.score = (s.home.unwrap_or(t.score.0), s.away.unwrap_or(t.score.1));
                 t.period = s.period.unwrap_or(t.period);
@@ -432,18 +427,22 @@ impl Game {
                 }
                 Reply::Ok
             }
-            // Both sections at once; off, the score is by hand.
-            MatchOp::Ovr(on) => {
-                events = self.feed(if *on { OVR } else { BY_HAND })?;
+            MatchOp::GameTime(a) => {
+                events = self.feed((*a, self.matchdata))?;
+                Reply::Ok
+            }
+            MatchOp::MatchData(a) => {
+                events = self.feed((self.gametime, *a))?;
                 Reply::Ok
             }
         };
         Ok((reply, events))
     }
 
-    /// Switch the adapters. A section keeps what it has until its new adapter gives something: `hand` goes on from
-    /// what OVR said last, and OVR takes over at once when it is connected, else at the next page read. A section
-    /// switched off keeps it too, for when it is on again; the screens do not show it. OVR feeding nothing stops the polling (a page still on its way is dropped); the game chosen stays.
+    /// Switch the adapters. A section keeps what it has until its new adapter gives something: OVR takes over at once
+    /// when it is connected, else at the next page read. The game time without an adapter goes on by hand from what it
+    /// was; match data without one is kept for when it is on again, its own score not shown. OVR feeding nothing stops
+    /// the polling (a page still on its way is dropped); the game chosen stays.
     pub fn feed(&mut self, (time, data): Adapters) -> Result<Vec<Event>, u16> {
         // Nothing would read the site: say so rather than look on.
         let asked = time == Some(TimeAdapter::Ovr) && self.gametime != time || data == Some(DataAdapter::Ovr) && self.matchdata != data;
@@ -451,23 +450,25 @@ impl Game {
             return Err(501);
         }
         let (link, before) = (self.link(), self.shown());
+        let (new_time, new_data) = (self.gametime != time, self.matchdata != data);
         (self.gametime, self.matchdata) = (time, data);
         if !self.on() {
             self.connected = false;
             self.fails = 0;
         }
-        Ok(self.take_ovr(&link, &before))
+        Ok(self.take_ovr(&link, &before, new_time, new_data))
     }
 
-    /// What OVR's last page has, into the sections OVR feeds, and the events for all that changed.
-    fn take_ovr(&mut self, link: &Value, before: &Value) -> Vec<Event> {
+    /// What OVR's last page has, into the sections named that OVR feeds, and the events for all that changed.
+    fn take_ovr(&mut self, link: &Value, before: &Value, time: bool, data: bool) -> Vec<Event> {
         let mut out = Vec::new();
         out.extend(self.link_event(link));
         if self.connected {
-            if let Some(t) = self.ovr_time.as_ref().filter(|_| self.gametime == Some(TimeAdapter::Ovr)) {
+            if let Some(t) = self.ovr_time.as_ref().filter(|_| time && self.gametime == Some(TimeAdapter::Ovr)) {
                 self.time = t.clone();
+                self.time_set = false;
             }
-            if self.matchdata == Some(DataAdapter::Ovr) {
+            if data && self.matchdata == Some(DataAdapter::Ovr) {
                 out.extend(self.take_record());
             }
         }
@@ -502,9 +503,11 @@ impl Game {
         self.ovr_time = None;
         self.time = match self.gametime {
             Some(TimeAdapter::Ovr) => GameTime::default(),
-            _ => GameTime { score: self.time.score, period: self.time.period, clock: self.time.clock.take(), ..GameTime::default() },
+            None => GameTime { score: self.time.score, period: self.time.period, clock: self.time.clock.take(), ..GameTime::default() },
         };
+        self.time_set &= self.gametime.is_none();
         self.hand = (None, None);
+        self.hand_set = (false, false);
         let mut events = vec![ev("MATCHGAME", self.json())];
         events.extend(self.link_event(&link));
         if self.shown() != before {
@@ -525,7 +528,8 @@ impl Game {
         self.connected = true;
         self.ovr_time = Some(GameTime::from_ovr(&page, self.ovr_time.as_ref()));
         self.page = Some(page);
-        self.take_ovr(&link, &before)
+        self.hand_set = (false, false);
+        self.take_ovr(&link, &before, true, true)
     }
 
     /// The last page's events, stats and score into the match data; gives a `MATCH` event for each change.
@@ -574,7 +578,7 @@ impl Game {
     }
 
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected and the sections it feeds are `stale`: they
-    /// keep what was read last, until OVR answers again or the operator switches to another adapter.
+    /// keep what was read last (or is set by hand meanwhile) until OVR answers again.
     pub fn failed(&mut self, game: &str) -> Vec<Event> {
         if self.game.as_deref() != Some(game) || !self.on() {
             return Vec::new();
@@ -583,7 +587,7 @@ impl Game {
         if self.fails >= FAILS && self.connected {
             let (link, before) = (self.link(), self.shown());
             self.connected = false;
-            return self.take_ovr(&link, &before);
+            return self.take_ovr(&link, &before, false, false);
         }
         Vec::new()
     }
@@ -657,14 +661,20 @@ mod tests {
         let long = "x".repeat(50);
         set(&mut g, MatchSet { away_name: Some(long), ..MatchSet::default() }).unwrap();
         assert_eq!(g.json()["away"]["name"].as_str().unwrap().len(), 40);
-        // OVR's page names the teams: they are shown, and while OVR is connected the names cannot be set.
+        // OVR's page names the teams: they are shown, and a name set by hand holds until its next page.
         g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
         assert_eq!((g.json()["home"].clone(), g.hand.0.clone()), (Value::Null, None), "another game drops the names by hand");
         set(&mut g, MatchSet { home_name: Some("Hemby".into()), ..MatchSet::default() }).unwrap();
         assert_eq!(g.json()["home"]["name"], json!("Hemby"));
         g.page("1", ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
         assert_eq!(g.json()["home"], json!({"name": "Testby HC", "code": "TBY"}));
-        assert_eq!(set(&mut g, MatchSet { home_name: Some("X".into()), ..MatchSet::default() }).unwrap_err(), 403);
+        // A short form alone is for the team shown; the other side stays OVR's.
+        set(&mut g, MatchSet { home_code: Some("TES".into()), ..MatchSet::default() }).unwrap();
+        assert_eq!((g.json()["home"].clone(), g.json()["away"]["code"].clone()), (json!({"name": "Testby HC", "code": "TES"}), json!("PRV")));
+        set(&mut g, MatchSet { home_name: Some("X".into()), ..MatchSet::default() }).unwrap();
+        assert_eq!(g.json()["home"]["name"], json!("X"));
+        assert_eq!(names(&g.page("1", live(1))), ["MATCHINFO"]);
+        assert_eq!(g.json()["home"]["code"], json!("TBY"));
     }
 
     /// Requirements: RP-47.
@@ -738,24 +748,28 @@ mod tests {
 
     /// Requirements: RP-80.
     #[test]
-    fn the_ovr_connection_is_on_or_off_and_keeps_the_game() {
-        let live = || ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
-        let mut g = Game::fed_by(BY_HAND);
-        // Nothing reads the site: ON is refused, OFF is fine.
-        assert_eq!(g.apply(&MatchOp::Ovr(true)).err(), Some(501));
-        assert!(g.apply(&MatchOp::Ovr(false)).unwrap().1.is_empty(), "already off");
+    fn the_ovr_connection_is_on_while_ovr_feeds_a_section_and_keeps_the_game() {
+        let time = |a| MatchOp::GameTime(a);
+        let data = |a| MatchOp::MatchData(a);
+        let mut g = Game::default();
+        // Nothing reads the site: OVR is refused, off is fine.
+        assert_eq!(g.apply(&time(Some(TimeAdapter::Ovr))).err(), Some(501));
+        assert_eq!(g.apply(&data(Some(DataAdapter::Ovr))).err(), Some(501));
+        assert!(g.apply(&data(None)).unwrap().1.is_empty(), "already off");
         g.poller = true;
         g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
         // Off: the game is chosen but not polled, and a page is dropped.
         assert!(!g.polling());
-        assert!(g.page("1", live()).is_empty());
-        let (_, ev) = g.apply(&MatchOp::Ovr(true)).unwrap();
+        assert!(g.page("1", live(1)).is_empty());
+        let (_, ev) = g.apply(&data(Some(DataAdapter::Ovr))).unwrap();
         assert_eq!((ev[0].name, ev[0].body["on"].clone(), ev[0].body["polling"].clone()), ("OVR", json!(true), json!(true)));
-        g.page("1", live());
+        assert_eq!(names(&g.apply(&time(Some(TimeAdapter::Ovr))).unwrap().1), ["MATCHINFO"], "on already");
+        g.page("1", live(1));
         assert!(g.connected);
-        assert_eq!(g.apply(&MatchOp::Set(MatchSet { home: Some(1), ..MatchSet::default() })).err(), Some(403));
-        // Off again: not connected (MATCH SET works), the game and what was read of it kept.
-        let (_, ev) = g.apply(&MatchOp::Ovr(false)).unwrap();
+        // One of the two off: still read for the other. Both off: not connected, the game and what was read of it kept.
+        assert_eq!(names(&g.apply(&data(None)).unwrap().1), ["MATCHINFO"]);
+        assert!(g.on() && g.connected);
+        let (_, ev) = g.apply(&time(None)).unwrap();
         assert_eq!(names(&ev), ["OVR", "MATCHINFO"]);
         assert_eq!(
             ev[0].body,
@@ -765,12 +779,10 @@ mod tests {
                 .clone()
         );
         assert_eq!((g.game.as_deref(), g.time.score), (Some("1"), (0, 1)));
-        assert!(g.apply(&MatchOp::Set(MatchSet { home: Some(1), ..MatchSet::default() })).is_ok());
-        assert!(g.failed("1").is_empty() && g.page("1", live()).is_empty(), "nothing read while off");
+        assert!(g.failed("1").is_empty() && g.page("1", live(1)).is_empty(), "nothing read while off");
         // On again: the same page only says connected, nothing new.
-        g.apply(&MatchOp::Ovr(true)).unwrap();
-        let ev = g.page("1", live());
-        assert_eq!(names(&ev), ["OVR", "MATCHINFO"], "up to date again");
+        g.feed(OVR).unwrap();
+        assert_eq!(names(&g.page("1", live(1))), ["OVR", "MATCHINFO"], "up to date again");
         // MATCH GAME OFF: no game, the connection stays on, nothing polled.
         g.apply(&MatchOp::Game(None)).unwrap();
         assert_eq!((g.on(), g.polling(), g.json()["on"].clone()), (true, false, json!(true)));
@@ -795,7 +807,7 @@ mod tests {
     /// Requirements: RP-114, RP-115.
     #[test]
     fn each_section_has_what_its_own_adapter_gives() {
-        let mut g = Game { poller: true, gametime: Some(TimeAdapter::Hand), matchdata: Some(DataAdapter::Ovr), ..Game::default() };
+        let mut g = Game { poller: true, matchdata: Some(DataAdapter::Ovr), ..Game::default() };
         g.apply(&MatchOp::Set(MatchSet { home: Some(3), period: Some(1), ..MatchSet::default() })).unwrap();
         // The right game chosen while the score is kept by hand: the score stays.
         g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
@@ -805,11 +817,19 @@ mod tests {
         let m = g.json();
         assert_eq!((m["score"].clone(), m["clock"].clone()), (json!({"home": 3, "away": 0}), Value::Null), "OVR does not touch it");
         assert_eq!(m["matchdata"], json!({"adapter": "ovr", "state": "ok", "score": {"home": 0, "away": 1}}));
-        assert_eq!((m["gametime"].clone(), m["mismatch"].clone()), (json!({"adapter": "hand", "state": "ok"}), json!(true)));
+        assert_eq!((m["gametime"].clone(), m["mismatch"].clone()), (json!({"adapter": null, "state": null}), json!(true)));
         assert_eq!(m["home"]["code"], json!("TBY"), "the game's teams show next to the score by hand");
         // The same score on both sides: no mismatch.
         g.apply(&MatchOp::Set(MatchSet { home: Some(0), away: Some(1), ..MatchSet::default() })).unwrap();
         assert_eq!(g.json()["mismatch"], json!(false));
+        // No match data any more: nothing is read, and there is no other score.
+        g.apply(&MatchOp::Set(MatchSet { home: Some(4), ..MatchSet::default() })).unwrap();
+        g.feed((None, None)).unwrap();
+        assert!(!g.on() && !g.polling() && g.page("1", live(2)).is_empty());
+        assert_eq!(
+            (g.json()["matchdata"].clone(), g.json()["mismatch"].clone()),
+            (json!({"adapter": null, "state": null, "score": null}), json!(false))
+        );
 
         // The other way round: OVR's score and clock, and none of its events or names.
         let mut g = Game { poller: true, gametime: Some(TimeAdapter::Ovr), ..Game::default() };
@@ -825,10 +845,29 @@ mod tests {
         assert_eq!((ev.len(), ev[0].name, ev[6].name), (7, "MATCH", "MATCHINFO"));
     }
 
+    /// Requirements: RP-43, RP-115.
+    #[test]
+    fn a_change_by_hand_holds_until_the_adapters_next_report() {
+        let set = |g: &mut Game, away| g.apply(&MatchOp::Set(MatchSet { away: Some(away), ..MatchSet::default() })).unwrap().1;
+        let mut g = from_ovr();
+        g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
+        g.page("1", live(1));
+        assert_eq!(names(&set(&mut g, 5)), ["MATCHINFO"]);
+        assert_eq!((g.time.score, g.time_set, g.json()["mismatch"].clone()), ((0, 5), true, json!(true)));
+        // Neither a failed read nor switching the match data is a report of the game time.
+        g.failed("1");
+        g.feed((g.gametime, None)).unwrap();
+        g.feed(OVR).unwrap();
+        assert_eq!(g.time.score, (0, 5));
+        // The report is OVR's next page, also when it is the same as the last.
+        assert_eq!(names(&g.page("1", live(1))), ["MATCHINFO"]);
+        assert_eq!((g.time.score, g.time_set), ((0, 1), false));
+    }
+
     /// Requirements: RP-115.
     #[test]
-    fn a_failed_adapter_leaves_its_last_state_stale_until_the_operator_switches() {
-        let set = |g: &mut Game, away| g.apply(&MatchOp::Set(MatchSet { away: Some(away), ..MatchSet::default() })).map(|(_, e)| e);
+    fn a_failed_adapter_leaves_its_last_state_stale_and_the_operator_goes_on_by_hand() {
+        let set = |g: &mut Game, away| g.apply(&MatchOp::Set(MatchSet { away: Some(away), ..MatchSet::default() })).unwrap();
         let state = |g: &Game| (g.json()["gametime"]["state"].clone(), g.json()["matchdata"]["state"].clone());
         let mut g = from_ovr();
         g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
@@ -839,14 +878,13 @@ mod tests {
         assert!(g.failed("1").is_empty());
         assert_eq!(names(&g.failed("1")), ["OVR", "MATCHINFO"]);
         assert_eq!((state(&g), g.time.score), ((json!("stale"), json!("stale")), (0, 1)));
-        assert_eq!(set(&mut g, 5).unwrap_err(), 403, "a stale section is still OVR's");
-        // By hand from what was there; the match data stays OVR's.
-        let ev = g.feed((Some(TimeAdapter::Hand), g.matchdata)).unwrap();
-        assert_eq!((names(&ev), g.time.score, g.time.clock.as_deref()), (vec!["MATCHINFO"], (0, 1), Some("09:30")));
-        set(&mut g, 2).unwrap();
-        // OVR answers again: only the match data takes it.
+        // By hand from what was there, right away.
+        set(&mut g, 2);
+        assert_eq!((g.time.score, g.time.clock.as_deref()), ((0, 2), Some("09:30")));
+        // For good, whatever OVR says later: no adapter for the game time. The match data stays OVR's.
+        assert_eq!(names(&g.feed((None, g.matchdata)).unwrap()), ["MATCHINFO"]);
         g.page("1", live(1));
-        assert_eq!((state(&g), g.time.score, g.json()["mismatch"].clone()), ((json!("ok"), json!("ok")), (0, 2), json!(true)));
+        assert_eq!((state(&g), g.time.score, g.json()["mismatch"].clone()), ((Value::Null, json!("ok")), (0, 2), json!(true)));
         // Back to OVR while it is connected: its score at once, not at the next page.
         let ev = g.feed((Some(TimeAdapter::Ovr), g.matchdata)).unwrap();
         assert_eq!((names(&ev), g.time.score), (vec!["MATCHINFO"], (0, 1)));
@@ -858,26 +896,9 @@ mod tests {
         let mut g = from_ovr();
         g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
         g.page("1", ovr::parse_events(include_str!("../tests/ovr/events-final.html")).unwrap());
-        g.feed((Some(TimeAdapter::Hand), g.matchdata)).unwrap();
         g.apply(&MatchOp::Set(MatchSet { home: Some(4), ..MatchSet::default() })).unwrap();
         assert!(g.time.final_, "a score put right after the game");
         g.apply(&MatchOp::Set(MatchSet { period: Some(3), ..MatchSet::default() })).unwrap();
         assert!(!g.time.final_);
-    }
-
-    /// Requirements: RP-115.
-    #[test]
-    fn a_section_without_an_adapter_is_off() {
-        let mut g = Game { poller: true, matchdata: Some(DataAdapter::Ovr), ..Game::default() };
-        g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
-        g.page("1", live(1));
-        let m = g.json();
-        assert_eq!(m["gametime"], json!({"adapter": null, "state": null}));
-        assert_eq!((m["score"].clone(), m["mismatch"].clone()), (json!({"home": 0, "away": 0}), json!(false)), "nothing gives it, OVR neither");
-        assert_eq!(g.apply(&MatchOp::Set(MatchSet { home: Some(1), ..MatchSet::default() })).err(), Some(403));
-        // The match data off as well: nothing is read any more.
-        g.feed((g.gametime, None)).unwrap();
-        assert!(!g.on() && !g.polling() && g.page("1", live(2)).is_empty());
-        assert_eq!(g.json()["matchdata"], json!({"adapter": null, "state": null, "score": null}));
     }
 }

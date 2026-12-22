@@ -4,7 +4,7 @@ import Puckspin.Core
 
 // Sessions on RCP (#23) (DC-40): save, save as, load, load as a new game and delete the
 // server's sessions. The teams are set here by hand for a game OVR does not report (#77); while
-// OVR is connected they come from OVR.
+// OVR names them they are OVR's again at its next report (#191).
 Item {
     id: v
     objectName: "view-sessions"
@@ -60,19 +60,19 @@ Item {
             }
             Txt { text: qsTr("Teams"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute; topPadding: 14 }
             Row { width: parent.width; spacing: 8
-                Field { id: homeName; objectName: "team-home-name"; width: parent.width - 88; maximumLength: 40; enabled: !v.teams.ovr
+                Field { id: homeName; objectName: "team-home-name"; width: parent.width - 88; maximumLength: 40
                         placeholderText: qsTr("Home team"); onTextEdited: v.teamsEdited = true }
-                Field { id: homeShort; objectName: "team-home-short"; width: 80; maximumLength: 4; enabled: !v.teams.ovr; font.capitalization: Font.AllUppercase
+                Field { id: homeShort; objectName: "team-home-short"; width: 80; maximumLength: 4; font.capitalization: Font.AllUppercase
                         placeholderText: qsTr("Short"); onTextEdited: v.teamsEdited = true } }
             Row { width: parent.width; spacing: 8
-                Field { id: awayName; objectName: "team-away-name"; width: parent.width - 88; maximumLength: 40; enabled: !v.teams.ovr
+                Field { id: awayName; objectName: "team-away-name"; width: parent.width - 88; maximumLength: 40
                         placeholderText: qsTr("Away team"); onTextEdited: v.teamsEdited = true }
-                Field { id: awayShort; objectName: "team-away-short"; width: 80; maximumLength: 4; enabled: !v.teams.ovr; font.capitalization: Font.AllUppercase
+                Field { id: awayShort; objectName: "team-away-short"; width: 80; maximumLength: 4; font.capitalization: Font.AllUppercase
                         placeholderText: qsTr("Short"); onTextEdited: v.teamsEdited = true } }
-            Btn { objectName: "btn-teams"; text: qsTr("Use these teams"); enabled: !v.teams.ovr
+            Btn { objectName: "btn-teams"; text: qsTr("Use these teams")
                   onClicked: { v.teamsEdited = false; RcpViews.setTeams(homeName.text, homeShort.text.toUpperCase(), awayName.text, awayShort.text.toUpperCase()) } }
             Txt { objectName: "teams-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR (Setup › Game on OVR).")
+                  text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR: a change here holds until its next report.")
                                     : qsTr("For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Setup) takes its teams.") }
         }
     }

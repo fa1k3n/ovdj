@@ -1165,9 +1165,14 @@ Sessions Set The Teams By Hand And List Them
     Text Should Contain    session-0-info    song
     Take Screenshot    sessions-teams
 
-Settings Choose The Game On OVR
-    [Tags]    DC-48
+Settings Choose What Feeds The Match And The Game On OVR
+    [Tags]    DC-48    DC-81
     Go To    settings
+    # what feeds each section is the server's: this one is built without OVR and says so
+    Click    feed-matchdata-ovr
+    RCP Log Should Contain    → MATCH MATCHDATA OVR
+    Should Not Be Visible    feed-matchdata-state
+    Click    btn-ovr-change
     Text Should Be    ovr-game-text    No game chosen
     Click    btn-ovr-change
     RCP Log Should Contain    → MATCH GAMES

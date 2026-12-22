@@ -2,7 +2,8 @@
 # A finished game: the final flag and the stats, in MATCH INFO.
 setup standard
 ovr poller
->> MATCH OVR ON
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
 >> SUBSCRIBE MATCH
 >> MATCH GAME 1000003
 ovr page ../ovr/events-final.html
