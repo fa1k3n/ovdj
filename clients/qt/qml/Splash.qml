@@ -32,7 +32,7 @@ Window {
         readonly property bool ready: RcpGame.up
         property bool done: false
         readonly property string step: !Rcp.connected ? qsTr("Connecting to %1 …").arg(Rcp.address)
-                                      : !RcpGame.up ? qsTr("Reading the lanes …") : qsTr("Ready")
+                                      : !RcpGame.up ? qsTr("Reading the lanes …") : RcpGame.reading || qsTr("Ready")
         function finish() { if (!done) { done = true; fade.start() } }
         // over when both the animation and the start are; never longer than 8 s
         function check() { if (t >= length && ready) finish() }

@@ -424,7 +424,16 @@ void RcpGame::resetMatch() {
     m_edit.clear();
 }
 
+QString RcpGame::reading() const {
+    if (m_reading.isEmpty())
+        return {};
+    const int of = m_reading.value("of").toInt();
+    return of > 0 ? QString("Reading the music: %1 of %2").arg(m_reading.value("read").toInt()).arg(of) : QString("Reading the music …");
+}
+
 void RcpGame::applyState(const QJsonObject &st) {
+    if (st.contains("channels")) // the whole state: without it, all is read
+        m_reading = st.value("reading").toObject();
     if (st.contains("loudness"))
         m_measured = st.value("loudness").toObject();
     if (st.contains("points"))
@@ -645,6 +654,11 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             m_gains.remove(clip);
         else
             m_gains[clip] = db;
+        emit changed();
+        return;
+    }
+    if (name == "READING") {
+        m_reading = b.value("read").isDouble() ? b : QJsonObject();
         emit changed();
         return;
     }
