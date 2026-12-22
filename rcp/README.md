@@ -20,6 +20,10 @@ The Rink Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text prot
   (a lane there at the start, as `LANE ADD` takes it), or `setup standard` (channels 1 and 2 and the lanes of a
   normal match, the ones built in before #47); none is a server with no channels. The OVR pages in `tests/ovr/`
   have the site's structure with invented teams and people.
+- `src/watch.rs`: one more screen and an ear in every session file (#160). The screen goes by the events alone; after every
+  line it, what the audio instructions make sound and the server's state must agree, and `restart` must keep the lanes.
+  `tests/long_games.rs` plays whole games of made-up commands from two desks that way, the same ones every time; others with
+  `GAMES=1500 SEED=1000 cargo test --release -p ovdj --test long_games`. A failure is shown as the fewest lines that still fail.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
@@ -96,6 +100,9 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
 ## Operator safety
 
+- A covered song plays on while it fades out, and goes on from where it fell silent: that is the `position` in `SUSPEND`, and
+  in `PAUSE` for a song that `STOP … MIX` holds. `RESUME` has `"paused":true` when the song comes back paused, and
+  `"alongside":true` when it plays alongside.
 - `PAUSE` and `RESUME` say what they want: `PAUSE` of a paused lane and `RESUME` of a playing one answer `202`
   and change nothing (no event). Two screens pressing Pause at once cannot cancel out, as a toggle would.
 - **Stop music and Stop now** are one `STOP` per lane (a STOP takes one lane, see "The lane model"): `STOP

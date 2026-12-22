@@ -26,6 +26,10 @@
 //! - `sound ch n ok|missing|lost|off [error words]`: the audio engine says how output n of the channel is.
 //! - `#` starts a comment; empty lines are skipped.
 //!
+//! Beside the screens of the file one more watches (see [`crate::watch`]): after every line of the file, what it knows from
+//! the events and what the audio instructions make sound must be what the server says; and a `restart` must keep every lane's
+//! settings and songs.
+//!
 //! Nothing is built in (#47): without setup the server has no channels and no lanes, as one started without a
 //! `default.toml`. The setup lines come first, before anything else:
 //! - `channel N`: the venue has channel N, as a `[[channel]]` in `default.toml`.
@@ -49,6 +53,7 @@ use crate::core::{ClipInfo, Core, MediaChange};
 use crate::hub::{Done, Hub, Id, Job, JobOp, Out, spotify_json};
 use crate::ovr;
 use crate::state::{MemStore, State};
+use crate::watch::{Watch, kept};
 
 /// A normal match: the lanes the server had built in before #47. Background music low and back to back, round
 /// and round (AUTO and LOOP); interruptions high; crowd sound effects on channel 2.
@@ -105,6 +110,13 @@ fn setup_line(core: &mut Core, l: &str) -> Option<Result<(), String>> {
     Some(core.apply(&cmd, 0).map(|_| ()).map_err(|code| format!("LANE ADD {rest}: {code}")))
 }
 
+/// The screens of a session file, and the one that watches ([`Watch`]).
+struct Room {
+    screens: HashMap<String, Screen>,
+    watch: Watch,
+    now: u64,
+}
+
 struct Screen {
     id: Id,
     got: VecDeque<String>,
@@ -139,11 +151,12 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let venue_outputs: Vec<(u32, Vec<crate::core::OutputState>)> = core.channels.iter().map(|(c, ch)| (*c, ch.outputs.clone())).collect();
     let mut hub = Hub::new(core).with_store(Box::new(disk.clone()));
     hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
-    let mut screens: HashMap<String, Screen> = HashMap::new();
     let mut cur = String::from("screen");
     let mut now = 0u64;
     let mut vars: Vec<(String, String)> = Vec::new();
-    screens.insert(cur.clone(), Screen { id: hub.connect(), got: VecDeque::new(), remote: false });
+    let first_screen = Screen { id: hub.connect(), got: VecDeque::new(), remote: false };
+    let watch = Watch::new(&mut hub, &[], now);
+    let mut room = Room { screens: HashMap::from([(cur.clone(), first_screen)]), watch, now };
 
     for (n, raw) in text.lines().enumerate().skip(first) {
         let at = |msg: String| format!("line {}: {}\n    {}", n + 1, raw, msg);
@@ -162,31 +175,32 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
         if let Some((name, remote)) =
             l.strip_prefix('[').and_then(|x| x.strip_suffix(']').map(|n| (n, false)).or_else(|| x.strip_suffix("] remote").map(|n| (n, true))))
         {
-            if let Some(s) = screens.get(&cur) {
+            if let Some(s) = room.screens.get(&cur) {
                 ensure_read(s)?;
             }
             cur = name.to_string();
-            if !screens.contains_key(&cur) {
-                screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
+            if !room.screens.contains_key(&cur) {
+                room.screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
             }
         } else if let Some(pin) = l.strip_prefix("pin ") {
             hub.pairing.set_pin(pin.trim(), now);
         } else if let Some(key) = l.strip_prefix("<$ ") {
-            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let s = room.screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
             let v = serde_json::from_str::<Value>(&got).ok().and_then(|j| j.get(key.trim()).and_then(Value::as_str).map(String::from));
             let v = v.ok_or_else(|| at(format!("got: {got}")))?;
             vars.retain(|(k, _)| k != key.trim());
             vars.push((key.trim().to_string(), v));
         } else if let Some(key) = l.strip_prefix("<= ") {
-            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let s = room.screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
             vars.retain(|(k, _)| k != key.trim());
             vars.push((key.trim().to_string(), got));
         } else if l == "restart" {
-            for s in screens.values() {
+            for s in room.screens.values() {
                 ensure_read(s)?;
             }
+            let (mut told, before) = (Vec::new(), kept(&hub));
             let mut core = Core::with_channels(venue.iter().copied());
             for (c, outs) in &venue_outputs {
                 core.set_outputs(*c, outs.clone());
@@ -198,14 +212,19 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             (hub.game.poller, hub.game.lists) = (poller, lists);
             if let Some(json) = disk.state() {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
-                hub.restore(st);
+                told = hub.restore(st);
             }
-            let remote = screens.get(&cur).is_some_and(|s| s.remote);
+            let remote = room.screens.get(&cur).is_some_and(|s| s.remote);
             hub.spotify_status(spotify_json(&sim_status("out", None, None)), now);
-            screens.clear();
-            screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
+            room.screens.clear();
+            room.screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
+            room.watch = Watch::new(&mut hub, &told, now);
+            let after = kept(&hub);
+            if before != after {
+                return Err(at(format!("the restart lost something\n    before: {before}\n    after:  {after}")));
+            }
         } else if l == "disconnect" {
-            let s = screens.remove(&cur).ok_or_else(|| at("no such screen".into()))?;
+            let s = room.screens.remove(&cur).ok_or_else(|| at("no such screen".into()))?;
             ensure_read(&s)?;
             hub.disconnect(s.id);
         } else if let Some(rest) = l.strip_prefix("media ") {
@@ -215,7 +234,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             };
             hub.core.media.insert(clip.into(), ClipInfo { length: len, title: None, artist: None, art: None, ..Default::default() });
         } else if let Some(rest) = l.strip_prefix("rename ").or(l.strip_prefix("missing ")) {
-            ensure_read(&screens[&cur])?;
+            ensure_read(&room.screens[&cur])?;
             let w: Vec<&str> = rest.split_whitespace().collect();
             let change = match (l.starts_with("rename"), w.as_slice()) {
                 (true, [old, new]) => {
@@ -226,9 +245,9 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 _ => return Err(at("rename takes two clips, missing one".into())),
             };
             let out = hub.media(&change, now);
-            deliver(out, &mut hub, now, &mut screens);
+            deliver(out, &mut hub, now, &mut room);
         } else if let Some(rest) = l.strip_prefix("ovr ") {
-            ensure_read(&screens[&cur])?;
+            ensure_read(&room.screens[&cur])?;
             let game = hub.game.game.clone().unwrap_or_default();
             let mut w = rest.split_whitespace();
             let what = w.next().unwrap_or("");
@@ -258,37 +277,37 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                 }
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
             };
-            deliver(out, &mut hub, now, &mut screens);
+            deliver(out, &mut hub, now, &mut room);
         } else if let Some(lane) = l.strip_prefix("fail ") {
-            ensure_read(&screens[&cur])?;
+            ensure_read(&room.screens[&cur])?;
             let a = crate::line::parse_addr(lane.trim()).filter(|a| a.layer.is_some()).ok_or_else(|| at("fail takes a lane".into()))?;
             let out = hub.failed(a, now);
-            deliver(out, &mut hub, now, &mut screens);
+            deliver(out, &mut hub, now, &mut room);
         } else if let Some(rest) = l.strip_prefix("sound ") {
-            ensure_read(&screens[&cur])?;
+            ensure_read(&room.screens[&cur])?;
             let mut w = rest.splitn(4, ' ');
             let (Some(c), Some(n), Some(state)) = (w.next().and_then(|c| c.parse().ok()), w.next().and_then(|n| n.parse().ok()), w.next()) else {
                 return Err(at("sound takes a channel, an output and a state".into()));
             };
             let out = hub.output_of(c, n, state, w.next().map(String::from), None, now);
-            deliver(out, &mut hub, now, &mut screens);
+            deliver(out, &mut hub, now, &mut room);
         } else if let Some(uri) = l.strip_prefix("spotify fail ") {
-            ensure_read(&screens[&cur])?;
+            ensure_read(&room.screens[&cur])?;
             let out = hub.spotify_failed(uri.trim(), now);
-            deliver(out, &mut hub, now, &mut screens);
+            deliver(out, &mut hub, now, &mut room);
         } else if let Some(line) = l.strip_prefix(">> ") {
-            let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let s = room.screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
             let out = hub.line(s.id, &sub(line), now);
-            deliver(out, &mut hub, now, &mut screens);
-            screens.get_mut(&cur).expect("screen").got.clear();
+            deliver(out, &mut hub, now, &mut room);
+            room.screens.get_mut(&cur).expect("screen").got.clear();
         } else if let Some(line) = l.strip_prefix("> ") {
-            let s = screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let s = room.screens.get(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             ensure_read(s)?;
             let out = hub.line(s.id, &sub(line), now);
-            deliver(out, &mut hub, now, &mut screens);
+            deliver(out, &mut hub, now, &mut room);
         } else if let Some(want) = l.strip_prefix("<~ ") {
-            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let s = room.screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
             if !has(want, &got) {
                 return Err(at(format!("got: {got}")));
@@ -296,21 +315,22 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
         } else if l == "<" || l.starts_with("< ") {
             let want = sub(l.get(2..).unwrap_or(""));
             let want = want.as_str();
-            let s = screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
+            let s = room.screens.get_mut(&cur).ok_or_else(|| at(format!("{cur} is disconnected")))?;
             let got = s.got.pop_front().ok_or_else(|| at("nothing came".into()))?;
             if !same(want, &got) {
                 return Err(at(format!("got: {got}")));
             }
         } else if let Some(ms) = l.strip_prefix("@ +") {
-            ensure_read(&screens[&cur])?;
+            ensure_read(&room.screens[&cur])?;
             now += ms.trim().parse::<u64>().map_err(|_| at("@ takes +milliseconds".into()))?;
             let out = hub.tick(now);
-            deliver(out, &mut hub, now, &mut screens);
+            deliver(out, &mut hub, now, &mut room);
         } else {
             return Err(at("not an instruction".into()));
         }
+        room.watch.check(&hub, now).map_err(at)?;
     }
-    for (name, s) in &screens {
+    for (name, s) in &room.screens {
         if let Some(x) = s.got.front() {
             return Err(format!("at the end, {name} has {} line(s) not expected, first: {x}", s.got.len()));
         }
@@ -319,13 +339,14 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
 }
 
 /// Hand the lines to the screens, and do the Spotify jobs as the simulation does (their replies follow).
-fn deliver(out: Out, hub: &mut Hub, now: u64, screens: &mut HashMap<String, Screen>) {
+fn deliver(out: Out, hub: &mut Hub, now: u64, room: &mut Room) {
+    room.now = now;
     let jobs = out.jobs.clone();
-    hand(out, screens);
+    hand(out, room);
     for job in jobs {
-        let done = sim_job(hub, &job, now, screens);
+        let done = sim_job(hub, &job, now, room);
         let out = hub.spotify_done(job, done, now);
-        hand(out, screens);
+        hand(out, room);
     }
 }
 
@@ -334,10 +355,10 @@ fn sim_status(state: &'static str, user: Option<&str>, url: Option<String>) -> s
 }
 
 /// A Spotify job, simulated.
-fn sim_job(hub: &mut Hub, job: &Job, now: u64, screens: &mut HashMap<String, Screen>) -> Done {
+fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
     let mut status = |hub: &mut Hub, s: spotify::Status| {
         let out = hub.spotify_status(spotify_json(&s), now);
-        hand(out, screens);
+        hand(out, room);
     };
     let tracks = |link: &str| match spotify::parse_link(link) {
         None => Done::Refused(403),
@@ -369,14 +390,15 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, screens: &mut HashMap<String, Scr
     }
 }
 
-fn hand(out: Out, screens: &mut HashMap<String, Screen>) {
+fn hand(out: Out, room: &mut Room) {
+    room.watch.take(&out, room.now);
     for (id, line) in out.lines {
-        if let Some(s) = screens.values_mut().find(|s| s.id == id) {
+        if let Some(s) = room.screens.values_mut().find(|s| s.id == id) {
             s.got.push_back(line);
         }
     }
     for id in out.close {
-        if let Some(s) = screens.values_mut().find(|s| s.id == id) {
+        if let Some(s) = room.screens.values_mut().find(|s| s.id == id) {
             s.got.push_back("(closed)".into());
         }
     }

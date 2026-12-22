@@ -74,7 +74,7 @@ media goals/rock-the-rink 198000
 > PLAY 1-60 MIX 600
 < 202 PLAY OK
 < 101 SUSPEND
-< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10000}
+< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10300}
 < 101 PLAY
 < {"layer":"1-60","clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P","position":30000,"length":181000,"mix":"dip"}
 @ +5000
@@ -85,7 +85,7 @@ spotify fail spotify:track:7ouMYWpwJ422jRcDASZB7P
 < 101 WAITING
 < {"layer":"1-60","waiting":[],"played":[{"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P"}]}
 < 101 RESUME
-< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10000}
+< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10300}
 > STREAMING SPOTIFY LOGOUT
 < 101 STREAMING
 < {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}

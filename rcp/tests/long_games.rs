@@ -1,0 +1,170 @@
+//! Whole games of made-up commands from two desks (#160). No replies are listed: after every line the session runner checks
+//! that what a screen shows and what is heard are what the server says ([`rcp::watch`]), and that a restart keeps the lanes.
+//!
+//! The games are the same every time. To play others: `GAMES=500 SEED=7 cargo test -p ovdj --test long_games`.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const LANES: [&str; 8] = ["1-10", "1-20", "1-30", "1-40", "1-50", "1-60", "2-10", "1-35"];
+const SONGS: [(&str, u64); 8] = [
+    ("break/a", 9_000),
+    ("break/b", 14_000),
+    ("break/c", 31_000),
+    ("goals/a", 12_000),
+    ("goals/b", 45_000),
+    ("sfx/horn", 1_500),
+    ("spotify:track:1uLU6hMCjMI75M1A2tKUQC", 181_000),
+    ("spotify:track:2uLU6hMCjMI75M1A2tKUQC", 182_000),
+];
+
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) % n
+    }
+    fn of<T: Copy>(&mut self, all: &[T]) -> T {
+        all[self.below(all.len() as u64) as usize]
+    }
+    fn one_in(&mut self, n: u64) -> bool {
+        self.below(n) == 0
+    }
+}
+
+/// How an entry of a mix plays: its part, and how it starts and ends.
+fn piece(d: &mut Dice) -> String {
+    let mut s = String::new();
+    if d.one_in(2) {
+        s += &format!(" SEEK {}", d.below(8_000));
+    }
+    if d.one_in(3) {
+        s += &format!(" LENGTH {}", 500 + d.below(8_000));
+    }
+    if d.one_in(3) {
+        s += d.of(&[" AUTO", " AUTO MIX 1000", " AUTO DELAY 2000", " AUTO DELAY 700"]);
+    }
+    if d.one_in(5) {
+        s += &format!(" FADE {}", d.below(3_000));
+    }
+    s
+}
+
+fn command(d: &mut Dice) -> String {
+    let (lane, other) = (d.of(&LANES), d.of(&LANES));
+    let (song, length) = d.of(&SONGS);
+    let mix = d.of(&["", "", " MIX 800", " MIX 3000"]);
+    let switch = |d: &mut Dice| d.of(&["ON", "OFF"]);
+    match d.below(100) {
+        0..12 => format!(">> PLAY {lane}{mix}"),
+        12..20 => format!(">> PLAY {lane} {song}{mix}"),
+        20..23 => format!(">> PLAY {lane} {song}{mix} ALONGSIDE"),
+        23..26 => format!(">> PLAY {lane} {song} PREVIEW"),
+        26..28 => format!(">> PLAY {lane} ALONGSIDE"),
+        28..40 => format!(">> LOADBG {lane} {song}{}", piece(d)),
+        40..43 => format!(">> LOADBG {lane} {song} AT {}", d.below(4)),
+        43..46 => format!(">> LOADBG {lane} {song} PLAN {}", d.below(5)),
+        46..53 => format!(">> STOP {lane}{mix}"),
+        53..58 => format!(">> PAUSE {lane}"),
+        58..63 => format!(">> RESUME {lane}"),
+        63..65 => format!(">> CLEAR {lane}"),
+        65..67 => format!(">> CLEAR {lane} {}", d.below(4)),
+        67..71 => format!(">> CALL {lane} SEEK {}", d.below(length + 500)),
+        71..74 => format!(">> MOVE {lane} {} {}", d.below(5), d.below(5)),
+        74..76 => format!(">> MOVE {lane} {} {} COUNT 2 TO {other}", d.below(3), d.below(3)),
+        76..78 => format!(">> SHUFFLE {lane}"),
+        78..86 => {
+            let what = d.of(&["AUTO", "LOOP", "SHUFFLE", "HOLD", "RESUME"]);
+            format!(">> LANE SET {lane} {what} {}", switch(d))
+        }
+        86..88 => format!(">> START {lane} {song} {}", d.below(length)),
+        88..90 => format!(">> ENDPOINT {lane} {song} {}", if d.one_in(3) { "NONE".into() } else { d.below(length).to_string() }),
+        90..92 => format!(">> MIXER {lane} VOLUME 0.{} 300", 1 + d.below(9)),
+        92..94 => format!(">> MIXER 1 DUCK 0.{} 300", 1 + d.below(9)),
+        94 => format!("fail {lane}"),
+        95 => format!(">> LANE REMOVE {lane}"),
+        96 => format!(">> LANE ADD {lane} \"Lane {}\" AUTO {} LOOP {}", d.below(9), switch(d), switch(d)),
+        97 => d.of(&["sound 1 1 lost", "sound 1 1 ok", "sound 1 1 ok"]).into(),
+        98 => d.of(&[">> SESSION SAVE Derby", ">> SESSION LOAD Derby", ">> SESSION NEW", ">> SESSION LOAD Derby"]).into(),
+        _ => d.of(&["restart", ">> INFO", ">> INFO"]).into(),
+    }
+}
+
+fn game(seed: u64) -> String {
+    let mut d = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut s = String::from("setup standard\noutput 1 \"hall\"\nsound 1 1 ok\n");
+    for (song, length) in SONGS.iter().filter(|(s, _)| !s.starts_with("spotify:")) {
+        s += &format!("media {song} {length}\n");
+    }
+    for _ in 0..400 {
+        if d.one_in(6) {
+            s += d.of(&["[desk]\n", "[tablet]\n"]);
+        }
+        s += &command(&mut d);
+        s.push('\n');
+        // as the server's clock comes round, and now and then late
+        match d.below(4) {
+            0 => (0..d.below(40)).for_each(|_| s += "@ +250\n"),
+            1 => s += &format!("@ +{}\n", 1 + d.below(3_000)),
+            2 => s += &format!("@ +{}\n", 1 + d.below(200)),
+            _ => {}
+        }
+    }
+    s
+}
+
+/// The kind of a failure: what differed, without its line and its numbers.
+fn kind(e: &str) -> String {
+    let why = e.lines().nth(1).unwrap_or(e);
+    why.chars().filter(|c| !c.is_ascii_digit()).take(40).collect()
+}
+
+/// The fewest lines of `text` that still fail as `e` does.
+fn shortest(text: &str, e: &str) -> String {
+    let end: usize = e.strip_prefix("line ").and_then(|e| e.split(':').next()).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
+    let mut lines: Vec<&str> = text.lines().take(end).collect();
+    let fails = |l: &[&str]| rcp::script::run(&l.join("\n")).is_err_and(|x| kind(&x) == kind(e));
+    let mut size = lines.len() / 2;
+    while size > 0 {
+        let mut at = 0;
+        while at < lines.len() {
+            let mut fewer = lines.clone();
+            fewer.drain(at..(at + size).min(lines.len()));
+            if fails(&fewer) { lines = fewer } else { at += size }
+        }
+        size /= 2;
+    }
+    lines.join("\n")
+}
+
+/// Requirements: RP-112.
+#[test]
+fn whole_games_of_made_up_commands_keep_the_screens_the_sound_and_the_state_together() {
+    let number = |name: &str, or: u64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (first, games) = (number("SEED", 1), number("GAMES", 12));
+    let next = AtomicU64::new(first);
+    let failed = Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get().min(6)) {
+            s.spawn(|| {
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    if seed >= first + games {
+                        break;
+                    }
+                    let text = game(seed);
+                    if let Err(e) = rcp::script::run(&text) {
+                        failed.lock().unwrap().push((seed, text, e));
+                    }
+                }
+            });
+        }
+    });
+    let failed = failed.into_inner().unwrap();
+    let n = failed.len();
+    let told: Vec<String> = failed.iter().take(6).map(|(seed, text, e)| format!("game {seed}, {e}\n    is\n{}", shortest(text, e))).collect();
+    assert!(n == 0, "{n} of {games} games:\n\n{}\n", told.join("\n\n"));
+}

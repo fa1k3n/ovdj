@@ -38,6 +38,7 @@ pub mod spotify_edge;
 pub mod state;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod tempo;
+pub mod watch;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod wave;
 
