@@ -61,6 +61,14 @@ class RcpClient : public QObject {
     Q_PROPERTY(QString address READ address NOTIFY addressChanged)
     Q_PROPERTY(QString name READ name NOTIFY addressChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    /// What the server lets this computer do (#208): "full", "readonly", "none" (it must be paired first), "" (not said yet).
+    Q_PROPERTY(QString access READ access NOTIFY accessChanged)
+    /// This computer has a token for the server at `address`.
+    Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
+    /// Why the last PIN was not taken.
+    Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
+    /// The PIN for another screen, as asked for with askPin(): {pin, minutes}; an empty pin: closed for those minutes.
+    Q_PROPERTY(QVariantMap pin READ pin NOTIFY pinChanged)
     Q_PROPERTY(QStringList clips READ clips NOTIFY clipsChanged)
     Q_PROPERTY(QStringList sessions READ sessions NOTIFY sessionsChanged)
     Q_PROPERTY(int tracksRev READ tracksRev NOTIFY tracksChanged)
@@ -86,6 +94,21 @@ public:
     QString name() const { return m_name; }
     void setName(const QString &name);
     bool connected() const { return m_connected; }
+    QString access() const { return m_access; }
+    bool paired() const { return m_pairings.contains(m_address); }
+    QString pairError() const { return m_pairError; }
+    QVariantMap pin() const { return m_pin; }
+    /// The token for the server at `address`, empty without one; for what opens a connection of its own there.
+    QString token() const { return m_pairings.value(m_address).toObject().value("token").toString(); }
+    /// Where the tokens are kept: address → {name, token}, readable by this user only. Before start().
+    void setPairingFile(const QString &path);
+    /// Pairs this computer with the PIN the server shows. Spaces in it do not matter.
+    Q_INVOKABLE void pair(const QString &pin);
+    /// The server forgets this computer, and this computer its token.
+    Q_INVOKABLE void unpair();
+    /// The PIN for another screen, into `pin`; hidePin() puts it away.
+    Q_INVOKABLE void askPin();
+    Q_INVOKABLE void hidePin();
     void start();
     void stop();
 
@@ -175,6 +198,8 @@ public:
 signals:
     void addressChanged();
     void connectedChanged();
+    void accessChanged();
+    void pinChanged();
     void stateChanged();
     void clipsChanged();
     void sessionsChanged();
@@ -199,6 +224,10 @@ signals:
 private:
     void open();
     void onConnected();
+    void hello();
+    void begin();
+    void setAccess(const QString &access, const QString &error = {});
+    void setPairing(const QString &name, const QString &token);
     void onLost();
     void onReadyRead();
     void handle(RcpMessage m);
@@ -225,6 +254,11 @@ private:
     bool m_listen = false;
     bool m_connected = false;
     QString m_address, m_host, m_name;
+    QString m_access, m_pairError;
+    bool m_begun = false; // SUBSCRIBE is sent on this connection
+    QVariantMap m_pin;
+    QString m_pairFile;
+    QJsonObject m_pairings;
     quint16 m_port = DefaultPort;
     RcpFramer m_framer;
     QString m_reqPrefix;

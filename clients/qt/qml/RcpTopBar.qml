@@ -70,7 +70,7 @@ Rectangle {
             spacing: 7; anchors.verticalCenter: parent.verticalCenter
             Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
                         color: RcpGame.up ? RcpLook.ok : "transparent"; border.color: RcpGame.up ? RcpLook.ok : RcpLook.mute; border.width: 1.5 }
-            Text { objectName: "rcp-conn"; text: RcpGame.up ? "Connected" : RcpGame.wasUp ? "Offline" : "Connecting…"
+            Text { objectName: "rcp-conn"; text: RcpGame.up ? "Connected" : Rcp.access === "none" ? "Not paired" : RcpGame.wasUp ? "Offline" : "Connecting…"
                    color: RcpGame.up ? RcpLook.ok : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.DemiBold }
         }
         // F11 does the same (DC-57)

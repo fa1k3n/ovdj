@@ -81,6 +81,7 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
+    rcp.setPairingFile(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/puckspin/paired.json");
     rcp.setAddress(rcpAddress);
     if (!settings.rcpName().isEmpty())
         rcp.setName(settings.rcpName());

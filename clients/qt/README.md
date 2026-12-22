@@ -12,7 +12,7 @@ clients/qt/build/puckspin                       # the RCP server at 127.0.0.1:52
 clients/qt/build/puckspin --rcp nuc.local:5270  # another RCP server, for this run only
 ```
 
-Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/puckspin/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`).
+Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/puckspin/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`). A server on another computer asks for its PIN once (#208); the token it gives is kept in `~/.config/puckspin/paired.json`.
 
 ### The Stream Deck (#81)
 

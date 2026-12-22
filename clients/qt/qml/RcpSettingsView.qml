@@ -17,7 +17,7 @@ Item {
     // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
     readonly property bool up: Rcp.connected
     readonly property var tabs: [
-        { is: "server", name: qsTr("Server"), wrong: !up },
+        { is: "server", name: qsTr("Server"), wrong: !up || Rcp.access === "none" },
         { is: "sound", name: qsTr("Sound"), wrong: up && (!!RcpGame.sound.bad || RcpGame.headphones.ok === false) },
         { is: "game", name: qsTr("Game"), wrong: up && (!!RcpViews.ovr.gametimeWarn || !!RcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
@@ -81,10 +81,11 @@ Item {
         spacing: 14
         Tab { is: "server"
         Panel {
-            width: parent.width; height: 170
+            width: parent.width; height: serverCol.height + 60
             title: qsTr("Server")
             accent: Rink.blue
             Column {
+                id: serverCol
                 width: parent.width; spacing: 10
                 Row { width: parent.width; spacing: 8
                     Field { id: url; objectName: "server-url"; width: parent.width - connectBtn.width - 8; text: Rcp.address; onAccepted: connectBtn.clicked() }
@@ -96,10 +97,40 @@ Item {
                               if (Rcp.address === before && !Rcp.connected) RcpViews.toast(qsTr("Trying again…"))
                               url.text = Rcp.address
                           } } }
-                Txt { objectName: "server-status"; px: 13; color: Rcp.connected ? Rink.ok : Rink.warn
-                      text: Rcp.connected ? qsTr("Connected to %1").arg(Rcp.address) : qsTr("Connecting to %1 …").arg(Rcp.address) }
+                Txt { objectName: "server-status"; px: 13; color: Rcp.connected && Rcp.access !== "none" ? Rink.ok : Rink.warn
+                      text: Rcp.connected ? (Rcp.access === "none" ? qsTr("Reached %1, which does not know this computer yet") : Rcp.access === "readonly" ? qsTr("Connected to %1, to look only") : qsTr("Connected to %1")).arg(Rcp.address) : qsTr("Connecting to %1 …").arg(Rcp.address) }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }
+            }
+        }
+        // a server on another computer lets this one in once it is paired (#208)
+        Panel {
+            objectName: "pair-panel"
+            visible: Rcp.access !== ""
+            width: parent.width; height: pairCol.height + 60
+            title: Rcp.access === "none" ? qsTr("Pair this computer") : qsTr("Paired computers")
+            accent: Rcp.access === "none" ? Rink.warn : Rink.blue
+            Column {
+                id: pairCol
+                width: parent.width; spacing: 10
+                Row { visible: Rcp.access === "none"; spacing: 8
+                    Field { id: pin; objectName: "pair-pin"; width: 160; placeholderText: qsTr("PIN, 6 digits"); inputMethodHints: Qt.ImhDigitsOnly; maximumLength: 7
+                            onAccepted: pairBtn.clicked()
+                            Connections { target: Rcp; function onAccessChanged() { if (Rcp.access !== "none") pin.text = "" } } }
+                    Btn { id: pairBtn; objectName: "pair-go"; height: 40; kind: "acc"; text: qsTr("Pair"); onClicked: Rcp.pair(pin.text) } }
+                Txt { objectName: "pair-error"; visible: Rcp.access === "none" && text !== ""; px: 13; color: Rink.danger; text: Rcp.pairError }
+                Txt { visible: Rcp.access === "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("The PIN is on a screen that is paired already: here in Puckspin, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.") }
+                Row { visible: Rcp.access !== "none"; spacing: 8
+                    Btn { objectName: "pair-show"; visible: Rcp.access === "full"; height: 32; text: Rcp.pin.minutes ? qsTr("Hide the PIN") : qsTr("Pair another screen")
+                          onClicked: Rcp.pin.minutes ? Rcp.hidePin() : Rcp.askPin() }
+                    Btn { objectName: "pair-forget"; visible: Rcp.paired; height: 32; text: qsTr("Forget this computer"); onClicked: Rcp.unpair() } }
+                Txt { objectName: "pair-shown"; visible: !!Rcp.pin.pin; px: 30; num: true; font.weight: Font.Bold; color: Rink.strong; text: Rcp.pin.pin || "" }
+                Txt { visible: !!Rcp.pin.minutes; px: 13; color: Rink.ink; elide: Text.ElideNone
+                      text: Rcp.pin.pin ? qsTr("Type it on the new screen within %1 min. It is good for one screen.").arg(Rcp.pin.minutes)
+                                        : qsTr("Pairing is closed after wrong PINs. A new PIN in %1 min.").arg(Rcp.pin.minutes) }
+                Txt { visible: Rcp.access !== "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("A computer, tablet or phone other than the server's own is let in once it has given the PIN.") }
             }
         }
         }

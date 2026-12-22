@@ -4,10 +4,15 @@
 
 #include <utility>
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHostInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <algorithm>
 
 static bool isStreaming(const QString &clip) { return clip.startsWith("spotify:"); }
@@ -186,7 +191,101 @@ void RcpClient::onConnected() {
     m_ping.start();
     emit notice(QString("connected to %1").arg(m_address));
     emit connectedChanged();
-    request("HELLO " + Protocol + " " + RcpLine::quote(m_name));
+    m_begun = false;
+    hello();
+}
+
+/// Says who this is, with the token this server gave; then begins, unless the PIN is asked for first.
+void RcpClient::hello() {
+    const QJsonObject p = m_pairings.value(m_address).toObject();
+    const QString token = p.value("token").toString();
+    request("HELLO " + Protocol + " " + RcpLine::quote(token.isEmpty() ? m_name : p.value("name").toString()) + (token.isEmpty() ? QString() : " TOKEN " + token),
+            [this, token](const RcpMessage &m) {
+                if (m.code == 503 && !token.isEmpty()) {
+                    // the server has forgotten this computer
+                    setPairing({}, {});
+                    hello();
+                    return;
+                }
+                const QString a = m.ok() ? m.json().value("access").toString() : QString();
+                setAccess(a.isEmpty() ? "full" : a);
+                if (m_access != "none")
+                    begin();
+            });
+}
+
+void RcpClient::setAccess(const QString &access, const QString &error) {
+    if (access == m_access && error == m_pairError)
+        return;
+    m_access = access;
+    m_pairError = error;
+    emit accessChanged();
+}
+
+void RcpClient::setPairingFile(const QString &path) {
+    m_pairFile = path;
+    QFile f(path);
+    if (f.open(QIODevice::ReadOnly))
+        m_pairings = QJsonDocument::fromJson(f.readAll()).object();
+}
+
+void RcpClient::setPairing(const QString &name, const QString &token) {
+    if (token.isEmpty())
+        m_pairings.remove(m_address);
+    else
+        m_pairings[m_address] = QJsonObject{{"name", name}, {"token", token}};
+    if (!m_pairFile.isEmpty()) {
+        QDir().mkpath(QFileInfo(m_pairFile).path());
+        QSaveFile f(m_pairFile);
+        if (!f.open(QIODevice::WriteOnly) || !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) || f.write(QJsonDocument(m_pairings).toJson()) < 0 || !f.commit())
+            emit notice(QString("the pairing could not be kept: %1").arg(f.errorString()));
+    }
+    emit accessChanged();
+}
+
+void RcpClient::pair(const QString &pin) {
+    static const QRegularExpression six("^[0-9]{6}$");
+    const QString p = QString(pin).remove(' ');
+    if (!six.match(p).hasMatch())
+        return setAccess(m_access, "The PIN has 6 digits.");
+    // the token in the reply is kept in handle(), so also after a PAIR from the terminal
+    const QString id = request("PAIR " + p + " " + RcpLine::quote(m_name), [this](const RcpMessage &m) {
+        if (m.code == 503)
+            setAccess(m_access, "Too many wrong PINs. Wait for the next one, at most 5 minutes.");
+        else if (!m.ok())
+            setAccess(m_access, "Wrong PIN. It changes every 5 minutes and after each pairing.");
+    });
+    if (id.isEmpty())
+        setAccess(m_access, "Not connected.");
+}
+
+void RcpClient::unpair() {
+    if (!paired())
+        return;
+    const QString name = m_pairings.value(m_address).toObject().value("name").toString();
+    request("UNPAIR " + RcpLine::quote(name));
+    m_socket.flush();
+    setPairing({}, {});
+}
+
+void RcpClient::askPin() {
+    request("PAIR", [this](const RcpMessage &m) {
+        if (!m.ok())
+            return;
+        m_pin = {{"pin", m.json().value("pin").toString()}, {"minutes", (m.json().value("seconds").toInt() + 59) / 60}};
+        emit pinChanged();
+    });
+}
+
+void RcpClient::hidePin() {
+    m_pin.clear();
+    emit pinChanged();
+}
+
+/// The state, the clips and the sessions, once the server lets this computer have them.
+void RcpClient::begin() {
+    if (std::exchange(m_begun, true))
+        return;
     request("SUBSCRIBE", [this](const RcpMessage &m) {
         if (m.code != 201)
             return;
@@ -213,6 +312,9 @@ void RcpClient::onLost() {
     if (m_connected) {
         m_connected = false;
         emit notice(QString("lost the connection to %1").arg(m_address));
+        setAccess({});
+        if (!m_pin.isEmpty())
+            hidePin();
         emit connectedChanged();
     }
     if (m_running && !m_retry.isActive()) {
@@ -250,6 +352,9 @@ QString RcpClient::send(const QString &line, Callback done, bool keepalive) {
     m_pending.insert(req, done ? done : Callback([](const RcpMessage &) {}));
     m_socket.write(QString("REQ %1 %2\r\n").arg(req, rest).toUtf8());
     // a venue's list is hundreds of kB: the terminal shows its beginning
+    static const QRegularExpression secret("^(HELLO .* TOKEN )\\S+$", QRegularExpression::CaseInsensitiveOption);
+    if (const auto h = secret.match(rest); h.hasMatch())
+        rest = h.captured(1) + "…"; // the token is for nobody to read
     emit sentLine(rest.size() > 20000 ? rest.left(200) + QString(" … (%1 characters)").arg(rest.size()) : rest, req, keepalive);
     return req;
 }
@@ -277,6 +382,14 @@ void RcpClient::handle(RcpMessage m) {
         return; // 25 a second: not for the terminal and the log
     }
     m.keepalive = !m.req.isEmpty() && m.req == m_pingReq;
+    if (const QString token = m.name == "PAIR" && m.kind == RcpMessage::Reply ? m.json().value("token").toString() : QString(); !token.isEmpty()) {
+        QJsonObject shown = m.json();
+        setPairing(shown.value("name").toString(), token);
+        shown["token"] = "…";
+        m.body = {QString::fromUtf8(QJsonDocument(shown).toJson(QJsonDocument::Compact))};
+        setAccess(shown.value("readonly").toBool() ? "readonly" : "full");
+        begin();
+    }
     emit received(m);
     if (m.kind == RcpMessage::Event) {
         QJsonObject body = m.json();
