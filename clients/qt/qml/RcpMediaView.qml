@@ -24,6 +24,21 @@ Item {
     readonly property var ear: lanes.find(l => l.addr === heard && l.preview) || lanes.find(l => !l.mixes.some(m => m.st === "p")) || lanes[0] || null
     readonly property bool previewing: !!ear && !!ear.preview && ear.preview === picked
     readonly property real head: (RcpGame.tick, previewing ? RcpViews.playhead(ear.addr, picked) : -1)
+    // what plays for the arena (#138): the songs, and first the one chosen when Media opens, else the song they had last.
+    // From then on Media follows the user: a song that starts moves the mark alone.
+    readonly property var sounding: {
+        const on = lanes.filter(l => l.sounds), out = []
+        for (const l of on.filter(l => !l.paused).concat(on.filter(l => l.paused)))
+            for (const m of l.mixes)
+                for (const s of m.songs)
+                    if (s.st === "p") out.push(s.clip)
+        return out
+    }
+    property bool opened: false
+    property bool touched: false // the list stays where the user has it
+    function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched && i >= 0) list.positionViewAtIndex(i, ListView.Center) }
+    onFoundChanged: if (!touched) Qt.callLater(inSight)
+    Component.onCompleted: { clip = sounding[0] || RcpViews.mediaSong; opened = true; if (picked) RcpViews.mediaSong = picked; Qt.callLater(inSight) }
     property int waves: 0
     Connections { target: RcpViews; function onWaveformsChanged() { v.waves++ } }
 
@@ -35,7 +50,7 @@ Item {
     function stop() { if (previewing) RcpViews.stopPreview(ear.addr) }
     /// Space: heard from its in point, or stopped.
     function space() { previewing ? stop() : listen(own.in) }
-    onPickedChanged: if (ear && ear.preview && heard) RcpViews.stopPreview(heard)
+    onPickedChanged: { if (opened && picked) RcpViews.mediaSong = picked; if (ear && ear.preview && heard) RcpViews.stopPreview(heard) }
     Component.onDestruction: if (previewing) RcpViews.stopPreview(ear.addr)
 
     // ---- the library
@@ -48,6 +63,7 @@ Item {
             width: parent.width
             placeholderText: qsTr("Search, or paste a link")
             readonly property bool isLink: /^(http|spotify:)/i.test(text.trim())
+            onTextEdited: v.touched = true
             onTextChanged: if (/^(http|spotify:)/i.test(text.trim())) RcpViews.lookUp(text) // not isLink: it may not have followed yet
         }
         ListView {
@@ -58,6 +74,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { }
             model: v.found
+            onMovementStarted: v.touched = true
             delegate: Rectangle {
                 id: row
                 required property var modelData
@@ -73,11 +90,13 @@ Item {
                 Column {
                     anchors.left: pic.visible ? pic.right : parent.left; anchors.leftMargin: 10; anchors.right: len.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     Txt { width: parent.width; text: row.modelData.title; px: 14; font.weight: Font.Medium; color: Rink.strong }
+                    PlayingMark { objectName: row.objectName + "-playing"; visible: v.sounding.includes(row.modelData.clip); px: 11; tint: Rink.acc; text: qsTr("playing")
+                                  moving: RcpViews.lanes.some(l => l.sounds && !l.paused) }
                     Txt { objectName: row.objectName + "-points"; visible: !!row.p; width: parent.width; px: 11; num: true; color: Rink.mute
                           text: row.p ? Util.fmt1(row.p.in) + " – " + (row.p.out > 0 ? Util.fmt1(row.p.out) : qsTr("end")) : "" }
                 }
                 Txt { id: len; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: row.modelData.length ? Util.fmt(row.modelData.length) : ""; num: true; px: 12; color: Rink.mute }
-                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { v.clip = row.modelData.clip; v.forceActiveFocus() } }
+                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { v.touched = true; v.clip = row.modelData.clip; v.forceActiveFocus() } }
             }
         }
         Txt { id: tip; objectName: "media-tip"; anchors.bottom: parent.bottom; width: parent.width; px: 13; color: Rink.mute; wrapMode: Text.Wrap

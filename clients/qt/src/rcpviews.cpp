@@ -125,6 +125,7 @@ void RcpViews::build() {
             mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"songs", parts}};
         }
         const auto [icon, color] = lookOf(r.lane);
+        const QJsonObject fg = r.lane.value("foreground").toObject();
         out << QVariantMap{{"addr", r.addr},
                            {"name", r.lane.value("name").toString()},
                            {"icon", icon},
@@ -133,7 +134,8 @@ void RcpViews::build() {
                            {"auto", r.lane.value("auto").toBool()},
                            {"loop", r.lane.value("loop").toBool()},
                            {"shuffle", r.lane.value("shuffle").toBool()},
-                           {"paused", r.lane.value("foreground").toObject().value("paused").toBool()},
+                           {"paused", fg.value("paused").toBool()},
+                           {"sounds", !fg.value("clip").toString().isEmpty() && !fg.value("preview").toBool()},
                            {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},

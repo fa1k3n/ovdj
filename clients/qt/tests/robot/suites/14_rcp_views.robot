@@ -275,6 +275,159 @@ The Timeline Makes A Mix And Takes It Apart
     RCP Send    CLEAR 1-30 PLAN 1
     Should Not Be Visible    plan-1-30-0
 
+What Is Dragged To The Bin Is Taken Off The Lane
+    [Tags]    DC-71
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    RCP Send    LOADBG 1-40 goals/away-horn
+    Go To    planning
+    Text Should Be    plan-1-40-2    · Away Horn
+    Should Not Be Visible    plan-bin
+    # it rises when something of a lane is in the hand, and opens under it
+    Drag And Hold    plan-1-40-1    plan-1-40-strip
+    Should Be Visible    plan-bin
+    Item Property Should Be    plan-bin    over    false
+    Sleep    0.4s
+    Take Screenshot    bin-waits
+    Carry    plan-bin
+    Item Property Should Be    plan-bin    over    true
+    Item Property Should Be    plan-1-40-ghost    visible    false
+    Sleep    0.4s
+    Take Screenshot    bin-open
+    Let Go    plan-search
+    Should Not Be Visible    plan-bin
+    # Esc keeps it, and the arena's music plays on
+    RCP Send    LOADBG 1-20 pause/warmup-mix
+    RCP Send    PLAY 1-20
+    Text Should Be    plan-1-20-0    ▶ Warmup Mix
+    Drag And Hold    plan-1-40-1    plan-1-40-strip
+    Carry    plan-bin
+    Item Property Should Be    plan-bin    over    true
+    Press Key    Escape
+    Should Not Be Visible    plan-bin
+    Let Go    plan-1-40-strip
+    Text Should Be    plan-1-40-1    · Organ Loop
+    Text Should Be    plan-1-20-0    ▶ Warmup Mix
+    # what plays for the arena is not picked up
+    Drag And Hold    plan-1-20-0    plan-1-40-strip
+    Should Not Be Visible    plan-bin
+    Let Go    plan-1-40-strip
+    RCP Send    STOP 1-20 MIX 0
+    RCP Send    CLEAR 1-20 PLAN 1
+    # let go somewhere else than on a lane or the bin: kept
+    Drag And Hold    plan-1-40-1    plan-1-40-strip
+    Carry    plan-view-covers    -4
+    Let Go    plan-view-covers    -4
+    Text Should Be    plan-1-40-1    · Organ Loop
+    # let go in it
+    Drag And Hold    plan-1-40-1    plan-1-40-strip
+    Carry    plan-bin
+    Let Go    plan-bin
+    RCP Log Should Contain    → CLEAR 1-40 PLAN 2
+    Text Should Be    plan-1-40-1    · Away Horn
+    Should Not Be Visible    plan-bin
+    # a song of the drawer is on no lane: no bin
+    Type Into    plan-search    horn aw
+    Drag And Hold    plan-song-0    plan-1-30
+    Should Not Be Visible    plan-bin
+    Let Go    plan-search
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 2
+
+The Timeline Has The Bin Too
+    [Tags]    DC-71
+    [Teardown]    Click    plan-view-covers
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop AUTO MIX 9000
+    RCP Send    LOADBG 1-40 pause/warmup-mix AUTO
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    Go To    planning
+    Click    plan-view-timeline
+    Text Should Be    tl-1-40-song-2-join    Crossfade 9 s
+    Should Not Be Visible    tl-bin
+    # a transition of the tools is on no lane yet
+    Drag And Hold    tl-tool-mix    tl-1-40-song-1
+    Should Not Be Visible    tl-bin
+    Press Key    Escape
+    Let Go    tl-tool-mix
+    Text Should Be    tl-1-40-song-2-join    Crossfade 9 s
+    # one song out of a mix
+    Click    tl-1-40-0-bar
+    Click    tl-whole
+    Drag And Hold    tl-1-40-song-3    tl-1-40-strip
+    Should Be Visible    tl-bin
+    Carry    tl-bin
+    Item Property Should Be    tl-bin    over    true
+    Sleep    0.4s
+    Take Screenshot    bin-timeline
+    Let Go    tl-bin
+    RCP Log Should Contain    → CLEAR 1-40 PLAN 3
+    Text Should Be    tl-1-40-0    Rock The Rink → Organ Loop
+    # a transition: as with Delete, a clean cut first, then each song its own press; a drop elsewhere keeps it
+    Drag And Hold    tl-1-40-song-2-join    tl-1-40-strip
+    Should Be Visible    tl-bin
+    Let Go    tl-1-40-strip
+    Text Should Be    tl-1-40-song-2-join    Crossfade 9 s
+    Drag And Hold    tl-1-40-song-2-join    tl-1-40-strip
+    Carry    tl-bin
+    Let Go    tl-bin
+    Text Should Be    tl-1-40-song-2-join    Cut
+    Text Should Be    tl-1-40-0    Rock The Rink → Organ Loop
+    Drag And Hold    tl-1-40-song-2-join    tl-1-40-strip
+    Carry    tl-bin
+    Let Go    tl-bin
+    Text Should Be    tl-1-40-0    Rock The Rink
+    # a mix by its bar
+    Drag And Hold    tl-1-40-0-bar    tl-1-40-strip
+    Carry    tl-bin
+    Let Go    tl-bin
+    Text Should Be    tl-1-40-0    Organ Loop
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 2
+    Should Not Be Visible    tl-1-40-0
+
+The Lane That Plays Is Marked
+    [Tags]    DC-72
+    [Teardown]    Click    plan-view-covers
+    RCP Send    LOADBG 1-20 pause/organ-loop
+    RCP Send    LOADBG 1-20 pause/warmup-mix
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    Go To    planning
+    Should Not Be Visible    plan-1-20-playing
+    # heard by us alone is not playing for the arena
+    RCP Send    PLAY 1-20 PREVIEW
+    Should Not Be Visible    plan-1-20-playing
+    RCP Send    STOP 1-20 MIX 0
+    RCP Send    PLAY 1-20
+    Should Be Visible    plan-1-20-playing
+    Text Should Be    plan-1-20-playing    PLAYING
+    Should Not Be Visible    plan-1-40-playing
+    Take Screenshot    lane-plays
+    RCP Send    PAUSE 1-20
+    Text Should Be    plan-1-20-playing    PAUSED
+    RCP Send    RESUME 1-20
+    Text Should Be    plan-1-20-playing    PLAYING
+    # the timeline, low lanes too
+    Click    plan-view-timeline
+    Text Should Be    tl-1-20-playing    PLAYING
+    Take Screenshot    lane-plays-timeline
+    Click    tl-view
+    FOR    ${i}    IN RANGE    6
+        Click    tl-height-less
+    END
+    Should Be Visible    tl-1-20-playing
+    FOR    ${i}    IN RANGE    3
+        Click    tl-height-more
+    END
+    Click    tl-view
+    # a lane over it takes the sound: that one is marked
+    RCP Send    PLAY 1-40
+    Should Be Visible    tl-1-40-playing
+    Should Not Be Visible    tl-1-20-playing
+    RCP Send    STOP 1-40 MIX 0
+    RCP Send    STOP 1-20 MIX 0
+    Should Not Be Visible    tl-1-20-playing
+    RCP Send    CLEAR 1-20 PLAN 1 COUNT 2
+    RCP Send    CLEAR 1-40 PLAN 1
+
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60
     Go To    planning
@@ -409,6 +562,43 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     RCP Send    CLEAR 1-40 PLAN 1
     RCP Send    CLEAR 1-50 PLAN 1
     RCP Send    POINTS goals/rock-the-rink OUT NONE
+
+Media Opens On The Song That Plays
+    [Tags]    DC-73
+    # with nothing playing, the song they had last
+    Go To    tracks
+    Type Into    media-search    organ
+    Click    media-song-0
+    Text Should Be    edit-title    Organ Loop
+    Go To    planning
+    Go To    tracks
+    Text Should Be    edit-title    Organ Loop
+    # the one that plays, marked
+    RCP Send    LOADBG 1-20 pause/warmup-mix
+    RCP Send    LOADBG 1-40 goals/away-horn
+    RCP Send    PLAY 1-20
+    Go To    planning
+    Should Be Visible    plan-1-20-playing
+    Go To    tracks
+    Text Should Be    edit-title    Warmup Mix
+    Type Into    media-search    warmup
+    Should Be Visible    media-song-0-playing
+    Take Screenshot    media-playing
+    # then it follows the user: another song that starts moves the mark alone
+    Type Into    media-search    rock the
+    Click    media-song-0
+    Text Should Be    edit-title    Rock The Rink
+    Should Not Be Visible    media-song-0-playing
+    RCP Send    PLAY 1-40
+    Sleep    0.5s
+    Text Should Be    edit-title    Rock The Rink
+    Type Into    media-search    horn aw
+    Should Be Visible    media-song-0-playing
+    RCP Send    STOP 1-40 MIX 0
+    RCP Send    STOP 1-20 MIX 0
+    Should Not Be Visible    media-song-0-playing
+    RCP Send    CLEAR 1-20 PLAN 1
+    RCP Send    CLEAR 1-40 PLAN 1
 
 A Song Has Its Own Level
     [Tags]    DC-66    RP-108
