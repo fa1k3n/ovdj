@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import Puckspin.Core
 
-// Settings: where the RCP server is, the game on OVR (#77), the music's level during announcements (#108), the Spotify login through the
+// Settings: where the RCP server is, the game on OVR (#77), the venue's songs saved for planning at home (#177), the music's level during announcements (#108), the Spotify login through the
 // server, the Stream Deck, the skin, cover art and pad text.
 Item {
     id: v
@@ -44,6 +45,50 @@ Item {
             }
         }
         OvrGamePanel { width: parent.width }
+        // the songs this venue holds, saved for a DJ who plans at home (#177)
+        Panel {
+            objectName: "venue-panel"
+            width: parent.width; height: venueCol.height + 60
+            title: qsTr("Songs for planning at home")
+            accent: Rink.acc
+            Column {
+                id: venueCol
+                property string done: ""
+                width: parent.width; spacing: 10
+                Component.onCompleted: Venues.looking = true
+                Component.onDestruction: Venues.looking = false
+                Connections {
+                    target: Venues
+                    function onSaved(path, songs) {
+                        const stick = Venues.sticks.find(s => path.startsWith(s.path + "/"))
+                        venueCol.done = stick ? qsTr("Saved %1 songs to %2. Eject it before you pull it out.").arg(songs).arg(stick.name) : qsTr("Saved %1 songs: %2").arg(songs).arg(path)
+                    }
+                }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute
+                      text: qsTr("Saves a list of the songs on the server to a USB stick, so that a DJ can plan a game at home with them. The songs themselves are not copied, and nothing from Spotify is in the list.") }
+                Field { id: venueName; objectName: "venue-name"; width: Math.min(420, parent.width); maximumLength: 60; text: Venues.venue; placeholderText: qsTr("The venue's name") }
+                Flow { width: parent.width; spacing: 8
+                    Repeater {
+                        model: Venues.sticks
+                        Btn { required property var modelData
+                              required property int index
+                              objectName: "venue-save-" + index; kind: "acc"; text: qsTr("Save to %1").arg(modelData.name)
+                              enabled: Rcp.connected && venueName.text.trim() !== ""
+                              onClicked: { venueCol.done = ""; Venues.save(venueName.text, modelData.path) } } }
+                    Btn { objectName: "venue-save-as"; text: qsTr("Save somewhere else…"); enabled: Rcp.connected && venueName.text.trim() !== ""
+                          onClicked: { venueCol.done = ""; saveDlg.selectedFile = "file://" + GameTypes.folder + "/" + encodeURIComponent(Venues.fileName(venueName.text)); saveDlg.open() } } }
+                Txt { objectName: "venue-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: venueCol.done ? Rink.ok : Rink.mute
+                      text: venueCol.done || (Venues.sticks.length ? "" : qsTr("Plug in a USB stick and it shows here.")); visible: text !== "" }
+            }
+            FileDialog {
+                id: saveDlg
+                title: qsTr("Save the list of songs")
+                fileMode: FileDialog.SaveFile
+                defaultSuffix: "json"
+                nameFilters: [qsTr("Song lists (*.json)")]
+                onAccepted: Venues.save(venueName.text, selectedFile)
+            }
+        }
         // the songs made equally loud (DC-63)
         Panel {
             width: parent.width; height: loudCol.height + 60

@@ -3,6 +3,7 @@
 #include "rcpclient.h"
 #include "rcpgame.h"
 #include "rcpgametypes.h"
+#include "rcpvenues.h"
 #include "rcpviews.h"
 
 #include <QDir>
@@ -33,6 +34,7 @@ public:
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
     QString session = R"({"name":"Saturday","modified":false})";
     bool gamesRefused = false;
+    bool stillReading = false;
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = server.nextPendingConnection()) {
@@ -83,6 +85,10 @@ public:
                         "{\"clip\":\"goals/rock-the-rink\",\"title\":\"Rock the Rink\",\"artist\":\"The Zambonis\",\"length\":198000,\"style\":\"Rock\",\"tempo\":142,\"added\":300}\r\n"
                         "{\"clip\":\"own/horn\",\"title\":\"horn\",\"artist\":null,\"length\":60000,\"style\":\"rock\",\"tempo\":96,\"added\":100}\r\n"
                         "{\"clip\":\"pause/breathe\",\"title\":\"breathe\",\"artist\":null,\"length\":200000,\"style\":\"Electronic\",\"added\":200}\r\n\r\n";
+        else if (cmd.startsWith("MEDIA EXPORT"))
+            out = res + (stillReading ? QString("503 MEDIA FAILED\r\n")
+                                      : "201 MEDIA OK\r\n{\"format\":\"ovdj-songs\",\"version\":1,\"venue\":" + cmd.section(' ', 2) +
+                                            ",\"made\":1766400000,\"songs\":[{\"clip\":\"goals/a\",\"title\":\"Å\",\"length\":1000,\"mark\":\"m1\"}]}\r\n");
         else if (cmd == "SESSION LIST")
             out = res + "200 SESSION OK\r\n{\"name\":\"Saturday\",\"saved\":1766230000,\"game\":\"1198283\",\"score\":{\"home\":2,\"away\":1},"
                         "\"home\":{\"name\":\"Norrtuna HC\",\"code\":\"NOR\"},\"away\":null,\"songs\":12,\"lanes\":7}\r\n"
@@ -680,6 +686,48 @@ private slots:
         QVERIFY(types->saveAs("Standard", true));
         QVERIFY(saved.wait(2000));
         QVERIFY(readFile(presets() + "/Standard.json").contains("client"));
+    }
+
+    /// DC-82: the songs of the venue go to a USB stick under the venue's name and the day, and the name is remembered.
+    void theVenuesSongsAreSavedToAStick() {
+        QTemporaryDir plugged;
+        QVERIFY(QDir(plugged.path()).mkdir("DJ STICK"));
+        qputenv("PUCKSPIN_STICKS", plugged.path().toUtf8());
+        const QString stick = plugged.path() + "/DJ STICK";
+        {
+            RcpVenues venues(client);
+            QSignalSpy saved(&venues, &RcpVenues::saved), said(&venues, &RcpVenues::toast);
+            QVERIFY(venues.sticks().isEmpty()); // looks only while it is asked to
+            venues.setLooking(true);
+            QCOMPARE(venues.sticks().size(), 1);
+            QCOMPARE(venues.sticks()[0].toMap().value("name").toString(), "DJ STICK");
+            venues.save("  ", stick);
+            QCOMPARE(said.size(), 1);
+            venues.save(" Rink 1/2 ", stick);
+            QVERIFY(saved.wait(2000));
+            QVERIFY(gotCommand("MEDIA EXPORT \"Rink 1/2\""));
+            const QString file = stick + "/Rink 1 2 songs " + QDate::currentDate().toString(Qt::ISODate) + ".json";
+            QCOMPARE(saved.first(), QVariantList({file, 1}));
+            const QJsonObject list = readFile(file);
+            QCOMPARE(list.value("venue").toString(), "Rink 1/2");
+            QCOMPARE(list.value("songs").toArray()[0].toObject().value("title").toString(), "Å");
+            // to a file of one's own, as the dialog gives it
+            venues.save("Rink 1/2", QUrl::fromLocalFile(plugged.path() + "/my list.json").toString());
+            QVERIFY(saved.wait(2000));
+            QVERIFY(QFile::exists(plugged.path() + "/my list.json"));
+            // not saved, and said
+            said.clear();
+            venues.save("Rink 1/2", plugged.path() + "/gone/list.json");
+            QVERIFY(said.wait(2000));
+            QVERIFY(said.first().first().toString().startsWith("Cannot write"));
+            fake->stillReading = true;
+            venues.save("Rink 1/2", stick);
+            QVERIFY(said.wait(2000));
+            QVERIFY(said.last().first().toString().contains("still reading"));
+            QCOMPARE(saved.size(), 2);
+        }
+        QCOMPARE(RcpVenues(client).venue(), "Rink 1/2");
+        qunsetenv("PUCKSPIN_STICKS");
     }
 
     /// DC-54: changed since it was saved, and saved again.

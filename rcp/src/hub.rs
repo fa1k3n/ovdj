@@ -551,6 +551,9 @@ impl Hub {
                 }));
                 Vec::new()
             }
+            // Before every file is read, some would be missing from it.
+            Command::MediaExport(_) if self.core.reading.is_some() => vec![format!("503 {name} FAILED")],
+            Command::MediaExport(venue) => vec![ok(201), self.export(&venue, now).to_string()],
             Command::Hello { version, name: who, token } => {
                 if version != crate::PROTOCOL {
                     return vec![format!("403 {name} ERROR")];
@@ -967,6 +970,27 @@ impl Hub {
             out.lines.push((*id, format!("101 {}", e.name)));
             out.lines.push((*id, Value::Object(body).to_string()));
         }
+    }
+
+    /// The songs the server holds, for a DJ who plans somewhere else (#177): only what the files say, so nothing of Spotify's.
+    fn export(&self, venue: &str, now: u64) -> Value {
+        let songs: Vec<Value> = self
+            .core
+            .media
+            .iter()
+            .filter(|(c, _)| !is_spotify(c))
+            .map(|(clip, i)| {
+                let title = i.title.as_deref().unwrap_or(clip.rsplit('/').next().unwrap_or(clip));
+                let mut v = json!({"clip": clip, "title": title, "length": i.length});
+                for (key, x) in [("artist", &i.artist), ("isrc", &i.isrc), ("mark", &i.mark)] {
+                    if let Some(x) = x {
+                        v[key] = x.as_str().into();
+                    }
+                }
+                v
+            })
+            .collect();
+        json!({"format": "ovdj-songs", "version": 1, "venue": venue, "made": self.wall(now), "songs": songs})
     }
 
     /// The DJ says which Spotify track a file is, or that it has none (#176). Kept by the file's mark, at once; screens that
@@ -1514,6 +1538,22 @@ mod tests {
         hub.restore(serde_json::from_str(&from.state_json()).unwrap());
         let id = hub.connect();
         assert_eq!(hub.line(id, "POINTS goals/a", 0).lines[1].1, r#"{"in":5000,"out":40000}"#);
+    }
+
+    /// Requirements: RP-118.
+    #[test]
+    fn there_is_no_export_before_every_file_is_read() {
+        let mut core = Core::new();
+        core.media.insert("goals/a".into(), ClipInfo { length: 1000, ..Default::default() });
+        core.reading = Some((1, 2));
+        let mut h = Hub::new(core);
+        h.epoch = 1_700_000_000;
+        let id = h.connect();
+        assert_eq!(lines(&h.line(id, "MEDIA EXPORT Rink", 0)), ["503 MEDIA FAILED"]);
+        h.media_read(&MediaChange::default(), 1_000);
+        let out = h.line(id, "MEDIA EXPORT Rink", 5_000);
+        let v: Value = serde_json::from_str(lines(&out)[1]).unwrap();
+        assert_eq!((v["made"].as_u64(), v["songs"].as_array().unwrap().len()), (Some(1_700_000_005), 1));
     }
 
     /// Requirements: RP-117.
