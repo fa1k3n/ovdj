@@ -21,7 +21,8 @@ struct RcpMessage;
 class RcpViews : public QObject {
     Q_OBJECT
     /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, shuffle, resume,
-    /// mix (ms), show (in In-game and on the deck), played, total,
+    /// mix (ms), show (in In-game and on the deck), played, total, sounds (its song is what the arena hears, or would without
+    /// a pause: not one only previewed, nor one that another lane covers),
     /// mixes: [{st, name, missing, songs: [{clip, st}]}], what one press plays each (#98),
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
     /// on the lane in s, 0 when it plays to its end.
@@ -47,6 +48,8 @@ class RcpViews : public QObject {
     Q_PROPERTY(QStringList linked READ linked NOTIFY linkedChanged)
     /// Each song's own in and out points (#122), by clip: {in, out} in s, 0 for none.
     Q_PROPERTY(QVariantMap points READ points NOTIFY changed)
+    /// The song Media had last, to begin with when nothing plays (#138); empty at start.
+    Q_PROPERTY(QString mediaSong MEMBER m_mediaSong NOTIFY mediaSongChanged)
     /// A lane sounds, is paused or is covered.
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     /// The score bar of the header: {home, away, homeCode, awayCode, top, clock}.
@@ -188,6 +191,7 @@ signals:
     void scoreChanged();
     void waveformsChanged();
     void linkedChanged();
+    void mediaSongChanged();
     void toast(const QString &text);
     /// SESSION SAVE refused as the name is taken: "Replace it" is offered.
     void nameTaken(const QString &name);
@@ -211,6 +215,7 @@ private:
     QHash<QString, QVariantList> m_parts;
     void replace(const QString &addr, int entry, const QJsonObject &e, const QString &what);
     QStringList m_linked;
+    QString m_mediaSong;
     QString m_link;
     QString songTitle(const QString &clip) const;
     /// The mixes of a lane, from its state now.

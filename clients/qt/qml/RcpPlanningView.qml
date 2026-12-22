@@ -36,6 +36,8 @@ Item {
     property point hand
     // where it would land: {addr, before}, `before` a mix of that pad (or one past the last); null: nowhere
     property var target: null
+    // it is over the bin: let go there, it is taken off its lane (#138)
+    property bool binned: false
     // let go, and the server has not answered yet: it is drawn where it landed until then
     property bool landing: false
     Timer { id: landed; interval: 600; onTriggered: v.letGo() }
@@ -49,7 +51,7 @@ Item {
             if (h.addr && (!m || m.st === "p" || m.name !== h.name)) v.letGo()
         }
     }
-    function letGo() { target = null; held = null; landing = false; landed.stop(); if (line.item) line.item.letGo() }
+    function letGo() { target = null; binned = false; held = null; landing = false; landed.stop(); if (line.item) line.item.letGo() }
     // the other view: every second of a lane, to set how its songs meet
     readonly property bool byTime: AppSettings.timeline
     onByTimeChanged: letGo()
@@ -64,7 +66,7 @@ Item {
         running: !v.byTime && ((!!v.held && !v.landing) || !!v.lifted)
         onTriggered: {
             const p = rows.mapFromItem(v, v.hand.x, v.hand.y)
-            if (p.x < 0 || p.x > rows.width)
+            if (v.binned || p.x < 0 || p.x > rows.width)
                 return
             rows.contentY = v.scroll(rows.contentY, v.pull(p.y, rows.height) * .6, rows.contentHeight - rows.height)
             if (v.lifted)
@@ -83,6 +85,8 @@ Item {
             l.held = { kind: "new", addr: "", clip: held.clip, songs: held.songs, name: held.name, long: held.long }
             return l.aim(l.mapFromItem(v, p.x, p.y))
         }
+        binned = bin.holds(v, p)
+        if (binned) return
         for (let i = 0; i < lanes.count; ++i) {
             const l = lanes.itemAt(i), q = l.mapFromItem(v, p.x, p.y)
             if (l.contains(q) && rows.contains(rows.mapFromItem(v, p.x, p.y)))
@@ -92,6 +96,11 @@ Item {
     function drop() {
         if (byTime) { const l = line.item; held = null; return l.drop() }
         const h = held, t = target
+        if (h && binned) {
+            landing = true
+            landed.restart()
+            return RcpViews.removeMix(h.addr, h.mix)
+        }
         if (!h || !t || (h.addr === t.addr && (t.before === h.mix || t.before === h.mix + 1)))
             return letGo()
         landing = true
@@ -124,11 +133,13 @@ Item {
             if (!dragging && Math.hypot(m.x - from.x, m.y - from.y) > 8) {
                 dragging = true
                 v.held = what
+                if (what.addr) v.forceActiveFocus() // Esc is for what is in the hand, not for the music
             }
             if (dragging && v.held)
                 v.aim(mapToItem(v, m.x, m.y))
         }
-        onReleased: { if (dragging) v.drop(); else if (containsMouse) tapped(); dragging = false }
+        // where it is let go counts, also without a move to there first (touch)
+        onReleased: m => { if (dragging) { if (v.held) v.aim(mapToItem(v, m.x, m.y)); v.drop() } else if (containsMouse) tapped(); dragging = false }
         onCanceled: { dragging = false; v.letGo() }
     }
 
@@ -267,7 +278,8 @@ Item {
         anchors.fill: parent
         active: v.byTime
         anchors.bottomMargin: foot.height + 10
-        sourceComponent: RcpTimeline { inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
+        z: 1 // its bin stands over the buttons at the bottom
+        sourceComponent: RcpTimeline { under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {
@@ -338,7 +350,7 @@ Item {
                         }
                         return mixes.count
                     }
-                    Rectangle { x: 1; y: 10; width: 4; height: parent.height - 20; radius: 2; color: lane.tint }
+                    LaneBar { x: 1; y: 10; height: parent.height - 20; tint: lane.tint; lit: !!lane.s.sounds }
                     // the pad's name: dragged up and down, a double click names it
                     MouseArea {
                         id: head
@@ -390,8 +402,14 @@ Item {
                         visible: v.naming !== lane.s.addr
                         x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: 1
                         Txt { width: parent.width - 20; text: lane.s.name; px: 17; font.weight: Font.Bold; color: Rink.strong }
-                        Txt { objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 12; color: v.armed === lane.s.addr ? Rink.danger : Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
+                        PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; text: lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")
+                                      visible: !!lane.s.sounds && !(note.asked && note.tight) }
+                        Txt { id: note; objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 12; color: v.armed === lane.s.addr ? Rink.danger : Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
                               readonly property int n: lane.s.mixes.length
+                              // no room for both it and that the lane plays: that, until something is asked
+                              readonly property bool tight: v.laneH < 88
+                              readonly property bool asked: v.armed === lane.s.addr || mixed.over || kept.over || again.over
+                              visible: !lane.s.sounds || !tight || asked
                               readonly property bool many: lane.s.mixes.some(m => m.songs.length > 1)
                               // what the switch under the mouse does, else what is on the pad
                               text: v.armed === lane.s.addr ? qsTr("Click ✕ again: remove it all")
@@ -542,9 +560,19 @@ Item {
               text: list.count ? qsTr("Drag a song to a lane.") : search.isLink ? qsTr("Looking up the link …") : search.text ? qsTr("Nothing found.") : qsTr("The music folder is empty.") }
     }
 
+    RcpBin {
+        id: bin
+        objectName: "plan-bin"
+        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
+        up: !!v.held && !!v.held.addr && !v.landing
+        over: v.binned
+        text: qsTr("Take it off the lane"); note: v.held && v.held.songs.length > 1 ? qsTr("The songs stay in Media") : qsTr("The song stays in Media")
+    }
+
     // what the hand holds
     Rectangle {
         objectName: "plan-held"
+        rotation: v.binned ? -6 : 0
         visible: !!v.held && !v.landing
         x: v.hand.x + 8; y: v.hand.y + 12; z: 100 // beside the hand, so that the place it lands is seen
         width: lift.width + ghostName.width + 30; height: 68

@@ -336,6 +336,22 @@ private slots:
     }
 
     // Requirements: DC-44, DC-45
+    // the lane whose song the arena hears, or would without a pause (#138): not one we alone listen to, nor one covered
+    void soundsForTheArena() {
+        const auto home = [&](const QString &fg, const QString &sus) {
+            fake->channels = QJsonDocument::fromJson(QString(R"({"1":{"layers":{"60":{"name":"Home goal","foreground":%1,"suspended":%2,"background":null,"waiting":[],"played":[]}}}})").arg(fg, sus).toUtf8()).object();
+            push("LANE", R"({"seq":2,"layer":"1-60","name":"Home goal"})"); // it reads the lanes again
+        };
+        const auto sounds = [&](bool on) { return QTest::qWaitFor([&] { return laneOf("1-60").value("sounds").toBool() == on; }, 2000); };
+        QVERIFY(laneOf("1-60").value("sounds").toBool());
+        QVERIFY(!laneOf("1-20").value("sounds").toBool());
+        home(R"({"clip":"goals/rock-the-rink","preview":true})", "null");
+        QVERIFY(sounds(false));
+        home(R"({"clip":"goals/rock-the-rink","paused":true})", "null");
+        QVERIFY(sounds(true));
+        home("null", R"({"clip":"goals/rock-the-rink"})");
+        QVERIFY(sounds(false));
+    }
     void previewAndEndPoints() {
         views->preview("1-20", "pause/organ");
         QVERIFY(gotCommand("PLAY 1-20 pause/organ PREVIEW"));

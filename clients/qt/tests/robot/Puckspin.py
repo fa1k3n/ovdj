@@ -364,6 +364,11 @@ class Puckspin:
         self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, at=float(at), hold=True) is not None, None), 5)
 
     @keyword
+    def carry(self, to, at=0.5):
+        """Take what `Drag And Hold` holds on to the item `to`, and keep holding it."""
+        self._call("carry", name=to, at=float(at))
+
+    @keyword
     def let_go(self, over, at=0.5):
         """Let go of what `Drag And Hold` holds, over the item `over`."""
         self._call("drop", name=over, at=float(at))

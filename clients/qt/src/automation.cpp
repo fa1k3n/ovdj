@@ -235,6 +235,10 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             w->requestActivate();
             QCoreApplication::processEvents();
             it->forceActiveFocus();
+        } else if (!w->isActive()) {
+            // the main window, with the focus where the client has it
+            w->requestActivate();
+            QCoreApplication::processEvents();
         }
         if (mods) {
             // through the window system, as a real key: shortcuts see it (QTest is the public way in)
@@ -350,6 +354,13 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             send(QEvent::MouseMove, from + (dest - from) * i / steps, Qt::LeftButton);
         if (!req.value("hold").toBool()) // held: to look at the screen in the middle of a drag
             send(QEvent::MouseButtonRelease, dest, Qt::NoButton);
+        return {{"ok", true}};
+    }
+    if (op == "carry") {
+        // what a held drag holds goes on to the middle of the item, or `at`, and is still held
+        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() / 2));
+        QMouseEvent e(QEvent::MouseMove, p, p, it->window()->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, Qt::NoModifier, QPointingDevice::primaryPointingDevice());
+        QCoreApplication::sendEvent(it->window(), &e);
         return {{"ok", true}};
     }
     if (op == "drop") {

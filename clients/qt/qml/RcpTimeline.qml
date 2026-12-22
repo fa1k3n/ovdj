@@ -14,6 +14,7 @@ Item {
     readonly property var lane: pads.find(l => l.addr === open) || pads[0] || null
     readonly property string opened: lane ? lane.addr : ""
     property real inset: 0 // the tools begin here
+    property real under: 0 // the page goes on this far below
     property real drawer: 0 // and the lanes here
     // the lane being named, and what is written so far
     property string naming: ""
@@ -57,16 +58,18 @@ Item {
         if (o && (kind === "join" || kind === "end"))
             put(o.place, Math.max(o.start, o.end - 3 - (kind === "end" ? o.fade : f.song.join === "mix" ? f.song.joinSec : 0)))
     }
+    // takes away how the song find() gave follows the one before: a clean cut is left (true), and of a cut nothing. Two
+    // songs of Spotify have no cut between them
+    function unjoin(f) {
+        const clean = f.song.join !== "cut" && !(f.song.spotify && f.before.spotify)
+        RcpViews.setJoin(f.lane.addr, f.song.place, clean ? "cut" : "end", 0)
+        return clean
+    }
     // Delete: a crossfade or a delay becomes a clean cut, and a cut is taken away, so that each song has its own press
     function remove() {
         if (!cur || cur.st === "p") return
         const s = sel, o = cur.song
-        if (s.kind === "join") {
-            const clean = o.join !== "cut" && !(o.spotify && cur.before.spotify)
-            RcpViews.setJoin(s.addr, s.place, clean ? "cut" : "end", 0)
-            if (!clean) sel = null
-            return
-        }
+        if (s.kind === "join") { if (!unjoin(cur)) sel = null; return }
         if (s.kind === "end") return RcpViews.setFade(s.addr, s.place, 0)
         sel = null
         if (s.kind === "mix") RcpViews.removeMix(s.addr, cur ? cur.mix : lane.mixes.findIndex(m => m.songs.some(x => x.place === s.place)))
@@ -236,11 +239,13 @@ Item {
     onOpenedChanged: { sel = null; line = null; if (from && from.addr !== opened) { RcpViews.stopPreview(from.addr); from = null } }
     Component.onCompleted: Qt.callLater(fit)
 
-    // ---- the hand: {kind: "mix"|"song"|"new"|"tool", addr, mix, place, alone, clip, tool, sec, songs, name, long}
+    // ---- the hand: {kind: "mix"|"song"|"join"|"new"|"tool", addr, mix, place, alone, clip, tool, sec, songs, name, long}
     property var held: null
     property point hand
     // where it lands: {addr, before, place, joined, x}: before mix `before`, or as the song `place`, into a mix
     property var target: null
+    // it is over the bin: let go there, it is taken off its lane (#138)
+    property bool binned: false
     property bool landing: false
     property var dropped: null
     Timer { id: landed; interval: 600; onTriggered: t.letGo() }
@@ -253,13 +258,15 @@ Item {
             const h = t.held
             if (!h || t.landing) return t.letGo()
             const l = h.addr ? t.pads.find(x => x.addr === h.addr) : null, m = l ? l.mixes[h.mix] : null
-            if (h.addr && (!m || m.st === "p" || (h.kind === "song" ? !m.songs.some(s => s.place === h.place && s.name === h.name) : m.name !== h.name))) t.letGo()
+            if (h.addr && (!m || m.st === "p" || (h.kind === "song" || h.kind === "join" ? !m.songs.some(s => s.place === h.place && s.name === h.songs[0].name) : m.name !== h.name))) t.letGo()
         }
     }
-    function letGo() { target = null; held = null; landing = false; landed.stop() }
+    function letGo() { target = null; binned = false; held = null; landing = false; landed.stop() }
     function aim(p) {
         hand = p
         target = null
+        binned = bin.holds(t, p)
+        if (binned || !held || held.kind === "join") return // a transition goes nowhere but into the bin
         for (let i = 0; i < lanes.count; ++i) {
             const l = lanes.itemAt(i)
             if (l.contains(l.mapFromItem(t, p.x, p.y)) && rows.contains(rows.mapFromItem(t, p.x, p.y)))
@@ -268,6 +275,15 @@ Item {
     }
     function drop() {
         const h = held, g = target
+        if (h && binned) {
+            landing = true
+            landed.restart()
+            sel = null
+            if (h.kind === "mix") RcpViews.removeMix(h.addr, h.mix)
+            else if (h.kind === "song") RcpViews.removeAlone(h.addr, h.place)
+            else { const f = find(h.addr, h.place); if (f && f.before) unjoin(f) }
+            return
+        }
         if (!h || !g)
             return letGo()
         if (h.addr === g.addr && !g.joined && (h.kind === "mix" || h.alone) && (g.before === h.mix || g.before === h.mix + 1))
@@ -290,6 +306,7 @@ Item {
         interval: 16; repeat: true
         running: !!t.held && !t.landing
         onTriggered: {
+            if (t.binned) return
             const p = rows.mapFromItem(t, t.hand.x, t.hand.y)
             rows.contentY = Math.max(0, Math.min(Math.max(0, rows.contentHeight - rows.height), rows.contentY + 10 * t.pull(p.y, rows.height)))
             const l = t.target ? lanes.itemAt(t.pads.findIndex(x => x.addr === t.target.addr)) : null
@@ -327,10 +344,11 @@ Item {
         onPressed: m => { from = Qt.point(m.x, m.y); dragging = false; if (t.landing) t.letGo() }
         onPositionChanged: m => {
             if (!pressed || !movable) return
-            if (!dragging && Math.hypot(m.x - from.x, m.y - from.y) > 8) { dragging = true; t.held = what }
+            if (!dragging && Math.hypot(m.x - from.x, m.y - from.y) > 8) { dragging = true; t.held = what; if (what.addr || what.kind === "tool") t.forceActiveFocus() } // Esc is for what is in the hand, not for the music
             if (dragging && t.held) t.aim(mapToItem(t, m.x, m.y))
         }
-        onReleased: { if (dragging) t.drop(); else if (containsMouse) tapped(); dragging = false }
+        // where it is let go counts, also without a move to there first (touch)
+        onReleased: m => { if (dragging) { if (t.held) t.aim(mapToItem(t, m.x, m.y)); t.drop() } else if (containsMouse) tapped(); dragging = false }
         onCanceled: { dragging = false; t.letGo() }
     }
 
@@ -382,6 +400,7 @@ Item {
         property string text
         property bool on: false
         property bool sized: false // chosen, it is made longer and shorter by its ends
+        property var what: null // dragged, this is in the hand
         signal clicked()
         signal by(real sec)
         readonly property real side: on && sized ? 26 : 0
@@ -389,7 +408,7 @@ Item {
         color: on ? Rink.acc : RcpLook.bg
         border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.strong, Rink.panel, .5)
         Txt { id: words; anchors.centerIn: parent; text: pill.text; px: 12; font.weight: Font.Bold; color: pill.on ? Rink.accInk : Rink.strong }
-        MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: pill.clicked() }
+        Grab { anchors.fill: parent; anchors.margins: -3; what: pill.what; movable: !!what; cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor; onTapped: pill.clicked() }
         Repeater {
             model: pill.side ? [-.1, .1] : []
             Rectangle {
@@ -633,7 +652,7 @@ Item {
                         const f = chosen && t.at ? t.find(s.addr, t.at.place) : null, g = f ? geo[f.mix] : null
                         return g ? g.x + g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale : -1
                     }
-                    Rectangle { x: 1; y: 10; width: 4; height: parent.height - 2 * y; radius: 2; color: row.tint }
+                    LaneBar { x: 1; y: 10; height: parent.height - 2 * y; tint: row.tint; lit: !!row.s.sounds }
                     // a double click on the name writes another: the pad's, everywhere
                     Field {
                         objectName: row.objectName + "-name"
@@ -651,6 +670,7 @@ Item {
                         visible: t.naming !== row.s.addr
                         x: 16; width: 112; anchors.verticalCenter: parent.verticalCenter; spacing: 1
                         Txt { width: parent.width; text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
+                        PlayingMark { objectName: row.objectName + "-playing"; visible: !!row.s.sounds; tint: row.tint; moving: !row.s.paused; text: row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING") }
                         // what the switch under the mouse does, else what is on the lane
                         Txt { objectName: row.objectName + "-note"; visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
                               text: mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
@@ -746,6 +766,8 @@ Item {
                                         readonly property bool picked: !!t.cur && row.chosen && t.sel.kind === "song" && t.sel.place === o.place
                                         readonly property real joinSec: p !== o && p.join > 0 ? p.join : o.joinSec
                                         readonly property bool joinPicked: !!t.cur && row.chosen && t.sel.kind === "join" && t.sel.place === o.place
+                                        readonly property var joinHeld: mix.playing || !index ? null
+                                            : ({ kind: "join", addr: row.s.addr, mix: mix.index, place: o.place, songs: [o], ends: o.join === "cut" || (o.spotify && mix.m.songs[index - 1].spotify), name: o.join === "mix" ? qsTr("Crossfade") : o.join === "delay" ? qsTr("Delay") : qsTr("Cut"), long: 0 })
                                         readonly property real fade: p !== o && p.fade !== undefined ? p.fade : o.fade
                                         objectName: "tl-" + row.s.addr + "-song-" + o.place
                                         property string text: o.name + " " + Util.fmt1(p.start) + "–" + Util.fmt1(p.end)
@@ -839,8 +861,8 @@ Item {
                                             visible: piece.index > 0
                                             x: piece.o.join === "delay" ? -w : piece.o.join === "mix" ? 0 : -3
                                             width: piece.o.join === "cut" ? 6 : w; height: parent.height; z: 5
-                                            MouseArea { visible: !t.cutting && !mix.playing; anchors.fill: parent; anchors.leftMargin: piece.o.join === "mix" ? 11 : -3; anchors.rightMargin: piece.o.join === "mix" ? 11 : -3
-                                                        cursorShape: Qt.PointingHandCursor; onClicked: t.pick(row.s.addr, piece.o.place, "join") }
+                                            Grab { visible: !t.cutting && !mix.playing; anchors.fill: parent; anchors.leftMargin: piece.o.join === "mix" ? 11 : -3; anchors.rightMargin: piece.o.join === "mix" ? 11 : -3
+                                                   what: piece.joinHeld; movable: !!what; cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor; onTapped: t.pick(row.s.addr, piece.o.place, "join") }
                                             Rectangle { visible: piece.joinPicked; anchors.fill: parent; radius: 6; color: Qt.alpha(Rink.strong, piece.o.join === "cut" ? 1 : .12); border.width: 3; border.color: Rink.strong }
                                             MouseArea {
                                                 objectName: way.objectName + "-edge"
@@ -894,6 +916,7 @@ Item {
                                             anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
                                             text: piece.o.join === "mix" ? qsTr("Crossfade %1").arg(t.sec(piece.joinSec)) : piece.o.join === "delay" ? qsTr("Delay %1").arg(t.sec(piece.joinSec)) : qsTr("Cut")
                                             on: piece.joinPicked
+                                            what: piece.joinHeld
                                             sized: piece.o.join !== "cut" && !mix.playing
                                             onBy: d => RcpViews.setJoin(row.s.addr, piece.o.place, piece.o.join, Math.max(.1, piece.o.joinSec + d))
                                             onClicked: t.pick(row.s.addr, piece.o.place, "join")
@@ -959,9 +982,21 @@ Item {
     Timer { id: hold; interval: 500; onTriggered: t.edge = null }
     Connections { target: RcpViews; function onLanesChanged() { if (hold.running) { hold.stop(); t.edge = null } } }
 
+    RcpBin {
+        id: bin
+        objectName: "tl-bin"
+        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: -t.under
+        up: !!t.held && !!t.held.addr && !t.landing
+        over: t.binned
+        readonly property var h: t.held || ({ kind: "", songs: [], ends: false })
+        text: h.kind !== "join" ? qsTr("Take it off the lane") : qsTr("Take the transition away")
+        note: h.kind !== "join" ? (h.songs.length > 1 ? qsTr("The songs stay in Media") : qsTr("The song stays in Media")) : h.ends ? qsTr("Each song gets a press of its own") : qsTr("The songs meet with a clean cut")
+    }
+
     // what the hand holds
     Rectangle {
         objectName: "tl-held"
+        rotation: t.binned ? -6 : 0
         visible: !!t.held && t.held.kind !== "new" && !t.landing
         x: t.hand.x + 8; y: t.hand.y + 12; z: 100; width: what.implicitWidth + 28; height: 34; radius: 9
         color: RcpLook.bg; opacity: .94; border.width: 2; border.color: Rink.acc
