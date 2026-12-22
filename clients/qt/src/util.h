@@ -24,6 +24,10 @@ public:
     Q_INVOKABLE static QString fmt(double secs);
     /// 75.4 → "1:15.4"
     Q_INVOKABLE static QString fmt1(double secs);
+    /// What is typed as a time, s: "1:15.4", "75.4", "17,5 s"; −1 when it is none.
+    Q_INVOKABLE static double seconds(const QString &text);
+    /// What is typed as a level, dB: "+3", "−2,5 dB"; NaN when it is none.
+    Q_INVOKABLE static double decibels(const QString &text);
     /// Seconds since 1970 → a short local date and time.
     Q_INVOKABLE static QString when(qint64 secs);
     Q_INVOKABLE static QString coverUrl(const QString &title, bool played);

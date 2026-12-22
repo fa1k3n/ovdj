@@ -21,6 +21,8 @@ private slots:
         QVERIFY(s.covers());
         QCOMPARE(s.rcpAddress(), Settings::DefaultRcp);
         QVERIFY(!s.deck());
+        QVERIFY(s.mediaLanes()); // a new user sees where songs go (DC-76)
+        QCOMPARE(s.songHeight(), 100);
     }
     void remembersTheChoices() {
         {
@@ -29,6 +31,8 @@ private slots:
             s.setSkin("light");
             s.setFullScreen(true);
             s.setCovers(false);
+            s.setMediaLanes(false);
+            s.setSongHeight(5); // never so low that it is gone
             s.setRcpAddress("nuc.local");
             QSignalSpy deck(&s, &Settings::deckChanged);
             s.setDeck(true);
@@ -39,6 +43,8 @@ private slots:
         QCOMPARE(again.skin(), "light");
         QVERIFY(again.fullScreen());
         QVERIFY(!again.covers());
+        QVERIFY(!again.mediaLanes());
+        QCOMPARE(again.songHeight(), 30);
         QCOMPARE(again.rcpAddress(), "nuc.local:5270");
         QVERIFY(again.deck());
     }

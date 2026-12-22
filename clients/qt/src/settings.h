@@ -19,6 +19,9 @@ class Settings : public QObject {
     Q_PROPERTY(int laneHeight READ laneHeight WRITE setLaneHeight NOTIFY laneHeightChanged)
     /// Planning's drawer of songs is open.
     Q_PROPERTY(bool library READ library WRITE setLibrary NOTIFY libraryChanged)
+    /// Media's column of lanes is shown (#132), and how much of its room the song's waveform takes, %.
+    Q_PROPERTY(bool mediaLanes READ mediaLanes WRITE setMediaLanes NOTIFY mediaLanesChanged)
+    Q_PROPERTY(int songHeight READ songHeight WRITE setSongHeight NOTIFY songHeightChanged)
     /// Planning's timeline instead of its covers (#98).
     Q_PROPERTY(bool timeline READ timeline WRITE setTimeline NOTIFY timelineChanged)
     Q_PROPERTY(bool covers READ covers WRITE setCovers NOTIFY coversChanged)
@@ -41,6 +44,10 @@ public:
     void setLaneHeight(int px);
     bool library() const { return m_library; }
     void setLibrary(bool on);
+    bool mediaLanes() const { return m_mediaLanes; }
+    void setMediaLanes(bool on);
+    int songHeight() const { return m_songHeight; }
+    void setSongHeight(int percent);
     bool timeline() const { return m_timeline; }
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
@@ -86,6 +93,8 @@ signals:
     void coversChanged();
     void timelineChanged();
     void libraryChanged();
+    void mediaLanesChanged();
+    void songHeightChanged();
     void laneHeightChanged();
     void deckChanged();
     void deckSkinChanged();
@@ -101,6 +110,8 @@ private:
     bool m_covers;
     bool m_timeline;
     bool m_library;
+    bool m_mediaLanes;
+    int m_songHeight;
     int m_laneHeight;
     bool m_deck;
     QString m_deckSkin;

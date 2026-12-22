@@ -31,11 +31,11 @@ In the Set list each pad is a lane of what its presses play. Songs and whole mix
 Its timeline shows the lanes by the second. Drop a crossfade or a delay between two songs to make them a mix, cut a song in two
 with the scissors, drag where songs start and end, delete what you select, and press Space to hear it.
 
-![Media: the music library, a song's own in and out points on its waveform, and the lanes to add it to](assets/media.png)
+![Media: the music library, the lanes, and one song as an editor; the chosen part is dragged onto a lane](assets/media.png)
 
-In Media you find a song of the music folder or a Spotify link, listen to it and set where it begins and ends. Those
-in and out points belong to the song: it has them in every lane it is added to, and there each place can still be cut
-shorter on its own.
+In Media you find a song of the music folder or a Spotify link and listen to it. Drag across its waveform to choose what
+plays, drag the yellow line for its level, and drag the chosen part onto a lane. The in and out points belong to the song:
+it has them in every lane it is added to, and there each place can still be cut shorter on its own.
 
 ## How it fits together
 

@@ -20,6 +20,8 @@ Settings::Settings(QObject *parent)
     m_covers = m_store.value("covers", true).toBool();
     m_timeline = m_store.value("timeline", false).toBool();
     m_library = m_store.value("library", true).toBool();
+    m_mediaLanes = m_store.value("mediaLanes", true).toBool();
+    m_songHeight = qBound(30, m_store.value("songHeight", 100).toInt(), 100);
     m_laneHeight = qBound(44, m_store.value("laneHeight", 120).toInt(), 260);
     m_deck = m_store.value("deck", false).toBool();
     // the deck's look was the old helper's own file (before #81): taken over once
@@ -79,6 +81,23 @@ void Settings::setLibrary(bool on) {
     m_library = on;
     m_store.setValue("library", on);
     emit libraryChanged();
+}
+
+void Settings::setMediaLanes(bool on) {
+    if (on == m_mediaLanes)
+        return;
+    m_mediaLanes = on;
+    m_store.setValue("mediaLanes", on);
+    emit mediaLanesChanged();
+}
+
+void Settings::setSongHeight(int percent) {
+    percent = qBound(30, percent, 100);
+    if (percent == m_songHeight)
+        return;
+    m_songHeight = percent;
+    m_store.setValue("songHeight", percent);
+    emit songHeightChanged();
 }
 
 void Settings::setTimeline(bool on) {

@@ -294,29 +294,6 @@ Item {
         onCanceled: { dragging = false; t.letGo() }
     }
 
-    // A part of a song's sound; a flat line for Spotify, which gives none ahead of time.
-    component Wave: Canvas {
-        property string song
-        property real from: 0
-        property real to: 0
-        property color tint
-        property var key: [song, from, to, tint, width, height]
-        onKeyChanged: requestPaint()
-        Connections { target: RcpViews; function onWaveformsChanged() { requestPaint() } }
-        onPaint: {
-            const c = getContext("2d"), mid = height / 2, n = Math.floor(width / 3)
-            c.clearRect(0, 0, width, height)
-            c.fillStyle = tint
-            const p = n > 0 ? RcpViews.wavePart(song, from, to, n) : []
-            if (!p.length)
-                return c.fillRect(0, mid - 1, width, 2)
-            for (let i = 0; i < n; ++i) {
-                const h = Math.max(1, p[i] / 100 * (height - 4))
-                c.fillRect(i * 3, mid - h / 2, 2, h)
-            }
-        }
-    }
-
     component Curve: Canvas {
         property color ink: Rink.strong
         property bool cross: false // both songs, else one that goes down
@@ -416,48 +393,7 @@ Item {
     Row {
         id: looks
         anchors.right: parent.right; z: 50; height: 40; spacing: 8
-        component Tool: Item {
-            id: tool
-            property alias icon: pic.name
-            property string tip
-            property bool on: false
-            signal clicked()
-            width: 32; height: 38
-            Rectangle { anchors.centerIn: parent; width: 30; height: 30; radius: 7; color: tool.on ? Rink.mix(Rink.acc, Rink.panel, .3) : over.containsMouse ? Rink.line : "transparent" }
-            RcpIcon { id: pic; anchors.centerIn: parent; size: 18; stroke: 2; color: tool.on || over.containsMouse ? Rink.strong : Rink.mute }
-            MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tool.clicked() }
-            Tip { on: over.containsMouse && !tool.on; text: tool.tip }
-        }
-        component SlideEnd: Txt {
-            id: end
-            signal clicked()
-            width: 24; height: 38; horizontalAlignment: Text.AlignHCenter; px: 18; color: press.containsMouse ? Rink.strong : Rink.mute
-            MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: end.clicked() }
-        }
-        // a thin line with a round handle, − and + at its ends; `at` from 0 to 1
-        component Slide: Row {
-            id: slide
-            property string name
-            property real at
-            property real step: .06
-            signal to(real at)
-            SlideEnd { objectName: slide.name + "-less"; text: "−"; onClicked: slide.to(Math.max(0, slide.at - slide.step)) }
-            Item {
-                objectName: slide.name
-                width: t.width > 1300 ? 130 : 90; height: 38
-                Rectangle { y: 18; width: parent.width; height: 2; radius: 1; color: Rink.mix(Rink.mute, Rink.panel, .5) }
-                Rectangle { x: slide.at * (parent.width - width); y: 13; width: 12; height: 12; radius: 6; color: pull.containsMouse || pull.pressed ? Rink.strong : Rink.mute }
-                MouseArea {
-                    id: pull
-                    anchors.fill: parent; hoverEnabled: true; preventStealing: true; cursorShape: Qt.PointingHandCursor
-                    function go(x) { slide.to(Math.max(0, Math.min(1, (x - 6) / (width - 12)))) }
-                    onPressed: m => go(m.x)
-                    onPositionChanged: m => { if (pressed) go(m.x) }
-                }
-            }
-            SlideEnd { objectName: slide.name + "-more"; text: "+"; onClicked: slide.to(Math.min(1, slide.at + slide.step)) }
-        }
-        Tool {
+        LookTool {
             objectName: "tl-view"
             icon: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"; tip: qsTr("Lane height: or Shift and the wheel, or drag a lane's lower edge")
             on: heights.visible
@@ -469,14 +405,14 @@ Item {
                 background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
                 contentItem: Column {
                     Txt { text: qsTr("Lane height"); px: 13; color: Rink.mute; leftPadding: 6 }
-                    Slide { name: "tl-height"; at: (t.tall - 44) / 216; step: .12; onTo: x => t.size(44 + 216 * x) }
+                    Slide { name: "tl-height"; long: t.width > 1300 ? 130 : 90; at: (t.tall - 44) / 216; step: .12; onTo: x => t.size(44 + 216 * x) }
                 }
             }
         }
         Rectangle { width: 1; height: 22; y: 8; color: RcpLook.line }
-        Tool { objectName: "tl-whole"; icon: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"; tip: qsTr("The whole lane (Shift+Z); again: back"); on: !!t.before; onClicked: t.whole() }
-        Tool { objectName: "tl-detail"; icon: "M10 4a6 6 0 1 0 .01 0M14.5 14.5L20 20M10 7.5v5M7.5 10h5"; tip: qsTr("Close to what is selected"); onClicked: t.detail() }
-        Slide { name: "tl-zoom"; at: Math.log(t.scale / t.least) / Math.log(t.most / t.least); onTo: x => t.zoom(t.least * Math.pow(t.most / t.least, x) / t.scale) }
+        LookTool { objectName: "tl-whole"; icon: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"; tip: qsTr("The whole lane (Shift+Z); again: back"); on: !!t.before; onClicked: t.whole() }
+        LookTool { objectName: "tl-detail"; icon: "M10 4a6 6 0 1 0 .01 0M14.5 14.5L20 20M10 7.5v5M7.5 10h5"; tip: qsTr("Close to what is selected"); onClicked: t.detail() }
+        Slide { name: "tl-zoom"; long: t.width > 1300 ? 130 : 90; at: Math.log(t.scale / t.least) / Math.log(t.most / t.least); onTo: x => t.zoom(t.least * Math.pow(t.most / t.least, x) / t.scale) }
     }
 
     // ---- the lanes
