@@ -1,5 +1,5 @@
-//! RinkDJ Control Protocol (RCP), draft 0.1: a CasparCG/AMCP-style text protocol between RinkDJ screens and
-//! the RinkDJ server. The spec is the "RinkDJ Control Protocol (RCP) specification" doc.
+//! Rink Control Protocol (RCP), draft 0.1: a CasparCG/AMCP-style text protocol between OV DJ screens and
+//! the OV DJ server. The spec is the "Rink Control Protocol (RCP) specification" doc.
 //!
 //! Three layers, kept apart (the handover's main point):
 //! - [`core`]: lanes, what they hold and the mixer levels. It takes a command, the time and the state, and gives a reply,
@@ -42,4 +42,4 @@ pub mod wave;
 /// The protocol version that HELLO accepts.
 pub const PROTOCOL: &str = "0.1";
 /// What VERSION and HELLO report.
-pub const SERVER: &str = "RinkDJ 0.1";
+pub const SERVER: &str = "OV DJ 0.1";

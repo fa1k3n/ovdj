@@ -1,7 +1,7 @@
 # Unit tests (Qt Test). The Robot tests are in robot/ and run against the built client and the RCP server.
 foreach(t util images settings skins automation spotifycatcher rcpclient rcpcompleter rcplog deckkeys deckrender streamdeck rcprules keyedmodel rcpgame rcpviews landscape)
     qt_add_executable(tst_${t} tst_${t}.cpp)
-    target_link_libraries(tst_${t} PRIVATE rinkdj_core Qt6::Test)
+    target_link_libraries(tst_${t} PRIVATE puckspin_core Qt6::Test)
     target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../qml")
     add_test(NAME ${t} COMMAND tst_${t})
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
@@ -20,6 +20,6 @@ foreach(file ${robot_suites})
     add_test(NAME robot-${suite} COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh
              --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot-results/${suite} --suite ${suite})
     set_tests_properties(robot-${suite} PROPERTIES LABELS robot TIMEOUT 600 FIXTURES_REQUIRED robot-venv
-        ENVIRONMENT "RINKDJ_DESKTOP=$<TARGET_FILE:rinkdj-desktop>;RINKDJ_PORTS=${port}-${last}")
+        ENVIRONMENT "PUCKSPIN_DESKTOP=$<TARGET_FILE:puckspin>;PUCKSPIN_PORTS=${port}-${last}")
     math(EXPR port "${port} + 1500")
 endforeach()

@@ -1,4 +1,4 @@
-// RinkDJ's web screen: the in-game view and the OVR prompter. It speaks RCP, as every screen does; a browser cannot
+// Puckspin's web screen: the in-game view and the OVR prompter. It speaks RCP, as every screen does; a browser cannot
 // open a TCP connection, so here the same lines travel in a WebSocket.
 // It draws only from the server's state (SUBSCRIBE, INFO, MATCH LOG) and its events, never from its own presses.
 'use strict';
@@ -525,9 +525,9 @@ function main() {
         localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
         err.textContent = '';
         await start();
-      } else if (r.code === 503) err.textContent = 'Too many wrong PINs. Wait for the next PIN on the RinkDJ computer (at most 5 minutes).';
-      else err.textContent = 'Wrong PIN. It changes every 5 minutes and after each pairing: check the RinkDJ computer.';
-    } catch (x) { err.textContent = 'Not connected to RinkDJ. Trying again…'; }
+      } else if (r.code === 503) err.textContent = 'Too many wrong PINs. Wait for the next PIN on the Puckspin computer (at most 5 minutes).';
+      else err.textContent = 'Wrong PIN. It changes every 5 minutes and after each pairing: check the Puckspin computer.';
+    } catch (x) { err.textContent = 'Not connected to Puckspin. Trying again…'; }
     $('pairgo').disabled = false;
   };
 
@@ -542,7 +542,7 @@ function main() {
   $('pairother').onclick = async () => {
     const out = $('pinout');
     out.hidden = false;
-    out.textContent = 'Asking RinkDJ…';
+    out.textContent = 'Asking Puckspin…';
     try {
       const r = await send('PAIR');
       const p = r.code === 201 ? JSON.parse(r.line) : null;
@@ -905,7 +905,7 @@ function main() {
     document.body.classList.toggle('light', local.skin === 'light');
     $('down').hidden = S.up || pairing;
     document.body.classList.toggle('offline', !S.up);
-    $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to RinkDJ… The screen shows what it last knew.';
+    $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to Puckspin… The screen shows what it last knew.';
     const conn = $('conn');
     conn.textContent = S.up ? 'Connected' : wasUp ? 'Offline' : 'Connecting…';
     conn.className = 'conn' + (S.up ? ' ok' : '');

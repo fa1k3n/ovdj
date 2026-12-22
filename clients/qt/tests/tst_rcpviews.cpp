@@ -67,7 +67,7 @@ public:
         const QString chans = QJsonDocument(QJsonObject{{"channels", channels}}).toJson(QJsonDocument::Compact);
         QString out;
         if (name == "HELLO")
-            out = res + "201 HELLO OK\r\n{\"server\":\"RinkDJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
+            out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
         else if (name == "SUBSCRIBE")
             out = res + "201 SUBSCRIBE OK\r\n" + chans.chopped(1) + ",\"seq\":0,\"rev\":1,\"session\":" + session +
                   ",\"match\":{\"home\":{\"name\":\"Norrtuna HC\",\"code\":\"NOR\"},\"away\":null,\"score\":{\"home\":2,\"away\":1},\"period\":2},"
@@ -150,9 +150,9 @@ class TestRcpViews : public QObject {
 private slots:
     void initTestCase() { QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path()); }
     void init() {
-        QFile::remove(dir.path() + "/rinkdj/desktop.ini");
+        QFile::remove(dir.path() + "/puckspin/desktop.ini");
         QDir(presets()).removeRecursively();
-        qputenv("RINKDJ_PRESETS", presets().toUtf8());
+        qputenv("PUCKSPIN_PRESETS", presets().toUtf8());
         fake = new FakeServer;
         client = new RcpClient;
         client->setName("desktop-test");

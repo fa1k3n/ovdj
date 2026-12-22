@@ -1,8 +1,8 @@
-//! `rinkdj-rcp`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
+//! `ovdj`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
 //! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock. With it,
 //! each channel plays on its outputs from `default.toml` (#58; `--list-outputs` lists them) and the songs'
 //! positions and ends come from the samples played.
-//! The venue (channels, ports, the media folder, OVR) comes from `default.toml` in `$XDG_CONFIG_HOME/rinkdj`, or
+//! The venue (channels, ports, the media folder, OVR) comes from `default.toml` in `$XDG_CONFIG_HOME/ovdj`, or
 //! `--config FILE`; nothing is built in, so without one the server has no channels and no lanes (#47). The clips
 //! come from the media folder (`--media` or `default.toml`), scanned and watched; without one, a few demo clips.
 //!
@@ -28,15 +28,14 @@ use rcp::server::{AudioOut, Shared, serve_with};
 use rcp::sound::Locate;
 use tokio::net::TcpListener;
 
-const HELP: &str =
-    "rinkdj-rcp [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
+const HELP: &str = "ovdj [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
-rinkdj-rcp --list-outputs
-  --config  the venue instead of ~/.config/rinkdj/default.toml (see default.example.toml); the options below
+ovdj --list-outputs
+  --config  the venue instead of ~/.config/ovdj/default.toml (see default.example.toml); the options below
             override it. Without either: no channels and no lanes
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
   --data    where the state, the sessions, the media index, the Spotify login and the paired screens are kept
-            (default ~/.local/share/rinkdj)
+            (default ~/.local/share/ovdj)
   --listen  RCP over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
   --ws      RCP over WebSocket, path /rcp (default 127.0.0.1:5271; 0.0.0.0:5271 for other computers)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
@@ -66,6 +65,10 @@ async fn main() -> std::io::Result<()> {
     let (mut config_file, mut media_dir, mut data_dir, mut listen, mut ws, mut sound) = (None, None, None, None, None, false);
     let (mut ovr, mut game, mut web) = (false, None, None::<PathBuf>);
     let mut sp = Sp::default();
+    // the files of the old name, once (#136)
+    for m in rcp::config::move_old_name() {
+        eprintln!("moved {m} (RinkDJ is now OV DJ)");
+    }
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_else(|| exit_help());
@@ -101,7 +104,7 @@ async fn main() -> std::io::Result<()> {
     let ovr = ovr || config.ovr.follow;
     let game = game.or(config.ovr.game.clone());
     if sound && !cfg!(feature = "sound") {
-        eprintln!("--sound: this rinkdj-rcp is built without the `sound` feature");
+        eprintln!("--sound: this ovdj is built without the `sound` feature");
         std::process::exit(2);
     }
     let mut core = Core::with_channels(config.channel_ids());
@@ -175,18 +178,18 @@ async fn main() -> std::io::Result<()> {
     // The OVR connection as at the first start; a saved state says otherwise.
     hub.game.on = ovr;
     match loaded {
-        rinkdj_store::Loaded::Ok(st) => {
+        ovdj_store::Loaded::Ok(st) => {
             eprintln!("state from {}", data.join(rcp::state::STATE_FILE).display());
             restored = hub.restore(st);
         }
-        rinkdj_store::Loaded::Recovered(st, why) => {
+        ovdj_store::Loaded::Recovered(st, why) => {
             restored = hub.restore(st);
             hub.warn(why);
         }
-        rinkdj_store::Loaded::Broken(why) => {
+        ovdj_store::Loaded::Broken(why) => {
             hub.warn(format!("{why}. Started with no lanes: load a saved session."));
         }
-        rinkdj_store::Loaded::Missing => {}
+        ovdj_store::Loaded::Missing => {}
     }
     hub.game.poller = cfg!(feature = "ovr");
     eprintln!("the OVR connection is {}", if hub.game.on { "on" } else { "off" });
@@ -208,7 +211,7 @@ async fn main() -> std::io::Result<()> {
         None => Box::new(rcp::sound::Folder(".".into())),
     };
     if (sp.sim || sp.client_id.is_some() || sp.window) && !cfg!(feature = "spotify") {
-        eprintln!("--spotify-…: this rinkdj-rcp is built without the `spotify` feature");
+        eprintln!("--spotify-…: this ovdj is built without the `spotify` feature");
         std::process::exit(2);
     }
     let player = start_spotify(&sp, config.data(), &ws);
@@ -260,7 +263,7 @@ async fn main() -> std::io::Result<()> {
     if cfg!(feature = "ovr") {
         follow(shared.clone());
     } else if ovr {
-        eprintln!("--ovr: this rinkdj-rcp is built without the `ovr` feature");
+        eprintln!("--ovr: this ovdj is built without the `ovr` feature");
         std::process::exit(2)
     }
     if let Some(mut rx) = reports {
@@ -456,7 +459,7 @@ fn list_outputs() -> ! {
 
 #[cfg(not(feature = "sound"))]
 fn list_outputs() -> ! {
-    eprintln!("--list-outputs: this rinkdj-rcp is built without the `sound` feature");
+    eprintln!("--list-outputs: this ovdj is built without the `sound` feature");
     std::process::exit(2)
 }
 

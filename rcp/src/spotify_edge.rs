@@ -1,4 +1,4 @@
-//! The Spotify edge (feature `spotify`): the hub's Spotify jobs carried out with rinkdj-spotify, Spotify's status
+//! The Spotify edge (feature `spotify`): the hub's Spotify jobs carried out with ovdj-spotify, Spotify's status
 //! and failures handed to the hub, and the player page with its WebSocket served at `/spotify/player` on the
 //! RCP WebSocket's port. The sound of Spotify's player is a source in the sound edge ([`crate::sound`]).
 

@@ -260,7 +260,7 @@ impl Spotify {
         if let Some(id) = &self.opts.client_id {
             return Ok((id.clone(), webapi::SCOPES));
         }
-        Err("RinkDJ needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start rinkdj-rcp once with --spotify-client-id <its Client ID>.".into())
+        Err("OV DJ needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start ovdj once with --spotify-client-id <its Client ID>.".into())
     }
 
     async fn logged_in(self: Arc<Self>, client_id: String, t: oauth2::basic::BasicTokenResponse) {
@@ -298,11 +298,11 @@ impl Spotify {
                 continue;
             }
             let text = match self.code(&path) {
-                Ok(()) => "You are logged in to Spotify. You can close this page and go back to RinkDJ.".to_string(),
+                Ok(()) => "You are logged in to Spotify. You can close this page and go back to OV DJ.".to_string(),
                 Err(e) => e,
             };
             let body = format!(
-                "<!doctype html><meta charset=utf-8><title>RinkDJ</title><body style=\"font:18px sans-serif;margin:3em\"><p>{}</p>",
+                "<!doctype html><meta charset=utf-8><title>OV DJ</title><body style=\"font:18px sans-serif;margin:3em\"><p>{}</p>",
                 text.replace('<', "&lt;")
             );
             let _ = s
@@ -600,7 +600,7 @@ impl Spotify {
             return;
         };
         let Some(bin) = browser::find() else {
-            self.set("error", self.who(), Some("Firefox is needed to play Spotify. Install it and restart RinkDJ.".into()), None);
+            self.set("error", self.who(), Some("Firefox is needed to play Spotify. Install it and restart OV DJ.".into()), None);
             return;
         };
         let tap = match tap::open(self.pcm.clone()) {
@@ -822,7 +822,7 @@ mod tests {
     const ID: &str = "4uLU6hMCjMI75M1A2tKUQC";
 
     fn temp(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("rinkdj-test-{name}-{}", std::process::id()))
+        std::env::temp_dir().join(format!("ovdj-test-{name}-{}", std::process::id()))
     }
 
     #[test]

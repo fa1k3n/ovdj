@@ -1,5 +1,5 @@
-# The build environment of RinkDJ for one Fedora release, for packaging/laptop-build.sh.
+# The build environment of Puckspin for one Fedora release, for packaging/laptop-build.sh.
 ARG release=44
 FROM registry.fedoraproject.org/fedora:${release}
-COPY rinkdj.spec /tmp/rinkdj.spec
-RUN dnf -y -q install rpm-build dnf-plugins-core binutils && dnf -y -q builddep /tmp/rinkdj.spec && dnf clean all
+COPY puckspin.spec /tmp/puckspin.spec
+RUN dnf -y -q install rpm-build dnf-plugins-core binutils && dnf -y -q builddep /tmp/puckspin.spec && dnf clean all

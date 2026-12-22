@@ -32,12 +32,12 @@ void SpotifyCatcher::serve(QTcpSocket *s) {
     QString body;
     if (line.value(0) == "GET" && path.startsWith("/login")) {
         emit redirected(QStringLiteral("http://127.0.0.1:%1%2").arg(m_server.serverPort()).arg(path));
-        body = tr("RinkDJ is finishing the Spotify login. You can close this page and go back to RinkDJ.");
+        body = tr("Puckspin is finishing the Spotify login. You can close this page and go back to Puckspin.");
     } else {
         status = "404 Not Found";
     }
     const QByteArray page = body.isEmpty() ? QByteArray()
-        : "<!doctype html><meta charset=utf-8><title>RinkDJ</title><body style=\"font:18px sans-serif;margin:3em\"><p>" + body.toHtmlEscaped().toUtf8() + "</p>";
+        : "<!doctype html><meta charset=utf-8><title>Puckspin</title><body style=\"font:18px sans-serif;margin:3em\"><p>" + body.toHtmlEscaped().toUtf8() + "</p>";
     s->write("HTTP/1.1 " + status + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + QByteArray::number(page.size())
              + "\r\nConnection: close\r\n\r\n" + page);
     s->disconnectFromHost();

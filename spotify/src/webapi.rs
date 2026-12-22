@@ -258,7 +258,7 @@ mod tests {
         assert_eq!(s.refresh, "r2");
         assert!(token_from(&json!({}), &mut s).is_err());
 
-        let dir = std::env::temp_dir().join(format!("rinkdj-test-weblogin-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ovdj-test-weblogin-{}", std::process::id()));
         save(&dir, &s).unwrap();
         assert_eq!(load(&dir), Some(s));
         forget(&dir);

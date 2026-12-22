@@ -1,6 +1,6 @@
-# RinkDJ desktop client (Qt)
+# Puckspin desktop client (Qt)
 
-The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/README.md](../../rcp/README.md)): In-game, Set list, Media, Sessions, Game type and Setup, in a Dark and a Light look. It talks RCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
+The Qt 6 desktop app of Puckspin, a screen of the RCP server `ovdj` ([rcp/README.md](../../rcp/README.md)): In-game, Set list, Media, Sessions, Game type and Setup, in a Dark and a Light look. It talks RCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
 
 ## Build and run (Fedora)
 
@@ -8,20 +8,20 @@ The Qt 6 desktop app of RinkDJ, a screen of the RCP server `rinkdj-rcp` ([rcp/RE
 sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel hidapi-devel
 cmake -S clients/qt -B clients/qt/build -G Ninja
 cmake --build clients/qt/build
-clients/qt/build/rinkdj-desktop                       # the RCP server at 127.0.0.1:5270, or as set in Setup › Server
-clients/qt/build/rinkdj-desktop --rcp nuc.local:5270  # another RCP server, for this run only
+clients/qt/build/puckspin                       # the RCP server at 127.0.0.1:5270, or as set in Setup › Server
+clients/qt/build/puckspin --rcp nuc.local:5270  # another RCP server, for this run only
 ```
 
-Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/rinkdj/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`).
+Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/puckspin/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`).
 
 ### The Stream Deck (#81)
 
-With the Stream Deck switch on (Settings; key `deck`, off by default) the app drives a Stream Deck plugged into this computer itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`RcpGame`), and its presses go out on the app's own RCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-rinkdj-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (keys `deck-skin` and `deck-brightness`; the first time, the old helper's `~/.config/rinkdj/deck.json` is taken over). Announce on the deck takes the music to the In-game screen's level.
+With the Stream Deck switch on (Settings; key `deck`, off by default) the app drives a Stream Deck plugged into this computer itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`RcpGame`), and its presses go out on the app's own RCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-puckspin-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (keys `deck-skin` and `deck-brightness`; the first time, the old helper's `~/.config/puckspin/deck.json` is taken over). Announce on the deck takes the music to the In-game screen's level.
 
 Every size has a key layout of its own (#88): the XL (32 keys), the 15-key deck (MK.2, Original v2), the Neo, the Mini and the Pedal (keys without pictures), whichever is plugged in. Setup › Stream Deck has the deck editor: click a key and choose what it does (a pad, a sound-effect pad, Stop music, Announce, the score, …), or drag it onto another key to trade places; Standard layout puts it back. The layouts are kept per size (`deck-layout-xl`, `deck-layout-mini`, …). Pad keys take the pads in their order; sound-effect pad keys the pads that did not fit, then the sound-effect pads. Only the XL could be tried on hardware: the others follow Elgato's protocol as python-elgato-streamdeck documents it (`src/deckdevice.cpp`). Requirements: [requirements/04-sd-stream-deck.md](../../requirements/04-sd-stream-deck.md).
 
 - `src/deckkeys.*`: what each key shows and sends; `src/deckrender.*`: the key pictures (QPainter, the skins of `skins.json`, the pictograms of `qml/Icon.qml` and RCP's lane icons; a lane's own icon is SVG path data, parsed and drawn as one path clipped to its box, never as markup); `src/deckdevice.*`: the deck on USB, and a fake one; `src/streamdeck.*`: the deck in the app.
-- `RINKDJ_DECK_DEVICE=fake` uses a deck in memory (the Robot tests); the automation port's `deck` op presses its keys and writes their pictures.
+- `PUCKSPIN_DECK_DEVICE=fake` uses a deck in memory (the Robot tests); the automation port's `deck` op presses its keys and writes their pictures.
 
 #### The keys
 
@@ -55,7 +55,7 @@ server every key is gray and does nothing, and the now-playing key says "Not con
 ### In-game (#14) and the other views (#23)
 
 **Game types.** The Game type view has the pads of a game and the songs loaded on them, saved as presets such as
-"F14 - Brinken": files in `Documents/RinkDJ`, to copy to another computer or share. A preset is a game type as the server
+"F14 - Brinken": files in `Documents/Puckspin`, to copy to another computer or share. A preset is a game type as the server
 reads it (`rcp/README.md`), plus `client`, which is this app's alone and never sent to the server:
 `{"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]}`, the pads' order on the screen and those not shown in
 In-game and on the Stream Deck.
@@ -66,7 +66,7 @@ In-game is the RCP screen in the reference look of the approved mockups (`design
 - Its lists are `KeyedModel`s (`src/keyedmodel.*`). Rows are kept across updates, so a tap is never lost to a redraw (#12).
 - Covers, team crests and the arena picture are drawn in C++ (`src/rcpart.*`), so they show with every scene graph backend. The Barlow font and the arena picture come from `clients/rcp-web`.
 - The QML is `qml/RcpInGame.qml` and the `Rcp*.qml` parts. The look's tokens are in `RcpLook.qml`: Dark and Light. Pad text (Small, Medium, Large) is set in Settings › Look.
-- To try it with a game from OVR without a server: `node clients/rcp-web/dev/fake.mjs --tcp 5280`, then `rinkdj-desktop --rcp 127.0.0.1:5280`.
+- To try it with a game from OVR without a server: `node clients/rcp-web/dev/fake.mjs --tcp 5280`, then `puckspin --rcp 127.0.0.1:5280`.
 
 ### The RCP terminal
 
@@ -89,20 +89,20 @@ In-game is the RCP screen in the reference look of the approved mockups (`design
 cd clients/qt/build
 ctest -L unit --output-on-failure    # Qt Test: tests/tst_*.cpp
 ctest -L robot --output-on-failure   # Robot Framework: tests/robot (needs
-                                     # cargo build --release -p rinkdj-rcp --features server,spotify
+                                     # cargo build --release -p ovdj --features server,spotify
                                      # and node first)
 ```
 
-The unit tests check the RCP connection, In-game and the other views against a fake RCP server, the RCP terminal's completion and log, the helpers, the pictures, the settings, the skins' contrast, the automation port, and the Stream Deck: its keys and what they send, their pictures in every skin, and the deck in the app against a fake RCP server with a fake deck. `RINKDJ_DECK_PNG=DIR build/tests/tst_deckkeys` writes every key in every skin to DIR, to look at.
+The unit tests check the RCP connection, In-game and the other views against a fake RCP server, the RCP terminal's completion and log, the helpers, the pictures, the settings, the skins' contrast, the automation port, and the Stream Deck: its keys and what they send, their pictures in every skin, and the deck in the app against a fake RCP server with a fake deck. `PUCKSPIN_DECK_PNG=DIR build/tests/tst_deckkeys` writes every key in every skin to DIR, to look at.
 
-The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) and drive it through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. Each suite has its own server on free ports: a real `rinkdj-rcp` (demo clips, fake audio; `target/release/rinkdj-rcp`, or `$RINKDJ_RCP`), or for suite 13 the web screen's fake server (`node clients/rcp-web/dev/fake.mjs --tcp`, a game from OVR with invented names), so a test never reaches a real server on this computer. The Stream Deck is a fake one in memory (`RINKDJ_DECK_DEVICE=fake`). The suites:
+The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) and drive it through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. Each suite has its own server on free ports: a real `ovdj` (demo clips, fake audio; `target/release/ovdj`, or `$OVDJ`), or for suite 13 the web screen's fake server (`node clients/rcp-web/dev/fake.mjs --tcp`, a game from OVR with invented names), so a test never reaches a real server on this computer. The Stream Deck is a fake one in memory (`PUCKSPIN_DECK_DEVICE=fake`). The suites:
 
 - `10_rcp_terminal`: the RCP connection and the hidden terminal.
 - `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses and holds, the other sizes and the deck editor.
 - `12_rcp_ingame`, `13_rcp_game_sheet`: In-game, its pads, the Game sheet, the sound banners.
 - `14_rcp_views`: Set list, Media, Sessions, Settings and Game type.
 - `15_rcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another RCP client.
-- `16_rcp_spotify`: the Spotify login and links, against `rinkdj-rcp --spotify-sim`.
+- `16_rcp_spotify`: the Spotify login and links, against `ovdj --spotify-sim`.
 - `17_rcp_waveform`: Media with a real music folder: the waveform.
 
 Each test is tagged with the requirement IDs it checks, so `tests/robot/run.sh --include DC-41` runs those of one requirement. The first run makes a venv in `tests/robot/.venv` with what `tests/robot/requirements.txt` lists. Results, with screenshots, end up in `build/tests/robot-results` (via ctest) or `tests/robot/results`.

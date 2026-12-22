@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // A song as a line (#94): its waveform (a file's; Spotify gives no sound ahead of time), the part that plays between two
 // handles to drag, as in video editing, and where it plays now. A click plays from there. A handle clicked is moved by the

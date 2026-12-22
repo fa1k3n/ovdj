@@ -35,7 +35,7 @@ jobs:
       - name: Tests
         run: |
           cargo test --locked --workspace
-          cargo test --locked -p rinkdj-rcp --all-features
+          cargo test --locked -p ovdj --all-features
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
         with:
@@ -68,7 +68,7 @@ jobs:
           key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
           restore-keys: desktop-${{ hashFiles('**/Cargo.lock') }}-
       - name: Server
-        run: cargo build --release --locked -p rinkdj-rcp --features server,spotify
+        run: cargo build --release --locked -p ovdj --features server,spotify
       - name: Desktop client
         run: |
           cmake -S clients/qt -B clients/qt/build -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -114,10 +114,10 @@ jobs:
       - name: clippy
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo clippy -p rinkdj-rcp --all-targets --locked --features server,sound,ovr -- -D warnings
-          cargo clippy -p rinkdj-rcp --all-targets --locked --features media -- -D warnings
-          cargo clippy -p rinkdj-rcp --all-targets --locked --features server,sound,spotify,ovr -- -D warnings
-          cargo clippy -p rinkdj-spotify --all-targets --locked --all-features -- -D warnings
+          cargo clippy -p ovdj --all-targets --locked --features server,sound,ovr -- -D warnings
+          cargo clippy -p ovdj --all-targets --locked --features media -- -D warnings
+          cargo clippy -p ovdj --all-targets --locked --features server,sound,spotify,ovr -- -D warnings
+          cargo clippy -p ovdj-spotify --all-targets --locked --all-features -- -D warnings
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
         with:
@@ -134,11 +134,11 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - -p rinkdj-spotify --no-default-features
-          - -p rinkdj-spotify --no-default-features --features service
-          - -p rinkdj-spotify --no-default-features --features audio
-          - -p rinkdj-spotify --no-default-features --features browser
-          - -p rinkdj-rcp --no-default-features --features spotify
+          - -p ovdj-spotify --no-default-features
+          - -p ovdj-spotify --no-default-features --features service
+          - -p ovdj-spotify --no-default-features --features audio
+          - -p ovdj-spotify --no-default-features --features browser
+          - -p ovdj --no-default-features --features spotify
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45
     steps:

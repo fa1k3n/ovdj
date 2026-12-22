@@ -71,7 +71,7 @@ mod linux {
     use super::{Frames, KEEP, RATE, Tap};
     use crate::Pcm;
 
-    const SINK: &str = "rinkdj_spotify";
+    const SINK: &str = "ovdj_spotify";
 
     pub struct PulseTap {
         module: Option<String>,
@@ -108,7 +108,7 @@ mod linux {
                 "--channels=2",
                 "--latency-msec=10",
             ])
-            .args(["--client-name=RinkDJ", "--stream-name=Spotify tap"])
+            .args(["--client-name=OV DJ", "--stream-name=Spotify tap"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -124,7 +124,7 @@ mod linux {
                 &format!("sink_name={SINK}"),
                 &format!("rate={RATE}"),
                 "channels=2",
-                "sink_properties=device.description=\"RinkDJ Spotify\"",
+                "sink_properties=device.description=\"OV DJ Spotify\"",
             ])?
             .trim()
             .to_string();

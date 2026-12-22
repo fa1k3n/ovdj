@@ -76,7 +76,7 @@ public:
         const QString res = "RES " + req + " ";
         QString out;
         if (name == "HELLO")
-            out = res + "201 HELLO OK\r\n{\"server\":\"RinkDJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
+            out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
         else if (name == "SUBSCRIBE")
             out = res + "201 SUBSCRIBE OK\r\n" +
                   QJsonDocument(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", QJsonDocument::fromJson(Match).object()},
@@ -129,7 +129,7 @@ private slots:
         qputenv("XDG_CONFIG_HOME", dir.filePath("config").toUtf8());
     }
     void init() {
-        QFile::remove(dir.path() + "/rinkdj/desktop.ini");
+        QFile::remove(dir.path() + "/puckspin/desktop.ini");
         fake = new FakeServer;
         client = new RcpClient;
         client->setName("desktop-test");
@@ -405,10 +405,10 @@ private slots:
         QTRY_COMPARE(deck->faces().size(), 32);
     }
 
-    /// SD-07: the look the old helper kept in ~/.config/rinkdj/deck.json is taken over once.
+    /// SD-07: the look the old helper kept in ~/.config/puckspin/deck.json is taken over once.
     void oldSettingsAreTakenOver() {
-        QDir().mkpath(dir.filePath("config/rinkdj"));
-        QFile f(dir.filePath("config/rinkdj/deck.json"));
+        QDir().mkpath(dir.filePath("config/puckspin"));
+        QFile f(dir.filePath("config/puckspin/deck.json"));
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write(R"({"skin":"solarized-dark","brightness":40,"announce":20})");
         f.close();
@@ -420,7 +420,7 @@ private slots:
         }
         Settings s;
         QCOMPARE(s.deckSkin(), QString("solarized-light"));
-        QFile::remove(dir.filePath("config/rinkdj/deck.json"));
+        QFile::remove(dir.filePath("config/puckspin/deck.json"));
     }
 };
 

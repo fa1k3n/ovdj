@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include <QDir>
+#include <QFile>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -42,7 +44,7 @@ private slots:
     }
     void aLookFromBeforeBecomesTheNearestOne() {
         for (const auto &[was, is] : {std::pair{"lcars", "dark"}, {"solarized-dark", "dark"}, {"solarized-light", "light"}, {"dark", "dark"}}) {
-            QSettings(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop").setValue("skin", was);
+            QSettings(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop").setValue("skin", was);
             QCOMPARE(Settings().skin(), is);
         }
     }
@@ -54,6 +56,31 @@ private slots:
         s.setRcpAddress("   ");
         QCOMPARE(s.skin(), skin);
         QCOMPARE(s.rcpAddress(), rcp);
+    }
+    // DC-67: the desk's files under the old name (RinkDJ, #136) are moved once; the server's are left to it
+    void movesTheFilesOfTheOldName() {
+        QTemporaryDir config, docs;
+        QDir(config.path()).mkpath("rinkdj");
+        QDir(docs.path()).mkpath("RinkDJ");
+        for (const QString f : {"rinkdj/desktop.ini", "rinkdj/deck.json", "rinkdj/default.toml"}) {
+            QFile w(config.filePath(f));
+            QVERIFY(w.open(QIODevice::WriteOnly));
+            w.write(f.toUtf8());
+        }
+        QFile p(docs.filePath("RinkDJ/F14 - Brinken.json"));
+        QVERIFY(p.open(QIODevice::WriteOnly));
+        p.close();
+        QCOMPARE(moveFromRinkDJ(config.path(), docs.path()).size(), 3);
+        QVERIFY(QFile::exists(config.filePath("puckspin/desktop.ini")));
+        QVERIFY(QFile::exists(config.filePath("puckspin/deck.json")));
+        QVERIFY(QFile::exists(config.filePath("rinkdj/default.toml"))); // the server's
+        QVERIFY(QFile::exists(docs.filePath("Puckspin/F14 - Brinken.json")));
+        QVERIFY(!QFile::exists(docs.filePath("RinkDJ")));
+        // once: never over the new ones
+        QFile again(config.filePath("rinkdj/desktop.ini"));
+        QVERIFY(again.open(QIODevice::WriteOnly));
+        again.close();
+        QVERIFY(moveFromRinkDJ(config.path(), docs.path()).isEmpty());
     }
 };
 

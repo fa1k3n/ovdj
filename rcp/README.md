@@ -1,7 +1,7 @@
-# rinkdj-rcp
+# ovdj
 
-The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text protocol. The spec is the
-"RinkDJ Control Protocol (RCP) specification" doc.
+The Rink Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text protocol. The spec is the
+"Rink Control Protocol (RCP) specification" doc.
 
 - `src/line.rs`: lines to commands (quotes, escapes, `REQ`).
 - `src/core.rs`: lanes as layers (a higher layer covers a lower one; resume lanes are suspended and come back),
@@ -25,29 +25,29 @@ The RinkDJ Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text pr
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
   a fake in the tests.
 - `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
-  save rules of the `rinkdj-store` crate (`store/`). The hub reaches the disk through a
+  save rules of the `ovdj-store` crate (`store/`). The hub reaches the disk through a
   `Store`: `DiskStore` in the server, `MemStore` in the tests.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
 - `src/spotify_edge.rs` (feature `spotify`): the STREAMING commands for Spotify and Spotify lengths, done with the
-  `rinkdj-spotify` crate (`spotify/`), and Spotify's player page served at `/spotify/player` on the
+  `ovdj-spotify` crate (`spotify/`), and Spotify's player page served at `/spotify/player` on the
   WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
 
 Try it by hand (fake audio, demo clips; the venue from `default.example.toml`, channels 1 and 2 with no lanes):
 
-    cargo run -p rinkdj-rcp --features server -- --config rcp/default.example.toml
+    cargo run -p ovdj --features server -- --config rcp/default.example.toml
     # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp, and add lanes:
     # LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON
 
 With sound, the clips being the files in the media folder (`goals/a` is `DIR/goals/a.mp3`; see below):
 
-    cargo run -p rinkdj-rcp --features server,sound -- --sound --media DIR
+    cargo run -p ovdj --features server,sound -- --sound --media DIR
 
 Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY-MM-DD/ByTime/15`):
 
-    cargo run -p rinkdj-rcp --features ovr -- --ovr --game 1198283
+    cargo run -p ovdj --features ovr -- --ovr --game 1198283
 
 `--ovr` turns the OVR connection on at the first start only (no saved state yet); after that the server keeps
 what a screen last set with `MATCH OVR ON|OFF` (see "Match and OVR").
@@ -58,20 +58,20 @@ Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--
 A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
 `DIR/index.html` while `ws://host:5271/rcp` stays RCP:
 
-    cargo run -p rinkdj-rcp --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
+    cargo run -p ovdj --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
 A screen on another computer must then be paired once: the server prints a PIN in its log (see "Pairing").
 
-The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/rinkdj`).
+The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/ovdj`).
 
 With Spotify (feature `spotify`; the login is kept in DATA/spotify, DATA being
-`~/.local/share/rinkdj`, `--data` or the config's data path):
+`~/.local/share/ovdj`, `--data` or the config's data path):
 
-    cargo run -p rinkdj-rcp --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
-    cargo run -p rinkdj-rcp --features spotify -- --spotify-sim                                 # simulated, no sound
+    cargo run -p ovdj --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
+    cargo run -p ovdj --features spotify -- --spotify-sim                                 # simulated, no sound
 
-Don't run two rinkdj-rcp with Spotify on one computer: they would share the login folder, the player's browser
-profile, the `rinkdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
+Don't run two ovdj with Spotify on one computer: they would share the login folder, the player's browser
+profile, the `ovdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
 
 Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
@@ -152,7 +152,7 @@ the server keeps it in its saved state.
 | Venue | Channels and their outputs, ports, the media folder, OVR, the Spotify app | `default.toml` on the server | Edit the file and restart the server |
 | Game type | Lanes, what they hold, AUTO/MIX/LOOP/RESUME | Loaded from a screen | RCP commands while the server runs |
 
-- The server reads `$XDG_CONFIG_HOME/rinkdj/default.toml` (`~/.config/rinkdj/default.toml`) at startup;
+- The server reads `$XDG_CONFIG_HOME/ovdj/default.toml` (`~/.config/ovdj/default.toml`) at startup;
   `--config FILE` reads another file instead (which must be there). There is no RCP command to load a setup:
   changing channels or outputs needs a restart.
 - **Nothing built in.** Without the file, or with a file that has no `[[channel]]`, the server starts with no
@@ -170,7 +170,7 @@ the server keeps it in its saved state.
   error, so typos don't pass. Every key may be left out; command-line options override the file.
   `default.example.toml` shows them all (channels 1 and 2 on the default output), and can be used as it is.
 
-The state in `SUBSCRIBE` and `INFO` has `"setup": {"file": "/home/op/.config/rinkdj/default.toml", "message": null}`:
+The state in `SUBSCRIBE` and `INFO` has `"setup": {"file": "/home/op/.config/ovdj/default.toml", "message": null}`:
 the file the venue came from (null: none), and, when it set up no channels, a message for the screens to show
 instead of an empty page (`"No channels set up: add [[channel]] to … and restart the server"`). `LANE ADD` on a
 channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's setup (default.toml)`.
@@ -178,7 +178,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | Key | Default | |
 |---|---|---|
 | `paths.media` | none | The media folder. None: a few demo clips. `--media` |
-| `paths.data` | `$XDG_DATA_HOME/rinkdj` or `~/.local/share/rinkdj` | The server's own files (the media index cache). `--data` |
+| `paths.data` | `$XDG_DATA_HOME/ovdj` or `~/.local/share/ovdj` | The server's own files (the media index cache). `--data` |
 | `rcp.address` | `127.0.0.1` | The address TCP and WebSocket listen on; `0.0.0.0` for other computers. `--listen`, `--ws` |
 | `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
@@ -206,7 +206,7 @@ id = 2
 output = "default"     # one output: the same as outputs = [{ name = "default" }]
 ```
 
-- **Names.** `default` is the system's default output. Any other is a device as `rinkdj-rcp --list-outputs`
+- **Names.** `default` is the system's default output. Any other is a device as `ovdj --list-outputs`
   prints it: its id (first, stable over reboots and re-plugging: use this one) or its description in brackets
   (`Scarlett 2i2 USB`; the server keeps the id it stands for). The list comes from the sound server (PipeWire or
   PulseAudio, through cpal's PulseAudio host), so a connected Bluetooth speaker is there (`bluez_output.…`); on a
@@ -225,7 +225,7 @@ output = "default"     # one output: the same as outputs = [{ name = "default" }
   ms): fine for a standby, not meant for two speaker systems in step. A Bluetooth output is about 0.2 s behind a
   wired one.
 - **Spotify** plays on its channel's outputs as a file does: its tapped sound is one more voice of the channel.
-- **The server's own sound only.** Other programs and system notifications are not RinkDJ's business: keep them
+- **The server's own sound only.** Other programs and system notifications are not OV DJ's business: keep them
   off the PA's output (another default output, or notifications off).
 - Changing outputs means editing `default.toml` and restarting; a mute set over RCP lasts until the next start.
 
@@ -629,7 +629,7 @@ server asks Spotify for its length in the background; without Spotify in the ser
 playing, the cue, what waits; each song once), with its start point, so a prepared game can be saved after it was
 played and loaded again next week. Loading what GET gave gives the same lanes and playlists again.
 
-The package ships game types in `/usr/share/rinkdj/gametypes/` (the web screen's `gametypes/` too, listed in
+The package ships game types in `/usr/share/ovdj/gametypes/` (the web screen's `gametypes/` too, listed in
 `index.json`): `standard.json`, the lanes of a normal match (the ones built in before #47 and the session files'
 `setup standard`, with colours and icons, Crowd SFX a pad), and the examples `normal-match.json` and
 `f10-poolspel.json`. A server with no lanes is set up by loading one; the web screen offers the standard one.
@@ -747,7 +747,7 @@ When either changes:
 
 ## Match and OVR
 
-OVR is the Swedish federation's game reporting. RinkDJ never connects to OVR itself; it reads the public pages of
+OVR is the Swedish federation's game reporting. OV DJ never connects to OVR itself; it reads the public pages of
 stats.swehockey.se: `/Game/Events/{id}` (goals with assists, penalties, timeouts, goalie changes, the score and,
 when final, shots, saves, PIM and PP) and `/Game/LineUps/{id}` (numbers, names, lines, goalies, coaches, referees).
 
@@ -788,7 +788,7 @@ Swedish or English, is built by the screen from these fields, not by the server.
 **Poll rate.** The events page every 10 s, the line-up at the start and every 3 minutes until the game starts.
 The site sends `cache-control: public,max-age=15`, and in a test on 2026-12-20 a change showed up about 10 s
 (1–21 s) after its "Last update", with the goal and its assists in the same update. Asking faster gains nothing;
-the cache is not bypassed. A finished game is read once a minute. The User-Agent is a plain `RinkDJ/0.1`.
+the cache is not bypassed. A finished game is read once a minute. The User-Agent is a plain `OVDJ/0.1`.
 
 **Privacy.** The players are often children. Their names are kept in memory only, for the game being followed,
 and are never written to disk or to a log; the fetcher logs counts, times, event types and team codes. Test pages
@@ -889,5 +889,5 @@ The server closes a connection that sends nothing for 15 s. Add a Companion trig
 this, and show the lanes' state on the buttons; until then Companion sends and does not show.
 
 
-**Web files.** `rinkdj-rcp --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
+**Web files.** `ovdj --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
 `/rcp` stays the WebSocket.

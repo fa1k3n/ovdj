@@ -68,7 +68,7 @@ pub enum FromPage {
 
 /// The browser that runs the player.
 pub fn find() -> Option<PathBuf> {
-    if let Some(b) = std::env::var_os("RINKDJ_BROWSER") {
+    if let Some(b) = std::env::var_os("PUCKSPIN_BROWSER") {
         return Some(PathBuf::from(b));
     }
     let names: &[&str] = if cfg!(windows) { &["firefox.exe"] } else { &["firefox"] };
@@ -177,7 +177,7 @@ mod tests {
         assert!(!args(p, "u", true).contains(&"--headless".to_string()));
         assert_eq!(args(p, "u", true).last().map(String::as_str), Some("u"));
 
-        let dir = std::env::temp_dir().join(format!("rinkdj-test-profile-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ovdj-test-profile-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".parentlock"), "").unwrap();
         prepare(&dir).unwrap();

@@ -210,7 +210,7 @@ void HidDeck::run() {
                     qInfo("%s connected (%s)", qPrintable(m.name), path.constData());
                     setConnected(true);
                 } else if (!told) {
-                    // usually permissions: the udev rule (60-rinkdj-streamdeck.rules) is missing
+                    // usually permissions: the udev rule (60-puckspin-streamdeck.rules) is missing
                     told = true;
                     QMutexLocker l(&m_lock);
                     m_problem = tr("A Stream Deck is plugged in but cannot be opened (is the udev rule installed?)");

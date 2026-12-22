@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The score in the Game sheet's strip (DC-59): the teams, the score, the period and its clock, power play and running
 // penalties. A tap opens the score by hand.

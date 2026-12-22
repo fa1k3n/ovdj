@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The bar over every view, as In-game's approved mockups: the match, the date and time, the server, full screen.
 Rectangle {
@@ -12,10 +12,10 @@ Rectangle {
     Rectangle { visible: !bar.open; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line }
     Row {
         x: 22; anchors.verticalCenter: parent.verticalCenter; spacing: 14
-        Image { source: "qrc:/assets/rinkdj-256.png"; width: 48; height: 48; smooth: true; mipmap: true }
+        Image { source: "qrc:/assets/puckspin-256.png"; width: 48; height: 48; smooth: true; mipmap: true }
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            Text { text: "RinkDJ"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 21; font.weight: Font.Bold }
+            Text { text: "Puckspin"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 21; font.weight: Font.Bold }
             Text { text: "Hockey music planner"; color: RcpLook.acc; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
         }
     }

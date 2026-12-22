@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(rinkdj-desktop VERSION 0.1.0 LANGUAGES CXX)
+project(puckspin VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,7 +12,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 qt_policy(SET QTP0004 NEW)
 
 # Everything but QML and main(): the unit tests link it too.
-qt_add_library(rinkdj_core STATIC
+qt_add_library(puckspin_core STATIC
     src/settings.h src/settings.cpp
     src/util.h src/util.cpp
     src/images.h src/images.cpp
@@ -33,22 +33,22 @@ qt_add_library(rinkdj_core STATIC
     src/deckrender.h src/deckrender.cpp
     src/deckdevice.h src/deckdevice.cpp
     src/streamdeck.h src/streamdeck.cpp)
-target_include_directories(rinkdj_core PUBLIC src)
+target_include_directories(puckspin_core PUBLIC src)
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
-target_link_libraries(rinkdj_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE PkgConfig::HIDAPI)
-qt_add_resources(rinkdj_core "data" PREFIX "/" FILES skins.json)
-qt_add_resources(rinkdj_core "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
+target_link_libraries(puckspin_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE PkgConfig::HIDAPI)
+qt_add_resources(puckspin_core "data" PREFIX "/" FILES skins.json)
+qt_add_resources(puckspin_core "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
 # the game types shipped with the app (#49): the web screen's, one source for both
-qt_add_resources(rinkdj_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
+qt_add_resources(puckspin_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
     ../rcp-web/gametypes/index.json ../rcp-web/gametypes/standard.json
     ../rcp-web/gametypes/normal-match.json ../rcp-web/gametypes/f10-poolspel.json)
 
-qt_add_executable(rinkdj-desktop src/main.cpp)
-target_link_libraries(rinkdj-desktop PRIVATE rinkdj_core Qt6::QuickControls2)
-target_compile_definitions(rinkdj-desktop PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}")
+qt_add_executable(puckspin src/main.cpp)
+target_link_libraries(puckspin PRIVATE puckspin_core Qt6::QuickControls2)
+target_compile_definitions(puckspin PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}")
 set_source_files_properties(qml/Rink.qml qml/RcpLook.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-qt_add_qml_module(rinkdj-desktop
-    URI RinkDJ
+qt_add_qml_module(puckspin
+    URI Puckspin
     VERSION 1.0
     QML_FILES
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Panel.qml
@@ -58,12 +58,12 @@ qt_add_qml_module(rinkdj-desktop
         qml/RcpScore.qml qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml
         qml/RcpFadeCover.qml qml/RcpScoreTab.qml qml/RcpBackdrop.qml qml/RcpTopBar.qml qml/RcpNav.qml qml/RcpScoreEditor.qml qml/RcpPlanningView.qml qml/RcpTimeline.qml qml/RcpMediaView.qml qml/RcpSessionsView.qml
         qml/RcpSettingsView.qml qml/TrackLine.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/SongLevel.qml qml/DeckEditor.qml)
-qt_add_resources(rinkdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/rinkdj-64.png ../../assets/rinkdj-256.png)
+qt_add_resources(puckspin "assets" PREFIX "/" BASE ../.. FILES ../../assets/puckspin-64.png ../../assets/puckspin-256.png)
 # The RCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/rcp-web, CREDITS.md)
-qt_add_resources(rinkdj-desktop "rcplook" PREFIX "/rcp" BASE ../rcp-web FILES ../rcp-web/bg-arena.jpg
+qt_add_resources(puckspin "rcplook" PREFIX "/rcp" BASE ../rcp-web FILES ../rcp-web/bg-arena.jpg
     ../rcp-web/fonts/Barlow-Regular.ttf ../rcp-web/fonts/Barlow-Medium.ttf ../rcp-web/fonts/Barlow-SemiBold.ttf ../rcp-web/fonts/Barlow-Bold.ttf)
 
-install(TARGETS rinkdj-desktop RUNTIME DESTINATION bin)
+install(TARGETS puckspin RUNTIME DESTINATION bin)
 
 include(CTest)
 if(BUILD_TESTING)

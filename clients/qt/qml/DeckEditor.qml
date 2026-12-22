@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The deck editor (#88): every Stream Deck size has a layout of its own. Click a key, then what it does; drag a key
 // onto another to trade places. "Pad" keys take the pads in their order, "Sound-effect pad" keys the pads that did

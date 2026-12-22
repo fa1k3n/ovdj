@@ -1,14 +1,14 @@
-// A fake RinkDJ server for working on the screen without rinkdj-rcp: it serves clients/rcp-web/ and speaks enough
+// A fake OV DJ server for working on the screen without ovdj: it serves clients/rcp-web/ and speaks enough
 // RCP on ws://HOST:PORT/rcp to drive every state of the screen (lanes, what they hold, duck, sound output, the match from
 // OVR with read marks, corrections, running penalties and the game list). No dependencies.
 //
 //   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271] [--pair] [--tcp 5270]
 //
-// With --tcp it also speaks RCP over TCP on that port (as rinkdj-rcp's 5270), for the desktop app's RCP screen.
+// With --tcp it also speaks RCP over TCP on that port (as ovdj's 5270), for the desktop app's RCP screen.
 //
 // With --pair every screen is taken as one on another computer: it must pair with the PIN 123456 first.
 //
-// With --proxy it serves the files only and passes /rcp through to a real rinkdj-rcp WebSocket.
+// With --proxy it serves the files only and passes /rcp through to a real ovdj WebSocket.
 // Test hooks (GET): /fake/nolanes (lanes gone, as on a fresh server; ?back=1), /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…[&output=1|&count=1],
 // /fake/play?lane=1-60&at=86000[&clip=…], /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
 // /fake/ovr?on=false (the server's OVR connection off, as MATCH OVR OFF from another screen; on=true),
@@ -257,7 +257,7 @@ function run(c, p) {
         if (!t || t.name !== p[2]) return [`503 ${cmd} FAILED`];
         c.access = t.readonly ? 'readonly' : 'full';
       }
-      return [ok(201), JSON.stringify({ server: 'RinkDJ 0.1 (fake)', protocol: '0.1', access: c.access })];
+      return [ok(201), JSON.stringify({ server: 'Puckspin 0.1 (fake)', protocol: '0.1', access: c.access })];
     }
     case 'PAIR': {
       if (p.length === 1) return [ok(201), JSON.stringify({ pin: PIN, seconds: 300 })];
@@ -671,7 +671,7 @@ server.on('upgrade', (req, sock, head) => {
   upgrade(req, sock);
 });
 server.listen(PORT, () => console.log(`rcp-web on http://127.0.0.1:${PORT}/ ${PROXY ? `(RCP from ${PROXY})` : '(fake RCP)'}`));
-// RCP over TCP: one line at a time, as rinkdj-rcp's TCP port.
+// RCP over TCP: one line at a time, as ovdj's TCP port.
 if (TCP) {
   net.createServer(sock => {
     if (Date.now() < refuseUntil) { sock.destroy(); return; }

@@ -3,15 +3,15 @@
 
 use std::path::{Path, PathBuf};
 
+use ovdj_store::Loaded;
 use rcp::core::{ClipInfo, Core};
 use rcp::hub::Hub;
 use rcp::state::{DiskStore, STATE_FILE};
-use rinkdj_store::Loaded;
 use serde_json::Value;
 
 fn data() -> PathBuf {
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    std::env::temp_dir().join(format!("rinkdj-rcp-restart-{}-{n}", std::process::id()))
+    std::env::temp_dir().join(format!("ovdj-restart-{}-{n}", std::process::id()))
 }
 
 /// A server starting on DATA, as `main` does it, with the venue's channels 1 and 2 and no lanes (#47): the hub, and

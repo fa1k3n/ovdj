@@ -1,14 +1,14 @@
 *** Settings ***
-Documentation     Media with real files (#94, #122): the server draws from the music folder (rinkdj-rcp --media, fake audio).
+Documentation     Media with real files (#94, #122): the server draws from the music folder (ovdj --media, fake audio).
 ...               What the client sends: tst_rcpviews; what the server works out: `wave`.
 Resource          ../resources/common.resource
 Suite Setup       Start With A Music Folder
-Suite Teardown    Stop RinkDJ
+Suite Teardown    Stop Puckspin
 
 *** Keywords ***
 Start With A Music Folder
     ${music}=    Make Music Folder
-    Start RinkDJ    --media    ${music}
+    Start Puckspin    --media    ${music}
 
 *** Test Cases ***
 The Pads Show A File's Own Cover, Large

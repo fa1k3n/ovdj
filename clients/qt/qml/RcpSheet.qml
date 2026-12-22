@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import RinkDJ.Core
+import Puckspin.Core
 
 // The Game sheet (DC-27 to DC-30): a dock at the bottom of In-game with the game's events and line-ups from OVR, on
 // khaki paper. Tabs on its top-left edge; on its right the link's state and collapse, default size and maximize.

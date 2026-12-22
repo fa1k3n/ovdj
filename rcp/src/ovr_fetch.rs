@@ -25,7 +25,7 @@ pub const LINEUP_EVERY: Duration = Duration::from_secs(180);
 /// A finished game is read once a minute, in case of late corrections.
 const FINAL_EVERY: u32 = 6;
 /// A plain name, nothing about the person running it.
-const AGENT: &str = "RinkDJ/0.1";
+const AGENT: &str = "OVDJ/0.1";
 /// The district on `/GamesByDate/{date}/ByTime/{district}`: 15 is Stockholm.
 pub const DISTRICT: u32 = 15;
 

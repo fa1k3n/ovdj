@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The score bar (DC-23): power play, running penalties, team codes with crests, the score, the period and its clock;
 // before puck drop "Puck drop" and the start time. A tap opens the score by hand (only while OVR is not connected).

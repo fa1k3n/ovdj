@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Window
-import RinkDJ.Core
+import Puckspin.Core
 
 Window {
     id: win
@@ -14,7 +14,7 @@ Window {
     readonly property string sessionName: RcpViews.session.name
     readonly property bool dirty: RcpViews.session.modified
     readonly property bool up: Rcp.connected
-    title: "RinkDJ" + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
+    title: "Puckspin" + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
 
     property string view: "in-game"
     function go(v) { view = v; root.forceActiveFocus() }
