@@ -69,7 +69,7 @@ try:
     until("the connection to the server", lambda: ask("state").get("connected"))
     print(f"ok it starts and is connected after {time.time() - began:.1f} s")
     time.sleep(2)
-    for view in ("in-game", "planning", "tracks", "settings"):
+    for view in ("in-game", "planning", "tracks", "gametype", "settings"):
         ask("click", name=f"rcp-nav-{view}")
         time.sleep(1)
         ask("shot", path=str(out / f"{view}.png"))
