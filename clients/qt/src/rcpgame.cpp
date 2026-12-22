@@ -191,6 +191,18 @@ void RcpGame::pauseResume() {
         act(c, c.startsWith("PAUSE") ? "Pause" : "Resume", "pause");
 }
 
+void RcpGame::space() {
+    const QString top = m_now.value("cmd").toString().section(' ', 1, 1);
+    if (!top.isEmpty() && m_pads.byKey("pad:" + top).isEmpty())
+        return pauseResume(); // not a shortcut (a sound effect): it pauses
+    const QString addr = !top.isEmpty() ? top : m_spaceLane;
+    if (addr.isEmpty() || m_pads.byKey("pad:" + addr).isEmpty())
+        return;
+    // a stop that goes to the next song leaves nothing playing: the next Space is for the same lane
+    m_spaceLane = addr;
+    tapPad(addr);
+}
+
 bool RcpGame::rowRead(const QString &key) const {
     if (key.startsWith("e:"))
         return m_eventById.value(key.mid(2)).value("read").toBool();

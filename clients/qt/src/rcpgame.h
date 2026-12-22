@@ -128,6 +128,9 @@ public:
     Q_INVOKABLE void stopMusic();
     Q_INVOKABLE void stopNow();
     Q_INVOKABLE void pauseResume();
+    /// Space (#152): what a press of the playing shortcut does, so it follows the lane's Stop switch; after a stop, the
+    /// next Space plays that lane's next song.
+    Q_INVOKABLE void space();
     /// A click on a Game sheet row: strikes it through (MATCH READ for an event, a mark here for a line-up row).
     Q_INVOKABLE void clickRow(const QString &key);
     /// A struck row held 3 s: undone.
@@ -262,4 +265,5 @@ private:
     int m_tick = 0;
     qint64 m_readAt = 0;
     QTimer m_ticker, m_refresh, m_rosterTimer;
+    QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152)
 };
