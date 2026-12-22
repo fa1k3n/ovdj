@@ -9,6 +9,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QElapsedTimer>
+#include <QThread>
 #include <QPointer>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -267,16 +269,47 @@ private slots:
         QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
     }
 
-    /// SD-20: the same as the app does it, where the client is destroyed without being stopped.
+    /// SD-20: the same as the app does it, where the client is destroyed without being stopped, and with a server that
+    /// answers meanwhile: it does not take long.
     void announceHeldAtQuitOfTheApp() {
+        QThread thread;
+        QObject there;
+        QByteArray heard;
+        quint16 port = 0;
+        there.moveToThread(&thread);
+        thread.start();
+        QTcpServer *server = nullptr;
+        QMetaObject::invokeMethod(&there, [&] {
+            server = new QTcpServer;
+            server->listen(QHostAddress::LocalHost);
+            port = server->serverPort();
+            connect(server, &QTcpServer::newConnection, server, [&] {
+                QTcpSocket *s = server->nextPendingConnection();
+                connect(s, &QTcpSocket::readyRead, s, [&heard, s] {
+                    while (s->canReadLine()) {
+                        const QByteArray l = s->readLine();
+                        heard += l;
+                        s->write("RES " + l.split(' ').value(1) + " 202 OK\r\n");
+                    }
+                });
+            });
+        }, Qt::BlockingQueuedConnection);
         auto *c = new RcpClient;
         c->setName("quits");
-        c->setAddress(fake->address());
+        c->setAddress(QString("127.0.0.1:%1").arg(port));
         c->start();
-        QVERIFY(QTest::qWaitFor([&] { return c->connected(); }, 3000));
+        QTRY_VERIFY(c->connected());
         c->request("MIXER 1 DUCK 0.9 800");
+        c->request("MIXER 2 DUCK 0.9 800");
+        QElapsedTimer t;
+        t.start();
         delete c;
-        QVERIFY(gotCommand("MIXER 1 DUCK 0.9 800"));
+        const qint64 took = t.elapsed();
+        QMetaObject::invokeMethod(&there, [&] { delete server; }, Qt::BlockingQueuedConnection);
+        thread.quit();
+        thread.wait();
+        QVERIFY2(heard.contains("MIXER 2 DUCK 0.9 800"), heard);
+        QVERIFY2(took < 300, qPrintable(QString::number(took)));
     }
 
     /// SD-20: let go while the server is away, or unanswered when it went, the music comes back once it is there again.
