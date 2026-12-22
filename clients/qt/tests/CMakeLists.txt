@@ -7,6 +7,11 @@ foreach(t util images settings skins automation spotifycatcher rcpclient rcpcomp
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endforeach()
 
+# Robot's scripts are for a Unix shell (#143): on Windows the unit tests only.
+if(WIN32)
+    return()
+endif()
+
 # The Robot tests, one ctest test a suite, so that they run at the same time (ctest -j): each suite has its own
 # results folder and its own range of ports, so that two never take the same one. The first one builds Robot's venv.
 add_test(NAME robot-venv COMMAND ${CMAKE_COMMAND} -E env ROBOT_SETUP_ONLY=1 ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh)

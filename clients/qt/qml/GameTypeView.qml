@@ -149,7 +149,7 @@ Item {
                         }
                         Txt { visible: GameTypes.presets.length === 0; text: qsTr("No game types in %1").arg(GameTypes.folder); px: 13; color: Rink.mute }
                         Item { width: parent.width; height: 44
-                            Btn { objectName: "gt-browse"; y: 8; height: 32; size: 13; text: qsTr("Another file…"); onClicked: { openDlg.currentFolder = "file://" + GameTypes.folder; openDlg.open() } } }
+                            Btn { objectName: "gt-browse"; y: 8; height: 32; size: 13; text: qsTr("Another file…"); onClicked: { openDlg.currentFolder = Util.fileUrl(GameTypes.folder); openDlg.open() } } }
                     }
                 }
 

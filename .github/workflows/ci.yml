@@ -115,6 +115,41 @@ jobs:
             /github/home/.ccache
           key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
+  # Puckspin on Windows (#143): the unit tests, and the installer, installed, started and removed again.
+  windows:
+    runs-on: windows-latest
+    env:
+      QT: 6.12.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: qt
+        with:
+          path: ${{ runner.temp }}\Qt
+          key: qt-windows-${{ env.QT }}
+      - name: Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          python -m pip -q install aqtinstall
+          python -m aqt install-qt windows desktop $env:QT win64_msvc2022_64 -O $env:RUNNER_TEMP\Qt
+      - uses: actions/cache/save@v4
+        if: steps.qt.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}\Qt
+          key: qt-windows-${{ env.QT }}
+      - name: Puckspin, its unit tests and its installer
+        run: packaging\windows\build.cmd "$env:RUNNER_TEMP\Qt\$env:QT\msvc2022_64"
+      - name: It installs, starts, and is removed again
+        run: python packaging\windows\check.py (Get-Item dist\puckspin-*.exe).FullName shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            dist/puckspin-*.exe
+            shots
+          if-no-files-found: ignore
+
   lint:
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45

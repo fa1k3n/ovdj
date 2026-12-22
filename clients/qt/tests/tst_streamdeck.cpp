@@ -476,6 +476,17 @@ private slots:
         QCOMPARE(s.deckSkin(), QString("solarized-light"));
         QFile::remove(dir.filePath("config/puckspin/deck.json"));
     }
+
+    /// DC-91: on Windows Elgato's own app has the deck first, and Setup says what to do.
+    void saysWhoHasTheDeck() {
+#ifdef Q_OS_WIN
+        QVERIFY(HidDeck::runs("TST_streamdeck.exe")); // this test itself
+        QVERIFY(HidDeck::cannotOpen().contains("Close the Stream Deck app"));
+#else
+        QVERIFY(HidDeck::cannotOpen().contains("udev"));
+#endif
+        QVERIFY(!HidDeck::runs("no-such-program.exe"));
+    }
 };
 
 QTEST_MAIN(TestStreamDeck)
