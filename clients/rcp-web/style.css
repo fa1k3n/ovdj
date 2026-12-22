@@ -285,6 +285,13 @@ select.txt{max-width:320px}
 .newgame small{display:block;font-size:12px;font-weight:500;opacity:.85}
 .prow .ic{flex:none}
 .prow .lbl b{font-size:17px}
+.nets{padding:8px 0;border-top:1px solid var(--line);max-height:340px;overflow:auto}
+.nets button{display:flex;gap:14px;align-items:center;width:100%;min-height:44px;padding:9px 10px;border-radius:8px;text-align:left}
+.nets button b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nets button span,.nets .msg2{font-size:13px;color:var(--mute)}.nets .msg2{padding:12px 10px}
+.nets button:hover,.nets button.cur{background:var(--navon)}.nets button:disabled{opacity:.55}
+.btnx.go{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:700}.btnx.go:disabled{opacity:.5}
+.setcard a{color:var(--acc)}.openat a{display:block;width:max-content;font-size:18px;font-weight:600;padding:4px 0}
 .gamelist{margin:0 0 16px 26px;max-height:340px;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
 .gamelist button{display:grid;grid-template-columns:60px 1fr 70px;gap:12px;width:100%;padding:9px 10px;border-radius:8px}
 .gamelist button:hover,.gamelist button.cur{background:var(--navon)}

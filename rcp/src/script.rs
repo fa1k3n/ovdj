@@ -388,6 +388,7 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
         JobOp::Find(want) => Done::Found(spotify::sim_find(want)),
         // a made-up one: the scripts have no files
         JobOp::Waveform(..) => Done::Peaks(vec![20, 100, 60]),
+        JobOp::Network(_) => Done::Refused(501),
         JobOp::Thumbnail(_) => Done::Picture("iVBORw0KGgo=".into()),
         JobOp::Length { clip, .. } | JobOp::Learn(clip) => tracks(clip),
     }

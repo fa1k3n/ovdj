@@ -17,7 +17,7 @@
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
-// /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
+// /fake/kit (a portable kit's network, #147: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -35,6 +35,7 @@ const PROXY = opt('--proxy', null);
 const PAIRING = args.includes('--pair');
 const TCP = opt('--tcp', null);
 const PIN = '123456';
+let kit = null;
 const tokens = new Map();   // token → {name, readonly}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
@@ -139,7 +140,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, ...sections(), events }, session };
+  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, ...sections(), events }, session, network: kit && { ...kit, password: undefined } };
 }
 // The channel as a whole, as rcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -283,6 +284,18 @@ function run(c, p) {
       tokens.set(token, { name: p[2], readonly });
       c.access = readonly ? 'readonly' : 'full';
       return [ok(201), JSON.stringify({ name: p[2], token, readonly })];
+    }
+    case 'NETWORK': {
+      if (!kit) return ['501 NETWORK FAILED'];
+      const op = (p[1] || '').toUpperCase();
+      if (!op) return [ok(201), JSON.stringify(kit)];
+      if (op === 'SCAN') return [ok(201), JSON.stringify([{ name: 'Norrvik Arena', signal: 88, needs: 'password' }, { name: 'Norrvik Guest', signal: 71, needs: 'nothing' }, { name: 'Staff', signal: 50, needs: 'login' }, { name: 'Kiosk', signal: 22, needs: 'password' }])];
+      const wrong = op === 'JOIN' && p[3] && p[3] !== 'venue1234';
+      if (op === 'OWN') Object.assign(kit, { wifi: 'own', venue: null, address: '10.42.0.1', error: null }, p[2] ? { own: p[2], password: p[3] } : {});
+      else if (!wrong) Object.assign(kit, { wifi: 'venue', venue: p[2], address: '192.168.7.31', error: null });
+      if (wrong) kit.error = `the kit could not join ${p[2]}, and makes its own network again`;
+      setTimeout(() => { refuseUntil = Date.now() + 2500; for (const c of clients) c.sock.destroy(); }, 300);
+      return [ok(202)];
     }
     case 'UNPAIR': {
       for (const [t, v] of tokens) if (v.name === p[1]) tokens.delete(t);
@@ -618,6 +631,7 @@ const server = http.createServer((req, res) => {
         if ('report' in q) { const r = sections().matchdata.score; if (r && feeds.gametime === 'ovr') match.score = [r.home, r.away]; matchInfo(); break; }
         match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); matchInfo(); break;
       case '/fake/read': { const e = events.find(x => x.id === q.id); if (e) { e.read = q.read !== 'false'; event('MATCH', e, 'MATCH'); } break; }
+      case '/fake/kit': kit = { wifi: 'own', own: 'OV DJ', venue: null, password: 'abcd2345ef', address: '10.42.0.1', error: null }; break;
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
           details: { score: [3, 1], situation: 'EQ', scorer: P(14, 'Måns', 'Exempelsson'), assists: [] } };

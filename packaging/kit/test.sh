@@ -11,7 +11,7 @@ server=
 trap '[ -z "$server" ] || kill $server 2>/dev/null; rm -rf "$T"' EXIT
 export OVDJ_KIT_ROOT=$T/root OVDJ_KIT_SHARE=$share OVDJ_KIT_PORT=5992 LOG=$T/log T
 export PATH=$T/bin:$PATH
-mkdir -p "$T/bin" "$T/root"; : >"$LOG"
+mkdir -p "$T/bin" "$T/root/run"; : >"$LOG"
 own=$T/root/etc/NetworkManager/system-connections/ovdj-own.nmconnection
 venue=${own/own/venue}
 home=$T/root/home/ovdj
@@ -27,6 +27,10 @@ echo "nmcli $*" >>"$LOG"
 case "$*" in
     *"-f TYPE device") [ -e "$T/no-wifi" ] || echo wifi; echo ethernet ;;
     *'up OV DJ venue') [ ! -e "$T/wrong-password" ] ;;
+    *'up OV DJ kit') [ ! -e "$T/no-own" ] ;;
+    *'show --active') echo lo; [ ! -e "$T/on-venue" ] || echo "OV DJ venue" ;;
+    *'IP4.ADDRESS connection show OV DJ venue') echo 192.168.7.31/24 ;;
+    *'wifi list --rescan yes') echo "80:WPA2:Norrvik: Arena" ;;
 esac
 N
 sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli"
@@ -61,7 +65,7 @@ start() {
 kit setup --country se || bad "setup"
 server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
-for c in "loginctl enable-linger ovdj" "systemctl --user -M ovdj@ enable ovdj.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE"; do says "$c" "$LOG"; done
+for c in "loginctl enable-linger ovdj" "systemctl --user -M ovdj@ enable ovdj.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "systemctl enable --now ovdj-kit.socket"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 ok "a kit is set up, and its network comes last"
 
@@ -114,6 +118,25 @@ says "makes its own network again"; [ ! -e "$venue" ] || bad "the wrong password
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 ! grep -q 'arena1234\|wrong1234' "$LOG" || bad "a password on a command line"
 ok "the venue's network, and back when it cannot be joined"
+
+asks() { printf '%s\n%s\n%s\n' "$@" | "$here/ovdj-kit" answer >"$T/out" 2>"$T/journal" || true; }
+asks state '' ''
+same "$(head -1 "$T/out")" ok; says "wifi own"; says "own Vår läktare"; says 'password a\b c$"d#=1'; says "address 10.42.0.1"
+asks scan '' ''; says "80:WPA2:Norrvik: Arena"
+asks join "Norrvik Arena" wrong1234
+same "$(tr '\n' '|' <"$T/out")" "ok|no the kit could not join Norrvik Arena, and makes its own network again|"
+rm "$T/wrong-password"
+asks join "Norrvik Arena" arena1234; same "$(tr '\n' '|' <"$T/out")" "ok|done|"; same "$(nm "$venue" ssid)" "Norrvik Arena"
+touch "$T/on-venue"; asks state '' ''; says "wifi venue"; says "venue Norrvik Arena"; says "address 192.168.7.31"; rm "$T/on-venue"
+asks own "OV DJ" newpass99; says "done"; same "$(nm "$own" psk)" newpass99; same "$(nm "$own" ssid)" "OV DJ"; [ ! -e "$venue" ] || bad "still on the venue's network"
+touch "$T/no-own"; asks own "Other" otherpass1; says "keeps OV DJ"; same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" psk)" newpass99; rm "$T/no-own"
+asks own "" ""; says "done"; same "$(nm "$own" psk)" newpass99
+for wrong in "own|a;b|12345678" "own|Name|short" "join|Name|short" "join||12345678" "reboot||"; do
+    IFS='|' read -r a b c <<<"$wrong"; asks "$a" "$b" "$c"; [[ $(cat "$T/out") == "no "* ]] || bad "taken: $wrong"
+done
+! grep -q 'arena1234\|newpass99\|otherpass1' "$LOG" "$T/journal" || bad "a password on a command line or in the journal"
+says "open_network = \"10.42.0.1/24\"" "$home/.config/ovdj/default.toml"
+ok "the server's questions: the state, a scan, and each change with what came of it"
 
 kit sound; says "USB card"
 refused "no output" sound nothing
