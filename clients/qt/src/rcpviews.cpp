@@ -579,7 +579,7 @@ void RcpViews::newGame() {
         else if (!m.ok())
             emit toast("New game: " + reason(m));
         else
-            emit toast("New game: every pad from its first song, 0–0");
+            emit toast("New game: every shortcut from its first song, 0–0");
     });
 }
 

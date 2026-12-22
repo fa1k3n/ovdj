@@ -458,7 +458,7 @@ private slots:
     }
 
     void aPresetIsPreviewedThenLoaded() {
-        QCOMPARE(types->nowText(), "2 pads, 1 sound effect");
+        QCOMPARE(types->nowText(), "2 shortcuts, 1 sound effect");
         types->readPresets();
         types->loadFile(presets() + "/Normal match.json");
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
@@ -566,7 +566,7 @@ private slots:
         QSignalSpy added(types, &RcpGameTypes::added);
         types->addPad(false);
         QVERIFY(added.wait(2000));
-        QVERIFY(gotCommand("LANE ADD 1-70 \"New pad\""));
+        QVERIFY(gotCommand("LANE ADD 1-70 \"New shortcut\""));
         QCOMPARE(added.last().first().toString(), "1-70");
         types->addPad(true);
         QVERIFY(gotCommand("LANE ADD 2-30 \"New sound\" PAD ON"));
@@ -601,8 +601,8 @@ private slots:
         fake->lines.clear();
         for (QTcpSocket *s : fake->sockets)
             s->write("101 LANE\r\n{\"layer\":\"1-60\",\"removed\":true}\r\n");
-        QVERIFY(QTest::qWaitFor([&] { return game->setupNote() == "No pads set up yet"; }, 2000));
-        QCOMPARE(types->nowText(), "No pads yet: load a game type.");
+        QVERIFY(QTest::qWaitFor([&] { return game->setupNote() == "No shortcuts set up yet"; }, 2000));
+        QCOMPARE(types->nowText(), "No shortcuts yet: load a game type.");
         types->loadStandard();
         QVERIFY(gotCommand("GAMETYPE LOAD", 0) || QTest::qWaitFor([&] { return fake->commands().join("\n").contains("GAMETYPE LOAD {"); }, 2000));
         QVERIFY(!fake->commands().join("\n").contains("GAMETYPE CHECK"));

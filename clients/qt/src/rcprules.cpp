@@ -598,7 +598,7 @@ QString setupNote(const QJsonObject &channels, bool known) {
     for (const QJsonValue &c : channels)
         if (!c.toObject().value("layers").toObject().isEmpty())
             return {};
-    return "No pads set up yet";
+    return "No shortcuts set up yet";
 }
 
 GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan) {
