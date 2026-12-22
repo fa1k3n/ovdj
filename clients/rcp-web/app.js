@@ -155,7 +155,7 @@ function padCommand(state, addr, lane) {
 function setupNote(channels) {
   const chans = Object.values(channels || {});
   if (!chans.length) return 'No channels set up — see default.toml on the server';
-  if (!chans.some(c => c && Object.keys(c.layers || {}).length)) return 'No pads set up yet';
+  if (!chans.some(c => c && Object.keys(c.layers || {}).length)) return 'No shortcuts set up yet';
   return null;
 }
 
@@ -991,7 +991,7 @@ function main() {
   });
 
   function padHtml(x, wide) {
-    const v = laneView(x), name = x.lane.name || 'Pad';
+    const v = laneView(x), name = x.lane.name || 'Shortcut';
     const [ic, col] = lookOf(x.lane, slotIcon);
     const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}">${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${art(v.clip)}"></span>` : '';
@@ -1599,7 +1599,7 @@ function main() {
     const used = new Set(pre.map(x => presetClip(x.lane)));
     const fresh = sfx.filter(c => !used.has(c.clip));
     $('pdefaults').hidden = !fresh.length;
-    $('pdefaultstxt').textContent = `${fresh.length} sound${fresh.length === 1 ? '' : 's'} in the media folder's sfx folder ${pre.length ? 'not used yet' : ''}: one pad each.`;
+    $('pdefaultstxt').textContent = `${fresh.length} sound${fresh.length === 1 ? '' : 's'} in the media folder's sfx folder ${pre.length ? 'not used yet' : ''}: one shortcut each.`;
   }
   async function addPreset(name, clip) {
     const addr = nextPresetAddr(S.channels);
@@ -1648,7 +1648,7 @@ function main() {
   function drawGameType() {
     if (!GT.list) shippedGameTypes();
     const all = lanes().sort((a, b) => a.ch - b.ch || a.layer - b.layer), slots = all.filter(x => !isPreset(x.lane)), fx = all.filter(x => isPreset(x.lane));
-    const nowTxt = all.length ? `${S.session && S.session.name ? esc(S.session.name) + ' · ' : ''}${slots.length} pad${slots.length === 1 ? '' : 's'}, ${fx.length} sound effect${fx.length === 1 ? '' : 's'}` : 'No pads yet: load a game type.';
+    const nowTxt = all.length ? `${S.session && S.session.name ? esc(S.session.name) + ' · ' : ''}${slots.length} shortcut${slots.length === 1 ? '' : 's'}, ${fx.length} sound effect${fx.length === 1 ? '' : 's'}` : 'No shortcuts yet: load a game type.';
     const empty = !all.length;
     const list = (GT.list || []).map(g => `<div class="srow"><div class="lbl"><b>${esc(g.name)}</b><span data-gtdesc="${esc(g.file)}">${esc(g.description || '')}</span></div>
       <button class="btnx ${empty && g.standard ? 'go' : ''}" data-gtload="${esc(g.file)}">${empty && g.standard ? 'Load' : 'Load…'}</button></div>`).join('')
@@ -1656,11 +1656,11 @@ function main() {
     const p = GT.prev;
     let prev = '';
     if (p && p.error) prev = `<div class="prev bad"><div class="gh">${esc(p.title || 'NOT LOADED')}</div><div class="err">${esc(p.error)}</div><div class="acts"><button class="btnx" data-gtcancel>Close</button></div></div>`;
-    else if (p && p.done) prev = `<div class="prev"><div class="gh">LOADED</div><h3>${esc(p.name)}</h3>${p.missing.length ? `<div class="miss">${p.missing.length} song${p.missing.length === 1 ? ' is' : 's are'} not in this computer's music folder: they show as missing on their pads.<small>${esc(p.missing.join(' · '))}</small></div>` : '<div class="d">Every song was found.</div>'}<div class="acts"><button class="btnx" data-gtcancel>Close</button></div></div>`;
+    else if (p && p.done) prev = `<div class="prev"><div class="gh">LOADED</div><h3>${esc(p.name)}</h3>${p.missing.length ? `<div class="miss">${p.missing.length} song${p.missing.length === 1 ? ' is' : 's are'} not in this computer's music folder: they show as missing on their shortcuts.<small>${esc(p.missing.join(' · '))}</small></div>` : '<div class="d">Every song was found.</div>'}<div class="acts"><button class="btnx" data-gtcancel>Close</button></div></div>`;
     else if (p) prev = `<div class="prev"><div class="gh">LOAD THIS GAME TYPE?</div><h3>${esc(p.name)}</h3>${p.description ? `<div class="d">${esc(p.description)}</div>` : ''}
       <div class="gh">THE PADS AFTER</div><div class="gt-now">${p.after.map(l => chip(l, 'add')).join('') || '<span class="d">None</span>'}</div>
       ${p.gone.length ? `<div class="gh">GONE</div><div class="gt-now">${all.filter(x => p.gone.includes(x.addr)).map(x => chip(x.lane, 'del')).join('')}</div>` : ''}
-      ${p.missing.length ? `<div class="miss">${p.missing.length} song${p.missing.length === 1 ? ' is' : 's are'} not in this computer's music folder: they will show as missing on their pads.<small>${esc(p.missing.join(' · '))}</small></div>` : ''}
+      ${p.missing.length ? `<div class="miss">${p.missing.length} song${p.missing.length === 1 ? ' is' : 's are'} not in this computer's music folder: they will show as missing on their shortcuts.<small>${esc(p.missing.join(' · '))}</small></div>` : ''}
       ${p.mustStop ? '<div class="err">Stop the music first: a game type loads only while nothing plays.</div>' : ''}
       <div class="acts"><button class="btnx go" data-gtconfirm ${p.mustStop ? 'disabled' : ''}>Load ${esc(p.name)}</button><button class="btnx" data-gtcancel>Cancel</button></div></div>`;
     const html = prev + '\u0000' + nowTxt + '\u0000' + all.map(x => chip(x.lane)).join('') + '\u0000' + list;
@@ -1759,7 +1759,7 @@ function main() {
     const all = slotLanes();
     if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
     const sel = $('dlane');
-    const opts = all.map(x => `<option value="${x.addr}" ${x.addr === local.lane ? 'selected' : ''}>${esc(x.lane.name || 'Pad')}</option>`).join('');
+    const opts = all.map(x => `<option value="${x.addr}" ${x.addr === local.lane ? 'selected' : ''}>${esc(x.lane.name || 'Shortcut')}</option>`).join('');
     if (sel.dataset.k !== opts) { sel.innerHTML = opts; sel.dataset.k = opts; }
     const x = all.find(y => y.addr === local.lane);
     const items = [];

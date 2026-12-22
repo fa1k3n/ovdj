@@ -219,7 +219,7 @@ const Model &model(const QString &id) {
 
 QString fnName(const QString &fn) {
     static const QHash<QString, QString> names{
-        {"", "Nothing"},         {"pad", "Pad"},           {"sfx", "Sound-effect pad"}, {"stop-music", "Stop music"},
+        {"", "Nothing"},         {"pad", "Shortcut"},           {"sfx", "Sound-effect shortcut"}, {"stop-music", "Stop music"},
         {"stop-now", "Stop now"}, {"pause", "Pause"},        {"announce", "Announce"},     {"now-lane", "Now playing"},
         {"now-title", "Title"},   {"now-left", "Time left"}, {"home-up", "Home +1"},       {"home-down", "Home −1"},
         {"score", "Score"},       {"away-up", "Away +1"},    {"away-down", "Away −1"},     {"clock", "Clock"},
@@ -447,7 +447,7 @@ static Face padFace(const State &st, const Lane &l) {
         f.gray = !on && clip.isEmpty();
         return f;
     }
-    Face f = face(l.name.isEmpty() ? "Pad" : l.name, icon, color);
+    Face f = face(l.name.isEmpty() ? "Shortcut" : l.name, icon, color);
     switch (l.state()) {
     case LaneState::Playing:
         f.sub = left.isEmpty() ? "Playing" : left + " left";

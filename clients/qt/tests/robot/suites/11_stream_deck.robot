@@ -132,7 +132,7 @@ Every Deck Size Has Its Own Layout, Set In Setup
     Deck Pictures    deck-mini
     # the XL keeps its own
     Click    deck-model-xl
-    Text Should Be    deck-edit-0    Pad
+    Text Should Be    deck-edit-0    Shortcut
     Plug In Deck Model    xl
     Deck Key Should Be    8    label    Stop music
     Click    deck-model-mini

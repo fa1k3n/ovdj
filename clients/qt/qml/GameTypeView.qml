@@ -114,7 +114,7 @@ Item {
                                     Txt { width: parent.width; text: modelData.name + (modelData.current ? " · " + qsTr("loaded") : ""); px: 15; font.weight: Font.DemiBold; color: Rink.strong }
                                     Txt { width: parent.width; visible: text !== ""; text: modelData.description; px: 12; color: Rink.mute } }
                                 Txt { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; px: 12; color: Rink.mute
-                                      text: qsTr("%1 pads · %2 songs").arg(modelData.pads + modelData.sounds).arg(modelData.songs) }
+                                      text: qsTr("%1 shortcuts · %2 songs").arg(modelData.pads + modelData.sounds).arg(modelData.songs) }
                                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                             onClicked: { v.open = ""; GameTypes.loadFile(modelData.file) } }
                             }
@@ -144,7 +144,7 @@ Item {
                               text: v.p.description || ""; px: 13; color: Rink.ink }
                         Txt { objectName: "gametype-unsaved"; visible: v.p.kind === "preview" && !!v.p.unsaved; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                               text: qsTr("The changes to %1 are not saved and will be lost.").arg(v.p.unsaved || ""); px: 13; color: Rink.warn }
-                        Txt { visible: v.p.kind === "preview"; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("The pads after") }
+                        Txt { visible: v.p.kind === "preview"; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("The shortcuts after") }
                         Flow { visible: v.p.kind === "preview"; width: parent.width; spacing: 8
                             Repeater { model: v.p.after || []
                                 LaneChip { required property var modelData; name: modelData.name; icon: modelData.icon; tint: modelData.color; pad: modelData.pad; added: true } } }
@@ -156,8 +156,8 @@ Item {
                               text: {
                                   const n = (v.p.missing || []).length
                                   const s = n === 1 ? qsTr("1 song is") : qsTr("%1 songs are").arg(n)
-                                  return s + (v.p.kind === "done" ? qsTr(" not in this computer's music folder: they show as missing on their pads.")
-                                                                  : qsTr(" not in this computer's music folder: they will show as missing on their pads."))
+                                  return s + (v.p.kind === "done" ? qsTr(" not in this computer's music folder: they show as missing on their shortcuts.")
+                                                                  : qsTr(" not in this computer's music folder: they will show as missing on their shortcuts."))
                               } }
                         Txt { visible: (v.p.missing || []).length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 11; color: Rink.mute
                               text: (v.p.missing || []).join(" · ") }
@@ -173,13 +173,13 @@ Item {
 
                 // the pads
                 Item { width: parent.width; height: 18
-                    Txt { text: qsTr("Pads"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
+                    Txt { text: qsTr("Shortcuts"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
                     Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("Shown"); px: 12; color: Rink.mute } }
                 Column { width: parent.width; spacing: 2
                     Repeater { model: v.pads.length // by place: a change of the pads never rebuilds the rows, so a drag goes on
                         GameTypePadRow { required index; width: col.width; pad: v.pads[index] || v.noPad; count: v.pads.length
                                          selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) } } }
-                Btn { objectName: "gt-addpad"; height: 32; size: 13; text: qsTr("+ Add pad"); enabled: Rcp.connected; onClicked: GameTypes.addPad(false) }
+                Btn { objectName: "gt-addpad"; height: 32; size: 13; text: qsTr("+ Add shortcut"); enabled: Rcp.connected; onClicked: GameTypes.addPad(false) }
                 Item { width: parent.width; height: 18
                     Txt { text: qsTr("Sound effects"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
                     Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("One sound each"); px: 12; color: Rink.mute } }
@@ -189,7 +189,7 @@ Item {
                                          selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) } } }
                 Btn { objectName: "gt-addsound"; height: 32; size: 13; text: qsTr("+ Add sound effect"); enabled: Rcp.connected; onClicked: GameTypes.addPad(true) }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("A pad not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a pad to move it.") }
+                      text: qsTr("A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it.") }
             }
         }
     }
@@ -199,9 +199,9 @@ Item {
         id: padPanel
         anchors.left: padsPanel.right; anchors.leftMargin: 14; anchors.right: parent.right
         height: parent.height
-        title: v.pad && v.pad.pad ? qsTr("Sound effect") : qsTr("Pad")
+        title: v.pad && v.pad.pad ? qsTr("Sound effect") : qsTr("Shortcut")
         accent: v.pad ? Rink.lane(v.pad.color) : Rink.acc
-        Txt { visible: !v.pad; text: qsTr("No pads yet: load a game type, or add a pad."); color: Rink.mute; px: 13 }
+        Txt { visible: !v.pad; text: qsTr("No shortcuts yet: load a game type, or add a shortcut."); color: Rink.mute; px: 13 }
         Flickable {
             anchors.fill: parent
             visible: !!v.pad
@@ -261,12 +261,12 @@ Item {
                     Toggle { objectName: "gt-loop"; on: !!v.pad && v.pad.loop; text: qsTr("Start over after the last song"); onToggled: GameTypes.setFlag(ed.addr, "LOOP", !v.pad.loop) }
                     Toggle { objectName: "gt-shuffle"; on: !!v.pad && !!v.pad.shuffle; text: qsTr("Songs in a random order"); onToggled: GameTypes.setFlag(ed.addr, "SHUFFLE", !v.pad.shuffle) }
                     Toggle { objectName: "gt-hold"; on: !!v.pad && !!v.pad.hold; text: qsTr("Stop pauses the song: the next press goes on from there"); onToggled: GameTypes.setFlag(ed.addr, "HOLD", !v.pad.hold) }
-                    Toggle { objectName: "gt-resume"; on: !!v.pad && v.pad.resume; text: qsTr("Come back after another pad has played"); onToggled: GameTypes.setFlag(ed.addr, "RESUME", !v.pad.resume) }
+                    Toggle { objectName: "gt-resume"; on: !!v.pad && v.pad.resume; text: qsTr("Come back after another shortcut has played"); onToggled: GameTypes.setFlag(ed.addr, "RESUME", !v.pad.resume) }
                 }
 
                 // its songs
                 Item { width: parent.width; height: 18
-                    Txt { text: v.pad && v.pad.pad ? qsTr("Its sound") : qsTr("Songs loaded with this pad"); px: 12; color: Rink.mute } }
+                    Txt { text: v.pad && v.pad.pad ? qsTr("Its sound") : qsTr("Songs loaded with this shortcut"); px: 12; color: Rink.mute } }
                 Field { id: find; objectName: "gt-find"; width: parent.width; placeholderText: qsTr("Search the music folder, or paste a Spotify link")
                         readonly property bool link: /^(http|spotify:)/i.test(text.trim())
                         onAccepted: {
@@ -297,7 +297,7 @@ Item {
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("Their order and parts are set in the Set list, a song's own in and out in Media. A played song can be removed after New game.") }
                 Btn { objectName: "gt-remove"; height: 34; size: 13; kind: v.armRemove ? "red" : ""
-                      text: v.armRemove ? qsTr("Click again: remove %1 and its songs").arg(ed.padName) : qsTr("Remove pad")
+                      text: v.armRemove ? qsTr("Click again: remove %1 and its songs").arg(ed.padName) : qsTr("Remove shortcut")
                       onClicked: { if (!v.armRemove) { v.armRemove = true; disarm.restart(); return } v.armRemove = false; GameTypes.removePad(ed.addr) } }
             }
         }

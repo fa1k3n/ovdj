@@ -63,7 +63,7 @@ assert.equal(alongside(undefined), '');
 // RW-21 No channels (no default.toml, #47) or no lanes: the screen says so instead of an empty page.
 assert.equal(setupNote({}), 'No channels set up — see default.toml on the server');
 assert.equal(setupNote(undefined), 'No channels set up — see default.toml on the server');
-assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No pads set up yet', 'operator words: pads, not lanes');
+assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No shortcuts set up yet', 'operator words: shortcuts, not lanes');
 assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 'a lane on channel 3 is enough');
 
 // New game: the pads as they are, from the first song of each.

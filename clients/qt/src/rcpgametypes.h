@@ -31,7 +31,7 @@ class RcpGameTypes : public QObject {
     Q_PROPERTY(QString file READ file NOTIFY changed)
     /// The pads, their songs or their look are not as in that file.
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
-    /// "7 pads, 2 sound effects", or "No pads yet: load a game type."
+    /// "7 shortcuts, 2 sound effects", or "No shortcuts yet: load a game type."
     Q_PROPERTY(QString nowText READ nowText NOTIFY changed)
     /// The preview card, empty when none: {kind: "preview"|"done"|"error", title, name, description, after, gone,
     /// missing, mustStop, unsaved (the preset whose changes would be lost)}.

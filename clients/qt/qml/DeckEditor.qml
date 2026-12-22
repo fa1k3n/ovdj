@@ -2,7 +2,7 @@ import QtQuick
 import Puckspin.Core
 
 // The deck editor (#88): every Stream Deck size has a layout of its own. Click a key, then what it does; drag a key
-// onto another to trade places. "Pad" keys take the pads in their order, "Sound-effect pad" keys the pads that did
+// onto another to trade places. "Shortcut" keys take the shortcuts in their order, "Sound-effect shortcut" keys the shortcuts that did
 // not fit and then the sound-effect pads. The deck plugged in is shown first.
 Column {
     id: e

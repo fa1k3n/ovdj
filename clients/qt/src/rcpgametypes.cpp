@@ -67,8 +67,8 @@ QString RcpGameTypes::nowText() const {
     for (const RcpGame::LaneAt &l : m_game->orderedLanes())
         ++(isPreset(l.lane) ? fx : pads);
     if (!pads && !fx)
-        return "No pads yet: load a game type.";
-    return (m_path.isEmpty() ? QString() : file() + " · ") + QString("%1 pad%2, %3 sound effect%4").arg(pads).arg(pads == 1 ? "" : "s").arg(fx).arg(fx == 1 ? "" : "s");
+        return "No shortcuts yet: load a game type.";
+    return (m_path.isEmpty() ? QString() : file() + " · ") + QString("%1 shortcut%2, %3 sound effect%4").arg(pads).arg(pads == 1 ? "" : "s").arg(fx).arg(fx == 1 ? "" : "s");
 }
 
 // ---------- what is this app's alone ----------
@@ -389,7 +389,7 @@ void RcpGameTypes::addPad(bool sound, const QString &name) {
         emit toast("No channels set up: see default.toml on the server");
         return;
     }
-    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(!name.isEmpty() ? name : sound ? "New sound" : "New pad"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
+    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(!name.isEmpty() ? name : sound ? "New sound" : "New shortcut"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
         QStringList order, hidden = m_game->hiddenPads();
         for (const RcpGame::LaneAt &l : m_game->orderedLanes())
@@ -401,7 +401,7 @@ void RcpGameTypes::addPad(bool sound, const QString &name) {
     });
 }
 
-void RcpGameTypes::removePad(const QString &addr) { send("LANE REMOVE " + addr, "Remove pad"); }
+void RcpGameTypes::removePad(const QString &addr) { send("LANE REMOVE " + addr, "Remove shortcut"); }
 
 void RcpGameTypes::rename(const QString &addr, const QString &name) {
     if (!name.trimmed().isEmpty())
@@ -414,7 +414,7 @@ void RcpGameTypes::setIcon(const QString &addr, const QString &icon) { send(QStr
 
 void RcpGameTypes::setFlag(const QString &addr, const QString &flag, bool on) {
     if (QStringList({"AUTO", "LOOP", "SHUFFLE", "HOLD", "RESUME"}).contains(flag))
-        send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), "Pad");
+        send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), "Shortcut");
 }
 
 void RcpGameTypes::setMix(const QString &addr, int ms) { send(QString("LANE SET %1 MIX %2").arg(addr).arg(qBound(0, ms, 60000)), "Fade"); }
