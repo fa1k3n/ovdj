@@ -410,6 +410,26 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     RCP Send    CLEAR 1-50 PLAN 1
     RCP Send    POINTS goals/rock-the-rink OUT NONE
 
+The Timeline Has The Lane's Switches
+    [Tags]    DC-68
+    Go To    planning
+    Click    plan-view-timeline
+    # the same switches as the covers, under the lane's name: they set the lane
+    Item Property Should Be    tl-1-40-shuffle    on    false
+    Click    tl-1-40-shuffle
+    RCP Log Should Contain    → LANE SET 1-40 SHUFFLE ON
+    Item Property Should Be    tl-1-40-shuffle    on    true
+    Click    tl-1-40-loop
+    RCP Log Should Contain    → LANE SET 1-40 LOOP ON
+    Click    tl-1-40-hold
+    RCP Log Should Contain    → LANE SET 1-40 HOLD ON
+    Item Property Should Be    tl-1-40-hold    on    true
+    # the covers show the same
+    Click    plan-view-covers
+    Item Property Should Be    plan-1-40-shuffle    on    true
+    Item Property Should Be    plan-1-40-hold    on    true
+    RCP Send    LANE SET 1-40 SHUFFLE OFF LOOP OFF HOLD OFF
+
 A Song Has Its Own Level
     [Tags]    DC-66    RP-108
     Go To    tracks
