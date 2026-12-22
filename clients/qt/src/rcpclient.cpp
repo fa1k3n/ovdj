@@ -81,6 +81,17 @@ RcpClient::~RcpClient() {
     // the socket goes last: it must not call back into what is already gone
     m_running = false;
     m_socket.disconnect(this);
+    leave();
+}
+
+void RcpClient::leave() {
+    // The last command (the music up again after Announce, SD-20) leaves first: on Windows abort() throws away what is on
+    // its way. Not for long, as the server may be gone.
+    if (m_socket.state() == QAbstractSocket::ConnectedState) {
+        m_socket.disconnectFromHost();
+        if (m_socket.state() != QAbstractSocket::UnconnectedState)
+            m_socket.waitForDisconnected(500);
+    }
     m_socket.abort();
 }
 
@@ -147,7 +158,7 @@ void RcpClient::start() {
 void RcpClient::stop() {
     m_running = false;
     m_retry.stop();
-    m_socket.abort();
+    leave();
     onLost();
 }
 

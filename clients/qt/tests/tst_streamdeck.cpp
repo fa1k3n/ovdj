@@ -178,9 +178,15 @@ private slots:
         QCOMPARE(face(Deck::More).label, QString("Goal horn"));
         QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         // a key whose face did not change is not sent again
+        deck->draw(); // the time left may have gone on since
         const int sent = dev->sent;
+        const auto before = deck->faces();
         deck->draw();
-        QCOMPARE(dev->sent, sent);
+        const auto after = deck->faces();
+        int changed = 0;
+        for (int k = 0; k < after.size(); ++k)
+            changed += after[k] != before[k];
+        QCOMPARE(dev->sent, sent + changed);
         settings->setDeckBrightness(100);
         QCOMPARE(dev->brightness, 100);
     }
@@ -259,6 +265,18 @@ private slots:
         deck->stop();
         client->stop();
         QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
+    }
+
+    /// SD-20: the same as the app does it, where the client is destroyed without being stopped.
+    void announceHeldAtQuitOfTheApp() {
+        auto *c = new RcpClient;
+        c->setName("quits");
+        c->setAddress(fake->address());
+        c->start();
+        QVERIFY(QTest::qWaitFor([&] { return c->connected(); }, 3000));
+        c->request("MIXER 1 DUCK 0.9 800");
+        delete c;
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.9 800"));
     }
 
     /// SD-20: let go while the server is away, or unanswered when it went, the music comes back once it is there again.
