@@ -149,6 +149,24 @@ function padCommand(state, addr, lane) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}${alongside(lane)}`;
 }
 /**
+ * How long a lane is and what is left of it (#135), from the server's `time`: "4 songs · 5:40 · 2:15 left"; what is left is
+ * said once it is less than all. A lane that loops says so instead; "≈" when a song's length is not known. `gone`: the ms
+ * it has played since the state was read. Empty for a lane without songs, or from a server that does not say.
+ */
+function laneTime(lane, gone) {
+  const t = lane && lane.time;
+  const fg = lane && (lane.foreground || lane.suspended);
+  const n = lane ? (lane.played || []).length + (fg && !fg.preview ? 1 : 0) + (lane.background && lane.background.clip ? 1 : 0) + (lane.waiting || []).length : 0;
+  if (!t || !n) return '';
+  const mmss = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const left = t.left === null ? null : Math.max(0, t.left - (gone || 0));
+  return [n === 1 ? '1 song' : `${n} songs`, (t.about ? '≈ ' : '') + mmss(t.total),
+    ...(left === null ? ['loops'] : left < t.total ? [`${mmss(left)} left`] : [])].join(' · ');
+}
+/** Does what is left of the lane go down now? It plays for the arena, or is in the pause before its next song. */
+const laneRuns = lane => lane.foreground ? !lane.foreground.paused && !lane.foreground.preview : typeof lane.delay === 'number';
+
+/**
  * What to show instead of an empty page when the server has no channels (no default.toml, #47) or no lanes yet;
  * null when it has lanes. `channels` is the state's channel map.
  */
@@ -351,7 +369,7 @@ function standbyPlan(channels) {
 if (typeof module !== 'undefined') {
   module.exports = { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, standbyPlan, teamsCommand, SLOT_MIN, SLOT_MAX };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
@@ -667,6 +685,7 @@ function main() {
       S.channels = st.channels;
       for (const [c, d] of Object.entries(S.duck)) if (S.channels[c]) S.channels[c].duck = d;
       const now = Date.now();
+      S.readAt = now;
       S.pos = {};
       for (const [c, ch] of Object.entries(S.channels)) {
         for (const [l, lane] of Object.entries(ch.layers || {})) {
@@ -1169,6 +1188,7 @@ function main() {
     drawScore();
     drawNow();
     drawNewGame();
+    drawLaneTime();
     for (const el of document.querySelectorAll('[data-left]')) {
       const a = el.dataset.left;
       const p = S.pos[a], pos = posNow(a), len = p ? p.length : 0;
@@ -1755,6 +1775,12 @@ function main() {
   $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(addToLane(local.lane, b.dataset.add), 'Add'); });
   $('dqueue').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) act(removeFromLane(local.lane, b.dataset.rm), 'Remove'); });
 
+  /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
+  function drawLaneTime() {
+    if ($('drawer').hidden) return;
+    const x = slotLanes().find(y => y.addr === local.lane);
+    $('dtime').textContent = x ? laneTime(x.lane, laneRuns(x.lane) ? Date.now() - S.readAt : 0) : '';
+  }
   function drawDrawer() {
     const all = slotLanes();
     if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
@@ -1771,6 +1797,7 @@ function main() {
       if (l.background && l.background.clip) items.push(`<li><span class="n">Cued</span><span>${esc(title(l.background.clip))}</span><button data-rm="1">Remove</button></li>`);
       (l.waiting || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${esc(title(q.clip))}</span><button data-rm="${i + 2}">Remove</button></li>`));
     }
+    drawLaneTime();
     $('dqueue').innerHTML = items.join('') || '<li class="none">Nothing cued or coming up.</li>';
     $('dclips').innerHTML = S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
       .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ Add</button></li>`).join('');

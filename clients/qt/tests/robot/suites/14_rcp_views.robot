@@ -398,16 +398,16 @@ The Lane That Plays Is Marked
     RCP Send    STOP 1-50 MIX 0
     RCP Send    PLAY 1-50
     Should Be Visible    plan-1-50-playing
-    Text Should Be    plan-1-50-playing    PLAYING
+    Text Should Contain    plan-1-50-playing    PLAYING ·
     Should Not Be Visible    plan-1-60-playing
     Take Screenshot    lane-plays
     RCP Send    PAUSE 1-50
-    Text Should Be    plan-1-50-playing    PAUSED
+    Text Should Contain    plan-1-50-playing    PAUSED ·
     RCP Send    RESUME 1-50
-    Text Should Be    plan-1-50-playing    PLAYING
+    Text Should Contain    plan-1-50-playing    PLAYING ·
     # the timeline, low lanes too
     Click    plan-view-timeline
-    Text Should Be    tl-1-50-playing    PLAYING
+    Text Should Contain    tl-1-50-playing    PLAYING ·
     Take Screenshot    lane-plays-timeline
     Click    tl-view
     FOR    ${i}    IN RANGE    6
@@ -427,6 +427,35 @@ The Lane That Plays Is Marked
     Should Not Be Visible    tl-1-50-playing
     RCP Send    CLEAR 1-50 PLAN 1 COUNT 2
     RCP Send    CLEAR 1-60 PLAN 1
+
+Each Lane Says How Long It Is And What Is Left
+    [Tags]    DC-74
+    [Teardown]    Click    plan-view-covers
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    Go To    planning
+    Text Should Be    plan-1-40-note    2 songs · 2:35
+    # a crossfade counts once
+    RCP Send    LOADBG 1-40 goals/away-horn AUTO MIX 3000
+    Text Should Be    plan-1-40-note    2 mixes · 2:40
+    # what is left goes down while it plays
+    RCP Send    PLAY 1-40
+    Text Should Contain    plan-1-40-playing    PLAYING · 2:3    timeout=6s
+    Text Should Be    plan-1-40-note    2 mixes · 2:40
+    Take Screenshot    lane-times
+    Click    plan-view-timeline
+    Text Should Contain    tl-1-40-playing    PLAYING · 2:3
+    Text Should Be    tl-1-40-note    2 mixes · 2:40
+    Take Screenshot    lane-times-timeline
+    # stopped, the next press is what is left
+    RCP Send    STOP 1-40 MIX 0
+    Text Should Contain    tl-1-40-note    2:40 · 1:05\xa0left
+    # a lane that loops has no end
+    RCP Send    LANE SET 1-40 LOOP ON
+    Text Should Contain    tl-1-40-note    2:40 · loops
+    RCP Send    LANE SET 1-40 LOOP OFF
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 3
+    Text Should Be    tl-1-40-note    Empty
 
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60

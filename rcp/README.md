@@ -634,6 +634,17 @@ The package ships game types in `/usr/share/ovdj/gametypes/` (the web screen's `
 `setup standard`, with colours and icons, Crowd SFX a pad), and the examples `normal-match.json` and
 `f10-poolspel.json`. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
+Each lane's state in `SUBSCRIBE` and `INFO` also says how long it is and how much is left (#135), in ms:
+
+    "time": {"total": 340000, "left": 135000}
+
+`total` is every song of the lane's plan with the part it plays, crossfades counted once and pauses added; SHUFFLE does not
+change it. `left` is from where the lane is now, or from its next press when it does not play (what is only previewed does not
+count), and `null` on a lane that loops. Like `position` it is as of the reply: a screen counts it down itself while the lane
+plays, and reads it again after the lane's next event. `"about": true` is there when the length of one of its songs is not
+known yet; it counts as three minutes. A song whose file is gone is not counted. When the length of a streaming track on a
+lane becomes known, `101 MEDIA` names the track in `added`.
+
 ## Start and end points
 
 A start point is per song per lane. `LOADBG` and `PLAY lane clip` without `SEEK` use the song's last

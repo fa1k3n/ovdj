@@ -427,7 +427,7 @@ void RcpGame::applyState(const QJsonObject &st) {
                 ch["duck"] = it.value();
                 m_channels[it.key()] = ch;
             }
-        const qint64 t = nowMs();
+        const qint64 t = m_readAt = nowMs();
         m_pos.clear();
         for (auto c = m_channels.begin(); c != m_channels.end(); ++c) {
             const QJsonObject layers = c->toObject().value("layers").toObject();
@@ -675,6 +675,8 @@ qint64 RcpGame::posNow(const QString &addr) const {
     const Pos &p = m_pos[addr];
     return p.pos + (p.running ? nowMs() - p.at : 0);
 }
+
+qint64 RcpGame::sinceRead() const { return nowMs() - m_readAt; }
 
 qint64 RcpGame::lenOf(const QString &addr, const QString &clip) const {
     const qint64 l = m_pos.value(addr).length;

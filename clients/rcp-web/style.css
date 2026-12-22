@@ -293,6 +293,7 @@ select.txt{max-width:320px}
 .drawer select,.drawer input{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
 .dl{display:flex;gap:10px;align-items:center}.dl select{flex:1}
 .dsub{color:var(--mute);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;display:flex;gap:10px;align-items:center;margin-top:6px}
+.dsub .dtime{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font-variant-numeric:tabular-nums}
 .dsub input{flex:1;text-transform:none;letter-spacing:0;font-weight:400}
 .queue,.clips{list-style:none;padding:0;overflow-y:auto}
 .queue{max-height:34vh}.clips{flex:1;min-height:0}

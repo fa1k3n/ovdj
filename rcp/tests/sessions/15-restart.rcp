@@ -19,13 +19,13 @@ media pause/organ 60000
 restart
 > INFO 1-20
 < 201 INFO OK
-< {"name":"Break music","resume":true,"auto":true,"mix":2000,"loop":true,"volume":0.5,"foreground":null,"suspended":null,"background":{"clip":"pause/organ","seek":5000,"length":60000,"hot":true},"waiting":[{"clip":"goals/glory","seek":0}],"played":[],"starts":{"pause/organ":5000},"ends":{}}
+< {"name":"Break music","resume":true,"auto":true,"mix":2000,"loop":true,"volume":0.5,"foreground":null,"suspended":null,"background":{"clip":"pause/organ","seek":5000,"length":60000,"hot":true},"waiting":[{"clip":"goals/glory","seek":0}],"played":[],"starts":{"pause/organ":5000},"ends":{},"time":{"total":251000,"left":null}}
 > INFO 1-60
 < 201 INFO OK
-< {"name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"goals/glory","seek":24000,"length":198000,"hot":true},"waiting":[],"played":[],"starts":{"goals/glory":24000},"ends":{}}
+< {"name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":{"clip":"goals/glory","seek":24000,"length":198000,"hot":true},"waiting":[],"played":[],"starts":{"goals/glory":24000},"ends":{},"time":{"total":174000,"left":174000}}
 > INFO 1-35
 < 201 INFO OK
-< {"name":"Big save","resume":true,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{},"ends":{}}
+< {"name":"Big save","resume":true,"auto":false,"mix":0,"loop":false,"volume":1.0,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[],"starts":{},"ends":{},"time":{"total":0,"left":0}}
 > MIXER 1 CURVE
 < 201 MIXER OK
 < LOG

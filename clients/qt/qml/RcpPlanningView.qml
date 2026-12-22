@@ -400,24 +400,28 @@ Item {
                     // and paused rather than ended by a stop
                     Column {
                         visible: v.naming !== lane.s.addr
-                        x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                        Txt { width: parent.width - 20; text: lane.s.name; px: 17; font.weight: Font.Bold; color: Rink.strong }
-                        PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; text: lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")
+                        x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: dense ? 0 : 1
+                        readonly property bool dense: !!lane.s.sounds && v.laneH < 88 // a line more in a low lane
+                        Txt { width: parent.width - 20; text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong }
+                        PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; most: 121
+                                      readonly property string rest: (RcpGame.tick, lane.s, RcpViews.laneLeft(lane.s.addr))
+                                      text: (lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "")
                                       visible: !!lane.s.sounds && !(note.asked && note.tight) }
                         Txt { id: note; objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 12; color: v.armed === lane.s.addr ? Rink.danger : Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
-                              readonly property int n: lane.s.mixes.length
                               // no room for both it and that the lane plays: that, until something is asked
-                              readonly property bool tight: v.laneH < 88
+                              readonly property bool tight: v.laneH < 75
+                              // room for a second line
+                              readonly property bool roomy: v.laneH >= (lane.s.sounds ? 106 : 91)
                               readonly property bool asked: v.armed === lane.s.addr || mixed.over || kept.over || again.over
                               visible: !lane.s.sounds || !tight || asked
-                              readonly property bool many: lane.s.mixes.some(m => m.songs.length > 1)
-                              // what the switch under the mouse does, else what is on the pad
+                              readonly property string long: (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, !roomy))
+                              // what the switch under the mouse does, else how long the lane is and what is left (#135)
                               text: v.armed === lane.s.addr ? qsTr("Click ✕ again: remove it all")
                                   : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (lane.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
-                                  : lane.s.auto ? qsTr("Runs by itself") : n === 0 ? qsTr("Empty") : many ? (n === 1 ? qsTr("1 mix") : qsTr("%1 mixes").arg(n)) : n === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(n) }
-                        Item { visible: modes.visible; width: 1; height: 2 }
+                                  : lane.s.auto && (!long || head.containsMouse) ? qsTr("Runs by itself") : long || qsTr("Empty") }
+                        Item { visible: modes.visible && !parent.dense; width: 1; height: 2 }
                         Row {
                             id: modes
                             visible: v.armed !== lane.s.addr
