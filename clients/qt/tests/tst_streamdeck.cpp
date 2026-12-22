@@ -264,8 +264,11 @@ private slots:
         deck->setEnabled(true);
         dev->press(Deck::Announce, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
-        // This server is on the client's own thread, so it reads only once the client has gone. Answering then would reset the
-        // connection, and Windows would drop the lines not read yet. The next test has a server that answers meanwhile.
+        // This server is on the client's own thread, so it reads only once the client has gone. Writing then, an answer or one
+        // still on its way out, resets the connection, and Windows drops the lines not read yet: so it has said all it has
+        // to say, and answers no more. The next test has a server that answers meanwhile, as the real one does.
+        QVERIFY(gotCommand("MIXER 2 DUCK 0.20 300"));
+        QTRY_COMPARE(fake->sockets.last()->bytesToWrite(), 0);
         fake->mute = true;
         deck->stop();
         client->stop();
