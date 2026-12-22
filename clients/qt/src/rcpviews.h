@@ -210,6 +210,14 @@ signals:
 private:
     using Then = std::function<void(const RcpMessage &)>;
     void send(const QString &cmd, const QString &what, Then then = {});
+    /// A song's level asked for (#180), until the server has told it: quick steps go on from it. `open` commands are unanswered.
+    struct AskedGain {
+        double db = 0;
+        int open = 0;
+    };
+    QHash<QString, AskedGain> m_askedGains;
+    /// Says it when the server refused.
+    void refusal(const RcpMessage &m, const QString &what);
     /// A refusal's reason in words, else its head.
     static QString reason(const RcpMessage &m);
     void build();
