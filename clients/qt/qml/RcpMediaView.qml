@@ -383,9 +383,9 @@ Item {
                     Txt { objectName: "edit-title"; width: parent.width; text: v.song ? v.song.title : ""; color: Rink.strong; px: 19; font.weight: Font.Bold }
                     Item {
                         width: parent.width; height: 17
-                        SourceMark { id: from; objectName: "edit-from"; spotify: v.spotify; size: 14; anchors.verticalCenter: parent.verticalCenter }
+                        SourceMark { id: from; objectName: "edit-from"; spotify: v.spotify; venue: !!v.song && v.song.venue; away: !!v.song && v.song.away; size: 14; anchors.verticalCenter: parent.verticalCenter }
                         Txt { objectName: "edit-facts"; anchors.left: from.right; anchors.leftMargin: 6; anchors.right: parent.right; height: parent.height; color: Rink.mute; px: 13; num: true
-                              text: (from.over || !v.song ? [from.text] : [v.song.more, v.song.style, v.song.tempo ? v.song.tempo + " BPM" : "", v.length ? Util.fmt1(v.length) : ""]).filter(x => x).join(" · ") }
+                              text: (from.over || !v.song ? [from.text] : [v.song.away ? qsTr("not at %1").arg(Venues.planned.venue) : "", v.song.more, v.song.style, v.song.tempo ? v.song.tempo + " BPM" : "", v.length ? Util.fmt1(v.length) : ""]).filter(x => x).join(" · ") }
                     }
                 }
                 Row {
@@ -408,9 +408,10 @@ Item {
                 }
             }
 
+            VenueSong { id: venueSong; objectName: "venue-song"; song: v.song; anchors.top: titles.bottom; anchors.topMargin: shown ? 12 : 0; width: parent.width }
             SongWave {
                 id: wave
-                anchors.top: titles.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
+                anchors.top: venueSong.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
                 width: parent.width
                 under: help.visible ? help.height + 12 : 0
                 song: v.picked; length: v.length; start: v.own.in; end: v.own.out; db: v.db

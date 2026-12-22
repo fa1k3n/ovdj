@@ -123,7 +123,12 @@ void RcpGame::act(const QString &cmd, const QString &what, const QString &key, T
         if (m.code == 503)
             emit toast("This screen may not do that (pair it with the server)");
         else if (!m.ok()) {
-            emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? what + ": nothing cued" : QString("%1: %2").arg(what, m.head));
+            const QStringList at = press.cmd.section(' ', 1, 1).split('-');
+            const QJsonObject cue = m_channels.value(at.value(0)).toObject()["layers"].toObject()[at.value(1)].toObject()["background"].toObject();
+            if (m.code == 404 && cue.value("unmatched").toBool()) // a venue's song (#178)
+                emit toast(what + ": that song is at the venue. Pick it on Spotify in Media to hear it here");
+            else
+                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? what + ": nothing cued" : QString("%1: %2").arg(what, m.head));
             if (!key.isEmpty())
                 emit refused(key);
         }

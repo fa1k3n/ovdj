@@ -171,6 +171,26 @@ Unix seconds, `mark` the file's own mark (from its content, the same under anoth
 are left out when there is none. It has only what the files say: no Spotify track, and not the ones confirmed for files here.
 `503` while the music folder is read for the first time.
 
+**The songs of a venue, planned with at home (#178).** A list that `MEDIA EXPORT` made is read on the DJ's own server:
+
+    VENUE IMPORT {json}            → 201 VENUE OK, {"venue","made","songs"}: in place of that venue's older list; it is planned
+                                     for from now. 403 when it is not such a list
+    VENUE LIST                     → 200 VENUE OK, one {"venue","made","songs"} a line, "using": true for the one planned for
+    VENUE USE <name>|NONE          → 202; 404 no such venue
+    VENUE REMOVE <name>            → 202; 404 no such venue
+
+A change comes as `101 VENUE {"venues":[…]}` on `STATE` (ask `MEDIA LIST` and `STREAMING TRACKS` again); the lists are under
+`venues` in the state while there are any. They are kept in `DATA/rcp-venues.json`, with nothing of Spotify's in them.
+
+A venue's song is the clip `venue:<mark>`, after its file's mark at the venue; `MEDIA LIST` and `CINF` have it (`CLS`, the music
+folder, does not), unless the same file is here. It goes into lanes as any song. It is heard here through the Spotify track the
+DJ confirms for it (`STREAMING FIND`, `STREAMING MATCH`), and is a Spotify song as far as playing goes: one at a time, dipped, never
+measured. Its length stays the venue's file's. Until a track is confirmed its cue has `"unmatched": true`, `PLAY` is `404` and an
+AUTO lane goes past it.
+
+`"away": true` in `CINF`, `MEDIA LIST` and `STREAMING TRACKS`: the venue planned for does not have this song. It is something to
+show, never a refusal.
+
 and on `STATE`, when a file's tempo has been measured:
 
     101 TEMPO
@@ -339,7 +359,7 @@ The sides are measured as their mean, as for a song whose two sides are the same
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
-`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA EXPORT`, the `LIST`s, `MIXER`/`START` without a value,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA EXPORT`, `VENUE LIST`, the `LIST`s, `MIXER`/`START` without a value,
 `ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that

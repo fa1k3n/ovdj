@@ -35,6 +35,7 @@ public:
     QString session = R"({"name":"Saturday","modified":false})";
     bool gamesRefused = false;
     bool stillReading = false;
+    QByteArray venueSong; // a venue's song in MEDIA LIST
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = server.nextPendingConnection()) {
@@ -84,7 +85,9 @@ public:
             out = res + "200 MEDIA OK\r\n"
                         "{\"clip\":\"goals/rock-the-rink\",\"title\":\"Rock the Rink\",\"artist\":\"The Zambonis\",\"length\":198000,\"style\":\"Rock\",\"tempo\":142,\"added\":300}\r\n"
                         "{\"clip\":\"own/horn\",\"title\":\"horn\",\"artist\":null,\"length\":60000,\"style\":\"rock\",\"tempo\":96,\"added\":100}\r\n"
-                        "{\"clip\":\"pause/breathe\",\"title\":\"breathe\",\"artist\":null,\"length\":200000,\"style\":\"Electronic\",\"added\":200}\r\n\r\n";
+                        "{\"clip\":\"pause/breathe\",\"title\":\"breathe\",\"artist\":null,\"length\":200000,\"style\":\"Electronic\",\"added\":200,\"away\":true}\r\n" + venueSong + "\r\n";
+        else if (cmd.startsWith("STREAMING FIND"))
+            out = res + "201 STREAMING OK\r\n[{\"clip\":\"spotify:track:v1\",\"title\":\"Horn\",\"artist\":\"The Rink\",\"length\":8200,\"by\":\"isrc\",\"longer\":200}]\r\n";
         else if (cmd.startsWith("MEDIA EXPORT"))
             out = res + (stillReading ? QString("503 MEDIA FAILED\r\n")
                                       : "201 MEDIA OK\r\n{\"format\":\"ovdj-songs\",\"version\":1,\"venue\":" + cmd.section(' ', 2) +
@@ -733,6 +736,80 @@ private slots:
             QCOMPARE(saved.size(), 2);
         }
         QCOMPARE(RcpVenues(client).venue(), "Rink 1/2");
+        qunsetenv("PUCKSPIN_STICKS");
+    }
+
+    /// DC-83: a venue's songs are among the songs, what it lacks is marked, and the DJ picks the track a song is heard by.
+    void aVenuesSongsArePlannedWith() {
+        const auto song = [&](const QString &clip) {
+            for (const QVariant &s : views->library({}))
+                if (s.toMap().value("clip") == clip)
+                    return s.toMap();
+            return QVariantMap();
+        };
+        RcpVenues venues(client);
+        QVERIFY(venues.planned().isEmpty());
+        fake->venueSong = R"({"clip":"venue:m1","title":"Horn","artist":"The Rink","length":8000})" "\r\n";
+        push("VENUE", R"({"seq":1,"venues":[{"venue":"Rink","made":1000,"songs":1,"using":true},{"venue":"Other","made":2000,"songs":3}]})");
+        QTRY_COMPARE(song("venue:m1").value("title").toString(), "Horn");
+        QCOMPARE(song("venue:m1").value("length").toDouble(), 8.0);
+        QVERIFY(song("venue:m1").value("venue").toBool() && !song("venue:m1").value("away").toBool());
+        QVERIFY(song("pause/breathe").value("away").toBool() && !song("own/horn").value("away").toBool());
+        QCOMPARE(venues.planned().value("venue").toString(), "Rink");
+        QVERIFY(venues.planned().value("old").toBool());
+        views->setSongFilter("from", "venue");
+        QCOMPARE(views->library({}).size(), 1);
+        views->clearSongFilter();
+        QVERIFY(views->add("1-60", "venue:m1"));
+        QVERIFY(gotCommand("LOADBG 1-60 venue:m1"));
+        // what Spotify suggests is not among the songs; the one confirmed is the venue's song
+        const int before = views->librarySize();
+        venues.find("venue:m1");
+        QCOMPARE(venues.search().value("state").toString(), "asking");
+        QTRY_COMPARE(venues.search().value("state").toString(), "found");
+        QCOMPARE(venues.search().value("tracks").toList()[0].toMap().value("longer").toDouble(), 0.2);
+        QCOMPARE(views->librarySize(), before);
+        venues.match("venue:m1", "spotify:track:v1");
+        QVERIFY(gotCommand("STREAMING MATCH venue:m1 spotify:track:v1"));
+        venues.match("venue:m1", "");
+        QVERIFY(gotCommand("STREAMING MATCH venue:m1 NONE"));
+        fake->venueSong = R"({"clip":"venue:m1","title":"Horn","length":8000,"spotify":"spotify:track:abc"})" "\r\n";
+        push("MEDIA", R"({"seq":2,"added":["venue:m1"],"removed":[],"renamed":[]})");
+        QTRY_COMPARE(views->librarySize(), before - 1); // Skate On is that song now
+        venues.use("Other");
+        QVERIFY(gotCommand("VENUE USE Other"));
+        venues.use("");
+        QVERIFY(gotCommand("VENUE USE NONE"));
+        venues.remove("Rink");
+        QVERIFY(gotCommand("VENUE REMOVE Rink"));
+    }
+
+    /// DC-83: the lists on a stick are found by what they say they are.
+    void aVenuesListIsReadFromAStick() {
+        QTemporaryDir plugged;
+        QVERIFY(QDir(plugged.path()).mkdir("S"));
+        qputenv("PUCKSPIN_STICKS", plugged.path().toUtf8());
+        const auto put = [&](const QString &name, const QByteArray &text) {
+            QFile f(plugged.path() + "/S/" + name);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        put("Rink songs.json", "{\n    \"format\": \"ovdj-songs\",\n    \"version\": 1\n}\n");
+        put("other.json", "{}");
+        RcpVenues venues(client);
+        QSignalSpy said(&venues, &RcpVenues::toast);
+        venues.setLooking(true);
+        QCOMPARE(venues.files().size(), 1);
+        QCOMPARE(venues.files()[0].toMap().value("name").toString(), "Rink songs");
+        venues.read(venues.files()[0].toMap().value("path").toString());
+        QVERIFY(gotCommand(R"(VENUE IMPORT {"format":"ovdj-songs","version":1})"));
+        venues.read(plugged.path() + "/S/other.json");
+        QCOMPARE(said.size(), 1);
+        QVERIFY(said.first().first().toString().contains("not a venue's list"));
+        const QDateTime now(QDate(2026, 12, 22), QTime(1, 0));
+        QCOMPARE(RcpVenues::age(now.toSecsSinceEpoch() - 60, now), "made today");
+        QCOMPARE(RcpVenues::age(now.addSecs(-2 * 3600).toSecsSinceEpoch(), now), "made yesterday");
+        QCOMPARE(RcpVenues::age(now.addDays(-3).toSecsSinceEpoch(), now), "made 3 days ago");
         qunsetenv("PUCKSPIN_STICKS");
     }
 

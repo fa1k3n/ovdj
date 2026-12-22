@@ -12,7 +12,7 @@ Flickable {
     // ---- in words, for the chips when this is closed: what each one takes away with it
     readonly property var said: {
         const out = [], s = set, range = (a, b, unit) => a && b ? a + " – " + b + unit : a ? qsTr("from %1").arg(a) + unit : qsTr("to %1").arg(b) + unit
-        if (s.from) out.push({ key: "from", keys: ["from"], text: s.from === "spotify" ? "Spotify" : qsTr("Music folder") })
+        if (s.from) out.push({ key: "from", keys: ["from"], text: s.from === "spotify" ? "Spotify" : s.from === "venue" ? qsTr("At the venue") : qsTr("Music folder") })
         if (s.styles) out.push({ key: "styles", keys: ["styles"], text: s.styles.map(n => n || qsTr("No style")).join(", ") })
         if (s.tempoFrom || s.tempoTo) out.push({ key: "tempo", keys: ["tempoFrom", "tempoTo"], text: range(s.tempoFrom, s.tempoTo, " BPM") })
         if (s.lengthFrom || s.lengthTo) out.push({ key: "length", keys: ["lengthFrom", "lengthTo"], text: range(s.lengthFrom ? Util.fmt(s.lengthFrom) : "", s.lengthTo ? Util.fmt(s.lengthTo) : "", "") })
@@ -54,12 +54,12 @@ Flickable {
                 readonly property bool on: (f.set[three.what] || "") === modelData.is
                 objectName: f.name + "-" + three.what + "-" + (modelData.is || "all")
                 property string text: modelData.text
-                width: three.width / 3; height: 28; radius: 6
+                width: three.width / three.model.length; height: 28; radius: 6
                 color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : press.containsMouse ? Rink.line : "transparent"
                 border.width: 1; border.color: on ? Rink.acc : Rink.line
                 Row {
                     anchors.centerIn: parent; spacing: 5
-                    SourceMark { visible: one.modelData.mark !== undefined; spotify: !!one.modelData.mark; size: 13; anchors.verticalCenter: parent.verticalCenter }
+                    SourceMark { visible: one.modelData.mark !== undefined; spotify: !!one.modelData.mark; venue: one.modelData.is === "venue"; size: 13; anchors.verticalCenter: parent.verticalCenter }
                     Txt { text: one.modelData.text; px: 13; font.weight: Font.DemiBold; color: one.on ? Rink.strong : Rink.mute }
                 }
                 MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: f.put(three.what, one.modelData.is) }
@@ -72,7 +72,7 @@ Flickable {
         x: 11; y: 11; width: f.width - 22; spacing: 9
         Column {
             Head { text: qsTr("From") }
-            Three { what: "from"; model: [{ is: "", text: qsTr("All") }, { is: "file", text: qsTr("Folder"), mark: false }, { is: "spotify", text: "Spotify", mark: true }] }
+            Three { what: "from"; model: [{ is: "", text: qsTr("All") }, { is: "file", text: qsTr("Folder"), mark: false }].concat(Venues.lists.length || f.set.from === "venue" ? [{ is: "venue", text: qsTr("Venue"), mark: false }] : []).concat([{ is: "spotify", text: "Spotify", mark: true }]) }
         }
         Column {
             spacing: 2

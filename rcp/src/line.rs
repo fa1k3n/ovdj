@@ -138,6 +138,17 @@ pub enum LaneOp {
     },
 }
 
+/// `VENUE …`: the lists of songs that `MEDIA EXPORT` made at the venues.
+#[derive(Clone, Debug, PartialEq)]
+pub enum VenueOp {
+    List,
+    /// `VENUE IMPORT {json}`: a venue's list, in place of its older one; it is planned for from now.
+    Import(String),
+    /// `VENUE USE name|NONE`: the venue planned for.
+    Use(Option<String>),
+    Remove(String),
+}
+
 /// `GAMETYPE …`: a game type (#49), the lanes of a game and what is prepared in them, as one JSON file.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GameTypeOp {
@@ -347,6 +358,8 @@ pub enum Command {
     MediaList,
     /// `MEDIA EXPORT venue` (#177): the songs the server holds, as a file to plan from somewhere else.
     MediaExport(String),
+    /// `VENUE …` (#178): the venues whose songs are planned with here.
+    Venue(VenueOp),
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -414,6 +427,7 @@ impl Command {
                 Command::Points { start, end, .. } => start.is_none() && end.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
+                Command::Venue(op) => matches!(op, VenueOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
                 Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
@@ -570,6 +584,12 @@ pub fn parse(line: &str) -> Request {
         } else {
             Ok(Command::GameType(if load { GameTypeOp::Load(json) } else { GameTypeOp::Check(json) }))
         };
+        return Request { req, name, cmd, text };
+    }
+    // So is a venue's list.
+    if name == "VENUE" && p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("IMPORT")) {
+        let json = words_after(&text, 2).to_string();
+        let cmd = if json.is_empty() { Err(Refusal::Missing) } else { Ok(Command::Venue(VenueOp::Import(json))) };
         return Request { req, name, cmd, text };
     }
     let cmd = command(&name, &p[1..]);
@@ -948,6 +968,13 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             None => return Err(Refusal::Missing),
             Some("GET") if p.len() <= 2 => GameTypeOp::Get(p.get(1).cloned()),
             Some(_) => return Err(Refusal::Bad),
+        }),
+        "VENUE" => Command::Venue(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), &p[1.min(p.len())..]) {
+            (None, _) | (Some("USE" | "REMOVE"), []) => return Err(Refusal::Missing),
+            (Some("LIST"), []) => VenueOp::List,
+            (Some("USE"), [v]) => VenueOp::Use(Some(v.clone()).filter(|v| !v.eq_ignore_ascii_case("NONE"))),
+            (Some("REMOVE"), [v]) => VenueOp::Remove(v.clone()),
+            _ => return Err(Refusal::Bad),
         }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
@@ -1399,6 +1426,7 @@ mod tests {
             "CLS",
             "MEDIA LIST",
             "MEDIA EXPORT Rink",
+            "VENUE LIST",
             "MIXER 1 DUCK",
             "MATCH LOG",
             "SESSION LIST",
@@ -1418,6 +1446,9 @@ mod tests {
             "STREAMING SPOTIFY LOGOUT",
             "STREAMING LINK spotify:track:x",
             "STREAMING FIND goals/a",
+            "VENUE USE NONE",
+            "VENUE REMOVE Rink",
+            "VENUE IMPORT {}",
             "STREAMING MATCH goals/a NONE",
             "PAIR",
             "PAIRED",

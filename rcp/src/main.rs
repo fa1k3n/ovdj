@@ -234,7 +234,7 @@ async fn main() -> std::io::Result<()> {
     } else {
         (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None)
     };
-    for a in &restored {
+    for a in &hub.for_the_edge(restored) {
         audio(a);
     }
     let shared = Shared::new(hub, audio).with_origins(config.rcp.origins.clone());

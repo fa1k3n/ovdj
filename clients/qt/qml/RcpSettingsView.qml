@@ -49,7 +49,7 @@ Item {
         Panel {
             objectName: "venue-panel"
             width: parent.width; height: venueCol.height + 60
-            title: qsTr("Songs for planning at home")
+            title: qsTr("At the venue: songs for planning at home")
             accent: Rink.acc
             Column {
                 id: venueCol
@@ -87,6 +87,54 @@ Item {
                 defaultSuffix: "json"
                 nameFilters: [qsTr("Song lists (*.json)")]
                 onAccepted: Venues.save(venueName.text, selectedFile)
+            }
+        }
+        // the venues planned for: their lists, read at home (#178)
+        Panel {
+            objectName: "venues-panel"
+            width: parent.width; height: venuesCol.height + 60
+            title: qsTr("Venues you plan for")
+            accent: Rink.acc
+            Column {
+                id: venuesCol
+                property string sure: "" // the venue whose list goes at the next press
+                width: parent.width; spacing: 10
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute
+                      text: qsTr("Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue's old one.") }
+                Repeater {
+                    model: Venues.lists
+                    Rectangle {
+                        id: at
+                        required property var modelData
+                        required property int index
+                        objectName: "venue-at-" + index
+                        property string text: modelData.venue
+                        width: venuesCol.width; height: 52; radius: Rink.radius; color: Rink.panel2; border.width: 1; border.color: modelData.using ? Rink.acc : Rink.line
+                        Column { x: 12; width: parent.width - acts.width - 36; anchors.verticalCenter: parent.verticalCenter
+                            Txt { width: parent.width; text: at.modelData.venue; px: 15; font.weight: Font.DemiBold; color: Rink.strong }
+                            Txt { objectName: at.objectName + "-age"; width: parent.width; px: 12; color: at.modelData.old ? Rink.warn : Rink.mute
+                                  text: (at.modelData.songs === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(at.modelData.songs)) + " · " + at.modelData.age + (at.modelData.old ? " · " + qsTr("ask for a new one") : "") } }
+                        Row { id: acts; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                            Btn { objectName: at.objectName + "-use"; height: 32; size: 13; kind: at.modelData.using ? "acc" : ""; text: at.modelData.using ? qsTr("Planning for it") : qsTr("Plan for it")
+                                  onClicked: Venues.use(at.modelData.using ? "" : at.modelData.venue) }
+                            Btn { objectName: at.objectName + "-remove"; height: 32; size: 13; kind: venuesCol.sure === at.modelData.venue ? "red" : ""; text: venuesCol.sure === at.modelData.venue ? qsTr("Take it away?") : qsTr("Remove")
+                                  onClicked: { if (venuesCol.sure === at.modelData.venue) { venuesCol.sure = ""; Venues.remove(at.modelData.venue) } else venuesCol.sure = at.modelData.venue } } }
+                    }
+                }
+                Flow { width: parent.width; spacing: 8
+                    Repeater {
+                        model: Venues.files
+                        Btn { required property var modelData
+                              required property int index
+                              objectName: "venue-read-" + index; kind: "acc"; text: qsTr("Read %1").arg(modelData.name); enabled: Rcp.connected
+                              onClicked: Venues.read(modelData.path) } }
+                    Btn { objectName: "venue-read-other"; text: qsTr("Read another file…"); enabled: Rcp.connected; onClicked: { readDlg.currentFolder = "file://" + GameTypes.folder; readDlg.open() } } }
+            }
+            FileDialog {
+                id: readDlg
+                title: qsTr("Read a venue's list of songs")
+                nameFilters: [qsTr("Song lists (*.json)")]
+                onAccepted: Venues.read(selectedFile)
             }
         }
         // the songs made equally loud (DC-63)

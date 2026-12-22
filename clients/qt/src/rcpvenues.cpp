@@ -20,6 +20,8 @@ RcpVenues::RcpVenues(RcpClient *client, QObject *parent)
     m_venue = m_store.value("venue/name").toString();
     m_look.setInterval(2000);
     connect(&m_look, &QTimer::timeout, this, &RcpVenues::look);
+    connect(client, &RcpClient::stateChanged, this, &RcpVenues::takeLists);
+    takeLists();
 }
 
 void RcpVenues::setLooking(bool on) {
@@ -49,10 +51,104 @@ void RcpVenues::look() {
                 now << QVariantMap{{"name", QDir(root).dirName()}, {"path", root}};
         }
     }
-    if (now == m_sticks)
+    // the venues' lists on them: by what the file says it is, in its first line or two
+    QVariantList files;
+    for (const QVariant &s : now) {
+        const QVariantMap stick = s.toMap();
+        for (const QFileInfo &i : QDir(stick.value("path").toString()).entryInfoList({"*.json"}, QDir::Files, QDir::Time)) {
+            QFile f(i.filePath());
+            if (f.open(QIODevice::ReadOnly) && f.read(120).contains("\"ovdj-songs\""))
+                files << QVariantMap{{"name", i.completeBaseName()}, {"path", i.filePath()}, {"stick", stick.value("name")}};
+        }
+    }
+    if (now == m_sticks && files == m_files)
         return;
     m_sticks = now;
+    m_files = files;
     emit sticksChanged();
+}
+
+QString RcpVenues::age(qint64 made, const QDateTime &now) {
+    const qint64 days = QDateTime::fromSecsSinceEpoch(made).date().daysTo(now.date());
+    return days <= 0 ? tr("made today") : days == 1 ? tr("made yesterday") : tr("made %1 days ago").arg(days);
+}
+
+void RcpVenues::takeLists() {
+    const QDateTime now = QDateTime::currentDateTime();
+    QVariantList lists;
+    QVariantMap planned;
+    for (const QJsonValue &v : m_client->state().value("venues").toArray()) {
+        const QJsonObject o = v.toObject();
+        const qint64 made = o.value("made").toInteger();
+        const QVariantMap one{{"venue", o.value("venue").toString()}, {"songs", o.value("songs").toInt()}, {"using", o.value("using").toBool()},
+                              {"age", age(made, now)}, {"old", made < now.addDays(-30).toSecsSinceEpoch()}};
+        lists << one;
+        if (o.value("using").toBool())
+            planned = one;
+    }
+    if (lists == m_lists)
+        return;
+    m_lists = lists;
+    m_planned = planned;
+    emit listsChanged();
+}
+
+void RcpVenues::ask(const QString &cmd, const QString &failed) {
+    const QString id = m_client->request(cmd, [this, failed](const RcpMessage &m) {
+        if (!m.ok())
+            emit toast(m.code == 400 ? tr("The server is too old for this") : failed);
+    });
+    if (id.isEmpty())
+        emit toast(tr("Not connected to the server"));
+}
+
+void RcpVenues::read(const QString &from) {
+    const QUrl url(from);
+    QFile f(url.isLocalFile() ? url.toLocalFile() : from);
+    if (!f.open(QIODevice::ReadOnly)) {
+        emit toast(tr("Cannot read %1").arg(f.fileName()));
+        return;
+    }
+    const QJsonObject list = f.size() > (64 << 20) ? QJsonObject() : QJsonDocument::fromJson(f.readAll()).object();
+    if (list.value("format").toString() != "ovdj-songs") {
+        emit toast(tr("%1 is not a venue's list of songs").arg(QFileInfo(f).fileName()));
+        return;
+    }
+    ask("VENUE IMPORT " + QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)), tr("The server cannot use this list"));
+}
+
+void RcpVenues::use(const QString &venue) { ask("VENUE USE " + (venue.isEmpty() ? QString("NONE") : RcpLine::quote(venue)), tr("That venue's list is gone")); }
+
+void RcpVenues::remove(const QString &venue) { ask("VENUE REMOVE " + RcpLine::quote(venue), tr("That venue's list is gone")); }
+
+void RcpVenues::find(const QString &clip) {
+    const auto say = [this, clip](const QString &state, const QString &text, const QVariantList &tracks = {}) {
+        m_search = {{"clip", clip}, {"state", state}, {"text", text}, {"tracks", tracks}};
+        emit searchChanged();
+    };
+    say("asking", tr("Asking Spotify …"));
+    const QString id = m_client->request("STREAMING FIND " + RcpLine::quote(clip), [this, clip, say](const RcpMessage &m) {
+        if (m_search.value("clip").toString() != clip)
+            return; // another song is asked about since
+        if (!m.ok())
+            return say("failed", m.code == 503 ? tr("Spotify is off or not logged in on the server (Setup › Spotify)") : tr("Spotify could not be asked"));
+        QVariantList tracks;
+        for (const QJsonValue &v : QJsonDocument::fromJson(m.body.value(0).toUtf8()).array()) {
+            const QJsonObject o = v.toObject();
+            tracks << QVariantMap{{"clip", o.value("clip").toString()},   {"title", o.value("title").toString()},
+                                  {"artist", o.value("artist").toString()}, {"length", o.value("length").toDouble() / 1000},
+                                  {"by", o.value("by").toString()},       {"longer", o.value("longer").toDouble() / 1000}};
+        }
+        say("found", tracks.isEmpty() ? tr("Spotify has nothing like it. You can plan with it all the same.") : QString(), tracks);
+    });
+    if (id.isEmpty())
+        say("failed", tr("Not connected to the server"));
+}
+
+void RcpVenues::match(const QString &clip, const QString &track) {
+    ask(QString("STREAMING MATCH %1 %2").arg(RcpLine::quote(clip), track.isEmpty() ? QString("NONE") : RcpLine::quote(track)), tr("Not a track of Spotify's"));
+    m_search.clear();
+    emit searchChanged();
 }
 
 QString RcpVenues::fileName(const QString &venue) {

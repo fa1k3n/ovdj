@@ -21,5 +21,10 @@ foreach(file ${robot_suites})
              --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot-results/${suite} --suite ${suite})
     set_tests_properties(robot-${suite} PROPERTIES LABELS robot TIMEOUT 600 FIXTURES_REQUIRED robot-venv
         ENVIRONMENT "PUCKSPIN_DESKTOP=$<TARGET_FILE:puckspin>;PUCKSPIN_PORTS=${port}-${last}")
+    # The browser comes back from the Spotify sign in to one fixed port: the suites that log in take turns.
+    file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/robot/suites/${file} logs_in REGEX "spotify-login")
+    if(logs_in)
+        set_tests_properties(robot-${suite} PROPERTIES RESOURCE_LOCK spotify-login)
+    endif()
     math(EXPR port "${port} + 1500")
 endforeach()

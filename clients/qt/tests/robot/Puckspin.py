@@ -247,6 +247,15 @@ class Puckspin:
         os.makedirs(f"{self.tmp}/sticks/{name}")
 
     @keyword
+    def put_song_list_on_stick(self, name, venue, days_old=2):
+        """A venue's list as MEDIA EXPORT makes it: one of the demo server's own songs, and two it does not have."""
+        songs = [{"clip": "goals/rock-the-rink", "title": "Rock The Rink", "length": 95000, "mark": "a1"},
+                 {"clip": "goals/arena-horn", "title": "Arena Horn", "artist": "The Zambonis", "length": 61000, "mark": "b2", "isrc": "SEABC1234567"},
+                 {"clip": "x/unknown", "title": "Unknown Anthem", "length": 90000, "mark": "c3"}]
+        text = {"format": "ovdj-songs", "version": 1, "venue": venue, "made": int(time.time()) - int(days_old) * 86400, "songs": songs}
+        Path(f"{self.tmp}/sticks/{name}/{venue} songs.json").write_text(json.dumps(text))
+
+    @keyword
     def usb_stick_song_list(self, name):
         """The one song list on the stick, read."""
         files = list(Path(f"{self.tmp}/sticks/{name}").glob("*.json"))
