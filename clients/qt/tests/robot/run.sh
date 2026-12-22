@@ -9,5 +9,7 @@ if [ ! -x "$venv/bin/robot" ]; then
     python3 -m venv "$venv"
     "$venv/bin/pip" install --quiet -r "$here/requirements.txt"
 fi
+# ctest builds the venv once, before the suites run at the same time
+[ -n "$ROBOT_SETUP_ONLY" ] && exit 0
 cd "$here"
 exec "$venv/bin/robot" --outputdir "${ROBOT_OUTPUT:-$here/results}" --loglevel INFO "$@" suites

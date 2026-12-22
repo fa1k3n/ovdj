@@ -24,11 +24,15 @@ ROOT = Path(__file__).resolve().parents[4]
 _given = set()
 
 
+# Ports from RINKDJ_PORTS ("20000-21499"), so that suites running at the same time never share one; else 20000-32000.
+_PORTS = tuple(int(x) + i for i, x in enumerate(os.environ.get("RINKDJ_PORTS", "20000-31999").split("-")))
+
+
 def _free_port():
     """A port nobody has, below those the system hands out itself (32768 up): one of those can be taken by any
     connection between here and the server's start."""
     while True:
-        port = random.randrange(20000, 32000)
+        port = random.randrange(*_PORTS)
         if port in _given:
             continue
         with socket.socket() as s:
