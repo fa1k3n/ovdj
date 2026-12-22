@@ -4,6 +4,7 @@
 use std::fmt;
 
 use crate::core::Curve;
+use crate::game::{DataAdapter, TimeAdapter};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -188,8 +189,10 @@ pub enum MatchOp {
     Set(MatchSet),
     /// Choose the game on OVR, or none (None: its data goes too).
     Game(Option<String>),
-    /// `MATCH OVR ON|OFF`: the OVR connection (polling the game chosen) on or off; the game is kept.
-    Ovr(bool),
+    /// `MATCH GAMETIME OVR|OFF`: what feeds the game time (#191); None: nothing, only `MATCH SET`.
+    GameTime(Option<TimeAdapter>),
+    /// `MATCH MATCHDATA OVR|OFF`: what feeds the match data. `MATCH OVR ON|OFF` is the same.
+    MatchData(Option<DataAdapter>),
     Roster,
     /// `MATCH READ id` / `MATCH UNREAD id`: an event marked read or not, for every screen.
     Read(String, bool),
@@ -1202,10 +1205,22 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
             [n] => MatchOp::Log(Some(num(n)? as usize)),
             _ => return Err(Refusal::Bad),
         },
+        "GAMETIME" => match rest {
+            [] => return Err(Refusal::Missing),
+            [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::GameTime(Some(TimeAdapter::Ovr)),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::GameTime(None),
+            _ => return Err(Refusal::Bad),
+        },
+        "MATCHDATA" => match rest {
+            [] => return Err(Refusal::Missing),
+            [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::MatchData(Some(DataAdapter::Ovr)),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::MatchData(None),
+            _ => return Err(Refusal::Bad),
+        },
         "OVR" => match rest {
             [] => return Err(Refusal::Missing),
-            [v] if v.eq_ignore_ascii_case("ON") => MatchOp::Ovr(true),
-            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::Ovr(false),
+            [v] if v.eq_ignore_ascii_case("ON") => MatchOp::MatchData(Some(DataAdapter::Ovr)),
+            [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::MatchData(None),
             _ => return Err(Refusal::Bad),
         },
         "GAME" => match rest {
@@ -1694,8 +1709,17 @@ mod tests {
         assert_eq!(parse("MATCH GAME 1195846").cmd, Ok(Command::Match(MatchOp::Game(Some("1195846".into())))));
         assert_eq!(parse("MATCH GAME off").cmd, Ok(Command::Match(MatchOp::Game(None))));
         assert_eq!(parse("MATCH GAME ../x").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("MATCH OVR on").cmd, Ok(Command::Match(MatchOp::Ovr(true))));
-        assert_eq!(parse("MATCH OVR OFF").cmd, Ok(Command::Match(MatchOp::Ovr(false))));
+        assert_eq!(parse("MATCH OVR on").cmd, Ok(Command::Match(MatchOp::MatchData(Some(DataAdapter::Ovr)))));
+        assert_eq!(parse("MATCH OVR OFF").cmd, Ok(Command::Match(MatchOp::MatchData(None))));
+        assert_eq!(parse("match gametime ovr").cmd, Ok(Command::Match(MatchOp::GameTime(Some(TimeAdapter::Ovr)))));
+        assert_eq!(parse("MATCH GAMETIME OFF").cmd, Ok(Command::Match(MatchOp::GameTime(None))));
+        assert_eq!(parse("MATCH MATCHDATA OVR").cmd, Ok(Command::Match(MatchOp::MatchData(Some(DataAdapter::Ovr)))));
+        assert_eq!(parse("MATCH MATCHDATA off").cmd, Ok(Command::Match(MatchOp::MatchData(None))));
+        // By hand is no adapter, and the score table is not built yet.
+        for bad in ["MATCH GAMETIME HAND", "MATCH GAMETIME RS232", "MATCH GAMETIME NONE", "MATCH MATCHDATA NONE", "MATCH MATCHDATA OVR OVR"] {
+            assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
+        assert_eq!((parse("MATCH GAMETIME").cmd, parse("MATCH MATCHDATA").cmd), (Err(Refusal::Missing), Err(Refusal::Missing)));
         assert_eq!(parse("MATCH OVR").cmd, Err(Refusal::Missing));
         assert_eq!(parse("MATCH OVR MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("MATCH LOG 5").cmd, Ok(Command::Match(MatchOp::Log(Some(5)))));

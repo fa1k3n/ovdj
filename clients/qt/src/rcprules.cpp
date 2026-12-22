@@ -368,6 +368,22 @@ int seconds(const QString &t) {
     return m.hasMatch() ? m.captured(1).toInt() * 60 + m.captured(2).toInt() : -1;
 }
 
+Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &section) {
+    const QJsonObject f = match.value(section).toObject();
+    if (!f.isEmpty())
+        return {f.value("adapter").toString("off"), f.value("state").toString()};
+    const bool connected = ovr.value("connected").toBool();
+    if (section == "gametime")
+        return {connected ? "ovr" : "off", "ok"};
+    return {ovr.value("on").toBool() ? "ovr" : "off", connected || !ovr.value("on").toBool() ? "ok" : "waiting"};
+}
+
+QString feedText(const Feed &f) {
+    if (!f.ovr())
+        return "By hand";
+    return f.state == "stale" ? "No answer from OVR" : f.state == "waiting" ? "Waiting for OVR" : "OVR";
+}
+
 QString clockInPeriod(const QString &clock, const QJsonValue &period) {
     const int c = seconds(clock);
     if (c < 0)

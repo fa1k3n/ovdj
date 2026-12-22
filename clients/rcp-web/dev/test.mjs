@@ -1,9 +1,17 @@
 // Unit tests of the screen's RCP line parsing and framing: node dev/test.mjs
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand } = createRequire(import.meta.url)('../app.js');
+
+// RW-29: what feeds the game time and the match data (#191), said by the server or, by an older one, not.
+const said = (adapter, state) => feedText(feedOf({ gametime: { adapter, state } }, {}, 'gametime'));
+assert.deepEqual([said(null, null), said('ovr', 'ok'), said('ovr', 'waiting'), said('ovr', 'stale')],
+  ['By hand', 'OVR', 'Waiting for OVR', 'No answer from OVR']);
+assert.equal(feedOf({}, { on: true, connected: false }, 'gametime').adapter, 'off');
+assert.deepEqual(feedOf({}, { on: true, connected: false }, 'matchdata'), { adapter: 'ovr', state: 'waiting' });
+assert.equal(feedOf({}, {}, 'matchdata').adapter, 'off');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);

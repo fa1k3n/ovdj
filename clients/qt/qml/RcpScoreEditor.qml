@@ -1,7 +1,8 @@
 import QtQuick
 import Puckspin.Core
 
-// The score and the period by hand, under the bar (only while OVR is not connected).
+// The score and the period by hand, under the bar. It always works; while OVR feeds the game time a change holds until its
+// next report, and one press keeps it by hand (#191).
 Rectangle {
     id: editor
     objectName: "rcp-score-editor"
@@ -12,13 +13,21 @@ Rectangle {
         id: edCol
         x: 16; y: 12; width: parent.width - 32; spacing: 10
         Text { visible: !!RcpGame.score.ovr; width: parent.width; wrapMode: Text.WordWrap; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15
-               text: "The score comes from OVR while OVR is connected, so it can't be changed here." }
+               text: "The score comes from OVR: a change here holds until its next report." }
+        Rectangle {
+            objectName: "rcp-score-byhand"
+            visible: !!RcpGame.score.ovr
+            property string text: "Keep it by hand"
+            width: 130; height: 30; radius: 6; color: "transparent"; border.color: RcpLook.line
+            Text { anchors.centerIn: parent; text: parent.text; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: RcpGame.scoreByHand() }
+        }
         Repeater {
-            model: RcpGame.score.ovr ? [] : ["home", "away"]
+            model: ["home", "away"]
             Row {
                 required property string modelData
                 spacing: 8
-                Text { width: 96; text: RcpGame.score[modelData + "Code"]; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold
+                Text { width: 80; text: RcpGame.score[modelData + "Code"]; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold
                        anchors.verticalCenter: parent.verticalCenter }
                 Repeater {
                     model: [-1, 0, 1]
@@ -38,7 +47,6 @@ Rectangle {
         }
         Rectangle {
             objectName: "rcp-period-next"
-            visible: !RcpGame.score.ovr
             property string text: "Next period"
             width: 110; height: 30; radius: 6; color: "transparent"; border.color: RcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
@@ -46,7 +54,7 @@ Rectangle {
         }
         Rectangle {
             anchors.right: parent.right; width: 70; height: 30; radius: 6; color: "transparent"; border.color: RcpLook.line
-            Text { anchors.centerIn: parent; text: RcpGame.score.ovr ? "Close" : "Done"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
+            Text { anchors.centerIn: parent; text: "Done"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
             MouseArea { anchors.fill: parent; onClicked: RcpGame.closeScoreEditor() }
         }
     }

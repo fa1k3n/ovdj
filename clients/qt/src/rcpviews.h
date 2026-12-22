@@ -36,6 +36,7 @@ class RcpViews : public QObject {
     /// The match's teams: {home, homeCode, away, awayCode, game, ovr}; names empty until set by hand or read from OVR.
     Q_PROPERTY(QVariantMap teams READ teams NOTIFY changed)
     /// The OVR connection, for Settings › Game: {on, game, connected, polling, text}; `text` says the game chosen.
+    /// And what feeds each section: `gametime`, `matchdata`, each with `…Text` (how OVR answers) and `…Warn`.
     Q_PROPERTY(QVariantMap ovr READ ovr NOTIFY changed)
     /// The day's games on OVR, after loadGames(): {id, time, home, away, league, arena, status, current}.
     Q_PROPERTY(QVariantList games READ games NOTIFY gamesChanged)
@@ -195,7 +196,8 @@ public:
     /// Reads the day's games from the server (it may ask the site, up to 8 s).
     Q_INVOKABLE void loadGames();
     Q_INVOKABLE void chooseGame(const QString &id);
-    Q_INVOKABLE void setOvr(bool on);
+    /// What feeds a section of the match (#191): "gametime" or "matchdata", from "ovr" or "off".
+    Q_INVOKABLE void setFeed(const QString &section, const QString &adapter);
 
     // ---- Settings: Spotify ----
     Q_INVOKABLE void spotifyLogin();

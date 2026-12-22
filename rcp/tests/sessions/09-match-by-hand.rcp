@@ -6,15 +6,15 @@ setup standard
 < ...
 > MATCH INFO
 < 201 MATCH OK
-< {"game":null,"on":false,"ovr":false,"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
+< {"game":null,"on":false,"ovr":false,"gametime":{"adapter":null,"state":null},"matchdata":{"adapter":null,"state":null,"score":null},"mismatch":false,"score":{"home":0,"away":0},"period":0,"left":null,"running":null,"overtime":null,"timeouts":{"home":0,"away":0},"clock":null,"final":false,"home":null,"away":null,"penalties":[],"polling":false,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[]}
 > MATCH SET SCORE 1 0 PERIOD 1 CLOCK 5:00
 < 202 MATCH OK
 < 101 MATCHINFO
-< {"seq":1,"score":{"home":1,"away":0},"period":1,"clock":"05:00","final":false,"home":null,"away":null,"penalties":[]}
+< {"seq":1,"gametime":{"adapter":null,"state":null},"matchdata":{"adapter":null,"state":null,"score":null},"mismatch":false,"score":{"home":1,"away":0},"period":1,"left":"15:00","running":null,"overtime":null,"timeouts":{"home":0,"away":0},"clock":"05:00","final":false,"home":null,"away":null,"penalties":[]}
 > MATCH SET AWAY 1
 < 202 MATCH OK
 < 101 MATCHINFO
-< {"score":{"home":1,"away":1},"period":1,"clock":"05:00","final":false,"home":null,"away":null,"penalties":[]}
+<~ {"score":{"home":1,"away":1},"period":1,"clock":"05:00","final":false,"home":null,"away":null,"penalties":[]}
 # Nothing changes, nothing is sent.
 > MATCH SET HOME 1
 < 202 MATCH OK
