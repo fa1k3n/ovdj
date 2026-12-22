@@ -131,7 +131,6 @@ class TestStreamDeck : public QObject {
 private slots:
     void initTestCase() {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
-        qputenv("XDG_CONFIG_HOME", dir.filePath("config").toUtf8());
     }
     void init() {
         QFile::remove(dir.path() + "/puckspin/desktop.ini");
@@ -459,10 +458,10 @@ private slots:
         QCOMPARE(deck->grid(), Deck::standard(3, 2));
     }
 
-    /// SD-07: the look the old helper kept in ~/.config/puckspin/deck.json is taken over once.
+    /// SD-07: the look the old helper kept in ~/.puckspin/deck.json is taken over once.
     void oldSettingsAreTakenOver() {
-        QDir().mkpath(dir.filePath("config/puckspin"));
-        QFile f(dir.filePath("config/puckspin/deck.json"));
+        QDir().mkpath(dir.filePath("puckspin"));
+        QFile f(dir.filePath("puckspin/deck.json"));
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write(R"({"skin":"solarized-dark","brightness":40,"announce":20})");
         f.close();
@@ -474,7 +473,7 @@ private slots:
         }
         Settings s;
         QCOMPARE(s.deckSkin(), QString("solarized-light"));
-        QFile::remove(dir.filePath("config/puckspin/deck.json"));
+        QFile::remove(dir.filePath("puckspin/deck.json"));
     }
 
     /// DC-91: on Windows Elgato's own app has the deck first, and Setup says what to do.
