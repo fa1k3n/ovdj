@@ -52,7 +52,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(QString standbyMode READ standbyMode WRITE setStandbyMode NOTIFY standbyModeChanged)
     Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
     Q_PROPERTY(int tick READ tick NOTIFY ticked)
-    /// What the server's setup lacks, in words ("No pads set up yet"), or empty (#49).
+    /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
 
 public:

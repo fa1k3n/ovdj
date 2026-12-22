@@ -152,7 +152,7 @@ Rectangle {
                                anchors.horizontalCenter: parent.horizontalCenter }
                         RcpPress {
                             objectName: "rcp-loadstd"
-                            visible: RcpGame.setupNote === "No pads set up yet"
+                            visible: RcpGame.setupNote === "No shortcuts set up yet"
                             key: "loadstd"; radius: 10
                             width: std.implicitWidth + 40; height: 44
                             anchors.horizontalCenter: parent.horizontalCenter

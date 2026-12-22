@@ -155,7 +155,7 @@ Window {
             }
             Txt { anchors.right: parent.right; anchors.rightMargin: 20; height: parent.height; u: true; px: 12; color: Rink.mute
                   objectName: "footer-keys"
-                  text: win.view === "tracks" ? qsTr("F1–F8 pads · Space plays the song · Esc stop music") : win.view === "planning" && AppSettings.timeline ? qsTr("F1–F8 pads · Space plays the lane · Esc stop music") : qsTr("F1–F8 pads · Space stop/play · Esc stop music") }
+                  text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" && AppSettings.timeline ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
         }
 
         Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 54 }
