@@ -26,11 +26,23 @@ pub struct Options {
     pub page: Option<String>,
     /// Show the player's browser window (`--spotify-window`), for looking into problems.
     pub window: bool,
+    /// Why Spotify's player cannot run on this computer ([`no_player`]): Spotify is then `off`, and says this.
+    pub no_player: Option<&'static str>,
 }
+
+/// Why this computer cannot play Spotify, if it cannot (SP-16): `os` and `arch` as in `std::env::consts`.
+pub fn no_player(os: &str, arch: &str) -> Option<&'static str> {
+    (os == "linux" && arch == "aarch64").then_some(NO_WIDEVINE)
+}
+
+/// Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only.
+const NO_WIDEVINE: &str =
+    "Spotify cannot play on this computer: its Firefox has no Widevine, the copy protection Spotify needs, on ARM. The music folder plays as usual.";
+const NOT_BUILT: &str = "This server is built without Spotify";
 
 impl Options {
     pub fn new(sim: bool) -> Options {
-        Options { sim, client_id: None, page: None, window: false }
+        Options { sim, client_id: None, page: None, window: false, no_player: None }
     }
 }
 
@@ -121,11 +133,15 @@ impl Spotify {
     /// `dir` keeps the login (SP-04). Must be called inside the server's runtime.
     pub fn new(dir: PathBuf, opts: Options, fails: mpsc::UnboundedSender<Failure>) -> Arc<Spotify> {
         let sim = opts.sim;
-        let st = if sim || cfg!(feature = "browser") {
-            Status { state: "out", user: None, text: None, url: None, redirect: REDIRECT, sim }
+        let off = if sim {
+            None
+        } else if cfg!(feature = "browser") {
+            opts.no_player
         } else {
-            Status { state: "off", user: None, text: Some("This server is built without Spotify".into()), url: None, redirect: REDIRECT, sim }
+            Some(NOT_BUILT)
         };
+        let st =
+            Status { state: if off.is_some() { "off" } else { "out" }, user: None, text: off.map(String::from), url: None, redirect: REDIRECT, sim };
         Arc::new(Spotify {
             sim,
             opts,
@@ -174,7 +190,7 @@ impl Spotify {
     /// Log in with the login kept from last time, if there is one.
     pub fn start(self: &Arc<Self>) {
         #[cfg(feature = "browser")]
-        if !self.sim {
+        if !self.sim && self.opts.no_player.is_none() {
             if let Some(saved) = webapi::load(&self.dir) {
                 if self.opts.client_id.as_deref().is_some_and(|c| c != saved.client_id) {
                     tracing::info!("spotify: the kept login is for another Spotify app; log in again");
@@ -189,8 +205,9 @@ impl Spotify {
 
     /// Begin a login: returns Spotify's sign-in page, and catches the browser on 127.0.0.1:8898 if it is on this machine (SP-03).
     pub fn login(self: &Arc<Self>) -> Result<String, String> {
-        if self.status().state == "off" {
-            return Err("This server is built without Spotify".into());
+        let st = self.status();
+        if st.state == "off" {
+            return Err(st.text.unwrap_or_else(|| NOT_BUILT.into()));
         }
         let (client_id, scopes) = self.app()?;
         let client = BasicClient::new(ClientId::new(client_id.clone()))
@@ -352,7 +369,7 @@ impl Spotify {
             webapi::lookup(&self.http, &token, link).await
         }
         #[cfg(not(feature = "browser"))]
-        Err("This server is built without Spotify".into())
+        Err(NOT_BUILT.into())
     }
 
     /// The tracks a file may be, the likeliest first (#176); none when Spotify has nothing like it.
@@ -366,7 +383,7 @@ impl Spotify {
             webapi::find(&self.http, &token, want).await
         }
         #[cfg(not(feature = "browser"))]
-        Err("This server is built without Spotify".into())
+        Err(NOT_BUILT.into())
     }
 
     /// Start a track at `start` seconds (SP-01). Gives the samples to play; nothing when simulated or failed.
@@ -389,9 +406,7 @@ impl Spotify {
         {
             let ms = (start.max(0.0) * 1000.0) as u32;
             if !self.to_page(&browser::ToPage::Load { uri: uri.to_string(), ms, play: true }) {
-                let why =
-                    if self.who().is_none() { "cannot play: Spotify is not logged in" } else { "cannot play: the Spotify player is not running yet" };
-                self.fail(uri, why);
+                self.fail(uri, self.no_page());
                 return None;
             }
             Some(PcmSource::new(self.pcm.clone()))
@@ -503,11 +518,7 @@ impl Spotify {
             browser::ToPage::Load { uri: uri.to_string(), ms: ms.min(u32::MAX as u64) as u32, play: true }
         };
         if !self.to_page(&m) {
-            return Err(if self.who().is_none() {
-                "cannot play: Spotify is not logged in".into()
-            } else {
-                "cannot play: the Spotify player is not running yet".into()
-            });
+            return Err(self.no_page().into());
         }
         Ok(())
     }
@@ -589,10 +600,21 @@ impl Spotify {
         self.who.lock().unwrap().clone()
     }
 
+    /// Why there is no player page to play a track.
+    fn no_page(&self) -> &'static str {
+        if self.opts.no_player.is_some() {
+            "cannot play: this computer cannot play Spotify"
+        } else if self.who().is_none() {
+            "cannot play: Spotify is not logged in"
+        } else {
+            "cannot play: the Spotify player is not running yet"
+        }
+    }
+
     /// A fresh access token, renewed when it is about to run out.
     async fn access(&self) -> Result<String, String> {
         let mut w = self.web.lock().await;
-        let Some((saved, token)) = w.as_mut() else { return Err("Log in to Spotify first".into()) };
+        let Some((saved, token)) = w.as_mut() else { return Err(self.opts.no_player.unwrap_or("Log in to Spotify first").into()) };
         if let Some(t) = token.as_ref().filter(|t| t.fresh()) {
             return Ok(t.access.clone());
         }
@@ -855,6 +877,32 @@ mod tests {
         }
         save_client_id(&dir, "xyz").unwrap();
         assert_eq!(saved_client_id(&dir).as_deref(), Some("xyz"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Requirements: SP-16.
+    #[cfg(feature = "browser")]
+    #[tokio::test]
+    async fn a_computer_without_widevine_says_why_it_plays_no_spotify() {
+        assert_eq!(no_player("linux", "x86_64"), None);
+        assert_eq!(no_player("windows", "aarch64"), None);
+        let why = no_player("linux", "aarch64").unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let dir = temp("spotify-arm");
+        // a login kept from another computer is left alone: no player is started for it
+        std::fs::create_dir_all(&dir).unwrap();
+        webapi::save(&dir, &webapi::Saved { client_id: "abc".into(), refresh: "r".into(), user: None }).unwrap();
+        let opts = |sim| Options { client_id: Some("abc".into()), no_player: Some(why), ..Options::new(sim) };
+        let s = Spotify::new(dir.clone(), opts(false), tx.clone());
+        s.start();
+        assert_eq!((s.status().state, s.status().text.as_deref()), ("off", Some(why)));
+        assert!(why.contains("Widevine") && why.contains("music folder"), "{why}");
+        assert_eq!(s.login().unwrap_err(), why);
+        assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), why);
+        assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("this computer cannot play Spotify"));
+        assert!(rx.try_recv().is_err());
+        // the simulation needs no browser
+        assert_eq!(Spotify::new(dir.clone(), opts(true), tx).status().state, "out");
         let _ = std::fs::remove_dir_all(dir);
     }
 
