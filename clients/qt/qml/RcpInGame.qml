@@ -15,11 +15,11 @@ Rectangle {
     readonly property bool small: height < 800
     readonly property bool offline: !RcpGame.up
 
-    // F1–F8 play the slot pads, Space pauses or resumes, Esc stops the music
+    // F1–F8 play the shortcuts, Space does what a press of the playing one does (#152), Esc stops the music
     Keys.onPressed: (e) => {
         if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
         if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
-        else if (e.key === Qt.Key_Space) { RcpGame.pauseResume(); e.accepted = true }
+        else if (e.key === Qt.Key_Space) { RcpGame.space(); e.accepted = true }
         else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
     }
 
@@ -90,7 +90,7 @@ Rectangle {
                         Text { id: npTitle; style: Text.Outline; styleColor: RcpLook.bg; objectName: "rcp-np-title"; text: np.n.title || "Nothing playing"; textFormat: Text.PlainText; elide: Text.ElideRight
                                width: Math.min(implicitWidth, parent.width - npLane.width - npRight.width - 40)
                                color: np.n.has ? RcpLook.text : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 25; font.weight: np.n.has ? Font.Bold : Font.Medium }
-                        Text { id: npLane; style: Text.Outline; styleColor: RcpLook.bg; text: np.n.lane || ""; textFormat: Text.PlainText; color: RcpLook.home; font.family: RcpLook.font; font.pixelSize: 16
+                        Text { id: npLane; objectName: "rcp-np-lane"; style: Text.Outline; styleColor: RcpLook.bg; text: np.n.lane || ""; textFormat: Text.PlainText; color: RcpLook.home; font.family: RcpLook.font; font.pixelSize: 16
                                font.weight: Font.DemiBold; anchors.baseline: npTitle.baseline }
                     }
                     Row {
