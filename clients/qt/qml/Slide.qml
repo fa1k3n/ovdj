@@ -7,7 +7,7 @@ Row {
     property string name
     property real at
     property real step: .06
-    property int long: 130
+    property int span: 130
     signal to(real at)
     component End: Txt {
         id: end
@@ -18,7 +18,7 @@ Row {
     End { objectName: slide.name + "-less"; text: "−"; onClicked: slide.to(Math.max(0, slide.at - slide.step)) }
     Item {
         objectName: slide.name
-        width: slide.long; height: 38
+        width: slide.span; height: 38
         Rectangle { y: 18; width: parent.width; height: 2; radius: 1; color: Rink.mix(Rink.mute, Rink.panel, .5) }
         Rectangle { x: slide.at * (parent.width - width); y: 13; width: 12; height: 12; radius: 6; color: pull.containsMouse || pull.pressed ? Rink.strong : Rink.mute }
         MouseArea {

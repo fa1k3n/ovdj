@@ -371,7 +371,7 @@ Item {
                     }
                 }
                 LookTool { objectName: "media-whole"; icon: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"; tip: qsTr("The whole song (Shift+Z); again: back"); atRight: true; on: !!wave.before; onClicked: wave.whole() }
-                Slide { name: "media-zoom"; visible: !desk.tight; long: desk.width > 760 ? 120 : 64; at: wave.zoomAt; onTo: x => wave.slideTo(x) }
+                Slide { name: "media-zoom"; visible: !desk.tight; span: desk.width > 760 ? 120 : 64; at: wave.zoomAt; onTo: x => wave.slideTo(x) }
             }
 
             Item {

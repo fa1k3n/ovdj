@@ -79,7 +79,7 @@ Item {
         target = null
         if (byTime) {
             const l = line.item
-            l.held = { kind: "new", addr: "", clip: held.clip, songs: held.songs, name: held.name, long: held.long }
+            l.held = { kind: "new", addr: "", clip: held.clip, songs: held.songs, name: held.name, span: held.span }
             return l.aim(l.mapFromItem(v, p.x, p.y))
         }
         binned = bin.holds(v, p)
@@ -399,12 +399,12 @@ Item {
                               readonly property bool roomy: v.laneH >= (lane.s.sounds ? 106 : 91)
                               readonly property bool asked: mixed.over || kept.over || again.over
                               visible: !lane.s.sounds || !tight || asked
-                              readonly property string long: (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, !roomy))
+                              readonly property string span: (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, !roomy))
                               // what the switch under the mouse does, else how long the lane is and what is left (#135)
                               text: mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (lane.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
-                                  : lane.s.auto && (!long || head.containsMouse) ? qsTr("Runs by itself") : long || qsTr("Empty") }
+                                  : lane.s.auto && (!span || head.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty") }
                         Item { visible: modes.visible && !parent.dense; width: 1; height: 2 }
                         Row {
                             id: modes
@@ -544,7 +544,7 @@ Item {
             hint: qsTr("Drag one to a lane")
             hand: Grab {
                 readonly property var s: parent.song
-                what: ({ addr: "", clip: s.clip, songs: [{ clip: s.clip, st: "w", name: s.title }], name: s.title, long: s.length || 30, color: Rink.acc })
+                what: ({ addr: "", clip: s.clip, songs: [{ clip: s.clip, st: "w", name: s.title }], name: s.title, span: s.length || 30, color: Rink.acc })
             }
         }
     }
