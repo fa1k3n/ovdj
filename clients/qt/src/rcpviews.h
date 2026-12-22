@@ -41,6 +41,8 @@ class RcpViews : public QObject {
     Q_PROPERTY(QString gamesNote READ gamesNote NOTIFY gamesChanged)
     /// Spotify's status as the server has it: {state, user, text, url, redirect, sim}; state empty when unknown.
     Q_PROPERTY(QVariantMap spotify READ spotify NOTIFY changed)
+    /// Each song's own level (#92), dB, by clip; a song not here is at 0 dB.
+    Q_PROPERTY(QVariantMap gains READ gains NOTIFY changed)
     /// The clips the last link looked up gave (Planning).
     Q_PROPERTY(QStringList linked READ linked NOTIFY linkedChanged)
     /// Each song's own in and out points (#122), by clip: {in, out} in s, 0 for none.
@@ -62,6 +64,7 @@ public:
     QString gamesNote() const { return m_gamesNote; }
     QVariantMap spotify() const;
     QVariantMap points() const;
+    QVariantMap gains() const;
     bool playing() const;
     QVariantMap score() const;
 
@@ -114,6 +117,11 @@ public:
     /// Moves them by `deltaSec`; the out point from the song's end when it has none.
     Q_INVOKABLE void nudgeIn(const QString &clip, double deltaSec);
     Q_INVOKABLE void nudgeOut(const QString &clip, double deltaSec);
+    // ---- A song's own level (#92) ----
+    /// Sets it, dB, −20 to +10 to a tenth; 0 is none (`GAIN clip NONE`).
+    Q_INVOKABLE void setGain(const QString &clip, double db);
+    /// Moves it by `deltaDb`.
+    Q_INVOKABLE void nudgeGain(const QString &clip, double deltaDb);
 
     // ---- Tracks ----
     /// Adds a Spotify link (a track, album or playlist) or a song of the music folder to a lane; false when the text

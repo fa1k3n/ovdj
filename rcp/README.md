@@ -691,6 +691,27 @@ out point at the song's end is none.
 - Points set later do not change the songs already in the lanes.
 - They are kept in the saved state over a restart, not in sessions, and go with a file that is renamed or moved.
 
+## A song's own level (#92)
+
+A song can have a level of its own, in dB, wherever it plays: a quiet song on a pad with loud ones is put right
+without editing its file. It is the song's, not a lane's, and a Spotify track has one as a file does.
+
+    GAIN clip          → 201 GAIN OK, then the level in dB to a tenth (0.0 for none)
+    GAIN clip dB       → 202 GAIN OK; −20 to +10, to a tenth; 403 outside that, 404 for no such clip
+    GAIN clip NONE     → 202 GAIN OK: back to 0 dB (as `GAIN clip 0`)
+
+and, when it changed, `101 GAIN {"clip":"goals/glory","db":-3.5}` (`db` 0 for none). The state in `SUBSCRIBE` and
+`INFO` has `"gains": {"goals/glory": -3.5}`.
+
+- It multiplies with everything else: the lane's volume, duck, master volume, fades, and the channel's `LOUDNESS`
+  (which comes first: the level goes on top of the matched song).
+- It counts at once, also for a song that plays now (over 300 ms), and for every lane it is on.
+- **What stops a raised song from clipping**: a song whose peaks are known (a file the scanner measured) is raised
+  only as far as its peaks have room after the matching, to 1 dB under full, as `LOUDNESS` does. One whose peaks are
+  not known (a file not measured yet, or Spotify, whose sound is never measured) is raised 6 dB at most. A lowered
+  song is lowered as far as it says.
+- Kept in the saved state, as the songs are; not in sessions or game types.
+
 ## Sessions
 
 A session is a saved show: the lanes (with AUTO and its MIX, and LOOP), what is cued, what waits, Played, the start points and the match's own
