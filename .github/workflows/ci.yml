@@ -1,5 +1,9 @@
 # Tests on every push: the Rust crates (the RCP server, Spotify, the store), the desktop
 # client's unit tests and its Robot tests (requirements/), rustfmt and clippy, and the crates with each feature alone.
+#
+# What is compiled is kept between runs: main saves it, and every run starts from main's latest. A run that changes
+# only a few files compiles only those. Rust and the desktop client are tested side by side, and the Robot suites
+# run at the same time, each with its own ports.
 name: CI
 on:
   push:
@@ -7,28 +11,71 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: never
+
 jobs:
-  test:
+  rust:
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
-          qt6-qtbase-devel qt6-qtdeclarative-devel
-          python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts
+          dnf -y -q install git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
-      - name: Rust
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ hashFiles('**/Cargo.lock') }}-
+      - name: Tests
         run: |
           cargo test --locked --workspace
           cargo test --locked -p rinkdj-rcp --all-features
-          cargo build --release --locked -p rinkdj-rcp --features server,spotify
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+
+  desktop:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git tar zstd ccache cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
+          qt6-qtbase-devel qt6-qtdeclarative-devel
+          python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            /github/home/.ccache
+          key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: desktop-${{ hashFiles('**/Cargo.lock') }}-
+      - name: Server
+        run: cargo build --release --locked -p rinkdj-rcp --features server,spotify
       - name: Desktop client
         run: |
-          cmake -S clients/qt -B clients/qt/build -G Ninja
+          cmake -S clients/qt -B clients/qt/build -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build clients/qt/build
+          ccache --show-stats --verbose | grep -iE "hits|misses" | head -4 || true
       - name: Unit and Robot tests
-        run: ctest --test-dir clients/qt/build --output-on-failure
+        run: ctest --test-dir clients/qt/build --output-on-failure -j 4
       - name: Robot results
         if: always()
         uses: actions/upload-artifact@v4
@@ -36,6 +83,15 @@ jobs:
           name: robot-results
           path: clients/qt/build/tests/robot-results
           if-no-files-found: ignore
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            /github/home/.ccache
+          key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
   lint:
     runs-on: ubuntu-latest
@@ -43,10 +99,18 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git cargo rust clippy rustfmt gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
+          dnf -y -q install git tar zstd cargo rust clippy rustfmt gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
       - name: rustfmt
         run: cargo fmt --all --check
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: lint-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: lint-${{ hashFiles('**/Cargo.lock') }}-
       - name: clippy
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -54,6 +118,14 @@ jobs:
           cargo clippy -p rinkdj-rcp --all-targets --locked --features media -- -D warnings
           cargo clippy -p rinkdj-rcp --all-targets --locked --features server,sound,spotify,ovr -- -D warnings
           cargo clippy -p rinkdj-spotify --all-targets --locked --all-features -- -D warnings
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: lint-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
   # Code behind a feature can break while the default build still works: the Spotify crate with each of its features
   # on its own, and RCP with Spotify alone.
@@ -72,9 +144,25 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git cargo rust clippy gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
+          dnf -y -q install git tar zstd cargo rust clippy gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: features-${{ strategy.job-index }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: features-${{ strategy.job-index }}-${{ hashFiles('**/Cargo.lock') }}-
       - name: Build and clippy (${{ matrix.build }})
         run: |
           cargo build --locked ${{ matrix.build }}
           cargo clippy --all-targets --locked ${{ matrix.build }} -- -D warnings
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: features-${{ strategy.job-index }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}

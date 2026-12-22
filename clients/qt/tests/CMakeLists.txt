@@ -7,6 +7,19 @@ foreach(t util images settings skins automation spotifycatcher rcpclient rcpcomp
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endforeach()
 
-add_test(NAME robot COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot-results)
-set_tests_properties(robot PROPERTIES LABELS robot TIMEOUT 900
-    ENVIRONMENT "RINKDJ_DESKTOP=$<TARGET_FILE:rinkdj-desktop>")
+# The Robot tests, one ctest test a suite, so that they run at the same time (ctest -j): each suite has its own
+# results folder and its own range of ports, so that two never take the same one. The first one builds Robot's venv.
+add_test(NAME robot-venv COMMAND ${CMAKE_COMMAND} -E env ROBOT_SETUP_ONLY=1 ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh)
+set_tests_properties(robot-venv PROPERTIES LABELS robot TIMEOUT 300 FIXTURES_SETUP robot-venv)
+file(GLOB robot_suites RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/robot/suites ${CMAKE_CURRENT_SOURCE_DIR}/robot/suites/*.robot)
+list(SORT robot_suites)
+set(port 20000)
+foreach(file ${robot_suites})
+    string(REPLACE ".robot" "" suite ${file})
+    math(EXPR last "${port} + 1499")
+    add_test(NAME robot-${suite} COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh
+             --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot-results/${suite} --suite ${suite})
+    set_tests_properties(robot-${suite} PROPERTIES LABELS robot TIMEOUT 600 FIXTURES_REQUIRED robot-venv
+        ENVIRONMENT "RINKDJ_DESKTOP=$<TARGET_FILE:rinkdj-desktop>;RINKDJ_PORTS=${port}-${last}")
+    math(EXPR port "${port} + 1500")
+endforeach()
