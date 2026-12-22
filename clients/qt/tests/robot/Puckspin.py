@@ -590,6 +590,11 @@ class Puckspin:
         self._call("deck", model=model)
 
     @keyword
+    def unplug_the_deck(self):
+        """The fake Stream Deck is pulled out; `Plug In Deck Model` puts one back."""
+        self._call("deck", unplug=True)
+
+    @keyword
     def press_deck_key(self, index, hold="0s"):
         """Press key `index` as the deck would, keep it down for `hold`, and let go."""
         self._call("deck", key=int(index), down=True)

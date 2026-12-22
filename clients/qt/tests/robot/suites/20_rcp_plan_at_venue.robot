@@ -14,7 +14,7 @@ The Venue Saves Its List
     Go To Computer    venue
     Plug In USB Stick    DJ STICK
     Start Puckspin    --media    ${music}    --spotify-sim
-    Go To    settings
+    Go To Setup    venues
     Type Into    venue-name    Brinken
     Text Should Be    venue-save-0    Save to DJ STICK    timeout=5s
     Click    venue-save-0
@@ -45,8 +45,9 @@ A Game Is Planned At Home And Saved To The Stick
     [Tags]    DC-84
     Go To Computer    home
     Start Puckspin    --spotify-sim
-    Go To    settings
+    Go To Setup    spotify
     Log In To Spotify
+    Go To Setup    venues
     Click    venue-read-0
     Text Should Contain    footer-venue    Planning for Brinken
     Go To    tracks

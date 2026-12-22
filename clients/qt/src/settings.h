@@ -29,6 +29,8 @@ class Settings : public QObject {
     /// Planning's timeline instead of its covers (#98).
     Q_PROPERTY(bool timeline READ timeline WRITE setTimeline NOTIFY timelineChanged)
     Q_PROPERTY(bool covers READ covers WRITE setCovers NOTIFY coversChanged)
+    /// Setup's tab last open (#140).
+    Q_PROPERTY(QString setupTab READ setupTab WRITE setSetupTab NOTIFY setupTabChanged)
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
@@ -62,6 +64,9 @@ public:
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
     void setCovers(bool on);
+    /// Setup's tab: "server", "sound", "game", "venues", "deck", "spotify" or "look". Ignores any other.
+    QString setupTab() const { return m_setupTab; }
+    void setSetupTab(const QString &tab);
     /// The app's looks. One from before (LCARS, Solarized) becomes the one of these nearest to it.
     QStringList skins() const { return {"dark", "light"}; }
     /// Without the desktop's window frame (key `full-screen`).
@@ -102,6 +107,7 @@ signals:
     void fullScreenChanged();
     void coversChanged();
     void timelineChanged();
+    void setupTabChanged();
     void libraryChanged();
     void mediaLanesChanged();
     void songHeightChanged();
@@ -124,6 +130,7 @@ private:
     bool m_library;
     bool m_mediaLanes;
     int m_songHeight;
+    QString m_setupTab;
     QString m_songView, m_songSort;
     bool m_songDown;
     int m_laneHeight;

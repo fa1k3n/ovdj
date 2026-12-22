@@ -23,7 +23,7 @@ Deck Should Be Ready
 *** Test Cases ***
 The Stream Deck Is Off By Default
     [Tags]    SD-12
-    Go To    settings
+    Go To Setup    deck
     Text Should Be    deck-status    Off
     Client Setting Should Be    deck    False
     Stream Deck Should Be    enabled    false
@@ -31,7 +31,7 @@ The Stream Deck Is Off By Default
 
 Turning The Stream Deck On Shows The Server's Lanes On Its Keys
     [Tags]    SD-02    SD-11    SD-12    SD-14
-    Go To    settings
+    Go To Setup    deck
     Click    toggle-deck
     Client Setting Should Be    deck    True
     Deck Should Be Ready
@@ -63,7 +63,7 @@ A Key Press Goes Out On The App's Own Connection
 Announce On The Deck Ducks Every Channel
     [Tags]    SD-13
     # on and off: a setting; held is the default
-    Go To    settings
+    Go To Setup    deck
     Click    deck-announce-toggle
     Press Deck Key    10
     RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
@@ -75,7 +75,7 @@ Announce On The Deck Ducks Every Channel
 
 Announce Is Held
     [Tags]    SD-20
-    Go To    settings
+    Go To Setup    deck
     Click    deck-announce-hold
     Client Setting Should Be    deckAnnounce    hold
     Deck Key Should Be    10    sub    Hold · to 20%
@@ -109,7 +109,7 @@ The Keys Follow A Change From Another Screen
 
 Every Deck Size Has Its Own Layout, Set In Setup
     [Tags]    SD-22    SD-23
-    Go To    settings
+    Go To Setup    deck
     Plug In Deck Model    mini
     Stream Deck Should Be    model    mini
     # the Mini's standard keys: three pads, then Stop music, Announce, Stop now
@@ -143,7 +143,7 @@ Every Deck Size Has Its Own Layout, Set In Setup
 
 The Deck's Skin And Brightness Are The App's Settings
     [Tags]    SD-07    SD-12
-    Go To    settings
+    Go To Setup    deck
     Click    deck-skin-solarized-dark
     Click    deck-bright-50
     Stream Deck Should Be    skin    solarized-dark
@@ -173,9 +173,21 @@ Without The Server Every Key Is Gray And Does Nothing
     Stream Deck Should Be    rcp    true    timeout=15s
     Deck Key Should Be    0    press    true
 
+A Deck That Is Not Found Has A Dot On Its Tab
+    [Tags]    DC-85
+    Go To Setup    deck
+    Should Not Be Visible    setup-wrong-deck
+    Unplug The Deck
+    Should Be Visible    setup-wrong-deck
+    Text Should Be    deck-status    No Stream Deck plugged in
+    Take Screenshot    setup-deck-gone
+    Plug In Deck Model    xl
+    Deck Should Be Ready
+    Should Not Be Visible    setup-wrong-deck
+
 Turning The Stream Deck Off Lets It Go
     [Tags]    SD-12
-    Go To    settings
+    Go To Setup    deck
     Click    toggle-deck
     Stream Deck Should Be    enabled    false
     Stream Deck Should Be    keys    []
