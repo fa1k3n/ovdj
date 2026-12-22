@@ -46,7 +46,7 @@ The Score Bar Shows The Game From OVR
 The Screen At Each Size
     [Tags]    DC-23    DC-27    DC-32
     Fake    /fake/play?lane=1-60&at=86000
-    Text Should Contain    rcp-pad-state-1-60    PLAYING ·
+    Text Should Be    rcp-pad-state-1-60    PLAYING
     FOR    ${size}    IN    1366x768    1456x816    1920x1080
         ${w}    ${h}=    Evaluate    "${size}".split("x")
         Resize Window    ${w}    ${h}

@@ -1012,7 +1012,7 @@ function main() {
   function padHtml(x, wide) {
     const v = laneView(x), name = x.lane.name || 'Shortcut';
     const [ic, col] = lookOf(x.lane, slotIcon);
-    const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}">${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
+    const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${art(v.clip)}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}" title="${v.st === 'playing' ? 'Tap to stop' : ''}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>
@@ -1194,7 +1194,7 @@ function main() {
       const p = S.pos[a], pos = posNow(a), len = p ? p.length : 0;
       const pad = el.closest('.pad, .ppad'), fill = pad && pad.querySelector('.fill');
       const st = el.dataset.lbl || 'PLAYING';
-      el.textContent = len ? `${st} · ${mmss(len - pos)}` : st;
+      el.textContent = len && !('bare' in el.dataset) ? `${st} · ${mmss(len - pos)}` : st; // a pad says no time (#163)
       if (fill && pad.classList.contains('playing') && len) fill.style.width = Math.min(100, pos / len * 100) + '%';
     }
     drawSheetHead();
