@@ -36,3 +36,10 @@ built: `ux/109-meter-built.png`. A round meter at the right end of In-game's top
 loudness in the middle (a decimal LUFS), a ring for the peak now (−48 to 0 dBFS; green, yellow from −18, red from −6),
 a line at the highest recent peak that is held and then falls slowly, and under it the level aimed at in Setup. Not
 shown while a Spotify song plays: Spotify's sound is never measured. The time and Pause move to its left.
+
+## The Lanes column of Media (#181, 2026-12-22)
+
+`mockup-181/index.html` (over a screenshot of Media with invented songs), rendered by `mockup-181/shoot.mjs` to
+`ux/181-sheet.png` and, in the window, `ux/181-a.png`, `-b.png` and `-c.png`: three proposals. A, the In-game pads,
+small; B, the covers of what is in each lane; C, how long each lane is. In all of them the chosen part itself is
+dragged, so the bar over it and the I-beam button are gone. None is picked yet.
