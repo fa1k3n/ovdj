@@ -96,6 +96,17 @@ A Link That Is Not Spotify Is Refused
     Click    btn-add-link
     Text Should Contain    toast    Not a link
 
+The Level Meter Is Not Shown For Spotify
+    [Tags]    DC-65    SP-15
+    Go To    in-game
+    Should Be Visible    rcp-meter
+    RCP Send    PLAY 1-60
+    Text Should Contain    rcp-np-title    Sim 4uLU6h
+    Should Not Be Visible    rcp-meter
+    RCP Send    STOP 1-60 MIX 0
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+    Should Be Visible    rcp-meter
+
 *** Keywords ***
 Opened Page
     ${page}=    Client Opened Page

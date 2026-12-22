@@ -1,5 +1,6 @@
 // What the arena hears as a landscape (DC-59), and covers that go out softly.
 #include "landscape.h"
+#include "levelmeter.h"
 #include "rcpart.h"
 #include "rcpclient.h"
 
@@ -32,6 +33,51 @@ class TestLandscape : public QObject {
         return n;
     }
 private slots:
+    // The round meter beside the landscape (#109): the number, the ring's peak and the highest peak that falls slowly.
+    // Requirements: DC-65
+    void theMeterSaysHowLoudAndHoldsTheHighestPeak() {
+        LevelMeter m;
+        m.setProperty("channel", 1);
+        QCOMPARE(m.text(), QString::fromUtf8("–"));
+        m.hear(2, -9, -1, 0); // another channel
+        QCOMPARE(m.text(), QString::fromUtf8("–"));
+        m.hear(1, -13.84, -4, 0);
+        QCOMPARE(m.text(), QString::fromUtf8("−13.8"));
+        QCOMPARE(m.peak(), -4.0);
+        QCOMPARE(m.top(), -4.0);
+        m.hear(1, -14, -20, 40);
+        QCOMPARE(m.peak(), -20.0);
+        m.tick(1000);
+        QCOMPARE(m.top(), -4.0); // held
+        m.tick(2500);
+        QCOMPARE(m.top(), -12.0); // a second after the hold: 8 dB lower
+        m.tick(3500);
+        QCOMPARE(m.top(), -20.0); // never under the peak now
+        // silence: nothing measured, and the highest peak goes on falling to the bottom
+        m.hear(1, qQNaN(), qQNaN(), 3600);
+        QCOMPARE(m.text(), QString::fromUtf8("–"));
+        QCOMPARE(m.peak(), LevelMeter::Low);
+        m.tick(10000);
+        QCOMPARE(m.top(), LevelMeter::Low);
+        // a higher peak takes the line up at once, and is drawn red
+        m.hear(1, -8, -1, 11000);
+        QCOMPARE(m.top(), -1.0);
+        m.setSize(QSizeF(120, 120));
+        QImage img(120, 120, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::black);
+        QPainter p(&img);
+        m.paint(&p);
+        p.end();
+        QVERIFY(reds(img) > 20);
+        m.hear(1, -20, -30, 12000);
+        m.tick(20000);
+        img.fill(Qt::black);
+        QPainter q(&img);
+        m.paint(&q);
+        q.end();
+        QCOMPARE(reds(img), 0);
+    }
+
     void theNewestIsInFrontAndTheChannelsAreOne() {
         SoundLandscape l;
         l.hear(1, tone(10, 80));

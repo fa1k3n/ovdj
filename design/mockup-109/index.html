@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- #109: the round level meter beside the landscape at the right end of In-game's top. Invented songs only.
+     ?state=file | loud | quiet | spotify ; ?zoom=1 draws the meter alone, large, in its states. -->
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; width: 1366px; height: 768px; overflow: hidden; background: #0d1f26; font-family: Barlow, "Barlow", sans-serif; }
+  .base { position: absolute; inset: 0; background: url(base.png) no-repeat; }
+  /* the right end of the top, as it will be: the landscape ends before the meter, time and Pause beside it */
+  .end { position: absolute; left: 1118px; top: 70px; width: 248px; height: 128px; background: linear-gradient(#08141a, #0b1c22 70%, #0d1f26); }
+  .time { position: absolute; left: 1108px; top: 92px; color: #eef3f4; font-size: 20px; font-weight: 600; }
+  .pause { position: absolute; left: 1124px; top: 126px; height: 28px; padding: 0 13px; border: 1.5px solid #2a4a53; border-radius: 9px; background: rgba(17,39,47,.82);
+           color: #eef3f4; font-weight: 700; font-size: 15px; line-height: 28px; }
+  .meter { position: absolute; left: 1226px; top: 78px; width: 122px; height: 122px; }
+  svg text { font-family: Barlow, sans-serif; }
+  .zoom { display: flex; gap: 40px; padding: 60px 50px; flex-wrap: wrap; }
+  .zoom figure { margin: 0; text-align: center; color: #9ab0b5; font-size: 18px; }
+  .zoom svg { width: 280px; height: 280px; }
+  .note { position: absolute; left: 50px; bottom: 40px; right: 50px; color: #9ab0b5; font-size: 17px; line-height: 1.45; }
+  .note b { color: #eef3f4; }
+</style></head><body>
+<script>
+const q = new URLSearchParams(location.search), state = q.get('state') || 'file', zoom = q.has('zoom');
+// the ring: peaks in dBFS from −48 to 0 over 270°, the gap at the bottom
+const LO = -48, SWEEP = 270, START = 135; // degrees from 3 o'clock, clockwise
+const ang = db => START + SWEEP * (Math.min(0, Math.max(LO, db)) - LO) / -LO;
+const pt = (cx, cy, r, a) => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)];
+function arc(cx, cy, r, a0, a1) {
+  const [x0, y0] = pt(cx, cy, r, a0), [x1, y1] = pt(cx, cy, r, a1);
+  return `M${x0} ${y0} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+}
+const zones = [[LO, -18, '#4ad07a'], [-18, -6, '#f0c94a'], [-6, 0, '#e0605a']];
+const zone = db => (zones.find(z => db <= z[1]) || zones[2])[2];
+function meter({ lufs, peak, max, target }) {
+  const c = 50, r = 42, w = 7;
+  let s = `<svg viewBox="0 0 100 100">`;
+  // the track, faint in the colours of its zones
+  for (const [a, b, col] of zones) s += `<path d="${arc(c, c, r, ang(a), ang(b))}" stroke="${col}" stroke-opacity=".16" stroke-width="${w}" fill="none"/>`;
+  // the peak now, in the colour of each zone it reaches
+  if (peak > LO) for (const [a, b, col] of zones) if (peak > a) s += `<path d="${arc(c, c, r, ang(a), ang(Math.min(b, peak)))}" stroke="${col}" stroke-width="${w}" fill="none"/>`;
+  // the highest recent peak: a line across the ring, held, then falling slowly
+  if (max > LO) { const [x0, y0] = pt(c, c, r - w / 2 - 2.5, ang(max)), [x1, y1] = pt(c, c, r + w / 2 + 2.5, ang(max));
+    s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${zone(max)}" stroke-width="2.2" stroke-linecap="round"/>`; }
+  // −6 and −18: two small ticks outside
+  for (const d of [-18, -6]) { const [x0, y0] = pt(c, c, r + w / 2 + 1, ang(d)), [x1, y1] = pt(c, c, r + w / 2 + 3.5, ang(d));
+    s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#9ab0b5" stroke-opacity=".6" stroke-width="1"/>`; }
+  const on = lufs !== null;
+  s += `<text x="50" y="${on ? 51 : 55}" text-anchor="middle" font-weight="700" font-size="${on ? 21 : 22}" fill="${on ? '#eef3f4' : '#5e7b82'}" style="font-variant-numeric: tabular-nums">${on ? lufs.toFixed(1).replace('-', '−') : '–'}</text>`;
+  s += `<text x="50" y="66" text-anchor="middle" font-weight="600" font-size="9.5" letter-spacing=".8" fill="#9ab0b5">LUFS</text>`;
+  // the target set in Setup, when the songs are made equally loud
+  if (target !== undefined && on) s += `<text x="50" y="${92}" text-anchor="middle" font-size="9" fill="#9ab0b5">${('aim ' + target).replace('-', '−')}</text>`;
+  return s + '</svg>';
+}
+const S = { file: { lufs: -13.8, peak: -9, max: -4.2, target: -14 }, loud: { lufs: -8.2, peak: -1.5, max: -0.4, target: -14 },
+            quiet: { lufs: null, peak: LO, max: LO } };
+if (zoom) {
+  document.body.innerHTML = `<div class="zoom">${[['file', 'A file plays'], ['loud', 'Too loud: the peaks reach the red'], ['quiet', 'Nothing plays']]
+    .map(([k, t]) => `<figure>${meter(S[k])}<figcaption>${t}</figcaption></figure>`).join('')}</div>
+    <div class="note"><b>The number</b> is the loudness now, short-term (the last 3 s), in LUFS, one decimal. <b>The ring</b> is the peak now,
+    −48 to 0 dB: green, yellow from −18, red from −6. <b>The line</b> on it is the highest recent peak, held 1.5 s, then falling 8 dB a second.
+    <b>"aim −14"</b>, under it, is the level set in Setup, when the songs are made equally loud. While a Spotify song sounds the meter is
+    not shown: Spotify's sound is never measured.</div>`;
+} else {
+  document.body.innerHTML = `<div class="base"></div><div class="end"></div>
+    <div class="time">0:06 / 0:24</div><div class="pause">❚❚ Pause</div>
+    ${state === 'spotify' ? '' : `<div class="meter">${meter(S[state] || S.file)}</div>`}`;
+}
+</script>
+</body></html>

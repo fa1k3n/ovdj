@@ -166,6 +166,8 @@ signals:
     void event(const QString &name, const QJsonObject &body);
     /// What a channel sounds like now (topic SPECTRUM): band levels 0 to 99, 25 times a second. Not among the events.
     void spectrum(int channel, const QList<int> &bands);
+    /// How loud a channel is (#109): short-term LUFS and the peak in dBFS, NaN when nothing measured sounds.
+    void loudness(int channel, double lufs, double peak);
     /// The SUBSCRIBE reply's state (without seq and rev): after every (re)connect.
     void subscribed(const QJsonObject &state);
 

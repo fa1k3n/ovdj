@@ -5,6 +5,7 @@
 #include "rcpclient.h"
 #include "rcpcompleter.h"
 #include "landscape.h"
+#include "levelmeter.h"
 #include "rcpart.h"
 #include "rcpgame.h"
 #include "rcpgametypes.h"
@@ -98,6 +99,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpViews", &rcpViews);
     qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterType<SoundLandscape>("RinkDJ.Core", 1, 0, "SoundLandscape");
+    qmlRegisterType<LevelMeter>("RinkDJ.Core", 1, 0, "LevelMeter");
     qmlRegisterUncreatableType<KeyedModel>("RinkDJ.Core", 1, 0, "KeyedModel", "made by RcpGame");
 
     QQmlApplicationEngine qml;
