@@ -112,7 +112,7 @@ Item {
         RcpViews.listen(opened, p.place, p.sec < f.song.start + .02 ? -1 : p.sec)
     }
     function playPause() {
-        if (live) return RcpGame.pauseResume()
+        if (live) return RcpGame.space()
         const p = now()
         if (!p) return
         if (!going) return play(p)

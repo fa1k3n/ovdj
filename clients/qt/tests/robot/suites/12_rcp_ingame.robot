@@ -122,6 +122,33 @@ F1 To F8 Play The Pads And Esc Stops The Music
     Press Key    Escape    item=rcp-ingame
     RCP Log Should Contain    → STOP 1-30 MIX 800
 
+Space Does What A Press Of The Playing Shortcut Does
+    [Tags]    DC-69
+    RCP Send    LANE SET 1-60 HOLD OFF
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
+    RCP Send    LOADBG 1-60 pause/organ-loop
+    Click    rcp-pad-1-60
+    Text Should Be    rcp-np-title    Rock The Rink
+    # Stop goes to the next song: Space stops, and the next Space plays the next song
+    Press Key    Space    item=rcp-ingame
+    RCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+    Press Key    Space    item=rcp-ingame
+    Text Should Be    rcp-np-title    Organ Loop    timeout=5s
+    # carries on where it stopped, set while it plays: Space pauses, and the next Space goes on with the same song
+    RCP Send    LANE SET 1-60 HOLD ON
+    Press Key    Space    item=rcp-ingame
+    Text Should Contain    rcp-np-lane    Paused    timeout=5s
+    Press Key    Space    item=rcp-ingame
+    Text Should Be    rcp-np-title    Organ Loop
+    Text Should Not Contain    rcp-np-lane    Paused    timeout=5s
+    # and turned off again while it plays: Space stops it
+    RCP Send    LANE SET 1-60 HOLD OFF
+    Press Key    Space    item=rcp-ingame
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+    RCP Send    LANE SET 1-60 HOLD OFF
+    RCP Send    CLEAR 1-60
+
 Pad Text Can Be Larger And Names Stay Whole
     [Tags]    DC-32
     Go To    settings
