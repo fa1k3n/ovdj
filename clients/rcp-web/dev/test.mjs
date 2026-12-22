@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, standbyPlan, teamsCommand } = createRequire(import.meta.url)('../app.js');
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand } = createRequire(import.meta.url)('../app.js');
 
 // As rcp/src/line.rs splitting_quotes_and_escapes.
 assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
@@ -182,4 +182,16 @@ assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
 // RW-27: the teams by hand (#77), both names; an empty short form is left out (the server makes one).
 assert.equal(teamsCommand(' Testby HC ', 'tby', 'Provstads IF', ''), 'MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"');
 assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYNAME Norrby AWAYCODE NOR');
+// RW-28: how long a lane is and what is left (#135), as the server says it.
+const timed = (time, more) => ({ foreground: null, suspended: null, background: { clip: 'b' }, waiting: [{ clip: 'c' }], played: [{ clip: 'a' }], time, ...more });
+assert.equal(laneTime(timed({ total: 340000, left: 135000 })), '3 songs · 5:40 · 2:15 left');
+assert.equal(laneTime(timed({ total: 340000, left: 135000 }), 15000), '3 songs · 5:40 · 2:00 left', 'counted down since the state was read');
+assert.equal(laneTime(timed({ total: 340000, left: 340000 }, { played: [] })), '2 songs · 5:40', 'nothing of it has played');
+assert.equal(laneTime(timed({ total: 340000, left: null, about: true })), '3 songs · ≈ 5:40 · loops');
+assert.equal(laneTime(timed({ total: 340000, left: 1000 }), 5000), '3 songs · 5:40 · 0:00 left');
+assert.equal(laneTime(timed(undefined)), '', 'an older server');
+assert.equal(laneTime({ background: null, waiting: [], played: [], time: { total: 0, left: 0 } }), '');
+assert.equal(laneTime(timed({ total: 60000, left: 60000 }, { foreground: { clip: 'x', preview: true } })), '3 songs · 1:00', 'one only listened to is not one more');
+assert.deepEqual([{ clip: 'x' }, { clip: 'x', paused: true }, { clip: 'x', preview: true }].map(foreground => laneRuns({ foreground })), [true, false, false]);
+assert.deepEqual([laneRuns({ foreground: null, delay: 500 }), laneRuns({ foreground: null, delay: null }), laneRuns({ foreground: null })], [true, false, false]);
 console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups, standby output, teams ok');

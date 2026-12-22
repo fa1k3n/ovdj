@@ -336,6 +336,36 @@ private slots:
     }
 
     // Requirements: DC-44, DC-45
+    // how long a lane is and what is left (#135), in the server's numbers
+    void laneTimes() {
+        const auto lane = [&](const QString &time, const QString &fg, const QString &waiting = "") {
+            fake->channels = QJsonDocument::fromJson(QString(R"({"1":{"layers":{"60":{"name":"Home goal","foreground":%2,"suspended":null,"background":{"clip":"goals/b"},
+                "waiting":[%3],"played":[{"clip":"goals/a"}],"time":%1}}}})").arg(time, fg, waiting).toUtf8()).object();
+            push("LANE", R"({"seq":2,"layer":"1-60","name":"Home goal"})");
+        };
+        const auto note = [&](const QString &want, bool brief = false) {
+            return QTest::qWaitFor([&] { return views->laneNote("1-60", brief).replace(QChar::Nbsp, ' ') == want; }, 2000) ? QString("ok") : views->laneNote("1-60", brief);
+        };
+        QCOMPARE(views->laneNote("1-20", false), "5 songs"); // a server from before says no time
+        QCOMPARE(views->laneLeft("1-20"), "");
+        lane(R"({"total":340000,"left":135000})", "null");
+        QCOMPARE(note("2 songs · 5:40 · 2:15 left"), "ok");
+        QCOMPARE(note("5:40 · 2:15 left", true), "ok");
+        lane(R"({"total":340000,"left":340000})", "null");
+        QCOMPARE(note("2 songs · 5:40"), "ok"); // all of it: said once
+        QCOMPARE(note("2 songs · 5:40", true), "ok");
+        lane(R"({"total":340000,"left":null,"about":true})", "null", R"({"clip":"goals/c","auto":true})");
+        QCOMPARE(note("2 mixes · ≈ 5:40 · loops"), "ok");
+        QCOMPARE(views->laneLeft("1-60"), "");
+        // while it plays what is left is told apart, and goes down; paused it stands
+        lane(R"({"total":340000,"left":135400})", R"({"clip":"goals/x","position":0,"length":60000,"paused":true})");
+        QCOMPARE(note("3 songs · 5:40"), "ok");
+        QCOMPARE(views->laneLeft("1-60"), "2:15 left");
+        QTest::qWait(1200);
+        QCOMPARE(views->laneLeft("1-60"), "2:15 left");
+        lane(R"({"total":340000,"left":135400})", R"({"clip":"goals/x","position":0,"length":60000})");
+        QTRY_COMPARE_WITH_TIMEOUT(views->laneLeft("1-60"), "2:14 left", 3000);
+    }
     // the lane whose song the arena hears, or would without a pause (#138): not one we alone listen to, nor one covered
     void soundsForTheArena() {
         const auto home = [&](const QString &fg, const QString &sus) {

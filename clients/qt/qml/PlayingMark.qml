@@ -8,6 +8,7 @@ Row {
     property color tint
     property string text
     property int px: 12
+    property real most: 1000 // as wide as it may be: the words get smaller
     spacing: 6
     Row {
         height: mark.px + 1; spacing: 2
@@ -30,5 +31,6 @@ Row {
             }
         }
     }
-    Txt { text: mark.text; px: mark.px; font.weight: Font.Bold; color: mark.tint; anchors.verticalCenter: parent.verticalCenter }
+    TextMetrics { id: whole; font: words.font; text: mark.text }
+    Txt { id: words; text: mark.text; px: mark.px; width: Math.min(Math.ceil(whole.advanceWidth) + 1, mark.most - 19); elide: Text.ElideNone; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 9; font.weight: Font.Bold; color: mark.tint; anchors.verticalCenter: parent.verticalCenter }
 }

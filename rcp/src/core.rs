@@ -169,6 +169,8 @@ pub struct Ahead {
 pub const AHEAD: u64 = 3_000;
 /// The clock takes over when the edge has not said of the switch this long after it should have been.
 const LATE: u64 = 200;
+/// What a song whose length is not known yet counts as in its lane's time (#135), ms.
+const LENGTH_GUESS: u64 = 180_000;
 
 /// The pause before an AUTO entry with a DELAY.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2362,10 +2364,77 @@ impl Core {
             "starts": l.starts,
             "ends": l.ends,
         });
+        v["time"] = self.time_json(l, now);
         if let Some(d) = l.due {
             v["delay"] = d.at.map(|at| at.saturating_sub(now)).into();
         }
         l.look_json(&mut v);
+        v
+    }
+
+    /// Some lane has this song.
+    pub fn on_a_lane(&self, clip: &str) -> bool {
+        let of = |l: &Lane| l.bg.iter().chain(&l.waiting).chain(&l.played).any(|c| c.clip == clip) || l.fg.as_ref().is_some_and(|f| f.clip == clip);
+        self.channels.values().any(|ch| ch.lanes.values().any(of))
+    }
+
+    /// How long a lane is and how much of it is left (#135), ms. `total`: every song of its plan with the part it plays,
+    /// crossfades counted once and pauses added, in the plan's order, so that SHUFFLE does not change it. `left`: from where
+    /// it is, or from its next press when it does not play; null on a lane that loops. `"about": true` when a song's length
+    /// is not known. A song whose file is gone does not play, and is not counted.
+    fn time_json(&self, l: &Lane, now: u64) -> Value {
+        // A song's part: how long it plays, and where in the song it ends; None when its file is gone.
+        let mut about = false;
+        let mut part = |c: &Cue| {
+            let file = self.media.get(&c.clip).map(|i| i.length);
+            let end = c.piece.length.map(|n| c.seek + n).or(l.ends.get(&c.clip).copied());
+            let end = end.map(|e| file.map_or(e, |f| e.min(f))).or(file);
+            if self.missing.contains(&c.clip) {
+                return None;
+            }
+            about |= end.is_none();
+            let end = end.unwrap_or(c.seek + LENGTH_GUESS);
+            Some((end.saturating_sub(c.seek), end))
+        };
+        // Adds the song `c` after one that has `was` left to play and ends there: over its crossfade, or after its pause.
+        let add = |sum: u64, was: Option<(u64, u64)>, c: &Cue, plays: u64| {
+            let (mix, delay) = match was {
+                Some(_) if c.piece.auto => (c.mix.unwrap_or(0), c.piece.delay.unwrap_or(0)),
+                Some(_) if l.auto => (l.mix, 0),
+                _ => (0, 0),
+            };
+            let fade = if delay > 0 { 0 } else { was.map_or(0, |(left, end)| mix.min(end / 2).min(left)) };
+            sum + delay + plays - fade.min(plays)
+        };
+        let fg = l.fg.as_ref().filter(|f| !f.preview);
+        let next = || l.bg.iter().chain(&l.waiting);
+
+        let mut plan: Vec<Cue> = l.played.iter().rev().cloned().chain(fg.map(Fg::played)).chain(next().cloned()).collect();
+        if plan.iter().all(|c| c.place.is_some()) {
+            plan.sort_by_key(|c| c.place);
+        }
+        let (mut total, mut was) = (0, None);
+        for c in &plan {
+            if let Some(p) = part(c) {
+                (total, was) = (add(total, was, c, p.0), Some(p));
+            }
+        }
+
+        let mut was = fg.map(|f| (f.length.saturating_sub(f.position(now)), f.length));
+        let mut left = was.map_or(0, |w| w.0);
+        // In the pause before the next song: what is left of it.
+        if let (None, Some(d), Some(c)) = (fg, l.due, &l.bg) {
+            left = d.at.map_or(c.piece.delay.unwrap_or(0), |at| at.saturating_sub(now));
+        }
+        for c in next() {
+            if let Some(p) = part(c) {
+                (left, was) = (add(left, was, c, p.0), Some(p));
+            }
+        }
+        let mut v = json!({"total": total, "left": (!l.looping).then_some(left)});
+        if about {
+            v["about"] = true.into();
+        }
         v
     }
 
@@ -4228,6 +4297,86 @@ mod tests {
         assert_eq!(list(&c, 60), ["pause/p"], "the next press plays the next mix");
         let played = &c.channels[&1].lanes[&60].played;
         assert_eq!((played[0].seek, played[0].piece, played[0].mix), (41_000, auto(11_000), Some(1_000)), "Played keeps how it was");
+    }
+
+    /// `(total, left)` of the lane, ms.
+    fn time(c: &mut Core, layer: u32, now: u64) -> (u64, Option<u64>) {
+        let t = c.info(Some(at(layer)), now).unwrap()["time"].clone();
+        (t["total"].as_u64().unwrap(), t["left"].as_u64())
+    }
+
+    /// Requirements: RP-110.
+    #[test]
+    fn a_lane_says_how_long_it_is_and_what_is_left() {
+        let mut c = core();
+        assert_eq!(time(&mut c, 60, 0), (0, Some(0)), "empty");
+        mix(&mut c); // 10 s, a cut to 16 s, 11 s over 1 s; then 200 s with a press of its own
+        assert_eq!(time(&mut c, 60, 0), (236_000, Some(236_000)), "not playing: from the next press");
+        go(&mut c, 60, 0);
+        assert_eq!(time(&mut c, 60, 4_000), (236_000, Some(232_000)));
+        c.tick(10_000);
+        c.tick(25_000);
+        assert_eq!(time(&mut c, 60, 26_000), (236_000, Some(210_000)), "after the crossfade has begun");
+        c.tick(35_000);
+        assert_eq!(time(&mut c, 60, 60_000), (236_000, Some(200_000)), "the mix is over, the next press is left");
+        // Heard by ourselves alone it is as it was.
+        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true }, 60_000)
+            .unwrap();
+        assert_eq!(time(&mut c, 60, 65_000), (236_000, Some(200_000)));
+        c.apply(&stop(60, 0), 66_000).unwrap();
+        go(&mut c, 60, 70_000);
+        c.apply(&Command::Pause(at(60)), 80_000).unwrap();
+        assert_eq!(time(&mut c, 60, 99_000), (236_000, Some(190_000)), "a pause holds it");
+        c.apply(&stop(60, 0), 99_000).unwrap();
+        assert_eq!(time(&mut c, 60, 99_000), (236_000, Some(0)), "all has played");
+        c.apply(&set_loop(60, true), 99_000).unwrap();
+        assert_eq!(time(&mut c, 60, 99_000), (236_000, None), "a lane that loops has no end");
+    }
+
+    /// Requirements: RP-110.
+    #[test]
+    fn a_lanes_time_has_its_pauses_crossfades_and_the_songs_points() {
+        let mut c = core();
+        piece(&mut c, 60, "goals/a", 0, len(10_000), None);
+        piece(&mut c, 60, "goals/b", 0, Piece { delay: Some(500), ..auto(5_000) }, None);
+        assert_eq!(time(&mut c, 60, 0), (15_500, Some(15_500)));
+        go(&mut c, 60, 0);
+        c.tick(9_000);
+        assert_eq!(time(&mut c, 60, 10_100), (15_500, Some(5_400)), "in the pause");
+        // The lane's own AUTO MIX, at most half the song that ends; its start and end points.
+        let mut c = core();
+        c.apply(&load("goals/a", 40), 0).unwrap();
+        c.apply(&load("goals/b", 40), 0).unwrap();
+        assert_eq!(time(&mut c, 40, 0).0, 190_000);
+        c.apply(&set_auto(40, true, Some(3_000)), 0).unwrap();
+        assert_eq!(time(&mut c, 40, 0).0, 187_000);
+        c.apply(&Command::Start { addr: at(40), clip: "goals/a".into(), ms: Some(30_000) }, 0).unwrap();
+        c.apply(&Command::EndPoint { addr: at(40), clip: "goals/b".into(), ms: Some(Some(60_000)) }, 0).unwrap();
+        assert_eq!(time(&mut c, 40, 0).0, 70_000 + 60_000 - 3_000);
+    }
+
+    /// Requirements: RP-110.
+    #[test]
+    fn shuffle_keeps_a_lanes_total_and_a_length_not_known_makes_it_about() {
+        let mut c = core();
+        mix(&mut c);
+        piece(&mut c, 60, "goals/b", 0, len(7_000), None);
+        piece(&mut c, 60, "goals/a", 0, auto(9_000), Some(4_000));
+        let total = time(&mut c, 60, 0).0;
+        assert_eq!(total, 236_000 + 7_000 + 9_000 - 3_500, "a crossfade takes at most half the song before it");
+        for on in [true, false, true] {
+            let look = crate::line::LaneLook { shuffle: Some(on), ..Default::default() };
+            c.apply(&Command::Lane(LaneOp::Set { addr: at(60), name: None, resume: None, auto: None, mix: None, looping: None, look }), 0).unwrap();
+            assert_eq!(time(&mut c, 60, 0), (total, Some(total)));
+        }
+        assert!(c.info(Some(at(60)), 0).unwrap()["time"].get("about").is_none());
+        c.media.remove("pause/p");
+        let t = c.info(Some(at(60)), 0).unwrap()["time"].clone();
+        assert_eq!((&t["about"], t["total"].as_u64()), (&json!(true), Some(total - 200_000 + LENGTH_GUESS)));
+        // One whose file is gone does not play: it is not counted.
+        c.missing.insert("pause/p".into());
+        let t = c.info(Some(at(60)), 0).unwrap()["time"].clone();
+        assert_eq!((t.get("about"), t["total"].as_u64()), (None, Some(total - 200_000)));
     }
 
     /// Requirements: RP-93.
