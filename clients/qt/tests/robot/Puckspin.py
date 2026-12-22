@@ -364,6 +364,11 @@ class Puckspin:
         self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, at=float(at), hold=True) is not None, None), 5)
 
     @keyword
+    def drag_along(self, name, begin, end):
+        """Drag along the item itself, from `begin` to `end` of the way along it (0 to 1), and let go."""
+        self._wait(f"Cannot drag along {name}", lambda: (self._call("drag", name=name, to=name, begin=float(begin), at=float(end)) is not None, None), 5)
+
+    @keyword
     def carry(self, to, at=0.5):
         """Take what `Drag And Hold` holds on to the item `to`, and keep holding it."""
         self._call("carry", name=to, at=float(at))
@@ -382,6 +387,10 @@ class Puckspin:
     def resize_window(self, width, height):
         self._call("resize", w=int(width), h=int(height))
         time.sleep(0.5)
+
+    @keyword
+    def double_click(self, name):
+        self._call("click", name=name, double=True)
 
     @keyword
     def right_click(self, name):

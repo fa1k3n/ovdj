@@ -65,7 +65,7 @@ Window {
             if (f && f.hasOwnProperty("echoMode")) return
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
             else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
-            // in Tracks it is CUE, and never stops the music (#94); in Planning's timeline it plays the chosen lane (#120)
+            // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
             else if (e.key === Qt.Key_Space) { if (win.view === "tracks" || win.view === "planning") { if (!e.isAutoRepeat) page.item.space() } else RcpGame.space(); e.accepted = true }
         }
 
@@ -154,7 +154,7 @@ Window {
             }
             Txt { anchors.right: parent.right; anchors.rightMargin: 20; height: parent.height; u: true; px: 12; color: Rink.mute
                   objectName: "footer-keys"
-                  text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" && AppSettings.timeline ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
+                  text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
         }
 
         Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 54 }

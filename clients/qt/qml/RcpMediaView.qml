@@ -1,12 +1,13 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Shapes
 import Puckspin.Core
 
-// Media (#122): the music library, not one pad. The songs of the music folder and the Spotify tracks known, found by
-// every word typed or by a link; the one picked is a line as wide as the view (TrackLine) with its own in and out
-// points as handles, which belong to the song on the server and go with it to every lane it is added to (POINTS). It is
-// heard on the first lane that plays nothing for the arena, from its in point, and changes nothing there. Added to a
-// lane by a press of the lane's name; in the set list it is dragged in from the drawer.
+// Media (#122, #132): the music library, and one song of it as an editor. The songs of the music folder and the Spotify
+// tracks known, found by every word typed or by a link; the one picked has its own in and out points and its own level,
+// which belong to the song on the server and go with it to every lane it is added to (POINTS, GAIN). It is heard on the
+// first lane that plays nothing for the arena, from the line, and changes nothing there. The part chosen is dragged from
+// the editor onto a lane in the column between them, or E adds it to the lane with the ring.
 Item {
     id: v
     objectName: "view-tracks"
@@ -18,12 +19,12 @@ Item {
     readonly property real length: song && song.length > 0 ? song.length : 0
     // the song's own points, s; 0: none
     readonly property var own: RcpViews.points[picked] || ({ in: 0, out: 0 })
+    readonly property real db: Number(RcpViews.gains[picked] || 0)
     readonly property var lanes: RcpViews.lanes.filter(l => !l.pad)
     // where it is heard: the lane it is heard on now, else the first that plays nothing for the arena
     property string heard: ""
     readonly property var ear: lanes.find(l => l.addr === heard && l.preview) || lanes.find(l => !l.mixes.some(m => m.st === "p")) || lanes[0] || null
     readonly property bool previewing: !!ear && !!ear.preview && ear.preview === picked
-    readonly property real head: (RcpGame.tick, previewing ? RcpViews.playhead(ear.addr, picked) : -1)
     // what plays for the arena (#138): the songs, and first the one chosen when Media opens, else the song they had last.
     // From then on Media follows the user: a song that starts moves the mark alone.
     readonly property var sounding: {
@@ -38,25 +39,124 @@ Item {
     property bool touched: false // the list stays where the user has it
     function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched && i >= 0) list.positionViewAtIndex(i, ListView.Center) }
     onFoundChanged: if (!touched) Qt.callLater(inSight)
-    Component.onCompleted: { clip = sounding[0] || RcpViews.mediaSong; opened = true; if (picked) RcpViews.mediaSong = picked; Qt.callLater(inSight) }
-    property int waves: 0
-    Connections { target: RcpViews; function onWaveformsChanged() { v.waves++ } }
+    Component.onCompleted: { clip = sounding[0] || RcpViews.mediaSong; opened = true; if (picked) RcpViews.mediaSong = picked; Qt.callLater(inSight); Qt.callLater(v.forceActiveFocus) }
+    onPickedChanged: { if (opened && picked) RcpViews.mediaSong = picked; line = -1; if (ear && ear.preview && heard) RcpViews.stopPreview(heard) }
+    Component.onDestruction: if (previewing) RcpViews.stopPreview(ear.addr)
 
+    // ---- the line: where Space plays from; −1: at the in point
+    property real line: -1
+    property int beat: 0
+    Timer { interval: 40; repeat: true; running: v.previewing; onTriggered: v.beat++ }
+    readonly property real head: (beat, RcpGame.tick, previewing ? RcpViews.playhead(ear.addr, picked) : -1)
+    readonly property real at: !song ? -1 : head >= 0 ? head : line >= 0 ? line : own.in
+    // Heard from inside the part, it stops where the part ends; from after it, or with Out set where it is, it goes on.
+    // `watch`: "" no, "wait" until it is heard inside, "on"
+    property string watch: ""
+    readonly property real out: own.out > 0 ? own.out : 0
+    onHeadChanged: {
+        if (head < 0 || !watch || !out) return
+        if (watch === "wait") { if (head < out - .02) watch = "on" }
+        else if (head >= out) { watch = ""; RcpViews.stopPreview(ear.addr) }
+    }
+    onOutChanged: if (watch) watch = head >= 0 && head >= out ? "" : "wait"
     function listen(from) {
         if (!ear || !picked) return
+        if (length > 0 && from >= length - .1) from = own.in
         heard = ear.addr
+        watch = !out || from < out - .05 ? "wait" : ""
         RcpViews.playFrom(ear.addr, picked, from)
     }
-    function stop() { if (previewing) RcpViews.stopPreview(ear.addr) }
-    /// Space: heard from its in point, or stopped.
-    function space() { previewing ? stop() : listen(own.in) }
-    onPickedChanged: { if (opened && picked) RcpViews.mediaSong = picked; if (ear && ear.preview && heard) RcpViews.stopPreview(heard) }
-    Component.onDestruction: if (previewing) RcpViews.stopPreview(ear.addr)
+    function put(sec) { line = sec; if (previewing) listen(sec); wave.show(sec) }
+    QtObject {
+        id: player
+        readonly property var lane: v.ear
+        readonly property bool live: false // what plays for the arena is not played from here
+        readonly property bool going: v.previewing
+        readonly property var at: v.song && v.ear ? { sec: v.at } : null
+        readonly property var clock: ({ at: Math.max(0, v.at), of: v.length })
+        function playPause() { if (!going) return v.listen(v.at); v.line = v.at; RcpViews.stopPreview(v.ear.addr) }
+        function toStart() { v.put(v.own.in) }
+        function stop() { if (going) RcpViews.stopPreview(v.ear.addr); v.line = -1; wave.show(v.own.in) }
+        // the song above or below in the list, and it is heard when this one was; first back to this one's in point
+        function jump(by) {
+            if (by < 0 && v.at > v.own.in + (going ? 1 : .05)) return v.put(v.own.in)
+            const s = v.found[v.found.findIndex(x => x.clip === v.picked) + by], on = going
+            if (!s) return
+            v.clip = s.clip
+            list.positionViewAtIndex(v.found.indexOf(s), ListView.Contain)
+            if (on) v.listen(v.own.in)
+        }
+    }
+    function space() { if (player.at) player.playPause() }
+
+    // ---- the points: In after Out takes Out away, and Out before In takes In away
+    function setIn(sec) {
+        sec = Math.max(0, length > 0 ? Math.min(length - .5, sec) : sec)
+        if (own.out > 0 && sec >= own.out) RcpViews.setPoints(picked, sec, 0); else RcpViews.setIn(picked, sec)
+    }
+    function setOut(sec) {
+        if (length > 0) sec = Math.min(length, sec)
+        if (sec < .1) return
+        if (sec <= own.in) RcpViews.setPoints(picked, 0, sec); else RcpViews.setOut(picked, sec)
+    }
+    function noOut() { RcpViews.setOut(picked, length > 0 ? length : 0) }
+    function typed(text, then) { const s = Util.seconds(text); s < 0 ? RcpViews.toast(qsTr("A time is written as 1:23.4 or 83.4")) : then(s) }
+
+    // ---- onto a lane: what is chosen in the hand, and the lane under it
+    property bool held: false
+    property point hand
+    property string target: ""
+    readonly property bool lanesShown: AppSettings.mediaLanes
+    function aim(p) {
+        hand = p; held = true
+        const q = names.mapFromItem(v, p.x, p.y), i = names.contains(q) ? names.indexAt(q.x, q.y + names.contentY) : -1
+        target = i >= 0 ? lanes[i].addr : ""
+    }
+    function drop(p) { aim(p); const to = target; letGo(); if (to) RcpViews.add(to, picked) }
+    function letGo() { held = false; target = "" }
+    Timer { // near its ends the column scrolls
+        interval: 16; repeat: true; running: v.held && names.contentHeight > names.height
+        onTriggered: {
+            const y = names.mapFromItem(v, v.hand.x, v.hand.y)
+            if (y.x < 0 || y.x > names.width) return
+            names.contentY = Math.max(0, Math.min(names.contentHeight - names.height, names.contentY + (y.y < 40 ? -6 : y.y > names.height - 40 ? 6 : 0)))
+            v.aim(v.hand)
+        }
+    }
+    readonly property string ring: lanes.some(l => l.addr === RcpViews.mediaLane) ? RcpViews.mediaLane : ""
+    function addToRing() {
+        if (!picked) return
+        if (ring) return RcpViews.add(ring, picked)
+        AppSettings.mediaLanes = true
+        RcpViews.toast(qsTr("Click a lane first: it gets the ring, and E adds to it"))
+    }
+
+    focus: true
+    Keys.onEscapePressed: e => { e.accepted = wave.mode !== ""; wave.cancel() }
+    Keys.onPressed: e => {
+        const f = v.Window.activeFocusItem
+        if (!song || (f && f.hasOwnProperty("echoMode"))) return
+        const ctrl = e.modifiers & Qt.ControlModifier, alt = e.modifiers & Qt.AltModifier, shift = e.modifiers & Qt.ShiftModifier
+        if (e.key === Qt.Key_Z && shift && !ctrl && !alt) wave.whole()
+        else if (ctrl && (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal)) wave.zoom(1.35)
+        else if (ctrl && e.key === Qt.Key_Minus) wave.zoom(1 / 1.35)
+        else if (ctrl) return
+        else if (e.key === Qt.Key_I) alt ? RcpViews.setIn(picked, 0) : setIn(at)
+        else if (e.key === Qt.Key_O) alt ? noOut() : setOut(at)
+        else if (alt) return
+        else if (e.key === Qt.Key_Home) player.toStart()
+        else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) put(Math.max(0, Math.min(length, at + (e.key === Qt.Key_Left ? -1 : 1) * (shift ? 1 : .1))))
+        else if (e.key === Qt.Key_E && !shift) { if (!e.isAutoRepeat) addToRing() }
+        else return
+        e.accepted = true
+    }
+
+    readonly property bool narrow: width < 1150
 
     // ---- the library
     Panel {
         id: shelf
-        width: Math.max(300, Math.min(420, parent.width * .32)); height: parent.height
+        width: v.narrow ? 270 : Math.max(300, Math.min(420, parent.width * .27)); height: parent.height
         Field {
             id: search
             objectName: "media-search"
@@ -96,84 +196,236 @@ Item {
                           text: row.p ? Util.fmt1(row.p.in) + " – " + (row.p.out > 0 ? Util.fmt1(row.p.out) : qsTr("end")) : "" }
                 }
                 Txt { id: len; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: row.modelData.length ? Util.fmt(row.modelData.length) : ""; num: true; px: 12; color: Rink.mute }
-                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { v.touched = true; v.clip = row.modelData.clip; v.forceActiveFocus() } }
+                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: m => { v.touched = true; v.clip = row.modelData.clip; v.forceActiveFocus(); if (m.button === Qt.RightButton) menu.openAt(mapToItem(v, m.x, m.y)) } }
             }
         }
         Txt { id: tip; objectName: "media-tip"; anchors.bottom: parent.bottom; width: parent.width; px: 13; color: Rink.mute; wrapMode: Text.Wrap
               text: list.count ? (list.count === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(list.count)) : search.isLink ? qsTr("Looking up the link …") : search.text ? qsTr("Nothing found.") : qsTr("The music folder is empty.") }
     }
 
-    // ---- the song picked: its own in and out points
-    Panel {
-        id: edit
-        anchors.left: shelf.right; anchors.leftMargin: 12; anchors.right: parent.right
-        height: parent.height - lanesBox.height - 12
-        Txt { visible: !v.song; text: qsTr("Pick a song at the left."); color: Rink.mute }
-        Item {
-            anchors.fill: parent
-            visible: !!v.song
-            Row { id: head; spacing: 12
-                RcpCover { objectName: "edit-cover"; song: v.picked; side: 46; radius: 8; visible: AppSettings.covers && !!v.song }
-                Column { anchors.verticalCenter: parent.verticalCenter
-                    Txt { objectName: "edit-title"; width: edit.width - 560; text: v.song ? v.song.title : ""; color: Rink.strong; px: 20; font.weight: Font.Bold }
-                    Txt { text: v.spotify ? "Spotify" : qsTr("music folder"); color: Rink.mute; px: 13 } } }
-            SongLevel { id: level; clip: v.song ? v.song.clip : ""; anchors.right: parent.right; anchors.verticalCenter: head.verticalCenter }
-            Txt { objectName: "plays-value"; anchors.right: level.left; anchors.rightMargin: 20; anchors.verticalCenter: head.verticalCenter; px: 13; num: true; color: Rink.mute
-                  text: !v.length ? "" : qsTr("Plays %1 of %2").arg(Util.fmt1((v.own.out > 0 ? v.own.out : v.length) - v.own.in)).arg(Util.fmt1(v.length)) }
-            TrackLine {
-                id: line
-                anchors.top: head.bottom; anchors.topMargin: 6; anchors.bottom: keys.top; anchors.bottomMargin: 6
-                width: parent.width
-                length: v.length
-                start: v.own.in
-                end: v.own.out
-                head: v.head
-                tint: Rink.acc
-                peaks: v.picked ? (v.waves, RcpViews.waveform(v.picked)) : []
-                onSeek: at => { v.forceActiveFocus(); v.listen(at) }
-                onMoveStart: at => RcpViews.setIn(v.picked, at)
-                onMoveEnd: at => RcpViews.setOut(v.picked, at)
-                onStepStart: by => RcpViews.nudgeIn(v.picked, by)
-                onStepEnd: by => RcpViews.nudgeOut(v.picked, by)
-            }
-            Row {
-                id: keys
-                anchors.bottom: parent.bottom
-                spacing: 10
-                // a song that plays for the arena is not stopped from here
-                Btn { objectName: "btn-preview"; width: 140; height: 58; size: 17; kind: v.previewing ? "red" : "acc"; icon: v.previewing ? "" : "play"
-                      text: v.previewing ? qsTr("Stop") : qsTr("Play"); enabled: !!v.ear && !!v.song
-                      onClicked: { v.forceActiveFocus(); v.space() } }
-                Btn { objectName: "btn-setin"; height: 58; text: qsTr("In here"); enabled: v.head >= 0; onClicked: RcpViews.setIn(v.picked, v.head) }
-                Btn { objectName: "btn-setout"; height: 58; text: qsTr("Out here"); enabled: v.head > v.own.in; onClicked: RcpViews.setOut(v.picked, v.head) }
-                Btn { objectName: "btn-in-none"; height: 58; text: qsTr("From the start"); enabled: v.own.in > 0; onClicked: RcpViews.setIn(v.picked, 0) }
-                Btn { objectName: "btn-out-none"; height: 58; text: qsTr("To the end"); enabled: v.own.out > 0; onClicked: RcpViews.setOut(v.picked, v.length) }
-            }
-            Txt { anchors.left: keys.right; anchors.leftMargin: 14; anchors.right: parent.right; anchors.verticalCenter: keys.verticalCenter
-                  wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight; px: 12; color: Rink.mute
-                  text: qsTr("In and out belong to the song: it has them in every lane it is added to. In a lane they are changed for that place alone.") }
-        }
-    }
-
-    // ---- added to a lane, last
-    Panel {
-        id: lanesBox
-        anchors.left: edit.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        height: Math.min(170, put.height + 64)
-        Txt { id: say; text: qsTr("Add to a lane"); px: 13; font.weight: Font.DemiBold; color: Rink.mute }
-        Flow {
-            id: put
-            anchors.top: say.bottom; anchors.topMargin: 10; width: parent.width; spacing: 8
-            Repeater {
-                model: v.lanes
-                Btn {
+    // a right click on a song: added to a lane without going there
+    Popup {
+        id: menu
+        function openAt(p) { x = Math.min(p.x, v.width - width - 4); y = Math.max(0, Math.min(p.y, v.height - height - 4)); open() }
+        width: 210; padding: 6
+        height: Math.min(v.height - 8, 40 + 36 * v.lanes.length)
+        background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
+        onClosed: v.forceActiveFocus()
+        contentItem: Item {
+            Txt { id: addTo; x: 10; height: 26; px: 13; color: Rink.mute; text: qsTr("Add to") }
+            ListView {
+                anchors.top: addTo.bottom; anchors.bottom: parent.bottom; width: parent.width; clip: true; model: v.lanes; boundsBehavior: Flickable.StopAtBounds
+                delegate: Rectangle {
                     required property var modelData
-                    objectName: "media-add-" + modelData.addr
-                    text: modelData.name; size: 13; enabled: !!v.song; width: implicitWidth + 14
-                    Rectangle { x: 9; width: 4; height: parent.height - 16; anchors.verticalCenter: parent.verticalCenter; radius: 2; color: Rink.lane(parent.modelData.color) }
-                    onClicked: RcpViews.add(modelData.addr, v.picked)
+                    objectName: "media-menu-" + modelData.addr
+                    property string text: modelData.name
+                    width: ListView.view.width; height: 36; radius: 7; color: pickOne.containsMouse ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
+                    Rectangle { x: 10; width: 4; height: 18; anchors.verticalCenter: parent.verticalCenter; radius: 2; color: Rink.lane(parent.modelData.color) }
+                    Txt { x: 24; width: parent.width - 30; height: parent.height; text: parent.modelData.name; px: 14; color: Rink.strong }
+                    MouseArea { id: pickOne; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { const to = parent.modelData.addr; menu.close(); RcpViews.add(to, v.picked) } }
                 }
             }
         }
+    }
+
+    // ---- the lanes: between the songs and the editor, or, closed, over the songs while something is in the hand
+    Panel {
+        id: column
+        objectName: "media-column"
+        visible: v.lanesShown || v.held
+        width: v.narrow ? 166 : 190; height: parent.height; pad: 10
+        x: v.lanesShown ? shelf.width + 10 : shelf.width - width
+        z: 5
+        color: v.lanesShown ? Rink.panel : RcpLook.bg
+        Txt { id: over; x: 6; height: 22; text: qsTr("LANES"); px: 13; font.weight: Font.Bold; font.letterSpacing: 1; color: Rink.mute }
+        ListView {
+            id: names
+            anchors.top: over.bottom; anchors.topMargin: 6; anchors.bottom: how.top; anchors.bottomMargin: 8
+            width: parent.width; spacing: 4
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { }
+            // by number: a lane that changes under the hand is still the same row
+            model: v.lanes.length
+            delegate: Rectangle {
+                id: lane
+                required property int index
+                readonly property var s: v.lanes[index] || ({ addr: "", name: "", color: "", mixes: [] })
+                readonly property bool aimed: v.held && v.target === s.addr
+                readonly property bool ringed: v.ring === s.addr
+                objectName: "media-lane-" + s.addr
+                property string text: s.name
+                width: names.width; height: 52; radius: 9
+                color: aimed ? Rink.mix(Rink.lane(s.color), Rink.panel, .22) : on.containsMouse ? Qt.alpha(Rink.line, .5) : "transparent"
+                Shape {
+                    anchors.fill: parent; visible: lane.aimed
+                    ShapePath {
+                        strokeColor: Rink.lane(lane.s.color); strokeWidth: 2; fillColor: "transparent"; strokeStyle: ShapePath.DashLine; dashPattern: [3, 3]
+                        PathRectangle { x: 1; y: 1; width: lane.width - 2; height: lane.height - 2; radius: 8 }
+                    }
+                }
+                LaneBar { x: 8; y: 11; height: parent.height - 22; tint: Rink.lane(lane.s.color); lit: !!lane.s.sounds }
+                Column {
+                    x: 22; width: parent.width - x - (ring.visible ? 34 : 6); anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                    Txt { width: parent.width; text: lane.s.name; px: 14; font.weight: Font.Bold; color: Rink.strong }
+                    Txt { objectName: lane.objectName + "-note"; width: parent.width; px: 11; num: true; color: lane.aimed ? Rink.strong : Rink.mute
+                          text: lane.aimed ? qsTr("+ at the end") : (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, false)) || qsTr("Empty") }
+                }
+                Rectangle {
+                    id: ring
+                    objectName: lane.objectName + "-ring"
+                    visible: lane.ringed
+                    anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter
+                    width: 20; height: 20; radius: 10; color: "transparent"; border.width: 2; border.color: Rink.strong
+                    Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Rink.strong }
+                }
+                MouseArea { id: on; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { RcpViews.mediaLane = lane.s.addr; v.forceActiveFocus() } }
+            }
+        }
+        Txt { id: how; x: 6; anchors.bottom: parent.bottom; width: parent.width - 12; px: 12; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.15
+              text: qsTr("Drop the chosen part here. Click a lane for the ring: E adds to it.") }
+    }
+
+    // ---- the song picked, as an editor
+    Panel {
+        id: edit
+        anchors.left: v.lanesShown ? column.right : shelf.right; anchors.leftMargin: 10; anchors.right: parent.right
+        height: parent.height
+        Txt { visible: !v.song; text: qsTr("Pick a song at the left."); color: Rink.mute }
+        Item {
+            id: desk
+            anchors.fill: parent
+            visible: !!v.song
+            readonly property bool tight: width < 600
+
+            Row {
+                id: tools
+                z: 50; spacing: 6; height: 40
+                component Switch: Rectangle {
+                    id: sw
+                    property bool on
+                    property string tip
+                    default property alias face: inside.data
+                    signal clicked()
+                    height: 38; radius: Rink.radius
+                    color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : sp.containsMouse ? Rink.line : "transparent"
+                    border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.acc, Rink.panel, .5)
+                    Item { id: inside; anchors.fill: parent }
+                    MouseArea { id: sp; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { v.forceActiveFocus(); sw.clicked() } }
+                    Rectangle {
+                        visible: sp.containsMouse; y: parent.height + 6; width: said.implicitWidth + 20; height: 30; radius: 7; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line
+                        Txt { id: said; x: 10; height: parent.height; px: 13; color: Rink.strong; text: sw.tip }
+                    }
+                }
+                Switch {
+                    objectName: "media-lanes"; width: 62; on: v.lanesShown
+                    tip: on ? qsTr("Hide the lanes: they come back when something is dragged") : qsTr("Show the lanes")
+                    onClicked: AppSettings.mediaLanes = !AppSettings.mediaLanes
+                    Txt { anchors.centerIn: parent; text: qsTr("Lanes"); px: 13; font.weight: Font.Bold; color: Rink.strong }
+                }
+                Switch {
+                    objectName: "media-choose"; width: 38; on: wave.choosing
+                    tip: on ? qsTr("A drag chooses what plays. Click: a drag takes it to a lane") : qsTr("A drag takes the part to a lane. Click: a drag chooses what plays")
+                    onClicked: wave.choosing = !wave.choosing
+                    RcpIcon { anchors.centerIn: parent; size: 18; stroke: 2; color: Rink.strong; name: "M8 4c2 0 4 .8 4 2.500c0-1.700 2-2.500 4-2.500M12 6.500v11M8 20c2 0 4-.8 4-2.500c0 1.700 2 2.500 4 2.500M10 12h4" }
+                }
+            }
+            Transport { id: transport; name: "media"; player: player; z: 49; anchors.left: tools.right; anchors.leftMargin: desk.tight ? 2 : 10; room: !desk.tight }
+            Row {
+                anchors.right: parent.right; z: 50; height: 40; spacing: 2
+                LookTool {
+                    objectName: "media-tall"
+                    icon: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"; tip: qsTr("The song's height: or Shift and the wheel"); atRight: true
+                    on: heights.visible
+                    onClicked: heights.visible ? heights.close() : heights.open()
+                    Popup {
+                        id: heights
+                        y: 42; x: parent.width - width; padding: 10
+                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                        background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
+                        contentItem: Column {
+                            Txt { text: qsTr("The song's height"); px: 13; color: Rink.mute; leftPadding: 6 }
+                            Slide { name: "media-height"; at: (AppSettings.songHeight - 30) / 70; step: .15; onTo: x => AppSettings.songHeight = Math.round(30 + 70 * x) }
+                        }
+                    }
+                }
+                LookTool { objectName: "media-whole"; icon: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"; tip: qsTr("The whole song (Shift+Z); again: back"); atRight: true; on: !!wave.before; onClicked: wave.whole() }
+                Slide { name: "media-zoom"; visible: !desk.tight; long: desk.width > 760 ? 120 : 64; at: wave.zoomAt; onTo: x => wave.slideTo(x) }
+            }
+
+            Item {
+                id: titles
+                y: 52; width: parent.width; height: 48
+                RcpCover { id: pic; objectName: "edit-cover"; song: v.picked; side: 46; radius: 8; visible: AppSettings.covers && !!v.song && !desk.tight }
+                Column {
+                    anchors.left: pic.visible ? pic.right : parent.left; anchors.leftMargin: pic.visible ? 12 : 0; anchors.right: values.left; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                    Txt { objectName: "edit-title"; width: parent.width; text: v.song ? v.song.title : ""; color: Rink.strong; px: 19; font.weight: Font.Bold }
+                    Txt { width: parent.width; text: (v.spotify ? "Spotify" : qsTr("music folder")) + (v.length ? " · " + Util.fmt1(v.length) : ""); color: Rink.mute; px: 13; num: true }
+                }
+                Row {
+                    id: values
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: desk.tight ? 6 : 10
+                    ValueField { name: "media-in"; label: qsTr("In"); value: Util.fmt1(wave.a); enabled: v.length > 0
+                                 onTyped: t => t === "" ? RcpViews.setIn(v.picked, 0) : v.typed(t, v.setIn)
+                                 onStepped: n => v.setIn(v.own.in + n / 10); onDone: v.forceActiveFocus() }
+                    ValueField { name: "media-out"; label: qsTr("Out"); value: Util.fmt1(wave.b); enabled: v.length > 0
+                                 onTyped: t => t === "" ? v.noOut() : v.typed(t, v.setOut)
+                                 onStepped: n => v.setOut(wave.b + n / 10); onDone: v.forceActiveFocus() }
+                    ValueField { name: "media-length"; label: qsTr("Length"); enabled: v.length > 0
+                                 readonly property real sec: Math.max(0, wave.b - wave.a)
+                                 value: sec < 59.95 ? sec.toFixed(1) + " s" : Util.fmt1(sec)
+                                 onTyped: t => t === "" ? v.noOut() : v.typed(t, s => v.setOut(v.own.in + Math.max(.1, s)))
+                                 onStepped: n => v.setOut(wave.b + n / 10); onDone: v.forceActiveFocus() }
+                    ValueField { name: "media-db"; label: qsTr("Level"); wide: 78; value: wave.fmtDb(wave.gainDb); enabled: !!v.song
+                                 onTyped: t => { const d = t === "" ? 0 : Util.decibels(t); isNaN(d) ? RcpViews.toast(qsTr("A level is written as +3 or −2.5")) : RcpViews.setGain(v.picked, d) }
+                                 onStepped: n => RcpViews.nudgeGain(v.picked, n / 10); onDone: v.forceActiveFocus() }
+                }
+            }
+
+            SongWave {
+                id: wave
+                anchors.top: titles.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
+                width: parent.width
+                under: help.visible ? help.height + 12 : 0
+                song: v.picked; length: v.length; start: v.own.in; end: v.own.out; db: v.db
+                at: v.at; going: v.previewing
+                tall: AppSettings.songHeight
+                onPut: s => { v.forceActiveFocus(); v.put(s) }
+                // chosen: Space plays it from its beginning
+                onChosen: (a, b) => { v.forceActiveFocus(); if (!v.previewing) v.line = -1; RcpViews.setPoints(v.picked, a, b) }
+                onMoveStart: s => RcpViews.setIn(v.picked, s)
+                onMoveEnd: s => RcpViews.setOut(v.picked, s)
+                onStepStart: by => RcpViews.nudgeIn(v.picked, by)
+                onStepEnd: by => RcpViews.nudgeOut(v.picked, by)
+                onLevel: d => { v.forceActiveFocus(); RcpViews.setGain(v.picked, d) }
+                onCarried: p => { if (!v.held) v.forceActiveFocus(); v.aim(wave.mapToItem(v, p.x, p.y)) }
+                onDropped: p => v.drop(wave.mapToItem(v, p.x, p.y))
+                onLost: v.letGo()
+            }
+            Text {
+                id: help
+                objectName: "media-help"
+                visible: desk.height > 480
+                anchors.bottom: parent.bottom; width: parent.width
+                font.family: Rink.font; font.pixelSize: 13; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.2
+                textFormat: Text.StyledText // our own words alone, never a song's (DC-13)
+                function key(k) { return "<b><font color=\"" + Rink.strong + "\">" + k + "</font></b>" }
+                text: qsTr("Drag across the waveform to choose what plays: that sets In and Out. Fine-tune by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the part by its bar onto a lane to add it at its end, or press %4 for the lane with the ring.")
+                      .arg(key("I")).arg(key("O")).arg(key("Alt")).arg(key("E"))
+            }
+        }
+    }
+
+    // what the hand holds: the part, small
+    Rectangle {
+        objectName: "media-held"
+        property string text: held1.text
+        visible: v.held
+        x: v.hand.x - 24; y: v.hand.y + 10; z: 100; width: 232; height: 46; radius: 8; rotation: -2
+        color: Rink.mix(Rink.acc, RcpLook.bg, .25); opacity: .95; border.width: 1; border.color: Rink.acc
+        Wave { x: 9; y: 4; width: parent.width - 18; height: 18; song: v.held ? v.picked : ""; from: wave.a; to: wave.b; tint: Rink.acc; gain: Math.pow(10, v.db / 20) }
+        Txt { id: held1; x: 9; y: 23; width: parent.width - 18; height: 18; px: 12; num: true; color: Rink.strong; elide: Text.ElideMiddle
+              text: (v.song ? v.song.title : "") + " · " + Util.fmt1(wave.a) + " – " + Util.fmt1(wave.b) }
     }
 }
