@@ -87,6 +87,17 @@ RcpPress {
         }
     }
 
+    // what is next on it, in the headphones (#90): over the pad's own press
+    RcpEar {
+        id: ear
+        objectName: "rcp-pad-ear-" + pad.addr
+        z: 11
+        anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 9
+        shown: pad.st !== "empty" || on
+        on: RcpGame.headphones.from === pad.addr
+        onClicked: RcpGame.hearPad(pad.addr)
+    }
+
     Item {
         id: inside
         anchors.fill: parent
@@ -107,6 +118,7 @@ RcpPress {
         Column {
             id: words
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            anchors.rightMargin: ear.visible ? ear.width : 0
             spacing: 1
             Text {
                 objectName: "rcp-pad-name-" + pad.addr

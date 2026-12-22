@@ -60,6 +60,7 @@ class Puckspin:
         self.conn = None
         self.rcp = None
         self.rcp_port = None
+        self.headphones = False
 
     # ---------- the RCP server ----------
 
@@ -124,6 +125,7 @@ class Puckspin:
         self.stop_client()
         self.stop_rcp_server()
         self.rcp_port = None
+        self.headphones = False
         self.tmp = f"{self.home}/{name}"
         os.makedirs(f"{self.home}/sticks", exist_ok=True)
         if not os.path.exists(self.tmp):
@@ -133,6 +135,11 @@ class Puckspin:
     @keyword
     def rename_file(self, was, now):
         os.rename(was, now)
+
+    @keyword
+    def give_the_venue_headphones(self):
+        """The server started next has a headphones channel, 9 (#90)."""
+        self.headphones = True
 
     @keyword
     def start_rcp_server(self, *extra):
@@ -152,6 +159,8 @@ class Puckspin:
         config = f"{self.tmp}/default.toml"
         with open(config, "w") as f:
             f.write('[[channel]]\nid = 1\noutput = "default"\n\n[[channel]]\nid = 2\noutput = "default"\n')
+            if self.headphones:
+                f.write('\n[[channel]]\nid = 9\noutput = "headphones"\nheadphones = true\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj"))
         args = [exe, "--config", config, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/rcp-data", *[str(x) for x in extra]]

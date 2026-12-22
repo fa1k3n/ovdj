@@ -79,7 +79,7 @@ void RcpViews::refusal(const RcpMessage &m, const QString &what) {
 }
 
 QJsonObject RcpViews::lane(const QString &addr) const {
-    return m_game->channels().value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1, 1)).toObject();
+    return m_game->lane(addr);
 }
 
 QString RcpViews::reason(const RcpMessage &m) {
@@ -91,6 +91,7 @@ QString RcpViews::reason(const RcpMessage &m) {
 
 void RcpViews::build() {
     QVariantList out;
+    const QVariantMap ears = m_game->headphones(); // what is listened to of a lane is heard there, when there are any
     for (const RcpGame::LaneAt &r : m_game->orderedLanes()) {
         const QJsonObject starts = r.lane.value("starts").toObject();
         const QJsonObject ends = r.lane.value("ends").toObject();
@@ -172,7 +173,7 @@ void RcpViews::build() {
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
                            {"show", !m_game->hiddenPads().contains(r.addr)},
-                           {"preview", previewClip(r.lane)},
+                           {"preview", ears.value("from") == r.addr ? ears.value("clip").toString() : previewClip(r.lane)},
                            {"played", played},
                            {"total", songs.size()},
                            {"mixes", mixes},
@@ -748,6 +749,8 @@ void RcpViews::removeAlone(const QString &addr, int entry) {
 void RcpViews::listen(const QString &addr, int entry, double sec) {
     if (entry < 1)
         return;
+    if (!m_game->ear().isEmpty())
+        return m_game->hear(addr, entry, sec < 0 ? -1 : qRound64(sec * 1000));
     QString c = QString("PLAY %1 PREVIEW PLAN %2").arg(addr).arg(entry);
     if (sec >= 0)
         c += QString(" SEEK %1").arg(qRound64(sec * 1000));
@@ -877,6 +880,9 @@ void RcpViews::nudgeStart(const QString &addr, const QString &clip, double delta
 }
 
 double RcpViews::playhead(const QString &addr, const QString &clip) const {
+    const QVariantMap ears = m_game->headphones();
+    if (!clip.isEmpty() && ears.value("from") == addr && ears.value("clip") == clip)
+        return m_game->position(m_game->ear()) / 1000.0;
     const QJsonObject fg = lane(addr).value("foreground").toObject();
     if (fg.value("clip").toString() != clip || clip.isEmpty())
         return -1;
@@ -894,6 +900,9 @@ void RcpViews::preview(const QString &addr, const QString &clip) {
 }
 
 void RcpViews::stopPreview(const QString &addr) {
+    const QVariantMap ears = m_game->headphones();
+    if (!addr.isEmpty() && (addr == m_game->ear() || ears.value("from") == addr))
+        return m_game->stopHearing();
     // a preview's end leaves the lane as it was: nothing goes to Played (RP-83)
     if (!addr.isEmpty() && !previewClip(lane(addr)).isEmpty())
         send(QString("STOP %1").arg(addr), "Stop preview");
@@ -953,10 +962,54 @@ void RcpViews::playFrom(const QString &addr, const QString &clip, double sec) {
     if (addr.isEmpty() || clip.isEmpty())
         return;
     const qint64 ms = qint64(std::max(0.0, sec) * 1000);
-    if (playhead(addr, clip) >= 0)
+    if (addr == m_game->ear() && playhead(addr, clip) < 0)
+        m_game->hearSong(clip, ms);
+    else if (playhead(addr, clip) >= 0)
         send(QString("CALL %1 SEEK %2").arg(addr).arg(ms), "Play from here");
     else
         send(QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(addr, RcpLine::quote(clip)).arg(ms), "Preview");
+}
+
+// ---------- A/B ----------
+
+QVariantMap RcpViews::ab() const {
+    const auto side = [this](const Side &s) { return s.clip.isEmpty() ? QVariantMap() : QVariantMap{{"clip", s.clip}, {"title", songTitle(s.clip)}, {"sec", s.sec}}; };
+    return {{"a", side(m_a)}, {"b", side(m_b)}, {"on", m_abOn}};
+}
+
+void RcpViews::abSet(const QString &side, const QString &clip, double sec) {
+    if (clip.isEmpty())
+        return;
+    (side == "b" ? m_b : m_a) = Side{clip, std::max(0.0, sec)};
+    if (m_abOn == side)
+        m_abOn.clear();
+    emit abChanged();
+}
+
+void RcpViews::abSwitch() {
+    if (m_a.clip.isEmpty() || m_b.clip.isEmpty())
+        return;
+    m_abOn = m_abOn == "a" ? "b" : "a";
+    const Side &s = m_abOn == "a" ? m_a : m_b;
+    m_game->hearSong(s.clip, qRound64(s.sec * 1000));
+    emit abChanged();
+}
+
+QString RcpViews::abKeep() {
+    if (m_abOn.isEmpty())
+        return {};
+    const Side s = m_abOn == "a" ? m_a : m_b;
+    setIn(s.clip, s.sec);
+    abClear();
+    return s.clip;
+}
+
+void RcpViews::abClear() {
+    if (!m_abOn.isEmpty())
+        m_game->stopHearing();
+    m_a = m_b = Side{};
+    m_abOn.clear();
+    emit abChanged();
 }
 
 // ---------- Sessions ----------

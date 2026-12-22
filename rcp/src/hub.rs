@@ -1264,9 +1264,12 @@ impl Hub {
         self.tick(now)
     }
 
-    /// What a channel sounds like now, to the screens that draw it.
+    /// What a channel sounds like now, to the screens that draw it. Not the headphones: the screens draw what the arena hears.
     pub fn spectrum(&mut self, channel: u32, h: crate::sound::Hearing) -> Out {
         let mut out = Out::default();
+        if self.core.headphones().is_some_and(|a| a.channel == channel) {
+            return out;
+        }
         // to a tenth: LUFS and dBFS
         let tenth = |v: Option<f32>| v.map(|v| (v as f64 * 10.0).round() / 10.0);
         let body = json!({"channel": channel, "bands": h.bands, "lufs": tenth(h.lufs), "peak": tenth(h.peak)}).as_object().expect("object").clone();
@@ -1496,7 +1499,7 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
     }
 
-    /// Requirements: RP-97, RP-107.
+    /// Requirements: RP-97, RP-107, RP-121.
     #[test]
     fn the_spectrum_goes_to_who_asks_for_it() {
         let (mut h, id) = hub();
@@ -1511,6 +1514,10 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""lufs":-13.8"#) && lines(&out)[1].contains(r#""peak":-9.1"#), "{out:?}");
         let out = h.spectrum(1, heard(None, None));
         assert!(lines(&out)[1].contains(r#""lufs":null"#) && lines(&out)[1].contains(r#""peak":null"#), "{out:?}");
+        // what the operator listens to is not what the arena sounds like (RP-121)
+        h.core.set_headphones(2);
+        assert!(h.spectrum(2, heard(Some(-13.84), None)).lines.is_empty());
+        assert!(!h.spectrum(1, heard(None, None)).lines.is_empty());
     }
 
     #[test]

@@ -41,6 +41,14 @@ origins = []
 #                { name = "default", muted = true },
 #              ]
 #            A muted output stays open and plays silence; a screen can unmute it (MIXER 1 OUTPUT 2 MUTE OFF).
+#   headphones  true: this channel is the operator's headphones, not heard in the arena (one channel at most). On the
+#            screens every song gets a button to listen to it there first, and Announce, Stop music and Stop now leave
+#            it alone. It takes no lanes. The computer needs a second sound output for it, such as its headphone jack
+#            beside a USB sound card for the arena:
+#              [[channel]]
+#              id = 9
+#              output = "alsa_output.pci-0000_00_1f.3.analog-stereo"
+#              headphones = true
 #   mono     true: both sides of a song to one, for a PA that takes one cable (default false)
 [[channel]]
 id = 1

@@ -113,6 +113,9 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let mut core = Core::with_channels(config.channel_ids());
+    if let Some(id) = config.headphones() {
+        core.set_headphones(id);
+    }
     if core.channels.is_empty() {
         eprintln!("no channels set up: no lanes, and no sound device is opened. Add [[channel]] to default.toml and restart");
     } else {
@@ -122,6 +125,7 @@ async fn main() -> std::io::Result<()> {
             .map(|c| {
                 let outs: Vec<String> = c.outputs().iter().map(|o| format!("{:?}{}", o.name, if o.muted { " (muted)" } else { "" })).collect();
                 format!("{} on {}{}", c.id.get_ref(), outs.join(" and "), if c.mono { ", mono" } else { "" })
+                    + if config.headphones() == Some(*c.id.get_ref()) { ", the headphones" } else { "" }
             })
             .collect();
         eprintln!("channels: {}", list.join("; "));

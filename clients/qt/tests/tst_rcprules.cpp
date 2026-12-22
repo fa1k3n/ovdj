@@ -35,6 +35,34 @@ private slots:
         QCOMPARE(announceCommands(ducked, 20), QStringList({"MIXER 1 DUCK 1.0 800", "MIXER 2 DUCK 1.0 800"}));
     }
 
+    /// DC-86: what the headphones play for a lane's plan is what a press would play, on their own lane.
+    void hearingAPlan() {
+        const QJsonObject lane = J(R"({"auto":false,"mix":0,"starts":{"b":5000},"ends":{"b":65000},
+            "background":{"clip":"a b","place":1,"seek":10000,"end":40000,"fade":2000},
+            "waiting":[{"clip":"b","place":2,"auto":true,"mix":4000},{"clip":"c","place":3,"auto":true,"delay":1500},
+                       {"clip":"spotify:track:x","place":4,"auto":true,"delay":500},{"clip":"d","place":5}]})");
+        QCOMPARE(hearCommands("9-1", lane, 1, -1),
+                 QStringList({"CLEAR 9-1", "LOADBG 9-1 \"a b\" SEEK 10000 LENGTH 30000 FADE 2000", "LOADBG 9-1 b SEEK 5000 LENGTH 60000 AUTO MIX 4000",
+                              "LOADBG 9-1 c SEEK 0 AUTO DELAY 1500", "PLAY 9-1"})); // and no further: Spotify plays one song at a time
+        QCOMPARE(hearCommands("9-1", lane, 1, 25000)[1], "LOADBG 9-1 \"a b\" SEEK 25000 LENGTH 15000 FADE 2000");
+        QCOMPARE(hearCommands("9-1", lane, 4, -1), QStringList({"PLAY 9-1 spotify:track:x SEEK 0 PREVIEW"}));
+        QCOMPARE(hearCommands("9-1", lane, 5, -1), QStringList({"CLEAR 9-1", "LOADBG 9-1 d SEEK 0", "PLAY 9-1"}));
+        QVERIFY(hearCommands("9-1", lane, 6, -1).isEmpty() && hearCommands("9-1", lane, 0, -1).isEmpty() && hearCommands("", lane, 1, -1).isEmpty());
+
+        const auto length = [](const QString &c) { return c == "b" ? 70000 : c == "c" ? 9000 : 0; };
+        QCOMPARE(hearJoinCommands("9-1", lane, 2, length), QStringList({"CLEAR 9-1", "LOADBG 9-1 \"a b\" SEEK 30000 LENGTH 10000 FADE 2000",
+                                                                        "LOADBG 9-1 b SEEK 5000 LENGTH 12000 AUTO MIX 4000", "PLAY 9-1"}));
+        // no longer than the song is
+        QCOMPARE(hearJoinCommands("9-1", lane, 3, length), QStringList({"CLEAR 9-1", "LOADBG 9-1 b SEEK 59000 LENGTH 6000",
+                                                                        "LOADBG 9-1 c SEEK 0 LENGTH 8000 AUTO DELAY 1500", "PLAY 9-1"}));
+        QVERIFY(hearJoinCommands("9-1", lane, 4, length).isEmpty()); // Spotify's
+        QVERIFY(hearJoinCommands("9-1", lane, 5, length).isEmpty()); // waits for a press
+        QVERIFY(hearJoinCommands("9-1", lane, 1, length).isEmpty());
+        // a lane that goes on by itself: its own crossfade
+        const QJsonObject on = J(R"({"auto":true,"mix":3000,"background":{"clip":"b","place":1},"waiting":[{"clip":"c","place":2}]})");
+        QCOMPARE(hearJoinCommands("9-1", on, 2, length), QStringList({"CLEAR 9-1", "LOADBG 9-1 b SEEK 61000 LENGTH 9000", "LOADBG 9-1 c SEEK 0 LENGTH 9000 AUTO MIX 3000", "PLAY 9-1"}));
+    }
+
     void padTaps() {
         QCOMPARE(padCommand("playing", "2-10"), "STOP 2-10 MIX 800");
         for (const char *st : {"suspended", "cued", "empty"})

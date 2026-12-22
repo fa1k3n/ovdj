@@ -112,6 +112,8 @@ private:
     /// Announce set to `hold` (SD-20): down lowers the music; up, or the deck gone, brings it back.
     void announceDown();
     void announceUp();
+    /// The Headphones key is down (#90), and a shortcut was pressed meanwhile.
+    bool m_listening = false, m_listened = false;
     /// Sends the music back up, when that is still to do and the server is there.
     void bringBack();
 

@@ -59,6 +59,9 @@ class RcpViews : public QObject {
     Q_PROPERTY(QString mediaLane MEMBER m_mediaLane NOTIFY mediaLaneChanged)
     /// A lane sounds, is paused or is covered.
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
+    /// Two songs, or two start points of one, to choose between in the headphones (#90): {a, b, on}; a and b are {clip, title,
+    /// sec}, empty when not set, and `on` is the one heard, "a", "b" or "".
+    Q_PROPERTY(QVariantMap ab READ ab NOTIFY abChanged)
     /// The score bar of the header: {home, away, homeCode, awayCode, top, clock}.
     Q_PROPERTY(QVariantMap score READ score NOTIFY scoreChanged)
 
@@ -177,6 +180,17 @@ public:
     Q_INVOKABLE void setEnd(const QString &addr, const QString &clip, double sec);
     /// Stop the lane's preview (`STOP lane`), only while it previews (#82).
     Q_INVOKABLE void stopPreview(const QString &addr);
+    /// A song as it is written for the operator: the artist and the name.
+    Q_INVOKABLE QString songTitle(const QString &clip) const;
+    // ---- A/B (#90)
+    QVariantMap ab() const;
+    /// Sets side "a" or "b".
+    Q_INVOKABLE void abSet(const QString &side, const QString &clip, double sec);
+    /// Hears the other one, from its start point.
+    Q_INVOKABLE void abSwitch();
+    /// Keeps the one heard: where it began is the song's in point from now. Gives its clip; "" when none is heard.
+    Q_INVOKABLE QString abKeep();
+    Q_INVOKABLE void abClear();
     /// Moves a song's end point on a lane by `deltaSec`; from the song's end when it has none.
     Q_INVOKABLE void nudgeEnd(const QString &addr, const QString &clip, double deltaSec);
     /// The song playing on the lane stops where it is now, next time.
@@ -217,6 +231,7 @@ signals:
     void sessionsChanged();
     void gamesChanged();
     void scoreChanged();
+    void abChanged();
     void waveformsChanged();
     void linkedChanged();
     void songsChanged();
@@ -258,8 +273,14 @@ private:
     /// Every song in some lane.
     QSet<QString> used() const;
     QString m_mediaSong, m_mediaLane;
+    struct Side {
+        QString clip;
+        double sec = 0;
+        bool operator==(const Side &) const = default;
+    };
+    Side m_a, m_b;
+    QString m_abOn;
     QString m_link;
-    QString songTitle(const QString &clip) const;
     /// The mixes of a lane, from its state now.
     QList<RcpRules::LaneMix> mixesOf(const QString &addr) const;
     /// The place in the plan of what is put before a mix (one past the last: at the end).

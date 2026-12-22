@@ -184,6 +184,13 @@ QJsonObject joinedBy(QJsonObject entry, const QString &kind, qint64 ms, const QJ
 QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, const QString &to, const QJsonArray &there, int at, bool joined);
 /// The song a lane previews now (`PLAY … PREVIEW`), else empty.
 QString previewClip(const QJsonObject &lane);
+/// Hearing a lane's plan in the headphones (#90), on their lane `ear`: from song `place`, from `from` ms in it (below 0: from
+/// where it starts on its lane), with the songs joined to it, as a press would play them. Spotify plays one song at a time:
+/// one of its songs is heard alone, and what is heard ends before one. Empty when there is no such song.
+QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place, qint64 from);
+/// Only how song `place` follows the one before it: the last seconds of that one, the crossfade or the pause, and the first of
+/// this one. Empty when it waits for a press, or either is Spotify's.
+QStringList hearJoinCommands(const QString &ear, const QJsonObject &lane, int place, const std::function<qint64(const QString &)> &length);
 /// A start point moved by `deltaMs`, kept within the song (0 to its length less 1 s; no upper bound when unknown).
 /// With an end point, pass it as the length: the start stays a second before it.
 qint64 nudged(qint64 startMs, qint64 deltaMs, qint64 lengthMs);

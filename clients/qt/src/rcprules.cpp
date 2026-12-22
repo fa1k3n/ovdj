@@ -446,6 +446,69 @@ QString previewClip(const QJsonObject &lane) {
     return fg.value("preview").toBool() ? fg.value("clip").toString() : QString();
 }
 
+namespace {
+/// The part of a song that plays on its lane, ms; `end` 0: to the song's end.
+struct Part {
+    qint64 start = 0, end = 0;
+};
+Part partOf(const QJsonObject &lane, const LaneSong &s) {
+    if (s.e.contains("end"))
+        return {s.e.value("seek").toInteger(), s.e.value("end").toInteger()};
+    return {lane.value("starts").toObject().value(s.clip).toInteger(), lane.value("ends").toObject().value(s.clip).toInteger()};
+}
+bool streamed(const LaneSong &s) { return s.clip.startsWith("spotify:"); }
+QString hearLoad(const QString &ear, const LaneSong &s, const Part &p) {
+    QString c = QString("LOADBG %1 %2 SEEK %3").arg(ear, RcpLine::quote(s.clip)).arg(p.start);
+    return p.end > p.start ? c + QString(" LENGTH %1").arg(p.end - p.start) : c;
+}
+/// How it follows the song before it. `mix`: what the lane does by itself.
+QString hearJoin(const LaneSong &s, qint64 mix) {
+    const qint64 delay = s.joined ? s.e.value("delay").toInteger() : 0, ms = s.joined ? s.e.value("mix").toInteger() : mix;
+    return delay > 0 ? QString(" AUTO DELAY %1").arg(delay) : QString(" AUTO MIX %1").arg(ms);
+}
+QString hearFade(const LaneSong &s) {
+    return s.e.value("fade").isDouble() ? QString(" FADE %1").arg(s.e.value("fade").toInteger()) : QString();
+}
+} // namespace
+
+QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place, qint64 from) {
+    const QList<LaneSong> songs = laneSongs(lane);
+    if (ear.isEmpty() || place < 1 || place > songs.size())
+        return {};
+    const LaneSong &first = songs[place - 1];
+    Part p = partOf(lane, first);
+    if (from >= 0 && (p.end <= 0 || from < p.end))
+        p.start = from;
+    if (streamed(first))
+        return {QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(ear, RcpLine::quote(first.clip)).arg(p.start)};
+    QStringList out{"CLEAR " + ear, hearLoad(ear, first, p) + hearFade(first)};
+    for (qsizetype i = place; i < songs.size() && songs[i].joined && !streamed(songs[i]); ++i)
+        out << hearLoad(ear, songs[i], partOf(lane, songs[i])) + hearJoin(songs[i], 0) + hearFade(songs[i]);
+    return out << "PLAY " + ear;
+}
+
+QStringList hearJoinCommands(const QString &ear, const QJsonObject &lane, int place, const std::function<qint64(const QString &)> &length) {
+    constexpr qint64 Before = 6000, After = 8000;
+    const QList<LaneSong> songs = laneSongs(lane);
+    if (ear.isEmpty() || place < 2 || place > songs.size())
+        return {};
+    const LaneSong &a = songs[place - 2], &b = songs[place - 1];
+    if ((!b.joined && !lane.value("auto").toBool()) || streamed(a) || streamed(b))
+        return {};
+    const qint64 mix = lane.value("mix").toInteger();
+    const qint64 fade = !b.joined ? mix : b.e.value("delay").toInteger() > 0 ? a.e.value("fade").toInteger() : b.e.value("mix").toInteger();
+    Part p = partOf(lane, a), q = partOf(lane, b);
+    if (p.end <= p.start)
+        p.end = length(a.clip);
+    if (p.end <= p.start)
+        return {}; // how long it is, is not known: where it ends neither
+    p.start = std::max(p.start, p.end - fade - Before);
+    q.end = q.end > q.start ? std::min(q.end, q.start + fade + After) : q.start + fade + After;
+    if (const qint64 all = length(b.clip); all > 0)
+        q.end = std::min(q.end, all);
+    return {"CLEAR " + ear, hearLoad(ear, a, p) + hearFade(a), hearLoad(ear, b, q) + hearJoin(b, mix), "PLAY " + ear};
+}
+
 QList<LaneSong> laneSongs(const QJsonObject &lane) {
     QList<QPair<int, LaneSong>> all;
     const auto add = [&all](const QJsonObject &e, const char *st, int entry) {

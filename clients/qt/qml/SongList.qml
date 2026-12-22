@@ -199,6 +199,17 @@ Item {
             border.width: on ? 1 : 0; border.color: Rink.acc
             Loader { id: hand; anchors.fill: parent; sourceComponent: v.hand; property var song: cell.s; property int index: cell.index }
             Loader { anchors.fill: parent; sourceComponent: v.view === "list" ? line : v.view === "covers" ? row : tile }
+            // in the headphones (#90): under the mouse, on the one picked and on the one heard
+            HoverHandler { id: near }
+            RcpEar {
+                objectName: cell.objectName + "-ear"
+                height: v.view === "list" ? 24 : 30; width: height
+                anchors.right: parent.right; anchors.rightMargin: 6
+                y: v.view === "grid" ? 8 : (parent.height - height) / 2
+                on: RcpGame.headphones.clip === cell.s.clip
+                shown: on || cell.on || near.hovered
+                onClicked: on ? RcpGame.stopHearing() : RcpGame.hearSong(cell.s.clip, Math.round((cell.p ? cell.p.in : 0) * 1000))
+            }
 
             component Plays: PlayingMark { objectName: cell.objectName + "-playing"; visible: cell.plays; tint: Rink.acc; px: 11; moving: v.moving }
             component Length: Txt { height: parent.height; text: cell.s.length ? Util.fmt(cell.s.length) : "–"; num: true; px: 12; color: Rink.mute }

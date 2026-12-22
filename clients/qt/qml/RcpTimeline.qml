@@ -794,7 +794,15 @@ Item {
                                                 onCanceled: t.edge = null
                                             }
                                         }
+                                        // the transition alone, in the headphones (#90)
+                                        RcpEar {
+                                            objectName: piece.objectName + "-join-ear"
+                                            anchors.left: joint.right; anchors.leftMargin: 6; anchors.verticalCenter: joint.verticalCenter; z: 8
+                                            shown: joint.visible && piece.joinPicked && (row.s, RcpGame.canHearJoin(row.s.addr, piece.o.place))
+                                            onClicked: RcpGame.hearJoin(row.s.addr, piece.o.place)
+                                        }
                                         Pill {
+                                            id: joint
                                             objectName: piece.objectName + "-join"
                                             visible: piece.index > 0 && t.inner >= 60 && piece.width > 90 && mix.g.songs[piece.index - 1].w > 60 // else they lie on each other
                                             x: (piece.o.join === "mix" ? Math.min(piece.width, piece.joinSec * t.scale) / 2 : piece.o.join === "delay" ? -piece.joinSec * t.scale / 2 : 0) - width / 2
