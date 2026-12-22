@@ -3,7 +3,8 @@ foreach(t util images settings skins automation spotifycatcher rcpclient rcpcomp
     qt_add_executable(tst_${t} tst_${t}.cpp)
     target_link_libraries(tst_${t} PRIVATE puckspin_core Qt6::Test)
     target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../qml")
-    add_test(NAME ${t} COMMAND tst_${t})
+    # on Windows into a file as well: see packaging/windows/build.cmd
+    add_test(NAME ${t} COMMAND tst_${t} "$<$<BOOL:${WIN32}>:-o;${t}.results.txt,txt;-o;-,txt>" COMMAND_EXPAND_LISTS)
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endforeach()
 
