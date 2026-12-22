@@ -111,7 +111,7 @@ Item {
             RcpViews.moveMix(h.addr, h.mix, t.addr, t.before)
     }
     // Space: the timeline's lane, from its line; in the covers what sounds is paused, as elsewhere
-    function space() { if (byTime) line.item.playPause(); else RcpGame.pauseResume() }
+    function space() { if (byTime) line.item.playPause(); else RcpGame.space() }
     focus: true
     Keys.onEscapePressed: e => { e.accepted = !!held; letGo() }
 
