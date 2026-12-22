@@ -183,6 +183,8 @@ Item {
     property var held: null
     property point hand
     property var lifted: null // the lane dragged by its name
+    signal thrown(string addr) // and let go of over the bin (#170)
+    function overBin(p) { return bin.holds(t, p) }
     // where it lands: {addr, before, place, joined, x}: before mix `before`, or as the song `place`, into a mix
     property var target: null
     // it is over the bin: let go there, it is taken off its lane (#138)
@@ -509,14 +511,15 @@ Item {
                         view: t; lane: parent; column: col
                         onTapped: { t.player.open = row.s.addr; t.forceActiveFocus() }
                         onMoved: by => GameTypes.movePad(row.s.addr, by)
+                        onThrown: t.thrown(row.s.addr)
                         onDoubleClicked: { t.written = row.s.name; t.naming = row.s.addr }
                     }
                     // dragged by its name: how far, and to how many places from its own; the others make room (#165)
                     readonly property alias head: over
                     property real dy: 0
-                    readonly property int by: Math.max(-index, Math.min(t.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
+                    readonly property int by: t.binned ? 0 : Math.max(-index, Math.min(t.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
                     z: over.dragging ? 10 : 0
-                    opacity: over.dragging ? .9 : 1
+                    opacity: !over.dragging ? 1 : t.binned ? .3 : .9
                     readonly property real aside: {
                         const l = t.lifted, step = height + col.spacing
                         return !l || l === row ? 0 : index > l.index && index <= l.index + l.by ? -step : index < l.index && index >= l.index + l.by ? step : 0
@@ -866,8 +869,9 @@ Item {
         id: bin
         objectName: "tl-bin"
         anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: -t.under
-        up: !!t.held && !!t.held.addr && !t.landing
+        up: (!!t.held && !!t.held.addr && !t.landing) || !!t.lifted
         over: t.binned
+        lane: t.lifted ? t.lifted.s : null
         readonly property var h: t.held || ({ kind: "", songs: [], ends: false })
         text: h.kind !== "join" ? qsTr("Take it off the lane") : qsTr("Take the transition away")
         note: h.kind !== "join" ? (h.songs.length > 1 ? qsTr("The songs stay in Media") : qsTr("The song stays in Media")) : h.ends ? qsTr("Each song gets a press of its own") : qsTr("The songs meet with a clean cut")
@@ -877,9 +881,9 @@ Item {
     Rectangle {
         objectName: "tl-held"
         rotation: t.binned ? -6 : 0
-        visible: !!t.held && t.held.kind !== "new" && !t.landing
+        visible: (!!t.held && t.held.kind !== "new" && !t.landing) || (!!t.lifted && t.binned)
         x: t.hand.x + 8; y: t.hand.y + 12; z: 100; width: what.implicitWidth + 28; height: 34; radius: 9
         color: RcpLook.bg; opacity: .94; border.width: 2; border.color: Rink.acc
-        Txt { id: what; x: 14; height: parent.height; text: t.held ? t.held.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
+        Txt { id: what; x: 14; height: parent.height; text: t.held ? t.held.name : t.lifted ? t.lifted.s.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
     }
 }

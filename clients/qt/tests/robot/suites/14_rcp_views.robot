@@ -609,11 +609,55 @@ The Pads Are The Tracks Of Planning
     RCP Send    PLAY 1-70 goals/rock-the-rink
     RCP Send    STOP 1-70
     Text Should Be    plan-1-70-0    ▶ Rock The Rink
-    # taken away on the second click, with the song it holds
-    Click    plan-1-70-off
-    Text Should Contain    plan-1-70-note    again
-    Click    plan-1-70-off
+    # one that plays for the arena is not taken by the bin (#170)
+    RCP Send    PLAY 1-70
+    Click    plan-1-70-head
+    Should Be Visible    plan-1-70-playing
+    Drag And Hold    plan-1-70-head    plan-1-50-head
+    Carry    plan-bin
+    Text Should Be    plan-bin-says    This lane plays
+    Let Go    plan-bin
+    Should Not Be Visible    lane-remove-title
+    RCP Send    STOP 1-70
+    Text Should Contain    plan-1-70-playing    PAUSED
+    Sleep    0.3s
+    # dragged to the bin, which pops up, and asked about: Keep and Esc keep it
+    Drag And Hold    plan-1-70-head    plan-1-50-head
+    Should Be Visible    plan-bin
+    Item Property Should Be    plan-bin    pop    1
+    Take Screenshot    bin-lane
+    Carry    plan-bin
+    Item Property Should Be    plan-bin    over    true
+    Text Should Be    plan-bin-says    Remove the lane
+    Sleep    0.2s
+    Take Screenshot    bin-lane-over
+    Let Go    plan-bin
+    Text Should Be    lane-remove-title    Remove the lane Timeout?
+    Text Should Be    lane-remove-note    Its song goes with it, but stays in Media.
+    Take Screenshot    bin-lane-asks
+    Click    lane-remove-no
+    Should Not Be Visible    lane-remove-title
+    Should Be Visible    plan-1-70
+    Sleep    0.3s
+    Drag And Hold    plan-1-70-head    plan-1-50-head
+    Carry    plan-bin
+    Let Go    plan-bin
+    Should Be Visible    lane-remove-title
+    Press Key    Escape
+    Should Not Be Visible    lane-remove-title
+    RCP Log Should Not Contain    → LANE REMOVE 1-70
+    # the same from the timeline, and yes: with the song it holds
+    Click    plan-view-timeline
+    Should Be Visible    tl-1-70
+    Drag And Hold    tl-1-70-title    tl-1-60-title
+    Carry    tl-bin
+    Text Should Be    tl-bin-says    Remove the lane
+    Let Go    tl-bin
+    Text Should Be    lane-remove-title    Remove the lane Timeout?
+    Click    lane-remove-yes
     RCP Log Should Contain    → LANE REMOVE 1-70
+    Should Not Be Visible    tl-1-70
+    Click    plan-view-covers
     Should Not Be Visible    plan-1-70
 
 Shuffle Keeps The Order Of The Plan
