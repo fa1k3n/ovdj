@@ -114,13 +114,17 @@ Item {
     }
     function drop(p) { aim(p); const to = target; letGo(); if (to) RcpViews.add(to, picked) }
     function letGo() { held = false; target = "" }
+    // a lane itself in the hand: moved up or down among the others (#165); there is no bin here
+    property var lifted: null
+    property bool binned: false
+    function overBin(p) { return false }
     Timer { // near its ends the column scrolls
-        interval: 16; repeat: true; running: v.held && names.contentHeight > names.height
+        interval: 16; repeat: true; running: (v.held || !!v.lifted) && names.contentHeight > names.height
         onTriggered: {
             const y = names.mapFromItem(v, v.hand.x, v.hand.y)
             if (y.x < 0 || y.x > names.width) return
             names.contentY = Math.max(0, Math.min(names.contentHeight - names.height, names.contentY + (y.y < 40 ? -6 : y.y > names.height - 40 ? 6 : 0)))
-            v.aim(v.hand)
+            v.lifted ? v.lifted.grip.follow() : v.aim(v.hand)
         }
     }
     readonly property string ring: lanes.some(l => l.addr === RcpViews.mediaLane) ? RcpViews.mediaLane : ""
@@ -132,7 +136,7 @@ Item {
     }
 
     focus: true
-    Keys.onEscapePressed: e => { e.accepted = wave.mode !== ""; wave.cancel() }
+    Keys.onEscapePressed: e => { e.accepted = wave.mode !== "" || !!lifted; if (lifted) lifted.grip.letGo(); wave.cancel() }
     Keys.onPressed: e => {
         const f = v.Window.activeFocusItem
         if (!song || (f && f.hasOwnProperty("echoMode"))) return
@@ -214,8 +218,33 @@ Item {
             ScrollBar.vertical: ScrollBar { }
             // by number: a lane that changes under the hand is still the same row
             model: v.lanes.length
+            // where the lane in the hand lands
+            Rectangle {
+                parent: names.contentItem
+                objectName: "media-lane-ghost"
+                visible: !!v.lifted
+                width: names.width; height: 52; radius: 9
+                y: v.lifted ? (v.lifted.index + v.lifted.by) * (height + names.spacing) : 0
+                color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .18) : "transparent"
+                border.width: 2; border.color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .6) : "transparent"
+            }
             delegate: Rectangle {
                 id: lane
+                readonly property color tint: Rink.lane(s.color)
+                property var grip: null // what it is held by
+                readonly property bool carried: v.lifted === lane
+                property real dy: 0
+                readonly property int by: Math.max(-index, Math.min(v.lanes.length - 1 - index, Math.round(dy / (height + names.spacing))))
+                z: carried ? 10 : 1
+                opacity: carried ? .9 : 1
+                // the others make room for the one in the hand
+                readonly property real aside: {
+                    const l = v.lifted, step = height + names.spacing
+                    return !l || l === lane ? 0 : index > l.index && index <= l.index + l.by ? -step : index < l.index && index >= l.index + l.by ? step : 0
+                }
+                transform: Translate { y: lane.dy + lane.slide }
+                property real slide: aside
+                Behavior on slide { enabled: !!v.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                 required property int index
                 readonly property var s: v.lanes[index] || ({ addr: "", name: "", color: "", mixes: [] })
                 readonly property bool aimed: v.held && v.target === s.addr
@@ -223,7 +252,7 @@ Item {
                 objectName: "media-lane-" + s.addr
                 property string text: s.name
                 width: names.width; height: 52; radius: 9
-                color: aimed ? Rink.mix(Rink.lane(s.color), Rink.panel, .22) : on.containsMouse ? Qt.alpha(Rink.line, .5) : "transparent"
+                color: aimed || carried ? Rink.mix(tint, Rink.panel, .22) : on.containsMouse ? Qt.alpha(Rink.line, .5) : "transparent"
                 Shape {
                     anchors.fill: parent; visible: lane.aimed
                     ShapePath {
@@ -246,7 +275,13 @@ Item {
                     width: 20; height: 20; radius: 10; color: "transparent"; border.width: 2; border.color: Rink.strong
                     Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Rink.strong }
                 }
-                MouseArea { id: on; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { RcpViews.mediaLane = lane.s.addr; v.forceActiveFocus() } }
+                LaneHead {
+                    id: on
+                    anchors.fill: parent
+                    view: v; lane: parent; column: names.contentItem
+                    onTapped: { RcpViews.mediaLane = lane.s.addr; v.forceActiveFocus() }
+                    onMoved: by => GameTypes.movePad(lane.s.addr, by)
+                }
             }
         }
         Txt { id: how; x: 6; anchors.bottom: parent.bottom; width: parent.width - 12; px: 12; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.15

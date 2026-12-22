@@ -359,9 +359,9 @@ class Puckspin:
         self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to) is not None, None), 5)
 
     @keyword
-    def drag_and_hold(self, name, to, at=0.5):
-        """Drag the item onto the item `to`, `at` of the way along it (0 to 1), and keep holding it."""
-        self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, at=float(at), hold=True) is not None, None), 5)
+    def drag_and_hold(self, name, to, at=0.5, begin=0.5):
+        """Drag the item, taken `begin` of the way along it (0 to 1), onto the item `to`, `at` of the way along it, and keep holding it."""
+        self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, at=float(at), begin=float(begin), hold=True) is not None, None), 5)
 
     @keyword
     def drag_along(self, name, begin, end):

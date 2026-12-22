@@ -10,8 +10,11 @@ use rcp::state::{DiskStore, STATE_FILE};
 use serde_json::Value;
 
 fn data() -> PathBuf {
+    // a number too: tests that start in the same tick of the clock each have their own
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let i = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    std::env::temp_dir().join(format!("ovdj-restart-{}-{n}", std::process::id()))
+    std::env::temp_dir().join(format!("ovdj-restart-{}-{n}-{i}", std::process::id()))
 }
 
 /// A server starting on DATA, as `main` does it, with the venue's channels 1 and 2 and no lanes (#47): the hub, and

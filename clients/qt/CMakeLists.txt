@@ -55,10 +55,10 @@ qt_add_qml_module(puckspin
         qml/Toggle.qml qml/Field.qml qml/Toast.qml
         qml/RcpTerminal.qml
         qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml qml/RcpPreset.qml
-        qml/RcpScore.qml qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml
+        qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml
         qml/RcpFadeCover.qml qml/RcpScoreTab.qml qml/RcpBackdrop.qml qml/RcpTopBar.qml qml/RcpNav.qml qml/RcpScoreEditor.qml qml/RcpPlanningView.qml qml/RcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/RcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/RcpMediaView.qml qml/RcpSessionsView.qml
         qml/RcpSettingsView.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
-        qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml
+        qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml)
 qt_add_resources(puckspin "assets" PREFIX "/" BASE ../.. FILES ../../assets/puckspin-64.png ../../assets/puckspin-256.png)
 # The RCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/rcp-web, CREDITS.md)

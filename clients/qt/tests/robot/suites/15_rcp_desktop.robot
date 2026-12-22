@@ -42,6 +42,7 @@ Text Is Shown As Text
 
 A Change From Another RCP Client Shows Within A Second
     [Tags]    DC-14
+    Go To    in-game
     Text Should Be    rcp-score-home    0
     ${reply}=    Other Client Sends    MATCH SET HOME 3
     Should Start With    ${reply}    202
@@ -72,7 +73,12 @@ Every View Has The Same Frame
         Should Be Visible    view-${view}
         Text Should Be    rcp-conn    Connected
         Text Should Be    rcp-nav-settings    Setup
-        Should Be Visible    rcp-score
+        # the score is In-game's alone (#168)
+        IF    "${view}" == "in-game"
+            Should Be Visible    rcp-score
+        ELSE
+            Should Not Be Visible    rcp-score
+        END
         Take Screenshot    look-${view}
     END
 
