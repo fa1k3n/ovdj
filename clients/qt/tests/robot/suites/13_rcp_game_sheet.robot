@@ -3,12 +3,12 @@ Documentation     In-game on RCP (#14) with a game from OVR: the score bar, the 
 ...               3 s undo, sizes), the banners, and taps while the server streams events. Against the web screen's fake
 ...               RCP server (clients/rcp-web/dev/fake.mjs --tcp), whose game and players are invented.
 Resource          ../resources/common.resource
-Suite Setup       Start RinkDJ On The Fake
-Suite Teardown    Stop RinkDJ
+Suite Setup       Start Puckspin On The Fake
+Suite Teardown    Stop Puckspin
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start RinkDJ On The Fake
+Start Puckspin On The Fake
     Start Fake RCP
     Start Client
     Resize Window    1366    768

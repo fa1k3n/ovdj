@@ -93,7 +93,7 @@ public:
                 return;
         QString out;
         if (name == "HELLO")
-            out = res + "201 HELLO OK\r\n{\"server\":\"RinkDJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
+            out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
         else if (name == "SUBSCRIBE")
             out = res + "201 SUBSCRIBE OK\r\n" + state() + "\r\n";
         else if (name == "INFO")
@@ -138,7 +138,7 @@ class TestRcpGame : public QObject {
 private slots:
     void initTestCase() { QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path()); }
     void init() {
-        QFile::remove(dir.path() + "/rinkdj/desktop.ini");
+        QFile::remove(dir.path() + "/puckspin/desktop.ini");
         fake = new FakeServer;
         client = new RcpClient;
         client->setName("desktop-test");
@@ -232,7 +232,7 @@ private slots:
         QVERIFY(gotCommand("MIXER 1 LOUDNESS OFF"));
         game->setDuck(35);
         QCOMPARE(game->duck(), 35);
-        QSettings s(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop");
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop");
         QCOMPARE(s.value("ingame/duck").toInt(), 35);
     }
 
@@ -301,7 +301,7 @@ private slots:
         QCOMPARE(lu, QStringList({"GOALIES", "#1", "LINE 1", "#19", "#5", "COACHES", ""}));
         game->clickRow("home:#19");
         QVERIFY(game->rowRead("home:#19"));
-        QSettings s(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop");
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop");
         QCOMPARE(s.value("ingame/lu/1195846").toStringList(), QStringList({"home:#19"}));
         game->undoRow("home:#19");
         QVERIFY(!game->rowRead("home:#19"));

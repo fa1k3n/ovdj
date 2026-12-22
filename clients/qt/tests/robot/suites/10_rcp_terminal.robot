@@ -1,12 +1,12 @@
 *** Settings ***
-Documentation     The client's RCP connection and the hidden RCP terminal, against a real rinkdj-rcp.
+Documentation     The client's RCP connection and the hidden RCP terminal, against a real ovdj.
 Resource          ../resources/common.resource
-Suite Setup       Start RinkDJ With RCP
-Suite Teardown    Stop RinkDJ
+Suite Setup       Start Puckspin With RCP
+Suite Teardown    Stop Puckspin
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start RinkDJ With RCP
+Start Puckspin With RCP
     Start RCP Server
     Start Client    --rcp-terminal
     Client Should Be Connected
@@ -59,7 +59,7 @@ PING Gets Its Reply
 Up And Down Go Through The Lines Typed
     [Tags]    DC-19
     RCP Send    VERSION
-    RCP Log Should Contain    RinkDJ 0.1
+    RCP Log Should Contain    OV DJ 0.1
     Press Key    Up    item=term-input
     Text Should Be    term-input    VERSION
     Press Key    Up    item=term-input

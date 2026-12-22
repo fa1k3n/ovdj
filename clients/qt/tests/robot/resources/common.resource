@@ -1,9 +1,9 @@
 *** Settings ***
-Documentation     Starting and stopping RinkDJ for a suite: a fresh RCP server with its demo clips and the desktop client.
-Library           ../RinkDJ.py
+Documentation     Starting and stopping Puckspin for a suite: a fresh RCP server with its demo clips and the desktop client.
+Library           ../Puckspin.py
 
 *** Keywords ***
-Start RinkDJ
+Start Puckspin
     [Arguments]    @{server}
     Start RCP Server    @{server}
     Start Client    --rcp-terminal
@@ -11,7 +11,7 @@ Start RinkDJ
     Resize Window    1366    768
     Should Be Visible    rcp-ingame
 
-Stop RinkDJ
+Stop Puckspin
     Stop Everything
 
 Screenshot If Failed

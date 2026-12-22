@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=RinkDJ
+Name=Puckspin
 GenericName=Hockey game DJ
-Comment=Music for hockey games: the desktop controller of the RinkDJ server
-Exec=rinkdj-desktop
-Icon=rinkdj
+Comment=Music for hockey games: the desktop controller of the OV DJ server
+Exec=puckspin
+Icon=puckspin
 Categories=AudioVideo;Audio;Player;
 Keywords=hockey;dj;music;arena;

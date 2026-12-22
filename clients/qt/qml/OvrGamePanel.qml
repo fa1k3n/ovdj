@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // Settings › Game on OVR (#77), as the web screen's Setup › OVR connection: the OVR connection on or off, the game
 // followed, and the day's games to choose it from. Setup only: In-game shows the Game sheet while it is on.

@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // A pad in the Game type view (#88): its pictogram, name and songs, and whether In-game and the Stream Deck show it.
 // Dragged up or down among its kind; a click selects it.

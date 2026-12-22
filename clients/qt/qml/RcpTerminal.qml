@@ -1,13 +1,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
-import RinkDJ.Core
+import Puckspin.Core
 
 // The hidden RCP terminal (DC-17 to DC-20): a window of its own onto the app's RCP connection. It shows every line
 // the connection sends and gets, and sends typed lines through it. Never shown on the operator screens.
 Window {
     id: term
-    title: "RinkDJ · RCP"
+    title: "Puckspin · RCP"
     width: 980; height: 620
     minimumWidth: 640; minimumHeight: 360
     visible: true

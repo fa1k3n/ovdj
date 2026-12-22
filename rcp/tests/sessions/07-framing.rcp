@@ -9,12 +9,12 @@ setup standard
 < PONG "a b"
 > VERSION
 < 201 VERSION OK
-< RinkDJ 0.1
+< OV DJ 0.1
 > HELLO 0.9 bench
 < 403 HELLO ERROR
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
 media goals/a 10000
 media goals/b 10000
 media pause/p 60000
@@ -37,7 +37,7 @@ media pause/p 60000
 [bench again]
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
 [screen]
 < (closed)
 [bench again]

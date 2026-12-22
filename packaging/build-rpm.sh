@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the RinkDJ RPMs for a Fedora release in a container: packaging/build-rpm.sh [44|45 ...]
+# Build the Puckspin RPMs for a Fedora release in a container: packaging/build-rpm.sh [44|45 ...]
 # The RPMs end up in dist/. Needs podman, not root.
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -8,7 +8,7 @@ for release in ${@:-44}; do
     podman run --rm --security-opt label=disable -v "$root:/src:ro" -v "$root/dist:/out" \
         "registry.fedoraproject.org/fedora:$release" sh -euc '
         dnf -y -q install rpm-build dnf-plugins-core >/dev/null
-        dnf -y -q builddep /src/packaging/rinkdj.spec >/dev/null
+        dnf -y -q builddep /src/packaging/puckspin.spec >/dev/null
         /src/packaging/rpmbuild-here.sh /out'
 done
 ls -l "$root"/dist/*.rpm

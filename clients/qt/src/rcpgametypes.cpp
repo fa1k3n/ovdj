@@ -29,10 +29,10 @@ static QString readText(const QString &path) {
 static QString compact(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
 
 RcpGameTypes::RcpGameTypes(RcpClient *client, RcpGame *game, const QString &dir, QObject *parent)
-    : QObject(parent), m_client(client), m_game(game), m_dir(dir), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop") {
-    m_folder = qEnvironmentVariable("RINKDJ_PRESETS");
+    : QObject(parent), m_client(client), m_game(game), m_dir(dir), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {
+    m_folder = qEnvironmentVariable("PUCKSPIN_PRESETS");
     if (m_folder.isEmpty())
-        m_folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/RinkDJ";
+        m_folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/Puckspin";
     m_path = m_store.value("preset/path").toString();
     m_name = m_store.value("preset/name").toString();
     m_description = m_store.value("preset/description").toString();

@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The score and the period by hand, under the bar (only while OVR is not connected).
 Rectangle {

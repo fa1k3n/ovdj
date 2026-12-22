@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RinkDJ</title>
-<link rel="icon" href="rinkdj.svg">
+<title>Puckspin</title>
+<link rel="icon" href="puckspin.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="down" class="banner down" hidden>Connecting to RinkDJ… The screen shows what it last knew.</div>
+<div id="down" class="banner down" hidden>Connecting to Puckspin… The screen shows what it last knew.</div>
 <div id="sound" class="banner sound" hidden></div>
 <div id="nosetup" class="banner nosetup" hidden></div>
 
 <header class="top">
-  <div class="brand"><img src="rinkdj.svg" alt=""><div><b>RinkDJ</b><small>Hockey music planner</small></div></div>
+  <div class="brand"><img src="puckspin.svg" alt=""><div><b>Puckspin</b><small>Hockey music planner</small></div></div>
   <div class="score" id="score" title="Tap to correct the score"></div>
   <div class="scoreedit" id="scoreedit" hidden></div>
   <div class="right">
@@ -127,7 +127,7 @@
         <div class="sp-h">OVR connection</div>
         <div class="sp-s">Match events and line-ups from the league's game service (OVR).</div>
         <div class="card setcard">
-          <div class="srow big"><div class="lbl"><b>OVR connection</b><span>On: the Game sheet shows at the bottom of In-game on every screen (events, line-ups, officials) and RinkDJ keeps fetching the game from OVR. Off: the Game sheet is hidden everywhere and fetching stops; the game stays chosen.</span></div>
+          <div class="srow big"><div class="lbl"><b>OVR connection</b><span>On: the Game sheet shows at the bottom of In-game on every screen (events, line-ups, officials) and Puckspin keeps fetching the game from OVR. Off: the Game sheet is hidden everywhere and fetching stops; the game stays chosen.</span></div>
             <span class="swl" id="ovrswl">Off</span><button class="sw" id="ovrsw" role="switch" aria-checked="false" aria-label="OVR connection"></button></div>
           <div class="srow sub"><div class="lbl"><b>Game</b><span id="ovrgame">No game chosen</span></div><button class="btnx" id="gamebtn">Change…</button></div>
           <div class="gamelist" id="gamelist" hidden></div>
@@ -171,9 +171,9 @@
 
 <div class="pairview" id="pairview" hidden>
   <form class="card paircard" id="pairform" autocomplete="off">
-    <img class="plogo" src="rinkdj.svg" alt="">
+    <img class="plogo" src="puckspin.svg" alt="">
     <h1>Pair this screen</h1>
-    <p>Type the PIN shown on the RinkDJ computer. This is needed once per screen.</p>
+    <p>Type the PIN shown on the Puckspin computer. This is needed once per screen.</p>
     <input id="pin" class="pin" inputmode="numeric" maxlength="6" placeholder="000000" aria-label="PIN" required>
     <label>Name of this screen<input id="pairname" maxlength="60" placeholder="Bench tablet" required></label>
     <label class="ro"><input type="checkbox" id="pairro"> View only (a scoreboard: it cannot change anything)</label>

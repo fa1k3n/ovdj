@@ -1,5 +1,5 @@
 //! What the server keeps on disk: its state (DATA/rcp-state.json, after every change), the saved sessions
-//! (DATA/sessions/NAME.rcp.json) and the streaming tracks it has learned (DATA/rcp-streaming-tracks.json, #42). The files follow the save rules of `rinkdj-store` (#2): written whole through a
+//! (DATA/sessions/NAME.rcp.json) and the streaming tracks it has learned (DATA/rcp-streaming-tracks.json, #42). The files follow the save rules of `ovdj-store` (#2): written whole through a
 //! temporary file, a `.bak` of the last but one, and a damaged file kept aside with the backup used instead.
 //!
 //! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, LOOP, volume), what each has cued, what
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use rinkdj_store::{Loaded, Saver};
+use ovdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
@@ -472,7 +472,7 @@ impl DiskStore {
         let sessions = data.join("sessions");
         std::fs::create_dir_all(&sessions)?;
         let path = data.join(STATE_FILE);
-        let loaded = rinkdj_store::load::<State>(&path);
+        let loaded = ovdj_store::load::<State>(&path);
         let warnings: Arc<Mutex<Vec<String>>> = Arc::default();
         let w = warnings.clone();
         let saver = Saver::new(path, move |e| {
@@ -517,24 +517,24 @@ impl Store for DiskStore {
 
     fn exists(&mut self, name: &str) -> bool {
         let p = self.path(name);
-        p.exists() || rinkdj_store::backup_of(&p).exists()
+        p.exists() || ovdj_store::backup_of(&p).exists()
     }
 
     fn read(&mut self, name: &str) -> Loaded<SessionFile> {
-        rinkdj_store::load(&self.path(name))
+        ovdj_store::load(&self.path(name))
     }
 
     fn write(&mut self, mut file: SessionFile) -> Result<(), String> {
         file.saved = secs();
         let path = self.path(&file.name);
         let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
-        rinkdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
+        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
 
     fn delete(&mut self, name: &str) -> Result<bool, String> {
         let p = self.path(name);
         let mut found = false;
-        for f in [rinkdj_store::backup_of(&p), p] {
+        for f in [ovdj_store::backup_of(&p), p] {
             match std::fs::remove_file(&f) {
                 Ok(()) => found = true,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -549,7 +549,7 @@ impl Store for DiskStore {
     }
 
     fn screens(&mut self) -> Result<Option<String>, String> {
-        match rinkdj_store::load::<serde_json::Value>(&self.data.join(SCREENS_FILE)) {
+        match ovdj_store::load::<serde_json::Value>(&self.data.join(SCREENS_FILE)) {
             Loaded::Missing => Ok(None),
             Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
             Loaded::Broken(why) => Err(why),
@@ -558,11 +558,11 @@ impl Store for DiskStore {
 
     fn put_screens(&mut self, json: String) -> Result<(), String> {
         let path = self.data.join(SCREENS_FILE);
-        rinkdj_store::write_private(&path, json.as_bytes()).map_err(|e| format!("cannot save {}: {e}", path.display()))
+        ovdj_store::write_private(&path, json.as_bytes()).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
 
     fn tracks(&mut self) -> Result<Option<String>, String> {
-        match rinkdj_store::load::<serde_json::Value>(&self.data.join(TRACKS_FILE)) {
+        match ovdj_store::load::<serde_json::Value>(&self.data.join(TRACKS_FILE)) {
             Loaded::Missing => Ok(None),
             Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
             Loaded::Broken(why) => Err(why),
@@ -571,7 +571,7 @@ impl Store for DiskStore {
 
     fn put_tracks(&mut self, json: String) -> Result<(), String> {
         let path = self.data.join(TRACKS_FILE);
-        rinkdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
+        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
 }
 
@@ -837,7 +837,7 @@ mod tests {
     #[test]
     fn the_disk_store_keeps_sessions_and_a_damaged_one_comes_from_its_backup() {
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("rinkdj-rcp-state-{}-{n}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("ovdj-state-{}-{n}", std::process::id()));
         let (mut s, loaded) = DiskStore::open(&d).unwrap();
         assert!(matches!(loaded, Loaded::Missing));
         let file = |score| SessionFile {

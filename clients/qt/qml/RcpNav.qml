@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The menu beside every view, and how the arena's sound is.
 Rectangle {

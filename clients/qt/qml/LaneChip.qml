@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // A pad as a chip in the preview of a game type (#49): its pictogram in its colour and its name; dashed for a sound effect,
 // struck through for one that goes.

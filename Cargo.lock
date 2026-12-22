@@ -1393,6 +1393,58 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "ovdj"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "cpal",
+ "ebur128",
+ "futures-util",
+ "getrandom 0.3.4",
+ "lofty",
+ "notify",
+ "ovdj-spotify",
+ "ovdj-store",
+ "reqwest",
+ "rodio",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socket2",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "toml",
+ "tower-http",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ovdj-spotify"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "oauth2",
+ "reqwest",
+ "rodio",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "ovdj-store"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "paste"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1696,58 +1748,6 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "rinkdj-rcp"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "chrono",
- "cpal",
- "ebur128",
- "futures-util",
- "getrandom 0.3.4",
- "lofty",
- "notify",
- "reqwest",
- "rinkdj-spotify",
- "rinkdj-store",
- "rodio",
- "serde",
- "serde_json",
- "sha2",
- "socket2",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "toml",
- "tower-http",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "rinkdj-spotify"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures-util",
- "oauth2",
- "reqwest",
- "rodio",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "rinkdj-store"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]

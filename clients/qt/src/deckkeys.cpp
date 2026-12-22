@@ -591,7 +591,7 @@ QList<Face> faces(const View &v) {
                 f.gray = true;
         }
         k[NowLane] = Face{};
-        k[NowLane].label = "RinkDJ";
+        k[NowLane].label = "Puckspin";
         k[NowLane].sub = "Not connected";
         k[NowLane].color = "warn";
     }

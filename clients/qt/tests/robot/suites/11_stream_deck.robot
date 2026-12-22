@@ -1,15 +1,15 @@
 *** Settings ***
 Documentation     The Stream Deck in the desktop app (#81, requirements/04-sd-stream-deck.md): the app drives the deck itself,
-...               with keys from its own view of a real rinkdj-rcp, and presses that go out on its own RCP connection.
-...               The deck is a fake one in memory (RINKDJ_DECK_DEVICE=fake); the automation port presses its keys and
+...               with keys from its own view of a real ovdj, and presses that go out on its own RCP connection.
+...               The deck is a fake one in memory (PUCKSPIN_DECK_DEVICE=fake); the automation port presses its keys and
 ...               writes their pictures. What the client sent is read from its RCP terminal's log.
 Resource          ../resources/common.resource
-Suite Setup       Start RinkDJ With RCP
-Suite Teardown    Stop RinkDJ
+Suite Setup       Start Puckspin With RCP
+Suite Teardown    Stop Puckspin
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start RinkDJ With RCP
+Start Puckspin With RCP
     Start RCP Server
     Start Client
     Client Should Be Connected

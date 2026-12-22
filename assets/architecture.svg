@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 724" font-family="Barlow, Inter, Segoe UI, Helvetica, Arial, sans-serif">
-<title>RinkDJ: screens talk RCP to one server, which plays the music folder and Spotify to the arena</title>
+<title>Puckspin: screens talk RCP to one server, which plays the music folder and Spotify to the arena</title>
 <defs><marker id="e5fe0d4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5fe0d4"/></marker><marker id="s5fe0d4" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#5fe0d4"/></marker><marker id="ef0a050" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f0a050"/></marker><marker id="sf0a050" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#f0a050"/></marker><marker id="e4ad07a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4ad07a"/></marker><marker id="s4ad07a" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0L0 5L10 10z" fill="#4ad07a"/></marker></defs>
 <rect width="1200" height="724" rx="20" fill="#0d1f26"/>
 <text x="40" y="44" font-size="13" fill="#5fe0d4" font-weight="700" text-anchor="start">SCREENS</text>
@@ -26,7 +26,7 @@
 <text x="1001" y="194" font-size="14" fill="#5fe0d4" font-weight="600" text-anchor="start">RCP over TCP</text>
 <text x="1001" y="213" font-size="13" fill="#9ab0b5" font-weight="400" text-anchor="start">port 5270</text>
 <rect x="40" y="240" width="1120" height="300" rx="18" fill="#0f2f35" stroke="#5fe0d4" stroke-width="2"/>
-<text x="64" y="272" font-size="20" fill="#eef3f4" font-weight="700" text-anchor="start">RinkDJ server</text>
+<text x="64" y="272" font-size="20" fill="#eef3f4" font-weight="700" text-anchor="start">OV DJ server</text>
 <text x="1136" y="272" font-size="14" fill="#9ab0b5" font-weight="400" text-anchor="end">one program, on the computer with the sound</text>
 <rect x="64" y="290" width="1072" height="60" rx="14" fill="#163a41" stroke="#2a4a53" stroke-width="1.5"/>
 <text x="600.0" y="314.0" font-size="18" fill="#eef3f4" font-weight="700" text-anchor="middle">RCP: one hub for every screen</text>

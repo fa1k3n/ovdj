@@ -1,4 +1,4 @@
-// rinkdj-desktop: the Qt controller of the RinkDJ server (rinkdj-rcp), over RCP.
+// puckspin: the Qt controller of the OV DJ server (ovdj), over RCP.
 
 #include "automation.h"
 #include "spotifycatcher.h"
@@ -24,17 +24,22 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    app.setOrganizationName("rinkdj");
+    app.setOrganizationName("puckspin");
     app.setApplicationName("desktop");
-    app.setApplicationDisplayName("RinkDJ");
+    app.setApplicationDisplayName("Puckspin");
     app.setApplicationVersion(PROJECT_VERSION_STRING);
-    app.setWindowIcon(QIcon(":/assets/rinkdj-256.png"));
+    app.setWindowIcon(QIcon(":/assets/puckspin-256.png"));
+    // the files of the old name, once (#136), before anything reads them
+    for (const QString &m : moveFromRinkDJ(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation),
+                                           QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)))
+        qInfo("moved %s (RinkDJ is now Puckspin)", qPrintable(m));
 
     QCommandLineParser cli;
-    cli.setApplicationDescription("RinkDJ: the desktop controller of the RinkDJ server (RCP)");
+    cli.setApplicationDescription("Puckspin: the desktop controller of the OV DJ server (RCP)");
     cli.addHelpOption();
     cli.addVersionOption();
     QCommandLineOption autoOpt("automation", "Let tests drive the client from 127.0.0.1 on this port.", "port");
@@ -89,25 +94,25 @@ int main(int argc, char **argv) {
     // Settings › Server: another RCP server
     QObject::connect(&settings, &Settings::rcpAddressChanged, &rcp, [&] { rcp.setAddress(settings.rcpAddress()); });
 
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "AppSettings", &settings);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Util", &util);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "Rcp", &rcp);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "StreamDeck", &deck);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpLog", &rcpView);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpCompletion", &completer);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpGame", &rcpGame);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "RcpViews", &rcpViews);
-    qmlRegisterSingletonInstance("RinkDJ.Core", 1, 0, "GameTypes", &gameTypes);
-    qmlRegisterType<SoundLandscape>("RinkDJ.Core", 1, 0, "SoundLandscape");
-    qmlRegisterType<LevelMeter>("RinkDJ.Core", 1, 0, "LevelMeter");
-    qmlRegisterUncreatableType<KeyedModel>("RinkDJ.Core", 1, 0, "KeyedModel", "made by RcpGame");
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "AppSettings", &settings);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Util", &util);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Rcp", &rcp);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "StreamDeck", &deck);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpLog", &rcpView);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpCompletion", &completer);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpGame", &rcpGame);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpViews", &rcpViews);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "GameTypes", &gameTypes);
+    qmlRegisterType<SoundLandscape>("Puckspin.Core", 1, 0, "SoundLandscape");
+    qmlRegisterType<LevelMeter>("Puckspin.Core", 1, 0, "LevelMeter");
+    qmlRegisterUncreatableType<KeyedModel>("Puckspin.Core", 1, 0, "KeyedModel", "made by RcpGame");
 
     QQmlApplicationEngine qml;
     qml.addImageProvider("cover", new CoverProvider);
     qml.addImageProvider("rcpart", new RcpArtProvider);
     qml.addImageProvider("rcpcrest", new RcpCrestProvider);
     qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
-    qml.loadFromModule("RinkDJ", "Main");
+    qml.loadFromModule("Puckspin", "Main");
     if (qml.rootObjects().isEmpty())
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(qml.rootObjects().first());

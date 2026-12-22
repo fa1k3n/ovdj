@@ -7,7 +7,7 @@
 // server gets it. {"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]} is the pads' order on the screen and
 // those left out of In-game and the Stream Deck. Keys of it that this version does not know are kept.
 //
-// The presets are the .json files of a folder (Documents/RinkDJ), which starts with the game types shipped.
+// The presets are the .json files of a folder (Documents/Puckspin), which starts with the game types shipped.
 
 #include <QJsonObject>
 #include <QObject>
@@ -43,7 +43,7 @@ public:
     RcpGameTypes(RcpClient *client, RcpGame *game, const QString &dir = ":/gametypes", QObject *parent = nullptr);
 
     QVariantList presets() const { return m_presets; }
-    /// RINKDJ_PRESETS (the tests), else Documents/RinkDJ.
+    /// PUCKSPIN_PRESETS (the tests), else Documents/Puckspin.
     QString folder() const { return m_folder; }
     void setFolder(const QString &path) { m_folder = path; }
     QString name() const { return m_name; }

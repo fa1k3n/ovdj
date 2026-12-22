@@ -1,5 +1,9 @@
 #include "settings.h"
 
+#include <QFileInfo>
+
+#include <QDir>
+
 #include "rcpclient.h"
 
 #include <QFile>
@@ -8,7 +12,7 @@
 #include <QStandardPaths>
 
 Settings::Settings(QObject *parent)
-    : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "rinkdj", "desktop") {
+    : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {
     m_skin = m_store.value("skin").toString();
     if (!skins().contains(m_skin))
         m_skin = m_skin == "solarized-light" ? "light" : "dark";
@@ -21,7 +25,7 @@ Settings::Settings(QObject *parent)
     // the deck's look was the old helper's own file (before #81): taken over once
     QJsonObject old;
     if (!m_store.contains("deck-skin")) {
-        QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/rinkdj/deck.json");
+        QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/puckspin/deck.json");
         if (f.open(QIODevice::ReadOnly))
             old = QJsonDocument::fromJson(f.readAll()).object();
     }
@@ -146,3 +150,20 @@ void Settings::setRcpAddress(const QString &address) {
 }
 
 bool Settings::rcpValid(const QString &address) { return RcpClient::parseAddress(address.trimmed()); }
+
+QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir) {
+    QStringList moved;
+    const auto move = [&](const QString &from, const QString &to) {
+        if (QFileInfo::exists(to) || !QFileInfo::exists(from))
+            return;
+        QDir().mkpath(QFileInfo(to).absolutePath());
+        if (QDir().rename(from, to))
+            moved << from + " to " + to;
+        else
+            qWarning("could not move %s to %s", qPrintable(from), qPrintable(to));
+    };
+    for (const char *f : {"desktop.ini", "deck.json"})
+        move(configDir + "/rinkdj/" + f, configDir + "/puckspin/" + f);
+    move(documentsDir + "/RinkDJ", documentsDir + "/Puckspin");
+    return moved;
+}

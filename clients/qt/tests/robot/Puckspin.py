@@ -1,4 +1,4 @@
-"""Robot Framework keywords for RinkDJ: an RCP server (rinkdj-rcp) or the web screen's fake one, the desktop
+"""Robot Framework keywords for Puckspin: an RCP server (ovdj) or the web screen's fake one, the desktop
 client driven through its automation port (DC-15), another RCP client on the same server (DC-14), the client's
 RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one in memory (SD-11 to SD-15)."""
 
@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[4]
 _given = set()
 
 
-# Ports from RINKDJ_PORTS ("20000-21499"), so that suites running at the same time never share one; else 20000-32000.
-_PORTS = tuple(int(x) + i for i, x in enumerate(os.environ.get("RINKDJ_PORTS", "20000-31999").split("-")))
+# Ports from PUCKSPIN_PORTS ("20000-21499"), so that suites running at the same time never share one; else 20000-32000.
+_PORTS = tuple(int(x) + i for i, x in enumerate(os.environ.get("PUCKSPIN_PORTS", "20000-31999").split("-")))
 
 
 def _free_port():
@@ -52,7 +52,7 @@ def _seconds(t):
 
 
 @library(scope="SUITE", auto_keywords=False)
-class RinkDJ:
+class Puckspin:
     def __init__(self):
         self.tmp = None
         self.client = None
@@ -83,7 +83,7 @@ class RinkDJ:
         import struct
         import wave
         import zlib
-        folder = Path(tempfile.mkdtemp(prefix="rinkdj-music-"))
+        folder = Path(tempfile.mkdtemp(prefix="puckspin-music-"))
         (folder / "test").mkdir()
         rate = 8000
         with wave.open(str(folder / "test/quiet-then-loud.wav"), "wb") as w:
@@ -101,23 +101,23 @@ class RinkDJ:
 
     @keyword
     def start_rcp_server(self, *extra):
-        """Start rinkdj-rcp (fake audio, its demo clips) on a free port, with its own data folder and a
+        """Start ovdj (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
         server built with the feature spotify). The first start adds the lanes of a normal match, as a screen
         loading a game type does; a restart gets them back from the saved state.
 
         Restarting keeps the port and the data folder, so the client can reconnect.
 
-        Build it first: cargo build --release -p rinkdj-rcp --features server,spotify."""
+        Build it first: cargo build --release -p ovdj --features server,spotify."""
         if self.tmp is None:
-            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+            self.tmp = tempfile.mkdtemp(prefix="puckspin-robot-")
         if self.rcp_port is None:
             self.rcp_port = _free_port()
         first = not os.path.exists(f"{self.tmp}/rcp-data")
         config = f"{self.tmp}/default.toml"
         with open(config, "w") as f:
             f.write('[[channel]]\nid = 1\noutput = "default"\n\n[[channel]]\nid = 2\noutput = "default"\n')
-        exe = os.environ.get("RINKDJ_RCP", str(ROOT / "target/release/rinkdj-rcp"))
+        exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj"))
         args = [exe, "--config", config, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/rcp-data", *[str(x) for x in extra]]
         log = open(f"{self.tmp}/rcp.log", "a")
@@ -153,7 +153,7 @@ class RinkDJ:
         (DATA/rcp-streaming-tracks.json, #42): with no Spotify, the server knows them as after a restart. Takes effect
         at the server's next start."""
         if self.tmp is None:
-            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+            self.tmp = tempfile.mkdtemp(prefix="puckspin-robot-")
         os.makedirs(f"{self.tmp}/rcp-data", exist_ok=True)
         shutil.copyfile(ROOT / "clients/qt/tests/fixtures" / fixture, f"{self.tmp}/rcp-data/rcp-streaming-tracks.json")
 
@@ -174,7 +174,7 @@ class RinkDJ:
         """Start the web screen's fake RCP server with RCP over TCP: lanes, sound-effect pads, a game followed from OVR
         with events, line-ups and penalties (invented names), and test hooks (`Fake`)."""
         if self.tmp is None:
-            self.tmp = tempfile.mkdtemp(prefix="rinkdj-robot-")
+            self.tmp = tempfile.mkdtemp(prefix="puckspin-robot-")
         self.fake_http, self.rcp_port = _free_port(), _free_port()
         log = open(f"{self.tmp}/fake.log", "a")
         self.fake_proc = subprocess.Popen(["node", str(ROOT / "clients/rcp-web/dev/fake.mjs"), "--port", str(self.fake_http), "--tcp", str(self.rcp_port)],
@@ -217,14 +217,14 @@ class RinkDJ:
 
     @keyword
     def start_client(self, *extra):
-        """Start rinkdj-desktop headless, connected to the RCP server (or the fake one) started before, with its own
+        """Start puckspin headless, connected to the RCP server (or the fake one) started before, with its own
         settings folder; `extra` are more options, such as --rcp-terminal."""
-        exe = os.environ.get("RINKDJ_DESKTOP", str(ROOT / "clients/qt/build/rinkdj-desktop"))
+        exe = os.environ.get("PUCKSPIN_DESKTOP", str(ROOT / "clients/qt/build/puckspin"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
-                   XDG_CONFIG_HOME=f"{self.tmp}/config", RINKDJ_PRESETS=f"{self.tmp}/presets", LANG="C.UTF-8")
+                   XDG_CONFIG_HOME=f"{self.tmp}/config", PUCKSPIN_PRESETS=f"{self.tmp}/presets", LANG="C.UTF-8")
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
-        env.setdefault("RINKDJ_DECK_DEVICE", "fake")
+        env.setdefault("PUCKSPIN_DECK_DEVICE", "fake")
         log = open(f"{self.tmp}/client.log", "a")
         if not self.rcp_port:
             raise AssertionError("Start the RCP server (or the fake one) before the client")

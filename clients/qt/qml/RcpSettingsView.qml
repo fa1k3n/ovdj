@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import RinkDJ.Core
+import Puckspin.Core
 
 // Settings: where the RCP server is, the game on OVR (#77), the music's level during announcements (#108), the Spotify login through the
 // server, the Stream Deck, the skin, cover art and pad text.
@@ -158,8 +158,8 @@ Item {
                         Repeater {
                             model: parent.parent.on ? [] : [
                                 qsTr("Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena."),
-                                qsTr("Its rules do not let an app mix or overlap its songs with other sound. RinkDJ's crossfades and sound effects do that."),
-                                qsTr("Its rules do not let an app analyse its songs. RinkDJ's picture of the sound may count as that."),
+                                qsTr("Its rules do not let an app mix or overlap its songs with other sound. Puckspin's crossfades and sound effects do that."),
+                                qsTr("Its rules do not let an app analyse its songs. Puckspin's picture of the sound may count as that."),
                                 qsTr("Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.")]
                             Txt { required property string modelData; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 3; px: 13; color: Rink.ink; text: "•  " + modelData }
                         }
@@ -178,7 +178,7 @@ Item {
                     width: parent.width; spacing: 6
                     visible: v.sp.state === "login"
                     Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                          text: qsTr("When the browser runs on another computer than both RinkDJ and the server, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login") }
+                          text: qsTr("When the browser runs on another computer than both Puckspin and the server, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login") }
                     Row { width: parent.width; spacing: 8
                         Field { id: paste; objectName: "spotify-paste"; width: parent.width - pasteBtn.width - 8; placeholderText: (v.sp.redirect || "") + "?code=…"; onAccepted: pasteBtn.clicked() }
                         Btn { id: pasteBtn; objectName: "spotify-paste-done"; height: 40; text: qsTr("Done"); enabled: paste.text.trim() !== ""
@@ -268,7 +268,7 @@ Item {
                       text: qsTr("If the sound output stops and a standby output is ready (set in default.toml on the server), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.") }
             }
         }
-        Txt { text: qsTr("RinkDJ %1 · GPL-3.0").arg(Qt.application.version); px: 12; color: Rink.mute }
+        Txt { text: qsTr("Puckspin %1 · GPL-3.0").arg(Qt.application.version); px: 12; color: Rink.mute }
     }
     }
 }

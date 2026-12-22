@@ -1,6 +1,6 @@
-# default.toml: the venue, the RinkDJ server's setup. Nothing is built in: the channels come from here.
+# default.toml: the venue, the OV DJ server's setup. Nothing is built in: the channels come from here.
 #
-# The server reads $XDG_CONFIG_HOME/rinkdj/default.toml (~/.config/rinkdj/default.toml) when it starts, or the
+# The server reads $XDG_CONFIG_HOME/ovdj/default.toml (~/.config/ovdj/default.toml) when it starts, or the
 # file given with --config FILE. Changing it needs a restart of the server; there is no command to load another.
 # Every key may be left out (the defaults are shown); command-line options override this file. An unknown key or
 # a bad value stops the server at start, naming the line and the key.
@@ -12,10 +12,10 @@
 # The media folder: every song file under it is a clip, named by its path without the extension
 # (goals/rock-the-rink.mp3 is goals/rock-the-rink). Copy files in, or use a network share.
 # Left out: the server runs with a few demo clips.
-# media = "/srv/rinkdj/media"
+# media = "/srv/ovdj/media"
 # Where the server keeps its own files: the saved state, the sessions, the media index cache.
-# Default: $XDG_DATA_HOME/rinkdj, or ~/.local/share/rinkdj.
-# data = "/var/lib/rinkdj"
+# Default: $XDG_DATA_HOME/ovdj, or ~/.local/share/ovdj.
+# data = "/var/lib/ovdj"
 
 [rcp]
 # The address TCP and WebSocket listen on; 0.0.0.0 lets the other computers in the rink in.
@@ -33,7 +33,7 @@ origins = []
 # no sound device, and says so to every screen.
 #
 #   id       1 and up, each once
-#   output   the sound output by name: "default" is the system's; `rinkdj-rcp --list-outputs` lists the others
+#   output   the sound output by name: "default" is the system's; `ovdj --list-outputs` lists the others
 #            (put the id, the first word, here: it stays the same over reboots and re-plugging)
 #   outputs  instead of output, several: the channel's mix goes to each, e.g. a Scarlett and a muted standby:
 #              outputs = [

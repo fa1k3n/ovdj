@@ -20,7 +20,7 @@ These rows describe the old engine's sessions. #23 retired the engine; the RCP s
 | SE-11 | The user shall be able to set the name and the short form (at most 4 characters) of the home and the away team. The scoreboard and the goal buttons shall show them. Replaced by RP-86 and DC-46. | M | T | Retired |
 | SE-12 | A session or team change made from one controller shall show on every connected controller. Replaced by RP-24 and DC-14. | M | D | Retired |
 | SE-13 | A session name shall be 1 to 60 characters. Saving under the name of another saved session shall ask before it overwrites that session. Replaced by RP-36 and DC-40. | S | T | Retired |
-| SE-14 | Each session shall be stored as one JSON file in `~/.local/share/rinkdj/sessions`, so that sessions can be backed up and copied between machines. Replaced by RP-36. | S | I | Retired |
+| SE-14 | Each session shall be stored as one JSON file in `~/.local/share/ovdj/sessions`, so that sessions can be backed up and copied between machines. Replaced by RP-36. | S | I | Retired |
 | SE-15 | A session saved by an earlier version of the engine shall still load; what was added later gets its default. Replaced by RP-34. | S | A | Retired |
 | SE-16 | Text that people type on any screen, such as session and team names, shall be shown as text and never read as markup. | M | T | Implemented |
 | SE-17 | After a restart or a crash of the engine, and when a session is loaded to continue, nothing shall play by itself: the track that was playing shall wait, paused at where it was, until the user presses Play. While a track plays, the engine shall save where it is at least every 5 seconds. Replaced by RP-33. | M | T | Retired |
@@ -30,4 +30,4 @@ Verification so far:
 - SE-17: the engine's tests in `engine/src/game.rs` and `engine/src/server.rs`, and the Robot test tagged SE-17 (it kills the engine and starts it again).
 - The rest was demonstrated on a Fedora 45 machine on 2026-12-19 with two browser controllers: SE-03 to SE-10, SE-12, SE-14 and SE-16 (an away team named `<img src=x onerror=…>` showed as text).
 - Those browser checks were one-off scripts and are not in the repository, so the rows stay Implemented rather than Verified.
-- 2026-12-21 (#23): the engine and its tests are gone; the lines above refer to the removed engine. SE-16 is now checked by the Robot test "Team Names Are Shown As Text" in `clients/qt/tests/robot/suites/15_rcp_desktop.robot`, against a real `rinkdj-rcp`.
+- 2026-12-21 (#23): the engine and its tests are gone; the lines above refer to the removed engine. SE-16 is now checked by the Robot test "Team Names Are Shown As Text" in `clients/qt/tests/robot/suites/15_rcp_desktop.robot`, against a real `ovdj`.

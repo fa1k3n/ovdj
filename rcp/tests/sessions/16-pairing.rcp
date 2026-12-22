@@ -16,7 +16,7 @@ pin 123456
 # Not paired: HELLO, PING, VERSION and BYE work; anything else is 503, as under LOCK.
 > HELLO 0.1 tablet
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"none"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"none"}
 > PING
 < 201 PING OK
 < PONG
@@ -40,11 +40,11 @@ pin 123456
 [screen]
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
 [intruder] remote
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"none"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"none"}
 # A wrong PIN.
 [tablet]
 > PAIR 654321 "Tablet"
@@ -55,7 +55,7 @@ pin 123456
 <$ token
 > HELLO 0.1 Tablet TOKEN $token
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
 > PLAY 1-60 goals/a
 < 202 PLAY OK
 # A PIN pairs one screen.
@@ -69,7 +69,7 @@ pin 222222
 # Read only: it may follow the game, not change it; it may forget itself.
 > HELLO 0.1 Scoreboard
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"readonly"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"readonly"}
 > SUBSCRIBE MATCH
 < 201 SUBSCRIBE OK
 < ...
@@ -119,7 +119,7 @@ pin 222222
 [local]
 > HELLO 0.1 local TOKEN nonsense
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
 
 # Five wrong PINs close pairing until the next PIN is due (5 minutes), even for the right PIN.
 [guesser] remote
@@ -154,4 +154,4 @@ pin 444444
 restart
 > HELLO 0.1 Phone TOKEN $token
 < 201 HELLO OK
-< {"server":"RinkDJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}

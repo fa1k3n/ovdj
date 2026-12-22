@@ -39,13 +39,13 @@ jobs:
         run: dnf -y -q install git rpm-build dnf-plugins-core
       - uses: actions/checkout@v4
       - name: Build dependencies
-        run: dnf -y -q builddep packaging/rinkdj.spec
+        run: dnf -y -q builddep packaging/puckspin.spec
       - name: RPMs (with the Rust and unit tests in %check)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           packaging/rpmbuild-here.sh dist "$(date -u +%Y%m%d)git$(git rev-parse --short HEAD)"
       - name: The RPM holds the RCP server, its web screen and service, and the desktop client
-        run: packaging/check-rpm.sh dist/rinkdj-[0-9]*.x86_64.rpm
+        run: packaging/check-rpm.sh dist/puckspin-[0-9]*.x86_64.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: rpms-fc${{ matrix.fedora }}
@@ -72,7 +72,7 @@ jobs:
             done
           else
             gh release create nightly -R "$R" --target "$GITHUB_SHA" --prerelease --title "Nightly" \
-              --notes "Built every night from main, when it has changed. Install with: sudo dnf install ./rinkdj-*.fc45.x86_64.rpm (or fc44)."
+              --notes "Built every night from main, when it has changed. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44)."
           fi
-          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./rinkdj-*.fc45.x86_64.rpm (or fc44)."
+          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44)."
           gh release upload nightly rpms/*.rpm -R "$R" --clobber

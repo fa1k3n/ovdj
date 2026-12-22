@@ -95,7 +95,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
     // The screen's files on the WebSocket port.
-    let web = std::env::temp_dir().join(format!("rinkdj-rcp-web-{}", std::process::id()));
+    let web = std::env::temp_dir().join(format!("ovdj-web-{}", std::process::id()));
     std::fs::create_dir_all(&web).unwrap();
     std::fs::write(web.join("index.html"), "<!DOCTYPE html><title>screen</title>").unwrap();
     tokio::spawn(serve(shared, tcp, ws, Some(web.clone())));

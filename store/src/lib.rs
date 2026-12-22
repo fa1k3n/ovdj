@@ -1,4 +1,4 @@
-//! Keeping RinkDJ's files safe on disk (#2): the RCP server's rcp-state.json and sessions.
+//! Keeping OV DJ's files safe on disk (#2): the RCP server's rcp-state.json and sessions.
 //! - A file is written to its own temporary name, flushed to the disk, then renamed over the old one, and the
 //!   folder is flushed too: after a crash or a power cut the file is the old one or the new one, never half.
 //! - A file written with a backup keeps the previous version as `NAME.bak`.
@@ -220,7 +220,7 @@ mod tests {
 
     fn dir() -> PathBuf {
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("rinkdj-store-{}-{n}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("ovdj-store-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

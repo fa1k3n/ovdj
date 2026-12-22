@@ -703,13 +703,13 @@ impl Hub {
                     return Err(403);
                 }
                 let mut file = match self.store.read(&name) {
-                    rinkdj_store::Loaded::Ok(f) => f,
-                    rinkdj_store::Loaded::Missing => return Err(404),
-                    rinkdj_store::Loaded::Recovered(f, why) => {
+                    ovdj_store::Loaded::Ok(f) => f,
+                    ovdj_store::Loaded::Missing => return Err(404),
+                    ovdj_store::Loaded::Recovered(f, why) => {
                         self.warn_into(why, out);
                         f
                     }
-                    rinkdj_store::Loaded::Broken(why) => {
+                    ovdj_store::Loaded::Broken(why) => {
                         self.warn_into(why, out);
                         return Err(500);
                     }
@@ -1288,10 +1288,10 @@ mod tests {
         assert_eq!(lines(&out), ["401 LANE ERROR channel 3 is not in this server's setup (default.toml)"]);
 
         let mut hub = Hub::new(Core::with_channels([1, 3]));
-        hub.setup_file = Some("/etc/rinkdj/default.toml".into());
+        hub.setup_file = Some("/etc/ovdj/default.toml".into());
         let id = hub.connect();
         let state: Value = serde_json::from_str(&hub.line(id, "INFO", 0).lines[1].1).unwrap();
-        assert_eq!(state["setup"], json!({"file": "/etc/rinkdj/default.toml", "message": null}));
+        assert_eq!(state["setup"], json!({"file": "/etc/ovdj/default.toml", "message": null}));
         assert_eq!(lines(&hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0)), ["202 LANE OK"]);
         assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR"], "only LANE ADD names the channel");
     }

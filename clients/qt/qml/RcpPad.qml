@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
-import RinkDJ.Core
+import Puckspin.Core
 
 // A slot pad (DC-23): pictogram, state, cover, name and song; a tap plays it, or stops it while it plays (DC-24).
 RcpPress {

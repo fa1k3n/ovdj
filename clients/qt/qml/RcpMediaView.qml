@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import RinkDJ.Core
+import Puckspin.Core
 
 // Media (#122): the music library, not one pad. The songs of the music folder and the Spotify tracks known, found by
 // every word typed or by a link; the one picked is a line as wide as the view (TrackLine) with its own in and out

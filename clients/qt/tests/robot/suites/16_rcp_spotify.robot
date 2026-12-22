@@ -1,10 +1,10 @@
 *** Settings ***
-Documentation     Spotify through the RCP server's simulation (rinkdj-rcp --spotify-sim, built with the feature spotify):
+Documentation     Spotify through the RCP server's simulation (ovdj --spotify-sim, built with the feature spotify):
 ...               logging in from the desktop app's Settings, logging out, and adding tracks from links in Media. No
 ...               Spotify account is needed (SP-10).
 Resource          ../resources/common.resource
-Suite Setup       Start RinkDJ    --spotify-sim
-Suite Teardown    Stop RinkDJ
+Suite Setup       Start Puckspin    --spotify-sim
+Suite Teardown    Stop Puckspin
 Test Teardown     Screenshot If Failed
 
 *** Variables ***

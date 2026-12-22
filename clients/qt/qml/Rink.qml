@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The skin's tokens (skins.json), for every view.
 QtObject {

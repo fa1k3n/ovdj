@@ -6,6 +6,11 @@
 #include <QSettings>
 #include <QStringList>
 
+/// The desk's files under its old name, RinkDJ (#136, DC-67): desktop.ini and deck.json in configDir/rinkdj, and the
+/// presets' folder documentsDir/RinkDJ, go to Puckspin's places once, when those are not there yet. The server's files
+/// are left to it. What was moved, to be told.
+QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir);
+
 class Settings : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString skin READ skin WRITE setSkin NOTIFY skinChanged)
@@ -51,7 +56,7 @@ public:
     bool deck() const { return m_deck; }
     void setDeck(bool on);
     /// The deck's skin (key `deck-skin`, LCARS by default; when there is none yet, the one the old helper kept in
-    /// ~/.config/rinkdj/deck.json). Ignores a skin that does not exist.
+    /// ~/.config/puckspin/deck.json). Ignores a skin that does not exist.
     QString deckSkin() const { return m_deckSkin; }
     void setDeckSkin(const QString &skin);
     /// The deck's brightness, 0-100 (key `deck-brightness`, 70 by default).

@@ -1,0 +1,18 @@
+# The OV DJ server (RCP) and its web screen. It plays through the user's PipeWire session, so it is a user
+# service, not a system one. The package does not enable it; to use it:
+#   systemctl --user enable --now ovdj
+#   loginctl enable-linger      # keep it running after you log out, and start it at boot without a login
+# Without linger, systemd stops the server, and the music, when the user logs out.
+# Then open http://localhost:5271/. The venue: ~/.config/ovdj/default.toml when it exists
+# (copy /usr/share/ovdj/default.toml), else that shipped one, ~/Music and this computer only; see ovdj-start.
+[Unit]
+Description=OV DJ server (RCP) and web screen, a user service (loginctl enable-linger keeps it running without a login)
+After=pipewire.service pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/libexec/ovdj/ovdj-start
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

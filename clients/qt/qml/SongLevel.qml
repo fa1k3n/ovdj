@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // A song's own level (#92), wherever it plays, Spotify too: − and + by 1 dB, a double click on the number back to 0 dB.
 // It goes on top of the pad's volume and of "make songs equally loud"; the server keeps a raised song from clipping.

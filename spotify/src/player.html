@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>RinkDJ Spotify player</title>
+<title>OV DJ Spotify player</title>
 <style>
   body { font: 15px/1.5 system-ui, sans-serif; background: #0e1d24; color: #d8e2e6; margin: 2rem; }
   #status { font-size: 1.2rem; }
@@ -10,8 +10,8 @@
 </style>
 </head>
 <body>
-<h1>RinkDJ Spotify player</h1>
-<p>RinkDJ plays Spotify through this page. Leave it open; the server starts and stops it.</p>
+<h1>OV DJ Spotify player</h1>
+<p>OV DJ plays Spotify through this page. Leave it open; the server starts and stops it.</p>
 <p id="status">Starting…</p>
 <div id="log"></div>
 <script>
@@ -160,7 +160,7 @@ async function seek(id, uri, ms) {
 
 window.onSpotifyWebPlaybackSDKReady = () => {
   player = new Spotify.Player({
-    name: "RinkDJ",
+    name: "OV DJ",
     getOAuthToken: (cb) => { freshToken().then(cb); },
     volume: 1.0,
   });
@@ -174,7 +174,7 @@ window.onSpotifyWebPlaybackSDKReady = () => {
   player.addListener("ready", ({ device_id }) => {
     deviceId = device_id;
     status("Ready");
-    log("registered with Spotify as RinkDJ");
+    log("registered with Spotify as OV DJ");
     send({ ev: "ready", device: device_id });
   });
   player.addListener("not_ready", () => { status("Offline"); send({ ev: "not_ready" }); });

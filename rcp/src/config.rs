@@ -2,7 +2,7 @@
 //! venue (channels and their outputs, ports, the media folder, OVR, the Spotify app) and nothing is built in (#47).
 //! The game type (lanes and what they hold) is not here: a screen loads it as ordinary RCP commands.
 //!
-//! The server reads `$XDG_CONFIG_HOME/rinkdj/default.toml` (`~/.config/rinkdj/default.toml`) at startup, or the
+//! The server reads `$XDG_CONFIG_HOME/ovdj/default.toml` (`~/.config/ovdj/default.toml`) at startup, or the
 //! file given with `--config`. Without one, or with no `[[channel]]` in it, it has no channels and no lanes. There is
 //! no RCP command to load a setup: changing it needs a restart. Every key may be left out; command-line options
 //! override the file. `default.example.toml` lists them all.
@@ -31,8 +31,8 @@ pub struct Config {
 pub struct Paths {
     /// The media folder. None: the server runs with a few demo clips.
     pub media: Option<PathBuf>,
-    /// Where the server keeps its own files (the media index cache). None: `$XDG_DATA_HOME/rinkdj`, or
-    /// `~/.local/share/rinkdj`.
+    /// Where the server keeps its own files (the media index cache). None: `$XDG_DATA_HOME/ovdj`, or
+    /// `~/.local/share/ovdj`.
     pub data: Option<PathBuf>,
 }
 
@@ -78,7 +78,7 @@ pub struct Channel {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputSetup {
-    /// `default` (the system's), or a device as `rinkdj-rcp --list-outputs` shows it: its id (stable over
+    /// `default` (the system's), or a device as `ovdj --list-outputs` shows it: its id (stable over
     /// reboots and re-plugging) or its description.
     pub name: String,
     /// Silence on this output from the start, while it stays open (a standby); `MIXER ch OUTPUT n MUTE OFF`
@@ -183,13 +183,42 @@ impl Config {
 
     /// The data folder, or its default.
     pub fn data(&self) -> Option<PathBuf> {
-        self.paths.data.clone().or_else(|| xdg("XDG_DATA_HOME", ".local/share").map(|d| d.join("rinkdj")))
+        self.paths.data.clone().or_else(|| xdg("XDG_DATA_HOME", ".local/share").map(|d| d.join("ovdj")))
     }
 }
 
-/// `$XDG_CONFIG_HOME/rinkdj/default.toml`, or `~/.config/rinkdj/default.toml`.
+/// `$XDG_CONFIG_HOME/ovdj/default.toml`, or `~/.config/ovdj/default.toml`.
 pub fn default_path() -> Option<PathBuf> {
-    xdg("XDG_CONFIG_HOME", ".config").map(|d| d.join("rinkdj").join(FILE))
+    xdg("XDG_CONFIG_HOME", ".config").map(|d| d.join("ovdj").join(FILE))
+}
+
+/// What the server kept under its old name, RinkDJ (#136, RP-109): its setup file and its data folder go to OV DJ's
+/// places once, when OV DJ has none of its own yet. The desk's files in the old folder are left to the desk.
+/// What was moved, to be told.
+pub fn move_old_name() -> Vec<String> {
+    move_old_name_in(xdg("XDG_CONFIG_HOME", ".config").as_deref(), xdg("XDG_DATA_HOME", ".local/share").as_deref())
+}
+
+pub fn move_old_name_in(config: Option<&Path>, data: Option<&Path>) -> Vec<String> {
+    let mut pairs = Vec::new();
+    if let Some(c) = config {
+        pairs.push((c.join("rinkdj").join(FILE), c.join("ovdj").join(FILE)));
+    }
+    if let Some(d) = data {
+        pairs.push((d.join("rinkdj"), d.join("ovdj")));
+    }
+    let mut moved = Vec::new();
+    for (old, new) in pairs {
+        if new.exists() || !old.exists() {
+            continue;
+        }
+        let done = new.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::rename(&old, &new));
+        match done {
+            Ok(()) => moved.push(format!("{} to {}", old.display(), new.display())),
+            Err(e) => eprintln!("could not move {} to {}: {e}", old.display(), new.display()),
+        }
+    }
+    moved
 }
 
 fn xdg(var: &str, under_home: &str) -> Option<PathBuf> {
@@ -280,5 +309,27 @@ mod tests {
         assert_eq!((c.channel_ids(), from), (vec![3], Some(good.clone())));
         let (c, from) = Config::find_with(None, Some(good.clone())).unwrap();
         assert_eq!((c.channel_ids(), from), (vec![3], Some(good)), "the default file when there is one");
+    }
+
+    /// Requirements: RP-109.
+    #[test]
+    fn the_files_of_the_old_name_are_moved_once() {
+        let (config, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (c, d) = (config.path(), data.path());
+        std::fs::create_dir_all(c.join("rinkdj")).unwrap();
+        std::fs::write(c.join("rinkdj/default.toml"), "venue").unwrap();
+        std::fs::write(c.join("rinkdj/desktop.ini"), "the desk's own").unwrap();
+        std::fs::create_dir_all(d.join("rinkdj")).unwrap();
+        std::fs::write(d.join("rinkdj/media.json"), "index").unwrap();
+        let moved = move_old_name_in(Some(c), Some(d));
+        assert_eq!(moved.len(), 2, "{moved:?}");
+        assert_eq!(std::fs::read_to_string(c.join("ovdj/default.toml")).unwrap(), "venue");
+        assert_eq!(std::fs::read_to_string(d.join("ovdj/media.json")).unwrap(), "index");
+        assert!(!c.join("rinkdj/default.toml").exists() && !d.join("rinkdj").exists());
+        assert!(c.join("rinkdj/desktop.ini").exists(), "the desk's files are the desk's to move");
+        // once: OV DJ's own files are never written over
+        std::fs::write(c.join("rinkdj/default.toml"), "old again").unwrap();
+        assert!(move_old_name_in(Some(c), Some(d)).is_empty());
+        assert_eq!(std::fs::read_to_string(c.join("ovdj/default.toml")).unwrap(), "venue");
     }
 }

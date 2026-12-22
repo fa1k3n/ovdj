@@ -1,5 +1,5 @@
 import QtQuick
-import RinkDJ.Core
+import Puckspin.Core
 
 // The blurred arena under a dark teal tint, behind every view; in Light a faint gray hint.
 Item {

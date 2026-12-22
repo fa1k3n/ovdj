@@ -43,7 +43,7 @@ public:
     ~StreamDeck() override;
 
     /// Makes the device when the deck goes on: by default the Stream Deck on USB, or a fake one with
-    /// RINKDJ_DECK_DEVICE=fake (the Robot tests).
+    /// PUCKSPIN_DECK_DEVICE=fake (the Robot tests).
     void setFactory(Factory f) { m_factory = std::move(f); }
     static DeckDevice *defaultDevice();
 
