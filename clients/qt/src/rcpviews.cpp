@@ -209,13 +209,15 @@ QVariantList RcpViews::sessions() const {
 static QString teamField(const QJsonValue &t, const char *key) { return t.isObject() ? t.toObject().value(key).toString() : QString(); }
 
 QVariantMap RcpViews::teams() const {
-    const QJsonObject m = m_game->match();
+    const QJsonObject m = m_game->match(), o = m_game->ovr();
+    // OVR names the teams: it feeds something, and its page is read.
+    const bool named = o.value("on").toBool() && !o.value("last_update").toString().isEmpty() && (m.value("home").isObject() || m.value("away").isObject());
     return {{"home", teamField(m.value("home"), "name")},
             {"homeCode", teamField(m.value("home"), "code")},
             {"away", teamField(m.value("away"), "name")},
             {"awayCode", teamField(m.value("away"), "code")},
             {"game", m.value("game").toString()},
-            {"ovr", m.value("ovr").toBool()}};
+            {"ovr", named}};
 }
 
 QVariantMap RcpViews::ovr() const {
@@ -232,10 +234,17 @@ QVariantMap RcpViews::ovr() const {
     if (text.startsWith("No game") && !game.isEmpty())
         text = o.value("connected").toBool() && !t.value("home").toString().isEmpty() ? QString("%1 – %2").arg(t.value("home").toString(), t.value("away").toString())
                                                                                      : QString("Game %1").arg(game);
+    const Feed time = feedOf(m_game->match(), o, "gametime"), data = feedOf(m_game->match(), o, "matchdata");
     return {{"on", o.value("on").toBool()},
             {"game", game},
             {"connected", o.value("connected").toBool()},
             {"polling", o.value("polling").toBool()},
+            {"gametime", time.adapter},
+            {"gametimeText", time.ovr() ? feedText(time) : QString()},
+            {"gametimeWarn", time.ovr() && time.state != "ok"},
+            {"matchdata", data.adapter},
+            {"matchdataText", data.ovr() ? feedText(data) : QString()},
+            {"matchdataWarn", data.ovr() && data.state != "ok"},
             {"text", text}};
 }
 
@@ -278,14 +287,16 @@ void RcpViews::chooseGame(const QString &id) {
         send("MATCH GAME " + RcpLine::quote(id), "Choose game");
 }
 
-void RcpViews::setOvr(bool on) {
-    send(QString("MATCH OVR %1").arg(on ? "ON" : "OFF"), "OVR", [this, on](const RcpMessage &m) {
+void RcpViews::setFeed(const QString &section, const QString &adapter) {
+    if (section != "gametime" && section != "matchdata")
+        return;
+    send("MATCH " + section.toUpper() + " " + adapter.toUpper(), section == "gametime" ? "Game time" : "Match data", [this, adapter](const RcpMessage &m) {
         if (m.code == 501)
             emit toast("This server is built without OVR");
         else if (!m.ok())
-            emit toast("OVR: " + reason(m));
-        else if (on && m_game->ovr().value("game").toString().isEmpty())
-            loadGames(); // on with no game chosen: the day's games, to pick one
+            emit toast("Game time and match data: " + reason(m));
+        else if (adapter == "ovr" && m_game->ovr().value("game").toString().isEmpty())
+            loadGames(); // no game chosen: the day's games, to pick one
     });
 }
 
@@ -991,9 +1002,7 @@ void RcpViews::sessionLoad(const QString &name, bool fresh) {
 
 void RcpViews::setTeams(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode) {
     send(teamsCommand(homeName, homeCode, awayName, awayCode), "Teams", [this](const RcpMessage &m) {
-        if (m.code == 403)
-            emit toast("OVR is connected: the teams come from OVR");
-        else if (!m.ok())
+        if (!m.ok())
             emit toast("Teams: " + reason(m));
         else
             emit toast("Teams set");
@@ -1039,8 +1048,8 @@ void RcpViews::changeScore(const QString &side, int delta) {
         return;
     const int n = std::max(0, m_game->score().value(side).toInt() + delta);
     send(QString("MATCH SET %1 %2").arg(side.toUpper()).arg(n), "Score", [this](const RcpMessage &m) {
-        if (m.code == 403)
-            emit toast("OVR is connected: the score comes from OVR");
+        if (!m.ok())
+            emit toast("Score: " + reason(m));
     });
 }
 
@@ -1050,9 +1059,7 @@ void RcpViews::periodNext() {
         return; // overtime: no further
     const int next = p.toInt() + 1;
     send(QString("MATCH SET PERIOD %1").arg(std::min(next, 4)), "Period", [this](const RcpMessage &m) {
-        if (m.code == 403)
-            emit toast("OVR is connected: the period comes from OVR");
-        else if (!m.ok())
+        if (!m.ok())
             emit toast("Period: " + reason(m));
     });
 }

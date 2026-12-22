@@ -19,7 +19,7 @@ use ovdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
-use crate::game::Game;
+use crate::game::{Adapters, DataAdapter, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, Piece};
 
 /// The format of the files; a file says which one it has.
@@ -150,6 +150,15 @@ pub struct SavedMixer {
     pub loudness: Option<f64>,
 }
 
+/// What feeds the game time and the match data, as last switched; null: nothing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedAdapters {
+    #[serde(default)]
+    pub gametime: Option<TimeAdapter>,
+    #[serde(default)]
+    pub matchdata: Option<DataAdapter>,
+}
+
 /// DATA/rcp-state.json.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct State {
@@ -162,9 +171,12 @@ pub struct State {
     pub base: String,
     #[serde(default)]
     pub mixer: BTreeMap<u32, SavedMixer>,
-    /// The OVR connection on or off (`MATCH OVR`, #40); not in sessions. A file from before it has none: the
-    /// server then starts with `--ovr`'s value, as at the first start.
+    /// What feeds the game time and the match data (#191); not in sessions. A file without: as at the first start,
+    /// what `default.toml` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adapters: Option<SavedAdapters>,
+    /// Only read, from a file from before #191: the OVR connection on (it fed both) or off.
+    #[serde(default, skip_serializing)]
     pub ovr: Option<bool>,
     /// Each song's own in and out points (#122); not in sessions: they belong to the songs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -178,6 +190,14 @@ pub struct State {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub uncovered: BTreeSet<String>,
     pub show: Show,
+}
+
+impl State {
+    /// The adapters saved, if any.
+    pub fn adapters(&self) -> Option<Adapters> {
+        let old = self.ovr.map(|on| if on { OVR } else { (None, None) });
+        self.adapters.as_ref().map(|a| (a.gametime, a.matchdata)).or(old)
+    }
 }
 
 /// DATA/sessions/NAME.rcp.json.
@@ -364,14 +384,11 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
 /// The match's own values into the game: the game followed, then the values set by hand.
 pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     let events = game.apply(&MatchOp::Game(m.game.clone())).map(|(_, e)| e).unwrap_or_default();
-    // While OVR is connected its data rules.
-    if !game.connected {
-        game.score = m.score;
-        game.period = m.period;
-        game.clock = m.clock.clone();
-        game.final_ = false;
+    // While OVR gives the game time, its data rules.
+    if game.gametime.is_none() || !game.connected {
+        game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
     }
-    // Names by hand are shown only while OVR names no teams, so they can come back as they were.
+    // OVR's names come before those by hand while it feeds a section, so they can come back as they were.
     game.hand = (m.home.as_ref().map(SavedTeam::team), m.away.as_ref().map(SavedTeam::team));
     events
 }
@@ -811,7 +828,8 @@ mod tests {
             session: Some("Final".into()),
             base: String::new(),
             mixer: mixer(&c),
-            ovr: Some(true),
+            adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
+            ovr: None,
             points: BTreeMap::new(),
             gains: BTreeMap::new(),
             check: BTreeSet::new(),

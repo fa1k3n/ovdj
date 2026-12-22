@@ -146,6 +146,8 @@ public:
     Q_INVOKABLE int sheetHeight(int stageH, int windowH) const;
     Q_INVOKABLE void toggleScoreEditor();
     Q_INVOKABLE void closeScoreEditor();
+    /// The game time by hand from now on (`MATCH GAMETIME OFF`, #191), from what it is: no adapter feeds it.
+    Q_INVOKABLE void scoreByHand();
     Q_INVOKABLE void editScore(const QString &side, int delta);
     /// Plays slot pad n (F1–F8).
     Q_INVOKABLE void tapSlot(int n);
