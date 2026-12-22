@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the Puckspin RPMs for a Fedora release in a container: packaging/build-rpm.sh [44|45 ...]
-# The RPMs end up in dist/. Needs podman, not root.
+# The RPMs end up in dist/. Needs podman, not root. On an aarch64 computer: the box alone (ovdj).
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/dist"

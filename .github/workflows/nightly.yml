@@ -1,4 +1,6 @@
-# Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly". A night without new commits is skipped.
+# Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly": puckspin for x86_64, and ovdj, the box alone, for
+# aarch64 (a Raspberry Pi, #146). A night without new commits is skipped. Started by hand on a branch, it builds and checks
+# the RPMs, and publishes nothing.
 name: Nightly RPMs
 on:
   schedule:
@@ -32,7 +34,15 @@ jobs:
       fail-fast: false
       matrix:
         fedora: [44, 45]
-    runs-on: ubuntu-latest
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            package: puckspin
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            package: ovdj
+    runs-on: ${{ matrix.runner }}
     container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
     steps:
       - name: Tools
@@ -44,15 +54,23 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           packaging/rpmbuild-here.sh dist "$(date -u +%Y%m%d)git$(git rev-parse --short HEAD)"
-      - name: The RPM holds the RCP server, its web screen and service, and the desktop client
-        run: packaging/check-rpm.sh dist/puckspin-[0-9]*.x86_64.rpm
+      - name: The RPM holds the RCP server, its web screen and service, and on x86_64 the desktop client
+        run: packaging/check-rpm.sh dist/${{ matrix.package }}-[0-9]*.${{ matrix.arch }}.rpm
+      - name: It installs, and the server starts
+        run: |
+          dnf -y -q install ./dist/${{ matrix.package }}-[0-9]*.${{ matrix.arch }}.rpm
+          packaging/check-start.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: rpms-fc${{ matrix.fedora }}
-          path: dist/*.rpm
+          name: rpms-fc${{ matrix.fedora }}-${{ matrix.arch }}
+          # the source RPM is the same for both: x86_64 has it
+          path: |
+            dist/*.${{ matrix.arch }}.rpm
+            ${{ matrix.arch == 'x86_64' && 'dist/*.src.rpm' || '' }}
 
   publish:
     needs: rpm
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -72,7 +90,7 @@ jobs:
             done
           else
             gh release create nightly -R "$R" --target "$GITHUB_SHA" --prerelease --title "Nightly" \
-              --notes "Built every night from main, when it has changed. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44)."
+              --notes "Built every night from main, when it has changed."
           fi
-          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44)."
+          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44). A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-*.fc45.aarch64.rpm (or fc44)."
           gh release upload nightly rpms/*.rpm -R "$R" --clobber

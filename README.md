@@ -83,6 +83,9 @@ server with `--rcp HOST[:PORT]` or in Setup › Server.
 Spotify can shut off an app or an account that breaks them. Use your own files at games, with the licences your arena
 needs for them. Puckspin is not made or approved by Spotify.
 
+It does not play on a Raspberry Pi or another ARM computer: Firefox for Linux has no Widevine there. Setup says so, and
+the music folder plays as usual.
+
 It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI
 `http://127.0.0.1:8898/login`, start `ovdj` once with `--spotify-client-id <Client ID>`, then log in under Setup ›
 Spotify. The server runs Spotify's web player in a browser without a window and takes its sound into the mix. See
@@ -110,6 +113,16 @@ folder and `address = "0.0.0.0"` for screens on other computers; without it the 
 media folder `~/Music`, only this computer can connect (ports 5270 and 5271), and OVR feeds the game time and the match data at the
 first start; after that it stays as Setup › Game time and match data left it (saved in the state). Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
 `systemctl --user edit ovdj`, then `ExecStart=` and `ExecStart=/usr/libexec/ovdj/ovdj-start --game ID`.
+
+## On a Raspberry Pi
+
+A 64-bit Raspberry Pi with Fedora can be the box; the desk runs on another computer. For it there is an RPM of the box
+alone, `ovdj-….aarch64.rpm` (the server, its web screen and the user service, without Puckspin), in the
+[nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly):
+
+    sudo dnf install ./ovdj-*.fc45.aarch64.rpm
+
+It is set up and started as above. Spotify does not play there.
 
 ## On the laptop (development)
 

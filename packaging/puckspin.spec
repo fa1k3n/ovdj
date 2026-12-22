@@ -1,5 +1,11 @@
 # Puckspin: the RCP server with its web screen and the desktop client (which drives the Stream Deck) in one package.
+# On aarch64 (a Raspberry Pi, #146) only the box is built: the package ovdj, the server and its web screen without the desk.
 # Build: packaging/build-rpm.sh (in a container of the Fedora release to build for).
+%ifarch aarch64
+%bcond desk 0
+%else
+%bcond desk 1
+%endif
 %global debug_package %{nil}
 # ovdj, the RCP server, with what a real install needs: the network edges, sound, the media folder,
 # following OVR and Spotify
@@ -16,19 +22,23 @@ Source0:        %{name}-%{version}.tar.gz
 # the package was called rinkdj before (#136)
 Obsoletes:      rinkdj < 0.2
 Provides:       rinkdj = %{version}-%{release}
+# the box is in here too
+Provides:       ovdj = %{version}-%{release}
 
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc-c++
 BuildRequires:  cmake
-BuildRequires:  ninja-build
 BuildRequires:  alsa-lib-devel
+BuildRequires:  pkgconfig
+%if %{with desk}
+BuildRequires:  ninja-build
 # the Stream Deck, driven by the desktop client: hidapi (hidraw)
 BuildRequires:  hidapi-devel
-BuildRequires:  pkgconfig
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  desktop-file-utils
+%endif
 BuildRequires:  systemd-rpm-macros
 Requires:       hidapi
 # the Stream Deck's Solarized keys are drawn in Noto Sans
@@ -47,6 +57,23 @@ the venue's sound system and serves every screen over RCP; this package holds it
 ovdj (not enabled by default), and Puckspin, the desk (Qt),
 which also drives a Stream Deck.
 
+%if %{without desk}
+%package -n ovdj
+Summary:        Music for hockey games: the OV DJ server and its web screen
+# the program GPL-3.0-only; the web screen's Barlow font OFL-1.1
+License:        GPL-3.0-only AND OFL-1.1
+# every sound goes through PipeWire's PulseAudio server; a small install (Fedora Server, Minimal) has none.
+# No Firefox: it has no Widevine on ARM, so Spotify does not play there.
+Recommends:     pipewire-pulseaudio
+Recommends:     wireplumber
+
+%description -n ovdj
+OV DJ is the box at the venue that plays the music at hockey games into the
+venue's sound system and serves every screen over RCP. This package holds the
+server (ovdj) with its web screen, as the user service ovdj (not enabled by
+default). The desk, Puckspin, runs on another computer.
+%endif
+
 %prep
 %autosetup
 # two README.md would land on the same path in the doc folder
@@ -57,18 +84,21 @@ cp clients/rcp-web/fonts/OFL.txt OFL-Barlow.txt
 %build
 # the RCP server
 cargo build --release --locked -p ovdj --features %{rcp_features}
+%if %{with desk}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
+%endif
 
 %check
 cargo test --release --locked --workspace
 cargo test --release --locked -p ovdj --features %{rcp_features}
+%if %{with desk}
 cd %{__cmake_builddir}
 QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
+%endif
 
 %install
 install -Dm755 target/release/ovdj %{buildroot}%{_bindir}/ovdj
-%cmake_install
 # the RCP web screen, without its development tools (dev/: the fake server and the tests)
 mkdir -p %{buildroot}%{_datadir}/ovdj/rcp-web
 cp -a clients/rcp-web/. %{buildroot}%{_datadir}/ovdj/rcp-web/
@@ -81,26 +111,39 @@ install -Dm755 packaging/ovdj-start %{buildroot}%{_libexecdir}/ovdj/ovdj-start
 sed -i 's|/usr/share/ovdj/|%{_datadir}/ovdj/|' %{buildroot}%{_libexecdir}/ovdj/ovdj-start
 install -Dm644 packaging/ovdj.service %{buildroot}%{_userunitdir}/ovdj.service
 sed -i 's|^ExecStart=.*|ExecStart=%{_libexecdir}/ovdj/ovdj-start|' %{buildroot}%{_userunitdir}/ovdj.service
+%if %{with desk}
+%cmake_install
 install -Dm644 packaging/puckspin.desktop %{buildroot}%{_datadir}/applications/puckspin.desktop
 install -Dm644 assets/puckspin.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/puckspin.svg
 install -Dm644 assets/puckspin-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/puckspin.png
 install -Dm644 assets/puckspin-64.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/puckspin.png
 install -Dm644 packaging/60-puckspin-streamdeck.rules %{buildroot}%{_udevrulesdir}/60-puckspin-streamdeck.rules
 desktop-file-validate %{buildroot}%{_datadir}/applications/puckspin.desktop
+%endif
 
+%if %{with desk}
 %files
-%license LICENSE clients/qt/fonts/OFL.txt OFL-Barlow.txt
-%doc README.md README-desktop.md README-rcp.md
-%{_bindir}/ovdj
-%{_libexecdir}/ovdj/
+%license clients/qt/fonts/OFL.txt
+%doc README-desktop.md
 %{_bindir}/puckspin
-%{_datadir}/ovdj/
 %{_datadir}/applications/puckspin.desktop
 %{_datadir}/icons/hicolor/*/apps/puckspin.*
-%{_userunitdir}/ovdj.service
 %{_udevrulesdir}/60-puckspin-streamdeck.rules
+%else
+%files -n ovdj
+%endif
+# the box
+%license LICENSE OFL-Barlow.txt
+%doc README.md README-rcp.md
+%{_bindir}/ovdj
+%{_libexecdir}/ovdj/
+%{_datadir}/ovdj/
+%{_userunitdir}/ovdj.service
 
 %changelog
+* Tue Dec 22 2026 Puckspin <noreply@users.noreply.github.com> - 0.1.0-3
+- On aarch64 the box alone, as the package ovdj (#146)
+
 * Tue Dec 22 2026 Puckspin <noreply@users.noreply.github.com> - 0.1.0-2
 - RinkDJ is now Puckspin (the desk, puckspin) and OV DJ (the server, ovdj) (#136)
 
