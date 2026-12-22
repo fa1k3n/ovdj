@@ -289,7 +289,9 @@ fn local(ip: IpAddr) -> bool {
 
 /// The names this machine goes by: its host name, and the same with `.local` (mDNS).
 fn host_names() -> Vec<String> {
-    let h = std::fs::read_to_string("/proc/sys/kernel/hostname").or_else(|_| std::fs::read_to_string("/etc/hostname")).unwrap_or_default();
+    let h = std::env::var("COMPUTERNAME").ok().filter(|_| cfg!(windows)).unwrap_or_else(|| {
+        std::fs::read_to_string("/proc/sys/kernel/hostname").or_else(|_| std::fs::read_to_string("/etc/hostname")).unwrap_or_default()
+    });
     let h = h.trim().trim_end_matches(".local").to_ascii_lowercase();
     if h.is_empty() { Vec::new() } else { vec![format!("{h}.local"), h] }
 }

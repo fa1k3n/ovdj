@@ -55,12 +55,12 @@ fn write(path: &Path, bytes: &[u8], backup: bool, private: bool) -> std::io::Res
         if backup {
             // For a moment only the backup exists; `load` falls back to it. No file yet (or another writer
             // moved it a moment ago) is fine.
-            match std::fs::rename(path, backup_of(path)) {
+            match rename(path, &backup_of(path)) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
                 _ => {}
             }
         }
-        std::fs::rename(&tmp, path)?;
+        rename(&tmp, path)?;
         sync_dir(path);
         Ok(())
     })();
@@ -68,6 +68,20 @@ fn write(path: &Path, bytes: &[u8], backup: bool, private: bool) -> std::io::Res
         let _ = std::fs::remove_file(&tmp);
     }
     res
+}
+
+/// Windows refuses to rename a file, or over one, while another program has it open, as a virus scanner or the search
+/// index does for a moment after each write: then again, for 2 s at most.
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let began = std::time::Instant::now();
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied && began.elapsed().as_secs() < 2 => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            r => return r,
+        }
+    }
 }
 
 fn sync_dir(path: &Path) {

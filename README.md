@@ -104,7 +104,7 @@ linger to run without a login:
 
 Without linger, systemd stops the server, and the music, when the user logs out. Spotify also needs Firefox,
 `pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them. Spotify runs on Linux only so
-far. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
+far; elsewhere Setup says that it is off. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
 `spotify/src/browser.rs`).
 
 Then open http://localhost:5271/. Its venue (`packaging/ovdj-start`): with `~/.config/ovdj/default.toml`
