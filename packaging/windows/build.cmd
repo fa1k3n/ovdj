@@ -1,6 +1,6 @@
 @echo off
 rem Builds Puckspin, the desk, on Windows, runs its unit tests and makes its installer in dist\ (#143).
-rem   packaging\windows\build.cmd QT [VERSION]     QT: such as C:\Qt\6.12.1\msvc2022_64
+rem   packaging\windows\build.cmd QT [VERSION]     QT: such as C:\Qt\6.10.3\msvc2022_64
 rem Needs Visual Studio's C++ tools, CMake, Ninja and Inno Setup 6.
 setlocal
 if "%~1"=="" (echo usage: build.cmd QT [VERSION] & exit /b 2)
