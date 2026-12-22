@@ -31,6 +31,8 @@ int main(int argc, char **argv) {
     app.setOrganizationName("puckspin");
     app.setApplicationName("desktop");
     app.setApplicationDisplayName("Puckspin");
+    // the window belongs to puckspin.desktop: its icon in the task switcher and the dock (Wayland app id)
+    app.setDesktopFileName("puckspin");
     app.setApplicationVersion(PROJECT_VERSION_STRING);
     app.setWindowIcon(QIcon(":/assets/puckspin-256.png"));
     // the files of the old name, once (#136), before anything reads them

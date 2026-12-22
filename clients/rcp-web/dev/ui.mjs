@@ -404,7 +404,7 @@ try {
     assert.ok((await padCheck()).row);
   });
 
-  await check('RW-19 Setup › Screen › Pad text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
+  await check('RW-19 Setup › Screen › Shortcut text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
     const fit = () => page.evaluate(() => {
       const bad = [];
       for (const pad of document.querySelectorAll('#pads .pad, #presets:not([hidden]) .ppad:not([hidden])')) {
@@ -600,7 +600,7 @@ try {
     await page.click('#nav-game');
     await hook('/fake/nolanes');
     await page.waitForSelector('#nosetup:not([hidden]) [data-loadstd]');
-    assert.match(await page.textContent('#nosetup'), /^No pads set up yet/);
+    assert.match(await page.textContent('#nosetup'), /^No shortcuts set up yet/);
     await shot('gametype-empty');
     await page.click('[data-loadstd]');
     await page.waitForSelector('[data-key="pad:1-60"]');
@@ -616,7 +616,7 @@ try {
   await check('RW-22 Setup › Game type: a preview, then load; refused while music plays; save as a file; a bad file says why', async () => {
     await page.click('#nav-setup'); await page.click('[data-page=gametype]');
     await page.waitForSelector('[data-gtload="f10-poolspel.json"]');
-    assert.match(await page.textContent('#gtnowtxt'), /6 pads, 1 sound effect/);
+    assert.match(await page.textContent('#gtnowtxt'), /6 shortcuts, 1 sound effect/);
     // The music plays: the preview says to stop it first, and Load is off.
     await hook('/fake/play?lane=1-20&clip=pause/organ-loop');
     await sleep(300);
@@ -637,7 +637,7 @@ try {
     await page.click('[data-gtconfirm]');
     await page.waitForFunction(() => /LOADED/.test(document.getElementById('gtprev').textContent));
     assert.match(await page.textContent('#gtprev'), /warmup\/arena-anthem/);
-    await page.waitForFunction(() => /5 pads, 0 sound effects/.test(document.getElementById('gtnowtxt').textContent));
+    await page.waitForFunction(() => /5 shortcuts, 0 sound effects/.test(document.getElementById('gtnowtxt').textContent));
     assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer|GAMETYPE/i, 'RW-01: no lanes, channels or RCP words on show');
     // Save this setup: the server's GAMETYPE GET, kept as a file.
     await page.fill('#gtname', 'Pool day');

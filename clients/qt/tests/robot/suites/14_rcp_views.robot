@@ -410,6 +410,26 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     RCP Send    CLEAR 1-50 PLAN 1
     RCP Send    POINTS goals/rock-the-rink OUT NONE
 
+The Timeline Has The Lane's Switches
+    [Tags]    DC-68
+    Go To    planning
+    Click    plan-view-timeline
+    # the same switches as the covers, under the lane's name: they set the lane
+    Item Property Should Be    tl-1-40-shuffle    on    false
+    Click    tl-1-40-shuffle
+    RCP Log Should Contain    → LANE SET 1-40 SHUFFLE ON
+    Item Property Should Be    tl-1-40-shuffle    on    true
+    Click    tl-1-40-loop
+    RCP Log Should Contain    → LANE SET 1-40 LOOP ON
+    Click    tl-1-40-hold
+    RCP Log Should Contain    → LANE SET 1-40 HOLD ON
+    Item Property Should Be    tl-1-40-hold    on    true
+    # the covers show the same
+    Click    plan-view-covers
+    Item Property Should Be    plan-1-40-shuffle    on    true
+    Item Property Should Be    plan-1-40-hold    on    true
+    RCP Send    LANE SET 1-40 SHUFFLE OFF LOOP OFF HOLD OFF
+
 A Song Has Its Own Level
     [Tags]    DC-66    RP-108
     Go To    tracks
@@ -546,7 +566,7 @@ The Songs Are Made Equally Loud From Setup
 A Game Type Is Previewed Then Loaded
     [Tags]    DC-42    DC-43
     Go To    gametype
-    Text Should Contain    gametype-now    7 pads, 0 sound effects
+    Text Should Contain    gametype-now    7 shortcuts, 0 sound effects
     Should Be Disabled    gt-save
     Click    gt-load
     Text Should Contain    gt-file-1    Normal match
@@ -561,7 +581,7 @@ A Game Type Is Previewed Then Loaded
     Click    gametype-confirm
     RCP Log Should Contain    → GAMETYPE LOAD {
     Text Should Be    gametype-preview-head    Loaded
-    Text Should Contain    gametype-now    9 pads, 4 sound effects
+    Text Should Contain    gametype-now    9 shortcuts, 4 sound effects
     Text Should Be    gt-name-now    Normal match
     Click    gametype-cancel
     Should Not Be Visible    gametype-preview
@@ -582,14 +602,14 @@ On A Server With No Pads In-game Loads The Standard Game Type In One Click
     [Tags]    DC-42
     RCP Send    GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Empty","lanes":[]}
     Go To    in-game
-    Text Should Be    rcp-nosetup-text    No pads set up yet
+    Text Should Be    rcp-nosetup-text    No shortcuts set up yet
     Take Screenshot    ingame-no-pads
     Click    rcp-loadstd
     Should Not Be Visible    rcp-nosetup
     Text Should Be    rcp-pad-name-1-60    Home goal
     Should Be Visible    rcp-preset-2-10
     Go To    gametype
-    Text Should Contain    gametype-now    6 pads, 1 sound effect
+    Text Should Contain    gametype-now    6 shortcuts, 1 sound effect
 
 The Pads Are Edited And Saved As A Preset
     [Tags]    DC-53    DC-54

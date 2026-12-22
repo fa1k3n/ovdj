@@ -93,7 +93,7 @@
     <div class="pages">
       <section class="page" data-page="gametype">
         <div class="sp-h">Game type</div>
-        <div class="sp-s">The pads of a game and the songs prepared on them. Load one before the game, save yours to use again next week.</div>
+        <div class="sp-s">The shortcuts of a game and the songs prepared on them. Load one before the game, save yours to use again next week.</div>
         <div id="gtprev"></div>
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>Now</b><span id="gtnowtxt"></span></div></div>
@@ -105,7 +105,7 @@
             <input type="file" id="gtfile" accept=".json,application/json" hidden><button class="btnx" id="gtchoose">Choose a file…</button></div>
         </div>
         <div class="card setcard">
-          <div class="srow"><div class="lbl"><b>Save this setup</b><span>The pads, their colours and settings, and the songs on them, as a file.</span></div>
+          <div class="srow"><div class="lbl"><b>Save this setup</b><span>The shortcuts, their colours and settings, and the songs on them, as a file.</span></div>
             <input class="txt" id="gtname" maxlength="60" placeholder="My game type"><button class="btnx" id="gtsave">Save file</button></div>
         </div>
       </section>
@@ -135,7 +135,7 @@
       </section>
       <section class="page" data-page="presets" hidden>
         <div class="sp-h">Sound effects</div>
-        <div class="sp-s">The small pads under the big ones on In-game. Each plays one sound; a tap while it plays stops it. They show when there is room.</div>
+        <div class="sp-s">The small shortcuts under the big ones on In-game. Each plays one sound; a tap while it plays stops it. They show when there is room.</div>
         <div class="card setcard" id="presetlist"></div>
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>Add a sound effect</b><span>A name and a sound from the media folder.</span></div>
@@ -149,7 +149,7 @@
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>Skin</b><span>Solarized light is easier to read in bright light.</span></div>
             <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Solarized light</button></div></div>
-          <div class="srow"><div class="lbl"><b>Pad text</b><span>The size of the names and songs on the pads.</span></div>
+          <div class="srow"><div class="lbl"><b>Shortcut text</b><span>The size of the names and songs on the shortcuts.</span></div>
             <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
           <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this screen can ask first or switch to the standby at once. Switching back is always yours, with one button.
             <small class="help">The standby is set on the server (default.toml). A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
@@ -162,7 +162,7 @@
 
 <div class="drawer" id="drawer" hidden>
   <div class="dhead"><b>Media</b><button class="btn x" id="dclose">Close ✕</button></div>
-  <label class="dl">Pad <select id="dlane"></select></label>
+  <label class="dl">Shortcut <select id="dlane"></select></label>
   <div class="dsub">Cued and coming up</div>
   <ol class="queue" id="dqueue"></ol>
   <div class="dsub">Library <input id="dfilter" placeholder="Filter"></div>

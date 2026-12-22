@@ -248,7 +248,7 @@ Item {
                 Toggle { objectName: "toggle-covers"; on: AppSettings.covers; text: qsTr("Cover art"); onToggled: AppSettings.covers = !AppSettings.covers }
                 // the size of the names and songs on In-game's pads (DC-32), with an RCP server
                 Row { spacing: 8; visible: true
-                    Txt { text: qsTr("Pad text"); anchors.verticalCenter: parent.verticalCenter; width: 90 }
+                    Txt { text: qsTr("Shortcut text"); anchors.verticalCenter: parent.verticalCenter; width: 90 }
                     Repeater {
                         model: [["small", qsTr("Small")], ["medium", qsTr("Medium")], ["large", qsTr("Large")]]
                         Btn { required property var modelData

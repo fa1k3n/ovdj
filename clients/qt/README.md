@@ -65,7 +65,7 @@ In-game is the RCP screen in the reference look of the approved mockups (`design
 - `RcpGame` (`src/rcpgame.*`) is the screen's model on `RcpClient`: what it shows, from the server's state and events only, and what its presses send. A press with no reply in 3 s is marked "Not delivered"; pressed again, it goes with the same REQ id. The rules are in `src/rcprules.*`, the same as the web screen's.
 - Its lists are `KeyedModel`s (`src/keyedmodel.*`). Rows are kept across updates, so a tap is never lost to a redraw (#12).
 - Covers, team crests and the arena picture are drawn in C++ (`src/rcpart.*`), so they show with every scene graph backend. The Barlow font and the arena picture come from `clients/rcp-web`.
-- The QML is `qml/RcpInGame.qml` and the `Rcp*.qml` parts. The look's tokens are in `RcpLook.qml`: Dark and Light. Pad text (Small, Medium, Large) is set in Settings › Look.
+- The QML is `qml/RcpInGame.qml` and the `Rcp*.qml` parts. The look's tokens are in `RcpLook.qml`: Dark and Light. Shortcut text (Small, Medium, Large) is set in Settings › Look.
 - To try it with a game from OVR without a server: `node clients/rcp-web/dev/fake.mjs --tcp 5280`, then `puckspin --rcp 127.0.0.1:5280`.
 
 ### The RCP terminal

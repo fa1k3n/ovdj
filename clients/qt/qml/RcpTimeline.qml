@@ -651,8 +651,24 @@ Item {
                         visible: t.naming !== row.s.addr
                         x: 16; width: 112; anchors.verticalCenter: parent.verticalCenter; spacing: 1
                         Txt { width: parent.width; text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
-                        Txt { visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
-                              text: row.s.auto ? qsTr("Runs by itself") : row.s.mixes.length ? "" : qsTr("Empty") }
+                        // what the switch under the mouse does, else what is on the lane
+                        Txt { objectName: row.objectName + "-note"; visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
+                              text: mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                                  : kept.over ? (row.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
+                                  : again.over ? (row.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
+                                  : row.s.auto ? qsTr("Runs by itself") : row.s.mixes.length ? "" : qsTr("Empty") }
+                        Item { visible: modes.visible; width: 1; height: 2 }
+                        // the lane's switches, as in the covers (#151)
+                        Row {
+                            id: modes
+                            // their icons are not clipped by the list (Qt's Shape): shown while the lane's middle is in sight
+                            visible: row.s.addr !== "" && t.tall >= 56 && row.y + row.height / 2 + 12 > rows.contentY
+                                     && row.y + row.height / 2 + 12 < rows.contentY + rows.height
+                            spacing: 5
+                            LaneMode { id: mixed; addr: row.s.addr; objectName: row.objectName + "-shuffle"; flag: "SHUFFLE"; on: !!row.s.shuffle; icon: "shuffle" }
+                            LaneMode { id: again; addr: row.s.addr; objectName: row.objectName + "-loop"; flag: "LOOP"; on: !!row.s.loop; icon: "loop" }
+                            LaneMode { id: kept; addr: row.s.addr; objectName: row.objectName + "-hold"; flag: "HOLD"; on: !!row.s.hold; icon: "carry" }
+                        }
                     }
                     // the lower edge: every lane's height
                     MouseArea {
