@@ -1,0 +1,55 @@
+# The OV DJ kit
+
+A small box that plays the music at a hockey game. You run it from a phone, a tablet or a laptop.
+
+## Play a goal song
+
+1. **Sound:** plug the kit's USB sound card into the loudspeaker or the mixer.
+2. **Power:** plug the kit in and wait about a minute.
+3. **Wi-Fi:** on your phone, join the network **OV DJ**. The password is on the label. The phone may say that the network
+   has no internet: stay on it.
+4. **Screen:** open **http://ovdj.local**. If it does not open, open **http://10.42.0.1**.
+5. **Play:** press **Home goal**. Press **Stop music** to fade it out.
+
+The songs on it are samples, made for the kit and free to use anywhere.
+
+## Your own music
+
+Copy your songs to the folder `/home/ovdj/Music` on the kit, in folders of your own if you like. They show in Media within
+a few seconds; add them to a shortcut there. MP3, FLAC, WAV, Ogg, Opus and M4A play. Playing music for an audience needs
+the licences of your arena. Spotify does not play on the kit.
+
+## When something is wrong
+
+| | |
+|---|---|
+| No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
+| The screen asks for a PIN | `sudo ovdj-kit pin` shows it. A screen that is in shows it too: ⋯ › Pair another screen. |
+| The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
+| Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |
+
+## Make a kit
+
+| Part | About, in December 2026 |
+|---|---|
+| Raspberry Pi 4, 2 GB or more | 600–900 kr |
+| Its power supply, USB-C, 5 V 3 A | 150 kr |
+| A USB sound card, such as Behringer UCA202 or UFO202 | 200 kr |
+| A microSD card, 32 GB or more, and a case | look in the shop |
+
+The sound card matters: Fedora does not list the Pi's own headphone jack as supported. HDMI works.
+
+1. Write Fedora's 64-bit ARM image to the card, on another Fedora computer:
+   `sudo arm-image-installer --image=FEDORA.raw.xz --target=rpi4 --media=/dev/sdX --resizefs`
+   (`sdX` is the card: everything on it is erased).
+2. Start the Pi with it, make a user and connect the Pi to the internet with a cable.
+3. Copy the two packages from the [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly) and install them:
+   `sudo dnf install ./ovdj-*.rpm`
+4. `sudo ovdj-kit setup --country SE` (your own country: it decides which Wi-Fi channels are allowed).
+5. Write what it shows on a label: the network, the password and the address. `sudo ovdj-kit label` shows it again.
+
+`sudo ovdj-kit setup` can be run again at any time, for instance with `--name` or `--password`. It keeps the songs and the
+shortcuts.
+
+**On the venue's network instead:** `sudo ovdj-kit wifi join "Name of the network"`. The kit makes its own network again
+if it cannot join, or where that network is not there. `sudo ovdj-kit wifi own` goes back.
