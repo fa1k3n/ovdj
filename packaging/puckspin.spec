@@ -11,7 +11,7 @@ Release:        %{?nightly:0.%{nightly}}%{!?nightly:1}%{?dist}
 Summary:        Music for hockey games: the OV DJ server, its web screen and the Puckspin desk
 # the program GPL-3.0-only; the Antonio font OFL-1.1 (reserved name), the web screen's Barlow font OFL-1.1
 License:        GPL-3.0-only AND OFL-1.1-RFN AND OFL-1.1
-URL:            https://github.com/fa1k3n/puckspin
+URL:            https://github.com/fa1k3n/ovdj
 Source0:        %{name}-%{version}.tar.gz
 # the package was called rinkdj before (#136)
 Obsoletes:      rinkdj < 0.2
