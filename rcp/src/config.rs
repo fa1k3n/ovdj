@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::game::{Adapters, DataAdapter, OVR, TimeAdapter};
+
 /// The file's name in the config folder.
 pub const FILE: &str = "default.toml";
 
@@ -24,7 +26,30 @@ pub struct Config {
     pub channels: Vec<Channel>,
     pub spotify: Spotify,
     pub ovr: Ovr,
+    pub gametime: GameTimeSection,
+    pub matchdata: MatchDataSection,
 }
+
+/// What feeds the game time (#191): one adapter, a table named by its type (`[gametime.ovr]`) with its own settings, as
+/// a consumer in CasparCG's channel. No table: no adapter. Only for the first start, before there is a saved state; later
+/// ones keep what `MATCH GAMETIME` switched to.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GameTimeSection {
+    pub ovr: Option<OvrFeed>,
+}
+
+/// What feeds the match data: `[matchdata.ovr]`, or nothing. As [`GameTimeSection`].
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MatchDataSection {
+    pub ovr: Option<OvrFeed>,
+}
+
+/// OVR as an adapter: nothing of its own to set, as what is OVR's is once in `[ovr]`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OvrFeed {}
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -105,17 +130,34 @@ pub struct Spotify {
     pub client_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+/// OVR's own settings, whichever sections it feeds.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Ovr {
-    /// The OVR connection on at the first start, before there is a saved state (needs the `ovr` feature); later
-    /// starts keep what `MATCH OVR ON|OFF` set. `--ovr`
-    pub follow: bool,
+    /// The district whose games `MATCH GAMES` lists, its number on the site.
+    pub district: u32,
     /// The game to follow, its id on the site; else a screen picks one with `MATCH GAME ID`. `--game`
     pub game: Option<String>,
+    /// Only for a file from before #191: true is `[gametime.ovr]` and `[matchdata.ovr]`.
+    pub follow: bool,
+}
+
+impl Default for Ovr {
+    fn default() -> Self {
+        // 15 is Stockholm.
+        Ovr { district: 15, game: None, follow: false }
+    }
 }
 
 impl Config {
+    /// What feeds the game time and the match data at the first start.
+    pub fn adapters(&self) -> Adapters {
+        if self.ovr.follow {
+            return OVR;
+        }
+        (self.gametime.ovr.as_ref().map(|_| TimeAdapter::Ovr), self.matchdata.ovr.as_ref().map(|_| DataAdapter::Ovr))
+    }
+
     /// The file's text to settings; an error names the line and the key.
     pub fn parse(text: &str) -> Result<Config, String> {
         let c: Config = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
@@ -236,6 +278,7 @@ mod tests {
         let c = Config::parse(include_str!("../default.example.toml")).unwrap();
         assert_eq!(c.paths, Paths::default(), "it can ship as it is: no media folder that may be missing");
         assert_eq!(c.rcp.tcp_port, 5270);
+        assert_eq!((c.adapters(), &c.ovr), ((None, None), &Ovr::default()));
         assert!(c.rcp.origins.is_empty());
         assert_eq!(c.channel_ids(), [1, 2]);
         assert!(c.channels.iter().all(|c| c.outputs() == [OutputSetup { name: "default".into(), muted: false }] && !c.mono));
@@ -309,6 +352,35 @@ mod tests {
         assert_eq!((c.channel_ids(), from), (vec![3], Some(good.clone())));
         let (c, from) = Config::find_with(None, Some(good.clone())).unwrap();
         assert_eq!((c.channel_ids(), from), (vec![3], Some(good)), "the default file when there is one");
+    }
+
+    /// Requirements: RP-116.
+    #[test]
+    fn an_adapter_is_a_table_named_by_its_type_under_its_section() {
+        let of = |text: &str| Config::parse(text).unwrap().adapters();
+        let (time, data) = OVR;
+        assert_eq!(of(""), (None, None), "left out: no adapter");
+        assert_eq!(of("[gametime]\n[matchdata]\n"), (None, None));
+        assert_eq!(of("[matchdata.ovr]\n"), (None, data));
+        assert_eq!(of("[gametime.ovr]\n"), (time, None));
+        assert_eq!(of("[gametime.ovr]\n[matchdata.ovr]\n[ovr]\ndistrict = 3\n"), OVR);
+        assert_eq!((Config::default().ovr.district, Config::parse("[ovr]\ndistrict = 3\n").unwrap().ovr.district), (15, 3));
+        // A file from before the two sections still starts, and means the same.
+        assert_eq!(of("[ovr]\nfollow = true\n"), OVR);
+        assert_eq!(of("[ovr]\nfollow = false\n[matchdata.ovr]\n"), (None, data));
+        // By hand is no adapter, the score table is not built yet, and a section has one: each names its line.
+        for (bad, line, word) in [
+            ("[matchdata.ovr]\n[gametime.hand]\n", "line 2", "hand"),
+            ("[gametime.rs232]\nport = \"/dev/ttyUSB0\"\n", "line 1", "rs232"),
+            ("[gametime.ovr]\n\n[gametime.rs232]\n", "line 3", "rs232"),
+            ("[gametime.ovr]\n\n[gametime.ovr]\n", "line 3", "ovr"),
+            ("[gametime]\nadapter = \"ovr\"\n", "line 2", "adapter"),
+            ("[matchdata.ovr]\ndistrict = 15\n", "line 2", "district"),
+            ("[ovr]\ndistrict = \"Stockholm\"\n", "line 2", "district"),
+        ] {
+            let e = Config::parse(bad).unwrap_err();
+            assert!(e.contains(line) && e.contains(word), "{bad}: {e}");
+        }
     }
 
     /// Requirements: RP-109.

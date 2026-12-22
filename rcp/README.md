@@ -53,8 +53,9 @@ Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY
 
     cargo run -p ovdj --features ovr -- --ovr --game 1198283
 
-`--ovr` turns the OVR connection on at the first start only (no saved state yet); after that the server keeps
-what a screen last set with `MATCH OVR ON|OFF` (see "Match and OVR").
+`--ovr` takes the game time and the match data from OVR, as `[gametime.ovr]` and `[matchdata.ovr]` in `default.toml` do, at
+the first start only (no saved state yet); after that the server keeps what was last set with `MATCH GAMETIME` and
+`MATCH MATCHDATA` (see "Match and OVR").
 
 Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--ws ADDR:PORT`, `--web DIR`, `--sound`,
 `--ovr`, `--game ID`, `--spotify-sim`, `--spotify-client-id ID`, `--spotify-window`. They override `default.toml`. Without a media folder, a few demo clips.
@@ -213,7 +214,9 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
 | `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
-| `ovr.follow` | `false` | The OVR connection on at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH OVR ON\|OFF` set. `--ovr` |
+| `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
+| `[matchdata.ovr]` | no table | The same for the match data (events, line-ups); `MATCH MATCHDATA` |
+| `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
 
 ## Sound outputs (#58)
@@ -472,7 +475,7 @@ Only one Spotify track can sound at a time (one stream per account):
 The server saves its state after every change to `DATA/rcp-state.json`: the lanes (names, RESUME, volume), what
 each holds (the cue, the songs waiting behind it, Played), AUTO and its MIX, LOOP, the start and end points, the mixer (master volume, duck, curve per channel), the match's
 own values (the OVR game followed; score, period, clock and teams as last set by hand; never names or events from OVR),
-the OVR connection on or off (`"ovr"`, not part of a session), and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
+what feeds the game time and the match data (`"adapters"`, not part of a session), and the session it came from. The file is written through a temporary file, flushed, renamed over the old one,
 and the folder flushed; the last save but one is kept as `rcp-state.json.bak`. One writer thread is fed the
 latest snapshot, so an older one never lands over a newer one.
 
@@ -803,9 +806,11 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`; `403` while OVR is connected (its data rules). The team names by hand: see "Teams by hand" |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand" |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
-| `MATCH OVR ON` / `MATCH OVR OFF` | `202`: the OVR connection on (the game chosen is polled) or off (polling stops, the game is kept); `501` for ON on a server built without `ovr` |
+| `MATCH GAMETIME OVR` / `MATCH GAMETIME OFF` | `202`: OVR feeds the game time, or nothing does (it goes on by hand from what it was); `501` for OVR on a server built without `ovr` |
+| `MATCH MATCHDATA OVR` / `MATCH MATCHDATA OFF` | The same for the match data: the events, the stats and the line-up |
+| `MATCH OVR ON` / `MATCH OVR OFF` | The older words for `MATCH MATCHDATA OVR` / `OFF`; they leave the game time as it is |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
 | `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
 
@@ -824,7 +829,7 @@ Events:
   of the old game (its events, teams, score, clock, penalties, read marks) and takes this. Nothing of the old game
   stays on the server either: its events, line-up, teams, score, period, clock and penalties go, and so do the
   values set by hand with `MATCH SET` (the new game starts 0–0, period 0, no clock, until OVR reports or they are
-  set again); the saved state keeps only the new game's id and those values. `OVR` and `MATCHINFO` follow, as
+  set again; only while OVR feeds the game time: else the score, period and clock stay); the saved state keeps only the new game's id and those values. `OVR` and `MATCHINFO` follow, as
   they changed. The new game's events come as `MATCH` events from its first page read.
 - `OVR`: see below, when one of its fields changes. `connected` is true at the first page read, false after 3
   failed fetches in a row.
@@ -847,9 +852,9 @@ before spreading an app that reads the site automatically.
 For a game OVR does not report (an F10 poolspel), the teams can be set by hand: `MATCH SET HOMENAME "Testby HC"
 HOMECODE TBY AWAYNAME "Provstads IF"`, any of them. A name is trimmed to 40 characters; `""` takes the team off. The
 short form (the scoreboard's) is up to 4 letters or digits in capitals, made from the name's first three when not
-given; `HOMECODE` alone changes the team set before (`403` with none). They are `home`/`away` in `MATCHINFO`
-and the match state, shown **until OVR names the teams**: OVR's page then rules, and `MATCH SET` is `403` while
-OVR is connected. They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
+given; `HOMECODE` alone changes the team set before (`403` when no team is shown). They are `home`/`away` in `MATCHINFO`
+and the match state, shown **until OVR names the teams**: OVR's page then rules, and a name set while
+it does holds until its next page (#191). They are kept as the score is (saved state, sessions); a new game (`SESSION LOAD … FRESH`,
 `SESSION NEW`) keeps them, and following another OVR game (`MATCH GAME`) drops them with the
 other values set by hand.
 
@@ -876,19 +881,17 @@ game never followed before has none. They are in memory only, so none after a re
     MATCH GAMES [YYYY-MM-DD]  → 201 MATCH OK, then one JSON line:
     [{"id":"1195846","time":"10:30","home":"…","away":"…","league":"U14F Grupp B","arena":"…","status":"final|live|later"}]
 
-Today (local time) without a date. Read from `/GamesByDate/{date}/ByTime/15` (15 is Stockholm) when asked and
+Today (local time) without a date. Read from `/GamesByDate/{date}/ByTime/{district}` (`[ovr] district`, 15 is Stockholm) when asked and
 the list is older than 60 s; by start time. `league` is the group heading without the district. Only games with
 an events page are listed (the others cannot be followed). The list shows a result only for a finished game, so
 `status` is `final` with a result (or for an earlier day, or 3 hours after the start), `live` once the start
 time has passed, `later` before. `501 MATCH FAILED` without the `ovr` feature; `500 MATCH FAILED` when the site
 could not be read; `403` for a date that is not one.
 
-**The OVR connection (#40)** is the server's, not a screen's: every screen follows it, and a screen shows its
-Game sheet while it is on. `MATCH GAME <id>` chooses the game and `MATCH GAME OFF` chooses none (and drops the
-game's data); `MATCH OVR ON|OFF` turns the connection on or off for the game chosen. Off stops polling (a page
-still on its way is dropped), OVR is no longer connected (so `MATCH SET` works), and the game chosen and what was
-read of it stay; on again, polling goes on from there. On/off is saved in the state (not in sessions); `--ovr` (or
-`ovr.follow`) is only its value at the first start, when there is no saved state (or one from before #40).
+**The OVR connection (#40)** is the server's, not a screen's: every screen follows it. It is on while OVR feeds the game time
+or the match data, and a screen shows its Game sheet while OVR feeds the match data. `MATCH GAME <id>` chooses the game and
+`MATCH GAME OFF` chooses none (and drops the game's data). With OVR feeding neither, polling stops (a page still on its way
+is dropped), OVR is no longer connected, and the game chosen and what was read of it stay; on again, polling goes on from there.
 `OVR` and the state carry
 
     {"on":true|false,"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
@@ -897,15 +900,47 @@ read of it stay; on again, polling goes on from there. On/off is saved in the st
 `last_update` is the site's "Last update" of the last page read. `OVR` is sent when one of them changes (so at
 every new "Last update").
 
+**Game time and match data (#191)** are two sections, each fed by one adapter or none; nothing is merged between them.
+As with a consumer in CasparCG's file, an adapter is a table named by its type under its section in `default.toml`:
+
+    [matchdata.ovr]       # OVR feeds the match data
+    # [gametime.ovr]      # and can feed the game time too
+
+    [ovr]                 # OVR's own settings, once, whichever sections it feeds
+    district = 15
+
+No table: no adapter. One adapter per section. An adapter the server does not have (a score table, `rs232`, is not built yet), or a second one,
+stops the server at start, naming the line. The file is for the first start only; `MATCH GAMETIME` and `MATCH MATCHDATA` switch while the server
+runs, and what they set is kept in the saved state. A file from before the sections (`[ovr] follow = true`) still means both.
+
+- **Game time** is what a venue's scoreboard shows: `score`, `period`, `clock` and `left`, `running`, `overtime`,
+  `final`, `timeouts` (taken) and `penalties`. It is shaped by what score tables send; an adapter leaves what it does not
+  know null. OVR and by hand do not know `running` and the length of the `overtime`; by hand gives the score, period and clock.
+- **Match data** is the game's record: the events, the stats and the line-up.
+- **By hand is no adapter:** `MATCH SET` always works. An adapter's next report replaces what it set (OVR's comes within 10 s
+  while it answers); `MATCH GAMETIME OFF` keeps the score by hand, from what it was. A failed adapter's last state stays,
+  and is corrected by hand in the same way.
+- `gametime` and `matchdata` say each section's `adapter` (`ovr`; null: none) and its `state` (null without an adapter): `ok`, `waiting`
+  (nothing read of this game yet) or `stale` (3 failed reads in a row: what was read last stays).
+- `matchdata.score` is the score of the record, and `mismatch` is true when the game time has another one. A screen
+  shows both then. A goal is on the score table some 20 s before OVR has it, and a mistake on either side stays.
+- Following another game leaves a score that is not OVR's: the wrong game followed, and changed for the right one, does
+  not touch the scoreboard.
+- **OVR is 10 to 25 s late.** As game time it is to show. Music started by a goal, a penalty or a period's end needs live
+  game time: by hand, or later a score table.
+
 **MATCHINFO** is
 
-    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","final":false,
+    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"final":false,
+     "timeouts":{"home":1,"away":0},
+     "gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":false,
      "home":{"name":"Testby HC","code":"TBY"},"away":{…},
      "penalties":[{"team":"TBY","side":"home|away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]}
 
 `clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
 shows the time within the period over the score, and the periods before are added; it is never before the last
-event. It moves only when the site reports (or by hand), and is null after the game. `period` is 1–3, `"OT"` from
+event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
+unknown length). `period` is 1–3, `"OT"` from
 the 4th on, 0 before the game. `home`/`away` are null until a page is read. `penalties` are the penalties that have
 started and whose `end` (the event's span, as OVR shortens it after a power-play goal) is after `clock`; none
 after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The screen
