@@ -122,19 +122,22 @@ A Song In The Hand Stays There When Its Lane Gets One More
     # #269: from another screen, in the middle of the drag
     RCP Send    LOADBG 1-40 goals/away-horn
     Should Be Visible    plan-1-40-2
-    Carry    plan-1-40-0    0.2
-    Let Go    plan-1-40-0    0.2
+    Carry    plan-1-40-strip    0.02
+    Let Go    plan-1-40-strip    0.02
     RCP Log Should Contain    → MOVE 1-40 PLAN 2
     Text Should Be    plan-1-40-0    › Organ Loop
     Item Property Should Be    plan-1-40-ghost    visible    false
     # the same in the timeline
     Click    plan-view-timeline
+    Click    tl-1-40-title
+    Click    tl-whole
     Drag And Hold    tl-1-40-1-bar    tl-1-40-0-bar    0.4
     RCP Send    LOADBG 1-40 goals/rock-the-rink
     Should Be Visible    tl-1-40-3
-    Carry    tl-1-40-0-bar    0.1
-    Let Go    tl-1-40-0-bar    0.1
+    Carry    tl-1-40-strip    0.02
+    Let Go    tl-1-40-strip    0.02
     Text Should Be    tl-1-40-0    Rock The Rink
+    Click    tl-whole
     Click    plan-view-covers
     RCP Send    CLEAR 1-40 PLAN 1 COUNT 4
 
