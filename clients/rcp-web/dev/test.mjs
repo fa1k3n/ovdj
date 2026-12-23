@@ -148,7 +148,7 @@ assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
 assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
 assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
 assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
-assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 12, low: true }, 'no lower: they scroll');
+assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true }, 'no lower: they scroll');
 assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
 assert.equal(sheetDefaultHeight(816), 300);
