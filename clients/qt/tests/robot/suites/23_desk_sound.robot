@@ -26,7 +26,7 @@ Silence Comes
 The Headphones Are Heard On This Computer
     [Tags]    DC-94
     # nobody hears them yet: said, and nothing is played
-    Text Should Be    rcp-pad-song-1-60    Rock The Rink
+    Text Should Be    rcp-pad-song-1-60    Quiet Then Loud
     Click    headphones-listen
     Should Not Be Visible    listening-tint
     Go To    planning
