@@ -10,6 +10,12 @@ foreach(t util images arrange settings skins automation spotifycatcher rcpclient
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endforeach()
 
+# The app itself: Main.qml loads whole, and so does every page. Two changes that are right alone can break this together
+# (#257), and then nothing else here would show it but the Robot tests.
+add_test(NAME desk-starts COMMAND puckspin --check)
+set_tests_properties(desk-starts PROPERTIES LABELS unit TIMEOUT 60
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/desk-starts;PUCKSPIN_PRESETS=${CMAKE_CURRENT_BINARY_DIR}/desk-starts/presets")
+
 # Robot's scripts are for a Unix shell (#143): on Windows the unit tests only.
 if(WIN32)
     return()

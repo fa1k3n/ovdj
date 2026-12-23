@@ -20,6 +20,15 @@ Rectangle {
     /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 140 ms.
     function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 250 - i * Math.min(18, 110 / Math.max(1, n))) / 140)); return 1 - Math.pow(1 - q, 3) }
     Component.onCompleted: enter()
+    /// Esc closes what is open over the screen first: the arranging, as Cancel does (#255), the headphones' sliders or the
+    /// score's editor (#216): true when it did.
+    function escaped() {
+        if (GameTypes.arranging) { GameTypes.arrangeDone(false); return true }
+        if (top.escaped()) return true
+        const was = score.visible
+        if (was) RcpGame.closeScoreEditor()
+        return was
+    }
     Component.onDestruction: GameTypes.arrangeDone(true) // to another page: what was dragged is kept, as with Done
     readonly property bool small: height < 800
     readonly property bool offline: !RcpGame.up
@@ -27,10 +36,9 @@ Rectangle {
     // F1–F8 play the shortcuts, Space does what a press of the playing one does (#152), Esc stops the music
     Keys.onPressed: (e) => {
         if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
-        if (e.key === Qt.Key_Escape && GameTypes.arranging) { GameTypes.arrangeDone(false); e.accepted = true; return }
         if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
         else if (e.key === Qt.Key_Space) { RcpGame.space(); e.accepted = true }
-        else if (e.key === Qt.Key_Escape) { if (!top.escaped()) RcpGame.stopMusic(); e.accepted = true }
+        else if (e.key === Qt.Key_Escape) { if (!screen.escaped()) RcpGame.stopMusic(); e.accepted = true }
     }
 
     RcpBackdrop { anchors.fill: parent }
@@ -216,16 +224,18 @@ Rectangle {
             // the right column, level with the pads: Announce (never taller than the slot pads), Stop music, Stop now
             Item {
                 id: side
+                objectName: "rcp-side"
                 x: play.width - play.padL - play.sideW; y: padcol.y
                 width: play.sideW; height: play.height - y - play.padB
-                readonly property int buttonH: screen.small ? 64 : 80
+                // where the Game sheet leaves little room these give way, then Announce: Stop now is always whole and free (#261)
+                readonly property int buttonH: Math.max(44, Math.min(screen.small ? 64 : 80, Math.floor((height - 110 - lastH - 3 * 14) / 2)))
                 readonly property int lastH: screen.small ? 48 : 54
                 readonly property int restH: 2 * buttonH + lastH + 3 * 14
                 RcpPress {
                     id: ann
                     objectName: "rcp-announce"
                     key: "ann"; radius: 14
-                    readonly property int standardH: Math.max(110, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
+                    readonly property int standardH: Math.max(60, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
                     readonly property rect at: play.sideSpot("announce", 0, standardH)
                     x: at.x; y: at.y; width: at.width; height: at.height
                     readonly property bool on: !!RcpGame.announce.on
@@ -244,7 +254,7 @@ Rectangle {
                     }
                     Column {
                         anchors.centerIn: parent; spacing: 4
-                        RcpIcon { visible: ann.height >= 130 || !play.arranged["announce"]; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
+                        RcpIcon { visible: ann.height >= 130; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: ann.text; color: ann.on ? RcpLook.onalert : RcpLook.text; font.family: RcpLook.font; font.pixelSize: screen.small ? 28 : 31
                                font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: RcpGame.announce.sub || ""; color: ann.on ? RcpLook.onalert : RcpLook.annsub; font.family: RcpLook.font; font.pixelSize: 16
@@ -351,7 +361,7 @@ Rectangle {
         opacity: screen.offline ? .35 : 1; enabled: !screen.offline
         Loader { active: !sheet.visible; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { RcpScoreTab { } } }
     }
-    RcpScoreEditor { z: 12; x: nav.width + (parent.width - nav.width - width) / 2
+    RcpScoreEditor { id: score; z: 12; x: nav.width + (parent.width - nav.width - width) / 2
                      y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 38) - height - 8 }
 
     // ---------- banners ----------

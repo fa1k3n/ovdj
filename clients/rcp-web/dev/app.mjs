@@ -3,20 +3,17 @@
 //
 //   node dev/app.mjs [--shots DIR] [--icons]      --icons draws icons/ anew from puckspin.svg
 //
-// Needs playwright-core and a Chromium, as dev/ui.mjs: PLAYWRIGHT and CHROMIUM, by default those in ~/.npm and ~/.cache.
+// Needs a browser: see dev/browser.mjs.
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launch } from './browser.mjs';
 
-const HOME = process.env.HOME, here = path.dirname(fileURLToPath(import.meta.url)), web = path.dirname(here);
-const under = (dir, rest) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).map(x => path.join(dir, x, rest)).find(f => fs.existsSync(f));
-const PW = process.env.PLAYWRIGHT || under(`${HOME}/.npm/_npx`, 'node_modules/playwright-core/index.mjs');
-const CHROMIUM = process.env.CHROMIUM || under(`${HOME}/.cache/ms-playwright`, 'chrome-headless-shell-linux64/chrome-headless-shell');
+const here = path.dirname(fileURLToPath(import.meta.url)), web = path.dirname(here);
 const args = process.argv.slice(2), SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
-const { chromium } = await import(PW);
-const browser = await chromium.launch({ executablePath: CHROMIUM });
+const browser = await launch();
 
 if (args.includes('--icons')) {
   const svg = fs.readFileSync(path.join(web, 'puckspin.svg'), 'utf8');
