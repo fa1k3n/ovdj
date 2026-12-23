@@ -14,6 +14,9 @@
 #ifdef Q_OS_UNIX
 #include <unistd.h>
 #endif
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 RcpVenues::RcpVenues(RcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {
@@ -38,7 +41,18 @@ void RcpVenues::setLooking(bool on) {
     emit lookingChanged();
 }
 
-/// Where the desktop puts what is plugged in: /run/media/USER/NAME, /media/USER/NAME, on a Mac /Volumes/NAME.
+#ifdef Q_OS_WIN
+/// A USB stick, not a disk of the computer's own.
+static bool isStick(const QString &root) { return GetDriveTypeW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(root).utf16())) == DRIVE_REMOVABLE; }
+/// As Explorer shows it: its name, or without one the letter.
+static QString stickName(const QStorageInfo &s) { return s.name().isEmpty() ? s.rootPath().left(2) : s.name(); }
+#else
+static bool isStick(const QString &root) { return root.startsWith("/run/media/") || root.startsWith("/media/") || root.startsWith("/Volumes/"); }
+static QString stickName(const QStorageInfo &s) { return QDir(s.rootPath()).dirName(); }
+#endif
+
+/// Where the desktop puts what is plugged in: /run/media/USER/NAME, /media/USER/NAME, on a Mac /Volumes/NAME, on Windows
+/// a drive letter.
 /// PUCKSPIN_STICKS (tests): a folder whose folders are the sticks.
 void RcpVenues::look() {
     QVariantList now;
@@ -49,8 +63,8 @@ void RcpVenues::look() {
     } else {
         for (const QStorageInfo &s : QStorageInfo::mountedVolumes()) {
             const QString root = s.rootPath();
-            if (s.isReady() && !s.isReadOnly() && (root.startsWith("/run/media/") || root.startsWith("/media/") || root.startsWith("/Volumes/")))
-                now << QVariantMap{{"name", QDir(root).dirName()}, {"path", root}};
+            if (s.isReady() && !s.isReadOnly() && isStick(root))
+                now << QVariantMap{{"name", stickName(s)}, {"path", root}};
         }
     }
     // the venues' lists on them: by what the file says it is, in its first line or two

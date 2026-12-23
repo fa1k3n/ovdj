@@ -112,9 +112,9 @@ Item {
         let at = 0, off = 0
         const out = []
         for (let i = 0; i < songs.length; ++i) {
-            const s = songs[i], p = part(addr, s), d = p.end - p.start, long = p.join > 0 ? p.join : s.joinSec
-            if (i && s.join === "mix") at -= Math.min(long, d, out[i - 1].d)
-            else if (i && s.join === "delay") at += long
+            const s = songs[i], p = part(addr, s), d = p.end - p.start, span = p.join > 0 ? p.join : s.joinSec
+            if (i && s.join === "mix") at -= Math.min(span, d, out[i - 1].d)
+            else if (i && s.join === "delay") at += span
             // the left edge follows the hand, and what is right of it stays
             if (p !== s && p.left) off = p.start - s.start
             out.push({ x: (at + off) * scale, w: d * scale, d: d })
@@ -179,7 +179,7 @@ Item {
     }
     Component.onCompleted: Qt.callLater(fit)
 
-    // ---- the hand: {kind: "mix"|"song"|"join"|"new"|"tool", addr, mix, place, alone, clip, tool, sec, songs, name, long}
+    // ---- the hand: {kind: "mix"|"song"|"join"|"new"|"tool", addr, mix, place, alone, clip, tool, sec, songs, name, span}
     property var held: null
     property point hand
     property var lifted: null // the lane dragged by its name
@@ -374,9 +374,9 @@ Item {
         Chip { objectName: "tl-scissors"; icon: "M6 4a3 3 0 1 0 .01 0M6 14a3 3 0 1 0 .01 0M8.5 8.8L20 18M8.5 15.2L20 6"; tip: qsTr("Cut: click in a song (C)"); on: t.cutting; onClicked: t.cutting = !t.cutting }
         Item { width: 6; height: 1 }
         Chip { objectName: "tl-tool-mix"; dragged: true; icon: "M4 6c8 0 8 12 16 12M4 18c8 0 8-12 16-12"; tip: qsTr("Crossfade: drag it between two songs")
-               what: ({ kind: "tool", addr: "", tool: "mix", sec: 2, songs: [], name: qsTr("Crossfade"), long: 0 }) }
+               what: ({ kind: "tool", addr: "", tool: "mix", sec: 2, songs: [], name: qsTr("Crossfade"), span: 0 }) }
         Chip { objectName: "tl-tool-delay"; dragged: true; icon: "M3 6h5v12H3zM16 6h5v12h-5zM12 6v2M12 11v2M12 16v2"; tip: qsTr("Delay: drag it between two songs")
-               what: ({ kind: "tool", addr: "", tool: "delay", sec: 1, songs: [], name: qsTr("Delay"), long: 0 }) }
+               what: ({ kind: "tool", addr: "", tool: "delay", sec: 1, songs: [], name: qsTr("Delay"), span: 0 }) }
     }
     // ---- the transport, for the lane that is chosen
     Transport {
@@ -399,14 +399,14 @@ Item {
                 background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
                 contentItem: Column {
                     Txt { text: qsTr("Lane height"); px: 13; color: Rink.mute; leftPadding: 6 }
-                    Slide { name: "tl-height"; long: t.width > 1300 ? 130 : 90; at: (t.tall - 44) / 216; step: .12; onTo: x => t.size(44 + 216 * x) }
+                    Slide { name: "tl-height"; span: t.width > 1300 ? 130 : 90; at: (t.tall - 44) / 216; step: .12; onTo: x => t.size(44 + 216 * x) }
                 }
             }
         }
         Rectangle { width: 1; height: 22; y: 8; color: RcpLook.line }
         LookTool { objectName: "tl-whole"; icon: "M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"; tip: qsTr("The whole lane (Shift+Z); again: back"); on: !!t.before; onClicked: t.whole() }
         LookTool { objectName: "tl-detail"; icon: "M10 4a6 6 0 1 0 .01 0M14.5 14.5L20 20M10 7.5v5M7.5 10h5"; tip: qsTr("Close to what is selected"); onClicked: t.detail() }
-        Slide { name: "tl-zoom"; long: t.width > 1300 ? 130 : 90; at: Math.log(t.scale / t.least) / Math.log(t.most / t.least); onTo: x => t.zoom(t.least * Math.pow(t.most / t.least, x) / t.scale) }
+        Slide { name: "tl-zoom"; span: t.width > 1300 ? 130 : 90; at: Math.log(t.scale / t.least) / Math.log(t.most / t.least); onTo: x => t.zoom(t.least * Math.pow(t.most / t.least, x) / t.scale) }
     }
 
     // ---- the lanes
@@ -551,8 +551,8 @@ Item {
                               text: mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (row.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (row.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
-                                  : row.s.auto && (!long || over.containsMouse) ? qsTr("Runs by itself") : long || qsTr("Empty")
-                              readonly property string long: (RcpGame.tick, row.s, RcpViews.laneNote(row.s.addr, t.tall < (row.s.sounds ? 106 : 91))) }
+                                  : row.s.auto && (!span || over.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty")
+                              readonly property string span: (RcpGame.tick, row.s, RcpViews.laneNote(row.s.addr, t.tall < (row.s.sounds ? 106 : 91))) }
                         Item { visible: modes.visible; width: 1; height: 2 }
                         // the lane's switches, as in the covers (#151)
                         Row {
@@ -608,7 +608,7 @@ Item {
                                 readonly property bool playing: m.st === "p"
                                 readonly property bool lit: playing || m.st === "n"
                                 readonly property bool inHand: !!t.held && t.held.kind === "mix" && t.held.addr === row.s.addr && t.held.mix === index
-                                readonly property var self: ({ kind: "mix", addr: row.s.addr, mix: index, alone: m.songs.length === 1, songs: m.songs, name: m.name, long: g.sec })
+                                readonly property var self: ({ kind: "mix", addr: row.s.addr, mix: index, alone: m.songs.length === 1, songs: m.songs, name: m.name, span: g.sec })
                                 objectName: "tl-" + row.s.addr + "-" + index
                                 property string text: m.name
                                 x: g.x; width: g.w
@@ -651,7 +651,7 @@ Item {
                                         readonly property real joinSec: p !== o && p.join > 0 ? p.join : o.joinSec
                                         readonly property bool joinPicked: !!t.cur && row.chosen && t.sel.kind === "join" && t.sel.place === o.place
                                         readonly property var joinHeld: mix.playing || !index ? null
-                                            : ({ kind: "join", addr: row.s.addr, mix: mix.index, place: o.place, songs: [o], ends: o.join === "cut" || (o.spotify && mix.m.songs[index - 1].spotify), name: o.join === "mix" ? qsTr("Crossfade") : o.join === "delay" ? qsTr("Delay") : qsTr("Cut"), long: 0 })
+                                            : ({ kind: "join", addr: row.s.addr, mix: mix.index, place: o.place, songs: [o], ends: o.join === "cut" || (o.spotify && mix.m.songs[index - 1].spotify), name: o.join === "mix" ? qsTr("Crossfade") : o.join === "delay" ? qsTr("Delay") : qsTr("Cut"), span: 0 })
                                         readonly property real fade: p !== o && p.fade !== undefined ? p.fade : o.fade
                                         objectName: "tl-" + row.s.addr + "-song-" + o.place
                                         property string text: o.name + " " + Util.fmt1(p.start) + "–" + Util.fmt1(p.end)
@@ -686,7 +686,7 @@ Item {
                                                // where the scissors would cut
                                                Rectangle { visible: t.cutting && !mix.playing && body.containsMouse; x: (body.sec - piece.o.start) * t.scale; width: body.onLine ? 2 : 1; height: parent.height; color: body.onLine ? Rink.acc : Rink.strong
                                                            Txt { x: 5; y: parent.height - 20; text: Util.fmt1(body.sec); px: 11; num: true; font.weight: Font.Bold; color: Rink.strong; style: Text.Outline; styleColor: RcpLook.bg } }
-                                               what: ({ kind: "song", addr: row.s.addr, mix: mix.index, alone: mix.m.songs.length === 1, place: piece.o.place, songs: [piece.o], name: piece.o.name, long: piece.o.end - piece.o.start }) }
+                                               what: ({ kind: "song", addr: row.s.addr, mix: mix.index, alone: mix.m.songs.length === 1, place: piece.o.place, songs: [piece.o], name: piece.o.name, span: piece.o.end - piece.o.start }) }
                                         // the names stay in sight while a long song is scrolled past
                                         Item {
                                             readonly property real from: 12 + (piece.o.join === "mix" ? Math.min(piece.o.joinSec * t.scale, piece.width / 2) : 0)
@@ -726,8 +726,8 @@ Item {
                                                 onPressed: m => { t.fresh(); x0 = mapToItem(t, m.x, 0).x }
                                                 onPositionChanged: m => {
                                                     if (!pressed || !t.edge && Math.abs(mapToItem(t, m.x, 0).x - x0) < 3) return // a click is no drag
-                                                    const by = (mapToItem(t, m.x, 0).x - x0) / t.scale, o = piece.o, long = o.length > 0 ? o.length : o.end + 600
-                                                    const raw = side.atStart ? Math.max(0, Math.min(o.end - .5, o.start + by)) : Math.max(o.start + .5, Math.min(long, o.end + by))
+                                                    const by = (mapToItem(t, m.x, 0).x - x0) / t.scale, o = piece.o, span = o.length > 0 ? o.length : o.end + 600
+                                                    const raw = side.atStart ? Math.max(0, Math.min(o.end - .5, o.start + by)) : Math.max(o.start + .5, Math.min(span, o.end + by))
                                                     const sec = t.snap(row.s.addr, o.place, raw)
                                                     t.edge = { addr: row.s.addr, place: o.place, left: side.atStart, start: side.atStart ? sec : o.start, end: side.atStart ? o.end : sec }
                                                     t.snapped = sec !== raw
@@ -850,9 +850,9 @@ Item {
                             id: ghost
                             objectName: "tl-" + row.s.addr + "-ghost"
                             visible: row.aimed && !!t.held && t.held.kind !== "tool" && !t.target.joined
-                            readonly property real long: t.held ? t.held.long : 0
+                            readonly property real span: t.held ? t.held.span : 0
                             x: row.aimed ? t.target.x : 0; y: 8; height: row.height - 18
-                            width: Math.max(60, Math.min(420, long * t.scale))
+                            width: Math.max(60, Math.min(420, span * t.scale))
                             radius: 8; color: Rink.mix(row.tint, RcpLook.bg, .3); opacity: .7
                             border.width: 2; border.color: row.tint
                             Txt { x: 10; width: parent.width - 16; height: Math.min(28, parent.height); text: t.held ? t.held.name : ""; px: 13; font.weight: Font.DemiBold; color: Rink.strong }

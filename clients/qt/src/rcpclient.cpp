@@ -4,6 +4,8 @@
 
 #include <utility>
 #include <QDateTime>
+#include <QDeadlineTimer>
+#include <QSignalBlocker>
 #include <QHostInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -81,6 +83,25 @@ RcpClient::~RcpClient() {
     // the socket goes last: it must not call back into what is already gone
     m_running = false;
     m_socket.disconnect(this);
+    leave();
+}
+
+void RcpClient::leave() {
+    // The last command (the music up again after Announce, SD-20) reaches the server first: closing with answers unread, or
+    // abort(), resets the connection, and Windows then throws away what the server has not read yet. So a last PING's answer
+    // is waited for, as the server answers in order; not for long, as it may be gone. Nobody hears of what comes meanwhile.
+    if (m_socket.state() == QAbstractSocket::ConnectedState && !m_pending.isEmpty()) {
+        const QSignalBlocker quiet(m_socket);
+        const QByteArray last = nextReq().toUtf8();
+        m_socket.write("REQ " + last + " PING\r\n");
+        QByteArray got;
+        const QDeadlineTimer until(500);
+        while (!got.contains("RES " + last + ' ') && m_socket.waitForReadyRead(int(until.remainingTime())))
+            got += m_socket.readAll();
+        m_socket.disconnectFromHost();
+        if (m_socket.state() != QAbstractSocket::UnconnectedState)
+            m_socket.waitForDisconnected(100);
+    }
     m_socket.abort();
 }
 
@@ -147,7 +168,7 @@ void RcpClient::start() {
 void RcpClient::stop() {
     m_running = false;
     m_retry.stop();
-    m_socket.abort();
+    leave();
     onLost();
 }
 

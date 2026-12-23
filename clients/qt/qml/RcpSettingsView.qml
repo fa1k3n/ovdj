@@ -141,7 +141,7 @@ Item {
                               enabled: Rcp.connected && venueName.text.trim() !== ""
                               onClicked: { venueCol.done = ""; Venues.save(venueName.text, modelData.path) } } }
                     Btn { objectName: "venue-save-as"; text: qsTr("Save somewhere else…"); enabled: Rcp.connected && venueName.text.trim() !== ""
-                          onClicked: { venueCol.done = ""; saveDlg.selectedFile = "file://" + GameTypes.folder + "/" + encodeURIComponent(Venues.fileName(venueName.text)); saveDlg.open() } } }
+                          onClicked: { venueCol.done = ""; saveDlg.selectedFile = Util.fileUrl(GameTypes.folder + "/" + Venues.fileName(venueName.text)); saveDlg.open() } } }
                 Txt { objectName: "venue-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: venueCol.done ? Rink.ok : Rink.mute
                       text: venueCol.done || (Venues.sticks.length ? "" : qsTr("Plug in a USB stick and it shows here.")); visible: text !== "" }
             }
@@ -193,7 +193,7 @@ Item {
                               required property int index
                               objectName: "venue-read-" + index; kind: "acc"; text: qsTr("Read %1").arg(modelData.name); enabled: Rcp.connected
                               onClicked: Venues.read(modelData.path) } }
-                    Btn { objectName: "venue-read-other"; text: qsTr("Read another file…"); enabled: Rcp.connected; onClicked: { readDlg.currentFolder = "file://" + GameTypes.folder; readDlg.open() } } }
+                    Btn { objectName: "venue-read-other"; text: qsTr("Read another file…"); enabled: Rcp.connected; onClicked: { readDlg.currentFolder = Util.fileUrl(GameTypes.folder); readDlg.open() } } }
             }
             FileDialog {
                 id: readDlg

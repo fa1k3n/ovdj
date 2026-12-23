@@ -5,7 +5,12 @@
 
 #include <QBuffer>
 #include <QMetaObject>
+#include <cstring>
 #include <hidapi.h>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <tlhelp32.h>
+#endif
 
 namespace {
 constexpr unsigned short Vendor = 0x0fd9;
@@ -92,6 +97,32 @@ void HidDeck::close() {
 QString HidDeck::model() const {
     QMutexLocker l(&m_lock);
     return m_connected ? m_model : QString();
+}
+
+QString HidDeck::cannotOpen() {
+#ifdef Q_OS_WIN
+    return tr("Another program has the Stream Deck. Close the Stream Deck app to use the deck here.");
+#else
+    // usually permissions: the udev rule (60-puckspin-streamdeck.rules) is missing
+    return tr("A Stream Deck is plugged in but cannot be opened (is the udev rule installed?)");
+#endif
+}
+
+bool HidDeck::runs(const QString &program) {
+    bool found = false;
+#ifdef Q_OS_WIN
+    const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (all == INVALID_HANDLE_VALUE)
+        return false;
+    PROCESSENTRY32W p = {};
+    p.dwSize = sizeof p;
+    for (BOOL more = Process32FirstW(all, &p); more && !found; more = Process32NextW(all, &p))
+        found = QString::fromWCharArray(p.szExeFile).compare(program, Qt::CaseInsensitive) == 0;
+    CloseHandle(all);
+#else
+    Q_UNUSED(program)
+#endif
+    return found;
 }
 
 QString HidDeck::problem() const {
@@ -190,7 +221,8 @@ void HidDeck::run() {
                 }
             hid_free_enumeration(all);
             if (!path.isEmpty()) {
-                dev = hid_open_path(path.constData());
+                // Windows lets two programs open it, and they would draw over each other: Elgato's own goes first
+                dev = runs("StreamDeck.exe") ? nullptr : hid_open_path(path.constData());
                 if (dev) {
                     told = false;
                     hw = found;
@@ -210,10 +242,9 @@ void HidDeck::run() {
                     qInfo("%s connected (%s)", qPrintable(m.name), path.constData());
                     setConnected(true);
                 } else if (!told) {
-                    // usually permissions: the udev rule (60-puckspin-streamdeck.rules) is missing
                     told = true;
                     QMutexLocker l(&m_lock);
-                    m_problem = tr("A Stream Deck is plugged in but cannot be opened (is the udev rule installed?)");
+                    m_problem = cannotOpen();
                     qWarning("Stream Deck found but cannot be opened");
                 }
             }
