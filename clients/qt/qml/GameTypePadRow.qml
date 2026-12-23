@@ -56,7 +56,8 @@ Rectangle {
             RcpIcon { anchors.centerIn: parent; name: row.pad.icon; size: 19; color: row.tint } }
         Txt { width: Math.max(90, row.width - 330); text: row.pad.name; px: 15; font.weight: Font.DemiBold; color: Rink.strong; anchors.verticalCenter: parent.verticalCenter }
         Txt { objectName: row.objectName + "-songs"; px: 12; color: Rink.mute; anchors.verticalCenter: parent.verticalCenter
-              text: (row.pad.total === 0 ? qsTr("no songs") : row.pad.total === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(row.pad.total)) + (row.pad.auto ? qsTr(", back to back") : "") }
+              text: (row.pad.total === 0 ? qsTr("no songs") : row.pad.total === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(row.pad.total)) + (row.pad.goesOn ? qsTr(", back to back") : "") }
+        LaneThen { then: row.pad.then; objectName: row.objectName + "-then"; most: 160; anchors.verticalCenter: parent.verticalCenter }
     }
     Toggle { objectName: "gt-show-" + row.pad.addr; anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
              on: row.pad.show; text: ""; onToggled: GameTypes.setShow(row.pad.addr, !row.pad.show) }

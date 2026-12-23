@@ -164,6 +164,23 @@ Space Does What A Press Of The Playing Shortcut Does
     RCP Send    LANE SET 1-60 HOLD OFF
     RCP Send    CLEAR 1-60
 
+A Notice Stands In The Middle, The Same On Every View
+    [Tags]    DC-103
+    # #235
+    RCP Send    CLEAR 1-50
+    Click    rcp-pad-1-50
+    Text Should Contain    rcp-toast    nothing cued
+    Sleep    0.3s    # it fades in
+    Take Screenshot    notice
+    Go To    sessions
+    Press Key    F2
+    Text Should Contain    toast    nothing cued
+    Sleep    0.3s
+    Take Screenshot    notice-sessions
+    ${y}=    Get Property    toast    y
+    Should Be True    300 < ${y} < 400    in the middle of 768
+    Go To    in-game
+
 Pad Text Can Be Larger And Names Stay Whole
     [Tags]    DC-32
     Go To Setup    look

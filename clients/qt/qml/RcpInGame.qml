@@ -13,12 +13,14 @@ Rectangle {
     /// Go to another view of the app (Planning, Tracks…), on the same server.
     signal go(string view)
     property alias bar: top
+    Component.onDestruction: GameTypes.arrangeDone(true) // to another page: what was dragged is kept, as with Done
     readonly property bool small: height < 800
     readonly property bool offline: !RcpGame.up
 
     // F1–F8 play the shortcuts, Space does what a press of the playing one does (#152), Esc stops the music
     Keys.onPressed: (e) => {
         if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
+        if (e.key === Qt.Key_Escape && GameTypes.arranging) { GameTypes.arrangeDone(false); e.accepted = true; return }
         if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
         else if (e.key === Qt.Key_Space) { RcpGame.space(); e.accepted = true }
         else if (e.key === Qt.Key_Escape) { if (!top.escaped()) RcpGame.stopMusic(); e.accepted = true }
@@ -57,6 +59,19 @@ Rectangle {
             readonly property int padB: screen.small ? 10 : 12
             readonly property int sideW: 324
             readonly property int leftW: width - 2 * padL - sideW - 16
+            // where the operator put it (#123), on a grid over the shortcuts and the right column together; else `standard`
+            readonly property var arranged: GameTypes.arranged
+            readonly property real cellW: (width - 2 * padL + 12) / 32
+            readonly property real cellH: (padcol.height + 12) / 24
+            function spot(id, standard) {
+                const b = arranged[id]
+                return b ? Qt.rect(b.x * cellW, b.y * cellH, b.w * cellW - 12, b.h * cellH - 12) : standard
+            }
+            /// The same for the right column's, which begins further to the right.
+            function sideSpot(id, y, h) {
+                const b = arranged[id]
+                return b ? Qt.rect(b.x * cellW - (side.x - padcol.x), b.y * cellH, b.w * cellW - 12, b.h * cellH - 12) : Qt.rect(0, y, side.width, h)
+            }
 
             // now playing
             Rectangle {
@@ -134,10 +149,9 @@ Rectangle {
                             required property int index
                             required property bool wide
                             readonly property int cell: index === 0 ? 0 : index + 1
-                            x: (cell % 4) * (padcol.cellW + 12)
-                            y: Math.floor(cell / 4) * (padcol.cellH + 12)
-                            width: wide ? 2 * padcol.cellW + 12 : padcol.cellW
-                            height: padcol.cellH
+                            readonly property rect at: play.spot(addr, Qt.rect((cell % 4) * (padcol.cellW + 12), Math.floor(cell / 4) * (padcol.cellH + 12),
+                                                                                wide ? 2 * padcol.cellW + 12 : padcol.cellW, padcol.cellH))
+                            x: at.x; y: at.y; width: at.width; height: at.height
                         }
                     }
                 }
@@ -168,15 +182,21 @@ Rectangle {
                 Item {
                     id: presets
                     objectName: "rcp-presets"
-                    visible: padcol.lay.show
-                    y: pads.height + 12; width: parent.width; height: 54
-                    readonly property real w: (width - (padcol.lay.across - 1) * 10) / padcol.lay.across
+                    readonly property bool own: !!play.arranged["sounds"]
+                    readonly property rect at: play.spot("sounds", Qt.rect(0, pads.height + 12, padcol.width, 54))
+                    visible: own || padcol.lay.show
+                    x: at.x; y: at.y; width: at.width; height: at.height
+                    // arranged: as many rows as there is room for
+                    readonly property int across: own ? Math.max(1, Math.floor((width + 10) / 160)) : padcol.lay.across
+                    readonly property int high: Math.min(54, height)
+                    readonly property int lines: Math.max(1, Math.floor((height + 10) / (high + 10)))
+                    readonly property real w: (width - (across - 1) * 10) / across
                     Repeater {
                         model: RcpGame.presets
                         RcpPreset {
                             required property int index
-                            visible: index < padcol.lay.across
-                            x: index * (presets.w + 10); width: presets.w; height: 54
+                            visible: index < presets.across * presets.lines
+                            x: index % presets.across * (presets.w + 10); y: Math.floor(index / presets.across) * (presets.high + 10); width: presets.w; height: presets.high
                         }
                     }
                 }
@@ -187,13 +207,16 @@ Rectangle {
                 id: side
                 x: play.width - play.padL - play.sideW; y: padcol.y
                 width: play.sideW; height: play.height - y - play.padB
-                readonly property int restH: stop.height + stopNow.height + 2 * 14
+                readonly property int buttonH: screen.small ? 64 : 80
+                readonly property int lastH: screen.small ? 48 : 54
+                readonly property int restH: 2 * buttonH + lastH + 3 * 14
                 RcpPress {
                     id: ann
                     objectName: "rcp-announce"
                     key: "ann"; radius: 14
-                    width: parent.width
-                    height: Math.max(110, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
+                    readonly property int standardH: Math.max(110, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
+                    readonly property rect at: play.sideSpot("announce", 0, standardH)
+                    x: at.x; y: at.y; width: at.width; height: at.height
                     readonly property bool on: !!RcpGame.announce.on
                     property string text: RcpGame.announce.title || "Announce"
                     // with a microphone (#158) it is held; then what is let go is no tap
@@ -210,7 +233,7 @@ Rectangle {
                     }
                     Column {
                         anchors.centerIn: parent; spacing: 4
-                        RcpIcon { name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
+                        RcpIcon { visible: ann.height >= 130 || !play.arranged["announce"]; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: ann.text; color: ann.on ? RcpLook.onalert : RcpLook.text; font.family: RcpLook.font; font.pixelSize: screen.small ? 28 : 31
                                font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: RcpGame.announce.sub || ""; color: ann.on ? RcpLook.onalert : RcpLook.annsub; font.family: RcpLook.font; font.pixelSize: 16
@@ -230,12 +253,34 @@ Rectangle {
                         Rectangle { height: 5; radius: 3; color: RcpLook.onalert; opacity: DeskSound.micOpen ? 1 : .4; width: parent.width * Math.max(0, Math.min(1, (DeskSound.micLevel + 60) / 60)) }
                     }
                 }
+                // the song that plays goes over to another shortcut's (#220): gray without one set
+                RcpPress {
+                    id: over
+                    objectName: "rcp-handover"
+                    key: "handover"
+                    readonly property var h: RcpGame.handover
+                    property string text: h.says
+                    enabled: h.can
+                    readonly property rect at: play.sideSpot("handover", ann.standardH + 14, side.buttonH)
+                    x: at.x; y: at.y; width: at.width; height: at.height
+                    onTapped: RcpGame.handOver()
+                    Rectangle { anchors.fill: parent; radius: 13; color: over.h.can ? RcpLook.annBottom : RcpLook.panel; border.color: over.h.can ? RcpLook.acc : RcpLook.line; border.width: 1.5 }
+                    Column {
+                        anchors.centerIn: parent; spacing: 2; opacity: over.h.can ? 1 : .5
+                        Row { spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
+                            RcpIcon { objectName: "rcp-handover-icon"; name: over.h.onBeat ? "beat" : "handover"; size: 23; color: RcpLook.text; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: qsTr("Hand over"); color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.Bold } }
+                        Text { visible: over.height >= 50; text: over.text; textFormat: Text.PlainText; color: over.h.can ? RcpLook.annsub : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 14
+                               width: over.width - 20; wrapMode: Text.WordWrap; maximumLineCount: 2; lineHeight: .9; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; anchors.horizontalCenter: parent.horizontalCenter }
+                    }
+                }
                 RcpPress {
                     id: stop
                     objectName: "rcp-stop"
                     key: "stop"
                     property string text: "Stop music"
-                    y: ann.height + 14; width: parent.width; height: screen.small ? 84 : 96
+                    readonly property rect at: play.sideSpot("stop", ann.standardH + side.buttonH + 28, side.buttonH)
+                    x: at.x; y: at.y; width: at.width; height: at.height
                     onTapped: RcpGame.stopMusic()
                     Rectangle { anchors.fill: parent; radius: 13; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5 }
                     Column {
@@ -243,7 +288,7 @@ Rectangle {
                         Row { spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
                             Rectangle { width: 15; height: 15; radius: 2; color: RcpLook.text; anchors.verticalCenter: parent.verticalCenter }
                             Text { text: "Stop music"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.Bold } }
-                        Text { text: "Fades out"; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 14; anchors.horizontalCenter: parent.horizontalCenter }
+                        Text { visible: stop.height >= 50; text: "Fades out"; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 14; anchors.horizontalCenter: parent.horizontalCenter }
                     }
                 }
                 RcpPress {
@@ -251,7 +296,8 @@ Rectangle {
                     objectName: "rcp-stopnow"
                     key: "stopnow"; radius: 11
                     property string text: "Stop now"
-                    y: stop.y + stop.height + 14; width: parent.width; height: screen.small ? 48 : 54
+                    readonly property rect at: play.sideSpot("stopnow", ann.standardH + 2 * side.buttonH + 42, side.lastH)
+                    x: at.x; y: at.y; width: at.width; height: at.height
                     onTapped: RcpGame.stopNow()
                     Rectangle { anchors.fill: parent; radius: 11; color: snh.hovered ? Qt.rgba(224 / 255, 96 / 255, 90 / 255, .12) : "transparent"
                                 border.color: Qt.rgba(224 / 255, 96 / 255, 90 / 255, .75); border.width: 1.5 }
@@ -259,10 +305,17 @@ Rectangle {
                     Row {
                         anchors.centerIn: parent; spacing: 10
                         Text { text: "Stop now"; color: RcpLook.stopnow; font.family: RcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
-                        Text { text: "Cuts all sound at once, no fade"; color: RcpLook.stopnow2; font.family: RcpLook.font; font.pixelSize: 13
+                        Text { visible: stopNow.width > 270; text: "Cuts all sound at once, no fade"; color: RcpLook.stopnow2; font.family: RcpLook.font; font.pixelSize: 13
                                anchors.baseline: parent.children[0].baseline }
                     }
                 }
+            }
+
+            Loader {
+                active: GameTypes.arranging
+                x: play.padL; y: np.y; z: 20; width: play.width - 2 * play.padL; height: play.height - y - play.padB
+                onLoaded: if (sheet.mode === "max") RcpGame.setSheetMode("open") // else it is all behind the Game sheet
+                sourceComponent: Component { ArrangeInGame { under: padcol.y - np.y; cellW: play.cellW; cellH: play.cellH; blocks: play.arranged } }
             }
         }
 
@@ -334,16 +387,6 @@ Rectangle {
 
     RcpRing { id: ring; z: 50 }
 
-    Rectangle {
-        id: toast
-        objectName: "rcp-toast"
-        property string text: ""
-        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 60; z: 60
-        width: tt.implicitWidth + 36; height: tt.implicitHeight + 20; radius: 20
-        color: RcpLook.text; opacity: 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        Text { id: tt; anchors.centerIn: parent; text: toast.text; textFormat: Text.PlainText; color: RcpLook.bg; font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.DemiBold }
-        Timer { id: toastT; interval: 2600; onTriggered: toast.opacity = 0 }
-        Connections { target: RcpGame; function onToast(t) { toast.text = t; toast.opacity = 1; toastT.restart() } }
-    }
+    Toast { id: toast; objectName: "rcp-toast"; anchors.centerIn: parent; z: 60 }
+    Connections { target: RcpGame; function onToast(t) { toast.show(t) } }
 }
