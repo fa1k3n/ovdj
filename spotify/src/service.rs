@@ -32,11 +32,17 @@ pub struct Options {
 
 /// Why this computer cannot play Spotify, if it cannot (SP-16): `os` and `arch` as in `std::env::consts`.
 pub fn no_player(os: &str, arch: &str) -> Option<&'static str> {
-    (os == "linux" && arch == "aarch64").then_some(NO_WIDEVINE)
+    match (os, arch) {
+        ("linux", "aarch64") => Some(NO_WIDEVINE),
+        // the tap is built for Linux only ([`super::tap`])
+        ("windows", _) => Some(NO_TAP),
+        _ => None,
+    }
 }
 
 /// Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only.
 const NO_WIDEVINE: &str = "Spotify is off: the server's computer has an ARM processor, and Firefox there has no Widevine, the copy protection Spotify needs. The music folder plays as usual.";
+const NO_TAP: &str = "Spotify is off: OV DJ cannot play it on a Windows computer yet. The music folder plays as usual.";
 const NOT_BUILT: &str = "This server is built without Spotify";
 
 impl Options {
@@ -884,7 +890,8 @@ mod tests {
     #[tokio::test]
     async fn a_computer_without_widevine_says_why_it_plays_no_spotify() {
         assert_eq!(no_player("linux", "x86_64"), None);
-        assert_eq!(no_player("windows", "aarch64"), None);
+        assert_eq!(no_player("macos", "aarch64"), None);
+        assert!(no_player("windows", "x86_64").unwrap().contains("Windows"));
         let why = no_player("linux", "aarch64").unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();
         let dir = temp("spotify-arm");
