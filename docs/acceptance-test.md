@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `34802d2` (2026-12-23).
+The steps are written for main at `563a693` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `34802d2` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `563a693` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -184,16 +184,16 @@ Needs: a reset (1.6).
 
 ### A3. Find songs and put them on shortcuts
 
-Covers: DC-13, DC-52, DC-56, DC-64, DC-79, RP-06, RP-39, RP-92, SE-16
+Covers: DC-13, DC-52, DC-56, DC-64, DC-79, DC-103, RP-06, RP-39, RP-92, SE-16
 Needs: A2.
 
 1. Open **Media**. → Your songs with artist, name and length. A song with a cover shows it.
 2. Type two words of a song in the search field, in the wrong order and in small letters. → The song is found. Accents do not
    matter: `e` finds `é`.
-3. In the column **LANES**, click **Home goal**. → It gets a ring.
-4. Click the song and press **E**. → "Added … to Home goal". The lane shows how many songs it has and how long they are, with the
-   song's cover.
-5. Right-click another song, and choose a lane in the menu. → It is added there.
+3. In the column **LANES**, click **Home goal**. → Its edge glows.
+4. Click the song and press **E**. → "Added … to Home goal" stands in the middle of the window for a moment, and goes away by
+   itself. The lane shows how many songs it has and how long they are, with the song's cover.
+5. Right-click another song. → The lanes in the menu have their icons. Choose one. → The song is added there.
 6. Copy a song into the folder with the name `goals/<b>Test<i> & Co.mp3` and find it (in a terminal, put the name in single
    quotes). → The name shows as it is written. It is not bold.
 7. Now make the standard game (1.6, steps 2 to 4). The tests after this one need it.
@@ -439,8 +439,7 @@ Needs: the standard game.
 4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/Puckspin`.
 5. Change a colour. → "unsaved changes". Press **Save**. → Gone.
 6. Click your new shortcut and press **Remove shortcut** twice. → It is gone after the second press.
-7. Scroll the list of shortcuts, and look at the bottom line, here and in the other views. → No icon is drawn over it. (It was in the
-   trial run without a screen. It may look right on a real one: [#219](https://github.com/fa1k3n/ovdj/issues/219).)
+7. Scroll the list of shortcuts, and look at the bottom line, here and in the other views. → No icon is drawn over it.
 
 ### A21. Load a game type
 
