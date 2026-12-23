@@ -192,7 +192,7 @@ class OvdjDesktop:
         config = f"{self.tmp}/default.toml"
         with open(config, "w") as f:
             out = "alsa_output.ovdj-desktop-test-none" if self.headphones == "desks" else "default"
-            f.write(f'[[channel]]\nid = 1\noutput = "{out}"\n\n[[channel]]\nid = 2\noutput = "{out}"\n')
+            f.write(f'[[channel]]\nid = 1\nname = "Music"\noutput = "{out}"\n\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{out}"\n')
             if self.headphones == "desks":
                 f.write('\n[pfl]\noutputs = [{ network = "desks" }]\n')
             elif self.headphones:

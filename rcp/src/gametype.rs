@@ -4,7 +4,7 @@
 //! ```json
 //! {"format": "rinkdj-game-type", "version": 1, "name": "Standard", "description": "…",
 //!  "lanes": [{"lane": "1-20", "name": "Break music", "color": "#7a6fa8", "icon": "pause", "resume": true,
-//!             "auto": true, "mix": 2000, "loop": true, "shuffle": false, "pad": false,
+//!             "auto": true, "mix": 2000, "loop": true, "shuffle": false,
 //!             "clips": ["pause/organ-loop", {"clip": "pause/breathe", "seek": 12000}]}]}
 //! ```
 //!
@@ -113,7 +113,6 @@ pub struct GtLane {
     /// The lane it hands over to (#220), and those a press of it starts too.
     pub then: Option<Then>,
     pub with: Vec<Addr>,
-    pub pad: bool,
     /// The prepared playlist in order (the first is the cue), each with its start point in ms and its end point
     /// (#77), if any.
     /// Each with its end point on the lane.
@@ -273,6 +272,8 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         }
     };
     let (resume, auto, looping, shuffle, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("shuffle")?, flag("pad")?);
+    // from before #264: a sound effect was a kind of its own, one sound for every press
+    let (auto, looping) = if pad { (false, true) } else { (auto, looping) };
     let hold = flag("hold")?;
     let shape = match o.get("shape") {
         None | Some(Value::Null) => Shape::Smooth,
@@ -320,7 +321,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, shape, then, with, pad, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, shape, then, with, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -398,7 +399,6 @@ pub fn to_json(gt: &GameType) -> Value {
             if !l.with.is_empty() {
                 v.insert("with".into(), l.with.iter().map(Addr::to_string).collect::<Vec<_>>().into());
             }
-            v.insert("pad".into(), l.pad.into());
             let clips: Vec<Value> = l
                 .clips
                 .iter()
@@ -505,7 +505,6 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 shape: l.shape,
                 then: l.then,
                 with: l.with.clone(),
-                pad: l.pad,
                 clips: playlist(l),
             })
         })
@@ -782,7 +781,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             ends,
             color: l.color.clone(),
             icon: l.icon.clone(),
-            pad: l.pad,
+            pad: false,
         };
         show.lanes.entry(l.addr.channel).or_default().insert(l.addr.layer.expect("a lane"), saved);
     }
@@ -901,10 +900,10 @@ mod tests {
         assert_eq!(b.waiting[0].clip, "pause/b");
         assert_eq!(b.starts["pause/b"], 5000);
         assert_eq!(b.ends["pause/b"], 60000);
-        assert!(h.core.channels[&2].lanes[&20].pad);
+        assert!(h.core.channels[&2].lanes[&20].looping, "a sound effect of an older file: its one sound for every press (#264)");
         let info = h.core.info(None, 0).unwrap();
         assert_eq!(info["channels"]["1"]["layers"]["60"]["waiting"][0]["missing"], true, "shown missing in its lane");
-        assert_eq!(info["channels"]["2"]["layers"]["20"]["pad"], true);
+        assert_eq!(info["channels"]["2"]["layers"]["20"]["loop"], true);
         assert_eq!(info["channels"]["1"]["layers"]["20"]["color"], "#7a6fa8");
     }
 
@@ -1018,25 +1017,25 @@ mod tests {
         let mut core = Core::with_channels([1]);
         crate::state::apply_show(&mut core, &show);
         let l = &core.channels[&1].lanes[&5];
-        assert_eq!((l.color.as_deref(), l.icon.as_deref(), l.pad), (None, None, true));
+        assert_eq!((l.color.as_deref(), l.icon.as_deref(), l.looping), (None, None, true));
     }
 
     /// Requirements: RP-66.
     #[test]
-    fn color_icon_and_pad_are_lane_settings_in_events_and_the_list() {
+    fn color_and_icon_are_lane_settings_in_events_and_the_list() {
         let mut h = hub();
         let id = h.connect();
         h.line(id, "SUBSCRIBE STATE", 0);
-        let out = h.line(id, "LANE ADD 2-20 Horn PAD ON COLOR #AA3311 ICON horn", 0);
+        let out = h.line(id, "LANE ADD 2-20 Horn LOOP ON COLOR #AA3311 ICON horn", 0);
         assert_eq!(lines(&out)[1], "101 LANE");
         let e: Value = serde_json::from_str(lines(&out)[2]).unwrap();
-        assert_eq!((e["pad"].clone(), e["color"].clone(), e["icon"].clone()), (json!(true), json!("#aa3311"), json!("horn")));
+        assert_eq!((e["loop"].clone(), e["color"].clone(), e["icon"].clone()), (json!(true), json!("#aa3311"), json!("horn")));
         let out = h.line(id, "LANE LIST 2", 0);
-        assert_eq!(lines(&out)[1], "2-20 Horn RESUME OFF AUTO OFF MIX 0 LOOP OFF COLOR #aa3311 ICON horn PAD ON");
-        let out = h.line(id, "LANE SET 2-20 COLOR NONE ICON \"M1 1h2\" PAD OFF", 0);
+        assert_eq!(lines(&out)[1], "2-20 Horn RESUME OFF AUTO OFF MIX 0 LOOP ON COLOR #aa3311 ICON horn");
+        let out = h.line(id, "LANE SET 2-20 COLOR NONE ICON \"M1 1h2\"", 0);
         let e: Value = serde_json::from_str(lines(&out)[2]).unwrap();
-        assert_eq!((e.get("pad"), e.get("color"), e["icon"].clone()), (None, None, json!("M1 1h2")));
-        assert_eq!(lines(&h.line(id, "LANE LIST 2", 0))[1], "2-20 Horn RESUME OFF AUTO OFF MIX 0 LOOP OFF ICON \"M1 1h2\"");
+        assert_eq!((e.get("color"), e["icon"].clone()), (None, json!("M1 1h2")));
+        assert_eq!(lines(&h.line(id, "LANE LIST 2", 0))[1], "2-20 Horn RESUME OFF AUTO OFF MIX 0 LOOP ON ICON \"M1 1h2\"");
     }
 
     /// Requirements: RP-68.
@@ -1155,21 +1154,21 @@ mod tests {
         let gt = parse(&text).unwrap();
         let mut core = Core::with_channels([1, 2]);
         load(&mut core, &gt, false).unwrap();
-        let lanes: Vec<(String, &str, bool, bool, u64, bool, bool)> = core
+        let lanes: Vec<(String, &str, bool, bool, u64, bool)> = core
             .channels
             .iter()
-            .flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (format!("{c}-{n}"), l.name.as_str(), l.resume, l.auto, l.mix, l.looping, l.pad)))
+            .flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (format!("{c}-{n}"), l.name.as_str(), l.resume, l.auto, l.mix, l.looping)))
             .collect();
         assert_eq!(
             lanes,
             [
-                ("1-10".into(), "Intermission", true, true, 2000, true, false),
-                ("1-20".into(), "Break music", true, true, 2000, true, false),
-                ("1-30".into(), "Power play", false, false, 0, false, false),
-                ("1-40".into(), "Penalty", false, false, 0, false, false),
-                ("1-50".into(), "Away goal", false, false, 0, false, false),
-                ("1-60".into(), "Home goal", false, false, 0, false, false),
-                ("2-10".into(), "Crowd SFX", false, false, 0, false, true),
+                ("1-10".into(), "Intermission", true, true, 2000, true),
+                ("1-20".into(), "Break music", true, true, 2000, true),
+                ("1-30".into(), "Power play", false, false, 0, false),
+                ("1-40".into(), "Penalty", false, false, 0, false),
+                ("1-50".into(), "Away goal", false, false, 0, false),
+                ("1-60".into(), "Home goal", false, false, 0, false),
+                ("2-10".into(), "Crowd SFX", false, false, 0, true),
             ]
         );
         assert!(core.channels.values().flat_map(|c| c.lanes.values()).all(|l| l.color.is_some() && l.icon.is_some()));

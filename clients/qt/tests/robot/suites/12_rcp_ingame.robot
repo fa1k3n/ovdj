@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     In-game on RCP (#14) against a real ovdj-engine (fake audio, demo clips): the pads, the sound-effect pads,
+Documentation     In-game on RCP (#14) against a real ovdj-engine (fake audio, demo clips): the pads,
 ...               Announce, Stop music, Stop now, the keys, and the screen while the server is away. What the client sent
 ...               is read from its RCP terminal.
 Resource          ../resources/common.resource
@@ -72,14 +72,24 @@ A Mix Is Shown As One And Its Covers Crossfade
     Click    rcp-pad-1-60
     Text Should Be    rcp-np-title    Nothing playing    timeout=5s
 
-A Sound-effect Pad Plays Its One Sound Alongside
+A Sound Effect Is A Shortcut Of The Second Group And Plays With The Music
     [Tags]    DC-25
-    # a sound effect is a lane set PAD ON (#49, #65), on any channel
-    RCP Send    LANE ADD 2-20 "Goal horn" PAD ON COLOR #f0c94a ICON horn
+    RCP Send    LANE ADD 2-20 "Goal horn" LOOP ON COLOR #f0c94a ICON horn
     RCP Send    LOADBG 2-20 sfx/make-some-noise
-    Should Be Visible    rcp-preset-2-20
-    Click    rcp-preset-2-20
-    RCP Log Should Contain    → PLAY 2-20 sfx/make-some-noise ALONGSIDE
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
+    Text Should Be    rcp-pad-name-2-20    Goal horn
+    Click    rcp-pad-1-60
+    Text Should Be    rcp-pad-state-1-60    PLAYING
+    Click    rcp-pad-2-20
+    RCP Log Should Contain    → PLAY 2-20
+    RCP Log Should Not Contain    ALONGSIDE
+    Text Should Be    rcp-pad-state-2-20    PLAYING
+    Text Should Be    rcp-pad-state-1-60    PLAYING
+    Take Screenshot    ingame-effects
+    Click    rcp-stopnow
+    # its sound is there again for the next press
+    Item Property Should Be    rcp-pad-2-20    st    cued
+    RCP Send    LANE REMOVE 2-20
 
 The Level Of Announcements Is Set In Setup
     [Tags]    DC-24

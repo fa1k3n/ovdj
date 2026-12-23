@@ -27,12 +27,12 @@ The keys are one grid of columns × rows (#139), up to 8 × 4 and as large as th
 
 The standard layout of 8 × 4 keys:
 
-    0  1  2  3  4  5  6  7    lane pads (every lane but the presets): by channel, the highest layer first
+    0  1  2  3  4  5  6  7    lane pads: by channel (group), the highest layer first
     8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | – | Stop now
-    16 … 31                   more lane pads, then the sound-effect pads (lanes set PAD ON)
+    16 … 31                   more lane pads
 
 With the standard game type the top row is Home goal, Away goal, Penalty, Power play, Break music and
-Intermission, and Crowd SFX (a sound-effect pad) starts the third row. A lane key shows the lane's own colour
+Intermission, and Crowd SFX starts the third row. A lane key shows the lane's own colour
 (`COLOR`) and icon (`ICON`: a built-in name, drawn with the deck's pictures, or SVG path data, drawn as one path
 clipped to the icon's box) when the server has them; without them the key picks both by the lane's name, as
 before. The keys are worked out from the server's state only, never from the deck's own presses, by the same rules as the web screen (`clients/rcp-web/app.js`):
@@ -40,7 +40,6 @@ before. The keys are worked out from the server's state only, never from the dec
 | Key | Sends |
 |---|---|
 | A lane pad | `PLAY ch-layer`; when it plays, `STOP ch-layer MIX 800`. Shows the lane's name, and Cued (with the song), the time left (lit), Covered, Paused or Nothing cued (gray) |
-| A sound-effect pad (`PAD ON`) | `PLAY ch-layer "clip" ALONGSIDE` (its one sound, by name, so the cue stays); when it plays, `STOP ch-layer MIX 800` |
 | Stop music | `STOP ch-layer MIX 800` for every sounding or covered lane, the lowest layer first on each channel |
 | Stop now | The same with `MIX 0`; set apart at the end of the row |
 | Pause / Resume | `PAUSE` or `RESUME` of the top lane that plays (never a toggle) |
@@ -59,7 +58,7 @@ reads it (`rcp/README.md`), plus `client`, which is this app's alone and never s
 `{"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]}`, the pads' order on the screen and those not shown in
 In-game and on the Stream Deck.
 
-In-game is the RCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/rcp-web`, requirements/05-rw-rcp-web.md). It has the score bar, now playing, the slot pads and sound-effect pads, Announce, Stop music, Stop now, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. The Set list, Media, Sessions and Settings (`RcpViews`, `src/rcpviews.*`, and `Rcp*View.qml`) keep the app's own look and talk RCP too (DC-37 to DC-49); Settings › Game type is `RcpGameTypes`. There is no Deck view: the Stream Deck shows its keys on the deck itself.
+In-game is the RCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/rcp-web`, requirements/05-rw-rcp-web.md). It has the score bar, now playing, the shortcuts, Announce, Stop music, Stop now, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. The Set list, Media, Sessions and Settings (`RcpViews`, `src/rcpviews.*`, and `Rcp*View.qml`) keep the app's own look and talk RCP too (DC-37 to DC-49); Settings › Game type is `RcpGameTypes`. There is no Deck view: the Stream Deck shows its keys on the deck itself.
 
 - `RcpGame` (`src/rcpgame.*`) is the screen's model on `RcpClient`: what it shows, from the server's state and events only, and what its presses send. A press with no reply in 3 s is marked "Not delivered"; pressed again, it goes with the same REQ id. The rules are in `src/rcprules.*`, the same as the web screen's.
 - Its lists are `KeyedModel`s (`src/keyedmodel.*`). Rows are kept across updates, so a tap is never lost to a redraw (#12).

@@ -144,13 +144,13 @@ Rectangle {
                 }
             }
 
-            // the pads: slot pads, and one row of sound-effect pads when there is room
+            // the pads
             Item {
                 id: padcol
                 x: play.padL; y: np.y + np.height + 10
                 width: play.leftW; height: play.height - y - play.padB
-                // again whenever the pads or sound-effect pads come or go
-                readonly property var lay: (RcpGame.presets.count, RcpGame.slotCount, RcpGame.padLayout(height, width))
+                // again whenever the pads come or go
+                readonly property var lay: (RcpGame.slotCount, RcpGame.padLayout(height))
                 readonly property int rows: lay.rows
                 readonly property real cellW: (width - 3 * 12) / 4
                 readonly property real cellH: (lay.slotH - (rows - 1) * 12) / rows
@@ -193,29 +193,6 @@ Rectangle {
                             Rectangle { anchors.fill: parent; radius: 10; color: RcpLook.acc }
                             Text { id: std; anchors.centerIn: parent; text: "Load the standard game type"; color: RcpLook.onacc
                                    font.family: RcpLook.font; font.pixelSize: 17; font.weight: Font.DemiBold }
-                        }
-                    }
-                }
-                Item {
-                    id: presets
-                    objectName: "rcp-presets"
-                    readonly property bool own: !!play.arranged["sounds"]
-                    readonly property rect at: play.spot("sounds", Qt.rect(0, pads.height + 12, padcol.width, 54))
-                    visible: own || padcol.lay.show
-                    x: at.x; y: at.y; width: at.width; height: at.height
-                    // arranged: as many rows as there is room for
-                    readonly property int across: own ? Math.max(1, Math.floor((width + 10) / 160)) : padcol.lay.across
-                    readonly property int high: Math.min(54, height)
-                    readonly property int lines: Math.max(1, Math.floor((height + 10) / (high + 10)))
-                    readonly property real w: (width - (across - 1) * 10) / across
-                    Repeater {
-                        model: RcpGame.presets
-                        RcpPreset {
-                            required property int index
-                            visible: index < presets.across * presets.lines
-                            x: index % presets.across * (presets.w + 10); y: Math.floor(index / presets.across) * (presets.high + 10); width: presets.w; height: presets.high
-                            readonly property real came: screen.came(RcpGame.pads.count + index, RcpGame.pads.count + presets.across * presets.lines)
-                            opacity: (empty ? .55 : 1) * came; transform: Translate { y: (1 - came) * 26 }
                         }
                     }
                 }

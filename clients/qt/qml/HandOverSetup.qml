@@ -10,7 +10,7 @@ Column {
     readonly property var pad: RcpViews.lanes.find(l => l.addr === addr) || null
     readonly property var then: pad && pad.then.to ? pad.then : null
     readonly property var others: RcpViews.lanes.filter(l => l.addr !== addr)
-    readonly property var goals: others.filter(l => !l.pad)
+    readonly property var goals: others
     /// Goes over to `to` as it is set now, else in a crossfade of 4 s.
     function go(to) { GameTypes.setThen(addr, to, then ? then.n : 4000, !!then && then.beat) }
     /// Without a choice made: what comes back by itself after another (the music between), else the first there is.

@@ -27,7 +27,7 @@ static const char *Channels = R"({
    "50":{"name":"Away goal","foreground":null,"suspended":null,"background":{"clip":"goals/unstoppable","length":60000},"waiting":[],"played":[]},
    "60":{"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","position":86000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[]}}},
  "2":{"duck":1.0,"layers":{
-   "20":{"name":"Goal horn","pad":true,"foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
+   "20":{"name":"Goal horn","foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
 static const char *Match = R"({"connected":false,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
  "score":{"home":2,"away":1},"period":2,"clock":"32:47","events":[]})";
 
@@ -184,7 +184,7 @@ private slots:
         QVERIFY(face(0).lit);
         QCOMPARE(face(0).sub, QString("1:52 left"));
         QCOMPARE(face(1).sub, QString("Cued · Unstoppable"));
-        QCOMPARE(face(Deck::More).label, QString("Goal horn"));
+        QCOMPARE(face(2).label, QString("Goal horn"));
         QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         // a key whose face did not change is not sent again
         deck->draw(); // the time left may have gone on since
@@ -209,8 +209,8 @@ private slots:
         QVERIFY(gotCommand("PLAY 1-50"));
         dev->press(0, true);
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));
-        dev->press(Deck::More, true);
-        QVERIFY(gotCommand("PLAY 2-20 sfx/goal-horn ALONGSIDE"));
+        dev->press(2, true);
+        QVERIFY(gotCommand("PLAY 2-20"));
         dev->press(Deck::Announce, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
         QVERIFY(gotCommand("MIXER 2 DUCK 0.20 300"));
@@ -422,7 +422,7 @@ private slots:
         deck->setCommands(0, "Horn", "horn", "PLAY 1-50"); // not a commands key: nothing changes
         QCOMPARE(face(0).label, QString("Home goal"));
         deck->setKey(0, "commands");
-        deck->setCommands(0, "Horn", "horn", "PLAY 2-20 sfx/goal-horn ALONGSIDE\nLOADBG 1-50 no/such\nPLAY 1-50");
+        deck->setCommands(0, "Horn", "horn", "PLAY 2-20 sfx/goal-horn\nLOADBG 1-50 no/such\nPLAY 1-50");
         QCOMPARE(face(0).label, QString("Horn"));
         QCOMPARE(Settings().deckKeys().value("0,0").toObject().value("icon").toString(), QString("horn"));
         fake->refuse = "LOADBG";
@@ -431,7 +431,7 @@ private slots:
         dev->press(0, false);
         QVERIFY(gotCommand("PLAY 1-50"));
         QCOMPARE(fake->commands().filter(QRegularExpression("^(PLAY|LOADBG)")),
-                 (QStringList{"PLAY 2-20 sfx/goal-horn ALONGSIDE", "LOADBG 1-50 no/such", "PLAY 1-50"}));
+                 (QStringList{"PLAY 2-20 sfx/goal-horn", "LOADBG 1-50 no/such", "PLAY 1-50"}));
         QTRY_COMPARE(face(0).sub, QString("Error 404"));
         QCOMPARE(face(0).color, QString("danger"));
         QTRY_COMPARE_WITH_TIMEOUT(face(0).sub, QString(), StreamDeck::ErrorMs + 1000);

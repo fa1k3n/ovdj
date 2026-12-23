@@ -13,9 +13,9 @@ body.light{--bg:#fdf6e3;--panel:rgba(253,246,227,.9);--panel2:#eee8d5;--line:#e2
   --navon:#e3eee9;--navtext:#586e75;--bar:rgba(253,246,227,.75);--navbg:rgba(253,246,227,.6);--menu:#fdf6e3;--wave:#c9c3ad;
   --annbg:rgba(238,249,246,.92);--annsub:#586e75;--onacc:#fdf6e3;--stopnow:#dc322f;--stopnow2:#a4524c}
 /* Pad text, set per screen in Setup › Screen: Small, Medium (the default), Large */
-:root{--padname:23px;--padtrack:15px;--ppadname:15px;--ppadlen:12px}
-:root[data-padtext=small]{--padname:20px;--padtrack:14px;--ppadname:14px;--ppadlen:11.5px}
-:root[data-padtext=large]{--padname:27px;--padtrack:17px;--ppadname:17px;--ppadlen:13px}
+:root{--padname:23px;--padtrack:15px}
+:root[data-padtext=small]{--padname:20px;--padtrack:14px}
+:root[data-padtext=large]{--padname:27px;--padtrack:17px}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -134,7 +134,7 @@ body.light .cover.idle{background:#e6dfc8}
 .wave.idle i{opacity:.35}
 
 /* slot pads (capped height) and one row of sound-effect pads when there is room */
-.padcol{display:flex;flex-direction:column;gap:12px;min-height:0}
+.padcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto}
 .pads{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px}
 .pad{position:relative;overflow:hidden;padding:11px 16px 12px;display:flex;flex-direction:column;justify-content:space-between;gap:3px;text-align:left;user-select:none;
   transition:transform .08s,filter .15s;min-height:0}
@@ -154,22 +154,18 @@ body.light .pad.playing .tr{color:var(--text)}
 .pad.suspended{border:1.5px dashed var(--home)}
 .pad.empty .tr{font-style:italic;opacity:.75}.pad.empty b{color:#b7c6c9}
 body.light .pad.empty b{color:var(--mute)}
-.pad.flash,.ppad.flash{animation:flash .5s}
+.pad.flash{animation:flash .5s}
+/* many pads: the icon, then the name over the song */
+.pads.low{row-gap:8px}.pads.low .pad{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;gap:0;padding:2px 8px 2px 10px}
+.pads.low .ptop{display:contents}.pads.low .ic{grid-row:1/3;align-self:center;margin-right:8px}.pads.low .ic svg{width:22px;height:22px}
+.pads.low .pad b{grid-column:2;grid-row:1;margin:0;font-size:calc(var(--padname) - 7px)}.pads.low .tr{grid-column:2;grid-row:2;font-size:calc(var(--padtrack) - 3px);line-height:1.2}
+.pads.low .st{grid-column:3;grid-row:1/3;align-self:center;font-size:11px;margin-left:8px}.pads.low .st:not(.pl,.nx,.gone,.pd){display:none}.pads.low .cover{display:none}
+.pads.low .then{position:static;grid-column:3;grid-row:2;justify-self:end;max-width:140px;height:20px}.pads.low .pad:has(.then) .st{grid-row:1;justify-self:end}
 @keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--danger) inset}}
 @media (max-height:799px){.pad{padding:10px 14px}.pad b{font-size:calc(var(--padname) - 2px)}.cover.pa{width:44px;height:44px}}
-.presets{flex:none;height:54px;display:grid;gap:10px}
-.ppad{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:10px;min-width:0;user-select:none}
-.ppad .ic{flex:none;position:relative}
-.ppad .tx{display:flex;flex-direction:column;min-width:0;position:relative;line-height:1.15}
-.ppad b{font-size:var(--ppadname);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ppad .len{font-size:var(--ppadlen);color:var(--mute);white-space:nowrap}
-.ppad .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(240,160,80,.38)}
-.ppad.playing{border-color:var(--home);border-width:2px}.ppad.playing .len{color:#f3c08a;font-size:11.5px;letter-spacing:.04em;font-weight:700}
-body.light .ppad.playing .len{color:var(--home)}
-.ppad.empty{opacity:.55}
 
 /* the right column: Announce (never taller than the slot pads), the slider, Stop music, Stop now */
-.side{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;gap:14px;min-height:0}
+.side{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;gap:14px;min-height:0;container:side/size}
 .ann{flex:1;min-height:110px;border:2px solid var(--acc);background:var(--annbg);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   box-shadow:0 0 0 1px rgba(95,224,212,.2),0 0 30px rgba(95,224,212,.12);text-align:center;padding:8px}
 .ann b{font-size:31px;font-weight:700}.ann span{font-size:16px;color:var(--annsub)}
@@ -333,11 +329,11 @@ select.txt{max-width:320px}
 
 @media (max-width:1400px){.brand{width:230px}.right{gap:14px}.score{gap:12px}.score .clk{padding:0 18px}}
 /* A tap always lands on the pad, row or button itself, never on a part of it that a redraw may replace (#12) */
-.pad *,.ppad *,.row *,.ann *,.over *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}
+.pad *,.row *,.ann *,.over *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}
 /* Setup › Game type (#49, design/ux/49-gametype-*.png) */
 .gt-now{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 16px}.gt-now:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 9px;border-radius:999px;background:var(--panel2);font-size:14.5px;font-weight:600}
-.chip svg{flex:none}.chip.fx{border:1.5px dashed var(--line);background:transparent}
+.chip svg{flex:none}
 .chip.add{box-shadow:inset 0 0 0 1.5px var(--ok)}.chip.del{opacity:.55;text-decoration:line-through}
 .gtlist .srow .lbl b{font-size:17px}
 .prev{border:1.5px solid var(--acc);border-radius:14px;padding:14px 22px 18px;margin-bottom:16px;background:var(--panel)}
@@ -363,12 +359,19 @@ select.txt{max-width:320px}
   .lrow{grid-template-columns:62px minmax(0,1fr) 110px}
   .setup{grid-template-columns:190px minmax(0,1fr);padding:18px 20px;gap:18px}
 }
+/* low (a small iPad, a laptop of 720 px): all five above the Game sheet, Stop now whole */
+@container side (max-height:470px){
+  .ann{min-height:78px;margin-bottom:-6px}.ann svg{width:26px;height:26px}
+  .slider{padding:7px 14px;margin-bottom:-6px}.slider input{margin-top:3px}
+  .over,.stop{padding:5px 12px;gap:0;margin-bottom:-6px}
+  .stopnow{padding:10px;align-items:center}.stopnow span{display:none}
+}
 /* A tablet upright, and the phone (#148): Announce and the stops in a row under the shortcuts, near the thumbs */
 @media (max-width:1023px){
   .conn{font-size:0;gap:0}.right{gap:6px}.score{gap:9px}.score .clk{min-width:100px;padding:0 10px}.pen{padding:4px 6px}
   .play{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   .pads{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .side{grid-row:3;grid-column:1;display:grid;grid-template-columns:1.6fr 1.3fr 1.1fr 1fr;gap:12px}
+  .side{container:none;grid-row:3;grid-column:1;display:grid;grid-template-columns:1.6fr 1.3fr 1.1fr 1fr;gap:12px}
   .ann{grid-column:1;grid-row:1;min-height:104px;max-height:none!important}.ann svg{width:34px;height:34px}
   .over{grid-column:2;grid-row:1;justify-content:center}
   .stop{grid-column:3;grid-row:1;justify-content:center;padding:10px 8px}.over b,.stop b{font-size:18px;white-space:nowrap}
@@ -394,7 +397,6 @@ select.txt{max-width:320px}
   .np{padding:8px 10px;gap:10px}.np .cover{width:48px;height:48px}.np .t{gap:8px}.np .t b{font-size:18px}.np .t .tm{font-size:15px}.np .t i{display:none}.wave{height:26px;margin-top:2px}
   .padcol{overflow-y:auto;gap:9px;touch-action:pan-y}.pads{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .pad{padding:6px 10px 7px;gap:0}.pad b{font-size:calc(var(--padname) - 6px);line-height:1.25}.pad .tr{font-size:calc(var(--padtrack) - 2px);line-height:1.25}.cover.pa{width:32px;height:32px}
-  .presets{height:44px}.ppad{padding:0 8px;gap:7px}
   .side{gap:8px;grid-template-columns:1.3fr 1fr 1fr}.ann{grid-row:1/3}
   .over{grid-column:2/4;padding:5px 8px;gap:0}.over b{font-size:16px;gap:7px}.over b svg{width:17px;height:17px}.over span{font-size:11.5px;white-space:nowrap}
   .stop{grid-column:2;grid-row:2}.stopnow{grid-column:3;grid-row:2}
