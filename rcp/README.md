@@ -228,11 +228,12 @@ the server keeps it in its saved state.
 - `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
   `outputs = [{ name = "…", muted = true }, …]`; see "Sound outputs" below) and `mono`. Any number of channels:
   channel 3 and up work.
-- **The operator's headphones** (#90): one channel may have `headphones = true`. Give it an output of its own, not one the
-  arena hears. It has one lane, `ch-1`, made by the server: `PLAY 9-1 clip SEEK ms PREVIEW` to hear a song, or `LOADBG`
+- **The operator's headphones** (#90): one channel may have `headphones = true`. Give it an output of its own. It has one lane, `ch-1`, made by the server: `PLAY 9-1 clip SEEK ms PREVIEW` to hear a song, or `LOADBG`
   with `AUTO MIX` and `PLAY 9-1` to hear a transition; `CLEAR 9-1` for silence. `LANE ADD`, `SET` and `REMOVE` on it are
   `403`. The state has it as `headphones` (`{"channel":9,"lane":"9-1","layers":{…},…}`), apart from `channels`, and
   no game type or session holds it. A Spotify song plays there only while the arena has none.
+  `MIXER 9 BLEND 0.5` mixes in what the arena hears (0: nothing of it, 1: only it), about 60 ms late, and `MIXER 9 MASTERVOLUME`
+  is their level. An output the arena has too is an error.
 - **No lanes in the file.** They come from the game type, or from the saved state: a saved state's lanes win over
   a fresh start, so after a restart the lanes are back; only a new state starts with none. Lanes saved on a
   channel the venue no longer has are left out, with a `WARNING`.

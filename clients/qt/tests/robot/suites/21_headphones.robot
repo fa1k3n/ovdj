@@ -105,6 +105,19 @@ The Set List And A Transition
     Click    headphones-now
     The Headphones Are Silent
 
+The Arena Is Mixed In
+    [Tags]    DC-89
+    Go To    in-game
+    Click    headphones-mix
+    Text Should Be    headphones-blend-says    Only what you listen to
+    Click    headphones-blend    at=0.5
+    RCP Log Should Contain    → MIXER 9 BLEND 0.5
+    Text Should Contain    headphones-blend-says    of what the arena hears
+    Click    headphones-level-less
+    RCP Log Should Contain    → MIXER 9 MASTERVOLUME 0.94
+    Take Screenshot    headphones-mix
+    Press Key    Escape
+
 The Headphones Key On The Stream Deck
     [Tags]    SD-27
     Go To Setup    sound

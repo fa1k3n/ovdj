@@ -73,6 +73,14 @@ RcpGame::RcpGame(RcpClient *client, QObject *parent)
             rebuild();
         });
     });
+    m_earTimer.setSingleShot(true);
+    m_earTimer.setInterval(50);
+    connect(&m_earTimer, &QTimer::timeout, this, [this] {
+        if (!m_earLeft.isEmpty()) {
+            sendEar();
+            m_earTimer.start();
+        }
+    });
     m_ticker.setInterval(250);
     connect(&m_ticker, &QTimer::timeout, this, &RcpGame::onTick);
     m_ticker.start();
@@ -218,6 +226,8 @@ QVariantMap RcpGame::headphones() const {
     const QString state = out.value("state").toString();
     return {{"lane", ear()},
             {"clip", clip},
+            {"level", m_earSet.value("MASTERVOLUME", m_headphones.value("mastervolume").toDouble(1))},
+            {"blend", m_earSet.value("BLEND", m_headphones.value("blend").toDouble(0))},
             {"from", !clip.isEmpty() && m_heardSongs.contains(clip) ? m_heardFrom : QString()},
             {"ok", state.isEmpty() || state == "ok" || state == "off"},
             {"error", out.value("error").toString()}};
@@ -246,6 +256,34 @@ void RcpGame::hearAll(const QStringList &cmds, const QString &from) {
         });
         if (id.isEmpty() && !std::exchange(*told, true))
             emit toast("Headphones: not connected to the server");
+    }
+}
+
+void RcpGame::setEar(const QString &prop, double x) {
+    if (ear().isEmpty())
+        return;
+    m_earSet[prop] = qRound(std::clamp(x, 0.0, 1.0) * 100) / 100.0;
+    m_earLeft << prop;
+    if (!m_earTimer.isActive()) {
+        sendEar();
+        m_earTimer.start();
+    }
+    emit changed();
+}
+
+void RcpGame::sendEar() {
+    for (const QString &prop : std::exchange(m_earLeft, {})) {
+        const QString c = QString("MIXER %1 %2 %3").arg(ear().section('-', 0, 0), prop, QString::number(m_earSet.value(prop), 'f', 2));
+        sent << c;
+        ++m_earAsked;
+        const QString id = m_client->request(c, [this](const RcpMessage &m) {
+            if (!m.ok())
+                emit toast(m.code == 503 ? QString("This screen may not do that (pair it with the server)") : "Headphones: " + m.head);
+            if (--m_earAsked == 0 && m_earLeft.isEmpty())
+                refresh(); // the server's own values from here
+        });
+        if (id.isEmpty())
+            --m_earAsked;
     }
 }
 
@@ -531,6 +569,8 @@ void RcpGame::applyState(const QJsonObject &st) {
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("headphones").toObject();
+        if (m_earAsked <= 0 && m_earLeft.isEmpty())
+            m_earSet.clear();
         for (auto it = m_duckOverride.begin(); it != m_duckOverride.end(); ++it)
             if (m_channels.contains(it.key())) {
                 QJsonObject ch = m_channels.value(it.key()).toObject();

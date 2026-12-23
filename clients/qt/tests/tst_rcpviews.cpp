@@ -255,6 +255,24 @@ private slots:
             QVERIFY2(!c.startsWith("PLAY 1-") && !c.startsWith("LOADBG 1-") && !c.startsWith("CLEAR 1-") && !c.startsWith("STOP"), qPrintable(c));
     }
 
+    /// DC-89: the headphones' level and the arena in them; a slider that moves sends the last place it had, not every one.
+    void theHeadphonesSound() {
+        phones();
+        QTRY_VERIFY(!game->headphones().isEmpty());
+        QCOMPARE(game->headphones().value("level").toDouble(), 1.0);
+        QCOMPARE(game->headphones().value("blend").toDouble(), 0.0);
+        const qsizetype from = fake->commands().size();
+        for (int i = 1; i <= 40; ++i)
+            game->setEarBlend(i / 100.0);
+        QCOMPARE(game->headphones().value("blend").toDouble(), 0.4); // at once, before the server has said it
+        QVERIFY(gotCommand("MIXER 9 BLEND 0.40"));
+        QVERIFY(fake->commands().mid(from).filter("BLEND").size() <= 3);
+        game->setEarLevel(1.7);
+        QVERIFY(gotCommand("MIXER 9 MASTERVOLUME 1.00"));
+        // from then on what the server says
+        QTRY_COMPARE(game->headphones().value("blend").toDouble(), 0.0);
+    }
+
     /// DC-87: two songs, or two places in one, one after the other in the headphones; the one kept gets its in point there.
     void choosingBetweenTwo() {
         phones();

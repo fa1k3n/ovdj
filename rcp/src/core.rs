@@ -404,6 +404,8 @@ pub struct Channel {
     /// The operator's headphones (#90): its one lane is the server's, no part of a game type or a session, and the state has
     /// it under `headphones`, so that what a screen does to every channel leaves it alone.
     pub headphones: bool,
+    /// How much of the arena is in the headphones (`MIXER ch BLEND`), 0 to 1.
+    pub blend: f64,
     pub master: f64,
     pub duck: f64,
     /// How the channel's levels map to gain.
@@ -754,6 +756,7 @@ impl Core {
                 id,
                 Channel {
                     headphones: false,
+                    blend: 0.0,
                     master: 1.0,
                     duck: 1.0,
                     curve: Curve::default(),
@@ -2581,6 +2584,8 @@ impl Core {
             MixerProp::Volume => &mut self.lane(a)?.volume,
             MixerProp::Duck => &mut self.channels.get_mut(&a.channel).ok_or(401u16)?.duck,
             MixerProp::MasterVolume => &mut self.channels.get_mut(&a.channel).ok_or(401u16)?.master,
+            // the headphones' alone
+            MixerProp::Blend => &mut self.channels.get_mut(&a.channel).ok_or(401u16).and_then(|c| if c.headphones { Ok(c) } else { Err(403) })?.blend,
         };
         let Some(level) = level else { return Ok(Reply::One(format!("{:?}", *now_level))) };
         *now_level = level;
@@ -2588,6 +2593,7 @@ impl Core {
             MixerProp::Duck => "DUCK",
             MixerProp::Volume => "VOLUME",
             MixerProp::MasterVolume => "MASTERVOLUME",
+            MixerProp::Blend => "BLEND",
         };
         let mut body = json!({"channel": a.channel});
         if a.layer.is_some() {
@@ -2843,6 +2849,9 @@ impl Core {
         let layers: Map<String, Value> =
             ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
         let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "loudness": ch.loudness, "layers": layers});
+        if ch.headphones {
+            v["blend"] = ch.blend.into();
+        }
         if !ch.outputs.is_empty() {
             let o = outputs_json(c, ch);
             v["output"] = json!({"state": o["output"], "error": o["error"]});
