@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `43b3731` (2026-12-23). OV DJ on Windows (PR #213) is not in it, so it is not tested here.
+The steps are written for main at `9987cf0` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `43b3731` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `9987cf0` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -430,7 +430,7 @@ Needs: the standard game.
 5. Change a colour. → "unsaved changes". Press **Save**. → Gone.
 6. Click your new shortcut and press **Remove shortcut** twice. → It is gone after the second press.
 7. Scroll the list of shortcuts, and look at the bottom line, here and in the other views. → No icon is drawn over it. (It was in the
-   trial run without a screen. It may look right on a real one.)
+   trial run without a screen. It may look right on a real one: [#219](https://github.com/fa1k3n/ovdj/issues/219).)
 
 ### A21. Load a game type
 
@@ -498,10 +498,10 @@ Needs: the standard game.
    plays ends, the missing one is skipped and the one after it plays.
 4. Move it back. → The word goes away.
 5. Stop the music. Move the only song of **Penalty** out of the folder and press **Penalty**. → Nothing plays, and a message comes. Today it
-   says "nothing cued", and **In-game** still shows the song as **CUED** (known fault, found when this test was written). Move it back
+   says "nothing cued", and **In-game** still shows the song as **CUED** (known fault, [#217](https://github.com/fa1k3n/ovdj/issues/217)). Move it back
    and press again. → It plays.
 6. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
-   RCP terminal has `101 WARNING` with the reason. The screens do not show it (known fault). Move them back.
+   RCP terminal has `101 WARNING` with the reason. The screens do not show it (known fault, [#218](https://github.com/fa1k3n/ovdj/issues/218)). Move them back.
 
 ### A27. The RCP terminal
 
@@ -576,8 +576,7 @@ headphones = true
 4. Press the song's name in the top bar. → The headphones are silent. The arena plays on.
 5. Press the headphones icon in the top bar. → Two sliders. Drag **Arena** up. → You hear the arena too. At the end: "Only what the
    arena hears". Change **Volume**. → Only the headphones change.
-6. Click the icon again to close the sliders. **Do not press Esc**: that stops the arena's music (known fault, found when this test
-   was written).
+6. Click the icon again to close the sliders. **Do not press Esc**: that stops the arena's music (known fault, [#216](https://github.com/fa1k3n/ovdj/issues/216)).
 7. In **Media**, press Play on a song. In **Set list**, press Play on a lane. → Both only in the headphones.
 8. Give the headphones the same output as the arena and restart. → The box does not start, and the log says why. Put it right.
 
@@ -1144,9 +1143,10 @@ Needs: G1.
 
 ---
 
-## Part H. Puckspin on Windows
+## Part H. Puckspin and OV DJ on Windows
 
-The box runs on another computer (part D). OV DJ itself on Windows is PR #213, and is not in main yet.
+In H1 to H5 the box runs on another computer (part D), and Windows has only the desk. In H6 to H10 the box is on Windows too. Its sound
+has never been tried on a real Windows computer. Spotify does not play from a box on Windows yet.
 
 ### H1. Install **[HW] [2 PC]**
 
@@ -1155,7 +1155,8 @@ Needs: Windows 10 or 11, and `puckspin-…-windows-x64.exe` (1.2).
 
 1. Start the installer. → Windows warns, because it is not signed. Press **More info** and **Run anyway**.
 2. Choose to install for you only. → No administrator password is asked for.
-3. Start **Puckspin** from the Start menu. → The splash, then the main window. It says that it is not connected.
+3. Choose **Only Puckspin: OV DJ runs on another computer**.
+4. Start **Puckspin** from the Start menu. → The splash, then the main window. It says that it is not connected.
 
 ### H2. Use it with the box **[HW] [2 PC]**
 
@@ -1191,6 +1192,69 @@ Needs: H2.
 
 1. Run the installer again. → Your settings, the pairing and your game types are there.
 2. Remove Puckspin in Windows' settings. → It is gone from the Start menu. `%APPDATA%\puckspin` and `Documents\Puckspin` stay.
+
+### H6. The box on Windows: install and play **[HW]**
+
+Covers: RP-124, SP-16
+Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder, and no `%APPDATA%\ovdj` from before.
+
+1. Run the installer for you only. Choose **Both, on this computer**. Leave **Start OV DJ with Windows** ticked.
+2. At the end, start both. → An OV DJ icon is in the tray, by the clock (perhaps behind the small arrow). Puckspin says **Connected**. If
+   it still has the address of part D, write `127.0.0.1` in **Setup › Server** and press **Connect**.
+3. In **In-game**, press **Load the standard game type**. In **Media**, put songs on **Home goal** and **Break music**. → Your songs from the
+   Music folder are there.
+4. Press **Break music**, then **Home goal**. → You hear them in the loudspeakers, clean and without breaks. **This is the first time that the
+   sound is tried on Windows.** Do A5 and A7 as well.
+5. Open **Setup › Spotify**. → It says that OV DJ cannot play Spotify on a Windows computer yet.
+
+### H7. The icon in the tray, and the setup **[HW]**
+
+Covers: RP-124
+Needs: H6.
+
+1. Click the icon. → The web screen opens in the browser.
+2. Right-click it. → Open the web screen, Change the setup…, Restart, Show the log, Quit.
+3. Choose **Show the log (and the PIN)**. → Notepad opens the log.
+4. In PowerShell, run `& "$env:LOCALAPPDATA\Programs\Puckspin\ovdj\ovdj.exe" --list-outputs`. → The computer's sound outputs with their names.
+5. Choose **Change the setup…**. → Notepad opens `default.toml`, with your Music folder in it. Write another output's name for channel 1 and
+   2, save, and choose **Restart, with the setup as it is now**. → The sound comes from that output. The shortcuts are kept.
+6. Play a song and choose **Quit: stops the music**. → Silence, and the icon is gone. Puckspin says that it is offline.
+7. Start **OV DJ** from the Start menu. → The icon is back, and Puckspin is connected. Your shortcuts are there and nothing plays by
+   itself.
+
+### H8. Let a phone reach the box on Windows **[HW]**
+
+Covers: RP-124
+Needs: H6 and a phone on the same Wi-Fi. Windows must call that network **private** (Settings › Network).
+
+1. In **Change the setup…**, write `address = "0.0.0.0"` under `[rcp]`, save, and choose **Restart, with the setup as it is now**. → Windows may ask
+   if OV DJ may use the network. Allow it on private networks only.
+2. Find the computer's address with `ipconfig`. Open `http://ITS-ADDRESS:5271/` on the phone. → **Pair this screen**.
+3. Find the PIN with **Show the log (and the PIN)**. Pair, and press **Home goal** on the phone. → It plays.
+4. If you can be administrator: remove the program, and install it for everybody with the firewall choice ticked. → Windows does not ask, and
+   the phone gets in. In **Windows Defender Firewall**, the rule **OV DJ** is for private networks only.
+
+### H9. The box on Windows stops, crashes and starts again **[HW]**
+
+Covers: RP-124
+Needs: H7.
+
+1. Play a song. In PowerShell, run `taskkill /F /IM ovdj.exe`. → The music stops. After a few seconds Puckspin is connected again, with your
+   shortcuts. Nothing plays by itself.
+2. Set the score to 2–1. Log out of Windows and log in. → OV DJ starts by itself. The score and the shortcuts are there.
+3. In **Change the setup…**, write a wrong word, for example `outputt = "default"`. Save and restart OV DJ from its menu. → After some tries a
+   notice says "OV DJ does not start", with the line that is wrong. It does not go on for ever.
+4. Correct it, save, and choose **Restart, with the setup as it is now**. → It works again.
+
+### H10. Update and remove the box on Windows **[HW]**
+
+Covers: RP-124
+Needs: H6. Do this last.
+
+1. Play a song and run the installer again. → It stops OV DJ, updates it, and offers to start it. Your shortcuts are there.
+2. Remove the program in Windows' settings while OV DJ runs. → The icon goes away and the music stops. OV DJ and Puckspin are gone from the
+   Start menu.
+3. Look in `%APPDATA%\ovdj`. → Your setup, your shortcuts and the log stay. Your music is not touched.
 
 ---
 
@@ -1229,8 +1293,6 @@ These rows are replaced by others, or taken away. The row itself names what repl
 - Sessions: SE-01, SE-02, SE-03, SE-04, SE-05, SE-06, SE-07, SE-08, SE-09, SE-10, SE-11, SE-12, SE-13, SE-14, SE-15, SE-17
 - Desk: DC-02, DC-03, DC-04, DC-05, DC-06, DC-07, DC-08, DC-09, DC-12, DC-38, DC-39, DC-44, DC-45, DC-49, DC-51
 - Stream Deck: SD-03, SD-04, SD-05, SD-08, SD-15, SD-22, SD-23
-
-RP-124 is not on main yet, so it is not here.
 
 ## Results
 
@@ -1316,3 +1378,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
 | H4 | Headphones and microphone on Windows | box, Windows PC, headphones, microphone [HW] [2 PC] | |
 | H5 | Update and remove | box, Windows PC [HW] [2 PC] | |
+| H6 | The box on Windows: install and play | Windows PC, loudspeakers [HW] | |
+| H7 | The icon in the tray, and the setup | Windows PC, two outputs [HW] | |
+| H8 | Let a phone reach the box on Windows | Windows PC, phone [HW] | |
+| H9 | The box on Windows stops, crashes and starts again | Windows PC [HW] | |
+| H10 | Update and remove the box on Windows | Windows PC [HW] | |
