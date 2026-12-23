@@ -176,6 +176,7 @@ void RcpViews::build() {
                            {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
+                           {"shape", r.lane.value("shape").toString("smooth")},
                            {"then", then},
                            {"with", r.lane.value("with").toVariant().toStringList()},
                            {"show", !m_game->hiddenPads().contains(r.addr)},
