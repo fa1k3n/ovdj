@@ -162,7 +162,7 @@ kept in [bench/latency/results.csv](bench/latency/results.csv) (#274). Each run 
 
 - **Read it:** `median_ms`, `p95_ms` (19 of 20 are faster) and `worst_ms` of `runs` tries. Compare only rows with the same `host`
   and `path`: `monitor` is until PipeWire gives the sound to the output, `cable` is through a real card and a cable back into it, so
-  it has the card's own time too. `cycle_frames` is how many samples PipeWire handles at a time (48 000 a second). A `+` after the
+  it has the card's own time too. `monitor buffer 256`: with `--buffer 256`, the server's `[sound] buffer`. `cycle_frames` is how many samples PipeWire handles at a time (48 000 a second). A `+` after the
   commit: measured with changes that were not committed.
 - "pfl after arena, same song" is no latency, but how much later the headphones play the same moment than the arena.
 - **Run it** on a computer that does nothing else: `bench/latency/build.sh`, then `bench/latency/measure.py --host nuc` (about 8
