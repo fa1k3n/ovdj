@@ -246,12 +246,16 @@ async fn main() -> std::io::Result<()> {
     for a in &hub.for_the_edge(restored) {
         audio(a);
     }
-    let shared = Shared::new(hub, audio).with_origins(config.rcp.origins.clone());
+    let shared = Shared::new(hub, audio)
+        .with_origins(config.rcp.origins.clone())
+        .with_open_network(config.rcp.open_network.as_ref().and_then(|o| rcp::config::OpenNetwork::parse(o.get_ref())));
     #[cfg(feature = "sound")]
     let shared = match desks {
         Some((d, m)) => shared.with_desks(d, m),
         None => shared,
     };
+    #[cfg(unix)]
+    rcp::kit::attach(&shared, rcp::kit::socket()).await;
     #[cfg_attr(not(feature = "sound"), allow(unused_variables))]
     let (changed, changed_rx) = std::sync::mpsc::channel::<()>();
     #[cfg(feature = "sound")]

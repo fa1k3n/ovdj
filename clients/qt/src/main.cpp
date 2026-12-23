@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
     app.setApplicationVersion(PROJECT_VERSION_STRING);
     app.setWindowIcon(QIcon(":/assets/puckspin-256.png"));
     // the files of the old name, once (#136), before anything reads them
-    for (const QString &m : moveFromRinkDJ(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation),
+    for (const QString &m : moveFromRinkDJ(settingsFolder(),
                                            QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)))
         qInfo("moved %s (RinkDJ is now Puckspin)", qPrintable(m));
 

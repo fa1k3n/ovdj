@@ -107,6 +107,9 @@ Without linger, systemd stops the server, and the music, when the user logs out.
 far. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
 `spotify/src/browser.rs`).
 
+On a tablet the web screen can be an app: open it, then Share › Add to Home Screen in Safari, or Install in Chrome. The app
+pairs once more, as Safari keeps its data apart.
+
 Then open http://localhost:5271/. Its venue (`packaging/ovdj-start`): with `~/.config/ovdj/default.toml`
 (copy and edit `/usr/share/ovdj/default.toml`) everything comes from that file, such as the channels, the media
 folder and `address = "0.0.0.0"` for screens on other computers; without it the shipped one (channels 1 and 2), the
@@ -126,6 +129,19 @@ It is set up and started as above. Spotify does not play there.
 
 A portable kit to lend to others, with its own Wi-Fi and sample songs, is the package `ovdj-kit` beside it:
 [packaging/kit/GUIDE.md](packaging/kit/GUIDE.md).
+
+## On Windows
+
+Puckspin, the desk, runs on Windows 10 and 11; OV DJ, the box, runs on another computer. The installer,
+`puckspin-…-windows-x64.exe`, is in the [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly). It needs no
+administrator. It is not signed, so SmartScreen warns: press More info, then Run anyway. Then set the box's address in
+Setup › Server.
+
+The settings are in `%APPDATA%\puckspin` and the presets in `Documents\Puckspin`; both stay when Puckspin is removed. A Stream
+Deck works here only while Elgato's Stream Deck app is closed.
+
+To build it: `packaging\windows\build.cmd C:\Qt\6.10.3\msvc2022_64`, with Visual Studio's C++ tools, CMake, Ninja, Inno Setup 6
+and Qt.
 
 ## On the laptop (development)
 

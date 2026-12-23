@@ -11,6 +11,8 @@
 /// The desk's files under its old name, RinkDJ (#136, DC-67): desktop.ini and deck.json in configDir/rinkdj, and the
 /// presets' folder documentsDir/RinkDJ, go to Puckspin's places once, when those are not there yet. The server's files
 /// are left to it. What was moved, to be told.
+/// The folder that holds puckspin/desktop.ini: ~/.config, and on Windows %APPDATA%.
+QString settingsFolder();
 QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir);
 
 class Settings : public QObject {

@@ -115,6 +115,9 @@ jobs:
             /github/home/.ccache
           key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
+  windows:
+    uses: ./.github/workflows/windows.yml
+
   lint:
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45
