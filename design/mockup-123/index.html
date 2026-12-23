@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- #123: In-game, arranged by the operator. On top of a picture of the app; invented songs only. -->
+<html><head><meta charset="utf-8"><style>
+  @font-face { font-family: Barlow; font-weight: 700; src: url(../../clients/rcp-web/fonts/Barlow-Bold.ttf); }
+  @font-face { font-family: Barlow; font-weight: 600; src: url(../../clients/rcp-web/fonts/Barlow-SemiBold.ttf); }
+  @font-face { font-family: Barlow; font-weight: 500; src: url(../../clients/rcp-web/fonts/Barlow-Medium.ttf); }
+  * { box-sizing: border-box; } body { margin: 0; width: 1366px; height: 768px; overflow: hidden; font-family: Barlow; color: #eef3f4; background: url(base.png); }
+  div { position: absolute; } .floor { left: 112px; top: 202px; width: 1234px; height: 514px; background: #182a32; background-image: radial-gradient(#35525b 1.2px, transparent 1.5px); background-size: 38.56px 21.4px; background-position: -19px -10.7px; border-radius: 12px; }
+  .b { border: 1.5px solid #2a4a53; border-radius: 13px; background: #11272f; } .b b { position: absolute; left: 14px; bottom: 12px; font-size: 21px; font-weight: 700; }
+  .b.c b { left: 0; right: 0; bottom: auto; top: calc(50% - 13px); text-align: center; }
+  .b::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 14px; height: 14px; border-right: 3px solid #5fe0d4; border-bottom: 3px solid #5fe0d4; border-radius: 0 0 8px 0; }
+  .ghost { border: 2px dashed #5fe0d4; border-radius: 13px; background: rgba(95,224,212,.10); }
+  .bar { left: 112px; top: 90px; width: 1234px; height: 96px; background: #11272f; border: 1.5px solid #5fe0d4; border-radius: 13px; }
+  .btn { height: 40px; top: 27px; border-radius: 10px; border: 1.5px solid #2a4a53; background: #173a40; font-weight: 600; font-size: 16px; line-height: 37px; text-align: center; } .btn.on { background: #5fe0d4; color: #0c2a2c; }
+</style></head><body>
+<div class="bar"><div style="left:20px;top:20px;font-size:23px;font-weight:700">Arrange In-game</div><div style="left:20px;top:52px;font-size:15px;color:#9ab0b5;font-weight:500">Drag to move, or onto another to trade places. Pull a corner to resize.</div>
+<div class="btn" style="right:236px;width:170px">Standard layout</div><div class="btn" style="right:128px;width:98px">Cancel</div><div class="btn on" style="right:18px;width:98px">Done</div></div>
+<div class="floor"></div>
+<div class="b" style="left:115px;top:205px;width:456px;height:250px;border-color:#cb6b3a"><b>Home goal</b></div>
+<div class="b" style="left:578px;top:205px;width:225px;height:164px"><b>Away goal</b></div>
+<div class="ghost" style="left:809px;top:205px;width:225px;height:164px"></div>
+<div class="b" style="left:826px;top:226px;width:225px;height:164px;box-shadow:0 12px 30px rgba(0,0,0,.55);border-color:#5fe0d4;z-index:3;opacity:.94"><b>Penalty</b></div>
+<div class="b" style="left:578px;top:376px;width:225px;height:164px"><b>Power play</b></div>
+<div class="b" style="left:115px;top:462px;width:225px;height:164px"><b>Break music</b></div>
+<div class="b" style="left:346px;top:462px;width:225px;height:164px"><b>Intermission</b></div>
+<div class="b c" style="left:115px;top:633px;width:688px;height:80px"><b>Sound effects</b></div>
+<div class="b c" style="left:1041px;top:205px;width:302px;height:164px;border-color:#5fe0d4;background:#14454a"><b>Announce</b></div>
+<div class="b c" style="left:1041px;top:376px;width:302px;height:79px"><b>Hand over</b></div>
+<div class="b c" style="left:809px;top:462px;width:534px;height:164px"><b>Stop music</b></div>
+<div class="b c" style="left:809px;top:633px;width:534px;height:80px;border-color:#b05450"><b style="color:#f19a94">Stop now</b></div>
+</body></html>
