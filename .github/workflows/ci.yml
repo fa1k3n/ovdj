@@ -119,6 +119,32 @@ jobs:
             /github/home/.ccache
           key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
+  # The web screen in a headless Chromium against the fake server. Its rules, in node alone, are tested in `desktop`.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Browser
+        run: npx --yes playwright-core@1.64.1 install --with-deps --only-shell chromium
+      - name: The screen
+        run: |
+          mkdir -p shots
+          node clients/rcp-web/dev/ui.mjs --shots shots
+      - name: Pairing
+        if: ${{ !cancelled() }}
+        run: node clients/rcp-web/dev/pairing.mjs shots
+      - name: As an app on a tablet and a phone
+        if: ${{ !cancelled() }}
+        run: node clients/rcp-web/dev/app.mjs --shots shots
+      - name: Screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots
+          path: shots
+          if-no-files-found: ignore
+
   windows:
     uses: ./.github/workflows/windows.yml
 
