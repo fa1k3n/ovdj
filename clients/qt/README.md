@@ -78,7 +78,7 @@ In-game is the RCP screen in the reference look of the approved mockups (`design
 
 ## Layout
 
-- `src/`: C++. `RcpClient` is the RCP connection: `rcpline` (splitting and quoting) and `RcpFramer` (replies, lists, events) are its parts, and `RcpLog` and `RcpCompleter` belong to the RCP terminal. `Settings`, `Util`, the image providers (`CoverProvider`, `RcpArtProvider` and the others in `rcpart`) and `Automation` (the test port) are beside them.
+- `src/`: C++. `RcpClient` is the RCP connection: `rcpline` (splitting and quoting) and `RcpFramer` (replies, lists, events) are its parts, and `RcpLog` and `RcpCompleter` belong to the RCP terminal. `Settings`, `Util`, the image providers (`RcpArtProvider` and the others in `rcpart`) and `Automation` (the test port) are beside them.
 - `sound/`: this computer's own sound (#90), a Rust library that CMake builds with cargo: the headphones' mix from OV DJ's `/sound` (`lib.rs`), the speaker's microphone to the arena (`voice.rs`, #158), and from the crate `link/`, which the server uses too, a buffer between the two clocks (`buffer.rs`), and the output (`card.rs`). `DeskSound` is its Qt side. `cargo run --release -p puckspin-sound --example listen` tries it from a terminal. With `PUCKSPIN_SOUND=null` in the environment no output is used (the tests).
 - `qml/`: the views. `Rink` is the skin singleton; its tokens are in `skins.json`.
 - `fonts/`: Antonio, the LCARS font (SIL Open Font License, `fonts/OFL.txt`).

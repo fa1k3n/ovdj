@@ -1,0 +1,76 @@
+*** Settings ***
+Documentation     In-game as the operator arranges it (#123), against a real ovdj: from Game type, by dragging, kept over a restart
+...               of the app, and back to the standard layout.
+Resource          ../resources/common.resource
+Suite Setup       Start With Songs
+Suite Teardown    Stop Puckspin
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start With Songs
+    Start Puckspin
+    The Box Gets    LANE ADD 2-20 "Air horn" PAD ON
+    The Box Gets    LOADBG 2-20 sfx/make-some-noise
+    The Box Gets    LOADBG 1-60 goals/rock-the-rink
+
+The Box Gets
+    [Arguments]    ${line}
+    ${reply}=    Other Client Sends    ${line}
+    Should Start With    ${reply}    202
+
+*** Test Cases ***
+Arranging Begins In Game Type, And What Is Dragged Does Not Play
+    [Tags]    DC-106
+    Go To    gametype
+    Click    gt-arrange
+    Should Be Visible    rcp-ingame
+    Should Be Visible    arrange
+    Text Should Be    arrange-1-60    Home goal
+    Take Screenshot    arrange-start
+    # Home goal and Announce trade places
+    ${goal}=    Get Property    arrange-1-60    x
+    ${ann}=    Get Property    arrange-announce    x
+    Drag    arrange-announce    arrange-1-60
+    Item Property Should Be    arrange-announce    x    ${goal}
+    Item Property Should Be    arrange-1-60    x    ${ann}
+    RCP Log Should Not Contain    → PLAY
+    RCP Log Should Not Contain    DUCK
+
+Cancel Leaves Everything As It Was
+    [Tags]    DC-106
+    Click    arrange-cancel
+    Should Not Be Visible    arrange
+    Item Property Should Be    rcp-announce    width    324
+
+A Corner Resizes, And Done Keeps It
+    [Tags]    DC-106
+    Go To    gametype
+    Click    gt-arrange
+    Drag    arrange-1-60    arrange-announce
+    Drag And Hold    arrange-1-50-size    arrange-1-50
+    Take Screenshot    arrange-held
+    Let Go    arrange-1-50
+    Take Screenshot    arrange-dragged
+    Click    arrange-done
+    Should Not Be Visible    arrange
+    Take Screenshot    arrange-done
+    # they press as before, where they are now
+    Click    rcp-pad-1-60
+    RCP Log Should Contain    → PLAY 1-60
+    Click    rcp-stopnow
+    # little height, as with the Game sheet open: all are there, and large enough to press
+    Resize Window    1366    560
+    Take Screenshot    arrange-low
+    FOR    ${b}    IN    rcp-stop    rcp-stopnow    rcp-handover    rcp-pad-1-50
+        ${h}=    Get Property    ${b}    height
+        Should Be True    ${h} >= 38
+    END
+    Resize Window    1366    768
+    Go To    gametype
+
+The Standard Layout Comes Back
+    [Tags]    DC-106
+    Click    gt-arrange
+    Click    arrange-standard
+    Click    arrange-done
+    Item Property Should Be    rcp-announce    width    324

@@ -121,20 +121,32 @@ private slots:
         QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH", "SPECTRUM"}));
         QCOMPARE(inserts(at("LANE SET 1-20 RESUME o")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 RESUME of").line, "LANE SET 1-20 RESUME OFF ");
-        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX", "LOOP", "SHUFFLE", "HOLD"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 RESUME ON ")), QStringList({"NAME", "AUTO", "MIX", "LOOP", "SHUFFLE", "HOLD", "THEN", "WITH"}));
         QCOMPARE(at("LANE SET 1-20 AU").line, "LANE SET 1-20 AUTO ");
         QCOMPARE(inserts(at("LANE SET 1-20 AUTO ")), QStringList({"ON", "OFF"}));
-        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX", "LOOP", "SHUFFLE", "HOLD"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX", "LOOP", "SHUFFLE", "HOLD", "THEN", "WITH"}));
         QVERIFY(at("LANE SET 1-20 AUTO ON MIX ").candidates.isEmpty()); // a number
+        // a hand-over and the lanes that start with one (#220)
+        QCOMPARE(at("PLAY 1-60 TH").line, "PLAY 1-60 THEN ");
+        QVERIFY(at("PLAY 1-60 THEN ").candidates.isEmpty());
+        QCOMPARE(at("LANE SET 1-60 THEN O").line, "LANE SET 1-60 THEN OFF ");
+        QCOMPARE(inserts(at("LANE SET 1-60 THEN 1-20 ")), QStringList({"MIX", "BEAT"}));
+        QVERIFY(at("LANE SET 1-60 THEN 1-20 MIX ").candidates.isEmpty()); // a number
+        QVERIFY(inserts(at("LANE SET 1-60 THEN 1-20 BEAT ")).contains("WITH")); // the number may be left out
+        QVERIFY(!inserts(at("LANE SET 1-60 THEN 1-20 BEAT 8 ")).contains("THEN"));
+        QVERIFY(inserts(at("LANE SET 1-60 WITH ")).contains("2-10") && inserts(at("LANE SET 1-60 WITH ")).contains("OFF"));
+        QVERIFY(inserts(at("LANE SET 1-60 WITH 2-10 ")).contains("1-20") && inserts(at("LANE SET 1-60 WITH 2-10 ")).contains("THEN"));
+        QVERIFY(!inserts(at("LANE SET 1-60 WITH 2-10 ")).contains("2-10"));
+        QVERIFY(!inserts(at("LANE SET 1-60 WITH OFF ")).contains("1-20"));
         QCOMPARE(at("LANE ADD 1-35 x RES").line, "LANE ADD 1-35 x RESUME ");
-        QCOMPARE(inserts(at("LANE ADD 1-35 x RESUME ON ")), QStringList({"AUTO", "MIX", "LOOP", "SHUFFLE", "HOLD"}));
+        QCOMPARE(inserts(at("LANE ADD 1-35 x RESUME ON ")), QStringList({"AUTO", "MIX", "LOOP", "SHUFFLE", "HOLD", "THEN", "WITH"}));
         // LOOP (#46): the lane starts over after its last song.
         QCOMPARE(at("LANE SET 1-20 LO").line, "LANE SET 1-20 LOOP ");
         QCOMPARE(inserts(at("LANE SET 1-20 LOOP ")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("LANE SET 1-20 LOOP o").candidates.size(), 2);
         QCOMPARE(inserts(at("LANE SET 1-20 SHUFFLE ")), QStringList({"ON", "OFF"}));
-        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON LOOP ON ")), QStringList({"NAME", "RESUME", "MIX", "SHUFFLE", "HOLD"}));
-        QCOMPARE(inserts(at("LANE ADD 1-35 x LOOP ON ")), QStringList({"RESUME", "AUTO", "MIX", "SHUFFLE", "HOLD"}));
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON LOOP ON ")), QStringList({"NAME", "RESUME", "MIX", "SHUFFLE", "HOLD", "THEN", "WITH"}));
+        QCOMPARE(inserts(at("LANE ADD 1-35 x LOOP ON ")), QStringList({"RESUME", "AUTO", "MIX", "SHUFFLE", "HOLD", "THEN", "WITH"}));
         QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
         QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");

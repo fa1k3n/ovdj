@@ -15,7 +15,6 @@
 #include "rcpviews.h"
 #include "keyedmodel.h"
 #include "rcplog.h"
-#include "images.h"
 #include "settings.h"
 #include "streamdeck.h"
 #include "util.h"
@@ -96,6 +95,7 @@ int main(int argc, char **argv) {
     RcpGame rcpGame(&rcp);
     RcpViews rcpViews(&rcp, &rcpGame);
     RcpGameTypes gameTypes(&rcp, &rcpGame);
+    gameTypes.setDeck(&settings);
     RcpVenues venues(&rcp);
     RcpAdmin admin(&rcp);
     QObject::connect(&admin, &RcpAdmin::refused, &rcpViews, &RcpViews::toast);
@@ -131,9 +131,9 @@ int main(int argc, char **argv) {
     qmlRegisterUncreatableType<KeyedModel>("Puckspin.Core", 1, 0, "KeyedModel", "made by RcpGame");
 
     QQmlApplicationEngine qml;
-    qml.addImageProvider("cover", new CoverProvider);
     qml.addImageProvider("rcpart", new RcpArtProvider);
     qml.addImageProvider("rcpmark", new RcpMarkProvider);
+    qml.addImageProvider("rcpicon", new RcpIconProvider);
     qml.addImageProvider("rcpcrest", new RcpCrestProvider);
     qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
     qml.loadFromModule("Puckspin", "Main");

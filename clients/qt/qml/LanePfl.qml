@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import QtQuick.Controls.Basic
 import Puckspin.Core
 
@@ -19,7 +18,7 @@ Rectangle {
     opacity: can ? 1 : .4
     color: on ? RcpLook.pfl : over && can ? Rink.line : "transparent"
     border.width: 1; border.color: on ? RcpLook.pfl : Rink.mix(Rink.mute, Rink.panel, .35)
-    RcpIcon { anchors.centerIn: parent; size: 13; renderer: Shape.GeometryRenderer; name: "headphones"; color: pfl.on ? RcpLook.onpfl : Rink.mute }
+    RcpIcon { anchors.centerIn: parent; size: 13; name: "headphones"; color: pfl.on ? RcpLook.onpfl : Rink.mute }
     MouseArea { id: hand; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: pfl.can ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: if (pfl.can) RcpGame.setPfl(pfl.addr, !pfl.on) }
     ToolTip {

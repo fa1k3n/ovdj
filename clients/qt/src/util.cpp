@@ -59,10 +59,6 @@ QString Util::when(qint64 secs) {
 
 QUrl Util::fileUrl(const QString &path) { return QUrl::fromLocalFile(path); }
 
-QString Util::coverUrl(const QString &title, bool played) {
-    return "image://cover/" + QString::fromUtf8(QUrl::toPercentEncoding(title)) + (played ? "?played" : "");
-}
-
 QVariantMap Util::skin(const QString &name) {
     static const QJsonObject all = [] {
         QFile f(":/skins.json");
