@@ -614,7 +614,7 @@ A Song Is Found And Dragged To A Pad
     RCP Send    CLEAR 1-30 1
 
 Lanes Are In Groups, And One Is Dragged To Another
-    [Tags]    DC-108
+    [Tags]    DC-117
     Go To    planning
     Text Should Be    plan-rule    Lanes in the same group take turns. Groups play together.
     Text Should Be    plan-group-1    Music
