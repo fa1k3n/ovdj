@@ -116,9 +116,10 @@ Deck::State StreamDeck::state() const {
 }
 
 Deck::View StreamDeck::view(const Deck::State &st) const {
-    Deck::View v{&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold", grid()};
+    Deck::View v{&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold" || m_game->talkReady(), grid()};
     const QVariantMap ears = m_game->headphones();
     v.ears = !ears.isEmpty();
+    v.talks = m_game->talkReady();
     v.listening = m_listening;
     v.heard = ears.value("from").toString();
     v.hearing = !ears.value("clip").toString().isEmpty();
@@ -263,7 +264,7 @@ void StreamDeck::key(int key, bool down) {
     const Deck::State st = state();
     const Deck::View v = view(st);
     // the release goes by how the press was taken, whatever the setting says by then
-    if (v.fn(at) == "announce" && (m_announcing || m_settings->deckAnnounce() == "hold"))
+    if (v.fn(at) == "announce" && (m_announcing || m_settings->deckAnnounce() == "hold" || m_game->talkReady()))
         down ? announceDown() : announceUp();
     else if (v.fn(at) == "headphones") {
         // held: the shortcuts are listened to; pressed alone: silence again
@@ -285,6 +286,10 @@ void StreamDeck::announceDown() {
     if (!rcpConnected())
         return;
     m_announcing = true;
+    // with a microphone the server lowers the music for as long as it is talked into (#158)
+    m_talks = m_game->talk(true);
+    if (m_talks)
+        return;
     m_game->setAnnounceHeld(true);
     m_bringBack = false;
     send(RcpRules::duckCommands(m_game->channels(), qBound(0, m_game->duck(), 100), true));
@@ -294,6 +299,10 @@ void StreamDeck::announceUp() {
     if (!m_announcing)
         return;
     m_announcing = false;
+    if (std::exchange(m_talks, false)) {
+        m_game->talk(false);
+        return;
+    }
     m_game->setAnnounceHeld(false);
     m_bringBack = true;
     ++m_release;

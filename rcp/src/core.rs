@@ -513,6 +513,10 @@ pub enum Audio {
         lane: Addr,
         fade_in: u64,
     },
+    /// The speaker's voice goes to this channel (#158); None: nobody talks.
+    Talk {
+        channel: Option<u32>,
+    },
     Level {
         target: Addr,
         prop: MixerProp,
@@ -613,8 +617,20 @@ pub const AUTO_MIX: u64 = 2000;
 /// AUTO lane goes on to its next song, the lane's MIX counts instead. At most half of what plays.
 pub const END_FADE: u64 = 1000;
 
+/// Someone talks to the arena.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Talk {
+    /// The desk, by its name.
+    pub who: String,
+    pub channel: u32,
+    /// The channels whose music went down for it: from which level, and to which.
+    ducked: Vec<(u32, f64, f64)>,
+}
+
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
+    /// Who talks to the arena now (#158).
+    pub talk: Option<Talk>,
     /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
     pub gains: BTreeMap<String, f64>,
     pub media: BTreeMap<String, ClipInfo>,
@@ -737,6 +753,7 @@ impl Core {
             there: None,
             missing: BTreeSet::new(),
             hot: None,
+            talk: None,
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
             points: BTreeMap::new(),
@@ -2499,6 +2516,51 @@ impl Core {
         fx
     }
 
+    /// `who` talks to the arena (#158), on `channel` or the first one: the music of every channel goes down to `duck`, unless it
+    /// is lower already. One at a time: Err is who talks now, or nobody when there is no such channel.
+    pub fn talk_start(&mut self, who: &str, channel: Option<u32>, duck: f64) -> Result<Fx, Option<String>> {
+        if let Some(t) = &self.talk {
+            return Err(Some(t.who.clone()));
+        }
+        let channel = match channel {
+            Some(c) if self.arena().any(|(x, _)| *x == c) => c,
+            None => *self.arena().next().ok_or(None)?.0,
+            Some(_) => return Err(None),
+        };
+        let mut fx = Fx::default();
+        let mut ducked = Vec::new();
+        for (c, was) in self.arena().map(|(c, ch)| (*c, ch.duck)).collect::<Vec<_>>() {
+            if was > duck {
+                self.mixer(Addr { channel: c, layer: None }, MixerProp::Duck, Some(duck), 300, &mut fx).expect("a channel");
+                ducked.push((c, was, duck));
+            }
+        }
+        fx.ev("TALK", json!({"screen": who, "channel": channel}));
+        fx.audio.push(Audio::Talk { channel: Some(channel) });
+        self.talk = Some(Talk { who: who.into(), channel, ducked });
+        Ok(fx)
+    }
+
+    /// `who` no longer talks: the music comes back to where it was, but not where someone has set it since.
+    pub fn talk_end(&mut self, who: &str) -> Fx {
+        let mut fx = Fx::default();
+        let Some(t) = self.talk.take_if(|t| t.who == who) else { return fx };
+        for (c, was, duck) in t.ducked {
+            if self.channels.get(&c).is_some_and(|ch| ch.duck == duck) {
+                self.mixer(Addr { channel: c, layer: None }, MixerProp::Duck, Some(was), 800, &mut fx).expect("a channel");
+            }
+        }
+        fx.ev("TALK", json!({"screen": null, "channel": t.channel}));
+        fx.audio.push(Audio::Talk { channel: None });
+        fx
+    }
+
+    /// The channel's duck as it is to be after a restart: nobody talks then.
+    pub fn duck_kept(&self, channel: u32) -> f64 {
+        let now = self.channels.get(&channel).map_or(1.0, |c| c.duck);
+        self.talk.iter().flat_map(|t| &t.ducked).find(|(c, _, duck)| *c == channel && *duck == now).map_or(now, |(_, was, _)| *was)
+    }
+
     /// Nobody is left at the headphones: what is in them ends.
     pub fn stop_listening(&mut self, channel: u32, now: u64) -> Fx {
         let Some(h) = self.headphones().filter(|h| h.channel == channel) else { return Fx::default() };
@@ -3019,6 +3081,9 @@ impl Core {
                         v["headphones"] = self.channel_json(h.channel, &self.channels[&h.channel], now);
                         v["headphones"]["channel"] = h.channel.into();
                         v["headphones"]["lane"] = h.to_string().into();
+                    }
+                    if let Some(t) = &self.talk {
+                        v["talking"] = json!({"screen": t.who, "channel": t.channel});
                     }
                     if !self.venues.lists.is_empty() {
                         v["venues"] = self.venues.json().into();
@@ -4500,6 +4565,36 @@ mod tests {
             c.media.insert(n.into(), ClipInfo { length: 200_000, title: None, artist: None, art: None, ..Default::default() });
         }
         c
+    }
+
+    /// Requirements: RP-130.
+    #[test]
+    fn the_music_is_low_while_a_desk_talks_and_then_as_it_was() {
+        let duck = |c: &Core| c.channels.values().map(|c| c.duck).collect::<Vec<_>>();
+        let mut c = Core::with_channels([1, 2, 3, 9]);
+        c.set_headphones(9);
+        say(&mut c, "MIXER 2 DUCK 0.6").unwrap();
+        say(&mut c, "MIXER 3 DUCK 0.1").unwrap();
+        assert_eq!(c.talk_start("desk", Some(9), 0.2), Err(None), "not in the headphones");
+        assert_eq!(c.talk_start("desk", Some(4), 0.2), Err(None));
+        let fx = c.talk_start("desk", None, 0.2).unwrap();
+        assert_eq!(fx.audio.last(), Some(&Audio::Talk { channel: Some(1) }), "the first one");
+        assert_eq!(fx.audio.len(), 3, "a channel that is lower already stays there: {:?}", fx.audio);
+        assert_eq!(duck(&c), [0.2, 0.2, 0.1, 1.0]);
+        assert_eq!(c.info(None, 0).unwrap()["talking"], json!({"screen": "desk", "channel": 1}));
+        // one at a time, and only who talks ends it
+        assert_eq!(c.talk_start("tablet", None, 0.2), Err(Some("desk".into())));
+        assert!(c.talk_end("tablet").audio.is_empty());
+        // a restart now must not keep the music low
+        assert_eq!([1, 2, 3].map(|n| c.duck_kept(n)), [1.0, 0.6, 0.1]);
+        assert_eq!(crate::state::mixer(&c)[&2].duck, 0.6);
+        // someone sets a level by hand: it stays
+        say(&mut c, "MIXER 1 DUCK 0.5").unwrap();
+        assert_eq!(c.duck_kept(1), 0.5);
+        let fx = c.talk_end("desk");
+        assert_eq!(duck(&c), [0.5, 0.6, 0.1, 1.0]);
+        assert_eq!(fx.audio.last(), Some(&Audio::Talk { channel: None }));
+        assert!(c.info(None, 0).unwrap().get("talking").is_none());
     }
 
     /// Requirements: RP-126.

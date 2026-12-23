@@ -25,6 +25,7 @@ use std::time::Duration;
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
 use crate::desks::{DeskStream, Desks};
+use crate::mic::{Among, Mic, Mouth};
 use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Voice, file_problem};
 use crate::spectrum::{self, Ear};
 
@@ -678,6 +679,10 @@ pub trait Backend {
     /// A stream on a device (`None`: the system's default), and the device's description. The error is words for
     /// the operator.
     fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String>;
+    /// The speaker's voice on the device, through a stream of its own with a short buffer, until what this gives is dropped.
+    fn speak(&mut self, _id: Option<&str>, _mouth: Arc<Mouth>) -> Result<Box<dyn std::any::Any>, String> {
+        Err("no second stream".into())
+    }
 }
 
 /// An open output stream: sources added to it are mixed.
@@ -944,6 +949,13 @@ pub struct Speakers<B: Backend> {
     phones: Option<Phones>,
     /// The desks that listen over the network, when that is served.
     desks: Option<Arc<Desks>>,
+    /// The speaker's voice (#158), and what plays it, by device.
+    mic: Arc<Mic>,
+    speaks: HashMap<usize, Speak>,
+    /// The channel it goes to, at what level.
+    talks: Option<(u32, f32)>,
+    /// What still goes silent, and until when.
+    falls: Vec<(u64, Box<dyn std::any::Any>)>,
     /// Each channel's voices, to give them a leg on an output that is back.
     voices: HashMap<u32, Vec<Weak<Legs>>>,
     /// Each channel's last 3 s of loudness, a look at a time (#109).
@@ -977,6 +989,10 @@ impl<B: Backend> Speakers<B> {
             mono: routes.iter().filter(|r| r.mono).map(|r| r.channel).collect(),
             phones: routes.iter().find(|r| r.headphones).map(|r| Phones { channel: r.channel, own: Knob::new(1.0), arena: Knob::new(0.0) }),
             desks: None,
+            mic: Arc::default(),
+            speaks: HashMap::new(),
+            talks: None,
+            falls: Vec::new(),
             voices: HashMap::new(),
             short: HashMap::new(),
             tones: Vec::new(),
@@ -996,6 +1012,46 @@ impl<B: Backend> Speakers<B> {
             self.desks = Some(desks);
         }
         self
+    }
+
+    /// With the speaker's voice from `mic`.
+    pub fn with_mic(mut self, mic: Arc<Mic>) -> Speakers<B> {
+        self.mic = mic;
+        self
+    }
+
+    /// A short stream for the voice on each output of the arena that has none, once a desk with a microphone is there.
+    fn mouths(&mut self) {
+        if !self.mic.wanted() {
+            return;
+        }
+        for d in 0..self.devs.len() {
+            let arena = self.outs.iter().any(|((c, _), o)| o.dev == d && self.phones.as_ref().is_none_or(|p| p.channel != *c));
+            if !arena || self.devs[d].stream.is_none() || self.speaks.contains_key(&d) {
+                continue;
+            }
+            let (mouth, id) = (Arc::new(Mouth::default()), self.devs[d].id.clone());
+            let id = (id != "default").then_some(id.as_str());
+            let play = self.backend.speak(id, mouth.clone()).inspect_err(|e| {
+                eprintln!("sound: a voice on {} would go among the music, and be later for it: {e}", self.devs[d].id);
+            });
+            self.speaks.insert(d, Speak { mouth, short: play.is_ok(), play: play.ok(), on: false });
+            self.speak(d);
+        }
+    }
+
+    /// The speaker's voice on device `d`, when it is one of its channel's and someone talks.
+    fn speak(&mut self, d: usize) {
+        let Some((channel, level)) = self.talks else { return };
+        let Some(o) = self.outs.range((channel, 0)..=(channel, usize::MAX)).map(|(_, o)| o).find(|o| o.dev == d) else { return };
+        let (Some(stream), Some(s)) = (&self.devs[d].stream, self.speaks.get_mut(&d)) else { return };
+        self.mic.open(&s.mouth, o.mute.clone(), level);
+        s.on = true;
+        if !s.short {
+            let p = stream.add(Box::new(Among::new(s.mouth.clone())));
+            p.play();
+            s.play = Some(Box::new(p));
+        }
     }
 
     /// With Spotify tracks played through `sp`.
@@ -1050,6 +1106,10 @@ impl<B: Backend> Speakers<B> {
     }
 
     fn dev_down(&mut self, d: usize, why: String) {
+        let mic = self.mic.clone();
+        if let Some(s) = self.speaks.remove(&d) {
+            mic.close(&s.mouth);
+        }
         let dev = &mut self.devs[d];
         dev.stream = None;
         dev.output = Output::Lost;
@@ -1107,6 +1167,32 @@ impl<B: Backend> Device for Speakers<B> {
         }
     }
 
+    fn talk(&mut self, channel: u32, level: Option<f32>) {
+        match level {
+            Some(l) if self.talks.is_some_and(|(c, _)| c == channel) => {
+                self.talks = Some((channel, l));
+                self.speaks.values().filter(|s| s.on).for_each(|s| s.mouth.set_level(l));
+            }
+            Some(l) => {
+                self.talks = Some((channel, l));
+                self.mic.want();
+                let ready: Vec<usize> = self.speaks.keys().copied().collect();
+                ready.into_iter().for_each(|d| self.speak(d));
+                self.mouths();
+            }
+            None => {
+                self.talks = None;
+                for s in self.speaks.values_mut().filter(|s| s.on) {
+                    s.on = false;
+                    self.mic.close(&s.mouth);
+                    if !s.short {
+                        self.falls.extend(s.play.take().map(|p| (self.now + 100, p)));
+                    }
+                }
+            }
+        }
+    }
+
     fn hear(&mut self) -> Vec<(u32, Hearing)> {
         let mut all = Vec::new();
         for (c, voices) in &self.voices {
@@ -1155,6 +1241,7 @@ impl<B: Backend> Device for Speakers<B> {
     fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)> {
         self.now = now;
         self.tones.retain(|(until, _)| *until > now);
+        self.falls.retain(|(until, _)| *until > now);
         // A stream that says its device went away.
         for d in 0..self.devs.len() {
             if let Some(why) = self.devs[d].stream.as_ref().and_then(|s| s.gone()) {
@@ -1219,6 +1306,7 @@ impl<B: Backend> Device for Speakers<B> {
                 }
             }
         }
+        self.mouths();
         let mut changed = Vec::new();
         for ((c, n), o) in self.outs.iter_mut() {
             let d = &self.devs[o.dev];
@@ -1301,6 +1389,10 @@ impl Backend for Cpal {
         r
     }
 
+    fn speak(&mut self, id: Option<&str>, mouth: Arc<Mouth>) -> Result<Box<dyn std::any::Any>, String> {
+        speak(id, mouth)
+    }
+
     fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String> {
         use rodio::{CpalErrorKind, DeviceSinkBuilder};
         let d = self.find(id)?;
@@ -1330,6 +1422,23 @@ impl Backend for Cpal {
         s.log_on_drop(false);
         Ok((Box::new(RodioStream { sink: s, gone }), name))
     }
+}
+
+/// What plays the voice on a device: a short stream of its own, which stays, or none of its own (then `play` is its place among the
+/// music, while someone talks).
+struct Speak {
+    mouth: Arc<Mouth>,
+    short: bool,
+    play: Option<Box<dyn std::any::Any>>,
+    on: bool,
+}
+
+/// [`Backend::speak`], on the sound server's device.
+fn speak(id: Option<&str>, mouth: Arc<Mouth>) -> Result<Box<dyn std::any::Any>, String> {
+    let m = mouth.clone();
+    let r = ovdj_link::card::play(id.unwrap_or_default(), Some(crate::mic::CARD_MS), move |rate, out| m.fill(rate, out))?;
+    mouth.set_late(r.late());
+    Ok(Box::new(r))
 }
 
 struct RodioStream {
@@ -1411,6 +1520,9 @@ mod tests {
         /// Every open, by id ("default" for the default).
         opened: Vec<String>,
         streams: HashMap<String, Arc<FakeStreamIn>>,
+        /// The devices that give the voice a stream of its own, and the streams there are.
+        short: Vec<String>,
+        spoken: Vec<(String, std::sync::Weak<Mouth>)>,
     }
 
     #[derive(Clone, Default)]
@@ -1505,6 +1617,15 @@ mod tests {
             let st = Arc::new(FakeStreamIn::default());
             w.streams.insert(key, st.clone());
             Ok((Box::new(FakeStream(st)), name))
+        }
+        fn speak(&mut self, id: Option<&str>, mouth: Arc<Mouth>) -> Result<Box<dyn std::any::Any>, String> {
+            let mut w = lock(&self.0);
+            let id = id.unwrap_or("default").to_string();
+            if !w.short.contains(&id) {
+                return Err("busy".into());
+            }
+            w.spoken.push((id, Arc::downgrade(&mouth)));
+            Ok(Box::new(mouth))
         }
     }
 
@@ -1666,6 +1787,63 @@ mod tests {
         fake.pull("jack", 4000);
         assert_eq!(b.heard().position, was);
         assert!(s.open(1, f.path(), 0, 1.0).unwrap().is_none(), "the headphones are no output of the arena");
+    }
+
+    /// Requirements: RP-130, RP-131.
+    #[test]
+    fn the_voice_is_on_each_output_of_its_channel_only_while_someone_talks() {
+        let fake = Fake::with(&["usb", "jack", "ears"]);
+        lock(&fake.0).short = vec!["usb".into(), "ears".into()];
+        let mic: Arc<Mic> = Arc::default();
+        let routes = [route(1, &[("usb", false), ("jack", true)]), Route { headphones: true, ..route(9, &[("ears", false)]) }];
+        let mut s = Speakers::new(fake.clone(), &routes).with_mic(mic.clone());
+        s.check(0);
+        let spoken = || lock(&fake.0).spoken.iter().filter_map(|(id, m)| Some((id.clone(), m.upgrade()?))).collect::<Vec<_>>();
+        assert!(spoken().is_empty() && mic.late().is_none());
+        // a desk with a microphone comes: the streams are there before anyone talks, and silent
+        mic.want();
+        s.check(5);
+        s.check(10);
+        assert_eq!(spoken().len(), 1);
+        let mut out = [[9.0; 2]; 10];
+        spoken()[0].1.fill(48_000.0, &mut out);
+        assert!(out == [[0.0; 2]; 10] && mic.late().is_none() && fake.sources("jack").is_empty());
+        s.talk(1, Some(0.5));
+        // a stream of its own on the one; the other gives none, so it is among its music; the headphones do not have it
+        assert_eq!(spoken().iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["usb"]);
+        assert_eq!((fake.sources("usb").len(), fake.sources("jack").len(), fake.sources("ears").len()), (0, 1, 0));
+        let hear = |usb: &Arc<Mouth>| {
+            // 60 ms in, 50 out
+            (0..6).for_each(|_| mic.say(&[0.4; 480]));
+            let mut out = [[0.0; 2]; 2400];
+            usb.fill(48_000.0, &mut out);
+            (out[2000][0], fake.pull("jack", 4800)[4000])
+        };
+        let usb = spoken()[0].1.clone();
+        let (a, b) = hear(&usb);
+        assert!((a - 0.2).abs() < 0.01 && b == 0.0, "at its level, and nothing on a muted output: {a} {b}");
+        s.mute(1, 2, false);
+        s.talk(1, Some(0.25));
+        let (a, b) = hear(&usb);
+        assert!((a - 0.1).abs() < 0.01 && (b - 0.1).abs() < 0.01, "{a} {b}");
+        assert!(mic.late().unwrap() >= Duration::from_millis(50), "the later of the two");
+        // the card is pulled out and comes back while someone talks
+        drop(usb);
+        fake.unplug("usb");
+        s.check(LIST + 5);
+        assert!(spoken().is_empty());
+        fake.plug("usb");
+        s.check(LIST + 5 + RETRY);
+        assert_eq!(spoken().len(), 1);
+        // over: the short stream stays; the place among the music falls to silence, then goes
+        s.talk(1, None);
+        assert!(mic.late().is_none());
+        assert_eq!(fake.sources("jack")[0].1, PLAYING);
+        s.check(LIST + 5 + RETRY + 200);
+        assert_eq!((spoken().len(), fake.sources("jack")[0].1), (1, STOPPED));
+        // the next one, on both again
+        s.talk(1, Some(0.5));
+        assert_eq!((spoken().len(), fake.sources("jack").len(), fake.sources("jack")[1].1), (1, 2, PLAYING));
     }
 
     /// Requirements: RP-128, SP-17.

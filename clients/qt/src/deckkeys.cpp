@@ -479,7 +479,7 @@ QList<Face> faces(const View &v) {
         k["announce"].lit = true;
         k["announce"].sub = QString("Music at %1%").arg(qRound(level * 100));
     } else {
-        k["announce"].sub = QString(v.announceHold ? "Hold · to %1%" : "Music to %1%").arg(v.announce);
+        k["announce"].sub = v.talks ? QString("Hold to talk") : QString(v.announceHold ? "Hold · to %1%" : "Music to %1%").arg(v.announce);
     }
 
     k["headphones"] = face("Headphones", "", "acc");

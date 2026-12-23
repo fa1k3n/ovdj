@@ -171,7 +171,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "settings")
         return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"fullScreen", m_settings->fullScreen()}, {"rcp", m_settings->rcpAddress()},
                 {"deck", m_settings->deck()}, {"deckSkin", m_settings->deckSkin()},
-                {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}};
+                {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}, {"micOn", m_settings->micOn()}};
     if (op == "deck") {
         if (!deck)
             return fail("no Stream Deck");
@@ -284,6 +284,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "press" || op == "release") {
         if (!shown(it))
             return fail(name + " is not visible");
+        if (op == "press")
+            reveal(it);
         QQuickWindow *w = it->window();
         const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
         const QPointF g = w->mapToGlobal(p);

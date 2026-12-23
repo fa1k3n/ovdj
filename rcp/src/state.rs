@@ -289,7 +289,7 @@ pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
                 *c,
                 SavedMixer {
                     mastervolume: ch.master,
-                    duck: ch.duck,
+                    duck: core.duck_kept(*c),
                     curve: ch.curve.name().into(),
                     loudness: ch.loudness,
                     blend: ch.headphones.then_some(ch.blend),

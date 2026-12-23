@@ -134,6 +134,8 @@ private:
     QString m_lastError;
     /// The Announce key is down and holds the music low.
     bool m_announcing = false;
+    /// … and what is said into the microphone goes to the arena.
+    bool m_talks = false;
     /// The music is to come back up: until the server has answered, so a lost connection does not leave it low.
     bool m_bringBack = false;
     /// MIXER commands of it not answered yet on this connection, and which release they belong to.

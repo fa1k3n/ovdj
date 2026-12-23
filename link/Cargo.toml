@@ -1,0 +1,12 @@
+[package]
+name = "ovdj-link"
+version = "0.1.0"
+edition = "2024"
+description = "What OV DJ and Puckspin share for sound over the network: the kinds of messages on /sound, the buffer between two clocks, and a sound card's input and output"
+license = "GPL-3.0-only"
+
+[lints]
+workspace = true
+
+[dependencies]
+cpal = { version = "0.18.2", features = ["pulseaudio"] }

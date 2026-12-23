@@ -18,7 +18,7 @@ Item {
     readonly property bool up: Rcp.connected
     readonly property var tabs: [
         { is: "server", name: qsTr("Server"), wrong: !up || Rcp.access === "none" },
-        { is: "sound", name: qsTr("Sound"), wrong: up && (!!RcpGame.sound.bad || RcpGame.headphones.ok === false || DeskSound.error !== "") },
+        { is: "sound", name: qsTr("Sound"), wrong: up && (!!RcpGame.sound.bad || RcpGame.headphones.ok === false || DeskSound.error !== "" || DeskSound.voiceError !== "") },
         { is: "game", name: qsTr("Game"), wrong: up && (!!RcpViews.ovr.gametimeWarn || !!RcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
         { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
@@ -311,6 +311,73 @@ Item {
                     Txt { objectName: "announce-level-text"; height: 30; px: 15; num: true; font.weight: Font.Bold; color: Rink.strong; text: RcpGame.duck + " %" } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("How loud the music stays while Announce is on, in In-game and on the Stream Deck.") }
+            }
+        }
+        // this computer's microphone, to the arena (#158)
+        Panel {
+            objectName: "mic-panel"
+            width: parent.width; height: micCol.height + 60
+            title: qsTr("Microphone")
+            accent: Rink.acc
+            Column {
+                id: micCol
+                readonly property bool on: DeskSound.voiceOffered && AppSettings.micOn
+                readonly property var arenas: RcpGame.arenaChannels
+                width: parent.width; spacing: 8
+                Row { spacing: 14
+                    visible: DeskSound.voiceOffered
+                    Toggle { objectName: "toggle-mic"; anchors.verticalCenter: parent.verticalCenter; on: AppSettings.micOn; text: qsTr("Talk to the arena from this computer")
+                             onToggled: { AppSettings.micOn = !AppSettings.micOn; DeskSound.lookUp() } }
+                    Txt { objectName: "mic-state"; anchors.verticalCenter: parent.verticalCenter; visible: micCol.on; px: 13
+                          color: DeskSound.voiceError ? Rink.danger : DeskSound.voiceState === "connecting" ? Rink.warn : Rink.ok
+                          text: DeskSound.voiceError || (DeskSound.voiceState === "connecting" ? qsTr("Connecting …") : DeskSound.voiceState === "talking" ? qsTr("The arena hears you") : qsTr("Ready")) } }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: !v.up ? qsTr("Not connected to the server") : !DeskSound.voiceOffered ? qsTr("This server plays no sound of its own, so it takes no voice either.")
+                          : qsTr("Hold Announce, here or on the Stream Deck, and speak: the music goes down and the arena hears you until you let go. The microphone is off otherwise.") }
+                Column {
+                    visible: micCol.on
+                    width: parent.width; spacing: 8
+                    onVisibleChanged: if (visible) DeskSound.lookUp()
+                    Flow { width: parent.width; spacing: 8
+                        Repeater {
+                            model: DeskSound.microphones
+                            Btn { required property var modelData; required property int index
+                                  objectName: "mic-input-" + index; height: 32; text: modelData.name
+                                  kind: AppSettings.micInput === modelData.id ? "acc" : ""
+                                  onClicked: AppSettings.setMicInput(modelData.id, modelData.name) }
+                        }
+                    }
+                    Flow { visible: micCol.arenas.length > 1; width: parent.width; spacing: 8
+                        Txt { height: 32; px: 14; text: qsTr("Heard on") }
+                        Repeater {
+                            model: micCol.arenas
+                            Btn { required property string modelData; required property int index
+                                  objectName: "mic-channel-" + modelData; height: 32; text: qsTr("Channel %1").arg(modelData)
+                                  kind: (AppSettings.micChannel || Number(micCol.arenas[0])) === Number(modelData) ? "acc" : ""
+                                  onClicked: AppSettings.micChannel = Number(modelData) }
+                        }
+                    }
+                    Row { spacing: 14
+                        Btn { objectName: "mic-try"; text: qsTr("Hold to try"); height: 38
+                              property bool down: false
+                              MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                          onPressedChanged: { parent.down = pressed; DeskSound.tryMic(pressed) } } }
+                        // -60 to 0 dB, with the mark of what is sent
+                        Rectangle { id: meter; objectName: "mic-level"; property real level: DeskSound.micLevel; property bool open: DeskSound.micOpen
+                                    anchors.verticalCenter: parent.verticalCenter; width: 260; height: 8; radius: 4; color: Rink.line
+                                    function at(db) { return Math.max(0, Math.min(1, (db + 60) / 60)) * width }
+                                    Rectangle { height: 8; radius: 4; color: meter.open ? Rink.ok : Rink.mute; width: meter.at(meter.level) }
+                                    Rectangle { x: meter.at(AppSettings.micGate) - 1; y: -5; width: 2; height: 18; color: Rink.strong } }
+                        Txt { anchors.verticalCenter: parent.verticalCenter; px: 12; color: Rink.mute; text: qsTr("Only what passes the mark is sent. The arena does not hear this.") } }
+                    Grid { columns: 3; columnSpacing: 12; verticalItemAlignment: Grid.AlignVCenter
+                        Txt { px: 14; text: qsTr("Louder") }
+                        Slide { name: "mic-gain"; long: 220; step: .02; at: (AppSettings.micGain + 20) / 50; onTo: x => AppSettings.micGain = Math.round(x * 50 - 20) }
+                        Txt { objectName: "mic-gain-text"; px: 14; num: true; text: (AppSettings.micGain > 0 ? "+" : "") + AppSettings.micGain + " dB" }
+                        Txt { px: 14; text: qsTr("Sent from") }
+                        Slide { name: "mic-gate"; long: 220; step: .02; at: (AppSettings.micGate + 70) / 60; onTo: x => AppSettings.micGate = Math.round(x * 60 - 70) }
+                        Txt { objectName: "mic-gate-text"; px: 14; num: true; text: AppSettings.micGate + " dB" }
+                    }
+                }
             }
         }
         // the operator's own output (#90): set up on the server

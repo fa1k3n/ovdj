@@ -35,6 +35,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(int slotCount READ slotCount NOTIFY changed)
     Q_PROPERTY(QVariantMap now READ now NOTIFY ticked)
     Q_PROPERTY(QVariantMap score READ score NOTIFY ticked)
+    Q_PROPERTY(QStringList arenaChannels READ arenaChannels NOTIFY changed)
     Q_PROPERTY(QVariantMap announce READ announce NOTIFY changed)
     Q_PROPERTY(QVariantMap sound READ sound NOTIFY changed)
     Q_PROPERTY(QVariantMap sheet READ sheet NOTIFY changed)
@@ -134,6 +135,25 @@ public:
     Q_INVOKABLE void tapPad(const QString &addr);
     Q_INVOKABLE void tapPreset(const QString &addr);
     Q_INVOKABLE void announcePress();
+    /// The microphone (#158): Announce is held then, not tapped. No talker, or not ready: Announce only lowers the music.
+    class Talker {
+    public:
+        virtual ~Talker() = default;
+        virtual bool ready() const = 0;
+        virtual void hold(bool down) = 0;
+    };
+    void setTalker(Talker *t) { m_talker = t; }
+    bool talkReady() const { return m_talker && m_talker->ready(); }
+    /// The microphone is ready, or no longer: Announce says so.
+    void talkChanged();
+    /// The same as a press on every channel, but down is down and up is up.
+    void duckHeld(bool down);
+    /// The arena's channels, for a voice to choose from.
+    QStringList arenaChannels() const { return m_channels.keys(); }
+    /// Announce is held to talk, here or on the deck: false when there is no microphone for it, and the press is an ordinary one.
+    Q_INVOKABLE bool talk(bool down);
+    /// Who talks to the arena now, a desk's name.
+    QString talking() const { return m_talking; }
     /// The deck's Announce key is held down: the music comes back when it is let go, and the screen says so.
     void setAnnounceHeld(bool held) { m_announceHeld = held; }
     Q_INVOKABLE void stopMusic();
@@ -299,6 +319,9 @@ private:
     int m_editing = 0;
 
     bool m_announceHeld = false;
+    Talker *m_talker = nullptr;
+    bool m_holdsTalk = false;
+    QString m_talking;
     QVariantMap m_now, m_score, m_announce, m_sound, m_sheet;
     QString m_live;
     int m_tick = 0;

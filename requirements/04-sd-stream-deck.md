@@ -33,6 +33,7 @@ A Stream Deck plugged into the computer that runs Puckspin: the XL (32 keys, 8 Ã
 | SD-25 | A key can send RCP commands of the user's own (#139): any number of lines, sent in order on a press, with a name and one of the built-in icons. All are sent; the first one the server refuses shows on the key for 3 seconds ("Error 404"). The answers are in the RCP terminal. Without the server the key is gray and sends nothing. | S | T | Implemented |
 | SD-26 | No key sets the score, the clock or the period, or starts a new game (#139): the game comes from what feeds it (#191). Such keys in a layout from before do nothing. | M | T | Implemented |
 | SD-27 | A key can be Headphones (#90): while it is held, a press of a shortcut plays what is next on it in the headphones and not in the arena. Pressed alone while something is heard, it is silence. The key is gray when the venue has no headphones. It is in no standard layout. | S | T | Implemented |
+| SD-28 | With this computer's microphone on (DC-95) the Announce key is held to talk, whatever SD-20's setting says. Let go, unplugged or switched off, it ends. | S | T | Implemented |
 
 **Verification (2026-12-19, Fedora 45):**
 - Engine unit tests (`deck/`): the layout, the key commands, the hold and the key pictures in every skin.
@@ -63,4 +64,5 @@ A Stream Deck plugged into the computer that runs Puckspin: the XL (32 keys, 8 Ã
 - `tst_streamdeck`: the grid as large as the deck, larger and smaller than it, the layout from before taken over, lines sent in order, an error on the key (SD-24, SD-25). A change in the game does not make the editor's keys again.
 - Robot suite `11_stream_deck.robot`: the size, the editor and a commands key in Setup, with a fake deck (SD-24 to SD-26).
 - `tst_streamdeck` and Robot suite `21_headphones.robot`: a shortcut pressed while Headphones is held (SD-27).
+- `tst_streamdeck` (`announceTalks`) and Robot suite `24_microphone.robot`: Announce held to talk (SD-28).
 - Not tried on a real deck.

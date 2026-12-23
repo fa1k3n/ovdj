@@ -7,6 +7,7 @@ import os
 import random
 import re
 import shutil
+import threading
 import socket
 import subprocess
 import tempfile
@@ -458,6 +459,38 @@ class Puckspin:
         self._call("press", name=name)
         time.sleep(_seconds(seconds))
         self._call("release", name=name)
+
+    @keyword
+    def press(self, name):
+        """The mouse button goes down on the item, and stays down until Release."""
+        self._call("press", name=name)
+
+    @keyword
+    def release(self, name):
+        self._call("release", name=name)
+
+    @keyword
+    def another_desk_talks(self, name, seconds):
+        """Another desk's microphone goes to the arena for `seconds` (#158): packets without a voice in them."""
+        def frame(kind, data):
+            return bytes([0x80 | kind, 0x80 | len(data), 0, 0, 0, 0]) + data
+        with socket.create_connection(("127.0.0.1", self.rcp_port), timeout=5) as c:
+            c.sendall(b"HELLO 0.1 robot\r\n")
+            lines = c.makefile("r", encoding="utf-8", newline="\r\n")
+            lines.readline()
+            port = json.loads(lines.readline())["sound"]
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        s.sendall(b"GET /sound HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                  b"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n")
+        s.sendall(frame(1, json.dumps({"name": name, "voice": True}).encode()) + frame(1, b'{"talk":true}'))
+
+        def speak():
+            until = time.time() + _seconds(seconds)
+            while time.time() < until:
+                s.sendall(frame(2, bytes([3, 0, 0, 0, 0])))
+                time.sleep(0.05)
+            s.close()
+        threading.Thread(target=speak, daemon=True).start()
 
     @keyword
     def drag(self, name, to):

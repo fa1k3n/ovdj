@@ -1,0 +1,92 @@
+*** Settings ***
+Documentation     This computer's microphone to the arena (#158), against a server that mixes for real. Nothing is recorded and nothing
+...               is heard: a tone takes the microphone's place, and the arena's output is one that no computer has.
+Resource          ../resources/common.resource
+Suite Setup       Start With A Microphone
+Suite Teardown    Stop Puckspin
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start With A Microphone
+    Give The Venue Headphones On Desks
+    Start Puckspin    --sound
+
+*** Test Cases ***
+The Microphone Is Off By Default And Tried In Setup
+    [Tags]    DC-95
+    Go To    in-game
+    Text Should Be    rcp-announce    Announce
+    Go To Setup    sound
+    Should Not Be Visible    mic-state
+    Should Not Be Visible    mic-try
+    Click    toggle-mic
+    Client Setting Should Be    micOn    True
+    Text Should Be    mic-state    Ready
+    Text Should Contain    mic-input-1    test
+    # only while it is held, and the arena hears nothing of it
+    Item Property Should Be    mic-level    level    -100
+    Press    mic-try
+    Item Property Should Be    mic-level    open    true
+    Take Screenshot    mic-setup    item=mic-try
+    Release    mic-try
+    Item Property Should Be    mic-level    open    false
+    # what is too quiet is not sent
+    Click    mic-gate-more
+    Text Should Be    mic-gate-text    -44 dB
+    Click    mic-gain-more
+    Text Should Be    mic-gain-text    +1 dB
+    RCP Log Should Not Contain    TALK
+
+Announce Is Held To Talk
+    [Tags]    DC-95    RP-130
+    Go To    in-game
+    Text Should Be    rcp-announce    Hold to talk
+    Press    rcp-announce
+    Text Should Be    rcp-announce    Talking
+    Text Should Contain    rcp-announce-sub    Music at 20%. Let go to stop
+    Should Be Visible    rcp-voice-level
+    RCP Log Should Contain    "property":"DUCK","level":0.2
+    Take Screenshot    mic-talking
+    Release    rcp-announce
+    Text Should Be    rcp-announce    Hold to talk
+    RCP Log Should Contain    "property":"DUCK","level":1.0
+    # the server did it: no command of the app's own
+    RCP Log Should Not Contain    → MIXER
+
+The Stream Deck's Key Talks Too
+    [Tags]    DC-95    SD-28
+    Go To Setup    deck
+    Click    toggle-deck
+    Stream Deck Should Be    rcp    true    timeout=10s
+    # also when Announce is on and off otherwise
+    Click    deck-announce-toggle
+    Go To    in-game
+    Deck Key Should Be    10    sub    Hold to talk
+    Press Deck Key    10    hold=1s
+    Deck Key Should Be    10    label    Announce
+    RCP Log Should Not Contain    → MIXER
+    Text Should Be    rcp-announce    Hold to talk
+
+One Desk Talks At A Time
+    [Tags]    DC-95    RP-130
+    Go To    in-game
+    Another Desk Talks    tablet    4s
+    Text Should Be    rcp-announce    tablet is talking
+    Press    rcp-announce
+    Text Should Contain    rcp-toast    tablet is talking
+    Take Screenshot    mic-busy
+    Release    rcp-announce
+    Text Should Be    rcp-announce    Hold to talk    timeout=6s
+
+Without The Microphone Announce Is As Before
+    [Tags]    DC-95
+    Go To Setup    sound
+    Click    toggle-mic
+    Should Not Be Visible    mic-state
+    Go To    in-game
+    Text Should Be    rcp-announce    Announce
+    Click    rcp-announce
+    Text Should Be    rcp-announce    Announcing
+    RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
+    Click    rcp-announce
+    Text Should Be    rcp-announce    Announce

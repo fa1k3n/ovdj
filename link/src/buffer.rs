@@ -1,22 +1,24 @@
 //! Between the network and the sound card: packets come unevenly and by the server's clock, the card takes samples by its own.
-//! [`Buffer`] holds about [`TARGET`] ms. Dry, it goes silent and waits for that much again; too full, it leaves out the oldest;
+//! [`Buffer`] holds a few packets, as many ms as it is told. Dry, it goes silent and waits for that much again; too full, it leaves out the oldest;
 //! and it plays a trace faster or slower than it gets, so that the two clocks seldom come to either.
 
 use std::collections::VecDeque;
 
 pub const RATE: f64 = 48_000.0;
-/// What it waits for before it plays, ms. Being late does not matter for listening ahead, a gap does.
-pub const TARGET: f64 = 100.0;
-/// More than this, ms, and it goes back to [`TARGET`].
-pub const MOST: f64 = 300.0;
-/// The most its speed is changed for the clocks: a 300th of a semitone or so, for nobody to hear.
-const PULL: f64 = 0.002;
 /// From sound to silence and back, frames.
 const RAMP: f32 = 480.0;
 
 type Frame = [f32; 2];
 
 pub struct Buffer {
+    /// What it waits for before it plays, ms; more than `most`, and it goes back to that.
+    target: f64,
+    most: f64,
+    /// Each time it is dry it waits for this many times as much, up to half of `most`.
+    grow: f64,
+    /// The most its speed is changed, and over how many seconds its level is taken for that.
+    pull: f64,
+    over: f64,
     q: VecDeque<Frame>,
     /// Where between the second and the third frame of `last` it is.
     at: f64,
@@ -36,7 +38,38 @@ pub struct Buffer {
 
 impl Default for Buffer {
     fn default() -> Self {
-        Buffer { q: VecDeque::new(), at: 0.0, last: [[0.0; 2]; 4], playing: false, late: false, closed: false, gain: 0.0, peak: 0.0, level: 0.0 }
+        Buffer::listening()
+    }
+}
+
+impl Buffer {
+    /// For the headphones: being late does not matter for listening ahead, a gap does.
+    pub fn listening() -> Buffer {
+        // 0.2 %: for the two clocks, and nobody hears it
+        Buffer { pull: 0.002, over: 2.0, ..Buffer::new(100.0, 300.0, 1.0) }
+    }
+    /// For a voice, which is to be heard at once: little more than a packet, and more only when the network
+    /// needs it. The first words come in a heap; 2 % faster (a third of a semitone) it has caught up in a second or two.
+    pub fn talking() -> Buffer {
+        Buffer { pull: 0.02, over: 0.2, ..Buffer::new(12.0, 100.0, 1.5) }
+    }
+    fn new(target: f64, most: f64, grow: f64) -> Buffer {
+        Buffer {
+            target,
+            most,
+            grow,
+            pull: 0.0,
+            over: 1.0,
+            q: VecDeque::new(),
+            at: 0.0,
+            last: [[0.0; 2]; 4],
+            playing: false,
+            late: false,
+            closed: false,
+            gain: 0.0,
+            peak: 0.0,
+            level: 0.0,
+        }
     }
 }
 
@@ -49,7 +82,7 @@ impl Buffer {
     pub fn push(&mut self, pcm: &[f32]) {
         self.q.extend(pcm.as_chunks::<2>().0);
         // nobody takes them (the output is away): not a store for later
-        let most = frames(MOST * 2.0) as usize;
+        let most = frames(self.most * 2.0) as usize;
         if self.q.len() > most {
             self.q.drain(..self.q.len() - most);
         }
@@ -71,26 +104,27 @@ impl Buffer {
     /// The next frame for a card of `rate` frames a second.
     pub fn next(&mut self, rate: f64) -> Frame {
         let has = self.q.len() as f64;
-        if !self.playing && has >= frames(TARGET) {
+        if !self.playing && has >= frames(self.target) {
             self.playing = true;
             self.level = has;
         }
-        if self.playing && has > frames(MOST) {
+        if self.playing && has > frames(self.most) {
             self.late = true;
         }
         if self.late && self.gain == 0.0 {
-            self.q.drain(..self.q.len().saturating_sub(frames(TARGET) as usize));
+            self.q.drain(..self.q.len().saturating_sub(frames(self.target) as usize));
             self.level = self.q.len() as f64;
             self.late = false;
         }
         if self.playing {
-            self.level += (has - self.level) / (rate * 2.0);
-            let pull = ((self.level - frames(TARGET)) / frames(TARGET)).clamp(-1.0, 1.0) * PULL;
+            self.level += (has - self.level) / (rate * self.over);
+            let pull = ((self.level - frames(self.target)) / frames(self.target)).clamp(-1.0, 1.0) * self.pull;
             self.at += RATE / rate * (1.0 + pull);
             while self.at >= 1.0 {
                 self.at -= 1.0;
                 let new = self.q.pop_front().unwrap_or_else(|| {
                     self.playing = false;
+                    self.target = (self.target * self.grow).min(self.most / 2.0).max(self.target);
                     // from where it was, towards silence, under the ramp
                     self.last[3].map(|x| x * 0.99)
                 });
@@ -189,14 +223,41 @@ mod tests {
         assert!(out[1_999] == 0.5 && out[2_999] == 0.0 && step(&out) < 0.01);
     }
 
+    /// Requirements: RP-131. Even packets: 20 ms and no more, also when the first came in a heap. Uneven ones, 40 ms at worst: it learns to wait for them.
+    #[test]
+    fn a_voice_waits_no_longer_than_the_network_needs() {
+        let run = |late: fn(usize) -> f64| {
+            let mut b = Buffer::talking();
+            b.push(&[0.5; 960 * 4]);
+            let (mut sent, mut gaps, mut out) = (0usize, Vec::new(), 0f64);
+            for i in 0..48_000 * 6 {
+                let now = i as f64 / 48.0;
+                while sent as f64 * 10.0 + late(sent) <= now {
+                    b.push(&[0.5; 960]);
+                    sent += 1;
+                }
+                if b.next(48_000.0)[0] == 0.0 && i > 4_800 {
+                    gaps.push(i);
+                }
+                out = out.max(if i > 48_000 * 4 { b.holds() } else { 0.0 });
+            }
+            (gaps, out)
+        };
+        let (gaps, most) = run(|_| 0.0);
+        assert!(gaps.is_empty() && most <= 24.0, "{} {most}", gaps.len());
+        let (gaps, most) = run(|n| if n % 20 == 19 { 40.0 } else { 0.0 });
+        assert!(gaps.iter().all(|i| *i < 48_000 * 2), "no gap once it has learned: {:?}", gaps.last());
+        assert!(most <= 81.0, "{most}");
+    }
+
     /// Requirements: DC-94.
     #[test]
     fn a_heap_that_comes_at_once_is_left_out() {
         let mut b = Buffer::default();
         b.push(&vec![0.5; 48_000 * 2]);
-        assert!(b.holds() <= MOST * 2.0);
+        assert!(b.holds() <= 600.0);
         let out: Vec<f32> = (0..4800).map(|_| b.next(48_000.0)[0]).collect();
-        assert!(b.holds() <= TARGET + 1.0, "{} ms", b.holds());
+        assert!(b.holds() <= 101.0, "{} ms", b.holds());
         assert!(step(&out) < 0.03);
     }
 }

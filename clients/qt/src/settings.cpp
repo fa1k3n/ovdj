@@ -252,6 +252,18 @@ void Settings::setListenOutput(const QString &id, const QString &name) {
     emit listenChanged();
 }
 
+void Settings::setMic(const QString &key, const QVariant &v) {
+    if (m_store.contains(key) && m_store.value(key).toString() == v.toString())
+        return;
+    m_store.setValue(key, v);
+    emit micChanged();
+}
+
+void Settings::setMicInput(const QString &id, const QString &name) {
+    m_store.setValue("mic-input-name", name);
+    setMic("mic-input", id);
+}
+
 bool Settings::rcpValid(const QString &address) { return RcpClient::parseAddress(address.trimmed()); }
 
 QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir) {

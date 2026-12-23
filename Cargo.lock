@@ -1434,6 +1434,7 @@ dependencies = [
  "lofty",
  "notify",
  "opusic-c",
+ "ovdj-link",
  "ovdj-spotify",
  "ovdj-store",
  "reqwest",
@@ -1448,6 +1449,13 @@ dependencies = [
  "toml",
  "tower-http",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "ovdj-link"
+version = "0.1.0"
+dependencies = [
+ "cpal",
 ]
 
 [[package]]
@@ -1543,8 +1551,8 @@ dependencies = [
 name = "puckspin-sound"
 version = "0.1.0"
 dependencies = [
- "cpal",
  "opusic-c",
+ "ovdj-link",
  "serde_json",
  "tungstenite",
 ]
