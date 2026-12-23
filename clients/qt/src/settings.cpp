@@ -236,6 +236,33 @@ void Settings::setRcpAddress(const QString &address) {
     emit rcpAddressChanged();
 }
 
+void Settings::setListenHere(bool on) {
+    if (on == listenHere())
+        return;
+    m_store.setValue("listen", on);
+    emit listenChanged();
+}
+
+void Settings::setListenOutput(const QString &id, const QString &name) {
+    if (id == listenOutput())
+        return;
+    m_store.setValue("listen-output", id);
+    m_store.setValue("listen-output-name", name);
+    emit listenChanged();
+}
+
+void Settings::setMic(const QString &key, const QVariant &v) {
+    if (m_store.contains(key) && m_store.value(key).toString() == v.toString())
+        return;
+    m_store.setValue(key, v);
+    emit micChanged();
+}
+
+void Settings::setMicInput(const QString &id, const QString &name) {
+    m_store.setValue("mic-input-name", name);
+    setMic("mic-input", id);
+}
+
 bool Settings::rcpValid(const QString &address) { return RcpClient::parseAddress(address.trimmed()); }
 
 QString settingsFolder() {

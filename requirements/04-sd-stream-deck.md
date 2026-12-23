@@ -32,6 +32,8 @@ A Stream Deck plugged into the computer that runs Puckspin: the XL (32 keys, 8 Ã
 | SD-24 | The keys are one grid of columns Ã— rows, for every deck (#139): 1 Ã— 1 to 8 Ã— 4, as large as the deck plugged in until a size is chosen. The deck (the XL, the 15-key one, the Neo, the Mini or the Pedal) shows the grid's upper left part; the editor in Setup dims the rest, and keys of the deck outside the grid are dark. Every size has a standard layout. A key is clicked and given its function, or dragged onto another to trade places; Standard layout puts it back. A smaller grid keeps the keys it leaves out. A layout set per size before this (`deck-layout-MODEL`) is taken over for a grid of that size. "Shortcut" keys take the shortcuts in their order; "Sound-effect shortcut" keys those that did not fit, then the sound effects. Setup says which deck is connected, or that none is found and what to check. Only the XL has been tried on hardware. | S | T | Implemented |
 | SD-25 | A key can send RCP commands of the user's own (#139): any number of lines, sent in order on a press, with a name and one of the built-in icons. All are sent; the first one the server refuses shows on the key for 3 seconds ("Error 404"). The answers are in the RCP terminal. Without the server the key is gray and sends nothing. | S | T | Implemented |
 | SD-26 | No key sets the score, the clock or the period, or starts a new game (#139): the game comes from what feeds it (#191). Such keys in a layout from before do nothing. | M | T | Implemented |
+| SD-27 | A key can be Headphones (#90): while it is held, a press of a shortcut plays what is next on it in the headphones and not in the arena. Pressed alone while something is heard, it is silence. The key is gray when the venue has no headphones. It is in no standard layout. | S | T | Implemented |
+| SD-28 | With this computer's microphone on (DC-95) the Announce key is held to talk, whatever SD-20's setting says. Let go, unplugged or switched off, it ends. | S | T | Implemented |
 
 **Verification (2026-12-19, Fedora 45):**
 - Engine unit tests (`deck/`): the layout, the key commands, the hold and the key pictures in every skin.
@@ -58,7 +60,9 @@ A Stream Deck plugged into the computer that runs Puckspin: the XL (32 keys, 8 Ã
 - Still not tried on a real Stream Deck XL: SD-01, the device side of SD-06 and SD-14 (the USB reports were written from the `elgato-streamdeck` 0.14 crate the helper used), and SD-09.
 
 **#139 (2026-12-22): one grid, and commands of one's own.** The checks:
-- `tst_deckkeys`: the standard layout of every grid, a layout from before without the keys that are gone, a commands key's lines, name and icon (SD-24 to SD-26).
+- `tst_deckkeys`: the standard layout of every grid, a layout from before without the keys that are gone, a commands key's lines, name and icon, the Headphones key's faces (SD-24 to SD-27).
 - `tst_streamdeck`: the grid as large as the deck, larger and smaller than it, the layout from before taken over, lines sent in order, an error on the key (SD-24, SD-25). A change in the game does not make the editor's keys again.
 - Robot suite `11_stream_deck.robot`: the size, the editor and a commands key in Setup, with a fake deck (SD-24 to SD-26).
+- `tst_streamdeck` and Robot suite `21_headphones.robot`: a shortcut pressed while Headphones is held (SD-27).
+- `tst_streamdeck` (`announceTalks`) and Robot suite `24_microphone.robot`: Announce held to talk (SD-28).
 - Not tried on a real deck.

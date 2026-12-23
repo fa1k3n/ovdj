@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Puckspin.Core
 
 // The bar over every view, as In-game's approved mockups: the date and time, the server, full screen.
@@ -21,13 +22,55 @@ Rectangle {
     Row {
         anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
         spacing: bar.width < 1400 ? 14 : 22
+        // what is in the headphones (#90), from every view; a press: silence
+        Rectangle {
+            objectName: "headphones-now"
+            property string text: heard.text
+            visible: !!RcpGame.headphones.clip
+            width: Math.min(bar.width < 1200 ? 200 : 300, heard.implicitWidth + 50); height: 32; radius: 16; anchors.verticalCenter: parent.verticalCenter
+            color: hush.containsMouse ? RcpLook.navon : "transparent"; border.width: 1; border.color: RcpLook.acc
+            RcpIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; size: 18; stroke: 2; name: "M7 7h10v10H7z"; color: RcpLook.acc }
+            Text { id: heard; x: 36; width: parent.width - 50; height: parent.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; textFormat: Text.PlainText
+                   text: RcpGame.headphones.clip ? RcpViews.songTitle(RcpGame.headphones.clip) : ""; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
+            MouseArea { id: hush; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpGame.stopHearing() }
+        }
+        // their level, and how much of the arena is in them
+        RcpPress {
+            objectName: "headphones-mix"
+            visible: !!RcpGame.headphones.lane
+            radius: 8; width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter
+            property string text: qsTr("The headphones' sound")
+            onTapped: mix.visible ? mix.close() : mix.open()
+            Rectangle { anchors.fill: parent; radius: 8; color: mh.hovered || mix.visible ? RcpLook.navon : "transparent" }
+            HoverHandler { id: mh }
+            RcpIcon { anchors.centerIn: parent; size: 22; color: RcpLook.navtext; name: "headphones" }
+            Popup {
+                id: mix
+                y: 42; x: parent.width - width; width: 340; padding: 16
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
+                contentItem: Column {
+                    spacing: 10
+                    Txt { text: qsTr("Headphones"); px: 15; font.weight: Font.Bold; color: Rink.strong }
+                    Item { width: parent.width; height: 38
+                        Txt { height: 38; text: qsTr("Volume"); px: 14; color: Rink.ink }
+                        Slide { anchors.right: parent.right; name: "headphones-level"; span: 170; at: RcpGame.headphones.level || 0; onTo: x => RcpGame.setEarLevel(x) } }
+                    Item { width: parent.width; height: 38
+                        Txt { height: 38; text: qsTr("Arena"); px: 14; color: Rink.ink }
+                        Slide { anchors.right: parent.right; name: "headphones-blend"; span: 170; at: RcpGame.headphones.blend || 0; onTo: x => RcpGame.setEarBlend(x) } }
+                    Txt { objectName: "headphones-blend-says"; width: parent.width; wrapMode: Text.Wrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                          readonly property real b: RcpGame.headphones.blend || 0
+                          text: b === 0 ? qsTr("Only what you listen to") : b === 1 ? qsTr("Only what the arena hears") : qsTr("What you listen to, with %1 % of what the arena hears").arg(Math.round(b * 100)) }
+                }
+            }
+        }
         Text { id: today; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; anchors.verticalCenter: parent.verticalCenter
                text: (RcpGame.tick, Qt.formatDateTime(new Date(), "ddd MMM d, HH:mm")) }
         Row {
             spacing: 7; anchors.verticalCenter: parent.verticalCenter
             Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
                         color: RcpGame.up ? RcpLook.ok : "transparent"; border.color: RcpGame.up ? RcpLook.ok : RcpLook.mute; border.width: 1.5 }
-            Text { objectName: "rcp-conn"; text: RcpGame.up ? "Connected" : RcpGame.wasUp ? "Offline" : "Connecting…"
+            Text { objectName: "rcp-conn"; text: RcpGame.up ? "Connected" : Rcp.access === "none" ? "Not paired" : RcpGame.wasUp ? "Offline" : "Connecting…"
                    color: RcpGame.up ? RcpLook.ok : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.DemiBold }
         }
         // F11 does the same (DC-57)

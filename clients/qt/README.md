@@ -5,14 +5,14 @@ The Qt 6 desktop app of Puckspin, a screen of the RCP server `ovdj` ([rcp/README
 ## Build and run (Fedora)
 
 ```sh
-sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel hidapi-devel
+sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel hidapi-devel cargo alsa-lib-devel
 cmake -S clients/qt -B clients/qt/build -G Ninja
 cmake --build clients/qt/build
 clients/qt/build/puckspin                       # the RCP server at 127.0.0.1:5270, or as set in Setup › Server
 clients/qt/build/puckspin --rcp nuc.local:5270  # another RCP server, for this run only
 ```
 
-Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/puckspin/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`).
+Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/puckspin/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`). A server on another computer asks for its PIN once (#208); the token it gives is kept in `~/.config/puckspin/paired.json`.
 
 ### The Stream Deck (#81)
 
@@ -79,6 +79,7 @@ In-game is the RCP screen in the reference look of the approved mockups (`design
 ## Layout
 
 - `src/`: C++. `RcpClient` is the RCP connection: `rcpline` (splitting and quoting) and `RcpFramer` (replies, lists, events) are its parts, and `RcpLog` and `RcpCompleter` belong to the RCP terminal. `Settings`, `Util`, the image providers (`CoverProvider`, `RcpArtProvider` and the others in `rcpart`) and `Automation` (the test port) are beside them.
+- `sound/`: this computer's own sound (#90), a Rust library that CMake builds with cargo: the headphones' mix from OV DJ's `/sound` (`lib.rs`), the speaker's microphone to the arena (`voice.rs`, #158), and from the crate `link/`, which the server uses too, a buffer between the two clocks (`buffer.rs`), and the output (`card.rs`). `DeskSound` is its Qt side. `cargo run --release -p puckspin-sound --example listen` tries it from a terminal. With `PUCKSPIN_SOUND=null` in the environment no output is used (the tests).
 - `qml/`: the views. `Rink` is the skin singleton; its tokens are in `skins.json`.
 - `fonts/`: Antonio, the LCARS font (SIL Open Font License, `fonts/OFL.txt`).
 

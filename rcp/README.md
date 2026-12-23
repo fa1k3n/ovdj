@@ -228,6 +228,12 @@ the server keeps it in its saved state.
 - `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
   `outputs = [{ name = "…", muted = true }, …]`; see "Sound outputs" below) and `mono`. Any number of channels:
   channel 3 and up work.
+- **The operator's headphones** (#90): one channel may have `headphones = true`. Give it an output of its own, or none: then it is heard only at desks, over the network (see "Sound over the network"). It has one lane, `ch-1`, made by the server: `PLAY 9-1 clip SEEK ms PREVIEW` to hear a song, or `LOADBG`
+  with `AUTO MIX` and `PLAY 9-1` to hear a transition; `CLEAR 9-1` for silence. `LANE ADD`, `SET` and `REMOVE` on it are
+  `403`. The state has it as `headphones` (`{"channel":9,"lane":"9-1","layers":{…},…}`), apart from `channels`, and
+  no game type or session holds it. A Spotify song plays there only while the arena has none.
+  `MIXER 9 BLEND 0.5` mixes in what the arena hears (0: nothing of it, 1: only it), about 60 ms late, and `MIXER 9 MASTERVOLUME`
+  is their level. An output the arena has too is an error.
 - **No lanes in the file.** They come from the game type, or from the saved state: a saved state's lanes win over
   a fresh start, so after a restart the lanes are back; only a new state starts with none. Lanes saved on a
   channel the venue no longer has are left out, with a `WARNING`.
@@ -252,7 +258,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
 | `rcp.open_network` | none | The server's own address on a network whose screens need no PIN, as `"10.42.0.1/24"`: a portable kit's own Wi-Fi (#147). It counts only while the server has that address |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
+| `[[channel]]` `id`, `output` or `outputs`, `mono`, `headphones` | none | The venue's channels, their sound outputs (each with `name` and `muted`) mono (`false`), and whether it is the operator's headphones (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
 | `[matchdata.ovr]` | no table | The same for the match data (events, line-ups); `MATCH MATCHDATA` |
@@ -331,7 +337,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   `rcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
 - **A screen on another computer pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
   pairing, and prints it in its log while it listens beyond loopback; a trusted or paired screen shows it too
-  (the web screen's corner menu ⋯, "Pair another screen"). The new screen shows "Pair this screen", the operator
+  (the web screen's corner menu ⋯, "Pair another screen"; Puckspin's Setup › Server). The new screen shows "Pair this screen", the operator
   types the PIN and a name, and the screen gets a token that it keeps (the web screen in `localStorage`) and
   sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
   PIN cannot be guessed.
@@ -358,6 +364,41 @@ With the bands come how loud the channel is (#109): `"lufs"`, its short-term lou
 K-weighting, ungated) to a tenth of a LUFS, and `"peak"`, the largest sample of the last 40 ms in dBFS. Both are null
 while nothing that is measured sounds: silence (below −70 LUFS), or Spotify, whose sound is never measured (its rules).
 The sides are measured as their mean, as for a song whose two sides are the same.
+
+### Sound over the network (#90, #158)
+
+With `--sound` the web port also has `/sound`, a WebSocket of its own: a command never waits behind sound. It carries the
+headphones' mix to desks, and a desk's microphone to the arena, each on a connection of its own. `HELLO`'s reply says on which
+port (`"sound":5271`). A desk sends one text message, `{"token":"…"}`, its token from pairing, with full rights (on the server's
+own machine, and on a kit's own network, none is needed), and gets `{"ok":true}`, or `{"error":"not paired"}` and the end. Sound
+is in binary messages: a kind (1 byte), a number (4 bytes, the low one first), and what it carries.
+
+| Kind | From | |
+|---|---|---|
+| 1 | server | the headphones' mix: packet *number*, its Opus (48 kHz, both sides, 20 ms) |
+| 2 | desk | packet *number* has come |
+| 3 | desk | the speaker's voice: packet *number*, its Opus (48 kHz, one side, 10 ms) |
+| 4 | server | voice packet *number* has come, and is heard in so many µs (4 bytes; all ones: on no output) |
+
+A desk answers every packet. With 15 unanswered (300 ms) the server leaves packets out until it hears from the desk again, so what
+is heard is never far behind. A desk silent for 5 s is gone. The desks are one more output of the headphones' channel, `off`
+while none listens; when the last one leaves and no other output is there, what was listened to ends. **Spotify is never sent**:
+its rules do not let its sound be passed on. The connection is not encrypted (#148).
+
+**The microphone** (#158). A connection for talking says so in its first message: `{"token":"…","voice":true}` (and `"name"` on
+the server's own machine, where no token is needed). Then:
+
+- `{"talk":true,"duck":0.2}`, and `"channel":n` for another than the arena's first. Reply `{"talk":true}`: the music of every
+  channel goes down to `duck` in 300 ms, and what the desk sends is heard. Or `{"talk":false,"by":"tablet"}`: someone else talks.
+- `{"talk":false}`: over, and the music comes back in 800 ms to what it was. A desk that is gone, forgotten, or sends nothing for
+  300 ms has the same end (the last is told `{"talk":false}`), so it sends silence too while nobody speaks.
+- The state in `SUBSCRIBE` and `INFO` has `"talking":{"screen":"laptop","channel":1}` meanwhile, and `101 TALK` with the same says
+  when it begins and ends (`"screen":null`).
+
+The voice is as loud as the channel's master volume says and is not ducked. It has a short stream of its own on each output
+(PipeWire or PulseAudio), about 40 ms from microphone to loudspeaker on a cable. When the first desk with a microphone comes that stream is opened,
+and the music may skip a few ms, once. A sound card used without a sound server may take only one stream: then the voice goes
+among the music, about 40 ms later.
 
 ### Proposed additions to the spec: pairing
 

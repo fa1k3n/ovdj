@@ -5,7 +5,9 @@ RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one
 import json
 import os
 import random
+import re
 import shutil
+import threading
 import socket
 import subprocess
 import tempfile
@@ -13,7 +15,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from robot.api import logger
+from robot.api import SkipExecution, logger
 from robot.utils import timestr_to_secs
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn
@@ -60,6 +62,8 @@ class Puckspin:
         self.conn = None
         self.rcp = None
         self.rcp_port = None
+        self.host = "127.0.0.1"
+        self.headphones = False
 
     # ---------- the RCP server ----------
 
@@ -124,6 +128,7 @@ class Puckspin:
         self.stop_client()
         self.stop_rcp_server()
         self.rcp_port = None
+        self.headphones = False
         self.tmp = f"{self.home}/{name}"
         os.makedirs(f"{self.home}/sticks", exist_ok=True)
         if not os.path.exists(self.tmp):
@@ -133,6 +138,41 @@ class Puckspin:
     @keyword
     def rename_file(self, was, now):
         os.rename(was, now)
+
+    @keyword
+    def give_the_venue_headphones(self):
+        """The server started next has a headphones channel, 9 (#90)."""
+        self.headphones = True
+
+    @keyword
+    def give_the_venue_headphones_on_desks(self):
+        """The server started next has headphones that are heard only over the network. Started with --sound it mixes them
+        for real; the arena's output is one that no computer has, so that nothing is ever heard here."""
+        self.headphones = "desks"
+
+    @keyword
+    def restart_rcp_server_as_another_computer(self):
+        """The server again, on this computer's own address on the network instead of 127.0.0.1: to it, a client that comes
+        that way is on another computer, and must pair. Skips where there is no such address."""
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            try:
+                s.connect(("192.0.2.1", 9))  # sends nothing: only asks which address would be used
+                host = s.getsockname()[0]
+            except OSError:
+                host = "127.0.0.1"
+        if host.startswith("127."):
+            raise SkipExecution("This computer has no address on a network")
+        self.stop_rcp_server()
+        self.host = host
+        self.start_rcp_server()
+
+    @keyword
+    def the_servers_pin(self):
+        """The PIN last printed in the server's log."""
+        def check():
+            pins = re.findall(r"pairing PIN for a new screen: (\d+)", Path(f"{self.tmp}/rcp.log").read_text())
+            return (bool(pins), pins[-1] if pins else "none yet")
+        return self._wait("The PIN in the server's log", check, "5s")
 
     @keyword
     def start_rcp_server(self, *extra):
@@ -151,9 +191,14 @@ class Puckspin:
         first = not os.path.exists(f"{self.tmp}/rcp-data")
         config = f"{self.tmp}/default.toml"
         with open(config, "w") as f:
-            f.write('[[channel]]\nid = 1\noutput = "default"\n\n[[channel]]\nid = 2\noutput = "default"\n')
+            out = "alsa_output.puckspin-test-none" if self.headphones == "desks" else "default"
+            f.write(f'[[channel]]\nid = 1\noutput = "{out}"\n\n[[channel]]\nid = 2\noutput = "{out}"\n')
+            if self.headphones == "desks":
+                f.write('\n[[channel]]\nid = 9\nheadphones = true\n')
+            elif self.headphones:
+                f.write('\n[[channel]]\nid = 9\noutput = "headphones"\nheadphones = true\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj"))
-        args = [exe, "--config", config, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
+        args = [exe, "--config", config, "--listen", f"{self.host}:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/rcp-data", *[str(x) for x in extra]]
         log = open(f"{self.tmp}/rcp.log", "a")
         self.rcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
@@ -162,7 +207,7 @@ class Puckspin:
             if self.rcp.poll() is not None:
                 raise AssertionError("The RCP server stopped: " + self._tail("rcp.log"))
             try:
-                conn = socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1)
+                conn = socket.create_connection((self.host, self.rcp_port), timeout=1)
             except OSError:
                 time.sleep(0.1)
                 continue
@@ -260,10 +305,12 @@ class Puckspin:
                    XDG_CONFIG_HOME=f"{self.tmp}/config", PUCKSPIN_PRESETS=f"{self.tmp}/presets", PUCKSPIN_STICKS=f"{self.tmp}/sticks", LANG="C.UTF-8")
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
         env.setdefault("PUCKSPIN_DECK_DEVICE", "fake")
+        # the headphones on this computer: played by the clock, never on a real output
+        env.setdefault("PUCKSPIN_SOUND", "null")
         log = open(f"{self.tmp}/client.log", "a")
         if not self.rcp_port:
             raise AssertionError("Start the RCP server (or the fake one) before the client")
-        self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--rcp", f"127.0.0.1:{self.rcp_port}", *[str(x) for x in extra]],
+        self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--rcp", f"{self.host}:{self.rcp_port}", *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -414,6 +461,38 @@ class Puckspin:
         self._call("release", name=name)
 
     @keyword
+    def press(self, name):
+        """The mouse button goes down on the item, and stays down until Release."""
+        self._call("press", name=name)
+
+    @keyword
+    def release(self, name):
+        self._call("release", name=name)
+
+    @keyword
+    def another_desk_talks(self, name, seconds):
+        """Another desk's microphone goes to the arena for `seconds` (#158): packets without a voice in them."""
+        def frame(kind, data):
+            return bytes([0x80 | kind, 0x80 | len(data), 0, 0, 0, 0]) + data
+        with socket.create_connection(("127.0.0.1", self.rcp_port), timeout=5) as c:
+            c.sendall(b"HELLO 0.1 robot\r\n")
+            lines = c.makefile("r", encoding="utf-8", newline="\r\n")
+            lines.readline()
+            port = json.loads(lines.readline())["sound"]
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        s.sendall(b"GET /sound HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                  b"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n")
+        s.sendall(frame(1, json.dumps({"name": name, "voice": True}).encode()) + frame(1, b'{"talk":true}'))
+
+        def speak():
+            until = time.time() + _seconds(seconds)
+            while time.time() < until:
+                s.sendall(frame(2, bytes([3, 0, 0, 0, 0])))
+                time.sleep(0.05)
+            s.close()
+        threading.Thread(target=speak, daemon=True).start()
+
+    @keyword
     def drag(self, name, to):
         """Drag the item with this objectName onto the item `to`, as a hand does (press, move, let go)."""
         self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to) is not None, None), 5)
@@ -542,8 +621,8 @@ class Puckspin:
 
     @keyword
     def rcp_address(self):
-        """The address of the RCP server started for the suite, 127.0.0.1:PORT."""
-        return f"127.0.0.1:{self.rcp_port}"
+        """The address of the RCP server started for the suite, HOST:PORT."""
+        return f"{self.host}:{self.rcp_port}"
 
     @keyword
     def client_opened_page(self):

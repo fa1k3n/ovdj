@@ -143,6 +143,9 @@ pub struct Show {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedMixer {
     pub mastervolume: f64,
+    /// The headphones' channel alone (#90): how much of the arena is in them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blend: Option<f64>,
     pub duck: f64,
     pub curve: String,
     /// LUFS; None: off.
@@ -275,13 +278,24 @@ pub fn save_lane(l: &Lane) -> SavedLane {
 }
 
 pub fn show(core: &Core, m: &SavedMatch) -> Show {
-    Show { lanes: core.channels.iter().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(), match_: m.clone() }
+    Show { lanes: core.arena().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(), match_: m.clone() }
 }
 
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
     core.channels
         .iter()
-        .map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: ch.duck, curve: ch.curve.name().into(), loudness: ch.loudness }))
+        .map(|(c, ch)| {
+            (
+                *c,
+                SavedMixer {
+                    mastervolume: ch.master,
+                    duck: core.duck_kept(*c),
+                    curve: ch.curve.name().into(),
+                    loudness: ch.loudness,
+                    blend: ch.headphones.then_some(ch.blend),
+                },
+            )
+        })
         .collect()
 }
 
@@ -293,7 +307,7 @@ fn old_default(channel: u32, layer: u32) -> bool {
 
 /// The channels a show has lanes on that the core (the venue) does not have.
 pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
-    show.lanes.iter().filter(|(c, l)| !l.is_empty() && !core.channels.contains_key(c)).map(|(c, _)| *c).collect()
+    show.lanes.iter().filter(|(c, l)| !l.is_empty() && !core.in_arena(**c)).map(|(c, _)| *c).collect()
 }
 
 /// Put a show's lanes in the core, nothing playing. A channel the core does not have is left out; a channel the
@@ -301,7 +315,7 @@ pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
     for (c, lanes) in &show.lanes {
-        let Some(ch) = core.channels.get_mut(c) else { continue };
+        let Some(ch) = core.channels.get_mut(c).filter(|c| !c.headphones) else { continue };
         ch.lanes = lanes
             .iter()
             .map(|(n, s)| {
@@ -377,6 +391,10 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
         audio.push(Audio::Loudness { channel: *c, target: ch.loudness });
         audio.push(Audio::Level { target, prop: MixerProp::MasterVolume, level: ch.master, ms: 0 });
         audio.push(Audio::Level { target, prop: MixerProp::Duck, level: ch.duck, ms: 0 });
+        if let Some(b) = m.blend.filter(|_| ch.headphones) {
+            ch.blend = b.clamp(0.0, 1.0);
+            audio.push(Audio::Level { target, prop: MixerProp::Blend, level: ch.blend, ms: 0 });
+        }
     }
     audio
 }

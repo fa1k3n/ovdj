@@ -116,6 +116,9 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let mut core = Core::with_channels(config.channel_ids());
+    if let Some(id) = config.headphones() {
+        core.set_headphones(id);
+    }
     if core.channels.is_empty() {
         eprintln!("no channels set up: no lanes, and no sound device is opened. Add [[channel]] to default.toml and restart");
     } else {
@@ -123,8 +126,12 @@ async fn main() -> std::io::Result<()> {
             .channels
             .iter()
             .map(|c| {
-                let outs: Vec<String> = c.outputs().iter().map(|o| format!("{:?}{}", o.name, if o.muted { " (muted)" } else { "" })).collect();
+                let mut outs: Vec<String> = c.outputs().iter().map(|o| format!("{:?}{}", o.name, if o.muted { " (muted)" } else { "" })).collect();
+                if outs.is_empty() {
+                    outs.push("desks on the network".into());
+                }
                 format!("{} on {}{}", c.id.get_ref(), outs.join(" and "), if c.mono { ", mono" } else { "" })
+                    + if config.headphones() == Some(*c.id.get_ref()) { ", the headphones" } else { "" }
             })
             .collect();
         eprintln!("channels: {}", list.join("; "));
@@ -213,7 +220,7 @@ async fn main() -> std::io::Result<()> {
     hub.game.lists = cfg!(feature = "ovr");
     if !sound {
         for ch in &config.channels {
-            for n in 1..=ch.outputs().len() {
+            for n in 1..=ch.outputs().len().max(1) {
                 hub.output_of(*ch.id.get_ref(), n, "off", None, None, 0);
             }
         }
@@ -232,8 +239,10 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let player = start_spotify(&sp, config.data(), &ws);
+    // The headphones' mix goes to the desks that ask for it, over the network (#90), and a desk's voice comes from it (#158).
+    let desks: DesksRef = sound.then(Default::default);
     let (audio, reports) = if sound {
-        start_sound(locate, sp_ref(&player), routes)
+        start_sound(locate, sp_ref(&player), routes, desks.clone())
     } else {
         (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None)
     };
@@ -243,6 +252,11 @@ async fn main() -> std::io::Result<()> {
     let shared = Shared::new(hub, audio)
         .with_origins(config.rcp.origins.clone())
         .with_open_network(config.rcp.open_network.as_ref().and_then(|o| rcp::config::OpenNetwork::parse(o.get_ref())));
+    #[cfg(feature = "sound")]
+    let shared = match desks {
+        Some((d, m)) => shared.with_desks(d, m),
+        None => shared,
+    };
     #[cfg(unix)]
     rcp::kit::attach(&shared, rcp::kit::socket()).await;
     #[cfg_attr(not(feature = "sound"), allow(unused_variables))]
@@ -465,14 +479,24 @@ type Reports = Option<tokio::sync::mpsc::UnboundedReceiver<rcp::sound::Report>>;
 #[cfg(not(feature = "sound"))]
 type Reports = Option<tokio::sync::mpsc::UnboundedReceiver<()>>;
 
+/// The desks that listen over the network.
+#[cfg(feature = "sound")]
+type DesksRef = Option<(Arc<rcp::desks::Desks>, Arc<rcp::mic::Mic>)>;
+#[cfg(not(feature = "sound"))]
+type DesksRef = Option<()>;
+
 /// The sound thread; what it reports comes back on the channel.
 #[cfg(feature = "sound")]
-fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers::Route>) -> (AudioOut, Reports) {
+fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers::Route>, desks: DesksRef) -> (AudioOut, Reports) {
     use rcp::sound::spawn;
     use rcp::speakers::{Cpal, Speakers};
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let speakers = move || {
         let s = Speakers::new(Cpal::new(), &routes);
+        let s = match desks {
+            Some((d, m)) => s.with_desks(d).with_mic(m),
+            None => s,
+        };
         #[cfg(feature = "spotify")]
         let s = match player {
             Some(sp) => s.with_spotify(sp),
@@ -495,7 +519,7 @@ fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers
 }
 
 #[cfg(not(feature = "sound"))]
-fn start_sound(_locate: Box<dyn Locate>, _player: SpRef, _routes: Vec<()>) -> (AudioOut, Reports) {
+fn start_sound(_locate: Box<dyn Locate>, _player: SpRef, _routes: Vec<()>, _desks: DesksRef) -> (AudioOut, Reports) {
     unreachable!("checked in main")
 }
 
@@ -521,7 +545,14 @@ fn routes(config: &Config) -> Vec<rcp::speakers::Route> {
                 }
             }
         }
-        routes.push(Route { channel: *ch.id.get_ref(), outputs, mono: ch.mono });
+        routes.push(Route { channel: *ch.id.get_ref(), outputs, mono: ch.mono, headphones: config.headphones() == Some(*ch.id.get_ref()) });
+    }
+    // the same device by two names: the arena would hear what is listened to
+    if let Some(h) = routes.iter().find(|r| r.headphones) {
+        if let Some((id, _)) = h.outputs.iter().find(|(id, _)| routes.iter().any(|r| !r.headphones && r.outputs.iter().any(|(o, _)| o == id))) {
+            eprintln!("the setup: channel {}: the headphones need an output of their own: {id} is the arena's too", h.channel);
+            std::process::exit(2);
+        }
     }
     routes
 }

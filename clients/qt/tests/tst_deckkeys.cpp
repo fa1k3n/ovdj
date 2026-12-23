@@ -88,6 +88,27 @@ private slots:
         QVERIFY(!f.blank());
     }
 
+    /// SD-27: the Headphones key: gray without headphones, lit while it is held or something is heard; the shortcut heard says so.
+    void theHeadphonesKey() {
+        const State s = Fixture().state();
+        View v{&s, true, 20, false, {"headphones", "pad"}};
+        QCOMPARE(faces(v)[0].label, QString("Headphones"));
+        QVERIFY(faces(v)[0].gray && !faces(v)[0].lit);
+        QCOMPARE(faces(v)[0].sub, QString("None set up"));
+        v.ears = true;
+        QVERIFY(!faces(v)[0].gray && !faces(v)[0].lit);
+        QCOMPARE(faces(v)[0].sub, QString("Hold to listen"));
+        v.listening = true;
+        QVERIFY(faces(v)[0].lit);
+        QCOMPARE(faces(v)[0].sub, QString("Press a shortcut"));
+        v.listening = false;
+        v.hearing = true;
+        v.heard = "1-60";
+        QCOMPARE(faces(v)[0].sub, QString("Press to stop"));
+        QCOMPARE(faces(v)[1].sub, QString("In headphones"));
+        QVERIFY(!standard(8, 4).contains("headphones")); // nobody's keys move by themselves
+    }
+
     /// SD-03, SD-13, SD-18: slot lanes in the top row (by channel, the highest layer first), the sound-effect pads
     /// (PAD ON) in the bottom row.
     void lanesGoOnThePadsByRole() {

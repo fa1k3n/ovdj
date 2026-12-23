@@ -23,7 +23,9 @@ Item {
     readonly property var lanes: RcpViews.lanes.filter(l => !l.pad)
     // where it is heard: the lane it is heard on now, else the first that plays nothing for the arena
     property string heard: ""
-    readonly property var ear: lanes.find(l => l.addr === heard && l.preview) || lanes.find(l => !l.mixes.some(m => m.st === "p")) || lanes[0] || null
+    // the headphones, when there are any (#90): then never on a lane
+    readonly property var phones: RcpGame.headphones
+    readonly property var ear: phones.lane ? ({ addr: phones.lane, preview: phones.clip, mixes: [] }) : lanes.find(l => l.addr === heard && l.preview) || lanes.find(l => !l.mixes.some(m => m.st === "p")) || lanes[0] || null
     readonly property bool previewing: !!ear && !!ear.preview && ear.preview === picked
     // what plays for the arena (#138): the songs, and first the one chosen when Media opens, else the song they had last.
     // From then on Media follows the user: a song that starts moves the mark alone.
@@ -40,8 +42,8 @@ Item {
     function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched) list.show(i, true) }
     onFoundChanged: if (!touched) Qt.callLater(inSight)
     Component.onCompleted: { clip = sounding[0] || RcpViews.mediaSong; opened = true; if (picked) RcpViews.mediaSong = picked; Qt.callLater(inSight); Qt.callLater(v.forceActiveFocus) }
-    onPickedChanged: { if (opened && picked) RcpViews.mediaSong = picked; line = -1; if (ear && ear.preview && heard) RcpViews.stopPreview(heard) }
-    Component.onDestruction: if (previewing) RcpViews.stopPreview(ear.addr)
+    onPickedChanged: { if (opened && picked) RcpViews.mediaSong = picked; line = -1; if (ear && ear.preview && ear.preview !== picked && heard) RcpViews.stopPreview(heard) }
+    Component.onDestruction: { if (previewing) RcpViews.stopPreview(ear.addr); RcpViews.abClear() }
 
     // ---- the line: where Space plays from; −1: at the in point
     property real line: -1
@@ -88,6 +90,8 @@ Item {
         }
     }
     function space() { if (player.at) player.playPause() }
+    property bool comparing: false
+    function abSwitch() { watch = ""; RcpViews.abSwitch() }
 
     // ---- the points: In after Out takes Out away, and Out before In takes In away
     function setIn(sec) {
@@ -148,6 +152,7 @@ Item {
         else if (e.key === Qt.Key_I) alt ? RcpViews.setIn(picked, 0) : setIn(at)
         else if (e.key === Qt.Key_O) alt ? noOut() : setOut(at)
         else if (alt) return
+        else if (e.key === Qt.Key_X && !shift && abBar.shown) { if (!e.isAutoRepeat) abSwitch() }
         else if (e.key === Qt.Key_Home) player.toStart()
         else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) put(Math.max(0, Math.min(length, at + (e.key === Qt.Key_Left ? -1 : 1) * (shift ? 1 : .1))))
         else if (e.key === Qt.Key_E && !shift) { if (!e.isAutoRepeat) addToRing() }
@@ -350,6 +355,12 @@ Item {
                     onClicked: AppSettings.mediaLanes = !AppSettings.mediaLanes
                     Txt { anchors.centerIn: parent; text: qsTr("Lanes"); px: 13; font.weight: Font.Bold; color: Rink.strong }
                 }
+                Switch {
+                    objectName: "media-ab"; width: 48; visible: !!v.phones.lane; on: v.comparing
+                    tip: qsTr("Choose between two songs, or two places in one, in the headphones")
+                    onClicked: { v.comparing = !v.comparing; if (!v.comparing) RcpViews.abClear() }
+                    Txt { anchors.centerIn: parent; text: "A/B"; px: 13; font.weight: Font.Bold; color: Rink.strong }
+                }
             }
             Transport { id: transport; name: "media"; player: player; z: 49; anchors.left: tools.right; anchors.leftMargin: desk.tight ? 2 : 10; room: !desk.tight }
             Row {
@@ -423,9 +434,46 @@ Item {
                 Btn { id: checkOk; objectName: "check-points-ok"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; height: 34; size: 13; text: qsTr("It is right")
                       onClicked: Venues.checked(v.song.clip) }
             }
+            // A/B (#90): each side is the song and the line where it was set; X changes between them
+            Item {
+                id: abBar
+                objectName: "ab"
+                readonly property bool shown: v.comparing && !!v.phones.lane
+                visible: shown
+                anchors.top: checkBox.bottom; anchors.topMargin: shown ? 12 : 0
+                width: parent.width; height: shown ? 40 : 0
+                Row {
+                    id: sides
+                    spacing: 8; height: 40
+                    Repeater {
+                        model: ["a", "b"]
+                        Rectangle {
+                            id: side
+                            required property string modelData
+                            readonly property var is: RcpViews.ab[modelData]
+                            readonly property bool set: !!is.clip
+                            readonly property bool on: RcpViews.ab.on === modelData && v.phones.clip === is.clip
+                            objectName: "ab-" + modelData
+                            property string text: set ? is.title + " · " + Util.fmt1(is.sec) : qsTr("Set from the line")
+                            width: Math.max(90, (abBar.width - acts.width - 24) / 2); height: 40; radius: Rink.radius
+                            color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : setIt.containsMouse ? Rink.line : "transparent"
+                            border.width: 1; border.color: on ? Rink.acc : Rink.line
+                            Txt { x: 12; height: parent.height; text: side.modelData.toUpperCase(); px: 16; font.weight: Font.Bold; color: side.on ? Rink.strong : Rink.acc }
+                            Txt { x: 34; width: parent.width - 42; height: parent.height; text: side.text; px: 13; num: true; color: side.set ? Rink.strong : Rink.mute; elide: Text.ElideMiddle }
+                            MouseArea { id: setIt; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { v.forceActiveFocus(); RcpViews.abSet(side.modelData, v.picked, v.at) } }
+                        }
+                    }
+                }
+                Row {
+                    id: acts
+                    anchors.right: parent.right; height: 40; spacing: 8
+                    Btn { objectName: "ab-switch"; height: 40; size: 13; kind: "acc"; text: RcpViews.ab.on ? qsTr("Switch (X)") : qsTr("Listen (X)"); enabled: !!RcpViews.ab.a.clip && !!RcpViews.ab.b.clip; onClicked: { v.forceActiveFocus(); v.abSwitch() } }
+                    Btn { objectName: "ab-keep"; height: 40; size: 13; text: qsTr("Keep %1").arg(RcpViews.ab.on.toUpperCase()); enabled: !!RcpViews.ab.on; onClicked: { v.forceActiveFocus(); const c = RcpViews.abKeep(); if (c) v.clip = c } }
+                }
+            }
             SongWave {
                 id: wave
-                anchors.top: checkBox.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
+                anchors.top: abBar.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
                 width: parent.width
                 under: help.visible ? help.height + 12 : 0
                 song: v.picked; length: v.length; start: v.own.in; end: v.own.out; db: v.db

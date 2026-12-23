@@ -107,7 +107,7 @@ private slots:
     }
 
     void keywords() {
-        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"}));
+        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS", "BLEND"}));
         QCOMPARE(inserts(at("MIXER 1 LOUDNESS ")), QStringList({"OFF", "-18", "-14"}));
         QCOMPARE(inserts(at("MIXER 1-60 ")), QStringList({"VOLUME"}));
         QCOMPARE(at("MIXER 1 CURVE s").line, "MIXER 1 CURVE SQUARE ");

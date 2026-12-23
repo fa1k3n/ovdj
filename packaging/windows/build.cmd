@@ -35,9 +35,11 @@ copy /y LICENSE dist\puckspin\LICENSE.txt >nul || exit /b 1
 copy /y clients\qt\fonts\OFL.txt dist\puckspin\OFL-Antonio.txt >nul || exit /b 1
 copy /y clients\rcp-web\fonts\OFL.txt dist\puckspin\OFL-Barlow.txt >nul || exit /b 1
 copy /y packaging\windows\hidapi-LICENSE.txt dist\puckspin >nul || exit /b 1
+copy /y packaging\windows\opus-LICENSE.txt dist\puckspin >nul || exit /b 1
 
 rem the box: the server, its tray program and the web screen
 rem the C runtime is built in, so that these two need no library beside them
+rem (only from here on: the desk's own Rust library, built above by CMake, uses the runtime Qt does)
 set "RUSTFLAGS=-C target-feature=+crt-static"
 cargo test --locked --workspace || exit /b 1
 cargo test --locked -p ovdj --all-features || exit /b 1
@@ -49,6 +51,7 @@ copy /y target\release\ovdj.exe dist\ovdj >nul || exit /b 1
 copy /y target\release\ovdj-tray.exe dist\ovdj >nul || exit /b 1
 copy /y rcp\default.example.toml dist\ovdj\default.toml >nul || exit /b 1
 copy /y LICENSE dist\ovdj\LICENSE.txt >nul || exit /b 1
+copy /y packaging\windows\opus-LICENSE.txt dist\ovdj >nul || exit /b 1
 xcopy /e /i /q clients\rcp-web dist\ovdj\web >nul || exit /b 1
 rmdir /s /q dist\ovdj\web\dev
 

@@ -112,6 +112,8 @@ private:
     /// Announce set to `hold` (SD-20): down lowers the music; up, or the deck gone, brings it back.
     void announceDown();
     void announceUp();
+    /// The Headphones key is down (#90), and a shortcut was pressed meanwhile.
+    bool m_listening = false, m_listened = false;
     /// Sends the music back up, when that is still to do and the server is there.
     void bringBack();
 
@@ -132,6 +134,8 @@ private:
     QString m_lastError;
     /// The Announce key is down and holds the music low.
     bool m_announcing = false;
+    /// … and what is said into the microphone goes to the arena.
+    bool m_talks = false;
     /// The music is to come back up: until the server has answered, so a lost connection does not leave it low.
     bool m_bringBack = false;
     /// MIXER commands of it not answered yet on this connection, and which release they belong to.

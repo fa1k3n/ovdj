@@ -17,8 +17,8 @@ Item {
     // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
     readonly property bool up: Rcp.connected
     readonly property var tabs: [
-        { is: "server", name: qsTr("Server"), wrong: !up },
-        { is: "sound", name: qsTr("Sound"), wrong: up && !!RcpGame.sound.bad },
+        { is: "server", name: qsTr("Server"), wrong: !up || Rcp.access === "none" },
+        { is: "sound", name: qsTr("Sound"), wrong: up && (!!RcpGame.sound.bad || RcpGame.headphones.ok === false || DeskSound.error !== "" || DeskSound.voiceError !== "") },
         { is: "game", name: qsTr("Game"), wrong: up && (!!RcpViews.ovr.gametimeWarn || !!RcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
         { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
@@ -81,10 +81,11 @@ Item {
         spacing: 14
         Tab { is: "server"
         Panel {
-            width: parent.width; height: 170
+            width: parent.width; height: serverCol.height + 60
             title: qsTr("Server")
             accent: Rink.blue
             Column {
+                id: serverCol
                 width: parent.width; spacing: 10
                 Row { width: parent.width; spacing: 8
                     Field { id: url; objectName: "server-url"; width: parent.width - connectBtn.width - 8; text: Rcp.address; onAccepted: connectBtn.clicked() }
@@ -96,10 +97,40 @@ Item {
                               if (Rcp.address === before && !Rcp.connected) RcpViews.toast(qsTr("Trying again…"))
                               url.text = Rcp.address
                           } } }
-                Txt { objectName: "server-status"; px: 13; color: Rcp.connected ? Rink.ok : Rink.warn
-                      text: Rcp.connected ? qsTr("Connected to %1").arg(Rcp.address) : qsTr("Connecting to %1 …").arg(Rcp.address) }
+                Txt { objectName: "server-status"; px: 13; color: Rcp.connected && Rcp.access !== "none" ? Rink.ok : Rink.warn
+                      text: Rcp.connected ? (Rcp.access === "none" ? qsTr("Reached %1, which does not know this computer yet") : Rcp.access === "readonly" ? qsTr("Connected to %1, to look only") : qsTr("Connected to %1")).arg(Rcp.address) : qsTr("Connecting to %1 …").arg(Rcp.address) }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }
+            }
+        }
+        // a server on another computer lets this one in once it is paired (#208)
+        Panel {
+            objectName: "pair-panel"
+            visible: Rcp.access !== ""
+            width: parent.width; height: pairCol.height + 60
+            title: Rcp.access === "none" ? qsTr("Pair this computer") : qsTr("Paired computers")
+            accent: Rcp.access === "none" ? Rink.warn : Rink.blue
+            Column {
+                id: pairCol
+                width: parent.width; spacing: 10
+                Row { visible: Rcp.access === "none"; spacing: 8
+                    Field { id: pin; objectName: "pair-pin"; width: 160; placeholderText: qsTr("PIN, 6 digits"); inputMethodHints: Qt.ImhDigitsOnly; maximumLength: 7
+                            onAccepted: pairBtn.clicked()
+                            Connections { target: Rcp; function onAccessChanged() { if (Rcp.access !== "none") pin.text = "" } } }
+                    Btn { id: pairBtn; objectName: "pair-go"; height: 40; kind: "acc"; text: qsTr("Pair"); onClicked: Rcp.pair(pin.text) } }
+                Txt { objectName: "pair-error"; visible: Rcp.access === "none" && text !== ""; px: 13; color: Rink.danger; text: Rcp.pairError }
+                Txt { visible: Rcp.access === "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("The PIN is on a screen that is paired already: here in Puckspin, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.") }
+                Row { visible: Rcp.access !== "none"; spacing: 8
+                    Btn { objectName: "pair-show"; visible: Rcp.access === "full"; height: 32; text: Rcp.pin.minutes ? qsTr("Hide the PIN") : qsTr("Pair another screen")
+                          onClicked: Rcp.pin.minutes ? Rcp.hidePin() : Rcp.askPin() }
+                    Btn { objectName: "pair-forget"; visible: Rcp.paired; height: 32; text: qsTr("Forget this computer"); onClicked: Rcp.unpair() } }
+                Txt { objectName: "pair-shown"; visible: !!Rcp.pin.pin; px: 30; num: true; font.weight: Font.Bold; color: Rink.strong; text: Rcp.pin.pin || "" }
+                Txt { visible: !!Rcp.pin.minutes; px: 13; color: Rink.ink; elide: Text.ElideNone
+                      text: Rcp.pin.pin ? qsTr("Type it on the new screen within %1 min. It is good for one screen.").arg(Rcp.pin.minutes)
+                                        : qsTr("Pairing is closed after wrong PINs. A new PIN in %1 min.").arg(Rcp.pin.minutes) }
+                Txt { visible: Rcp.access !== "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("A computer, tablet or phone other than the server's own is let in once it has given the PIN.") }
             }
         }
         }
@@ -280,6 +311,116 @@ Item {
                     Txt { objectName: "announce-level-text"; height: 30; px: 15; num: true; font.weight: Font.Bold; color: Rink.strong; text: RcpGame.duck + " %" } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("How loud the music stays while Announce is on, in In-game and on the Stream Deck.") }
+            }
+        }
+        // this computer's microphone, to the arena (#158)
+        Panel {
+            objectName: "mic-panel"
+            width: parent.width; height: micCol.height + 60
+            title: qsTr("Microphone")
+            accent: Rink.acc
+            Column {
+                id: micCol
+                readonly property bool on: DeskSound.voiceOffered && AppSettings.micOn
+                readonly property var arenas: RcpGame.arenaChannels
+                width: parent.width; spacing: 8
+                Row { spacing: 14
+                    visible: DeskSound.voiceOffered
+                    Toggle { objectName: "toggle-mic"; anchors.verticalCenter: parent.verticalCenter; on: AppSettings.micOn; text: qsTr("Talk to the arena from this computer")
+                             onToggled: { AppSettings.micOn = !AppSettings.micOn; DeskSound.lookUp() } }
+                    Txt { objectName: "mic-state"; anchors.verticalCenter: parent.verticalCenter; visible: micCol.on; px: 13
+                          color: DeskSound.voiceError ? Rink.danger : DeskSound.voiceState === "connecting" ? Rink.warn : Rink.ok
+                          text: DeskSound.voiceError || (DeskSound.voiceState === "connecting" ? qsTr("Connecting …") : DeskSound.voiceState === "talking" ? qsTr("The arena hears you") : qsTr("Ready")) } }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: !v.up ? qsTr("Not connected to the server") : !DeskSound.voiceOffered ? qsTr("This server plays no sound of its own, so it takes no voice either.")
+                          : qsTr("Hold Announce, here or on the Stream Deck, and speak: the music goes down and the arena hears you until you let go. The microphone is off otherwise.") }
+                Column {
+                    visible: micCol.on
+                    width: parent.width; spacing: 8
+                    onVisibleChanged: if (visible) DeskSound.lookUp()
+                    Flow { width: parent.width; spacing: 8
+                        Repeater {
+                            model: DeskSound.microphones
+                            Btn { required property var modelData; required property int index
+                                  objectName: "mic-input-" + index; height: 32; text: modelData.name
+                                  kind: AppSettings.micInput === modelData.id ? "acc" : ""
+                                  onClicked: AppSettings.setMicInput(modelData.id, modelData.name) }
+                        }
+                    }
+                    Flow { visible: micCol.arenas.length > 1; width: parent.width; spacing: 8
+                        Txt { height: 32; px: 14; text: qsTr("Heard on") }
+                        Repeater {
+                            model: micCol.arenas
+                            Btn { required property string modelData; required property int index
+                                  objectName: "mic-channel-" + modelData; height: 32; text: qsTr("Channel %1").arg(modelData)
+                                  kind: (AppSettings.micChannel || Number(micCol.arenas[0])) === Number(modelData) ? "acc" : ""
+                                  onClicked: AppSettings.micChannel = Number(modelData) }
+                        }
+                    }
+                    Row { spacing: 14
+                        Btn { objectName: "mic-try"; text: qsTr("Hold to try"); height: 38
+                              property bool down: false
+                              MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                          onPressedChanged: { parent.down = pressed; DeskSound.tryMic(pressed) } } }
+                        // -60 to 0 dB, with the mark of what is sent
+                        Rectangle { id: meter; objectName: "mic-level"; property real level: DeskSound.micLevel; property bool open: DeskSound.micOpen
+                                    anchors.verticalCenter: parent.verticalCenter; width: 260; height: 8; radius: 4; color: Rink.line
+                                    function at(db) { return Math.max(0, Math.min(1, (db + 60) / 60)) * width }
+                                    Rectangle { height: 8; radius: 4; color: meter.open ? Rink.ok : Rink.mute; width: meter.at(meter.level) }
+                                    Rectangle { x: meter.at(AppSettings.micGate) - 1; y: -5; width: 2; height: 18; color: Rink.strong } }
+                        Txt { anchors.verticalCenter: parent.verticalCenter; px: 12; color: Rink.mute; text: qsTr("Only what passes the mark is sent. The arena does not hear this.") } }
+                    Grid { columns: 3; columnSpacing: 12; verticalItemAlignment: Grid.AlignVCenter
+                        Txt { px: 14; text: qsTr("Louder") }
+                        Slide { name: "mic-gain"; span: 220; step: .02; at: (AppSettings.micGain + 20) / 50; onTo: x => AppSettings.micGain = Math.round(x * 50 - 20) }
+                        Txt { objectName: "mic-gain-text"; px: 14; num: true; text: (AppSettings.micGain > 0 ? "+" : "") + AppSettings.micGain + " dB" }
+                        Txt { px: 14; text: qsTr("Sent from") }
+                        Slide { name: "mic-gate"; span: 220; step: .02; at: (AppSettings.micGate + 70) / 60; onTo: x => AppSettings.micGate = Math.round(x * 60 - 70) }
+                        Txt { objectName: "mic-gate-text"; px: 14; num: true; text: AppSettings.micGate + " dB" }
+                    }
+                }
+            }
+        }
+        // the operator's own output (#90): set up on the server
+        Panel {
+            width: parent.width; height: earCol.height + 60
+            title: qsTr("Headphones")
+            accent: Rink.acc
+            Column {
+                id: earCol
+                readonly property var hp: RcpGame.headphones
+                width: parent.width; spacing: 8
+                Txt { objectName: "headphones-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
+                      color: !v.up || !earCol.hp.lane ? Rink.ink : !earCol.hp.ok ? Rink.danger : earCol.hp.heard ? Rink.ok : Rink.warn
+                      text: !v.up ? qsTr("Not connected to the server") : !earCol.hp.lane ? qsTr("None set up") : earCol.hp.ok ? (earCol.hp.heard ? qsTr("Ready") : qsTr("Nobody hears them yet: turn them on here")) : qsTr("No sound: %1").arg(earCol.hp.error || qsTr("the output does not open")) }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: earCol.hp.lane ? qsTr("Listen to what comes next with the headphones button on a shortcut, a song or a transition, or by holding Headphones on the Stream Deck. The arena hears nothing of it.")
+                                           : qsTr("You can listen to songs before the arena hears them, on this computer or on a second sound output of the server. Give the headphones a channel of their own with headphones = true in default.toml.") }
+                // on this computer, over the network
+                Column {
+                    objectName: "listen-panel"
+                    visible: DeskSound.offered
+                    width: parent.width; spacing: 8
+                    onVisibleChanged: if (visible) DeskSound.lookUp()
+                    Row { spacing: 14
+                        Toggle { objectName: "toggle-listen"; anchors.verticalCenter: parent.verticalCenter; on: AppSettings.listenHere; text: qsTr("On this computer")
+                                 onToggled: AppSettings.listenHere = !AppSettings.listenHere }
+                        Txt { objectName: "listen-state"; anchors.verticalCenter: parent.verticalCenter; visible: DeskSound.state !== "off"; px: 13
+                              color: DeskSound.error ? Rink.danger : DeskSound.state === "on" ? Rink.ok : Rink.warn
+                              text: DeskSound.error || (DeskSound.state === "on" ? qsTr("Connected") : qsTr("Connecting …")) }
+                        // what comes, so that a silent song is not taken for a fault
+                        Rectangle { objectName: "listen-level"; property real level: DeskSound.level; anchors.verticalCenter: parent.verticalCenter
+                                    visible: DeskSound.state === "on" && !DeskSound.error; width: 120; height: 6; radius: 3; color: Rink.line
+                                    Rectangle { height: 6; radius: 3; color: Rink.acc; width: parent.width * Math.min(1, Math.sqrt(parent.level)) } } }
+                    Flow { visible: AppSettings.listenHere; width: parent.width; spacing: 8
+                        Repeater {
+                            model: DeskSound.outputs
+                            Btn { required property var modelData; required property int index
+                                  objectName: "listen-output-" + index; height: 32; text: modelData.name
+                                  kind: AppSettings.listenOutput === modelData.id ? "acc" : ""
+                                  onClicked: AppSettings.setListenOutput(modelData.id, modelData.name) } } }
+                    Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                          text: qsTr("The server mixes the headphones and sends them here, about a tenth of a second late. Spotify is not sent: its rules do not allow it.") }
+                }
             }
         }
         Panel {

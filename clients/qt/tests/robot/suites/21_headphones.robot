@@ -1,0 +1,139 @@
+*** Settings ***
+Documentation     The operator's headphones (#90): a server with a headphones channel. What is listened to goes there, and no command
+...               goes to a lane of the arena.
+Resource          ../resources/common.resource
+Suite Setup       Start With Headphones
+Suite Teardown    Stop Puckspin
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start With Headphones
+    Give The Venue Headphones
+    Start Puckspin
+    RCP Send    LOADBG 1-60 goals/rock-the-rink SEEK 5000
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop AUTO MIX 2000
+
+The Headphones Play
+    [Arguments]    ${song}
+    Text Should Contain    headphones-now    ${song}
+
+The Headphones Are Silent
+    Should Not Be Visible    headphones-now
+
+*** Test Cases ***
+A Shortcut Is Heard Before The Arena Hears It
+    [Tags]    DC-86
+    The Headphones Are Silent
+    Click    rcp-pad-ear-1-60
+    RCP Log Should Contain    → LOADBG 9-1 goals/rock-the-rink SEEK 5000
+    The Headphones Play    Rock The Rink
+    # the shortcut itself waits as before
+    Text Should Be    rcp-pad-state-1-60    CUED
+    Take Screenshot    headphones-ingame
+    Click    rcp-pad-ear-1-60
+    The Headphones Are Silent
+    # and it plays for the arena beside what is listened to
+    Click    rcp-pad-1-60
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Click    rcp-pad-ear-1-40
+    The Headphones Play    Rock The Rink
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    # silence from any view
+    Click    headphones-now
+    The Headphones Are Silent
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    RCP Send    STOP 1-60 MIX 0
+
+Media Is Heard In The Headphones
+    [Tags]    DC-86
+    Go To    tracks
+    Type Into    media-search    organ
+    Click    media-song-0
+    Click    media-play
+    RCP Log Should Contain    → PLAY 9-1 pause/organ-loop SEEK 0 PREVIEW
+    The Headphones Play    Organ Loop
+    Text Should Be    media-play    Pause
+    Click    media-play
+    The Headphones Are Silent
+    Click    media-song-0-ear
+    The Headphones Play    Organ Loop
+    Click    media-song-0-ear
+    The Headphones Are Silent
+
+Two Songs Are Chosen Between
+    [Tags]    DC-87
+    Click    media-ab
+    Text Should Be    ab-a    Set from the line
+    Click    ab-a
+    Text Should Contain    ab-a    Organ Loop
+    Type Into    media-search    rock the rink
+    Click    media-song-0
+    Press Key    Right    Shift    item=view-tracks
+    Press Key    Right    Shift    item=view-tracks
+    Click    ab-b
+    Text Should Contain    ab-b    0:02.0
+    Click    ab-switch
+    The Headphones Play    Organ Loop
+    Press Key    X    item=view-tracks
+    The Headphones Play    Rock The Rink
+    Take Screenshot    headphones-ab
+    Text Should Be    ab-keep    Keep B
+    Click    ab-keep
+    RCP Log Should Contain    → POINTS goals/rock-the-rink IN 2000
+    The Headphones Are Silent
+    Click    media-ab
+    Should Not Be Visible    ab-a
+
+The Set List And A Transition
+    [Tags]    DC-86    DC-88
+    Go To    planning
+    Click    plan-view-timeline
+    Click    tl-1-40-0-bar    at=0.2
+    Click    tl-whole
+    Click    tl-play
+    RCP Log Should Contain    → LOADBG 9-1 pause/organ-loop
+    The Headphones Play    Rock The Rink
+    Text Should Be    tl-play    Pause
+    Click    tl-play
+    The Headphones Are Silent
+    Click    tl-1-40-song-2-join
+    Take Screenshot    headphones-timeline
+    Click    tl-1-40-song-2-join-ear
+    RCP Log Should Contain    LENGTH 10000 AUTO MIX 2000
+    The Headphones Play    Rock The Rink
+    Click    headphones-now
+    The Headphones Are Silent
+
+The Arena Is Mixed In
+    [Tags]    DC-89
+    Go To    in-game
+    Click    headphones-mix
+    Text Should Be    headphones-blend-says    Only what you listen to
+    Click    headphones-blend    at=0.5
+    RCP Log Should Contain    → MIXER 9 BLEND 0.5
+    Text Should Contain    headphones-blend-says    of what the arena hears
+    Click    headphones-level-less
+    RCP Log Should Contain    → MIXER 9 MASTERVOLUME 0.94
+    Take Screenshot    headphones-mix
+    Press Key    Escape
+
+The Headphones Key On The Stream Deck
+    [Tags]    SD-27
+    Go To Setup    sound
+    Text Should Be    headphones-status    Ready
+    Take Screenshot    headphones-setup
+    Go To Setup    deck
+    Click    toggle-deck
+    Stream Deck Should Be    deck    true
+    Click    deck-edit-7
+    Click    deck-fn-headphones
+    Deck Key Should Be    7    sub    Hold to listen
+    Press Deck Key    7    hold=0.2s
+    The Headphones Are Silent
+    Click    toggle-deck
+
+Nothing Of It Went To The Arena
+    [Tags]    DC-86
+    RCP Log Should Not Contain    → PLAY 1-40
+    RCP Log Should Not Contain    PREVIEW PLAN

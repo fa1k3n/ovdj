@@ -14,6 +14,8 @@
 #[cfg(feature = "server")]
 pub mod config;
 pub mod core;
+#[cfg(feature = "sound")]
+pub mod desks;
 pub mod game;
 pub mod gametype;
 pub mod hub;
@@ -24,6 +26,8 @@ pub mod line;
 pub mod loudness;
 #[cfg(feature = "media")]
 pub mod media;
+#[cfg(feature = "sound")]
+pub mod mic;
 pub mod ovr;
 #[cfg(feature = "ovr")]
 pub mod ovr_fetch;

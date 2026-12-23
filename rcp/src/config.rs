@@ -99,6 +99,9 @@ pub struct Channel {
     /// Both sides of a stereo song to one: for a PA that takes one cable.
     #[serde(default)]
     pub mono: bool,
+    /// The operator's headphones, not heard in the arena (#90): one channel at most.
+    #[serde(default)]
+    pub headphones: Option<toml::Spanned<bool>>,
 }
 
 /// One output of a channel.
@@ -171,6 +174,25 @@ impl Config {
             ));
         }
         let mut seen = std::collections::BTreeSet::new();
+        let mut phones = c.channels.iter().filter_map(|ch| ch.headphones.as_ref().filter(|h| *h.get_ref()));
+        if let (Some(_), Some(two)) = (phones.next(), phones.next()) {
+            return Err(format!("line {}, key `headphones`: only one channel is the headphones", line(two.span().start)));
+        }
+        // on an output of the arena's, the arena would hear what is listened to
+        if let Some(h) = c.channels.iter().find(|ch| ch.headphones.as_ref().is_some_and(|h| *h.get_ref())) {
+            let own = h.outputs();
+            for ch in c.channels.iter().filter(|ch| ch.id.get_ref() != h.id.get_ref()) {
+                if let Some(o) = ch.outputs().iter().find(|o| own.iter().any(|w| w.name == o.name)) {
+                    let at = h.headphones.as_ref().expect("the headphones").span().start;
+                    return Err(format!(
+                        "line {}, key `headphones`: the headphones need an output of their own: {} is channel {}'s too",
+                        line(at),
+                        o.name,
+                        ch.id.get_ref()
+                    ));
+                }
+            }
+        }
         for ch in &c.channels {
             let id = *ch.id.get_ref();
             if id == 0 {
@@ -181,6 +203,8 @@ impl Config {
             }
             match (&ch.output, &ch.outputs) {
                 (Some(_), Some(o)) => return Err(format!("line {}, key `outputs`: give `output` or `outputs`, not both", line(o.span().start))),
+                // headphones without one: only on the desks, over the network
+                (None, None) if ch.headphones.as_ref().is_some_and(|h| *h.get_ref()) => {}
                 (None, None) => return Err(format!("line {}: channel {id} needs `output` or `outputs`", line(ch.id.span().start))),
                 (None, Some(o)) if o.get_ref().is_empty() => {
                     return Err(format!("line {}, key `outputs`: channel {id} needs at least one output", line(o.span().start)));
@@ -229,6 +253,11 @@ impl Config {
         let mut ids: Vec<u32> = self.channels.iter().map(|c| *c.id.get_ref()).collect();
         ids.sort_unstable();
         ids
+    }
+
+    /// The channel that is the headphones.
+    pub fn headphones(&self) -> Option<u32> {
+        self.channels.iter().find(|c| c.headphones.as_ref().is_some_and(|h| *h.get_ref())).map(|c| *c.id.get_ref())
     }
 
     /// The data folder, or its default.
@@ -373,6 +402,22 @@ mod tests {
         assert!(e.contains("mute") && e.contains("line 3"), "a typo is refused: {e}");
         let e = Config::parse("[[channel]]\nid = 1\noutput = \"\"\n").unwrap_err();
         assert!(e.contains("empty"), "{e}");
+    }
+
+    /// Requirements: RP-125.
+    #[test]
+    fn one_channel_can_be_the_headphones() {
+        let ch = |id: u32, h: &str| format!("[[channel]]\nid = {id}\noutput = \"out{id}\"\n{h}\n");
+        assert_eq!(Config::parse(&ch(1, "")).unwrap().headphones(), None);
+        assert_eq!(Config::parse(&(ch(1, "") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
+        assert_eq!(Config::parse(&(ch(1, "headphones = false") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
+        let c = Config::parse(&(ch(1, "") + "[[channel]]\nid = 9\nheadphones = true\n")).unwrap();
+        assert!(c.headphones() == Some(9) && c.channels[1].outputs().is_empty(), "only for desks on the network");
+        assert!(Config::parse("[[channel]]\nid = 9\nheadphones = false\n").is_err());
+        let e = Config::parse(&(ch(8, "headphones = true") + &ch(9, "headphones = true"))).unwrap_err();
+        assert_eq!(e, "line 8, key `headphones`: only one channel is the headphones");
+        let e = Config::parse("[[channel]]\nid = 1\noutput = \"default\"\n[[channel]]\nid = 9\noutputs = [{ name = \"jack\" }, { name = \"default\" }]\nheadphones = true\n").unwrap_err();
+        assert_eq!(e, "line 7, key `headphones`: the headphones need an output of their own: default is channel 1's too");
     }
 
     /// Requirements: RP-58, RP-59.

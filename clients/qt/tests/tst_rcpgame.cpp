@@ -204,6 +204,42 @@ private slots:
         QVERIFY(gotCommand("PAUSE 1-60"));
     }
 
+    /// DC-95: with a microphone Announce is held, and the server lowers the music; without one, or when it is not ready, as ever.
+    void announceIsHeldToTalk() {
+        struct Mic : RcpGame::Talker {
+            bool is = false;
+            QList<bool> held;
+            bool ready() const override { return is; }
+            void hold(bool down) override { held << down; }
+        } mic;
+        QVERIFY(!game->talk(true));
+        game->setTalker(&mic);
+        QVERIFY(!game->talk(true));
+        QCOMPARE(game->announce().value("title").toString(), "Announce");
+        mic.is = true;
+        game->talkChanged();
+        QCOMPARE(game->announce().value("title").toString(), "Hold to talk");
+        QVERIFY(game->talk(true) && !game->talk(true)); // the deck's key and the screen's at once: once
+        QCOMPARE(game->announce().value("title").toString(), "Talking");
+        QVERIFY(game->announce().value("on").toBool());
+        // it is gone while held: letting go still counts
+        mic.is = false;
+        QVERIFY(game->talk(false));
+        QCOMPARE(mic.held, QList<bool>({true, false}));
+        // another desk
+        fake->push("TALK", R"({"seq":1,"screen":"tablet","channel":1})");
+        QTRY_COMPARE(game->announce().value("title").toString(), "tablet is talking");
+        fake->push("TALK", R"({"seq":2,"screen":null,"channel":1})");
+        QTRY_COMPARE(game->announce().value("title").toString(), "Announce");
+        QVERIFY(!fake->commands().contains("MIXER 1 DUCK 0.20 300"));
+        // the fallback when the microphone fails: down is down and up is up
+        game->duckHeld(true);
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        game->duckHeld(false);
+        QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
+        game->setTalker(nullptr);
+    }
+
     void stopAndAnnounceOnEveryChannel() {
         game->stopMusic();
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));

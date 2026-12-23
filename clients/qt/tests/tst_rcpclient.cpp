@@ -10,6 +10,7 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTest>
 
 static const char *State = R"({"seq":0,"rev":3,"channels":{"1":{"mastervolume":1.0,"duck":1.0,"curve":"SQUARE","layers":{"20":{"name":"Break music","resume":true},"60":{"name":"Home goal","resume":false}}},"2":{"layers":{"10":{"name":"Crowd SFX","resume":false}}}},"match":{"score":{"home":0,"away":0},"events":[{"id":"0724-goal-TBY","type":"goal"}]},"session":{"name":null,"modified":false},"warning":null})";
@@ -25,6 +26,9 @@ public:
     QStringList sessions{R"({"name":"Final 3","saved":1})"};
     /// STREAMING TRACKS: one JSON a line.
     QStringList tracks{R"({"clip":"spotify:track:aaa","title":"Rock The Rink","artist":"The Zambonis","length":200000})"};
+    /// A server on another computer: what it asks for, whom it knows, whether this one is in, and closed after wrong PINs.
+    QString pin, token;
+    bool in = false, shut = false;
     bool hold = false;
     /// No reply to PING: a server, or a way to it, that is gone without closing.
     bool pingSilent = false;
@@ -73,7 +77,25 @@ public:
         const QString res = w.value(0) == "REQ" ? "RES " + w.value(1) + " " : QString();
         const QString cmd = w.value(0) == "REQ" ? w.mid(2).join(' ') : line;
         QString out;
-        if (cmd.startsWith("HELLO"))
+        if (cmd.startsWith("HELLO") && !pin.isEmpty()) { // as to another computer
+            const bool known = !token.isEmpty() && cmd.endsWith(" TOKEN " + token);
+            if (cmd.contains(" TOKEN ") && !known)
+                out = res + "503 HELLO FAILED\r\n";
+            else {
+                in = known;
+                out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"access\":\"" + (known ? "full" : "none") + "\"}\r\n";
+            }
+        } else if (cmd == "PAIR " + pin + " desktop-test") {
+            in = true;
+            token = "s3cret";
+            out = res + "201 PAIR OK\r\n{\"name\":\"desktop-test\",\"token\":\"s3cret\",\"readonly\":false}\r\n";
+        } else if (cmd == "PAIR")
+            out = res + "201 PAIR OK\r\n{\"pin\":\"123456\",\"seconds\":130}\r\n";
+        else if (cmd.startsWith("PAIR"))
+            out = res + (shut ? "503 PAIR FAILED\r\n" : "403 PAIR ERROR\r\n");
+        else if (!pin.isEmpty() && !in && !cmd.startsWith("PING"))
+            out = res + "503 " + cmd.section(' ', 0, 0) + " FAILED\r\n";
+        else if (cmd.startsWith("HELLO"))
             out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\"}\r\n";
         else if (cmd == "SUBSCRIBE")
             out = res + "201 SUBSCRIBE OK\r\n" + State + "\r\n";
@@ -358,8 +380,10 @@ private slots:
         const int rev = client->tracksRev();
         const auto asked = [&] { return fake->lines.filter(" STREAMING TRACKS").size(); };
         fake->push("101 MEDIA\r\n{\"seq\":9,\"added\":[\"goals/new\"],\"removed\":[],\"renamed\":[]}\r\n");
-        client->send("PING");
-        QVERIFY(QTest::qWaitFor([&] { return fake->lines.last().endsWith("PING"); }, 2000));
+        // the client has heard of it when it asks for the clips again; what it asks because of it comes before this PING
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.filter(" CLS").size() == 2; }, 2000));
+        const QString ping = "REQ " + client->send("PING") + " PING";
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.contains(ping); }, 2000));
         QCOMPARE(asked(), 1);
         fake->tracks.first().replace("}", ",\"art\":\"https://i.scdn.co/image/x\"}");
         fake->push(QString("101 MEDIA\r\n{\"seq\":10,\"added\":[\"") + clip + "\"],\"removed\":[],\"renamed\":[]}\r\n");
@@ -381,6 +405,83 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return client->connected(); }, 8000));
         QVERIFY(QTest::qWaitFor([&] { return fake->lines.size() >= 2; }, 2000));
         QCOMPARE(fake->lines.value(0).section(' ', 2), "HELLO 0.1 desktop-test");
+    }
+
+    /// DC-92: a server on another computer lets this one in after its PIN, and knows it from then on.
+    void pairsWithAServerOnAnotherComputer() {
+        delete client;
+        fake->lines.clear();
+        fake->pin = "654321";
+        QTemporaryDir dir;
+        const QString file = dir.filePath("puckspin/paired.json");
+        const auto start = [&] {
+            client = new RcpClient;
+            client->setName("desktop-test");
+            client->setPairingFile(file);
+            client->setAddress(fake->address());
+        };
+        start();
+        QSignalSpy sent(client, &RcpClient::sentLine);
+        QSignalSpy got(client, &RcpClient::received);
+        client->start();
+        QTRY_COMPARE(client->access(), "none");
+        // nothing it would be refused is asked
+        QCOMPARE(fake->lines.size(), 1);
+        client->pair("12");
+        QVERIFY(client->pairError().contains("6 digits"));
+        QCOMPARE(fake->lines.size(), 1);
+        client->pair("111111");
+        QTRY_VERIFY(client->pairError().contains("Wrong PIN"));
+        fake->shut = true;
+        client->pair("111112");
+        QTRY_VERIFY(client->pairError().contains("Too many"));
+        QVERIFY(!client->paired());
+        client->pair("654 321");
+        QTRY_COMPARE(client->access(), "full");
+        QVERIFY(client->pairError().isEmpty());
+        ready();
+        QCOMPARE(client->token(), "s3cret");
+#ifndef Q_OS_WIN // there the user's own folder is what keeps it private; Qt sees no more than read-only or not
+        QCOMPARE(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther), QFile::Permissions());
+#endif
+        // the next start: no PIN
+        delete client;
+        start();
+        QSignalSpy sent2(client, &RcpClient::sentLine);
+        client->start();
+        ready();
+        QVERIFY(fake->lines.last(8).join('\n').contains("HELLO 0.1 desktop-test TOKEN s3cret"));
+        // the token is nowhere to be read
+        for (const QSignalSpy *s : {&sent, &sent2})
+            for (const auto &l : *s)
+                QVERIFY(!l.value(0).toString().contains("s3cret"));
+        for (const auto &m : got)
+            QVERIFY(!m.value(0).value<RcpMessage>().body.join(' ').contains("s3cret"));
+        // another server is not told it
+        FakeRcp other;
+        QVERIFY(other.listen());
+        other.pin = "1";
+        client->setAddress(other.address());
+        QTRY_COMPARE(client->access(), "none");
+        QVERIFY(!other.lines.join('\n').contains("TOKEN"));
+        // forgotten there: asked again
+        fake->token = "new";
+        client->setAddress(fake->address());
+        QTRY_VERIFY(fake->lines.last().endsWith("HELLO 0.1 desktop-test"));
+        QTRY_COMPARE(client->access(), "none");
+        QVERIFY(!client->paired());
+        // before `other`, which is on the stack
+        delete std::exchange(client, nullptr);
+    }
+
+    /// DC-93: the PIN for another screen.
+    void showsThePin() {
+        ready();
+        client->askPin();
+        QTRY_COMPARE(client->pin().value("pin").toString(), "123456");
+        QCOMPARE(client->pin().value("minutes").toInt(), 3);
+        client->hidePin();
+        QVERIFY(client->pin().isEmpty());
     }
 
     void pingsSoTheServerKeepsTheConnection() {

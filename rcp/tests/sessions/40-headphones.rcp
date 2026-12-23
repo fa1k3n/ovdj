@@ -1,0 +1,95 @@
+# Requirements: RP-125, RP-126
+# #90: the operator listens before the arena does. Channel 9 is the headphones: one lane, the server's own, and no part of
+# what is done to "every channel": the state has it under `headphones`.
+channel 1
+headphones 9
+output 9 "Headphones"
+lane 1-20 "Break music" RESUME ON
+lane 1-60 "Home goal"
+media goals/glory 60000
+media goals/rock 90000
+media pause/organ 120000
+media spotify:track:4uLU6hMCjMI75M1A2tKUQC 200000
+media spotify:track:0VjIjW4GlUZAMYd2vXMi3b 200000
+sound 9 1 ok
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"channels":{"1":{}},"headphones":{"channel":9,"lane":"9-1","mastervolume":1.0,"layers":{"1":{"name":"Headphones","foreground":null}}}}
+# Its lane is not one of the lanes, and nobody edits it.
+> LANE LIST
+< 200 LANE OK
+< 1-20 "Break music" RESUME ON AUTO OFF MIX 0 LOOP OFF
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+<
+> LANE ADD 9-10 "A pad"
+< 403 LANE ERROR
+> LANE REMOVE 9-1
+< 403 LANE ERROR
+> LANE SET 9-1 NAME "Mine"
+< 403 LANE ERROR
+# Listening, while the arena plays: nothing of the arena moves.
+>> PLAY 1-20 pause/organ
+> PLAY 9-1 goals/glory SEEK 24000 PREVIEW
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"9-1","clip":"goals/glory","position":24000,"length":60000,"preview":true}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/organ","paused":false}}
+# Another song takes its place (A/B).
+> PLAY 9-1 goals/rock PREVIEW
+< 202 PLAY OK
+< 101 END
+< {"layer":"9-1","clip":"goals/glory","reason":"REPLACED"}
+< 101 PLAY
+< {"layer":"9-1","clip":"goals/rock","position":0,"length":90000,"preview":true}
+# A game type loads while the operator listens, but not while the arena plays; what is listened to plays on.
+> SESSION NEW
+< 403 SESSION ERROR
+>> STOP 1-20
+>> SESSION NEW
+> INFO 9-1
+< 201 INFO OK
+<~ {"name":"Headphones","foreground":{"clip":"goals/rock"}}
+>> STOP 9-1
+# A transition: the end of one song and the start of the next, with the crossfade between them.
+>> CLEAR 9-1
+>> LOADBG 9-1 goals/glory SEEK 50000 LENGTH 10000
+>> LOADBG 9-1 goals/rock SEEK 5000 LENGTH 8000 AUTO MIX 2000
+> PLAY 9-1
+< 202 PLAY OK
+< 101 LOADBG
+<~ {"layer":"9-1","clip":"goals/rock"}
+< 101 WAITING
+<~ {"layer":"9-1","waiting":[]}
+< 101 PLAY
+< {"layer":"9-1","clip":"goals/glory","position":50000,"length":60000}
+@ +8000
+< 101 END
+< {"layer":"9-1","clip":"goals/glory","reason":"FINISHED"}
+< 101 WAITING
+<~ {"layer":"9-1","waiting":[],"played":[{"clip":"goals/glory","seek":50000,"end":60000}]}
+< 101 PLAY
+< {"layer":"9-1","clip":"goals/rock","position":5000,"length":13000}
+>> CLEAR 9-1
+# Spotify plays one song at a time, and the arena comes first: refused while the arena has it.
+>> PLAY 1-60 spotify:track:4uLU6hMCjMI75M1A2tKUQC
+> PLAY 9-1 spotify:track:0VjIjW4GlUZAMYd2vXMi3b PREVIEW
+< 403 PLAY ERROR
+>> STOP 1-60
+> PLAY 9-1 spotify:track:0VjIjW4GlUZAMYd2vXMi3b PREVIEW
+< 202 PLAY OK
+< 101 PLAY
+<~ {"layer":"9-1","preview":true}
+# The arena starts one: what is listened to ends.
+> PLAY 1-60 spotify:track:4uLU6hMCjMI75M1A2tKUQC
+< 202 PLAY OK
+< 101 END
+< {"layer":"9-1","clip":"spotify:track:0VjIjW4GlUZAMYd2vXMi3b","reason":"REPLACED"}
+< 101 PLAY
+< {"layer":"1-60","clip":"spotify:track:4uLU6hMCjMI75M1A2tKUQC","position":0,"length":200000}
+# After a restart the headphones are there again, silent.
+restart
+> INFO 9-1
+< 201 INFO OK
+<~ {"name":"Headphones","foreground":null}

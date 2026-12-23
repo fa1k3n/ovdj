@@ -156,6 +156,8 @@ pub struct Hub {
     takes: HashMap<Addr, u64>,
     /// The file the venue (the channels) came from, for `setup` in the state; None: no file.
     pub setup_file: Option<String>,
+    /// The port where sound goes to and from the desks (`/sound`, #90), when it does: HELLO tells it.
+    pub sound_port: Option<u16>,
 }
 
 impl Hub {
@@ -186,6 +188,7 @@ impl Hub {
             epoch: 0,
             takes: HashMap::new(),
             setup_file: None,
+            sound_port: None,
         };
         h.base = state::fingerprint(&h.show());
         h
@@ -598,8 +601,13 @@ impl Hub {
                     return vec![format!("403 {name} ERROR")];
                 }
                 let c = &self.clients[&id];
+                let sound = self.sound_port;
                 let hello = |access: Access| {
-                    vec![ok(201), json!({"server": crate::SERVER, "protocol": crate::PROTOCOL, "access": access.as_str()}).to_string()]
+                    let mut v = json!({"server": crate::SERVER, "protocol": crate::PROTOCOL, "access": access.as_str()});
+                    if let Some(p) = sound {
+                        v["sound"] = p.into();
+                    }
+                    vec![ok(201), v.to_string()]
                 };
                 match token.as_deref().map(|t| self.pairing.screen(t).map(|s| (s.name.clone(), s.readonly))) {
                     // A paired screen: its token, under its own name.
@@ -1294,9 +1302,12 @@ impl Hub {
         self.tick(now)
     }
 
-    /// What a channel sounds like now, to the screens that draw it.
+    /// What a channel sounds like now, to the screens that draw it. Not the headphones: the screens draw what the arena hears.
     pub fn spectrum(&mut self, channel: u32, h: crate::sound::Hearing) -> Out {
         let mut out = Out::default();
+        if self.core.headphones().is_some_and(|a| a.channel == channel) {
+            return out;
+        }
         // to a tenth: LUFS and dBFS
         let tenth = |v: Option<f32>| v.map(|v| (v as f64 * 10.0).round() / 10.0);
         let body = json!({"channel": channel, "bands": h.bands, "lufs": tenth(h.lufs), "peak": tenth(h.peak)}).as_object().expect("object").clone();
@@ -1400,6 +1411,26 @@ impl Hub {
             let replay = self.core.replay(channel, now);
             self.audio(replay, &mut out);
         }
+        // the last desk that listened has gone: what only it heard ends (#90)
+        if was && state == "off" && !self.core.output_up(channel) {
+            let fx = self.core.stop_listening(channel, now);
+            self.send(fx, &mut out);
+        }
+        out
+    }
+
+    /// A desk asks to talk to the arena (#158). Err: who talks already, or nobody when there is no such channel.
+    pub fn talk_start(&mut self, who: &str, channel: Option<u32>, duck: f64, now: u64) -> (Out, Result<(), Option<String>>) {
+        let mut out = self.tick(now);
+        let r = self.core.talk_start(who, channel, duck).map(|fx| self.send(fx, &mut out));
+        (out, r)
+    }
+
+    /// It no longer talks, or cannot.
+    pub fn talk_end(&mut self, who: &str, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.talk_end(who);
+        self.send(fx, &mut out);
         out
     }
 
@@ -1526,7 +1557,7 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
     }
 
-    /// Requirements: RP-97, RP-107.
+    /// Requirements: RP-97, RP-107, RP-125.
     #[test]
     fn the_spectrum_goes_to_who_asks_for_it() {
         let (mut h, id) = hub();
@@ -1541,6 +1572,33 @@ mod tests {
         assert!(lines(&out)[1].contains(r#""lufs":-13.8"#) && lines(&out)[1].contains(r#""peak":-9.1"#), "{out:?}");
         let out = h.spectrum(1, heard(None, None));
         assert!(lines(&out)[1].contains(r#""lufs":null"#) && lines(&out)[1].contains(r#""peak":null"#), "{out:?}");
+        // what the operator listens to is not what the arena sounds like (RP-125)
+        h.core.set_headphones(2);
+        assert!(h.spectrum(2, heard(Some(-13.84), None)).lines.is_empty());
+        assert!(!h.spectrum(1, heard(None, None)).lines.is_empty());
+    }
+
+    /// Requirements: RP-128.
+    #[test]
+    fn what_only_a_desk_heard_ends_when_it_goes() {
+        let (mut h, id) = hub();
+        h.core.set_headphones(2);
+        assert!(!lines(&h.line(id, "HELLO 0.1 bench", 0))[1].contains("sound"));
+        h.sound_port = Some(5271);
+        assert!(lines(&h.line(id, "HELLO 0.1 bench", 0))[1].contains(r#""sound":5271"#));
+        h.output_of(2, 1, "missing", None, None, 0);
+        h.output_of(2, 2, "off", None, Some("Desks"), 0);
+        h.output_of(2, 2, "ok", None, Some("Desks"), 0);
+        h.line(id, "PLAY 2-1 goals/a PREVIEW", 0);
+        let out = h.output_of(2, 2, "off", None, Some("Desks"), 1_000);
+        assert!(matches!(out.audio[..], [Audio::Stop { .. }]), "{out:?}");
+        // the box's own jack is there: it goes on for that
+        h.output_of(2, 1, "ok", None, None, 1_000);
+        h.output_of(2, 2, "ok", None, Some("Desks"), 1_000);
+        h.line(id, "PLAY 2-1 goals/a PREVIEW", 1_000);
+        assert!(h.output_of(2, 2, "off", None, Some("Desks"), 2_000).audio.is_empty());
+        // and a card that is lost comes back, so its song waits
+        assert!(h.output_of(2, 1, "lost", None, None, 2_000).audio.is_empty());
     }
 
     #[test]

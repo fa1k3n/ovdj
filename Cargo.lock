@@ -223,6 +223,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmake"
+version = "0.1.58"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "core-foundation"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1393,6 +1402,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "opusic-c"
+version = "1.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89f8e9c909466f15e60277212cc4fec082c68a5e1c9f6e373eee716fec2fed47"
+dependencies = [
+ "opusic-sys",
+]
+
+[[package]]
+name = "opusic-sys"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c7b752cb64088a92cecccb3de3a6f23db8c237faa3ed2191f3ba4479af91532"
+dependencies = [
+ "cmake",
+ "pkg-config",
+]
+
+[[package]]
 name = "ovdj"
 version = "0.1.0"
 dependencies = [
@@ -1405,6 +1433,8 @@ dependencies = [
  "getrandom 0.3.4",
  "lofty",
  "notify",
+ "opusic-c",
+ "ovdj-link",
  "ovdj-spotify",
  "ovdj-store",
  "reqwest",
@@ -1419,6 +1449,13 @@ dependencies = [
  "toml",
  "tower-http",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "ovdj-link"
+version = "0.1.0"
+dependencies = [
+ "cpal",
 ]
 
 [[package]]
@@ -1517,6 +1554,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "puckspin-sound"
+version = "0.1.0"
+dependencies = [
+ "opusic-c",
+ "ovdj-link",
+ "serde_json",
+ "tungstenite",
 ]
 
 [[package]]

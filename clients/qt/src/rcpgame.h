@@ -35,6 +35,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(int slotCount READ slotCount NOTIFY changed)
     Q_PROPERTY(QVariantMap now READ now NOTIFY ticked)
     Q_PROPERTY(QVariantMap score READ score NOTIFY ticked)
+    Q_PROPERTY(QStringList arenaChannels READ arenaChannels NOTIFY changed)
     Q_PROPERTY(QVariantMap announce READ announce NOTIFY changed)
     Q_PROPERTY(QVariantMap sound READ sound NOTIFY changed)
     Q_PROPERTY(QVariantMap sheet READ sheet NOTIFY changed)
@@ -53,6 +54,9 @@ class RcpGame : public QObject {
     Q_PROPERTY(QString standbyMode READ standbyMode WRITE setStandbyMode NOTIFY standbyModeChanged)
     Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
     Q_PROPERTY(int tick READ tick NOTIFY ticked)
+    /// The operator's headphones (#90), empty when the venue has none: {lane, clip (what is heard, empty for nothing), from (the
+    /// shortcut it is heard for, "" for a song by itself), level and blend (0 to 1: only what is listened to, only the arena), ok, error}.
+    Q_PROPERTY(QVariantMap headphones READ headphones NOTIFY changed)
     /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
 
@@ -92,6 +96,11 @@ public:
     QVariantMap edit() const { return m_edit; }
     int tick() const { return m_tick; }
     QJsonObject channels() const { return m_channels; }
+    QVariantMap headphones() const;
+    /// The headphones' lane, "" without headphones.
+    QString ear() const { return m_headphones.value("lane").toString(); }
+    /// A lane by its address, the headphones' too.
+    QJsonObject lane(const QString &addr) const;
     /// Each song's own in and out points (#122), by clip: {"in": ms, "out": ms}, null for none.
     QJsonObject points() const { return m_points; }
     /// Each song's own level (#92), dB, by clip; a song not here is at 0 dB.
@@ -126,6 +135,25 @@ public:
     Q_INVOKABLE void tapPad(const QString &addr);
     Q_INVOKABLE void tapPreset(const QString &addr);
     Q_INVOKABLE void announcePress();
+    /// The microphone (#158): Announce is held then, not tapped. No talker, or not ready: Announce only lowers the music.
+    class Talker {
+    public:
+        virtual ~Talker() = default;
+        virtual bool ready() const = 0;
+        virtual void hold(bool down) = 0;
+    };
+    void setTalker(Talker *t) { m_talker = t; }
+    bool talkReady() const { return m_talker && m_talker->ready(); }
+    /// The microphone is ready, or no longer: Announce says so.
+    void talkChanged();
+    /// The same as a press on every channel, but down is down and up is up.
+    void duckHeld(bool down);
+    /// The arena's channels, for a voice to choose from.
+    QStringList arenaChannels() const { return m_channels.keys(); }
+    /// Announce is held to talk, here or on the deck: false when there is no microphone for it, and the press is an ordinary one.
+    Q_INVOKABLE bool talk(bool down);
+    /// Who talks to the arena now, a desk's name.
+    QString talking() const { return m_talking; }
     /// The deck's Announce key is held down: the music comes back when it is let go, and the screen says so.
     void setAnnounceHeld(bool held) { m_announceHeld = held; }
     Q_INVOKABLE void stopMusic();
@@ -151,6 +179,22 @@ public:
     Q_INVOKABLE void editScore(const QString &side, int delta);
     /// Plays slot pad n (F1–F8).
     Q_INVOKABLE void tapSlot(int n);
+
+    // ---- the headphones (#90): the arena hears nothing of it ----
+    /// What is next on a shortcut; again: silence.
+    Q_INVOKABLE void hearPad(const QString &addr);
+    /// A lane's plan from song `place` on, from `ms` in it (below 0: from where it starts).
+    void hear(const QString &addr, int place, qint64 ms);
+    /// A song by itself, from `ms`.
+    Q_INVOKABLE void hearSong(const QString &clip, qint64 ms);
+    /// How song `place` of a lane follows the one before it.
+    Q_INVOKABLE void hearJoin(const QString &addr, int place);
+    /// Whether there is anything of that to hear.
+    Q_INVOKABLE bool canHearJoin(const QString &addr, int place) const;
+    Q_INVOKABLE void stopHearing();
+    /// Their level, and how much of the arena is in them, 0 to 1. Sent at most every 50 ms while a slider moves.
+    Q_INVOKABLE void setEarLevel(double x) { setEar("MASTERVOLUME", x); }
+    Q_INVOKABLE void setEarBlend(double x) { setEar("BLEND", x); }
 
     // ---- what moves by the second ----
     /// A playing or paused pad's label: "PLAYING · 1:52".
@@ -195,7 +239,9 @@ private:
     void refresh();
     void rebuild();
     void onTick();
-    QJsonObject lane(const QString &addr) const;
+    void hearAll(const QStringList &cmds, const QString &from);
+    void setEar(const QString &prop, double x);
+    void sendEar();
     qint64 posNow(const QString &addr) const;
     qint64 lenOf(const QString &addr, const QString &clip) const;
     qint64 gameStart() const;
@@ -220,6 +266,13 @@ private:
 
     // from the server
     QJsonObject m_channels;
+    QJsonObject m_headphones;
+    QMap<QString, double> m_earSet;  // what a slider asks for, until the server has it
+    QSet<QString> m_earLeft;         // … and is still to be sent
+    int m_earAsked = 0;              // answers still to come
+    QTimer m_earTimer;
+    QString m_heardFrom;       // the shortcut that is heard
+    QStringList m_heardSongs;  // what this desk asked to hear: another desk may have chosen since
     QHash<QString, double> m_duckOverride; // channel → the DUCK level of the last MIXER event (INFO gives it mid-fade)
     struct Pos {
         qint64 pos = 0, at = 0, length = 0;
@@ -266,6 +319,9 @@ private:
     int m_editing = 0;
 
     bool m_announceHeld = false;
+    Talker *m_talker = nullptr;
+    bool m_holdsTalk = false;
+    QString m_talking;
     QVariantMap m_now, m_score, m_announce, m_sound, m_sheet;
     QString m_live;
     int m_tick = 0;

@@ -195,7 +195,10 @@ Rectangle {
                     height: Math.max(110, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
                     readonly property bool on: !!RcpGame.announce.on
                     property string text: RcpGame.announce.title || "Announce"
-                    onTapped: RcpGame.announcePress()
+                    // with a microphone (#158) it is held; then what is let go is no tap
+                    property bool held: false
+                    onPressedChanged: pressed ? held = RcpGame.talk(true) : held && RcpGame.talk(false)
+                    onTapped: if (!held) RcpGame.announcePress()
                     Rectangle {
                         anchors.fill: parent; radius: 14
                         border.color: ann.on ? RcpLook.alert : RcpLook.acc; border.width: 2
@@ -212,6 +215,18 @@ Rectangle {
                         Text { text: RcpGame.announce.sub || ""; color: ann.on ? RcpLook.onalert : RcpLook.annsub; font.family: RcpLook.font; font.pixelSize: 16
                                objectName: "rcp-announce-sub"; width: Math.min(implicitWidth, ann.width - 20); wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
                                anchors.horizontalCenter: parent.horizontalCenter }
+                        // how late the arena hears it: from about 50 ms on it is hard to talk
+                        Text { objectName: "rcp-voice-delay"; visible: !!RcpGame.announce.talks && DeskSound.voiceDelay > 0
+                               text: DeskSound.voiceDelay > 55 ? qsTr("Heard %1 ms late").arg(DeskSound.voiceDelay) : qsTr("Heard after %1 ms").arg(DeskSound.voiceDelay)
+                               color: RcpLook.onalert; font.family: RcpLook.font; font.pixelSize: 14; font.weight: DeskSound.voiceDelay > 55 ? Font.Bold : Font.Normal
+                               anchors.horizontalCenter: parent.horizontalCenter }
+                    }
+                    // the voice, so that a silent microphone is seen
+                    Rectangle {
+                        objectName: "rcp-voice-level"
+                        visible: !!RcpGame.announce.talks
+                        x: 14; width: parent.width - 28; height: 5; radius: 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; color: Qt.alpha(RcpLook.onalert, .25)
+                        Rectangle { height: 5; radius: 3; color: RcpLook.onalert; opacity: DeskSound.micOpen ? 1 : .4; width: parent.width * Math.max(0, Math.min(1, (DeskSound.micLevel + 60) / 60)) }
                     }
                 }
                 RcpPress {
@@ -279,10 +294,12 @@ Rectangle {
         id: down
         objectName: "rcp-offline"
         visible: screen.offline
-        property string text: RcpGame.wasUp ? "Offline — reconnecting… The screen shows what it last knew." : "Connecting to Puckspin… The screen shows what it last knew."
+        readonly property bool stranger: Rcp.access === "none"
+        property string text: stranger ? "This computer is not paired with the server yet. Press here to pair it." : RcpGame.wasUp ? "Offline — reconnecting… The screen shows what it last knew." : "Connecting to Puckspin… The screen shows what it last knew."
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
+        MouseArea { anchors.fill: parent; enabled: down.stranger; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "server"; screen.go("settings") } }
     }
     // The sound output: red while it is lost (with the standby's button, #60), calm while on standby (with the
     // button to switch back once the main output is back).
