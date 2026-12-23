@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `3a78410` (2026-12-23).
+The steps are written for main at `79ae53b` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `3a78410` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `79ae53b` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -156,15 +156,16 @@ Box and desk are both on the laptop. You hold the mouse and the keyboard, and he
 
 ### A1. Start, splash and full screen
 
-Covers: DC-16, DC-21, DC-37, DC-57, DC-70, DC-80, RP-113
+Covers: DC-16, DC-21, DC-37, DC-57, DC-70, DC-80, DC-104, RP-113
 Needs: the laptop. Start from a reset (1.6).
 
 1. Quit Puckspin and start **Puckspin (dev)** from the app menu. → A window without a frame shows a puck that slides in, spins
    and becomes a record. Under it stand the version, what it is doing, and who made it.
-2. Wait. → After 3 to 8 seconds the splash fades and the main window comes. The bar at the top says **Connected**.
+2. Wait. → After 5 to 8 seconds, long enough to read it, the splash fades and the main window comes. The bar at the top says **Connected**.
 3. Start it again and click on the splash. → It goes at once.
 4. Look at the menu on the left. → In-game, Set list, Media, Sessions, Game type, Setup. Click each: the top bar and the menu stay
-   the same.
+   the same, and the page fades in. In **In-game** the shortcuts come in one after the other. Go to In-game and press **F1** at once. →
+   Home goal plays, though the shortcuts still move. Press **Esc**.
 5. Press **F11**. → Full screen, no window frame. Press **Esc**. → It stays in full screen.
 6. Quit with full screen on and start again. → It opens in full screen. Press **F11** to leave it.
 7. Only if you have a big music folder (1000 songs): set `media` to it, stop the box, move
