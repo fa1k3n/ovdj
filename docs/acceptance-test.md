@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `9987cf0` (2026-12-23).
+The steps are written for main at `17fc37d` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `9987cf0` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `17fc37d` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -194,8 +194,8 @@ Needs: A2.
 4. Click the song and press **E**. → "Added … to Home goal". The lane shows how many songs it has and how long they are, with the
    song's cover.
 5. Right-click another song, and choose a lane in the menu. → It is added there.
-6. Copy a song into the folder with the name `goals/<b>Test</b> & Co.mp3` and find it. → The name shows as it is written. It is
-   not bold.
+6. Copy a song into the folder with the name `goals/<b>Test<i> & Co.mp3` and find it (in a terminal, put the name in single
+   quotes). → The name shows as it is written. It is not bold.
 7. Now make the standard game (1.6, steps 2 to 4). The tests after this one need it.
 
 ### A4. Play and stop a shortcut
@@ -214,16 +214,20 @@ Needs: the standard game.
 
 ### A5. A goal covers the break music, which comes back
 
-Covers: RP-02, RP-03, RP-05, RP-10, RP-19, RP-56, RP-57
+Covers: RP-02, RP-03, RP-05, RP-10, RP-19, RP-56, RP-57, RP-99
 Needs: the standard game.
 
 1. Press **Break music**. Let it play for 10 seconds.
 2. Press **Home goal**. → The break music fades under the goal song. Break music says **COVERED**.
 3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start.
 4. Press **Home goal**, then **Stop music**. → All goes silent. The break music does not come back.
-5. Press **Break music**. In **Set list**, let it play to the end of a song (or use short songs). → The next song comes in over
-   about two seconds, as loud halfway as before.
-6. Let it run past its last song. → It starts over with the first.
+5. In **Media**, give two songs of Break music an end after about 15 seconds (A15, step 3), so that you need not wait.
+6. In **In-game**, press **Break music**. Touch nothing in **Set list**. → At the end of each song the next one comes in over
+   about two seconds, as loud halfway as before. That is also so after the songs that you gave an end.
+7. Let it run past its last song. → It starts over with the first. Press **Stop music**.
+8. Now start it the other way: in **Set list**, click one of the two songs with an end, and press the round Play button. → The
+   next song follows here too. (It stopped there before: [#227](https://github.com/fa1k3n/ovdj/issues/227). If step 6 stops at
+   such a song, write that in the issue.)
 
 ### A6. Sound effects
 
@@ -265,11 +269,12 @@ Needs: the standard game.
 Covers: DC-46, DC-81, RP-43, RP-86
 Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data **Off**.
 
-1. In **Sessions**, write two teams under **Teams**. Leave the second short name empty. Press **Use these teams**. → "Teams set". The
-   short name is made for you.
+1. In **Sessions**, write two teams under **Teams**. Leave the second short name empty. Press **Use these teams**. → "Teams set".
+   The short name is made for you.
 2. Open **In-game**. → The strip at the bottom shows both short names, 0–0 and "By hand".
 3. Click the strip. → A small box opens. Press **+** for home twice and **−** once. → 1–0.
-4. Press **Next period**, then **Done**. → "Period 1".
+4. Press **Next period**, then **Done**. → "Period 1". While the box is open, do not press Esc: it stops the arena's music and
+   leaves the box open (known fault, [#216](https://github.com/fa1k3n/ovdj/issues/216)).
 
 ### A10. The Set list: covers and playback
 
@@ -305,19 +310,24 @@ Needs: the standard game.
 8. Play **Break music** and drag its lane to the bin. → "This lane plays". It is not removed.
 9. Press the button **Timeline** at the bottom and repeat steps 3 and 4. → The same.
 
-### A12. The lane's three switches
+### A12. The lane's switches
 
 Covers: DC-61, DC-68, DC-69, RP-56, RP-98, RP-101, RP-104
-Needs: the standard game. The switches are the small icons under the lane's name. Hold the mouse on one to read what it does.
+Needs: the standard game. The switches are the small icons under the lane's name. Hold the mouse on one to read what it does. The
+one with the headphones is PFL: see A30.
 
-1. Switch on the first (random order) for **Home goal**. Play and stop it three times. → The order is random, but no song comes twice.
-   The songs do not move in the Set list.
-2. Switch it off, and switch on the second (start over). Play past the last song. → It begins again.
-3. Switch on the third. → It says "Carries on where it stopped". In **In-game**, play **Home goal**, stop it after 10 seconds and
+1. Look at **Break music** in **Timeline**. → The first switch is on: "Plays on by itself". Between its songs stands "plays on".
+   On **Home goal** it is off: "Each song waits for a press", and "next press" stands between the songs.
+2. Switch the first on for **Home goal**. → "plays on" there too. Play it to the end of a song. → The next follows by itself.
+   Switch it off.
+3. Go to **Covers**. Switch on the second (random order) for **Home goal**. Play and stop it three times. → The order is random,
+   but no song comes twice. The songs do not move in the Set list.
+4. Switch it off, and switch on the third (start over). Play past the last song. → It begins again.
+5. Switch on the fourth. → It says "Carries on where it stopped". In **In-game**, play **Home goal**, stop it after 10 seconds and
    press it again. → The song goes on from the same place.
-4. Press **Space** twice. → Pause, and on from the same place.
-5. Open **Timeline**. → The same switches with the same positions.
-6. Switch all three off for Home goal.
+6. Press **Space** twice. → Pause, and on from the same place.
+7. Open **Timeline**. → The same switches with the same positions.
+8. Switch all four off for Home goal.
 
 ### A13. The timeline: make a mix
 
@@ -558,27 +568,40 @@ outputs = [
 
 ### A30. Listen in the headphones first **[HW]**
 
-Covers: DC-86, DC-89, RP-125, RP-127
-Needs: two outputs. The arena is the USB one, and your headphones are in the laptop's jack, or the other way round. Set channel 1 and
-2 to the arena's name. Add this with the headphones' name (not `default`) and restart:
+Covers: DC-86, DC-89, DC-96, RP-125, RP-127, RP-132, RP-133
+Needs: two outputs. The arena is the USB one, and your headphones are in the laptop's jack, or the other way round. Set channel 1
+and 2 to the arena's name. Add this at the end with the headphones' name (not `default`) and restart:
 
 ```toml
-[[channel]]
-id = 9
-output = "THE-HEADPHONES-NAME"
-headphones = true
+[pfl]
+outputs = [{ name = "THE-HEADPHONES-NAME" }]
 ```
 
+Do you still have a channel with `headphones = true`? Take that channel out. The box does not start with it, and the log says what
+to write.
+
 1. Open **Setup › Sound**. → Headphones: **Ready**.
-2. In **In-game**, press the small headphones button on **Home goal**. → You hear the next goal song in the headphones. The arena
-   hears nothing. The top bar says what you listen to.
-3. Press **Break music**. → It plays in the arena while you listen to the goal song.
-4. Press the song's name in the top bar. → The headphones are silent. The arena plays on.
-5. Press the headphones icon in the top bar. → Two sliders. Drag **Arena** up. → You hear the arena too. At the end: "Only what the
-   arena hears". Change **Volume**. → Only the headphones change.
-6. Click the icon again to close the sliders. **Do not press Esc**: that stops the arena's music (known fault, [#216](https://github.com/fa1k3n/ovdj/issues/216)).
-7. In **Media**, press Play on a song. In **Set list**, press Play on a lane. → Both only in the headphones.
-8. Give the headphones the same output as the arena and restart. → The box does not start, and the log says why. Put it right.
+2. Press the round headphones button in the top bar. → It says **HEADPHONES ONLY**, and the whole screen is tinted, with a blue
+   frame.
+3. In **In-game**, press **Home goal**. → You hear the next goal song in the headphones, and the arena hears nothing. The top bar
+   has the song's name. The shortcut has a small headphones sign and still says **CUED**. Press it again. → Silence.
+4. Press **Home goal** again, and then the headphones button. → The tint goes away. You still hear the goal song.
+5. Press **Break music**. → It plays in the arena while you listen to the goal song.
+6. Press the song's name in the top bar. → The headphones are silent. The arena plays on.
+7. Press the button beside the headphones button. → Two sliders. Drag **Arena** up. → You hear the arena too. At the end: "Only
+   what the arena hears". Change **Volume**. → Only the headphones change. Drag **Arena** down again.
+8. Press **Esc**. → The sliders close, and the arena's music plays on.
+9. In **Set list**, press the small headphones (PFL) under **Break music**. → It is blue, and you hear the break music in the
+   headphones. Press **Home goal** in In-game. → The arena fades the break music under the goal song. In the headphones it stays
+   as loud as it was, until it stops. Switch PFL off, and press **Stop music**.
+10. In **Media**, press Play on a song, and then the small headphones on a song in the list. → Both only in the headphones, also
+    with the headphones button off.
+11. In **Set list**, press Play on a lane. → The arena hears it. Stop it, press the headphones button, and press Play again. →
+    Only you hear it. Press the headphones button again.
+12. Pull out the headphones' sound card, if it is the USB one, while you listen to a song. → A line says "Listening ended: …" with
+    the reason. Nothing goes to the arena. Put it back.
+13. Give the headphones the same output as the arena and restart. → The box does not start. The log says the line, and that the
+    headphones need an output of their own. Put it right.
 
 ### A31. Compare two songs, and hear a transition **[HW]**
 
@@ -638,7 +661,8 @@ Needs: A33. A Spotify song first and a file second on **Break music**.
 ### A35. Spotify and more than one output **[HW]**
 
 Covers: RP-78, RP-126
-Needs: A33, two outputs as in A29 but with `muted = false` for both, and then the headphones as in A30.
+Needs: A33, two outputs as in A29 but with `muted = false` for both, and then the headphones as in A30. "Listen" means: with the
+headphones button on.
 
 1. With the set-up of A29, and both outputs open, play a Spotify song. → It sounds in both.
 2. With the set-up of A30, listen to a Spotify song in the headphones. Start a file in the arena. → Both play.
@@ -674,6 +698,95 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 6. Drag the sheet's top edge. Then try the three buttons on its right: small, normal and large.
 7. Before a game: open **Home** when no line-up is out. → "Line-up not published yet".
 8. After the test, run `grep -rl "A PLAYER'S LAST NAME" ~/.local/share/ovdj`. → Nothing: names are never saved.
+
+### A38. A goal song hands over to the break music
+
+Covers: RP-136
+Needs: the standard game. The screens have no button for this yet (PR #230), so you write it in the RCP terminal (A27). `1-60` is
+Home goal, `1-20` Break music, `1-40` Penalty and `2-10` Crowd SFX. When a shortcut has no songs left, click a song on its lane in
+**Set list**: that one is next.
+
+1. Write `LANE SET 1-60 THEN 1-20 MIX 4000`. → 202.
+2. Press **Break music**. After 10 seconds, press **Home goal**. After 10 more, write `PLAY 1-60 THEN`. → The goal song fades out
+   over 4 seconds while the break music fades in. It goes on where it was.
+3. Press **Stop music**. Give the next goal song an end after 15 seconds (A15). Press **Home goal** and wait. → Near its end it
+   goes over to the break music by itself.
+4. Press **Stop music**. Take all songs off **Break music** in **Set list**, and press **Home goal**. → The song ends as usual.
+   The terminal has `101 WARNING`: there is nothing to hand over to. The screens do not show it (known fault,
+   [#218](https://github.com/fa1k3n/ovdj/issues/218)).
+5. Put songs on Break music. Save the session, restart the box, and write `LANE LIST 1`. → Home goal still has
+   `THEN 1-20 MIX 4000`.
+6. Write `LANE SET 1-60 THEN OFF`.
+
+### A39. A hand-over on the beat
+
+Covers: RP-134, RP-135, RP-138
+Needs: A38. Nobody has heard this yet, so listen well: with good headphones or loudspeakers.
+
+1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM
+   apart. Put each as the next song on its lane.
+2. Write `LANE SET 1-60 THEN 1-20 BEAT 8`, and then `INFO 1-60`. → In the answer stands `"match":"ON"`. If it says `"NO BEATS"` or
+   `"TEMPO"`, try two others.
+3. Press **Home goal**. After 15 seconds, write `PLAY 1-60 THEN`. → The break song comes in on a beat. For 8 beats you hear both,
+   and their beats fall together, like one drummer. No beat is doubled.
+4. Listen to the break song after that. → Its pitch is right the whole time, not higher or lower. It goes back to its own tempo
+   without a jump.
+5. Do it again and let the goal song come to its end by itself. → It goes over on the beat, and starts on a bar.
+6. Try three more pairs. Write down the songs, and those where the beats do not fall together.
+7. Put a break song next that is much faster or slower, and write `INFO 1-60`. → `"match":"TEMPO"`. The hand-over is an ordinary
+   crossfade.
+8. Write `LANE SET 1-60 THEN OFF`.
+
+### A40. One press starts several shortcuts
+
+Covers: RP-137
+Needs: A38, a sound on **Crowd SFX** and a song on **Penalty**.
+
+1. Write `LANE SET 1-60 WITH 2-10 1-40`. → 202.
+2. Press **Home goal**. → The goal song, the crowd and the penalty song start together. None of them stops another.
+3. Press **Penalty**. → Only that one stops. Press **Stop music**. → All go silent.
+4. Press **Home goal** again. → The crowd sounds again: a sound effect keeps its sound. Penalty had only one song, so the other
+   two start without it. The terminal has `101 WARNING`: "Penalty did not start with Home goal: it has no song to play". The
+   screens do not show it (known fault, [#218](https://github.com/fa1k3n/ovdj/issues/218)).
+5. Write `LANE SET 1-60 WITH OFF`.
+
+### A41. The list of what was played
+
+Covers: DC-100, DC-101, RP-139, RP-141, RP-143
+Needs: the standard game with teams (A9), and a spreadsheet program. At least one song should have a composer in its tag.
+
+1. Look at In-game, Set list and Game type. → Nothing there says that songs are written down.
+2. Play a goal song for about 20 seconds, with a pause of 10 seconds in it. Play a break song and cover it with a goal song.
+   Listen to one song only in the headphones, if you have them (A30). Stop the music.
+3. Open **Setup › Admin**. → Under **What was played**: today, the teams, and how many songs.
+4. Press **Save as a spreadsheet…** and save it. → "Saved … songs". It says how many have no composer. Open the file. → One line
+   for each song that the arena heard, with the right time, title and artist, and the composer where the file has one. Å, ä and ö
+   are right. The paused song has about 20 seconds: the pause is not counted. The song that was covered is there. The song in the
+   headphones is not.
+5. Press **Save as a set list…**. → A text file with the same songs, easy to read.
+6. Press **Some days** and choose today. → It can be saved. Write a day wrong. → It says how to write it.
+7. Under **Is the list untouched?**, press **Check**. → "Nothing was changed in the list's … entries".
+8. Copy the check sum from the end of the spreadsheet into the field and press **Check**. → "The report with that check sum still
+   holds." Change one figure of it. → It does not hold.
+9. Change the title of a song in the list by hand. In a terminal: `cd ~/.local/share/ovdj; cp rcp-play-log.txt ~/log-copy`, then
+   change one letter of a title in `rcp-play-log.txt` with a text editor and save. Press **Check** with an empty field. → "The
+   list was changed afterwards", and which entry.
+10. Put it back with `cp ~/log-copy rcp-play-log.txt` and press **Check**. → Nothing was changed.
+11. Play a song and restart the box in the middle of it. Press **Check**. → Nothing was changed. The song from before is still in
+    the list.
+
+### A42. A private session
+
+Covers: DC-101, RP-140
+Needs: A41.
+
+1. Play a song and look at **Private session** in **Setup › Admin**. → "Stop the music to change it." The switch does nothing.
+2. Stop the music and switch it on. → "Private: songs are not written down, until the next new game". The tab **Admin** has a
+   yellow dot.
+3. Play two songs and stop them. Open another tab in Setup, and **Admin** again. → The number of songs is the same as before.
+4. In **Sessions**, press **New game**. → The dot is gone, and songs are written down again.
+5. Switch it on, and restart the box. → Songs are written down again.
+6. Press **Check**. → Nothing was changed.
 
 ---
 
@@ -757,9 +870,13 @@ Covers: SD-27
 Needs: B1 and the headphones of A30.
 
 1. Give a key **Headphones**. → It says "Hold to listen".
-2. Hold it and press **Home goal** on the deck. → You hear the goal song in the headphones, and the arena does not.
-3. Let go and press **Headphones** alone. → Silence in the headphones.
-4. Take channel 9 out of `default.toml` and restart the box. → The key is gray and says "None set up".
+2. Hold it. → The screen is tinted and says **HEADPHONES ONLY**. Press **Home goal** on the deck meanwhile. → You hear the goal
+   song in the headphones, and the arena does not.
+3. Let go. → The tint goes away. Press **Headphones** alone. → Silence in the headphones.
+4. Press the headphones button on the screen, and then **Home goal** on the deck. → Only in the headphones. Press the button on
+   the screen again.
+5. Take `[pfl]` out of `default.toml` and restart the box. → The key is gray and says "None set up". The top bar has no headphones
+   button.
 
 ### B8. Bitfocus Companion **[HW]**
 
@@ -893,9 +1010,8 @@ The box is one computer with loudspeakers. The desk is the laptop. Both are on t
 the laptop, stop its own box: `systemctl --user stop ovdj-dev`. On the box, write the `default.toml` of 1.5 and add:
 
 ```toml
-[[channel]]
-id = 9
-headphones = true
+[pfl]
+outputs = [{ network = "desks" }]
 ```
 
 ### D1. Pair the desk with the box **[HW] [2 PC]**
@@ -914,18 +1030,21 @@ Needs: two computers.
 
 ### D2. The headphones on the laptop **[HW] [2 PC]**
 
-Covers: DC-94, RP-128, RP-129, SP-17
+Covers: DC-86, DC-94, DC-96, RP-128, RP-129, SP-17
 Needs: D1, headphones in the laptop.
 
 1. In **Setup › Sound**, look at **Headphones**. → "Nobody hears them yet: turn them on here".
-2. In **In-game**, press the headphones button on a shortcut. → A message says that nobody would hear it.
-3. Switch on **On this computer** and choose the output. → **Ready**.
-4. Press the headphones button again. → You hear the song in the laptop. The box's loudspeakers do not play it.
+2. Press the headphones button in the top bar. → A message says that nobody hears the headphones, and the button does not turn on.
+   In **Set list**, the small headphones under each lane are gray, and say why.
+3. In **Setup › Sound**, switch on **On this computer** and choose the output. → **Ready**.
+4. Press the headphones button, and then **Home goal**. → You hear the song in the laptop. The box's loudspeakers do not play it.
 5. Listen for five minutes while the arena plays. → Smooth, with no cracks.
 6. Turn up **Arena** in the headphones' sliders. → You hear the arena, a little late.
-7. If the box has Spotify: play a Spotify song in the arena with **Arena** up. → Silence in the headphones. Spotify's sound is never
-   sent.
+7. If the box has Spotify: play a Spotify song in the arena with **Arena** up. → Silence in the headphones. Spotify's sound is
+   never sent.
 8. Restart Puckspin. → The headphones are on, with the same output.
+9. While you listen to a song, switch **On this computer** off. → "Listening ended: …" with the reason, and nothing goes to the
+   arena. Switch it on.
 
 ### D3. Talk to the arena **[HW] [2 PC]**
 
@@ -953,6 +1072,43 @@ Needs: D1.
 2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". It does not play later by itself.
 3. Put the network back. → Connected, and the screen is right.
 4. Shut the laptop's lid for a minute and open it. → Connected again by itself.
+
+### D5. Who may see what was played **[HW] [2 PC]**
+
+Covers: DC-100, RP-142
+Needs: D1. Puckspin is also installed on the box, or you use the RCP terminal of a Puckspin that runs there.
+
+1. Look in **Setup** on the laptop. → There is no tab **Admin**. In the laptop's RCP terminal, write `PLAYLOG`. → 503.
+2. In Puckspin on the box, open **Setup › Admin**. → **Who may see this** has the laptop's name, with **No**.
+3. Switch it to **Admin**. → The laptop gets the tab **Admin** at once, with the same games.
+4. On the laptop, save a game as a spreadsheet. → The file is on the laptop.
+5. Switch it off on the box. → The tab goes away on the laptop.
+6. Switch it on again. On the laptop, press **Forget this computer** and pair again. → It has no tab **Admin**: pairing never
+   gives it.
+7. Open the web screen on a phone. → Nothing there is about the list of played songs.
+
+### D6. Hear the arena on the laptop **[HW] [2 PC]**
+
+Covers: DC-94, RP-128, SP-17
+Needs: D1. On the box, take `[pfl]` out of `default.toml`. Write this for channel 1 instead of `output`, with the loudspeakers'
+name from `ovdj --list-outputs`, and restart the box:
+
+```toml
+outputs = [
+  { name = "THE-LOUDSPEAKERS-NAME" },
+  { network = "desks" },
+]
+```
+
+1. On the laptop, look at **Headphones** in **Setup › Sound**, with **On this computer** on. → "You hear what channel 1 plays in
+   the arena".
+2. Press **Break music**. → The loudspeakers and the laptop play it, the laptop a little late. A goal song that covers it sounds
+   the same in both.
+3. Listen for five minutes. → Smooth in both.
+4. Quit Puckspin while it plays. → The loudspeakers play on without a gap. Start it again. → You hear it again.
+5. If the box has Spotify: play a Spotify song. → The loudspeakers play it. The laptop is silent.
+6. Leave the line with `network` in channel 1, and add `[pfl]` with `outputs = [{ network = "desks" }]` too. Restart. → The box
+   does not start: the desks are one output, and only one may have it. Then put back the `default.toml` of part D.
 
 ---
 
@@ -1141,6 +1297,32 @@ Needs: G1.
 1. Run `sudo ovdj-kit remove`. → The network and the start at power on are gone. The songs in `/home/ovdj` stay.
 2. Put the old SD card back. → The Pi does what it did before.
 
+### G6. The list of what was played, on the kit **[HW] [2 PC]**
+
+Covers: RP-142
+Needs: G4, on the venue's Wi-Fi, and Puckspin on a laptop on the same Wi-Fi. Do this before G5.
+
+1. In Puckspin, connect to `ovdj.local`. Get the PIN with `sudo ovdj-kit pin` on the Pi, and pair. → **Connected**. There is no
+   tab **Admin** in **Setup**.
+2. In the RCP terminal, write `PAIRED`. → The names of the paired screens, with the laptop's.
+3. On the Pi, run `sudo ovdj-kit admin "NAME"` with that name. → "… is an admin now". The tab **Admin** comes at once.
+4. Play a song, stop it, and press **Check** there. → Nothing was changed.
+5. Run `sudo ovdj-kit admin "NAME" off`. → The tab goes away.
+6. Run it with a name that is not there. → It says that no paired screen has that name.
+
+### G7. A hand-over on the beat, on the Pi **[HW] [2 PC]**
+
+Covers: RP-134, RP-138
+Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
+
+1. In Puckspin, put **One Man Up** (128 BPM) on **Home goal** and **Fresh Ice** (126 BPM) on **Break music**, and click each so
+   that it is next. They are sample songs of the kit.
+2. In the RCP terminal, write `LANE SET 1-60 THEN 1-20 BEAT 8` and then `INFO 1-60`. → `"match":"ON"`. If it says something else,
+   wait a few minutes: the Pi may still be measuring the songs.
+3. Press **Home goal**. After 15 seconds, write `PLAY 1-60 THEN`. → The beats fall together. The sound has no cracks and no gaps,
+   during the 16 beats and after.
+4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj`.
+
 ---
 
 ## Part H. Puckspin and OV DJ on Windows
@@ -1311,7 +1493,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A9 | Score and teams by hand | laptop | |
 | A10 | The Set list: covers and playback | laptop | |
 | A11 | The bin, and moving lanes | laptop | |
-| A12 | The lane's three switches | laptop | |
+| A12 | The lane's switches | laptop | |
 | A13 | The timeline: make a mix | laptop | |
 | A14 | The timeline: cut, zoom and take away | laptop | |
 | A15 | Media: the part of a song and its level | laptop | |
@@ -1337,6 +1519,11 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A35 | Spotify and more than one output | laptop, Spotify, two outputs [HW] | |
 | A36 | Follow a real game from OVR | laptop, a day with games | |
 | A37 | The Game sheet | laptop, a game or the test server | |
+| A38 | A goal song hands over to the break music | laptop | |
+| A39 | A hand-over on the beat | laptop, good headphones or loudspeakers | |
+| A40 | One press starts several shortcuts | laptop | |
+| A41 | The list of what was played | laptop | |
+| A42 | A private session | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -1358,6 +1545,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | D2 | The headphones on the laptop | box, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | box, laptop, microphone [HW] [2 PC] | |
 | D4 | The network is bad | box, laptop [HW] [2 PC] | |
+| D5 | Who may see what was played | box, laptop, phone [HW] [2 PC] | |
+| D6 | Hear the arena on the laptop | box, laptop [HW] [2 PC] | |
 | E1 | The right loudspeakers | arena [HW] | |
 | E2 | The level in the arena | arena [HW] | |
 | E3 | Your voice in the arena | arena, microphone [HW] | |
@@ -1373,6 +1562,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G3 | Another Wi-Fi name and password | Pi, phone [HW] | |
 | G4 | The kit on the venue's Wi-Fi | Pi, phone [HW] | |
 | G5 | Take the kit away | Pi [HW] | |
+| G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
+| G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
 | H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
