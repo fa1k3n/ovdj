@@ -214,7 +214,7 @@ private slots:
         ls["60"] = l;
         ch["layers"] = ls;
         fake->channels["1"] = ch;
-        push("END", QString(R"({"seq":2,"layer":"1-60","clip":"%1","reason":"STOPPED","fade":900})").arg(song));
+        fake->push("END", QString(R"({"seq":2,"layer":"1-60","clip":"%1","reason":"STOPPED","fade":900})").arg(song));
         QTest::qWait(300); // the lane is read again: nothing sounds on it
         QVERIFY(game->channels()["1"].toObject()["layers"].toObject()["60"].toObject()["foreground"].isNull());
         QCOMPARE(pad().value("st").toString(), "playing");
@@ -341,11 +341,10 @@ private slots:
 
     /// DC-97: what did not start with a shortcut, or has nothing to go over to, is said.
     void whatDidNotStartIsSaid() {
-        QSignalSpy toast(game, &RcpGame::toast);
         fake->push("WARNING", R"({"message":"Horn did not start with Home goal: it has no song to play"})");
+        QTRY_COMPARE_WITH_TIMEOUT(game->warning(), "Horn did not start with Home goal: it has no song to play", 2000);
         fake->push("WARNING", R"({"message":"Home goal has nothing to go over to: Break music has no song to play"})");
-        QTRY_COMPARE_WITH_TIMEOUT(toast.size(), 2, 2000);
-        QCOMPARE(toast[0][0].toString(), "Horn did not start with Home goal: it has no song to play");
+        QTRY_COMPARE_WITH_TIMEOUT(game->warning(), "Home goal has nothing to go over to: Break music has no song to play", 2000);
     }
 
     void aPressWithoutAReplyIsNotDeliveredAndGoesAgainWithItsId() {

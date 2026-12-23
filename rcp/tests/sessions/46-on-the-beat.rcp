@@ -36,7 +36,7 @@ beats goals/a 0 500 4
 < 101 HANDOVER
 < {"layer":"1-60","to":"1-20","mix":4000,"beat":true}
 < 101 END
-< {"layer":"1-60","clip":"goals/a","reason":"FINISHED"}
+< {"layer":"1-60","clip":"goals/a","reason":"FINISHED","fade":4000}
 < 101 WAITING
 < {"layer":"1-60","waiting":[],"played":[{"clip":"goals/a"}]}
 < 101 PLAY
