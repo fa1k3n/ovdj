@@ -19,7 +19,7 @@ public:
     /// A note (0x90) or control change (0xB0) message: status with the channel, and two values of 0–127.
     virtual void send(int status, int a, int b) = 0;
 
-    /// The controller of this computer, or a fake one with PUCKSPIN_MIDI_DEVICE=fake (the Robot tests).
+    /// The controller of this computer, or a fake one with OVDJ_MIDI_DEVICE=fake (the Robot tests).
     static MidiDevice *make();
 
 signals:

@@ -1,7 +1,7 @@
 //! Whole games of made-up commands from two desks (#160). No replies are listed: after every line the session runner checks
 //! that what a screen shows and what is heard are what the server says ([`rcp::watch`]), and that a restart keeps the lanes.
 //!
-//! The games are the same every time. To play others: `GAMES=500 SEED=7 cargo test -p ovdj --test long_games`.
+//! The games are the same every time. To play others: `GAMES=500 SEED=7 cargo test -p ovdj-engine --test long_games`.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};

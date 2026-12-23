@@ -19,7 +19,7 @@
 #endif
 
 RcpVenues::RcpVenues(RcpClient *client, QObject *parent)
-    : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {
+    : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop") {
     m_venue = m_store.value("venue/name").toString();
     m_look.setInterval(2000);
     connect(&m_look, &QTimer::timeout, this, &RcpVenues::look);
@@ -53,10 +53,10 @@ static QString stickName(const QStorageInfo &s) { return QDir(s.rootPath()).dirN
 
 /// Where the desktop puts what is plugged in: /run/media/USER/NAME, /media/USER/NAME, on a Mac /Volumes/NAME, on Windows
 /// a drive letter.
-/// PUCKSPIN_STICKS (tests): a folder whose folders are the sticks.
+/// OVDJ_STICKS (tests): a folder whose folders are the sticks.
 void RcpVenues::look() {
     QVariantList now;
-    const QString fake = qEnvironmentVariable("PUCKSPIN_STICKS");
+    const QString fake = qEnvironmentVariable("OVDJ_STICKS");
     if (!fake.isEmpty()) {
         for (const QFileInfo &d : QDir(fake).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
             now << QVariantMap{{"name", d.fileName()}, {"path", d.filePath()}};

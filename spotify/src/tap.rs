@@ -108,7 +108,7 @@ mod linux {
                 "--channels=2",
                 "--latency-msec=10",
             ])
-            .args(["--client-name=OV DJ", "--stream-name=Spotify tap"])
+            .args([&format!("--client-name={}", ovdj_names::PRODUCT), "--stream-name=Spotify tap"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -124,7 +124,7 @@ mod linux {
                 &format!("sink_name={SINK}"),
                 &format!("rate={RATE}"),
                 "channels=2",
-                "sink_properties=device.description=\"OV DJ Spotify\"",
+                &format!("sink_properties=device.description=\"{} Spotify\"", ovdj_names::PRODUCT),
             ])?
             .trim()
             .to_string();

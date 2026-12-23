@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // Where a song comes from (#134): a folder for the music folder, Spotify's mark for Spotify, an arena for a venue's song
 // (#178); a dot when the venue planned for does not have it. `badge`: on a dark dot, over

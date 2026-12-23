@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // A venue's song in Media (#178): its file is at the venue, so it is heard here through the Spotify track the DJ picks for
 // it. Spotify is asked only on a press; what it suggests is told with how much longer or shorter it is than the file, and

@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A Game sheet row (DC-28, DC-29): a click strikes it through when it has been read out; held 3 s when struck, it
 // is undone, with a ring filling around the pointer. Letting go early, or moving off the row, changes nothing.

@@ -1,9 +1,9 @@
 #!/bin/bash
 # Tests ovdj-kit (#147) without a Pi and without touching this computer: another root folder, stand-ins for the commands
 # that change a system, and the real server.
-#   packaging/kit/test.sh OVDJ SHARE     the server, and what samples.py made
+#   packaging/kit/test.sh ENGINE SHARE   the engine, and what samples.py made
 set -euo pipefail
-ovdj=$(realpath "$1")
+engine=$(realpath "$1")
 share=$(realpath "$2")
 here=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
@@ -58,7 +58,7 @@ ok "a wrong setup is refused before anything changes"
 
 mkdir -p "$home/Music/goals" "$home/.config/ovdj"
 start() {
-    "$ovdj" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data" --listen 127.0.0.1:5992 --ws 127.0.0.1:5993 >"$T/server" 2>&1 &
+    "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data" --listen 127.0.0.1:5992 --ws 127.0.0.1:5993 >"$T/server" 2>&1 &
     server=$!
 }
 # the server starts when the setup file is there, as systemd would start it
@@ -67,7 +67,7 @@ start() {
 kit setup --country se || bad "setup"
 server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
-for c in "loginctl enable-linger ovdj" "systemctl --user -M ovdj@ enable ovdj.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "systemctl enable --now ovdj-kit.socket"; do says "$c" "$LOG"; done
+for c in "loginctl enable-linger ovdj" "systemctl --user -M ovdj@ enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "systemctl enable --now ovdj-kit.socket"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 ok "a kit is set up, and its network comes last"
 

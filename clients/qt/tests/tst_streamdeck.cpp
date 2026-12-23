@@ -142,7 +142,7 @@ private slots:
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
     }
     void init() {
-        QFile::remove(dir.path() + "/puckspin/desktop.ini");
+        QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         fake = new FakeServer;
         client = new RcpClient;
         client->setName("desktop-test");
@@ -572,7 +572,7 @@ private slots:
 
     /// SD-24: the layout set for a size before there was one grid is taken over, without the keys that are gone.
     void aLayoutFromBeforeIsKept() {
-        QSettings(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop").setValue("deck-layout-mini", "announce,pad,score,,stop-now,new-game");
+        QSettings(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop").setValue("deck-layout-mini", "announce,pad,score,,stop-now,new-game");
         delete std::exchange(deck, nullptr);
         delete std::exchange(settings, nullptr);
         settings = new Settings;
@@ -588,10 +588,10 @@ private slots:
         QCOMPARE(deck->grid(), Deck::standard(3, 2));
     }
 
-    /// SD-07: the look the old helper kept in ~/.puckspin/deck.json is taken over once.
+    /// SD-07: the look the old helper kept in ~/.ovdj-desktop/deck.json is taken over once.
     void oldSettingsAreTakenOver() {
-        QDir().mkpath(dir.filePath("puckspin"));
-        QFile f(dir.filePath("puckspin/deck.json"));
+        QDir().mkpath(dir.filePath("ovdj-desktop"));
+        QFile f(dir.filePath("ovdj-desktop/deck.json"));
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write(R"({"skin":"solarized-dark","brightness":40,"announce":20})");
         f.close();
@@ -603,7 +603,7 @@ private slots:
         }
         Settings s;
         QCOMPARE(s.deckSkin(), QString("solarized-light"));
-        QFile::remove(dir.filePath("puckspin/deck.json"));
+        QFile::remove(dir.filePath("ovdj-desktop/deck.json"));
     }
 
     /// DC-91: on Windows Elgato's own app has the deck first, and Setup says what to do.

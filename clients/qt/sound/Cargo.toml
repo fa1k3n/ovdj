@@ -1,8 +1,8 @@
 [package]
-name = "puckspin-sound"
+name = "ovdj-desktop-sound"
 version = "0.1.0"
 edition = "2024"
-description = "Puckspin's own sound: what OV DJ sends over the network (/sound), played on an output of this computer. A static library with a C interface, linked into the Qt client"
+description = "OV DJ Desktop's own sound: what OV DJ sends over the network (/sound), played on an output of this computer. A static library with a C interface, linked into the Qt client"
 license = "GPL-3.0-only"
 
 [lib]

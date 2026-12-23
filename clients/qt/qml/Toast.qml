@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A notice (#235): what was done or refused, in the middle of the window for a moment, in the look of the app's menus and the
 // same on every view. It takes no press. One of these in In-game and one for the other views, centred by who holds it.

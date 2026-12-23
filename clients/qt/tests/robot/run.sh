@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run the Robot tests of the desktop client. Builds a venv with Robot Framework on first use.
-# The server and the client must be built: cargo build --release -p ovdj --features server,spotify, and cmake --build clients/qt/build.
+# The server and the client must be built: cargo build --release -p ovdj-engine --features server,spotify, and cmake --build clients/qt/build.
 # Any arguments go to robot, for example --include DC-09 or --outputdir DIR.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)

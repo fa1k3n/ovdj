@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A lane's switches under its name, in the Set list's covers and its timeline alike (#151, #266). In two rows where the lane is
 // high enough: how it plays (by itself, shuffle, repeat), and under it what Stop does and PFL. In a low lane one row, with

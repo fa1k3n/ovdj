@@ -1,14 +1,17 @@
-<p align="center"><img src="assets/puckspin.svg" alt="Puckspin" width="128"></p>
+<p align="center"><img src="assets/ovdj.svg" alt="OV DJ" width="128"></p>
 
-# Puckspin and OV DJ
+# OV DJ
 
 Music for hockey games: goal songs, break music, penalties and intermissions on big buttons, controlled at the same time from a
 computer, a phone and a Stream Deck.
 
-- **OV DJ** ("on venue DJ") is the box at the venue, between your music and the venue's sound system: it plays the music,
-  keeps the lanes and knows the game. It is the server, `ovdj`.
-- **Puckspin** is the desk the music operator uses: In-game, the Set list, Media and the Stream Deck, on a computer
-  (`puckspin`) or in a browser.
+OV DJ ("On Venue DJ") has three parts:
+
+- **OV DJ Engine** is the box at the venue, between your music and the venue's sound system: it plays the music, keeps the
+  lanes and knows the game. It is the server, `ovdj-engine`.
+- **OV DJ Desktop** is the app the music operator uses on a computer, `ovdj-desktop`: In-game, the Set list, Media and the
+  Stream Deck.
+- **OV DJ Web** is the same in a browser, on a computer, a tablet or a phone. The engine serves it.
 
 OV DJ is independent: it is not made or approved by the Swedish Ice Hockey Association, whose game service (OVR) it reads.
 
@@ -43,19 +46,20 @@ it has them in every lane it is added to, and there each place can still be cut 
 
 ![Screens talk RCP to one server, which plays the music folder and Spotify to the arena](assets/architecture.svg)
 
-One server, OV DJ, plays the music and knows the game. The screens only show it and send commands, so a computer, a phone and a
+One server, OV DJ Engine, plays the music and knows the game. The screens only show it and send commands, so a computer, a phone and a
 Stream Deck can be used at the same time. They all speak the Rink Control Protocol (RCP), a text protocol in the
 manner of CasparCG's: over TCP, or in a WebSocket for the web screen, as a browser cannot open a TCP connection.
 The commands are the same in both. See [rcp/README.md](rcp/README.md).
 
 | Folder | What it is |
 |---|---|
-| `rcp/` | The server, `ovdj`, in Rust ([rcp/README.md](rcp/README.md)) |
+| `rcp/` | The server, `ovdj-engine`, in Rust ([rcp/README.md](rcp/README.md)) |
 | `spotify/`, `store/` | Parts of the server: Spotify through its web player, and files kept whole on disk |
 | `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck: the XL, the 15-key one, the Neo, the Mini or the Pedal ([clients/qt/README.md](clients/qt/README.md)) |
 | `clients/rcp-web/` | The web screen, which the server serves at `http://SERVER:5271/`. On a phone it is the remote |
-| `requirements/` | What Puckspin must do, one file per area, with the tests that check it |
+| `requirements/` | What OV DJ must do, one file per area, with the tests that check it |
 | `design/` | The pictures each screen was built from |
+| `names/` | The names people see, for the engine. They are written once, in `clients/rcp-web/names.js`; the manifest, the menu entry and the installer have them too, and a test says when they differ |
 | `packaging/` | The RPMs, the services and the scripts for a development laptop |
 
 Without the desktop app, Bitfocus Companion can drive the server from a Stream Deck
@@ -66,7 +70,7 @@ Without the desktop app, Bitfocus Companion can drive the server from a Stream D
 From a checkout, the server with its web screen:
 
     sudo dnf install alsa-lib-devel
-    cargo run --release -p ovdj --features server,sound,media,ovr,spotify -- \
+    cargo run --release -p ovdj-engine --features server,sound,media,ovr,spotify -- \
         --sound --media ~/Music --web clients/rcp-web --ovr     # then open http://localhost:5271/
 
 and the desktop app (see [clients/qt/README.md](clients/qt/README.md)), which connects to `127.0.0.1:5270`; another
@@ -77,30 +81,34 @@ server with `--rcp HOST[:PORT]` or in Setup › Server.
 **For private listening, not for games.** By [Spotify's rules](https://developer.spotify.com/policy):
 
 - it is for personal, non-commercial use, and not licensed for playing in public, such as in an arena;
-- an app must not mix or overlap its songs with other sound, which Puckspin's crossfades and sound effects do;
-- an app must not analyse its songs, which Puckspin's picture of the sound may count as.
+- an app must not mix or overlap its songs with other sound, which OV DJ's crossfades and sound effects do;
+- an app must not analyse its songs, which OV DJ's picture of the sound may count as.
 
 Spotify can shut off an app or an account that breaks them. Use your own files at games, with the licences your arena
-needs for them. Puckspin is not made or approved by Spotify.
+needs for them. OV DJ Desktop is not made or approved by Spotify.
 
 It does not play on a Raspberry Pi or another ARM computer: Firefox for Linux has no Widevine there. Setup says so, and
 the music folder plays as usual.
 
 It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI
-`http://127.0.0.1:8898/login`, start `ovdj` once with `--spotify-client-id <Client ID>`, then log in under Setup ›
+`http://127.0.0.1:8898/login`, start `ovdj-engine` once with `--spotify-client-id <Client ID>`, then log in under Setup ›
 Spotify. The server runs Spotify's web player in a browser without a window and takes its sound into the mix. See
 [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
 
 ## Run it as a service
 
-The RPM installs `/usr/bin/ovdj` and `puckspin`, the web screen in
-`/usr/share/ovdj/rcp-web` and the user service `ovdj` (`packaging/ovdj.service`), which it does not
+There are two packages: `ovdj-desktop`, the app, and `ovdj-engine`, which has `/usr/bin/ovdj-engine`, OV DJ Web in
+`/usr/share/ovdj/rcp-web` and the user service `ovdj-engine` (`packaging/ovdj-engine.service`), which it does not
 enable. The server plays through the user's PipeWire session, so it is a user service, not a system one, and needs
 linger to run without a login:
 
-    systemctl --user enable --now ovdj
+    sudo dnf install ./ovdj-*.fc45.x86_64.rpm   # both, from the nightly builds; or one of the two
+    systemctl --user enable --now ovdj-engine
     loginctl enable-linger                   # keep it running after you log out, and start it at boot
-    journalctl --user -u ovdj          # its log: the media folder, pairing PINs for other computers
+    journalctl --user -u ovdj-engine          # its log: the media folder, pairing PINs for other computers
+
+Until December 2026 the app was called Puckspin and the service `ovdj`. The packages take the place of the old one, the
+service still answers to `ovdj`, and the app moves its settings and presets the first time it starts.
 
 Without linger, systemd stops the server, and the music, when the user logs out. Spotify also needs Firefox,
 `pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them. Spotify runs on Linux only so
@@ -110,20 +118,20 @@ far; elsewhere Setup says that it is off. On Windows the tap would need WASAPI p
 On a tablet the web screen can be an app: open it, then Share › Add to Home Screen in Safari, or Install in Chrome. The app
 pairs once more, as Safari keeps its data apart.
 
-Then open http://localhost:5271/. Its venue (`packaging/ovdj-start`): with `~/.config/ovdj/default.toml`
+Then open http://localhost:5271/. Its venue (`packaging/ovdj-engine-start`): with `~/.config/ovdj/default.toml`
 (copy and edit `/usr/share/ovdj/default.toml`) everything comes from that file, such as the channels, the media
 folder and `address = "0.0.0.0"` for screens on other computers; without it the shipped one (channels 1 and 2), the
 media folder `~/Music`, only this computer can connect (ports 5270 and 5271), and OVR feeds the game time and the match data at the
 first start; after that it stays as Setup › Game time and match data left it (saved in the state). Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
-`systemctl --user edit ovdj`, then `ExecStart=` and `ExecStart=/usr/libexec/ovdj/ovdj-start --game ID`.
+`systemctl --user edit ovdj-engine`, then `ExecStart=` and `ExecStart=/usr/libexec/ovdj/ovdj-engine-start --game ID`.
 
 ## On a Raspberry Pi
 
-A 64-bit Raspberry Pi with Fedora can be the box; the desk runs on another computer. For it there is an RPM of the box
-alone, `ovdj-….aarch64.rpm` (the server, its web screen and the user service, without Puckspin), in the
+A 64-bit Raspberry Pi with Fedora can be the box; the desk runs on another computer. For it there is
+`ovdj-engine-….aarch64.rpm` (the engine, its web screen and the user service, without OV DJ Desktop), in the
 [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly):
 
-    sudo dnf install ./ovdj-*.fc45.aarch64.rpm
+    sudo dnf install ./ovdj-engine-*.fc45.aarch64.rpm
 
 It is set up and started as above. Spotify does not play there.
 
@@ -132,18 +140,18 @@ A portable kit to lend to others, with its own Wi-Fi and sample songs, is the pa
 
 ## On Windows
 
-Puckspin, the desk, and OV DJ, the box, run on Windows 10 and 11. The installer, `puckspin-…-windows-x64.exe`, is in the
+OV DJ Desktop and OV DJ Engine run on Windows 10 and 11. The installer, `ovdj-…-windows-x64.exe`, is in the
 [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly) and asks which of them to install: both on this
-computer, only the desk (then set the box's address in Setup › Server), or only the box. It is not signed, so SmartScreen
+computer, only OV DJ Desktop (then set the engine's address in Setup › Server), or only OV DJ Engine. It is not signed, so SmartScreen
 warns: press More info, then Run anyway. It needs no administrator; installed for everybody it can also open the firewall for
 the box on private networks (TCP 5270 and 5271).
 
-OV DJ is an icon in the tray, and starts with Windows if you want. Its menu opens the web screen (http://localhost:5271/), the
+OV DJ Engine is an icon in the tray, and starts with Windows if you want. Its menu opens the web screen (http://localhost:5271/), the
 setup, the log (with the PIN for pairing), and restarts or quits it. It plays the Music folder to the default sound output. To
 change that, or to let screens on other computers in (`address = "0.0.0.0"`), pick Change the setup…, save, then Restart.
 Spotify does not play on Windows yet.
 
-The settings are in `%APPDATA%\puckspin`, the presets in `Documents\Puckspin`, and the box's setup, state and log in
+The settings are in `%APPDATA%\ovdj-desktop`, the presets in `Documents\OV DJ`, and the box's setup, state and log in
 `%APPDATA%\ovdj`; they stay when the programs are removed. A Stream Deck works here only while Elgato's Stream Deck app is
 closed.
 
@@ -153,7 +161,7 @@ Inno Setup 6 and Qt.
 ## On the laptop (development)
 
 `packaging/laptop-deploy.sh` builds this checkout for the laptop's Fedora, copies it there and starts the user
-services `ovdj-dev` (the server and its web screen) and `puckspin-dev` (the desktop app).
+services `ovdj-engine-dev` (the server and its web screen) and `ovdj-desktop-dev` (the desktop app).
 
 ## Latency
 
@@ -178,4 +186,4 @@ The owner's test, step by step, of everything built so far: [docs/acceptance-tes
 
 ## Licence
 
-Puckspin is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)).
+OV DJ is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)).

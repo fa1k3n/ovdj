@@ -1,14 +1,14 @@
 *** Settings ***
-Documentation     A DJ controller over MIDI (#273) in the desktop app, against a real ovdj: its controls are learned in Setup,
+Documentation     A DJ controller over MIDI (#273) in the desktop app, against a real ovdj-engine: its controls are learned in Setup,
 ...               then they play, listen first and set levels, and their lights show what the server says.
-...               The controller is a fake one in memory (PUCKSPIN_MIDI_DEVICE=fake); the automation port presses it.
+...               The controller is a fake one in memory (OVDJ_MIDI_DEVICE=fake); the automation port presses it.
 Resource          ../resources/common.resource
-Suite Setup       Start Puckspin With RCP
-Suite Teardown    Stop Puckspin
+Suite Setup       Start OV DJ Desktop With RCP
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start Puckspin With RCP
+Start OV DJ Desktop With RCP
     Start RCP Server
     Start Client
     Client Should Be Connected

@@ -1,5 +1,5 @@
 #include "desksound.h"
-#include "puckspin_sound.h"
+#include "ovdj_desktop_sound.h"
 #include "rcpclient.h"
 #include "rcpgame.h"
 #include "settings.h"

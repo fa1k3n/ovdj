@@ -1,5 +1,5 @@
 //! Rink Control Protocol (RCP), draft 0.1: a CasparCG/AMCP-style text protocol between OV DJ screens and
-//! the OV DJ server. The spec is the "Rink Control Protocol (RCP) specification" doc.
+//! OV DJ Engine. The spec is the "Rink Control Protocol (RCP) specification" doc.
 //!
 //! Three layers, kept apart (the handover's main point):
 //! - [`core`]: lanes, what they hold and the mixer levels. It takes a command, the time and the state, and gives a reply,

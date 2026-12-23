@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // In-game is arranged (#123, `design/ux/123-arrange.png`): over the song that plays what to do and how to end it, and over
 // the shortcuts and buttons a block for each. Dragged it moves, onto another they trade places, and by its corner it is

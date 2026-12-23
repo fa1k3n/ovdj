@@ -6,8 +6,8 @@
     bench/latency/measure.py --host laptop --loop SINK SOURCE
                                                         through a cable from the card's output SINK into its input SOURCE
 
-Needs PipeWire (pactl, pw-record), and the server and the desk built: cargo build --release -p ovdj --features server,spotify and
-cmake --build clients/qt/build. OVDJ and PUCKSPIN_DESKTOP name other ones. It starts its own server and desk, with their own
+Needs PipeWire (pactl, pw-record), and the server and the desk built: cargo build --release -p ovdj-engine --features server,spotify and
+cmake --build clients/qt/build. OVDJ and OVDJ_DESKTOP name other ones. It starts its own server and desk, with their own
 settings, and plays only on its own outputs (with --loop: on SINK).
 
 A sound with a sharp start, or a tone whose samples are all as loud, is played; the output is recorded, and the first sample that
@@ -163,10 +163,10 @@ class Rcp:
 class Desk:
     def __init__(self, exe, at, tmp):
         self.port = port()
-        (tmp / "config/puckspin").mkdir(parents=True)
-        (tmp / "config/puckspin/desktop.ini").write_text("[General]\ndeck=true\n")
+        (tmp / "config/ovdj-desktop").mkdir(parents=True)
+        (tmp / "config/ovdj-desktop/desktop.ini").write_text("[General]\ndeck=true\n")
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", XDG_CONFIG_HOME=str(tmp / "config"),
-                   PUCKSPIN_PRESETS=str(tmp / "presets"), PUCKSPIN_STICKS=str(tmp / "sticks"), PUCKSPIN_DECK_DEVICE="fake", PUCKSPIN_SOUND="null")
+                   OVDJ_PRESETS=str(tmp / "presets"), OVDJ_STICKS=str(tmp / "sticks"), OVDJ_DECK_DEVICE="fake", OVDJ_SOUND="null")
         self.log = open(tmp / "desk.log", "w")
         self.p = subprocess.Popen([exe, "--automation", str(self.port), "--rcp", f"127.0.0.1:{at}"], stdout=self.log, stderr=subprocess.STDOUT, env=env)
         for _ in range(100):
@@ -238,8 +238,8 @@ def main():
     ap.add_argument("--no-desk", action="store_true", help="only the commands, not OV DJ Desktop")
     ap.add_argument("--loop", nargs=2, metavar=("SINK", "SOURCE"), help="through a cable from an output into an input")
     a = ap.parse_args()
-    server = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj"))
-    desk_exe = os.environ.get("PUCKSPIN_DESKTOP", str(ROOT / "clients/qt/build/puckspin"))
+    server = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj-engine"))
+    desk_exe = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
     for x in [server] + ([] if a.no_desk else [desk_exe]):
         if not os.access(x, os.X_OK):
             raise SystemExit(f"not built: {x}")

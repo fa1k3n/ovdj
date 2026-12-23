@@ -2,19 +2,21 @@
 name = "ovdj-tray"
 version = "0.1.0"
 edition = "2024"
-description = "Runs the OV DJ server on Windows: started with Windows, an icon in the tray, started again after a crash"
+description = "Runs OV DJ Engine on Windows: started with Windows, an icon in the tray, started again after a crash"
 license = "GPL-3.0-only"
 
 [lints]
 workspace = true
 
 [target.'cfg(windows)'.dependencies]
+ovdj-names = { path = "../names" }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
     "Win32_Security", "Win32_Graphics_Gdi",
 ] }
 
 [build-dependencies]
+ovdj-names = { path = "../names" }
 # the icon and the version in the program
 winresource = "0.1"
 

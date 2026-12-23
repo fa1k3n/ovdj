@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // Small moving bars and a word: this plays for the arena (#138). They stand still while it is paused.
 Row {
