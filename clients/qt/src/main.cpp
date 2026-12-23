@@ -53,9 +53,11 @@ int main(int argc, char **argv) {
     termOpt.setFlags(QCommandLineOption::HiddenFromHelp); // hidden, as the terminal is (DC-17)
     QCommandLineOption splashOpt("splash", "Show the splash also with --automation (for its tests).");
     splashOpt.setFlags(QCommandLineOption::HiddenFromHelp);
+    QCommandLineOption moveOpt("animate", "Move between the pages also with --automation (for its tests).");
+    moveOpt.setFlags(QCommandLineOption::HiddenFromHelp);
     QCommandLineOption checkOpt("check", "Load every page, say what is wrong with them, and exit (for the tests): 0 when nothing is.");
     checkOpt.setFlags(QCommandLineOption::HiddenFromHelp);
-    cli.addOptions({autoOpt, rcpOpt, termOpt, splashOpt, checkOpt});
+    cli.addOptions({autoOpt, rcpOpt, termOpt, splashOpt, moveOpt, checkOpt});
     cli.process(app);
 
     QFontDatabase::addApplicationFont(":/fonts/Antonio.ttf");
@@ -71,6 +73,9 @@ int main(int argc, char **argv) {
     if (cli.isSet(autoOpt))
         util.browser = false; // tests: never open a browser
     util.splash = !(cli.isSet(autoOpt) || cli.isSet(checkOpt)) || cli.isSet(splashOpt); // tests start at once, unless they test the splash
+
+    if (!cli.isSet(autoOpt) || cli.isSet(moveOpt))
+        util.followMotion();
 
     // the app's one RCP connection (DC-16), the log of its lines and the completion of the hidden terminal (DC-17 to DC-20)
     RcpClient rcp;
