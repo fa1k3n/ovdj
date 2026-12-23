@@ -540,7 +540,7 @@ The Lane That Starts Is Chosen In The Set List
     RCP Send    LOADBG 1-40 pause/organ-loop
     Go To    planning
     Click    plan-view-timeline
-    Click    tl-1-60-name
+    Click    tl-1-60-title
     Item Property Should Be    tl-1-60    chosen    true
     Go To    in-game
     Click    rcp-pad-1-40
@@ -556,7 +556,7 @@ The Lane That Starts Is Chosen In The Set List
     RCP Send    LOADBG 1-40 pause/organ-loop
     RCP Send    PLAY 1-40
     Item Property Should Be    tl-1-40    chosen    true
-    Click    tl-1-60-name
+    Click    tl-1-60-title
     Go To    sessions
     Go To    planning
     Item Property Should Be    tl-1-60    chosen    true
