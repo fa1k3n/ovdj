@@ -768,6 +768,7 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 **One press, several lanes:** `LANE SET 1-60 WITH 1-40 2-10` makes `PLAY 1-60` start all three at the same moment.
 
 - Those that share a channel play alongside one another. One that plays already plays on. The one of `THEN` is only made ready.
+- A sound effect (`PAD ON`) plays its one sound as when it is tapped: the sound stays on it, for the next press.
 - A lane without a song is told in a `WARNING` and the others start; `404` only when none can. The lane pressed needs no song itself.
 - Two Spotify songs cannot play at once: the second does not start, with a `WARNING`.
 - A press while the lane plays starts nothing. Each lane is stopped by itself. A lane's own `WITH` counts only when it is pressed
