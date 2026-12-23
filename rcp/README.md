@@ -298,6 +298,10 @@ output = "default"     # one output: the same as outputs = [{ name = "default" }
 - **Health per output**: `ok`, `missing`, `lost`; a missing or lost output is tried again every 2 s and comes back on
   the same device. A device that goes from the sound server's list is `lost` within half a second, even when the
   sound server moved its stream elsewhere without a word. The channel is heard while one unmuted output is `ok`.
+- **How quick** (#279): `[sound] buffer = 256` hands an output that many samples at a time (64 to 8192; left out about 2048, as
+  before). Fewer is quicker from a press to the sound: on the NUC about 190 ms with 2048, 50 ms with 512, 30 ms with 256 (#274);
+  too few for the computer, and it crackles. A device that does not take the number plays with the usual one, and the log
+  says so.
 - **No automatic fallback.** The server never unmutes, mutes or moves an output by itself: a screen does (#60).
 - **Drift.** Each device has its own clock, so two outputs of a channel drift apart a little over a game (a few
   ms): fine for a standby, not meant for two speaker systems in step. A Bluetooth output is about 0.2 s behind a

@@ -1542,11 +1542,18 @@ impl<B: Backend> Device for Speakers<B> {
 /// PulseAudio, Bluetooth speakers included), else ALSA's.
 pub struct Cpal {
     host: Option<rodio::cpal::Host>,
+    /// Samples at a time (`[sound] buffer`); None: as rodio chooses.
+    buffer: Option<u32>,
 }
 
 impl Cpal {
     pub fn new() -> Cpal {
-        Cpal { host: None }
+        Cpal { host: None, buffer: None }
+    }
+
+    pub fn with_buffer(mut self, frames: Option<u32>) -> Cpal {
+        self.buffer = frames;
+        self
     }
 
     fn host(&mut self) -> &rodio::cpal::Host {
@@ -1619,13 +1626,13 @@ impl Backend for Cpal {
             Some(_) => describe(&d),
         };
         let gone: Arc<Mutex<Option<String>>> = Arc::default();
-        let g = gone.clone();
-        let mut s = DeviceSinkBuilder::from_device(d)
-            .map_err(|e| {
-                self.host = None;
-                e.to_string()
-            })?
-            .with_error_callback(move |e: rodio::CpalError| match e.kind() {
+        let start = |buffer: Option<u32>| {
+            let g = gone.clone();
+            let mut b = DeviceSinkBuilder::from_device(d.clone()).map_err(|e| e.to_string())?;
+            if let Some(n) = buffer {
+                b = b.with_buffer_size(rodio::cpal::BufferSize::Fixed(n));
+            }
+            b.with_error_callback(move |e: rodio::CpalError| match e.kind() {
                 CpalErrorKind::DeviceNotAvailable | CpalErrorKind::HostUnavailable | CpalErrorKind::StreamInvalidated => {
                     *lock(&g) = Some(e.to_string());
                 }
@@ -1633,10 +1640,20 @@ impl Backend for Cpal {
                 _ => eprintln!("sound: {e}"),
             })
             .open_stream()
-            .map_err(|e| {
-                self.host = None;
-                e.to_string()
-            })?;
+            .map_err(|e| e.to_string())
+        };
+        let mut s = match (start(self.buffer), self.buffer) {
+            // The music is worth more than the buffer: one the device does not take is left out.
+            (Err(e), Some(n)) => {
+                let s = start(None);
+                if s.is_ok() {
+                    eprintln!("sound: {name} does not take a buffer of {n} ({e}); it plays with the usual one");
+                }
+                s
+            }
+            (s, _) => s,
+        }
+        .inspect_err(|_| self.host = None)?;
         s.log_on_drop(false);
         Ok((Box::new(RodioStream { sink: s, gone }), name))
     }
