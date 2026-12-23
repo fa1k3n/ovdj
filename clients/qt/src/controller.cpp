@@ -21,9 +21,10 @@ namespace {
 struct Fn {
     const char *fn, *name;
 };
-const Fn Fixed[] = {{"a.play", "Play and stop"},     {"a.pfl", "Listen first (PFL)"},   {"a.level", "Level"},         {"a.then", "Hand over"},
-                    {"b.play", "Play and stop"},     {"b.pfl", "Listen first (PFL)"},   {"b.level", "Level"},         {"b.then", "Hand over"},
+const Fn Fixed[] = {{"a.play", "Play and stop"},     {"a.pfl", "Listen first (PFL)"},   {"a.level", "Level"},         {"a.then", "Hand over"},     {"a.load", "Add the song chosen in Media"},
+                    {"b.play", "Play and stop"},     {"b.pfl", "Listen first (PFL)"},   {"b.level", "Level"},         {"b.then", "Hand over"},     {"b.load", "Add the song chosen in Media"},
                     {"ear.blend", "Arena or listen first"}, {"ear.level", "Level"},
+                    {"browse", "Choose a song in Media"},
                     {"stop", "Stop music"},          {"stopnow", "Stop now"},           {"announce", "Announce"}};
 bool known(const QString &fn) {
     return (fn.startsWith("pad:") && fn.size() > 4) || std::any_of(std::begin(Fixed), std::end(Fixed), [&](const Fn &f) { return fn == f.fn; });
@@ -251,7 +252,7 @@ bool Controller::lit(const QString &fn) const {
     if (fn == "announce")
         return m_game->announce().value("on").toBool();
     const QString addr = laneOf(fn);
-    if (addr.isEmpty())
+    if (addr.isEmpty() || (fn.endsWith(".load") && !fn.startsWith("pad:")))
         return false;
     if (fn.endsWith(".pfl"))
         return m_game->headphones().value("lanes").toStringList().contains(addr);
@@ -264,8 +265,8 @@ QVariantList Controller::rows() const {
     QVariantList all;
     const auto add = [&](const QString &fn, const QString &group, const QString &name) {
         const bool level = isLevel(fn);
-        all << QVariantMap{{"fn", fn}, {"group", group}, {"name", name}, {"kind", level ? "level" : "button"}, {"control", words(control(fn))},
-                           {"on", !level && lit(fn)}, {"level", level ? std::max(0.0, levelOf(fn)) : 0.0}, {"held", m_faders.value(fn).held}};
+        all << QVariantMap{{"fn", fn}, {"group", group}, {"name", name}, {"kind", level ? "level" : isTurn(fn) ? "turn" : "button"}, {"control", words(control(fn))},
+                           {"on", !level && !isTurn(fn) && lit(fn)}, {"level", level ? std::max(0.0, levelOf(fn)) : 0.0}, {"held", m_faders.value(fn).held}};
     };
     for (const Fn &f : Fixed) {
         const QString fn = f.fn;
@@ -292,13 +293,19 @@ void Controller::take(int status, int a, int b) {
         const bool level = isLevel(m_learning);
         // a button goes down; a fader or knob moves. A button may be a control change as well: then it says 127.
         // Of a fader in two halves the fine one (32 above) is never learned: a coarse one below it moves too.
-        if (level ? kind == 0xe0 || (kind == 0xb0 && !(a >= 32 && a < 64)) : (kind == 0x90 && b > 0) || (kind == 0xb0 && b == 127))
+        // A knob without ends says a step at once, never 0.
+        if (isTurn(m_learning) ? kind == 0xb0 && stepsOf(b) != 0 : level ? kind == 0xe0 || (kind == 0xb0 && !(a >= 32 && a < 64)) : (kind == 0x90 && b > 0) || (kind == 0xb0 && b == 127))
             learned(m_learning, c);
         return;
     }
     const QString fn = functionOf(c);
     if (fn.isEmpty())
         return;
+    if (isTurn(fn)) {
+        if (const int n = kind == 0xb0 ? stepsOf(b) : 0)
+            emit browsed(n);
+        return;
+    }
     if (isLevel(fn))
         return move(fn, (kind == 0xe0 ? (b << 7 | a) / 16383.0 : b / 127.0));
     const bool down = kind == 0x90 ? b > 0 : kind == 0xb0 && b >= 64;
@@ -310,6 +317,12 @@ void Controller::take(int status, int a, int b) {
     if (!down)
         m_lit.remove(c);
     lights();
+}
+
+/// Controllers say a step in two ways: 1, 2 … down and 127, 126 … up, or 65, 66 … and 63, 62 … from 64. No hand turns 32
+/// steps between two messages, so what is near 64 is of the second kind.
+int Controller::stepsOf(int b) {
+    return b > 32 && b < 96 ? b - 64 : b < 64 ? b : b - 128;
 }
 
 void Controller::press(const QString &fn, bool down) {
@@ -332,6 +345,8 @@ void Controller::press(const QString &fn, bool down) {
         m_game->setPfl(addr, !lit(fn));
     else if (fn.endsWith(".then"))
         m_game->handOverFrom(addr);
+    else if (fn.endsWith(".load"))
+        emit loadPressed(addr);
 }
 
 void Controller::move(const QString &fn, double x) {
@@ -421,7 +436,7 @@ void Controller::lights() {
     for (auto it = all.begin(); it != all.end(); ++it) {
         const QString c = it->toString();
         const QStringList p = c.split(':');
-        if (isLevel(it.key()) || p.size() != 3)
+        if (isLevel(it.key()) || isTurn(it.key()) || p.size() != 3)
             continue;
         const bool on = lit(it.key());
         if (const auto was = m_lit.constFind(c); was != m_lit.cend() && *was == on)

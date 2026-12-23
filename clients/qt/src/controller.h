@@ -25,7 +25,7 @@ class Controller : public QObject {
     Q_PROPERTY(bool plugged READ plugged NOTIFY changed)
     Q_PROPERTY(QString device READ device NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
-    /// The functions, group by group: [{fn, group, name, kind ("button", "level"), control (in words, "" for none), on, level, held}].
+    /// The functions, group by group: [{fn, group, name, kind ("button", "level", "turn"), control (in words, "" for none), on, level, held}].
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
     /// The lanes' names, for the decks and the shortcuts, and what decks A and B have.
     Q_PROPERTY(QStringList lanes READ lanes NOTIFY changed)
@@ -78,6 +78,10 @@ signals:
     void changed();
     /// A short message for the operator.
     void toast(const QString &text);
+    /// The browse knob was turned so many songs down the list (up when negative), and a deck's load button pressed: Media
+    /// does both, as the song that is chosen is its own.
+    void browsed(int songs);
+    void loadPressed(const QString &lane);
 
 private:
     /// Where a fader or knob is, and whether it has hold of its level.
@@ -87,6 +91,9 @@ private:
         bool held = false;
     };
     static bool isLevel(const QString &fn) { return fn.endsWith(".level") || fn == "ear.blend"; }
+    /// A knob without ends: it says how far it was turned, not where it is.
+    static bool isTurn(const QString &fn) { return fn == "browse"; }
+    static int stepsOf(int b);
     QString deck(const QString &which) const { return m_layout["decks"].toObject()[which].toString(); }
     QString control(const QString &fn) const { return m_layout["controls"].toObject()[fn].toString(); }
     QString functionOf(const QString &control) const;

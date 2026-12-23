@@ -89,12 +89,12 @@ Column {
                         Txt { id: what; x: 12; width: Math.min(230, parent.width * .32); anchors.verticalCenter: parent.verticalCenter; px: 14; font.weight: Font.DemiBold; color: Rink.strong; text: one.r.name }
                         Txt { id: says; objectName: one.named + "-control"; anchors.left: what.right; anchors.right: shows.left; anchors.margins: 10; anchors.verticalCenter: parent.verticalCenter; px: 13
                               color: one.waits ? Rink.warn : one.r.control ? Rink.ink : Rink.mute
-                              text: one.waits ? (one.r.kind === "level" ? qsTr("Move a fader or knob…") : qsTr("Press a button…")) : one.r.control || qsTr("Not set") }
+                              text: one.waits ? (one.r.kind === "level" ? qsTr("Move a fader or knob…") : one.r.kind === "turn" ? qsTr("Turn the knob…") : qsTr("Press a button…")) : one.r.control || qsTr("Not set") }
                         Item {
                             id: shows
                             anchors.right: set.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
                             width: one.r.kind === "level" ? 110 : 12; height: 12; visible: one.r.control !== "" && !one.waits
-                            Rectangle { visible: one.r.kind !== "level"; objectName: one.named + "-light"; property bool lit: one.r.on; width: 12; height: 12; radius: 6; color: lit ? Rink.ok : Rink.line }
+                            Rectangle { visible: one.r.kind === "button" && !one.r.fn.endsWith(".load"); objectName: one.named + "-light"; property bool lit: one.r.on; width: 12; height: 12; radius: 6; color: lit ? Rink.ok : Rink.line }
                             Rectangle { visible: one.r.kind === "level"; y: 3; width: parent.width; height: 6; radius: 3; color: Rink.line
                                         Rectangle { width: parent.width * one.r.level; height: 6; radius: 3; color: one.r.held ? Rink.acc : Rink.mute } }
                         }
