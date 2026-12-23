@@ -357,6 +357,65 @@ LaneView laneView(const QJsonObject &lane) {
     return {"cued", next[none ? 0 : gone].toObject().value("clip").toString(), none ? QString("Missing") : gone ? QString("Skips %1 missing").arg(gone) : QString("Cued"), gone > 0};
 }
 
+static QJsonObject laneAt(const QJsonObject &channels, const QString &addr) {
+    return channels.value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1)).toObject();
+}
+
+static bool hasSong(const QJsonObject &lane) {
+    if (lane.value("foreground").isObject() || lane.value("suspended").isObject())
+        return true;
+    QJsonArray next = lane.value("waiting").toArray();
+    next << lane.value("background");
+    return std::any_of(next.begin(), next.end(), [](const QJsonValue &e) { return e.toObject().contains("clip") && !e.toObject().value("missing").toBool(); });
+}
+
+HandOver handOverOf(const QString &addr, const QJsonObject &channels) {
+    const QJsonObject lane = laneAt(channels, addr), then = lane.value("then").toObject();
+    HandOver h;
+    if (then.isEmpty())
+        return h;
+    h.addr = addr;
+    h.to = then.value("lane").toString();
+    const QJsonObject other = laneAt(channels, h.to);
+    h.name = other.value("name").toString(h.to);
+    h.beat = then.contains("beat");
+    h.n = then.value(h.beat ? "beat" : "mix").toInt();
+    h.can = hasSong(other);
+    const QString match = lane.value("match").toString();
+    h.onBeat = h.beat && match == "ON";
+    h.how = !h.beat              ? QString(h.n ? "a crossfade" : "at once")
+            : h.onBeat           ? "on the beat"
+            : match == "TEMPO"   ? "a crossfade: tempos too far apart"
+            : match == "SPOTIFY" ? "a crossfade: from Spotify"
+            : match.isEmpty()    ? "on the beat if the songs fit"
+                                 : "a crossfade: no beats known";
+    h.says = h.can ? QString("To %1, %2").arg(h.name, h.how) : h.name + " has no song to play";
+    return h;
+}
+
+HandOver handsOver(const QJsonObject &channels) {
+    HandOver none;
+    none.says = "Nothing plays";
+    for (const QString &c : numericKeys(channels)) {
+        const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
+        QStringList down = numericKeys(layers);
+        std::reverse(down.begin(), down.end());
+        for (const QString &l : down) {
+            const QJsonObject lane = layers.value(l).toObject(), fg = lane.value("foreground").toObject();
+            if (fg.isEmpty() ? !lane.contains("delay") : fg.value("paused").toBool() || fg.value("preview").toBool())
+                continue;
+            const HandOver h = handOverOf(c + "-" + l, channels);
+            if (h.can)
+                return h;
+            if (!h.addr.isEmpty() && none.addr.isEmpty())
+                none = h;
+            else if (none.addr.isEmpty())
+                none.says = "No hand-over set";
+        }
+    }
+    return none;
+}
+
 bool played(const QJsonObject &lane, const QString &clip) {
     if (clip.isEmpty())
         return false;
@@ -475,6 +534,8 @@ QString hearFade(const LaneSong &s) {
 }
 } // namespace
 
+bool goesOn(const QJsonObject &lane) { return lane.value("auto").toBool() && lane.value("then").toObject().isEmpty(); }
+
 QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place, qint64 from) {
     const QList<LaneSong> songs = laneSongs(lane);
     if (ear.isEmpty() || place < 1 || place > songs.size())
@@ -486,8 +547,19 @@ QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place,
     if (streamed(first))
         return {QString("PLAY %1 %2 SEEK %3").arg(ear, RcpLine::quote(first.clip)).arg(p.start)};
     QStringList out{"CLEAR " + ear, hearLoad(ear, first, p) + hearFade(first)};
-    for (qsizetype i = place; i < songs.size() && songs[i].joined && !streamed(songs[i]); ++i)
-        out << hearLoad(ear, songs[i], partOf(lane, songs[i])) + hearJoin(songs[i], 0) + hearFade(songs[i]);
+    // The rest of its mix; on a lane that plays on by itself what comes after it too, and with LOOP the songs before it: one
+    // round, and no more than a few, as all are sent again when the line is moved (#227).
+    constexpr qsizetype Most = 12;
+    const bool on = goesOn(lane);
+    const qsizetype last = on && lane.value("loop").toBool() ? songs.size() + place - 1 : songs.size();
+    for (qsizetype i = place; i < last && out.size() <= Most; ++i) {
+        const LaneSong &s = songs[i % songs.size()];
+        if (!(s.joined || on) || streamed(s))
+            break; // a press, or Spotify, which plays one song at a time
+        if (on && s.missing)
+            continue;
+        out << hearLoad(ear, s, partOf(lane, s)) + hearJoin(s, lane.value("mix").toInteger()) + hearFade(s);
+    }
     return out << "PLAY " + ear;
 }
 
@@ -497,7 +569,7 @@ QStringList hearJoinCommands(const QString &ear, const QJsonObject &lane, int pl
     if (ear.isEmpty() || place < 2 || place > songs.size())
         return {};
     const LaneSong &a = songs[place - 2], &b = songs[place - 1];
-    if ((!b.joined && !lane.value("auto").toBool()) || streamed(a) || streamed(b))
+    if ((!b.joined && !goesOn(lane)) || streamed(a) || streamed(b))
         return {};
     const qint64 mix = lane.value("mix").toInteger();
     const qint64 fade = !b.joined ? mix : b.e.value("delay").toInteger() > 0 ? a.e.value("fade").toInteger() : b.e.value("mix").toInteger();

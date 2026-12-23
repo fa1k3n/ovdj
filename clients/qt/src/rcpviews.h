@@ -21,6 +21,8 @@ struct RcpMessage;
 
 class RcpViews : public QObject {
     Q_OBJECT
+    /// `then` is the lane's hand-over (#220): {to, name, beat, onBeat, n (beats or ms), how, says, can}, empty without one; `with` the
+    /// lanes that start with it.
     /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, shuffle, resume,
     /// mix (ms), show (in In-game and on the deck), played, total, sounds (its song is what the arena hears, or would without
     /// a pause: not one only previewed, nor one that another lane covers),

@@ -177,6 +177,12 @@ body.light .ppad.playing .len{color:var(--home)}
 @media (max-height:799px){.ann b{font-size:28px}}
 .slider{padding:14px 16px}.slider .l{display:flex;justify-content:space-between;font-size:15.5px}.slider .l b{font-weight:700}
 .slider input{width:100%;margin-top:10px;accent-color:var(--acc2)}
+.over{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 16px;text-align:center;border-color:var(--acc);background:var(--annbg)}
+.over b{font-size:20px;font-weight:700;display:flex;align-items:center;gap:11px}.over span{font-size:14px;color:var(--annsub);font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.over:disabled{border-color:var(--line);background:var(--panel);opacity:.5;cursor:default}
+.pad .then{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;align-items:center;gap:5px;max-width:45%;height:24px;padding:0 9px;border-radius:12px;background:color-mix(in srgb,var(--bg) 86%,transparent);color:var(--violet);font-size:13px;font-weight:600}
+.pad .then i{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pad .st.nx{color:var(--violet)}
+.pad:not(.wide) .then i{display:none}
 .stop{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 16px;text-align:center}
 .stop b{font-size:20px;font-weight:700;display:flex;align-items:center;gap:11px}.stop b:before{content:"";width:15px;height:15px;background:var(--text);border-radius:2px}
 .stop span{font-size:14px;color:var(--mute);font-weight:500}
@@ -324,7 +330,7 @@ select.txt{max-width:320px}
 
 @media (max-width:1400px){.brand{width:230px}.right{gap:14px}.score{gap:12px}.score .clk{padding:0 18px}}
 /* A tap always lands on the pad, row or button itself, never on a part of it that a redraw may replace (#12) */
-.pad *,.ppad *,.row *,.ann *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}
+.pad *,.ppad *,.row *,.ann *,.over *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}
 /* Setup › Game type (#49, design/ux/49-gametype-*.png) */
 .gt-now{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 16px}.gt-now:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 9px;border-radius:999px;background:var(--panel2);font-size:14.5px;font-weight:600}
@@ -359,11 +365,12 @@ select.txt{max-width:320px}
   .conn{font-size:0;gap:0}.right{gap:6px}.score{gap:9px}.score .clk{min-width:100px;padding:0 10px}.pen{padding:4px 6px}
   .play{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   .pads{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .side{grid-row:3;grid-column:1;display:grid;grid-template-columns:2fr 1.2fr 1fr;gap:12px}
+  .side{grid-row:3;grid-column:1;display:grid;grid-template-columns:1.6fr 1.3fr 1.1fr 1fr;gap:12px}
   .ann{grid-column:1;grid-row:1;min-height:104px;max-height:none!important}.ann svg{width:34px;height:34px}
-  .stop{grid-column:2;grid-row:1;justify-content:center}
-  .stopnow{grid-column:3;grid-row:1;justify-content:center}.stopnow span{white-space:normal;text-align:center}
-  .slider{grid-column:1/4;display:flex;align-items:center;gap:16px;padding:6px 16px}.slider .l{gap:12px;flex:none}.slider input{margin:0}
+  .over{grid-column:2;grid-row:1;justify-content:center}
+  .stop{grid-column:3;grid-row:1;justify-content:center;padding:10px 8px}.over b,.stop b{font-size:18px;white-space:nowrap}
+  .stopnow{grid-column:4;grid-row:1;justify-content:center}.stopnow span{white-space:normal;text-align:center}
+  .slider{grid-column:1/5;display:flex;align-items:center;gap:16px;padding:6px 16px}.slider .l{gap:12px;flex:none}.slider input{margin:0}
   .ctl .live{display:none}.grip{left:calc(50% + 116px)}
   .foot2{gap:12px;font-size:12px}.foot2 span{white-space:nowrap}.foot2 span:first-child{overflow:hidden;text-overflow:ellipsis}
   .setup{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;padding:16px;gap:14px}
@@ -385,7 +392,10 @@ select.txt{max-width:320px}
   .padcol{overflow-y:auto;gap:9px;touch-action:pan-y}.pads{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .pad{padding:6px 10px 7px;gap:0}.pad b{font-size:calc(var(--padname) - 6px);line-height:1.25}.pad .tr{font-size:calc(var(--padtrack) - 2px);line-height:1.25}.cover.pa{width:32px;height:32px}
   .presets{height:44px}.ppad{padding:0 8px;gap:7px}
-  .side{gap:8px}.ann{min-height:78px;padding:4px}.ann svg{width:26px;height:26px}.ann b{font-size:20px}.ann span,.stop span{font-size:11.5px}
+  .side{gap:8px;grid-template-columns:1.3fr 1fr 1fr}.ann{grid-row:1/3}
+  .over{grid-column:2/4;padding:5px 8px;gap:0}.over b{font-size:16px;gap:7px}.over b svg{width:17px;height:17px}.over span{font-size:11.5px;white-space:nowrap}
+  .stop{grid-column:2;grid-row:2}.stopnow{grid-column:3;grid-row:2}
+  .ann{min-height:78px;padding:4px}.ann svg{width:26px;height:26px}.ann b{font-size:20px}.ann span,.stop span{font-size:11.5px}
   .ann.on span{white-space:normal;line-height:1.2}
   .stop{padding:8px 4px}.stop b{font-size:16px;gap:7px;white-space:nowrap}.stop b:before{width:12px;height:12px}.stopnow{padding:8px 4px}.stopnow span{display:none}
   .slider{display:none}

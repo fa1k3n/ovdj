@@ -7,7 +7,7 @@ import Puckspin.Core
 // tracks known, found by every word typed or by a link; the one picked has its own in and out points and its own level,
 // which belong to the song on the server and go with it to every lane it is added to (POINTS, GAIN). It is heard on the
 // first lane that plays nothing for the arena, from the line, and changes nothing there. The part chosen is dragged from
-// the editor onto a lane in the column between them, or E adds it to the lane with the ring.
+// the editor onto a lane in the column between them, or E adds it to the lane chosen, whose edge glows.
 Item {
     id: v
     objectName: "view-tracks"
@@ -136,7 +136,7 @@ Item {
         if (!picked) return
         if (ring) return RcpViews.add(ring, picked)
         AppSettings.mediaLanes = true
-        RcpViews.toast(qsTr("Click a lane first: it gets the ring, and E adds to it"))
+        RcpViews.toast(qsTr("Click a lane first: its edge lights up, and E adds to it"))
     }
 
     focus: true
@@ -196,8 +196,8 @@ Item {
                     objectName: "media-menu-" + modelData.addr
                     property string text: modelData.name
                     width: ListView.view.width; height: 36; radius: 7; color: pickOne.containsMouse ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
-                    Rectangle { x: 10; width: 4; height: 18; anchors.verticalCenter: parent.verticalCenter; radius: 2; color: Rink.lane(parent.modelData.color) }
-                    Txt { x: 24; width: parent.width - 30; height: parent.height; text: parent.modelData.name; px: 14; color: Rink.strong }
+                    RcpIcon { objectName: parent.objectName + "-icon"; x: 9; anchors.verticalCenter: parent.verticalCenter; size: 19; stroke: 2; name: parent.modelData.icon; color: Rink.lane(parent.modelData.color) }
+                    Txt { x: 38; width: parent.width - 44; height: parent.height; text: parent.modelData.name; px: 14; color: Rink.strong }
                     MouseArea { id: pickOne; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { const to = parent.modelData.addr; menu.close(); RcpViews.add(to, v.picked) } }
                 }
             }
@@ -298,12 +298,16 @@ Item {
                         PlayingMark { id: bars; objectName: lane.objectName + "-playing"; visible: !!lane.s.sounds && !lane.aimed; px: 9; tint: lane.tint; moving: !lane.s.paused; anchors.verticalCenter: parent.verticalCenter }
                     }
                 }
-                Rectangle {
+                // the lane that E adds to: its edge glows (#237)
+                Item {
                     objectName: lane.objectName + "-ring"
                     visible: lane.ringed
-                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 9
-                    width: 20; height: 20; radius: 10; color: Qt.alpha(Rink.panel, .8); border.width: 2; border.color: Rink.strong
-                    Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Rink.strong }
+                    anchors.fill: parent
+                    Repeater {
+                        model: [[-1, .22], [0, .45], [2, 1], [4, .4], [6, .16]] // how far in, and how strong
+                        Rectangle { required property var modelData
+                                    anchors.fill: parent; anchors.margins: modelData[0]; radius: 12 - modelData[0]; color: "transparent"; border.width: 2; border.color: Qt.alpha(Rink.acc, modelData[1]) }
+                    }
                 }
                 LaneHead {
                     id: on
@@ -315,7 +319,7 @@ Item {
             }
         }
         Txt { id: how; x: 6; anchors.bottom: parent.bottom; width: parent.width - 12; px: 12; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.15
-              text: qsTr("Click a lane for the ring: E adds to it.") }
+              text: qsTr("Click a lane to choose it: E adds to it.") }
     }
 
     // ---- the song picked, as an editor
@@ -497,7 +501,7 @@ Item {
                 font.family: Rink.font; font.pixelSize: 13; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.2
                 textFormat: Text.StyledText // our own words alone, never a song's (DC-13)
                 function key(k) { return "<b><font color=\"" + Rink.strong + "\">" + k + "</font></b>" }
-                text: qsTr("Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane with the ring.")
+                text: qsTr("Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane chosen.")
                       .arg(key("I")).arg(key("O")).arg(key("Alt")).arg(key("E"))
             }
         }

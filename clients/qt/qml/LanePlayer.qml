@@ -35,9 +35,9 @@ QtObject {
         if (going && from && from.addr === opened) {
             const f = find(from.place), sec = RcpViews.playhead(opened, lane.preview)
             // the songs of its mix from there; on a lane that plays on by itself (AUTO) all of them, and round again (#227)
-            const all = !f ? [] : lane.auto ? lane.mixes.reduce((a, m) => a.concat(m.songs), []) : lane.mixes[f.mix].songs
+            const all = !f ? [] : lane.goesOn ? lane.mixes.reduce((a, m) => a.concat(m.songs), []) : lane.mixes[f.mix].songs
             const n = f ? all.findIndex(x => x.place === from.place) : 0
-            const s = all.slice(n).concat(lane.auto ? all.slice(0, n) : []).find(x => x.clip === lane.preview && sec > x.start - .1 && sec < x.end + .1)
+            const s = all.slice(n).concat(lane.goesOn ? all.slice(0, n) : []).find(x => x.clip === lane.preview && sec > x.start - .1 && sec < x.end + .1)
             if (s) return { place: s.place, sec: Math.max(s.start, Math.min(s.end, sec)) }
         }
         const f = line && line.addr === opened ? find(line.place) : null

@@ -68,6 +68,8 @@ public:
     bool sized() const;
     QVariantList keys() const;
     QVariantList functions() const;
+    /// The lane a shortcut key has now ("1-60"), or "".
+    Q_INVOKABLE QString laneOn(int key) const;
     DeckDevice *device() const { return m_device; }
 
     // ---- the deck editor (#88) ----

@@ -120,6 +120,27 @@ struct LaneView {
     bool gone = false;
 };
 LaneView laneView(const QJsonObject &lane);
+/// One lane going over to another (#220): `LANE SET addr THEN to …`, as the lane at `addr` says it.
+struct HandOver {
+    /// Empty without a hand-over.
+    QString addr, to;
+    /// The other lane's name.
+    QString name;
+    /// It is set to go over on the beat, and whether it will: two songs that do not fit cross over as any other.
+    bool beat = false, onBeat = false;
+    /// How long: beats, or ms.
+    int n = 0;
+    /// The other lane has a song: a press can do it, once the lane plays.
+    bool can = false;
+    /// How, and why not on the beat: "on the beat", "a crossfade: tempos too far apart".
+    QString how;
+    /// The button's line: "To Break music, on the beat", or why it is gray.
+    QString says;
+};
+/// What lane `addr` is set to do, whatever it plays.
+HandOver handOverOf(const QString &addr, const QJsonObject &channels);
+/// What a press of Hand over does now: of the lanes that play, the one on top that can.
+HandOver handsOver(const QJsonObject &channels);
 /// Has the lane played this clip already (its cover is gray then)?
 bool played(const QJsonObject &lane, const QString &clip);
 /// The game clock within its period: `clock` is the total time ("27:00" is 7:00 into the 2nd period).
@@ -143,6 +164,9 @@ QPair<QString, QString> presetIcon(const QString &name);
 /// A lane's pictogram and colour: the lane's own (`icon`, `color`, #49), else picked by its name (a colour's name
 /// then, such as "violet"; a lane's own colour is "#rrggbb"). An icon is a built-in name or SVG path data.
 QPair<QString, QString> lookOf(const QJsonObject &lane);
+
+/// AUTO plays the lane's next song when one ends; where a hand-over is set the other shortcut comes instead (#220).
+bool goesOn(const QJsonObject &lane);
 
 /// The songs of a lane in the order it plays them from the start (as GAMETYPE GET gives them): Played oldest first
 /// (st "x"), the song playing or paused or covered ("p"), the cue ("n"), what waits ("w"). `entry` is the song's
