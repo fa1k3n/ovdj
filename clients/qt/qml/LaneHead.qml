@@ -26,6 +26,8 @@ Grip {
         lane.dy = 0
     }
     onBegan: { startY = mapToItem(column, from.x, from.y).y; songsX = songs ? songs.contentX : 0 }
+    // the button let go of after a double click is no click more: that one would take the focus from the field it opened (#290)
+    onDoubleClicked: given = true
     onSlid: by => songs.contentX = Math.max(0, Math.min(songs.contentWidth - songs.width, songsX - by))
     onLifted: {
         lane.grip = head

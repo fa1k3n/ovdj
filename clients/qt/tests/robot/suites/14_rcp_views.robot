@@ -1575,3 +1575,39 @@ The Song List Is Filtered, And The Filter Is Seen
     Click    plan-filter
     Type Into    plan-search    ${EMPTY}
     RCP Send    CLEAR 1-30 PLAN 1
+
+A Lane Is Renamed By A Double Click On Its Name
+    [Tags]    DC-61    DC-62
+    [Teardown]    Click    plan-view-covers
+    # in the covers (#290): the field stays when the button is let go of, and Enter keeps what is written
+    Go To    planning
+    Click    plan-view-covers
+    ${before}=    Get Property    plan-1-60    title
+    Double Click    plan-1-60-head
+    Sleep    300ms
+    Should Be Visible    plan-1-60-name
+    Item Property Should Be    plan-1-60-name    activeFocus    true
+    Type Into    plan-1-60-name    Our goal
+    Press Key    Return    item=plan-1-60-name
+    Should Not Be Visible    plan-1-60-name
+    Item Property Should Be    plan-1-60    title    Our goal
+    Go To    in-game
+    Text Should Contain    rcp-pad-1-60    Our goal
+    # Esc goes back to the name it had
+    Go To    planning
+    Double Click    plan-1-60-head
+    Sleep    300ms
+    Type Into    plan-1-60-name    Not this
+    Press Key    Escape    item=plan-1-60-name
+    Should Not Be Visible    plan-1-60-name
+    Item Property Should Be    plan-1-60    title    Our goal
+    # and in the timeline
+    Click    plan-view-timeline
+    Double Click    tl-1-60-title
+    Sleep    300ms
+    Should Be Visible    tl-1-60-name
+    Type Into    tl-1-60-name    ${before}
+    Press Key    Return    item=tl-1-60-name
+    Should Not Be Visible    tl-1-60-name
+    Click    plan-view-covers
+    Item Property Should Be    plan-1-60    title    ${before}
