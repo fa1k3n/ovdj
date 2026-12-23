@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `17fc37d` (2026-12-23).
+The steps are written for main at `34802d2` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `17fc37d` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `34802d2` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -511,7 +511,7 @@ Needs: the standard game.
    says "nothing cued", and **In-game** still shows the song as **CUED** (known fault, [#217](https://github.com/fa1k3n/ovdj/issues/217)). Move it back
    and press again. → It plays.
 6. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
-   RCP terminal has `101 WARNING` with the reason. The screens do not show it (known fault, [#218](https://github.com/fa1k3n/ovdj/issues/218)). Move them back.
+   message says "Break music stopped: none of its songs can be played". Move them back.
 
 ### A27. The RCP terminal
 
@@ -598,9 +598,13 @@ to write.
     with the headphones button off.
 11. In **Set list**, press Play on a lane. → The arena hears it. Stop it, press the headphones button, and press Play again. →
     Only you hear it. Press the headphones button again.
-12. Pull out the headphones' sound card, if it is the USB one, while you listen to a song. → A line says "Listening ended: …" with
+12. Give three songs on **Break music** an end after 10 seconds (A15), take the others off it, and see that **Plays on by
+    itself** and **Repeat** are on (A12). Press the headphones button and **Break music** in In-game. → You hear all three after
+    each other, and then silence: one round. The arena hears nothing, and the shortcut still says **CUED**. Press the headphones
+    button again.
+13. Pull out the headphones' sound card, if it is the USB one, while you listen to a song. → A line says "Listening ended: …" with
     the reason. Nothing goes to the arena. Put it back.
-13. Give the headphones the same output as the arena and restart. → The box does not start. The log says the line, and that the
+14. Give the headphones the same output as the arena and restart. → The box does not start. The log says the line, and that the
     headphones need an output of their own. Put it right.
 
 ### A31. Compare two songs, and hear a transition **[HW]**
@@ -701,54 +705,59 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 
 ### A38. A goal song hands over to the break music
 
-Covers: RP-136
-Needs: the standard game. The screens have no button for this yet (PR #230), so you write it in the RCP terminal (A27). `1-60` is
-Home goal, `1-20` Break music, `1-40` Penalty and `2-10` Crowd SFX. When a shortcut has no songs left, click a song on its lane in
-**Set list**: that one is next.
+Covers: DC-97, DC-98, DC-99, RP-136
+Needs: the standard game. When a shortcut has no songs left, click a song on its lane in **Set list**: that one is next.
 
-1. Write `LANE SET 1-60 THEN 1-20 MIX 4000`. → 202.
-2. Press **Break music**. After 10 seconds, press **Home goal**. After 10 more, write `PLAY 1-60 THEN`. → The goal song fades out
-   over 4 seconds while the break music fades in. It goes on where it was.
-3. Press **Stop music**. Give the next goal song an end after 15 seconds (A15). Press **Home goal** and wait. → Near its end it
+1. Look at **Hand over** in **In-game**, above **Stop music**. → It is gray and says "Nothing plays". Press **Home goal**. → "No
+   hand-over set". Press **Stop music**.
+2. In **Game type**, click **Home goal**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen. The
+   row of Home goal has an arrow and "Break music". The question **When a song ends** is gone.
+3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Hand over says "To
+   Break music, a crossfade".
+4. After 10 more seconds, press **Hand over**. → The goal song fades out over 4 seconds while the break music fades in. It goes on
+   where it was.
+5. Press **Stop music**. Give the next goal song an end after 15 seconds (A15). Press **Home goal** and wait. → Near its end it
    goes over to the break music by itself.
-4. Press **Stop music**. Take all songs off **Break music** in **Set list**, and press **Home goal**. → The song ends as usual.
-   The terminal has `101 WARNING`: there is nothing to hand over to. The screens do not show it (known fault,
-   [#218](https://github.com/fa1k3n/ovdj/issues/218)).
-5. Put songs on Break music. Save the session, restart the box, and write `LANE LIST 1`. → Home goal still has
-   `THEN 1-20 MIX 4000`.
-6. Write `LANE SET 1-60 THEN OFF`.
+6. In **Set list**, look at the lane **Home goal**, in the covers and in the timeline. → A small arrow beside its name. Hold the
+   mouse over it. → "To Break music, a crossfade".
+7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → Hand over is gray and says "Break music has
+   no song to play". The song ends as usual, and a message says that there is nothing to go over to.
+8. Put songs on Break music. In **Game type**, press **Save as…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
+   over to**. → "unsaved changes". Load **UAT hand over** again. → Home goal goes over to Break music.
+9. Restart the box. → It still does. Choose **Nothing**.
 
 ### A39. A hand-over on the beat
 
-Covers: RP-134, RP-135, RP-138
+Covers: DC-97, DC-98, RP-134, RP-135, RP-138
 Needs: A38. Nobody has heard this yet, so listen well: with good headphones or loudspeakers.
 
 1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM
    apart. Put each as the next song on its lane.
-2. Write `LANE SET 1-60 THEN 1-20 BEAT 8`, and then `INFO 1-60`. → In the answer stands `"match":"ON"`. If it says `"NO BEATS"` or
-   `"TEMPO"`, try two others.
-3. Press **Home goal**. After 15 seconds, write `PLAY 1-60 THEN`. → The break song comes in on a beat. For 8 beats you hear both,
-   and their beats fall together, like one drummer. No beat is doubled.
+2. In **Game type**, click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**. → "The
+   songs that are next: on the beat". If it says "a crossfade" and why, try two others.
+3. Press **Home goal** in **In-game**. → Hand over says "To Break music, on the beat", with the sign of a beat. After 15 seconds,
+   press **Hand over**. → The break song comes in on a beat. For 8 beats you hear both, and their beats fall together, like one
+   drummer. No beat is doubled.
 4. Listen to the break song after that. → Its pitch is right the whole time, not higher or lower. It goes back to its own tempo
    without a jump.
 5. Do it again and let the goal song come to its end by itself. → It goes over on the beat, and starts on a bar.
 6. Try three more pairs. Write down the songs, and those where the beats do not fall together.
-7. Put a break song next that is much faster or slower, and write `INFO 1-60`. → `"match":"TEMPO"`. The hand-over is an ordinary
-   crossfade.
-8. Write `LANE SET 1-60 THEN OFF`.
+7. Put a break song next that is much faster or slower, and press **Home goal**. → Hand over says "a crossfade: tempos too far
+   apart". Press it. → An ordinary crossfade.
+8. Choose **Nothing** under **Goes over to**.
 
 ### A40. One press starts several shortcuts
 
-Covers: RP-137
+Covers: DC-98, RP-137
 Needs: A38, a sound on **Crowd SFX** and a song on **Penalty**.
 
-1. Write `LANE SET 1-60 WITH 2-10 1-40`. → 202.
-2. Press **Home goal**. → The goal song, the crowd and the penalty song start together. None of them stops another.
+1. In **Game type**, click **Home goal**. Under **A press also starts**, press **Crowd SFX** and **Penalty**. → Both are lit.
+2. In **In-game**, press **Home goal**. → The goal song, the crowd and the penalty song start together. None of them stops another.
 3. Press **Penalty**. → Only that one stops. Press **Stop music**. → All go silent.
 4. Press **Home goal** again. → The crowd sounds again: a sound effect keeps its sound. Penalty had only one song, so the other
-   two start without it. The terminal has `101 WARNING`: "Penalty did not start with Home goal: it has no song to play". The
-   screens do not show it (known fault, [#218](https://github.com/fa1k3n/ovdj/issues/218)).
-5. Write `LANE SET 1-60 WITH OFF`.
+   two start without it. A message says "Penalty did not start with Home goal: it has no song to play".
+5. In **Game type**, press **Crowd SFX** and **Penalty** under **A press also starts** again. → Neither is lit. Home goal starts
+   alone.
 
 ### A41. The list of what was played
 
@@ -787,6 +796,28 @@ Needs: A41.
 4. In **Sessions**, press **New game**. → The dot is gone, and songs are written down again.
 5. Switch it on, and restart the box. → Songs are written down again.
 6. Press **Check**. → Nothing was changed.
+
+### A43. Arrange In-game yourself
+
+Covers: DC-106
+Needs: the standard game, and a sound effect (A6).
+
+1. In **Game type**, press **Arrange In-game…**. → In-game opens with a block for each shortcut, the sound effects together,
+   **Announce**, **Hand over**, **Stop music** and **Stop now**.
+2. Drag **Announce** onto **Home goal**. → They trade places. Nothing plays.
+3. Pull the corner of **Away goal** to make it smaller, and then drag it to a free place. → A frame shows where it will be. It
+   cannot cover another block, and it does not get too small to press.
+4. Press **Cancel**. → In-game is as before.
+5. Do steps 1 to 3 again and press **Done**. → In-game is as you arranged it. Press **Home goal**, **Announce** and **Stop music**.
+   → They do what they did before. **Game type** says "unsaved changes".
+6. Open the Game sheet or make the window low. → Every button is still there, and can be pressed.
+7. In **Game type**, press **Save as…** and save it as `UAT arranged`. Restart Puckspin. → In-game is still as you arranged it.
+8. Press **+ Add shortcut**. → In In-game it is in a free place. If there was no room for it, In-game has the standard layout, and
+   nothing is missing. Remove the shortcut again.
+9. Load **Standard**. → The standard layout. Load **UAT arranged**. → Yours.
+10. Play a song, press **Arrange In-game…** and then **Esc**. → It should close as with Cancel, and the music go on. Today the music
+    stops, and it stays open (known fault, [#255](https://github.com/fa1k3n/ovdj/issues/255)). Press **Cancel**.
+11. Press **Arrange In-game…**, **Standard layout** and **Done**. → All is back.
 
 ---
 
@@ -846,7 +877,7 @@ Needs: B1.
 Covers: SD-24, SD-26
 Needs: B1.
 
-1. In **Setup › Stream Deck**, click the empty key in the second row and choose **Shortcut**. → The key on the deck changes at once.
+1. In **Setup › Stream Deck**, click an empty key in the last row and choose **Pause**. → The key on the deck changes at once.
 2. Drag one key onto another. → They change places, on the deck too.
 3. Read the list of what a key can do. → No score, no clock, no period and no new game.
 4. Press **−** beside **Columns** twice. → The last two columns on the deck go dark.
@@ -887,6 +918,32 @@ Needs: Companion on the box's computer. Switch **Stream Deck** off in Puckspin f
 2. Add a trigger that sends `PING` every 5 seconds.
 3. Make a button that sends `PLAY 1-60` and one that sends `STOP 1-60 MIX 800`, both with `\r\n` at the end.
 4. Press them. → The goal song plays and stops. Puckspin shows it within a second.
+
+### B9. Hand over from the deck **[HW]**
+
+Covers: SD-29, SD-30
+Needs: B1 and the songs of A38. On another deck than the XL, first give a key **Hand over** (B5).
+
+1. Press **Standard layout** in **Setup › Stream Deck**. → The XL has **Hand over** in the second row, beside **Stop now**. It is gray.
+2. In the editor, click the first key. → Under the keys stands **Home goal**, with what it goes over to and what a press also
+   starts.
+3. Choose **Break music** under **Goes over to**. → In **Game type**, Home goal has the same.
+4. Press **Home goal** on the deck. → The key **Hand over** says "Fade · Break music". Press it. → The song goes over to the break
+   music, and the key is gray again.
+5. With two songs that fit (A39), choose **On the beat** and do it again. → The key says "Beat · Break music".
+6. Choose **Nothing**.
+
+### B10. The keys go with the game type **[HW]**
+
+Covers: SD-31
+Needs: B1.
+
+1. In **Setup › Stream Deck**, drag **Stop music** onto **Pause**. → **Game type** says "unsaved changes".
+2. Save it as `UAT keys`. Then press **Standard layout** in **Setup › Stream Deck**. → The deck has its first layout.
+3. In **Game type**, press **Load…** and choose **UAT keys**. → The preview says "The Stream Deck's keys change too." Load it. → The
+   two keys have traded places again.
+4. Load **Standard**, which has no keys of its own. → The keys stay as they are.
+5. Press **Standard layout**.
 
 ---
 
@@ -1001,6 +1058,32 @@ Needs: an iPhone or iPad with Safari, or Android with Chrome.
 4. Pinch, double-tap and drag the page. → It does not zoom or slide away.
 5. Read the note about **Auto-Lock**, and press **OK**. Reload. → It does not come back.
 6. Turn off Wi-Fi on the phone for 15 seconds. → "The box is not found…" and **Look again**. Turn it on. → It comes back.
+
+### C10. Hand over from the screen **[HW]**
+
+Covers: RW-34
+Needs: C1. On the desk, Home goal goes over to Break music, and a press of it also starts Crowd SFX and Penalty (A38, A40). Take
+all songs off **Penalty**.
+
+1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
+2. Press **Home goal**. → The song and the crowd start together. A message says that Penalty did not start. The shortcut has a small
+   arrow, and Break music says **NEXT**.
+3. Read **Hand over**. → "To Break music", and how, the same as on the desk. Press it. → The song goes over, and the desk shows it
+   too.
+4. On the desk, choose **Nothing** under **Goes over to**. Press **Home goal** on the screen. → Hand over is gray: "No hand-over
+   set".
+
+### C11. The songs' own covers **[HW]**
+
+Covers: RW-36
+Needs: C1, a song with a cover and one without. For step 3: Spotify (A32).
+
+1. Put the song with a cover on **Home goal**, and the one without on **Away goal**. → On the screen, Home goal has the song's own
+   cover after a moment. Away goal has a made-up picture.
+2. Play **Home goal**. → The cover is beside the song's name at the top too. Press other shortcuts while covers are still coming.
+   → They play at once.
+3. Put a Spotify song on **Penalty**. → Its cover and its real title, not "Spotify track".
+4. Load the session `UAT` again.
 
 ---
 
@@ -1317,10 +1400,10 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
 
 1. In Puckspin, put **One Man Up** (128 BPM) on **Home goal** and **Fresh Ice** (126 BPM) on **Break music**, and click each so
    that it is next. They are sample songs of the kit.
-2. In the RCP terminal, write `LANE SET 1-60 THEN 1-20 BEAT 8` and then `INFO 1-60`. → `"match":"ON"`. If it says something else,
-   wait a few minutes: the Pi may still be measuring the songs.
-3. Press **Home goal**. After 15 seconds, write `PLAY 1-60 THEN`. → The beats fall together. The sound has no cracks and no gaps,
-   during the 16 beats and after.
+2. In **Game type**, click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**. → "The
+   songs that are next: on the beat". If it says that no beats are known, wait a few minutes: the Pi may still be measuring the songs.
+3. Press **Home goal**. After 15 seconds, press **Hand over**. → The beats fall together. The sound has no cracks and no gaps,
+   during the 8 beats and after.
 4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj`.
 
 ---
@@ -1524,6 +1607,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A40 | One press starts several shortcuts | laptop | |
 | A41 | The list of what was played | laptop | |
 | A42 | A private session | laptop | |
+| A43 | Arrange In-game yourself | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -1532,6 +1616,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B6 | A key with your own commands | laptop, deck [HW] | |
 | B7 | The Headphones key | laptop, deck, headphones [HW] | |
 | B8 | Bitfocus Companion | laptop, Companion [HW] | |
+| B9 | Hand over from the deck | laptop, deck [HW] | |
+| B10 | The keys go with the game type | laptop, deck [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
@@ -1541,6 +1627,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C7 | The look of the screen | laptop, phone or tablet [HW] | |
 | C8 | The Game sheet on the screen | laptop, phone or tablet, a day with games [HW] | |
 | C9 | As an app, in both directions | laptop, phone or tablet [HW] | |
+| C10 | Hand over from the screen | laptop, phone or tablet [HW] | |
+| C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
 | D1 | Pair the desk with the box | box, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | box, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | box, laptop, microphone [HW] [2 PC] | |
