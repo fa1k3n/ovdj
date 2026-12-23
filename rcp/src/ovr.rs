@@ -342,6 +342,10 @@ fn secs(clock: &str) -> u32 {
     clock.split_once(':').map_or(0, |(m, s)| m.parse::<u32>().unwrap_or(0) * 60 + s.parse::<u32>().unwrap_or(0))
 }
 
+/// The number of an overtime here, and of the shots after it one more, however many periods the game has: what they are
+/// in the game is for its format to say ([`crate::game::Format`]).
+pub const OVERTIME: u32 = 4;
+
 /// `1st period` → 1, `Overtime` → 4, shots after the game → 5.
 fn period_of(s: &str) -> Option<u32> {
     let l = s.to_ascii_lowercase();
@@ -349,10 +353,10 @@ fn period_of(s: &str) -> Option<u32> {
         return l.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok();
     }
     if l.contains("overtime") {
-        return Some(4);
+        return Some(OVERTIME);
     }
     if l.contains("shot") || l.contains("shootout") {
-        return Some(5);
+        return Some(OVERTIME + 1);
     }
     None
 }

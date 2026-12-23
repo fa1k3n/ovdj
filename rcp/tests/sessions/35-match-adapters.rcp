@@ -63,7 +63,7 @@ ovr page ../ovr/events-live-1.html
 < ...
 # The two disagree about the score: both are told, and the teams are the OVR game's.
 < 101 MATCHINFO
-< {"score":{"home":1,"away":1},"period":1,"clock":"10:00","left":"10:00","running":null,"overtime":null,"final":false,"timeouts":{"home":0,"away":0},"penalties":[],"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"gametime":{"adapter":null,"state":null},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":0,"away":1}},"mismatch":true}
+< {"score":{"home":1,"away":1},"period":1,"clock":"10:00","left":"10:00","running":null,"overtime":null,"format":{"name":"Seniors","periods":3,"length":"20:00","intermission":"15:00","overtime":"open","shootout":true},"final":false,"timeouts":{"home":0,"away":0},"penalties":[],"home":{"name":"Testby HC","code":"TBY"},"away":{"name":"Provstads IF","code":"PRV"},"gametime":{"adapter":null,"state":null},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":0,"away":1}},"mismatch":true}
 # A team by hand too, until OVR's next page.
 > MATCH SET HOMENAME "Hemby HC"
 < 202 MATCH OK

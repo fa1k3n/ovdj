@@ -1376,6 +1376,48 @@ Sessions Set The Teams By Hand And List Them
     Text Should Contain    session-0-info    song
     Take Screenshot    sessions-teams
 
+A Game Is Played In The Format Of Its League
+    [Tags]    DC-118
+    [Teardown]    Run Keywords    RCP Send    MATCH FORMAT USE Seniors    AND    RCP Send    MATCH SET PERIOD 0
+    Go To    sessions
+    Text Should Be    format-says    3 periods of 20 min, then overtime and a shootout. Intermission 15 min.
+    Click    format-1
+    RCP Log Should Contain    → MATCH FORMAT USE F14
+    Text Should Be    format-says    2 periods of 20 min, then overtime and a shootout. Intermission 15 min.
+    # Next period counts to the second, then it is overtime, and no further
+    RCP Send    MATCH SET PERIOD 1
+    Go To    in-game
+    Click    rcp-score
+    Text Should Be    rcp-period-next    Next period
+    Click    rcp-period-next
+    RCP Log Should Contain    → MATCH SET PERIOD 2
+    Text Should Be    rcp-period-next    Overtime
+    Take Screenshot    format-overtime
+    Click    rcp-period-next
+    RCP Log Should Contain    → MATCH SET PERIOD 3
+    Should Not Be Visible    rcp-period-next
+    Text Should Contain    rcp-period    Overtime
+    Click    rcp-score
+    # the venue's own, made and used at once, then taken away
+    Go To    sessions
+    Click    format-own
+    Type Into    format-name    U12 cup
+    Click    format-periods-2
+    Type Into    format-length    15
+    Type Into    format-break    10
+    Click    format-over-none
+    Click    format-shoot-none
+    Take Screenshot    format-own
+    Click    format-save
+    RCP Log Should Contain    → MATCH FORMAT SAVE "U12 cup" PERIODS 2 LENGTH 15:00 INTERMISSION 10:00 OVERTIME NONE SHOOTOUT OFF
+    Text Should Be    format-says    2 periods of 15 min. Intermission 10 min.
+    Text Should Be    format-3    U12 cup 2 × 15
+    Take Screenshot    format-chosen
+    Click    format-change
+    Click    format-remove
+    RCP Log Should Contain    → MATCH FORMAT REMOVE "U12 cup"
+    Should Not Be Visible    format-3
+
 Settings Choose What Feeds The Match And The Game On OVR
     [Tags]    DC-48    DC-81
     Go To Setup    game

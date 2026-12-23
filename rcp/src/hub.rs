@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, streams, track_json};
-use crate::game::Game;
+use crate::game::{Format, Game};
 use crate::gametype;
 use crate::grid::Grid;
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp};
@@ -334,6 +334,7 @@ impl Hub {
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
         audio.extend(state::apply_pfl(&mut self.core, st.pfl));
         let adapters = st.adapters();
+        self.game.formats = st.formats.clone();
         self.core.points = st.points;
         (self.core.check, self.core.uncovered) = (st.check, st.uncovered);
         audio.extend(state::apply_gains(&mut self.core, &st.gains));
@@ -388,6 +389,7 @@ impl Hub {
         }
         let saved = |t: &Option<crate::ovr::Team>| t.as_ref().map(state::SavedTeam::from);
         (self.manual.home, self.manual.away) = (saved(&self.game.hand.0), saved(&self.game.hand.1));
+        self.manual.format = Some(&self.game.format).filter(|f| **f != Format::default()).cloned();
         state::show(&self.core, &self.manual)
     }
 
@@ -403,6 +405,7 @@ impl Hub {
             mixer: state::mixer(&self.core),
             pfl: state::pfl(&self.core),
             adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata }),
+            formats: self.game.formats.clone(),
             ovr: None,
             points: self.core.points.clone(),
             gains: self.core.gains.clone(),
@@ -942,7 +945,7 @@ impl Hub {
                     }
                     // The teams stay: a new game, mostly the same teams (#77).
                     let m = &file.show.match_;
-                    file.show.match_ = SavedMatch { home: m.home.clone(), away: m.away.clone(), ..SavedMatch::default() };
+                    file.show.match_ = m.next();
                 }
                 self.replace(&file.show, now, fx);
                 self.session = Some(file.name);
@@ -959,7 +962,7 @@ impl Hub {
                 for l in show.lanes.values_mut().flat_map(|l| l.values_mut()) {
                     *l = state::restart(l);
                 }
-                show.match_ = SavedMatch { home: show.match_.home.clone(), away: show.match_.away.clone(), ..SavedMatch::default() };
+                show.match_ = show.match_.next();
                 self.replace(&show, now, fx);
                 Ok(Reply::Ok)
             }
@@ -983,7 +986,7 @@ impl Hub {
                     }
                 }
                 // The match from 0–0; the teams set by hand stay (#77).
-                show.match_ = SavedMatch { home: show.match_.home.clone(), away: show.match_.away.clone(), ..SavedMatch::default() };
+                show.match_ = show.match_.next();
                 self.replace(&show, now, fx);
                 self.session = None;
                 self.base = state::fingerprint(&self.show());
@@ -2190,6 +2193,27 @@ mod tests {
         h.line(id, "PLAY 1-60 goals/a", 10);
         assert!(h.failed_take(lane, 1, 20).lines.is_empty());
         assert!(lines(&h.failed_take(lane, 2, 20))[1].contains("FAILED"));
+    }
+
+    /// The format is the game's, as the teams are: over a restart, into the next game, and in a session's file. The
+    /// venue's own are the server's. One as before it was there is not written, so that no saved session changed.
+    /// Requirements: RP-151.
+    #[test]
+    fn the_game_format_is_kept_with_the_game() {
+        let mut hub = Hub::new(crate::script::standard());
+        let id = hub.connect();
+        assert!(!hub.state_json().contains("format"));
+        assert_eq!(lines(&hub.line(id, "MATCH FORMAT SAVE U12 PERIODS 2 LENGTH 15:00", 0)), ["202 MATCH OK"]);
+        hub.line(id, "SESSION SAVE Cup", 0);
+        hub.line(id, "MATCH GAME 7", 0);
+        hub.line(id, "SESSION RESTART", 0);
+        assert_eq!(hub.game.format.name, "U12");
+        let mut again = Hub::new(crate::script::standard());
+        again.restore(serde_json::from_str(&hub.state_json()).unwrap());
+        assert_eq!((again.game.format.clone(), again.game.formats.len()), (hub.game.format.clone(), 1));
+        hub.line(id, "MATCH FORMAT USE Seniors", 0);
+        hub.line(id, "SESSION LOAD Cup FRESH", 0);
+        assert_eq!((hub.game.format.periods, hub.game.format.length), (2, 900));
     }
 
     /// A score that is not OVR's is saved while OVR gives the match data, and no player's name with it.
