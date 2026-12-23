@@ -613,11 +613,55 @@ A Song Is Found And Dragged To A Pad
     Text Should Be    plan-1-30-0    › Away Horn
     RCP Send    CLEAR 1-30 1
 
+Lanes Are In Groups, And One Is Dragged To Another
+    [Tags]    DC-117
+    Go To    planning
+    Text Should Be    plan-rule    Lanes in the same group take turns. Groups play together.
+    Text Should Be    plan-group-1    Music
+    Text Should Be    plan-group-2    Effects
+    # a sound effect: a lane of the second group that loops
+    Click    plan-add-2
+    RCP Log Should Contain    → LANE ADD 2-20 "New sound" LOOP ON
+    Should Be Visible    plan-2-20
+    Press Key    Escape
+    # with its song from the effects to the music, over Power play
+    RCP Send    LOADBG 2-20 sfx/make-some-noise
+    Drag And Hold    plan-2-20-head    plan-1-30-head
+    Should Be Visible    plan-pad-ghost
+    Sleep    0.4s
+    Take Screenshot    groups-drag
+    Let Go    plan-2-20-head
+    RCP Log Should Contain    → LANE MOVE 2-20 1-35
+    Should Be Visible    plan-1-35
+    Should Not Be Visible    plan-2-20
+    Text Should Be    plan-1-35-0    › Make Some Noise
+    Take Screenshot    groups-setlist
+    # and back in the timeline
+    Click    plan-view-timeline
+    Text Should Be    tl-group-2    Effects
+    Drag    tl-1-35-title    tl-2-10-title
+    RCP Log Should Contain    → LANE MOVE 1-35 2-5
+    Should Not Be Visible    tl-1-35
+    Take Screenshot    groups-timeline
+    Click    plan-view-covers
+    # Game type has the same headings
+    Go To    gametype
+    Text Should Be    gt-group-1    Music
+    Should Be Visible    gt-pad-2-5
+    Take Screenshot    groups-gametype
+    RCP Send    LANE REMOVE 2-5
+    # held at the upper edge the list scrolls back up; Esc leaves the lane where it was
+    Go To    planning
+    Drag And Hold    plan-1-30-head    plan-play
+    Should Be Visible    plan-add-1
+    Press Key    Escape
+    Let Go    plan-play
+
 The Pads Are The Tracks Of Planning
     [Tags]    DC-61
     Go To    planning
     # added, and named at once
-    Click    plan-addpad
+    Click    plan-add-1
     RCP Log Should Contain    → LANE ADD 1-70 "New lane"
     Type Into    plan-1-70-name    Timeout
     Press Key    Return    item=plan-1-70-name
@@ -643,6 +687,7 @@ The Pads Are The Tracks Of Planning
     Click    plan-view-timeline
     ${before}=    Get Property    tl-1-70    y
     Should Be True    ${before} > 0
+    ${first}=    Get Property    tl-1-60    y
     Drag And Hold    tl-1-70-title    tl-1-60-title
     Should Be Visible    tl-lane-ghost
     Take Screenshot    timeline-lane-drag
@@ -655,7 +700,8 @@ The Pads Are The Tracks Of Planning
     Should Be Equal    ${kept}    ${before}
     Drag    tl-1-70-title    tl-1-60-title
     ${after}=    Get Property    tl-1-70    y
-    Should Be Equal As Numbers    ${after}    0
+    # the first of its group, under the heading
+    Should Be Equal    ${after}    ${first}
     Sleep    0.3s
     Drag    tl-1-70-title    tl-1-60-title
     ${after}=    Get Property    tl-1-70    y
@@ -758,7 +804,8 @@ A Lane Is Dragged By Its Empty Part Too
         ${kept}=    Get Property    ${view}-${lane}    y
         Should Be Equal    ${kept}    ${before}
         Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
-        Let Go    ${view}-${next}-strip    at=0.97
+        # where it is held: the other makes room
+        Let Go    ${view}-${lane}-strip    at=0.97
         ${after}=    Get Property    ${view}-${lane}    y
         Should Be Equal    ${after}    ${other}
         Sleep    0.3s
@@ -770,7 +817,8 @@ A Lane Is Dragged By Its Empty Part Too
         Should Be Equal    ${kept}    ${after}
         # back to where it was, for the next view
         Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
-        Let Go    ${view}-${next}-strip    at=0.97
+        # where it is held: the other makes room
+        Let Go    ${view}-${lane}-strip    at=0.97
         ${kept}=    Get Property    ${view}-${lane}    y
         Should Be Equal    ${kept}    ${before}
         Sleep    0.3s
@@ -1389,7 +1437,7 @@ The Songs Are Made Equally Loud From Setup
 A Game Type Is Previewed Then Loaded
     [Tags]    DC-42    DC-43
     Go To    gametype
-    Text Should Contain    gametype-now    7 shortcuts, 0 sound effects
+    Text Should Contain    gametype-now    7 shortcuts
     Should Be Disabled    gt-save
     Click    gt-load
     Text Should Contain    gt-file-1    Normal match
@@ -1404,21 +1452,19 @@ A Game Type Is Previewed Then Loaded
     Click    gametype-confirm
     RCP Log Should Contain    → GAMETYPE LOAD {
     Text Should Be    gametype-preview-head    Loaded
-    Text Should Contain    gametype-now    9 shortcuts, 4 sound effects
+    Text Should Contain    gametype-now    13 shortcuts
     Text Should Be    gt-name-now    Normal match
     Click    gametype-cancel
     Should Not Be Visible    gametype-preview
     Take Screenshot    gametype
-    # In-game: the lane's colour and icon, and the PAD lanes as sound effects (#65)
+    # In-game: the lane's colour and icon, and the sound effects as shortcuts (#264)
     Go To    in-game
     ${color}=    Get Property    rcp-pad-1-60    color
     Should Be Equal    ${color}    \#f0a050
     ${icon}=    Get Property    rcp-pad-1-60    icon
     Should Be Equal    ${icon}    puck
-    Should Be Visible    rcp-preset-2-20
-    Should Not Be Visible    rcp-pad-2-10
-    Click    rcp-preset-2-20
-    RCP Log Should Contain    → PLAY 2-20 sfx/goal-horn ALONGSIDE
+    Should Be Visible    rcp-pad-2-20
+    Should Be Visible    rcp-pad-2-10
     Take Screenshot    ingame-gametype
 
 On A Server With No Pads In-game Loads The Standard Game Type In One Click
@@ -1430,9 +1476,9 @@ On A Server With No Pads In-game Loads The Standard Game Type In One Click
     Click    rcp-loadstd
     Should Not Be Visible    rcp-nosetup
     Text Should Be    rcp-pad-name-1-60    Home goal
-    Should Be Visible    rcp-preset-2-10
+    Should Be Visible    rcp-pad-2-10
     Go To    gametype
-    Text Should Contain    gametype-now    6 shortcuts, 1 sound effect
+    Text Should Contain    gametype-now    7 shortcuts
 
 The Pads Are Edited And Saved As A Preset
     [Tags]    DC-53    DC-54
@@ -1456,7 +1502,7 @@ The Pads Are Edited And Saved As A Preset
     Click    gt-fade-smooth
     RCP Log Should Contain    → LANE SET 1-20 MIX 2000 SMOOTH
     # a new pad, first on the screen, and one left out of In-game
-    Click    gt-addpad
+    Click    gt-add-1
     Should Be Visible    gt-pad-1-70
     Type Into    gt-name    Uppvärmning
     Drag    gt-pad-1-70    gt-pad-1-60

@@ -68,8 +68,7 @@ The Screen At Each Size
     FOR    ${size}    IN    1366x768    1456x816    1920x1080
         ${w}    ${h}=    Evaluate    "${size}".split("x")
         Resize Window    ${w}    ${h}
-        # Crowd SFX is a sound effect (PAD ON, #65): in the row of small pads
-        FOR    ${lane}    IN    1-60    1-50    1-40    1-30    1-20    1-10
+        FOR    ${lane}    IN    1-60    1-50    1-40    1-30    1-20    1-10    2-10
             Property Should Be    rcp-pad-name-${lane}    truncated    False
         END
         Take Screenshot    ${size}
