@@ -314,6 +314,7 @@ class OvdjDesktop:
                    XDG_CONFIG_HOME=f"{self.tmp}/config", OVDJ_PRESETS=f"{self.tmp}/presets", OVDJ_STICKS=f"{self.tmp}/sticks", LANG="C.UTF-8")
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
         env.setdefault("OVDJ_DECK_DEVICE", "fake")
+        env.setdefault("OVDJ_MIDI_DEVICE", "fake")
         # the headphones on this computer: played by the clock, never on a real output
         env.setdefault("OVDJ_SOUND", "null")
         log = open(f"{self.tmp}/client.log", "a")
@@ -692,6 +693,23 @@ class OvdjDesktop:
         self._call("deck", key=int(index), down=True)
         time.sleep(timestr_to_secs(hold))
         self._call("deck", key=int(index), down=False)
+
+    @keyword
+    def controller_sends(self, status, a, b):
+        """A message from the (fake) DJ controller, as `Controller Sends  0x90  11  127`."""
+        self._call("controller", midi=[int(str(status), 0), int(a), int(b)])
+
+    @keyword
+    def controller_is_plugged(self, on):
+        self._call("controller", plug=str(on).lower() == "true")
+
+    @keyword
+    def controller_light_should_be(self, control, expected, timeout="5s"):
+        """What the light of `control` ("note:0:11") was told last: 127 on, 0 off."""
+        def check():
+            v = (self._call("controller").get("lights") or {}).get(control)
+            return str(v) == str(expected), v
+        self._wait(f"the light of {control} is not {expected}", check, timeout)
 
     @keyword
     def client_child_processes(self):

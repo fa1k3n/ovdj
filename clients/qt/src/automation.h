@@ -19,6 +19,9 @@
 //                                      keys (the 32 faces shown); with "key":K and "down":true|false it presses or
 //                                      lets go of key K as the deck would; with "png":DIR it writes each key's
 //                                      picture to DIR/key-NN.png
+//   {"op":"controller"}                the DJ controller: enabled, plugged, rows and lights (control → 0–127); with
+//                                      "midi":[status,a,b] a message comes from it, with "plug":true|false it is put in or
+//                                      pulled out (the fake one only)
 //   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
 // Items are found in every window of the client: the main window first, then the others (the RCP terminal).
 //   {"op":"resize","w":W,"h":H}         the main window's size
@@ -35,6 +38,7 @@ class Settings;
 class RcpClient;
 class RcpLogView;
 class StreamDeck;
+class Controller;
 
 class Automation : public QObject {
     Q_OBJECT
@@ -47,6 +51,7 @@ public:
     RcpClient *rcp = nullptr;
     RcpLogView *rcpLog = nullptr;
     StreamDeck *deck = nullptr;
+    Controller *controller = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 

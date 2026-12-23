@@ -47,7 +47,9 @@ qt_add_library(ovdj_desktop_core STATIC
     src/deckkeys.h src/deckkeys.cpp
     src/deckrender.h src/deckrender.cpp
     src/deckdevice.h src/deckdevice.cpp
-    src/streamdeck.h src/streamdeck.cpp)
+    src/streamdeck.h src/streamdeck.cpp
+    src/mididevice.h src/mididevice.cpp
+    src/controller.h src/controller.cpp)
 target_include_directories(ovdj_desktop_core PUBLIC src)
 # the names people see are written once, in the web screen's names.js (#254)
 set(NAMES_JS ${CMAKE_CURRENT_SOURCE_DIR}/../rcp-web/names.js)
@@ -77,6 +79,10 @@ else()
     target_link_libraries(ovdj_desktop_sound INTERFACE ${ASOUND} pthread dl m)
 endif()
 target_link_libraries(ovdj_desktop_core PRIVATE ovdj_desktop_sound)
+# a DJ controller over MIDI (#273): ALSA is linked for the sound already
+if(WIN32)
+    target_link_libraries(ovdj_desktop_core PRIVATE winmm)
+endif()
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
 target_link_libraries(ovdj_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE ${HIDAPI_LIB})
 qt_add_resources(ovdj_desktop_core "data" PREFIX "/" FILES skins.json)
@@ -118,7 +124,7 @@ qt_add_qml_module(ovdj-desktop
         qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml
         qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml qml/ArrangeInGame.qml
         qml/RcpFadeCover.qml qml/RcpScoreTab.qml qml/RcpBackdrop.qml qml/RcpTopBar.qml qml/RcpNav.qml qml/RcpScoreEditor.qml qml/RcpPlanningView.qml qml/RcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/RcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/RcpMediaView.qml qml/RcpSessionsView.qml
-        qml/RcpSettingsView.qml qml/AdminPanels.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
+        qml/RcpSettingsView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/Tour.qml qml/tour.js
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/RcpEar.qml)

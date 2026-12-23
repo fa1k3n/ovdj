@@ -13,7 +13,7 @@
 #include <QJsonObject>
 
 static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
-static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "spotify", "look", "admin"};
+static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "controller", "spotify", "look", "admin"};
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop") {
@@ -231,6 +231,19 @@ void Settings::setDeckKeys(const QJsonObject &keys) {
         return;
     m_store.setValue("deck-keys", QString::fromUtf8(QJsonDocument(keys).toJson(QJsonDocument::Compact)));
     emit deckLayoutChanged();
+}
+
+void Settings::setController(bool on) {
+    if (on == controller())
+        return;
+    m_store.setValue("controller", on);
+    emit controllerChanged();
+}
+
+QJsonObject Settings::controllerLayout() const { return QJsonDocument::fromJson(m_store.value("controller-layout").toString().toUtf8()).object(); }
+
+void Settings::setControllerLayout(const QJsonObject &layout) {
+    m_store.setValue("controller-layout", QString::fromUtf8(QJsonDocument(layout).toJson(QJsonDocument::Compact)));
 }
 
 QStringList Settings::deckLayoutBefore(const QString &model) const {

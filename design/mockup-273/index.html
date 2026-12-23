@@ -1,0 +1,46 @@
+<!DOCTYPE html><meta charset="utf-8"><title>#273: Setup › Controller</title>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/rcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/rcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/rcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#0d1f26;--panel:#11272f;--panel2:#173a40;--line:#2a4a53;--ink:#d3dfe2;--strong:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4;--accInk:#0c2a2c;--warn:#f0c94a;--ok:#7fd6a0;--danger:#e8796f}
+*{box-sizing:border-box;margin:0}body{font:14px Barlow;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;padding:22px 26px;width:900px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}.tabs span{padding:12px 18px;font-weight:600;font-size:15px;color:var(--mute)}
+.tabs .on{color:var(--strong);border-bottom:3px solid var(--acc)}.dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--warn);margin-left:6px}
+.p{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 16px 16px;margin-bottom:14px;width:820px}
+h2{font-size:15px;font-weight:700;color:var(--acc);margin-bottom:10px}.s{font-size:13px;color:var(--mute);margin-bottom:10px;line-height:1.4}
+.r{display:flex;align-items:center;gap:12px;height:44px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:0 12px;margin-bottom:6px}
+.r.on{border-color:var(--acc)}.r b{color:var(--strong);font-weight:600;flex:1}.r small{color:var(--mute);font-size:13px}.r .d{width:96px;color:var(--ink)}
+.f{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}.b{height:36px;border:1px solid var(--line);border-radius:9px;padding:0 14px;line-height:34px;font-weight:600;color:var(--ink)}
+.b.acc{background:#27575a;border-color:var(--acc);color:var(--strong)}.i{height:36px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:0 11px;line-height:34px;color:var(--mute)}
+.ok{color:var(--ok)}.w{color:var(--warn)}.bad{color:var(--danger)}.say{margin-top:10px;font-size:13px;line-height:1.5}
+.t{width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;flex:none}.t:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:9px;background:var(--mute)}
+.t.on{background:#27575a}.t.on:after{left:21px;background:var(--acc)}
+
+.g{font-size:12.5px;font-weight:600;color:var(--mute);margin:14px 0 6px;text-transform:none}.r{height:42px}
+.r b{flex:none;width:250px}.r .c{flex:1;color:var(--ink);font-size:13px}.r .v{width:120px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.v i{display:block;height:100%;background:var(--acc)}
+.r .l{width:12px;height:12px;border-radius:6px;background:var(--line)}.r .l.on{background:var(--ok)}.r .none{color:var(--mute);font-style:italic}
+.r .b{height:30px;line-height:28px;padding:0 12px;font-size:13px}.r.learn{border:2px solid var(--warn);background:#2b3326}.r.learn .c{color:var(--warn);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.deck{border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:11px 13px}.deck b{color:var(--strong)}.deck .i{margin-top:8px;background:var(--panel);color:var(--strong);display:flex;justify-content:space-between}
+</style><body><script>
+const learn = new URLSearchParams(location.search).get('s') === 'learn'
+const row = (name, ctl, val, light) => `<div class="r"><b>${name}</b><span class="c">${ctl || '<span class="none">Not set</span>'}</span>${val != null ? `<span class="v"><i style="width:${val}%"></i></span>` : light != null ? `<span class="l ${light ? 'on' : ''}"></span>` : ''}<span class="b">${ctl ? 'Change' : 'Set'}</span></div>`
+document.body.innerHTML = `
+<div class="tabs"><span>Server</span><span>Sound</span><span>Game</span><span>Venues</span><span>Stream Deck</span><span class="on">Controller</span><span>Spotify</span><span>Look</span></div>
+<div class="p"><h2>DJ controller</h2><div class="f" style="margin-top:0"><span class="t on"></span>Use a DJ controller on this computer</div>
+<div class="say"><span class="ok">DDJ-FLX4 is connected.</span> Its layout is "Rink, two decks".</div>
+<div class="f"><span class="b">Load a layout…</span><span class="b">Save the layout…</span></div></div>
+<div class="p"><h2>What the decks play</h2><div class="two">
+<div class="deck"><b>Deck A</b><div class="i"><span>Break music</span><span>▾</span></div></div><div class="deck"><b>Deck B</b><div class="i"><span>Home goal</span><span>▾</span></div></div></div></div>
+<div class="p"><h2>What each control does</h2><div class="s">Press Set, then press or move the control. A fader takes hold when it passes the level the shortcut has, so that nothing jumps.</div>
+<div class="g">Deck A · Break music</div>
+${row('Play and stop', 'Play, left', null, true)}${learn ? '<div class="r learn"><b>Listen first (PFL)</b><span class="c">Press or move a control… Esc leaves it as it was</span><span class="b">Cancel</span></div>' : row('Listen first (PFL)', 'Headphones, channel 1', null, false)}${row('Level', 'Fader, channel 1', 78)}${row('Hand over', 'Sync, left', null, false)}
+<div class="g">Deck B · Home goal</div>
+${row('Play and stop', 'Play, right', null, false)}${row('Listen first (PFL)', 'Headphones, channel 2', null, true)}${row('Level', 'Fader, channel 2', 100)}${row('Hand over', '')}
+<div class="g">Headphones</div>
+${row('Arena or listen first', 'Knob, mix', 35)}${row('Level', 'Knob, level', 60)}
+<div class="g">Everywhere</div>
+${row('Stop music', 'Pad 8, left', null, false)}${row('Stop now', '')}${row('Announce', 'Pad 7, left', null, false)}
+<div class="g">Shortcuts</div>
+${row('Home goal', 'Pad 1, left', null, false)}${row('Goal horn', 'Pad 1, right', null, false)}<div class="f"><span class="b">+ Add a shortcut</span></div></div>`
+</script>

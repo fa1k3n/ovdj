@@ -22,6 +22,7 @@ Item {
         { is: "game", name: qsTr("Game"), wrong: up && (!!RcpViews.ovr.gametimeWarn || !!RcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
         { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
+        { is: "controller", name: qsTr("Controller"), wrong: AppSettings.controller && !Controller.plugged },
         { is: "spotify", name: qsTr("Spotify"), wrong: up && sp.state === "error" },
         { is: "look", name: qsTr("Look"), wrong: false }]
         // only on an admin's screen, and no other says that there is one (#232); the dot: a private session
@@ -138,6 +139,9 @@ Item {
         }
         Tab { is: "admin"
         AdminPanels { width: parent.width; open: v.visible && v.tab === "admin" }
+        }
+        Tab { is: "controller"
+        ControllerPanels { width: parent.width; open: v.visible && v.tab === "controller" }
         }
         Tab { is: "game"
         OvrGamePanel { width: parent.width }
