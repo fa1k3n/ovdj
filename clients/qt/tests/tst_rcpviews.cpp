@@ -6,6 +6,7 @@
 #include "rcpvenues.h"
 #include "rcpviews.h"
 #include "settings.h"
+#include "util.h"
 
 #include <QDir>
 #include <QFile>
@@ -550,6 +551,27 @@ private slots:
         QVERIFY(gotCommand("GAIN pause/organ NONE"));
         push("GAIN", R"({"seq":41,"clip":"pause/organ","db":0})");
         QVERIFY(QTest::qWaitFor([&] { return !views->gains().contains("pause/organ"); }, 2000));
+    }
+
+    // The points between which a song's level moves (#133): all of them in one command, and as the server tells them.
+    // Requirements: DC-107
+    void aSongsLevelHasPoints() {
+        views->setLevels("pause/organ", {QVariantList{0, 0.0}, QVariantList{12000.4, -6.54}});
+        QVERIFY(gotCommand("LEVELS pause/organ 0 0.0 12000 -6.5"));
+        push("LEVELS", R"({"seq":40,"clip":"pause/organ","levels":[[0,0],[12000,-6.5]]})");
+        QVERIFY(QTest::qWaitFor([&] { return views->levels().value("pause/organ").toList().size() == 2; }, 2000));
+        const QVariantList all = views->levels().value("pause/organ").toList();
+        QCOMPARE(all[1].toList()[1].toDouble(), -6.5);
+        // half way between them, on top of its own level; before the first and after the last as they are; never out of −20 to +10
+        QCOMPARE(Util::levelAt(all, 0, 6000), -3.25);
+        QCOMPARE(Util::levelAt(all, 2, 6000), -1.25);
+        QCOMPARE(Util::levelAt(all, 1, 90000), -5.5);
+        QCOMPARE(Util::levelAt(all, -18, 90000), -20.0);
+        QCOMPARE(Util::levelAt({}, -3, 5), -3.0);
+        views->setLevels("pause/organ", {});
+        QVERIFY(gotCommand("LEVELS pause/organ NONE"));
+        push("LEVELS", R"({"seq":41,"clip":"pause/organ","levels":[]})");
+        QVERIFY(QTest::qWaitFor([&] { return !views->levels().contains("pause/organ"); }, 2000));
     }
 
     // Quick steps on a level all count (#180): each goes on from the last level asked for, until the server has told what it is.

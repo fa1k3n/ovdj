@@ -72,7 +72,7 @@ One Press Starts Both And Hand Over Goes Over
     # both are heard while they cross over (#266)
     Text Should Be    rcp-pad-state-1-60    PLAYING    timeout=1s
     Take Screenshot    hand-over-crossing
-    Text Should Be    rcp-pad-state-1-60    CUED    timeout=6s
+    Item Property Should Be    rcp-pad-1-60    st    cued    timeout=6s
     Should Be Disabled    rcp-handover
     The Box Gets    STOP 1-20 MIX 0
     The Box Gets    STOP 2-20 MIX 0

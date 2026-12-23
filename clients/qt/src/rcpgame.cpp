@@ -655,6 +655,8 @@ void RcpGame::applyState(const QJsonObject &st) {
         m_points = st.value("points").toObject();
     if (st.contains("gains"))
         m_gains = st.value("gains").toObject();
+    if (st.contains("levels"))
+        m_levels = st.value("levels").toObject();
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("pfl").toObject();
@@ -920,6 +922,16 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         emit changed();
         return;
     }
+    if (name == "LEVELS") {
+        const QString clip = b.value("clip").toString();
+        const QJsonArray all = b.value("levels").toArray();
+        if (all.isEmpty())
+            m_levels.remove(clip);
+        else
+            m_levels[clip] = all;
+        emit changed();
+        return;
+    }
     if (name == "TALK") {
         m_talking = b.value("screen").toString();
         rebuild();
@@ -1078,19 +1090,24 @@ void RcpGame::buildPads() {
     QVariantList pads, presets;
     QList<LaneAt> pre;
     int i = 0;
+    const QList<LaneAt> all = orderedLanes();
+    // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
+    const bool free = std::none_of(all.begin(), all.end(), [](const LaneAt &x) { return x.lane.value("foreground").isObject(); });
     const HandOver now = handsOver(m_channels);
     if (m_nd.contains("handover") && m_nd["handover"].cmd != "PLAY " + now.addr + " THEN") {
         m_nd.remove("handover");
         emit undeliveredChanged();
     }
-    for (const LaneAt &x : orderedLanes()) {
+    for (const LaneAt &x : all) {
         if (m_hiddenPads.contains(x.addr))
             continue;
         if (isPreset(x.lane)) {
             pre << x;
             continue;
         }
-        const LaneView v = laneView(x.lane);
+        LaneView v = laneView(x.lane);
+        if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
+            v.label.clear(); // on every shortcut the word tells nothing (#238)
         const QString out = leaving(x.addr);
         const LaneView shown = out.isEmpty() ? v : LaneView{"playing", out, "Playing"};
         const auto [icon, color] = lookOf(x.lane);

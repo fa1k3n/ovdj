@@ -1,0 +1,9 @@
+date,commit,host,path,action,median_ms,p95_ms,worst_ms,runs,cycle_frames
+2026-12-23,317f4ae,nuc,monitor,PLAY lane,189.3,206.2,209.0,50,2048
+2026-12-23,317f4ae,nuc,monitor,PLAY lane clip,195.0,208.4,211.9,50,2048
+2026-12-23,317f4ae,nuc,monitor,STOP lane,188.4,211.8,213.1,50,2048
+2026-12-23,317f4ae,nuc,monitor,MIXER VOLUME,189.6,210.7,213.2,50,2048
+2026-12-23,317f4ae,nuc,monitor,MIXER PFL ON,192.8,212.0,213.1,50,2048
+2026-12-23,317f4ae,nuc,monitor,"pfl after arena, same song",79.1,79.2,79.2,50,2048
+2026-12-23,317f4ae,nuc,monitor,desk: F1 to sound,193.2,211.4,213.7,50,2048
+2026-12-23,317f4ae,nuc,monitor,desk: Stream Deck to sound,196.3,213.2,213.8,50,2048

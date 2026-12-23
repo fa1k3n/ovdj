@@ -48,6 +48,7 @@ class RcpViews : public QObject {
     Q_PROPERTY(QVariantMap spotify READ spotify NOTIFY changed)
     /// Each song's own level (#92), dB, by clip; a song not here is at 0 dB.
     Q_PROPERTY(QVariantMap gains READ gains NOTIFY changed)
+    Q_PROPERTY(QVariantMap levels READ levels NOTIFY changed)
     /// The clips the last link looked up gave (Planning).
     Q_PROPERTY(QStringList linked READ linked NOTIFY linkedChanged)
     Q_PROPERTY(QVariantMap songFilter READ songFilter NOTIFY songsChanged)
@@ -84,6 +85,7 @@ public:
     QVariantMap spotify() const;
     QVariantMap points() const;
     QVariantMap gains() const;
+    QVariantMap levels() const;
     bool playing() const;
     QVariantMap score() const;
 
@@ -164,6 +166,8 @@ public:
     Q_INVOKABLE void setGain(const QString &clip, double db);
     /// Moves it by `deltaDb`.
     Q_INVOKABLE void nudgeGain(const QString &clip, double deltaDb);
+    /// The points between which it moves (#133), [[ms, dB], …], all of them; an empty list: none.
+    Q_INVOKABLE void setLevels(const QString &clip, const QVariantList &points);
 
     // ---- Tracks ----
     /// Adds a Spotify link (a track, album or playlist) or a song of the music folder to a lane; false when the text

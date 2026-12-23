@@ -18,7 +18,6 @@ Start With Two Songs
 *** Test Cases ***
 A Shortcut Says That Its Song Is Missing And Plays The Next
     [Tags]    DC-23    RP-41
-    Text Should Be    rcp-pad-state-1-60    CUED
     Text Should Be    rcp-pad-song-1-60    Blue Line
     Remove File    ${MUSIC}/club/blue-line.wav
     Text Should Be    rcp-pad-state-1-60    SKIPS 1 MISSING    timeout=10s

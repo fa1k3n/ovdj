@@ -37,7 +37,7 @@ In-game Is The RCP Screen
 A Tap Plays A Pad And A Tap While It Plays Stops It
     [Tags]    DC-24
     RCP Send    LOADBG 1-60 goals/rock-the-rink
-    Text Should Be    rcp-pad-state-1-60    CUED
+    Text Should Be    rcp-pad-song-1-60    Rock The Rink
     Click    rcp-pad-1-60
     RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
     # the pad says its state and no time: that is the header's (#163)
@@ -59,7 +59,7 @@ A Mix Is Shown As One And Its Covers Crossfade
     [Tags]    DC-58    RP-96
     RCP Send    LOADBG 1-60 goals/rock-the-rink LENGTH 3000 AT 1
     RCP Send    LOADBG 1-60 pause/organ-loop SEEK 10000 LENGTH 9000 AUTO MIX 1500 FADE 3000 AT 2
-    Text Should Be    rcp-pad-state-1-60    CUED
+    Text Should Be    rcp-pad-song-1-60    Rock The Rink
     Click    rcp-pad-1-60
     Text Should Be    rcp-np-title    Rock The Rink
     # 3 s and 9 s, over 1.5 s
@@ -123,7 +123,7 @@ Stop Music Fades Every Lane And Stop Now Cuts
 F1 To F8 Play The Pads And Esc Stops The Music
     [Tags]    DC-24
     RCP Send    LOADBG 1-30 goals/away-horn
-    Text Should Be    rcp-pad-state-1-30    CUED
+    Text Should Be    rcp-pad-song-1-30    Away Horn
     # the pads in order: Home goal, Away goal, Penalty, Power play…
     Press Key    F4    item=rcp-ingame
     RCP Log Should Contain    → PLAY 1-30${SPACE}${SPACE}\[REQ
@@ -162,8 +162,15 @@ Space Does What A Press Of The Playing Shortcut Does
     Press Key    Space    item=rcp-ingame
     RCP Log Should Contain    → STOP 1-60 MIX 800
     Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+    # that one alone says CUED (#238)
+    RCP Send    LOADBG 1-50 goals/away-horn
+    Text Should Be    rcp-pad-song-1-50    Away Horn
+    Text Should Be    rcp-pad-state-1-60    CUED
+    Should Not Be Visible    rcp-pad-state-1-50
+    Take Screenshot    cued
     Press Key    Space    item=rcp-ingame
     Text Should Be    rcp-np-title    Organ Loop    timeout=5s
+    RCP Send    CLEAR 1-50
     # carries on where it stopped, set while it plays: Space pauses, and the next Space goes on with the same song
     RCP Send    LANE SET 1-60 HOLD ON
     Press Key    Space    item=rcp-ingame

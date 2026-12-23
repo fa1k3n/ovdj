@@ -486,6 +486,32 @@ pub struct Channel {
     pub outputs: Vec<OutputState>,
 }
 
+/// The points between which a song's level moves (#133): where in the song, ms, and dB on top of its `GAIN`; in order.
+pub type Anchors = Vec<(u64, f64)>;
+
+/// At most this many a song, this far up or down.
+pub const ANCHORS: usize = 32;
+pub const ANCHOR_DB: f64 = 30.0;
+
+/// Points as they are kept: in order, to a tenth of a dB; None when they are none, too many, out of range, or two at one place.
+pub fn anchors(mut all: Anchors) -> Option<Anchors> {
+    all.sort_by_key(|(ms, _)| *ms);
+    all.iter_mut().for_each(|(_, db)| *db = (*db * 10.0).round() / 10.0 + 0.0);
+    let good = (1..=ANCHORS).contains(&all.len()) && all.iter().all(|(_, db)| db.abs() <= ANCHOR_DB) && all.windows(2).all(|w| w[0].0 < w[1].0);
+    good.then_some(all)
+}
+
+/// The dB at `ms`: a straight line between two points, and as the first before it and the last after it.
+pub fn anchored(all: &[(u64, f64)], ms: u64) -> f64 {
+    let after = all.partition_point(|(at, _)| *at <= ms);
+    match (after.checked_sub(1).map(|i| all[i]), all.get(after)) {
+        (Some((a, x)), Some((b, y))) => x + (y - x) * (ms - a) as f64 / (b - a) as f64,
+        (Some((_, x)), None) => x,
+        (None, Some((_, y))) => *y,
+        (None, None) => 0.0,
+    }
+}
+
 /// The shape of a fade (#91): what its level, which moves evenly from 0 to 1, is as a gain.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
@@ -599,6 +625,11 @@ pub struct Event {
 /// What the audio engine should do. The core decides; an edge plays.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Audio {
+    /// The points a song's level moves between (#133), on top of its `GAIN`; none: it does not.
+    Levels {
+        clip: String,
+        points: Anchors,
+    },
     /// The shape of the fades told after this one, in the same breath (#91). SMOOTH again after them.
     Shape(Shape),
     /// What the lane plays is in the headphones as well, before its fader (#215), or no longer.
@@ -773,6 +804,8 @@ pub struct Core {
     pub talk: Option<Talk>,
     /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
     pub gains: BTreeMap<String, f64>,
+    /// The points between which its level moves (#133), on top of that.
+    pub levels: BTreeMap<String, Anchors>,
     pub media: BTreeMap<String, ClipInfo>,
     /// The Spotify track a file is, confirmed by the DJ on this computer (#176): the file's mark → `spotify:track:…`.
     pub matches: BTreeMap<String, String>,
@@ -886,6 +919,7 @@ impl Core {
             measured: None,
             reading: None,
             gains: BTreeMap::new(),
+            levels: BTreeMap::new(),
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
             matches: BTreeMap::new(),
@@ -1102,6 +1136,9 @@ impl Core {
     pub fn track_changed(&mut self, clip: &str, fx: &mut Fx) {
         if self.gains.contains_key(clip) {
             fx.audio.push(Audio::Gain { clip: clip.into(), db: self.gains.get(clip).copied() });
+        }
+        if let Some(points) = self.levels.get(clip) {
+            fx.audio.push(Audio::Levels { clip: clip.into(), points: points.clone() });
         }
         let lanes = self.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
         let cues: Vec<Addr> = lanes.filter(|(_, l)| l.bg.as_ref().is_some_and(|c| c.clip == clip)).map(|(a, _)| a).collect();
@@ -1819,6 +1856,28 @@ impl Core {
                 if was != db {
                     fx.ev("GAIN", json!({"clip": clip, "db": db.unwrap_or(0.0)}));
                     fx.audio.push(Audio::Gain { clip: clip.clone(), db });
+                }
+                Reply::Ok
+            }
+            Command::Levels { clip, points: None } => {
+                self.known(clip)?;
+                let all = self.levels.get(clip).into_iter().flatten();
+                Reply::One(all.map(|(ms, db)| format!("{ms} {db:.1}")).collect::<Vec<_>>().join(" "))
+            }
+            Command::Levels { clip, points: Some(points) } => {
+                let length = self.known(clip)?.length;
+                // One past the song's end would never be reached.
+                if points.iter().flatten().any(|(ms, _)| length > 0 && *ms > length) {
+                    return Err(403);
+                }
+                let was = match points {
+                    Some(p) => self.levels.insert(clip.clone(), p.clone()),
+                    None => self.levels.remove(clip),
+                };
+                if was != *points {
+                    let points = points.clone().unwrap_or_default();
+                    fx.ev("LEVELS", json!({"clip": clip, "levels": points}));
+                    fx.audio.push(Audio::Levels { clip: clip.clone(), points });
                 }
                 Reply::Ok
             }
@@ -3715,6 +3774,9 @@ impl Core {
         if let Some(g) = self.gains.remove(old) {
             self.gains.insert(new.into(), g);
         }
+        if let Some(l) = self.levels.remove(old) {
+            self.levels.insert(new.into(), l);
+        }
         if self.check.remove(old) {
             self.check.insert(new.into());
         }
@@ -3776,7 +3838,7 @@ impl Core {
                 let chans: Map<String, Value> = self.arena().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
-                    let mut v = json!({"channels": chans, "points": points, "gains": self.gains});
+                    let mut v = json!({"channels": chans, "points": points, "gains": self.gains, "levels": self.levels});
                     if let Some(pfl) = self.pfl_json(now) {
                         v["pfl"] = pfl;
                     }
@@ -4238,6 +4300,36 @@ mod tests {
         c.rename_clip("goals/b", "goals/b2");
         c.tick(90_000);
         assert_eq!(c.channels[&1].lanes[&60].played[0].clip, "goals/b2");
+    }
+
+    /// The points of a song's level (#133): kept in order, told once, and they go with a renamed file.
+    /// Requirements: RP-145.
+    #[test]
+    fn a_songs_level_points_are_kept_with_the_song() {
+        let mut c = core();
+        let set = |p: Option<Anchors>| Command::Levels { clip: "goals/a".into(), points: Some(p) };
+        let (_, fx) = c.apply(&set(Some(vec![(0, 0.0), (9_000, -6.5)])), 0).unwrap();
+        assert_eq!(names(&fx), ["LEVELS"]);
+        assert_eq!(fx.events[0].body["levels"], json!([[0, 0.0], [9_000, -6.5]]));
+        assert_eq!(fx.audio, [Audio::Levels { clip: "goals/a".into(), points: vec![(0, 0.0), (9_000, -6.5)] }]);
+        assert!(c.apply(&set(Some(vec![(0, 0.0), (9_000, -6.5)])), 0).unwrap().1.events.is_empty(), "the same again is no news");
+        assert_eq!(c.apply(&set(Some(vec![(900_000_000, 0.0)])), 0).err(), Some(403), "past its end");
+        c.rename_clip("goals/a", "goals/new");
+        assert_eq!(c.levels.keys().collect::<Vec<_>>(), ["goals/new"]);
+    }
+
+    /// Requirements: RP-145.
+    #[test]
+    fn a_level_goes_in_a_straight_line_between_two_points() {
+        let all = anchors(vec![(4_000, -10.0), (2_000, 2.04)]).unwrap();
+        assert_eq!(all, [(2_000, 2.0), (4_000, -10.0)]);
+        for (ms, db) in [(0, 2.0), (2_000, 2.0), (3_000, -4.0), (4_000, -10.0), (60_000, -10.0)] {
+            assert_eq!(anchored(&all, ms), db, "at {ms}");
+        }
+        assert_eq!(anchored(&[], 5), 0.0);
+        assert_eq!(anchors(vec![(1, 0.0), (1, 1.0)]), None, "two at one place");
+        assert_eq!(anchors(vec![(1, 31.0)]), None);
+        assert_eq!(anchors((0..33).map(|i| (i, 0.0)).collect()), None, "too many");
     }
 
     /// Requirements: RP-41.
