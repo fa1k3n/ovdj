@@ -106,7 +106,7 @@ sound PFL 1 ok
 < {"layer":"PFL","clip":"goals/glory","position":50000,"length":60000}
 @ +8000
 < 101 END
-< {"layer":"PFL","clip":"goals/glory","reason":"FINISHED"}
+< {"layer":"PFL","clip":"goals/glory","reason":"FINISHED","fade":2000}
 < 101 WAITING
 <~ {"layer":"PFL","waiting":[],"played":[{"clip":"goals/glory","seek":50000,"end":60000}]}
 < 101 PLAY

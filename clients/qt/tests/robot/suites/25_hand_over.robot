@@ -69,7 +69,10 @@ One Press Starts Both And Hand Over Goes Over
     Click    rcp-handover
     RCP Log Should Contain    → PLAY 1-60 THEN
     Text Should Contain    rcp-pad-state-1-20    PLAYING
-    Item Property Should Be    rcp-pad-1-60    st    cued
+    # both are heard while they cross over (#266)
+    Text Should Be    rcp-pad-state-1-60    PLAYING    timeout=1s
+    Take Screenshot    hand-over-crossing
+    Item Property Should Be    rcp-pad-1-60    st    cued    timeout=6s
     Should Be Disabled    rcp-handover
     The Box Gets    STOP 1-20 MIX 0
     The Box Gets    STOP 2-20 MIX 0
@@ -86,7 +89,7 @@ The Set List Shows Where A Lane Goes Over To
     Item Property Should Be    plan-1-60-auto    on    true
     Click    plan-view-timeline
     Text Should Be    tl-1-60-then    Break music
-    Text Should Be    tl-1-60-gap-0    next\npress
+    Text Should Be    tl-1-60-gap-0    Waits for the next press
     The Box Gets    LANE SET 1-60 AUTO OFF
     Item Property Should Be    tl-1-60-auto    on    false
     Click    plan-view-covers

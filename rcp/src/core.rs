@@ -831,6 +831,8 @@ pub struct Core {
     /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
     /// under another name.
     pub missing: BTreeSet<String>,
+    /// Until when a song that ended is heard, the last of them.
+    fading: u64,
     /// The one Spotify cue held ready (only one Spotify track can sound at a time).
     pub(crate) hot: Option<Addr>,
     /// SHUFFLE's random numbers (xorshift), stirred with the time of each shuffle.
@@ -935,6 +937,7 @@ impl Core {
             there: None,
             missing: BTreeSet::new(),
             hot: None,
+            fading: 0,
             talk: None,
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
@@ -1384,6 +1387,19 @@ impl Core {
         reply.map(|r| (r, fx))
     }
 
+    /// The screens show a song that fades out until its END said it is over (#266): one that goes sooner is told of (#280).
+    fn tell_hush(&mut self, now: u64, fx: &mut Fx) {
+        let ends = fx.events.iter().filter(|e| e.name == "END").filter_map(|e| e.body.get("fade")?.as_u64()).max();
+        let hush = fx.audio.iter().find_map(|a| if let Audio::Hush { fade } = a { Some(*fade) } else { None });
+        if let Some(fade) = hush {
+            if self.fading > now + fade {
+                fx.ev("HUSH", json!({"fade": fade}));
+            }
+            self.fading = now + fade;
+        }
+        self.fading = self.fading.max(ends.map_or(0, |ms| now + ms));
+    }
+
     /// Does `what`, and settles the songs' places in their plans after it: all of a lane's songs have one, or none has. The
     /// screens hear the places as they are in the end, whatever the events along the way said. None: it was refused, and the
     /// places it looked at go again.
@@ -1402,6 +1418,7 @@ impl Core {
         let mut fx = done.unwrap_or_default();
         if !refused {
             self.tell_matches(now, &mut fx);
+            self.tell_hush(now, &mut fx);
         }
         for (a, _) in lanes(self) {
             let lane = self.lane(a).expect("lane");
@@ -2294,7 +2311,12 @@ impl Core {
         let lane = self.lane(a).expect("lane");
         let Some(fg) = lane.fg.take() else { return };
         (lane.ahead, lane.no_ahead) = (None, false);
-        fx.ev("END", json!({"layer": a.to_string(), "clip": fg.clip, "reason": reason}));
+        let mut ev = json!({"layer": a.to_string(), "clip": fg.clip, "reason": reason});
+        // It is heard a while yet: a screen shows it as long (#266).
+        if fade > 0 && fg.run == Run::Running && !fg.preview {
+            ev["fade"] = fade.into();
+        }
+        fx.ev("END", ev);
         fx.audio.push(Audio::Stop { lane: a, fade });
         // A preview leaves the lane as it was: not to Played, no LOOP round, the count of failures untouched.
         if reason != "FINISHED" {
@@ -4038,7 +4060,10 @@ mod tests {
         c.apply(&play("goals/a", 60), 1_000).unwrap();
         assert_eq!(hush(&c.apply(&stop(20, 0), 2_000).unwrap().1), None, "the goal song plays on");
         assert_eq!(hush(&c.apply(&stop(60, 800), 2_000).unwrap().1), Some(800));
-        assert_eq!(hush(&c.apply(&stop(20, 0), 2_100).unwrap().1), Some(0), "Stop now while nothing but the fade is heard");
+        let (_, fx) = c.apply(&stop(20, 0), 2_100).unwrap();
+        assert_eq!(hush(&fx), Some(0), "Stop now while nothing but the fade is heard");
+        assert_eq!(names(&fx), ["HUSH"], "the shortcut that shows the fading song is told");
+        assert!(c.apply(&stop(20, 0), 2_200).unwrap().1.events.is_empty(), "nothing is heard any more: nothing to tell");
         // The covered song comes back: something plays.
         c.apply(&play("pause/p", 20), 3_000).unwrap();
         c.apply(&play("goals/a", 60), 4_000).unwrap();
@@ -4272,6 +4297,7 @@ mod tests {
         let (_, fx) = c.apply(&stop(20, 800), 5_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING"]);
         assert_eq!(fx.events[0].body["reason"], "STOPPED");
+        assert_eq!(fx.events[0].body["fade"], 800, "how long it is heard yet (#266)");
         assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 800 }, Audio::Hush { fade: 800 }]);
         assert!(c.running(5_000).is_empty(), "silence: STOP never starts the next");
         assert!(c.tick(500_000).events.is_empty());

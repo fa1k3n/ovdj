@@ -204,6 +204,33 @@ private slots:
         QVERIFY(gotCommand("PAUSE 1-60"));
     }
 
+    /// #266: a stopped song keeps its shortcut until it has faded out; a press then starts the next song.
+    void aStoppedSongIsShownUntilItHasFadedOut() {
+        const auto pad = [&] { return game->pads()->byKey("pad:1-60"); };
+        const QString song = pad().value("song").toString();
+        QCOMPARE(pad().value("st").toString(), "playing");
+        QJsonObject ch = fake->channels["1"].toObject(), ls = ch["layers"].toObject(), l = ls["60"].toObject();
+        l["foreground"] = QJsonValue::Null;
+        ls["60"] = l;
+        ch["layers"] = ls;
+        fake->channels["1"] = ch;
+        fake->push("END", QString(R"({"seq":2,"layer":"1-60","clip":"%1","reason":"STOPPED","fade":900})").arg(song));
+        QTest::qWait(300); // the lane is read again: nothing sounds on it
+        QVERIFY(game->channels()["1"].toObject()["layers"].toObject()["60"].toObject()["foreground"].isNull());
+        QCOMPARE(pad().value("st").toString(), "playing");
+        QCOMPARE(pad().value("song").toString(), song);
+        QCOMPARE(pad().value("label").toString(), "PLAYING");
+        game->tapPad("1-60");
+        QVERIFY(gotCommand("PLAY 1-60"));
+        QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 2000);
+        QVERIFY(game->leaving("1-60").isEmpty());
+        // silent sooner than its END said: Stop now (#280)
+        fake->push("END", QString(R"({"seq":3,"layer":"1-60","clip":"%1","reason":"STOPPED","fade":8000})").arg(song));
+        QTRY_COMPARE(pad().value("st").toString(), "playing");
+        fake->push("HUSH", R"({"seq":4,"fade":0})");
+        QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 1000);
+    }
+
     /// DC-95: with a microphone Announce is held, and the server lowers the music; without one, or when it is not ready, as ever.
     void announceIsHeldToTalk() {
         struct Mic : RcpGame::Talker {
