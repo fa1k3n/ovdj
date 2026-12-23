@@ -809,7 +809,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         const qint64 until = nowMs() + b.value("fade").toInt();
         for (Leaving &l : m_leaving)
             l.until = qMin(l.until, until);
-        QTimer::singleShot(b.value("fade").toInt() + 20, this, &RcpGame::rebuild);
+        QTimer::singleShot(b.value("fade").toInt() + 20, Qt::PreciseTimer, this, &RcpGame::rebuild);
         return;
     }
     if (name == "MATCH") {
