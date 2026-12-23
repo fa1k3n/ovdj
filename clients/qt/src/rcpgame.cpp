@@ -151,6 +151,8 @@ void RcpGame::tapPad(const QString &addr) {
     const QVariantMap row = m_pads.byKey("pad:" + addr);
     if (row.isEmpty())
         return;
+    if (listening())
+        return hearPad(addr);
     act(padCommand(row.value("st").toString(), addr, lane(addr)), row.value("name").toString(), "pad:" + addr);
 }
 
@@ -160,6 +162,8 @@ void RcpGame::tapSlot(int n) {
 }
 
 void RcpGame::tapPreset(const QString &addr) {
+    if (listening())
+        return hearPad(addr);
     const QJsonObject l = lane(addr);
     const QString name = l.value("name").toString("Sound");
     const QString cmd = presetCommand(l, addr);
@@ -224,6 +228,12 @@ void RcpGame::pauseResume() {
 
 void RcpGame::space() {
     const QString top = m_now.value("cmd").toString().section(' ', 1, 1);
+    if (listening()) { // it never touches the arena's music then
+        if (!headphones().value("clip").toString().isEmpty())
+            return stopHearing();
+        const QString addr = !top.isEmpty() ? top : m_spaceLane;
+        return addr.isEmpty() ? void() : hearPad(addr);
+    }
     if (!top.isEmpty() && m_pads.byKey("pad:" + top).isEmpty())
         return pauseResume(); // not a shortcut (a sound effect): it pauses
     const QString addr = !top.isEmpty() ? top : m_spaceLane;
@@ -242,12 +252,14 @@ QVariantMap RcpGame::headphones() const {
     const QString clip = lane(ear()).value("foreground").toObject().value("clip").toString();
     const QJsonObject out = m_headphones.value("output").toObject();
     const QString state = out.value("state").toString();
+    const bool heard = state == "ok" || !m_client->soundPort();
     return {{"lane", ear()},
+            {"lanes", m_headphones.value("lanes").toVariant().toStringList()},
             {"clip", clip},
             {"level", m_earSet.value("MASTERVOLUME", m_headphones.value("mastervolume").toDouble(1))},
             {"blend", m_earSet.value("BLEND", m_headphones.value("blend").toDouble(0))},
             {"from", !clip.isEmpty() && m_heardSongs.contains(clip) ? m_heardFrom : QString()},
-            {"heard", state == "ok" || !m_client->soundPort()},
+            {"heard", heard},
             {"ok", state.isEmpty() || state == "ok" || state == "off"},
             {"error", out.value("error").toString()}};
 }
@@ -361,6 +373,28 @@ bool RcpGame::canHearJoin(const QString &addr, int place) const {
 void RcpGame::stopHearing() {
     if (!ear().isEmpty())
         hearAll({"CLEAR " + ear()}, {}); // with what would have followed
+}
+
+void RcpGame::setListening(bool on) {
+    if (on && ear().isEmpty())
+        return;
+    if (on && !headphones().value("heard").toBool()) {
+        emit toast("Nobody hears the headphones: see Setup › Sound");
+        return;
+    }
+    m_listen = on;
+    emit changed();
+}
+
+bool RcpGame::holdListening(bool down) {
+    m_listenHeld = down && !ear().isEmpty();
+    emit changed();
+    return m_listenHeld;
+}
+
+void RcpGame::setPfl(const QString &addr, bool on) {
+    if (!ear().isEmpty())
+        act(QString("MIXER %1 PFL %2").arg(addr, on ? "ON" : "OFF"), "PFL", {});
 }
 
 bool RcpGame::rowRead(const QString &key) const {
@@ -605,6 +639,8 @@ void RcpGame::applyState(const QJsonObject &st) {
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("pfl").toObject();
+        if (ear().isEmpty())
+            m_listen = m_listenHeld = false;
         m_talking = st.value("talking").toObject().value("screen").toString();
         if (m_earAsked <= 0 && m_earLeft.isEmpty())
             m_earSet.clear();
@@ -795,6 +831,17 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
                 m_ovr[k] = b.value(k);
         gameChanged();
         rebuild();
+        return;
+    }
+    if (name == "MIXER" && b.value("property").toString() == "PFL") {
+        QJsonArray lanes;
+        for (const QJsonValue &a : m_headphones.value("lanes").toArray())
+            if (a != b.value("layer"))
+                lanes << a;
+        if (b.value("on").toBool())
+            lanes << b.value("layer");
+        m_headphones["lanes"] = lanes;
+        emit changed();
         return;
     }
     // the headphones are no channel of the arena: what is told of them never makes them one

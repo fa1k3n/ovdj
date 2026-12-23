@@ -26,8 +26,13 @@ Silence Comes
 The Headphones Are Heard On This Computer
     [Tags]    DC-94
     # nobody hears them yet: said, and nothing is played
-    Click    rcp-pad-ear-1-60
-    RCP Log Should Not Contain    → LOADBG PFL
+    Text Should Be    rcp-pad-state-1-60    CUED
+    Click    headphones-listen
+    Should Not Be Visible    listening-tint
+    Go To    planning
+    Text Should Be    plan-1-60-pfl    dead
+    ${says}=    Get Property    plan-1-60-pfl    says
+    Should Contain    ${says}    nobody hears the headphones
     Go To Setup    sound
     Text Should Contain    headphones-status    Nobody hears them yet
     Click    toggle-listen
@@ -39,8 +44,10 @@ The Headphones Are Heard On This Computer
     Take Screenshot    listen-setup
     # what is listened to comes here
     Go To    in-game
-    Click    rcp-pad-ear-1-60
+    Click    headphones-listen
+    Click    rcp-pad-1-60
     Text Should Contain    headphones-now    Quiet
+    Click    headphones-listen
     Go To Setup    sound
     Wait Until Keyword Succeeds    3s    0.1s    Sound Comes
     Take Screenshot    listen-hears
@@ -50,8 +57,10 @@ The Headphones Are Heard On This Computer
 A Desk That Goes Away Ends What Only It Heard
     [Tags]    DC-94    RP-128
     Go To    in-game
-    Click    rcp-pad-ear-1-60
+    Click    headphones-listen
+    Click    rcp-pad-1-60
     Text Should Contain    headphones-now    Quiet
+    Click    headphones-listen
     Go To Setup    sound
     Click    toggle-listen
     Should Not Be Visible    headphones-now

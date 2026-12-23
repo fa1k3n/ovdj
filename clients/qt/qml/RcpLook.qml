@@ -30,6 +30,9 @@ QtObject {
     readonly property color annTop: light ? Qt.rgba(238 / 255, 249 / 255, 246 / 255, .92) : "#14454a"
     readonly property color annBottom: light ? Qt.rgba(238 / 255, 249 / 255, 246 / 255, .92) : "#103a40"
     readonly property color annsub: light ? "#475c63" : "#d6e8ea"
+    // the headphones, PFL (#215): a colour nothing else has
+    readonly property color pfl: light ? "#1d5fc4" : "#4f9dff"
+    readonly property color onpfl: light ? "#ffffff" : "#06182e"
     // Announce while the music is down: a strong red on every skin, not to be missed
     readonly property color alert: "#d32020"
     readonly property color onalert: "#ffffff"

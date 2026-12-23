@@ -60,6 +60,9 @@ class RcpGame : public QObject {
     /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
 
+    /// The headphones button is on, or the Stream Deck's key held (#215): a press of Play, a shortcut or a song is listened to.
+    Q_PROPERTY(bool listening READ listening NOTIFY changed)
+
 public:
     explicit RcpGame(RcpClient *client, QObject *parent = nullptr);
 
@@ -194,6 +197,12 @@ public:
     /// Whether there is anything of that to hear.
     Q_INVOKABLE bool canHearJoin(const QString &addr, int place) const;
     Q_INVOKABLE void stopHearing();
+    bool listening() const { return m_listen || m_listenHeld; }
+    Q_INVOKABLE void setListening(bool on);
+    /// The same for as long as a key is held; false: there are no headphones.
+    bool holdListening(bool down);
+    /// A lane in the headphones, before its fader (`MIXER ch-layer PFL`).
+    Q_INVOKABLE void setPfl(const QString &addr, bool on);
     /// Their level, and how much of the arena is in them, 0 to 1. Sent at most every 50 ms while a slider moves.
     Q_INVOKABLE void setEarLevel(double x) { setEar("MASTERVOLUME", x); }
     Q_INVOKABLE void setEarBlend(double x) { setEar("BLEND", x); }
@@ -269,6 +278,7 @@ private:
     // from the server
     QJsonObject m_channels;
     QJsonObject m_headphones;
+    bool m_listen = false, m_listenHeld = false;
     QMap<QString, double> m_earSet;  // what a slider asks for, until the server has it
     QSet<QString> m_earLeft;         // … and is still to be sent
     int m_earAsked = 0;              // answers still to come
