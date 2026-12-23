@@ -3,10 +3,17 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QStyleHints>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+#include <QAccessibilityHints>
+#elif defined(Q_OS_WIN)
+#include <qt_windows.h>
+#endif
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
@@ -90,4 +97,24 @@ static double luminance(const QColor &c) {
 double Util::contrast(const QColor &a, const QColor &b) {
     const double la = luminance(a), lb = luminance(b);
     return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+void Util::followMotion() {
+    const auto set = [this](bool on) {
+        if (m_animate != on) {
+            m_animate = on;
+            emit animateChanged();
+        }
+    };
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    const auto *hints = QGuiApplication::styleHints()->accessibility();
+    connect(hints, &QAccessibilityHints::motionPreferenceChanged, this, [set](Qt::MotionPreference p) { set(p != Qt::MotionPreference::ReducedMotion); });
+    set(hints->motionPreference() != Qt::MotionPreference::ReducedMotion);
+#elif defined(Q_OS_WIN)
+    BOOL on = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
+    set(on);
+#else
+    set(true);
+#endif
 }
