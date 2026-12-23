@@ -230,7 +230,9 @@ void RcpClient::hello() {
                 }
                 const QString a = m.ok() ? m.json().value("access").toString() : QString();
                 m_soundPort = quint16(m.ok() ? m.json().value("sound").toInt() : 0);
+                const bool admin = m.ok() && m.json().value("admin").toBool();
                 setAccess(a.isEmpty() ? "full" : a);
+                setAdmin(admin);
                 if (m_access != "none")
                     begin();
             });
@@ -242,6 +244,11 @@ void RcpClient::setAccess(const QString &access, const QString &error) {
     m_access = access;
     m_pairError = error;
     emit accessChanged();
+}
+
+void RcpClient::setAdmin(bool on) {
+    if (std::exchange(m_admin, on) != on)
+        emit accessChanged();
 }
 
 void RcpClient::setPairingFile(const QString &path) {
@@ -335,6 +342,7 @@ void RcpClient::onLost() {
         m_connected = false;
         emit notice(QString("lost the connection to %1").arg(m_address));
         m_soundPort = 0;
+        setAdmin(false);
         setAccess({});
         if (!m_pin.isEmpty())
             hidePin();
@@ -411,6 +419,7 @@ void RcpClient::handle(RcpMessage m) {
         shown["token"] = "…";
         m.body = {QString::fromUtf8(QJsonDocument(shown).toJson(QJsonDocument::Compact))};
         setAccess(shown.value("readonly").toBool() ? "readonly" : "full");
+        setAdmin(false); // pairing never makes an admin
         begin();
     }
     emit received(m);
@@ -480,6 +489,9 @@ void RcpClient::applyEvent(const QString &name, QJsonObject body) {
     } else if (name == "SESSION") {
         m_state["session"] = body;
         refreshSessions();
+    } else if (name == "ADMIN" && !pairedName().isEmpty() && body.value("name") == pairedName()) {
+        // On the server's own machine it is one whatever is said of its name: the server knows.
+        request("PLAYLOG", [this](const RcpMessage &m) { setAdmin(m.ok()); });
     } else if (name == "MATCH") {
         QJsonObject match = m_state["match"].toObject();
         QJsonArray events = match["events"].toArray();

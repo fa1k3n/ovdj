@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
 use crate::game::{Adapters, DataAdapter, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
+use crate::playlog::LogFile;
 
 /// The format of the files; a file says which one it has.
 pub const VERSION: u32 = 1;
@@ -470,6 +471,10 @@ pub trait Store: Send {
     fn take_warning(&mut self) -> Option<String> {
         None
     }
+    /// The play log (#232).
+    fn play_log(&self) -> LogFile {
+        LogFile::default()
+    }
     /// The paired screens, as JSON (see [`crate::pair`]); None when there are none yet.
     fn screens(&mut self) -> Result<Option<String>, String> {
         Ok(None)
@@ -548,6 +553,7 @@ pub struct DiskStore {
     data: PathBuf,
     sessions: PathBuf,
     saver: Saver,
+    plays: LogFile,
     warnings: Arc<Mutex<Vec<String>>>,
 }
 
@@ -575,7 +581,9 @@ impl DiskStore {
             eprintln!("{e}");
             w.lock().unwrap_or_else(|p| p.into_inner()).push(e);
         });
-        Ok((DiskStore { data: data.to_path_buf(), sessions, saver, warnings }, loaded))
+        let w = warnings.clone();
+        let plays = LogFile::open(data, move |e| w.lock().unwrap_or_else(|p| p.into_inner()).push(e));
+        Ok((DiskStore { data: data.to_path_buf(), sessions, saver, plays, warnings }, loaded))
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -594,6 +602,11 @@ impl Store for DiskStore {
 
     fn flush(&mut self) {
         self.saver.flush();
+        self.plays.flush();
+    }
+
+    fn play_log(&self) -> LogFile {
+        self.plays.clone()
     }
 
     fn list(&mut self) -> Vec<SessionFile> {
@@ -709,6 +722,7 @@ struct Mem {
     matches: Option<String>,
     venues: Option<String>,
     sessions: BTreeMap<String, SessionFile>,
+    plays: LogFile,
     clock: u64,
 }
 
@@ -725,6 +739,9 @@ impl MemStore {
 impl Store for MemStore {
     fn put_state(&mut self, json: String) {
         self.mem().state = Some(json);
+    }
+    fn play_log(&self) -> LogFile {
+        self.mem().plays.clone()
     }
     fn screens(&mut self) -> Result<Option<String>, String> {
         Ok(self.mem().screens.clone())

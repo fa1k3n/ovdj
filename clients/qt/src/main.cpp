@@ -11,6 +11,7 @@
 #include "rcpgame.h"
 #include "rcpgametypes.h"
 #include "rcpvenues.h"
+#include "rcpadmin.h"
 #include "rcpviews.h"
 #include "keyedmodel.h"
 #include "rcplog.h"
@@ -91,6 +92,8 @@ int main(int argc, char **argv) {
     RcpViews rcpViews(&rcp, &rcpGame);
     RcpGameTypes gameTypes(&rcp, &rcpGame);
     RcpVenues venues(&rcp);
+    RcpAdmin admin(&rcp);
+    QObject::connect(&admin, &RcpAdmin::refused, &rcpViews, &RcpViews::toast);
     // the Spotify sign in through the RCP server (SP-03): the browser's address goes to it
     QObject::connect(&rcpViews, &RcpViews::changed, &catcher, [&] { catcher.setActive(rcpViews.spotify().value("state").toString() == "login"); });
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &rcpViews, [&](const QString &u) { rcpViews.spotifyCode(u); });
@@ -117,6 +120,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "DeskSound", &deskSound);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Venues", &venues);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Admin", &admin);
     qmlRegisterType<SoundLandscape>("Puckspin.Core", 1, 0, "SoundLandscape");
     qmlRegisterType<LevelMeter>("Puckspin.Core", 1, 0, "LevelMeter");
     qmlRegisterUncreatableType<KeyedModel>("Puckspin.Core", 1, 0, "KeyedModel", "made by RcpGame");

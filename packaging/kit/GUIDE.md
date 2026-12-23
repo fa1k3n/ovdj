@@ -19,6 +19,11 @@ Copy your songs to the folder `/home/ovdj/Music` on the kit, in folders of your 
 a few seconds; add them to a shortcut there. MP3, FLAC, WAV, Ogg, Opus and M4A play. Playing music for an audience needs
 the licences of your arena. Spotify does not play on the kit.
 
+## The list of what was played
+
+The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired screen reads it once it is an admin:
+`sudo ovdj-kit admin NAME`, with the name the screen was paired under.
+
 ## When something is wrong
 
 | | |

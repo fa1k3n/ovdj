@@ -1,6 +1,7 @@
 //! RCP lines (handover step 1): splitting a line into parameters, with quotes and escapes; `REQ` tags; and
 //! reading a command. Commands and keywords are case-insensitive; parameters are not.
 
+use crate::playlog::{Form, PlayLogOp, Wanted};
 use std::fmt;
 
 use crate::core::Curve;
@@ -285,6 +286,8 @@ pub enum SessionOp {
     },
     New,
     Delete(String),
+    /// `SESSION PRIVATE ON|OFF` (#232): what is played is not logged, until the next session.
+    Private(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -503,6 +506,10 @@ pub enum Command {
     Paired,
     /// `UNPAIR "name"`: forget a paired screen.
     Unpair(String),
+    /// `ADMIN "name" ON|OFF` (#232): a paired screen may read the play log, and what else weakens or shows it.
+    Admin(String, bool),
+    /// `PLAYLOG …` (#232).
+    PlayLog(PlayLogOp),
     Subscribe(Vec<Topic>),
     Unsubscribe,
     Ping(Option<String>),
@@ -527,6 +534,11 @@ impl Command {
     /// saying who it is, pairing, and the framing.
     pub fn before_pairing(&self) -> bool {
         matches!(self, Command::Hello { .. } | Command::Pair(Some(_)) | Command::Ping(_) | Command::Version | Command::Bye)
+    }
+
+    /// What only an admin screen may send (#232): what shows the play log, and a private session, which is not in it.
+    pub fn admin_only(&self) -> bool {
+        matches!(self, Command::Admin(..) | Command::PlayLog(_) | Command::Session(SessionOp::Private(_)))
     }
 
     /// A command of the headphones, which has no use when there are none or nobody hears them. Muting an output of theirs,
@@ -1095,6 +1107,11 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             none_after(1)?;
             Command::Unpair(p.first().ok_or(Refusal::Missing)?.clone())
         }
+        "ADMIN" => {
+            none_after(2)?;
+            Command::Admin(p.first().ok_or(Refusal::Missing)?.clone(), on_off(p.get(1).ok_or(Refusal::Missing)?)?)
+        }
+        "PLAYLOG" => Command::PlayLog(playlog_op(p)?),
         "SUBSCRIBE" => {
             let mut t = Vec::new();
             for w in p {
@@ -1374,6 +1391,41 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     Ok(StreamingOp::Service(first, op))
 }
 
+/// `PLAYLOG`, `PLAYLOG GAMES`, `PLAYLOG VERIFY [hash]`, `PLAYLOG EXPORT [GAME n] [FROM date] [TO date] [AS CSV|JSON|TEXT]`.
+fn playlog_op(p: &[String]) -> Result<PlayLogOp, Refusal> {
+    let word = |i: usize| p.get(i).map(|w| w.to_ascii_uppercase());
+    Ok(match (word(0).as_deref(), p.len()) {
+        (None, _) => PlayLogOp::Status,
+        (Some("GAMES"), 1) => PlayLogOp::Games,
+        (Some("VERIFY"), 1) => PlayLogOp::Verify(None),
+        (Some("VERIFY"), 2) if p[1].len() == 64 && p[1].bytes().all(|b| b.is_ascii_hexdigit()) => PlayLogOp::Verify(Some(p[1].clone())),
+        (Some("EXPORT"), _) => {
+            let mut w = Wanted { game: None, from: None, to: None, form: Form::Csv };
+            let mut i = 1;
+            while let Some(k) = word(i) {
+                let v = p.get(i + 1).ok_or(if matches!(k.as_str(), "GAME" | "FROM" | "TO" | "AS") { Refusal::Missing } else { Refusal::Bad })?;
+                match k.as_str() {
+                    "GAME" => w.game = Some(num(v)?),
+                    "FROM" if is_date(v) => w.from = Some(v.clone()),
+                    "TO" if is_date(v) => w.to = Some(v.clone()),
+                    "AS" => {
+                        w.form = match v.to_ascii_uppercase().as_str() {
+                            "CSV" => Form::Csv,
+                            "JSON" => Form::Json,
+                            "TEXT" => Form::Text,
+                            _ => return Err(Refusal::Bad),
+                        }
+                    }
+                    _ => return Err(Refusal::Bad),
+                }
+                i += 2;
+            }
+            PlayLogOp::Export(w)
+        }
+        _ => return Err(Refusal::Bad),
+    })
+}
+
 fn session_op(p: &[String]) -> Result<SessionOp, Refusal> {
     let sub = p.first().ok_or(Refusal::Missing)?.to_ascii_uppercase();
     let rest = &p[1..];
@@ -1398,6 +1450,11 @@ fn session_op(p: &[String]) -> Result<SessionOp, Refusal> {
         "LOAD" => match rest {
             [] => return Err(Refusal::Missing),
             [n] | [n, _] => SessionOp::Load { name: n.clone(), fresh: flag(rest.get(1), "FRESH")? },
+            _ => return Err(Refusal::Bad),
+        },
+        "PRIVATE" => match rest {
+            [] => return Err(Refusal::Missing),
+            [v] => SessionOp::Private(on_off(v)?),
             _ => return Err(Refusal::Bad),
         },
         "DELETE" => match rest {
@@ -2006,5 +2063,23 @@ mod tests {
         assert_eq!(net(&format!("NETWORK JOIN {}", "å".repeat(17))), Err(Refusal::Bad), "34 bytes");
         let shown = format!("{:?} {:?}", net("NETWORK JOIN Arena hemligt12"), net("NETWORK OWN Arena hemligt12"));
         assert!(!shown.contains("hemligt"), "no password in a log: {shown}");
+    }
+
+    /// Requirements: RP-141, RP-142.
+    #[test]
+    fn the_play_log_commands() {
+        let export = |s: &str| match parse(s).cmd {
+            Ok(Command::PlayLog(PlayLogOp::Export(w))) => Ok(w),
+            Ok(c) => panic!("{c:?}"),
+            Err(e) => Err(e),
+        };
+        let w = export("PLAYLOG EXPORT GAME 7 FROM 2026-12-01 TO 2026-12-24 AS text").unwrap();
+        assert_eq!((w.game, w.from.as_deref(), w.to.as_deref(), w.form), (Some(7), Some("2026-12-01"), Some("2026-12-24"), Form::Text));
+        for bad in ["STIM 1", "FROM yesterday", "AS PDF", "ALL"] {
+            assert_eq!(export(&format!("PLAYLOG EXPORT {bad}")), Err(Refusal::Bad), "{bad}");
+        }
+        assert_eq!(export("PLAYLOG EXPORT GAME"), Err(Refusal::Missing));
+        assert_eq!(parse("ADMIN \"My phone\" ON").cmd, Ok(Command::Admin("My phone".into(), true)));
+        assert_eq!(parse("ADMIN Phone").cmd, Err(Refusal::Missing));
     }
 }

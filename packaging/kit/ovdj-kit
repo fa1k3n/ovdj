@@ -8,6 +8,7 @@ ovdj-kit wifi join NAME  it joins this network instead; the password is asked fo
                          If that fails, its own network comes back
 ovdj-kit sound [OUTPUT]  the sound outputs there are; with one of them: play there
 ovdj-kit pin             the PIN that lets a new screen in
+ovdj-kit admin NAME      let a paired screen read the play log (admin NAME off: no longer)
 ovdj-kit label           what to write on the kit: the network, its password and the address
 ovdj-kit remove          take the settings away again. The user ovdj, its songs and its games stay'
 set -euo pipefail
@@ -111,6 +112,23 @@ pin() {
     exec 3>&-
     [[ $answer =~ \"pin\":\"([0-9]{6})\" ]] || die "no PIN now, after wrong ones: try again in 5 minutes"
     echo "PIN: ${BASH_REMATCH[1]}   (for one screen, at most 5 minutes)"
+}
+
+# A kit has no screen of its own, so the first admin is made here (#232).
+admin() {
+    local answer='' on=ON
+    [ $# -ge 1 ] || die "$usage"
+    if [ $# -ge 2 ]; then [ "$2" = off ] || die "$usage"; on=OFF; fi
+    [[ $1 != *[\"\\]* && $1 != *$'\n'* ]] || die "a name without quotes"
+    exec 3<>"/dev/tcp/127.0.0.1/$PORT" || die "OV DJ is not running"
+    ask hello 'HELLO 0.1 ovdj-kit'
+    ask admin "ADMIN \"$1\" $on"
+    exec 3>&-
+    case $answer in
+        "202 "*) if [ $on = ON ]; then say "$1 is an admin now"; else say "$1 is no longer an admin"; fi ;;
+        "404 "*) die "no paired screen is named $1: pair it first (ovdj-kit pin)" ;;
+        *) die "$1 cannot be an admin" ;;
+    esac
 }
 
 setup() {
@@ -295,7 +313,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | pin | label | remove | answer) ;;
+    setup | wifi | sound | pin | admin | label | remove | answer) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

@@ -116,6 +116,7 @@ fn command(d: &mut Dice) -> String {
         95 => format!(">> LANE REMOVE {lane}"),
         96 => format!(">> LANE ADD {lane} \"Lane {}\" AUTO {} LOOP {}", d.below(9), switch(d), switch(d)),
         97 => d.of(&["sound 1 1 lost", "sound 1 1 ok", "sound 1 1 ok"]).into(),
+        98 if d.one_in(4) => d.of(&[">> SESSION PRIVATE ON", ">> SESSION PRIVATE OFF"]).into(),
         98 => d.of(&[">> SESSION SAVE Derby", ">> SESSION LOAD Derby", ">> SESSION NEW", ">> SESSION LOAD Derby"]).into(),
         _ => d.of(&["restart", ">> INFO", ">> INFO"]).into(),
     }
@@ -144,6 +145,7 @@ fn game(seed: u64) -> String {
             _ => {}
         }
     }
+    s += "> PLAYLOG VERIFY\n< 201 PLAYLOG OK\n<~ {\"ok\":true}\n";
     s
 }
 

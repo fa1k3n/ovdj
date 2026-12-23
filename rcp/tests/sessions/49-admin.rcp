@@ -1,0 +1,73 @@
+# Requirements: RP-142
+# An admin reads the play log and decides what weakens it (#232): the server's own machine, and the screens it says.
+setup standard
+media goals/a 10000
+pin 123456
+> HELLO 0.1 desk
+< 201 HELLO OK
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
+[tablet] remote
+>> PAIR 123456 "Tablet"
+> PLAY 1-60 goals/a
+< 202 PLAY OK
+> STOP 1-60
+< 202 STOP OK
+# Full rights play and change lanes; the log is not theirs to see.
+> LANE SET 1-60 AUTO ON
+< 202 LANE OK
+> PLAYLOG
+< 503 PLAYLOG FAILED
+> SESSION PRIVATE ON
+< 503 SESSION FAILED
+> PLAYLOG EXPORT
+< 503 PLAYLOG FAILED
+> PLAYLOG VERIFY
+< 503 PLAYLOG FAILED
+> PLAYLOG GAMES
+< 503 PLAYLOG FAILED
+> ADMIN "Tablet" ON
+< 503 ADMIN FAILED
+>> SUBSCRIBE STATE
+[default]
+> ADMIN "Nobody" ON
+< 404 ADMIN ERROR
+> ADMIN "Tablet" ON
+< 202 ADMIN OK
+[tablet]
+< 101 ADMIN
+<~ {"name":"Tablet","admin":true}
+>> UNSUBSCRIBE
+> PLAYLOG VERIFY
+< 201 PLAYLOG OK
+<~ {"ok":true}
+> PAIRED
+< 200 PAIRED OK
+<~ {"name":"Tablet","admin":true}
+<
+> SESSION PRIVATE ON
+< 202 SESSION OK
+[default]
+> ADMIN "Tablet" OFF
+< 202 ADMIN OK
+[tablet]
+> SESSION PRIVATE OFF
+< 503 SESSION FAILED
+# Paired again under an admin's name it is none.
+[default]
+>> ADMIN "Tablet" ON
+pin 222222
+[thief] remote
+>> PAIR 222222 "Tablet"
+> PLAYLOG VERIFY
+< 503 PLAYLOG FAILED
+[tablet]
+< (closed)
+# One that may only read cannot be an admin.
+pin 333333
+[board] remote
+>> PAIR 333333 "Board" READONLY
+> PLAYLOG
+< 503 PLAYLOG FAILED
+[default]
+> ADMIN "Board" ON
+< 403 ADMIN ERROR

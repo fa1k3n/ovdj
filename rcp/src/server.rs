@@ -154,8 +154,18 @@ impl Shared {
     pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
         let mut hub = self.hub.lock().await;
         let mut out = f(&mut hub, self.now());
-        let own: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_))).collect();
+        let own: Vec<Job> =
+            out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::PlayLog(..))).collect();
         for j in own {
+            if let JobOp::PlayLog(op, log) = &j.op {
+                let (s, op, log) = (self.clone(), op.clone(), log.clone());
+                tokio::spawn(async move {
+                    let done = tokio::task::spawn_blocking(move || crate::playlog::done(&op, &log)).await.unwrap_or(Done::Refused(500));
+                    // Sent as every answer is, and without a job of its own.
+                    s.answer(j, done).await;
+                });
+                continue;
+            }
             let to = if matches!(j.op, JobOp::Network(_)) { &self.network } else { &self.waves };
             match to.get() {
                 Some(f) => f(j),
@@ -195,6 +205,11 @@ impl Shared {
         }
     }
 
+    /// What [`crate::playlog::done`] found. A future of a named type, as [`Shared::act`] would be one within itself.
+    fn answer(&self, job: Job, done: Done) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.act(|hub, now| hub.spotify_done(job, done, now)))
+    }
+
     /// Is this one let in without pairing: on the server's own machine, or on a kit's own network?
     fn no_pairing(&self, ip: IpAddr) -> bool {
         (self.trusted)(ip) || self.open.is_some_and(|o| o.has(ip))
@@ -202,7 +217,11 @@ impl Shared {
 
     async fn connect(&self, peer: SocketAddr) -> (Id, mpsc::UnboundedReceiver<Option<Vec<String>>>) {
         let (tx, rx) = mpsc::unbounded_channel();
-        let id = self.hub.lock().await.connect_from(self.no_pairing(peer.ip()));
+        let ip = peer.ip();
+        let id = {
+            let mut hub = self.hub.lock().await;
+            if self.no_pairing(ip) && !(self.trusted)(ip) { hub.connect_guest() } else { hub.connect_from(self.no_pairing(ip)) }
+        };
         self.senders.lock().unwrap_or_else(|p| p.into_inner()).insert(id, tx);
         (id, rx)
     }

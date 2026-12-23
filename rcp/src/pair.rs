@@ -44,6 +44,9 @@ pub struct Screen {
     pub token: String,
     #[serde(default)]
     pub readonly: bool,
+    /// It may read the play log, and what else needs it (#232): given by `ADMIN`, never by pairing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub admin: bool,
     /// Unix seconds.
     #[serde(default)]
     pub paired: u64,
@@ -171,7 +174,7 @@ impl Pairing {
         (self.random)(&mut b);
         let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
         self.screens.retain(|s| s.name != name);
-        self.screens.push(Screen { name: name.into(), token: token.clone(), readonly, paired: wall, last_seen: wall });
+        self.screens.push(Screen { name: name.into(), token: token.clone(), readonly, admin: false, paired: wall, last_seen: wall });
         // A PIN pairs one screen.
         self.new_pin(now);
         Ok(token)
@@ -187,6 +190,16 @@ impl Pairing {
         if let Some(s) = self.screens.iter_mut().find(|s| s.name == name) {
             s.last_seen = wall;
         }
+    }
+
+    /// Make a screen an admin, or no longer: 404 when none has that name, 403 for one that may only read.
+    pub fn admin(&mut self, name: &str, on: bool) -> Result<(), u16> {
+        let s = self.screens.iter_mut().find(|s| s.name == name).ok_or(404u16)?;
+        if on && s.readonly {
+            return Err(403);
+        }
+        s.admin = on;
+        Ok(())
     }
 
     /// Forget a screen: false when none has that name.

@@ -1,0 +1,86 @@
+# Requirements: RP-139, RP-140, RP-141
+# Every song the arena hears in a live session is logged and exported (#232), background music too; a private session
+# logs nothing.
+setup standard
+pfl
+media goals/a 100000
+media pause/p 200000
+> PLAYLOG
+< 201 PLAYLOG OK
+< {"private":false,"entries":0,"hash":"0000000000000000000000000000000000000000000000000000000000000000"}
+>> MATCH SET HOMENAME "Norrvik" AWAYNAME "Hamnstad"
+# Break music is covered by a goal song, and comes back: one play of it.
+>> PLAY 1-20 pause/p
+@ +10000
+>> PLAY 1-60 goals/a
+@ +20000
+>> STOP 1-60 MIX 1000
+@ +5000
+>> STOP 1-20 MIX 0
+# Only in the headphones: not logged.
+>> PLAY PFL goals/a
+@ +3000
+>> CLEAR PFL
+> PLAYLOG GAMES
+< 201 PLAYLOG OK
+< [{"game":1,"time":"1970-01-01T00:00:00.000+00:00","plays":2,"home":"Norrvik","away":"Hamnstad"}]
+> PLAYLOG EXPORT AS JSON
+< 201 PLAYLOG OK
+<~ {"name":"play-log-1970-01-01.json","plays":2,"no_composer":2,"no_isrc":2,"no_end":0,"entries":4,"ok":true}
+> PLAYLOG EXPORT GAME 1 AS TEXT
+< 201 PLAYLOG OK
+<~ {"name":"play-log-1970-01-01.txt","plays":2}
+> PLAYLOG EXPORT GAME 99
+< 404 PLAYLOG ERROR
+> PLAYLOG EXPORT FROM 2026-12-24
+< 201 PLAYLOG OK
+<~ {"plays":0,"ok":true}
+> PLAYLOG VERIFY
+< 201 PLAYLOG OK
+<$ hash
+> PLAYLOG VERIFY $hash
+< 201 PLAYLOG OK
+<~ {"ok":true,"entries":4,"faults":[],"found":4}
+# Private: not while a song plays, and then nothing is logged.
+>> PLAY 1-60 goals/a
+> SESSION PRIVATE ON
+< 403 SESSION ERROR
+>> STOP 1-60 MIX 0
+>> SUBSCRIBE STATE
+> SESSION PRIVATE ON
+< 202 SESSION OK
+< 101 SESSION
+<~ {"private":true}
+>> UNSUBSCRIBE
+> PLAYLOG
+< 201 PLAYLOG OK
+<~ {"private":true,"entries":7}
+>> PLAY 1-60 goals/a
+@ +10000
+>> STOP 1-60 MIX 0
+> PLAYLOG
+< 201 PLAYLOG OK
+<~ {"private":true,"entries":7}
+# A new game is live again.
+>> SESSION RESTART
+> PLAYLOG
+< 201 PLAYLOG OK
+<~ {"private":false,"entries":8}
+>> PLAY 1-60 goals/a
+@ +10000
+# The server goes away with a song playing: the log goes on after it, in the same game.
+restart
+[again]
+> PLAYLOG VERIFY
+< 201 PLAYLOG OK
+<~ {"ok":true,"entries":9}
+>> PLAY 1-60 goals/a
+@ +2000
+>> STOP 1-60 MIX 0
+> PLAYLOG EXPORT GAME 8
+< 201 PLAYLOG OK
+<~ {"plays":2,"no_end":1,"ok":true}
+> PLAYLOG EXPORT AS PDF
+< 403 PLAYLOG ERROR
+> PLAYLOG VERIFY abc
+< 403 PLAYLOG ERROR

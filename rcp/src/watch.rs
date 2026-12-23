@@ -294,6 +294,7 @@ impl Watch {
         if let Some(w) = self.wrong.take() {
             return Err(w);
         }
+        hub.plays().agrees(&hub.core, now)?;
         let is = whole(hub.core.info(None, now).expect("the state"));
         for k in ["points", "gains"] {
             if self.state[k] != is[k] {
