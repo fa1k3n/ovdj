@@ -1482,6 +1482,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ovdj-stretch"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "ovdj-tray"
 version = "0.1.0"
 dependencies = [
