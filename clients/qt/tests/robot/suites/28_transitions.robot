@@ -31,6 +31,7 @@ A Goal Never Waits For A Page
 
 Back And Forth In A Hurry
     [Tags]    DC-104
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
     FOR    ${n}    IN RANGE    6
         Click    rcp-nav-planning
         Click    rcp-nav-in-game
