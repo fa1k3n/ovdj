@@ -88,6 +88,7 @@ Window {
             const f = win.activeFocusItem
             if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
+            else if (e.key === Qt.Key_Escape && Controller.learning !== "") Controller.learn("") // and the music plays on (#273)
             else if (e.key === Qt.Key_Escape) { const shows = win.view === "in-game" ? rcpScreen.item : frame.item; if (!shows || !(shows.escaped ? shows.escaped() : shows.bar.escaped())) RcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
             else if (e.key === Qt.Key_Space) { if (win.view === "tracks" || win.view === "planning") { if (!e.isAutoRepeat) page.item.space() } else RcpGame.space(); e.accepted = true }

@@ -6,7 +6,7 @@ import Puckspin.Core
 // buttons, faders and knobs does: press Set, then the control.
 Column {
     id: c
-    /// On show: leaving the page stops waiting for a control.
+    /// On show: leaving the page stops waiting for a control, as Esc does (Main.qml).
     property bool open
     readonly property var rows: Controller.rows
     spacing: 14
@@ -116,6 +116,5 @@ Column {
                 }
             }
         }
-        Shortcut { sequence: "Escape"; enabled: c.open && Controller.learning !== ""; onActivated: Controller.learn("") }
     }
 }
