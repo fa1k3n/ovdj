@@ -109,12 +109,13 @@ Announce Ducks Every Channel And Brings It Back
 Stop Music Fades Every Lane And Stop Now Cuts
     [Tags]    DC-24
     RCP Send    PLAY 1-60 goals/rock-the-rink
-    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    # not by its shortcut: that says PLAYING until the song before has faded out (#266)
+    Text Should Be    rcp-np-title    Rock The Rink
     Click    rcp-stop
     RCP Log Should Contain    → STOP 1-60 MIX 800
     Text Should Be    rcp-np-title    Nothing playing    timeout=5s
     RCP Send    PLAY 1-60 goals/rock-the-rink
-    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Text Should Be    rcp-np-title    Rock The Rink
     Click    rcp-stopnow
     RCP Log Should Contain    → STOP 1-60 MIX 0
     Text Should Be    rcp-np-title    Nothing playing    timeout=5s

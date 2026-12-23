@@ -17,14 +17,14 @@ Item {
         : kept.over ? (s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song")) : ""
     width: parent.width; height: two ? 41 : 18
     Row {
-        spacing: m.two ? 6 : 3
+        spacing: m.two ? 12 : 3
         LaneMode { id: goes; addr: m.s.addr; objectName: m.base + "-auto"; flag: "AUTO"; on: !!m.s.auto; icon: "goeson" }
         LaneMode { id: mixed; addr: m.s.addr; objectName: m.base + "-shuffle"; flag: "SHUFFLE"; on: !!m.s.shuffle; icon: "shuffle" }
         LaneMode { id: again; addr: m.s.addr; objectName: m.base + "-loop"; flag: "LOOP"; on: !!m.s.loop; icon: "loop" }
     }
     Row {
         x: m.two ? 0 : m.width - width; y: m.two ? 23 : 0
-        spacing: m.two ? 6 : 3
+        spacing: m.two ? 12 : 3
         LaneMode { id: kept; addr: m.s.addr; objectName: m.base + "-hold"; flag: "HOLD"; on: !!m.s.hold; icon: "carry" }
         LanePfl { addr: m.s.addr; objectName: m.base + "-pfl" }
     }
