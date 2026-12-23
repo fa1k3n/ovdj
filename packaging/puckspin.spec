@@ -26,6 +26,8 @@ Provides:       rinkdj = %{version}-%{release}
 Provides:       ovdj = %{version}-%{release}
 # libopus, built into both programs from the source in the crate opusic-sys
 Provides:       bundled(opus) = 1.6
+# in the server, from stretch/signalsmith (MIT)
+Provides:       bundled(signalsmith-stretch) = 1.3.1
 
 BuildRequires:  cargo
 BuildRequires:  rust
@@ -103,6 +105,8 @@ nothing yet: "sudo ovdj-kit setup" makes the computer a kit.
 cp clients/qt/README.md README-desktop.md
 cp rcp/README.md README-rcp.md
 cp clients/rcp-web/fonts/OFL.txt OFL-Barlow.txt
+cp stretch/signalsmith/LICENSE.txt LICENSE-signalsmith-stretch.txt
+cp stretch/signalsmith/signalsmith-linear/LICENSE.txt LICENSE-signalsmith-linear.txt
 
 %build
 # the RCP server
@@ -176,7 +180,7 @@ install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packagin
 %exclude %{_datadir}/ovdj/kit
 %endif
 # the box
-%license LICENSE OFL-Barlow.txt
+%license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt
 %doc README.md README-rcp.md
 %{_bindir}/ovdj
 %{_libexecdir}/ovdj/
