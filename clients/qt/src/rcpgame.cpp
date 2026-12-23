@@ -1034,14 +1034,19 @@ void RcpGame::buildPads() {
     QVariantList pads, presets;
     QList<LaneAt> pre;
     int i = 0;
-    for (const LaneAt &x : orderedLanes()) {
+    const QList<LaneAt> all = orderedLanes();
+    // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
+    const bool free = std::none_of(all.begin(), all.end(), [](const LaneAt &x) { return x.lane.value("foreground").isObject(); });
+    for (const LaneAt &x : all) {
         if (m_hiddenPads.contains(x.addr))
             continue;
         if (isPreset(x.lane)) {
             pre << x;
             continue;
         }
-        const LaneView v = laneView(x.lane);
+        LaneView v = laneView(x.lane);
+        if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
+            v.label.clear(); // on every shortcut the word tells nothing (#238)
         const auto [icon, color] = lookOf(x.lane);
         pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", v.st},
                             {"label", v.label.toUpper()}, {"gone", v.gone}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : titleOf(v.clip)},
