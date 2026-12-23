@@ -5,6 +5,7 @@
 #include <QThread>
 #include <QTimer>
 #include <atomic>
+#include <utility>
 
 MidiDevice *MidiDevice::make() {
     if (qEnvironmentVariable("PUCKSPIN_MIDI_DEVICE") == "fake")
@@ -22,7 +23,7 @@ struct SystemMidi::Private {
     HMIDIIN in = nullptr;
     HMIDIOUT out = nullptr;
     QString name, problem;
-    QTimer look;
+    QTimer look{}; // its constructor is explicit: without the braces Private{this} does not compile
 
     static void CALLBACK heard(HMIDIIN, UINT what, DWORD_PTR self, DWORD_PTR m, DWORD_PTR) {
         if (what != MIM_DATA)
