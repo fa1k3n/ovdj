@@ -38,6 +38,8 @@ class Settings : public QObject {
     /// Setup's tab last open (#140).
     Q_PROPERTY(QString setupTab READ setupTab WRITE setSetupTab NOTIFY setupTabChanged)
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
+    /// The language of the texts (DC-110): "sv", "en", or empty for the computer's
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
     Q_PROPERTY(bool controller READ controller WRITE setController NOTIFY controllerChanged)
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
@@ -86,6 +88,8 @@ public:
     void setSetupTab(const QString &tab);
     /// The app's looks. One from before (LCARS, Solarized) becomes the one of these nearest to it.
     QStringList skins() const { return {"dark", "light"}; }
+    QString language() const { return m_language; }
+    void setLanguage(const QString &language);
     /// Without the desktop's window frame (key `full-screen`).
     bool fullScreen() const { return m_fullScreen; }
     void setFullScreen(bool on);
@@ -156,6 +160,7 @@ signals:
     void listenChanged();
     void micChanged();
     void skinChanged();
+    void languageChanged();
     void fullScreenChanged();
     void tourSeenChanged();
     void coversChanged();
@@ -179,6 +184,7 @@ private:
     void setMic(const QString &key, const QVariant &v);
     QSettings m_store;
     QString m_skin;
+    QString m_language;
     bool m_fullScreen;
     bool m_tourSeen;
     bool m_covers;

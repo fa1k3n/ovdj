@@ -76,10 +76,10 @@ Item {
         Row {
             id: tabs
             x: 20; height: parent.height; spacing: 5
-            Tab { tabName: "events"; label: "Events"; badge: sheet.s.badge || 0 }
-            Tab { tabName: "home"; label: "Home"; small: sheet.s.homeCode || ""; dot: !!sheet.s.homeDot }
-            Tab { tabName: "away"; label: "Away"; small: sheet.s.awayCode || ""; dot: !!sheet.s.awayDot }
-            Tab { tabName: "officials"; label: "Officials" }
+            Tab { tabName: "events"; label: qsTr("Events"); badge: sheet.s.badge || 0 }
+            Tab { tabName: "home"; label: qsTr("Home"); small: sheet.s.homeCode || ""; dot: !!sheet.s.homeDot }
+            Tab { tabName: "away"; label: qsTr("Away"); small: sheet.s.awayCode || ""; dot: !!sheet.s.awayDot }
+            Tab { tabName: "officials"; label: qsTr("Officials") }
         }
         Rectangle {
             id: grip
@@ -206,10 +206,10 @@ Item {
                 id: foot
                 anchors.bottom: parent.bottom; width: parent.width; height: 31; color: "transparent"
                 Rectangle { width: parent.width; height: 1; color: RcpLook.rule }
-                Text { x: 18; anchors.verticalCenter: parent.verticalCenter; text: "Newest at the bottom. Click a row when it has been read out · hold 3 s to undo."
+                Text { x: 18; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Newest at the bottom. Click a row when it has been read out · hold 3 s to undo.")
                        color: RcpLook.brownline; font.family: RcpLook.mono; font.pixelSize: 13; font.weight: Font.DemiBold }
                 Text { objectName: "rcp-unread"; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
-                       text: (sheet.s.unread || 0) + " not read"; color: RcpLook.brownline; font.family: RcpLook.mono; font.pixelSize: 13; font.weight: Font.DemiBold }
+                       text: qsTr("%1 not read").arg(sheet.s.unread || 0); color: RcpLook.brownline; font.family: RcpLook.mono; font.pixelSize: 13; font.weight: Font.DemiBold }
             }
         }
 
@@ -309,10 +309,10 @@ Item {
                 anchors.bottom: parent.bottom; width: parent.width; height: 31; color: "transparent"
                 Rectangle { width: parent.width; height: 1; color: RcpLook.rule }
                 Text { x: 18; anchors.verticalCenter: parent.verticalCenter
-                       text: luPane.hasRows ? "Click a row when it has been read out · hold 3 s to undo." : (sheet.s.checked || "")
+                       text: luPane.hasRows ? qsTr("Click a row when it has been read out · hold 3 s to undo.") : (sheet.s.checked || "")
                        color: RcpLook.brownline; font.family: RcpLook.mono; font.pixelSize: 13; font.weight: Font.DemiBold }
                 Text { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
-                       text: luPane.hasRows ? (sheet.s.luUnread || 0) + " not read" : (sheet.s.drop || "")
+                       text: luPane.hasRows ? qsTr("%1 not read").arg(sheet.s.luUnread || 0) : (sheet.s.drop || "")
                        color: RcpLook.brownline; font.family: RcpLook.mono; font.pixelSize: 13; font.weight: Font.DemiBold }
             }
         }

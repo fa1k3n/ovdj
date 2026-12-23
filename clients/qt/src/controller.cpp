@@ -21,11 +21,24 @@ namespace {
 struct Fn {
     const char *fn, *name;
 };
-const Fn Fixed[] = {{"a.play", "Play and stop"},     {"a.pfl", "Listen first (PFL)"},   {"a.level", "Level"},         {"a.then", "Hand over"},     {"a.load", "Add the song chosen in Media"},
-                    {"b.play", "Play and stop"},     {"b.pfl", "Listen first (PFL)"},   {"b.level", "Level"},         {"b.then", "Hand over"},     {"b.load", "Add the song chosen in Media"},
-                    {"ear.blend", "Arena or listen first"}, {"ear.level", "Level"},
-                    {"browse", "Choose a song in Media"},
-                    {"stop", "Stop music"},          {"stopnow", "Stop now"},           {"announce", "Announce"}};
+const Fn Fixed[] = {
+    {"a.play", QT_TRANSLATE_NOOP("Controller", "Play and stop")},
+    {"a.pfl", QT_TRANSLATE_NOOP("Controller", "Listen first (PFL)")},
+    {"a.level", QT_TRANSLATE_NOOP("Controller", "Level")},
+    {"a.then", QT_TRANSLATE_NOOP("Controller", "Hand over")},
+    {"a.load", QT_TRANSLATE_NOOP("Controller", "Add the song chosen in Media")},
+    {"b.play", QT_TRANSLATE_NOOP("Controller", "Play and stop")},
+    {"b.pfl", QT_TRANSLATE_NOOP("Controller", "Listen first (PFL)")},
+    {"b.level", QT_TRANSLATE_NOOP("Controller", "Level")},
+    {"b.then", QT_TRANSLATE_NOOP("Controller", "Hand over")},
+    {"b.load", QT_TRANSLATE_NOOP("Controller", "Add the song chosen in Media")},
+    {"ear.blend", QT_TRANSLATE_NOOP("Controller", "Arena or listen first")},
+    {"ear.level", QT_TRANSLATE_NOOP("Controller", "Level")},
+    {"browse", QT_TRANSLATE_NOOP("Controller", "Choose a song in Media")},
+    {"stop", QT_TRANSLATE_NOOP("Controller", "Stop music")},
+    {"stopnow", QT_TRANSLATE_NOOP("Controller", "Stop now")},
+    {"announce", QT_TRANSLATE_NOOP("Controller", "Announce")},
+};
 bool known(const QString &fn) {
     return (fn.startsWith("pad:") && fn.size() > 4) || std::any_of(std::begin(Fixed), std::end(Fixed), [&](const Fn &f) { return fn == f.fn; });
 }
@@ -97,8 +110,8 @@ QString Controller::words(const QString &control) {
         return {};
     const int ch = c[1].toInt() + 1;
     if (c[0] == "bend")
-        return QString("Fader, channel %1").arg(ch);
-    return QString(c[0] == "note" ? "Button %1, channel %2" : "Control %1, channel %2").arg(c.value(2)).arg(ch);
+        return tr("Fader, channel %1").arg(ch);
+    return (c[0] == "note" ? tr("Button %1, channel %2") : tr("Control %1, channel %2")).arg(c.value(2)).arg(ch);
 }
 
 QJsonObject Controller::layoutOf(const QJsonObject &from) {
@@ -185,24 +198,24 @@ void Controller::clear(const QString &fn) {
 void Controller::save(const QUrl &file) {
     QSaveFile f(file.toLocalFile());
     if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(m_layout).toJson()) < 0 || !f.commit())
-        emit toast("Could not save the layout: " + f.errorString());
+        emit toast(tr("Could not save the layout: %1").arg(f.errorString()));
     else
-        emit toast("Saved the layout: " + file.toLocalFile());
+        emit toast(tr("Saved the layout: %1").arg(file.toLocalFile()));
 }
 
 void Controller::load(const QUrl &file) {
     QFile f(file.toLocalFile());
     if (!f.open(QIODevice::ReadOnly))
-        return emit toast("Could not read it: " + f.errorString());
+        return emit toast(tr("Could not read it: %1").arg(f.errorString()));
     const QJsonObject o = QJsonDocument::fromJson(f.read(1 << 20)).object();
     const QJsonObject l = o["ovdj-controller"].toInt() == 1 ? layoutOf(o) : QJsonObject();
     if (l.isEmpty())
-        return emit toast("That file is not a layout for a controller");
+        return emit toast(tr("That file is not a layout for a controller"));
     m_learning.clear();
     m_faders.clear();
     m_lit.clear();
     keep(l);
-    emit toast("Loaded the layout");
+    emit toast(tr("Loaded the layout"));
 }
 
 QString Controller::functionOf(const QString &control) const {
@@ -270,15 +283,15 @@ QVariantList Controller::rows() const {
     };
     for (const Fn &f : Fixed) {
         const QString fn = f.fn;
-        const QString g = fn.startsWith("a.") ? "Deck A" + (deckA().isEmpty() ? QString() : " · " + deckA())
-            : fn.startsWith("b.") ? "Deck B" + (deckB().isEmpty() ? QString() : " · " + deckB())
-            : fn.startsWith("ear.") ? QString("Headphones") : QString("Everywhere");
-        add(fn, g, f.name);
+        const QString g = fn.startsWith("a.") ? tr("Deck A") + (deckA().isEmpty() ? QString() : " · " + deckA())
+            : fn.startsWith("b.") ? tr("Deck B") + (deckB().isEmpty() ? QString() : " · " + deckB())
+            : fn.startsWith("ear.") ? tr("Headphones") : tr("Everywhere");
+        add(fn, g, tr(f.name));
     }
     const QJsonObject c = m_layout["controls"].toObject();
     for (auto it = c.begin(); it != c.end(); ++it)
         if (it.key().startsWith("pad:"))
-            add(it.key(), "Shortcuts", it.key().mid(4));
+            add(it.key(), tr("Shortcuts"), it.key().mid(4));
     return all;
 }
 
@@ -337,7 +350,7 @@ void Controller::press(const QString &fn, bool down) {
     const QString addr = laneOf(fn);
     if (addr.isEmpty()) {
         const QString name = fn.startsWith("pad:") ? fn.mid(4) : deck(fn.left(1));
-        return emit toast(name.isEmpty() ? QString("Deck %1 has no shortcut: choose one in Setup, Controller").arg(fn.left(1).toUpper()) : QString("There is no shortcut %1 now").arg(name));
+        return emit toast(name.isEmpty() ? tr("Deck %1 has no shortcut: choose one in Setup, Controller").arg(fn.left(1).toUpper()) : tr("There is no shortcut %1 now").arg(name));
     }
     if (fn.startsWith("pad:") || fn.endsWith(".play"))
         m_game->tapPad(addr);
@@ -387,7 +400,7 @@ void Controller::flush() {
     for (auto it = all.cbegin(); it != all.cend(); ++it)
         m_rcp->request(QString("MIXER %1 VOLUME %2 %3").arg(it.key(), QString::number(it.value(), 'f', 3)).arg(FadeMs), [self = QPointer<Controller>(this)](const RcpMessage &m) {
             if (self && !m.ok())
-                emit self->toast(m.code == 503 ? QString("This screen may not do that (pair it with the server)") : "Level: " + m.head);
+                emit self->toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Level: %1").arg(m.head));
         });
     m_send.start();
 }

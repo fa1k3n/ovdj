@@ -31,6 +31,8 @@ BuildRequires:  ninja-build
 BuildRequires:  hidapi-devel
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
+# lrelease: the texts in Swedish (#259)
+BuildRequires:  qt6-qttools-devel
 BuildRequires:  desktop-file-utils
 %else
 # the kit's sample songs are made in the build (packaging/kit/samples.py)

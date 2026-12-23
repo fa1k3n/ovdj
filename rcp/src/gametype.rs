@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ovdj_names::PRODUCT;
+use ovdj_names::{Message, PRODUCT, msg};
 use serde_json::{Map, Value, json};
 
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Lane, Points, Shape, anchors, is_spotify, streams};
@@ -143,10 +143,20 @@ fn name_ok(s: &str) -> Option<String> {
 
 /// Read a game type file. The error names what is wrong: the lane (its address, else its place in the file and
 /// its name) and the field.
-pub fn parse(text: &str) -> Result<GameType, String> {
+pub fn parse(text: &str) -> Result<GameType, Message> {
     if text.len() > MAX_BYTES {
-        return Err("the file is too big (over 1 MB)".into());
+        return Err(msg!("gametype.too_big"));
     }
+    read(text).map_err(|why| {
+        let v: Value = serde_json::from_str(text).unwrap_or_default();
+        match v["version"].as_u64().filter(|n| *n > VERSION && v["format"] == FORMAT) {
+            Some(n) => msg!("gametype.newer", product = PRODUCT, version = n, reads = VERSION),
+            None => msg!("gametype.wrong", why = why),
+        }
+    })
+}
+
+fn read(text: &str) -> Result<GameType, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("not a game type file: {e}"))?;
     let o = v.as_object().ok_or("not a game type file: not a JSON object")?;
     if o.get("format").and_then(Value::as_str) != Some(FORMAT) {
@@ -159,7 +169,6 @@ pub fn parse(text: &str) -> Result<GameType, String> {
     }
     match o.get("version").and_then(Value::as_u64) {
         Some(VERSION) => {}
-        Some(n) if n > VERSION => return Err(format!("made by a newer {PRODUCT} (version {n}); this server reads version {VERSION}")),
         _ => return Err(format!("\"version\" must be {VERSION}")),
     }
     let name = o.get("name").and_then(Value::as_str).and_then(name_ok).ok_or("\"name\" must be 1 to 60 characters")?;
@@ -570,7 +579,7 @@ fn arrive(core: &Core, gt: &GameType) -> Result<Arrived, Refused> {
         return Ok(a);
     }
     if core.reading.is_some() {
-        return Err(Refused { code: 403, why: "the songs on this computer are still being read: try again in a moment".into() });
+        return Err(Refused { code: 403, why: msg!("gametype.still_reading") });
     }
     let nothing = GtSong::default();
     // Its name here, and whether what was set at home counts (None: it stays as it is).
@@ -634,7 +643,7 @@ fn plan_json(gt: &GameType, a: &Arrived) -> Map<String, Value> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refused {
     pub code: u16,
-    pub why: String,
+    pub why: Message,
 }
 
 /// The channels the file has lanes on that the venue lacks: nothing loads.
@@ -643,11 +652,8 @@ fn channels_lacking(core: &Core, gt: &GameType) -> Result<(), Refused> {
     lacking.dedup();
     match lacking.as_slice() {
         [] => Ok(()),
-        [c] => Err(Refused { code: 401, why: format!("channel {c} is not in this server's setup (default.toml)") }),
-        cs => Err(Refused {
-            code: 401,
-            why: format!("channels {} are not in this server's setup (default.toml)", cs.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")),
-        }),
+        [c] => Err(Refused { code: 401, why: msg!("channel.missing", channel = *c) }),
+        cs => Err(Refused { code: 401, why: msg!("channels.missing", channels = cs.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")) }),
     }
 }
 
@@ -724,7 +730,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     channels_lacking(core, gt)?;
     let busy = playing(core);
     if !busy.is_empty() {
-        return Err(Refused { code: 403, why: format!("stop the music first: {} is playing, paused or covered", busy.join(", ")) });
+        return Err(Refused { code: 403, why: msg!("gametype.stop_music", lanes = busy.join(", ")) });
     }
     let plan = arrive(core, gt)?;
     let mut held = crate::core::Fx::default();
@@ -950,7 +956,7 @@ mod tests {
         assert!(bad("\"goals/gone\"", "7").starts_with("lane 1-60 (\"Home goal\"): song 2 in \"clips\""));
         // An end point comes after the start point (#77).
         assert!(bad("\"end\":60000", "\"end\":5000").starts_with("lane 1-20 (\"Break music\"): song 2 in \"clips\""));
-        assert_eq!(bad("\"version\":1", "\"version\":2"), format!("made by a newer {PRODUCT} (version 2); this server reads version 1"));
+        assert_eq!(*bad("\"version\":1", "\"version\":2"), format!("made by a newer {PRODUCT} (version 2); this server reads version 1"));
         assert!(parse("{\"lanes\": []}").unwrap_err().contains("\"format\""));
         assert!(parse("not json").unwrap_err().starts_with("not a game type file"));
         // Over the network: 403, and nothing loads.

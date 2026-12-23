@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use oauth2::basic::BasicClient;
 use oauth2::{AuthUrl, AuthorizationCode, ClientId, CsrfToken, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse, TokenUrl};
-use ovdj_names::PRODUCT;
+use ovdj_names::{Message, PRODUCT, msg};
 use tokio::sync::{mpsc, watch};
 
 #[cfg(feature = "audio")]
@@ -28,23 +28,19 @@ pub struct Options {
     /// Show the player's browser window (`--spotify-window`), for looking into problems.
     pub window: bool,
     /// Why Spotify's player cannot run on this computer ([`no_player`]): Spotify is then `off`, and says this.
-    pub no_player: Option<&'static str>,
+    pub no_player: Option<Message>,
 }
 
 /// Why this computer cannot play Spotify, if it cannot (SP-16): `os` and `arch` as in `std::env::consts`.
-pub fn no_player(os: &str, arch: &str) -> Option<&'static str> {
+pub fn no_player(os: &str, arch: &str) -> Option<Message> {
     match (os, arch) {
-        ("linux", "aarch64") => Some(NO_WIDEVINE),
+        // Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only
+        ("linux", "aarch64") => Some(msg!("spotify.arm")),
         // the tap is built for Linux only ([`super::tap`])
-        ("windows", _) => Some(NO_TAP),
+        ("windows", _) => Some(msg!("spotify.windows")),
         _ => None,
     }
 }
-
-/// Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only.
-const NO_WIDEVINE: &str = "Spotify is off: the server's computer has an ARM processor, and Firefox there has no Widevine, the copy protection Spotify needs. The music folder plays as usual.";
-const NO_TAP: &str = "Spotify is off: it cannot be played on a Windows computer yet. The music folder plays as usual.";
-const NOT_BUILT: &str = "This server is built without Spotify";
 
 impl Options {
     pub fn new(sim: bool) -> Options {
@@ -142,12 +138,11 @@ impl Spotify {
         let off = if sim {
             None
         } else if cfg!(feature = "browser") {
-            opts.no_player
+            opts.no_player.clone()
         } else {
-            Some(NOT_BUILT)
+            Some(msg!("spotify.not_built"))
         };
-        let st =
-            Status { state: if off.is_some() { "off" } else { "out" }, user: None, text: off.map(String::from), url: None, redirect: REDIRECT, sim };
+        let st = Status { state: if off.is_some() { "off" } else { "out" }, user: None, text: off, url: None, redirect: REDIRECT, sim };
         Arc::new(Spotify {
             sim,
             opts,
@@ -184,7 +179,7 @@ impl Spotify {
     pub fn watch(&self) -> watch::Receiver<Status> {
         self.status.subscribe()
     }
-    fn set(&self, state: &'static str, user: Option<String>, text: Option<String>, url: Option<String>) {
+    fn set(&self, state: &'static str, user: Option<String>, text: Option<Message>, url: Option<String>) {
         let s = Status { state, user, text, url, redirect: REDIRECT, sim: self.sim };
         self.status.send_if_modified(|old| {
             let changed = *old != s;
@@ -213,7 +208,7 @@ impl Spotify {
     pub fn login(self: &Arc<Self>) -> Result<String, String> {
         let st = self.status();
         if st.state == "off" {
-            return Err(st.text.unwrap_or_else(|| NOT_BUILT.into()));
+            return Err(st.text.unwrap_or_else(|| msg!("spotify.not_built")).to_string());
         }
         let (client_id, scopes) = self.app()?;
         let client = BasicClient::new(ClientId::new(client_id.clone()))
@@ -267,7 +262,7 @@ impl Spotify {
                 Ok(t) => me.logged_in(p.client_id, t).await,
                 Err(e) => {
                     tracing::warn!("spotify: the login failed: {e}");
-                    me.set("error", None, Some("Spotify did not accept the login. Try again.".into()), None);
+                    me.set("error", None, Some(msg!("spotify.not_accepted")), None);
                 }
             }
         });
@@ -293,7 +288,7 @@ impl Spotify {
         #[cfg(feature = "browser")]
         {
             let Some(refresh) = t.refresh_token().map(|r| r.secret().clone()) else {
-                self.set("error", None, Some("Spotify sent no lasting login. Try again.".into()), None);
+                self.set("error", None, Some(msg!("spotify.no_lasting_login")), None);
                 return;
             };
             let until = std::time::Instant::now() + t.expires_in().unwrap_or(Duration::from_secs(3600));
@@ -377,7 +372,7 @@ impl Spotify {
             webapi::lookup(&self.http, &token, link).await
         }
         #[cfg(not(feature = "browser"))]
-        Err(NOT_BUILT.into())
+        Err(msg!("spotify.not_built").to_string())
     }
 
     /// The tracks a file may be, the likeliest first (#176); none when Spotify has nothing like it.
@@ -391,7 +386,7 @@ impl Spotify {
             webapi::find(&self.http, &token, want).await
         }
         #[cfg(not(feature = "browser"))]
-        Err(NOT_BUILT.into())
+        Err(msg!("spotify.not_built").to_string())
     }
 
     /// Start a track at `start` seconds (SP-01). Gives the samples to play; nothing when simulated or failed.
@@ -586,7 +581,7 @@ impl Spotify {
                 Ok(t) => t,
                 Err(e) => {
                     tracing::warn!("spotify: {e}");
-                    self.set("error", saved.user.clone(), Some(e), None);
+                    self.set("error", saved.user.clone(), Some(e.into()), None);
                     return;
                 }
             },
@@ -600,7 +595,7 @@ impl Spotify {
         tracing::info!("spotify: logged in as {}", saved.user.as_deref().unwrap_or("?"));
         *self.who.lock().unwrap() = saved.user.clone();
         *self.web.lock().await = Some((saved, Some(token)));
-        self.set("connecting", self.who(), Some("Starting the Spotify player".into()), None);
+        self.set("connecting", self.who(), Some(msg!("spotify.starting")), None);
         self.start_player();
     }
 
@@ -622,7 +617,7 @@ impl Spotify {
     /// A fresh access token, renewed when it is about to run out.
     async fn access(&self) -> Result<String, String> {
         let mut w = self.web.lock().await;
-        let Some((saved, token)) = w.as_mut() else { return Err(self.opts.no_player.unwrap_or("Log in to Spotify first").into()) };
+        let Some((saved, token)) = w.as_mut() else { return Err(self.opts.no_player.as_deref().unwrap_or("Log in to Spotify first").into()) };
         if let Some(t) = token.as_ref().filter(|t| t.fresh()) {
             return Ok(t.access.clone());
         }
@@ -644,21 +639,21 @@ impl Spotify {
             return;
         };
         let Some(bin) = browser::find() else {
-            self.set("error", self.who(), Some(format!("Firefox is needed to play Spotify. Install it and restart {PRODUCT}.")), None);
+            self.set("error", self.who(), Some(msg!("spotify.needs_firefox", product = PRODUCT)), None);
             return;
         };
         let tap = match tap::open(self.pcm.clone()) {
             Ok(t) => t,
             Err(e) => {
                 tracing::warn!("spotify: {e}");
-                self.set("error", self.who(), Some(format!("Cannot take in Spotify's sound: {e}")), None);
+                self.set("error", self.who(), Some(msg!("spotify.no_sound", why = e.to_string())), None);
                 return;
             }
         };
         let profile = self.dir.join("player-profile");
         if let Err(e) = browser::prepare(&profile) {
             tap.close();
-            self.set("error", self.who(), Some(format!("Cannot prepare the player's browser profile: {e}")), None);
+            self.set("error", self.who(), Some(msg!("spotify.no_profile", why = e.to_string())), None);
             return;
         }
         let url = format!("{base}/spotify/player?key={}", self.page_key);
@@ -675,7 +670,7 @@ impl Spotify {
             }
             Err(e) => {
                 tap.close();
-                self.set("error", self.who(), Some(format!("Cannot start {}: {e}", bin.display())), None);
+                self.set("error", self.who(), Some(msg!("spotify.no_start", program = bin.display().to_string(), why = e.to_string())), None);
                 return;
             }
         }
@@ -710,12 +705,12 @@ impl Spotify {
             *self.device.lock().unwrap() = None;
             restarts += 1;
             if restarts > 5 {
-                self.set("error", self.who(), Some("The Spotify player keeps stopping. Log in again to retry.".into()), None);
+                self.set("error", self.who(), Some(msg!("spotify.keeps_stopping")), None);
                 return;
             }
             let why = if exited { "stopped" } else { "runs, but its page is gone" };
             tracing::warn!("spotify: the player's browser {why}; starting it again");
-            self.set("connecting", self.who(), Some("Starting the Spotify player again".into()), None);
+            self.set("connecting", self.who(), Some(msg!("spotify.starting_again")), None);
             self.start_player();
             return; // start_player watches the new one
         }
@@ -776,7 +771,7 @@ impl Spotify {
             if left == 0 {
                 *self.device.lock().unwrap() = None;
                 if self.running.lock().unwrap().is_some() {
-                    self.set("connecting", self.who(), Some("Waiting for the Spotify player".into()), None);
+                    self.set("connecting", self.who(), Some(msg!("spotify.waiting")), None);
                 }
             }
         }
@@ -812,14 +807,14 @@ impl Spotify {
                 *self.device.lock().unwrap() = Some(device);
                 self.set("ready", self.who(), None, None);
             }
-            P::NotReady => self.set("connecting", self.who(), Some("The Spotify player lost its connection to Spotify".into()), None),
+            P::NotReady => self.set("connecting", self.who(), Some(msg!("spotify.connection_lost")), None),
             P::Token => match self.access().await {
                 Ok(token) => {
                     self.to_page(&browser::ToPage::Token { token });
                 }
                 Err(e) => {
                     tracing::warn!("spotify: {e}");
-                    self.set("error", self.who(), Some(e), None);
+                    self.set("error", self.who(), Some(e.into()), None);
                 }
             },
             P::Loaded { uri, took } => tracing::info!("spotify: {uri} plays after {took} ms"),
@@ -827,8 +822,8 @@ impl Spotify {
             P::Error { kind, message, uri } => {
                 tracing::warn!("spotify player: {kind}: {message}");
                 match kind.as_str() {
-                    "init" => self.set("error", self.who(), Some(format!("The player's browser cannot play Spotify: {message}")), None),
-                    "account" => self.set("error", self.who(), Some("Spotify Premium is needed to play tracks".into()), None),
+                    "init" => self.set("error", self.who(), Some(msg!("spotify.browser", why = message)), None),
+                    "account" => self.set("error", self.who(), Some(msg!("spotify.account")), None),
                     "auth" => {} // the player asks for a new token by itself
                     _ => {
                         // A cue that cannot load is no cue: the next take loads it again, and fails then.
@@ -901,13 +896,13 @@ mod tests {
         // a login kept from another computer is left alone: no player is started for it
         std::fs::create_dir_all(&dir).unwrap();
         webapi::save(&dir, &webapi::Saved { client_id: "abc".into(), refresh: "r".into(), user: None }).unwrap();
-        let opts = |sim| Options { client_id: Some("abc".into()), no_player: Some(why), ..Options::new(sim) };
+        let opts = |sim| Options { client_id: Some("abc".into()), no_player: Some(why.clone()), ..Options::new(sim) };
         let s = Spotify::new(dir.clone(), opts(false), tx.clone());
         s.start();
-        assert_eq!((s.status().state, s.status().text.as_deref()), ("off", Some(why)));
+        assert_eq!((s.status().state, s.status().text.as_deref()), ("off", Some(&*why)));
         assert!(why.contains("Widevine") && why.contains("music folder"), "{why}");
-        assert_eq!(s.login().unwrap_err(), why);
-        assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), why);
+        assert_eq!(s.login().unwrap_err(), *why);
+        assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), *why);
         assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("the server's computer cannot play Spotify"));
         assert!(rx.try_recv().is_err());
         // the simulation needs no browser

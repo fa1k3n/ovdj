@@ -12,8 +12,8 @@ Rectangle {
     Column {
         y: 14; anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
         Repeater {
-            model: [["in-game", "In-game", "ingame"], ["planning", "Set list", "planning"], ["tracks", "Media", "tracks"],
-                    ["sessions", "Sessions", "sessions"], ["gametype", "Game type", "flag"], ["settings", "Setup", "setup"]]
+            model: [["in-game", qsTr("In-game"), "ingame"], ["planning", qsTr("Set list"), "planning"], ["tracks", qsTr("Media"), "tracks"],
+                    ["sessions", qsTr("Sessions"), "sessions"], ["gametype", qsTr("Game type"), "flag"], ["settings", qsTr("Setup"), "setup"]]
             Rectangle {
                 required property var modelData
                 readonly property bool on: modelData[0] === nav.view
@@ -33,7 +33,7 @@ Rectangle {
     }
     Column {
         anchors.bottom: parent.bottom; anchors.bottomMargin: 16; anchors.horizontalCenter: parent.horizontalCenter; spacing: 2
-        Text { text: "Arena sound"; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 13; anchors.horizontalCenter: parent.horizontalCenter }
+        Text { text: qsTr("Arena sound"); color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 13; anchors.horizontalCenter: parent.horizontalCenter }
         Text { objectName: "rcp-soundstate"; text: RcpGame.sound.state || "–"; anchors.horizontalCenter: parent.horizontalCenter
                color: RcpGame.sound.bad ? RcpLook.danger : RcpGame.sound.standby ? RcpLook.yellow : RcpGame.sound.ok ? RcpLook.ok : RcpLook.mute
                font.family: RcpLook.font; font.pixelSize: 13; font.weight: Font.DemiBold }

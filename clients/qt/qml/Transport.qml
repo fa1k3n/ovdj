@@ -35,7 +35,7 @@ Row {
         id: main
         objectName: bar.name + "-play"
         readonly property bool sounds: bar.player.live ? !bar.player.lane.paused : bar.player.going
-        property string text: sounds ? "Pause" : "Play"
+        property string text: sounds ? qsTr("Pause") : qsTr("Play")
         width: 52; height: 40; radius: 20
         enabled: bar.player.live || !!bar.player.at; opacity: enabled ? 1 : .4
         color: go1.containsMouse ? Rink.mix(Rink.acc, Rink.strong, .85) : Rink.acc

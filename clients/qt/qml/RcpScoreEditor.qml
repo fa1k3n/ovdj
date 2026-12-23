@@ -13,11 +13,11 @@ Rectangle {
         id: edCol
         x: 16; y: 12; width: parent.width - 32; spacing: 10
         Text { visible: !!RcpGame.score.ovr; width: parent.width; wrapMode: Text.WordWrap; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15
-               text: "The score comes from OVR: a change here holds until its next report." }
+               text: qsTr("The score comes from OVR: a change here holds until its next report.") }
         Rectangle {
             objectName: "rcp-score-byhand"
             visible: !!RcpGame.score.ovr
-            property string text: "Keep it by hand"
+            property string text: qsTr("Keep it by hand")
             width: 130; height: 30; radius: 6; color: "transparent"; border.color: RcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: RcpGame.scoreByHand() }
@@ -55,7 +55,7 @@ Rectangle {
         }
         Rectangle {
             anchors.right: parent.right; width: 70; height: 30; radius: 6; color: "transparent"; border.color: RcpLook.line
-            Text { anchors.centerIn: parent; text: "Done"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
+            Text { anchors.centerIn: parent; text: qsTr("Done"); color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
             MouseArea { anchors.fill: parent; onClicked: RcpGame.closeScoreEditor() }
         }
     }

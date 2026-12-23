@@ -2,6 +2,7 @@
 #include "deckkeys.h"
 
 #include "rcprules.h"
+#include "words.h"
 
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -179,11 +180,11 @@ const Model &model(const QString &id) {
 }
 
 QString fnName(const QString &fn) {
-    static const QHash<QString, QString> names{
-        {"", "Nothing"},          {"pad", "Shortcut"},     {"stop-music", "Stop music"},
-        {"stop-now", "Stop now"}, {"pause", "Pause"},      {"announce", "Announce"},         {"now-lane", "Now playing"},
-        {"now-title", "Title"},   {"now-left", "Time left"}, {"commands", "Commands"},
-        {"headphones", "Headphones"}, {"hand-over", "Hand over"}};
+    const QHash<QString, QString> names{
+        {"", Words::tr("Nothing")},          {"pad", Words::tr("Shortcut")}, {"stop-music", Words::tr("Stop music")},
+        {"stop-now", Words::tr("Stop now")}, {"pause", Words::tr("Pause")},      {"announce", Words::tr("Announce")},         {"now-lane", Words::tr("Now playing")},
+        {"now-title", Words::tr("Title")},   {"now-left", Words::tr("Time left")}, {"commands", Words::tr("Commands")},
+        {"headphones", Words::tr("Headphones")}, {"hand-over", Words::tr("Hand over")}};
     return names.value(fn, fn);
 }
 
@@ -393,24 +394,24 @@ static QString leftText(const State &st, const QString &addr) {
 static Face padFace(const State &st, const Lane &l) {
     const auto [icon, color] = look(l);
     const QString left = leftText(st, l.addr());
-    Face f = face(l.name.isEmpty() ? "Shortcut" : l.name, icon, color);
+    Face f = face(l.name.isEmpty() ? Words::tr("Shortcut") : l.name, icon, color);
     const LaneState shown = l.leaving && !l.foreground ? LaneState::Playing : l.state();
     switch (shown) {
     case LaneState::Playing:
-        f.sub = left.isEmpty() || !l.foreground ? "Playing" : left + " left";
+        f.sub = left.isEmpty() || !l.foreground ? Words::tr("Playing") : Words::tr("%1 left").arg(left);
         break;
     case LaneState::Paused:
-        f.sub = "Paused";
+        f.sub = Words::tr("Paused");
         break;
     case LaneState::Covered:
-        f.sub = "Covered";
+        f.sub = Words::tr("Covered");
         break;
     case LaneState::Cued:
         // past the songs whose files are gone (#217)
         f.sub = RcpRules::laneView(l.json).label + " · " + st.title(RcpRules::laneView(l.json).clip);
         break;
     case LaneState::Empty:
-        f.sub = "Nothing cued";
+        f.sub = Words::tr("Nothing cued");
         break;
     }
     f.lit = shown == LaneState::Playing;
@@ -425,42 +426,42 @@ QList<Face> faces(const View &v) {
     QHash<QString, Face> k;
 
     const bool idle = stoppable(st).isEmpty();
-    k["stop-music"] = face("Stop music", "fade", "warn");
-    k["stop-music"].sub = "Fade out";
+    k["stop-music"] = face(Words::tr("Stop music"), "fade", "warn");
+    k["stop-music"].sub = Words::tr("Fade out");
     k["stop-music"].gray = idle;
-    k["stop-now"] = face("Stop now", "", "danger");
-    k["stop-now"].sub = "No fade";
+    k["stop-now"] = face(Words::tr("Stop now"), "", "danger");
+    k["stop-now"].sub = Words::tr("No fade");
     k["stop-now"].gray = RcpRules::stopNowCommands(st.channels).isEmpty(); // it ends a fade that is still heard too (#280)
     const RcpRules::HandOver over = RcpRules::handsOver(st.channels);
-    k["hand-over"] = face("Hand over", over.onBeat ? "beat" : "handover", "acc");
-    k["hand-over"].sub = over.can ? (over.onBeat ? "Beat · " : over.beat || over.n ? "Fade · " : "To ") + over.name
-                         : over.addr.isEmpty() ? QString(idle ? "Nothing plays" : "Not set") : "No song there";
+    k["hand-over"] = face(Words::tr("Hand over"), over.onBeat ? "beat" : "handover", "acc");
+    k["hand-over"].sub = over.can ? (over.onBeat ? Words::tr("Beat · %1") : over.beat || over.n ? Words::tr("Fade · %1") : Words::tr("To %1")).arg(over.name)
+                         : over.addr.isEmpty() ? QString(idle ? Words::tr("Nothing plays") : Words::tr("Not set")) : Words::tr("No song there");
     k["hand-over"].gray = !over.can;
     const Lane *t = top(st);
     const bool paused = t && t->foreground && t->foreground->paused;
     if (paused) {
-        k["pause"] = face("Resume", "play", "ok");
+        k["pause"] = face(Words::tr("Resume"), "play", "ok");
         k["pause"].lit = true;
     } else {
-        k["pause"] = face("Pause", "pause", "acc");
+        k["pause"] = face(Words::tr("Pause"), "pause", "acc");
     }
     k["pause"].gray = !t;
     // red while the music is down: it must not be left so
-    k["announce"] = st.ducked() ? face("Announcing", "", "danger") : face("Announce", "", "blue");
+    k["announce"] = st.ducked() ? face(Words::tr("Announcing"), "", "danger") : face(Words::tr("Announce"), "", "blue");
     if (st.ducked()) {
         double level = 1.0;
         for (double d : st.duck)
             level = std::min(level, d);
         k["announce"].lit = true;
-        k["announce"].sub = QString("Music at %1%").arg(qRound(level * 100));
+        k["announce"].sub = Words::tr("Music at %1%").arg(qRound(level * 100));
     } else {
-        k["announce"].sub = v.talks ? QString("Hold to talk") : QString(v.announceHold ? "Hold · to %1%" : "Music to %1%").arg(v.announce);
+        k["announce"].sub = v.talks ? Words::tr("Hold to talk") : QString(v.announceHold ? Words::tr("Hold · to %1%") : Words::tr("Music to %1%")).arg(v.announce);
     }
 
-    k["headphones"] = face("Headphones", "", "acc");
+    k["headphones"] = face(Words::tr("Headphones"), "", "acc");
     k["headphones"].lit = v.ears && (v.listening || v.hearing);
     k["headphones"].gray = !v.ears;
-    k["headphones"].sub = !v.ears ? "None set up" : v.listening ? "Press a shortcut" : v.hearing ? "Press to stop" : "Hold to listen";
+    k["headphones"].sub = !v.ears ? Words::tr("None set up") : v.listening ? Words::tr("Press a shortcut") : v.hearing ? Words::tr("Press to stop") : Words::tr("Hold to listen");
 
     // Now playing, over three keys.
     if (t && t->foreground) {
@@ -473,13 +474,13 @@ QList<Face> faces(const View &v) {
         };
         k["now-lane"] = info(t->name);
         k["now-lane"].icon = icon;
-        k["now-lane"].sub = t->foreground->paused ? "Paused" : "Now playing";
+        k["now-lane"].sub = t->foreground->paused ? Words::tr("Paused") : Words::tr("Now playing");
         k["now-title"] = info(st.title(t->foreground->clip));
-        k["now-title"].sub = "Title";
+        k["now-title"].sub = Words::tr("Title");
         const QString left = leftText(st, t->addr());
         k["now-left"] = info("");
         k["now-left"].big = left.isEmpty() ? "–:––" : left;
-        k["now-left"].sub = "Left";
+        k["now-left"].sub = Words::tr("Left");
     } else {
         auto info = [](const QString &label) {
             Face f;
@@ -488,19 +489,19 @@ QList<Face> faces(const View &v) {
             f.gray = true;
             return f;
         };
-        k["now-lane"] = info("Now");
+        k["now-lane"] = info(Words::tr("Now"));
         k["now-lane"].icon = "play";
-        k["now-lane"].sub = "Nothing plays";
+        k["now-lane"].sub = Words::tr("Nothing plays");
         k["now-left"] = info("");
         k["now-left"].big = "–:––";
-        k["now-left"].sub = "Left";
+        k["now-left"].sub = Words::tr("Left");
     }
 
     if (!v.connected) {
         // the now-playing key says why nothing acts
         k["now-lane"] = Face{};
         k["now-lane"].label = Names::product();
-        k["now-lane"].sub = "Not connected";
+        k["now-lane"].sub = Words::tr("Not connected");
         k["now-lane"].color = "warn";
     }
     QList<Face> out;
@@ -511,11 +512,11 @@ QList<Face> faces(const View &v) {
         if (const Lane *l = p[key].isEmpty() ? nullptr : st.lane(p[key])) {
             f = padFace(st, *l);
             if (v.ears && v.heard == l->addr())
-                f.sub = "In headphones";
+                f.sub = Words::tr("In headphones");
         } else if (b.fn == "commands") {
-            f = face(b.name.isEmpty() ? "Commands" : b.name, b.icon, "acc");
+            f = face(b.name.isEmpty() ? Words::tr("Commands") : b.name, b.icon, "acc");
             f.gray = b.lines().isEmpty();
-            f.sub = f.gray ? "Nothing to send" : QString();
+            f.sub = f.gray ? Words::tr("Nothing to send") : QString();
         } else {
             f = k.value(b.fn);
         }

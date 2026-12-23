@@ -209,7 +209,7 @@ impl Watch {
             if self.down.contains(&c) {
                 self.voices.retain(|a, _| a.channel != c);
             }
-            ch["output"] = json!({"state": b["output"], "error": b["error"]});
+            ch["output"] = crate::core::output_brief(b);
             ch["outputs"] = b["outputs"].clone();
             return;
         }

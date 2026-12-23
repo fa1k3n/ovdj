@@ -1,0 +1,44 @@
+*** Settings ***
+Documentation     The app's texts in Swedish and English, chosen in Setup › Look (#259).
+Resource          ../resources/common.resource
+Suite Setup       Start OV DJ Desktop
+Suite Teardown    Stop OV DJ Desktop
+Test Teardown     Screenshot If Failed
+
+*** Test Cases ***
+The Language Is Chosen In Setup And Changes At Once
+    [Tags]    DC-110
+    ${english}=    Get Text    rcp-nav-settings
+    Go To Setup    look
+    Click    language-sv
+    ${swedish}=    Get Text    rcp-nav-settings
+    Should Not Be Equal    ${swedish}    ${english}
+    # C++'s texts too: the pads' and the notices
+    Click    rcp-nav-in-game
+    Text Should Be    rcp-np-title    Inget spelas
+    Client Setting Should Be    language    sv
+
+It Is Kept
+    [Tags]    DC-110
+    ${before}=    Get Text    rcp-nav-settings
+    Stop Client
+    Start Client
+    Text Should Be    rcp-nav-settings    ${before}
+    Go To Setup    look
+    Click    language-en
+    Text Should Be    rcp-nav-settings    Setup
+
+What The Server Tells Is In The Language Too
+    [Tags]    DC-110    RP-147
+    # the same warning, in one language and then in the other, though the server said it once
+    Other Client Sends    LANE SET 1-60 WITH 2-10
+    Other Client Sends    LOADBG 1-60 goals/rock-the-rink
+    Other Client Sends    PLAY 1-60
+    Text Should Contain    rcp-warning    it has no song to play
+    Go To Setup    look
+    Click    language-sv
+    Text Should Not Contain    rcp-warning    it has no song to play
+    Text Should Contain    rcp-warning    Home goal
+    Click    rcp-warning
+    Click    language-en
+    Should Not Be Visible    rcp-warning

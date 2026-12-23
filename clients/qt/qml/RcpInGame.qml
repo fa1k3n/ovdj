@@ -118,7 +118,7 @@ Rectangle {
                     Row {
                         id: npTop
                         width: parent.width; spacing: 12
-                        Text { id: npTitle; style: Text.Outline; styleColor: RcpLook.bg; objectName: "rcp-np-title"; text: np.n.title || "Nothing playing"; textFormat: Text.PlainText; elide: Text.ElideRight
+                        Text { id: npTitle; style: Text.Outline; styleColor: RcpLook.bg; objectName: "rcp-np-title"; text: np.n.title || qsTr("Nothing playing"); textFormat: Text.PlainText; elide: Text.ElideRight
                                width: Math.min(implicitWidth, parent.width - npLane.width - npRight.width - 40)
                                color: np.n.has ? RcpLook.text : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 25; font.weight: np.n.has ? Font.Bold : Font.Medium }
                         Text { id: npLane; objectName: "rcp-np-lane"; style: Text.Outline; styleColor: RcpLook.bg; text: np.n.lane || ""; textFormat: Text.PlainText; color: RcpLook.home; font.family: RcpLook.font; font.pixelSize: 16
@@ -134,7 +134,7 @@ Rectangle {
                             objectName: "rcp-pause"
                             key: "pause"; radius: 9
                             visible: !!np.n.has
-                            property string text: np.n.paused ? "▶ Resume" : "❚❚ Pause"
+                            property string text: np.n.paused ? "▶ " + qsTr("Resume") : "❚❚ " + qsTr("Pause")
                             width: pzt.implicitWidth + 26; height: 28
                             onTapped: RcpGame.pauseResume()
                             Rectangle { anchors.fill: parent; radius: 9; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5 }
@@ -184,14 +184,14 @@ Rectangle {
                                anchors.horizontalCenter: parent.horizontalCenter }
                         RcpPress {
                             objectName: "rcp-loadstd"
-                            visible: RcpGame.setupNote === "No shortcuts set up yet"
+                            visible: RcpGame.empty
                             key: "loadstd"; radius: 10
                             width: std.implicitWidth + 40; height: 44
                             anchors.horizontalCenter: parent.horizontalCenter
                             property string text: std.text
                             onTapped: GameTypes.loadStandard()
                             Rectangle { anchors.fill: parent; radius: 10; color: RcpLook.acc }
-                            Text { id: std; anchors.centerIn: parent; text: "Load the standard game type"; color: RcpLook.onacc
+                            Text { id: std; anchors.centerIn: parent; text: qsTr("Load the standard game type"); color: RcpLook.onacc
                                    font.family: RcpLook.font; font.pixelSize: 17; font.weight: Font.DemiBold }
                         }
                     }
@@ -216,7 +216,7 @@ Rectangle {
                     readonly property rect at: play.sideSpot("announce", 0, standardH)
                     x: at.x; y: at.y; width: at.width; height: at.height
                     readonly property bool on: !!RcpGame.announce.on
-                    property string text: RcpGame.announce.title || "Announce"
+                    property string text: RcpGame.announce.title || qsTr("Announce")
                     // with a microphone (#158) it is held; then what is let go is no tap
                     property bool held: false
                     onPressedChanged: pressed ? held = RcpGame.talk(true) : held && RcpGame.talk(false)
@@ -276,7 +276,7 @@ Rectangle {
                     id: stop
                     objectName: "rcp-stop"
                     key: "stop"
-                    property string text: "Stop music"
+                    property string text: qsTr("Stop music")
                     readonly property rect at: play.sideSpot("stop", ann.standardH + side.buttonH + 28, side.buttonH)
                     x: at.x; y: at.y; width: at.width; height: at.height
                     onTapped: RcpGame.stopMusic()
@@ -285,15 +285,15 @@ Rectangle {
                         anchors.centerIn: parent; spacing: 2
                         Row { spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
                             Rectangle { width: 15; height: 15; radius: 2; color: RcpLook.text; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: "Stop music"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.Bold } }
-                        Text { visible: stop.height >= 50; text: "Fades out"; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 14; anchors.horizontalCenter: parent.horizontalCenter }
+                            Text { text: qsTr("Stop music"); color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.Bold } }
+                        Text { visible: stop.height >= 50; text: qsTr("Fades out"); color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 14; anchors.horizontalCenter: parent.horizontalCenter }
                     }
                 }
                 RcpPress {
                     id: stopNow
                     objectName: "rcp-stopnow"
                     key: "stopnow"; radius: 11
-                    property string text: "Stop now"
+                    property string text: qsTr("Stop now")
                     readonly property rect at: play.sideSpot("stopnow", ann.standardH + 2 * side.buttonH + 42, side.lastH)
                     x: at.x; y: at.y; width: at.width; height: at.height
                     onTapped: RcpGame.stopNow()
@@ -302,8 +302,8 @@ Rectangle {
                     HoverHandler { id: snh }
                     Row {
                         anchors.centerIn: parent; spacing: 10
-                        Text { text: "Stop now"; color: RcpLook.stopnow; font.family: RcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
-                        Text { visible: stopNow.width > 270; text: "Cuts all sound at once, no fade"; color: RcpLook.stopnow2; font.family: RcpLook.font; font.pixelSize: 13
+                        Text { text: qsTr("Stop now"); color: RcpLook.stopnow; font.family: RcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
+                        Text { visible: stopNow.width > 270; text: qsTr("Cuts all sound at once, no fade"); color: RcpLook.stopnow2; font.family: RcpLook.font; font.pixelSize: 13
                                anchors.baseline: parent.children[0].baseline }
                     }
                 }
@@ -347,7 +347,7 @@ Rectangle {
         objectName: "rcp-offline"
         visible: screen.offline
         readonly property bool stranger: Rcp.access === "none"
-        property string text: stranger ? "This computer is not paired with the server yet. Press here to pair it." : RcpGame.wasUp ? "Offline — reconnecting… The screen shows what it last knew." : "Connecting to " + Names.product + "… The screen shows what it last knew."
+        property string text: stranger ? qsTr("This computer is not paired with the server yet. Press here to pair it.") : RcpGame.wasUp ? qsTr("Offline — reconnecting… The screen shows what it last knew.") : qsTr("Connecting to %1… The screen shows what it last knew.").arg(Names.product)
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
