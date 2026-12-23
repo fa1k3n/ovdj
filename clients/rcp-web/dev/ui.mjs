@@ -53,7 +53,7 @@ try {
     await page.waitForFunction(() => /i\.scdn\.co\/image\/fake1/.test(document.querySelector('[data-play="1-40"] .cover').getAttribute('style')));
     assert.match(await styleOf('1-40'), /center\/cover,radial-gradient/);
     assert.equal(await page.textContent('[data-play="1-40"] .tr'), 'Skate "Faster" (Live)');
-    assert.equal(await page.textContent('#nptitle'), 'Skate "Faster" (Live)');
+    await page.waitForFunction(() => document.getElementById('nptitle').textContent === 'Skate "Faster" (Live)'); // drawn a moment after the pads
     assert.match(await page.getAttribute('#npcover', 'style'), /fake1/);
     await shot('covers');
     await page.click('[data-play="1-40"]');
