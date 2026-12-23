@@ -107,6 +107,9 @@ Without linger, systemd stops the server, and the music, when the user logs out.
 far; elsewhere Setup says that it is off. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
 `spotify/src/browser.rs`).
 
+On a tablet the web screen can be an app: open it, then Share › Add to Home Screen in Safari, or Install in Chrome. The app
+pairs once more, as Safari keeps its data apart.
+
 Then open http://localhost:5271/. Its venue (`packaging/ovdj-start`): with `~/.config/ovdj/default.toml`
 (copy and edit `/usr/share/ovdj/default.toml`) everything comes from that file, such as the channels, the media
 folder and `address = "0.0.0.0"` for screens on other computers; without it the shipped one (channels 1 and 2), the

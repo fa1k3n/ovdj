@@ -1,0 +1,13 @@
+[Unit]
+Description=The OV DJ kit's network, for its server
+
+[Socket]
+ListenStream=/run/ovdj-kit.sock
+# only the server's user may ask
+SocketUser=ovdj
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

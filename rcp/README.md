@@ -179,6 +179,17 @@ are left out when there is none. It has only what the files say: no Spotify trac
     VENUE USE <name>|NONE          → 202; 404 no such venue
     VENUE REMOVE <name>            → 202; 404 no such venue
 
+A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For a screen with full access:
+
+    NETWORK                        → 201 NETWORK OK, {"wifi":"own"|"venue","own","venue","password","address"}
+    NETWORK SCAN                   → 201 NETWORK OK, [{"name","signal","needs":"nothing"|"password"|"login"}], the strongest first
+    NETWORK OWN ["name" "password"] → 202; 503 while it is being changed already. The kit makes its own network
+    NETWORK JOIN "name" ["password"] → 202, as above. It joins that network; if it cannot, its own comes back
+
+The `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","error"}` on
+`STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `ovdj-kit answer` does the
+work as root, on `/run/ovdj-kit.sock` (`rcp/src/kit.rs`).
+
 A change comes as `101 VENUE {"venues":[…]}` on `STATE` (ask `MEDIA LIST` and `STREAMING TRACKS` again); the lists are under
 `venues` in the state while there are any. They are kept in `DATA/rcp-venues.json`, with nothing of Spotify's in them.
 
@@ -239,6 +250,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.address` | `127.0.0.1` | The address TCP and WebSocket listen on; `0.0.0.0` for other computers. `--listen`, `--ws` |
 | `rcp.tcp_port` | `5270` | RCP over TCP. `--listen` |
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
+| `rcp.open_network` | none | The server's own address on a network whose screens need no PIN, as `"10.42.0.1/24"`: a portable kit's own Wi-Fi (#147). It counts only while the server has that address |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
 | `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |

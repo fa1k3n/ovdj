@@ -138,6 +138,43 @@ pub enum LaneOp {
     },
 }
 
+/// `NETWORK …`: the network of a portable kit (#147).
+#[derive(Clone, PartialEq)]
+pub enum NetworkOp {
+    /// `NETWORK`: which it is on, and its own network's password.
+    Info,
+    /// `NETWORK SCAN`: the networks in reach.
+    Scan,
+    /// `NETWORK OWN ["name" "password"]`: it makes its own network, with these from now on.
+    Own(Option<(String, String)>),
+    /// `NETWORK JOIN "name" ["password"]`: it joins the venue's.
+    Join(String, Option<String>),
+}
+
+/// Without the passwords: a command may be printed.
+impl std::fmt::Debug for NetworkOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            NetworkOp::Info => f.write_str("Info"),
+            NetworkOp::Scan => f.write_str("Scan"),
+            NetworkOp::Own(of) => write!(f, "Own({:?})", of.as_ref().map(|(n, _)| n)),
+            NetworkOp::Join(n, _) => write!(f, "Join({n:?})"),
+        }
+    }
+}
+
+/// A Wi-Fi network's name as `ovdj-kit` takes it: 1 to 32 bytes, no control characters and no `;`.
+fn wifi_name(s: &str) -> Result<String, Refusal> {
+    let ok = (1..=32).contains(&s.len()) && !s.chars().any(|c| c.is_control() || c == ';');
+    ok.then(|| s.to_string()).ok_or(Refusal::Bad)
+}
+
+/// A WPA password: 8 to 63 plain characters.
+fn wifi_password(s: &str) -> Result<String, Refusal> {
+    let ok = (8..=63).contains(&s.len()) && s.bytes().all(|b| (b' '..=b'~').contains(&b));
+    ok.then(|| s.to_string()).ok_or(Refusal::Bad)
+}
+
 /// `VENUE …`: the lists of songs that `MEDIA EXPORT` made at the venues.
 #[derive(Clone, Debug, PartialEq)]
 pub enum VenueOp {
@@ -362,6 +399,8 @@ pub enum Command {
     MediaExport(String),
     /// `VENUE …` (#178): the venues whose songs are planned with here.
     Venue(VenueOp),
+    /// `NETWORK …` (#147): a portable kit's Wi-Fi.
+    Network(NetworkOp),
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -981,6 +1020,16 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             (Some("REMOVE"), [v]) => VenueOp::Remove(v.clone()),
             _ => return Err(Refusal::Bad),
         }),
+        "NETWORK" => Command::Network(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), &p[1.min(p.len())..]) {
+            (None, _) => NetworkOp::Info,
+            (Some("SCAN"), []) => NetworkOp::Scan,
+            (Some("OWN"), []) => NetworkOp::Own(None),
+            (Some("OWN"), [n, w]) => NetworkOp::Own(Some((wifi_name(n)?, wifi_password(w)?))),
+            (Some("OWN"), [_]) | (Some("JOIN"), []) => return Err(Refusal::Missing),
+            (Some("JOIN"), [n]) => NetworkOp::Join(wifi_name(n)?, None),
+            (Some("JOIN"), [n, w]) => NetworkOp::Join(wifi_name(n)?, Some(wifi_password(w)?)),
+            _ => return Err(Refusal::Bad),
+        }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
     })
@@ -1451,6 +1500,10 @@ mod tests {
             "STREAMING SPOTIFY LOGOUT",
             "STREAMING LINK spotify:track:x",
             "STREAMING FIND goals/a",
+            "NETWORK",
+            "NETWORK SCAN",
+            "NETWORK OWN",
+            "NETWORK JOIN Arena",
             "VENUE USE NONE",
             "VENUE REMOVE Rink",
             "VENUE IMPORT {}",
@@ -1739,5 +1792,23 @@ mod tests {
         for bad in ["MATCH GAMES 2026-13-01", "MATCH GAMES 20261220", "MATCH GAMES ../x", "MATCH GAMES 2026-12-20 x"] {
             assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
         }
+    }
+
+    /// Requirements: RP-122.
+    #[test]
+    fn the_kits_network_takes_only_names_and_passwords_a_network_can_have() {
+        let net = |t: &str| parse(t).cmd;
+        assert_eq!(net("NETWORK"), Ok(Command::Network(NetworkOp::Info)));
+        assert_eq!(net("network own"), Ok(Command::Network(NetworkOp::Own(None))));
+        assert_eq!(net(r#"NETWORK OWN "Vår DJ" "abcd 1234""#), Ok(Command::Network(NetworkOp::Own(Some(("Vår DJ".into(), "abcd 1234".into()))))));
+        assert_eq!(net("NETWORK JOIN Guest"), Ok(Command::Network(NetworkOp::Join("Guest".into(), None))));
+        assert_eq!(net("NETWORK JOIN"), Err(Refusal::Missing));
+        assert_eq!(net("NETWORK OWN Name"), Err(Refusal::Missing));
+        for bad in ["NETWORK JOIN Arena short", "NETWORK JOIN Arena lösenord1", "NETWORK JOIN a;b", r#"NETWORK JOIN "" 12345678"#, "NETWORK UP"] {
+            assert_eq!(net(bad), Err(Refusal::Bad), "{bad}");
+        }
+        assert_eq!(net(&format!("NETWORK JOIN {}", "å".repeat(17))), Err(Refusal::Bad), "34 bytes");
+        let shown = format!("{:?} {:?}", net("NETWORK JOIN Arena hemligt12"), net("NETWORK OWN Arena hemligt12"));
+        assert!(!shown.contains("hemligt"), "no password in a log: {shown}");
     }
 }
