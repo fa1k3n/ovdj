@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build OV DJ Engine and OV DJ Desktop of this checkout for another Fedora release (the laptop),
-# in a container, into dist/fcN-dev/ (bin/, share/ovdj/rcp-web). The build is kept in target-fcN/ and clients/qt/build-fcN/, so the next one is quick.
+# in a container, into dist/fcN-dev/ (bin/, share/ovdj/ovcp-web). The build is kept in target-fcN/ and clients/qt/build-fcN/, so the next one is quick.
 #   packaging/laptop-build.sh [44]
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -21,9 +21,9 @@ podman run --rm --security-opt label=disable -v "$root:/src" -v "$HOME/.cargo/re
     rm -rf \$out && mkdir -p \$out/bin \$out/share/ovdj
     strip -o \$out/bin/ovdj-engine target-fc$release/release/ovdj-engine
     cp packaging/ovdj-engine-start \$out/bin/
-    cp rcp/default.example.toml \$out/share/ovdj/default.toml
+    cp ovcp/default.example.toml \$out/share/ovdj/default.toml
     strip -o \$out/bin/ovdj-desktop clients/qt/build-fc$release/ovdj-desktop
-    cp -r clients/rcp-web \$out/share/ovdj/rcp-web && rm -rf \$out/share/ovdj/rcp-web/dev
+    cp -r clients/ovcp-web \$out/share/ovdj/ovcp-web && rm -rf \$out/share/ovdj/ovcp-web/dev
     cp assets/ovdj.svg \$out/share/ovdj/
 "
 git -C "$root" describe --always --dirty > "$root/dist/fc$release-dev/VERSION" 2>/dev/null || true

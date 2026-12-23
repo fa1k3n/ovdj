@@ -1,0 +1,35 @@
+# Requirements: RP-20
+# The gain curve is a channel's setting: SQUARE by default, set from OVCP, seen by every screen.
+setup standard
+>> SUBSCRIBE STATE
+> MIXER 1 CURVE
+< 201 MIXER OK
+< SQUARE
+> MIXER 1 CURVE log
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":1,"property":"CURVE","curve":"LOG"}
+# The same again is no news.
+> MIXER 1 CURVE LOG
+< 202 MIXER OK
+> MIXER 1 CURVE
+< 201 MIXER OK
+< LOG
+> MIXER 2 CURVE
+< 201 MIXER OK
+< SQUARE
+> MIXER 1 CURVE CUBIC
+< 403 MIXER ERROR
+> MIXER 1-60 CURVE LINEAR
+< 403 MIXER ERROR
+[bench]
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+< ...
+> MIXER 1 CURVE LINEAR
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":1,"property":"CURVE","curve":"LINEAR"}
+[screen]
+< 101 MIXER
+< {"channel":1,"property":"CURVE","curve":"LINEAR"}

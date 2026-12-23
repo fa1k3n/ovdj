@@ -1,11 +1,11 @@
 //! What the engine tells people (#259): a message with an ID and its values, so that a screen says it in its own
 //! language, and the English text beside them, for a screen that does not know the ID. The English is written once, in
-//! `clients/rcp-web/lang/engine.en.json`; the other languages are beside it, and only the screens read those.
+//! `clients/ovcp-web/lang/engine.en.json`; the other languages are beside it, and only the screens read those.
 
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, fmt, ops::Deref, sync::LazyLock};
 
-const ENGLISH: &str = include_str!("../../clients/rcp-web/lang/engine.en.json");
+const ENGLISH: &str = include_str!("../../clients/ovcp-web/lang/engine.en.json");
 static TEXTS: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| serde_json::from_str(ENGLISH).expect("engine.en.json"));
 
 /// It reads as its English text (`&str`). One made from a text alone has no ID: words from elsewhere, such as the system's.
@@ -136,7 +136,7 @@ mod tests {
     fn the_catalogues_are_whole() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut used = BTreeSet::new();
-        let mut dirs = vec![root.join("rcp/src"), root.join("spotify/src"), root.join("store/src")];
+        let mut dirs = vec![root.join("ovcp/src"), root.join("spotify/src"), root.join("store/src")];
         while let Some(d) = dirs.pop() {
             for f in std::fs::read_dir(d).unwrap().map(|f| f.unwrap().path()) {
                 if f.is_dir() {
@@ -148,7 +148,7 @@ mod tests {
             }
         }
         assert_eq!(used, TEXTS.keys().cloned().collect());
-        for f in std::fs::read_dir(root.join("clients/rcp-web/lang")).unwrap().map(|f| f.unwrap().path()) {
+        for f in std::fs::read_dir(root.join("clients/ovcp-web/lang")).unwrap().map(|f| f.unwrap().path()) {
             let name = f.file_name().unwrap().to_string_lossy().to_string();
             if name.starts_with("engine.") {
                 let t: BTreeMap<String, String> = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();

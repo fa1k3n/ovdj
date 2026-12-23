@@ -210,8 +210,8 @@
         <translation>Namnet på knappen</translation>
     </message>
     <message>
-        <source>One RCP command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the RCP terminal (Ctrl+Shift+T).</source>
-        <translation>Ett RCP-kommando på varje rad. Ett tryck skickar alla, uppifrån. Om servern säger nej till ett visar knappen felet en stund; svaren finns i RCP-terminalen (Ctrl+Shift+T).</translation>
+        <source>One OVCP command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the OVCP terminal (Ctrl+Shift+T).</source>
+        <translation>Ett OVCP-kommando på varje rad. Ett tryck skickar alla, uppifrån. Om servern säger nej till ett visar knappen felet en stund; svaren finns i OVCP-terminalen (Ctrl+Shift+T).</translation>
     </message>
     <message>
         <source>Standard layout</source>
@@ -910,7 +910,7 @@
     </message>
 </context>
 <context>
-    <name>RcpAdmin</name>
+    <name>OvcpAdmin</name>
     <message>
         <source>Not connected to the server</source>
         <translation>Inte ansluten till servern</translation>
@@ -1009,7 +1009,7 @@
     </message>
 </context>
 <context>
-    <name>RcpBin</name>
+    <name>OvcpBin</name>
     <message>
         <source>This lane plays</source>
         <translation>Spåret spelar</translation>
@@ -1028,7 +1028,7 @@
     </message>
 </context>
 <context>
-    <name>RcpClient</name>
+    <name>OvcpClient</name>
     <message>
         <source>no reply from %1 for %2 s: connecting again</source>
         <translation>inget svar från %1 på %2 s: ansluter igen</translation>
@@ -1067,7 +1067,7 @@
     </message>
 </context>
 <context>
-    <name>RcpEar</name>
+    <name>OvcpEar</name>
     <message>
         <source>Stop listening</source>
         <translation>Sluta lyssna</translation>
@@ -1078,7 +1078,7 @@
     </message>
 </context>
 <context>
-    <name>RcpGame</name>
+    <name>OvcpGame</name>
     <message>
         <source>%1: not delivered</source>
         <translation>%1: kom inte fram</translation>
@@ -1469,7 +1469,7 @@
     </message>
 </context>
 <context>
-    <name>RcpGameTypes</name>
+    <name>OvcpGameTypes</name>
     <message>
         <source>No shortcuts yet: load a game type.</source>
         <translation>Inga genvägar än: ladda en matchtyp.</translation>
@@ -1588,7 +1588,7 @@
     </message>
 </context>
 <context>
-    <name>RcpInGame</name>
+    <name>OvcpInGame</name>
     <message>
         <source>Nothing playing</source>
         <translation>Inget spelas</translation>
@@ -1651,7 +1651,7 @@
     </message>
 </context>
 <context>
-    <name>RcpMediaView</name>
+    <name>OvcpMediaView</name>
     <message>
         <source>A time is written as 1:23.4 or 83.4</source>
         <translation>En tid skrivs som 1:23.4 eller 83.4</translation>
@@ -1786,7 +1786,7 @@
     </message>
 </context>
 <context>
-    <name>RcpNav</name>
+    <name>OvcpNav</name>
     <message>
         <source>In-game</source>
         <translation>Match</translation>
@@ -1817,7 +1817,7 @@
     </message>
 </context>
 <context>
-    <name>RcpPlanningView</name>
+    <name>OvcpPlanningView</name>
     <message>
         <source>PAUSED</source>
         <translation>PAUSAD</translation>
@@ -1916,14 +1916,14 @@
     </message>
 </context>
 <context>
-    <name>RcpPress</name>
+    <name>OvcpPress</name>
     <message>
         <source>Not delivered · press again</source>
         <translation>Kom inte fram · tryck igen</translation>
     </message>
 </context>
 <context>
-    <name>RcpScoreEditor</name>
+    <name>OvcpScoreEditor</name>
     <message>
         <source>The score comes from OVR: a change here holds until its next report.</source>
         <translation>Ställningen kommer från OVR: en ändring här gäller tills nästa rapport.</translation>
@@ -1938,7 +1938,7 @@
     </message>
 </context>
 <context>
-    <name>RcpScoreTab</name>
+    <name>OvcpScoreTab</name>
     <message>
         <source>HOME</source>
         <translation>HEMMA</translation>
@@ -1949,7 +1949,7 @@
     </message>
 </context>
 <context>
-    <name>RcpSessionsView</name>
+    <name>OvcpSessionsView</name>
     <message>
         <source>Current session</source>
         <translation>Den här sessionen</translation>
@@ -2084,7 +2084,7 @@
     </message>
 </context>
 <context>
-    <name>RcpSettingsView</name>
+    <name>OvcpSettingsView</name>
     <message>
         <source>Server</source>
         <translation>Server</translation>
@@ -2627,7 +2627,7 @@
     </message>
 </context>
 <context>
-    <name>RcpSheet</name>
+    <name>OvcpSheet</name>
     <message>
         <source>Events</source>
         <translation>Händelser</translation>
@@ -2658,7 +2658,7 @@
     </message>
 </context>
 <context>
-    <name>RcpTerminal</name>
+    <name>OvcpTerminal</name>
     <message>
         <source>not connected</source>
         <translation>inte ansluten</translation>
@@ -2701,7 +2701,7 @@
     </message>
 </context>
 <context>
-    <name>RcpTimeline</name>
+    <name>OvcpTimeline</name>
     <message>
         <source>Select and drag (V)</source>
         <translation>Välj och dra (V)</translation>
@@ -2848,7 +2848,7 @@
     </message>
 </context>
 <context>
-    <name>RcpTopBar</name>
+    <name>OvcpTopBar</name>
     <message>
         <source>Listening</source>
         <translation>Lyssnar</translation>
@@ -2919,7 +2919,7 @@
     </message>
 </context>
 <context>
-    <name>RcpVenues</name>
+    <name>OvcpVenues</name>
     <message>
         <source>made today</source>
         <translation>gjord i dag</translation>
@@ -3006,7 +3006,7 @@
     </message>
 </context>
 <context>
-    <name>RcpViews</name>
+    <name>OvcpViews</name>
     <message>
         <source>%1: not connected to the server</source>
         <translation>%1: inte ansluten till servern</translation>

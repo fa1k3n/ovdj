@@ -1,6 +1,6 @@
-"""Robot Framework keywords for OV DJ Desktop: an RCP server (ovdj-engine) or the web screen's fake one, the desktop
-client driven through its automation port (DC-15), another RCP client on the same server (DC-14), the client's
-RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one in memory (SD-11 to SD-14, SD-24, SD-25)."""
+"""Robot Framework keywords for OV DJ Desktop: an OVCP server (ovdj-engine) or the web screen's fake one, the desktop
+client driven through its automation port (DC-15), another OVCP client on the same server (DC-14), the client's
+OVCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one in memory (SD-11 to SD-14, SD-24, SD-25)."""
 
 import json
 import os
@@ -60,12 +60,12 @@ class OvdjDesktop:
         self.client = None
         self.auto_port = None
         self.conn = None
-        self.rcp = None
-        self.rcp_port = None
+        self.ovcp = None
+        self.ovcp_port = None
         self.host = "127.0.0.1"
         self.headphones = False
 
-    # ---------- the RCP server ----------
+    # ---------- the OVCP server ----------
 
     # The lanes of a normal match, as a screen loading a game type sends them (#47: nothing is built in).
     STANDARD_LANES = [
@@ -126,8 +126,8 @@ class OvdjDesktop:
         if self.tmp is None:
             self.home = tempfile.mkdtemp(prefix="ovdj-desktop-robot-")
         self.stop_client()
-        self.stop_rcp_server()
-        self.rcp_port = None
+        self.stop_ovcp_server()
+        self.ovcp_port = None
         self.headphones = False
         self.tmp = f"{self.home}/{name}"
         os.makedirs(f"{self.home}/sticks", exist_ok=True)
@@ -151,7 +151,7 @@ class OvdjDesktop:
         self.headphones = "desks"
 
     @keyword
-    def restart_rcp_server_as_another_computer(self):
+    def restart_ovcp_server_as_another_computer(self):
         """The server again, on this computer's own address on the network instead of 127.0.0.1: to it, a client that comes
         that way is on another computer, and must pair. Skips where there is no such address."""
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -162,20 +162,20 @@ class OvdjDesktop:
                 host = "127.0.0.1"
         if host.startswith("127."):
             raise SkipExecution("This computer has no address on a network")
-        self.stop_rcp_server()
+        self.stop_ovcp_server()
         self.host = host
-        self.start_rcp_server()
+        self.start_ovcp_server()
 
     @keyword
     def the_servers_pin(self):
         """The PIN last printed in the server's log."""
         def check():
-            pins = re.findall(r"pairing PIN for a new screen: (\d+)", Path(f"{self.tmp}/rcp.log").read_text())
+            pins = re.findall(r"pairing PIN for a new screen: (\d+)", Path(f"{self.tmp}/ovcp.log").read_text())
             return (bool(pins), pins[-1] if pins else "none yet")
         return self._wait("The PIN in the server's log", check, "5s")
 
     @keyword
-    def start_rcp_server(self, *extra):
+    def start_ovcp_server(self, *extra):
         """Start ovdj-engine (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
         server built with the feature spotify). The first start adds the lanes of a normal match, as a screen
@@ -186,9 +186,9 @@ class OvdjDesktop:
         Build it first: cargo build --release -p ovdj-engine --features server,spotify."""
         if self.tmp is None:
             self.tmp = tempfile.mkdtemp(prefix="ovdj-desktop-robot-")
-        if self.rcp_port is None:
-            self.rcp_port = _free_port()
-        first = not os.path.exists(f"{self.tmp}/rcp-data")
+        if self.ovcp_port is None:
+            self.ovcp_port = _free_port()
+        first = not os.path.exists(f"{self.tmp}/ovcp-data")
         config = f"{self.tmp}/default.toml"
         with open(config, "w") as f:
             out = "alsa_output.ovdj-desktop-test-none" if self.headphones == "desks" else "default"
@@ -198,27 +198,27 @@ class OvdjDesktop:
             elif self.headphones:
                 f.write('\n[pfl]\noutputs = [{ name = "headphones" }]\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj-engine"))
-        args = [exe, "--config", config, "--listen", f"{self.host}:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
-                "--data", f"{self.tmp}/rcp-data", *[str(x) for x in extra]]
-        log = open(f"{self.tmp}/rcp.log", "a")
-        self.rcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+        args = [exe, "--config", config, "--listen", f"{self.host}:{self.ovcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
+                "--data", f"{self.tmp}/ovcp-data", *[str(x) for x in extra]]
+        log = open(f"{self.tmp}/ovcp.log", "a")
+        self.ovcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 15
         while time.time() < deadline:
-            if self.rcp.poll() is not None:
-                raise AssertionError("The RCP server stopped: " + self._tail("rcp.log"))
+            if self.ovcp.poll() is not None:
+                raise AssertionError("The OVCP server stopped: " + self._tail("ovcp.log"))
             try:
-                conn = socket.create_connection((self.host, self.rcp_port), timeout=1)
+                conn = socket.create_connection((self.host, self.ovcp_port), timeout=1)
             except OSError:
                 time.sleep(0.1)
                 continue
             with conn:
                 if first:
-                    self._rcp_lines(conn, self.STANDARD_LANES)
+                    self._ovcp_lines(conn, self.STANDARD_LANES)
             return
-        raise AssertionError("The RCP server did not start: " + self._tail("rcp.log"))
+        raise AssertionError("The OVCP server did not start: " + self._tail("ovcp.log"))
 
-    def _rcp_lines(self, conn, lines):
-        """Send RCP lines on a connection and check each is answered 202."""
+    def _ovcp_lines(self, conn, lines):
+        """Send OVCP lines on a connection and check each is answered 202."""
         conn.settimeout(5)
         replies = conn.makefile("r", encoding="utf-8", newline="\r\n")
         for line in lines:
@@ -229,57 +229,57 @@ class OvdjDesktop:
 
     @keyword
     def seed_streaming_tracks(self, fixture):
-        """Put a fixture (clients/qt/tests/fixtures/NAME) as the RCP server's streaming tracks learned before
-        (DATA/rcp-streaming-tracks.json, #42): with no Spotify, the server knows them as after a restart. Takes effect
+        """Put a fixture (clients/qt/tests/fixtures/NAME) as the OVCP server's streaming tracks learned before
+        (DATA/ovcp-streaming-tracks.json, #42): with no Spotify, the server knows them as after a restart. Takes effect
         at the server's next start."""
         if self.tmp is None:
             self.tmp = tempfile.mkdtemp(prefix="ovdj-desktop-robot-")
-        os.makedirs(f"{self.tmp}/rcp-data", exist_ok=True)
-        shutil.copyfile(ROOT / "clients/qt/tests/fixtures" / fixture, f"{self.tmp}/rcp-data/rcp-streaming-tracks.json")
+        os.makedirs(f"{self.tmp}/ovcp-data", exist_ok=True)
+        shutil.copyfile(ROOT / "clients/qt/tests/fixtures" / fixture, f"{self.tmp}/ovcp-data/ovcp-streaming-tracks.json")
 
     @keyword
-    def start_rcp_server_without_lanes(self, *extra):
+    def start_ovcp_server_without_lanes(self, *extra):
         """Start ovdj-engine as a new user has it: no game type loaded, no shortcuts (#295)."""
         lanes, self.STANDARD_LANES = self.STANDARD_LANES, []
         try:
-            self.start_rcp_server(*extra)
+            self.start_ovcp_server(*extra)
         finally:
             self.STANDARD_LANES = lanes
 
     @keyword
-    def stop_rcp_server(self):
-        if self.rcp:
-            self.rcp.terminate()
+    def stop_ovcp_server(self):
+        if self.ovcp:
+            self.ovcp.terminate()
             try:
-                self.rcp.wait(5)
+                self.ovcp.wait(5)
             except subprocess.TimeoutExpired:
-                self.rcp.kill()
-            self.rcp = None
+                self.ovcp.kill()
+            self.ovcp = None
 
-    # ---------- the fake RCP server (clients/rcp-web/dev/fake.mjs): a game from OVR with invented names ----------
+    # ---------- the fake OVCP server (clients/ovcp-web/dev/fake.mjs): a game from OVR with invented names ----------
 
     @keyword
-    def start_fake_rcp(self):
-        """Start the web screen's fake RCP server with RCP over TCP: lanes, sound-effect pads, a game followed from OVR
+    def start_fake_ovcp(self):
+        """Start the web screen's fake OVCP server with OVCP over TCP: lanes, sound-effect pads, a game followed from OVR
         with events, line-ups and penalties (invented names), and test hooks (`Fake`)."""
         if self.tmp is None:
             self.tmp = tempfile.mkdtemp(prefix="ovdj-desktop-robot-")
-        self.fake_http, self.rcp_port = _free_port(), _free_port()
+        self.fake_http, self.ovcp_port = _free_port(), _free_port()
         log = open(f"{self.tmp}/fake.log", "a")
-        self.fake_proc = subprocess.Popen(["node", str(ROOT / "clients/rcp-web/dev/fake.mjs"), "--port", str(self.fake_http), "--tcp", str(self.rcp_port)],
+        self.fake_proc = subprocess.Popen(["node", str(ROOT / "clients/ovcp-web/dev/fake.mjs"), "--port", str(self.fake_http), "--tcp", str(self.ovcp_port)],
                                      stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 10
         while True:
             try:
-                socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1).close()
+                socket.create_connection(("127.0.0.1", self.ovcp_port), timeout=1).close()
                 return
             except OSError:
                 if time.time() > deadline:
-                    raise AssertionError("The fake RCP server did not start: " + self._tail("fake.log"))
+                    raise AssertionError("The fake OVCP server did not start: " + self._tail("fake.log"))
                 time.sleep(0.1)
 
     @keyword
-    def stop_fake_rcp(self):
+    def stop_fake_ovcp(self):
         if getattr(self, "fake_proc", None):
             self.fake_proc.terminate()
             self.fake_proc.wait(5)
@@ -306,8 +306,8 @@ class OvdjDesktop:
 
     @keyword
     def start_client(self, *extra):
-        """Start ovdj-desktop headless, connected to the RCP server (or the fake one) started before, with its own
-        settings folder; `extra` are more options, such as --rcp-terminal."""
+        """Start ovdj-desktop headless, connected to the OVCP server (or the fake one) started before, with its own
+        settings folder; `extra` are more options, such as --ovcp-terminal."""
         exe = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
@@ -318,9 +318,9 @@ class OvdjDesktop:
         # the headphones on this computer: played by the clock, never on a real output
         env.setdefault("OVDJ_SOUND", "null")
         log = open(f"{self.tmp}/client.log", "a")
-        if not self.rcp_port:
-            raise AssertionError("Start the RCP server (or the fake one) before the client")
-        self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--rcp", f"{self.host}:{self.rcp_port}", *[str(x) for x in extra]],
+        if not self.ovcp_port:
+            raise AssertionError("Start the OVCP server (or the fake one) before the client")
+        self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--ovcp", f"{self.host}:{self.ovcp_port}", *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -380,17 +380,17 @@ class OvdjDesktop:
 
     @keyword
     def stop_everything(self):
-        """Stop the client, the other RCP client and the servers; keep their logs in the output folder."""
+        """Stop the client, the other OVCP client and the servers; keep their logs in the output folder."""
         self.stop_client()
         if getattr(self, "other", None):
             self.other.close()
             self.other = None
-        self.stop_rcp_server()
-        self.stop_fake_rcp()
+        self.stop_ovcp_server()
+        self.stop_fake_ovcp()
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
-            for name in ("client.log", "rcp.log", "fake.log"):
+            for name in ("client.log", "ovcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             shutil.rmtree(self.tmp, ignore_errors=True)
@@ -398,7 +398,7 @@ class OvdjDesktop:
                 shutil.rmtree(self.home, ignore_errors=True)
                 self.home = None
             self.tmp = None
-            self.rcp_port = None
+            self.ovcp_port = None
 
     def _tail(self, name, lines=15):
         try:
@@ -484,7 +484,7 @@ class OvdjDesktop:
         """Another desk's microphone goes to the arena for `seconds` (#158): packets without a voice in them."""
         def frame(kind, data):
             return bytes([0x80 | kind, 0x80 | len(data), 0, 0, 0, 0]) + data
-        with socket.create_connection(("127.0.0.1", self.rcp_port), timeout=5) as c:
+        with socket.create_connection(("127.0.0.1", self.ovcp_port), timeout=5) as c:
             c.sendall(b"HELLO 0.1 robot\r\n")
             lines = c.makefile("r", encoding="utf-8", newline="\r\n")
             lines.readline()
@@ -622,7 +622,7 @@ class OvdjDesktop:
 
     @keyword
     def client_should_be_connected(self, timeout="5s"):
-        """The client's RCP connection to the server is up."""
+        """The client's OVCP connection to the server is up."""
         self._wait("The client is not connected", lambda: (lambda r: (r["connected"], r["connected"]))(self._call("state")), timeout)
 
     @keyword
@@ -630,9 +630,9 @@ class OvdjDesktop:
         self._wait("The client is still connected", lambda: (lambda r: (not r["connected"], r["connected"]))(self._call("state")), timeout)
 
     @keyword
-    def rcp_address(self):
-        """The address of the RCP server started for the suite, HOST:PORT."""
-        return f"{self.host}:{self.rcp_port}"
+    def ovcp_address(self):
+        """The address of the OVCP server started for the suite, HOST:PORT."""
+        return f"{self.host}:{self.ovcp_port}"
 
     @keyword
     def client_opened_page(self, timeout="5s"):
@@ -645,20 +645,20 @@ class OvdjDesktop:
 
     @keyword
     def take_screenshot(self, name="screenshot", item=""):
-        """Save the client's window (or the window with `item`, such as the RCP terminal) in the output folder and show it in the log."""
+        """Save the client's window (or the window with `item`, such as the OVCP terminal) in the output folder and show it in the log."""
         out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
         test = BuiltIn().get_variable_value("${TEST NAME}", "") or BuiltIn().get_variable_value("${SUITE NAME}", "")
         fn = f"{test}-{name}".replace(" ", "_").replace("/", "_") + ".png"
         self._call("shot", path=str(out / fn), **({"name": item} if item else {}))
         logger.info(f'<img src="{fn}" width="800">', html=True)
 
-    # ---------- the RCP connection and its terminal ----------
+    # ---------- the OVCP connection and its terminal ----------
 
     # ---------- the Stream Deck (SD-11 to SD-14, SD-24, SD-25) ----------
 
     @keyword
     def stream_deck(self, key):
-        """A value of the client's Stream Deck: enabled, rcp, deck (plugged in), error, skin, brightness, keys."""
+        """A value of the client's Stream Deck: enabled, ovcp, deck (plugged in), error, skin, brightness, keys."""
         return self._call("deck").get(key)
 
     @keyword
@@ -759,37 +759,37 @@ class OvdjDesktop:
             return f.read().replace(b"\0", b" ").decode().strip()
 
     @keyword
-    def rcp_should_be_connected(self, timeout="5s"):
-        self._wait("The client's RCP connection is not up", lambda: (lambda r: (r["connected"], r))(self._call("state")["rcp"]), timeout)
+    def ovcp_should_be_connected(self, timeout="5s"):
+        self._wait("The client's OVCP connection is not up", lambda: (lambda r: (r["connected"], r))(self._call("state")["ovcp"]), timeout)
 
     @keyword
-    def rcp_name(self):
-        return self._call("state")["rcp"]["name"]
+    def ovcp_name(self):
+        return self._call("state")["ovcp"]["name"]
 
     @keyword
-    def rcp_log(self):
-        """The latest 200 messages the RCP terminal lists (with its filter), as text."""
-        return self._call("state")["rcp"]["log"]
+    def ovcp_log(self):
+        """The latest 200 messages the OVCP terminal lists (with its filter), as text."""
+        return self._call("state")["ovcp"]["log"]
 
     @keyword
-    def rcp_log_should_contain(self, expected, timeout="3s"):
-        self._wait(f"The RCP terminal does not show {expected!r}", lambda: (lambda t: (str(expected) in t, t[-2000:]))(self.rcp_log()), timeout)
+    def ovcp_log_should_contain(self, expected, timeout="3s"):
+        self._wait(f"The OVCP terminal does not show {expected!r}", lambda: (lambda t: (str(expected) in t, t[-2000:]))(self.ovcp_log()), timeout)
 
     @keyword
-    def rcp_log_should_not_contain(self, unexpected):
-        t = self.rcp_log()
+    def ovcp_log_should_not_contain(self, unexpected):
+        t = self.ovcp_log()
         if str(unexpected) in t:
-            raise AssertionError(f"The RCP terminal shows {unexpected!r}: {t[-2000:]}")
+            raise AssertionError(f"The OVCP terminal shows {unexpected!r}: {t[-2000:]}")
 
     @keyword
-    def rcp_log_should_count(self, text, at_least, timeout="3s"):
-        """Wait until the RCP terminal shows `text` at least `at_least` times."""
-        self._wait(f"The RCP terminal does not show {text!r} {at_least} times",
-                   lambda: (lambda n: (n >= int(at_least), n))(self.rcp_log().count(str(text))), timeout)
+    def ovcp_log_should_count(self, text, at_least, timeout="3s"):
+        """Wait until the OVCP terminal shows `text` at least `at_least` times."""
+        self._wait(f"The OVCP terminal does not show {text!r} {at_least} times",
+                   lambda: (lambda n: (n >= int(at_least), n))(self.ovcp_log().count(str(text))), timeout)
 
     @keyword
-    def rcp_send(self, line):
-        """Type a line into the RCP terminal and press Return."""
+    def ovcp_send(self, line):
+        """Type a line into the OVCP terminal and press Return."""
         self.type_into("term-input", line)
         self.press_key("Return", item="term-input")
 
@@ -811,14 +811,14 @@ class OvdjDesktop:
                 continue
             raise AssertionError(f"The automation port answers on {a}")
 
-    # ---------- another RCP client on the same server (DC-14) ----------
+    # ---------- another OVCP client on the same server (DC-14) ----------
 
     @keyword
     def other_client_sends(self, line):
-        """Send an RCP line as another client of the server (the web screen, a Stream Deck, Companion) would, and
+        """Send an OVCP line as another client of the server (the web screen, a Stream Deck, Companion) would, and
         return its reply line."""
         if not getattr(self, "other", None):
-            conn = socket.create_connection(("127.0.0.1", self.rcp_port), timeout=5)
+            conn = socket.create_connection(("127.0.0.1", self.ovcp_port), timeout=5)
             self.other = conn
             self.other_replies = conn.makefile("r", encoding="utf-8", newline="\r\n")
         self.other.sendall((str(line) + "\r\n").encode())

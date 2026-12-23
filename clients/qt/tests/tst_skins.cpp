@@ -47,7 +47,7 @@ private slots:
     }
     /// In-game's own colours: words, small ones too, where they stand on the arena itself (DC-10).
     void inGameWordsCanBeRead() {
-        QFile f(QML_DIR "/RcpLook.qml");
+        QFile f(QML_DIR "/OvcpLook.qml");
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QString qml = QString::fromUtf8(f.readAll());
         for (const char *token : {"text", "mute", "acc", "home", "pink", "violet", "yellow", "ok", "danger", "coral", "navtext", "annsub", "stopnow", "stopnow2", "emptyName"}) {

@@ -1,5 +1,5 @@
 #pragma once
-// The names people see (#254): `Names` in QML. They are written once, in clients/rcp-web/names.js, and CMake reads them.
+// The names people see (#254): `Names` in QML. They are written once, in clients/ovcp-web/names.js, and CMake reads them.
 // Programs, folders and services do not use them, and stay when they change.
 
 #include <QObject>

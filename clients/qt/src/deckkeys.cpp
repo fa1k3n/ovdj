@@ -1,7 +1,7 @@
 #include "names.h"
 #include "deckkeys.h"
 
-#include "rcprules.h"
+#include "ovcprules.h"
 #include "words.h"
 
 #include <QJsonArray>
@@ -85,7 +85,7 @@ static QStringList clips(const QJsonValue &v) {
 
 QString State::title(const QString &clip) const {
     const QString t = titles.value(clip);
-    return t.isEmpty() ? RcpRules::title(clip) : t;
+    return t.isEmpty() ? OvcpRules::title(clip) : t;
 }
 
 State State::from(const QJsonObject &channels) {
@@ -283,7 +283,7 @@ QString padCommand(const Lane &l) {
     }
 }
 
-QStringList stoppable(const State &st) { return RcpRules::stoppableLanes(st.channels); }
+QStringList stoppable(const State &st) { return OvcpRules::stoppableLanes(st.channels); }
 
 const Lane *top(const State &st) {
     const QList<const Lane *> all = st.sorted();
@@ -308,11 +308,11 @@ QStringList action(const View &v, int key) {
     }
     const QString fn = layout[key].fn;
     if (fn == "stop-music")
-        return RcpRules::stopCommands(st.channels);
+        return OvcpRules::stopCommands(st.channels);
     if (fn == "stop-now")
-        return RcpRules::stopNowCommands(st.channels);
+        return OvcpRules::stopNowCommands(st.channels);
     if (fn == "hand-over") {
-        const RcpRules::HandOver h = RcpRules::handsOver(st.channels);
+        const OvcpRules::HandOver h = OvcpRules::handsOver(st.channels);
         return h.can ? QStringList{"PLAY " + h.addr + " THEN"} : QStringList();
     }
     if (fn == "pause") {
@@ -321,7 +321,7 @@ QStringList action(const View &v, int key) {
         return {};
     }
     if (fn == "announce")
-        return RcpRules::announceCommands(st.channels, std::clamp(v.announce, 0, 100));
+        return OvcpRules::announceCommands(st.channels, std::clamp(v.announce, 0, 100));
     if (fn == "commands")
         return layout[key].lines();
     return {};
@@ -408,7 +408,7 @@ static Face padFace(const State &st, const Lane &l) {
         break;
     case LaneState::Cued:
         // past the songs whose files are gone (#217)
-        f.sub = RcpRules::laneView(l.json).label + " · " + st.title(RcpRules::laneView(l.json).clip);
+        f.sub = OvcpRules::laneView(l.json).label + " · " + st.title(OvcpRules::laneView(l.json).clip);
         break;
     case LaneState::Empty:
         f.sub = Words::tr("Nothing cued");
@@ -431,8 +431,8 @@ QList<Face> faces(const View &v) {
     k["stop-music"].gray = idle;
     k["stop-now"] = face(Words::tr("Stop now"), "", "danger");
     k["stop-now"].sub = Words::tr("No fade");
-    k["stop-now"].gray = RcpRules::stopNowCommands(st.channels).isEmpty(); // it ends a fade that is still heard too (#280)
-    const RcpRules::HandOver over = RcpRules::handsOver(st.channels);
+    k["stop-now"].gray = OvcpRules::stopNowCommands(st.channels).isEmpty(); // it ends a fade that is still heard too (#280)
+    const OvcpRules::HandOver over = OvcpRules::handsOver(st.channels);
     k["hand-over"] = face(Words::tr("Hand over"), over.onBeat ? "beat" : "handover", "acc");
     k["hand-over"].sub = over.can ? (over.onBeat ? Words::tr("Beat · %1") : over.beat || over.n ? Words::tr("Fade · %1") : Words::tr("To %1")).arg(over.name)
                          : over.addr.isEmpty() ? QString(idle ? Words::tr("Nothing plays") : Words::tr("Not set")) : Words::tr("No song there");

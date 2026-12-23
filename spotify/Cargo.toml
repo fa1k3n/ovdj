@@ -2,7 +2,7 @@
 name = "ovdj-spotify"
 version = "0.1.0"
 edition = "2024"
-description = "OV DJ's Spotify: links, the login, and Spotify's web player in a browser whose sound is tapped into a mix; used by the RCP server"
+description = "OV DJ's Spotify: links, the login, and Spotify's web player in a browser whose sound is tapped into a mix; used by the OVCP server"
 license = "GPL-3.0-only"
 
 [lib]

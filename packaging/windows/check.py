@@ -15,10 +15,10 @@ import sys
 import time
 import urllib.request
 
-RCP, AUTO = 15270, 15299
+OVCP, AUTO = 15270, 15299
 installer, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
 root = pathlib.Path(__file__).resolve().parents[2]
-server = sys.argv[3:] or ["node", str(root / "clients/rcp-web/dev/fake.mjs"), "--port", "15271", "--tcp", str(RCP)]
+server = sys.argv[3:] or ["node", str(root / "clients/ovcp-web/dev/fake.mjs"), "--port", "15271", "--tcp", str(OVCP)]
 app = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/OV DJ"
 settings = pathlib.Path(os.environ["APPDATA"]) / "ovdj-desktop/desktop.ini"
 box = app / "ovdj"
@@ -57,9 +57,9 @@ srv = subprocess.Popen(server)
 log = open(out / "desktop.log", "w")
 desk = None
 try:
-    until("the server", lambda: socket.create_connection(("127.0.0.1", RCP), 1))
+    until("the server", lambda: socket.create_connection(("127.0.0.1", OVCP), 1))
     began = time.time()
-    desk = subprocess.Popen([app / "ovdj-desktop.exe", "--automation", str(AUTO), "--rcp", f"127.0.0.1:{RCP}"], env=clean, stdout=log, stderr=log)
+    desk = subprocess.Popen([app / "ovdj-desktop.exe", "--automation", str(AUTO), "--ovcp", f"127.0.0.1:{OVCP}"], env=clean, stdout=log, stderr=log)
     conn = until("the desk", lambda: socket.create_connection(("127.0.0.1", AUTO), 1), 60)
     conn.settimeout(30)
     lines = conn.makefile("rw", encoding="utf-8")
@@ -75,12 +75,12 @@ try:
     print(f"ok it starts and is connected after {time.time() - began:.1f} s")
     time.sleep(2)
     for view in ("in-game", "planning", "tracks", "gametype", "settings"):
-        ask("click", name=f"rcp-nav-{view}")
+        ask("click", name=f"ovcp-nav-{view}")
         time.sleep(1)
         ask("shot", path=str(out / f"{view}.png"))
         assert (out / f"{view}.png").stat().st_size > 20_000, f"an empty picture: {view}"
     print("ok its views draw")
-    ask("click", name="rcp-nav-gametype")
+    ask("click", name="ovcp-nav-gametype")
     time.sleep(1)
     ask("click", name="gt-load")  # makes the presets the first time
     time.sleep(1)
@@ -98,7 +98,7 @@ finally:
 assert (pathlib.Path.home() / "Documents/OV DJ").exists(), "the presets"
 
 
-class Rcp:
+class Ovcp:
     """A screen on this computer, over TCP."""
 
     def __init__(self):
@@ -130,7 +130,7 @@ def close_tray():
 
 try:
     subprocess.Popen([box / "ovdj-tray.exe"], env=clean)
-    r = until("the box", Rcp)
+    r = until("the box", Ovcp)
     page = urllib.request.urlopen("http://127.0.0.1:5271/", timeout=5).read().decode()
     assert "names.js" in page
     assert r.ask('LANE ADD 1-10 "Break music"')[0].startswith("20"), "a lane"
@@ -141,13 +141,13 @@ try:
     was = pids()
     assert len(was) == 1, was
     subprocess.run(["taskkill", "/F", "/PID", str(was[0])], check=True, capture_output=True)
-    r = until("the box again after it was killed", lambda: pids() and pids() != was and Rcp(), 15)
+    r = until("the box again after it was killed", lambda: pids() and pids() != was and Ovcp(), 15)
     assert "Break music" in r.ask("INFO")[1], "the lane is gone"
     took = close_tray()
     assert took < 3.5, f"it had to be killed ({took:.1f} s)"
-    assert "Break music" in (kept / "rcp-state.json").read_text(encoding="utf-8")
+    assert "Break music" in (kept / "ovcp-state.json").read_text(encoding="utf-8")
     subprocess.Popen([box / "ovdj-tray.exe"], env=clean)
-    assert "Break music" in until("the box a third time", Rcp).ask("INFO")[1]
+    assert "Break music" in until("the box a third time", Ovcp).ask("INFO")[1]
     print(f"ok it comes back after a crash, stops in {took:.1f} s, and keeps its lanes")
 finally:
     if (kept / "ovdj.log").exists():
@@ -160,5 +160,5 @@ silent(app / "unins000.exe")
 until("the programs gone", lambda: not (app / "ovdj-desktop.exe").exists() and not (box / "ovdj-engine.exe").exists())
 assert not pids() and not autostart.exists()
 assert not start_menu.exists()
-assert (kept / "rcp-state.json").exists() and settings.exists() and (pathlib.Path.home() / "Documents/OV DJ").exists(), "the user's own files are gone"
+assert (kept / "ovcp-state.json").exists() and settings.exists() and (pathlib.Path.home() / "Documents/OV DJ").exists(), "the user's own files are gone"
 print("ok it is updated and removed, and the settings and presets stay")

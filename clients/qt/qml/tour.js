@@ -2,7 +2,7 @@
 // Which songs the first-time tour (#295) puts in the main shortcuts that are empty.
 
 const MAIN = ["home goal", "away goal", "penalty", "break music", "intermission"]
-// What a server without a music folder has instead (rcp/src/main.rs): names and lengths, no sound.
+// What a server without a music folder has instead (ovcp/src/main.rs): names and lengths, no sound.
 const DEMO = ["goals/rock-the-rink", "goals/away-horn", "pause/warmup-mix", "pause/organ-loop", "sfx/make-some-noise"]
 // The words of a folder, a name or a style that say where a song belongs, and how many songs a shortcut gets.
 const FITS = {

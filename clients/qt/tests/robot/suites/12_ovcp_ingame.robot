@@ -1,0 +1,266 @@
+*** Settings ***
+Documentation     In-game on OVCP (#14) against a real ovdj-engine (fake audio, demo clips): the pads,
+...               Announce, Stop music, Stop now, the keys, and the screen while the server is away. What the client sent
+...               is read from its OVCP terminal.
+Resource          ../resources/common.resource
+Suite Setup       Start OV DJ Desktop On OVCP
+Suite Teardown    Stop OV DJ Desktop
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start OV DJ Desktop On OVCP
+    Start OVCP Server
+    Start Client    --ovcp-terminal
+    OVCP Should Be Connected
+    Resize Window    1366    768
+    Should Be Visible    ovcp-ingame
+    Text Should Be    ovcp-conn    Connected
+
+*** Test Cases ***
+In-game Is The OVCP Screen
+    [Tags]    DC-21    DC-22    DC-65
+    Should Be Visible    ovcp-pad-1-60
+    # the lanes by their names; no layer numbers
+    Text Should Be    ovcp-pad-name-1-60    Home goal
+    Text Should Be    ovcp-pad-name-2-10    Crowd SFX
+    ${name}=    Get Text    ovcp-pad-name-1-50
+    Should Not Contain    ${name}    1-
+    Text Should Be    ovcp-np-title    Nothing playing
+    # the level meter beside the landscape: nothing measured here (fake audio)
+    Should Be Visible    ovcp-meter
+    Text Should Be    ovcp-meter    –
+    # the other views are on OVCP too (#23)
+    Go To    planning
+    Go To    in-game
+    Should Be Visible    ovcp-pad-1-60
+
+A Tap Plays A Pad And A Tap While It Plays Stops It
+    [Tags]    DC-24
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink
+    Text Should Be    ovcp-pad-song-1-60    Rock The Rink
+    Click    ovcp-pad-1-60
+    OVCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
+    # the pad says its state and no time: that is the header's (#163)
+    Text Should Be    ovcp-pad-state-1-60    PLAYING
+    Text Should Be    ovcp-np-title    Rock The Rink
+    Text Should Contain    ovcp-np-time    0:01 /
+    Take Screenshot    playing
+    OVCP Send    PAUSE 1-60
+    Text Should Be    ovcp-pad-state-1-60    PAUSED
+    Text Should Contain    ovcp-np-time    /
+    Take Screenshot    paused
+    OVCP Send    RESUME 1-60
+    Text Should Be    ovcp-pad-state-1-60    PLAYING
+    Click    ovcp-pad-1-60
+    OVCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+
+A Mix Is Shown As One And Its Covers Crossfade
+    [Tags]    DC-58    RP-96
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink LENGTH 3000 AT 1
+    OVCP Send    LOADBG 1-60 pause/organ-loop SEEK 10000 LENGTH 9000 AUTO MIX 1500 FADE 3000 AT 2
+    Text Should Be    ovcp-pad-song-1-60    Rock The Rink
+    Click    ovcp-pad-1-60
+    Text Should Be    ovcp-np-title    Rock The Rink
+    # 3 s and 9 s, over 1.5 s
+    Text Should Contain    ovcp-np-time    / 0:11
+    Text Should Be    ovcp-np-title    Organ Loop    timeout=5s
+    Text Should Contain    ovcp-np-time    / 0:11
+    Item Property Should Be    ovcp-np-cover    fading    true
+    Take Screenshot    mix
+    Item Property Should Be    ovcp-np-cover    fading    false
+    Click    ovcp-pad-1-60
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+
+A Sound Effect Is A Shortcut Of The Second Group And Plays With The Music
+    [Tags]    DC-25
+    OVCP Send    LANE ADD 2-20 "Goal horn" LOOP ON COLOR #f0c94a ICON horn
+    OVCP Send    LOADBG 2-20 sfx/make-some-noise
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink
+    Text Should Be    ovcp-pad-name-2-20    Goal horn
+    Click    ovcp-pad-1-60
+    Text Should Be    ovcp-pad-state-1-60    PLAYING
+    Click    ovcp-pad-2-20
+    OVCP Log Should Contain    → PLAY 2-20
+    OVCP Log Should Not Contain    ALONGSIDE
+    Text Should Be    ovcp-pad-state-2-20    PLAYING
+    Text Should Be    ovcp-pad-state-1-60    PLAYING
+    Take Screenshot    ingame-effects
+    Click    ovcp-stopnow
+    # its sound is there again for the next press
+    Item Property Should Be    ovcp-pad-2-20    st    cued
+    OVCP Send    LANE REMOVE 2-20
+
+The Level Of Announcements Is Set In Setup
+    [Tags]    DC-24
+    Go To Setup    sound
+    Text Should Be    announce-level-text    20 %
+    Press Key    Right    item=announce-level
+    Text Should Be    announce-level-text    25 %
+    Take Screenshot    settings-announce
+    Go To    in-game
+    Text Should Be    ovcp-announce-sub    Lowers music to 25%
+    Go To Setup    sound
+    Press Key    Left    item=announce-level
+    Text Should Be    announce-level-text    20 %
+    Go To    in-game
+
+Announce Ducks Every Channel And Brings It Back
+    [Tags]    DC-24
+    Click    ovcp-announce
+    OVCP Log Should Contain    → MIXER 1 DUCK 0.20 300
+    OVCP Log Should Contain    → MIXER 2 DUCK 0.20 300
+    Text Should Be    ovcp-announce    Announcing
+    Take Screenshot    announcing
+    Click    ovcp-announce
+    OVCP Log Should Contain    → MIXER 1 DUCK 1.0 800
+    Text Should Be    ovcp-announce    Announce    timeout=5s
+
+Stop Music Fades Every Lane And Stop Now Cuts
+    [Tags]    DC-24
+    OVCP Send    PLAY 1-60 goals/rock-the-rink
+    # not by its shortcut: that says PLAYING until the song before has faded out (#266)
+    Text Should Be    ovcp-np-title    Rock The Rink
+    Click    ovcp-stop
+    OVCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    OVCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Be    ovcp-np-title    Rock The Rink
+    Click    ovcp-stopnow
+    OVCP Log Should Contain    → STOP 1-60 MIX 0
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+
+F1 To F8 Play The Pads And Esc Stops The Music
+    [Tags]    DC-24
+    OVCP Send    LOADBG 1-30 goals/away-horn
+    Text Should Be    ovcp-pad-song-1-30    Away Horn
+    # the pads in order: Home goal, Away goal, Penalty, Power play…
+    Press Key    F4    item=ovcp-ingame
+    OVCP Log Should Contain    → PLAY 1-30${SPACE}${SPACE}\[REQ
+    Text Should Contain    ovcp-pad-state-1-30    PLAYING
+    Press Key    Escape    item=ovcp-ingame
+    OVCP Log Should Contain    → STOP 1-30 MIX 800
+
+Esc Closes The Score Editor And Leaves The Music Alone
+    [Tags]    DC-24
+    # #216: what is open over the screen goes first, and only the next Esc is for the music
+    OVCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
+    Click    ovcp-score
+    Should Be Visible    ovcp-score-editor
+    Press Key    Escape    item=ovcp-ingame
+    Should Not Be Visible    ovcp-score-editor
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
+    # the same when the key is the window's
+    Click    ovcp-score
+    Should Be Visible    ovcp-score-editor
+    Press Key    Escape
+    Should Not Be Visible    ovcp-score-editor
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
+    Press Key    Escape    item=ovcp-ingame
+    OVCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+
+Space Does What A Press Of The Playing Shortcut Does
+    [Tags]    DC-69
+    OVCP Send    LANE SET 1-60 HOLD OFF
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink
+    OVCP Send    LOADBG 1-60 pause/organ-loop
+    Click    ovcp-pad-1-60
+    Text Should Be    ovcp-np-title    Rock The Rink
+    # Stop goes to the next song: Space stops, and the next Space plays the next song
+    Press Key    Space    item=ovcp-ingame
+    OVCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    # that one alone says CUED (#238)
+    OVCP Send    LOADBG 1-50 goals/away-horn
+    Text Should Be    ovcp-pad-song-1-50    Away Horn
+    Text Should Be    ovcp-pad-state-1-60    CUED
+    Should Not Be Visible    ovcp-pad-state-1-50
+    Take Screenshot    cued
+    Press Key    Space    item=ovcp-ingame
+    Text Should Be    ovcp-np-title    Organ Loop    timeout=5s
+    OVCP Send    CLEAR 1-50
+    # carries on where it stopped, set while it plays: Space pauses, and the next Space goes on with the same song
+    OVCP Send    LANE SET 1-60 HOLD ON
+    Press Key    Space    item=ovcp-ingame
+    Text Should Contain    ovcp-np-lane    Paused    timeout=5s
+    Press Key    Space    item=ovcp-ingame
+    Text Should Be    ovcp-np-title    Organ Loop
+    Text Should Not Contain    ovcp-np-lane    Paused    timeout=5s
+    # and turned off again while it plays: Space stops it
+    OVCP Send    LANE SET 1-60 HOLD OFF
+    Press Key    Space    item=ovcp-ingame
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    OVCP Send    LANE SET 1-60 HOLD OFF
+    OVCP Send    CLEAR 1-60
+
+What The Server Warns Of Stays Until It Is Pressed
+    [Tags]    DC-102
+    # #218: a shortcut starts another one that has no song
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink
+    OVCP Send    LANE SET 1-60 WITH 2-10
+    Should Not Be Visible    ovcp-warning
+    OVCP Send    PLAY 1-60
+    Text Should Contain    ovcp-warning    did not start with Home goal: it has no song to play
+    Take Screenshot    warning
+    # on every view, and it covers nothing there
+    Go To    planning
+    Should Be Visible    ovcp-warning
+    Take Screenshot    warning-set-list
+    Click    ovcp-warning
+    Should Not Be Visible    ovcp-warning
+    Go To    in-game
+    Should Not Be Visible    ovcp-warning
+    # a screen that comes later is told too
+    Stop Client
+    Start Client    --ovcp-terminal
+    OVCP Should Be Connected
+    Resize Window    1366    768
+    Text Should Contain    ovcp-warning    it has no song to play    timeout=5s
+    Click    ovcp-warning
+    OVCP Send    STOP 1-60 MIX 0
+    OVCP Send    LANE SET 1-60 WITH OFF
+    OVCP Send    CLEAR 1-60
+
+A Notice Stands In The Middle, The Same On Every View
+    [Tags]    DC-103
+    # #235
+    OVCP Send    CLEAR 1-50
+    Click    ovcp-pad-1-50
+    Text Should Contain    ovcp-toast    nothing cued
+    Sleep    0.3s    # it fades in
+    Take Screenshot    notice
+    Go To    sessions
+    Press Key    F2
+    Text Should Contain    toast    nothing cued
+    Sleep    0.3s
+    Take Screenshot    notice-sessions
+    ${y}=    Get Property    toast    y
+    Should Be True    300 < ${y} < 400    in the middle of 768
+    Go To    in-game
+
+Pad Text Can Be Larger And Names Stay Whole
+    [Tags]    DC-32
+    Go To Setup    look
+    Click    padtext-large
+    Go To    in-game
+    FOR    ${lane}    IN    1-60    1-50    1-40    1-30    1-20    1-10    2-10
+        ${cut}=    Get Property    ovcp-pad-name-${lane}    truncated
+        Should Not Be True    ${cut}    the name of ${lane} is cut
+    END
+    Take Screenshot    pad-text-large
+    Go To Setup    look
+    Click    padtext-medium
+    Go To    in-game
+
+While The Server Is Away The Screen Says So And Comes Back
+    [Tags]    DC-21    DC-33
+    Stop OVCP Server
+    Should Be Visible    ovcp-offline    timeout=5s
+    Text Should Contain    ovcp-offline    Offline — reconnecting
+    Text Should Be    ovcp-conn    Offline
+    Take Screenshot    offline
+    Start OVCP Server
+    Should Not Be Visible    ovcp-offline    timeout=15s
+    Text Should Be    ovcp-conn    Connected

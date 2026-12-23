@@ -20,7 +20,7 @@ Rectangle {
         id: row
         anchors.centerIn: parent
         spacing: 7
-        RcpIcon { name: chip.icon; size: 17; color: Rink.lane(chip.tint); anchors.verticalCenter: parent.verticalCenter }
+        OvcpIcon { name: chip.icon; size: 17; color: Rink.lane(chip.tint); anchors.verticalCenter: parent.verticalCenter }
         Txt { text: chip.name; px: 14; font.weight: Font.DemiBold; color: chip.gone ? Rink.mute : Rink.strong; font.strikeout: chip.gone
               anchors.verticalCenter: parent.verticalCenter }
     }

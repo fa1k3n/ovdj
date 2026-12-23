@@ -78,7 +78,7 @@ same "$(nm "$own" address1)" 10.42.0.1/24
 says "ws_port = 80" "$home/.config/ovdj/default.toml"
 ok "its own network: WPA2, a fixed address and a password for the label"
 
-rcp() {   # the reply to a command, and the line after it when there is one
+ovcp() {   # the reply to a command, and the line after it when there is one
     local a='' b='' id=x$RANDOM
     exec 4<>/dev/tcp/127.0.0.1/5992
     printf 'HELLO 0.1 test\r\nREQ %s %s\r\n' $id "$1" >&4
@@ -87,12 +87,12 @@ rcp() {   # the reply to a command, and the line after it when there is one
     exec 4>&-
     echo "$a $b"
 }
-info=$(rcp INFO)
+info=$(ovcp INFO)
 [[ $info == *'"goals/red-light"'* && $info == *'"sfx/goal-horn"'* && $info != *'"missing":true'* ]] || bad "the lanes: $info"
-[[ $(rcp 'PLAY 1-60') == *"202 PLAY OK"* ]] || bad "no goal song: $(rcp "PLAY 1-60")"
+[[ $(ovcp 'PLAY 1-60') == *"202 PLAY OK"* ]] || bad "no goal song: $(ovcp "PLAY 1-60")"
 sleep 0.3
-[[ $(rcp INFO) == *'"foreground":{'*'"clip":"goals/red-light"'* ]] || bad "the goal song does not play"
-rcp 'STOP 1-60' >/dev/null
+[[ $(ovcp INFO) == *'"foreground":{'*'"clip":"goals/red-light"'* ]] || bad "the goal song does not play"
+ovcp 'STOP 1-60' >/dev/null
 ok "the sample game: every song is there, and a press plays the goal song"
 
 kit pin || bad "pin"
@@ -101,11 +101,11 @@ cp "$T/out" "$T/pin"
 ok "the PIN for a new screen"
 
 refused "pair it first" admin "Stand 3"
-[[ $(rcp "PAIR $(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin") \"Stand 3\"") == *"201 PAIR OK"* ]] || bad "not paired"
+[[ $(ovcp "PAIR $(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin") \"Stand 3\"") == *"201 PAIR OK"* ]] || bad "not paired"
 kit admin "Stand 3" || bad "admin"
-[[ $(rcp PAIRED) == *'"admin":true'* ]] || bad "no admin: $(rcp PAIRED)"
+[[ $(ovcp PAIRED) == *'"admin":true'* ]] || bad "no admin: $(ovcp PAIRED)"
 kit admin "Stand 3" off || bad "admin off"
-[[ $(rcp PAIRED) != *'"admin":true'* ]] || bad "still an admin"
+[[ $(ovcp PAIRED) != *'"admin":true'* ]] || bad "still an admin"
 refused "without quotes" admin 'a" ON'
 ok "a paired screen is made an admin, and is one no longer"
 

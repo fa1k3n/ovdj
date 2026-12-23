@@ -108,7 +108,7 @@ pub struct Spotify {
     pcm: Arc<Pcm>,
     /// The URI that plays.
     playing: Mutex<Option<String>>,
-    /// The track held paused, ready to start (RCP's hot cue): URI and ms.
+    /// The track held paused, ready to start (OVCP's hot cue): URI and ms.
     cued: Mutex<Option<(String, u64)>>,
     /// Who has the player: the number of the last [`take`](Spotify::take) (0: nobody), and the last number given.
     owner: AtomicU64,
@@ -464,7 +464,7 @@ impl Spotify {
         self.pcm.clone()
     }
 
-    /// RCP's hot cue: hold `uri` paused at `ms` in the player, so that [`take`](Spotify::take) of the same starts
+    /// OVCP's hot cue: hold `uri` paused at `ms` in the player, so that [`take`](Spotify::take) of the same starts
     /// it in a few ms (a load takes 150–550 ms). Whoever had the player loses it. False when nothing can play.
     pub fn cue(&self, uri: &str, ms: u64) -> bool {
         if is_demo(uri) || self.sim {
@@ -491,7 +491,7 @@ impl Spotify {
         self.cued.lock().unwrap().clone()
     }
 
-    /// Take the player for `uri` from `ms` (RCP: one lane at a time): the cue starts when it is the same track at
+    /// Take the player for `uri` from `ms` (OVCP: one lane at a time): the cue starts when it is the same track at
     /// the same point, else the track loads. Gives the number that [`pause_take`](Spotify::pause_take),
     /// [`resume_take`](Spotify::resume_take) and [`stop_take`](Spotify::stop_take) want; a later take wins.
     /// The error is words for the operator, after the track's name. A track that fails later comes as a [`Failure`].
@@ -940,7 +940,7 @@ mod tests {
         assert!(rx.try_recv().is_err());
         s.play("spotify:track:0000U6hMCjMI75M1A2tKUQ", 0.0);
         assert_eq!(rx.try_recv().unwrap().path, "spotify:track:0000U6hMCjMI75M1A2tKUQ");
-        // RCP's takes: a track that is not available is refused at once.
+        // OVCP's takes: a track that is not available is refused at once.
         assert!(s.take(&format!("spotify:track:{ID}"), 0).is_ok());
         assert_eq!(s.take("spotify:track:0000U6hMCjMI75M1A2tKUQ", 0).unwrap_err(), UNPLAYABLE);
     }

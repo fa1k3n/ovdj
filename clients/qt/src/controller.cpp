@@ -1,8 +1,8 @@
 #include "controller.h"
 
-#include "rcpclient.h"
-#include "rcpgame.h"
-#include "rcprules.h"
+#include "ovcpclient.h"
+#include "ovcpgame.h"
+#include "ovcprules.h"
 #include "settings.h"
 
 #include <QDateTime>
@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace RcpRules;
+using namespace OvcpRules;
 
 namespace {
 /// The functions every layout has, in the order they are shown; the shortcuts ("pad:NAME") come after them.
@@ -45,9 +45,9 @@ bool known(const QString &fn) {
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 }
 
-Controller::Controller(RcpClient *rcp, RcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_rcp(rcp), m_game(game), m_settings(settings), m_factory(&MidiDevice::make), m_layout(layoutOf(settings->controllerLayout())) {
-    connect(m_game, &RcpGame::changed, this, &Controller::again);
+Controller::Controller(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent)
+    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&MidiDevice::make), m_layout(layoutOf(settings->controllerLayout())) {
+    connect(m_game, &OvcpGame::changed, this, &Controller::again);
     m_send.setSingleShot(true);
     m_send.setInterval(SendMs);
     m_send.setTimerType(Qt::PreciseTimer);
@@ -398,7 +398,7 @@ void Controller::flush() {
         return;
     const auto all = std::exchange(m_left, {});
     for (auto it = all.cbegin(); it != all.cend(); ++it)
-        m_rcp->request(QString("MIXER %1 VOLUME %2 %3").arg(it.key(), QString::number(it.value(), 'f', 3)).arg(FadeMs), [self = QPointer<Controller>(this)](const RcpMessage &m) {
+        m_ovcp->request(QString("MIXER %1 VOLUME %2 %3").arg(it.key(), QString::number(it.value(), 'f', 3)).arg(FadeMs), [self = QPointer<Controller>(this)](const OvcpMessage &m) {
             if (self && !m.ok())
                 emit self->toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Level: %1").arg(m.head));
         });

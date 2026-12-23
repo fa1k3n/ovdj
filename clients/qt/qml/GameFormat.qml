@@ -5,8 +5,8 @@ import Ovdj.Core
 // under the teams; the server's own formats and the venue's, which are made and changed here.
 Column {
     id: f
-    readonly property var now: RcpViews.format
-    readonly property var all: RcpViews.formats
+    readonly property var now: OvcpViews.format
+    readonly property var all: OvcpViews.formats
     /// The form is open; `was`: the format it changes, "" for a new one.
     property bool open: false
     property string was: ""
@@ -37,7 +37,7 @@ Column {
             Btn { required property int index
                   readonly property var o: f.all[index] || ({name: "", label: ""})
                   objectName: "format-" + index; height: 32; size: 13; text: o.label; kind: f.now.name === o.name ? "acc" : ""
-                  onClicked: { f.open = false; RcpViews.useFormat(o.name) } }
+                  onClicked: { f.open = false; OvcpViews.useFormat(o.name) } }
         }
         Btn { objectName: "format-own"; height: 32; size: 13; text: qsTr("+ Own…"); onClicked: f.edit(null) }
     }
@@ -61,8 +61,8 @@ Column {
         Row {
             spacing: 8
             Btn { objectName: "format-save"; height: 32; kind: "acc"; text: qsTr("Save and use"); enabled: nameIn.text.trim() !== "" && lengthIn.acceptableInput && breakIn.acceptableInput
-                  onClicked: { f.open = false; RcpViews.saveFormat(nameIn.text.trim(), f.periods, +lengthIn.text, +breakIn.text, f.over === "none" ? 0 : overIn.acceptableInput ? +overIn.text : -1, f.shoot) } }
-            Btn { objectName: "format-remove"; visible: f.was !== ""; height: 32; text: qsTr("Remove"); onClicked: { f.open = false; RcpViews.removeFormat(f.was) } }
+                  onClicked: { f.open = false; OvcpViews.saveFormat(nameIn.text.trim(), f.periods, +lengthIn.text, +breakIn.text, f.over === "none" ? 0 : overIn.acceptableInput ? +overIn.text : -1, f.shoot) } }
+            Btn { objectName: "format-remove"; visible: f.was !== ""; height: 32; text: qsTr("Remove"); onClicked: { f.open = false; OvcpViews.removeFormat(f.was) } }
             Btn { objectName: "format-cancel"; height: 32; text: qsTr("Cancel"); onClicked: f.open = false }
         }
     }

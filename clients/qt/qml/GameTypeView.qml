@@ -9,10 +9,10 @@ Item {
     id: v
     objectName: "view-gametype"
     readonly property var p: GameTypes.preview
-    readonly property var pads: RcpViews.lanes
+    readonly property var pads: OvcpViews.lanes
     property string sel: ""
     readonly property var noPad: ({addr: "", name: "", icon: "music", color: "#839496", show: true, total: 0})
-    readonly property var pad: RcpViews.lanes.find(l => l.addr === sel) || pads[0] || null
+    readonly property var pad: OvcpViews.lanes.find(l => l.addr === sel) || pads[0] || null
     // "", "load" (the presets) or "save" (Save as)
     property string open: ""
     property bool taken: false
@@ -26,7 +26,7 @@ Item {
     function commitName() {
         const of = name.of, text = name.text.trim()
         if (!of || !text) return
-        const l = RcpViews.lanes.find(x => x.addr === of)
+        const l = OvcpViews.lanes.find(x => x.addr === of)
         if (l && text !== l.name && text !== name.sent) { name.sent = text; GameTypes.rename(of, text) }
     }
     function pick(addr) { commitName(); sel = addr }
@@ -65,7 +65,7 @@ Item {
                 anchors.right: parent.right; spacing: 8
                 Btn { objectName: "gt-load"; kind: "acc"; size: 13; text: qsTr("Load…"); onClicked: v.openLoad() }
                 Btn { objectName: "gt-save"; size: 13; text: qsTr("Save"); enabled: GameTypes.file !== ""; onClicked: { v.commitName(); GameTypes.save() } }
-                Btn { objectName: "gt-saveas"; size: 13; text: qsTr("Save as…"); enabled: RcpViews.lanes.length > 0
+                Btn { objectName: "gt-saveas"; size: 13; text: qsTr("Save as…"); enabled: OvcpViews.lanes.length > 0
                       onClicked: { v.taken = false; v.open = v.open === "save" ? "" : "save"; if (v.open) { asName.text = GameTypes.name; asName.forceActiveFocus(); asName.selectAll() } } }
             }
         }
@@ -213,11 +213,11 @@ Item {
                     id: board
                     width: parent.width; height: places.now.height
                     property var lifted: null // the row in the hand
-                    LaneGroups { id: places; groups: RcpViews.groups; rowH: 46; space: 2; lifted: board.lifted ? { addr: board.lifted.pad.addr, dy: board.lifted.dy } : null }
+                    LaneGroups { id: places; groups: OvcpViews.groups; rowH: 46; space: 2; lifted: board.lifted ? { addr: board.lifted.pad.addr, dy: board.lifted.dy } : null }
                     Repeater {
-                        model: Rows { of: RcpViews.groups.length }
+                        model: Rows { of: OvcpViews.groups.length }
                         GroupHead { required property int index
-                            named: "gt"; group: RcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                            named: "gt"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
                             y: places.now.heads[index] || 0; width: board.width; lit: !!places.landing && places.landing.ch === group.ch
                             adds: index ? qsTr("+ Add sound effect") : qsTr("+ Add shortcut")
                             onAdd: { v.commitName(); GameTypes.addLane(group.ch, qsTr("New shortcut")) } }
@@ -228,7 +228,7 @@ Item {
                                          selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) }
                     }
                 }
-                Btn { objectName: "gt-arrange"; height: 32; size: 13; text: qsTr("Arrange In-game…"); enabled: Rcp.connected; onClicked: { v.commitName(); GameTypes.arrange() } }
+                Btn { objectName: "gt-arrange"; height: 32; size: 13; text: qsTr("Arrange In-game…"); enabled: Ovcp.connected; onClicked: { v.commitName(); GameTypes.arrange() } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it, also to another group.") }
             }
@@ -260,7 +260,7 @@ Item {
                 onPadNameChanged: if (!name.activeFocus) name.text = padName
                 Row { width: parent.width; spacing: 10
                     Rectangle { width: 40; height: 40; radius: 8; color: Rink.mix(padPanel.accent, Rink.panel, 0.25)
-                        RcpIcon { anchors.centerIn: parent; name: v.pad ? v.pad.icon : "music"; size: 26; color: padPanel.accent } }
+                        OvcpIcon { anchors.centerIn: parent; name: v.pad ? v.pad.icon : "music"; size: 26; color: padPanel.accent } }
                     Field { id: name; objectName: "gt-name"; width: parent.width - 50; maximumLength: 60
                             // the pad whose name is in the field, and what was sent of it last
                             property string of: ""
@@ -282,7 +282,7 @@ Item {
                             readonly property bool on: !!v.pad && v.pad.icon === modelData
                             objectName: "gt-icon-" + modelData
                             width: 34; height: 34; radius: 7; color: on ? Rink.mix(padPanel.accent, Rink.panel, 0.35) : Rink.panel2
-                            RcpIcon { anchors.centerIn: parent; name: modelData; size: 20; color: parent.on ? Rink.strong : Rink.ink }
+                            OvcpIcon { anchors.centerIn: parent; name: modelData; size: 20; color: parent.on ? Rink.strong : Rink.ink }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { v.commitName(); GameTypes.setIcon(ed.addr, modelData) } } } } }
 
                 // how it plays
@@ -318,18 +318,18 @@ Item {
                 Field { id: find; objectName: "gt-find"; width: parent.width; placeholderText: qsTr("Search the music folder, or paste a Spotify link")
                         readonly property bool link: /^(http|spotify:)/i.test(text.trim())
                         onAccepted: {
-                            const hit = link ? null : RcpViews.findSongs(text, 1)[0]
-                            if (RcpViews.add(ed.addr, hit ? hit.clip : text)) text = ""
+                            const hit = link ? null : OvcpViews.findSongs(text, 1)[0]
+                            if (OvcpViews.add(ed.addr, hit ? hit.clip : text)) text = ""
                         } }
                 Column { width: parent.width; visible: found.count > 0
-                    Repeater { id: found; model: find.link || find.text.trim().length < 2 ? [] : (Rcp.connected, RcpViews.findSongs(find.text, 6))
+                    Repeater { id: found; model: find.link || find.text.trim().length < 2 ? [] : (Ovcp.connected, OvcpViews.findSongs(find.text, 6))
                         Rectangle { required property var modelData; required property int index
                             objectName: "gt-found-" + index
                             property string text: modelData.title
                             width: ed.width; height: 32; radius: Rink.radius / 2; color: fm.containsMouse ? Rink.line : Rink.panel2
                             Txt { x: 10; width: parent.width - 90; anchors.verticalCenter: parent.verticalCenter; text: "+ " + modelData.title; px: 13; color: Rink.strong }
                             Txt { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: modelData.length ? Util.fmt(modelData.length) : ""; px: 12; num: true; color: Rink.mute }
-                            MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { RcpViews.add(ed.addr, modelData.clip); find.text = "" } } } } }
+                            MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { OvcpViews.add(ed.addr, modelData.clip); find.text = "" } } } } }
                 Column { width: parent.width
                     Repeater { model: v.pad ? v.pad.songs : []
                         Item { required property var modelData; required property int index
@@ -340,7 +340,7 @@ Item {
                                   text: modelData.title + (modelData.missing ? " · " + qsTr("missing") : modelData.st === "x" ? " · " + qsTr("played") : ""); color: modelData.missing || modelData.st === "x" ? Rink.mute : Rink.strong }
                             Txt { anchors.right: parent.right; anchors.rightMargin: 42; anchors.verticalCenter: parent.verticalCenter; px: 12; color: Rink.mute; text: qsTr("from %1").arg(Util.fmt(modelData.start)) }
                             Btn { objectName: "gt-song-" + index + "-remove"; visible: modelData.entry > 0; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; height: 28; size: 12; text: "✕"
-                                  onClicked: RcpViews.removeSong(ed.addr, modelData.entry) }
+                                  onClicked: OvcpViews.removeSong(ed.addr, modelData.entry) }
                             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Rink.line } } } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("Their order and parts are set in the Set list, a song's own in and out in Media. A played song can be removed after New game.") }

@@ -16,17 +16,17 @@ Item {
     property int step: 0
     property bool skipped: false
     readonly property int count: 7
-    readonly property bool up: Rcp.connected && RcpGame.up
-    readonly property bool bare: RcpGame.empty
-    readonly property bool named: !!RcpViews.session.name
+    readonly property bool up: Ovcp.connected && OvcpGame.up
+    readonly property bool bare: OvcpGame.empty
+    readonly property bool named: !!OvcpViews.session.name
     /// The songs the tour put in: how many, in which shortcuts, and whether they are the server's demo clips.
     property var filled: ({ songs: 0, lanes: [], demo: false })
     property var asked: ({}) // the lanes it has sent songs to: their songs come a moment later
     property string note: ""
-    readonly property var main: RcpViews.lanes.filter(l => Songs.MAIN.indexOf(l.name.toLowerCase()) >= 0)
+    readonly property var main: OvcpViews.lanes.filter(l => Songs.MAIN.indexOf(l.name.toLowerCase()) >= 0)
     readonly property var breaks: main.find(l => l.name.toLowerCase() === "break music") || null
     readonly property var first: main.find(l => l.name.toLowerCase() === "home goal") || null
-    readonly property bool noSongs: { RcpViews.songsRev; return up && !RcpViews.library("").some(s => !s.spotify && !s.venue && !s.away) }
+    readonly property bool noSongs: { OvcpViews.songsRev; return up && !OvcpViews.library("").some(s => !s.spotify && !s.venue && !s.away) }
     readonly property var empty: main.filter(l => !l.songs.length)
 
     /// What is not ready yet, in words; empty when everything is.
@@ -44,19 +44,19 @@ Item {
     readonly property var now: skipped ? { view: "", at: [], title: qsTr("The tour is closed"),
             text: (undone.length ? qsTr("What you did is kept. Left to do: %1.").arg(undone.join(", ")) : qsTr("Everything is ready to use."))
                   + "\n\n" + qsTr("To finish it later: Setup › Look › Show the tour again."), go: qsTr("Close") } : [
-        { view: up ? "in-game" : "settings", at: up ? ["rcp-conn"] : ["view-settings"], open: !up, title: qsTr("Welcome to %1").arg(Names.product),
+        { view: up ? "in-game" : "settings", at: up ? ["ovcp-conn"] : ["view-settings"], open: !up, title: qsTr("Welcome to %1").arg(Names.product),
           text: qsTr("The server plays the music in the arena. This is the desk, where you press.") + "\n\n"
                 + (up ? qsTr("They are connected: it says so up here.") : qsTr("They are not connected yet. Write the server's address here, or pair this computer with it.")),
           go: qsTr("Next") },
-        { view: "in-game", at: [bare ? "rcp-nosetup" : "rcp-pads"], title: qsTr("The shortcuts"),
+        { view: "in-game", at: [bare ? "ovcp-nosetup" : "ovcp-pads"], title: qsTr("The shortcuts"),
           text: bare ? qsTr("A game type is a set of shortcuts. The standard one has both goals, penalty, break music and intermission. Load it to begin.")
                      : qsTr("These are the shortcuts of your game type: one for each thing that happens in a game."),
           go: bare ? qsTr("Load it") : qsTr("Next"), act: () => { if (!bare) return true; GameTypes.loadStandard(); return false } },
         { view: "tracks", at: ["view-tracks"], open: true, title: qsTr("Put songs in them"),
           text: qsTr("Each shortcut has a lane of songs. Click a lane, then a song, and press E. Or right-click the song and choose the lane.") + "\n\n"
-                + (RcpGame.reading ? RcpGame.reading : noSongs && empty.length ? qsTr("There are no songs in the music folder yet. Those you put there show here, on the left.") : empty.length ? qsTr("Try it. The tour fills the ones you leave empty: %1.").arg(empty.map(l => l.name).join(", ")) : qsTr("All of the main ones have songs.")),
+                + (OvcpGame.reading ? OvcpGame.reading : noSongs && empty.length ? qsTr("There are no songs in the music folder yet. Those you put there show here, on the left.") : empty.length ? qsTr("Try it. The tour fills the ones you leave empty: %1.").arg(empty.map(l => l.name).join(", ")) : qsTr("All of the main ones have songs.")),
           go: empty.length && !noSongs ? qsTr("Fill the rest") : qsTr("Next"), act: () => { fill(); return true } },
-        { view: "in-game", at: [first ? "rcp-pad-" + first.addr : "rcp-pads", "rcp-stop", "rcp-stopnow"], title: qsTr("During the game"),
+        { view: "in-game", at: [first ? "ovcp-pad-" + first.addr : "ovcp-pads", "ovcp-stop", "ovcp-stopnow"], title: qsTr("During the game"),
           text: qsTr("Press a shortcut and its song plays. Press it again to stop. Space does the same for the one that plays.") + "\n\n"
                 + qsTr("Stop music fades out. Stop now is silent at once. Try them when the tour is over."), go: qsTr("Next") },
         { view: "planning", at: breaks ? ["plan-" + breaks.addr] : ["view-planning"], open: true, title: qsTr("The set list"),
@@ -64,17 +64,17 @@ Item {
                 + (breaks && breaks.auto ? " " + qsTr("Break music plays on by itself.") : ""),
           go: qsTr("Next"), act: () => { fill(); return true } },
         { view: "sessions", at: ["view-sessions"], title: qsTr("Save the game"),
-          text: named && !RcpViews.session.modified ? qsTr("The game is saved as %1. Load it here another day.").arg(RcpViews.session.name)
-                : named ? qsTr("This game is %1. Save what you changed.").arg(RcpViews.session.name)
+          text: named && !OvcpViews.session.modified ? qsTr("The game is saved as %1. Load it here another day.").arg(OvcpViews.session.name)
+                : named ? qsTr("This game is %1. Save what you changed.").arg(OvcpViews.session.name)
                         : qsTr("A saved game keeps the shortcuts and their songs. Give it a name."),
-          field: !named, go: named && !RcpViews.session.modified ? qsTr("Next") : qsTr("Save"),
+          field: !named, go: named && !OvcpViews.session.modified ? qsTr("Next") : qsTr("Save"),
           act: () => {
-              if (named && !RcpViews.session.modified) return true
+              if (named && !OvcpViews.session.modified) return true
               if (!named && !sessionName.text.trim()) { note = qsTr("Write a name first."); return false }
-              RcpViews.sessionSave(named ? "" : sessionName.text, false)
+              OvcpViews.sessionSave(named ? "" : sessionName.text, false)
               return false
           } },
-        { view: "in-game", at: ["rcp-nav-settings"], title: undone.length ? qsTr("Almost ready") : qsTr("Ready to use"),
+        { view: "in-game", at: ["ovcp-nav-settings"], title: undone.length ? qsTr("Almost ready") : qsTr("Ready to use"),
           text: (undone.length ? qsTr("Left to do: %1.").arg(undone.join(", ")) + "\n\n" : "")
                 + qsTr("In Setup you find the sound, the Stream Deck and the Spotify login. The same server also has a screen for a phone or a tablet, in its browser.") + "\n\n"
                 + qsTr("See this again: Setup › Look › Show the tour again."), go: qsTr("Done"), guide: true }
@@ -87,10 +87,10 @@ Item {
     /// Songs in the main shortcuts that have none, and Break music plays on.
     function fill() {
         if (!up) return
-        const songs = RcpViews.library("").filter(s => !s.spotify && !s.venue && !s.away)
+        const songs = OvcpViews.library("").filter(s => !s.spotify && !s.venue && !s.away)
         const lanes = empty.filter(l => !asked[l.addr])
         const taken = []
-        for (const l of RcpViews.lanes) for (const s of l.songs) taken.push(s.clip)
+        for (const l of OvcpViews.lanes) for (const s of l.songs) taken.push(s.clip)
         const plan = Songs.choose(lanes.map(l => l.name), songs, taken)
         const names = filled.lanes.slice()
         let n = filled.songs
@@ -98,7 +98,7 @@ Item {
             if (!plan[i].length) continue
             asked[lanes[i].addr] = true
             names.push(lanes[i].name)
-            for (const clip of plan[i]) { RcpViews.dropSong(clip, lanes[i].addr, -1); ++n }
+            for (const clip of plan[i]) { OvcpViews.dropSong(clip, lanes[i].addr, -1); ++n }
         }
         if (breaks && !breaks.auto) GameTypes.setFlag(breaks.addr, "AUTO", true)
         filled = { songs: n, lanes: names, demo: Songs.areDemo(songs) }
@@ -124,13 +124,13 @@ Item {
     function back() { if (step > 0 && !skipped) { step = step - 1; show() } }
     function skip() { AppSettings.tourSeen = true; skipped = true; show() }
 
-    Component.onCompleted: { if (RcpViews.playing) stopFor(); else { RcpViews.clearSongFilter(); show() } }
+    Component.onCompleted: { if (OvcpViews.playing) stopFor(); else { OvcpViews.clearSongFilter(); show() } }
     /// A lane plays: the tour goes at once, and is not marked as seen.
     function stopFor() { says(qsTr("The tour closes while music plays. Setup › Look › Show the tour again.")); closed() }
     onUpChanged: if (step === 0 && !skipped) show()
     Connections {
-        target: RcpViews
-        function onChanged() { if (RcpViews.playing) tour.stopFor() }
+        target: OvcpViews
+        function onChanged() { if (OvcpViews.playing) tour.stopFor() }
         function onSaved() { if (tour.step === 5 && !tour.skipped) tour.onward() }
         function onNameTaken(name) { tour.note = qsTr("There is a game called %1 already. Write another name.").arg(name) }
     }
@@ -167,7 +167,7 @@ Item {
     Canvas {
         id: dim
         anchors.fill: parent
-        property color shade: RcpLook.light ? Qt.rgba(7 / 255, 54 / 255, 66 / 255, .55) : Qt.rgba(2 / 255, 8 / 255, 11 / 255, .74)
+        property color shade: OvcpLook.light ? Qt.rgba(7 / 255, 54 / 255, 66 / 255, .55) : Qt.rgba(2 / 255, 8 / 255, 11 / 255, .74)
         onShadeChanged: requestPaint()
         function box(c, r) { c.beginPath(); c.roundedRect(r.x, r.y, r.w, r.h, 12, 12) }
         onPaint: {
@@ -180,7 +180,7 @@ Item {
                 c.fillStyle = "black"
                 box(c, r); c.fill()
                 c.globalCompositeOperation = "source-over"
-                c.strokeStyle = RcpLook.acc
+                c.strokeStyle = OvcpLook.acc
                 c.lineWidth = 2
                 box(c, r); c.stroke()
             }
@@ -204,7 +204,7 @@ Item {
         objectName: "tour-card"
         width: 400; height: col.height + 40
         radius: 14
-        color: RcpLook.menu; border.color: RcpLook.acc; border.width: 1.5
+        color: OvcpLook.menu; border.color: OvcpLook.acc; border.width: 1.5
         // beside the first part where there is room, else in its lower right corner
         readonly property point at: {
             const h = tour.holes[0], W = tour.width, H = tour.height, gap = 16
@@ -221,11 +221,11 @@ Item {
         Column {
             id: col
             x: 20; y: 20; width: parent.width - 40; spacing: 12
-            Txt { objectName: "tour-step"; visible: !tour.skipped; px: 13; color: RcpLook.mute; font.family: RcpLook.font; text: qsTr("%1 of %2").arg(tour.step + 1).arg(tour.count) }
-            Txt { objectName: "tour-title"; width: parent.width; px: 22; font.weight: Font.Bold; color: RcpLook.text; font.family: RcpLook.font; text: tour.now.title }
-            Txt { objectName: "tour-text"; width: parent.width; px: 16; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: RcpLook.text; font.family: RcpLook.font; text: tour.now.text }
+            Txt { objectName: "tour-step"; visible: !tour.skipped; px: 13; color: OvcpLook.mute; font.family: OvcpLook.font; text: qsTr("%1 of %2").arg(tour.step + 1).arg(tour.count) }
+            Txt { objectName: "tour-title"; width: parent.width; px: 22; font.weight: Font.Bold; color: OvcpLook.text; font.family: OvcpLook.font; text: tour.now.title }
+            Txt { objectName: "tour-text"; width: parent.width; px: 16; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: OvcpLook.text; font.family: OvcpLook.font; text: tour.now.text }
             Field { id: sessionName; objectName: "tour-name"; visible: !!tour.now.field; width: parent.width; maximumLength: 60; text: qsTr("My first game") } // Enter goes on to the tour, as Next
-            Txt { objectName: "tour-note"; visible: text !== ""; width: parent.width; px: 14; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: RcpLook.yellow; font.family: RcpLook.font
+            Txt { objectName: "tour-note"; visible: text !== ""; width: parent.width; px: 14; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: OvcpLook.yellow; font.family: OvcpLook.font
                   text: tour.note || (!tour.up && !tour.skipped ? qsTr("Next works when the server is connected.") : "") }
             Btn { objectName: "tour-guide"; visible: !!tour.now.guide; text: qsTr("Open the guide"); height: 34; size: 13
                   onClicked: Util.openUrl("https://github.com/fa1k3n/ovdj/blob/main/docs/acceptance-test.md") }

@@ -1,0 +1,177 @@
+#pragma once
+// The Game type view (#49, #65, #88): the pads of a game and the songs loaded on them, as a file on this computer (a
+// preset, such as "F14 - Brinken"). Load one: the server says what it would do (GAMETYPE CHECK), the operator
+// confirms, then GAMETYPE LOAD. Change the pads (LANE ADD, SET, REMOVE), and save them (GAMETYPE GET).
+//
+// A preset is a game type as the server reads it, plus "client": what is this app's alone, taken off before the
+// server gets it. {"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]} is the pads' order on the screen and
+// those left out of In-game and the Stream Deck; "ingame" is where In-game has its blocks (arrange.h), and "deck" what the
+// Stream Deck's keys do ({"size": "8x4", "keys": {…}}, as Settings keeps it). Keys of it that this version does not know are kept.
+//
+// The presets are the .json files of a folder (Documents/OV DJ), which starts with the game types shipped.
+
+#include "arrange.h"
+
+#include <QJsonObject>
+#include <QObject>
+#include <QSettings>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+#include <functional>
+
+class OvcpClient;
+class OvcpGame;
+class Settings;
+struct OvcpMessage;
+
+class OvcpGameTypes : public QObject {
+    Q_OBJECT
+    /// The presets of the folder, by name: {file (its path), name, description, pads, sounds, songs, current}.
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
+    Q_PROPERTY(QString folder READ folder CONSTANT)
+    /// The preset loaded or saved last: its name and file name, empty for none.
+    Q_PROPERTY(QString name READ name NOTIFY changed)
+    Q_PROPERTY(QString file READ file NOTIFY changed)
+    /// The pads, their songs or their look are not as in that file.
+    Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
+    /// "7 shortcuts, 2 sound effects", or "No shortcuts yet: load a game type."
+    Q_PROPERTY(QString nowText READ nowText NOTIFY changed)
+    /// The preview card, empty when none: {kind: "preview"|"done"|"error", title, name, description, after, gone,
+    /// missing, mustStop, unsaved (the preset whose changes would be lost)}.
+    Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY previewChanged)
+    /// In-game as it was arranged (#123): {"1-60": {x, y, w, h}, …} in cells of a grid of Arrange::Cols by Rows; empty when it
+    /// looks as it does by itself. While it is being arranged: as it is dragged.
+    Q_PROPERTY(QVariantMap arranged READ arranged NOTIFY arrangedChanged)
+    Q_PROPERTY(bool arranging READ arranging NOTIFY arrangedChanged)
+
+public:
+    /// `dir`: where the shipped game types are (index.json and the files), a qrc path in the app.
+    OvcpGameTypes(OvcpClient *client, OvcpGame *game, const QString &dir = ":/gametypes", QObject *parent = nullptr);
+
+    QVariantList presets() const { return m_presets; }
+    /// OVDJ_PRESETS (the tests), else Documents/OV DJ.
+    QString folder() const { return m_folder; }
+    void setFolder(const QString &path) { m_folder = path; }
+    QString name() const { return m_name; }
+    QString file() const;
+    bool dirty() const { return m_dirty; }
+    QString nowText() const;
+    QVariantMap preview() const { return m_preview; }
+    bool busy() const { return m_busy; }
+    QVariantMap arranged() const;
+    bool arranging() const { return !m_draft.isEmpty(); }
+    /// The Stream Deck's keys are part of a preset, as `settings` keeps them.
+    void setDeck(Settings *settings);
+
+    // ---- the files ----
+    /// Reads the folder again; made, with the shipped game types in it, when it is not there yet.
+    Q_INVOKABLE void readPresets();
+    /// Previews a preset (a path or a file:// URL).
+    Q_INVOKABLE void loadFile(const QString &pathOrUrl);
+    /// Loads the preset previewed.
+    Q_INVOKABLE void confirm();
+    Q_INVOKABLE void cancel();
+    /// The standard game type in one click: at once on a server with no pads, else through the preview.
+    Q_INVOKABLE void loadStandard();
+    /// Saves the pads to the preset's own file.
+    Q_INVOKABLE void save();
+    /// Saves them as a preset named `name` in the folder. False, and nothing saved, when another preset has that file
+    /// name and `replace` is not set.
+    Q_INVOKABLE bool saveAs(const QString &name, bool replace);
+    /// A plan taken to another computer on a stick (#179): a copy there, in place of an older one of that name; and one read
+    /// from there, which is no file of this computer until it is saved.
+    Q_INVOKABLE void saveCopy(const QString &name, const QString &folder);
+    Q_INVOKABLE void loadCopy(const QString &path);
+
+    // ---- the pads ----
+    Q_INVOKABLE void setShow(const QString &addr, bool on);
+    /// Moves a pad `by` places on the screen, within its group.
+    Q_INVOKABLE void movePad(const QString &addr, int by);
+    /// To the place `at` among the other lanes of a group (#264): its own, or another, where the server moves it to.
+    Q_INVOKABLE void placeLane(const QString &addr, int ch, int at);
+    /// A new lane in a group, in any but the first a sound effect (it loops); `added` tells its address.
+    Q_INVOKABLE void addLane(int ch, const QString &name);
+    Q_INVOKABLE void removePad(const QString &addr);
+    Q_INVOKABLE void rename(const QString &addr, const QString &name);
+    Q_INVOKABLE void setColor(const QString &addr, const QString &color);
+    Q_INVOKABLE void setIcon(const QString &addr, const QString &icon);
+    /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song),
+    /// "SHUFFLE" (in a random order, a new one each round), "HOLD" (a stop pauses it) or "RESUME" (it comes back after another pad).
+    Q_INVOKABLE void setFlag(const QString &addr, const QString &flag, bool on);
+    /// How long one song fades into the next, ms.
+    Q_INVOKABLE void setMix(const QString &addr, int ms);
+    /// How it does (#91): smoothly, or with `cut` the next song at full at once while the last one fades out.
+    Q_INVOKABLE void setCut(const QString &addr, int ms, bool cut);
+    /// The lane it goes over to (#220), in `n` beats, or a crossfade of `n` ms; none with an empty `to`.
+    Q_INVOKABLE void setThen(const QString &addr, const QString &to, int n, bool beat);
+    /// A lane that starts with a press of this one, or no longer does.
+    Q_INVOKABLE void setWith(const QString &addr, const QString &other, bool on);
+
+    // ---- In-game's blocks (#123) ----
+    Q_INVOKABLE void arrange();
+    Q_INVOKABLE void moveBlock(const QString &id, int x, int y);
+    /// Where it would be if it were let go there.
+    Q_INVOKABLE QRect blockMovedTo(const QString &id, int x, int y) const { return Arrange::moved(m_draft, id, {x, y}).value(id); }
+    Q_INVOKABLE QRect blockResizedTo(const QString &id, int w, int h) const { return Arrange::resized(m_draft, id, {w, h}).value(id); }
+    Q_INVOKABLE void resizeBlock(const QString &id, int w, int h);
+    /// Everything where it is by itself.
+    Q_INVOKABLE void arrangeStandard();
+    /// Ends it: keeps what was dragged, until the preset is saved, or forgets it.
+    Q_INVOKABLE void arrangeDone(bool keepIt);
+
+signals:
+    void changed();
+    void arrangedChanged();
+    void presetsChanged();
+    void previewChanged();
+    void toast(const QString &text);
+    /// Saved to this path.
+    void savedTo(const QString &path);
+    void added(const QString &addr);
+    void moved(const QString &addr, const QString &to); // it has another address now
+
+private:
+    void previewText(const QString &text, const QString &path);
+    void load(const QString &json, const QString &name);
+    void write(const QString &name, const QString &path, bool copy = false);
+    QVariantMap planFound(const QJsonObject &said) const;
+    void fail(const QString &why);
+    /// Sends a pad's change; a refusal is told.
+    void send(const QString &cmd, const QString &what, std::function<void()> done = {});
+    /// Takes `client` as this app's part: the pads' order and those hidden.
+    void applyClient(const QJsonObject &client);
+    /// The deck's keys of a preset just loaded; one that has none leaves them as they are.
+    void applyDeck(const QJsonObject &deck);
+    QJsonObject deckPart() const;
+    /// The shortcuts shown, in their order, and whether there are sound effects.
+    QStringList shownPads() const;
+    QStringList laneOrder(int ch = 0) const; // of one group, or all
+    void placeAgain();
+    QJsonObject clientPart() const;
+    /// What a file would hold now, as a hash: the same however far the songs have played.
+    QString mark() const;
+    void check();
+    /// The pads as they are are the file's: taken once the server's events have settled.
+    void settle();
+    void keep();
+
+    OvcpClient *m_client;
+    OvcpGame *m_game;
+    QString m_dir, m_folder;
+    QVariantList m_presets;
+    QSettings m_store;
+    QString m_path, m_name, m_description;
+    QJsonObject m_own; // "client" of the file, as loaded
+    QString m_saved;   // mark() of the file
+    Arrange::Blocks m_placed, m_draft; // In-game's blocks, and while they are dragged
+    Settings *m_deck = nullptr;
+    bool m_dirty = false;
+    QTimer m_settle;
+    QVariantMap m_preview;
+    // the preset previewed: for the server as one line, its path and this app's part
+    QString m_json, m_newPath, m_newDescription;
+    QJsonObject m_newOwn;
+    bool m_busy = false;
+};

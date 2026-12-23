@@ -1,8 +1,8 @@
 #pragma once
 // The Stream Deck XL, driven by the desktop app itself (#81; SD-11 to SD-14, SD-24, SD-25): on when Settings › Stream Deck is on.
-// Its keys are worked out from the In-game screen's view of the server (RcpGame: the lanes, the duck, the match,
-// the session, where each song is), so the deck shows what the app shows; its presses go out on the app's one RCP
-// connection (RcpClient), REQ-tagged as every command. No connection, no presses: every key gray.
+// Its keys are worked out from the In-game screen's view of the server (OvcpGame: the lanes, the duck, the match,
+// the session, where each song is), so the deck shows what the app shows; its presses go out on the app's one OVCP
+// connection (OvcpClient), REQ-tagged as every command. No connection, no presses: every key gray.
 // The skin and brightness are the app's settings (Settings::deckSkin, deckBrightness).
 
 #include "deckkeys.h"
@@ -17,14 +17,14 @@
 #include <functional>
 
 #include "deckdevice.h"
-class RcpClient;
-class RcpGame;
+class OvcpClient;
+class OvcpGame;
 class Settings;
 
 class StreamDeck : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool enabled READ enabled NOTIFY changed)
-    Q_PROPERTY(bool rcpConnected READ rcpConnected NOTIFY changed)
+    Q_PROPERTY(bool ovcpConnected READ ovcpConnected NOTIFY changed)
     Q_PROPERTY(bool deckConnected READ deckConnected NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     /// The model plugged in ("xl", "mk2", "neo", "mini", "pedal"), "" while none is.
@@ -47,7 +47,7 @@ public:
     static constexpr int TickMs = 100;
     using Factory = std::function<DeckDevice *()>;
 
-    StreamDeck(RcpClient *rcp, RcpGame *game, Settings *settings, QObject *parent = nullptr);
+    StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
     ~StreamDeck() override;
 
     /// Makes the device when the deck goes on: by default the Stream Deck on USB, or a fake one with
@@ -58,7 +58,7 @@ public:
     bool enabled() const { return m_device; }
     /// On: look for the deck and drive it; off: blank its keys and let it go (another program may use it then).
     void setEnabled(bool on);
-    bool rcpConnected() const;
+    bool ovcpConnected() const;
     bool deckConnected() const;
     QString error() const;
     QString model() const;
@@ -79,7 +79,7 @@ public:
     Q_INVOKABLE void setSize(int cols, int rows);
     /// What key `key` of the grid does; a key made "commands" keeps what it had of its own.
     Q_INVOKABLE void setKey(int key, const QString &fn);
-    /// The name, the icon and the RCP lines of a "commands" key.
+    /// The name, the icon and the OVCP lines of a "commands" key.
     Q_INVOKABLE void setCommands(int key, const QString &name, const QString &icon, const QString &commands);
     /// Two keys trade places (a key dragged onto another).
     Q_INVOKABLE void swapKeys(int a, int b);
@@ -119,8 +119,8 @@ private:
     /// Sends the music back up, when that is still to do and the server is there.
     void bringBack();
 
-    RcpClient *m_rcp;
-    RcpGame *m_game;
+    OvcpClient *m_ovcp;
+    OvcpGame *m_game;
     Settings *m_settings;
     Factory m_factory;
     QPointer<DeckDevice> m_device;

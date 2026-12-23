@@ -45,7 +45,7 @@ QtObject {
         const k = String(name).replace(/^--/, "")
         return t[k] !== undefined ? t[k] : t.acc
     }
-    /// A lane's colour on RCP (#49): its own "#rrggbb", else the colour's name picked by its name ("violet").
+    /// A lane's colour on OVCP (#49): its own "#rrggbb", else the colour's name picked by its name ("violet").
     function lane(c) {
         if (/^#[0-9a-fA-F]{6}$/.test(c || "")) return c
         return ({ acc: t.acc, home: t.home, violet: t.pause, pink: t.pen, yellow: t.warn, coral: t.away, ok: t.ok })[c] || t.acc

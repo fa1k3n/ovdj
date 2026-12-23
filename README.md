@@ -44,26 +44,26 @@ it has them in every lane it is added to, and there each place can still be cut 
 
 ## How it fits together
 
-![Screens talk RCP to one server, which plays the music folder and Spotify to the arena](assets/architecture.svg)
+![Screens talk OVCP to one server, which plays the music folder and Spotify to the arena](assets/architecture.svg)
 
 One server, OV DJ Engine, plays the music and knows the game. The screens only show it and send commands, so a computer, a phone and a
-Stream Deck can be used at the same time. They all speak the Rink Control Protocol (RCP), a text protocol in the
+Stream Deck can be used at the same time. They all speak the OV DJ Control Protocol (OVCP), a text protocol in the
 manner of CasparCG's: over TCP, or in a WebSocket for the web screen, as a browser cannot open a TCP connection.
-The commands are the same in both. See [rcp/README.md](rcp/README.md).
+The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
 
 | Folder | What it is |
 |---|---|
-| `rcp/` | The server, `ovdj-engine`, in Rust ([rcp/README.md](rcp/README.md)) |
+| `ovcp/` | The server, `ovdj-engine`, in Rust ([ovcp/README.md](ovcp/README.md)) |
 | `spotify/`, `store/` | Parts of the server: Spotify through its web player, and files kept whole on disk |
 | `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck: the XL, the 15-key one, the Neo, the Mini or the Pedal ([clients/qt/README.md](clients/qt/README.md)) |
-| `clients/rcp-web/` | The web screen, which the server serves at `http://SERVER:5271/`. On a phone it is the remote |
+| `clients/ovcp-web/` | The web screen, which the server serves at `http://SERVER:5271/`. On a phone it is the remote |
 | `requirements/` | What OV DJ must do, one file per area, with the tests that check it |
 | `design/` | The pictures each screen was built from |
-| `names/` | The names people see, for the engine. They are written once, in `clients/rcp-web/names.js`; the manifest, the menu entry and the installer have them too, and a test says when they differ |
+| `names/` | The names people see, for the engine. They are written once, in `clients/ovcp-web/names.js`; the manifest, the menu entry and the installer have them too, and a test says when they differ |
 | `packaging/` | The RPMs, the services and the scripts for a development laptop |
 
 Without the desktop app, Bitfocus Companion can drive the server from a Stream Deck
-([rcp/README.md](rcp/README.md#bitfocus-companion-sd-16)).
+([ovcp/README.md](ovcp/README.md#bitfocus-companion-sd-16)).
 
 ## Run it (Fedora 45)
 
@@ -71,10 +71,10 @@ From a checkout, the server with its web screen:
 
     sudo dnf install alsa-lib-devel
     cargo run --release -p ovdj-engine --features server,sound,media,ovr,spotify -- \
-        --sound --media ~/Music --web clients/rcp-web --ovr     # then open http://localhost:5271/
+        --sound --media ~/Music --web clients/ovcp-web --ovr     # then open http://localhost:5271/
 
 and the desktop app (see [clients/qt/README.md](clients/qt/README.md)), which connects to `127.0.0.1:5270`; another
-server with `--rcp HOST[:PORT]` or in Setup › Server.
+server with `--ovcp HOST[:PORT]` or in Setup › Server.
 
 ## Spotify
 
@@ -98,7 +98,7 @@ Spotify. The server runs Spotify's web player in a browser without a window and 
 ## Run it as a service
 
 There are two packages: `ovdj-desktop`, the app, and `ovdj-engine`, which has `/usr/bin/ovdj-engine`, OV DJ Web in
-`/usr/share/ovdj/rcp-web` and the user service `ovdj-engine` (`packaging/ovdj-engine.service`), which it does not
+`/usr/share/ovdj/ovcp-web` and the user service `ovdj-engine` (`packaging/ovdj-engine.service`), which it does not
 enable. The server plays through the user's PipeWire session, so it is a user service, not a system one, and needs
 linger to run without a login:
 

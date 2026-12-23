@@ -49,8 +49,8 @@ A Private Session Is Seen On The Tab
 
 Another Computer Sees It Only When It Is Made An Admin
     [Tags]    DC-100
-    Restart RCP Server As Another Computer
-    ${there}=    RCP Address
+    Restart OVCP Server As Another Computer
+    ${there}=    OVCP Address
     Go To Setup    server
     Type Into    server-url    ${there}
     Click    btn-connect

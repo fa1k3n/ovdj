@@ -9,9 +9,9 @@ QtObject {
     property var pads: []
     // the lane that starts for the arena is chosen, until one is clicked; kept while another page shows (#265)
     property string open: ""
-    onOpenChanged: if (open) RcpViews.chosenLane = open
-    readonly property Connections follow: Connections { target: RcpViews; function onChosenLaneChanged() { p.open = RcpViews.chosenLane } }
-    Component.onCompleted: open = RcpViews.chosenLane
+    onOpenChanged: if (open) OvcpViews.chosenLane = open
+    readonly property Connections follow: Connections { target: OvcpViews; function onChosenLaneChanged() { p.open = OvcpViews.chosenLane } }
+    Component.onCompleted: open = OvcpViews.chosenLane
     readonly property var lane: pads.find(l => l.addr === open) || pads[0] || null
     readonly property string opened: lane ? lane.addr : ""
     // the line was put somewhere: it is to be in sight
@@ -23,9 +23,9 @@ QtObject {
     // it plays for the arena, not for us
     readonly property bool live: !!lane && !lane.preview && lane.mixes.some(m => m.st === "p")
     readonly property bool going: !!lane && !!lane.preview
-    readonly property var at: (RcpGame.tick, now())
+    readonly property var at: (OvcpGame.tick, now())
     readonly property int mix: { const f = at ? find(at.place) : null; return f ? f.mix : -1 }
-    onOpenedChanged: { line = null; if (from && from.addr !== opened) { RcpViews.stopPreview(from.addr); from = null } }
+    onOpenedChanged: { line = null; if (from && from.addr !== opened) { OvcpViews.stopPreview(from.addr); from = null } }
 
     function find(place) {
         for (let m = 0; lane && m < lane.mixes.length; ++m) {
@@ -37,7 +37,7 @@ QtObject {
     function now() {
         if (!lane || !lane.mixes.length) return null
         if (going && from && from.addr === opened) {
-            const f = find(from.place), sec = RcpViews.playhead(opened, lane.preview)
+            const f = find(from.place), sec = OvcpViews.playhead(opened, lane.preview)
             // the songs of its mix from there; on a lane that plays on by itself (AUTO) all of them, and round again (#227)
             const all = !f ? [] : lane.goesOn ? lane.mixes.reduce((a, m) => a.concat(m.songs), []) : lane.mixes[f.mix].songs
             const n = f ? all.findIndex(x => x.place === from.place) : 0
@@ -75,15 +75,15 @@ QtObject {
             f = find(o.place)
         }
         from = { addr: opened, place: o.place }
-        RcpViews.listen(opened, o.place, o.sec < f.song.start + .02 ? -1 : o.sec)
+        OvcpViews.listen(opened, o.place, o.sec < f.song.start + .02 ? -1 : o.sec)
     }
     function playPause() {
-        if (live) return RcpGame.listening ? RcpGame.hearPad(opened) : RcpGame.space()
+        if (live) return OvcpGame.listening ? OvcpGame.hearPad(opened) : OvcpGame.space()
         const o = now()
         if (!o) return
         if (!going) return play(o)
         line = { addr: opened, place: o.place, sec: o.sec }
-        RcpViews.stopPreview(opened)
+        OvcpViews.stopPreview(opened)
     }
     function put(place, sec) {
         line = { addr: opened, place: place, sec: sec }
@@ -92,7 +92,7 @@ QtObject {
     }
     function toStart() { const f = at ? find(at.place) : null; if (f) put(lane.mixes[f.mix].songs[0].place, lane.mixes[f.mix].songs[0].start) }
     function stop() {
-        if (going) RcpViews.stopPreview(opened)
+        if (going) OvcpViews.stopPreview(opened)
         const f = at ? find(at.place) : null
         if (!f) return
         const s = lane.mixes[f.mix].songs[0]
@@ -110,5 +110,5 @@ QtObject {
         const f = at ? find(at.place) : null
         if (f) put(at.place, Math.max(f.song.start, Math.min(f.song.end, at.sec + sec)))
     }
-    Component.onDestruction: if (going) RcpViews.stopPreview(opened)
+    Component.onDestruction: if (going) OvcpViews.stopPreview(opened)
 }

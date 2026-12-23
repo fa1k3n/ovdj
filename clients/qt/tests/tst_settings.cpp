@@ -20,7 +20,7 @@ private slots:
         QVERIFY(!s.fullScreen());
         QVERIFY(!s.tourSeen()); // a new user gets the tour (#295)
         QVERIFY(s.covers());
-        QCOMPARE(s.rcpAddress(), Settings::DefaultRcp);
+        QCOMPARE(s.ovcpAddress(), Settings::DefaultOvcp);
         QVERIFY(!s.deck());
         QVERIFY(s.mediaLanes()); // a new user sees where songs go (DC-76)
         QCOMPARE(s.songHeight(), 100);
@@ -44,7 +44,7 @@ private slots:
             s.setSetupTab("cellar"); // no such tab
             s.setMediaLanes(false);
             s.setSongHeight(5); // never so low that it is gone
-            s.setRcpAddress("nuc.local");
+            s.setOvcpAddress("nuc.local");
             QSignalSpy deck(&s, &Settings::deckChanged);
             s.setDeck(true);
             QCOMPARE(deck.count(), 1);
@@ -60,7 +60,7 @@ private slots:
         QCOMPARE(again.songHeight(), 30);
         QCOMPARE(again.songView() + again.songSort(), "gridtempo");
         QVERIFY(again.songDown());
-        QCOMPARE(again.rcpAddress(), "nuc.local:5270");
+        QCOMPARE(again.ovcpAddress(), "nuc.local:5270");
         QVERIFY(again.deck());
     }
     /// DC-90: what RinkDJ left is looked for where the settings are, on Windows too.
@@ -76,12 +76,12 @@ private slots:
     }
     void ignoresWhatCannotBe() {
         Settings s;
-        const QString skin = s.skin(), rcp = s.rcpAddress();
+        const QString skin = s.skin(), ovcp = s.ovcpAddress();
         s.setSkin("comic-sans");
-        s.setRcpAddress("http://example.org/");
-        s.setRcpAddress("   ");
+        s.setOvcpAddress("http://example.org/");
+        s.setOvcpAddress("   ");
         QCOMPARE(s.skin(), skin);
-        QCOMPARE(s.rcpAddress(), rcp);
+        QCOMPARE(s.ovcpAddress(), ovcp);
     }
     static void put(const QString &path, const QByteArray &text = "x") {
         QDir().mkpath(QFileInfo(path).absolutePath());

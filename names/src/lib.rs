@@ -1,4 +1,4 @@
-//! The names people see (#254). They are written once, in `clients/rcp-web/names.js`. What programs read (RCP's own words,
+//! The names people see (#254). They are written once, in `clients/ovcp-web/names.js`. What programs read (OVCP's own words,
 //! packages, services, folders, a kit's Wi-Fi) does not use them, and stays when they change.
 
 /// The product, such as in "Connecting to …".

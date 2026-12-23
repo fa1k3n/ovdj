@@ -11,14 +11,14 @@ Rectangle {
     width: Math.min((parent ? parent.width : 600) - 48, 560, lab.implicitWidth + 48)
     height: lab.height + 28
     radius: 13
-    color: RcpLook.menu
-    border.width: 1.5; border.color: RcpLook.acc
+    color: OvcpLook.menu
+    border.width: 1.5; border.color: OvcpLook.acc
     opacity: 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: 150 } }
     // off the page behind it, on the light look too
-    Rectangle { z: -1; anchors.fill: parent; anchors.margins: -5; radius: 18; color: Qt.alpha("#000000", RcpLook.light ? .12 : .35) }
+    Rectangle { z: -1; anchors.fill: parent; anchors.margins: -5; radius: 18; color: Qt.alpha("#000000", OvcpLook.light ? .12 : .35) }
     Text { id: lab; anchors.centerIn: parent; width: Math.min(implicitWidth, t.width - 48); wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
-           textFormat: Text.PlainText; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 17; font.weight: Font.DemiBold }
+           textFormat: Text.PlainText; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 17; font.weight: Font.DemiBold }
     Timer { id: hide; onTriggered: t.opacity = 0 }
 }

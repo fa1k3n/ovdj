@@ -1,6 +1,6 @@
 #include "landscape.h"
 
-#include "rcpclient.h"
+#include "ovcpclient.h"
 
 #include <QImage>
 #include <QPainter>
@@ -30,9 +30,9 @@ void SoundLandscape::setSource(QObject *client) {
         return;
     if (m_client)
         m_client->disconnect(this);
-    m_client = qobject_cast<RcpClient *>(client);
+    m_client = qobject_cast<OvcpClient *>(client);
     if (m_client) {
-        connect(m_client, &RcpClient::spectrum, this, &SoundLandscape::hear);
+        connect(m_client, &OvcpClient::spectrum, this, &SoundLandscape::hear);
         m_client->listen();
     }
     emit sourceChanged();

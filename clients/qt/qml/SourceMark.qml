@@ -16,6 +16,6 @@ Item {
     width: badge ? size + 7 : size; height: width
     HoverHandler { id: mouse }
     Rectangle { visible: mark.badge; anchors.fill: parent; radius: width / 2; color: "#e80b1a20" }
-    Image { anchors.centerIn: parent; width: mark.size; height: width; source: "image://rcpmark/" + (mark.spotify ? "spotify" : mark.venue ? "venue" : "folder") + "/" + Math.round(mark.size) + "/" + String(mark.badge ? "#9ab0b5" : Rink.mute).slice(-6) }
-    Rectangle { visible: mark.away; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: -2; width: 7; height: 7; radius: 4; color: Rink.warn; border.width: 1; border.color: RcpLook.bg }
+    Image { anchors.centerIn: parent; width: mark.size; height: width; source: "image://ovcpmark/" + (mark.spotify ? "spotify" : mark.venue ? "venue" : "folder") + "/" + Math.round(mark.size) + "/" + String(mark.badge ? "#9ab0b5" : Rink.mute).slice(-6) }
+    Rectangle { visible: mark.away; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: -2; width: 7; height: 7; radius: 4; color: Rink.warn; border.width: 1; border.color: OvcpLook.bg }
 }

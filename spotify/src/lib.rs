@@ -1,4 +1,4 @@
-//! OV DJ's Spotify (requirements/03-sp-spotify.md), used by the RCP server: logging in,
+//! OV DJ's Spotify (requirements/03-sp-spotify.md), used by the OVCP server: logging in,
 //! looking up links, and playing tracks through the program's own mix, so that fades, volume and pausing work as
 //! for local files.
 //!

@@ -1,5 +1,5 @@
 #include "language.h"
-#include "rcprules.h"
+#include "ovcprules.h"
 
 #include <QFile>
 #include <QJsonDocument>
@@ -32,13 +32,13 @@ private slots:
 
     void switches() {
         Language l;
-        const QString english = RcpRules::title("spotify:track:1");
+        const QString english = OvcpRules::title("spotify:track:1");
         QVERIFY2(l.use("sv"), "the Swedish texts are not built in");
         QCOMPARE(l.now(), "sv");
         QCOMPARE(QLocale().language(), QLocale::Swedish);
-        QVERIFY(RcpRules::title("spotify:track:1") != english);
+        QVERIFY(OvcpRules::title("spotify:track:1") != english);
         QVERIFY(l.use("en"));
-        QCOMPARE(RcpRules::title("spotify:track:1"), english);
+        QCOMPARE(OvcpRules::title("spotify:track:1"), english);
     }
 
     // what the server tells, by its ID (#259); one that is not known stays in the server's words

@@ -115,11 +115,11 @@ Column {
         Column {
             id: privateCol
             width: parent.width; spacing: 8
-            Toggle { objectName: "toggle-private"; on: Admin.closed; enabled: !RcpViews.playing; opacity: enabled ? 1 : .5
+            Toggle { objectName: "toggle-private"; on: Admin.closed; enabled: !OvcpViews.playing; opacity: enabled ? 1 : .5
                      text: on ? qsTr("Private: songs are not written down, until the next new game") : qsTr("Songs are written down")
                      onToggled: Admin.setClosed(!Admin.closed) }
             Hint { objectName: "admin-private-hint"; px: 12
-                   text: RcpViews.playing ? qsTr("Stop the music to change it.") : qsTr("For a training or a party that is not to be reported. The list says that it was off, and when.") }
+                   text: OvcpViews.playing ? qsTr("Stop the music to change it.") : qsTr("For a training or a party that is not to be reported. The list says that it was off, and when.") }
         }
     }
     Panel {

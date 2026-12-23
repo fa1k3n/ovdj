@@ -10,9 +10,9 @@ Test Teardown     Screenshot If Failed
 Start With Headphones
     Give The Venue Headphones
     Start OV DJ Desktop
-    RCP Send    LOADBG 1-60 goals/rock-the-rink SEEK 5000
-    RCP Send    LOADBG 1-40 goals/rock-the-rink
-    RCP Send    LOADBG 1-40 pause/organ-loop AUTO MIX 2000
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink SEEK 5000
+    OVCP Send    LOADBG 1-40 goals/rock-the-rink
+    OVCP Send    LOADBG 1-40 pause/organ-loop AUTO MIX 2000
 
 The Headphones Play
     [Arguments]    ${song}
@@ -26,58 +26,58 @@ A Shortcut Is Heard Before The Arena Hears It
     [Tags]    DC-86
     The Headphones Are Silent
     Should Not Be Visible    listening-tint
-    Text Should Be    rcp-pad-song-1-60    Rock The Rink
+    Text Should Be    ovcp-pad-song-1-60    Rock The Rink
     Click    headphones-listen
     Should Be Visible    listening-tint
     Text Should Be    headphones-listen    Listening
-    Click    rcp-pad-1-60
-    RCP Log Should Contain    → LOADBG PFL goals/rock-the-rink SEEK 5000
+    Click    ovcp-pad-1-60
+    OVCP Log Should Contain    → LOADBG PFL goals/rock-the-rink SEEK 5000
     The Headphones Play    Rock The Rink
     # the shortcut itself waits as before
-    Text Should Be    rcp-pad-song-1-60    Rock The Rink
-    Should Be Visible    rcp-pad-heard-1-60
+    Text Should Be    ovcp-pad-song-1-60    Rock The Rink
+    Should Be Visible    ovcp-pad-heard-1-60
     Take Screenshot    headphones-ingame
-    Click    rcp-pad-1-60
+    Click    ovcp-pad-1-60
     The Headphones Are Silent
     Click    headphones-listen
     Should Not Be Visible    listening-tint
     # and it plays for the arena beside what is listened to
-    Click    rcp-pad-1-60
-    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Click    ovcp-pad-1-60
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
     Click    headphones-listen
-    Click    rcp-pad-1-40
+    Click    ovcp-pad-1-40
     The Headphones Play    Rock The Rink
     Click    headphones-listen
-    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
     # silence from any view
     Click    headphones-now
     The Headphones Are Silent
-    Text Should Contain    rcp-pad-state-1-60    PLAYING
-    RCP Send    STOP 1-60 MIX 0
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
+    OVCP Send    STOP 1-60 MIX 0
 
 A Lane That Plays On By Itself Does So In The Headphones
     [Tags]    DC-86
     # #227: the song's end is not the end of the listening
-    RCP Send    CLEAR 1-60
-    RCP Send    LOADBG 1-60 goals/rock-the-rink LENGTH 1500
-    RCP Send    LOADBG 1-60 pause/organ-loop
-    RCP Send    LANE SET 1-60 AUTO ON MIX 300
-    RCP Log Should Contain    101 LANE
+    OVCP Send    CLEAR 1-60
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink LENGTH 1500
+    OVCP Send    LOADBG 1-60 pause/organ-loop
+    OVCP Send    LANE SET 1-60 AUTO ON MIX 300
+    OVCP Log Should Contain    101 LANE
     Sleep    0.3s    # the screen has the lane as it is now
     Click    headphones-listen
-    Click    rcp-pad-1-60
+    Click    ovcp-pad-1-60
     The Headphones Play    Rock The Rink
     Sleep    2s
     The Headphones Play    Organ Loop
-    Should Be Visible    rcp-pad-heard-1-60
+    Should Be Visible    ovcp-pad-heard-1-60
     # the arena heard nothing, and the lane is as it was
-    Item Property Should Be    rcp-pad-1-60    st    cued
+    Item Property Should Be    ovcp-pad-1-60    st    cued
     Click    headphones-now
     The Headphones Are Silent
     Click    headphones-listen
-    RCP Send    LANE SET 1-60 AUTO OFF MIX 0
-    RCP Send    CLEAR 1-60
-    RCP Send    LOADBG 1-60 goals/rock-the-rink SEEK 5000
+    OVCP Send    LANE SET 1-60 AUTO OFF MIX 0
+    OVCP Send    CLEAR 1-60
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink SEEK 5000
 
 Media Is Heard In The Headphones
     [Tags]    DC-86
@@ -85,7 +85,7 @@ Media Is Heard In The Headphones
     Type Into    media-search    organ
     Click    media-song-0
     Click    media-play
-    RCP Log Should Contain    → PLAY PFL pause/organ-loop SEEK 0
+    OVCP Log Should Contain    → PLAY PFL pause/organ-loop SEEK 0
     The Headphones Play    Organ Loop
     Text Should Be    media-play    Pause
     Click    media-play
@@ -120,7 +120,7 @@ Two Songs Are Chosen Between
     Take Screenshot    headphones-ab
     Text Should Be    ab-keep    Keep B
     Click    ab-keep
-    RCP Log Should Contain    → POINTS goals/rock-the-rink IN 2000
+    OVCP Log Should Contain    → POINTS goals/rock-the-rink IN 2000
     The Headphones Are Silent
     Click    media-ab
     Should Not Be Visible    ab-a
@@ -133,13 +133,13 @@ The Set List And A Transition
     Click    tl-whole
     # Play is for the arena, as without headphones …
     Click    tl-play
-    RCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN
+    OVCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN
     The Headphones Are Silent
     Text Should Be    tl-play    Pause
     # over to the headphones while it is heard there: the arena's ends
     Click    headphones-listen
     Click    tl-first
-    RCP Log Should Contain    → STOP 1-40
+    OVCP Log Should Contain    → STOP 1-40
     The Headphones Play    Rock The Rink
     Text Should Be    tl-play    Pause
     Click    tl-play
@@ -149,7 +149,7 @@ The Set List And A Transition
     # … and for the headphones while their button is on
     Click    headphones-listen
     Click    tl-play
-    RCP Log Should Contain    → LOADBG PFL pause/organ-loop
+    OVCP Log Should Contain    → LOADBG PFL pause/organ-loop
     The Headphones Play    Rock The Rink
     Text Should Be    tl-play    Pause
     Click    tl-play
@@ -159,7 +159,7 @@ The Set List And A Transition
     Text Should Be    tl-play    Play
     Take Screenshot    headphones-timeline
     Click    tl-1-40-song-2-join-ear
-    RCP Log Should Contain    LENGTH 10000 AUTO MIX 2000
+    OVCP Log Should Contain    LENGTH 10000 AUTO MIX 2000
     The Headphones Play    Rock The Rink
     Click    headphones-now
     The Headphones Are Silent
@@ -168,7 +168,7 @@ A Lane Is In The Headphones Before Its Fader
     [Tags]    DC-96
     Text Should Be    tl-1-60-pfl    off
     Click    tl-1-60-pfl
-    RCP Log Should Contain    → MIXER 1-60 PFL ON
+    OVCP Log Should Contain    → MIXER 1-60 PFL ON
     Text Should Be    tl-1-60-pfl    on
     ${says}=    Get Property    tl-1-60-pfl    says
     Should Be Equal    ${says}    PFL is on: this lane is in the headphones
@@ -177,7 +177,7 @@ A Lane Is In The Headphones Before Its Fader
     Text Should Be    plan-1-60-pfl    on
     Take Screenshot    pfl-covers
     Click    plan-1-60-pfl
-    RCP Log Should Contain    → MIXER 1-60 PFL OFF
+    OVCP Log Should Contain    → MIXER 1-60 PFL OFF
     Text Should Be    plan-1-60-pfl    off
 
 The Arena Is Mixed In
@@ -186,19 +186,19 @@ The Arena Is Mixed In
     Click    headphones-mix
     Text Should Be    headphones-blend-says    Only what you listen to
     Click    headphones-blend    at=0.5
-    RCP Log Should Contain    → MIXER PFL BLEND 0.5
+    OVCP Log Should Contain    → MIXER PFL BLEND 0.5
     Text Should Contain    headphones-blend-says    of what the arena hears
     Click    headphones-level-less
-    RCP Log Should Contain    → MIXER PFL MASTERVOLUME 0.94
+    OVCP Log Should Contain    → MIXER PFL MASTERVOLUME 0.94
     Take Screenshot    headphones-mix
     # Esc closes the sliders, and the arena's music goes on (#215)
-    RCP Send    PLAY 1-60 goals/rock-the-rink
-    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    OVCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
     Press Key    Escape
     Should Not Be Visible    headphones-blend-says
     Sleep    0.3s
-    Text Should Contain    rcp-pad-state-1-60    PLAYING
-    RCP Send    STOP 1-60 MIX 0
+    Text Should Contain    ovcp-pad-state-1-60    PLAYING
+    OVCP Send    STOP 1-60 MIX 0
 
 The Headphones Key On The Stream Deck
     [Tags]    SD-27
@@ -217,5 +217,5 @@ The Headphones Key On The Stream Deck
 
 Nothing Of It Went To The Arena
     [Tags]    DC-86
-    RCP Log Should Not Contain    → PLAY 1-40 pause
-    RCP Log Should Not Contain    → MIXER 1-40
+    OVCP Log Should Not Contain    → PLAY 1-40 pause
+    OVCP Log Should Not Contain    → MIXER 1-40

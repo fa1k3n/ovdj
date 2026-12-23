@@ -29,7 +29,7 @@ Column {
                       objectName: "ctl-deck-" + d.which + "-" + index; height: 32; size: 13; text: lane; kind: d.has === lane ? "acc" : ""; onClicked: Controller.setDeck(d.which, lane) }
             }
         }
-        Txt { objectName: "ctl-deck-" + d.which + "-gone"; visible: d.has !== "" && Rcp.connected && !Controller.lanes.includes(d.has); px: 13; color: Rink.warn; text: qsTr("There is no shortcut %1 now").arg(d.has) }
+        Txt { objectName: "ctl-deck-" + d.which + "-gone"; visible: d.has !== "" && Ovcp.connected && !Controller.lanes.includes(d.has); px: 13; color: Rink.warn; text: qsTr("There is no shortcut %1 now").arg(d.has) }
     }
 
     Panel {

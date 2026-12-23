@@ -7,8 +7,8 @@ Test Teardown     Run Keywords    Screenshot If Failed    AND    Stop Everything
 *** Keywords ***
 Start With The Tour
     [Arguments]    @{more}
-    Start Client    --tour    --rcp-terminal    @{more}
-    RCP Should Be Connected
+    Start Client    --tour    --ovcp-terminal    @{more}
+    OVCP Should Be Connected
     Resize Window    1366    768
 
 Step Should Be
@@ -20,23 +20,23 @@ Step Should Be
 
 Sent Exactly Once
     [Arguments]    ${command}
-    RCP Log Should Contain    ${command}
-    ${log}=    RCP Log
+    OVCP Log Should Contain    ${command}
+    ${log}=    OVCP Log
     Should Contain X Times    ${log}    ${command}    1
 
 *** Test Cases ***
 The Tour Sets Everything Up And Is Not Shown Again
     [Tags]    DC-120    DC-119
-    Start RCP Server Without Lanes
+    Start OVCP Server Without Lanes
     Start With The Tour
     Step Should Be    1    Welcome to ${PRODUCT}
     Click    tour-next
     Step Should Be    2    The shortcuts
     # the dimmed app takes no presses, and the keys play nothing
     Press Key    F1    item=tour
-    RCP Log Should Not Contain    → PLAY
+    OVCP Log Should Not Contain    → PLAY
     Click    tour-next
-    RCP Log Should Contain    → GAMETYPE LOAD
+    OVCP Log Should Contain    → GAMETYPE LOAD
     Text Should Be    tour-next    Next
     Click    tour-back
     Text Should Be    tour-step    1 of 7
@@ -47,14 +47,14 @@ The Tour Sets Everything Up And Is Not Shown Again
     Click    media-lane-1-60
     Click    media-song-3
     Press Key    E
-    RCP Log Should Contain    → LOADBG 1-60
+    OVCP Log Should Contain    → LOADBG 1-60
     Text Should Not Contain    tour-text    Home goal
     Click    tour-next
     Step Should Be    4    During the game
-    RCP Log Should Contain    → LOADBG 1-10
-    RCP Log Should Contain    → LOADBG 1-20
-    RCP Log Should Contain    → LOADBG 1-40
-    RCP Log Should Contain    → LOADBG 1-50
+    OVCP Log Should Contain    → LOADBG 1-10
+    OVCP Log Should Contain    → LOADBG 1-20
+    OVCP Log Should Contain    → LOADBG 1-40
+    OVCP Log Should Contain    → LOADBG 1-50
     Sent Exactly Once    → LOADBG 1-60
     Click    tour-next
     Step Should Be    5    The set list
@@ -73,7 +73,7 @@ The Tour Sets Everything Up And Is Not Shown Again
     # the second time it does not come
     Stop Client
     Start With The Tour
-    Should Be Visible    rcp-ingame
+    Should Be Visible    ovcp-ingame
     Sleep    4s
     Should Not Be Visible    tour
     # until it is asked for
@@ -84,7 +84,7 @@ The Tour Sets Everything Up And Is Not Shown Again
 It Sets Up The Same In Swedish
     [Documentation]    What it does must not hang on the English words (#259).
     [Tags]    DC-119    DC-110
-    Start RCP Server Without Lanes
+    Start OVCP Server Without Lanes
     Start Client
     Go To Setup    look
     Click    language-sv
@@ -96,20 +96,20 @@ It Sets Up The Same In Swedish
     Text Should Be    tour-title    Genvägarna
     Take Screenshot    tour-sv
     Click    tour-next
-    RCP Log Should Contain    → GAMETYPE LOAD
+    OVCP Log Should Contain    → GAMETYPE LOAD
     Text Should Be    toast    Standard är laddad
     Text Should Be    tour-next    Nästa
     Click    tour-next
     Text Should Be    tour-title    Lägg låtar på dem
     Take Screenshot    tour-sv-songs
     Click    tour-next
-    RCP Log Should Contain    → LOADBG 1-60
+    OVCP Log Should Contain    → LOADBG 1-60
     Click    tour-next
     Take Screenshot    tour-sv-setlist
 
 Skip Keeps What Is Done And Says How To Finish
     [Tags]    DC-120
-    Start RCP Server Without Lanes
+    Start OVCP Server Without Lanes
     Start With The Tour
     Text Should Be    tour-step    1 of 7    timeout=6s
     Click    tour-next
@@ -122,12 +122,12 @@ Skip Keeps What Is Done And Says How To Finish
     Client Setting Should Be    tourSeen    true
     Click    tour-next
     Should Not Be Visible    tour
-    Should Be Visible    rcp-pad-1-60
+    Should Be Visible    ovcp-pad-1-60
 
 Without A Server It Shows Where To Connect
     [Tags]    DC-120
-    Start RCP Server Without Lanes
-    Stop RCP Server
+    Start OVCP Server Without Lanes
+    Stop OVCP Server
     Start Client    --tour
     Resize Window    1366    768
     Text Should Be    tour-step    1 of 7    timeout=8s
@@ -137,7 +137,7 @@ Without A Server It Shows Where To Connect
     Sleep    0.5s
     Take Screenshot    tour-no-server
     # it goes on by itself once the server is there
-    Start RCP Server Without Lanes
+    Start OVCP Server Without Lanes
     Text Should Contain    tour-text    They are connected    timeout=15s
     Click    tour-next
     Text Should Be    tour-step    2 of 7
@@ -145,7 +145,7 @@ Without A Server It Shows Where To Connect
 With An Empty Music Folder It Says What Is Left
     [Tags]    DC-119
     ${folder}=    Evaluate    tempfile.mkdtemp(prefix="ovdj-desktop-robot-")    modules=tempfile
-    Start RCP Server Without Lanes    --media    ${folder}
+    Start OVCP Server Without Lanes    --media    ${folder}
     Start With The Tour
     Text Should Be    tour-step    1 of 7    timeout=6s
     Click    tour-next
@@ -164,11 +164,11 @@ With An Empty Music Folder It Says What Is Left
 
 It Is Never There While A Lane Plays
     [Tags]    DC-120
-    Start RCP Server
-    Start Client    --rcp-terminal
-    RCP Should Be Connected
-    RCP Send    LOADBG 1-20 pause/warmup-mix
-    RCP Send    PLAY 1-20
+    Start OVCP Server
+    Start Client    --ovcp-terminal
+    OVCP Should Be Connected
+    OVCP Send    LOADBG 1-20 pause/warmup-mix
+    OVCP Send    PLAY 1-20
     Stop Client
     # it does not start
     Start With The Tour
@@ -177,11 +177,11 @@ It Is Never There While A Lane Plays
     Client Setting Should Be    tourSeen    false
     Go To Setup    look
     Should Be Disabled    btn-tour
-    RCP Send    STOP 1-20
+    OVCP Send    STOP 1-20
     # and stops when one begins
     Sleep    0.5s
     Click    btn-tour
     Should Be Visible    tour
-    RCP Send    PLAY 1-20
+    OVCP Send    PLAY 1-20
     Should Not Be Visible    tour
     Client Setting Should Be    tourSeen    false

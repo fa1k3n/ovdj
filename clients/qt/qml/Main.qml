@@ -12,10 +12,10 @@ Window {
     property bool opened: !Util.splash
     visible: opened
     color: Rink.bg
-    // Every view talks to the RCP server (#23).
-    readonly property string sessionName: RcpViews.session.name
-    readonly property bool dirty: RcpViews.session.modified
-    readonly property bool up: Rcp.connected
+    // Every view talks to the OVCP server (#23).
+    readonly property string sessionName: OvcpViews.session.name
+    readonly property bool dirty: OvcpViews.session.modified
+    readonly property bool up: Ovcp.connected
     title: Names.desktop + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
 
     property string view: "in-game"
@@ -33,10 +33,10 @@ Window {
         const from = was
         was = view
         leaving = Util.animate && from === "in-game" && view !== "in-game"
-        if (leaving) leave.restart(); else { leave.stop(); rcpScreen.opacity = 1 }
-        if (view === "in-game" && rcpScreen.item) { rcpScreen.item.forceActiveFocus(); rcpScreen.item.enter() } // back before it had gone
+        if (leaving) leave.restart(); else { leave.stop(); ovcpScreen.opacity = 1 }
+        if (view === "in-game" && ovcpScreen.item) { ovcpScreen.item.forceActiveFocus(); ovcpScreen.item.enter() } // back before it had gone
     }
-    NumberAnimation { id: leave; target: rcpScreen; property: "opacity"; from: 1; to: 0; duration: 110; onFinished: { win.leaving = false; rcpScreen.opacity = 1 } }
+    NumberAnimation { id: leave; target: ovcpScreen; property: "opacity"; from: 1; to: 0; duration: 110; onFinished: { win.leaving = false; ovcpScreen.opacity = 1 } }
 
     // Full screen (DC-57): F11 or the button in the bar, on every view and at the next start. Esc stops the music, always.
     property int windowed: Window.Windowed
@@ -48,7 +48,7 @@ Window {
     Connections { target: AppSettings; function onFullScreenChanged() { if (win.opened) win.showAsSet() } }
     Shortcut { sequence: "F11"; context: Qt.ApplicationShortcut; onActivated: AppSettings.fullScreen = !AppSettings.fullScreen }
 
-    // The hidden RCP terminal (DC-17): Ctrl+Shift+T or --rcp-terminal opens it in a window of its own; nothing on
+    // The hidden OVCP terminal (DC-17): Ctrl+Shift+T or --ovcp-terminal opens it in a window of its own; nothing on
     // the operator screens shows or hints at it.
     function toggleTerminal() {
         if (!terminal.active) { terminal.active = true; return }
@@ -59,31 +59,31 @@ Window {
     Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.ApplicationShortcut; onActivated: win.toggleTerminal() }
     // closing the main window ends the app, also with the terminal open
     onClosing: terminal.active = false
-    Loader { id: terminal; active: false; sourceComponent: Component { RcpTerminal { } } }
+    Loader { id: terminal; active: false; sourceComponent: Component { OvcpTerminal { } } }
 
     // In-game (#14) is the screen in the reference look, over the whole window; the other views keep the app's look.
     Loader {
-        id: rcpScreen
+        id: ovcpScreen
         anchors.fill: parent; z: 100
         active: win.view === "in-game" || win.leaving
         enabled: win.view === "in-game"
-        sourceComponent: Component { RcpInGame { onGo: (v) => win.go(v) } }
+        sourceComponent: Component { OvcpInGame { onGo: (v) => win.go(v) } }
         onLoaded: item.forceActiveFocus()
     }
 
     // while the headphones button is on (#215): over every view, and it takes no press
     Rectangle {
         objectName: "listening-tint"
-        visible: RcpGame.listening
+        visible: OvcpGame.listening
         anchors.fill: parent; z: 101
-        color: Qt.alpha(RcpLook.pfl, .13); border.width: 6; border.color: RcpLook.pfl
+        color: Qt.alpha(OvcpLook.pfl, .13); border.width: 6; border.color: OvcpLook.pfl
     }
 
-    Connections { target: RcpViews; function onToast(text) { toast.show(text) } }
+    Connections { target: OvcpViews; function onToast(text) { toast.show(text) } }
     Connections { target: GameTypes; function onToast(text) { toast.show(text) }
                   function onArrangedChanged() { if (GameTypes.arranging && win.view !== "in-game") win.go("in-game") } }
     Connections { target: Venues; function onToast(text) { toast.show(text) } }
-    Connections { target: RcpGame; enabled: win.view !== "in-game"; function onToast(text) { toast.show(text) } }
+    Connections { target: OvcpGame; enabled: win.view !== "in-game"; function onToast(text) { toast.show(text) } }
 
     Item {
         id: root
@@ -93,15 +93,15 @@ Window {
         Keys.onPressed: (e) => {
             const f = win.activeFocusItem
             if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
-            if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
+            if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { OvcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
             else if (e.key === Qt.Key_Escape && Controller.learning !== "") Controller.learn("") // and the music plays on (#273)
-            else if (e.key === Qt.Key_Escape) { const shows = win.view === "in-game" ? rcpScreen.item : frame.item; if (!shows || !(shows.escaped ? shows.escaped() : shows.bar.escaped())) RcpGame.stopMusic(); e.accepted = true }
+            else if (e.key === Qt.Key_Escape) { const shows = win.view === "in-game" ? ovcpScreen.item : frame.item; if (!shows || !(shows.escaped ? shows.escaped() : shows.bar.escaped())) OvcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
-            else if (e.key === Qt.Key_Space) { if (win.view === "tracks" || win.view === "planning") { if (!e.isAutoRepeat) page.item.space() } else RcpGame.space(); e.accepted = true }
+            else if (e.key === Qt.Key_Space) { if (win.view === "tracks" || win.view === "planning") { if (!e.isAutoRepeat) page.item.space() } else OvcpGame.space(); e.accepted = true }
         }
 
         // the same frame as In-game's, which brings its own
-        RcpBackdrop { anchors.fill: parent; visible: win.view !== "in-game" }
+        OvcpBackdrop { anchors.fill: parent; visible: win.view !== "in-game" }
         Loader {
             id: frame
             anchors.fill: parent; z: 5
@@ -109,8 +109,8 @@ Window {
             sourceComponent: Component {
                 Item {
                     property alias bar: top
-                    RcpTopBar { id: top; width: parent.width }
-                    RcpNav { y: top.height; height: parent.height - y; view: win.view; onGo: (v) => win.go(v) }
+                    OvcpTopBar { id: top; width: parent.width }
+                    OvcpNav { y: top.height; height: parent.height - y; view: win.view; onGo: (v) => win.go(v) }
                 }
             }
         }
@@ -124,28 +124,28 @@ Window {
             Rectangle {
                 id: offline
                 objectName: "offline-banner"
-                readonly property bool stranger: Rcp.access === "none"
+                readonly property bool stranger: Ovcp.access === "none"
                 visible: !win.up || stranger
                 width: parent.width; height: visible ? 40 : 0
                 radius: Rink.radius
                 color: Rink.mix(Rink.danger, Rink.panel, 0.25)
                 Txt { objectName: "offline-text"; anchors.centerIn: parent; color: Rink.strong; px: 14
-                      text: offline.stranger ? qsTr("The server at %1 does not know this computer yet: pair it in Setup › Server").arg(Rcp.address)
-                                             : qsTr("Connecting to the server at %1 …").arg(Rcp.address) }
+                      text: offline.stranger ? qsTr("The server at %1 does not know this computer yet: pair it in Setup › Server").arg(Ovcp.address)
+                                             : qsTr("Connecting to the server at %1 …").arg(Ovcp.address) }
                 MouseArea { anchors.fill: parent; enabled: offline.stranger; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "server"; win.go("settings") } }
             }
             // No sound comes out, though the server runs: every screen must show it (#1).
             Rectangle {
                 id: silent
                 objectName: "sound-banner"
-                visible: !!RcpGame.sound.bad
+                visible: !!OvcpGame.sound.bad
                 anchors.top: offline.bottom; anchors.topMargin: offline.visible && visible ? 12 : 0
                 width: parent.width; height: visible ? 40 : 0
                 radius: Rink.radius
                 color: Rink.danger
                 Txt {
                     anchors.centerIn: parent; width: parent.width - 32; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("NO SOUND: ") + (RcpGame.sound.banner || RcpGame.sound.state || "")
+                    text: qsTr("NO SOUND: ") + (OvcpGame.sound.banner || OvcpGame.sound.state || "")
                     color: Rink.bg; px: 14
                 }
             }
@@ -155,8 +155,8 @@ Window {
                 id: page
                 anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
-                source: ({ planning: "RcpPlanningView.qml", tracks: "RcpMediaView.qml", sessions: "RcpSessionsView.qml", gametype: "GameTypeView.qml",
-                           settings: "RcpSettingsView.qml" })[win.view] || ""
+                source: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", sessions: "OvcpSessionsView.qml", gametype: "GameTypeView.qml",
+                           settings: "OvcpSettingsView.qml" })[win.view] || ""
                 onLoaded: if (Util.animate) come.restart()
                 NumberAnimation { id: come; target: page; property: "opacity"; from: 0; to: 1; duration: 150 }
             }
@@ -175,14 +175,14 @@ Window {
                       text: qsTr("Session %1").arg(win.sessionName || qsTr("not saved")) + (win.dirty ? qsTr(" · unsaved changes") : "")
                       MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go("sessions") } }
                 Txt { objectName: "footer-server"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: win.up ? Rink.mute : Rink.warn
-                      text: win.up ? qsTr("Server %1").arg(Rcp.address) + (RcpGame.reading ? " · " + RcpGame.reading : "") : qsTr("Connecting to the server…") }
+                      text: win.up ? qsTr("Server %1").arg(Ovcp.address) + (OvcpGame.reading ? " · " + OvcpGame.reading : "") : qsTr("Connecting to the server…") }
                 // the venue planned for, and how old its list is (#178)
                 Txt { objectName: "footer-venue"; visible: !!Venues.planned.venue; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Venues.planned.old ? Rink.warn : Rink.mute
                       text: Venues.planned.venue ? qsTr("Planning for %1 · songs %2").arg(Venues.planned.venue).arg(Venues.planned.age) : ""
                       MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "venues"; win.go("settings") } } }
                 // Spotify's status, from every controller (SP-05)
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
-                    readonly property string st: RcpViews.spotify.state || ""
+                    readonly property string st: OvcpViews.spotify.state || ""
                     Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
                                 color: parent.st === "ready" ? Rink.ok : parent.st === "error" ? Rink.danger : parent.st === "login" || parent.st === "connecting" ? Rink.warn : Rink.mute }
                     Txt { objectName: "status-spotify"; u: true; px: 12; color: Rink.mute
@@ -209,12 +209,12 @@ Window {
         running: win.opened && Util.tour && !AppSettings.tourSeen
         onTriggered: {
             waited += interval
-            if (!RcpGame.up && waited < 3000) return
+            if (!OvcpGame.up && waited < 3000) return
             repeat = false
-            if (!RcpViews.playing) tour.active = true
+            if (!OvcpViews.playing) tour.active = true
         }
     }
-    Connections { target: Util; function onShowTour() { if (!RcpViews.playing) tour.active = true } }
+    Connections { target: Util; function onShowTour() { if (!OvcpViews.playing) tour.active = true } }
     Loader {
         id: tour
         anchors.fill: parent; z: 200

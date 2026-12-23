@@ -2,23 +2,23 @@
 
 #include "deckdevice.h"
 #include "deckrender.h"
-#include "rcpclient.h"
-#include "rcpgame.h"
-#include "rcprules.h"
+#include "ovcpclient.h"
+#include "ovcpgame.h"
+#include "ovcprules.h"
 #include "settings.h"
 
-StreamDeck::StreamDeck(RcpClient *rcp, RcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_rcp(rcp), m_game(game), m_settings(settings), m_factory(&StreamDeck::defaultDevice) {
+StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent)
+    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&StreamDeck::defaultDevice) {
     m_ticker.setInterval(TickMs);
     connect(&m_ticker, &QTimer::timeout, this, &StreamDeck::tick);
-    connect(m_rcp, &RcpClient::connectedChanged, this, [this] {
+    connect(m_ovcp, &OvcpClient::connectedChanged, this, [this] {
         // what was not answered before the connection went is sent again on the next one
         ++m_release;
         m_unanswered = 0;
         emit changed();
         draw();
     });
-    connect(m_game, &RcpGame::changed, this, [this] {
+    connect(m_game, &OvcpGame::changed, this, [this] {
         bringBack();
         emit changed();
         draw();
@@ -83,7 +83,7 @@ void StreamDeck::stop() {
     announceUp();
     if (std::exchange(m_listening, false)) // the key is not there to be let go
         m_game->holdListening(false);
-    m_rcp->flush();
+    m_ovcp->flush();
     // the keys go blank first, so the deck does not show a stale state
     const QImage blank = Deck::image(Deck::Face{}, m_settings->deckSkin());
     for (int k = 0; k < Deck::Keys; ++k)
@@ -93,7 +93,7 @@ void StreamDeck::stop() {
     m_shown.clear();
 }
 
-bool StreamDeck::rcpConnected() const { return m_rcp->connected() && m_game->up(); }
+bool StreamDeck::ovcpConnected() const { return m_ovcp->connected() && m_game->up(); }
 
 bool StreamDeck::deckConnected() const { return m_device && m_device->connected(); }
 
@@ -107,20 +107,20 @@ Deck::State StreamDeck::state() const {
     Deck::State st = Deck::State::from(m_game->channels());
     for (Deck::Lane &l : st.lanes)
         l.leaving = !m_game->leaving(l.addr()).isEmpty();
-    for (const RcpClient::Track &t : m_rcp->tracks())
+    for (const OvcpClient::Track &t : m_ovcp->tracks())
         st.titles.insert(t.clip, t.title);
     QStringList shown;
-    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+    for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
         if (!m_game->hiddenPads().contains(l.addr))
             shown << l.addr;
     st.shown = shown;
-    st.position = [game = QPointer<RcpGame>(m_game)](const QString &addr) { return game ? game->position(addr) : 0; };
-    st.mixLeft = [game = QPointer<RcpGame>(m_game)](const QString &addr) { return game ? game->left(addr) : std::nullopt; };
+    st.position = [game = QPointer<OvcpGame>(m_game)](const QString &addr) { return game ? game->position(addr) : 0; };
+    st.mixLeft = [game = QPointer<OvcpGame>(m_game)](const QString &addr) { return game ? game->left(addr) : std::nullopt; };
     return st;
 }
 
 Deck::View StreamDeck::view(const Deck::State &st) const {
-    Deck::View v{&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold" || m_game->talkReady(), grid()};
+    Deck::View v{&st, ovcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold" || m_game->talkReady(), grid()};
     const QVariantMap ears = m_game->headphones();
     v.ears = !ears.isEmpty();
     v.talks = m_game->talkReady();
@@ -289,7 +289,7 @@ void StreamDeck::key(int key, bool down) {
 }
 
 void StreamDeck::announceDown() {
-    if (!rcpConnected())
+    if (!ovcpConnected())
         return;
     m_announcing = true;
     // with a microphone the server lowers the music for as long as it is talked into (#158)
@@ -298,7 +298,7 @@ void StreamDeck::announceDown() {
         return;
     m_game->setAnnounceHeld(true);
     m_bringBack = false;
-    send(RcpRules::duckCommands(m_game->channels(), qBound(0, m_game->duck(), 100), true));
+    send(OvcpRules::duckCommands(m_game->channels(), qBound(0, m_game->duck(), 100), true));
 }
 
 void StreamDeck::announceUp() {
@@ -317,12 +317,12 @@ void StreamDeck::announceUp() {
 }
 
 void StreamDeck::bringBack() {
-    if (!m_bringBack || m_unanswered > 0 || !rcpConnected())
+    if (!m_bringBack || m_unanswered > 0 || !ovcpConnected())
         return;
-    const QStringList commands = RcpRules::duckCommands(m_game->channels(), 100, false);
+    const QStringList commands = OvcpRules::duckCommands(m_game->channels(), 100, false);
     m_unanswered = int(commands.size());
     for (const QString &c : commands)
-        m_rcp->request(c, [this, self = QPointer<StreamDeck>(this), release = m_release](const RcpMessage &) {
+        m_ovcp->request(c, [this, self = QPointer<StreamDeck>(this), release = m_release](const OvcpMessage &) {
             if (self && release == m_release && --m_unanswered == 0)
                 m_bringBack = false;
         });
@@ -332,7 +332,7 @@ void StreamDeck::send(const QStringList &commands, int key) {
     if (key >= 0)
         m_failed.remove(key);
     for (const QString &c : commands)
-        m_rcp->request(c, [self = QPointer<StreamDeck>(this), c, key](const RcpMessage &m) {
+        m_ovcp->request(c, [self = QPointer<StreamDeck>(this), c, key](const OvcpMessage &m) {
             if (m.ok())
                 return;
             // the server said no: a key of one's own says so for a moment, with the first error; the others show the

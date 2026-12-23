@@ -1,7 +1,7 @@
 #pragma once
 // Key pictures (SD-04, SD-07, SD-10, SD-17, SD-19): a key face drawn with QPainter in a skin's colours and fonts
 // (skins.json, Antonio for LCARS, Noto Sans for Solarized). The pictograms are the desktop client's (qml/Icon.qml)
-// and RCP's built-in lane icons; a lane's own icon is SVG path data, parsed here (never as markup) and drawn as one
+// and OVCP's built-in lane icons; a lane's own icon is SVG path data, parsed here (never as markup) and drawn as one
 // stroked path clipped to the icon's box.
 
 #include "deckkeys.h"

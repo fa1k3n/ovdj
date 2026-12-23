@@ -7,9 +7,9 @@ Column {
     id: h
     property string addr
     property string named
-    readonly property var pad: RcpViews.lanes.find(l => l.addr === addr) || null
+    readonly property var pad: OvcpViews.lanes.find(l => l.addr === addr) || null
     readonly property var then: pad && pad.then.to ? pad.then : null
-    readonly property var others: RcpViews.lanes.filter(l => l.addr !== addr)
+    readonly property var others: OvcpViews.lanes.filter(l => l.addr !== addr)
     readonly property var goals: others
     /// Goes over to `to` as it is set now, else in a crossfade of 4 s.
     function go(to) { GameTypes.setThen(addr, to, then ? then.n : 4000, !!then && then.beat) }

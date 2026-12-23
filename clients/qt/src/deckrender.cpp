@@ -34,7 +34,7 @@ QString iconPath(const QString &name) {
         {"handover", "M3 17c6 0 6-9 12-9h5M17 5l3 3-3 3M3 8c3 0 4.500 1.500 5.500 3"},
         {"beat", "M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6"},
         {"auto", "M4 12a8 8 0 0 1 14-5.3M20 3v4.5h-4.5M20 12a8 8 0 0 1-14 5.3M4 21v-4.5h4.5"},
-        // RCP's built-in lane icons (rcp/src/gametype.rs) that the set above lacks: the web screen's pictograms,
+        // OVCP's built-in lane icons (ovcp/src/gametype.rs) that the set above lacks: the web screen's pictograms,
         // one path each; `net` is the goal, `puck`, `pause` and `whistle` are the deck's own
         {"music", "M9 18V6l11-2v12M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0"},
         {"crowd", "M5.8 8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M13.9 9a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M16 14c2.4 0 4 1.5 4.5 4.3"},

@@ -25,5 +25,5 @@ Item {
     width: size
     height: size
     visible: paths[name] !== undefined
-    RcpIcon { size: ic.size; stroke: 2; color: ic.color; path: ic.paths[ic.name] || "" }
+    OvcpIcon { size: ic.size; stroke: 2; color: ic.color; path: ic.paths[ic.name] || "" }
 }

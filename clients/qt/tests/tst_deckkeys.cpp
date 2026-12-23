@@ -1,5 +1,5 @@
 // The Stream Deck's keys (SD-02, SD-10, SD-13, SD-14, SD-17, SD-18, SD-21, SD-24 to SD-26): the layout, every key's commands and faces
-// from an RCP state, the lane checks. Ported from the Rust deck crate's tests (keys.rs, face.rs, rcp.rs) with #81.
+// from an OVCP state, the lane checks. Ported from the Rust deck crate's tests (keys.rs, face.rs, ovcp.rs) with #81.
 #include "deckkeys.h"
 #include "deckrender.h"
 
@@ -65,7 +65,7 @@ private slots:
         QCOMPARE(mmss(1200), QString("20:00"));
     }
 
-    /// SD-17: a lane's colour and icon are taken only when they are what RCP allows.
+    /// SD-17: a lane's colour and icon are taken only when they are what OVCP allows.
     void laneColoursAndIconsAreChecked() {
         QCOMPARE(color("#4A7BD0").value_or(""), QString("#4a7bd0"));
         for (const char *bad : {"red", "#abc", "#12345g", "4a7bd0", "#4a7bd0ff", "url(#x)"})
@@ -214,7 +214,7 @@ private slots:
         QCOMPARE(Binding::from({{"fn", "new-game"}}), Binding());
     }
 
-    /// SD-25: a key of one's own sends its RCP lines in order, and shows its name and icon.
+    /// SD-25: a key of one's own sends its OVCP lines in order, and shows its name and icon.
     void aKeyWithCommandsOfItsOwn() {
         const State s = Fixture().state();
         Binding b("commands");

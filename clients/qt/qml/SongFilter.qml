@@ -6,8 +6,8 @@ import Ovdj.Core
 Flickable {
     id: f
     property string name
-    readonly property var set: RcpViews.songFilter
-    function put(what, value) { RcpViews.setSongFilter(what, value) }
+    readonly property var set: OvcpViews.songFilter
+    function put(what, value) { OvcpViews.setSongFilter(what, value) }
 
     // ---- in words, for the chips when this is closed: what each one takes away with it
     readonly property var said: {
@@ -80,7 +80,7 @@ Flickable {
             Flow {
                 width: all.width; spacing: 5
                 Repeater {
-                    model: RcpViews.styles
+                    model: OvcpViews.styles
                     Rectangle {
                         id: chip
                         required property var modelData
@@ -124,7 +124,7 @@ Flickable {
             width: all.width; height: 18
             Txt { px: 12; color: Rink.mute; text: qsTr("Spotify gives no style or tempo") }
             Txt { objectName: f.name + "-clear"; anchors.right: parent.right; px: 13; font.weight: Font.DemiBold; color: Rink.acc; text: qsTr("Clear"); visible: f.said.length > 0
-                  MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.clearSongFilter() } }
+                  MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor; onClicked: OvcpViews.clearSongFilter() } }
         }
     }
 }

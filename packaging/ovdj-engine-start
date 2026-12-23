@@ -11,8 +11,8 @@
 #
 # OVDJ and OVDJ_WEB name the program and the web screen's folder (the development build sets them);
 # the shipped default.toml is next to the web screen's folder.
-rcp=${OVDJ:-ovdj-engine}
-web=${OVDJ_WEB:-/usr/share/ovdj/rcp-web}
+ovcp=${OVDJ:-ovdj-engine}
+web=${OVDJ_WEB:-/usr/share/ovdj/ovcp-web}
 config=${XDG_CONFIG_HOME:-$HOME/.config}/ovdj/default.toml
 # the setup file of the old name, RinkDJ (#136), once; ovdj-engine moves its data folder itself
 old=${XDG_CONFIG_HOME:-$HOME/.config}/rinkdj/default.toml
@@ -21,12 +21,12 @@ if [ ! -e "$config" ] && [ -f "$old" ]; then
 fi
 if [ -f "$config" ]; then
     echo "the venue from $config" >&2
-    exec "$rcp" --sound --web "$web" "$@"
+    exec "$ovcp" --sound --web "$web" "$@"
 fi
 shipped=$(dirname "$web")/default.toml
 music=$HOME/Music
 if [ -d "$music" ]; then
-    exec "$rcp" --config "$shipped" --sound --media "$music" --ws 127.0.0.1:5271 --web "$web" --ovr "$@"
+    exec "$ovcp" --config "$shipped" --sound --media "$music" --ws 127.0.0.1:5271 --web "$web" --ovr "$@"
 fi
 echo "no $music folder and no $config: the venue from $shipped, a few demo clips" >&2
-exec "$rcp" --config "$shipped" --sound --ws 127.0.0.1:5271 --web "$web" --ovr "$@"
+exec "$ovcp" --config "$shipped" --sound --ws 127.0.0.1:5271 --web "$web" --ovr "$@"

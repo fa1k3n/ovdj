@@ -130,7 +130,7 @@ class Tape:
         self.p.wait()
 
 
-class Rcp:
+class Ovcp:
     def __init__(self, at):
         self.s = socket.create_connection(("127.0.0.1", at), timeout=5)
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -168,7 +168,7 @@ class Desk:
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", XDG_CONFIG_HOME=str(tmp / "config"),
                    OVDJ_PRESETS=str(tmp / "presets"), OVDJ_STICKS=str(tmp / "sticks"), OVDJ_DECK_DEVICE="fake", OVDJ_SOUND="null")
         self.log = open(tmp / "desk.log", "w")
-        self.p = subprocess.Popen([exe, "--automation", str(self.port), "--rcp", f"127.0.0.1:{at}"], stdout=self.log, stderr=subprocess.STDOUT, env=env)
+        self.p = subprocess.Popen([exe, "--automation", str(self.port), "--ovcp", f"127.0.0.1:{at}"], stdout=self.log, stderr=subprocess.STDOUT, env=env)
         for _ in range(100):
             try:
                 self.s = socket.create_connection(("127.0.0.1", self.port), timeout=10)
@@ -297,21 +297,21 @@ def measure(a, server, desk_exe, tmp, undo):
     undo.append(lambda: (srv.terminate(), srv.wait()))
     for _ in range(100):
         try:
-            rcp = Rcp(tcp)
+            ovcp = Ovcp(tcp)
             break
         except OSError:
             time.sleep(0.1)
     else:
         raise SystemExit("the server did not start: " + (tmp / "server.log").read_text()[-600:])
     time.sleep(2)
-    rcp.ask("HELLO 0.1 latency")
-    rcp.ask(f'LANE ADD {LANE} "Latency"')
+    ovcp.ask("HELLO 0.1 latency")
+    ovcp.ask(f'LANE ADD {LANE} "Latency"')
 
     loud = lambda x: x > 0.01
     got, lost = {}, []
 
     def silence():
-        rcp.ask(f"STOP {LANE} MIX 0")
+        ovcp.ask(f"STOP {LANE} MIX 0")
         for _ in range(20):
             if tape.level() < 0.002 and (not ear or ear.level() < 0.002):
                 return
@@ -323,7 +323,7 @@ def measure(a, server, desk_exe, tmp, undo):
         got.setdefault(action, []).append((t1 - t0) * 1000)
 
     def tone():
-        rcp.ask(f"PLAY {LANE} lat/tone", 0.3)
+        ovcp.ask(f"PLAY {LANE} lat/tone", 0.3)
         at = tape.level()
         if at < 0.02:
             raise SystemExit("the tone is not heard")
@@ -346,49 +346,49 @@ def measure(a, server, desk_exe, tmp, undo):
         print(file=sys.stderr)
 
     # as it is while a song plays: an output that sleeps has no cycle
-    rcp.ask(f"PLAY {LANE} lat/tone", 1)
+    ovcp.ask(f"PLAY {LANE} lat/tone", 1)
     cycle = tape.look()
     if ear:
-        rcp.ask(f"MIXER {LANE} PFL ON", 0.5)
+        ovcp.ask(f"MIXER {LANE} PFL ON", 0.5)
         ear.look()
-        rcp.ask(f"MIXER {LANE} PFL OFF")
+        ovcp.ask(f"MIXER {LANE} PFL OFF")
 
     def play_cue():
         silence()
-        rcp.ask(f"LOADBG {LANE} lat/click REPLACE", 0.3)
+        ovcp.ask(f"LOADBG {LANE} lat/click REPLACE", 0.3)
         away()
-        note("PLAY lane", *(lambda t: (t, tape.first(t, loud)))(rcp.send(f"PLAY {LANE}")))
+        note("PLAY lane", *(lambda t: (t, tape.first(t, loud)))(ovcp.send(f"PLAY {LANE}")))
 
     def play_clip():
         silence()
         away()
-        note("PLAY lane clip", *(lambda t: (t, tape.first(t, loud)))(rcp.send(f"PLAY {LANE} lat/click")))
+        note("PLAY lane clip", *(lambda t: (t, tape.first(t, loud)))(ovcp.send(f"PLAY {LANE} lat/click")))
 
     def stop():
         at = tone()
         away()
-        t = rcp.send(f"STOP {LANE} MIX 0")
+        t = ovcp.send(f"STOP {LANE} MIX 0")
         note("STOP lane", t, tape.first(t, lambda x: x < at * 0.98))
         silence()
 
     def volume():
         at = tone()
         away()
-        t = rcp.send(f"MIXER {LANE} VOLUME 0.5")
+        t = ovcp.send(f"MIXER {LANE} VOLUME 0.5")
         note("MIXER VOLUME", t, tape.first(t, lambda x: x < at * 0.98))
-        rcp.ask(f"MIXER {LANE} VOLUME 1")
+        ovcp.ask(f"MIXER {LANE} VOLUME 1")
 
     def pfl():
-        rcp.ask(f"MIXER {LANE} PFL OFF")
+        ovcp.ask(f"MIXER {LANE} PFL OFF")
         tone()
         if ear.level() > 0.002:
             raise SystemExit("PFL is off, and is heard")
         away()
-        t = rcp.send(f"MIXER {LANE} PFL ON")
+        t = ovcp.send(f"MIXER {LANE} PFL ON")
         note("MIXER PFL ON", t, ear.first(t, loud))
         silence()
         away()
-        t = rcp.send(f"PLAY {LANE} lat/click")
+        t = ovcp.send(f"PLAY {LANE} lat/click")
         x, y = tape.first(t, loud), ear.first(t, loud)
         if x is None or y is None:
             raise SystemExit("the song is not heard on both outputs")
@@ -400,7 +400,7 @@ def measure(a, server, desk_exe, tmp, undo):
     each("MIXER VOLUME", volume)
     if ear:
         each("PFL", pfl)
-        rcp.ask(f"MIXER {LANE} PFL OFF")
+        ovcp.ask(f"MIXER {LANE} PFL OFF")
     if not a.no_desk:
         silence()
         desk = Desk(desk_exe, tcp, tmp)
@@ -409,7 +409,7 @@ def measure(a, server, desk_exe, tmp, undo):
 
         def press(action, op, **k):
             silence()
-            rcp.ask(f"LOADBG {LANE} lat/click REPLACE", 0.4)
+            ovcp.ask(f"LOADBG {LANE} lat/click REPLACE", 0.4)
             away()
             t, _ = desk.call(op, **k)
             note(action, t, tape.first(t, loud))
@@ -424,7 +424,7 @@ def measure(a, server, desk_exe, tmp, undo):
         raise SystemExit(f"the output's cycle changed while measuring, from {cycle} to {tape.cycle} frames: measure again")
     commit = a.commit or sh("git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD")
     # what is measured is what is built: with changes of one's own in the sources it is no commit's
-    if not a.commit and sh("git", "-C", str(ROOT), "status", "--porcelain", "--", "rcp", "link", "stretch", "spotify", "store", "clients/qt/src", "clients/qt/qml"):
+    if not a.commit and sh("git", "-C", str(ROOT), "status", "--porcelain", "--", "ovcp", "link", "stretch", "spotify", "store", "clients/qt/src", "clients/qt/qml"):
         commit += "+"
     if lost:
         print(f"{len(lost)} runs were made again, as the recorder had lost samples", file=sys.stderr)

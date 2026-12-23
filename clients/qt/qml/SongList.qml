@@ -15,7 +15,7 @@ Item {
     property Component hand
     property string hint: "" // after the number of songs
     signal touched() // the user searched, filtered or scrolled
-    readonly property var songs: (RcpViews.songsRev, RcpViews.library(search.text, AppSettings.songSort, AppSettings.songDown))
+    readonly property var songs: (OvcpViews.songsRev, OvcpViews.library(search.text, AppSettings.songSort, AppSettings.songDown))
     readonly property string view: AppSettings.songView === "grid" && !AppSettings.covers ? "covers" : AppSettings.songView
     readonly property bool tight: width < 264
     /// Scrolls to a song: to the middle, or no further than it must.
@@ -26,7 +26,7 @@ Item {
     property string was: ""
     property string asked: ""
     function fill() {
-        const all = JSON.stringify(songs), ask = JSON.stringify([search.text, RcpViews.songFilter, AppSettings.songSort, AppSettings.songDown])
+        const all = JSON.stringify(songs), ask = JSON.stringify([search.text, OvcpViews.songFilter, AppSettings.songSort, AppSettings.songDown])
         if (all === was) return
         const y = grid.contentY, same = ask === asked
         was = all; asked = ask
@@ -44,7 +44,7 @@ Item {
         placeholderText: qsTr("Search, or paste a link")
         readonly property bool isLink: /^(http|spotify:)/i.test(text.trim())
         onTextEdited: v.touched()
-        onTextChanged: if (/^(http|spotify:)/i.test(text.trim())) RcpViews.lookUp(text) // not isLink: it may not have followed yet
+        onTextChanged: if (/^(http|spotify:)/i.test(text.trim())) OvcpViews.lookUp(text) // not isLink: it may not have followed yet
     }
 
     component Tool: Rectangle {
@@ -60,7 +60,7 @@ Item {
         Row {
             id: inside
             anchors.centerIn: parent; spacing: 6
-            RcpIcon { size: 16; stroke: 2; name: tool.icon; color: tool.on ? Rink.strong : Rink.ink; anchors.verticalCenter: parent.verticalCenter }
+            OvcpIcon { size: 16; stroke: 2; name: tool.icon; color: tool.on ? Rink.strong : Rink.ink; anchors.verticalCenter: parent.verticalCenter }
             Txt { visible: !v.tight; text: tool.text; px: 13; font.weight: Font.DemiBold; color: tool.on ? Rink.strong : Rink.ink; anchors.verticalCenter: parent.verticalCenter }
             Rectangle { visible: !!tool.count; width: Math.max(16, n.implicitWidth + 10); height: 16; radius: 8; color: Rink.acc; anchors.verticalCenter: parent.verticalCenter
                         Txt { id: n; anchors.centerIn: parent; text: tool.count; px: 11; font.weight: Font.Bold; color: Rink.accInk } }
@@ -87,7 +87,7 @@ Item {
                        id: menu
                        y: 36; width: 206; padding: 6
                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-                       background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
+                       background: Rectangle { radius: 10; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line }
                        contentItem: Column {
                            Repeater {
                                model: v.sorts
@@ -122,7 +122,7 @@ Item {
                     width: 31; height: 32; radius: 8
                     color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : look.containsMouse ? Rink.line : "transparent"
                     border.width: 1; border.color: on ? Rink.acc : Rink.line
-                    RcpIcon { anchors.centerIn: parent; size: 17; name: kind.modelData.icon; color: kind.on ? Rink.strong : Rink.mute }
+                    OvcpIcon { anchors.centerIn: parent; size: 17; name: kind.modelData.icon; color: kind.on ? Rink.strong : Rink.mute }
                     MouseArea { id: look; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: { const at = v.songs.findIndex(s => s.clip === v.picked); AppSettings.songView = kind.modelData.is; Qt.callLater(v.show, at, true) } }
                 }
@@ -155,7 +155,7 @@ Item {
                 color: Rink.mix(Rink.acc, Rink.panel, .3); border.width: 1; border.color: Rink.acc
                 Txt { id: words; x: 10; width: parent.width - 32; height: parent.height; text: chip.modelData.text; px: 13; num: true; font.weight: Font.Medium; color: Rink.strong }
                 Txt { anchors.right: parent.right; anchors.rightMargin: 9; height: parent.height; text: "×"; px: 15; color: off.containsMouse ? Rink.strong : Rink.mute }
-                MouseArea { id: off; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.modelData.keys.forEach(k => RcpViews.setSongFilter(k, "")) }
+                MouseArea { id: off; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.modelData.keys.forEach(k => OvcpViews.setSongFilter(k, "")) }
             }
         }
     }
@@ -189,7 +189,7 @@ Item {
             readonly property var s: modelData
             readonly property bool on: s.clip === v.picked
             readonly property bool plays: v.sounding.includes(s.clip)
-            readonly property var p: RcpViews.points[s.clip]
+            readonly property var p: OvcpViews.points[s.clip]
             readonly property string part: p ? Util.fmt1(p.in) + " – " + (p.out > 0 ? Util.fmt1(p.out) : qsTr("end")) : ""
             readonly property string facts: [s.check ? qsTr("check the points") : "", s.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", s.more, s.style, s.tempo ? s.tempo + " BPM" : ""].filter(x => x).join(" · ") || "–"
             objectName: v.name + "-song-" + index
@@ -201,14 +201,14 @@ Item {
             Loader { anchors.fill: parent; sourceComponent: v.view === "list" ? line : v.view === "covers" ? row : tile }
             // in the headphones (#90): under the mouse, on the one picked and on the one heard
             HoverHandler { id: near }
-            RcpEar {
+            OvcpEar {
                 objectName: cell.objectName + "-ear"
                 height: v.view === "list" ? 24 : 30; width: height
                 anchors.right: parent.right; anchors.rightMargin: 6
                 y: v.view === "grid" ? 8 : (parent.height - height) / 2
-                on: RcpGame.headphones.clip === cell.s.clip
+                on: OvcpGame.headphones.clip === cell.s.clip
                 shown: on || cell.on || near.hovered
-                onClicked: on ? RcpGame.stopHearing() : RcpGame.hearSong(cell.s.clip, Math.round((cell.p ? cell.p.in : 0) * 1000))
+                onClicked: on ? OvcpGame.stopHearing() : OvcpGame.hearSong(cell.s.clip, Math.round((cell.p ? cell.p.in : 0) * 1000))
             }
 
             component Plays: PlayingMark { objectName: cell.objectName + "-playing"; visible: cell.plays; tint: Rink.acc; px: 11; moving: v.moving }
@@ -231,7 +231,7 @@ Item {
             Component {
                 id: row
                 Item {
-                    RcpCover { id: pic; x: 6; visible: AppSettings.covers; song: cell.s.clip; side: 38; radius: 6; anchors.verticalCenter: parent.verticalCenter }
+                    OvcpCover { id: pic; x: 6; visible: AppSettings.covers; song: cell.s.clip; side: 38; radius: 6; anchors.verticalCenter: parent.verticalCenter }
                     Column {
                         anchors.left: pic.visible ? pic.right : parent.left; anchors.leftMargin: 10; anchors.right: len.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
@@ -250,7 +250,7 @@ Item {
             Component {
                 id: tile
                 Item {
-                    RcpCover { id: art; x: 4; y: 4; song: cell.s.clip; side: grid.cellWidth - 8; radius: 7 }
+                    OvcpCover { id: art; x: 4; y: 4; song: cell.s.clip; side: grid.cellWidth - 8; radius: 7 }
                     From { badge: true; size: 14; anchors.right: art.right; anchors.bottom: art.bottom; anchors.margins: 4 }
                     Rectangle { visible: cell.plays; x: 8; y: 8; width: 26; height: 21; radius: 7; color: "#e80b1a20"
                                 Plays { x: 6; anchors.verticalCenter: parent.verticalCenter } }
@@ -263,11 +263,11 @@ Item {
     Rectangle {
         id: said
         property var of: null
-        visible: !!of; z: 10; width: saidText.implicitWidth + 18; height: 26; radius: 7; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line
+        visible: !!of; z: 10; width: saidText.implicitWidth + 18; height: 26; radius: 7; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line
         Txt { id: saidText; x: 9; height: parent.height; px: 12; color: Rink.strong; text: said.of ? said.of.text : "" }
     }
     Txt { id: tip; objectName: v.name + "-tip"; anchors.bottom: parent.bottom; width: parent.width; px: 13; color: Rink.mute; wrapMode: Text.Wrap
-          readonly property int of: (RcpViews.songsRev, RcpViews.librarySize())
+          readonly property int of: (OvcpViews.songsRev, OvcpViews.librarySize())
           readonly property int n: v.songs.length
           text: n ? (n < of && !search.isLink ? qsTr("%1 of %2 songs").arg(n).arg(of) : n === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(n)) + (v.hint ? " · " + v.hint : "")
                 : search.isLink ? qsTr("Looking up the link …") : search.text || (filter.said.length && of) ? qsTr("Nothing found.") : qsTr("The music folder is empty.") }

@@ -1,9 +1,9 @@
-// The Stream Deck in the desktop app (#81; SD-02, SD-07, SD-11 to SD-14, SD-20, SD-24, SD-25) against a fake RCP server and a fake
+// The Stream Deck in the desktop app (#81; SD-02, SD-07, SD-11 to SD-14, SD-20, SD-24, SD-25) against a fake OVCP server and a fake
 // deck: the keys come from the In-game view of the app's one connection, presses go out on it, the keys follow the server, gray without it, and go blank when the deck is switched off.
 #include "deckdevice.h"
 #include "deckrender.h"
-#include "rcpclient.h"
-#include "rcpgame.h"
+#include "ovcpclient.h"
+#include "ovcpgame.h"
 #include "settings.h"
 #include "streamdeck.h"
 
@@ -126,8 +126,8 @@ class TestStreamDeck : public QObject {
     Q_OBJECT
     QTemporaryDir dir;
     FakeServer *fake = nullptr;
-    RcpClient *client = nullptr;
-    RcpGame *game = nullptr;
+    OvcpClient *client = nullptr;
+    OvcpGame *game = nullptr;
     Settings *settings = nullptr;
     StreamDeck *deck = nullptr;
     QPointer<FakeDeck> dev;
@@ -144,10 +144,10 @@ private slots:
     void init() {
         QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         fake = new FakeServer;
-        client = new RcpClient;
+        client = new OvcpClient;
         client->setName("desktop-test");
         client->setAddress(fake->address());
-        game = new RcpGame(client);
+        game = new OvcpGame(client);
         settings = new Settings;
         deck = new StreamDeck(client, game, settings);
         deck->setFactory([this] { return dev = new FakeDeck; });
@@ -175,7 +175,7 @@ private slots:
         settings->setDeckBrightness(50);
         deck->setEnabled(true);
         QVERIFY(dev);
-        QVERIFY(deck->enabled() && deck->deckConnected() && deck->rcpConnected());
+        QVERIFY(deck->enabled() && deck->deckConnected() && deck->ovcpConnected());
         QCOMPARE(dev->brightness, 50);
         QCOMPARE(dev->sent, Deck::Keys);
         for (const QImage &img : dev->images)
@@ -313,7 +313,7 @@ private slots:
 
     /// SD-28: with a microphone the key is held to talk, whatever the setting, and lets go when the deck is switched off.
     void announceTalks() {
-        struct Mic : RcpGame::Talker {
+        struct Mic : OvcpGame::Talker {
             QList<bool> held;
             bool ready() const override { return true; }
             void hold(bool down) override { held << down; }
@@ -373,7 +373,7 @@ private slots:
                 });
             });
         }, Qt::BlockingQueuedConnection);
-        auto *c = new RcpClient;
+        auto *c = new OvcpClient;
         c->setName("quits");
         c->setAddress(QString("127.0.0.1:%1").arg(port));
         c->start();
@@ -398,7 +398,7 @@ private slots:
         dev->press(Deck::Announce, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
         fake->drop();
-        QTRY_VERIFY(!deck->rcpConnected());
+        QTRY_VERIFY(!deck->ovcpConnected());
         dev->press(Deck::Announce, false);
         QVERIFY(!fake->commands().contains("MIXER 1 DUCK 1.0 800"));
         QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800", 8000));
@@ -466,7 +466,7 @@ private slots:
         deck->setEnabled(true);
         fake->server.close();
         fake->drop();
-        QTRY_VERIFY(!deck->rcpConnected());
+        QTRY_VERIFY(!deck->ovcpConnected());
         QTRY_COMPARE(face(Deck::NowLane).sub, QString("Not connected"));
         for (const Deck::Face &f : deck->faces())
             QVERIFY(!f.press && !f.lit);

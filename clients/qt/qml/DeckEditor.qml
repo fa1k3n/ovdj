@@ -4,7 +4,7 @@ import Ovdj.Core
 
 // The deck editor (#88, #139): one grid of keys, as many columns and rows as the deck plugged in until others are chosen;
 // a deck shows the grid's upper left part. Click a key, then what it does; drag a key onto another to trade places.
-// "Shortcut" keys take the shortcuts in their order, group by group; "Commands" sends RCP lines of one's own.
+// "Shortcut" keys take the shortcuts in their order, group by group; "Commands" sends OVCP lines of one's own.
 Column {
     id: e
     spacing: 10
@@ -72,7 +72,7 @@ Column {
                 border.width: e.picked === index ? 3 : 1
                 border.color: e.picked === index ? Rink.acc : Rink.line
                 opacity: lifted ? 0.85 : e.onDeck(index) ? 1 : 0.4
-                RcpIcon { id: pic; visible: key.modelData.fn === "commands" && key.modelData.icon !== ""; name: key.modelData.icon || "music"; size: 22; color: Rink.strong
+                OvcpIcon { id: pic; visible: key.modelData.fn === "commands" && key.modelData.icon !== ""; name: key.modelData.icon || "music"; size: 22; color: Rink.strong
                           anchors.horizontalCenter: parent.horizontalCenter; y: 7 }
                 Txt { anchors.fill: parent; anchors.margins: 4; anchors.topMargin: pic.visible ? 30 : 4; text: key.text
                       wrapMode: Text.WordWrap; elide: Text.ElideRight; maximumLineCount: pic.visible ? 2 : 3
@@ -121,8 +121,8 @@ Column {
     // a shortcut's key: what its press starts, the lane's own setting (#220)
     Rectangle {
         id: starts
-        readonly property string lane: (RcpViews.lanes, StreamDeck.keys, e.picked >= 0 && e.key.fn === "pad" ? StreamDeck.laneOn(e.picked) : "")
-        readonly property var of: RcpViews.lanes.find(l => l.addr === lane) || null
+        readonly property string lane: (OvcpViews.lanes, StreamDeck.keys, e.picked >= 0 && e.key.fn === "pad" ? StreamDeck.laneOn(e.picked) : "")
+        readonly property var of: OvcpViews.lanes.find(l => l.addr === lane) || null
         objectName: "deck-starts"
         visible: !!of
         width: parent.width; height: startsCol.height + 24; radius: Rink.radius; color: Rink.panel2
@@ -136,7 +136,7 @@ Column {
         }
     }
 
-    // a key of one's own: its name, its icon and the RCP lines it sends; kept as they are written
+    // a key of one's own: its name, its icon and the OVCP lines it sends; kept as they are written
     Rectangle {
         id: own
         objectName: "deck-own"
@@ -165,7 +165,7 @@ Column {
                         readonly property bool on: own.icon === modelData
                         objectName: "deck-own-icon-" + (modelData || "none")
                         width: 34; height: 34; radius: 7; color: on ? Rink.mix(Rink.acc, Rink.panel, .35) : Rink.panel; border.width: on ? 1 : 0; border.color: Rink.acc
-                        RcpIcon { visible: parent.modelData !== ""; anchors.centerIn: parent; name: parent.modelData || "music"; size: 20; color: parent.on ? Rink.strong : Rink.ink }
+                        OvcpIcon { visible: parent.modelData !== ""; anchors.centerIn: parent; name: parent.modelData || "music"; size: 20; color: parent.on ? Rink.strong : Rink.ink }
                         Txt { visible: parent.modelData === ""; anchors.centerIn: parent; text: "–"; color: parent.on ? Rink.strong : Rink.ink }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { own.icon = parent.modelData; own.keep() } }
                     }
@@ -184,7 +184,7 @@ Column {
                 background: Rectangle { color: Rink.panel; radius: Rink.radius; border.width: lines.activeFocus ? 2 : 1; border.color: lines.activeFocus ? Rink.acc : Rink.line }
             }
             Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: qsTr("One RCP command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the RCP terminal (Ctrl+Shift+T).") }
+                  text: qsTr("One OVCP command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the OVCP terminal (Ctrl+Shift+T).") }
         }
     }
     Btn { id: reset; objectName: "deck-reset"; height: 32; text: qsTr("Standard layout"); onClicked: { e.picked = -1; StreamDeck.resetLayout() } }

@@ -7,7 +7,7 @@ import Ovdj.Core
 Rectangle {
     id: pfl
     property string addr
-    readonly property var hp: RcpGame.headphones
+    readonly property var hp: OvcpGame.headphones
     readonly property bool on: !!hp.lane && hp.lanes.includes(addr)
     readonly property bool can: !!hp.lane && (hp.heard || on)
     readonly property string says: !hp.lane ? qsTr("PFL: no headphones are set up") : !can ? qsTr("PFL: nobody hears the headphones (Setup › Sound)")
@@ -16,14 +16,14 @@ Rectangle {
     readonly property bool over: hand.containsMouse
     width: 24; height: 18; radius: 5
     opacity: can ? 1 : .4
-    color: on ? RcpLook.pfl : over && can ? Rink.line : "transparent"
-    border.width: 1; border.color: on ? RcpLook.pfl : Rink.mix(Rink.mute, Rink.panel, .35)
-    RcpIcon { anchors.centerIn: parent; size: 13; name: "headphones"; color: pfl.on ? RcpLook.onpfl : Rink.mute }
+    color: on ? OvcpLook.pfl : over && can ? Rink.line : "transparent"
+    border.width: 1; border.color: on ? OvcpLook.pfl : Rink.mix(Rink.mute, Rink.panel, .35)
+    OvcpIcon { anchors.centerIn: parent; size: 13; name: "headphones"; color: pfl.on ? OvcpLook.onpfl : Rink.mute }
     MouseArea { id: hand; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: pfl.can ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: if (pfl.can) RcpGame.setPfl(pfl.addr, !pfl.on) }
+                onClicked: if (pfl.can) OvcpGame.setPfl(pfl.addr, !pfl.on) }
     ToolTip {
         visible: pfl.over; delay: 300; x: 0; y: pfl.height + 6; padding: 8
         contentItem: Txt { text: pfl.says; px: 13; color: Rink.strong }
-        background: Rectangle { radius: 8; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
+        background: Rectangle { radius: 8; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line }
     }
 }

@@ -100,7 +100,7 @@ mod tests {
     fn folders(dir: &Path) -> Folders {
         let f = Folders { app: dir.join("app"), own: dir.join("ovdj"), music: Some(dir.join("Music")) };
         std::fs::create_dir_all(&f.app).unwrap();
-        std::fs::write(f.app.join("default.toml"), include_str!("../../rcp/default.example.toml")).unwrap();
+        std::fs::write(f.app.join("default.toml"), include_str!("../../ovcp/default.example.toml")).unwrap();
         f
     }
 

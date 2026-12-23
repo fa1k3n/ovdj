@@ -3,7 +3,7 @@
 //! headphones are the box's own; this only plays what comes.
 //!
 //! Two threads for as long as someone listens: one has the connection (`/sound` on the server's web port, see
-//! `rcp/src/server.rs`), the other the sound card. Between them is a [`Buffer`]. Each tries again by itself. The other way, the speaker's voice: [`voice`].
+//! `ovcp/src/server.rs`), the other the sound card. Between them is a [`Buffer`]. Each tries again by itself. The other way, the speaker's voice: [`voice`].
 
 pub mod voice;
 
