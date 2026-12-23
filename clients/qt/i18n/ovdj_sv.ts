@@ -281,7 +281,7 @@
     </message>
     <message>
         <source>None</source>
-        <translation>Ingen</translation>
+        <translation>Nej</translation>
     </message>
     <message>
         <source>Yes</source>
