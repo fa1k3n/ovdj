@@ -242,7 +242,7 @@ async fn main() -> std::io::Result<()> {
     // The headphones' mix goes to the desks that ask for it, over the network (#90), and a desk's voice comes from it (#158).
     let desks: DesksRef = sound.then(Default::default);
     let (audio, reports) = if sound {
-        start_sound(locate, sp_ref(&player), routes, desks.clone())
+        start_sound(locate, sp_ref(&player), routes, desks.clone(), config.sound.buffer.as_ref().map(|b| *b.get_ref()))
     } else {
         (Arc::new(|a: &rcp::core::Audio| eprintln!("audio: {a:?}")) as AudioOut, None)
     };
@@ -496,12 +496,18 @@ type DesksRef = Option<()>;
 
 /// The sound thread; what it reports comes back on the channel.
 #[cfg(feature = "sound")]
-fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers::Route>, desks: DesksRef) -> (AudioOut, Reports) {
+fn start_sound(
+    locate: Box<dyn Locate>,
+    player: SpRef,
+    routes: Vec<rcp::speakers::Route>,
+    desks: DesksRef,
+    buffer: Option<u32>,
+) -> (AudioOut, Reports) {
     use rcp::sound::spawn;
     use rcp::speakers::{Cpal, Speakers};
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let speakers = move || {
-        let s = Speakers::new(Cpal::new(), &routes);
+        let s = Speakers::new(Cpal::new().with_buffer(buffer), &routes).with_buffer(buffer);
         let s = match desks {
             Some((d, m)) => s.with_desks(d).with_mic(m),
             None => s,
@@ -528,7 +534,7 @@ fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers
 }
 
 #[cfg(not(feature = "sound"))]
-fn start_sound(_locate: Box<dyn Locate>, _player: SpRef, _routes: Vec<()>, _desks: DesksRef) -> (AudioOut, Reports) {
+fn start_sound(_locate: Box<dyn Locate>, _player: SpRef, _routes: Vec<()>, _desks: DesksRef, _buffer: Option<u32>) -> (AudioOut, Reports) {
     unreachable!("checked in main")
 }
 
