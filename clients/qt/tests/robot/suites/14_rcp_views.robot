@@ -1058,6 +1058,36 @@ The Timeline Has The Lane's Switches
     Item Property Should Be    plan-1-40-hold    on    true
     RCP Send    LANE SET 1-40 SHUFFLE OFF LOOP OFF HOLD OFF
 
+A Lane That Plays On By Itself Does So From The Set List Too
+    [Tags]    DC-68    RP-99
+    # #227: seen and set on the lane, and the gaps say what happens there
+    RCP Send    CLEAR 1-40
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 9
+    RCP Send    LANE SET 1-40 MIX 300 LOOP ON
+    RCP Send    LOADBG 1-40 goals/rock-the-rink LENGTH 1500
+    RCP Send    LOADBG 1-40 pause/organ-loop LENGTH 30000
+    Click    plan-view-timeline
+    Item Property Should Be    tl-1-40-auto    on    false
+    Text Should Be    tl-1-40-gap-0    next\npress
+    Click    tl-1-40-auto
+    RCP Log Should Contain    → LANE SET 1-40 AUTO ON
+    Item Property Should Be    tl-1-40-auto    on    true
+    Text Should Be    tl-1-40-gap-0    plays\non
+    Take Screenshot    timeline-plays-on
+    # Play goes on past the first song, and the line goes with it
+    Click    tl-1-40-0-bar    at=0.02
+    Click    tl-play
+    Text Should Be    tl-play    Pause
+    Sleep    2.5s
+    Text Should Be    tl-play    Pause
+    Click    plan-view-covers
+    Item Property Should Be    plan-1-40-1-heard    visible    true
+    Click    plan-stop
+    Item Property Should Be    plan-1-40-auto    on    true
+    Click    plan-1-40-auto
+    RCP Log Should Contain    → LANE SET 1-40 AUTO OFF
+    RCP Send    LANE SET 1-40 LOOP OFF
+
 A Song Has Its Own Level
     [Tags]    DC-66    DC-76    RP-108
     Go To    tracks

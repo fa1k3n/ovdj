@@ -81,7 +81,12 @@ fn command(d: &mut Dice) -> String {
         0..12 => format!(">> PLAY {lane}{mix}"),
         12..20 => format!(">> PLAY {lane} {song}{mix}"),
         20..23 => format!(">> PLAY {lane} {song}{mix} ALONGSIDE"),
-        23..26 => format!(">> PLAY {lane} {song} PREVIEW"),
+        23 => format!(">> PLAY {lane} {song} PREVIEW"),
+        24..26 => format!(
+            ">> PLAY {lane} PREVIEW PLAN {}{}",
+            1 + d.below(4),
+            if d.one_in(3) { format!(" SEEK {}", d.below(length)) } else { String::new() }
+        ),
         26..28 => format!(">> PLAY {lane} ALONGSIDE"),
         28..40 => format!(">> LOADBG {lane} {song}{}", piece(d)),
         40..43 => format!(">> LOADBG {lane} {song} AT {}", d.below(4)),
