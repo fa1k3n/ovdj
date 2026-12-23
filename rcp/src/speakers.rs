@@ -1875,7 +1875,15 @@ mod tests {
     }
 
     fn full() -> Levels {
-        Levels { curve: Curve::Linear, shape: Shape::Smooth, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
+        Levels {
+            curve: Curve::Linear,
+            shape: Shape::Smooth,
+            fade: Move::at(1.0),
+            volume: Move::at(1.0),
+            duck: Move::at(1.0),
+            master: Move::at(1.0),
+            song: Move::at(1.0),
+        }
     }
 
     /// A source with nothing done to it.

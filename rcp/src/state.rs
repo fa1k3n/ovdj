@@ -844,8 +844,19 @@ mod tests {
         };
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false, preview: false, shape: None }, 0)
-            .unwrap();
+        c.apply(
+            &Command::Play {
+                addr: at(20),
+                clip: Some("pause/p".into()),
+                seek: Some(5_000),
+                mix: None,
+                alongside: false,
+                preview: false,
+                shape: None,
+            },
+            0,
+        )
+        .unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
         c.apply(
             &Command::Lane(LaneOp::Set {

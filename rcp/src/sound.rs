@@ -393,8 +393,11 @@ impl Gain {
     fn update(&mut self) {
         let c = self.curve;
         let [fade, rest @ .., song] = &self.slides; // the order of `Levels::moves`
-        self.gain =
-            if self.set { (self.shape.gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32 } else { 0.0 };
+        self.gain = if self.set {
+            (self.shape.gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32
+        } else {
+            0.0
+        };
         self.moving = self.slides.iter().any(|s| s.left > 0);
     }
 }
@@ -1122,7 +1125,15 @@ impl<D: Device> Sound<D> {
                     if p.plan.replace(plan).is_none() {
                         fade.from = 0.0;
                     }
-                    p.voice.levels(&Levels { curve, shape: p.shape, fade, volume: volume.mv(now), duck: duck.mv(now), master: master.mv(now), song: p.song.mv(now) });
+                    p.voice.levels(&Levels {
+                        curve,
+                        shape: p.shape,
+                        fade,
+                        volume: volume.mv(now),
+                        duck: duck.mv(now),
+                        master: master.mv(now),
+                        song: p.song.mv(now),
+                    });
                 }
                 if p.fade.over(now) && p.then == Then::Pause && !p.paused {
                     p.voice.pause();

@@ -3993,8 +3993,15 @@ mod tests {
     #[test]
     fn alongside_neither_covers_nor_is_covered() {
         let mut c = core();
-        let along =
-            |clip: &str, layer| Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: true, preview: false, shape: None };
+        let along = |clip: &str, layer| Command::Play {
+            addr: at(layer),
+            clip: Some(clip.into()),
+            seek: None,
+            mix: None,
+            alongside: true,
+            preview: false,
+            shape: None,
+        };
         c.apply(&play("pause/p", 20), 0).unwrap();
         let (_, fx) = c.apply(&along("goals/a", 60), 1_000).unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the break music plays on under it");
@@ -4225,8 +4232,12 @@ mod tests {
             0,
         )
         .unwrap();
-        let (_, fx) =
-            c.apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false, shape: None }, 0).unwrap();
+        let (_, fx) = c
+            .apply(
+                &Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false, shape: None },
+                0,
+            )
+            .unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the cue is not touched");
         c.tick(100_000);
         let l = &c.channels[&2].lanes[&10];
@@ -4297,7 +4308,8 @@ mod tests {
         assert_eq!(fx.events[1].body["missing"], true);
         assert_eq!(fx.events[2].body["waiting"][0]["missing"], true);
         assert_eq!(
-            c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }, 0).unwrap_err(),
+            c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }, 0)
+                .unwrap_err(),
             404
         );
         assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
@@ -4532,7 +4544,15 @@ mod tests {
         let mut c = core();
         c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
         c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
-        let from = |ms| Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(ms), mix: None, alongside: false, preview: true, shape: None };
+        let from = |ms| Command::Play {
+            addr: at(60),
+            clip: Some("goals/a".into()),
+            seek: Some(ms),
+            mix: None,
+            alongside: false,
+            preview: true,
+            shape: None,
+        };
         let (_, fx) = c.apply(&from(50_000), 0).unwrap();
         assert_eq!(fx.events[0].body["position"], 50_000);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"]["goals/a"], 5_000);
@@ -4629,7 +4649,11 @@ mod tests {
         assert_eq!(c.apply(&start(Some(100_000)), 0).unwrap_err(), 403, "past the end");
         assert_eq!(c.apply(&Command::Start { addr: at(60), clip: "nope".into(), ms: Some(1) }, 0).unwrap_err(), 404);
         // PLAY with a clip and no SEEK starts there too.
-        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false, shape: None }, 0).unwrap();
+        c.apply(
+            &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false, shape: None },
+            0,
+        )
+        .unwrap();
         assert_eq!(c.running(1_000), [(at(60), 31_000)]);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"], json!({"goals/a": 30_000}));
     }
@@ -4807,7 +4831,8 @@ mod tests {
         let mut c = core();
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&load("goals/b", 60), 0).unwrap();
-        let preview = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true, shape: None };
+        let preview =
+            Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true, shape: None };
         let (_, fx) = c.apply(&preview, 5_000).unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["preview"], true);
@@ -5667,7 +5692,10 @@ mod tests {
         // The arena starts one: what is listened to ends at once, and the arena does not wait for a dip.
         c.apply(&listen(SA), 0).unwrap();
         let (_, fx) = c
-            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: None, mix: Some(1000), alongside: false, preview: false, shape: None }, 1_000)
+            .apply(
+                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: None, mix: Some(1000), alongside: false, preview: false, shape: None },
+                1_000,
+            )
             .unwrap();
         assert_eq!(
             fx.audio,
@@ -5700,7 +5728,10 @@ mod tests {
         let mut c = spotify_core();
         c.apply(&play(SA, 20), 0).unwrap();
         let (_, fx) = c
-            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false, shape: None }, 5_000)
+            .apply(
+                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false, shape: None },
+                5_000,
+            )
             .unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["mix"], "dip");
@@ -5712,7 +5743,15 @@ mod tests {
         // A local song over Spotify mixes as before.
         let (_, fx) = c
             .apply(
-                &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false, shape: None },
+                &Command::Play {
+                    addr: at(60),
+                    clip: Some("goals/a".into()),
+                    seek: Some(0),
+                    mix: Some(1000),
+                    alongside: false,
+                    preview: false,
+                    shape: None,
+                },
                 6_000,
             )
             .unwrap();
@@ -5726,14 +5765,21 @@ mod tests {
         let mut c = spotify_core();
         c.apply(&play(SA, 60), 0).unwrap();
         let (_, fx) = c
-            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false, preview: false, shape: None }, 1_000)
+            .apply(
+                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false, preview: false, shape: None },
+                1_000,
+            )
             .unwrap();
         assert_eq!(fx.audio[0], Audio::Stop { lane: at(60), fade: 300 });
         assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["mix"], "dip");
         // Spotify on another channel ends.
         let ch2 = Addr { channel: 2, layer: Some(10) };
-        let (_, fx) =
-            c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false, preview: false, shape: None }, 2_000).unwrap();
+        let (_, fx) = c
+            .apply(
+                &Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false, preview: false, shape: None },
+                2_000,
+            )
+            .unwrap();
         assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
         assert_eq!(fx.events[0].body["layer"], "1-60");
     }
@@ -5983,8 +6029,11 @@ mod tests {
         c.tick(35_000);
         assert_eq!(time(&mut c, 60, 60_000), (236_000, Some(200_000)), "the mix is over, the next press is left");
         // Heard by ourselves alone it is as it was.
-        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true, shape: None }, 60_000)
-            .unwrap();
+        c.apply(
+            &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true, shape: None },
+            60_000,
+        )
+        .unwrap();
         assert_eq!(time(&mut c, 60, 65_000), (236_000, Some(200_000)));
         c.apply(&stop(60, 0), 66_000).unwrap();
         go(&mut c, 60, 70_000);
