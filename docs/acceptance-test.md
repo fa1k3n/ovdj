@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `2bdcf3d` (2026-12-23).
+The steps are written for main at `c9f09f1` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `2bdcf3d` or later, and the list
+1. Check first that the release is new enough: its text or file names must show the commit named above or a later one, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -206,7 +206,8 @@ Needs: the standard game.
 
 1. In **In-game**, press **Home goal**. → It plays at once and says **PLAYING**. At the top stand the song, "Home goal" and the
    time. The time is only there, not on the shortcut.
-2. Press **Home goal** again. → It fades out in about a second. The next goal song is shown, with
+2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
+   next goal song is shown, with
    **CUED**: the shortcut that **Space** plays. Play and stop **Penalty**. → **CUED** is on Penalty, and on no other. Play and stop
    **Home goal** again.
 3. Press **F1**. → Home goal plays the next song. **F2** to **F6** are the other shortcuts in their order on the screen.
@@ -291,7 +292,7 @@ Needs: the standard game. Bottom button: **Covers**.
 3. Drag the first song to the end of the lane. → A faint copy shows where it will land, and the others make room.
 4. Drag a song from the list at the left to **Penalty**. → It is added there.
 5. Drag a song and press **Esc** before you let go. → It stays where it was, and music that plays goes on.
-6. In **In-game**, start **Break music**. Go back. → The lane glows, moving bars say **PLAYING**, and the time left goes down. Pause it:
+6. In **In-game**, start **Break music**. Go back. → The lane glows, moving bars say **PLAYING**, and beside it the time left goes down. Pause it:
    the bars stand still and say **PAUSED**. The lane has the border: it is chosen, though you started it in In-game.
 7. Press **Space** twice. → The break music goes on, and pauses. No other lane starts. Stop the music. Click an empty part of the lane **Home goal**. → The lane gets a border. Press the round Play button at the top. →
    You hear the lane from its first song. Try the buttons next song, song before and to the start.
@@ -323,9 +324,10 @@ Covers: DC-61, DC-68, DC-69, RP-56, RP-98, RP-101, RP-104
 Needs: the standard game. The switches are the small icons under the lane's name. Hold the mouse on one to read what it does. The
 one with the headphones is PFL: see A30.
 
-1. Look at **Break music** in **Timeline**. → The first switch is on: "Plays on by itself". Between its songs stands "plays on".
-   On **Home goal** it is off: "Each song waits for a press", and "next press" stands between the songs.
-2. Switch the first on for **Home goal**. → "plays on" there too. Play it to the end of a song. → The next follows by itself.
+1. Look at **Break music** in **Timeline**. → The first switch is on: "Plays on by itself". Between its songs is a double arrow.
+   On **Home goal** it is off: "Each song waits for a press", and between the songs is a finger. Hold the mouse on the marks. → They say
+   the same in words.
+2. Switch the first on for **Home goal**. → The double arrow is there too. Play it to the end of a song. → The next follows by itself.
    Switch it off.
 3. Go to **Covers**. Switch on the second (random order) for **Home goal**. Play and stop it three times. → The order is random,
    but no song comes twice. The songs do not move in the Set list.
@@ -334,7 +336,7 @@ one with the headphones is PFL: see A30.
    press it again. → The song goes on from the same place.
 6. Press **Space** twice. → Pause, and on from the same place.
 7. Open **Timeline**. → The same switches with the same positions.
-8. Switch all four off for Home goal.
+8. Switch all four off for Home goal. Make the lanes high with **Shift** and the wheel. → The switches stand in two rows.
 
 ### A13. The timeline: make a mix
 
@@ -995,11 +997,11 @@ Needs: C1.
 
 ### C3. Play a game from the screen **[HW]**
 
-Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-23, RW-24, RW-29
+Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-23, RW-24, RW-29, RW-37
 Needs: C1, and the sound effects of A6.
 
 1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
-2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out.
+2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out, and says **PLAYING** until it is silent.
 3. Play **Break music**, then a goal. → **COVERED**, and it comes back.
 4. Press a sound effect. → It sounds on top of the music. (On a small phone there may be no room for them: turn it.)
 5. Press **Announce**. → The music goes low. Press it again. Change the slider **Music during announcements** and try again.
