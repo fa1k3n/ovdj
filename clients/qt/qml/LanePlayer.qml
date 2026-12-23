@@ -7,7 +7,11 @@ import Puckspin.Core
 QtObject {
     id: p
     property var pads: []
+    // the lane that starts for the arena is chosen, until one is clicked; kept while another page shows (#265)
     property string open: ""
+    onOpenChanged: if (open) RcpViews.chosenLane = open
+    readonly property Connections follow: Connections { target: RcpViews; function onChosenLaneChanged() { p.open = RcpViews.chosenLane } }
+    Component.onCompleted: open = RcpViews.chosenLane
     readonly property var lane: pads.find(l => l.addr === open) || pads[0] || null
     readonly property string opened: lane ? lane.addr : ""
     // the line was put somewhere: it is to be in sight
