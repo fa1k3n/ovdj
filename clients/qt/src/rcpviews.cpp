@@ -427,6 +427,20 @@ void RcpViews::setGain(const QString &clip, double db) {
     });
 }
 
+QVariantMap RcpViews::levels() const { return m_game->levels().toVariantMap(); }
+
+void RcpViews::setLevels(const QString &clip, const QVariantList &points) {
+    if (clip.isEmpty())
+        return;
+    QString cmd = "LEVELS " + RcpLine::quote(clip);
+    for (const QVariant &v : points) {
+        const QVariantList p = v.toList();
+        if (p.size() == 2)
+            cmd += QString(" %1 %2").arg(qint64(std::max(0.0, std::round(p[0].toDouble())))).arg(std::clamp(p[1].toDouble(), -30.0, 30.0), 0, 'f', 1);
+    }
+    send(points.isEmpty() ? cmd + " NONE" : cmd, "Level", [this](const RcpMessage &m) { refusal(m, "Level"); });
+}
+
 void RcpViews::nudgeGain(const QString &clip, double deltaDb) {
     const auto a = m_askedGains.constFind(clip);
     setGain(clip, (a != m_askedGains.constEnd() ? a->db : m_game->gains().value(clip).toDouble()) + deltaDb);

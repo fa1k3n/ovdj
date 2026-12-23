@@ -812,7 +812,7 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 
     {"clip":"venue:9f3a…","title":"Horn","length":8000,"mark":"9f3a…","in":500,"out":7000,"db":-3.5,"check":true}
 
-`in`, `out` and `db` are the song's `POINTS` and `GAIN`; `check` says it was heard at home in a version more than 0.5 s longer or
+`in`, `out`, `db` and `levels` are the song's `POINTS`, `GAIN` and `LEVELS`; `check` says it was heard at home in a version more than 0.5 s longer or
 shorter than the file, or of unknown length. A Spotify song confirmed as one of the venue's songs is written as that one. Another
 Spotify song has its address and the DJ's own settings, nothing else. A server from before #179 refuses such a file
 (`unknown field "venue"`).
@@ -938,6 +938,25 @@ and, when it changed, `101 GAIN {"clip":"goals/glory","db":-3.5}` (`db` 0 for no
   not known (a file not measured yet, or Spotify, whose sound is never measured) is raised 6 dB at most. A lowered
   song is lowered as far as it says.
 - Kept in the saved state, as the songs are; not in sessions or game types.
+
+## A level that moves within a song (#133)
+
+A song can have points between which its level moves, as an envelope in music software: down under a spoken part, up again
+for the refrain. They too are the song's, wherever it plays, and Spotify's as well.
+
+    LEVELS clip                    → 201 LEVELS OK, then the points on one line, `ms dB ms dB …` (empty for none)
+    LEVELS clip ms dB [ms dB …]    → 202 LEVELS OK: these are its points now, all of them
+    LEVELS clip NONE               → 202 LEVELS OK: none
+
+and, when they changed, `101 LEVELS {"clip":"goals/glory","levels":[[12000,0.0],[15000,-8.0]]}` (`levels` empty for none). The
+state in `SUBSCRIBE` and `INFO` has `"levels": {"goals/glory": [[12000,0.0],[15000,-8.0]]}`.
+
+- `ms` is the place in the song, `dB` goes **on top of its `GAIN`**, −30 to +30 to a tenth; the two together stay within `GAIN`'s
+  −20 to +10. Between two points it is a straight line in dB; before the first and after the last it is as that one.
+- 1 to 32 points, in any order, no two at one place. `403` for others, or one past the song's end; `404` for no such clip.
+- It follows the place the song has reached, so it holds after a `SEEK`, a pause, a start in the middle and in the headphones.
+  A change counts at once for a song that plays (over 300 ms). What stops a raised song from clipping is as for `GAIN`.
+- Kept in the saved state, not in sessions; a plan made at home takes them along (`levels` of its song), as it does `GAIN`.
 
 ## Sessions
 
