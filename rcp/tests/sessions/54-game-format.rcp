@@ -1,0 +1,39 @@
+# Requirements: RP-151
+# A game has as many periods as its league plays, each as long as theirs (#289).
+setup standard
+> SUBSCRIBE MATCH
+< 201 SUBSCRIBE OK
+< ...
+> MATCH FORMAT USE f14
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"format":{"name":"F14","periods":2,"length":"20:00","intermission":"15:00","overtime":"open","shootout":true}}
+# The third period of 2 × 20 is overtime, and begins at 40:00.
+> MATCH SET PERIOD 3 CLOCK 41:10
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"period":"OT","clock":"41:10","left":null}
+# The venue's own, used at once; the game stays in its overtime, now of a known length.
+> MATCH FORMAT SAVE "U12 cup" PERIODS 1 LENGTH 40:00 INTERMISSION 0:00 OVERTIME 5:00 SHOOTOUT OFF
+< 202 MATCH OK
+< 101 MATCHFORMATS
+< ...
+< 101 MATCHINFO
+<~ {"period":"OT","clock":"41:10","left":"03:50","overtime":"05:00","format":{"name":"U12 cup","periods":1,"length":"40:00","intermission":"00:00","overtime":"05:00","shootout":false}}
+# The server's own are not changed, and there are no games of nine periods.
+> MATCH FORMAT SAVE seniors PERIODS 3 LENGTH 15:00
+< 403 MATCH ERROR
+> MATCH FORMAT SAVE Long PERIODS 9 LENGTH 15:00
+< 403 MATCH ERROR
+> MATCH FORMAT REMOVE F14
+< 403 MATCH ERROR
+> MATCH FORMAT USE Nobody
+< 404 MATCH ERROR
+# Taken from the list, it is still how this game is played.
+> MATCH FORMAT REMOVE "u12 CUP"
+< 202 MATCH OK
+< 101 MATCHFORMATS
+< ...
+> MATCH FORMAT
+< 201 MATCH OK
+<~ {"format":{"name":"U12 cup"}}

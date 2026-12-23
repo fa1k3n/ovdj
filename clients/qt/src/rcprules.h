@@ -144,7 +144,19 @@ HandOver handsOver(const QJsonObject &channels);
 /// Has the lane played this clip already (its cover is gray then)?
 bool played(const QJsonObject &lane, const QString &clip);
 /// The game clock within its period: `clock` is the total time ("27:00" is 7:00 into the 2nd period).
-QString clockInPeriod(const QString &clock, const QJsonValue &period);
+QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format = {});
+/// How the game is played (#289), as the server says it; 3 × 20 with a server that does not.
+struct GameFormat {
+    int periods = 3, length = 1200, intermission = 0;
+    /// -1: there is one, of unknown length; 0: none; else its seconds.
+    int overtime = -1;
+    bool shootout = true;
+};
+GameFormat gameFormat(const QJsonObject &format);
+/// "3 periods of 20 min, then overtime and a shootout. Intermission 15 min."
+QString formatSays(const GameFormat &f);
+/// The period after this one, and what it is called; 0 when there is none.
+int nextPeriod(const QJsonValue &period, const GameFormat &f);
 /// What feeds a section of the match (#191): `section` is "gametime" or "matchdata", `adapter` "ovr" or "off"
 /// (none: the score is by hand, there is no match data); `state` is "ok", "waiting" (nothing read yet) or "stale" (no answer: what was read last stays). `ovr` is the
 /// server's OVR connection, for a server that does not say.

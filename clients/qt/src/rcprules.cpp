@@ -447,15 +447,47 @@ QString feedText(const Feed &f) {
     return f.state == "stale" ? "No answer from OVR" : f.state == "waiting" ? "Waiting for OVR" : "OVR";
 }
 
-QString clockInPeriod(const QString &clock, const QJsonValue &period) {
+GameFormat gameFormat(const QJsonObject &o) {
+    GameFormat f;
+    if (o.isEmpty())
+        return f;
+    f.periods = o.value("periods").toInt(3);
+    f.length = std::max(1, seconds(o.value("length").toString()));
+    f.intermission = std::max(0, seconds(o.value("intermission").toString()));
+    const QString over = o.value("overtime").toString();
+    f.overtime = over == "none" ? 0 : over == "open" ? -1 : seconds(over);
+    f.shootout = o.value("shootout").toBool();
+    return f;
+}
+
+QString formatSays(const GameFormat &f) {
+    const auto min = [](int s) { return s % 60 ? QString("%1:%2 min").arg(s / 60).arg(s % 60, 2, 10, QChar('0')) : QString("%1 min").arg(s / 60); };
+    QString s = (f.periods == 1 ? QString("1 period of ") : QString("%1 periods of ").arg(f.periods)) + min(f.length);
+    const QString over = f.overtime > 0 ? "overtime of " + min(f.overtime) : QString("overtime");
+    if (f.overtime && f.shootout)
+        s += ", then " + over + " and a shootout";
+    else if (f.overtime)
+        s += ", then " + over;
+    else if (f.shootout)
+        s += ", then a shootout";
+    return s + "." + (f.intermission && f.periods > 1 ? " Intermission " + min(f.intermission) + "." : QString());
+}
+
+int nextPeriod(const QJsonValue &period, const GameFormat &f) {
+    const int next = period.toInt() + 1;
+    return period.isString() || next > f.periods + (f.overtime ? 1 : 0) ? 0 : next;
+}
+
+QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format) {
+    const GameFormat f = gameFormat(format);
     const int c = seconds(clock);
     if (c < 0)
         return clock.isEmpty() ? QString("––:––") : clock;
     int start = 0;
     if (period.toString() == "OT")
-        start = 60 * 60;
+        start = f.periods * f.length;
     else if (period.isDouble() && period.toInt() > 1)
-        start = (period.toInt() - 1) * 20 * 60;
+        start = (period.toInt() - 1) * f.length;
     return mmss(qint64(c - (c >= start ? start : 0)) * 1000);
 }
 

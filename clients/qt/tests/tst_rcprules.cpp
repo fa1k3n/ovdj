@@ -215,6 +215,18 @@ private slots:
         QCOMPARE(mmss(112000), "1:52");
         QCOMPARE(clockInPeriod("27:13", 2), "7:13");
         QCOMPARE(clockInPeriod("12:00", 1), "12:00");
+        // by the game's format (#289): 3 × 15, and an overtime after 2 × 20
+        const QJsonObject youth{{"periods", 3}, {"length", "15:00"}, {"intermission", "10:00"}, {"overtime", "none"}, {"shootout", false}};
+        const QJsonObject f14{{"periods", 2}, {"length", "20:00"}, {"intermission", "15:00"}, {"overtime", "05:00"}, {"shootout", true}};
+        QCOMPARE(clockInPeriod("17:13", 2, youth), "2:13");
+        QCOMPARE(clockInPeriod("41:10", "OT", f14), "1:10");
+        QCOMPARE(formatSays(gameFormat(youth)), "3 periods of 15 min. Intermission 10 min.");
+        QCOMPARE(formatSays(gameFormat(f14)), "2 periods of 20 min, then overtime of 5 min and a shootout. Intermission 15 min.");
+        QCOMPARE(nextPeriod(2, gameFormat(f14)), 3);
+        QCOMPARE(nextPeriod("OT", gameFormat(f14)), 0);
+        QCOMPARE(nextPeriod(3, gameFormat(youth)), 0);
+        QCOMPARE(nextPeriod(0, gameFormat({})), 1);
+        QCOMPARE(nextPeriod(3, gameFormat({})), 4);
         QCOMPARE(clockInPeriod("", 1), "––:––");
         QCOMPARE(slotIcon("Away goal").first, "net");
         QCOMPARE(slotIcon("Home goal").first, "puck");

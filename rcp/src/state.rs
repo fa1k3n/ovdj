@@ -19,7 +19,7 @@ use ovdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
-use crate::game::{Adapters, DataAdapter, Game, GameTime, OVR, TimeAdapter};
+use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
 
@@ -122,6 +122,16 @@ pub struct SavedMatch {
     pub home: Option<SavedTeam>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away: Option<SavedTeam>,
+    /// How the game is played (#289); left out when as seniors do, for the same reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<Format>,
+}
+
+impl SavedMatch {
+    /// The next game from 0–0: the teams set by hand (#77) and the format stay.
+    pub fn next(&self) -> SavedMatch {
+        SavedMatch { home: self.home.clone(), away: self.away.clone(), format: self.format.clone(), ..SavedMatch::default() }
+    }
 }
 
 /// A team's name and short form: set by hand in [`SavedMatch`], or as shown (also OVR's) in a session's list entry.
@@ -195,6 +205,9 @@ pub struct State {
     /// what `default.toml` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adapters: Option<SavedAdapters>,
+    /// The venue's own game formats (#289).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formats: Vec<Format>,
     /// Only read, from a file from before #191: the OVR connection on (it fed both) or off.
     #[serde(default, skip_serializing)]
     pub ovr: Option<bool>,
@@ -434,6 +447,7 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
 
 /// The match's own values into the game: the game followed, then the values set by hand.
 pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
+    game.format = m.format.clone().unwrap_or_default();
     let events = game.apply(&MatchOp::Game(m.game.clone())).map(|(_, e)| e).unwrap_or_default();
     // While OVR gives the game time, its data rules.
     if game.gametime.is_none() || !game.connected {
@@ -908,6 +922,7 @@ mod tests {
             mixer: mixer(&c),
             pfl: Some(SavedPfl { blend: 0.4, mastervolume: 0.5 }),
             adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
+            formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],
             ovr: None,
             points: BTreeMap::new(),
             gains: BTreeMap::new(),

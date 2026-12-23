@@ -89,7 +89,11 @@ let events = [
     details: { score: [2, 1], situation: 'PP1', scorer: P(19, 'Elias', 'Norrby'), assists: [P(8, 'Viktor', 'Hallén'), P(27, 'Oskar', 'Lidman')] } },
 ];
 const stamp = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+// The game formats there are (#289): the server's own and one of the venue's.
+const formats = [['Seniors', 3, '20:00'], ['F14', 2, '20:00'], ['Youth', 3, '15:00'], ['U12 cup', 1, '40:00']]
+  .map(([name, periods, length]) => ({ name, periods, length, intermission: '15:00', overtime: 'open', shootout: true }));
 const match = {
+  format: formats[0], formats: formats.map((o, i) => ({ ...o, built_in: i < 3 })),
   on: true, game: '1195846', ovr: true, home: { name: 'Norrtuna HC', code: 'NOR' }, away: { name: 'Hamreby IK', code: 'HAM' },
   score: [2, 1], period: 2, clock: '32:47', final: false, updated: stamp(new Date(Date.now() - 9000)), stats: null,
   polling: true, connected: true, last_update: stamp(new Date(Date.now() - 9000)),
@@ -473,6 +477,13 @@ function run(c, p) {
         }
         return [ok(202)];
       }
+      if (op === 'FORMAT') {
+        const to = formats.find(o => o.name.toLowerCase() === (p[3] || '').toLowerCase());
+        if ((p[2] || '').toUpperCase() !== 'USE' || !to) return ['404 MATCH ERROR'];
+        match.format = to;
+        setTimeout(() => event('MATCHINFO', { format: to, period: match.period, clock: match.clock }, 'MATCH'));
+        return [ok(202)];
+      }
       if (op === 'LOG') return [ok(200), ...events.map(e => JSON.stringify(e)), ''];
       if (op === 'GAMES') return [ok(201), JSON.stringify(games)];
       if (op === 'ROSTER') return roster && match.game === '1195846' ? [ok(201), JSON.stringify(roster)] : ['404 MATCH ERROR'];   // the one game with a line-up
@@ -664,6 +675,8 @@ const server = http.createServer((req, res) => {
         if (q.match) event('BEATS', { layer: q.lane, match: q.match });
         break;
       }
+      // /fake/clock?period=2&clock=32:47: the game time (OT for overtime); no clock= takes it away
+      case '/fake/clock': match.period = q.period === 'OT' ? 'OT' : +q.period || 0; match.clock = q.clock || null; matchInfo(); break;
       case '/fake/warn': event('WARNING', { message: q.say }); break;
       case '/fake/kit': kit = { wifi: 'own', own: 'OV DJ', venue: null, password: 'abcd2345ef', address: '10.42.0.1', error: null }; break;
       case '/fake/goal': {

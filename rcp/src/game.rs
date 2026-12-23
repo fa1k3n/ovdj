@@ -46,7 +46,7 @@ pub const OVR: Adapters = (Some(TimeAdapter::Ovr), Some(DataAdapter::Ovr));
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GameTime {
     pub score: (u32, u32),
-    /// 0 before the game, 1 to 3, overtime from 4.
+    /// 0 before the game, 1 to the format's last, then overtime, then the shots after it.
     pub period: u32,
     /// The total game time (`27:00` is 7 minutes into the 2nd period), as of the last report.
     pub clock: Option<String>,
@@ -76,16 +76,126 @@ pub struct Penalty {
     pub end: String,
 }
 
-/// A period's length, seconds.
-const PERIOD: u32 = 1200;
+/// The overtime of a [`Format`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Overtime {
+    None,
+    /// There is one; how long it is, nobody has said.
+    #[default]
+    Open,
+    Length(u32),
+}
+
+/// How a game is played (#289): it differs by league. Chosen per game, kept in the session as the teams are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(into = "Value", try_from = "Value")]
+pub struct Format {
+    pub name: String,
+    /// 1 to 3.
+    pub periods: u32,
+    /// A period's length and an intermission's, seconds.
+    pub length: u32,
+    pub intermission: u32,
+    pub overtime: Overtime,
+    pub shootout: bool,
+}
+
+impl Default for Format {
+    fn default() -> Self {
+        Format { name: "Seniors".into(), periods: 3, length: 1200, intermission: 900, overtime: Overtime::Open, shootout: true }
+    }
+}
+
+impl From<Format> for Value {
+    fn from(f: Format) -> Value {
+        let overtime = match f.overtime {
+            Overtime::None => "none".into(),
+            Overtime::Open => "open".into(),
+            Overtime::Length(s) => mmss(s),
+        };
+        json!({"name": f.name, "periods": f.periods, "length": mmss(f.length), "intermission": mmss(f.intermission), "overtime": overtime, "shootout": f.shootout})
+    }
+}
+
+impl TryFrom<Value> for Format {
+    type Error = String;
+    fn try_from(v: Value) -> Result<Format, String> {
+        let time = |k: &str| v[k].as_str().map(secs).ok_or(format!("a game format without {k}"));
+        let f = Format {
+            name: v["name"].as_str().unwrap_or_default().into(),
+            periods: v["periods"].as_u64().unwrap_or(0) as u32,
+            length: time("length")?,
+            intermission: time("intermission")?,
+            overtime: match v["overtime"].as_str() {
+                Some("none") => Overtime::None,
+                Some("open") | None => Overtime::Open,
+                Some(t) => Overtime::Length(secs(t)),
+            },
+            shootout: v["shootout"].as_bool().unwrap_or(false),
+        };
+        if f.good() { Ok(f) } else { Err(format!("not a game format: {v}")) }
+    }
+}
+
+impl Format {
+    /// Those every server has.
+    pub fn built_in() -> [Format; 3] {
+        let f = |name: &str, periods, length| Format { name: name.into(), periods, length, ..Format::default() };
+        [Format::default(), f("F14", 2, 1200), f("Youth", 3, 900)]
+    }
+
+    /// A name of 1 to 30 characters, 1 to 3 periods (OVR tells no more apart), and times that a game can have.
+    pub fn good(&self) -> bool {
+        (1..=30).contains(&self.name.chars().count())
+            && self.name.trim() == self.name
+            && !self.name.chars().any(char::is_control)
+            && (1..=3).contains(&self.periods)
+            && (60..=3600).contains(&self.length)
+            && self.intermission <= 3600
+            && !matches!(self.overtime, Overtime::Length(s) if !(60..=3600).contains(&s))
+    }
+
+    fn is(&self, name: &str) -> bool {
+        self.name.to_lowercase() == name.trim().to_lowercase()
+    }
+
+    /// The seconds played before `period`.
+    fn before(&self, period: u32) -> u32 {
+        period.saturating_sub(1).min(self.periods) * self.length
+    }
+
+    /// OVR's period: its overtime comes after the format's last, whichever that is.
+    fn from_ovr(&self, p: u32) -> u32 {
+        if p >= ovr::OVERTIME { self.periods + 1 + (p - ovr::OVERTIME) } else { p }
+    }
+
+    /// What screens show as the period: 1 to the format's last, then `OT` (0 before the game).
+    fn label(&self, p: u32) -> Value {
+        if p > self.periods { "OT".into() } else { p.into() }
+    }
+
+    /// The site shows the time within the period over the score; the events run over the whole game. A clock that is
+    /// before the period's start is within the period, and the periods before it are added.
+    fn total_clock(&self, period: u32, clock: &str) -> String {
+        let (start, s) = (self.before(period), secs(clock));
+        if s < start { mmss(start + s) } else { clock.to_string() }
+    }
+}
 
 impl GameTime {
     /// The time left in the period, seconds: None before the game, after it, without a clock, in an overtime of
     /// unknown length, or when the clock is not within the period.
-    pub fn left(&self) -> Option<u32> {
-        let before = self.period.checked_sub(1)?.min(3) * PERIOD;
-        let length = if self.period >= 4 { self.overtime? } else { PERIOD };
-        length.checked_sub(secs(self.clock.as_deref()?).checked_sub(before)?)
+    pub fn left(&self, f: &Format) -> Option<u32> {
+        if self.period == 0 {
+            return None;
+        }
+        let length = if self.period > f.periods { self.overtime(f)? } else { f.length };
+        length.checked_sub(secs(self.clock.as_deref()?).checked_sub(f.before(self.period))?)
+    }
+
+    /// How long the overtime is: as reported, else as the format has it.
+    pub fn overtime(&self, f: &Format) -> Option<u32> {
+        self.overtime.or(if let Overtime::Length(s) = f.overtime { Some(s) } else { None })
     }
 
     /// The penalties that have started and whose end is after the clock; none after the game.
@@ -95,13 +205,13 @@ impl GameTime {
     }
 
     /// What OVR's page says; `was` is what its page before said.
-    fn from_ovr(page: &Page, was: Option<&GameTime>) -> GameTime {
+    fn from_ovr(page: &Page, was: Option<&GameTime>, f: &Format) -> GameTime {
         let last_goal = page.events.iter().rev().find_map(|e| if let ovr::Kind::Goal { score, .. } = e.kind { Some(score) } else { None });
-        let period = page.period.or(page.events.last().map(|e| e.period)).or(was.map(|w| w.period)).unwrap_or(0);
+        let period = page.period.or(page.events.last().map(|e| e.period)).map(|p| f.from_ovr(p)).or(was.map(|w| w.period)).unwrap_or(0);
         // The total game time: the site's clock within the period, or the last one kept, and never before the
         // last event.
         let last_event = page.events.last().map(|e| e.clock.clone());
-        let clock = page.clock.as_deref().map(|c| total_clock(period, c)).or(was.and_then(|w| w.clock.clone()));
+        let clock = page.clock.as_deref().map(|c| f.total_clock(period, c)).or(was.and_then(|w| w.clock.clone()));
         let clock = match (clock, last_event) {
             (Some(c), Some(e)) => Some(if secs(&e) > secs(&c) { e } else { c }),
             (c, e) => c.or(e),
@@ -161,6 +271,9 @@ pub struct Game {
     pub time: GameTime,
     /// The game time was last set by hand: no report has come since.
     pub time_set: bool,
+    /// How this game is played (#289), and the venue's own formats beside those built in.
+    pub format: Format,
+    pub formats: Vec<Format>,
     /// The match data, once its adapter gave some for this game.
     record: Option<Record>,
     /// What OVR's last page says of the game time, whichever adapter feeds it.
@@ -202,25 +315,12 @@ pub struct Game {
 pub const GAMES_FOR_MS: u64 = 60_000;
 
 /// Seconds of `mm:ss`.
-fn secs(clock: &str) -> u32 {
+pub(crate) fn secs(clock: &str) -> u32 {
     clock.split_once(':').map_or(0, |(m, s)| m.parse::<u32>().unwrap_or(0) * 60 + s.parse::<u32>().unwrap_or(0))
 }
 
 fn mmss(secs: u32) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
-}
-
-/// What screens show as the period: 1–3, `OT` from the 4th on (0 before the game).
-fn period_label(p: u32) -> Value {
-    if p >= 4 { "OT".into() } else { p.into() }
-}
-
-/// The site shows the time within the period over the score; the events run over the whole game. A clock that is
-/// before the period's start is within the period, and the periods before it are added.
-fn total_clock(period: u32, clock: &str) -> String {
-    let start = period.saturating_sub(1).min(3) * PERIOD;
-    let s = secs(clock);
-    if s < start { mmss(start + s) } else { clock.to_string() }
 }
 
 /// A team by hand, as `MATCH SET` changes it: a name (trimmed, at most 40 characters; empty takes the team off)
@@ -263,8 +363,33 @@ impl Game {
         m.extend(link);
         m.insert("updated".into(), page.and_then(|p| p.updated.clone()).into());
         m.insert("stats".into(), self.record.as_ref().and_then(|r| r.stats.as_ref()).map_or(Value::Null, ovr::Stats::json));
+        m.insert("formats".into(), self.all_formats());
         m.insert("events".into(), self.events().iter().map(|e| self.event_json(e)).collect::<Vec<_>>().into());
         Value::Object(m)
+    }
+
+    /// Every format there is, those built in first, each with whether it is one.
+    fn all_formats(&self) -> Value {
+        let one = |f: &Format, built_in: bool| {
+            let mut v = Value::from(f.clone());
+            v["built_in"] = built_in.into();
+            v
+        };
+        Format::built_in().iter().map(|f| one(f, true)).chain(self.formats.iter().map(|f| one(f, false))).collect::<Vec<_>>().into()
+    }
+
+    /// This game is played so from now on. The game goes on where it is: an overtime stays one, and what OVR has
+    /// said is read again with the new format, unless the game time was set by hand since.
+    pub fn play_as(&mut self, f: Format) -> Vec<Event> {
+        let (link, before) = (self.link(), self.shown());
+        let was = std::mem::replace(&mut self.format, f);
+        if self.time.period > was.periods {
+            self.time.period = self.time.period - was.periods + self.format.periods;
+        }
+        if let Some(page) = &self.page {
+            self.ovr_time = Some(GameTime::from_ovr(page, None, &self.format));
+        }
+        self.take_ovr(&link, &before, !self.time_set, false)
     }
 
     fn events(&self) -> &[ovr::Event] {
@@ -328,8 +453,8 @@ impl Game {
             .collect();
         let record = self.record.as_ref().filter(|_| self.matchdata == Some(DataAdapter::Ovr)).map(|r| r.score);
         json!({
-            "score": score(t.score), "period": period_label(t.period), "clock": t.clock, "left": t.left().map(mmss),
-            "running": t.running, "overtime": t.overtime.map(mmss), "final": t.final_,
+            "score": score(t.score), "period": self.format.label(t.period), "clock": t.clock, "left": t.left(&self.format).map(mmss),
+            "running": t.running, "overtime": t.overtime(&self.format).map(mmss), "final": t.final_, "format": self.format,
             "timeouts": score(t.timeouts), "penalties": penalties,
             "home": team(self.team(true)), "away": team(self.team(false)),
             "gametime": {"adapter": self.gametime, "state": self.state_of(self.gametime == Some(TimeAdapter::Ovr), self.ovr_time.is_some())},
@@ -425,6 +550,35 @@ impl Game {
                 if *g != self.game {
                     events = self.switch(g.clone());
                 }
+                Reply::Ok
+            }
+            MatchOp::Formats => Reply::One(json!({"format": self.format, "formats": self.all_formats()}).to_string()),
+            MatchOp::UseFormat(name) => {
+                let f = Format::built_in().into_iter().chain(self.formats.iter().cloned()).find(|f| f.is(name)).ok_or(404u16)?;
+                events = self.play_as(f);
+                Reply::Ok
+            }
+            MatchOp::SaveFormat(f) => {
+                if !f.good() || Format::built_in().iter().any(|b| b.is(&f.name)) {
+                    return Err(403);
+                }
+                match self.formats.iter().position(|o| o.is(&f.name)) {
+                    Some(i) => self.formats[i] = f.clone(),
+                    None if self.formats.len() >= 30 => return Err(403),
+                    None => self.formats.push(f.clone()),
+                }
+                events = vec![ev("MATCHFORMATS", json!({"formats": self.all_formats()}))];
+                events.extend(self.play_as(f.clone()));
+                Reply::Ok
+            }
+            MatchOp::RemoveFormat(name) => {
+                if Format::built_in().iter().any(|b| b.is(name)) {
+                    return Err(403);
+                }
+                // A game that is played so goes on so.
+                let at = self.formats.iter().position(|f| f.is(name)).ok_or(404u16)?;
+                self.formats.remove(at);
+                events = vec![ev("MATCHFORMATS", json!({"formats": self.all_formats()}))];
                 Reply::Ok
             }
             MatchOp::GameTime(a) => {
@@ -526,7 +680,7 @@ impl Game {
         self.fails = 0;
         let (link, before) = (self.link(), self.shown());
         self.connected = true;
-        self.ovr_time = Some(GameTime::from_ovr(&page, self.ovr_time.as_ref()));
+        self.ovr_time = Some(GameTime::from_ovr(&page, self.ovr_time.as_ref(), &self.format));
         self.page = Some(page);
         self.hand_set = (false, false);
         self.take_ovr(&link, &before, true, true)
@@ -621,11 +775,12 @@ mod tests {
     #[test]
     fn the_clock_runs_over_the_whole_game() {
         // The site's clock within the 2nd period, and one already over the whole game.
-        assert_eq!(total_clock(2, "07:00"), "27:00");
-        assert_eq!(total_clock(2, "27:00"), "27:00");
-        assert_eq!(total_clock(1, "09:30"), "09:30");
-        assert_eq!(total_clock(4, "02:10"), "62:10");
-        assert_eq!((period_label(0), period_label(3), period_label(4), period_label(5)), (json!(0), json!(3), json!("OT"), json!("OT")));
+        let f = Format::default();
+        assert_eq!(f.total_clock(2, "07:00"), "27:00");
+        assert_eq!(f.total_clock(2, "27:00"), "27:00");
+        assert_eq!(f.total_clock(1, "09:30"), "09:30");
+        assert_eq!(f.total_clock(4, "02:10"), "62:10");
+        assert_eq!((f.label(0), f.label(3), f.label(4), f.label(5)), (json!(0), json!(3), json!("OT"), json!("OT")));
     }
 
     /// Requirements: RP-86.
@@ -788,12 +943,36 @@ mod tests {
         assert_eq!((g.on(), g.polling(), g.json()["on"].clone()), (true, false, json!(true)));
     }
 
+    /// Requirements: RP-151.
+    #[test]
+    fn a_game_is_played_as_its_format_says() {
+        let [_, f14, youth] = Format::built_in();
+        assert_eq!((f14.label(2), f14.label(3)), (json!(2), json!("OT")));
+        assert_eq!((youth.total_clock(2, "05:00"), f14.total_clock(3, "01:10")), ("20:00".into(), "41:10".into()));
+        let t = |period, clock: &str| GameTime { period, clock: Some(clock.into()), ..GameTime::default() };
+        assert_eq!(t(2, "20:00").left(&youth), Some(600));
+        assert_eq!(t(3, "41:10").left(&f14), None, "an overtime nobody has said the length of");
+        assert_eq!(t(3, "41:10").left(&Format { overtime: Overtime::Length(300), ..f14.clone() }), Some(230));
+        // OVR's overtime comes after the format's last period, and is read again when the format is chosen later.
+        let mut g = from_ovr();
+        g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
+        g.page("1", Page { period: Some(ovr::OVERTIME), clock: Some("01:10".into()), score: Some((1, 1)), ..Page::default() });
+        assert_eq!((g.info()["period"].clone(), g.info()["clock"].clone()), (json!("OT"), json!("61:10")));
+        g.apply(&MatchOp::UseFormat("f14".into())).unwrap();
+        assert_eq!((g.time.period, g.info()["period"].clone(), g.info()["clock"].clone()), (3, json!("OT"), json!("41:10")));
+        // By hand since: what was set stays.
+        g.apply(&MatchOp::Set(MatchSet { period: Some(2), clock: Some("30:00".into()), ..MatchSet::default() })).unwrap();
+        g.apply(&MatchOp::UseFormat("Seniors".into())).unwrap();
+        assert_eq!((g.time.period, g.time.clock.as_deref()), (2, Some("30:00")));
+        assert!(serde_json::from_value::<Format>(json!({"name": "x", "periods": 9, "length": "20:00", "intermission": "15:00"})).is_err());
+    }
+
     /// The model is shaped by what a score table sends, a period counted down; OVR and a total clock fill the same.
     /// Requirements: RP-114.
     #[test]
     fn the_time_left_in_the_period_comes_from_the_total_clock() {
         let left = |period, clock: Option<&str>, overtime| {
-            GameTime { period, clock: clock.map(String::from), overtime, ..GameTime::default() }.left().map(mmss)
+            GameTime { period, clock: clock.map(String::from), overtime, ..GameTime::default() }.left(&Format::default()).map(mmss)
         };
         assert_eq!(left(1, Some("00:00"), None).as_deref(), Some("20:00"));
         assert_eq!(left(2, Some("27:00"), None).as_deref(), Some("13:00"));

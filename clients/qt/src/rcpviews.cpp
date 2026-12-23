@@ -1171,12 +1171,68 @@ void RcpViews::changeScore(const QString &side, int delta) {
     });
 }
 
+static QVariantMap formatRow(const QJsonObject &o) {
+    const GameFormat f = gameFormat(o);
+    const auto min = [](int s) { return QString::number(s / 60); };
+    const QString name = o.value("name").toString();
+    return {{"name", name}, {"label", QString("%1 %2 × %3").arg(name).arg(f.periods).arg(f.length / 60)}, {"says", formatSays(f)}, {"own", !o.value("built_in").toBool()},
+            {"periods", f.periods}, {"minutes", min(f.length)}, {"breakMinutes", min(f.intermission)}, {"overMinutes", f.overtime > 0 ? min(f.overtime) : QString()},
+            {"overtime", o.value("overtime").toString()}, {"shootout", f.shootout}};
+}
+
+QVariantList RcpViews::formats() const {
+    QVariantList all;
+    for (const QJsonValue &v : m_game->match().value("formats").toArray())
+        all << formatRow(v.toObject());
+    return all;
+}
+
+QVariantMap RcpViews::format() const {
+    const QJsonObject o = m_game->match().value("format").toObject();
+    if (o.isEmpty())
+        return {};
+    QVariantMap row = formatRow(o);
+    // one that is taken from the list is still what this game is played as; it is no longer there to change
+    const QVariantList all = formats();
+    row["own"] = std::any_of(all.begin(), all.end(), [&](const QVariant &v) { return v.toMap().value("name") == row["name"] && v.toMap().value("own").toBool(); });
+    return row;
+}
+
+void RcpViews::useFormat(const QString &name) {
+    send("MATCH FORMAT USE " + RcpLine::quote(name), "Game format", [this](const RcpMessage &m) {
+        if (!m.ok())
+            emit toast("Game format: " + reason(m));
+    });
+}
+
+void RcpViews::saveFormat(const QString &name, int periods, int minutes, int breakMinutes, int over, bool shootout) {
+    const QString o = over < 0 ? QString("OPEN") : over == 0 ? QString("NONE") : QString("%1:00").arg(over);
+    send(QString("MATCH FORMAT SAVE %1 PERIODS %2 LENGTH %3:00 INTERMISSION %4:00 OVERTIME %5 SHOOTOUT %6")
+             .arg(RcpLine::quote(name)).arg(periods).arg(minutes).arg(breakMinutes).arg(o, shootout ? "ON" : "OFF"),
+         "Game format", [this](const RcpMessage &m) {
+             if (!m.ok())
+                 emit toast(m.code == 403 ? QString("Game format: that name is one of the server's own, or a time is out of range") : "Game format: " + reason(m));
+         });
+}
+
+void RcpViews::removeFormat(const QString &name) {
+    send("MATCH FORMAT REMOVE " + RcpLine::quote(name), "Game format", [this](const RcpMessage &m) {
+        if (!m.ok())
+            emit toast("Game format: " + reason(m));
+    });
+}
+
+QString RcpViews::nextPeriod() const {
+    const GameFormat f = gameFormat(m_game->match().value("format").toObject());
+    const int next = RcpRules::nextPeriod(m_game->match().value("period"), f);
+    return !next ? QString() : next > f.periods ? QString("Overtime") : QString("Next period");
+}
+
 void RcpViews::periodNext() {
-    const QJsonValue p = m_game->match().value("period");
-    if (p.isString())
-        return; // overtime: no further
-    const int next = p.toInt() + 1;
-    send(QString("MATCH SET PERIOD %1").arg(std::min(next, 4)), "Period", [this](const RcpMessage &m) {
+    const int next = RcpRules::nextPeriod(m_game->match().value("period"), gameFormat(m_game->match().value("format").toObject()));
+    if (!next)
+        return;
+    send(QString("MATCH SET PERIOD %1").arg(next), "Period", [this](const RcpMessage &m) {
         if (!m.ok())
             emit toast("Period: " + reason(m));
     });
