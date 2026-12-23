@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `97429f7` (2026-12-23).
+The steps are written for main at `ed99a20` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `97429f7` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `ed99a20` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -266,15 +266,16 @@ Needs: the standard game.
 
 ### A9. Score and teams by hand
 
-Covers: DC-46, DC-81, RP-43, RP-86
+Covers: DC-24, DC-46, DC-81, RP-43, RP-86
 Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data **Off**.
 
 1. In **Sessions**, write two teams under **Teams**. Leave the second short name empty. Press **Use these teams**. → "Teams set".
    The short name is made for you.
 2. Open **In-game**. → The strip at the bottom shows both short names, 0–0 and "By hand".
 3. Click the strip. → A small box opens. Press **+** for home twice and **−** once. → 1–0.
-4. Press **Next period**, then **Done**. → "Period 1". While the box is open, do not press Esc: it stops the arena's music and
-   leaves the box open (known fault, [#216](https://github.com/fa1k3n/ovdj/issues/216)).
+4. Press **Next period**, then **Done**. → "Period 1".
+5. Start a song and click the strip again. Press **Esc**. → The box closes, and the music goes on. Press **Esc** again. → The music
+   stops.
 
 ### A10. The Set list: covers and playback
 
@@ -704,7 +705,7 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 
 ### A38. A goal song hands over to the break music
 
-Covers: DC-97, DC-98, DC-99, RP-136
+Covers: DC-97, DC-98, DC-99, DC-102, RP-136
 Needs: the standard game. When a shortcut has no songs left, click a song on its lane in **Set list**: that one is next.
 
 1. Look at **Hand over** in **In-game**, above **Stop music**. → It is gray and says "Nothing plays". Press **Home goal**. → "No
@@ -720,7 +721,9 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
 6. In **Set list**, look at the lane **Home goal**, in the covers and in the timeline. → A small arrow beside its name. Hold the
    mouse over it. → "To Break music, a crossfade".
 7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → Hand over is gray and says "Break music has
-   no song to play". The song ends as usual, and a message says that there is nothing to go over to.
+   no song to play". The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
+   **Media**. → The bar still says it. Click it. → It is gone. Restart Puckspin. → A screen that starts later shows the last one again.
+   Click it away.
 8. Put songs on Break music. In **Game type**, press **Save as…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
    over to**. → "unsaved changes". Load **UAT hand over** again. → Home goal goes over to Break music.
 9. Restart the box. → It still does. Choose **Nothing**.
@@ -754,7 +757,7 @@ Needs: A38, a sound on **Crowd SFX** and a song on **Penalty**.
 2. In **In-game**, press **Home goal**. → The goal song, the crowd and the penalty song start together. None of them stops another.
 3. Press **Penalty**. → Only that one stops. Press **Stop music**. → All go silent.
 4. Press **Home goal** again. → The crowd sounds again: a sound effect keeps its sound. Penalty had only one song, so the other
-   two start without it. A message says "Penalty did not start with Home goal: it has no song to play".
+   two start without it. The bar at the top says "Penalty did not start with Home goal: it has no song to play". Click it. → Gone.
 5. In **Game type**, press **Crowd SFX** and **Penalty** under **A press also starts** again. → Neither is lit. Home goal starts
    alone.
 
@@ -1060,12 +1063,12 @@ Needs: an iPhone or iPad with Safari, or Android with Chrome.
 
 ### C10. Hand over from the screen **[HW]**
 
-Covers: RW-34
+Covers: RW-34, RW-35
 Needs: C1. On the desk, Home goal goes over to Break music, and a press of it also starts Crowd SFX and Penalty (A38, A40). Take
 all songs off **Penalty**.
 
 1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
-2. Press **Home goal**. → The song and the crowd start together. A message says that Penalty did not start. The shortcut has a small
+2. Press **Home goal**. → The song and the crowd start together. A bar at the top says that Penalty did not start, until you press it. The shortcut has a small
    arrow, and Break music says **NEXT**.
 3. Read **Hand over**. → "To Break music", and how, the same as on the desk. Press it. → The song goes over, and the desk shows it
    too.
