@@ -173,6 +173,8 @@ public:
     /// Space (#152): what a press of the playing shortcut does, so it follows the lane's Stop switch; after a stop, the
     /// next Space plays that lane's next song.
     Q_INVOKABLE void space();
+    /// The song of `addr` that was stopped and still fades out, else nothing (#266).
+    QString leaving(const QString &addr) const;
     /// A click on a Game sheet row: strikes it through (MATCH READ for an event, a mark here for a line-up row).
     Q_INVOKABLE void clickRow(const QString &key);
     /// A struck row held 3 s: undone.
@@ -300,6 +302,13 @@ private:
     };
     QHash<QString, Pos> m_pos;
     QHash<QString, qint64> m_from; // a song told of before it begins (`in`): when it does
+    /// A song that was stopped and is heard until it has faded out (#266): the shortcut shows it as long.
+    struct Leaving {
+        QString clip;
+        qint64 until = 0;
+        double fill = 0;
+    };
+    QHash<QString, Leaving> m_leaving;
     QJsonObject m_match;
     qint64 m_matchAt = 0;
     QJsonObject m_ovr; // on, game, polling, connected, last_update (the server's OVR connection, #40)

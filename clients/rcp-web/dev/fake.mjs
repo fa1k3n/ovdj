@@ -198,10 +198,10 @@ function setFeeds(f) {
 }
 const setOvr = on => setFeeds(on ? { gametime: 'ovr', matchdata: 'ovr' } : { gametime: null, matchdata: null });   // of both, for /fake/ovr?on=
 
-function endLane(a, reason) {
+function endLane(a, reason, fade = 0) {
   const [c, l] = a.split('-'); const ln = channels[c].layers[l];
   if (!ln.foreground) return;
-  event('END', { layer: a, clip: ln.foreground.clip, reason });
+  event('END', { layer: a, clip: ln.foreground.clip, reason, ...(fade > 0 && !ln.foreground.paused ? { fade } : {}) });
   ln.played.unshift({ clip: ln.foreground.clip }); ln.foreground = null; delete started[a];
   if (ln.loop && !ln.background) { ln.background = { clip: ln.played.pop().clip, seek: 0 }; event('LOADBG', { layer: a, ...ln.background, hot: true }); }
   event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played });
@@ -391,7 +391,7 @@ function run(c, p) {
       lastStop = p.join(' ');
       setTimeout(() => {
         if (ln.suspended) { event('END', { layer: a, clip: ln.suspended.clip, reason: 'STOPPED' }); ln.played.unshift({ clip: ln.suspended.clip }); ln.suspended = null; event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
-        else endLane(a, 'STOPPED');
+        else endLane(a, 'STOPPED', p[2] === 'MIX' ? +p[3] : 0);
       });
       return [ok(202)];
     }

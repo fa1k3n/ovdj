@@ -625,9 +625,13 @@ class Puckspin:
         return f"{self.host}:{self.rcp_port}"
 
     @keyword
-    def client_opened_page(self):
-        """The last web page the client would have opened in the browser (the client opens none under test)."""
-        return self._call("state")["opened"]
+    def client_opened_page(self, timeout="5s"):
+        """The last web page the client would have opened in the browser (the client opens none under test). It waits for one:
+        a login's address comes from the server, later on a busy computer."""
+        def check():
+            page = self._call("state")["opened"]
+            return bool(page), page
+        return self._wait("no page was opened", check, timeout)
 
     @keyword
     def take_screenshot(self, name="screenshot", item=""):

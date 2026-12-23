@@ -21,6 +21,8 @@ var paths = {
     carry: "M5 4v16M10 6l10 6-10 6z",
     // plays on by itself
     goeson: "M4 6l8 6-8 6zM12 6l8 6-8 6z",
+    // it waits for a press: a finger
+    press: "M9 13V5.500a1.500 1.500 0 0 1 3 0V11l5 1.200a2 2 0 0 1 1.500 2.300L17.800 20H10.500L6.300 15a1.400 1.400 0 0 1 2.200-1.700zM6 6a4.500 4.500 0 0 1 9 0",
     covers: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
     timeline: "M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4",
     whistle: "M3 10h9a5 5 0 1 1-5 5" + circle(12, 15, 1.4) + "M8 10V7h4",
