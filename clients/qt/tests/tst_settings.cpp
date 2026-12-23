@@ -18,6 +18,7 @@ private slots:
         Settings s;
         QCOMPARE(s.skin(), "dark");
         QVERIFY(!s.fullScreen());
+        QVERIFY(!s.tourSeen()); // a new user gets the tour (#295)
         QVERIFY(s.covers());
         QCOMPARE(s.rcpAddress(), Settings::DefaultRcp);
         QVERIFY(!s.deck());
@@ -37,6 +38,7 @@ private slots:
             QSignalSpy skin(&s, &Settings::skinChanged);
             s.setSkin("light");
             s.setFullScreen(true);
+            s.setTourSeen(true);
             s.setCovers(false);
             s.setSetupTab("deck");
             s.setSetupTab("cellar"); // no such tab
@@ -51,6 +53,7 @@ private slots:
         Settings again;
         QCOMPARE(again.skin(), "light");
         QVERIFY(again.fullScreen());
+        QVERIFY(again.tourSeen());
         QVERIFY(!again.covers());
         QCOMPARE(again.setupTab(), "deck");
         QVERIFY(!again.mediaLanes());
