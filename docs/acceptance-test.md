@@ -878,7 +878,7 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 
 ---
 
-### A45. In Swedish and in English
+### A46. In Swedish and in English
 
 Covers: DC-110, RP-147
 Needs: the standard game.
@@ -1706,7 +1706,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A42 | A private session | laptop | |
 | A43 | Arrange In-game yourself | laptop | |
 | A44 | The update from Puckspin to OV DJ Desktop | a computer with Puckspin [HW] | |
-| A45 | In Swedish and in English | laptop | |
+| A46 | In Swedish and in English | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
