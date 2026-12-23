@@ -68,12 +68,12 @@ void RcpViews::send(const QString &cmd, const QString &what, Then then) {
             refusal(m, what);
     });
     if (id.isEmpty())
-        emit toast(what + ": not connected to the server");
+        emit toast(tr("%1: not connected to the server").arg(what));
 }
 
 void RcpViews::refusal(const RcpMessage &m, const QString &what) {
     if (m.code == 503)
-        emit toast("This screen may not do that (pair it with the server)");
+        emit toast(tr("This screen may not do that (pair it with the server)"));
     else if (!m.ok())
         emit toast(QString("%1: %2").arg(what, reason(m)));
 }
@@ -230,7 +230,7 @@ QVariantMap RcpViews::teams() const {
 QVariantMap RcpViews::ovr() const {
     const QJsonObject o = m_game->ovr();
     const QString game = o.value("game").toString();
-    QString text = QStringLiteral("No game chosen");
+    QString text = tr("No game chosen");
     for (const QJsonValue &v : m_gameRows)
         if (v.toObject().value("id").toString() == game && !game.isEmpty()) {
             const QJsonObject g = v.toObject();
@@ -238,9 +238,9 @@ QVariantMap RcpViews::ovr() const {
                                                      g.value("arena").toString());
         }
     const QVariantMap t = teams();
-    if (text.startsWith("No game") && !game.isEmpty())
+    if (text == tr("No game chosen") && !game.isEmpty())
         text = o.value("connected").toBool() && !t.value("home").toString().isEmpty() ? QString("%1 – %2").arg(t.value("home").toString(), t.value("away").toString())
-                                                                                     : QString("Game %1").arg(game);
+                                                                                     : tr("Game %1").arg(game);
     const Feed time = feedOf(m_game->match(), o, "gametime"), data = feedOf(m_game->match(), o, "matchdata");
     return {{"on", o.value("on").toBool()},
             {"game", game},
@@ -270,17 +270,17 @@ void RcpViews::buildGames() {
 }
 
 void RcpViews::loadGames() {
-    m_gamesNote = "Reading today's games …";
+    m_gamesNote = tr("Reading today's games …");
     emit gamesChanged();
-    send("MATCH GAMES", "Games", [this](const RcpMessage &m) {
+    send("MATCH GAMES", tr("Games"), [this](const RcpMessage &m) {
         if (!m.ok()) {
-            m_gamesNote = m.code == 501 ? QString("This server reads no game list (it is built without OVR).")
-                        : m.code == 503 ? QString("This screen may not do that (pair it with the server)")
-                                        : QString("No game list: %1").arg(reason(m));
+            m_gamesNote = m.code == 501 ? tr("This server reads no game list (it is built without OVR).")
+                        : m.code == 503 ? tr("This screen may not do that (pair it with the server)")
+                                        : tr("No game list: %1").arg(reason(m));
             m_gameRows = {};
         } else {
             m_gameRows = QJsonDocument::fromJson(m.body.value(0).toUtf8()).array();
-            m_gamesNote = m_gameRows.isEmpty() ? QString("No games today.") : QString();
+            m_gamesNote = m_gameRows.isEmpty() ? tr("No games today.") : QString();
         }
         m_games.clear();
         buildGames();
@@ -291,17 +291,17 @@ void RcpViews::loadGames() {
 
 void RcpViews::chooseGame(const QString &id) {
     if (!id.isEmpty())
-        send("MATCH GAME " + RcpLine::quote(id), "Choose game");
+        send("MATCH GAME " + RcpLine::quote(id), tr("Choose game"));
 }
 
 void RcpViews::setFeed(const QString &section, const QString &adapter) {
     if (section != "gametime" && section != "matchdata")
         return;
-    send("MATCH " + section.toUpper() + " " + adapter.toUpper(), section == "gametime" ? "Game time" : "Match data", [this, adapter](const RcpMessage &m) {
+    send("MATCH " + section.toUpper() + " " + adapter.toUpper(), section == "gametime" ? tr("Game time") : tr("Match data"), [this, adapter](const RcpMessage &m) {
         if (m.code == 501)
-            emit toast("This server is built without OVR");
+            emit toast(tr("This server is built without OVR"));
         else if (!m.ok())
-            emit toast("Game time and match data: " + reason(m));
+            emit toast(tr("Game time and match data: %1").arg(reason(m)));
         else if (adapter == "ovr" && m_game->ovr().value("game").toString().isEmpty())
             loadGames(); // no game chosen: the day's games, to pick one
     });
@@ -322,12 +322,12 @@ QVariantMap RcpViews::points() const {
 void RcpViews::sendPoints(const QString &clip, const QString &which, qint64 ms) {
     if (clip.isEmpty())
         return;
-    send(QString("POINTS %1 %2 %3").arg(RcpLine::quote(clip), which, ms > 0 ? QString::number(ms) : QString("NONE")), which == "IN" ? "In point" : "Out point",
+    send(QString("POINTS %1 %2 %3").arg(RcpLine::quote(clip), which, ms > 0 ? QString::number(ms) : QString("NONE")), which == "IN" ? tr("In point") : tr("Out point"),
          [this, which](const RcpMessage &m) {
              if (m.code == 403)
-                 emit toast(which == "IN" ? QString("The in point comes before the out point") : QString("The out point comes after the in point"));
+                 emit toast(which == "IN" ? tr("The in point comes before the out point") : tr("The out point comes after the in point"));
              else if (!m.ok())
-                 emit toast("Points: " + reason(m));
+                 emit toast(tr("Points: %1").arg(reason(m)));
          });
 }
 
@@ -346,11 +346,11 @@ void RcpViews::setPoints(const QString &clip, double in, double out) {
     if (length > 0 && b >= length - 50)
         b = 0;
     auto ms = [](qint64 v) { return v > 0 ? QString::number(v) : QString("NONE"); };
-    send(QString("POINTS %1 IN %2 OUT %3").arg(RcpLine::quote(clip), ms(a), ms(b)), "In and out", [this](const RcpMessage &m) {
+    send(QString("POINTS %1 IN %2 OUT %3").arg(RcpLine::quote(clip), ms(a), ms(b)), tr("In and out"), [this](const RcpMessage &m) {
         if (m.code == 403)
-            emit toast("The in point comes before the out point");
+            emit toast(tr("The in point comes before the out point"));
         else if (!m.ok())
-            emit toast("Points: " + reason(m));
+            emit toast(tr("Points: %1").arg(reason(m)));
     });
 }
 
@@ -378,12 +378,12 @@ void RcpViews::setGain(const QString &clip, double db) {
         a.db = db;
         ++a.open;
     }
-    send(cmd, "Level", [this, clip](const RcpMessage &m) {
+    send(cmd, tr("Level"), [this, clip](const RcpMessage &m) {
         const auto a = m_askedGains.find(clip);
         // the event follows the answer; none does when it was refused, or was that already
         if (a != m_askedGains.end() && --a->open <= 0 && (!m.ok() || qFuzzyCompare(1 + a->db, 1 + m_game->gains().value(clip).toDouble())))
             m_askedGains.erase(a);
-        refusal(m, "Level");
+        refusal(m, tr("Level"));
     });
 }
 
@@ -426,7 +426,7 @@ QList<LaneMix> RcpViews::mixesOf(const QString &addr) const { return laneMixes(l
 void RcpViews::makeMixNext(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix >= 0 && mix < all.size() && all[mix].st != "p" && all[mix].st != "n")
-        send(QString("CUE %1 %2").arg(addr).arg(all[mix].first + 1), "Next");
+        send(QString("CUE %1 %2").arg(addr).arg(all[mix].first + 1), tr("Next"));
 }
 
 void RcpViews::moveMix(const QString &addr, int mix, const QString &to, int before) {
@@ -444,7 +444,7 @@ void RcpViews::moveMix(const QString &addr, int mix, const QString &to, int befo
         c += QString(" COUNT %1").arg(m.size);
     if (addr != to)
         c += " TO " + to;
-    send(c, "Move");
+    send(c, tr("Move"));
 }
 
 int RcpViews::placeBefore(const QString &addr, int mix) const {
@@ -459,7 +459,7 @@ QString RcpViews::laneLeft(const QString &addr) const {
         return {};
     // it goes down while the lane plays for the arena, and in the pause before its next song
     const bool runs = fg.isEmpty() ? l.value("delay").isDouble() : !fg.value("paused").toBool() && !fg.value("preview").toBool();
-    return mmss(std::max<qint64>(0, left.toInteger() - (runs ? m_game->sinceRead() : 0))) + " left";
+    return tr("%1 left").arg(mmss(std::max<qint64>(0, left.toInteger() - (runs ? m_game->sinceRead() : 0))));
 }
 
 QString RcpViews::laneNote(const QString &addr, bool brief) const {
@@ -467,15 +467,15 @@ QString RcpViews::laneNote(const QString &addr, bool brief) const {
     if (mixes.isEmpty())
         return {};
     const bool many = std::any_of(mixes.begin(), mixes.end(), [](const LaneMix &m) { return m.size > 1; });
-    const QString what = many ? QStringLiteral("mix") : QStringLiteral("song"), more = many ? QStringLiteral("es") : QStringLiteral("s");
-    QStringList out{QString("%1 %2%3").arg(mixes.size()).arg(what, mixes.size() == 1 ? QString() : more)};
+    const auto n = mixes.size();
+    QStringList out{many ? (n == 1 ? tr("1 mix") : tr("%1 mixes").arg(n)) : n == 1 ? tr("1 song") : tr("%1 songs").arg(n)};
     const QJsonObject l = lane(addr), time = l.value("time").toObject(), fg = l.value("foreground").toObject();
     if (time.isEmpty())
         return out.first(); // a server from before #135
     out << (time.value("about").toBool() ? QStringLiteral("≈ ") : QString()) + mmss(time.value("total").toInteger());
     const bool sounds = !fg.isEmpty() && !fg.value("preview").toBool();
     if (time.value("left").isNull())
-        out << "loops";
+        out << tr("loops");
     else if (!sounds && time.value("left").toInteger() < time.value("total").toInteger())
         out << laneLeft(addr).replace(' ', QChar::Nbsp); // never "1:00" on one line and "left" on the next
     if (brief && out.size() > 2)
@@ -487,12 +487,12 @@ void RcpViews::removeMix(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p")
         return;
-    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(all[mix].first + 1) + (all[mix].size > 1 ? QString(" COUNT %1").arg(all[mix].size) : QString()), "Remove");
+    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(all[mix].first + 1) + (all[mix].size > 1 ? QString(" COUNT %1").arg(all[mix].size) : QString()), tr("Remove"));
 }
 
 void RcpViews::dropSong(const QString &clip, const QString &to, int before) {
     if (!clip.isEmpty() && !lane(to).isEmpty())
-        send(QString("LOADBG %1 %2 PLAN %3").arg(to, RcpLine::quote(clip)).arg(placeBefore(to, before)), "Add");
+        send(QString("LOADBG %1 %2 PLAN %3").arg(to, RcpLine::quote(clip)).arg(placeBefore(to, before)), tr("Add"));
 }
 
 void RcpViews::lookUp(const QString &link) {
@@ -502,15 +502,15 @@ void RcpViews::lookUp(const QString &link) {
     m_link = l;
     m_linked.clear();
     emit linkedChanged();
-    send("STREAMING LINK " + RcpLine::quote(l), "Link", [this, l](const RcpMessage &m) {
+    send("STREAMING LINK " + RcpLine::quote(l), tr("Link"), [this, l](const RcpMessage &m) {
         if (l != m_link)
             return; // another one was written since
         if (!m.ok()) {
             m_link.clear();
-            emit toast(m.code == 503 ? QString("Spotify is off or not logged in on the server (Setup › Spotify)")
-                                     : m.code == 404 ? QString("Nothing found at that link")
-                                     : m.code == 403 ? QString("Not a link of a service the server knows")
-                                                     : QString("Link: ") + reason(m));
+            emit toast(m.code == 503 ? tr("Spotify is off or not logged in on the server (Setup › Spotify)")
+                                     : m.code == 404 ? tr("Nothing found at that link")
+                                     : m.code == 403 ? tr("Not a link of a service the server knows")
+                                                     : tr("Link: %1").arg(reason(m)));
             return;
         }
         for (const QJsonValue &v : QJsonDocument::fromJson(m.body.value(0).toUtf8()).array())
@@ -671,7 +671,7 @@ void RcpViews::setPart(const QString &addr, int entry, double start, double end)
         to = std::min(to, length);
     e["seek"] = std::max<qint64>(0, std::min(qRound64(start * 1000), to - 500));
     e["end"] = to;
-    replace(addr, entry, e, "Song");
+    replace(addr, entry, e, tr("Song"));
 }
 
 void RcpViews::setJoin(const QString &addr, int entry, const QString &kind, double sec) {
@@ -682,9 +682,9 @@ void RcpViews::setJoin(const QString &addr, int entry, const QString &kind, doub
     const QJsonObject before = entry > 1 ? all.at(entry - 2).toObject() : QJsonObject();
     const QJsonObject to = joinedBy(e, kind, qRound64(sec * 1000), before);
     if ((kind == "cut" || kind == "mix") && to.contains("delay"))
-        emit toast("Spotify plays one song at a time: a delay is what fits between two of its songs");
+        emit toast(tr("Spotify plays one song at a time: a delay is what fits between two of its songs"));
     else
-        replace(addr, entry, to, "Join");
+        replace(addr, entry, to, tr("Join"));
 }
 
 void RcpViews::cutSong(const QString &addr, int entry, double start, double at, double end) {
@@ -692,7 +692,7 @@ void RcpViews::cutSong(const QString &addr, int entry, double start, double at, 
     if (a.isEmpty() || at < start + 0.5 || at > end - 0.5)
         return; // too near an edge for a part of its own
     if (a.value("clip").toString().startsWith("spotify:")) {
-        emit toast("Spotify plays one song at a time: its songs cannot be cut in two");
+        emit toast(tr("Spotify plays one song at a time: its songs cannot be cut in two"));
         return;
     }
     QJsonObject b = a;
@@ -701,8 +701,8 @@ void RcpViews::cutSong(const QString &addr, int entry, double start, double at, 
     b["end"] = qRound64(end * 1000);
     a.remove("fade"); // the mix's end is the second part's
     b = joinedBy(b, "cut", 0, a);
-    send(loadAgain(addr, b, entry + 1), "Cut");
-    send(loadEdited(addr, a, entry), "Cut");
+    send(loadAgain(addr, b, entry + 1), tr("Cut"));
+    send(loadEdited(addr, a, entry), tr("Cut"));
 }
 
 void RcpViews::unmix(const QString &addr, int mix) {
@@ -718,14 +718,14 @@ void RcpViews::setFade(const QString &addr, int entry, double sec) {
     if (e.isEmpty())
         return;
     e["fade"] = std::max<qint64>(200, qRound64(sec * 1000));
-    replace(addr, entry, e, "Fade-out");
+    replace(addr, entry, e, tr("Fade-out"));
 }
 
 void RcpViews::moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined) {
     if (lane(to).isEmpty())
         return;
     for (const QString &c : RcpRules::moveAlone(addr, planOf(lane(addr)), entry, to, planOf(lane(to)), at, joined))
-        send(c, "Move");
+        send(c, tr("Move"));
 }
 
 void RcpViews::insertSong(const QString &clip, const QString &to, int at, bool joined) {
@@ -736,7 +736,7 @@ void RcpViews::insertSong(const QString &clip, const QString &to, int at, bool j
     QJsonObject e{{"clip", clip}};
     if (joined && at > 1)
         e = joinedBy(e, "cut", 0, all.at(at - 2).toObject());
-    send(loadAgain(to, e, at), "Add");
+    send(loadAgain(to, e, at), tr("Add"));
 }
 
 void RcpViews::removeAlone(const QString &addr, int entry) {
@@ -744,11 +744,11 @@ void RcpViews::removeAlone(const QString &addr, int entry) {
     const QJsonObject e = all.at(entry - 1).toObject(), next = all.at(entry).toObject();
     if (e.isEmpty())
         return;
-    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(entry), "Remove");
+    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(entry), tr("Remove"));
     if (next.value("auto").toBool()) {
         const QJsonObject to = joinedBy(next, e.value("auto").toBool() ? "cut" : "end", 0, entry > 1 ? all.at(entry - 2).toObject() : QJsonObject());
         if (to != next)
-            send(loadEdited(addr, to, entry), "Remove");
+            send(loadEdited(addr, to, entry), tr("Remove"));
     }
 }
 
@@ -759,17 +759,17 @@ void RcpViews::listen(const QString &addr, int entry, double sec) {
     // gets it by that. The other way round, the arena's ends first.
     if (m_game->listening() || m_game->headphones().value("from") == addr) {
         if (!previewClip(lane(addr)).isEmpty())
-            send(QString("STOP %1").arg(addr), "Stop preview");
+            send(QString("STOP %1").arg(addr), tr("Stop preview"));
         return m_game->hear(addr, entry, sec < 0 ? -1 : qRound64(sec * 1000));
     }
     QString c = QString("PLAY %1 PREVIEW PLAN %2").arg(addr).arg(entry);
     if (sec >= 0)
         c += QString(" SEEK %1").arg(qRound64(sec * 1000));
-    send(c, "Listen", [this](const RcpMessage &m) {
+    send(c, tr("Listen"), [this](const RcpMessage &m) {
         if (m.code == 404)
-            emit toast("Listen: that song is not in the music folder");
+            emit toast(tr("Listen: that song is not in the music folder"));
         else if (!m.ok())
-            emit toast("Listen: " + reason(m));
+            emit toast(tr("Listen: %1").arg(reason(m)));
     });
 }
 
@@ -809,22 +809,22 @@ QVariantList RcpViews::wavePart(const QString &clip, double from, double to, int
 
 void RcpViews::moveSong(const QString &addr, int from, int to) {
     if (from >= 1 && to >= 1 && from != to)
-        send(QString("MOVE %1 PLAN %2 %3").arg(addr).arg(from).arg(to), "Move");
+        send(QString("MOVE %1 PLAN %2 %3").arg(addr).arg(from).arg(to), tr("Move"));
 }
 
 void RcpViews::removeSong(const QString &addr, int entry) {
     if (entry >= 1)
-        send(QString("CLEAR %1 %2").arg(addr).arg(entry), "Remove");
+        send(QString("CLEAR %1 %2").arg(addr).arg(entry), tr("Remove"));
 }
 
 void RcpViews::newGame() {
-    send("SESSION RESTART", "New game", [this](const RcpMessage &m) {
+    send("SESSION RESTART", tr("New game"), [this](const RcpMessage &m) {
         if (m.code == 403)
-            emit toast("Stop the music first: a new game starts only while nothing plays");
+            emit toast(tr("Stop the music first: a new game starts only while nothing plays"));
         else if (!m.ok())
-            emit toast("New game: " + reason(m));
+            emit toast(tr("New game: %1").arg(reason(m)));
         else
-            emit toast("New game: every shortcut from its first song, 0–0");
+            emit toast(tr("New game: every shortcut from its first song, 0–0"));
     });
 }
 
@@ -837,27 +837,27 @@ bool RcpViews::add(const QString &addr, const QString &text) {
     const QString name = lane(addr).value("name").toString();
     if (t.startsWith("http", Qt::CaseInsensitive) || t.startsWith("spotify:", Qt::CaseInsensitive)) {
         // a track, an album or a playlist: its tracks, each added to the lane in order
-        send("STREAMING LINK " + RcpLine::quote(t), "Add", [this, addr, name](const RcpMessage &m) {
+        send("STREAMING LINK " + RcpLine::quote(t), tr("Add"), [this, addr, name](const RcpMessage &m) {
             if (!m.ok()) {
-                emit toast(m.code == 503 ? QString("Spotify is off or not logged in on the server (Setup › Spotify)")
-                                         : m.code == 404 ? QString("Nothing found at that link")
-                                         : m.code == 403 ? QString("Not a link of a service the server knows")
-                                                         : QString("Add: ") + reason(m));
+                emit toast(m.code == 503 ? tr("Spotify is off or not logged in on the server (Setup › Spotify)")
+                                         : m.code == 404 ? tr("Nothing found at that link")
+                                         : m.code == 403 ? tr("Not a link of a service the server knows")
+                                                         : tr("Add: %1").arg(reason(m)));
                 return;
             }
             const QJsonArray tracks = QJsonDocument::fromJson(m.body.value(0).toUtf8()).array();
             for (const QJsonValue &v : tracks)
-                send(QString("LOADBG %1 %2").arg(addr, RcpLine::quote(v.toObject().value("clip").toString())), "Add");
-            emit toast(QString("Added %1 to %2").arg(tracks.size() == 1 ? tracks[0].toObject().value("title").toString() : QString("%1 songs").arg(tracks.size()), name));
+                send(QString("LOADBG %1 %2").arg(addr, RcpLine::quote(v.toObject().value("clip").toString())), tr("Add"));
+            emit toast(tr("Added %1 to %2").arg(tracks.size() == 1 ? tracks[0].toObject().value("title").toString() : tr("%1 songs").arg(tracks.size()), name));
         });
         return true;
     }
     if (!m_client->clips().contains(t) && !m_client->venueClips().contains(t)) {
-        emit toast("Not a Spotify link or a song in the music folder");
+        emit toast(tr("Not a Spotify link or a song in the music folder"));
         return false;
     }
-    send(QString("LOADBG %1 %2").arg(addr, RcpLine::quote(t)), "Add", [this, t, name](const RcpMessage &m) {
-        emit toast(m.ok() ? QString("Added %1 to %2").arg(RcpClient::isVenue(t) ? songTitle(t) : title(t), name) : "Add: " + reason(m));
+    send(QString("LOADBG %1 %2").arg(addr, RcpLine::quote(t)), tr("Add"), [this, t, name](const RcpMessage &m) {
+        emit toast(m.ok() ? tr("Added %1 to %2").arg(RcpClient::isVenue(t) ? songTitle(t) : title(t), name) : tr("Add: %1").arg(reason(m)));
     });
     return true;
 }
@@ -872,7 +872,7 @@ QVariantList RcpViews::findSongs(const QString &text, int most) const {
         const QString hay = plain(c + " " + songTitle(c));
         if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
             continue;
-        out << QVariantMap{{"clip", c}, {"title", songTitle(c)}, {"folder", RcpClient::isVenue(c) ? QString("At the venue") : c.section('/', 0, -2)}, {"length", m_client->clipLength(c) / 1000.0}};
+        out << QVariantMap{{"clip", c}, {"title", songTitle(c)}, {"folder", RcpClient::isVenue(c) ? tr("At the venue") : c.section('/', 0, -2)}, {"length", m_client->clipLength(c) / 1000.0}};
         if (out.size() >= most)
             break;
     }
@@ -887,7 +887,7 @@ void RcpViews::nudgeStart(const QString &addr, const QString &clip, double delta
     const qint64 end = qint64(l.value("ends").toObject().value(clip).toDouble(double(length)));
     const qint64 to = nudged(now, qint64(deltaSec * 1000), length > 0 ? std::min(length, end) : end);
     if (to != now)
-        send(QString("START %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(to), "Start point");
+        send(QString("START %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(to), tr("Start point"));
 }
 
 double RcpViews::playhead(const QString &addr, const QString &clip) const {
@@ -902,11 +902,11 @@ double RcpViews::playhead(const QString &addr, const QString &clip) const {
 
 void RcpViews::preview(const QString &addr, const QString &clip) {
     if (!addr.isEmpty() && !clip.isEmpty())
-        send(QString("PLAY %1 %2 PREVIEW").arg(addr, RcpLine::quote(clip)), "Preview", [this](const RcpMessage &m) {
+        send(QString("PLAY %1 %2 PREVIEW").arg(addr, RcpLine::quote(clip)), tr("Preview"), [this](const RcpMessage &m) {
             if (m.code == 404)
-                emit toast("Preview: that song is not in the music folder");
+                emit toast(tr("Preview: that song is not in the music folder"));
             else if (!m.ok())
-                emit toast("Preview: " + reason(m));
+                emit toast(tr("Preview: %1").arg(reason(m)));
         });
 }
 
@@ -916,7 +916,7 @@ void RcpViews::stopPreview(const QString &addr) {
         return m_game->stopHearing();
     // a preview's end leaves the lane as it was: nothing goes to Played (RP-83)
     if (!addr.isEmpty() && !previewClip(lane(addr)).isEmpty())
-        send(QString("STOP %1").arg(addr), "Stop preview");
+        send(QString("STOP %1").arg(addr), tr("Stop preview"));
 }
 
 void RcpViews::nudgeEnd(const QString &addr, const QString &clip, double deltaSec) {
@@ -927,22 +927,22 @@ void RcpViews::nudgeEnd(const QString &addr, const QString &clip, double deltaSe
     const qint64 to = endNudged(now, qint64(deltaSec * 1000), start, length);
     if (to == now)
         return;
-    send(QString("ENDPOINT %1 %2 %3").arg(addr, RcpLine::quote(clip), to >= length ? QString("NONE") : QString::number(to)), "End point");
+    send(QString("ENDPOINT %1 %2 %3").arg(addr, RcpLine::quote(clip), to >= length ? QString("NONE") : QString::number(to)), tr("End point"));
 }
 
 void RcpViews::endAtPlayhead(const QString &addr, const QString &clip) {
     const double at = playhead(addr, clip);
     if (at < 0)
         return;
-    send(QString("ENDPOINT %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(at * 1000)), "End point", [this](const RcpMessage &m) {
+    send(QString("ENDPOINT %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(at * 1000)), tr("End point"), [this](const RcpMessage &m) {
         if (m.code == 403)
-            emit toast("The end comes after the start");
+            emit toast(tr("The end comes after the start"));
         else if (!m.ok())
-            emit toast("End point: " + reason(m));
+            emit toast(tr("End point: %1").arg(reason(m)));
     });
 }
 
-void RcpViews::clearEnd(const QString &addr, const QString &clip) { send(QString("ENDPOINT %1 %2 NONE").arg(addr, RcpLine::quote(clip)), "End point"); }
+void RcpViews::clearEnd(const QString &addr, const QString &clip) { send(QString("ENDPOINT %1 %2 NONE").arg(addr, RcpLine::quote(clip)), tr("End point")); }
 
 void RcpViews::startAtPlayhead(const QString &addr, const QString &clip) {
     const double at = playhead(addr, clip);
@@ -957,7 +957,7 @@ void RcpViews::startAtPlayhead(const QString &addr, const QString &clip) {
 
 void RcpViews::setStart(const QString &addr, const QString &clip, double sec) {
     if (!addr.isEmpty() && !clip.isEmpty())
-        send(QString("START %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(std::max(0.0, sec) * 1000)), "Start point");
+        send(QString("START %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(std::max(0.0, sec) * 1000)), tr("Start point"));
 }
 
 void RcpViews::setEnd(const QString &addr, const QString &clip, double sec) {
@@ -966,7 +966,7 @@ void RcpViews::setEnd(const QString &addr, const QString &clip, double sec) {
     if (sec * 1000 >= m_client->clipLength(clip) - 50)
         clearEnd(addr, clip);
     else
-        send(QString("ENDPOINT %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(sec * 1000)), "End point");
+        send(QString("ENDPOINT %1 %2 %3").arg(addr, RcpLine::quote(clip)).arg(qint64(sec * 1000)), tr("End point"));
 }
 
 void RcpViews::playFrom(const QString &addr, const QString &clip, double sec) {
@@ -976,9 +976,9 @@ void RcpViews::playFrom(const QString &addr, const QString &clip, double sec) {
     if (addr == m_game->ear() && playhead(addr, clip) < 0)
         m_game->hearSong(clip, ms);
     else if (playhead(addr, clip) >= 0)
-        send(QString("CALL %1 SEEK %2").arg(addr).arg(ms), "Play from here");
+        send(QString("CALL %1 SEEK %2").arg(addr).arg(ms), tr("Play from here"));
     else
-        send(QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(addr, RcpLine::quote(clip)).arg(ms), "Preview");
+        send(QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(addr, RcpLine::quote(clip)).arg(ms), tr("Preview"));
 }
 
 // ---------- A/B ----------
@@ -1030,22 +1030,22 @@ static QString sessionKey(const QString &name) { return name.toLower().remove(QR
 void RcpViews::sessionSave(const QString &name, bool overwrite) {
     const QString n = name.trimmed();
     const QString cmd = n.isEmpty() ? QString("SESSION SAVE") : "SESSION SAVE " + RcpLine::quote(n) + (overwrite ? " OVERWRITE" : "");
-    send(cmd, "Save", [this, n](const RcpMessage &m) {
+    send(cmd, tr("Save"), [this, n](const RcpMessage &m) {
         if (m.ok()) {
             const QString shown = n.isEmpty() ? m_game->session().value("name").toString() : n;
-            emit toast("Saved " + shown);
+            emit toast(tr("Saved %1").arg(shown));
             emit saved(shown);
             return;
         }
         const bool taken = std::any_of(m_client->sessions().begin(), m_client->sessions().end(),
                                        [&](const QString &s) { return sessionKey(s) == sessionKey(n); });
         if (m.code == 403 && taken) {
-            emit toast(QString("%1 exists: click again to replace it").arg(n));
+            emit toast(tr("%1 exists: click again to replace it").arg(n));
             emit nameTaken(n);
         } else if (m.code == 403) {
-            emit toast("A name has 1 to 60 characters, with a letter or a digit");
+            emit toast(tr("A name has 1 to 60 characters, with a letter or a digit"));
         } else {
-            emit toast("Save: " + reason(m));
+            emit toast(tr("Save: %1").arg(reason(m)));
         }
     });
 }
@@ -1053,29 +1053,29 @@ void RcpViews::sessionSave(const QString &name, bool overwrite) {
 void RcpViews::sessionLoad(const QString &name, bool fresh) {
     // with music playing the server refuses: the operator clicked twice, so it stops at once first (in order)
     for (const QString &c : stopNowCommands(m_game->channels()))
-        send(c, "Stop");
-    send("SESSION LOAD " + RcpLine::quote(name) + (fresh ? " FRESH" : ""), "Load", [this, name, fresh](const RcpMessage &m) {
+        send(c, tr("Stop"));
+    send("SESSION LOAD " + RcpLine::quote(name) + (fresh ? " FRESH" : ""), tr("Load"), [this, name, fresh](const RcpMessage &m) {
         if (m.ok())
-            emit toast(QString(fresh ? "New game from %1" : "Loaded %1").arg(name));
+            emit toast(QString(fresh ? tr("New game from %1") : tr("Loaded %1")).arg(name));
         else if (m.code == 403)
-            emit toast("Stop the music first: a session loads only while nothing plays");
+            emit toast(tr("Stop the music first: a session loads only while nothing plays"));
         else
-            emit toast("Load: " + reason(m));
+            emit toast(tr("Load: %1").arg(reason(m)));
     });
 }
 
 void RcpViews::setTeams(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode) {
-    send(teamsCommand(homeName, homeCode, awayName, awayCode), "Teams", [this](const RcpMessage &m) {
+    send(teamsCommand(homeName, homeCode, awayName, awayCode), tr("Teams"), [this](const RcpMessage &m) {
         if (!m.ok())
-            emit toast("Teams: " + reason(m));
+            emit toast(tr("Teams: %1").arg(reason(m)));
         else
-            emit toast("Teams set");
+            emit toast(tr("Teams set"));
     });
 }
 
 void RcpViews::sessionDelete(const QString &name) {
-    send("SESSION DELETE " + RcpLine::quote(name), "Delete", [this, name](const RcpMessage &m) {
-        emit toast(m.ok() ? "Deleted " + name : "Delete: " + reason(m));
+    send("SESSION DELETE " + RcpLine::quote(name), tr("Delete"), [this, name](const RcpMessage &m) {
+        emit toast(m.ok() ? tr("Deleted %1").arg(name) : tr("Delete: %1").arg(reason(m)));
     });
 }
 
@@ -1084,7 +1084,7 @@ void RcpViews::sessionDelete(const QString &name) {
 void RcpViews::spotifyLogin() {
     send("STREAMING SPOTIFY LOGIN", "Spotify", [this](const RcpMessage &m) {
         if (!m.ok()) {
-            emit toast(m.code == 503 ? QString("The server has no Spotify app set up") : "Spotify: " + reason(m));
+            emit toast(m.code == 503 ? tr("The server has no Spotify app set up") : tr("Spotify: %1").arg(reason(m)));
             return;
         }
         const QJsonObject o = m.json();
@@ -1097,9 +1097,9 @@ void RcpViews::spotifyLogin() {
 void RcpViews::spotifyCode(const QString &url) {
     send("STREAMING SPOTIFY CODE " + RcpLine::quote(url.trimmed()), "Spotify", [this](const RcpMessage &m) {
         if (m.code == 403)
-            emit toast("That is not the address of this login: log in again");
+            emit toast(tr("That is not the address of this login: log in again"));
         else if (!m.ok())
-            emit toast("Spotify: " + reason(m));
+            emit toast(tr("Spotify: %1").arg(reason(m)));
     });
 }
 
@@ -1111,9 +1111,9 @@ void RcpViews::changeScore(const QString &side, int delta) {
     if (side != "home" && side != "away")
         return;
     const int n = std::max(0, m_game->score().value(side).toInt() + delta);
-    send(QString("MATCH SET %1 %2").arg(side.toUpper()).arg(n), "Score", [this](const RcpMessage &m) {
+    send(QString("MATCH SET %1 %2").arg(side.toUpper()).arg(n), tr("Score"), [this](const RcpMessage &m) {
         if (!m.ok())
-            emit toast("Score: " + reason(m));
+            emit toast(tr("Score: %1").arg(reason(m)));
     });
 }
 
@@ -1122,8 +1122,8 @@ void RcpViews::periodNext() {
     if (p.isString())
         return; // overtime: no further
     const int next = p.toInt() + 1;
-    send(QString("MATCH SET PERIOD %1").arg(std::min(next, 4)), "Period", [this](const RcpMessage &m) {
+    send(QString("MATCH SET PERIOD %1").arg(std::min(next, 4)), tr("Period"), [this](const RcpMessage &m) {
         if (!m.ok())
-            emit toast("Period: " + reason(m));
+            emit toast(tr("Period: %1").arg(reason(m)));
     });
 }

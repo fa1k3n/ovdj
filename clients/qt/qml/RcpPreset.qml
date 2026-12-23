@@ -39,7 +39,7 @@ RcpPress {
             width: parent.width - 32
             Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: pp.name; color: RcpLook.text
                    font.family: RcpLook.font; font.pixelSize: RcpLook.ppadName; font.weight: Font.Bold }
-            Text { text: pp.playing ? (RcpGame.tick, RcpGame.leftText(pp.addr, "PLAYING")) : pp.len
+            Text { text: pp.playing ? (RcpGame.tick, RcpGame.leftText(pp.addr, qsTr("PLAYING"))) : pp.len
                    color: pp.playing ? RcpLook.presetPlaying : RcpLook.mute
                    font.family: RcpLook.font; font.pixelSize: Math.round(RcpLook.ppadLen); font.weight: pp.playing ? Font.Bold : Font.Medium }
         }

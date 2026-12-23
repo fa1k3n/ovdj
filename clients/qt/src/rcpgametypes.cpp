@@ -70,8 +70,8 @@ QString RcpGameTypes::nowText() const {
     for (const RcpGame::LaneAt &l : m_game->orderedLanes())
         ++(isPreset(l.lane) ? fx : pads);
     if (!pads && !fx)
-        return "No shortcuts yet: load a game type.";
-    return (m_path.isEmpty() ? QString() : file() + " · ") + QString("%1 shortcut%2, %3 sound effect%4").arg(pads).arg(pads == 1 ? "" : "s").arg(fx).arg(fx == 1 ? "" : "s");
+        return tr("No shortcuts yet: load a game type.");
+    return (m_path.isEmpty() ? QString() : file() + " · ") + (pads == 1 ? tr("1 shortcut") : tr("%1 shortcuts").arg(pads)) + ", " + (fx == 1 ? tr("1 sound effect") : tr("%1 sound effects").arg(fx));
 }
 
 // ---------- what is this app's alone ----------
@@ -313,7 +313,7 @@ void RcpGameTypes::loadFile(const QString &pathOrUrl) {
     const QString path = localPath(pathOrUrl);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        fail(QString("%1 could not be read").arg(QFileInfo(path).fileName()));
+        fail(tr("%1 could not be read").arg(QFileInfo(path).fileName()));
         return;
     }
     previewText(QString::fromUtf8(f.readAll()), path);
@@ -322,7 +322,7 @@ void RcpGameTypes::loadFile(const QString &pathOrUrl) {
 void RcpGameTypes::loadCopy(const QString &path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
-        fail(QString("%1 could not be read").arg(QFileInfo(path).fileName()));
+        fail(tr("%1 could not be read").arg(QFileInfo(path).fileName()));
     else
         previewText(QString::fromUtf8(f.readAll()), {});
 }
@@ -344,7 +344,7 @@ void RcpGameTypes::previewText(const QString &text, const QString &path) {
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8(), &err);
     if (!doc.isObject()) {
-        fail("Not a game type file: " + (err.error ? err.errorString() : QString("not a JSON object")));
+        fail(tr("Not a game type file: %1").arg(err.error ? err.errorString() : tr("not a JSON object")));
         return;
     }
     QJsonObject gt = doc.object();
@@ -378,7 +378,7 @@ void RcpGameTypes::previewText(const QString &text, const QString &path) {
         emit previewChanged();
     });
     if (id.isEmpty())
-        emit toast("Game type: not connected to the server");
+        emit toast(tr("Game type: not connected to the server"));
 }
 
 void RcpGameTypes::confirm() {
@@ -403,7 +403,7 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
             const bool stop = m.code == 403 && m.head.contains("stop the music");
             m_preview = {{"kind", "error"},
                          {"title", QString("%1 WAS NOT LOADED").arg(name.isEmpty() ? QString("THE GAME TYPE") : name.toUpper())},
-                         {"error", stop ? QString("Stop the music first: a game type loads only while nothing plays.") : refusalReason(m.head)}};
+                         {"error", stop ? tr("Stop the music first: a game type loads only while nothing plays.") : refusalReason(m.head)}};
         } else {
             const QJsonObject done = m.json();
             QStringList missing;
@@ -425,7 +425,7 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
     if (id.isEmpty()) {
         m_busy = false;
         emit previewChanged();
-        emit toast("Game type: not connected to the server");
+        emit toast(tr("Game type: not connected to the server"));
     }
 }
 
@@ -438,7 +438,7 @@ void RcpGameTypes::loadStandard() {
     const QString text = readText(m_dir + "/" + standard.value("file").toString());
     const QJsonObject gt = QJsonDocument::fromJson(text.toUtf8()).object();
     if (gt.isEmpty()) {
-        emit toast("The standard game type could not be read");
+        emit toast(tr("The standard game type could not be read"));
         return;
     }
     if (!m_game->orderedLanes().isEmpty()) {
@@ -457,7 +457,7 @@ void RcpGameTypes::save() {
 }
 
 bool RcpGameTypes::saveAs(const QString &name, bool replace) {
-    const QString n = name.trimmed().isEmpty() ? QString("My game type") : name.trimmed();
+    const QString n = name.trimmed().isEmpty() ? tr("My game type") : name.trimmed();
     readPresets(); // makes the folder
     const QString path = m_folder + "/" + gameTypeFile(n);
     if (!replace && path != m_path && QFile::exists(path))
@@ -467,14 +467,14 @@ bool RcpGameTypes::saveAs(const QString &name, bool replace) {
 }
 
 void RcpGameTypes::saveCopy(const QString &name, const QString &folder) {
-    write(name.trimmed().isEmpty() ? QString("My game type") : name.trimmed(), folder + "/" + gameTypeFile(name), true);
+    write(name.trimmed().isEmpty() ? tr("My game type") : name.trimmed(), folder + "/" + gameTypeFile(name), true);
 }
 
 void RcpGameTypes::write(const QString &name, const QString &path, bool copy) {
     const QString id = m_client->request("GAMETYPE GET " + RcpLine::quote(name), [this, name, path, copy](const RcpMessage &m) {
         QJsonObject gt = m.json();
         if (!m.ok() || gt.isEmpty()) {
-            emit toast("Not saved: " + refusalReason(m.head));
+            emit toast(tr("Not saved: %1").arg(refusalReason(m.head)));
             return;
         }
         // GAMETYPE GET knows no description, and nothing of this app's part
@@ -484,11 +484,11 @@ void RcpGameTypes::write(const QString &name, const QString &path, bool copy) {
         gt["client"] = own;
         QSaveFile f(path);
         if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(gt).toJson(QJsonDocument::Indented)) < 0 || !f.commit()) {
-            emit toast("Cannot write " + path);
+            emit toast(tr("Cannot write %1").arg(path));
             return;
         }
         if (copy) {
-            emit toast(QString("Saved %1 to %2").arg(name, QFileInfo(path).dir().dirName()));
+            emit toast(tr("Saved %1 to %2").arg(name, QFileInfo(path).dir().dirName()));
             emit savedTo(path);
             return;
         }
@@ -501,11 +501,11 @@ void RcpGameTypes::write(const QString &name, const QString &path, bool copy) {
         keep();
         check();
         readPresets();
-        emit toast("Saved " + name);
+        emit toast(tr("Saved %1").arg(name));
         emit savedTo(path);
     });
     if (id.isEmpty())
-        emit toast("Not saved: not connected to the server");
+        emit toast(tr("Not saved: not connected to the server"));
 }
 
 // ---------- the pads ----------
@@ -514,13 +514,13 @@ void RcpGameTypes::send(const QString &cmd, const QString &what, std::function<v
     const QString id = m_client->request(cmd, [this, what, done](const RcpMessage &m) {
         if (!m.ok()) {
             const QString why = refusalReason(m.head);
-            emit toast(what + ": " + (why.isEmpty() ? QString("the server refused it") : why));
+            emit toast(what + ": " + (why.isEmpty() ? tr("the server refused it") : why));
         } else if (done) {
             done();
         }
     });
     if (id.isEmpty())
-        emit toast(what + ": not connected to the server");
+        emit toast(tr("%1: not connected to the server").arg(what));
 }
 
 void RcpGameTypes::setShow(const QString &addr, bool on) {
@@ -554,10 +554,10 @@ void RcpGameTypes::movePad(const QString &addr, int by) {
 void RcpGameTypes::addPad(bool sound, const QString &name) {
     const QString addr = sound ? nextPresetAddr(m_game->channels()) : nextPadAddr(m_game->channels());
     if (addr.isEmpty()) {
-        emit toast("No channels set up: see default.toml on the server");
+        emit toast(tr("No channels set up: see default.toml on the server"));
         return;
     }
-    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(!name.isEmpty() ? name : sound ? "New sound" : "New shortcut"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
+    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(!name.isEmpty() ? name : sound ? tr("New sound") : tr("New shortcut")), sound ? " PAD ON" : ""), tr("Add pad"), [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
         QStringList order, hidden = m_game->hiddenPads();
         for (const RcpGame::LaneAt &l : m_game->orderedLanes())
@@ -569,27 +569,27 @@ void RcpGameTypes::addPad(bool sound, const QString &name) {
     });
 }
 
-void RcpGameTypes::removePad(const QString &addr) { send("LANE REMOVE " + addr, "Remove shortcut"); }
+void RcpGameTypes::removePad(const QString &addr) { send("LANE REMOVE " + addr, tr("Remove shortcut")); }
 
 void RcpGameTypes::rename(const QString &addr, const QString &name) {
     if (!name.trimmed().isEmpty())
-        send(QString("LANE SET %1 NAME %2").arg(addr, RcpLine::quote(name.trimmed())), "Name");
+        send(QString("LANE SET %1 NAME %2").arg(addr, RcpLine::quote(name.trimmed())), tr("Name"));
 }
 
-void RcpGameTypes::setColor(const QString &addr, const QString &color) { send(QString("LANE SET %1 COLOR %2").arg(addr, color), "Colour"); }
+void RcpGameTypes::setColor(const QString &addr, const QString &color) { send(QString("LANE SET %1 COLOR %2").arg(addr, color), tr("Colour")); }
 
-void RcpGameTypes::setIcon(const QString &addr, const QString &icon) { send(QString("LANE SET %1 ICON %2").arg(addr, RcpLine::quote(icon)), "Icon"); }
+void RcpGameTypes::setIcon(const QString &addr, const QString &icon) { send(QString("LANE SET %1 ICON %2").arg(addr, RcpLine::quote(icon)), tr("Icon")); }
 
 void RcpGameTypes::setFlag(const QString &addr, const QString &flag, bool on) {
     if (QStringList({"AUTO", "LOOP", "SHUFFLE", "HOLD", "RESUME"}).contains(flag))
-        send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), "Shortcut");
+        send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), tr("Shortcut"));
 }
 
-void RcpGameTypes::setMix(const QString &addr, int ms) { send(QString("LANE SET %1 MIX %2").arg(addr).arg(qBound(0, ms, 60000)), "Fade"); }
+void RcpGameTypes::setMix(const QString &addr, int ms) { send(QString("LANE SET %1 MIX %2").arg(addr).arg(qBound(0, ms, 60000)), tr("Fade")); }
 
 void RcpGameTypes::setThen(const QString &addr, const QString &to, int n, bool beat) {
     const QString how = beat ? QString("BEAT %1").arg(qBound(1, n, 64)) : QString("MIX %1").arg(qBound(0, n, 60000));
-    send(QString("LANE SET %1 THEN %2").arg(addr, to.isEmpty() ? "OFF" : to + " " + how), "Hand over");
+    send(QString("LANE SET %1 THEN %2").arg(addr, to.isEmpty() ? "OFF" : to + " " + how), tr("Hand over"));
 }
 
 void RcpGameTypes::setWith(const QString &addr, const QString &other, bool on) {
@@ -597,5 +597,5 @@ void RcpGameTypes::setWith(const QString &addr, const QString &other, bool on) {
     with.removeAll(other);
     if (on)
         with << other;
-    send(QString("LANE SET %1 WITH %2").arg(addr, with.isEmpty() ? "OFF" : with.join(' ')), "Shortcut");
+    send(QString("LANE SET %1 WITH %2").arg(addr, with.isEmpty() ? "OFF" : with.join(' ')), tr("Shortcut"));
 }

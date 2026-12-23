@@ -195,7 +195,7 @@ void RcpClient::keepalive() {
     if (!m_pingReq.isEmpty()) {
         if (QDateTime::currentMSecsSinceEpoch() - m_pingSent >= m_deadMs) {
             // no reply: the server, or the way to it, is gone
-            emit notice(QString("no reply from %1 for %2 s: connecting again").arg(m_address).arg(m_deadMs / 1000.0));
+            emit notice(tr("no reply from %1 for %2 s: connecting again").arg(m_address).arg(m_deadMs / 1000.0));
             m_socket.abort();
             onLost();
         }
@@ -210,7 +210,7 @@ void RcpClient::onConnected() {
     m_connected = true;
     m_pingReq.clear();
     m_ping.start();
-    emit notice(QString("connected to %1").arg(m_address));
+    emit notice(tr("connected to %1").arg(m_address));
     emit connectedChanged();
     m_begun = false;
     hello();
@@ -267,7 +267,7 @@ void RcpClient::setPairing(const QString &name, const QString &token) {
         QDir().mkpath(QFileInfo(m_pairFile).path());
         QSaveFile f(m_pairFile);
         if (!f.open(QIODevice::WriteOnly) || !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) || f.write(QJsonDocument(m_pairings).toJson()) < 0 || !f.commit())
-            emit notice(QString("the pairing could not be kept: %1").arg(f.errorString()));
+            emit notice(tr("the pairing could not be kept: %1").arg(f.errorString()));
     }
     emit accessChanged();
 }
@@ -276,16 +276,16 @@ void RcpClient::pair(const QString &pin) {
     static const QRegularExpression six("^[0-9]{6}$");
     const QString p = QString(pin).remove(' ');
     if (!six.match(p).hasMatch())
-        return setAccess(m_access, "The PIN has 6 digits.");
+        return setAccess(m_access, tr("The PIN has 6 digits."));
     // the token in the reply is kept in handle(), so also after a PAIR from the terminal
     const QString id = request("PAIR " + p + " " + RcpLine::quote(m_name), [this](const RcpMessage &m) {
         if (m.code == 503)
-            setAccess(m_access, "Too many wrong PINs. Wait for the next one, at most 5 minutes.");
+            setAccess(m_access, tr("Too many wrong PINs. Wait for the next one, at most 5 minutes."));
         else if (!m.ok())
-            setAccess(m_access, "Wrong PIN. It changes every 5 minutes and after each pairing.");
+            setAccess(m_access, tr("Wrong PIN. It changes every 5 minutes and after each pairing."));
     });
     if (id.isEmpty())
-        setAccess(m_access, "Not connected.");
+        setAccess(m_access, tr("Not connected."));
 }
 
 void RcpClient::unpair() {
@@ -340,7 +340,7 @@ void RcpClient::onLost() {
     m_framer.reset();
     if (m_connected) {
         m_connected = false;
-        emit notice(QString("lost the connection to %1").arg(m_address));
+        emit notice(tr("lost the connection to %1").arg(m_address));
         m_soundPort = 0;
         setAdmin(false);
         setAccess({});
@@ -368,7 +368,7 @@ QString RcpClient::send(const QString &line, Callback done, bool keepalive) {
     if (text.isEmpty())
         return {};
     if (!m_connected) {
-        emit notice(QString("not connected to %1: not sent").arg(m_address));
+        emit notice(tr("not connected to %1: not sent").arg(m_address));
         return {};
     }
     QString req, rest = text;

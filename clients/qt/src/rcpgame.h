@@ -59,6 +59,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(QVariantMap headphones READ headphones NOTIFY changed)
     /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
+    Q_PROPERTY(bool empty READ empty NOTIFY changed) // channels, and no shortcut on any
 
     /// The headphones button is on, or the Stream Deck's key held (#215): a press of Play, a shortcut or a song is listened to.
     Q_PROPERTY(bool listening READ listening NOTIFY changed)
@@ -129,6 +130,9 @@ public:
     QStringList padOrder() const { return m_padOrder; }
     QStringList hiddenPads() const { return m_hiddenPads; }
     QString setupNote() const;
+    /// Builds what is shown again, in the language chosen now (DC-110).
+    void retell() { rebuild(); }
+    bool empty() const { return m_up && !m_channels.isEmpty() && !setupNote().isEmpty(); }
     /// The session loaded or saved last ({name, modified}, empty for a new one) and the match, as the server has them.
     QJsonObject session() const { return m_session; }
     QJsonObject match() const { return m_match; }

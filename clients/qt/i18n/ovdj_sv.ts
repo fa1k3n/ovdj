@@ -1,0 +1,3954 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="sv" sourcelanguage="en">
+<context>
+    <name>AdminPanels</name>
+    <message>
+        <source>What was played</source>
+        <translation>Vad som har spelats</translation>
+    </message>
+    <message>
+        <source>Every song the arena hears is written down, for the reports to STIM and SAMI. Choose a game, or some days.</source>
+        <translation>Varje låt som hörs i arenan skrivs upp, för rapporterna till STIM och SAMI. Välj en match, eller några dagar.</translation>
+    </message>
+    <message>
+        <source>No songs have been played yet</source>
+        <translation>Inga låtar har spelats än</translation>
+    </message>
+    <message>
+        <source>No teams</source>
+        <translation>Inga lag</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>Fewer games</source>
+        <translation>Färre matcher</translation>
+    </message>
+    <message>
+        <source>Older games</source>
+        <translation>Äldre matcher</translation>
+    </message>
+    <message>
+        <source>All games</source>
+        <translation>Alla matcher</translation>
+    </message>
+    <message>
+        <source>Some days</source>
+        <translation>Några dagar</translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation>till</translation>
+    </message>
+    <message>
+        <source>Write the days as 2026-12-31, the first one first</source>
+        <translation>Skriv dagarna som 2026-12-31, den första först</translation>
+    </message>
+    <message>
+        <source>Save as a spreadsheet…</source>
+        <translation>Spara som kalkylblad…</translation>
+    </message>
+    <message>
+        <source>Save as a set list…</source>
+        <translation>Spara som låtlista…</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 till %2</translation>
+    </message>
+    <message>
+        <source>Save the songs that were played</source>
+        <translation>Spara låtarna som har spelats</translation>
+    </message>
+    <message>
+        <source>Text (*.txt)</source>
+        <translation>Text (*.txt)</translation>
+    </message>
+    <message>
+        <source>Spreadsheets (*.csv)</source>
+        <translation>Kalkylblad (*.csv)</translation>
+    </message>
+    <message>
+        <source>Is the list untouched?</source>
+        <translation>Är listan orörd?</translation>
+    </message>
+    <message>
+        <source>Finds out whether anything in it was changed or taken away afterwards. With the check sum at the end of an earlier report, also whether that report still holds.</source>
+        <translation>Tar reda på om något i den har ändrats eller tagits bort i efterhand. Med kontrollsumman i slutet av en tidigare rapport också om den rapporten ännu stämmer.</translation>
+    </message>
+    <message>
+        <source>Check sum from a report (optional)</source>
+        <translation>Kontrollsumma från en rapport (om du vill)</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Kontrollera</translation>
+    </message>
+    <message>
+        <source>Private session</source>
+        <translation>Privat</translation>
+    </message>
+    <message>
+        <source>Private: songs are not written down, until the next new game</source>
+        <translation>Privat: låtarna skrivs inte upp, till nästa nya match</translation>
+    </message>
+    <message>
+        <source>Songs are written down</source>
+        <translation>Låtarna skrivs upp</translation>
+    </message>
+    <message>
+        <source>Stop the music to change it.</source>
+        <translation>Stoppa musiken för att ändra det.</translation>
+    </message>
+    <message>
+        <source>For a training or a party that is not to be reported. The list says that it was off, and when.</source>
+        <translation>För en träning eller en fest som inte ska rapporteras. Listan säger att den var av, och när.</translation>
+    </message>
+    <message>
+        <source>Who may see this</source>
+        <translation>Vem som får se det här</translation>
+    </message>
+    <message>
+        <source>The server's own computer always may. Other screens only when they are chosen here.</source>
+        <translation>Serverns egen dator får det alltid. Andra skärmar bara när de är valda här.</translation>
+    </message>
+    <message>
+        <source>No other screens are paired</source>
+        <translation>Inga andra skärmar är ihopparade</translation>
+    </message>
+    <message>
+        <source>%1 (this computer)</source>
+        <translation>%1 (den här datorn)</translation>
+    </message>
+    <message>
+        <source>Admin</source>
+        <translation>Admin</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nej</translation>
+    </message>
+</context>
+<context>
+    <name>ArrangeInGame</name>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>Sound effects</source>
+        <translation>Ljudeffekter</translation>
+    </message>
+    <message>
+        <source>Arrange In-game</source>
+        <translation>Möblera Match</translation>
+    </message>
+    <message>
+        <source>Drag to move, or onto another to trade places. Pull a corner to resize.</source>
+        <translation>Dra för att flytta, eller till en annan för att byta plats. Dra i ett hörn för att ändra storleken.</translation>
+    </message>
+    <message>
+        <source>Standard layout</source>
+        <translation>Som från början</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+</context>
+<context>
+    <name>DeckEditor</name>
+    <message>
+        <source>Columns</source>
+        <translation>Kolumner</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Rader</translation>
+    </message>
+    <message>
+        <source>As the deck</source>
+        <translation>Som decket</translation>
+    </message>
+    <message>
+        <source>Your deck has %1 × %2 keys: it shows the ones that are not dimmed.</source>
+        <translation>Ditt deck har %1 × %2 knappar: det visar dem som inte är nedtonade.</translation>
+    </message>
+    <message>
+        <source>Click a key to choose what it does, or drag it onto another to trade places.</source>
+        <translation>Klicka på en knapp för att välja vad den gör, eller dra den till en annan för att byta plats.</translation>
+    </message>
+    <message>
+        <source>Key %1 does: %2. Choose:</source>
+        <translation>Knapp %1 gör: %2. Välj:</translation>
+    </message>
+    <message>
+        <source>The same as in Game type: it goes for every screen, and is saved with the game type.</source>
+        <translation>Samma som i Matchtyp: det gäller alla skärmar och sparas med matchtypen.</translation>
+    </message>
+    <message>
+        <source>The name on the key</source>
+        <translation>Namnet på knappen</translation>
+    </message>
+    <message>
+        <source>One RCP command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the RCP terminal (Ctrl+Shift+T).</source>
+        <translation>Ett RCP-kommando på varje rad. Ett tryck skickar alla, uppifrån. Om servern säger nej till ett visar knappen felet en stund; svaren finns i RCP-terminalen (Ctrl+Shift+T).</translation>
+    </message>
+    <message>
+        <source>Standard layout</source>
+        <translation>Som från början</translation>
+    </message>
+</context>
+<context>
+    <name>DeskSound</name>
+    <message>
+        <source>This computer's own choice</source>
+        <translation>Datorns eget val</translation>
+    </message>
+    <message>
+        <source>%1 (not there now)</source>
+        <translation>%1 (finns inte nu)</translation>
+    </message>
+    <message>
+        <source>%1 is talking: wait until they are done</source>
+        <translation>%1 pratar: vänta tills det är klart</translation>
+    </message>
+    <message>
+        <source>The arena does not hear you: %1</source>
+        <translation>Arenan hör dig inte: %1</translation>
+    </message>
+    <message>
+        <source>the connection was lost</source>
+        <translation>förbindelsen bröts</translation>
+    </message>
+</context>
+<context>
+    <name>GameTypePadRow</name>
+    <message>
+        <source>no songs</source>
+        <translation>inga låtar</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>, back to back</source>
+        <translation>, direkt efter varandra</translation>
+    </message>
+</context>
+<context>
+    <name>GameTypeView</name>
+    <message>
+        <source>Load a game type</source>
+        <translation>Ladda en matchtyp</translation>
+    </message>
+    <message>
+        <source>Game types (*.json)</source>
+        <translation>Matchtyper (*.json)</translation>
+    </message>
+    <message>
+        <source>Game type</source>
+        <translation>Matchtyp</translation>
+    </message>
+    <message>
+        <source>Not saved yet</source>
+        <translation>Inte sparad än</translation>
+    </message>
+    <message>
+        <source>unsaved changes</source>
+        <translation>osparade ändringar</translation>
+    </message>
+    <message>
+        <source>Load…</source>
+        <translation>Ladda…</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Save as…</source>
+        <translation>Spara som…</translation>
+    </message>
+    <message>
+        <source>F14 - Brinken</source>
+        <translation>F14 - Brinken</translation>
+    </message>
+    <message>
+        <source>Replace it</source>
+        <translation>Ersätt den</translation>
+    </message>
+    <message>
+        <source>There is a game type with this name already.</source>
+        <translation>Det finns redan en matchtyp med det namnet.</translation>
+    </message>
+    <message>
+        <source>Saved in %1</source>
+        <translation>Sparad i %1</translation>
+    </message>
+    <message>
+        <source>Save to %1</source>
+        <translation>Spara i %1</translation>
+    </message>
+    <message>
+        <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
+        <translation>Planerad för %1: datorn där spelar sina egna filer, med punkterna och nivåerna som ställs in här.</translation>
+    </message>
+    <message>
+        <source>Planned for %1</source>
+        <translation>Planerad för %1</translation>
+    </message>
+    <message>
+        <source>on %1</source>
+        <translation>på %1</translation>
+    </message>
+    <message>
+        <source>loaded</source>
+        <translation>laddad</translation>
+    </message>
+    <message>
+        <source>%1 shortcuts · %2 songs</source>
+        <translation>%1 genvägar · %2 låtar</translation>
+    </message>
+    <message>
+        <source>No game types in %1</source>
+        <translation>Inga matchtyper i %1</translation>
+    </message>
+    <message>
+        <source>Another file…</source>
+        <translation>En annan fil…</translation>
+    </message>
+    <message>
+        <source>Not loaded</source>
+        <translation>Inte laddad</translation>
+    </message>
+    <message>
+        <source>Loaded</source>
+        <translation>Laddad</translation>
+    </message>
+    <message>
+        <source>Load this game type?</source>
+        <translation>Ladda den här matchtypen?</translation>
+    </message>
+    <message>
+        <source>The changes to %1 are not saved and will be lost.</source>
+        <translation>Ändringarna i %1 är inte sparade och går förlorade.</translation>
+    </message>
+    <message>
+        <source>The Stream Deck's keys change too.</source>
+        <translation>Stream Deckets knappar ändras också.</translation>
+    </message>
+    <message>
+        <source>The shortcuts after</source>
+        <translation>Genvägarna efteråt</translation>
+    </message>
+    <message>
+        <source>Gone</source>
+        <translation>Borta</translation>
+    </message>
+    <message>
+        <source>1 song is</source>
+        <translation>1 låt finns</translation>
+    </message>
+    <message>
+        <source>%1 songs are</source>
+        <translation>%1 låtar finns</translation>
+    </message>
+    <message>
+        <source> not in this computer's music folder: they show as missing on their shortcuts.</source>
+        <translation> inte i den här datorns musikmapp: genvägarna visar att de saknas.</translation>
+    </message>
+    <message>
+        <source> not in this computer's music folder: they will show as missing on their shortcuts.</source>
+        <translation> inte i den här datorns musikmapp: genvägarna kommer att visa att de saknas.</translation>
+    </message>
+    <message>
+        <source>Check the points of: %1. The file here is another version than the one heard at home, so it plays whole.</source>
+        <translation>Kontrollera punkterna för: %1. Filen här är en annan version än den som hördes hemma, så den spelas hel.</translation>
+    </message>
+    <message>
+        <source>1 song is from Spotify, as no file here covers it.</source>
+        <translation>1 låt kommer från Spotify, eftersom ingen fil här motsvarar den.</translation>
+    </message>
+    <message>
+        <source>%1 songs are from Spotify, as no file here covers them.</source>
+        <translation>%1 låtar kommer från Spotify, eftersom inga filer här motsvarar dem.</translation>
+    </message>
+    <message>
+        <source>Every song is a file on this computer.</source>
+        <translation>Alla låtar är filer på den här datorn.</translation>
+    </message>
+    <message>
+        <source>Every song was found.</source>
+        <translation>Alla låtar hittades.</translation>
+    </message>
+    <message>
+        <source>Stop the music first: a game type loads only while nothing plays.</source>
+        <translation>Stoppa musiken först: en matchtyp laddas bara när inget spelas.</translation>
+    </message>
+    <message>
+        <source>Load %1</source>
+        <translation>Ladda %1</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Shortcuts</source>
+        <translation>Genvägar</translation>
+    </message>
+    <message>
+        <source>Shown</source>
+        <translation>Visas</translation>
+    </message>
+    <message>
+        <source>+ Add shortcut</source>
+        <translation>+ Ny genväg</translation>
+    </message>
+    <message>
+        <source>Arrange In-game…</source>
+        <translation>Möblera Match…</translation>
+    </message>
+    <message>
+        <source>Sound effects</source>
+        <translation>Ljudeffekter</translation>
+    </message>
+    <message>
+        <source>One sound each</source>
+        <translation>Ett ljud var</translation>
+    </message>
+    <message>
+        <source>+ Add sound effect</source>
+        <translation>+ Ny ljudeffekt</translation>
+    </message>
+    <message>
+        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it.</source>
+        <translation>En genväg som inte visas finns varken i Match eller på Stream Deck, men behåller sina låtar. Dra en genväg för att flytta den.</translation>
+    </message>
+    <message>
+        <source>Sound effect</source>
+        <translation>Ljudeffekt</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Genväg</translation>
+    </message>
+    <message>
+        <source>No shortcuts yet: load a game type, or add a shortcut.</source>
+        <translation>Inga genvägar än: ladda en matchtyp, eller lägg till en genväg.</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Färg</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Symbol</translation>
+    </message>
+    <message>
+        <source>When a song ends</source>
+        <translation>När en låt tar slut</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppa</translation>
+    </message>
+    <message>
+        <source>Play the next</source>
+        <translation>Spela nästa</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>Toning</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Start over after the last song</source>
+        <translation>Börja om efter den sista låten</translation>
+    </message>
+    <message>
+        <source>Songs in a random order</source>
+        <translation>Låtarna i slumpad ordning</translation>
+    </message>
+    <message>
+        <source>Stop pauses the song: the next press goes on from there</source>
+        <translation>Stopp pausar låten: nästa tryck fortsätter därifrån</translation>
+    </message>
+    <message>
+        <source>Come back after another shortcut has played</source>
+        <translation>Kom tillbaka när en annan genväg har spelat</translation>
+    </message>
+    <message>
+        <source>Its sound</source>
+        <translation>Dess ljud</translation>
+    </message>
+    <message>
+        <source>Songs loaded with this shortcut</source>
+        <translation>Låtar som laddas med genvägen</translation>
+    </message>
+    <message>
+        <source>Search the music folder, or paste a Spotify link</source>
+        <translation>Sök i musikmappen, eller klistra in en Spotify-länk</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>saknas</translation>
+    </message>
+    <message>
+        <source>played</source>
+        <translation>spelad</translation>
+    </message>
+    <message>
+        <source>from %1</source>
+        <translation>från %1</translation>
+    </message>
+    <message>
+        <source>Their order and parts are set in the Set list, a song's own in and out in Media. A played song can be removed after New game.</source>
+        <translation>Ordning och delar ställs in i Låtlista, en låts egen början och slut i Media. En spelad låt kan tas bort efter Ny match.</translation>
+    </message>
+    <message>
+        <source>Click again: remove %1 and its songs</source>
+        <translation>Klicka igen: ta bort %1 med låtarna</translation>
+    </message>
+    <message>
+        <source>Remove shortcut</source>
+        <translation>Ta bort genvägen</translation>
+    </message>
+</context>
+<context>
+    <name>HandOverSetup</name>
+    <message>
+        <source>Goes over to</source>
+        <translation>Går över till</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Inget</translation>
+    </message>
+    <message>
+        <source>Crossfade</source>
+        <translation>Övertoning</translation>
+    </message>
+    <message>
+        <source>On the beat</source>
+        <translation>På takten</translation>
+    </message>
+    <message>
+        <source>%1 beats</source>
+        <translation>%1 slag</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>At once</source>
+        <translation>Genast</translation>
+    </message>
+    <message>
+        <source>The songs that are next: %1. </source>
+        <translation>Låtarna på tur: %1. </translation>
+    </message>
+    <message>
+        <source>It goes over at the end of the song, or when you press Hand over.</source>
+        <translation>Den går över när låten är slut, eller när du trycker på Lämna över.</translation>
+    </message>
+    <message>
+        <source>A press also starts</source>
+        <translation>Ett tryck startar också</translation>
+    </message>
+</context>
+<context>
+    <name>HidDeck</name>
+    <message>
+        <source>Another program has the Stream Deck. Close the Stream Deck app to use the deck here.</source>
+        <translation>Ett annat program har Stream Decket. Stäng Stream Deck-appen för att använda det här.</translation>
+    </message>
+    <message>
+        <source>A Stream Deck is plugged in but cannot be opened (is the udev rule installed?)</source>
+        <translation>Ett Stream Deck är inkopplat men kan inte öppnas (är udev-regeln installerad?)</translation>
+    </message>
+    <message>
+        <source>Cannot use USB HID: the Stream Deck is off</source>
+        <translation>USB HID går inte att använda: Stream Deck är av</translation>
+    </message>
+</context>
+<context>
+    <name>LanePfl</name>
+    <message>
+        <source>PFL: no headphones are set up</source>
+        <translation>PFL: inga hörlurar är inställda</translation>
+    </message>
+    <message>
+        <source>PFL: nobody hears the headphones (Setup › Sound)</source>
+        <translation>PFL: ingen hör hörlurarna (Ställ in › Ljud)</translation>
+    </message>
+    <message>
+        <source>PFL is on: this lane is in the headphones</source>
+        <translation>PFL är på: spåret hörs i hörlurarna</translation>
+    </message>
+    <message>
+        <source>PFL: hear this lane in the headphones, before its fader</source>
+        <translation>PFL: hör spåret i hörlurarna, före dess reglage</translation>
+    </message>
+</context>
+<context>
+    <name>LaneRemove</name>
+    <message>
+        <source>Remove the lane %1?</source>
+        <translation>Ta bort spåret %1?</translation>
+    </message>
+    <message>
+        <source>It has no songs.</source>
+        <translation>Det har inga låtar.</translation>
+    </message>
+    <message>
+        <source>Its song goes with it, but stays in Media.</source>
+        <translation>Låten försvinner härifrån, men finns kvar i Media.</translation>
+    </message>
+    <message>
+        <source>Its %1 songs go with it, but stay in Media.</source>
+        <translation>De %1 låtarna försvinner härifrån, men finns kvar i Media.</translation>
+    </message>
+    <message>
+        <source>Keep it</source>
+        <translation>Behåll</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+</context>
+<context>
+    <name>LevelMeter</name>
+    <message>
+        <source>aim %1</source>
+        <translation>mål %1</translation>
+    </message>
+</context>
+<context>
+    <name>Main</name>
+    <message>
+        <source>The server at %1 does not know this computer yet: pair it in Setup › Server</source>
+        <translation>Servern på %1 känner inte den här datorn än: para ihop dem i Ställ in › Server</translation>
+    </message>
+    <message>
+        <source>Connecting to the server at %1 …</source>
+        <translation>Ansluter till servern på %1 …</translation>
+    </message>
+    <message>
+        <source>NO SOUND: </source>
+        <translation>INGET LJUD: </translation>
+    </message>
+    <message>
+        <source>Session %1</source>
+        <translation>Session %1</translation>
+    </message>
+    <message>
+        <source>not saved</source>
+        <translation>inte sparad</translation>
+    </message>
+    <message>
+        <source> · unsaved changes</source>
+        <translation> · osparade ändringar</translation>
+    </message>
+    <message>
+        <source>Server %1</source>
+        <translation>Server %1</translation>
+    </message>
+    <message>
+        <source>Connecting to the server…</source>
+        <translation>Ansluter till servern…</translation>
+    </message>
+    <message>
+        <source>Planning for %1 · songs %2</source>
+        <translation>Planerar för %1 · låtar %2</translation>
+    </message>
+    <message>
+        <source>Spotify</source>
+        <translation>Spotify</translation>
+    </message>
+    <message>
+        <source>No Spotify</source>
+        <translation>Ingen Spotify</translation>
+    </message>
+    <message>
+        <source>Spotify failed</source>
+        <translation>Spotify-fel</translation>
+    </message>
+    <message>
+        <source>Spotify: log in</source>
+        <translation>Spotify: logga in</translation>
+    </message>
+    <message>
+        <source>Spotify …</source>
+        <translation>Spotify …</translation>
+    </message>
+    <message>
+        <source>Deck</source>
+        <translation>Deck</translation>
+    </message>
+    <message>
+        <source>No deck</source>
+        <translation>Inget deck</translation>
+    </message>
+    <message>
+        <source>F1–F8 shortcuts · Space plays the song · Esc stop music</source>
+        <translation>F1–F8 genvägar · Mellanslag spelar låten · Esc stoppar musiken</translation>
+    </message>
+    <message>
+        <source>F1–F8 shortcuts · Space plays the lane · Esc stop music</source>
+        <translation>F1–F8 genvägar · Mellanslag spelar spåret · Esc stoppar musiken</translation>
+    </message>
+    <message>
+        <source>F1–F8 shortcuts · Space stop/play · Esc stop music</source>
+        <translation>F1–F8 genvägar · Mellanslag stoppa/spela · Esc stoppar musiken</translation>
+    </message>
+</context>
+<context>
+    <name>OvrGamePanel</name>
+    <message>
+        <source>Game time and match data</source>
+        <translation>Matchtid och matchdata</translation>
+    </message>
+    <message>
+        <source>Game time</source>
+        <translation>Matchtid</translation>
+    </message>
+    <message>
+        <source>By hand</source>
+        <translation>För hand</translation>
+    </message>
+    <message>
+        <source>OVR</source>
+        <translation>OVR</translation>
+    </message>
+    <message>
+        <source>The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.</source>
+        <translation>Ställningen, perioden, klockan och utvisningarna. OVR är 10 till 25 sekunder efter: bra att visa, men starta inte musik efter det. En ändring för hand gäller tills nästa rapport.</translation>
+    </message>
+    <message>
+        <source>Match data</source>
+        <translation>Matchdata</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.</source>
+        <translation>Händelserna och laguppställningarna, från förbundets matchtjänst (OVR). Med OVR visas matchprotokollet i Match.</translation>
+    </message>
+    <message>
+        <source>Game on OVR</source>
+        <translation>Matchen i OVR</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Change …</source>
+        <translation>Ändra …</translation>
+    </message>
+    <message>
+        <source>live</source>
+        <translation>pågår</translation>
+    </message>
+    <message>
+        <source>final</source>
+        <translation>slut</translation>
+    </message>
+    <message>
+        <source>later</source>
+        <translation>senare</translation>
+    </message>
+</context>
+<context>
+    <name>RcpAdmin</name>
+    <message>
+        <source>Not connected to the server</source>
+        <translation>Inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>Songs played</source>
+        <translation>Spelade låtar</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>That game is not in the list any more.</source>
+        <translation>Den matchen finns inte i listan längre.</translation>
+    </message>
+    <message>
+        <source>The server could not read the list.</source>
+        <translation>Servern kunde inte läsa listan.</translation>
+    </message>
+    <message>
+        <source>No songs were played then. Nothing is saved.</source>
+        <translation>Inga låtar spelades då. Inget har sparats.</translation>
+    </message>
+    <message>
+        <source>Could not save it: %1</source>
+        <translation>Det gick inte att spara: %1</translation>
+    </message>
+    <message>
+        <source>%1 no composer, and STIM asks for it: add it to the files, or by hand in the report.</source>
+        <translation>%1 ingen kompositör, och STIM frågar efter det: lägg till det i filerna, eller för hand i rapporten.</translation>
+    </message>
+    <message>
+        <source>1 of them has</source>
+        <translation>1 av dem har</translation>
+    </message>
+    <message>
+        <source>%1 of them have</source>
+        <translation>%1 av dem har</translation>
+    </message>
+    <message>
+        <source>It is not known how long %1 heard: still playing, or the power went.</source>
+        <translation>Det är inte känt hur länge %1: den spelas ännu, eller så gick strömmen.</translation>
+    </message>
+    <message>
+        <source>1 of them was</source>
+        <translation>1 av dem hördes</translation>
+    </message>
+    <message>
+        <source>%1 of them were</source>
+        <translation>%1 av dem hördes</translation>
+    </message>
+    <message>
+        <source>The list was changed afterwards, and the report says so. Check it below.</source>
+        <translation>Listan har ändrats i efterhand, och det står i rapporten. Kontrollera den nedan.</translation>
+    </message>
+    <message>
+        <source>Saved %1: %2</source>
+        <translation>Sparade %1: %2</translation>
+    </message>
+    <message>
+        <source>That is not a check sum: it is the 64 letters and digits at the end of a report.</source>
+        <translation>Det är ingen kontrollsumma: den är de 64 bokstäverna och siffrorna i slutet av en rapport.</translation>
+    </message>
+    <message>
+        <source>and %1 more</source>
+        <translation>och %1 till</translation>
+    </message>
+    <message>
+        <source>The report with that check sum does not hold: what it was made from is not in the list.</source>
+        <translation>Rapporten med den kontrollsumman stämmer inte: det den gjordes av finns inte i listan.</translation>
+    </message>
+    <message>
+        <source>The report with that check sum still holds.</source>
+        <translation>Rapporten med den kontrollsumman stämmer ännu.</translation>
+    </message>
+    <message>
+        <source>Nothing was changed in the list's %1 entries.</source>
+        <translation>Inget har ändrats i listans %1 rader.</translation>
+    </message>
+    <message>
+        <source>The list was changed afterwards.</source>
+        <translation>Listan har ändrats i efterhand.</translation>
+    </message>
+    <message>
+        <source>Stop the music first</source>
+        <translation>Stoppa musiken först</translation>
+    </message>
+    <message>
+        <source>The server did not do it</source>
+        <translation>Servern gjorde det inte</translation>
+    </message>
+</context>
+<context>
+    <name>RcpBin</name>
+    <message>
+        <source>This lane plays</source>
+        <translation>Spåret spelar</translation>
+    </message>
+    <message>
+        <source>Remove the lane</source>
+        <translation>Ta bort spåret</translation>
+    </message>
+    <message>
+        <source>Stop it first</source>
+        <translation>Stoppa det först</translation>
+    </message>
+    <message>
+        <source>You are asked first</source>
+        <translation>Du får en fråga först</translation>
+    </message>
+</context>
+<context>
+    <name>RcpClient</name>
+    <message>
+        <source>no reply from %1 for %2 s: connecting again</source>
+        <translation>inget svar från %1 på %2 s: ansluter igen</translation>
+    </message>
+    <message>
+        <source>connected to %1</source>
+        <translation>ansluten till %1</translation>
+    </message>
+    <message>
+        <source>the pairing could not be kept: %1</source>
+        <translation>ihopparningen kunde inte sparas: %1</translation>
+    </message>
+    <message>
+        <source>The PIN has 6 digits.</source>
+        <translation>PIN-koden har 6 siffror.</translation>
+    </message>
+    <message>
+        <source>Too many wrong PINs. Wait for the next one, at most 5 minutes.</source>
+        <translation>För många fel PIN-koder. Vänta på nästa, högst 5 minuter.</translation>
+    </message>
+    <message>
+        <source>Wrong PIN. It changes every 5 minutes and after each pairing.</source>
+        <translation>Fel PIN-kod. Den byts var 5:e minut och efter varje ihopparning.</translation>
+    </message>
+    <message>
+        <source>Not connected.</source>
+        <translation>Inte ansluten.</translation>
+    </message>
+    <message>
+        <source>lost the connection to %1</source>
+        <translation>förbindelsen med %1 bröts</translation>
+    </message>
+    <message>
+        <source>not connected to %1: not sent</source>
+        <translation>inte ansluten till %1: inte skickat</translation>
+    </message>
+</context>
+<context>
+    <name>RcpEar</name>
+    <message>
+        <source>Stop listening</source>
+        <translation>Sluta lyssna</translation>
+    </message>
+    <message>
+        <source>Listen in the headphones</source>
+        <translation>Lyssna i hörlurarna</translation>
+    </message>
+</context>
+<context>
+    <name>RcpGame</name>
+    <message>
+        <source>%1: not delivered</source>
+        <translation>%1: kom inte fram</translation>
+    </message>
+    <message>
+        <source>This screen may not do that (pair it with the server)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+    </message>
+    <message>
+        <source>%1: that song is at the venue. Pick it on Spotify in Media to hear it here</source>
+        <translation>%1: låten finns i arenan. Välj den på Spotify i Media för att höra den här</translation>
+    </message>
+    <message>
+        <source>%1: nothing cued</source>
+        <translation>%1: ingen låt på tur</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Ljud</translation>
+    </message>
+    <message>
+        <source>%1: no sound set</source>
+        <translation>%1: inget ljud valt</translation>
+    </message>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>Nobody would hear it: turn on the headphones on this computer in Setup › Sound</source>
+        <translation>Ingen skulle höra det: slå på hörlurarna på den här datorn i Ställ in › Ljud</translation>
+    </message>
+    <message>
+        <source>Headphones: Spotify is busy in the arena, and plays one song at a time</source>
+        <translation>Hörlurar: Spotify spelar i arenan, och spelar en låt i taget</translation>
+    </message>
+    <message>
+        <source>Headphones: that song is not in the music folder</source>
+        <translation>Hörlurar: låten finns inte i musikmappen</translation>
+    </message>
+    <message>
+        <source>Headphones: %1</source>
+        <translation>Hörlurar: %1</translation>
+    </message>
+    <message>
+        <source>Headphones: not connected to the server</source>
+        <translation>Hörlurar: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>%1: nothing to listen to</source>
+        <translation>%1: inget att lyssna på</translation>
+    </message>
+    <message>
+        <source>Nobody hears the headphones: see Setup › Sound</source>
+        <translation>Ingen hör hörlurarna: se Ställ in › Ljud</translation>
+    </message>
+    <message>
+        <source>Mark read</source>
+        <translation>Markera som läst</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Ångra</translation>
+    </message>
+    <message>
+        <source>Equally loud songs</source>
+        <translation>Lika starka låtar</translation>
+    </message>
+    <message>
+        <source>Switch back to %1</source>
+        <translation>Byt tillbaka till %1</translation>
+    </message>
+    <message>
+        <source>Switch to standby</source>
+        <translation>Byt till reserven</translation>
+    </message>
+    <message>
+        <source>Score by hand</source>
+        <translation>Ställning för hand</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Ställning</translation>
+    </message>
+    <message>
+        <source>Reading the music: %1 of %2</source>
+        <translation>Läser musiken: %1 av %2</translation>
+    </message>
+    <message>
+        <source>Reading the music …</source>
+        <translation>Läser musiken …</translation>
+    </message>
+    <message>
+        <source>Pad</source>
+        <translation>Genväg</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Nästa</translation>
+    </message>
+    <message>
+        <source>Nothing cued</source>
+        <translation>Ingen låt på tur</translation>
+    </message>
+    <message>
+        <source>PLAYING</source>
+        <translation>SPELAR</translation>
+    </message>
+    <message>
+        <source>No sound set</source>
+        <translation>Inget ljud valt</translation>
+    </message>
+    <message>
+        <source>Nothing playing</source>
+        <translation>Inget spelas</translation>
+    </message>
+    <message>
+        <source>%1 · Paused</source>
+        <translation>%1 · Pausad</translation>
+    </message>
+    <message>
+        <source>Final</source>
+        <translation>Slut</translation>
+    </message>
+    <message>
+        <source>Overtime</source>
+        <translation>Förlängning</translation>
+    </message>
+    <message>
+        <source>Period %1</source>
+        <translation>Period %1</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Inte börjat</translation>
+    </message>
+    <message>
+        <source>Bench</source>
+        <translation>Bänk</translation>
+    </message>
+    <message>
+        <source>OVR has %1–%2</source>
+        <translation>OVR har %1–%2</translation>
+    </message>
+    <message>
+        <source>Puck drop</source>
+        <translation>Nedsläpp</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>Uppdaterad %1</translation>
+    </message>
+    <message>
+        <source>No game chosen</source>
+        <translation>Ingen match vald</translation>
+    </message>
+    <message>
+        <source>Line-ups pending</source>
+        <translation>Väntar på laguppställningar</translation>
+    </message>
+    <message>
+        <source>GOAL</source>
+        <translation>MÅL</translation>
+    </message>
+    <message>
+        <source>PENALTY</source>
+        <translation>UTVISNING</translation>
+    </message>
+    <message>
+        <source>TIMEOUT</source>
+        <translation>TIMEOUT</translation>
+    </message>
+    <message>
+        <source>GK IN</source>
+        <translation>MV IN</translation>
+    </message>
+    <message>
+        <source>GK OUT</source>
+        <translation>MV UT</translation>
+    </message>
+    <message>
+        <source>OTHER</source>
+        <translation>ÖVRIGT</translation>
+    </message>
+    <message>
+        <source>ass %1</source>
+        <translation>ass %1</translation>
+    </message>
+    <message>
+        <source>Team penalty</source>
+        <translation>Lagstraff</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>ASSIST ADDED</source>
+        <translation>ASSIST TILLAGD</translation>
+    </message>
+    <message>
+        <source>CHANGED</source>
+        <translation>ÄNDRAD</translation>
+    </message>
+    <message>
+        <source>REFEREES</source>
+        <translation>HUVUDDOMARE</translation>
+    </message>
+    <message>
+        <source>LINESMEN</source>
+        <translation>LINJEDOMARE</translation>
+    </message>
+    <message>
+        <source>Referee</source>
+        <translation>Huvuddomare</translation>
+    </message>
+    <message>
+        <source>Linesman</source>
+        <translation>Linjedomare</translation>
+    </message>
+    <message>
+        <source>The home team</source>
+        <translation>Hemmalaget</translation>
+    </message>
+    <message>
+        <source>The away team</source>
+        <translation>Bortalaget</translation>
+    </message>
+    <message>
+        <source>Line-up still missing · %1 min to start</source>
+        <translation>Laguppställningen saknas ännu · %1 min till start</translation>
+    </message>
+    <message>
+        <source>Line-up still missing</source>
+        <translation>Laguppställningen saknas ännu</translation>
+    </message>
+    <message>
+        <source>%1 have not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it.</source>
+        <translation>%1 har inte lagt ut laguppställningen i OVR än. Båda tränarna skriver under den före nedsläpp; den visas här så snart OVR har den.</translation>
+    </message>
+    <message>
+        <source>%1 has not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it.</source>
+        <translation>%1 har inte lagt ut laguppställningen i OVR än. Båda tränarna skriver under den före nedsläpp; den visas här så snart OVR har den.</translation>
+    </message>
+    <message>
+        <source>Line-up not published yet · game starts %1</source>
+        <translation>Laguppställningen är inte ute än · matchen börjar %1</translation>
+    </message>
+    <message>
+        <source>Line-up not published yet</source>
+        <translation>Laguppställningen är inte ute än</translation>
+    </message>
+    <message>
+        <source>The referees and linesmen show here when OVR has them.</source>
+        <translation>Domarna visas här när OVR har dem.</translation>
+    </message>
+    <message>
+        <source>The players and coaches show here when OVR has them.</source>
+        <translation>Spelarna och ledarna visas här när OVR har dem.</translation>
+    </message>
+    <message>
+        <source>Line-up from OVR · checked %1</source>
+        <translation>Laguppställning från OVR · kontrollerad %1</translation>
+    </message>
+    <message>
+        <source>Line-up from OVR</source>
+        <translation>Laguppställning från OVR</translation>
+    </message>
+    <message>
+        <source>Puck drop %1</source>
+        <translation>Nedsläpp %1</translation>
+    </message>
+    <message>
+        <source>Pick a game in Setup to follow its events.</source>
+        <translation>Välj en match i Ställ in för att följa dess händelser.</translation>
+    </message>
+    <message>
+        <source>No events yet.</source>
+        <translation>Inga händelser än.</translation>
+    </message>
+    <message>
+        <source>Sound output lost</source>
+        <translation>Ljudutgången försvann</translation>
+    </message>
+    <message>
+        <source>No sound output found</source>
+        <translation>Ingen ljudutgång hittades</translation>
+    </message>
+    <message>
+        <source>trying again</source>
+        <translation>försöker igen</translation>
+    </message>
+    <message>
+        <source>Talking</source>
+        <translation>Pratar</translation>
+    </message>
+    <message>
+        <source>%1 is talking</source>
+        <translation>%1 pratar</translation>
+    </message>
+    <message>
+        <source>Music at %1%. Let go to stop</source>
+        <translation>Musiken på %1%. Släpp för att sluta</translation>
+    </message>
+    <message>
+        <source>Music at %1%</source>
+        <translation>Musiken på %1%</translation>
+    </message>
+    <message>
+        <source>Hold to talk</source>
+        <translation>Håll in och prata</translation>
+    </message>
+    <message>
+        <source>Lowers music to %1%</source>
+        <translation>Sänker musiken till %1%</translation>
+    </message>
+    <message>
+        <source>Announcing</source>
+        <translation>Speaker på</translation>
+    </message>
+    <message>
+        <source>Music at %1% while the deck's key is held</source>
+        <translation>Musiken på %1% medan deckets knapp hålls in</translation>
+    </message>
+    <message>
+        <source>Music at %1%. Tap to bring it back</source>
+        <translation>Musiken på %1%. Tryck för att höja igen</translation>
+    </message>
+    <message>
+        <source>Sound lost on %1 — switch to %2?</source>
+        <translation>Ljudet försvann på %1 — byta till %2?</translation>
+    </message>
+    <message>
+        <source>Sound not found: %1 — switch to %2?</source>
+        <translation>Ljudutgången saknas: %1 — byta till %2?</translation>
+    </message>
+    <message>
+        <source>Sound lost on %1 — switched to %2</source>
+        <translation>Ljudet försvann på %1 — bytte till %2</translation>
+    </message>
+    <message>
+        <source>lost</source>
+        <translation>försvann</translation>
+    </message>
+    <message>
+        <source>not found</source>
+        <translation>hittades inte</translation>
+    </message>
+    <message>
+        <source>Sound on standby: %1. %2 is back.</source>
+        <translation>Ljudet går på reserven: %1. %2 är tillbaka.</translation>
+    </message>
+    <message>
+        <source>Sound on standby: %1 (%2 %3)</source>
+        <translation>Ljudet går på reserven: %1 (%2 %3)</translation>
+    </message>
+    <message>
+        <source>Lost</source>
+        <translation>Borta</translation>
+    </message>
+    <message>
+        <source>Missing</source>
+        <translation>Saknas</translation>
+    </message>
+    <message>
+        <source>Standby</source>
+        <translation>Reserv</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Igång</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+</context>
+<context>
+    <name>RcpGameTypes</name>
+    <message>
+        <source>No shortcuts yet: load a game type.</source>
+        <translation>Inga genvägar än: ladda en matchtyp.</translation>
+    </message>
+    <message>
+        <source>1 shortcut</source>
+        <translation>1 genväg</translation>
+    </message>
+    <message>
+        <source>%1 shortcuts</source>
+        <translation>%1 genvägar</translation>
+    </message>
+    <message>
+        <source>1 sound effect</source>
+        <translation>1 ljudeffekt</translation>
+    </message>
+    <message>
+        <source>%1 sound effects</source>
+        <translation>%1 ljudeffekter</translation>
+    </message>
+    <message>
+        <source>%1 could not be read</source>
+        <translation>%1 kunde inte läsas</translation>
+    </message>
+    <message>
+        <source>Not a game type file: %1</source>
+        <translation>Inte en matchtypsfil: %1</translation>
+    </message>
+    <message>
+        <source>not a JSON object</source>
+        <translation>inte ett JSON-objekt</translation>
+    </message>
+    <message>
+        <source>Game type: not connected to the server</source>
+        <translation>Matchtyp: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>Stop the music first: a game type loads only while nothing plays.</source>
+        <translation>Stoppa musiken först: en matchtyp laddas bara när inget spelas.</translation>
+    </message>
+    <message>
+        <source>The standard game type could not be read</source>
+        <translation>Standardmatchtypen kunde inte läsas</translation>
+    </message>
+    <message>
+        <source>My game type</source>
+        <translation>Min matchtyp</translation>
+    </message>
+    <message>
+        <source>Not saved: %1</source>
+        <translation>Inte sparat: %1</translation>
+    </message>
+    <message>
+        <source>Cannot write %1</source>
+        <translation>Det går inte att skriva %1</translation>
+    </message>
+    <message>
+        <source>Saved %1 to %2</source>
+        <translation>Sparade %1 i %2</translation>
+    </message>
+    <message>
+        <source>Saved %1</source>
+        <translation>Sparade %1</translation>
+    </message>
+    <message>
+        <source>Not saved: not connected to the server</source>
+        <translation>Inte sparat: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>the server refused it</source>
+        <translation>servern sa nej</translation>
+    </message>
+    <message>
+        <source>%1: not connected to the server</source>
+        <translation>%1: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>No channels set up: see default.toml on the server</source>
+        <translation>Inga kanaler är inställda: se default.toml på servern</translation>
+    </message>
+    <message>
+        <source>New sound</source>
+        <translation>Nytt ljud</translation>
+    </message>
+    <message>
+        <source>New shortcut</source>
+        <translation>Ny genväg</translation>
+    </message>
+    <message>
+        <source>Add pad</source>
+        <translation>Ny genväg</translation>
+    </message>
+    <message>
+        <source>Remove shortcut</source>
+        <translation>Ta bort genvägen</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Färg</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Symbol</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Genväg</translation>
+    </message>
+    <message>
+        <source>Fade</source>
+        <translation>Toning</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+</context>
+<context>
+    <name>RcpInGame</name>
+    <message>
+        <source>Nothing playing</source>
+        <translation>Inget spelas</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Load the standard game type</source>
+        <translation>Ladda standardmatchtypen</translation>
+    </message>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Heard %1 ms late</source>
+        <translation>Hördes %1 ms för sent</translation>
+    </message>
+    <message>
+        <source>Heard after %1 ms</source>
+        <translation>Hördes efter %1 ms</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Fades out</source>
+        <translation>Tonar ut</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>Cuts all sound at once, no fade</source>
+        <translation>Tystar allt ljud genast, utan toning</translation>
+    </message>
+    <message>
+        <source>This computer is not paired with the server yet. Press here to pair it.</source>
+        <translation>Den här datorn är inte ihopparad med servern än. Tryck här för att para ihop dem.</translation>
+    </message>
+    <message>
+        <source>Offline — reconnecting… The screen shows what it last knew.</source>
+        <translation>Ingen kontakt — ansluter igen… Skärmen visar det den senast visste.</translation>
+    </message>
+    <message>
+        <source>Connecting to %1… The screen shows what it last knew.</source>
+        <translation>Ansluter till %1… Skärmen visar det den senast visste.</translation>
+    </message>
+</context>
+<context>
+    <name>RcpMediaView</name>
+    <message>
+        <source>A time is written as 1:23.4 or 83.4</source>
+        <translation>En tid skrivs som 1:23.4 eller 83.4</translation>
+    </message>
+    <message>
+        <source>Click a lane first: its edge lights up, and E adds to it</source>
+        <translation>Klicka på ett spår först: kanten lyser, och E lägger till där</translation>
+    </message>
+    <message>
+        <source>Add to</source>
+        <translation>Lägg till i</translation>
+    </message>
+    <message>
+        <source>LANES</source>
+        <translation>SPÅR</translation>
+    </message>
+    <message>
+        <source>+ at the end</source>
+        <translation>+ sist</translation>
+    </message>
+    <message>
+        <source>paused</source>
+        <translation>pausad</translation>
+    </message>
+    <message>
+        <source>plays</source>
+        <translation>spelar</translation>
+    </message>
+    <message>
+        <source>loops</source>
+        <translation>går runt</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Tomt</translation>
+    </message>
+    <message>
+        <source>Click a lane to choose it: E adds to it.</source>
+        <translation>Klicka på ett spår för att välja det: E lägger till där.</translation>
+    </message>
+    <message>
+        <source>Pick a song at the left.</source>
+        <translation>Välj en låt till vänster.</translation>
+    </message>
+    <message>
+        <source>Hide the lanes: they come back when something is dragged</source>
+        <translation>Göm spåren: de kommer tillbaka när något dras</translation>
+    </message>
+    <message>
+        <source>Show the lanes</source>
+        <translation>Visa spåren</translation>
+    </message>
+    <message>
+        <source>Lanes</source>
+        <translation>Spår</translation>
+    </message>
+    <message>
+        <source>Choose between two songs, or two places in one, in the headphones</source>
+        <translation>Välj mellan två låtar, eller två ställen i en, i hörlurarna</translation>
+    </message>
+    <message>
+        <source>The song's height: or Shift and the wheel</source>
+        <translation>Låtens höjd: eller Shift och hjulet</translation>
+    </message>
+    <message>
+        <source>The song's height</source>
+        <translation>Låtens höjd</translation>
+    </message>
+    <message>
+        <source>The whole song (Shift+Z); again: back</source>
+        <translation>Hela låten (Shift+Z); igen: tillbaka</translation>
+    </message>
+    <message>
+        <source>check the points</source>
+        <translation>kontrollera punkterna</translation>
+    </message>
+    <message>
+        <source>not at %1</source>
+        <translation>finns inte i %1</translation>
+    </message>
+    <message>
+        <source>the venue</source>
+        <translation>arenan</translation>
+    </message>
+    <message>
+        <source>In</source>
+        <translation>In</translation>
+    </message>
+    <message>
+        <source>Out</source>
+        <translation>Ut</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Längd</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivå</translation>
+    </message>
+    <message>
+        <source>A level is written as +3 or −2.5</source>
+        <translation>En nivå skrivs som +3 eller −2.5</translation>
+    </message>
+    <message>
+        <source>Planned at home with a version of another length, so its points and level were left out. Set In and Out here, or leave it to play whole.</source>
+        <translation>Planerad hemma med en version av annan längd, så punkterna och nivån togs inte med. Ställ in In och Ut här, eller låt den spelas hel.</translation>
+    </message>
+    <message>
+        <source>It is right</source>
+        <translation>Det stämmer</translation>
+    </message>
+    <message>
+        <source>Set from the line</source>
+        <translation>Ställ in från linjen</translation>
+    </message>
+    <message>
+        <source>Switch (X)</source>
+        <translation>Byt (X)</translation>
+    </message>
+    <message>
+        <source>Listen (X)</source>
+        <translation>Lyssna (X)</translation>
+    </message>
+    <message>
+        <source>Keep %1</source>
+        <translation>Behåll %1</translation>
+    </message>
+    <message>
+        <source>Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane chosen.</source>
+        <translation>Välj vad som spelas med de gula kanterna, med %1 och %2 vid linjen (%3 och samma: ingen), eller skriv tiderna. Den gula linjen är nivån. Dra den valda delen till ett spår för att lägga den sist, eller tryck %4 för det valda spåret.</translation>
+    </message>
+</context>
+<context>
+    <name>RcpNav</name>
+    <message>
+        <source>In-game</source>
+        <translation>Match</translation>
+    </message>
+    <message>
+        <source>Set list</source>
+        <translation>Låtlista</translation>
+    </message>
+    <message>
+        <source>Media</source>
+        <translation>Media</translation>
+    </message>
+    <message>
+        <source>Sessions</source>
+        <translation>Sessioner</translation>
+    </message>
+    <message>
+        <source>Game type</source>
+        <translation>Matchtyp</translation>
+    </message>
+    <message>
+        <source>Setup</source>
+        <translation>Ställ in</translation>
+    </message>
+    <message>
+        <source>Arena sound</source>
+        <translation>Arenans ljud</translation>
+    </message>
+</context>
+<context>
+    <name>RcpPad</name>
+    <message>
+        <source>CUED</source>
+        <translation>PÅ TUR</translation>
+    </message>
+</context>
+<context>
+    <name>RcpPlanningView</name>
+    <message>
+        <source>PAUSED</source>
+        <translation>PAUSAD</translation>
+    </message>
+    <message>
+        <source>PLAYING</source>
+        <translation>SPELAR</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>saknas</translation>
+    </message>
+    <message>
+        <source>silent</source>
+        <translation>tyst</translation>
+    </message>
+    <message>
+        <source>check</source>
+        <translation>kontrollera</translation>
+    </message>
+    <message>
+        <source>not heard here</source>
+        <translation>hörs inte här</translation>
+    </message>
+    <message>
+        <source>check the points</source>
+        <translation>kontrollera punkterna</translation>
+    </message>
+    <message>
+        <source>One frame is one press, the coloured one is next. Click to choose, drag to move, Delete takes it off.</source>
+        <translation>En ram är ett tryck, den färgade är på tur. Klicka för att välja, dra för att flytta, Delete tar bort den.</translation>
+    </message>
+    <message>
+        <source>Click again: new game</source>
+        <translation>Klicka igen: ny match</translation>
+    </message>
+    <message>
+        <source>New game</source>
+        <translation>Ny match</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>Omslag</translation>
+    </message>
+    <message>
+        <source>Timeline</source>
+        <translation>Tidslinje</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Plays on by itself</source>
+        <translation>Spelar vidare av sig själv</translation>
+    </message>
+    <message>
+        <source>Goes over to %1</source>
+        <translation>Går över till %1</translation>
+    </message>
+    <message>
+        <source>Each song waits for a press</source>
+        <translation>Varje låt väntar på ett tryck</translation>
+    </message>
+    <message>
+        <source>Shuffle is on</source>
+        <translation>Slumpad ordning är på</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>Slumpa</translation>
+    </message>
+    <message>
+        <source>Carries on where it stopped</source>
+        <translation>Fortsätter där den stannade</translation>
+    </message>
+    <message>
+        <source>Stop goes to the next song</source>
+        <translation>Stopp går till nästa låt</translation>
+    </message>
+    <message>
+        <source>Repeat is on</source>
+        <translation>Upprepning är på</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Upprepa</translation>
+    </message>
+    <message>
+        <source>Runs by itself</source>
+        <translation>Går av sig själv</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Tomt</translation>
+    </message>
+    <message>
+        <source>Drag a song here</source>
+        <translation>Dra en låt hit</translation>
+    </message>
+    <message>
+        <source>+ Add a lane</source>
+        <translation>+ Nytt spår</translation>
+    </message>
+    <message>
+        <source>New lane</source>
+        <translation>Nytt spår</translation>
+    </message>
+    <message>
+        <source>No lanes yet: add one, or load a game type.</source>
+        <translation>Inga spår än: lägg till ett, eller ladda en matchtyp.</translation>
+    </message>
+    <message>
+        <source>Drag one to a lane</source>
+        <translation>Dra en till ett spår</translation>
+    </message>
+    <message>
+        <source>Take it off the lane</source>
+        <translation>Ta bort från spåret</translation>
+    </message>
+    <message>
+        <source>The songs stay in Media</source>
+        <translation>Låtarna finns kvar i Media</translation>
+    </message>
+    <message>
+        <source>The song stays in Media</source>
+        <translation>Låten finns kvar i Media</translation>
+    </message>
+</context>
+<context>
+    <name>RcpPreset</name>
+    <message>
+        <source>PLAYING</source>
+        <translation>SPELAR</translation>
+    </message>
+</context>
+<context>
+    <name>RcpPress</name>
+    <message>
+        <source>Not delivered · press again</source>
+        <translation>Kom inte fram · tryck igen</translation>
+    </message>
+</context>
+<context>
+    <name>RcpScoreEditor</name>
+    <message>
+        <source>The score comes from OVR: a change here holds until its next report.</source>
+        <translation>Ställningen kommer från OVR: en ändring här gäller tills nästa rapport.</translation>
+    </message>
+    <message>
+        <source>Keep it by hand</source>
+        <translation>Sköt den för hand</translation>
+    </message>
+    <message>
+        <source>Next period</source>
+        <translation>Nästa period</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+</context>
+<context>
+    <name>RcpScoreTab</name>
+    <message>
+        <source>HOME</source>
+        <translation>HEMMA</translation>
+    </message>
+    <message>
+        <source>AWAY</source>
+        <translation>BORTA</translation>
+    </message>
+</context>
+<context>
+    <name>RcpSessionsView</name>
+    <message>
+        <source>Current session</source>
+        <translation>Den här sessionen</translation>
+    </message>
+    <message>
+        <source>Not saved yet</source>
+        <translation>Inte sparad än</translation>
+    </message>
+    <message>
+        <source>Changes since it was last saved. The server keeps them anyway, until you load another session.</source>
+        <translation>Ändrad sedan den sparades. Servern har kvar ändringarna ändå, tills du laddar en annan session.</translation>
+    </message>
+    <message>
+        <source>Saved: no changes since.</source>
+        <translation>Sparad: inget ändrat sedan dess.</translation>
+    </message>
+    <message>
+        <source>Give it a name to keep it.</source>
+        <translation>Ge den ett namn för att spara den.</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Save as</source>
+        <translation>Spara som</translation>
+    </message>
+    <message>
+        <source>For example Norrby U16</source>
+        <translation>Till exempel Norrby U16</translation>
+    </message>
+    <message>
+        <source>Replace it</source>
+        <translation>Ersätt den</translation>
+    </message>
+    <message>
+        <source>Type a name for the session</source>
+        <translation>Skriv ett namn på sessionen</translation>
+    </message>
+    <message>
+        <source>Teams</source>
+        <translation>Lag</translation>
+    </message>
+    <message>
+        <source>Home team</source>
+        <translation>Hemmalag</translation>
+    </message>
+    <message>
+        <source>Short</source>
+        <translation>Kort</translation>
+    </message>
+    <message>
+        <source>Away team</source>
+        <translation>Bortalag</translation>
+    </message>
+    <message>
+        <source>Use these teams</source>
+        <translation>Använd de här lagen</translation>
+    </message>
+    <message>
+        <source>The teams come from the game followed on OVR: a change here holds until its next report.</source>
+        <translation>Lagen kommer från matchen som följs i OVR: en ändring här gäller tills nästa rapport.</translation>
+    </message>
+    <message>
+        <source>For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Setup) takes its teams.</source>
+        <translation>För en match som inte finns i OVR. En tom kortform görs av namnet. En ny match behåller lagen; att följa en match i OVR (Ställ in) tar dess lag.</translation>
+    </message>
+    <message>
+        <source>Saved sessions · %1</source>
+        <translation>Sparade sessioner · %1</translation>
+    </message>
+    <message>
+        <source>Game %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>No game</source>
+        <translation>Ingen match</translation>
+    </message>
+    <message>
+        <source>%1–%2</source>
+        <translation>%1–%2</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>saved %1</source>
+        <translation>sparad %1</translation>
+    </message>
+    <message>
+        <source>Music is playing: click again to stop it and load</source>
+        <translation>Musiken spelar: klicka igen för att stoppa den och ladda</translation>
+    </message>
+    <message>
+        <source>This session has unsaved changes: click again to load anyway</source>
+        <translation>Sessionen har osparade ändringar: klicka igen för att ladda ändå</translation>
+    </message>
+    <message>
+        <source>Click again</source>
+        <translation>Klicka igen</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>New game</source>
+        <translation>Ny match</translation>
+    </message>
+    <message>
+        <source>Delete?</source>
+        <translation>Ta bort?</translation>
+    </message>
+    <message>
+        <source>Click again to delete %1</source>
+        <translation>Klicka igen för att ta bort %1</translation>
+    </message>
+    <message>
+        <source>No saved sessions yet. Save this one to start.</source>
+        <translation>Inga sparade sessioner än. Spara den här för att börja.</translation>
+    </message>
+    <message>
+        <source>Continue loads a session as it was saved. New game loads its setup with the played marks cleared and the score 0–0. Loading stops the music.</source>
+        <translation>Fortsätt laddar en session som den sparades. Ny match laddar den med inga låtar spelade och ställningen 0–0. Musiken stoppas när du laddar.</translation>
+    </message>
+</context>
+<context>
+    <name>RcpSettingsView</name>
+    <message>
+        <source>Server</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Ljud</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Match</translation>
+    </message>
+    <message>
+        <source>Venues</source>
+        <translation>Arenor</translation>
+    </message>
+    <message>
+        <source>Stream Deck</source>
+        <translation>Stream Deck</translation>
+    </message>
+    <message>
+        <source>Spotify</source>
+        <translation>Spotify</translation>
+    </message>
+    <message>
+        <source>Look</source>
+        <translation>Utseende</translation>
+    </message>
+    <message>
+        <source>Admin</source>
+        <translation>Admin</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Anslut</translation>
+    </message>
+    <message>
+        <source>Not a server address: a host, or host:port</source>
+        <translation>Inte en serveradress: ett datornamn, eller namn:port</translation>
+    </message>
+    <message>
+        <source>Trying again…</source>
+        <translation>Försöker igen…</translation>
+    </message>
+    <message>
+        <source>Reached %1, which does not know this computer yet</source>
+        <translation>Nådde %1, som inte känner den här datorn än</translation>
+    </message>
+    <message>
+        <source>Connected to %1, to look only</source>
+        <translation>Ansluten till %1, bara för att titta</translation>
+    </message>
+    <message>
+        <source>Connected to %1</source>
+        <translation>Ansluten till %1</translation>
+    </message>
+    <message>
+        <source>Connecting to %1 …</source>
+        <translation>Ansluter till %1 …</translation>
+    </message>
+    <message>
+        <source>The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.</source>
+        <translation>Datorn som spelar musiken. Ett datornamn som nuc.local räcker; porten 5270 läggs till.</translation>
+    </message>
+    <message>
+        <source>Pair this computer</source>
+        <translation>Para ihop den här datorn</translation>
+    </message>
+    <message>
+        <source>Paired computers</source>
+        <translation>Ihopparade datorer</translation>
+    </message>
+    <message>
+        <source>PIN, 6 digits</source>
+        <translation>PIN-kod, 6 siffror</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Para ihop</translation>
+    </message>
+    <message>
+        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.</source>
+        <translation>PIN-koden finns på en skärm som redan är ihopparad: här i %1, eller i webbskärmens meny under Para ihop en skärm till. Den finns också i serverns logg. Det här görs en gång.</translation>
+    </message>
+    <message>
+        <source>Hide the PIN</source>
+        <translation>Göm PIN-koden</translation>
+    </message>
+    <message>
+        <source>Pair another screen</source>
+        <translation>Para ihop en skärm till</translation>
+    </message>
+    <message>
+        <source>Forget this computer</source>
+        <translation>Glöm den här datorn</translation>
+    </message>
+    <message>
+        <source>Type it on the new screen within %1 min. It is good for one screen.</source>
+        <translation>Skriv den på den nya skärmen inom %1 min. Den gäller för en skärm.</translation>
+    </message>
+    <message>
+        <source>Pairing is closed after wrong PINs. A new PIN in %1 min.</source>
+        <translation>Ihopparning är stängd efter fel PIN-koder. Ny PIN-kod om %1 min.</translation>
+    </message>
+    <message>
+        <source>A computer, tablet or phone other than the server's own is let in once it has given the PIN.</source>
+        <translation>En annan dator, surfplatta eller telefon än serverns egen släpps in när den har gett PIN-koden.</translation>
+    </message>
+    <message>
+        <source>At the venue: songs for planning at home</source>
+        <translation>I arenan: låtar att planera med hemma</translation>
+    </message>
+    <message>
+        <source>Saved %1 songs to %2. Eject it before you pull it out.</source>
+        <translation>Sparade %1 låtar på %2. Mata ut minnet innan du drar ut det.</translation>
+    </message>
+    <message>
+        <source>Saved %1 songs: %2</source>
+        <translation>Sparade %1 låtar: %2</translation>
+    </message>
+    <message>
+        <source>Saves a list of the songs on the server to a USB stick, so that a DJ can plan a game at home with them. The songs themselves are not copied, and nothing from Spotify is in the list.</source>
+        <translation>Sparar en lista över låtarna på servern på ett USB-minne, så att en DJ kan planera en match hemma med dem. Själva låtarna kopieras inte, och inget från Spotify är med i listan.</translation>
+    </message>
+    <message>
+        <source>The venue's name</source>
+        <translation>Arenans namn</translation>
+    </message>
+    <message>
+        <source>Save to %1</source>
+        <translation>Spara i %1</translation>
+    </message>
+    <message>
+        <source>Save somewhere else…</source>
+        <translation>Spara någon annanstans…</translation>
+    </message>
+    <message>
+        <source>Plug in a USB stick and it shows here.</source>
+        <translation>Sätt i ett USB-minne så visas det här.</translation>
+    </message>
+    <message>
+        <source>Save the list of songs</source>
+        <translation>Spara listan över låtar</translation>
+    </message>
+    <message>
+        <source>Song lists (*.json)</source>
+        <translation>Låtlistor (*.json)</translation>
+    </message>
+    <message>
+        <source>Venues you plan for</source>
+        <translation>Arenor du planerar för</translation>
+    </message>
+    <message>
+        <source>Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue's old one.</source>
+        <translation>Läs listan som en arena har sparat åt dig: dess låtar visas då i Media och Låtlista, och låtar som inte finns där är märkta. En ny lista ersätter arenans gamla.</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>ask for a new one</source>
+        <translation>be om en ny</translation>
+    </message>
+    <message>
+        <source>Planning for it</source>
+        <translation>Planerar för den</translation>
+    </message>
+    <message>
+        <source>Plan for it</source>
+        <translation>Planera för den</translation>
+    </message>
+    <message>
+        <source>Take it away?</source>
+        <translation>Ta bort den?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Read %1</source>
+        <translation>Läs %1</translation>
+    </message>
+    <message>
+        <source>Read another file…</source>
+        <translation>Läs en annan fil…</translation>
+    </message>
+    <message>
+        <source>Read a venue's list of songs</source>
+        <translation>Läs en arenas låtlista</translation>
+    </message>
+    <message>
+        <source>Equally loud songs</source>
+        <translation>Lika starka låtar</translation>
+    </message>
+    <message>
+        <source>Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify's rules do not let its songs be measured.</source>
+        <translation>Starka låtar sänks och svaga höjs, så att du slipper röra volymen mellan dem. Det gäller från nästa låt som startar. Bara för dina egna filer: Spotifys regler tillåter inte att dess låtar mäts.</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>På</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>%1 LUFS</source>
+        <translation>%1 LUFS</translation>
+    </message>
+    <message>
+        <source>−18 suits most songs: turn the amplifier up instead. Higher is louder, but quiet songs may then not reach it, since they are never raised so far that they distort.</source>
+        <translation>−18 passar de flesta låtar: höj förstärkaren i stället. Högre är starkare, men svaga låtar når kanske inte dit, eftersom de aldrig höjs så att de låter illa.</translation>
+    </message>
+    <message>
+        <source>Measuring your songs: %1 of %2 ready</source>
+        <translation>Mäter dina låtar: %1 av %2 klara</translation>
+    </message>
+    <message>
+        <source>All %1 songs are measured</source>
+        <translation>Alla %1 låtar är mätta</translation>
+    </message>
+    <message>
+        <source>No songs in the music folder yet</source>
+        <translation>Inga låtar i musikmappen än</translation>
+    </message>
+    <message>
+        <source>Announcements</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Music during announcements</source>
+        <translation>Musiken när speakern pratar</translation>
+    </message>
+    <message>
+        <source>How loud the music stays while Announce is on, in In-game and on the Stream Deck.</source>
+        <translation>Hur stark musiken är medan Speaker är på, i Match och på Stream Deck.</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>Talk to the arena from this computer</source>
+        <translation>Prata till arenan från den här datorn</translation>
+    </message>
+    <message>
+        <source>Connecting …</source>
+        <translation>Ansluter …</translation>
+    </message>
+    <message>
+        <source>The arena hears you</source>
+        <translation>Arenan hör dig</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Redo</translation>
+    </message>
+    <message>
+        <source>Not connected to the server</source>
+        <translation>Inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>This server plays no sound of its own, so it takes no voice either.</source>
+        <translation>Den här servern spelar inget ljud själv, så den tar inte emot någon röst heller.</translation>
+    </message>
+    <message>
+        <source>Hold Announce, here or on the Stream Deck, and speak: the music goes down and the arena hears you until you let go. The microphone is off otherwise.</source>
+        <translation>Håll in Speaker, här eller på Stream Deck, och prata: musiken sänks och arenan hör dig tills du släpper. Mikrofonen är av annars.</translation>
+    </message>
+    <message>
+        <source>Heard on</source>
+        <translation>Hörs på</translation>
+    </message>
+    <message>
+        <source>Channel %1</source>
+        <translation>Kanal %1</translation>
+    </message>
+    <message>
+        <source>Hold to try</source>
+        <translation>Håll in för att prova</translation>
+    </message>
+    <message>
+        <source>Only what passes the mark is sent. The arena does not hear this.</source>
+        <translation>Bara det som når över märket skickas. Arenan hör inte det här.</translation>
+    </message>
+    <message>
+        <source>Louder</source>
+        <translation>Starkare</translation>
+    </message>
+    <message>
+        <source>Sent from</source>
+        <translation>Skickas från</translation>
+    </message>
+    <message>
+        <source>Headphones</source>
+        <translation>Hörlurar</translation>
+    </message>
+    <message>
+        <source>None set up</source>
+        <translation>Inga inställda</translation>
+    </message>
+    <message>
+        <source>Nobody hears them yet: turn them on here</source>
+        <translation>Ingen hör dem än: slå på dem här</translation>
+    </message>
+    <message>
+        <source>No sound: %1</source>
+        <translation>Inget ljud: %1</translation>
+    </message>
+    <message>
+        <source>the output does not open</source>
+        <translation>utgången öppnas inte</translation>
+    </message>
+    <message>
+        <source>Turn on the headphones button at the top, or hold Headphones on the Stream Deck: what you press then is heard here, and not in the arena. PFL on a lane lets you hear what it plays before its fader.</source>
+        <translation>Slå på hörlursknappen högst upp, eller håll in Hörlurar på Stream Deck: det du trycker på hörs då här, och inte i arenan. PFL på ett spår låter dig höra vad det spelar före dess reglage.</translation>
+    </message>
+    <message>
+        <source>You can listen to songs before the arena hears them, on this computer or on a second sound output of the server. Give the headphones outputs of their own in default.toml, under [pfl].</source>
+        <translation>Du kan lyssna på låtar innan arenan hör dem, på den här datorn eller på en andra ljudutgång på servern. Ge hörlurarna egna utgångar i default.toml, under [pfl].</translation>
+    </message>
+    <message>
+        <source>On this computer</source>
+        <translation>På den här datorn</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Ansluten</translation>
+    </message>
+    <message>
+        <source>The server mixes the headphones and sends them here, about a tenth of a second late.</source>
+        <translation>Servern mixar hörlurarna och skickar dem hit, ungefär en tiondels sekund efter.</translation>
+    </message>
+    <message>
+        <source>You hear what channel %1 plays in the arena, about a tenth of a second late.</source>
+        <translation>Du hör det kanal %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
+    </message>
+    <message>
+        <source>Spotify is not sent: its rules do not allow it.</source>
+        <translation>Spotify skickas inte: dess regler tillåter det inte.</translation>
+    </message>
+    <message>
+        <source>If the sound is lost</source>
+        <translation>Om ljudet försvinner</translation>
+    </message>
+    <message>
+        <source>When the sound is lost</source>
+        <translation>När ljudet försvinner</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Fråga</translation>
+    </message>
+    <message>
+        <source>Switch at once</source>
+        <translation>Byt genast</translation>
+    </message>
+    <message>
+        <source>If the sound output stops and a standby output is ready (set in default.toml on the server), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</source>
+        <translation>Om ljudutgången slutar fungera och en reserv är redo (ställs in i default.toml på servern) frågar Match först, eller byter genast till reserven. Att byta tillbaka gör du alltid själv, med en knapp. En reserv på Bluetooth är ungefär 0,2 s efter en med kabel, så musiken hoppar lite vid bytet.</translation>
+    </message>
+    <message>
+        <source>(simulated)</source>
+        <translation>(simulerad)</translation>
+    </message>
+    <message>
+        <source>Logged in as %1</source>
+        <translation>Inloggad som %1</translation>
+    </message>
+    <message>
+        <source>Sign in to Spotify in the browser that opened.</source>
+        <translation>Logga in på Spotify i webbläsaren som öppnades.</translation>
+    </message>
+    <message>
+        <source>Connecting to Spotify …</source>
+        <translation>Ansluter till Spotify …</translation>
+    </message>
+    <message>
+        <source>Spotify failed</source>
+        <translation>Spotify-fel</translation>
+    </message>
+    <message>
+        <source>The server is built without Spotify</source>
+        <translation>Servern är byggd utan Spotify</translation>
+    </message>
+    <message>
+        <source>Not logged in. The server plays Spotify itself and needs Spotify Premium.</source>
+        <translation>Inte inloggad. Servern spelar Spotify själv och behöver Spotify Premium.</translation>
+    </message>
+    <message>
+        <source>The server does not say how Spotify is</source>
+        <translation>Servern säger inte hur det är med Spotify</translation>
+    </message>
+    <message>
+        <source>Spotify is for private listening. Use your own files at games.</source>
+        <translation>Spotify är för privat lyssning. Använd dina egna filer på matcher.</translation>
+    </message>
+    <message>
+        <source>Before you turn Spotify on: it is for private listening, not for games</source>
+        <translation>Innan du slår på Spotify: det är för privat lyssning, inte för matcher</translation>
+    </message>
+    <message>
+        <source>Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena.</source>
+        <translation>Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.</translation>
+    </message>
+    <message>
+        <source>Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.</source>
+        <translation>Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. %1s övertoningar och ljudeffekter gör det.</translation>
+    </message>
+    <message>
+        <source>Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.</source>
+        <translation>Reglerna låter inte en app analysera dess låtar. %1s bild av ljudet kan räknas som det.</translation>
+    </message>
+    <message>
+        <source>Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.</source>
+        <translation>Spotify kan stänga av en app eller ett konto som bryter mot reglerna, också mitt i en match.</translation>
+    </message>
+    <message>
+        <source>Spotify's own rules (developer.spotify.com/policy)</source>
+        <translation>Spotifys egna regler (developer.spotify.com/policy)</translation>
+    </message>
+    <message>
+        <source>Open the sign-in page again</source>
+        <translation>Öppna inloggningssidan igen</translation>
+    </message>
+    <message>
+        <source>I understand, log in</source>
+        <translation>Jag förstår, logga in</translation>
+    </message>
+    <message>
+        <source>Log out</source>
+        <translation>Logga ut</translation>
+    </message>
+    <message>
+        <source>When the browser runs on another computer than both %2 and the server, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.</source>
+        <translation>När webbläsaren finns på en annan dator än både %2 och servern hamnar den på en sida som inte laddas. Kopiera dess adress (den börjar med %1) och klistra in den här.</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>No deck found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
+        <translation>Inget deck hittades. Kontrollera att kabeln sitter i, och att inget annat program använder det, till exempel Elgatos Stream Deck-app eller Companion.</translation>
+    </message>
+    <message>
+        <source>%1 connected</source>
+        <translation>%1 ansluten</translation>
+    </message>
+    <message>
+        <source>not connected to the server</source>
+        <translation>inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>LCARS</source>
+        <translation>LCARS</translation>
+    </message>
+    <message>
+        <source>Solarized Dark</source>
+        <translation>Solarized mörkt</translation>
+    </message>
+    <message>
+        <source>Solarized Light</source>
+        <translation>Solarized ljust</translation>
+    </message>
+    <message>
+        <source>Announce key</source>
+        <translation>Knappen Speaker</translation>
+    </message>
+    <message>
+        <source>While held</source>
+        <translation>Medan den hålls in</translation>
+    </message>
+    <message>
+        <source>On and off</source>
+        <translation>På och av</translation>
+    </message>
+    <message>
+        <source>Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.</source>
+        <translation>Styr ett Stream Deck som sitter i den här datorn medan appen är igång: XL, det med 15 knappar, Neo, Mini eller Pedal. Bara ett program kan använda decket: slå av det här för att använda det med ett annat.</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Mörkt</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Ljust</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Språk</translation>
+    </message>
+    <message>
+        <source>As the computer</source>
+        <translation>Som datorn</translation>
+    </message>
+    <message>
+        <source>Full screen (F11)</source>
+        <translation>Helskärm (F11)</translation>
+    </message>
+    <message>
+        <source>Cover art</source>
+        <translation>Omslagsbilder</translation>
+    </message>
+    <message>
+        <source>Shortcut text</source>
+        <translation>Genvägstext</translation>
+    </message>
+    <message>
+        <source>Small</source>
+        <translation>Liten</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Mellan</translation>
+    </message>
+    <message>
+        <source>Large</source>
+        <translation>Stor</translation>
+    </message>
+    <message>
+        <source>%1 %2 · GPL-3.0</source>
+        <translation>%1 %2 · GPL-3.0</translation>
+    </message>
+</context>
+<context>
+    <name>RcpSheet</name>
+    <message>
+        <source>Events</source>
+        <translation>Händelser</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Hemma</translation>
+    </message>
+    <message>
+        <source>Away</source>
+        <translation>Borta</translation>
+    </message>
+    <message>
+        <source>Officials</source>
+        <translation>Domare</translation>
+    </message>
+    <message>
+        <source>Newest at the bottom. Click a row when it has been read out · hold 3 s to undo.</source>
+        <translation>Den nyaste längst ner. Klicka på en rad när den är uppläst · håll in 3 s för att ångra.</translation>
+    </message>
+    <message>
+        <source>%1 not read</source>
+        <translation>%1 olästa</translation>
+    </message>
+    <message>
+        <source>Click a row when it has been read out · hold 3 s to undo.</source>
+        <translation>Klicka på en rad när den är uppläst · håll in 3 s för att ångra.</translation>
+    </message>
+</context>
+<context>
+    <name>RcpTerminal</name>
+    <message>
+        <source>not connected</source>
+        <translation>inte ansluten</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alla</translation>
+    </message>
+    <message>
+        <source>No TIME</source>
+        <translation>Utan TIME</translation>
+    </message>
+    <message>
+        <source>Keepalive</source>
+        <translation>Keepalive</translation>
+    </message>
+    <message>
+        <source>Paused ⏸</source>
+        <translation>Pausad ⏸</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopiera</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Rensa</translation>
+    </message>
+    <message>
+        <source>… %1 more (Copy has them all)</source>
+        <translation>… %1 till (Kopiera tar med alla)</translation>
+    </message>
+    <message>
+        <source>Tab complete · ↑↓ history · Enter send · Esc close the list · Ctrl+Shift+T hide</source>
+        <translation>Tab fyll i · ↑↓ historik · Enter skicka · Esc stäng listan · Ctrl+Shift+T göm</translation>
+    </message>
+</context>
+<context>
+    <name>RcpTimeline</name>
+    <message>
+        <source>Select and drag (V)</source>
+        <translation>Välj och dra (V)</translation>
+    </message>
+    <message>
+        <source>Cut: click in a song (C)</source>
+        <translation>Klipp: klicka i en låt (C)</translation>
+    </message>
+    <message>
+        <source>Crossfade: drag it between two songs</source>
+        <translation>Övertoning: dra den mellan två låtar</translation>
+    </message>
+    <message>
+        <source>Crossfade</source>
+        <translation>Övertoning</translation>
+    </message>
+    <message>
+        <source>Delay: drag it between two songs</source>
+        <translation>Paus: dra den mellan två låtar</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Paus</translation>
+    </message>
+    <message>
+        <source>Lane height: or Shift and the wheel, or drag a lane's lower edge</source>
+        <translation>Spårens höjd: eller Shift och hjulet, eller dra i ett spårs nederkant</translation>
+    </message>
+    <message>
+        <source>Lane height</source>
+        <translation>Spårens höjd</translation>
+    </message>
+    <message>
+        <source>The whole lane (Shift+Z); again: back</source>
+        <translation>Hela spåret (Shift+Z); igen: tillbaka</translation>
+    </message>
+    <message>
+        <source>Close to what is selected</source>
+        <translation>Nära det som är valt</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>PAUSED</source>
+        <translation>PAUSAD</translation>
+    </message>
+    <message>
+        <source>PLAYING</source>
+        <translation>SPELAR</translation>
+    </message>
+    <message>
+        <source>Plays on by itself</source>
+        <translation>Spelar vidare av sig själv</translation>
+    </message>
+    <message>
+        <source>Goes over to %1</source>
+        <translation>Går över till %1</translation>
+    </message>
+    <message>
+        <source>Each song waits for a press</source>
+        <translation>Varje låt väntar på ett tryck</translation>
+    </message>
+    <message>
+        <source>Shuffle is on</source>
+        <translation>Slumpad ordning är på</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>Slumpa</translation>
+    </message>
+    <message>
+        <source>Carries on where it stopped</source>
+        <translation>Fortsätter där den stannade</translation>
+    </message>
+    <message>
+        <source>Stop goes to the next song</source>
+        <translation>Stopp går till nästa låt</translation>
+    </message>
+    <message>
+        <source>Repeat is on</source>
+        <translation>Upprepning är på</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Upprepa</translation>
+    </message>
+    <message>
+        <source>Runs by itself</source>
+        <translation>Går av sig själv</translation>
+    </message>
+    <message>
+        <source>Empty</source>
+        <translation>Tomt</translation>
+    </message>
+    <message>
+        <source>Drag a song here</source>
+        <translation>Dra en låt hit</translation>
+    </message>
+    <message>
+        <source>Unmix</source>
+        <translation>Dela upp</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Klipp</translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation>saknas</translation>
+    </message>
+    <message>
+        <source>check the points</source>
+        <translation>kontrollera punkterna</translation>
+    </message>
+    <message>
+        <source>Crossfade %1</source>
+        <translation>Övertoning %1</translation>
+    </message>
+    <message>
+        <source>Delay %1</source>
+        <translation>Paus %1</translation>
+    </message>
+    <message>
+        <source>Fade-out %1</source>
+        <translation>Uttoning %1</translation>
+    </message>
+    <message>
+        <source>Plays out</source>
+        <translation>Spelas ut</translation>
+    </message>
+    <message>
+        <source>plays
+on</source>
+        <translation>spelar
+vidare</translation>
+    </message>
+    <message>
+        <source>next
+press</source>
+        <translation>nästa
+tryck</translation>
+    </message>
+    <message>
+        <source>Take it off the lane</source>
+        <translation>Ta bort från spåret</translation>
+    </message>
+    <message>
+        <source>Take the transition away</source>
+        <translation>Ta bort övergången</translation>
+    </message>
+    <message>
+        <source>The songs stay in Media</source>
+        <translation>Låtarna finns kvar i Media</translation>
+    </message>
+    <message>
+        <source>The song stays in Media</source>
+        <translation>Låten finns kvar i Media</translation>
+    </message>
+    <message>
+        <source>Each song gets a press of its own</source>
+        <translation>Varje låt får ett eget tryck</translation>
+    </message>
+    <message>
+        <source>The songs meet with a clean cut</source>
+        <translation>Låtarna möts med ett rent klipp</translation>
+    </message>
+</context>
+<context>
+    <name>RcpTopBar</name>
+    <message>
+        <source>Listening</source>
+        <translation>Lyssnar</translation>
+    </message>
+    <message>
+        <source>Listen in the headphones</source>
+        <translation>Lyssna i hörlurarna</translation>
+    </message>
+    <message>
+        <source>HEADPHONES ONLY</source>
+        <translation>BARA HÖRLURARNA</translation>
+    </message>
+    <message>
+        <source>The headphones' sound</source>
+        <translation>Hörlurarnas ljud</translation>
+    </message>
+    <message>
+        <source>Headphones</source>
+        <translation>Hörlurar</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Volym</translation>
+    </message>
+    <message>
+        <source>Arena</source>
+        <translation>Arenan</translation>
+    </message>
+    <message>
+        <source>Only what you listen to</source>
+        <translation>Bara det du lyssnar på</translation>
+    </message>
+    <message>
+        <source>Only what the arena hears</source>
+        <translation>Bara det arenan hör</translation>
+    </message>
+    <message>
+        <source>What you listen to, with %1 % of what the arena hears</source>
+        <translation>Det du lyssnar på, med %1 % av det arenan hör</translation>
+    </message>
+    <message>
+        <source>ddd MMM d, HH:mm</source>
+        <translation>ddd d MMM HH:mm</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Ansluten</translation>
+    </message>
+    <message>
+        <source>Not paired</source>
+        <translation>Inte ihopparad</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Ingen kontakt</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Ansluter…</translation>
+    </message>
+    <message>
+        <source>Leave full screen</source>
+        <translation>Lämna helskärm</translation>
+    </message>
+    <message>
+        <source>Full screen</source>
+        <translation>Helskärm</translation>
+    </message>
+</context>
+<context>
+    <name>RcpVenues</name>
+    <message>
+        <source>made today</source>
+        <translation>gjord i dag</translation>
+    </message>
+    <message>
+        <source>made yesterday</source>
+        <translation>gjord i går</translation>
+    </message>
+    <message>
+        <source>made %1 days ago</source>
+        <translation>gjord för %1 dagar sedan</translation>
+    </message>
+    <message>
+        <source>The server is too old for this</source>
+        <translation>Servern är för gammal för det här</translation>
+    </message>
+    <message>
+        <source>Not connected to the server</source>
+        <translation>Inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>Cannot read %1</source>
+        <translation>Det går inte att läsa %1</translation>
+    </message>
+    <message>
+        <source>%1 is not a venue's list of songs</source>
+        <translation>%1 är inte en arenas låtlista</translation>
+    </message>
+    <message>
+        <source>The server cannot use this list</source>
+        <translation>Servern kan inte använda listan</translation>
+    </message>
+    <message>
+        <source>That venue's list is gone</source>
+        <translation>Den arenans lista är borta</translation>
+    </message>
+    <message>
+        <source>That song is gone</source>
+        <translation>Låten är borta</translation>
+    </message>
+    <message>
+        <source>Asking Spotify …</source>
+        <translation>Frågar Spotify …</translation>
+    </message>
+    <message>
+        <source>Spotify is off or not logged in on the server (Setup › Spotify)</source>
+        <translation>Spotify är av eller inte inloggat på servern (Ställ in › Spotify)</translation>
+    </message>
+    <message>
+        <source>Spotify could not be asked</source>
+        <translation>Det gick inte att fråga Spotify</translation>
+    </message>
+    <message>
+        <source>Spotify has nothing like it. You can plan with it all the same.</source>
+        <translation>Spotify har inget liknande. Du kan planera med låten ändå.</translation>
+    </message>
+    <message>
+        <source>Not a track of Spotify's</source>
+        <translation>Inte en låt på Spotify</translation>
+    </message>
+    <message>
+        <source>Type the venue's name first</source>
+        <translation>Skriv arenans namn först</translation>
+    </message>
+    <message>
+        <source>Not saved: the server is still reading its music folder. Try again in a moment.</source>
+        <translation>Inte sparat: servern läser fortfarande sin musikmapp. Försök igen om en stund.</translation>
+    </message>
+    <message>
+        <source>Not saved: the server is too old for this</source>
+        <translation>Inte sparat: servern är för gammal för det här</translation>
+    </message>
+    <message>
+        <source>Not saved: %1</source>
+        <translation>Inte sparat: %1</translation>
+    </message>
+    <message>
+        <source>Cannot write %1</source>
+        <translation>Det går inte att skriva %1</translation>
+    </message>
+    <message>
+        <source>Not saved: not connected to the server</source>
+        <translation>Inte sparat: inte ansluten till servern</translation>
+    </message>
+</context>
+<context>
+    <name>RcpViews</name>
+    <message>
+        <source>%1: not connected to the server</source>
+        <translation>%1: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>This screen may not do that (pair it with the server)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+    </message>
+    <message>
+        <source>No game chosen</source>
+        <translation>Ingen match vald</translation>
+    </message>
+    <message>
+        <source>Game %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Reading today's games …</source>
+        <translation>Läser dagens matcher …</translation>
+    </message>
+    <message>
+        <source>Games</source>
+        <translation>Matcher</translation>
+    </message>
+    <message>
+        <source>This server reads no game list (it is built without OVR).</source>
+        <translation>Den här servern läser ingen matchlista (den är byggd utan OVR).</translation>
+    </message>
+    <message>
+        <source>No game list: %1</source>
+        <translation>Ingen matchlista: %1</translation>
+    </message>
+    <message>
+        <source>No games today.</source>
+        <translation>Inga matcher i dag.</translation>
+    </message>
+    <message>
+        <source>Choose game</source>
+        <translation>Välj match</translation>
+    </message>
+    <message>
+        <source>Game time</source>
+        <translation>Matchtid</translation>
+    </message>
+    <message>
+        <source>Match data</source>
+        <translation>Matchdata</translation>
+    </message>
+    <message>
+        <source>This server is built without OVR</source>
+        <translation>Den här servern är byggd utan OVR</translation>
+    </message>
+    <message>
+        <source>Game time and match data: %1</source>
+        <translation>Matchtid och matchdata: %1</translation>
+    </message>
+    <message>
+        <source>In point</source>
+        <translation>Början</translation>
+    </message>
+    <message>
+        <source>Out point</source>
+        <translation>Slutet</translation>
+    </message>
+    <message>
+        <source>The in point comes before the out point</source>
+        <translation>Början kommer före slutet</translation>
+    </message>
+    <message>
+        <source>The out point comes after the in point</source>
+        <translation>Slutet kommer efter början</translation>
+    </message>
+    <message>
+        <source>Points: %1</source>
+        <translation>Punkter: %1</translation>
+    </message>
+    <message>
+        <source>In and out</source>
+        <translation>Början och slut</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivå</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Nästa</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Flytta</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>%1 kvar</translation>
+    </message>
+    <message>
+        <source>1 mix</source>
+        <translation>1 mix</translation>
+    </message>
+    <message>
+        <source>%1 mixes</source>
+        <translation>%1 mixar</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>loops</source>
+        <translation>går runt</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Länk</translation>
+    </message>
+    <message>
+        <source>Spotify is off or not logged in on the server (Setup › Spotify)</source>
+        <translation>Spotify är av eller inte inloggat på servern (Ställ in › Spotify)</translation>
+    </message>
+    <message>
+        <source>Nothing found at that link</source>
+        <translation>Inget hittades på länken</translation>
+    </message>
+    <message>
+        <source>Not a link of a service the server knows</source>
+        <translation>Inte en länk till en tjänst som servern känner till</translation>
+    </message>
+    <message>
+        <source>Link: %1</source>
+        <translation>Länk: %1</translation>
+    </message>
+    <message>
+        <source>Song</source>
+        <translation>Låt</translation>
+    </message>
+    <message>
+        <source>Spotify plays one song at a time: a delay is what fits between two of its songs</source>
+        <translation>Spotify spelar en låt i taget: mellan två av dess låtar går det bara med en paus</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Slå ihop</translation>
+    </message>
+    <message>
+        <source>Spotify plays one song at a time: its songs cannot be cut in two</source>
+        <translation>Spotify spelar en låt i taget: dess låtar kan inte klippas i två</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Klipp</translation>
+    </message>
+    <message>
+        <source>Fade-out</source>
+        <translation>Uttoning</translation>
+    </message>
+    <message>
+        <source>Stop preview</source>
+        <translation>Sluta förhandslyssna</translation>
+    </message>
+    <message>
+        <source>Listen</source>
+        <translation>Lyssna</translation>
+    </message>
+    <message>
+        <source>Listen: that song is not in the music folder</source>
+        <translation>Lyssna: låten finns inte i musikmappen</translation>
+    </message>
+    <message>
+        <source>Listen: %1</source>
+        <translation>Lyssna: %1</translation>
+    </message>
+    <message>
+        <source>New game</source>
+        <translation>Ny match</translation>
+    </message>
+    <message>
+        <source>Stop the music first: a new game starts only while nothing plays</source>
+        <translation>Stoppa musiken först: en ny match börjar bara när inget spelas</translation>
+    </message>
+    <message>
+        <source>New game: %1</source>
+        <translation>Ny match: %1</translation>
+    </message>
+    <message>
+        <source>New game: every shortcut from its first song, 0–0</source>
+        <translation>Ny match: alla genvägar från sin första låt, 0–0</translation>
+    </message>
+    <message>
+        <source>Add: %1</source>
+        <translation>Lägg till: %1</translation>
+    </message>
+    <message>
+        <source>Added %1 to %2</source>
+        <translation>Lade till %1 i %2</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>Not a Spotify link or a song in the music folder</source>
+        <translation>Inte en Spotify-länk eller en låt i musikmappen</translation>
+    </message>
+    <message>
+        <source>At the venue</source>
+        <translation>I arenan</translation>
+    </message>
+    <message>
+        <source>Start point</source>
+        <translation>Startpunkt</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Förhandslyssna</translation>
+    </message>
+    <message>
+        <source>Preview: that song is not in the music folder</source>
+        <translation>Förhandslyssna: låten finns inte i musikmappen</translation>
+    </message>
+    <message>
+        <source>Preview: %1</source>
+        <translation>Förhandslyssna: %1</translation>
+    </message>
+    <message>
+        <source>End point</source>
+        <translation>Slutpunkt</translation>
+    </message>
+    <message>
+        <source>The end comes after the start</source>
+        <translation>Slutet kommer efter starten</translation>
+    </message>
+    <message>
+        <source>End point: %1</source>
+        <translation>Slutpunkt: %1</translation>
+    </message>
+    <message>
+        <source>Play from here</source>
+        <translation>Spela härifrån</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Saved %1</source>
+        <translation>Sparade %1</translation>
+    </message>
+    <message>
+        <source>%1 exists: click again to replace it</source>
+        <translation>%1 finns redan: klicka igen för att ersätta den</translation>
+    </message>
+    <message>
+        <source>A name has 1 to 60 characters, with a letter or a digit</source>
+        <translation>Ett namn har 1 till 60 tecken, med minst en bokstav eller siffra</translation>
+    </message>
+    <message>
+        <source>Save: %1</source>
+        <translation>Spara: %1</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppa</translation>
+    </message>
+    <message>
+        <source>Load</source>
+        <translation>Ladda</translation>
+    </message>
+    <message>
+        <source>New game from %1</source>
+        <translation>Ny match från %1</translation>
+    </message>
+    <message>
+        <source>Loaded %1</source>
+        <translation>Laddade %1</translation>
+    </message>
+    <message>
+        <source>Stop the music first: a session loads only while nothing plays</source>
+        <translation>Stoppa musiken först: en session laddas bara när inget spelas</translation>
+    </message>
+    <message>
+        <source>Load: %1</source>
+        <translation>Ladda: %1</translation>
+    </message>
+    <message>
+        <source>Teams</source>
+        <translation>Lag</translation>
+    </message>
+    <message>
+        <source>Teams: %1</source>
+        <translation>Lag: %1</translation>
+    </message>
+    <message>
+        <source>Teams set</source>
+        <translation>Lagen är inställda</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Deleted %1</source>
+        <translation>Tog bort %1</translation>
+    </message>
+    <message>
+        <source>Delete: %1</source>
+        <translation>Ta bort: %1</translation>
+    </message>
+    <message>
+        <source>The server has no Spotify app set up</source>
+        <translation>Servern har ingen Spotify-app inställd</translation>
+    </message>
+    <message>
+        <source>Spotify: %1</source>
+        <translation>Spotify: %1</translation>
+    </message>
+    <message>
+        <source>That is not the address of this login: log in again</source>
+        <translation>Det är inte adressen för den här inloggningen: logga in igen</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Ställning</translation>
+    </message>
+    <message>
+        <source>Score: %1</source>
+        <translation>Ställning: %1</translation>
+    </message>
+    <message>
+        <source>Period</source>
+        <translation>Period</translation>
+    </message>
+    <message>
+        <source>Period: %1</source>
+        <translation>Period: %1</translation>
+    </message>
+</context>
+<context>
+    <name>SongFilter</name>
+    <message>
+        <source>from %1</source>
+        <translation>från %1</translation>
+    </message>
+    <message>
+        <source>to %1</source>
+        <translation>till %1</translation>
+    </message>
+    <message>
+        <source>At the venue</source>
+        <translation>I arenan</translation>
+    </message>
+    <message>
+        <source>Music folder</source>
+        <translation>Musikmappen</translation>
+    </message>
+    <message>
+        <source>No style</source>
+        <translation>Ingen stil</translation>
+    </message>
+    <message>
+        <source>In a lane</source>
+        <translation>I ett spår</translation>
+    </message>
+    <message>
+        <source>In no lane</source>
+        <translation>I inget spår</translation>
+    </message>
+    <message>
+        <source>any</source>
+        <translation>alla</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>Från</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alla</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Mapp</translation>
+    </message>
+    <message>
+        <source>Venue</source>
+        <translation>Arena</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Stil</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Tempo</source>
+        <translation>Tempo</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Längd</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>Använd</translation>
+    </message>
+    <message>
+        <source>Spotify gives no style or tempo</source>
+        <translation>Spotify anger varken stil eller tempo</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Rensa</translation>
+    </message>
+</context>
+<context>
+    <name>SongList</name>
+    <message>
+        <source>Search, or paste a link</source>
+        <translation>Sök, eller klistra in en länk</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>A to Z</source>
+        <translation>A till Ö</translation>
+    </message>
+    <message>
+        <source>Z to A</source>
+        <translation>Ö till A</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artist</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Längd</translation>
+    </message>
+    <message>
+        <source>short first</source>
+        <translation>korta först</translation>
+    </message>
+    <message>
+        <source>long first</source>
+        <translation>långa först</translation>
+    </message>
+    <message>
+        <source>Tempo</source>
+        <translation>Tempo</translation>
+    </message>
+    <message>
+        <source>slow first</source>
+        <translation>långsamma först</translation>
+    </message>
+    <message>
+        <source>fast first</source>
+        <translation>snabba först</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Nyligen tillagda</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Tillagd</translation>
+    </message>
+    <message>
+        <source>old first</source>
+        <translation>gamla först</translation>
+    </message>
+    <message>
+        <source>new first</source>
+        <translation>nya först</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filter</translation>
+    </message>
+    <message>
+        <source>Name, artist</source>
+        <translation>Namn, artist</translation>
+    </message>
+    <message>
+        <source>BPM</source>
+        <translation>BPM</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tid</translation>
+    </message>
+    <message>
+        <source>end</source>
+        <translation>slut</translation>
+    </message>
+    <message>
+        <source>check the points</source>
+        <translation>kontrollera punkterna</translation>
+    </message>
+    <message>
+        <source>not at %1</source>
+        <translation>finns inte i %1</translation>
+    </message>
+    <message>
+        <source>the venue</source>
+        <translation>arenan</translation>
+    </message>
+    <message>
+        <source>playing</source>
+        <translation>spelar</translation>
+    </message>
+    <message>
+        <source>%1 of %2 songs</source>
+        <translation>%1 av %2 låtar</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>Looking up the link …</source>
+        <translation>Slår upp länken …</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Inget hittades.</translation>
+    </message>
+    <message>
+        <source>The music folder is empty.</source>
+        <translation>Musikmappen är tom.</translation>
+    </message>
+</context>
+<context>
+    <name>SongWave</name>
+    <message>
+        <source>In %1</source>
+        <translation>In %1</translation>
+    </message>
+    <message>
+        <source>Out %1</source>
+        <translation>Ut %1</translation>
+    </message>
+    <message>
+        <source>To the end</source>
+        <translation>Till slutet</translation>
+    </message>
+    <message>
+        <source>0 dB</source>
+        <translation>0 dB</translation>
+    </message>
+</context>
+<context>
+    <name>SourceMark</name>
+    <message>
+        <source>At the venue</source>
+        <translation>I arenan</translation>
+    </message>
+    <message>
+        <source>Music folder</source>
+        <translation>Musikmappen</translation>
+    </message>
+    <message>
+        <source>not at %1</source>
+        <translation>finns inte i %1</translation>
+    </message>
+    <message>
+        <source>the venue</source>
+        <translation>arenan</translation>
+    </message>
+</context>
+<context>
+    <name>Splash</name>
+    <message>
+        <source>Connecting to %1 …</source>
+        <translation>Ansluter till %1 …</translation>
+    </message>
+    <message>
+        <source>Reading the lanes …</source>
+        <translation>Läser spåren …</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Redo</translation>
+    </message>
+    <message>
+        <source>Created by Johan Falkenström. Free software under the GNU GPL 3. ovdj.se</source>
+        <translation>Skapat av Johan Falkenström. Fri programvara under GNU GPL 3. ovdj.se</translation>
+    </message>
+    <message>
+        <source>Sharing is caring: pass it on to the next club's DJ.</source>
+        <translation>Dela med dig: ge det vidare till nästa klubbs DJ.</translation>
+    </message>
+</context>
+<context>
+    <name>SpotifyCatcher</name>
+    <message>
+        <source>%1 is finishing the Spotify login. You can close this page and go back to %1.</source>
+        <translation>%1 gör klart inloggningen på Spotify. Du kan stänga sidan och gå tillbaka till %1.</translation>
+    </message>
+</context>
+<context>
+    <name>StreamDeck</name>
+    <message>
+        <source>Error %1</source>
+        <translation>Fel %1</translation>
+    </message>
+</context>
+<context>
+    <name>Transport</name>
+    <message>
+        <source>To the start (Home)</source>
+        <translation>Till början (Home)</translation>
+    </message>
+    <message>
+        <source>To the song before</source>
+        <translation>Till låten före</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Spela</translation>
+    </message>
+    <message>
+        <source>Pause (Space)</source>
+        <translation>Pausa (mellanslag)</translation>
+    </message>
+    <message>
+        <source>Play from the line (Space)</source>
+        <translation>Spela från linjen (mellanslag)</translation>
+    </message>
+    <message>
+        <source>Stop, and back to the start</source>
+        <translation>Stoppa, och tillbaka till början</translation>
+    </message>
+    <message>
+        <source>To the next song</source>
+        <translation>Till nästa låt</translation>
+    </message>
+</context>
+<context>
+    <name>VenueSong</name>
+    <message>
+        <source>The venue plays its own file. Here you hear the Spotify track you picked.</source>
+        <translation>Arenan spelar sin egen fil. Här hör du Spotify-låten du valde.</translation>
+    </message>
+    <message>
+        <source>This song is at the venue. You can plan with it now. To hear it here, pick it on Spotify.</source>
+        <translation>Låten finns i arenan. Du kan planera med den nu. Välj den på Spotify för att höra den här.</translation>
+    </message>
+    <message>
+        <source>Pick another</source>
+        <translation>Välj en annan</translation>
+    </message>
+    <message>
+        <source>Find on Spotify</source>
+        <translation>Hitta på Spotify</translation>
+    </message>
+    <message>
+        <source>Not this one</source>
+        <translation>Inte den här</translation>
+    </message>
+    <message>
+        <source>same recording code</source>
+        <translation>samma inspelningskod</translation>
+    </message>
+    <message>
+        <source>same length</source>
+        <translation>samma längd</translation>
+    </message>
+    <message>
+        <source>It is this one</source>
+        <translation>Det är den här</translation>
+    </message>
+</context>
+<context>
+    <name>Words</name>
+    <message>
+        <source>Nothing</source>
+        <translation>Inget</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Genväg</translation>
+    </message>
+    <message>
+        <source>Sound-effect shortcut</source>
+        <translation>Genväg för ljudeffekt</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Now playing</source>
+        <translation>Spelas nu</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Titel</translation>
+    </message>
+    <message>
+        <source>Time left</source>
+        <translation>Tid kvar</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Kommandon</translation>
+    </message>
+    <message>
+        <source>Headphones</source>
+        <translation>Hörlurar</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Ljud</translation>
+    </message>
+    <message>
+        <source>Playing</source>
+        <translation>Spelar</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>%1 kvar</translation>
+    </message>
+    <message>
+        <source>No sound set</source>
+        <translation>Inget ljud valt</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Pausad</translation>
+    </message>
+    <message>
+        <source>Covered</source>
+        <translation>Avbruten</translation>
+    </message>
+    <message>
+        <source>Cued · %1</source>
+        <translation>På tur · %1</translation>
+    </message>
+    <message>
+        <source>Nothing cued</source>
+        <translation>Ingen låt på tur</translation>
+    </message>
+    <message>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
+    </message>
+    <message>
+        <source>No fade</source>
+        <translation>Utan toning</translation>
+    </message>
+    <message>
+        <source>Beat · %1</source>
+        <translation>Takt · %1</translation>
+    </message>
+    <message>
+        <source>Fade · %1</source>
+        <translation>Tona · %1</translation>
+    </message>
+    <message>
+        <source>To %1</source>
+        <translation>Till %1</translation>
+    </message>
+    <message>
+        <source>Nothing plays</source>
+        <translation>Inget spelas</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Inte inställd</translation>
+    </message>
+    <message>
+        <source>No song there</source>
+        <translation>Ingen låt där</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>Announcing</source>
+        <translation>Speaker på</translation>
+    </message>
+    <message>
+        <source>Music at %1%</source>
+        <translation>Musiken på %1%</translation>
+    </message>
+    <message>
+        <source>Hold to talk</source>
+        <translation>Håll in och prata</translation>
+    </message>
+    <message>
+        <source>Hold · to %1%</source>
+        <translation>Håll in · till %1%</translation>
+    </message>
+    <message>
+        <source>Music to %1%</source>
+        <translation>Musik till %1%</translation>
+    </message>
+    <message>
+        <source>None set up</source>
+        <translation>Inga inställda</translation>
+    </message>
+    <message>
+        <source>Press a shortcut</source>
+        <translation>Tryck på en genväg</translation>
+    </message>
+    <message>
+        <source>Press to stop</source>
+        <translation>Tryck för stopp</translation>
+    </message>
+    <message>
+        <source>Hold to listen</source>
+        <translation>Håll in: lyssna</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Kvar</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Inte ansluten</translation>
+    </message>
+    <message>
+        <source>In headphones</source>
+        <translation>I hörlurarna</translation>
+    </message>
+    <message>
+        <source>Nothing to send</source>
+        <translation>Inget att skicka</translation>
+    </message>
+    <message>
+        <source>GOALIES</source>
+        <translation>MÅLVAKTER</translation>
+    </message>
+    <message>
+        <source>LINE %1</source>
+        <translation>KEDJA %1</translation>
+    </message>
+    <message>
+        <source>PLAYERS</source>
+        <translation>SPELARE</translation>
+    </message>
+    <message>
+        <source>COACHES</source>
+        <translation>LEDARE</translation>
+    </message>
+    <message>
+        <source>%1 s ago</source>
+        <translation>%1 s sedan</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1 min sedan</translation>
+    </message>
+    <message>
+        <source>Spotify track</source>
+        <translation>Spotify-låt</translation>
+    </message>
+    <message>
+        <source>A venue's song</source>
+        <translation>En arenas låt</translation>
+    </message>
+    <message>
+        <source>Cued</source>
+        <translation>På tur</translation>
+    </message>
+    <message>
+        <source>a crossfade</source>
+        <translation>en övertoning</translation>
+    </message>
+    <message>
+        <source>at once</source>
+        <translation>genast</translation>
+    </message>
+    <message>
+        <source>on the beat</source>
+        <translation>på takten</translation>
+    </message>
+    <message>
+        <source>a crossfade: tempos too far apart</source>
+        <translation>en övertoning: för olika tempo</translation>
+    </message>
+    <message>
+        <source>a crossfade: from Spotify</source>
+        <translation>en övertoning: från Spotify</translation>
+    </message>
+    <message>
+        <source>on the beat if the songs fit</source>
+        <translation>på takten om låtarna passar</translation>
+    </message>
+    <message>
+        <source>a crossfade: no beats known</source>
+        <translation>en övertoning: takten är inte känd</translation>
+    </message>
+    <message>
+        <source>To %1, %2</source>
+        <translation>Till %1, %2</translation>
+    </message>
+    <message>
+        <source>%1 has no song to play</source>
+        <translation>%1 har ingen låt att spela</translation>
+    </message>
+    <message>
+        <source>No hand-over set</source>
+        <translation>Ingen överlämning inställd</translation>
+    </message>
+    <message>
+        <source>By hand</source>
+        <translation>För hand</translation>
+    </message>
+    <message>
+        <source>No answer from OVR</source>
+        <translation>Inget svar från OVR</translation>
+    </message>
+    <message>
+        <source>Waiting for OVR</source>
+        <translation>Väntar på OVR</translation>
+    </message>
+    <message>
+        <source>No channels set up — see default.toml on the server</source>
+        <translation>Inga kanaler är inställda — se default.toml på servern</translation>
+    </message>
+    <message>
+        <source>No shortcuts set up yet</source>
+        <translation>Inga genvägar är inställda än</translation>
+    </message>
+    <message>
+        <source>My game type</source>
+        <translation>Min matchtyp</translation>
+    </message>
+</context>
+</TS>

@@ -81,12 +81,12 @@ Rectangle {
             }
         }
         Text { id: today; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; anchors.verticalCenter: parent.verticalCenter
-               text: (RcpGame.tick, Qt.formatDateTime(new Date(), "ddd MMM d, HH:mm")) }
+               text: (RcpGame.tick, new Date().toLocaleString(Qt.locale(), qsTr("ddd MMM d, HH:mm"))) }
         Row {
             spacing: 7; anchors.verticalCenter: parent.verticalCenter
             Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
                         color: RcpGame.up ? RcpLook.ok : "transparent"; border.color: RcpGame.up ? RcpLook.ok : RcpLook.mute; border.width: 1.5 }
-            Text { objectName: "rcp-conn"; text: RcpGame.up ? "Connected" : Rcp.access === "none" ? "Not paired" : RcpGame.wasUp ? "Offline" : "Connecting…"
+            Text { objectName: "rcp-conn"; text: RcpGame.up ? qsTr("Connected") : Rcp.access === "none" ? qsTr("Not paired") : RcpGame.wasUp ? qsTr("Offline") : qsTr("Connecting…")
                    color: RcpGame.up ? RcpLook.ok : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.DemiBold }
         }
         // F11 does the same (DC-57)
@@ -94,7 +94,7 @@ Rectangle {
             objectName: "full-screen"
             key: "fullscreen"; radius: 8
             width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter
-            property string text: AppSettings.fullScreen ? "Leave full screen" : "Full screen"
+            property string text: AppSettings.fullScreen ? qsTr("Leave full screen") : qsTr("Full screen")
             onTapped: AppSettings.fullScreen = !AppSettings.fullScreen
             Rectangle { anchors.fill: parent; radius: 8; color: fh.hovered ? RcpLook.navon : "transparent" }
             HoverHandler { id: fh }

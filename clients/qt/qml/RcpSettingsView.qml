@@ -580,6 +580,15 @@ Item {
                               objectName: "skin-" + modelData[0]; text: modelData[1]
                               kind: AppSettings.skin === modelData[0] ? "acc" : ""
                               onClicked: AppSettings.skin = modelData[0] } } }
+                Row { spacing: 8
+                    Txt { text: qsTr("Language"); anchors.verticalCenter: parent.verticalCenter; width: 90 }
+                    Repeater {
+                        // a language is written in itself, so that who chose the wrong one finds back
+                        model: [["", qsTr("As the computer")], ["sv", "Svenska"], ["en", "English"]]
+                        Btn { required property var modelData
+                              objectName: "language-" + (modelData[0] || "computer"); text: modelData[1]; height: 32
+                              kind: AppSettings.language === modelData[0] ? "acc" : ""
+                              onClicked: AppSettings.language = modelData[0] } } }
                 Toggle { objectName: "toggle-fullscreen"; on: AppSettings.fullScreen; text: qsTr("Full screen (F11)"); onToggled: AppSettings.fullScreen = !AppSettings.fullScreen }
                 Toggle { objectName: "toggle-covers"; on: AppSettings.covers; text: qsTr("Cover art"); onToggled: AppSettings.covers = !AppSettings.covers }
                 // the size of the names and songs on In-game's pads (DC-32), with an RCP server

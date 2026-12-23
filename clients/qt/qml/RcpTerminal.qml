@@ -104,21 +104,21 @@ Window {
                 Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: Rcp.connected ? c.ok : c.error }
                 Text { text: "RCP"; color: c.strong; font.bold: true; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
                 Text { objectName: "term-address"; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText
-                       text: Rcp.address + " · " + Rcp.name + (Rcp.connected ? "" : " · not connected")
+                       text: Rcp.address + " · " + Rcp.name + (Rcp.connected ? "" : " · " + qsTr("not connected"))
                        color: Rcp.connected ? c.mute : c.error; font.family: term.mono; font.pixelSize: 12 }
             }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 8
                 Row {
-                    TBtn { objectName: "term-filter-all"; text: "All"; on: !RcpLog.hideTime; onClicked: RcpLog.hideTime = false }
-                    TBtn { objectName: "term-filter-notime"; text: "No TIME"; on: RcpLog.hideTime; onClicked: RcpLog.hideTime = true }
+                    TBtn { objectName: "term-filter-all"; text: qsTr("All"); on: !RcpLog.hideTime; onClicked: RcpLog.hideTime = false }
+                    TBtn { objectName: "term-filter-notime"; text: qsTr("No TIME"); on: RcpLog.hideTime; onClicked: RcpLog.hideTime = true }
                 }
-                TBtn { objectName: "term-keepalive"; text: "Keepalive"; on: RcpLog.showKeepalive
+                TBtn { objectName: "term-keepalive"; text: qsTr("Keepalive"); on: RcpLog.showKeepalive
                        onClicked: RcpLog.showKeepalive = !RcpLog.showKeepalive }
-                TBtn { objectName: "term-pause"; text: term.paused ? "Paused ⏸" : "Pause"; on: term.paused; outline: true
+                TBtn { objectName: "term-pause"; text: term.paused ? qsTr("Paused ⏸") : qsTr("Pause"); on: term.paused; outline: true
                       onClicked: { term.paused = !term.paused; term.follow() } }
-                TBtn { objectName: "term-copy"; text: "Copy"; onClicked: RcpLog.copy() }
-                TBtn { objectName: "term-clear"; text: "Clear"; onClicked: RcpLog.clear() }
+                TBtn { objectName: "term-copy"; text: qsTr("Copy"); onClicked: RcpLog.copy() }
+                TBtn { objectName: "term-clear"; text: qsTr("Clear"); onClicked: RcpLog.clear() }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: c.line }
         }
@@ -175,7 +175,7 @@ Window {
                                text: modelData }
                     }
                     Text { visible: !row.inline && row.body.length > term.maxBody; leftPadding: 16; color: c.mute
-                           font.family: term.mono; font.pixelSize: 13; text: "… " + (row.body.length - term.maxBody) + " more (Copy has them all)" }
+                           font.family: term.mono; font.pixelSize: 13; text: qsTr("… %1 more (Copy has them all)").arg(row.body.length - term.maxBody) }
                 }
             }
         }
@@ -223,7 +223,7 @@ Window {
             anchors.bottom: parent.bottom
             width: parent.width; height: 22; leftPadding: 12; verticalAlignment: Text.AlignVCenter
             color: c.mute; font.pixelSize: 11
-            text: "Tab complete · ↑↓ history · Enter send · Esc close the list · Ctrl+Shift+T hide"
+            text: qsTr("Tab complete · ↑↓ history · Enter send · Esc close the list · Ctrl+Shift+T hide")
             Rectangle { anchors.fill: parent; z: -1; color: c.panel }
         }
 

@@ -19,7 +19,7 @@ static QJsonDocument taken(char *text) {
 }
 
 DeskSound::DeskSound(RcpClient *client, RcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_client(client), m_game(game), m_settings(settings), m_outputs{QVariantMap{{"id", ""}, {"name", "This computer's own choice"}}} {
+    : QObject(parent), m_client(client), m_game(game), m_settings(settings), m_outputs{QVariantMap{{"id", ""}, {"name", tr("This computer's own choice")}}} {
     m_microphones = m_outputs;
     m_game->setTalker(this);
     connect(client, &RcpClient::accessChanged, this, &DeskSound::follow);
@@ -102,7 +102,7 @@ void DeskSound::lookUp() {
                 all += found;
                 // the one chosen, unplugged now: still there to see
                 if (std::none_of(all.cbegin(), all.cend(), [&](const QVariant &v) { return v.toMap().value("id").toString() == chosen; }))
-                    all << QVariantMap{{"id", chosen}, {"name", name + " (not there now)"}};
+                    all << QVariantMap{{"id", chosen}, {"name", tr("%1 (not there now)").arg(name)}};
                 return all;
             };
             const Settings *s = self->m_settings;
@@ -168,9 +168,9 @@ void DeskSound::lookVoice() {
     if (news && m_held && (state == "busy" || state == "failed" || state == "refused" || state == "connecting")) {
         const QString by = o.value("by").toString();
         if (state == "busy" && !by.isEmpty())
-            emit m_game->toast(by + " is talking: wait until they are done");
+            emit m_game->toast(tr("%1 is talking: wait until they are done").arg(by));
         else {
-            emit m_game->toast("The arena does not hear you: " + (error.isEmpty() ? QString("the connection was lost") : error));
+            emit m_game->toast(tr("The arena does not hear you: %1").arg(error.isEmpty() ? tr("the connection was lost") : error));
             fallBack(true);
         }
     }
