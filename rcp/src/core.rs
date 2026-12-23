@@ -4496,7 +4496,10 @@ mod tests {
         assert_eq!(of(&c.tick(100_000 - AUTO_MIX)), cut, "what follows by itself");
         // For this one alone, and another lane has its own.
         let (_, fx) = c.apply(&Command::Stop { addr: at(20), mix: Some(800), shape: Some(Shape::Linear) }, 100_000).unwrap();
-        assert_eq!(fx.audio, [Audio::Shape(Shape::Linear), Audio::Stop { lane: at(20), fade: 800 }, Audio::Hush { fade: 800 }, Audio::Shape(Shape::Smooth)]);
+        assert_eq!(
+            fx.audio,
+            [Audio::Shape(Shape::Linear), Audio::Stop { lane: at(20), fade: 800 }, Audio::Hush { fade: 800 }, Audio::Shape(Shape::Smooth)]
+        );
         let (_, fx) = c.apply(&play("goals/a", 60), 101_000).unwrap();
         assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Shape(_))));
     }

@@ -139,7 +139,10 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     tablet.next().await;
 
     let lane = Addr { channel: 1, layer: Some(60) };
-    assert_eq!(*played.lock().unwrap(), [Audio::Start { lane, clip: "goals/a".into(), from: 0, fade_in: 0 }, Audio::Stop { lane, fade: 0 }, Audio::Hush { fade: 0 }]);
+    assert_eq!(
+        *played.lock().unwrap(),
+        [Audio::Start { lane, clip: "goals/a".into(), from: 0, fade_in: 0 }, Audio::Stop { lane, fade: 0 }, Audio::Hush { fade: 0 }]
+    );
 
     // BYE closes the WebSocket.
     tablet.send("BYE").await;
