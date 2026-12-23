@@ -1,0 +1,38 @@
+# Requirements: RP-84, RP-99
+# #227: a song trimmed with an out point is finished there. An AUTO lane goes on with its MIX, and LOOP comes round, after a
+# press and after PREVIEW PLAN (Play in the Set list) alike.
+setup standard
+media pause/one 60000
+media pause/two 60000
+>> POINTS pause/one OUT 10400
+>> POINTS pause/two OUT 10000
+>> LOADBG 1-20 pause/one
+>> LOADBG 1-20 pause/two
+>> PLAY 1-20
+@ +8400
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/two","position":0}}
+@ +8000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/one","position":0}}
+>> STOP 1-20
+@ +1000
+>> PLAY 1-20 PREVIEW PLAN 1
+@ +8400
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/two","position":0,"preview":true}}
+@ +8000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/one","position":0,"preview":true}}
+# On a lane that is not AUTO the mix is over, and the next song waits for a press.
+>> LOADBG 1-60 pause/one
+>> LOADBG 1-60 pause/two
+>> PLAY 1-60 PREVIEW PLAN 1
+@ +12000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null}
