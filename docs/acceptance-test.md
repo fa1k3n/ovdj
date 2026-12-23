@@ -14,7 +14,7 @@ a phone or a tablet.
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `0028125` (2026-12-23).
+The steps are written for main at `c2807b7` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -128,6 +128,10 @@ systemctl --user start ovdj-engine-dev ovdj-desktop-dev
 
 After a reset every phone and computer must be paired again. The first-time tour comes too: press **Skip** and **Close**, unless you
 test it (A45).
+
+**The tests name the buttons in English.** On a computer in Swedish the app starts in Swedish, also after a reset: the tour's buttons are then
+**Hoppa över** and **Stäng**. Then choose **English** in **Ställ in › Utseende**. On a phone or a tablet, choose English in the menu in the
+corner.
 
 **The standard game** is what most tests start from:
 
@@ -900,6 +904,20 @@ Needs: a reset (1.6), with songs in `goals/`, `pause/` and `sfx/`. Do not press 
 11. Quit the app, stop the box, reset only the app (`test -d ~/uat-backup && rm -rf ~/.config/ovdj-desktop`) and start it. → The tour says
     that it is not connected, and shows where to write the address. **Next** is gray. Start the box. → It says that they are connected, and **Next** works.
 
+### A46. In Swedish and in English
+
+Covers: DC-110, RP-147
+Needs: the standard game.
+
+1. In **Setup › Look**, under **Language**, press **Svenska**. → Everything is in Swedish at once: the menu, the buttons and this page.
+   The names of the shortcuts stay as they are.
+2. Look at every view. → No text is cut, and no English is left, but the names of shortcuts and game types.
+3. In **Match**, play a shortcut without a song. → The message is in Swedish.
+4. Give **Break music** only songs whose files you then take out of the music folder, and play it. → The bar at the top says in Swedish
+   that none of its songs can be played. Put the files back.
+5. Quit and start. → It is still in Swedish.
+6. Press **English**, then **As the computer**. → English, and then the computer's own language.
+
 ---
 
 ## Part B. The desk with the Stream Deck
@@ -1171,6 +1189,15 @@ Needs: C1, a song with a cover and one without. For step 3: Spotify (A32).
 
 ---
 
+### C12. The screen in Swedish **[HW]**
+
+Covers: RW-38
+Needs: C1, and a phone whose language is Swedish.
+
+1. Open the screen on the phone. → It is in Swedish.
+2. Press **⋯** in the corner and then **English**. → The screen is in English. Music that plays goes on. The desk does not change.
+3. Close the page and open it again. → Still English. Press **⋯** and **Svenska**.
+
 ## Part D. Two computers: the box and the desk
 
 The box is one computer with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
@@ -1339,13 +1366,14 @@ Needs: E1 to E3. A training game or a real one, with everything you use at a gam
 
 ### E6. Quicker from the press to the sound **[HW]**
 
-Covers: RP-149
+Covers: RP-149, RP-152
 Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole evening, so not on a game day.
 
 1. Press **Home goal** in **In-game** a few times. → Remember how long it takes before you hear it.
 2. In `default.toml`, write `[sound]` and under it `buffer = 256`. Restart. → The song comes noticeably sooner after the press.
-3. Let **Break music** play the whole evening, and use the computer for other things meanwhile. → No crackling and no holes.
-4. If it crackles, try 512 and then 1024. Write down the computer and the smallest number without crackling: it decides the usual
+3. Let **Break music** play the whole evening, and use the computer for other things meanwhile. → No crackling and no holes. Afterwards run
+   `journalctl --user -u ovdj-engine-dev --since today | grep "had a gap"`. → No lines. Each line is a gap that the box noticed.
+4. If it crackles, try 512 and then 1024. Write down the computer and the smallest number without crackling and without such lines: it decides the usual
    setting later on ([#279](https://github.com/fa1k3n/ovdj/issues/279)).
 5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Take the line away, or
    keep the number that worked, and restart.
@@ -1708,6 +1736,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A43 | Arrange In-game yourself | laptop | |
 | A44 | The update from Puckspin to OV DJ Desktop | a computer with Puckspin [HW] | |
 | A45 | The first-time tour | laptop; a phone or the deck for step 10 | |
+| A46 | In Swedish and in English | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -1729,6 +1758,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C9 | As an app, in both directions | laptop, phone or tablet [HW] | |
 | C10 | Hand over from the screen | laptop, phone or tablet [HW] | |
 | C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
+| C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
 | D1 | Pair the desk with the box | box, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | box, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | box, laptop, microphone [HW] [2 PC] | |

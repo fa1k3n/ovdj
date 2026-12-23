@@ -40,7 +40,7 @@ void RcpAdmin::clear() {
 
 void RcpAdmin::ask(const QString &line, std::function<void(const RcpMessage &)> done) {
     if (!m_client->connected()) {
-        emit refused("Not connected to the server");
+        emit refused(tr("Not connected to the server"));
         return;
     }
     ++m_busy;
@@ -65,7 +65,7 @@ void RcpAdmin::refresh() {
             const QString teams = home.isEmpty() && away.isEmpty() ? QString() : home + " – " + away;
             m_games << QVariantMap{{"game", g.value("game").toInt()},
                                    {"day", day},
-                                   {"shown", QLocale(QLocale::English).toString(QDate::fromString(day, Qt::ISODate), "d MMM yyyy")},
+                                   {"shown", QLocale().toString(QDate::fromString(day, Qt::ISODate), "d MMM yyyy")},
                                    {"teams", teams.isEmpty() ? g.value("session").toString() : teams},
                                    {"songs", g.value("plays").toInt()}};
         }
@@ -89,7 +89,7 @@ void RcpAdmin::screensAgain() {
 }
 
 QString RcpAdmin::fileName(const QString &day, const QString &form) {
-    return "Songs played" + (day.isEmpty() ? QString() : " " + day) + (form == "TEXT" ? ".txt" : ".csv");
+    return tr("Songs played") + (day.isEmpty() ? QString() : " " + day) + (form == "TEXT" ? ".txt" : ".csv");
 }
 
 bool RcpAdmin::isDay(const QString &day) {
@@ -97,7 +97,7 @@ bool RcpAdmin::isDay(const QString &day) {
     return iso.match(day).hasMatch() && QDate::fromString(day, Qt::ISODate).isValid();
 }
 
-static QString songs(int n) { return n == 1 ? QString("1 song") : QString("%1 songs").arg(n); }
+static QString songs(int n) { return n == 1 ? RcpAdmin::tr("1 song") : RcpAdmin::tr("%1 songs").arg(n); }
 
 void RcpAdmin::save(int game, const QString &from, const QString &to, const QString &form, const QString &file) {
     const QUrl url(file);
@@ -113,23 +113,23 @@ void RcpAdmin::save(int game, const QString &from, const QString &to, const QStr
     ask(line + " AS " + form, [this, path](const RcpMessage &m) {
         const auto bad = [this](const QString &why) { m_saved = {{"text", why}, {"more", QString()}, {"bad", true}}; };
         if (!m.ok())
-            return bad(m.code == 404 ? "That game is not in the list any more." : "The server could not read the list.");
+            return bad(m.code == 404 ? tr("That game is not in the list any more.") : tr("The server could not read the list."));
         const QJsonObject r = m.json();
         const int n = r.value("plays").toInt();
         if (!n)
-            return bad("No songs were played then. Nothing is saved.");
+            return bad(tr("No songs were played then. Nothing is saved."));
         QSaveFile f(path);
         const QByteArray text = r.value("text").toString().toUtf8();
         if (!f.open(QIODevice::WriteOnly) || f.write(text) != text.size() || !f.commit())
-            return bad("Could not save it: " + f.errorString());
+            return bad(tr("Could not save it: %1").arg(f.errorString()));
         QStringList more;
         if (const int c = r.value("no_composer").toInt())
-            more << QString("%1 no composer, and STIM asks for it: add it to the files, or by hand in the report.").arg(c == 1 ? QString("1 of them has") : QString("%1 of them have").arg(c));
+            more << tr("%1 no composer, and STIM asks for it: add it to the files, or by hand in the report.").arg(c == 1 ? tr("1 of them has") : tr("%1 of them have").arg(c));
         if (const int e = r.value("no_end").toInt())
-            more << QString("It is not known how long %1 heard: still playing, or the power went.").arg(e == 1 ? QString("1 of them was") : QString("%1 of them were").arg(e));
+            more << tr("It is not known how long %1 heard: still playing, or the power went.").arg(e == 1 ? tr("1 of them was") : tr("%1 of them were").arg(e));
         if (!r.value("ok").toBool())
-            more << QString("The list was changed afterwards, and the report says so. Check it below.");
-        m_saved = {{"text", "Saved " + songs(n) + ": " + path}, {"more", more.join('\n')}, {"bad", false}};
+            more << tr("The list was changed afterwards, and the report says so. Check it below.");
+        m_saved = {{"text", tr("Saved %1: %2").arg(songs(n), path)}, {"more", more.join('\n')}, {"bad", false}};
     });
 }
 
@@ -137,14 +137,14 @@ void RcpAdmin::check(const QString &sum) {
     const QString s = sum.trimmed().toLower();
     static const QRegularExpression hex("^[0-9a-f]{64}$");
     if (!s.isEmpty() && !hex.match(s).hasMatch()) {
-        m_checked = {{"text", "That is not a check sum: it is the 64 letters and digits at the end of a report."}, {"more", QString()}, {"bad", true}};
+        m_checked = {{"text", tr("That is not a check sum: it is the 64 letters and digits at the end of a report.")}, {"more", QString()}, {"bad", true}};
         emit changed();
         return;
     }
     m_checked.clear();
     ask("PLAYLOG VERIFY" + (s.isEmpty() ? QString() : " " + s), [this, s](const RcpMessage &m) {
         if (!m.ok()) {
-            m_checked = {{"text", "The server could not read the list."}, {"more", QString()}, {"bad", true}};
+            m_checked = {{"text", tr("The server could not read the list.")}, {"more", QString()}, {"bad", true}};
             return;
         }
         const QJsonObject r = m.json();
@@ -154,13 +154,13 @@ void RcpAdmin::check(const QString &sum) {
         for (qsizetype i = 0; i < qMin<qsizetype>(faults.size(), 5); ++i)
             what << faults[i].toObject().value("what").toString();
         if (faults.size() > 5)
-            what << QString("and %1 more").arg(faults.size() - 5);
+            what << tr("and %1 more").arg(faults.size() - 5);
         QStringList more;
         if (!what.isEmpty())
             more << what.join("; ") + ".";
         if (!s.isEmpty())
-            more << (lost ? "The report with that check sum does not hold: what it was made from is not in the list." : "The report with that check sum still holds.");
-        m_checked = {{"text", ok ? QString("Nothing was changed in the list's %1 entries.").arg(r.value("entries").toInt()) : QString("The list was changed afterwards.")},
+            more << (lost ? tr("The report with that check sum does not hold: what it was made from is not in the list.") : tr("The report with that check sum still holds."));
+        m_checked = {{"text", ok ? tr("Nothing was changed in the list's %1 entries.").arg(r.value("entries").toInt()) : tr("The list was changed afterwards.")},
                      {"more", more.join('\n')},
                      {"bad", !ok || lost}};
     });
@@ -169,14 +169,14 @@ void RcpAdmin::check(const QString &sum) {
 void RcpAdmin::setClosed(bool on) {
     ask(QString("SESSION PRIVATE ") + (on ? "ON" : "OFF"), [this](const RcpMessage &m) {
         if (!m.ok())
-            emit refused(m.code == 403 ? "Stop the music first" : "The server did not do it");
+            emit refused(m.code == 403 ? tr("Stop the music first") : tr("The server did not do it"));
     });
 }
 
 void RcpAdmin::setAdmin(const QString &name, bool on) {
     ask("ADMIN " + RcpLine::quote(name) + (on ? " ON" : " OFF"), [this](const RcpMessage &m) {
         if (!m.ok())
-            emit refused("The server did not do it");
+            emit refused(tr("The server did not do it"));
         else if (this->on())
             screensAgain();
     });

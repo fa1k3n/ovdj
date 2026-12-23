@@ -122,7 +122,7 @@ void RcpGame::act(const QString &cmd, const QString &what, const QString &key, T
             m_nd.insert(key, press);
             emit undeliveredChanged();
         } else {
-            emit toast(what + ": not delivered");
+            emit toast(tr("%1: not delivered").arg(what));
         }
         if (resendsItself(press.cmd) && std::none_of(m_resend.begin(), m_resend.end(), [&](const Nd &r) { return r.id == press.id; }))
             m_resend << press;
@@ -139,14 +139,14 @@ void RcpGame::act(const QString &cmd, const QString &what, const QString &key, T
             emit undeliveredChanged();
         }
         if (m.code == 503)
-            emit toast("This screen may not do that (pair it with the server)");
+            emit toast(tr("This screen may not do that (pair it with the server)"));
         else if (!m.ok()) {
             const QStringList at = press.cmd.section(' ', 1, 1).split('-');
             const QJsonObject cue = m_channels.value(at.value(0)).toObject()["layers"].toObject()[at.value(1)].toObject()["background"].toObject();
             if (m.code == 404 && cue.value("unmatched").toBool()) // a venue's song (#178)
-                emit toast(what + ": that song is at the venue. Pick it on Spotify in Media to hear it here");
+                emit toast(tr("%1: that song is at the venue. Pick it on Spotify in Media to hear it here").arg(what));
             else
-                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? what + (cue.value("missing").toBool() ? ": its song is not in the music folder" : ": nothing cued") : QString("%1: %2").arg(what, m.head));
+                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? (cue.value("missing").toBool() ? tr("%1: its song is not in the music folder") : tr("%1: nothing cued")).arg(what) : QString("%1: %2").arg(what, refusalReason(m.head).isEmpty() ? m.head : refusalReason(m.head)));
             if (!key.isEmpty())
                 emit refused(key);
         }
@@ -177,12 +177,12 @@ static QString markOf(const QString &key, const QString &cmd) { return key + "#"
 
 void RcpGame::announcePress() {
     for (const QString &c : announceCommands(m_channels, m_duckPct))
-        act(c, "Announce", markOf("ann", c));
+        act(c, tr("Announce"), markOf("ann", c));
 }
 
 void RcpGame::duckHeld(bool down) {
     for (const QString &c : duckCommands(m_channels, m_duckPct, down))
-        act(c, "Announce", markOf("ann", c));
+        act(c, tr("Announce"), markOf("ann", c));
 }
 
 void RcpGame::talkChanged() {
@@ -205,7 +205,7 @@ void RcpGame::stopMusic() {
         if (it.key().startsWith("stop#"))
             cmds.prepend(it->cmd);
     for (const QString &c : stopOrder(cmds))
-        act(c, "Stop music", markOf("stop", c));
+        act(c, tr("Stop music"), markOf("stop", c));
 }
 
 QVariantMap RcpGame::handover() const {
@@ -215,7 +215,7 @@ QVariantMap RcpGame::handover() const {
 
 void RcpGame::handOver() {
     if (const QString c = handover().value("cmd").toString(); !c.isEmpty())
-        act(c, "Hand over", "handover");
+        act(c, tr("Hand over"), "handover");
 }
 
 void RcpGame::stopNow() {
@@ -224,13 +224,13 @@ void RcpGame::stopNow() {
         if (it.key().startsWith("stopnow#"))
             cmds.prepend(it->cmd);
     for (const QString &c : stopOrder(cmds))
-        act(c, "Stop now", markOf("stopnow", c));
+        act(c, tr("Stop now"), markOf("stopnow", c));
 }
 
 void RcpGame::pauseResume() {
     const QString c = m_now.value("cmd").toString();
     if (!c.isEmpty())
-        act(c, c.startsWith("PAUSE") ? "Pause" : "Resume", "pause");
+        act(c, c.startsWith("PAUSE") ? tr("Pause") : tr("Resume"), "pause");
 }
 
 void RcpGame::space() {
@@ -288,7 +288,7 @@ void RcpGame::hearAll(const QStringList &cmds, const QString &from) {
     if (cmds.isEmpty())
         return;
     if (!headphones().value("heard").toBool()) {
-        emit toast("Nobody would hear it: turn on the headphones on this computer in Setup › Sound");
+        emit toast(tr("Nobody would hear it: turn on the headphones on this computer in Setup › Sound"));
         return;
     }
     m_heardFrom = from;
@@ -304,13 +304,13 @@ void RcpGame::hearAll(const QStringList &cmds, const QString &from) {
             if (m.ok() || std::exchange(*told, true))
                 return;
             const QString why = refusalReason(m.head);
-            emit toast(m.code == 503                                       ? QString("This screen may not do that (pair it with the server)")
-                       : m.code == 403 && clip.startsWith("spotify:")      ? QString("Headphones: Spotify is busy in the arena, and plays one song at a time")
-                       : m.code == 404                                     ? QString("Headphones: that song is not in the music folder")
-                                                                           : "Headphones: " + (why.isEmpty() ? m.head : why));
+            emit toast(m.code == 503                                       ? tr("This screen may not do that (pair it with the server)")
+                       : m.code == 403 && clip.startsWith("spotify:")      ? tr("Headphones: Spotify is busy in the arena, and plays one song at a time")
+                       : m.code == 404                                     ? tr("Headphones: that song is not in the music folder")
+                                                                           : tr("Headphones: %1").arg(why.isEmpty() ? m.head : why));
         });
         if (id.isEmpty() && !std::exchange(*told, true))
-            emit toast("Headphones: not connected to the server");
+            emit toast(tr("Headphones: not connected to the server"));
     }
 }
 
@@ -333,7 +333,7 @@ void RcpGame::sendEar() {
         ++m_earAsked;
         const QString id = m_client->request(c, [this](const RcpMessage &m) {
             if (!m.ok())
-                emit toast(m.code == 503 ? QString("This screen may not do that (pair it with the server)") : "Headphones: " + m.head);
+                emit toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Headphones: %1").arg(m.head));
             if (--m_earAsked == 0 && m_earLeft.isEmpty())
                 refresh(); // the server's own values from here
         });
@@ -361,7 +361,7 @@ void RcpGame::hearPad(const QString &addr) {
         for (const LaneMix &m : mixes)
             if (m.st == st)
                 return hear(addr, songs[m.first].place, -1);
-    emit toast(l.value("name").toString() + ": nothing to listen to");
+    emit toast(tr("%1: nothing to listen to").arg(l.value("name").toString()));
 }
 
 void RcpGame::hearJoin(const QString &addr, int place) {
@@ -381,7 +381,7 @@ void RcpGame::setListening(bool on) {
     if (on && ear().isEmpty())
         return;
     if (on && !headphones().value("heard").toBool()) {
-        emit toast("Nobody hears the headphones: see Setup › Sound");
+        emit toast(tr("Nobody hears the headphones: see Setup › Sound"));
         return;
     }
     m_listen = on;
@@ -409,7 +409,7 @@ void RcpGame::clickRow(const QString &key) {
     if (rowRead(key))
         return;
     if (key.startsWith("e:"))
-        act("MATCH READ " + RcpLine::quote(key.mid(2)), "Mark read", {});
+        act("MATCH READ " + RcpLine::quote(key.mid(2)), tr("Mark read"), {});
     else if (!key.startsWith("g:"))
         luMark(key, true);
 }
@@ -418,7 +418,7 @@ void RcpGame::undoRow(const QString &key) {
     if (!rowRead(key))
         return;
     if (key.startsWith("e:"))
-        act("MATCH UNREAD " + RcpLine::quote(key.mid(2)), "Undo", {});
+        act("MATCH UNREAD " + RcpLine::quote(key.mid(2)), tr("Undo"), {});
     else
         luMark(key, false);
 }
@@ -476,7 +476,7 @@ int RcpGame::loudness() const {
 void RcpGame::setLoudnessOn(bool on) {
     const QString c = musicChannel();
     if (!c.isEmpty() && on != loudnessOn())
-        act(on ? QString("MIXER %1 LOUDNESS %2").arg(c).arg(loudness()) : QString("MIXER %1 LOUDNESS OFF").arg(c), "Equally loud songs", "");
+        act(on ? QString("MIXER %1 LOUDNESS %2").arg(c).arg(loudness()) : QString("MIXER %1 LOUDNESS OFF").arg(c), tr("Equally loud songs"), "");
 }
 
 void RcpGame::setLoudness(int lufs) {
@@ -489,7 +489,7 @@ void RcpGame::setLoudness(int lufs) {
         QJsonObject ch = m_channels.value(c).toObject();
         ch["loudness"] = lufs;
         m_channels[c] = ch;
-        act(QString("MIXER %1 LOUDNESS %2").arg(c).arg(lufs), "Equally loud songs", "");
+        act(QString("MIXER %1 LOUDNESS %2").arg(c).arg(lufs), tr("Equally loud songs"), "");
     }
     emit changed();
 }
@@ -540,9 +540,9 @@ void RcpGame::sendAll(const QStringList &cmds, const QString &what, const QStrin
 void RcpGame::standbyPress(const QString &which) {
     const StandbyPlan p = standbyPlan(m_channels);
     if (which == "back" && p.standby.back)
-        sendAll(p.standby.cmds, "Switch back to " + p.standby.main, "standby-back");
+        sendAll(p.standby.cmds, tr("Switch back to %1").arg(p.standby.main), "standby-back");
     else if (which == "switch" && !p.lost.cmds.isEmpty())
-        sendAll(p.lost.cmds, "Switch to standby", "standby");
+        sendAll(p.lost.cmds, tr("Switch to standby"), "standby");
 }
 
 void RcpGame::toggleScoreEditor() {
@@ -561,7 +561,7 @@ void RcpGame::closeScoreEditor() {
 }
 
 void RcpGame::scoreByHand() {
-    act("MATCH GAMETIME OFF", "Score by hand", "gametime:off");
+    act("MATCH GAMETIME OFF", tr("Score by hand"), "gametime:off");
 }
 
 void RcpGame::editScore(const QString &side, int delta) {
@@ -573,7 +573,7 @@ void RcpGame::editScore(const QString &side, int delta) {
     m_edit[side] = n;
     rebuild();
     ++m_editing;
-    act(QString("MATCH SET %1 %2").arg(side.toUpper()).arg(n), "Score", QString("score:%1:%2").arg(side, delta > 0 ? "+" : "-"),
+    act(QString("MATCH SET %1 %2").arg(side.toUpper()).arg(n), tr("Score"), QString("score:%1:%2").arg(side, delta > 0 ? "+" : "-"),
         [this](const RcpMessage &m) {
             --m_editing;
             if (!m_edit.isEmpty() && !m_editing) {
@@ -615,18 +615,26 @@ QString RcpGame::reading() const {
     if (m_reading.isEmpty())
         return {};
     const int of = m_reading.value("of").toInt();
-    return of > 0 ? QString("Reading the music: %1 of %2").arg(m_reading.value("read").toInt()).arg(of) : QString("Reading the music …");
+    return of > 0 ? tr("Reading the music: %1 of %2").arg(m_reading.value("read").toInt()).arg(of) : tr("Reading the music …");
+}
+
+/// One warning, the same in every language.
+static QString whichWarning(const QJsonObject &o, const char *text, const char *id, const char *values) {
+    return o.contains(id) ? QString::fromUtf8(QJsonDocument(QJsonObject{{"id", o.value(id)}, {"values", o.value(values)}}).toJson(QJsonDocument::Compact)) : o.value(text).toString();
 }
 
 void RcpGame::closeWarning() {
-    m_warned = std::exchange(m_warning, {});
+    m_warned = std::exchange(m_warningIs, {});
+    m_warning.clear();
     emit changed();
 }
 
 void RcpGame::applyState(const QJsonObject &st) {
     // from before this screen came; not one that was closed here
-    if (const QString w = st.value("warning").toString(); !w.isEmpty() && w != m_warned)
+    if (const QString w = st.value("warning").toString(), is = whichWarning(st, "warning", "warning_id", "warning_values"); !w.isEmpty() && is != m_warned) {
         m_warning = w;
+        m_warningIs = is;
+    }
     if (st.contains("channels")) // the whole state: without it, all is read
         m_reading = st.value("reading").toObject();
     if (st.contains("loudness"))
@@ -873,12 +881,13 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         return;
     }
     if (name == "WARNING") {
-        const QString text = b.value("message").toString();
-        if (text.startsWith("Listening ended")) { // the headphones are lost, and what was heard in them ended (#215)
-            m_warned = text;
+        const QString text = b.value("message").toString(), is = whichWarning(b, "message", "id", "values");
+        if (b.value("id") == "pfl.ended" || text.startsWith("Listening ended")) { // the headphones are lost, and what was heard in them ended (#215)
+            m_warned = is;
             emit toast(text);
         } else {
             m_warning = text;
+            m_warningIs = is;
             emit changed();
         }
         return;
@@ -1104,13 +1113,13 @@ void RcpGame::buildPads() {
         if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
             v.label.clear(); // on every shortcut the word tells nothing (#238)
         const QString out = leaving(x.addr);
-        const LaneView shown = out.isEmpty() ? v : LaneView{"playing", out, "Playing"};
+        const LaneView shown = out.isEmpty() ? v : LaneView{"playing", out, tr("Playing")};
         const auto [icon, color] = lookOf(x.lane);
         const HandOver over = handOverOf(x.addr, m_channels);
         // the lane the song that plays goes over to: made ready, not heard yet
         const bool next = now.can && now.to == x.addr && shown.st != "playing";
-        pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", shown.st},
-                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? QString("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? QString("Nothing cued") : titleOf(shown.clip)},
+        pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString(tr("Pad"))}, {"st", shown.st},
+                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
                             {"played", shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr)) {
@@ -1134,7 +1143,7 @@ void RcpGame::buildNow() {
         if (x.lane.value("foreground").isObject() && (!top || rank(x) < rank(*top)))
             top = &x;
     if (!top) {
-        m_now = {{"has", false}, {"title", "Nothing playing"}, {"clip", ""}};
+        m_now = {{"has", false}, {"title", tr("Nothing playing")}, {"clip", ""}};
         return;
     }
     const QJsonObject fg = top->lane.value("foreground").toObject();
@@ -1148,7 +1157,7 @@ void RcpGame::buildNow() {
              {"title", titleOf(clip)},
              {"clip", clip},
              {"fade", fadeIn(top->addr)},
-             {"lane", top->lane.value("name").toString() + (paused ? " · Paused" : "")},
+             {"lane", paused ? tr("%1 · Paused").arg(top->lane.value("name").toString()) : top->lane.value("name").toString()},
              {"time", QString("%1 / %2").arg(mmss(pos), mmss(len))},
              {"fraction", len ? std::min(1.0, double(pos) / len) : 0.0},
              {"paused", paused},
@@ -1165,7 +1174,7 @@ void RcpGame::buildScore() {
     const bool final_ = m.value("final").toBool();
     const bool started = (per.isDouble() && per.toInt() > 0) || per.isString();
     const bool pre = !final_ && !started && m.value("clock").toString().isEmpty() && st >= 0;
-    const QString perTxt = final_ ? "Final" : per.toString() == "OT" ? "Overtime" : started ? QString("Period %1").arg(per.toInt()) : "Not started";
+    const QString perTxt = final_ ? tr("Final") : per.toString() == "OT" ? tr("Overtime") : started ? tr("Period %1").arg(per.toInt()) : tr("Not started");
     // running penalties, counted down here between updates
     const double gone = (nowMs() - m_matchAt) / 1000.0;
     const int now = seconds(m.value("clock").toString());
@@ -1179,20 +1188,20 @@ void RcpGame::buildScore() {
             continue;
         const QString num = p.value("number").isString() ? p.value("number").toString()
                                                           : p.value("number").isDouble() ? QString::number(p.value("number").toInt()) : QString();
-        pens[p.value("side").toString() == "away" ? 1 : 0] << QString("%1 · %2").arg(num.isEmpty() ? QString("Bench") : "#" + num, mmss(qint64(left * 1000)));
+        pens[p.value("side").toString() == "away" ? 1 : 0] << QString("%1 · %2").arg(num.isEmpty() ? tr("Bench") : "#" + num, mmss(qint64(left * 1000)));
     }
     const Feed feed = feedOf(m, m_ovr, "gametime");
     // The match data's own score, only when it is another one: shown, never merged.
     QString record;
     if (m.value("mismatch").toBool()) {
         const QJsonObject r = m.value("matchdata").toObject().value("score").toObject();
-        record = QString("OVR has %1–%2").arg(r.value("home").toInt()).arg(r.value("away").toInt());
+        record = tr("OVR has %1–%2").arg(r.value("home").toInt()).arg(r.value("away").toInt());
     }
     m_score = {{"home", h},
                {"away", a},
                {"homeCode", home},
                {"awayCode", away},
-               {"top", pre ? QString("Puck drop") : perTxt},
+               {"top", pre ? tr("Puck drop") : perTxt},
                {"clock", pre ? hhmm(st) : clockInPeriod(m.value("clock").toString(), per, m.value("format").toObject())},
                {"pre", pre},
                {"penHome", pens[0]},
@@ -1215,15 +1224,15 @@ void RcpGame::buildLive() {
                 pending = true;
     const Feed feed = feedOf(m_match, m_ovr, "matchdata");
     const QDateTime u = QDateTime::fromString(m_ovr.value("last_update").toString(), "yyyy-MM-dd HH:mm:ss");
-    const QString updated = u.isValid() ? "Updated " + RcpRules::since(u, QDateTime::fromMSecsSinceEpoch(t)) : QString();
+    const QString updated = u.isValid() ? tr("Updated %1").arg(RcpRules::since(u, QDateTime::fromMSecsSinceEpoch(t))) : QString();
     if (m_ovr.value("game").toString().isEmpty())
-        txt = "wait|No game chosen";
+        txt = "wait|" + tr("No game chosen");
     else if (feed.state == "stale")
         txt = "wait|" + feedText(feed) + (updated.isEmpty() ? QString() : " · " + updated.toLower());
     else if (feed.state != "ok")
         txt = "wait|" + feedText(feed);
     else if (pending)
-        txt = "wait|Line-ups pending";
+        txt = "wait|" + tr("Line-ups pending");
     else
         txt = "ok|" + updated;
     m_live = txt;
@@ -1249,8 +1258,15 @@ void RcpGame::luMark(const QString &key, bool read) {
     rebuild();
 }
 
-static const QHash<QString, QString> Types{{"goal", "GOAL"}, {"penalty", "PENALTY"}, {"timeout", "TIMEOUT"},
-                                           {"gk_in", "GK IN"}, {"gk_out", "GK OUT"}, {"other", "OTHER"}};
+static QString typeName(const QString &type) {
+    return type == "goal"      ? RcpGame::tr("GOAL")
+           : type == "penalty" ? RcpGame::tr("PENALTY")
+           : type == "timeout" ? RcpGame::tr("TIMEOUT")
+           : type == "gk_in"   ? RcpGame::tr("GK IN")
+           : type == "gk_out"  ? RcpGame::tr("GK OUT")
+           : type == "other"   ? RcpGame::tr("OTHER")
+                               : type.toUpper();
+}
 
 static QString player(const QJsonValue &v) {
     const QJsonObject p = v.toObject();
@@ -1292,14 +1308,14 @@ void RcpGame::buildSheet() {
             for (const QJsonValue &p : d.value("assists").toArray())
                 as << player(p);
             if (!as.isEmpty())
-                more = "ass " + as.join(", ");
+                more = tr("ass %1").arg(as.join(", "));
             if (!d.value("situation").toString().isEmpty() && d.value("situation").toString() != "EQ")
                 tag = d.value("situation").toString();
         } else if (type == "penalty") {
-            who = d.value("player").isObject() ? player(d.value("player")) : QString("Team penalty");
+            who = d.value("player").isObject() ? player(d.value("player")) : tr("Team penalty");
             QStringList m;
             const QString pen = d.value("penalty").toString().isEmpty() && d.value("minutes").toInt()
-                                    ? QString("%1 min").arg(d.value("minutes").toInt())
+                                    ? tr("%1 min").arg(d.value("minutes").toInt())
                                     : d.value("penalty").toString();
             for (const QString &x : {pen, d.value("reason").toString()})
                 if (!x.isEmpty())
@@ -1311,8 +1327,8 @@ void RcpGame::buildSheet() {
             more = d.value("text").toString();
         }
         if (e.value("changed").toBool())
-            change = type == "goal" && assists(e) > m_seenAssists.value(id, assists(e)) ? "ASSIST ADDED" : "CHANGED";
-        rows << QVariantMap{{"key", "e:" + id}, {"eid", id}, {"clock", e.value("clock").toString()}, {"type", Types.value(type, type.toUpper())},
+            change = type == "goal" && assists(e) > m_seenAssists.value(id, assists(e)) ? tr("ASSIST ADDED") : tr("CHANGED");
+        rows << QVariantMap{{"key", "e:" + id}, {"eid", id}, {"clock", e.value("clock").toString()}, {"type", typeName(type)},
                             {"team", e.value("team").toString()}, {"who", who}, {"more", more}, {"tag", tag}, {"change", change},
                             {"read", e.value("read").toBool()}, {"next", id == first}};
     }
@@ -1326,12 +1342,12 @@ void RcpGame::buildSheet() {
     if (!tab.isEmpty() && tab != "events") {
         QList<LineupGroup> groups;
         if (tab == "officials") {
-            LineupGroup r{"REFEREES", {}}, l{"LINESMEN", {}};
+            LineupGroup r{tr("REFEREES"), {}}, l{tr("LINESMEN"), {}};
             const QJsonArray refs = m_roster.value("referees").toArray(), lines = m_roster.value("linesmen").toArray();
             for (int i = 0; i < refs.size(); ++i)
-                r.rows << LineupRow{QString("r%1").arg(i), {}, personName(refs[i].toString()), "Referee"};
+                r.rows << LineupRow{QString("r%1").arg(i), {}, personName(refs[i].toString()), tr("Referee")};
             for (int i = 0; i < lines.size(); ++i)
-                l.rows << LineupRow{QString("l%1").arg(i), {}, personName(lines[i].toString()), "Linesman"};
+                l.rows << LineupRow{QString("l%1").arg(i), {}, personName(lines[i].toString()), tr("Linesman")};
             if (!r.rows.isEmpty())
                 groups << r;
             if (!l.rows.isEmpty())
@@ -1344,17 +1360,19 @@ void RcpGame::buildSheet() {
             const QString code = teamCode(m_match.value(tab));
             QString name = teamName(m_match.value(tab));
             if (name.isEmpty())
-                name = tab == "home" ? "The home team" : "The away team";
+                name = tab == "home" ? tr("The home team") : tr("The away team");
             if (state == "missing") {
                 const qint64 mins = (st - t + 59999) / 60000;
                 msg = {{"missing", true}, {"code", code},
-                       {"title", "Line-up still missing" + (mins > 0 ? QString(" · %1 min to start").arg(mins) : QString())},
-                       {"text", name + (name.endsWith('s', Qt::CaseInsensitive) ? " have" : " has") +
-                                    " not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it."}};
+                       {"title", mins > 0 ? tr("Line-up still missing · %1 min to start").arg(mins) : tr("Line-up still missing")},
+                       {"text", (name.endsWith('s', Qt::CaseInsensitive)
+                                     ? tr("%1 have not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it.")
+                                     : tr("%1 has not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it."))
+                                    .arg(name)}};
             } else {
                 msg = {{"missing", false}, {"code", ""},
-                       {"title", "Line-up not published yet" + (st >= 0 ? " · game starts " + hhmm(st) : QString())},
-                       {"text", QString(tab == "officials" ? "The referees and linesmen show" : "The players and coaches show") + " here when OVR has them."}};
+                       {"title", st >= 0 ? tr("Line-up not published yet · game starts %1").arg(hhmm(st)) : tr("Line-up not published yet")},
+                       {"text", tab == "officials" ? tr("The referees and linesmen show here when OVR has them.") : tr("The players and coaches show here when OVR has them.")}};
             }
         } else {
             QString next;
@@ -1406,10 +1424,10 @@ void RcpGame::buildSheet() {
                {"awayDot", dot("away")},
                {"unread", unread},
                {"luUnread", luUnread},
-               {"checked", m_rosterAt ? "Line-up from OVR · checked " + hhmm(m_rosterAt) : QString("Line-up from OVR")},
-               {"drop", st >= 0 ? "Puck drop " + hhmm(st) : QString()},
+               {"checked", m_rosterAt ? tr("Line-up from OVR · checked %1").arg(hhmm(m_rosterAt)) : tr("Line-up from OVR")},
+               {"drop", st >= 0 ? tr("Puck drop %1").arg(hhmm(st)) : QString()},
                {"msg", msg},
-               {"empty", game.isEmpty() ? QString("Pick a game in Setup to follow its events.") : QString("No events yet.")}};
+               {"empty", game.isEmpty() ? tr("Pick a game in Setup to follow its events.") : tr("No events yet.")}};
 }
 
 QString RcpGame::titleOf(const QString &clip) const {
@@ -1436,28 +1454,28 @@ void RcpGame::rebuild() {
         if (any.isEmpty())
             any = s;
         if ((s == "missing" || s == "lost") && bad.isEmpty())
-            bad = (s == "lost" ? QString("Sound output lost") : QString("No sound output found")) +
-                  (o.value("error").toString().isEmpty() ? QString(" — trying again") : " — " + o.value("error").toString()) + "|" + s;
+            bad = (s == "lost" ? tr("Sound output lost") : tr("No sound output found")) +
+                  (o.value("error").toString().isEmpty() ? " — " + tr("trying again") : " — " + o.value("error").toString()) + "|" + s;
     }
     // the speaker's voice (#158): who talks, this desk or another
     if (!m_talking.isEmpty() || m_holdsTalk)
         m_announce = {{"on", true},
                       {"talks", m_holdsTalk},
-                      {"title", m_holdsTalk ? QString("Talking") : m_talking + " is talking"},
-                      {"sub", QString(m_holdsTalk ? "Music at %1%. Let go to stop" : "Music at %1%").arg(qRound(duck * 100))}};
+                      {"title", m_holdsTalk ? tr("Talking") : tr("%1 is talking").arg(m_talking)},
+                      {"sub", QString(m_holdsTalk ? tr("Music at %1%. Let go to stop") : tr("Music at %1%")).arg(qRound(duck * 100))}};
     else if (talkReady() && !on)
-        m_announce = {{"on", false}, {"title", "Hold to talk"}, {"sub", QString("Lowers music to %1%").arg(m_duckPct)}};
+        m_announce = {{"on", false}, {"title", tr("Hold to talk")}, {"sub", tr("Lowers music to %1%").arg(m_duckPct)}};
     else
         m_announce = {{"on", on},
-                      {"title", on ? "Announcing" : "Announce"},
-                      {"sub", on ? QString(m_announceHeld ? "Music at %1% while the deck's key is held" : "Music at %1%. Tap to bring it back").arg(qRound(duck * 100)) : QString("Lowers music to %1%").arg(m_duckPct)}};
+                      {"title", on ? tr("Announcing") : tr("Announce")},
+                      {"sub", on ? QString(m_announceHeld ? tr("Music at %1% while the deck's key is held") : tr("Music at %1%. Tap to bring it back")).arg(qRound(duck * 100)) : tr("Lowers music to %1%").arg(m_duckPct)}};
     // The standby output (#60): the lost banner offers it (or it is taken at once, as set); on standby a calm banner
     // says so and offers switching back once the main output is ok. Never back by itself.
     const StandbyPlan plan = standbyPlan(m_channels);
     QString banner = !bad.isEmpty() ? bad.section('|', 0, 0) : QString(), button, press, kind = "lost";
     if (plan.lost.any && !plan.lost.to.isEmpty()) {
-        banner = QString("Sound %1 %2 — switch to %3?").arg(plan.lost.state == "lost" ? "lost on" : "not found:", plan.lost.from, plan.lost.to);
-        button = "Switch to standby";
+        banner = (plan.lost.state == "lost" ? tr("Sound lost on %1 — switch to %2?") : tr("Sound not found: %1 — switch to %2?")).arg(plan.lost.from, plan.lost.to);
+        button = tr("Switch to standby");
         press = "switch";
         if (m_up && m_standbyMode == "auto") {
             // The channels' OUTPUT events come one by one, so a later rebuild may see more of them: only the mutes
@@ -1471,16 +1489,16 @@ void RcpGame::rebuild() {
                 }
             if (!cmds.isEmpty()) {
                 const QString from = plan.lost.from, to = plan.lost.to;
-                sendAll(cmds, "Switch to standby", QString(), [this, from, to] { emit toast(QString("Sound lost on %1 — switched to %2").arg(from, to)); });
+                sendAll(cmds, tr("Switch to standby"), QString(), [this, from, to] { emit toast(tr("Sound lost on %1 — switched to %2").arg(from, to)); });
             }
         }
     } else if (bad.isEmpty() && plan.standby.any) {
         kind = "standby";
-        const QString why = plan.standby.mainState == "lost" ? "lost" : plan.standby.mainState == "missing" ? "not found" : plan.standby.mainState;
-        banner = plan.standby.back ? QString("Sound on standby: %1. %2 is back.").arg(plan.standby.on, plan.standby.main)
-                                   : QString("Sound on standby: %1 (%2 %3)").arg(plan.standby.on, plan.standby.main, why);
+        const QString why = plan.standby.mainState == "lost" ? tr("lost") : plan.standby.mainState == "missing" ? tr("not found") : plan.standby.mainState;
+        banner = plan.standby.back ? tr("Sound on standby: %1. %2 is back.").arg(plan.standby.on, plan.standby.main)
+                                   : tr("Sound on standby: %1 (%2 %3)").arg(plan.standby.on, plan.standby.main, why);
         if (plan.standby.back) {
-            button = "Switch back to " + plan.standby.main;
+            button = tr("Switch back to %1").arg(plan.standby.main);
             press = "back";
         }
     }
@@ -1488,7 +1506,7 @@ void RcpGame::rebuild() {
                {"kind", kind},
                {"button", button},
                {"press", press},
-               {"state", !bad.isEmpty() ? (bad.endsWith("lost") ? QString("Lost") : QString("Missing")) : plan.standby.any ? QString("Standby") : any == "ok" ? QString("Online") : any == "off" ? QString("Off") : QString("–")},
+               {"state", !bad.isEmpty() ? (bad.endsWith("lost") ? tr("Lost") : tr("Missing")) : plan.standby.any ? tr("Standby") : any == "ok" ? tr("Online") : any == "off" ? tr("Off") : QString("–")},
                {"bad", !bad.isEmpty()},
                {"standby", bad.isEmpty() && plan.standby.any},
                {"ok", bad.isEmpty() && !plan.standby.any && any == "ok"}};

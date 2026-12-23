@@ -340,7 +340,7 @@ void StreamDeck::send(const QStringList &commands, int key) {
             qWarning("Stream Deck: %s: %s", qPrintable(c), qPrintable(m.head));
             if (self && key >= 0 && !self->m_failed.contains(key)) {
                 Failed &f = self->m_failed[key];
-                f.said = QString("Error %1").arg(m.code);
+                f.said = tr("Error %1").arg(m.code);
                 f.since.start();
                 self->draw();
             }

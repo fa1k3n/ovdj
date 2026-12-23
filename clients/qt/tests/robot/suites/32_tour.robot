@@ -81,6 +81,32 @@ The Tour Sets Everything Up And Is Not Shown Again
     Click    btn-tour
     Text Should Be    tour-step    1 of 7
 
+It Sets Up The Same In Swedish
+    [Documentation]    What it does must not hang on the English words (#259).
+    [Tags]    DC-119    DC-110
+    Start RCP Server Without Lanes
+    Start Client
+    Go To Setup    look
+    Click    language-sv
+    Client Setting Should Be    language    sv
+    Stop Client
+    Start With The Tour
+    Text Should Be    tour-step    1 av 7    timeout=6s
+    Click    tour-next
+    Text Should Be    tour-title    Genvägarna
+    Take Screenshot    tour-sv
+    Click    tour-next
+    RCP Log Should Contain    → GAMETYPE LOAD
+    Text Should Be    toast    Standard är laddad
+    Text Should Be    tour-next    Nästa
+    Click    tour-next
+    Text Should Be    tour-title    Lägg låtar på dem
+    Take Screenshot    tour-sv-songs
+    Click    tour-next
+    RCP Log Should Contain    → LOADBG 1-60
+    Click    tour-next
+    Take Screenshot    tour-sv-setlist
+
 Skip Keeps What Is Done And Says How To Finish
     [Tags]    DC-120
     Start RCP Server Without Lanes

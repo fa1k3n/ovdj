@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "language.h"
 
 #include <QFileInfo>
 
@@ -16,6 +17,9 @@ static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", 
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop") {
+    m_language = m_store.value("language").toString();
+    if (!Language::all().contains(m_language))
+        m_language.clear();
     m_skin = m_store.value("skin").toString();
     if (!skins().contains(m_skin))
         m_skin = m_skin == "solarized-light" ? "light" : "dark";
@@ -62,6 +66,14 @@ void Settings::setSkin(const QString &skin) {
     m_skin = skin;
     m_store.setValue("skin", skin);
     emit skinChanged();
+}
+
+void Settings::setLanguage(const QString &language) {
+    if (language == m_language || (!language.isEmpty() && !Language::all().contains(language)))
+        return;
+    m_language = language;
+    m_store.setValue("language", language);
+    emit languageChanged();
 }
 
 void Settings::setFullScreen(bool on) {

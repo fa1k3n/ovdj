@@ -36,11 +36,11 @@ fn start_with(data: &Path, mut core: Core) -> (Hub, Option<String>) {
         }
         Loaded::Recovered(st, why) => {
             hub.restore(st);
-            hub.warn(why.clone());
+            hub.warn(why.clone().into());
             Some(why)
         }
         Loaded::Broken(why) => {
-            hub.warn(why.clone());
+            hub.warn(why.clone().into());
             Some(why)
         }
         Loaded::Missing => None,

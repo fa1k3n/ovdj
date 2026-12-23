@@ -14,6 +14,7 @@
 #include "rcpadmin.h"
 #include "rcpviews.h"
 #include "keyedmodel.h"
+#include "language.h"
 #include "rcplog.h"
 #include "settings.h"
 #include "streamdeck.h"
@@ -68,6 +69,9 @@ int main(int argc, char **argv) {
     QQuickStyle::setStyle("Basic");
 
     Settings settings;
+    Language language; // before anything makes a text (DC-110)
+    if (!language.use(settings.language()))
+        qWarning("the texts in this language are not built in: English");
     Util util;
     Names names;
     // the browser comes back from the Spotify sign in to 127.0.0.1:8898: pass it on to the server (SP-03)
@@ -144,6 +148,12 @@ int main(int argc, char **argv) {
     qml.addImageProvider("rcpicon", new RcpIconProvider);
     qml.addImageProvider("rcpcrest", new RcpCrestProvider);
     qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
+    QObject::connect(&settings, &Settings::languageChanged, &qml, [&] {
+        language.use(settings.language());
+        qml.retranslate();
+        rcpGame.retell(); // and the views and the deck, which follow it
+        rcp.askState(); // what the server told, in this language
+    });
     int wrong = 0; // what the engine warns of, for --check; it prints it itself
     QObject::connect(&qml, &QQmlEngine::warnings, &app, [&](const QList<QQmlError> &l) { wrong += int(l.size()); });
     qml.loadFromModule("Ovdj", "Main");

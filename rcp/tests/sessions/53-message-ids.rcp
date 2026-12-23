@@ -1,0 +1,26 @@
+# Requirements: RP-147
+# Refusals with the message's ID and values, for a screen in another language (#259, RP-147).
+# Without [pfl] in default.toml there are no headphones.
+channel 1
+lane 1-60 "Home goal"
+media goals/rock-the-rink 60000
+> PLAY PFL goals/rock-the-rink
+< 403 PLAY ERROR no headphones are set up ([pfl] in default.toml)
+> MESSAGES IDS
+< 202 MESSAGES OK
+> PLAY PFL goals/rock-the-rink
+< 403 PLAY ERROR {"id":"pfl.none","values":{},"text":"no headphones are set up ([pfl] in default.toml)"}
+> LANE ADD 7-10 Horn
+< 401 LANE ERROR {"id":"channel.missing","values":{"channel":7},"text":"channel 7 is not in this server's setup (default.toml)"}
+# a refusal without a reason is as before
+> STOP 1-99
+< 401 STOP ERROR
+# in words again
+> MESSAGES TEXT
+< 202 MESSAGES OK
+> PLAY PFL goals/rock-the-rink
+< 403 PLAY ERROR no headphones are set up ([pfl] in default.toml)
+> MESSAGES PICTURES
+< 403 MESSAGES ERROR
+> MESSAGES
+< 402 MESSAGES ERROR

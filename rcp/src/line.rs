@@ -528,6 +528,8 @@ pub enum Command {
     Subscribe(Vec<Topic>),
     Unsubscribe,
     Ping(Option<String>),
+    /// `MESSAGES IDS|TEXT` (#259): refusals with the message's ID and values, for a screen that says them in its own language, or in words.
+    Messages(bool),
     Version,
     Bye,
     Match(MatchOp),
@@ -548,7 +550,7 @@ impl Command {
     /// What a screen that is not paired may send (and a screen on the server's own machine always may):
     /// saying who it is, pairing, and the framing.
     pub fn before_pairing(&self) -> bool {
-        matches!(self, Command::Hello { .. } | Command::Pair(Some(_)) | Command::Ping(_) | Command::Version | Command::Bye)
+        matches!(self, Command::Hello { .. } | Command::Pair(Some(_)) | Command::Ping(_) | Command::Messages(_) | Command::Version | Command::Bye)
     }
 
     /// What only an admin screen may send (#232): what shows the play log, and a private session, which is not in it.
@@ -1150,6 +1152,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "UNSUBSCRIBE" => Command::Unsubscribe,
         "PING" => Command::Ping(p.first().cloned()),
+        "MESSAGES" => {
+            none_after(1)?;
+            match p.first().ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
+                "IDS" => Command::Messages(true),
+                "TEXT" => Command::Messages(false),
+                _ => return Err(Refusal::Bad),
+            }
+        }
         "VERSION" => Command::Version,
         "BYE" => Command::Bye,
         "MATCH" => Command::Match(match_op(p)?),
@@ -1789,7 +1799,7 @@ mod tests {
     #[test]
     fn what_a_screen_may_send_before_pairing_and_read_only() {
         let cmd = |l: &str| parse(l).cmd.unwrap();
-        for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "VERSION", "BYE"] {
+        for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "MESSAGES IDS", "VERSION", "BYE"] {
             assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
         for l in [

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ovdj_names::{Message, msg};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::UnixStream;
@@ -57,11 +58,14 @@ fn open(mut v: Value) -> Value {
 }
 
 /// The state to the hub, with what went wrong with the last change.
-async fn tell(s: &Shared, at: &Path, error: Option<String>) {
+async fn tell(s: &Shared, at: &Path, error: Option<Message>) {
     match state(at).await {
         Ok(v) => {
             let mut v = open(v);
-            v["error"] = error.into();
+            v["error"] = Value::Null;
+            if let (Some(e), Some(v)) = (error, v.as_object_mut()) {
+                e.put("error", v);
+            }
             s.act(|hub, now| hub.network(v, now)).await;
         }
         Err(e) => eprintln!("the kit's network: {e}"),
@@ -106,8 +110,8 @@ async fn run(s: &Shared, at: &Path, job: Job) {
             drop(rest);
             let error = match end {
                 Ok(Ok(Some(l))) if l == "done" => None,
-                Ok(Ok(Some(l))) => Some(l.strip_prefix("no ").unwrap_or(&l).to_string()),
-                _ => Some("The network did not change".into()),
+                Ok(Ok(Some(l))) => Some(l.strip_prefix("no ").unwrap_or(&l).into()),
+                _ => Some(msg!("network.unchanged")),
             };
             tell(s, at, error).await;
         }

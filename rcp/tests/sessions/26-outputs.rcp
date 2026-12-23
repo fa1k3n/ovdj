@@ -33,7 +33,7 @@ sound 1 2 ok
 # The Scarlett goes: the channel is not heard, as its only unmuted output is lost.
 sound 1 1 lost The sound output stopped: unplugged
 < 101 OUTPUT
-< {"channel":1,"output":"lost","error":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo: The sound output stopped: unplugged","outputs":[{"output":1,"name":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo","state":"lost","muted":false,"error":"The sound output stopped: unplugged"},{"output":2,"name":"default","state":"ok","muted":true,"error":null}]}
+< {"channel":1,"output":"lost","error":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo: The sound output stopped: unplugged","error_id":"output.which","error_values":{"name":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo","why":"The sound output stopped: unplugged"},"outputs":[{"output":1,"name":"alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo","state":"lost","muted":false,"error":"The sound output stopped: unplugged"},{"output":2,"name":"default","state":"ok","muted":true,"error":null}]}
 [bench]
 < 101 OUTPUT
 <~ {"channel":1,"output":"lost"}
