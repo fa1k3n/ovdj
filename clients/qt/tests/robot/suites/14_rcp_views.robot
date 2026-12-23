@@ -1343,6 +1343,14 @@ The Pads Are Edited And Saved As A Preset
     Type Into    gt-find    organ
     Click    gt-found-0
     RCP Log Should Contain    → LOADBG 1-20 pause/organ-loop
+    # its fade: the next song at full at once, while the last one fades out (#91)
+    Click    gt-auto-on
+    Click    gt-mix-2000
+    Click    gt-fade-cut
+    RCP Log Should Contain    → LANE SET 1-20 MIX 2000 CUT
+    Take Screenshot    gametype-fade
+    Click    gt-fade-smooth
+    RCP Log Should Contain    → LANE SET 1-20 MIX 2000 SMOOTH
     # a new pad, first on the screen, and one left out of In-game
     Click    gt-addpad
     Should Be Visible    gt-pad-1-70
