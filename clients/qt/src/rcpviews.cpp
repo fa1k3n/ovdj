@@ -172,6 +172,7 @@ void RcpViews::build() {
                            {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
+                           {"shape", r.lane.value("shape").toString("smooth")},
                            {"show", !m_game->hiddenPads().contains(r.addr)},
                            {"preview", ears.value("from") == r.addr ? ears.value("clip").toString() : previewClip(r.lane)},
                            {"played", played},

@@ -111,7 +111,7 @@ QString RcpGameTypes::mark() const {
             clips.removeDuplicates();
         clips.sort();
         QJsonObject o{{"lane", l.addr}, {"clips", QJsonArray::fromStringList(clips)}, {"show", !m_game->hiddenPads().contains(l.addr)}};
-        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "pad", "starts", "ends"})
+        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "shape", "pad", "starts", "ends"})
             if (const QJsonValue v = l.lane.value(k); !v.isNull() && !v.isUndefined() && v != QJsonValue(false) && v != QJsonValue(QJsonObject()))
                 o[k] = v;
         all << o;
@@ -450,3 +450,7 @@ void RcpGameTypes::setFlag(const QString &addr, const QString &flag, bool on) {
 }
 
 void RcpGameTypes::setMix(const QString &addr, int ms) { send(QString("LANE SET %1 MIX %2").arg(addr).arg(qBound(0, ms, 60000)), "Fade"); }
+
+void RcpGameTypes::setCut(const QString &addr, int ms, bool cut) {
+    send(QString("LANE SET %1 MIX %2 %3").arg(addr).arg(qBound(0, ms, 60000)).arg(cut ? "CUT" : "SMOOTH"), "Fade");
+}

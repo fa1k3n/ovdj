@@ -88,6 +88,8 @@ public:
     Q_INVOKABLE void setFlag(const QString &addr, const QString &flag, bool on);
     /// How long one song fades into the next, ms.
     Q_INVOKABLE void setMix(const QString &addr, int ms);
+    /// How it does (#91): smoothly, or with `cut` the next song at full at once while the last one fades out.
+    Q_INVOKABLE void setCut(const QString &addr, int ms, bool cut);
 
 signals:
     void changed();
