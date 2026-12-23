@@ -10,7 +10,7 @@ name = "rcp"
 
 [features]
 # The network edges (ovdj): TCP for trying RCP by hand from a terminal, and WebSocket; default.toml (the venue).
-server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "media"]
+server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "dep:chrono", "media"]
 # Real sound through rodio (ovdj --sound), on the sound server's outputs through cpal's PulseAudio host (pure
 # Rust, no system library: it lists PipeWire's and PulseAudio's sinks, Bluetooth included). Without it the sound edge only has fakes.
 sound = ["dep:rodio", "dep:cpal", "dep:ebur128", "dep:opusic-c", "dep:ovdj-link", "dep:ovdj-stretch"]
@@ -18,7 +18,7 @@ sound = ["dep:rodio", "dep:cpal", "dep:ebur128", "dep:opusic-c", "dep:ovdj-link"
 # (ovdj --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
 spotify = ["server", "sound", "axum/query", "ovdj-spotify/browser", "ovdj-spotify/audio", "dep:tracing-subscriber"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
-media = ["dep:lofty", "dep:notify", "dep:sha2", "dep:base64"]
+media = ["dep:lofty", "dep:notify", "dep:base64"]
 # Following a game on stats.swehockey.se (`ovdj --ovr`).
 ovr = ["server", "dep:reqwest", "dep:chrono"]
 
@@ -45,7 +45,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 lofty = { version = "0.26", optional = true }
 notify = { version = "9", optional = true }
-sha2 = { version = "0.10", optional = true }
+sha2 = "0.10"
 toml = { version = "1", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }

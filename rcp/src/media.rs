@@ -44,7 +44,7 @@ const PROGRESS: Duration = Duration::from_millis(500);
 const EDGE: u64 = 64 * 1024;
 const CACHE_VERSION: u32 = 1;
 /// What is read from a file's tags: an entry of the cache from before something new was, is read again.
-const READS: u32 = 3;
+const READS: u32 = 4;
 
 /// One file in the index.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,6 +74,12 @@ pub struct Entry {
     /// The recording's code, from the tag (#176): 12 letters and digits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub isrc: Option<String>,
+    /// Who wrote it, from the tag (#232).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composer: Option<String>,
+    /// Who released it, from the tag (#232).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     /// When it was first seen, seconds since 1970; the file's own time for those there from the beginning.
     #[serde(default)]
     pub added: u64,
@@ -95,6 +101,8 @@ impl Entry {
             tempo: self.tempo.filter(|t| *t > 0),
             beats: self.beats.clone().filter(|b| !b.beats.is_empty()),
             isrc: self.isrc.clone(),
+            composer: self.composer.clone(),
+            label: self.label.clone(),
             mark: Some(self.hash.clone()),
             added: self.added,
         }
@@ -402,6 +410,9 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
         |k| tag.and_then(|t| t.get_string(k)).and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()).filter(|b| (30.0..=300.0).contains(b));
     let tempo = bpm(ItemKey::Bpm).or_else(|| bpm(ItemKey::IntegerBpm)).map(|b| b.round() as u32);
     let isrc = tag.and_then(|t| t.get_string(ItemKey::Isrc)).and_then(isrc);
+    let label = tag.and_then(|t| t.get_string(ItemKey::Label).or_else(|| t.get_string(ItemKey::Publisher)));
+    let label = label.map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let composer = composers(tag.into_iter().flat_map(|t| t.get_strings(ItemKey::Composer)));
     let length = tagged.properties().duration().as_millis() as u64;
     let hash = hash(path, f.size).map_err(|e| e.to_string())?;
     Ok(Entry {
@@ -417,10 +428,23 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
         style,
         tempo,
         isrc,
+        composer,
+        label,
         added: 0,
         reads: READS,
         missing: false,
     })
+}
+
+/// Every composer of the tag, `A. Writer, B. Writer`: a file may have them in one field or in several.
+fn composers<'a>(tags: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut all: Vec<&str> = Vec::new();
+    for c in tags.flat_map(|s| s.split([';', '\0'])).map(str::trim).filter(|s| !s.is_empty()) {
+        if !all.contains(&c) {
+            all.push(c);
+        }
+    }
+    (!all.is_empty()).then(|| all.join(", "))
 }
 
 /// An ISRC as it is written on its own: two letters, three letters or digits, seven digits, in capitals. The first of several;
@@ -631,6 +655,26 @@ mod tests {
                 ..Default::default()
             }
         );
+    }
+
+    /// Requirements: RP-143.
+    #[test]
+    fn a_tag_gives_the_writers_and_the_label() {
+        let dir = tempfile::tempdir().unwrap();
+        for (file, writers, label) in [("a.wav", "A. Writer; B. Writer;A. Writer", " Ice Records "), ("b.wav", " ", "")] {
+            let f = dir.path().join(file);
+            wav(&f, 1_000, file.as_bytes()[0]);
+            let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
+            tag.insert_text(ItemKey::Composer, writers.into());
+            tag.insert_text(ItemKey::Label, label.into());
+            tag.save_to_path(&f, lofty::config::WriteOptions::default()).unwrap();
+        }
+        let mut ix = MediaIndex::open(dir.path(), None);
+        ix.scan();
+        let a = ix.clips()["a"].json("a");
+        assert_eq!((&a["composer"], &a["label"]), (&"A. Writer, B. Writer".into(), &"Ice Records".into()));
+        let b = &ix.clips()["b"];
+        assert_eq!((&b.composer, &b.label), (&None, &None));
     }
 
     /// Requirements: RP-117.

@@ -207,6 +207,11 @@ async fn a_kit_changes_its_network_and_lets_its_own_in_without_a_pin() {
     phone.send("HELLO 0.1 phone\r\n").await;
     assert_eq!(phone.next().await, "201 HELLO OK");
     assert!(phone.next().await.contains(r#""access":"full""#));
+    // Let in without a PIN is not the server's own machine (RP-142).
+    phone.send("PLAYLOG VERIFY\r\nSESSION PRIVATE ON\r\nPLAYLOG\r\n").await;
+    assert_eq!(phone.next().await, "503 PLAYLOG FAILED");
+    assert_eq!(phone.next().await, "503 SESSION FAILED");
+    assert_eq!(phone.next().await, "503 PLAYLOG FAILED");
     phone.send("NETWORK\r\n").await;
     assert_eq!(phone.next().await, "201 NETWORK OK");
     let n: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
@@ -623,4 +628,35 @@ async fn a_desk_on_the_kits_own_network_has_sound_without_pairing() {
     // it is looked at again every second
     assert!(timeout(Duration::from_millis(2300), sock.next()).await.is_err(), "still there");
     assert!(desks.any());
+}
+
+/// The log is on the disk, read back over the wire while the server goes on, and after it has started again.
+/// Requirements: RP-139, RP-141.
+#[tokio::test]
+async fn the_play_log_is_on_the_disk_and_exported_over_the_wire() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = || {
+        let mut core = rcp::script::standard();
+        core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("Engine".into()), ..Default::default() });
+        let (store, _) = rcp::state::DiskStore::open(dir.path()).unwrap();
+        Hub::new(core).with_store(Box::new(store))
+    };
+    let (at, _) = start(hub(), rcp::server::IDLE).await;
+    let mut s = TcpScreen::new(at).await;
+    s.send("PLAY 1-60 goals/a\r\nSTOP 1-60\r\nPLAYLOG VERIFY\r\n").await;
+    assert_eq!(s.next().await, "202 PLAY OK");
+    assert_eq!(s.next().await, "202 STOP OK");
+    assert_eq!(s.next().await, "201 PLAYLOG OK");
+    let v: serde_json::Value = serde_json::from_str(&s.next().await).unwrap();
+    assert_eq!((&v["ok"], &v["entries"]), (&true.into(), &2.into()));
+    let raw = std::fs::read_to_string(dir.path().join(rcp::playlog::LOG_FILE)).unwrap();
+    assert!(raw.lines().count() == 2 && raw.contains("Engine"), "{raw}");
+    // Changed on the disk: told, and by the next server too.
+    std::fs::write(dir.path().join(rcp::playlog::LOG_FILE), raw.replace("Engine", "Motor")).unwrap();
+    let (at, _) = start(hub(), rcp::server::IDLE).await;
+    let mut s = TcpScreen::new(at).await;
+    s.send("PLAYLOG EXPORT AS JSON\r\n").await;
+    assert_eq!(s.next().await, "201 PLAYLOG OK");
+    let v: serde_json::Value = serde_json::from_str(&s.next().await).unwrap();
+    assert_eq!((&v["ok"], &v["plays"]), (&false.into(), &1.into()));
 }

@@ -31,6 +31,8 @@ The Rink Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text prot
 - `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
   save rules of the `ovdj-store` crate (`store/`). The hub reaches the disk through a
   `Store`: `DiskStore` in the server, `MemStore` in the tests.
+- `src/playlog.rs`: the play log (#232), its hash chain, the export and the check. The hub gives it every change of the lanes.
+  In every made-up game it is compared with the lanes after each step.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
@@ -154,7 +156,7 @@ Topic `STATE`. Sent when the media folder changed:
 
 After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
 
-**Style, tempo and when it was added (#134).** `CINF` also has `"isrc"` (the recording's code, from the tag, #176), `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
+**Style, tempo and when it was added (#134).** `CINF` also has `"isrc"` (the recording's code, from the tag, #176), `"composer"` and `"label"` (#232), `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
 `©gen`; the first of several), `"tempo"` (whole beats a minute) and `"added"` (Unix seconds), each left out when it is
 not known. The tempo is the file's BPM tag, else measured in the background in the same reading as the loudness; a song
 goes as well at half or twice its tempo, so a slow or very fast one may be given the other. A streaming service's songs
@@ -429,16 +431,21 @@ among the music, about 40 ms later.
 
 | Command | Reply |
 |---|---|
-| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair). A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
 | `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
 | `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
-| `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds) |
+| `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
 | `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
+| `ADMIN "name" ON\|OFF` | (#232) `202`: the paired screen is an admin, or no longer; every screen gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such screen, `403` for one that may only read. Only from an admin |
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA EXPORT`, `VENUE LIST`, the `LIST`s, `MIXER`/`START` without a value,
-`ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
+`ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything but what needs an admin.
+
+**Admin (#232).** `PLAYLOG`, `SESSION PRIVATE` and `ADMIN` need an admin; for others they are `503 <COMMAND> FAILED`. A screen on
+the server's own machine is one, and makes others with `ADMIN`; pairing never does, and a screen paired again under an admin's
+name is none. A kit's own network lets screens in without a PIN, not as admins: there `sudo ovdj-kit admin NAME` makes the first.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -943,6 +950,7 @@ with its `.bak`.
 | `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, waiting songs, Played, start points), the match from 0–0; `403` while a song plays |
 | `SESSION RESTART` | (#98) `202`: a new game with the lanes as they are: each from the first song of its plan with nothing played, the match from 0–0, the teams kept, and the session stays the one loaded. `403` while a song plays |
 | `SESSION DELETE "name"` | `202`; `404` for no such session |
+| `SESSION PRIVATE ON\|OFF` | (#232) `202`: the session is private, and what is played is not logged (see "The play log"). `403` while a song plays; only from an admin. While it is private, `session` in the state and the `SESSION` event have `"private":true`. A new or loaded session, a new game and a server that starts are live |
 
 Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).
 
@@ -958,6 +966,34 @@ When either changes:
 
     101 SESSION
     {"seq":9,"rev":21,"name":"Final 3","modified":true}
+
+## The play log
+
+(#232) Every song the arena hears in a live session is logged, background music too, for the club's reports to STIM, SAMI and
+IFPI. Nothing chooses which plays are told: every play is in the log, and every play is in the export. No screen shows anything of
+it but an admin's. Not logged: what is only in the headphones, the microphone, and private sessions (`SESSION PRIVATE ON`).
+
+`DATA/rcp-play-log.txt` is only added to, one entry a line: the SHA-256 of the entry's JSON, a space, the JSON.
+
+    5f0c… {"n":42,"prev":"91ab…","kind":"play","at":1798052401000,"time":"2026-12-23T20:00:01.000+01:00","run":37,"home":"Norrvik","away":"Hamnstad","lane":"1-60","name":"Home goal","clip":"goals/engine","source":"file","title":"Engine","composer":"A. Writer","isrc":"SEABC1234567","from":0}
+    c27e… {"n":43,"prev":"5f0c…","kind":"end","at":1798052431000,"time":"2026-12-23T20:00:31.000+01:00","run":37,"play":42,"heard":30400,"reason":"STOPPED"}
+
+- `kind` is `play`, `end` (of entry `play`: `heard` in ms to the end of its fade, without the time it was paused or covered, and
+  why it ended), `game` (a new game begins), `private` or `live` (the log was switched off or on: the gap can be seen). `run` is
+  the number of the entry that began the game. `trial` marks a `PREVIEW`. After a power cut a play may have no end.
+- `prev` is the hash of the entry before, so an entry that is changed, moved or taken out shows, and where. Entries taken from the
+  end show by `DATA/rcp-play-log.head`, the last entry's number and hash.
+- Whoever can write the file can also make it again whole, with a chain that holds. Its last hash is another one then. Every
+  export has the last hash; `PLAYLOG VERIFY hash` says whether that entry is still in the log. So keep the reports that were sent.
+- The composer (`TCOM`), the record label (`TPUB`) and the ISRC come from the file's tag; they are also in `CINF`. An ISWC is not read.
+- OV DJ never deletes from the log, and it is not in a venue's export.
+
+| Command (admin) | Reply |
+|---|---|
+| `PLAYLOG` | `201` and `{"private","entries","hash"}`: the last entry's number and hash |
+| `PLAYLOG GAMES` | `201` and the games with a play in them, newest first: `[{"game":37,"time","plays":58,"home","away","session","ovr"}]` |
+| `PLAYLOG EXPORT [GAME n] [FROM yyyy-mm-dd] [TO yyyy-mm-dd] [AS CSV\|JSON\|TEXT]` | `201` and `{"name","text","plays","no_composer","no_isrc","no_end","entries","hash","ok"}`: the file's name and text, how many plays it has and how many lack a composer, an ISRC or an end, the log's last entry and hash, and whether the chain holds. `CSV` (the default) is in Swedish for STIM and SAMI, with `;` for a spreadsheet; `TEXT` is a set list. `404` for no such game |
+| `PLAYLOG VERIFY [hash]` | `201` and `{"ok","entries","hash","cut","faults":[{"entry","what"}]}`; with a hash also `"found"`, the entry that has it, or null. `cut` counts lines a power cut left unfinished: no fault |
 
 ## Match and OVR
 
