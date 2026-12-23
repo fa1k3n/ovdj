@@ -14,7 +14,7 @@ a phone or a tablet.
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `c039c00` (2026-12-23).
+The steps are written for main at `cf43222` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -282,9 +282,9 @@ Needs: the standard game.
    yellow, then red.
 3. Stop the music. → The meter shows "–" and the landscape goes flat.
 
-### A9. Score and teams by hand
+### A9. Score, teams and game format by hand
 
-Covers: DC-24, DC-46, DC-81, RP-43, RP-86
+Covers: DC-24, DC-46, DC-81, DC-118, RP-43, RP-86, RP-151
 Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data **Off**.
 
 1. In **Sessions**, write two teams under **Teams**. Leave the second short name empty. Press **Use these teams**. → "Teams set".
@@ -294,6 +294,14 @@ Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data 
 4. Press **Next period**, then **Done**. → "Period 1".
 5. Start a song and click the strip again. Press **Esc**. → The box closes, and the music goes on. Press **Esc** again. → The music
    stops.
+6. In **Sessions**, under the teams, look at **Game format**. → **Seniors 3 × 20** is chosen, and a sentence says the same in words. Press
+   **F14 2 × 20**. → The sentence says 2 periods of 20 minutes.
+7. Click the strip in **In-game** and press **Next period**. → "Period 2", and the button now says **Overtime**. Press it. → The strip says
+   overtime, and the button is gone. Press **Done**.
+8. In **Sessions**, press **+ Own…**. Write `UAT cup`, 2 periods, 15 minutes each, an intermission of 10, overtime **None** and
+   shootout **None**. Press **Save and use**. → It is in the list and chosen: "2 periods of 15 min. Intermission 10 min."
+9. Restart the box, and press **New game** twice in **Set list**. → **UAT cup** is still chosen.
+10. Press **Change it…** and **Remove**. → It is gone from the list. Press **Seniors 3 × 20** and **New game** twice.
 
 ### A10. The Set list: covers and playback
 
@@ -1053,13 +1061,14 @@ Needs: C1.
 
 ### C5. Setup on the screen: game type, new game and teams **[HW]**
 
-Covers: RW-17, RW-22, RW-27
+Covers: RW-17, RW-22, RW-27, RW-39
 Needs: C1.
 
 1. Open **Setup › Game type**. → The shortcuts now, and three game types. Press **Load…** at **F10 poolspel**. → A preview with what comes, what
    goes and what is missing. Press **Cancel**.
 2. Press **Save file**. → The phone gets a file. Press **Choose a file…** and take it. → The same preview. Cancel it.
-3. Open **Setup › Game**. Write two teams and press **Use these teams**. → The desk has them.
+3. Open **Setup › Game**. Write two teams and press **Use these teams**. → The desk has them. Press **F14 2 × 20** under **Game
+   format**. → **Sessions** on the desk has it chosen. Choose **Seniors 3 × 20** again.
 4. While a song plays, press **New game** twice. → It says to stop the music first.
 5. Stop the music and press **New game** twice. → 0–0, and nothing is played.
 6. Load the session `UAT` on the desk again.
@@ -1638,7 +1647,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A6 | Sound effects, and the groups | laptop | |
 | A7 | Announce, Stop music and Stop now | laptop | |
 | A8 | The landscape and the level meter | laptop | |
-| A9 | Score and teams by hand | laptop | |
+| A9 | Score, teams and game format by hand | laptop | |
 | A10 | The Set list: covers and playback | laptop | |
 | A11 | The bin, and moving lanes | laptop | |
 | A12 | The lane's switches | laptop | |
