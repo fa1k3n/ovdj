@@ -402,7 +402,7 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
             applyClient(m_newOwn);
             applyDeck(m_newOwn.value("deck").toObject());
             settle();
-            emit toast(m_name + " loaded");
+            emit toast(tr("%1 loaded").arg(m_name));
         }
         m_json.clear();
         emit previewChanged();

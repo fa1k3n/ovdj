@@ -1503,6 +1503,10 @@
         <translation>Stoppa musiken först: en matchtyp laddas bara när inget spelas.</translation>
     </message>
     <message>
+        <source>%1 loaded</source>
+        <translation>%1 är laddad</translation>
+    </message>
+    <message>
         <source>The standard game type could not be read</source>
         <translation>Standardmatchtypen kunde inte läsas</translation>
     </message>

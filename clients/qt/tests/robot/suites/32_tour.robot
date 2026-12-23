@@ -97,6 +97,7 @@ It Sets Up The Same In Swedish
     Take Screenshot    tour-sv
     Click    tour-next
     RCP Log Should Contain    → GAMETYPE LOAD
+    Text Should Be    toast    Standard är laddad
     Text Should Be    tour-next    Nästa
     Click    tour-next
     Text Should Be    tour-title    Lägg låtar på dem
