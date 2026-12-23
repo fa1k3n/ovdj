@@ -63,6 +63,8 @@ class RcpClient : public QObject {
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     /// What the server lets this computer do (#208): "full", "readonly", "none" (it must be paired first), "" (not said yet).
     Q_PROPERTY(QString access READ access NOTIFY accessChanged)
+    /// The server lets it see the list of what was played, and what else is for an admin (#232).
+    Q_PROPERTY(bool admin READ admin NOTIFY accessChanged)
     /// This computer has a token for the server at `address`.
     Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
     /// Why the last PIN was not taken.
@@ -95,6 +97,9 @@ public:
     void setName(const QString &name);
     bool connected() const { return m_connected; }
     QString access() const { return m_access; }
+    bool admin() const { return m_admin; }
+    /// The name it was paired under with the server at `address`; empty: it is not.
+    QString pairedName() const { return m_pairings.value(m_address).toObject().value("name").toString(); }
     /// Where the server sends sound to desks (/sound, #90), 0: it does not. With the host of the address.
     quint16 soundPort() const { return m_soundPort; }
     QString host() const { return m_host; }
@@ -232,6 +237,7 @@ private:
     void hello();
     void begin();
     void setAccess(const QString &access, const QString &error = {});
+    void setAdmin(bool on);
     void setPairing(const QString &name, const QString &token);
     /// Close the connection, with what was sent last on its way.
     void leave();
@@ -262,6 +268,7 @@ private:
     bool m_connected = false;
     QString m_address, m_host, m_name;
     QString m_access, m_pairError;
+    bool m_admin = false;
     quint16 m_soundPort = 0;
     bool m_begun = false; // SUBSCRIBE is sent on this connection
     QVariantMap m_pin;
