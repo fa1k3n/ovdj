@@ -11,7 +11,7 @@ Start Moving
     Start Client    --rcp-terminal    --animate
     RCP Should Be Connected
     RCP Send    LOADBG 1-60 goals/rock-the-rink
-    Text Should Be    rcp-pad-state-1-60    CUED
+    Text Should Be    rcp-pad-song-1-60    Rock The Rink
 
 *** Test Cases ***
 A Goal Never Waits For A Page
