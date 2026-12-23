@@ -1582,6 +1582,8 @@ A Lane Is Renamed By A Double Click On Its Name
     # in the covers (#290): the field stays when the button is let go of, and Enter keeps what is written
     Go To    planning
     Click    plan-view-covers
+    # a key first: it makes the main window the active one, as under a hand; no field has or loses the focus else
+    Press Key    Up    item=view-planning
     ${before}=    Get Property    plan-1-60    title
     Double Click    plan-1-60-head
     Sleep    300ms
