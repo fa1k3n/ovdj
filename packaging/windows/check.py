@@ -1,10 +1,11 @@
-"""Installs Puckspin with its installer, starts it against a server and looks at it, and removes it again (#143).
+"""Installs Puckspin and OV DJ with their installer, starts both and looks at them, and removes them again (#143, #144).
 
     python check.py INSTALLER OUT [SERVER_COMMAND...]
 
 Installs for this user, silently. OUT gets a picture of each view. The settings and the presets must outlive the program.
 With no SERVER_COMMAND it is the fake server of the web screen (node).
 """
+import ctypes
 import json
 import os
 import pathlib
@@ -12,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 
 RCP, AUTO = 15270, 15299
 installer, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
@@ -19,6 +21,9 @@ root = pathlib.Path(__file__).resolve().parents[2]
 server = sys.argv[3:] or ["node", str(root / "clients/rcp-web/dev/fake.mjs"), "--port", "15271", "--tcp", str(RCP)]
 app = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/Puckspin"
 settings = pathlib.Path(os.environ["APPDATA"]) / "puckspin/desktop.ini"
+box = app / "ovdj"
+kept = pathlib.Path(os.environ["APPDATA"]) / "ovdj"
+autostart = pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/OV DJ.lnk"
 start_menu = pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Puckspin.lnk"
 out.mkdir(parents=True, exist_ok=True)
 
@@ -41,7 +46,7 @@ def silent(*cmd):
 
 
 silent(installer, "/CURRENTUSER")
-for f in (app / "puckspin.exe", app / "vcruntime140.dll", app / "LICENSE.txt", start_menu):
+for f in (app / "puckspin.exe", app / "vcruntime140.dll", app / "LICENSE.txt", start_menu, box / "ovdj.exe", box / "ovdj-tray.exe", box / "web/index.html", autostart):
     assert f.exists(), f
 print("ok it installs, without an administrator")
 
@@ -91,11 +96,69 @@ finally:
     print((out / "puckspin.log").read_text(errors="replace"))
 
 assert (pathlib.Path.home() / "Documents/Puckspin").exists(), "the presets"
+
+
+class Rcp:
+    """A screen on this computer, over TCP."""
+
+    def __init__(self):
+        self.sock = socket.create_connection(("127.0.0.1", 5270), 2)
+        self.sock.settimeout(5)
+        self.lines = self.sock.makefile("r", encoding="utf-8", newline="\r\n")
+
+    def ask(self, cmd):
+        self.sock.sendall((cmd + "\r\n").encode())
+        first = self.lines.readline().strip()
+        return first, self.lines.readline().strip() if first.startswith("201 ") else ""
+
+
+def pids():
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq ovdj.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+    return [int(l.split('","')[1]) for l in out.splitlines() if l.startswith('"ovdj.exe"')]
+
+
+def tray_window():
+    return ctypes.windll.user32.FindWindowW("ovdj-tray", None)
+
+
+def close_tray():
+    began = time.time()
+    ctypes.windll.user32.PostMessageW(tray_window(), 0x10, 0, 0)  # WM_CLOSE
+    until("the tray program and the server gone", lambda: not tray_window() and not pids(), 10)
+    return time.time() - began
+
+
+try:
+    subprocess.Popen([box / "ovdj-tray.exe"], env=clean)
+    r = until("the box", Rcp)
+    page = urllib.request.urlopen("http://127.0.0.1:5271/", timeout=5).read().decode()
+    assert "Puckspin" in page
+    assert r.ask('LANE ADD 1-10 "Break music"')[0].startswith("20"), "a lane"
+    info = json.loads(r.ask("INFO")[1])
+    print("the outputs:", [c["outputs"] for c in info["channels"].values()], "; Spotify:", info["streaming"]["spotify"].get("text"))
+    print("ok the box starts from its tray program, with its web screen")
+
+    was = pids()
+    assert len(was) == 1, was
+    subprocess.run(["taskkill", "/F", "/PID", str(was[0])], check=True, capture_output=True)
+    r = until("the box again after it was killed", lambda: pids() and pids() != was and Rcp(), 15)
+    assert "Break music" in r.ask("INFO")[1], "the lane is gone"
+    took = close_tray()
+    assert took < 3.5, f"it had to be killed ({took:.1f} s)"
+    assert "Break music" in (kept / "rcp-state.json").read_text(encoding="utf-8")
+    subprocess.Popen([box / "ovdj-tray.exe"], env=clean)
+    assert "Break music" in until("the box a third time", Rcp).ask("INFO")[1]
+    print(f"ok it comes back after a crash, stops in {took:.1f} s, and keeps its lanes")
+finally:
+    if (kept / "ovdj.log").exists():
+        print((kept / "ovdj.log").read_text(encoding="utf-8", errors="replace"))
+# the box still runs: an update stops it by itself
 settings.parent.mkdir(exist_ok=True)
 settings.touch()
 silent(installer, "/CURRENTUSER")  # an update over it
 silent(app / "unins000.exe")
-until("the program gone", lambda: not (app / "puckspin.exe").exists())
+until("the programs gone", lambda: not (app / "puckspin.exe").exists() and not (box / "ovdj.exe").exists())
+assert not pids() and not autostart.exists()
 assert not start_menu.exists()
-assert settings.exists() and (pathlib.Path.home() / "Documents/Puckspin").exists(), "the user's own files are gone"
+assert (kept / "rcp-state.json").exists() and settings.exists() and (pathlib.Path.home() / "Documents/Puckspin").exists(), "the user's own files are gone"
 print("ok it is updated and removed, and the settings and presets stay")

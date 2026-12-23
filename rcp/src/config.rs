@@ -238,6 +238,10 @@ pub fn default_path() -> Option<PathBuf> {
 /// places once, when OV DJ has none of its own yet. The desk's files in the old folder are left to the desk.
 /// What was moved, to be told.
 pub fn move_old_name() -> Vec<String> {
+    // RinkDJ never ran on Windows.
+    if cfg!(windows) {
+        return Vec::new();
+    }
     move_old_name_in(xdg("XDG_CONFIG_HOME", ".config").as_deref(), xdg("XDG_DATA_HOME", ".local/share").as_deref())
 }
 
@@ -265,6 +269,10 @@ pub fn move_old_name_in(config: Option<&Path>, data: Option<&Path>) -> Vec<Strin
 
 fn xdg(var: &str, under_home: &str) -> Option<PathBuf> {
     let xdg = std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from);
+    // Windows has one folder for both: %APPDATA%\ovdj holds default.toml and what the server keeps (#144).
+    if cfg!(windows) {
+        return xdg.or_else(|| std::env::var_os("APPDATA").map(PathBuf::from));
+    }
     xdg.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(under_home)))
 }
 

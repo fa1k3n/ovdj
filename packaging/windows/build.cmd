@@ -1,7 +1,7 @@
 @echo off
-rem Builds Puckspin, the desk, on Windows, runs its unit tests and makes its installer in dist\ (#143).
+rem Builds Puckspin, the desk (#143), and OV DJ, the box (#144), on Windows, runs their tests and makes the installer in dist\.
 rem   packaging\windows\build.cmd QT [VERSION]     QT: such as C:\Qt\6.10.3\msvc2022_64
-rem Needs Visual Studio's C++ tools, CMake, Ninja and Inno Setup 6.
+rem Needs Visual Studio's C++ tools, CMake, Ninja, Rust and Inno Setup 6.
 setlocal
 if "%~1"=="" (echo usage: build.cmd QT [VERSION] & exit /b 2)
 set "QT=%~f1"
@@ -36,7 +36,23 @@ copy /y clients\qt\fonts\OFL.txt dist\puckspin\OFL-Antonio.txt >nul || exit /b 1
 copy /y clients\rcp-web\fonts\OFL.txt dist\puckspin\OFL-Barlow.txt >nul || exit /b 1
 copy /y packaging\windows\hidapi-LICENSE.txt dist\puckspin >nul || exit /b 1
 
+rem the box: the server, its tray program and the web screen
+rem the C runtime is built in, so that these two need no library beside them
+set "RUSTFLAGS=-C target-feature=+crt-static"
+cargo test --locked --workspace || exit /b 1
+cargo test --locked -p ovdj --all-features || exit /b 1
+cargo build --release --locked -p ovdj --features server,sound,media,ovr,spotify || exit /b 1
+cargo build --release --locked -p ovdj-tray || exit /b 1
+if exist dist\ovdj rmdir /s /q dist\ovdj
+mkdir dist\ovdj || exit /b 1
+copy /y target\release\ovdj.exe dist\ovdj >nul || exit /b 1
+copy /y target\release\ovdj-tray.exe dist\ovdj >nul || exit /b 1
+copy /y rcp\default.example.toml dist\ovdj\default.toml >nul || exit /b 1
+copy /y LICENSE dist\ovdj\LICENSE.txt >nul || exit /b 1
+xcopy /e /i /q clients\rcp-web dist\ovdj\web >nul || exit /b 1
+rmdir /s /q dist\ovdj\web\dev
+
 set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
-"%ISCC%" /Q "/DVersion=%VERSION%" "/DFiles=%CD%\dist\puckspin" "/O%CD%\dist" packaging\windows\puckspin.iss || exit /b 1
+"%ISCC%" /Q "/DVersion=%VERSION%" "/DFiles=%CD%\dist\puckspin" "/DBox=%CD%\dist\ovdj" "/O%CD%\dist" packaging\windows\puckspin.iss || exit /b 1
 dir dist\*.exe
