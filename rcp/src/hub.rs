@@ -298,6 +298,7 @@ impl Hub {
             ));
         }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
+        audio.extend(state::apply_pfl(&mut self.core, st.pfl));
         let adapters = st.adapters();
         self.core.points = st.points;
         (self.core.check, self.core.uncovered) = (st.check, st.uncovered);
@@ -364,6 +365,7 @@ impl Hub {
             session: self.session.clone(),
             base: self.base.clone(),
             mixer: state::mixer(&self.core),
+            pfl: state::pfl(&self.core),
             adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata }),
             ovr: None,
             points: self.core.points.clone(),
@@ -506,6 +508,10 @@ impl Hub {
     #[allow(clippy::too_many_arguments)]
     fn run(&mut self, id: Id, req: &Option<String>, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
         let ok = |code: u16| format!("{code} {name} OK");
+        // The headphones: what cannot be heard there is refused, with the reason, and never goes to the arena instead (#215).
+        if let Some(why) = self.core.pfl_silent().filter(|_| cmd.listens() || cmd.pfl() && self.core.player().is_none()) {
+            return vec![format!("403 {name} ERROR {why}")];
+        }
         let spotify_on = self.spotify["state"] != "off";
         let job = |op| Job { client: id, req: req.clone(), name: name.to_string(), op };
         // A Spotify track not yet in the media index: its length comes from Spotify first.
@@ -1305,7 +1311,7 @@ impl Hub {
     /// What a channel sounds like now, to the screens that draw it. Not the headphones: the screens draw what the arena hears.
     pub fn spectrum(&mut self, channel: u32, h: crate::sound::Hearing) -> Out {
         let mut out = Out::default();
-        if self.core.headphones().is_some_and(|a| a.channel == channel) {
+        if channel == line::PFL {
             return out;
         }
         // to a tenth: LUFS and dBFS
@@ -1405,16 +1411,11 @@ impl Hub {
     pub fn output_of(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>, now: u64) -> Out {
         let mut out = self.tick(now);
         let was = self.core.output_up(channel);
-        let fx = self.core.set_output(channel, n, state, error, name);
+        let fx = self.core.set_output(channel, n, state, error, name, now);
         self.send(fx, &mut out);
         if !was && self.core.output_up(channel) {
             let replay = self.core.replay(channel, now);
             self.audio(replay, &mut out);
-        }
-        // the last desk that listened has gone: what only it heard ends (#90)
-        if was && state == "off" && !self.core.output_up(channel) {
-            let fx = self.core.stop_listening(channel, now);
-            self.send(fx, &mut out);
         }
         out
     }
@@ -1473,7 +1474,7 @@ fn may(c: &Client, cmd: &Command) -> bool {
 /// The Spotify clip a command would cue or start, if any.
 fn new_spotify_clip(cmd: &Command) -> Option<&str> {
     let clip = match cmd {
-        Command::LoadBg { clip, .. } | Command::PlanLoad { clip, .. } | Command::Play { clip: Some(clip), .. } => clip,
+        Command::LoadBg { clip, .. } | Command::PlanLoad { clip, .. } | Command::Play { clip: Some(clip), .. } | Command::Listen { clip, .. } => clip,
         _ => return None,
     };
     is_spotify(clip).then_some(clip.as_str())
@@ -1573,8 +1574,8 @@ mod tests {
         let out = h.spectrum(1, heard(None, None));
         assert!(lines(&out)[1].contains(r#""lufs":null"#) && lines(&out)[1].contains(r#""peak":null"#), "{out:?}");
         // what the operator listens to is not what the arena sounds like (RP-125)
-        h.core.set_headphones(2);
-        assert!(h.spectrum(2, heard(Some(-13.84), None)).lines.is_empty());
+        h.core.add_pfl(0.0);
+        assert!(h.spectrum(line::PFL, heard(Some(-13.84), None)).lines.is_empty());
         assert!(!h.spectrum(1, heard(None, None)).lines.is_empty());
     }
 
@@ -1582,23 +1583,26 @@ mod tests {
     #[test]
     fn what_only_a_desk_heard_ends_when_it_goes() {
         let (mut h, id) = hub();
-        h.core.set_headphones(2);
+        h.core.add_pfl(0.0);
         assert!(!lines(&h.line(id, "HELLO 0.1 bench", 0))[1].contains("sound"));
         h.sound_port = Some(5271);
         assert!(lines(&h.line(id, "HELLO 0.1 bench", 0))[1].contains(r#""sound":5271"#));
-        h.output_of(2, 1, "missing", None, None, 0);
-        h.output_of(2, 2, "off", None, Some("Desks"), 0);
-        h.output_of(2, 2, "ok", None, Some("Desks"), 0);
-        h.line(id, "PLAY 2-1 goals/a PREVIEW", 0);
-        let out = h.output_of(2, 2, "off", None, Some("Desks"), 1_000);
+        let p = line::PFL;
+        h.output_of(p, 1, "lost", None, None, 0);
+        h.output_of(p, 2, "off", None, Some("Desks"), 0);
+        assert!(lines(&h.line(id, "PLAY PFL goals/a", 0))[0].starts_with("403 PLAY ERROR nobody hears"));
+        h.output_of(p, 2, "ok", None, Some("Desks"), 0);
+        h.line(id, "PLAY PFL goals/a", 0);
+        let out = h.output_of(p, 2, "off", None, Some("Desks"), 1_000);
         assert!(matches!(out.audio[..], [Audio::Stop { .. }]), "{out:?}");
         // the box's own jack is there: it goes on for that
-        h.output_of(2, 1, "ok", None, None, 1_000);
-        h.output_of(2, 2, "ok", None, Some("Desks"), 1_000);
-        h.line(id, "PLAY 2-1 goals/a PREVIEW", 1_000);
-        assert!(h.output_of(2, 2, "off", None, Some("Desks"), 2_000).audio.is_empty());
-        // and a card that is lost comes back, so its song waits
-        assert!(h.output_of(2, 1, "lost", None, None, 2_000).audio.is_empty());
+        h.output_of(p, 1, "ok", None, None, 1_000);
+        h.output_of(p, 2, "ok", None, Some("Desks"), 1_000);
+        h.line(id, "PLAY PFL goals/a", 1_000);
+        assert!(h.output_of(p, 2, "off", None, Some("Desks"), 2_000).audio.is_empty());
+        // pulled out: it ends, and does not start by itself when they are back
+        assert!(matches!(h.output_of(p, 1, "lost", None, None, 3_000).audio[..], [Audio::Stop { .. }]));
+        assert!(h.output_of(p, 1, "ok", None, None, 4_000).audio.is_empty());
     }
 
     #[test]

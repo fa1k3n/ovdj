@@ -15,8 +15,10 @@ typedef struct PsVoice PsVoice;
 
 class DeskSound : public QObject, public RcpGame::Talker {
     Q_OBJECT
-    /// The server sends sound to desks, and has a headphones channel.
+    /// The server sends sound to desks: its headphones, or a channel of the arena.
     Q_PROPERTY(bool offered READ offered NOTIFY changed)
+    /// What it sends: "PFL", the headphones, or the number of an arena channel.
+    Q_PROPERTY(QString hears READ hears NOTIFY changed)
     /// "off", "connecting", "on" or "refused", and what is wrong in words.
     Q_PROPERTY(QString state READ state NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -40,6 +42,7 @@ public:
     ~DeskSound() override;
 
     bool offered() const;
+    QString hears() const;
     QString state() const { return m_state; }
     QString error() const { return m_error; }
     double level() const { return m_level; }

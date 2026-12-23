@@ -480,7 +480,7 @@ QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place,
     if (from >= 0 && (p.end <= 0 || from < p.end))
         p.start = from;
     if (streamed(first))
-        return {QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(ear, RcpLine::quote(first.clip)).arg(p.start)};
+        return {QString("PLAY %1 %2 SEEK %3").arg(ear, RcpLine::quote(first.clip)).arg(p.start)};
     QStringList out{"CLEAR " + ear, hearLoad(ear, first, p) + hearFade(first)};
     for (qsizetype i = place; i < songs.size() && songs[i].joined && !streamed(songs[i]); ++i)
         out << hearLoad(ear, songs[i], partOf(lane, songs[i])) + hearJoin(songs[i], 0) + hearFade(songs[i]);

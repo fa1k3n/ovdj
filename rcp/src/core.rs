@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, Piece, Topic};
+use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, PFL, Piece, Topic};
 use crate::venues::{self, There, Venues};
 
 /// What the media index knows of a clip.
@@ -401,10 +401,7 @@ impl Lane {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Channel {
-    /// The operator's headphones (#90): its one lane is the server's, no part of a game type or a session, and the state has
-    /// it under `headphones`, so that what a screen does to every channel leaves it alone.
-    pub headphones: bool,
-    /// How much of the arena is in the headphones (`MIXER ch BLEND`), 0 to 1.
+    /// The PFL bus alone: how much of the arena is in the headphones (`MIXER PFL BLEND`), 0 to 1.
     pub blend: f64,
     pub master: f64,
     pub duck: f64,
@@ -471,11 +468,13 @@ pub struct OutputState {
     pub muted: bool,
     pub state: String,
     pub error: Option<String>,
+    /// It is the desks that listen over the network (`{ network = "desks" }`).
+    pub network: bool,
 }
 
 impl OutputState {
     pub fn new(name: &str, muted: bool) -> OutputState {
-        OutputState { name: name.into(), muted, state: "missing".into(), error: None }
+        OutputState { name: name.into(), muted, state: "missing".into(), error: None, network: false }
     }
 }
 
@@ -490,6 +489,11 @@ pub struct Event {
 /// What the audio engine should do. The core decides; an edge plays.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Audio {
+    /// What the lane plays is in the headphones as well, before its fader (#215), or no longer.
+    Pfl {
+        lane: Addr,
+        on: bool,
+    },
     /// The song that follows the one playing in the lane, for the exact moment; None: nothing does after all.
     Next {
         lane: Addr,
@@ -583,6 +587,13 @@ pub struct Fx {
 }
 
 impl Fx {
+    /// And what comes of something else.
+    fn and(&mut self, more: Fx) {
+        self.events.extend(more.events);
+        self.audio.extend(more.audio);
+        self.warnings.extend(more.warnings);
+    }
+
     pub(crate) fn ev(&mut self, name: &'static str, body: Value) {
         let Value::Object(body) = body else { unreachable!("events are objects") };
         self.events.push(Event { name, topic: Topic::State, body });
@@ -662,6 +673,8 @@ pub struct Core {
     pub audio_timing: bool,
     /// Each song's own in and out points (`POINTS`, #122), by clip: what it has when it is added to a lane.
     pub points: BTreeMap<String, Points>,
+    /// The lanes that are in the headphones as well (`MIXER ch-layer PFL ON`). Not kept: after a restart none is.
+    pub pfl: BTreeSet<Addr>,
 }
 
 /// A song's own in and out points, in ms (#122); None: from its start, to its end.
@@ -757,6 +770,7 @@ impl Core {
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
             points: BTreeMap::new(),
+            pfl: BTreeSet::new(),
         }
     }
 
@@ -772,7 +786,6 @@ impl Core {
             c.channels.insert(
                 id,
                 Channel {
-                    headphones: false,
                     blend: 0.0,
                     master: 1.0,
                     duck: 1.0,
@@ -786,30 +799,106 @@ impl Core {
         c
     }
 
-    /// Channel `id` is the operator's headphones, with its one lane ([`Core::LISTEN`]).
-    pub fn set_headphones(&mut self, id: u32) {
-        if let Some(ch) = self.channels.get_mut(&id) {
-            ch.headphones = true;
-            ch.lanes = BTreeMap::from([(Core::LISTEN, Lane::new("Headphones", false))]);
+    /// The venue has headphones (`[pfl]`): a bus with a player of its own (#215). It is no part of a game type or a session, and
+    /// the state has it under `pfl`, so that what a screen does to every channel leaves it alone. `blend`: at the first start.
+    pub fn add_pfl(&mut self, blend: f64) {
+        self.channels.extend(Core::with_channels([PFL]).channels);
+        let ch = self.channels.get_mut(&PFL).expect("just added");
+        ch.blend = blend;
+        ch.lanes = BTreeMap::from([(1, Lane::new("Headphones", false))]);
+    }
+
+    /// The headphones' player, when the venue has headphones.
+    pub fn player(&self) -> Option<Addr> {
+        self.channels.contains_key(&PFL).then_some(Addr::PLAYER)
+    }
+
+    /// Why nobody hears the headphones now, in words for the operator; None: they are heard. Without `--sound` there is no
+    /// output to be found, and they count as heard until one is said to be gone.
+    pub fn pfl_silent(&self) -> Option<&'static str> {
+        let Some(ch) = self.channels.get(&PFL) else { return Some("no headphones are set up ([pfl] in default.toml)") };
+        if ch.outputs.is_empty() && !self.audio_timing {
+            return None;
+        }
+        if ch.outputs.iter().all(|o| o.muted) {
+            return Some("nobody hears the headphones: every output of theirs is muted");
+        }
+        let heard = |o: &OutputState| !o.muted && (o.state == "ok" || !self.audio_timing && o.state == "missing");
+        if ch.outputs.iter().any(heard) {
+            None
+        } else if ch.outputs.iter().any(|o| o.state == "off") {
+            Some("nobody hears the headphones: no output of theirs is there, and no desk listens")
+        } else {
+            Some("nobody hears the headphones: no output of theirs is there")
         }
     }
 
-    /// The layer of the lane in the headphones.
-    pub const LISTEN: u32 = 1;
+    /// A lane is in the headphones, or no longer (`MIXER ch-layer PFL`).
+    fn set_pfl(&mut self, a: Addr, on: bool, fx: &mut Fx) {
+        if if on { self.pfl.insert(a) } else { self.pfl.remove(&a) } {
+            fx.ev("MIXER", json!({"channel": a.channel, "layer": a.to_string(), "property": "PFL", "on": on}));
+            fx.audio.push(Audio::Pfl { lane: a, on });
+        }
+    }
 
-    /// The headphones' lane, when the venue has headphones.
-    pub fn headphones(&self) -> Option<Addr> {
-        self.channels.iter().find(|(_, c)| c.headphones).map(|(c, _)| Addr { channel: *c, layer: Some(Core::LISTEN) })
+    /// Lanes that are gone (another session or game type) take their PFL with them. The screens read the whole state then.
+    pub fn trim_pfl(&mut self) -> Vec<Audio> {
+        let gone: Vec<Addr> =
+            self.pfl.iter().copied().filter(|a| a.layer.is_none_or(|l| self.channels.get(&a.channel).is_none_or(|c| !c.lanes.contains_key(&l)))).collect();
+        self.pfl.retain(|a| !gone.contains(a));
+        gone.into_iter().map(|lane| Audio::Pfl { lane, on: false }).collect()
+    }
+
+    /// Silence in the headphones: the player's song and what would have followed it, and every lane's PFL.
+    fn clear_pfl(&mut self, reason: &str, now: u64, fx: &mut Fx) {
+        self.clear_player(reason, now, fx);
+        for a in self.pfl.clone() {
+            self.set_pfl(a, false, fx);
+        }
+    }
+
+    /// Nobody hears the headphones any more: what was in them ends, and it is said.
+    fn pfl_lost(&mut self, now: u64) -> Fx {
+        let on = !self.pfl.is_empty() || self.player().is_some_and(|h| self.lane(h).is_ok_and(|l| l.fg.is_some() || l.due.is_some() || l.entries() > 0));
+        let Some(why) = self.pfl_silent().filter(|_| on) else { return Fx::default() };
+        self.settled(|c| {
+            let mut fx = Fx::default();
+            c.clear_pfl("STOPPED", now, &mut fx);
+            fx.warnings.push(format!("Listening ended: {why}"));
+            Some(fx)
+        })
+    }
+
+    /// The player's song, and what would have followed it, go.
+    fn clear_player(&mut self, reason: &str, now: u64, fx: &mut Fx) {
+        let Some(h) = self.player() else { return };
+        self.end(h, reason, 0, fx);
+        self.undue(h, false, fx);
+        if self.lane(h).is_ok_and(|l| l.entries() > 0) {
+            self.put_list(h, VecDeque::new(), false, fx);
+        }
+        self.resume_covered(PFL, now, fx);
+    }
+
+    /// How loud the player's next song is: as the lane that lends its level has it, or as the song is.
+    fn lend(&mut self, volume: f64, target: Option<f64>, fx: &mut Fx) {
+        if self.lane(Addr::PLAYER).is_ok_and(|l| l.volume != volume) {
+            self.mixer(Addr::PLAYER, MixerProp::Volume, Some(volume), 0, fx).expect("the player");
+        }
+        if let Some(ch) = self.channels.get_mut(&PFL).filter(|ch| ch.loudness != target) {
+            ch.loudness = target;
+            fx.audio.push(Audio::Loudness { channel: PFL, target });
+        }
     }
 
     /// The channels the arena hears.
     pub fn arena(&self) -> impl Iterator<Item = (&u32, &Channel)> {
-        self.channels.iter().filter(|(_, c)| !c.headphones)
+        self.channels.iter().filter(|(c, _)| **c != PFL)
     }
 
     /// Whether the arena has channel `c`.
     pub fn in_arena(&self, c: u32) -> bool {
-        self.channels.get(&c).is_some_and(|c| !c.headphones)
+        c != PFL && self.channels.contains_key(&c)
     }
 
     /// Spotify plays one track at a time, and the arena comes first: while a song of the arena has the player, also one that is
@@ -820,7 +909,7 @@ impl Core {
 
     /// A Spotify song is about to sound in the arena: one in the headphones gives way at once.
     fn free_spotify(&mut self, a: Addr, clip: &str, fx: &mut Fx) {
-        let Some(h) = self.headphones().filter(|h| h.channel != a.channel && streams(clip)) else { return };
+        let Some(h) = self.player().filter(|_| a.channel != PFL && streams(clip)) else { return };
         if self.lane(h).is_ok_and(|l| l.fg.as_ref().is_some_and(|f| streams(&f.clip))) {
             self.end(h, "REPLACED", 0, fx);
         }
@@ -1182,6 +1271,9 @@ impl Core {
                 if at.is_some_and(|n| n < 1 || n > last) {
                     return Err(403);
                 }
+                if addr.channel == PFL {
+                    self.lend(1.0, None, &mut fx);
+                }
                 let (seek, piece) = self.with_points(clip, *seek, *piece, *replace);
                 let mut cue = self.entry(*addr, clip, seek, *mix, piece)?;
                 let mut list = self.list(*addr)?;
@@ -1220,6 +1312,43 @@ impl Core {
                 }
                 let fg = self.fg(*addr, clip.clone(), info.length, seek, *alongside, *preview);
                 self.start(*addr, fg, mix, dip, now, &mut fx);
+                Reply::Ok
+            }
+            // On the headphones' own player: with the points and the level of the lane that lends them, else the song's own.
+            Command::Listen { clip, seek, length, lane } => {
+                let h = self.player().ok_or(403u16)?;
+                let info = self.clip(clip)?;
+                let own = self.points.get(clip).cloned().unwrap_or_default();
+                let (mut start, mut end, mut volume, mut target) = (own.start.unwrap_or(0), own.end, 1.0, None);
+                if let Some(a) = lane {
+                    let l = self.lane(*a)?;
+                    (start, end, volume) = (l.starts.get(clip).copied().unwrap_or(0), l.ends.get(clip).copied(), l.volume);
+                    target = self.channels[&a.channel].loudness;
+                }
+                if let Some(ms) = seek {
+                    start = *ms;
+                }
+                if start >= info.length.max(1) {
+                    return Err(403);
+                }
+                if streams(clip) && self.arena_has_spotify() {
+                    return Err(403);
+                }
+                if let Some(l) = length {
+                    end = Some(start.saturating_add(*l));
+                }
+                self.clear_player("REPLACED", now, &mut fx);
+                self.lend(volume, target, &mut fx);
+                let mut fg = self.fg(h, clip.clone(), info.length, start, false, true);
+                fg.end = end.filter(|e| *e > start && *e < info.length);
+                fg.length = fg.end.unwrap_or(info.length);
+                self.start(h, fg, 0, false, now, &mut fx);
+                Reply::Ok
+            }
+            Command::Pfl { lane, on } => {
+                self.lane(*lane)?;
+                let Some(on) = on else { return Ok((Reply::One(if self.pfl.contains(lane) { "ON" } else { "OFF" }.into()), fx)) };
+                self.set_pfl(*lane, *on, &mut fx);
                 Reply::Ok
             }
             // An entry as a press would play it, with the songs that follow it by themselves; the list is left alone.
@@ -1495,6 +1624,10 @@ impl Core {
                 self.put_list(into, list, *to == 1, &mut fx);
                 Reply::Ok
             }
+            Command::Clear(Addr { channel: PFL, .. }, None) => {
+                self.clear_pfl("CLEARED", now, &mut fx);
+                Reply::Ok
+            }
             Command::Clear(addr, None) => {
                 if self.lane(*addr)?.fg.is_some() {
                     self.end(*addr, "CLEARED", 0, &mut fx);
@@ -1510,7 +1643,7 @@ impl Core {
                 Reply::Ok
             }
             Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
-            Command::Output { channel, output, op } => self.output_op(*channel, *output, *op, &mut fx)?,
+            Command::Output { channel, output, op } => self.output_op(*channel, *output, *op, now, &mut fx)?,
             Command::Curve { channel, curve } => {
                 let ch = self.channels.get_mut(channel).ok_or(401u16)?;
                 let Some(curve) = curve else { return Ok((Reply::One(ch.curve.name().into()), fx)) };
@@ -2498,7 +2631,7 @@ impl Core {
 
     /// Output `n` (from 1) of a channel changed (from the audio edge): `OUTPUT` when it is news. `name` is the
     /// device's description, when the edge found it. A channel with no outputs set up gets them as they come.
-    pub fn set_output(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>) -> Fx {
+    pub fn set_output(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>, now: u64) -> Fx {
         let mut fx = Fx::default();
         let Some(ch) = self.channels.get_mut(&channel) else { return fx };
         if n == 0 {
@@ -2508,10 +2641,13 @@ impl Core {
             ch.outputs.push(OutputState::new("default", false));
         }
         let o = &mut ch.outputs[n - 1];
-        let new = OutputState { name: name.unwrap_or(&o.name).into(), muted: o.muted, state: state.into(), error };
+        let new = OutputState { name: name.unwrap_or(&o.name).into(), muted: o.muted, state: state.into(), error, network: o.network };
         if *o != new {
             *o = new;
             fx.ev("OUTPUT", outputs_json(channel, ch));
+        }
+        if channel == PFL {
+            fx.and(self.pfl_lost(now));
         }
         fx
     }
@@ -2561,24 +2697,13 @@ impl Core {
         self.talk.iter().flat_map(|t| &t.ducked).find(|(c, _, duck)| *c == channel && *duck == now).map_or(now, |(_, was, _)| *was)
     }
 
-    /// Nobody is left at the headphones: what is in them ends.
-    pub fn stop_listening(&mut self, channel: u32, now: u64) -> Fx {
-        let Some(h) = self.headphones().filter(|h| h.channel == channel) else { return Fx::default() };
-        self.settled(|c| {
-            let mut fx = Fx::default();
-            c.end(h, "STOPPED", 0, &mut fx);
-            c.resume_covered(h.channel, now, &mut fx);
-            Some(fx)
-        })
-    }
-
     /// The channel has an output that is `ok`, muted or not: its voices play on.
     pub fn output_up(&self, channel: u32) -> bool {
         self.channels.get(&channel).is_some_and(|c| c.outputs.iter().any(|o| o.state == "ok"))
     }
 
     /// `MIXER ch OUTPUT …` and `MIXER ch TEST`.
-    fn output_op(&mut self, channel: u32, n: Option<usize>, op: OutputOp, fx: &mut Fx) -> Result<Reply, u16> {
+    fn output_op(&mut self, channel: u32, n: Option<usize>, op: OutputOp, now: u64, fx: &mut Fx) -> Result<Reply, u16> {
         let ch = self.channels.get_mut(&channel).ok_or(401u16)?;
         if let Some(n) = n {
             if n == 0 || n > ch.outputs.len() {
@@ -2600,6 +2725,9 @@ impl Core {
                     ch.outputs[n - 1].muted = muted;
                     fx.ev("OUTPUT", outputs_json(channel, ch));
                     fx.audio.push(Audio::Mute { channel, output: n, muted });
+                    if channel == PFL {
+                        fx.and(self.pfl_lost(now));
+                    }
                 }
                 Ok(Reply::Ok)
             }
@@ -2657,8 +2785,8 @@ impl Core {
             MixerProp::Volume => &mut self.lane(a)?.volume,
             MixerProp::Duck => &mut self.channels.get_mut(&a.channel).ok_or(401u16)?.duck,
             MixerProp::MasterVolume => &mut self.channels.get_mut(&a.channel).ok_or(401u16)?.master,
-            // the headphones' alone
-            MixerProp::Blend => &mut self.channels.get_mut(&a.channel).ok_or(401u16).and_then(|c| if c.headphones { Ok(c) } else { Err(403) })?.blend,
+            MixerProp::Blend if self.in_arena(a.channel) => return Err(403),
+            MixerProp::Blend => &mut self.channels.get_mut(&a.channel).ok_or(401u16)?.blend,
         };
         let Some(level) = level else { return Ok(Reply::One(format!("{:?}", *now_level))) };
         *now_level = level;
@@ -2668,7 +2796,7 @@ impl Core {
             MixerProp::MasterVolume => "MASTERVOLUME",
             MixerProp::Blend => "BLEND",
         };
-        let mut body = json!({"channel": a.channel});
+        let mut body = json!({"channel": number(a.channel)});
         if a.layer.is_some() {
             body["layer"] = a.to_string().into();
         }
@@ -2687,9 +2815,9 @@ impl Core {
             fx.ev("LANE", v);
         };
         let on = |b: bool| if b { "ON" } else { "OFF" };
-        // The headphones' lane is the server's.
+        // The headphones' player is no lane.
         if let LaneOp::Add { addr, .. } | LaneOp::Remove(addr) | LaneOp::Set { addr, .. } = op {
-            if self.channels.get(&addr.channel).is_some_and(|c| c.headphones) {
+            if addr.channel == PFL {
                 return Err(403);
             }
         }
@@ -2699,7 +2827,7 @@ impl Core {
                     self.channels.get(c).ok_or(401u16)?;
                 }
                 let mut lines = Vec::new();
-                for (c, ch) in self.channels.iter().filter(|(c, ch)| channel.map_or(!ch.headphones, |w| w == **c)) {
+                for (c, ch) in self.channels.iter().filter(|(c, _)| channel.map_or(**c != PFL, |w| w == **c)) {
                     for (n, l) in &ch.lanes {
                         let mut line = format!(
                             "{c}-{n} {} RESUME {} AUTO {} MIX {} LOOP {}",
@@ -2754,6 +2882,7 @@ impl Core {
                 if self.held(*addr) {
                     self.end(*addr, "STOPPED", 0, fx);
                 }
+                self.set_pfl(*addr, false, fx);
                 self.channels.get_mut(&addr.channel).expect("channel").lanes.remove(&addr.layer.expect("a lane"));
                 if self.hot == Some(*addr) {
                     self.hot = None;
@@ -2922,9 +3051,6 @@ impl Core {
         let layers: Map<String, Value> =
             ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
         let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "loudness": ch.loudness, "layers": layers});
-        if ch.headphones {
-            v["blend"] = ch.blend.into();
-        }
         if !ch.outputs.is_empty() {
             let o = outputs_json(c, ch);
             v["output"] = json!({"state": o["output"], "error": o["error"]});
@@ -3069,6 +3195,20 @@ impl Core {
         }
     }
 
+    /// The headphones: their outputs, level and blend, the lanes that are in them, and their player as a lane's JSON.
+    fn pfl_json(&self, now: u64) -> Option<Value> {
+        let ch = self.channels.get(&PFL)?;
+        let mut all = self.channel_json(PFL, ch, now);
+        let mut v = json!({"mastervolume": ch.master, "blend": ch.blend, "lanes": self.pfl.iter().map(Addr::to_string).collect::<Vec<_>>()});
+        v["player"] = all["layers"]["1"].take();
+        for k in ["output", "outputs"] {
+            if !all[k].is_null() {
+                v[k] = all[k].take();
+            }
+        }
+        Some(v)
+    }
+
     /// The state for SUBSCRIBE and INFO: everything, a channel or a lane.
     pub fn info(&self, a: Option<Addr>, now: u64) -> Result<Value, u16> {
         match a {
@@ -3077,10 +3217,8 @@ impl Core {
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
                     let mut v = json!({"channels": chans, "points": points, "gains": self.gains});
-                    if let Some(h) = self.headphones() {
-                        v["headphones"] = self.channel_json(h.channel, &self.channels[&h.channel], now);
-                        v["headphones"]["channel"] = h.channel.into();
-                        v["headphones"]["lane"] = h.to_string().into();
+                    if let Some(pfl) = self.pfl_json(now) {
+                        v["pfl"] = pfl;
                     }
                     if let Some(t) = &self.talk {
                         v["talking"] = json!({"screen": t.who, "channel": t.channel});
@@ -3097,6 +3235,7 @@ impl Core {
                     Ok(v)
                 }
             }
+            Some(Addr { channel: PFL, .. }) => self.pfl_json(now).ok_or(401),
             Some(Addr { channel, layer: None }) => {
                 let ch = self.channels.get(&channel).ok_or(401u16)?;
                 Ok(self.channel_json(channel, ch, now))
@@ -3117,7 +3256,13 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
         .outputs
         .iter()
         .enumerate()
-        .map(|(i, o)| json!({"output": i + 1, "name": o.name, "state": o.state, "muted": o.muted, "error": o.error}))
+        .map(|(i, o)| {
+            let mut v = json!({"output": i + 1, "name": o.name, "state": o.state, "muted": o.muted, "error": o.error});
+            if o.network {
+                v["network"] = true.into();
+            }
+            v
+        })
         .collect();
     let heard: Vec<&OutputState> = ch.outputs.iter().filter(|o| !o.muted).collect();
     let rank = |s: &str| ["ok", "lost", "missing", "off"].iter().position(|x| *x == s).unwrap_or(4);
@@ -3129,7 +3274,12 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
             (o.state.clone(), error)
         }
     };
-    json!({"channel": channel, "output": state, "error": error, "outputs": outputs})
+    json!({"channel": number(channel), "output": state, "error": error, "outputs": outputs})
+}
+
+/// A channel in an event: its number, or the headphones' name.
+fn number(channel: u32) -> Value {
+    if channel == PFL { "PFL".into() } else { channel.into() }
 }
 
 fn media_event(ch: &MediaChange, fx: &mut Fx) {
@@ -3634,8 +3784,8 @@ mod tests {
     #[test]
     fn the_output_is_news_once_and_replays_what_should_sound() {
         let mut c = core();
-        assert_eq!(names(&c.set_output(1, 1, "ok", None, None)), ["OUTPUT"]);
-        assert!(c.set_output(1, 1, "ok", None, None).events.is_empty(), "no news");
+        assert_eq!(names(&c.set_output(1, 1, "ok", None, None, 0)), ["OUTPUT"]);
+        assert!(c.set_output(1, 1, "ok", None, None, 0).events.is_empty(), "no news");
         assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"], json!({"state": "ok", "error": null}));
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&play("goals/a", 60), 1_000).unwrap();
@@ -3756,7 +3906,7 @@ mod tests {
     fn each_output_has_its_state_and_the_channel_is_heard_while_an_unmuted_one_is_ok() {
         let mut c = core();
         c.set_outputs(1, vec![OutputState::new("Scarlett 2i2", false), OutputState::new("default", true)]);
-        let fx = c.set_output(1, 1, "ok", None, Some("Scarlett 2i2 USB"));
+        let fx = c.set_output(1, 1, "ok", None, Some("Scarlett 2i2 USB"), 0);
         assert_eq!(
             output_event(&fx),
             json!({"channel": 1, "output": "ok", "error": null, "outputs": [
@@ -3764,9 +3914,9 @@ mod tests {
                 {"output": 2, "name": "default", "state": "missing", "muted": true, "error": null},
             ]})
         );
-        c.set_output(1, 2, "ok", None, Some("System default (Built-in)"));
+        c.set_output(1, 2, "ok", None, Some("System default (Built-in)"), 0);
         // The Scarlett is lost: the channel is not heard (its standby is muted), and nothing unmutes it.
-        let fx = c.set_output(1, 1, "lost", Some("The sound output stopped: unplugged".into()), None);
+        let fx = c.set_output(1, 1, "lost", Some("The sound output stopped: unplugged".into()), None, 0);
         let ev = output_event(&fx);
         assert_eq!((&ev["output"], &ev["error"]), (&json!("lost"), &json!("Scarlett 2i2 USB: The sound output stopped: unplugged")));
         assert_eq!(ev["outputs"][1]["muted"], true, "the standby stays muted");
@@ -3785,7 +3935,7 @@ mod tests {
         c.apply(&Command::Output { channel: 1, output: Some(1), op: OutputOp::Mute(Some(true)) }, 0).unwrap();
         c.apply(&Command::Output { channel: 1, output: Some(2), op: OutputOp::Mute(Some(true)) }, 0).unwrap();
         assert_eq!(c.info(Some(Addr { channel: 1, layer: None }), 0).unwrap()["output"]["state"], "muted");
-        c.set_output(1, 2, "lost", None, None);
+        c.set_output(1, 2, "lost", None, None, 0);
         assert!(!c.output_up(1), "no output left");
     }
 
@@ -4571,11 +4721,11 @@ mod tests {
     #[test]
     fn the_music_is_low_while_a_desk_talks_and_then_as_it_was() {
         let duck = |c: &Core| c.channels.values().map(|c| c.duck).collect::<Vec<_>>();
-        let mut c = Core::with_channels([1, 2, 3, 9]);
-        c.set_headphones(9);
+        let mut c = Core::with_channels([1, 2, 3]);
+        c.add_pfl(0.0);
         say(&mut c, "MIXER 2 DUCK 0.6").unwrap();
         say(&mut c, "MIXER 3 DUCK 0.1").unwrap();
-        assert_eq!(c.talk_start("desk", Some(9), 0.2), Err(None), "not in the headphones");
+        assert_eq!(c.talk_start("desk", Some(PFL), 0.2), Err(None), "not in the headphones");
         assert_eq!(c.talk_start("desk", Some(4), 0.2), Err(None));
         let fx = c.talk_start("desk", None, 0.2).unwrap();
         assert_eq!(fx.audio.last(), Some(&Audio::Talk { channel: Some(1) }), "the first one");
@@ -4597,14 +4747,52 @@ mod tests {
         assert!(c.info(None, 0).unwrap().get("talking").is_none());
     }
 
+    /// Requirements: RP-132. The lane lends its level: the player is as loud as it, before the fader's way to the arena.
+    #[test]
+    fn a_lane_lends_its_level_and_the_channels_loudness_to_the_player() {
+        let mut c = core();
+        c.add_pfl(0.0);
+        say(&mut c, "MIXER 1 LOUDNESS -14").unwrap();
+        say(&mut c, "MIXER 1-60 VOLUME 0.5").unwrap();
+        let volume = |level| Audio::Level { target: Addr::PLAYER, prop: MixerProp::Volume, level, ms: 0 };
+        let fx = say(&mut c, "PLAY PFL goals/a LANE 1-60").unwrap();
+        let start = Audio::Start { lane: Addr::PLAYER, clip: "goals/a".into(), from: 0, fade_in: 0 };
+        assert_eq!(fx.audio, [volume(0.5), Audio::Loudness { channel: PFL, target: Some(-14.0) }, start.clone()]);
+        let fx = say(&mut c, "PLAY PFL goals/a").unwrap();
+        let stop = Audio::Stop { lane: Addr::PLAYER, fade: 0 };
+        assert_eq!(fx.audio, [stop, volume(1.0), Audio::Loudness { channel: PFL, target: None }, start]);
+        assert!(c.channels[&1].lanes[&60].played.is_empty() && c.pfl.is_empty());
+    }
+
+    /// Requirements: RP-133.
+    #[test]
+    fn with_real_sound_the_headphones_are_heard_only_on_an_output_that_is_there() {
+        let mut c = core();
+        assert!(c.pfl_silent().unwrap().contains("[pfl]"));
+        c.add_pfl(0.0);
+        c.set_outputs(PFL, vec![OutputState::new("jack", true), OutputState::new("desks", false)]);
+        assert_eq!(c.pfl_silent(), None, "without a sound edge nobody can say");
+        c.audio_timing = true;
+        assert!(c.pfl_silent().is_some());
+        c.set_output(PFL, 1, "ok", None, None, 0);
+        assert!(c.pfl_silent().is_some(), "muted");
+        c.set_output(PFL, 2, "ok", None, None, 0);
+        assert_eq!(c.pfl_silent(), None);
+        // one of two goes: it is heard on the other, and goes on
+        say(&mut c, "MIXER PFL OUTPUT 1 MUTE OFF").unwrap();
+        say(&mut c, "PLAY PFL goals/a").unwrap();
+        assert!(c.set_output(PFL, 2, "off", None, None, 0).warnings.is_empty());
+        let fx = c.set_output(PFL, 1, "lost", None, None, 0);
+        assert_eq!((fx.audio, fx.warnings.len()), (vec![Audio::Stop { lane: Addr::PLAYER, fade: 0 }], 1));
+    }
+
     /// Requirements: RP-126.
     #[test]
     fn spotify_in_the_headphones_never_stops_the_arenas_and_gives_way_to_it() {
         let mut c = spotify_core();
-        c.channels.extend(Core::with_channels([9]).channels);
-        c.set_headphones(9);
-        let h = c.headphones().unwrap();
-        let listen = |clip: &str| Command::Play { addr: h, clip: Some(clip.into()), seek: None, mix: None, alongside: false, preview: true };
+        c.add_pfl(0.0);
+        let h = Addr::PLAYER;
+        let listen = |clip: &str| Command::Listen { clip: clip.into(), seek: None, length: None, lane: None };
         // The arena starts one: what is listened to ends at once, and the arena does not wait for a dip.
         c.apply(&listen(SA), 0).unwrap();
         let (_, fx) = c

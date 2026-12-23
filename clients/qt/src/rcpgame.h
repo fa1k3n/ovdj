@@ -54,7 +54,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(QString standbyMode READ standbyMode WRITE setStandbyMode NOTIFY standbyModeChanged)
     Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
     Q_PROPERTY(int tick READ tick NOTIFY ticked)
-    /// The operator's headphones (#90), empty when the venue has none: {lane, clip (what is heard, empty for nothing), from (the
+    /// The operator's headphones, the server's PFL bus (#215), empty when the venue has none: {lane (its player), clip (what is heard, empty for nothing), from (the
     /// shortcut it is heard for, "" for a song by itself), level and blend (0 to 1: only what is listened to, only the arena), ok, error}.
     Q_PROPERTY(QVariantMap headphones READ headphones NOTIFY changed)
     /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
@@ -97,8 +97,10 @@ public:
     int tick() const { return m_tick; }
     QJsonObject channels() const { return m_channels; }
     QVariantMap headphones() const;
-    /// The headphones' lane, "" without headphones.
-    QString ear() const { return m_headphones.value("lane").toString(); }
+    /// The headphones' player, "PFL"; "" without headphones.
+    QString ear() const { return m_headphones.isEmpty() ? QString() : QString("PFL"); }
+    /// What a desk that listens over the network hears: "PFL", an arena channel's number, or "" when desks are no output.
+    QString deskOutput() const;
     /// A lane by its address, the headphones' too.
     QJsonObject lane(const QString &addr) const;
     /// Each song's own in and out points (#122), by clip: {"in": ms, "out": ms}, null for none.

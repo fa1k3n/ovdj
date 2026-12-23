@@ -1,0 +1,86 @@
+# Requirements: RP-132, RP-133
+# #215: PFL on a lane, as on a mixing desk: what it plays is in the headphones as well, before its fader.
+channel 1
+channel 2
+pfl
+output PFL "Headphones"
+lane 1-20 "Break music" RESUME ON AUTO ON
+lane 1-60 "Home goal"
+lane 2-10 "Crowd SFX"
+media goals/glory 60000
+media pause/organ 120000
+sound PFL 1 ok
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"pfl":{"lanes":[]}}
+> MIXER 1-20 PFL
+< 201 MIXER OK
+< OFF
+> MIXER 1-20 PFL ON
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":1,"layer":"1-20","property":"PFL","on":true}
+> MIXER 1-20 PFL ON
+< 202 MIXER OK
+> MIXER 1-20 PFL
+< 201 MIXER OK
+< ON
+# Several at once, also of another channel; the lane itself does not change.
+>> MIXER 2-10 PFL ON
+> INFO PFL
+< 201 INFO OK
+<~ {"lanes":["1-20","2-10"]}
+>> PLAY 1-20 pause/organ
+>> MIXER 2-10 PFL OFF
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/organ","paused":false},"auto":true}
+> MIXER 1-99 PFL ON
+< 401 MIXER ERROR
+> MIXER 1 PFL ON
+< 401 MIXER ERROR
+> MIXER 1-20 PFL MAYBE
+< 403 MIXER ERROR
+# A lane that goes takes its PFL with it.
+>> MIXER 1-60 PFL ON
+> LANE REMOVE 1-60
+< 202 LANE OK
+< 101 MIXER
+< {"channel":1,"layer":"1-60","property":"PFL","on":false}
+< 101 LANE
+< {"layer":"1-60","removed":true}
+# CLEAR PFL is silence: the player's song and every lane's PFL. The arena plays on.
+>> PLAY PFL goals/glory
+> CLEAR PFL
+< 202 CLEAR OK
+< 101 END
+< {"layer":"PFL","clip":"goals/glory","reason":"CLEARED"}
+< 101 MIXER
+< {"channel":1,"layer":"1-20","property":"PFL","on":false}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/organ","paused":false}}
+# The headphones are pulled out: what was listened to ends, and it is said. The arena plays on.
+>> PLAY PFL goals/glory
+>> MIXER 1-20 PFL ON
+sound PFL 1 lost unplugged
+< 101 OUTPUT
+<~ {"channel":"PFL","output":"lost"}
+< 101 END
+< {"layer":"PFL","clip":"goals/glory","reason":"STOPPED"}
+< 101 MIXER
+< {"channel":1,"layer":"1-20","property":"PFL","on":false}
+< 101 WARNING
+<~ {}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/organ","paused":false}}
+sound PFL 1 ok
+< 101 OUTPUT
+<~ {"channel":"PFL","output":"ok"}
+# Which lanes have PFL on is not kept.
+>> MIXER 1-20 PFL ON
+restart
+> INFO
+< 201 INFO OK
+<~ {"pfl":{"lanes":[]}}

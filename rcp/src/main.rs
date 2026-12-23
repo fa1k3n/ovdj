@@ -116,32 +116,26 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let mut core = Core::with_channels(config.channel_ids());
-    if let Some(id) = config.headphones() {
-        core.set_headphones(id);
+    if let Some(p) = &config.pfl {
+        core.add_pfl(p.blend.as_ref().map_or(0.0, |b| *b.get_ref()));
     }
     if core.channels.is_empty() {
         eprintln!("no channels set up: no lanes, and no sound device is opened. Add [[channel]] to default.toml and restart");
     } else {
-        let list: Vec<String> = config
-            .channels
-            .iter()
-            .map(|c| {
-                let mut outs: Vec<String> = c.outputs().iter().map(|o| format!("{:?}{}", o.name, if o.muted { " (muted)" } else { "" })).collect();
-                if outs.is_empty() {
-                    outs.push("desks on the network".into());
-                }
-                format!("{} on {}{}", c.id.get_ref(), outs.join(" and "), if c.mono { ", mono" } else { "" })
-                    + if config.headphones() == Some(*c.id.get_ref()) { ", the headphones" } else { "" }
-            })
-            .collect();
+        let names = |outs: &[rcp::config::OutputSetup]| {
+            outs.iter().map(|o| format!("{:?}{}", o.name, if o.muted { " (muted)" } else { "" })).collect::<Vec<_>>().join(" and ")
+        };
+        let on = |c: &rcp::config::Channel| format!("{} on {}{}", c.id.get_ref(), names(&c.outputs()), if c.mono { ", mono" } else { "" });
+        let mut list: Vec<String> = config.channels.iter().map(on).collect();
+        list.extend(config.pfl.iter().map(|p| format!("the headphones on {}", names(p.outputs.get_ref()))));
         eprintln!("channels: {}", list.join("; "));
     }
     // No channels: nothing can play, so no sound device is opened.
     let sound = sound && !core.channels.is_empty();
     let routes = if sound { routes(&config) } else { Vec::new() };
-    for ch in &config.channels {
-        let outs = ch.outputs().iter().map(|o| rcp::core::OutputState::new(&o.name, o.muted)).collect();
-        core.set_outputs(*ch.id.get_ref(), outs);
+    for (channel, outputs) in config.outputs() {
+        let state = |o: &rcp::config::OutputSetup| rcp::core::OutputState { network: o.desks, ..rcp::core::OutputState::new(&o.name, o.muted) };
+        core.set_outputs(channel, outputs.iter().map(state).collect());
     }
     // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
     core.audio_timing = sound;
@@ -193,7 +187,7 @@ async fn main() -> std::io::Result<()> {
     hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     // A damaged state does not stop the server: it starts from the backup, or with no lanes, and says so. A saved
     // state's lanes win: only a new state starts with none.
-    let mut restored = Vec::new();
+    let mut restored = rcp::state::apply_pfl(&mut hub.core, None);
     // The adapters as at the first start; a saved state says otherwise.
     (hub.game.gametime, hub.game.matchdata) = adapters;
     hub.game.district = config.ovr.district;
@@ -534,23 +528,26 @@ fn routes(config: &Config) -> Vec<rcp::speakers::Route> {
         Vec::new()
     });
     let mut routes = Vec::new();
-    for ch in &config.channels {
+    for (channel, setup) in config.outputs() {
+        let who = if channel == rcp::line::PFL { "[pfl]".to_string() } else { format!("channel {channel}") };
         let mut outputs = Vec::new();
-        for o in ch.outputs() {
-            match rcp::sound::resolve(&o.name, &found) {
+        for o in setup {
+            match if o.desks { Ok(rcp::speakers::DESKS.into()) } else { rcp::sound::resolve(&o.name, &found) } {
                 Ok(id) => outputs.push((id, o.muted)),
                 Err(e) => {
-                    eprintln!("the setup: channel {}: {e}", ch.id.get_ref());
+                    eprintln!("the setup: {who}: {e}");
                     std::process::exit(2);
                 }
             }
         }
-        routes.push(Route { channel: *ch.id.get_ref(), outputs, mono: ch.mono, headphones: config.headphones() == Some(*ch.id.get_ref()) });
+        let mono = config.channels.iter().any(|c| *c.id.get_ref() == channel && c.mono);
+        routes.push(Route { channel, outputs, mono });
     }
     // the same device by two names: the arena would hear what is listened to
-    if let Some(h) = routes.iter().find(|r| r.headphones) {
-        if let Some((id, _)) = h.outputs.iter().find(|(id, _)| routes.iter().any(|r| !r.headphones && r.outputs.iter().any(|(o, _)| o == id))) {
-            eprintln!("the setup: channel {}: the headphones need an output of their own: {id} is the arena's too", h.channel);
+    if let Some(h) = routes.iter().find(|r| r.channel == rcp::line::PFL) {
+        if let Some((id, _)) = h.outputs.iter().find(|(id, _)| routes.iter().any(|r| r.channel != h.channel && r.outputs.iter().any(|(o, _)| o == id))) {
+            let line = config.pfl.as_ref().map_or(0, |p| p.line);
+            eprintln!("the setup: line {line}, [pfl]: the headphones need an output of their own: {id} is the arena's too");
             std::process::exit(2);
         }
     }

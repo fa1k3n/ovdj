@@ -68,7 +68,7 @@ public:
         const QString req = line.section(' ', 1, 1), cmd = line.section(' ', 2);
         const QString res = "RES " + req + " ";
         const QString name = cmd.section(' ', 0, 0);
-        const QString chans = QJsonDocument(headphones.isEmpty() ? QJsonObject{{"channels", channels}} : QJsonObject{{"channels", channels}, {"headphones", headphones}}).toJson(QJsonDocument::Compact);
+        const QString chans = QJsonDocument(headphones.isEmpty() ? QJsonObject{{"channels", channels}} : QJsonObject{{"channels", channels}, {"pfl", headphones}}).toJson(QJsonDocument::Compact);
         QString out;
         if (name == "HELLO")
             out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
@@ -116,7 +116,7 @@ public:
                                                 "\"league\":\"U14 Grupp B\",\"arena\":\"Testhallen\",\"status\":\"later\"}]\r\n"));
         else if (cmd.startsWith("GAIN locked/"))
             out = res + "403 GAIN ERROR\r\n";
-        else if (cmd.startsWith("PLAY 9-1 spotify:"))
+        else if (cmd.startsWith("PLAY PFL spotify:"))
             out = res + "403 PLAY ERROR\r\n";
         else if (name == "PING")
             out = res + "201 PING OK\r\nPONG\r\n";
@@ -195,7 +195,7 @@ private slots:
         QJsonObject lane{{"name", "Headphones"}, {"foreground", QJsonValue::Null}, {"suspended", QJsonValue::Null}, {"background", QJsonValue::Null}, {"waiting", QJsonArray()}, {"played", QJsonArray()}};
         if (!clip.isEmpty())
             lane["foreground"] = QJsonObject{{"clip", clip}, {"position", position}, {"length", 180000}, {"paused", false}, {"preview", true}};
-        fake->headphones = {{"channel", 9}, {"lane", "9-1"}, {"duck", 1.0}, {"output", QJsonObject{{"state", "ok"}}}, {"layers", QJsonObject{{"1", lane}}}};
+        fake->headphones = {{"output", QJsonObject{{"state", "ok"}}}, {"player", lane}};
         push("LANE", R"({"seq":1,"layer":"1-20"})"); // the lanes are read again
     }
     QStringList after(const std::function<void()> &press, int n) {
@@ -203,7 +203,7 @@ private slots:
         press();
         QStringList got;
         (void)QTest::qWaitFor([&] {
-            got = fake->commands().mid(from).filter("9-1");
+            got = fake->commands().mid(from).filter("PFL");
             return got.size() >= n;
         }, 2000);
         return got;
@@ -214,11 +214,11 @@ private slots:
         QVERIFY(game->headphones().isEmpty());
         game->hearPad("1-20"); // none: nothing is sent
         phones();
-        QTRY_COMPARE(game->headphones().value("lane").toString(), QString("9-1"));
+        QTRY_COMPARE(game->headphones().value("lane").toString(), QString("PFL"));
         QCOMPARE(game->channels().keys(), QStringList({"1", "2"})); // no channel of the arena
         QCOMPARE(views->lanes().size(), 3);
 
-        QCOMPARE(after([&] { game->hearPad("1-20"); }, 3), QStringList({"CLEAR 9-1", "LOADBG 9-1 pause/breathe SEEK 12000 LENGTH 138000", "PLAY 9-1"}));
+        QCOMPARE(after([&] { game->hearPad("1-20"); }, 3), QStringList({"CLEAR PFL", "LOADBG PFL pause/breathe SEEK 12000 LENGTH 138000", "PLAY PFL"}));
         phones("pause/breathe", 20000);
         QTRY_COMPARE(game->headphones().value("from").toString(), QString("1-20"));
         QTRY_COMPARE(laneOf("1-20").value("preview").toString(), QString("pause/breathe"));
@@ -226,20 +226,20 @@ private slots:
         const double at = views->playhead("1-20", "pause/breathe");
         QVERIFY2(at >= 20 && at < 25, qPrintable(QString::number(at)));
         // again: silence, and so is Stop on the Set list
-        QCOMPARE(after([&] { game->hearPad("1-20"); }, 1), QStringList({"CLEAR 9-1"}));
+        QCOMPARE(after([&] { game->hearPad("1-20"); }, 1), QStringList({"CLEAR PFL"}));
         QCOMPARE(after([&] { game->hearPad("1-20"); }, 3).size(), 3);
-        QCOMPARE(after([&] { views->stopPreview("1-20"); }, 1), QStringList({"CLEAR 9-1"}));
+        QCOMPARE(after([&] { views->stopPreview("1-20"); }, 1), QStringList({"CLEAR PFL"}));
 
         // the Set list's Play and Media's
-        QCOMPARE(after([&] { views->listen("1-20", 3, 4.5); }, 3), QStringList({"CLEAR 9-1", "LOADBG 9-1 pause/organ SEEK 4500", "PLAY 9-1"}));
-        QCOMPARE(after([&] { views->playFrom("9-1", "own/horn", 2); }, 1), QStringList({"PLAY 9-1 own/horn SEEK 2000 PREVIEW"}));
+        QCOMPARE(after([&] { views->listen("1-20", 3, 4.5); }, 3), QStringList({"CLEAR PFL", "LOADBG PFL pause/organ SEEK 4500", "PLAY PFL"}));
+        QCOMPARE(after([&] { views->playFrom("PFL", "own/horn", 2); }, 1), QStringList({"PLAY PFL own/horn SEEK 2000"}));
         // a pad that plays and has nothing after it: that song. A sound effect: its sound
-        QCOMPARE(after([&] { game->hearPad("1-60"); }, 3)[1], "LOADBG 9-1 goals/rock-the-rink SEEK 0");
-        QCOMPARE(after([&] { game->hearPad("2-20"); }, 1), QStringList({"PLAY 9-1 sfx/goal-horn SEEK 0 PREVIEW"}));
+        QCOMPARE(after([&] { game->hearPad("1-60"); }, 3)[1], "LOADBG PFL goals/rock-the-rink SEEK 0");
+        QCOMPARE(after([&] { game->hearPad("2-20"); }, 1), QStringList({"PLAY PFL sfx/goal-horn LANE 2-20"}));
 
         // the songs of a lane that goes on by itself
         QVERIFY(game->canHearJoin("1-20", 3) && !game->canHearJoin("1-20", 5));
-        QCOMPARE(after([&] { game->hearJoin("1-20", 3); }, 4), QStringList({"CLEAR 9-1", "LOADBG 9-1 pause/breathe SEEK 144000 LENGTH 6000", "LOADBG 9-1 pause/organ SEEK 0 LENGTH 8000 AUTO MIX 0", "PLAY 9-1"}));
+        QCOMPARE(after([&] { game->hearJoin("1-20", 3); }, 4), QStringList({"CLEAR PFL", "LOADBG PFL pause/breathe SEEK 144000 LENGTH 6000", "LOADBG PFL pause/organ SEEK 0 LENGTH 8000 AUTO MIX 0", "PLAY PFL"}));
 
         // Spotify is busy in the arena: said once, in words
         QSignalSpy said(game, &RcpGame::toast);
@@ -247,8 +247,8 @@ private slots:
         QTRY_COMPARE(said.size(), 1);
         QVERIFY(said[0][0].toString().contains("Spotify is busy"));
         // what the server tells of their channel makes them no channel of the arena
-        push("MIXER", R"({"seq":2,"channel":9,"property":"DUCK","level":1.0,"duration":0})");
-        push("OUTPUT", R"({"seq":3,"channel":9,"state":"ok","error":null})");
+        push("MIXER", R"({"seq":2,"channel":"PFL","property":"DUCK","level":1.0,"duration":0})");
+        push("OUTPUT", R"({"seq":3,"channel":"PFL","state":"ok","error":null})");
         QTest::qWait(150);
         QCOMPARE(game->channels().keys(), QStringList({"1", "2"}));
         for (const QString &c : fake->commands())
@@ -265,10 +265,10 @@ private slots:
         for (int i = 1; i <= 40; ++i)
             game->setEarBlend(i / 100.0);
         QCOMPARE(game->headphones().value("blend").toDouble(), 0.4); // at once, before the server has said it
-        QVERIFY(gotCommand("MIXER 9 BLEND 0.40"));
+        QVERIFY(gotCommand("MIXER PFL BLEND 0.40"));
         QVERIFY(fake->commands().mid(from).filter("BLEND").size() <= 3);
         game->setEarLevel(1.7);
-        QVERIFY(gotCommand("MIXER 9 MASTERVOLUME 1.00"));
+        QVERIFY(gotCommand("MIXER PFL MASTERVOLUME 1.00"));
         // from then on what the server says
         QTRY_COMPARE(game->headphones().value("blend").toDouble(), 0.0);
     }
@@ -283,12 +283,12 @@ private slots:
         views->abSwitch();
         QCOMPARE(views->ab().value("on").toString(), QString());
         views->abSet("b", "goals/rock-the-rink", 30.5);
-        QCOMPARE(after([&] { views->abSwitch(); }, 1), QStringList({"PLAY 9-1 own/horn SEEK 2000 PREVIEW"}));
-        QCOMPARE(after([&] { views->abSwitch(); }, 1), QStringList({"PLAY 9-1 goals/rock-the-rink SEEK 30500 PREVIEW"}));
+        QCOMPARE(after([&] { views->abSwitch(); }, 1), QStringList({"PLAY PFL own/horn SEEK 2000"}));
+        QCOMPARE(after([&] { views->abSwitch(); }, 1), QStringList({"PLAY PFL goals/rock-the-rink SEEK 30500"}));
         QCOMPARE(views->ab().value("on").toString(), QString("b"));
         QCOMPARE(views->abKeep(), QString("goals/rock-the-rink"));
         QVERIFY(gotCommand("POINTS goals/rock-the-rink IN 30500"));
-        QVERIFY(gotCommand("CLEAR 9-1"));
+        QVERIFY(gotCommand("CLEAR PFL"));
         QVERIFY(views->ab().value("a").toMap().isEmpty() && views->ab().value("on").toString().isEmpty());
     }
 

@@ -27,7 +27,7 @@ The Headphones Are Heard On This Computer
     [Tags]    DC-94
     # nobody hears them yet: said, and nothing is played
     Click    rcp-pad-ear-1-60
-    RCP Log Should Not Contain    → LOADBG 9-1
+    RCP Log Should Not Contain    → LOADBG PFL
     Go To Setup    sound
     Text Should Contain    headphones-status    Nobody hears them yet
     Click    toggle-listen

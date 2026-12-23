@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     The operator's headphones (#90): a server with a headphones channel. What is listened to goes there, and no command
+Documentation     The operator's headphones (#90): a server with a PFL bus (#215). What is listened to goes there, and no command
 ...               goes to a lane of the arena.
 Resource          ../resources/common.resource
 Suite Setup       Start With Headphones
@@ -26,7 +26,7 @@ A Shortcut Is Heard Before The Arena Hears It
     [Tags]    DC-86
     The Headphones Are Silent
     Click    rcp-pad-ear-1-60
-    RCP Log Should Contain    → LOADBG 9-1 goals/rock-the-rink SEEK 5000
+    RCP Log Should Contain    → LOADBG PFL goals/rock-the-rink SEEK 5000
     The Headphones Play    Rock The Rink
     # the shortcut itself waits as before
     Text Should Be    rcp-pad-state-1-60    CUED
@@ -51,7 +51,7 @@ Media Is Heard In The Headphones
     Type Into    media-search    organ
     Click    media-song-0
     Click    media-play
-    RCP Log Should Contain    → PLAY 9-1 pause/organ-loop SEEK 0 PREVIEW
+    RCP Log Should Contain    → PLAY PFL pause/organ-loop SEEK 0
     The Headphones Play    Organ Loop
     Text Should Be    media-play    Pause
     Click    media-play
@@ -92,7 +92,7 @@ The Set List And A Transition
     Click    tl-1-40-0-bar    at=0.2
     Click    tl-whole
     Click    tl-play
-    RCP Log Should Contain    → LOADBG 9-1 pause/organ-loop
+    RCP Log Should Contain    → LOADBG PFL pause/organ-loop
     The Headphones Play    Rock The Rink
     Text Should Be    tl-play    Pause
     Click    tl-play
@@ -111,10 +111,10 @@ The Arena Is Mixed In
     Click    headphones-mix
     Text Should Be    headphones-blend-says    Only what you listen to
     Click    headphones-blend    at=0.5
-    RCP Log Should Contain    → MIXER 9 BLEND 0.5
+    RCP Log Should Contain    → MIXER PFL BLEND 0.5
     Text Should Contain    headphones-blend-says    of what the arena hears
     Click    headphones-level-less
-    RCP Log Should Contain    → MIXER 9 MASTERVOLUME 0.94
+    RCP Log Should Contain    → MIXER PFL MASTERVOLUME 0.94
     Take Screenshot    headphones-mix
     Press Key    Escape
 

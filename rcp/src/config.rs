@@ -24,6 +24,8 @@ pub struct Config {
     /// The venue's channels, any number. None: the server has no channels and no lanes.
     #[serde(rename = "channel")]
     pub channels: Vec<Channel>,
+    /// The operator's headphones (#215). None: the venue has none.
+    pub pfl: Option<Pfl>,
     pub spotify: Spotify,
     pub ovr: Ovr,
     pub gametime: GameTimeSection,
@@ -99,22 +101,63 @@ pub struct Channel {
     /// Both sides of a stereo song to one: for a PA that takes one cable.
     #[serde(default)]
     pub mono: bool,
-    /// The operator's headphones, not heard in the arena (#90): one channel at most.
+    /// Only to say what it is now: `[pfl]` (#215).
     #[serde(default)]
-    pub headphones: Option<toml::Spanned<bool>>,
+    headphones: Option<toml::Spanned<toml::Value>>,
 }
 
-/// One output of a channel.
+/// `[pfl]`: the operator's headphones, a bus of their own that the arena does not hear.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Pfl {
+    /// As a channel's.
+    pub outputs: toml::Spanned<Vec<OutputSetup>>,
+    /// How much of what the arena hears is mixed in at the first start, 0 to 1; later ones keep what was set.
+    #[serde(default)]
+    pub blend: Option<toml::Spanned<f64>>,
+    /// Where `outputs` is in the file.
+    #[serde(skip)]
+    pub line: usize,
+}
+
+/// One output of a channel, or of the headphones: `{ name = "…" }`, a sound device here, or `{ network = "desks" }`, the desks
+/// that listen over the network.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "RawOutput")]
 pub struct OutputSetup {
     /// `default` (the system's), or a device as `ovdj --list-outputs` shows it: its id (stable over
     /// reboots and re-plugging) or its description.
     pub name: String,
     /// Silence on this output from the start, while it stays open (a standby); `MIXER ch OUTPUT n MUTE OFF`
     /// unmutes it until the next start.
-    #[serde(default)]
     pub muted: bool,
+    /// The desks: `name` is then what people see.
+    pub desks: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOutput {
+    name: Option<String>,
+    network: Option<String>,
+    #[serde(default)]
+    muted: bool,
+}
+
+impl TryFrom<RawOutput> for OutputSetup {
+    type Error = String;
+    fn try_from(o: RawOutput) -> Result<OutputSetup, String> {
+        match (o.name, o.network.as_deref()) {
+            (Some(name), None) => Ok(OutputSetup { name, muted: o.muted, desks: false }),
+            (None, Some("desks")) => Ok(OutputSetup { name: OutputSetup::DESKS.into(), muted: o.muted, desks: true }),
+            (None, Some(x)) => Err(format!("there is no network output {x:?}, only \"desks\"")),
+            _ => Err("an output has either `name` or `network`".into()),
+        }
+    }
+}
+
+impl OutputSetup {
+    pub const DESKS: &str = "Desks on the network";
 }
 
 impl Channel {
@@ -122,7 +165,7 @@ impl Channel {
     pub fn outputs(&self) -> Vec<OutputSetup> {
         match (&self.outputs, &self.output) {
             (Some(o), _) => o.get_ref().clone(),
-            (None, Some(name)) => vec![OutputSetup { name: name.get_ref().clone(), muted: false }],
+            (None, Some(name)) => vec![OutputSetup { name: name.get_ref().clone(), muted: false, desks: false }],
             (None, None) => Vec::new(),
         }
     }
@@ -154,6 +197,17 @@ impl Default for Ovr {
     }
 }
 
+/// The outputs' names: none empty, and each once.
+fn named(line: usize, who: &str, outputs: &[OutputSetup]) -> Result<(), String> {
+    if outputs.iter().any(|o| o.name.trim().is_empty()) {
+        return Err(format!("line {line}: an output's name is empty (\"default\" is the system's)"));
+    }
+    match outputs.iter().enumerate().find(|(i, o)| outputs[..*i].iter().any(|b| b.name == o.name)) {
+        Some((_, o)) => Err(format!("line {line}: {who} the output {:?} twice", o.name)),
+        None => Ok(()),
+    }
+}
+
 impl Config {
     /// What feeds the game time and the match data at the first start.
     pub fn adapters(&self) -> Adapters {
@@ -165,7 +219,7 @@ impl Config {
 
     /// The file's text to settings; an error names the line and the key.
     pub fn parse(text: &str) -> Result<Config, String> {
-        let c: Config = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
+        let mut c: Config = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
         let line = |at: usize| text[..at.min(text.len())].matches('\n').count() + 1;
         if let Some(o) = c.rcp.open_network.as_ref().filter(|o| OpenNetwork::parse(o.get_ref()).is_none()) {
             return Err(format!(
@@ -174,52 +228,53 @@ impl Config {
             ));
         }
         let mut seen = std::collections::BTreeSet::new();
-        let mut phones = c.channels.iter().filter_map(|ch| ch.headphones.as_ref().filter(|h| *h.get_ref()));
-        if let (Some(_), Some(two)) = (phones.next(), phones.next()) {
-            return Err(format!("line {}, key `headphones`: only one channel is the headphones", line(two.span().start)));
-        }
-        // on an output of the arena's, the arena would hear what is listened to
-        if let Some(h) = c.channels.iter().find(|ch| ch.headphones.as_ref().is_some_and(|h| *h.get_ref())) {
-            let own = h.outputs();
-            for ch in c.channels.iter().filter(|ch| ch.id.get_ref() != h.id.get_ref()) {
-                if let Some(o) = ch.outputs().iter().find(|o| own.iter().any(|w| w.name == o.name)) {
-                    let at = h.headphones.as_ref().expect("the headphones").span().start;
-                    return Err(format!(
-                        "line {}, key `headphones`: the headphones need an output of their own: {} is channel {}'s too",
-                        line(at),
-                        o.name,
-                        ch.id.get_ref()
-                    ));
-                }
-            }
+        if let Some(h) = c.channels.iter().find_map(|ch| ch.headphones.as_ref()) {
+            return Err(format!(
+                "line {}, key `headphones`: the headphones are no channel any more: take this channel out, and give its outputs to [pfl], with {{ network = \"desks\" }} among them for the desks",
+                line(h.span().start)
+            ));
         }
         for ch in &c.channels {
             let id = *ch.id.get_ref();
             if id == 0 {
                 return Err(format!("line {}, key `id`: a channel is 1 or more", line(ch.id.span().start)));
             }
+            if id == crate::line::PFL {
+                return Err(format!("line {}, key `id`: a channel is less than {id}", line(ch.id.span().start)));
+            }
             if !seen.insert(id) {
                 return Err(format!("line {}, key `id`: channel {id} is there twice", line(ch.id.span().start)));
             }
             match (&ch.output, &ch.outputs) {
                 (Some(_), Some(o)) => return Err(format!("line {}, key `outputs`: give `output` or `outputs`, not both", line(o.span().start))),
-                // headphones without one: only on the desks, over the network
-                (None, None) if ch.headphones.as_ref().is_some_and(|h| *h.get_ref()) => {}
                 (None, None) => return Err(format!("line {}: channel {id} needs `output` or `outputs`", line(ch.id.span().start))),
                 (None, Some(o)) if o.get_ref().is_empty() => {
                     return Err(format!("line {}, key `outputs`: channel {id} needs at least one output", line(o.span().start)));
                 }
                 _ => {}
             }
-            let names = ch.outputs.as_ref().map(|o| (o.span().start, o.get_ref().iter().map(|o| o.name.as_str()).collect::<Vec<_>>()));
-            let names = names.or_else(|| ch.output.as_ref().map(|o| (o.span().start, vec![o.get_ref().as_str()])));
-            if let Some((at, names)) = names {
-                if names.iter().any(|n| n.trim().is_empty()) {
-                    return Err(format!("line {}: an output's name is empty (\"default\" is the system's)", line(at)));
+            let at = ch.outputs.as_ref().map(|o| o.span().start).or_else(|| ch.output.as_ref().map(|o| o.span().start));
+            named(line(at.unwrap_or_default()), &format!("channel {id} has"), &ch.outputs())?;
+        }
+        if let Some(p) = &mut c.pfl {
+            p.line = line(p.outputs.span().start);
+            let (own, at) = (p.outputs.get_ref(), p.line);
+            if own.is_empty() {
+                return Err(format!("line {at}, key `outputs`: the headphones need at least one output; without headphones, leave [pfl] out"));
+            }
+            named(at, "[pfl] has", own)?;
+            // on an output of the arena's, the arena would hear what is listened to
+            for ch in &c.channels {
+                if let Some(o) = ch.outputs().iter().find(|o| own.iter().any(|w| w.name == o.name)) {
+                    return Err(format!(
+                        "line {at}, key `outputs`: the headphones need an output of their own: {} is channel {}'s too",
+                        o.name,
+                        ch.id.get_ref()
+                    ));
                 }
-                if let Some(n) = names.iter().enumerate().find_map(|(i, n)| names[..i].contains(n).then_some(n)) {
-                    return Err(format!("line {}: channel {id} has the output {n:?} twice", line(at)));
-                }
+            }
+            if let Some(b) = p.blend.as_ref().filter(|b| !(0.0..=1.0).contains(b.get_ref())) {
+                return Err(format!("line {}, key `blend`: 0 to 1", line(b.span().start)));
             }
         }
         Ok(c)
@@ -255,9 +310,10 @@ impl Config {
         ids
     }
 
-    /// The channel that is the headphones.
-    pub fn headphones(&self) -> Option<u32> {
-        self.channels.iter().find(|c| c.headphones.as_ref().is_some_and(|h| *h.get_ref())).map(|c| *c.id.get_ref())
+    /// Every channel's outputs, and those of the headphones ([`crate::line::PFL`]).
+    pub fn outputs(&self) -> Vec<(u32, Vec<OutputSetup>)> {
+        let arena = self.channels.iter().map(|c| (*c.id.get_ref(), c.outputs()));
+        arena.chain(self.pfl.iter().map(|p| (crate::line::PFL, p.outputs.get_ref().clone()))).collect()
     }
 
     /// The data folder, or its default.
@@ -349,7 +405,7 @@ mod tests {
         assert_eq!((c.adapters(), &c.ovr), ((None, None), &Ovr::default()));
         assert!(c.rcp.origins.is_empty());
         assert_eq!(c.channel_ids(), [1, 2]);
-        assert!(c.channels.iter().all(|c| c.outputs() == [OutputSetup { name: "default".into(), muted: false }] && !c.mono));
+        assert!(c.channels.iter().all(|c| c.outputs() == [OutputSetup { name: "default".into(), muted: false, desks: false }] && !c.mono));
     }
 
     /// Requirements: RP-28.
@@ -384,13 +440,13 @@ mod tests {
     #[test]
     fn a_channel_has_one_output_or_several_with_mute_and_mono() {
         let one = Config::parse("[[channel]]\nid = 1\noutput = \"Scarlett 2i2 USB\"\n").unwrap();
-        assert_eq!(one.channels[0].outputs(), [OutputSetup { name: "Scarlett 2i2 USB".into(), muted: false }]);
+        assert_eq!(one.channels[0].outputs(), [OutputSetup { name: "Scarlett 2i2 USB".into(), muted: false, desks: false }]);
         let two = "[[channel]]\nid = 1\nmono = true\noutputs = [\n  { name = \"alsa_output.usb-Focusrite\" },\n  { name = \"default\", muted = true },\n]\n";
         let c = Config::parse(two).unwrap();
         assert!(c.channels[0].mono);
         assert_eq!(
             c.channels[0].outputs(),
-            [OutputSetup { name: "alsa_output.usb-Focusrite".into(), muted: false }, OutputSetup { name: "default".into(), muted: true }]
+            [OutputSetup { name: "alsa_output.usb-Focusrite".into(), muted: false, desks: false }, OutputSetup { name: "default".into(), muted: true, desks: false }]
         );
         let both = "[[channel]]\nid = 1\noutput = \"default\"\noutputs = [{ name = \"default\" }]\n";
         assert_eq!(Config::parse(both).unwrap_err(), "line 4, key `outputs`: give `output` or `outputs`, not both");
@@ -406,18 +462,28 @@ mod tests {
 
     /// Requirements: RP-125.
     #[test]
-    fn one_channel_can_be_the_headphones() {
-        let ch = |id: u32, h: &str| format!("[[channel]]\nid = {id}\noutput = \"out{id}\"\n{h}\n");
-        assert_eq!(Config::parse(&ch(1, "")).unwrap().headphones(), None);
-        assert_eq!(Config::parse(&(ch(1, "") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
-        assert_eq!(Config::parse(&(ch(1, "headphones = false") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
-        let c = Config::parse(&(ch(1, "") + "[[channel]]\nid = 9\nheadphones = true\n")).unwrap();
-        assert!(c.headphones() == Some(9) && c.channels[1].outputs().is_empty(), "only for desks on the network");
-        assert!(Config::parse("[[channel]]\nid = 9\nheadphones = false\n").is_err());
-        let e = Config::parse(&(ch(8, "headphones = true") + &ch(9, "headphones = true"))).unwrap_err();
-        assert_eq!(e, "line 8, key `headphones`: only one channel is the headphones");
-        let e = Config::parse("[[channel]]\nid = 1\noutput = \"default\"\n[[channel]]\nid = 9\noutputs = [{ name = \"jack\" }, { name = \"default\" }]\nheadphones = true\n").unwrap_err();
-        assert_eq!(e, "line 7, key `headphones`: the headphones need an output of their own: default is channel 1's too");
+    fn the_headphones_are_a_bus_with_outputs_of_their_own() {
+        let ch = "[[channel]]\nid = 1\noutputs = [{ name = \"usb\" }, { network = \"desks\", muted = true }]\n";
+        let c = Config::parse(ch).unwrap();
+        assert!(c.pfl.is_none());
+        // the desk is an output like a sound card (#215)
+        assert_eq!(c.channels[0].outputs()[1], OutputSetup { name: OutputSetup::DESKS.into(), muted: true, desks: true });
+        let pfl = |outputs: &str| format!("[[channel]]\nid = 1\noutput = \"usb\"\n[pfl]\noutputs = [{outputs}]\n");
+        let p = Config::parse(&(pfl("{ name = \"jack\" }, { network = \"desks\" }") + "blend = 0.25\n")).unwrap().pfl.unwrap();
+        assert_eq!(p.outputs.get_ref().iter().map(|o| o.desks).collect::<Vec<_>>(), [false, true]);
+        assert_eq!(*p.blend.unwrap().get_ref(), 0.25);
+        let e = |text: &str| Config::parse(text).unwrap_err();
+        assert_eq!(e(&pfl("{ name = \"jack\" }, { name = \"usb\" }")), "line 5, key `outputs`: the headphones need an output of their own: usb is channel 1's too");
+        let both = e(&format!("{ch}[pfl]\noutputs = [{{ network = \"desks\" }}]\n"));
+        assert_eq!(both, "line 5, key `outputs`: the headphones need an output of their own: Desks on the network is channel 1's too");
+        assert_eq!(e(&pfl("")), "line 5, key `outputs`: the headphones need at least one output; without headphones, leave [pfl] out");
+        assert_eq!(e(&(pfl("{ name = \"jack\" }") + "blend = 2.0\n")), "line 6, key `blend`: 0 to 1");
+        assert_eq!(e(&pfl("{ name = \"jack\" }, { name = \"jack\" }")), "line 5: [pfl] has the output \"jack\" twice");
+        assert!(e(&pfl("{ network = \"tablets\" }")).contains("only \"desks\""));
+        assert!(e(&pfl("{ name = \"jack\", network = \"desks\" }")).contains("either `name` or `network`"));
+        // a file of #90 says what to write now
+        let old = e("[[channel]]\nid = 9\noutput = \"jack\"\nheadphones = true\n");
+        assert!(old.starts_with("line 4, key `headphones`") && old.contains("[pfl]"), "{old}");
     }
 
     /// Requirements: RP-58, RP-59.
