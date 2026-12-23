@@ -78,7 +78,7 @@ A Fader Takes Hold At The Level That Is Set
     RCP Log Should Contain    → MIXER 1-60 VOLUME 0.787 20
 
 The Knob Goes Through The Songs And The Load Button Adds One
-    [Tags]    DC-119
+    [Tags]    DC-121
     Go To Setup    controller
     Click    ctl-browse-set
     Text Should Be    ctl-browse-control    Turn the knob…
