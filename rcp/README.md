@@ -228,12 +228,10 @@ the server keeps it in its saved state.
 - `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
   `outputs = [{ name = "…", muted = true }, …]`; see "Sound outputs" below) and `mono`. Any number of channels:
   channel 3 and up work.
-- **The operator's headphones** (#90): one channel may have `headphones = true`. Give it an output of its own, or none: then it is heard only at desks, over the network (see "Sound over the network"). It has one lane, `ch-1`, made by the server: `PLAY 9-1 clip SEEK ms PREVIEW` to hear a song, or `LOADBG`
-  with `AUTO MIX` and `PLAY 9-1` to hear a transition; `CLEAR 9-1` for silence. `LANE ADD`, `SET` and `REMOVE` on it are
-  `403`. The state has it as `headphones` (`{"channel":9,"lane":"9-1","layers":{…},…}`), apart from `channels`, and
-  no game type or session holds it. A Spotify song plays there only while the arena has none.
-  `MIXER 9 BLEND 0.5` mixes in what the arena hears (0: nothing of it, 1: only it), about 60 ms late, and `MIXER 9 MASTERVOLUME`
-  is their level. An output the arena has too is an error.
+- **The operator's headphones** (#215): `[pfl]`, with `outputs` as a channel's and `blend`; see "The headphones (PFL)" below.
+  They need outputs of their own: one that a channel has too stops the server at start.
+- **The desks are an output** as a sound card is: `{ network = "desks" }`, on `[pfl]` or on a channel (then a desk hears what the
+  arena does). It is one output, so only one of them has it. See "Sound over the network".
 - **No lanes in the file.** They come from the game type, or from the saved state: a saved state's lanes win over
   a fresh start, so after a restart the lanes are back; only a new state starts with none. Lanes saved on a
   channel the venue no longer has are left out, with a `WARNING`.
@@ -258,7 +256,8 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
 | `rcp.open_network` | none | The server's own address on a network whose screens need no PIN, as `"10.42.0.1/24"`: a portable kit's own Wi-Fi (#147). It counts only while the server has that address |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `output` or `outputs`, `mono`, `headphones` | none | The venue's channels, their sound outputs (each with `name` and `muted`) mono (`false`), and whether it is the operator's headphones (`false`). No channels: no lanes |
+| `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name`, or `network = "desks"`, and `muted`) and mono (`false`). No channels: no lanes |
+| `[pfl]` `outputs`, `blend` | no table | The operator's headphones: their outputs, and how much of the arena is mixed in at the first start (`0.0`). No table: none |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
 | `[matchdata.ovr]` | no table | The same for the match data (events, line-ups); `MATCH MATCHDATA` |
@@ -365,24 +364,50 @@ K-weighting, ungated) to a tenth of a LUFS, and `"peak"`, the largest sample of 
 while nothing that is measured sounds: silence (below −70 LUFS), or Spotify, whose sound is never measured (its rules).
 The sides are measured as their mean, as for a song whose two sides are the same.
 
-### Sound over the network (#90, #158)
+### The headphones (PFL, #215)
 
-With `--sound` the web port also has `/sound`, a WebSocket of its own: a command never waits behind sound. It carries the
-headphones' mix to desks, and a desk's microphone to the arena, each on a connection of its own. `HELLO`'s reply says on which
+As on a mixing desk: PFL ("pre-fade listen") is a bus of its own, beside the channels, that the arena never hears.
+
+- `MIXER ch-layer PFL ON|OFF` (without the word: which it is): what the lane plays is in the headphones as well, **before its
+  fader**. The song's own level (`GAIN`, `LOUDNESS`) and its points count; the lane's volume, the fades of a `MIX`, a `STOP` or a
+  cover, the duck and the master volume do not. Several lanes may be on at once. A crossfade between two songs of one lane that
+  starts by itself is heard as it is: it is one sound. Without an output of the arena's, a lane has no sound to listen to.
+  `101 MIXER {"channel":1,"layer":"1-60","property":"PFL","on":true}`.
+- `PLAY PFL clip [SEEK ms] [LENGTH ms] [LANE ch-layer]`: a song on the bus's own player, apart from the lanes. `LANE` lends that
+  lane's start and end points for the song, its volume and its channel's `LOUDNESS`; without it the song's own points
+  (`POINTS`) count. Nothing goes to Played. A new one takes the place of the last. In events the player is `"layer":"PFL"`.
+- The player takes a short list too, for a transition: `LOADBG PFL clip SEEK ms LENGTH ms`, `LOADBG PFL clip AUTO MIX ms`, then
+  `PLAY PFL`. `STOP`, `PAUSE`, `RESUME` and `CALL` take `PFL` as a lane.
+- `CLEAR PFL`: silence. The player is empty, and PFL goes off on every lane.
+- `MIXER PFL BLEND 0.5` mixes in what the arena hears (0: nothing of it, 1: only it), and `MIXER PFL MASTERVOLUME` is the
+  headphones' level. Both are kept over a restart; which lanes have PFL on is not. Lanes and blend come about 60 ms after the arena.
+- `MIXER PFL OUTPUT …` and `MIXER PFL TEST`: as a channel's.
+- **Refused with the reason** when there is no `[pfl]`, or nobody can hear it (every output muted or away, no desk listening):
+  `403 PLAY ERROR nobody hears the headphones: …`. Nothing goes to the arena instead. When that happens while something is
+  listened to, it ends, with a `WARNING`; the arena is not touched.
+- A Spotify song plays there only while the arena has none, and ends when the arena starts one. It is never sent to a desk.
+- The state in `SUBSCRIBE` and `INFO` has `"pfl":{"mastervolume":1.0,"blend":0.0,"lanes":["1-20"],"player":{…},"output":{…},"outputs":[…]}`,
+  the player as a lane's JSON; `INFO PFL` gives it alone. No `[pfl]`: no key. No session or game type holds any of it, and
+  `SPECTRUM` (the loudness meter) is the arena's.
+
+### Sound over the network (#90, #158, #215)
+
+With `--sound` the web port also has `/sound`, a WebSocket of its own: a command never waits behind sound. It carries what
+`{ network = "desks" }` plays (the headphones, or a channel of the arena) to desks, and a desk's microphone to the arena, each on a connection of its own. `HELLO`'s reply says on which
 port (`"sound":5271`). A desk sends one text message, `{"token":"…"}`, its token from pairing, with full rights (on the server's
 own machine, and on a kit's own network, none is needed), and gets `{"ok":true}`, or `{"error":"not paired"}` and the end. Sound
 is in binary messages: a kind (1 byte), a number (4 bytes, the low one first), and what it carries.
 
 | Kind | From | |
 |---|---|---|
-| 1 | server | the headphones' mix: packet *number*, its Opus (48 kHz, both sides, 20 ms) |
+| 1 | server | what the desks hear: packet *number*, its Opus (48 kHz, both sides, 20 ms) |
 | 2 | desk | packet *number* has come |
 | 3 | desk | the speaker's voice: packet *number*, its Opus (48 kHz, one side, 10 ms) |
 | 4 | server | voice packet *number* has come, and is heard in so many µs (4 bytes; all ones: on no output) |
 
 A desk answers every packet. With 15 unanswered (300 ms) the server leaves packets out until it hears from the desk again, so what
-is heard is never far behind. A desk silent for 5 s is gone. The desks are one more output of the headphones' channel, `off`
-while none listens; when the last one leaves and no other output is there, what was listened to ends. **Spotify is never sent**:
+is heard is never far behind. A desk silent for 5 s is gone. The desks' output is `off`
+while none listens (its JSON has `"network":true`); when the last one leaves and the headphones have no other, what was listened to ends. **Spotify is never sent**:
 its rules do not let its sound be passed on. The connection is not encrypted (#148).
 
 **The microphone** (#158). A connection for talking says so in its first message: `{"token":"…","voice":true}` (and `"name"` on

@@ -25,6 +25,7 @@ use std::time::Duration;
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
 use crate::desks::{DeskStream, Desks};
+use crate::line::PFL;
 use crate::mic::{Among, Mic, Mouth};
 use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Voice, file_problem};
 use crate::spectrum::{self, Ear};
@@ -78,8 +79,9 @@ pub struct Mixed<S> {
     inner: S,
     ctl: Arc<Ctl>,
     gain: Gain,
-    /// This frame's gain, and how many of its samples are still to come.
+    /// This frame's gains, and how many of its samples are still to come.
     g: f32,
+    before: f32,
     left: u16,
     poll: u16,
     played: u64,
@@ -87,13 +89,27 @@ pub struct Mixed<S> {
 
 impl<S: Source> Mixed<S> {
     pub fn new(inner: S, ctl: Arc<Ctl>) -> Mixed<S> {
-        Mixed { inner, ctl, gain: Gain::default(), g: 0.0, left: 0, poll: 0, played: 0 }
+        Mixed { inner, ctl, gain: Gain::default(), g: 0.0, before: 0.0, left: 0, poll: 0, played: 0 }
     }
+}
+
+/// A sample of a voice: after its faders, as the arena hears it, and before them.
+type Both = (Sample, Sample);
+
+/// What a [`Tee`] takes its samples from.
+pub trait Feed: Source {
+    fn both(&mut self) -> Option<Both>;
 }
 
 impl<S: Source> Iterator for Mixed<S> {
     type Item = Sample;
     fn next(&mut self) -> Option<Sample> {
+        self.both().map(|x| x.0)
+    }
+}
+
+impl<S: Source> Feed for Mixed<S> {
+    fn both(&mut self) -> Option<Both> {
         let Some(x) = self.inner.next() else {
             self.ctl.ended.store(true, Ordering::Relaxed);
             return None;
@@ -110,6 +126,7 @@ impl<S: Source> Iterator for Mixed<S> {
                 }
             }
             self.poll -= 1;
+            self.before = self.gain.before();
             self.g = self.gain.frame();
             self.left = self.inner.channels().get();
             if self.ctl.gate.load(Ordering::Relaxed) && x.abs() > SOUND {
@@ -121,7 +138,7 @@ impl<S: Source> Iterator for Mixed<S> {
             }
         }
         self.left -= 1;
-        Some(x * self.g)
+        Some((x * self.g, x * self.before))
     }
 }
 
@@ -338,14 +355,14 @@ pub struct Tee {
 }
 
 struct TeeIn {
-    src: Box<dyn Source + Send>,
+    src: Box<dyn Feed + Send>,
     /// A queue per leg; `None` once the leg is gone.
-    queues: Vec<Option<VecDeque<Sample>>>,
+    queues: Vec<Option<VecDeque<Both>>>,
     ended: bool,
 }
 
 impl Tee {
-    pub fn new(src: Box<dyn Source + Send>) -> Arc<Tee> {
+    pub fn new(src: Box<dyn Feed + Send>) -> Arc<Tee> {
         let (channels, rate) = (src.channels(), src.sample_rate());
         Arc::new(Tee { inner: Mutex::new(TeeIn { src, queues: Vec::new(), ended: false }), channels, rate, ear: Mutex::new(Ear::new(rate.get())) })
     }
@@ -370,7 +387,7 @@ impl Tee {
     }
 
     /// Up to `n` of the samples that wait for leg `i`: the voice is not asked for more.
-    fn follow(&self, i: usize, n: usize, out: &mut VecDeque<Sample>) {
+    fn follow(&self, i: usize, n: usize, out: &mut VecDeque<Both>) {
         if let Some(Some(q)) = lock(&self.inner).queues.get_mut(i) {
             let n = n.min(q.len());
             out.extend(q.drain(..n));
@@ -387,7 +404,7 @@ impl Tee {
     }
 
     /// Up to `n` samples (whole frames) for leg `i`; none when the voice is over and the queue empty.
-    fn take(&self, i: usize, n: usize, out: &mut VecDeque<Sample>) {
+    fn take(&self, i: usize, n: usize, out: &mut VecDeque<Both>) {
         let ch = self.channels.get() as usize;
         // At most half a second waits for a leg that is behind (or stalled): the oldest frames go.
         let cap = (self.rate.get() as usize / 2).max(CHUNK) * ch;
@@ -397,7 +414,7 @@ impl Tee {
             let mut frames = Vec::with_capacity(CHUNK * ch);
             'pull: for _ in 0..CHUNK {
                 for _ in 0..ch {
-                    match src.next() {
+                    match src.both() {
                         Some(x) => frames.push(x),
                         None => {
                             *ended = true;
@@ -407,7 +424,8 @@ impl Tee {
                 }
             }
             frames.truncate(frames.len() - frames.len() % ch);
-            lock(&self.ear).write(&frames, ch);
+            // what the arena hears
+            lock(&self.ear).write(&frames.iter().map(|x| x.0).collect::<Vec<_>>(), ch);
             for q in queues.iter_mut().flatten() {
                 q.extend(&frames);
                 if q.len() > cap {
@@ -431,7 +449,7 @@ pub struct Leg {
     mute: Arc<AtomicBool>,
     /// How loud it is while not muted; None: as the voice.
     level: Option<Arc<Knob>>,
-    local: VecDeque<Sample>,
+    local: VecDeque<Both>,
     g: f32,
     step: f32,
     left: u16,
@@ -466,7 +484,7 @@ impl Iterator for Leg {
         if self.local.is_empty() {
             self.tee.take(self.i, CHUNK * self.tee.channels.get() as usize, &mut self.local);
         }
-        let x = self.local.pop_front()?;
+        let (x, _) = self.local.pop_front()?;
         if self.left == 0 {
             self.left = self.tee.channels.get();
             let to = if self.mute.load(Ordering::Relaxed) { 0.0 } else { self.level.as_ref().map_or(1.0, |l| l.get()) };
@@ -507,7 +525,8 @@ impl Knob {
     }
 }
 
-/// A song of the arena in the headphones (#90). It takes what the arena's legs have pulled from the voice and never pulls
+/// A song of the arena in the headphones: as much of it as is mixed in (`MIXER PFL BLEND`), and with PFL on its lane also what
+/// it is before its fader. Both from one place in the song, so that they are one sound and no echo. It takes what the arena's legs have pulled from the voice and never pulls
 /// itself, so it cannot move the arena's song, whatever its own clock does. It stays `lag` behind: without that, an output
 /// that reads in larger pieces than this one would leave it dry between them. Dry, it waits until there is `lag` again, twice
 /// as much as before; too far behind (its clock is the slower one), it leaves some out. Both under a short ramp.
@@ -515,13 +534,18 @@ struct Follower {
     tee: Arc<Tee>,
     i: usize,
     mute: Arc<AtomicBool>,
-    level: Arc<Knob>,
-    local: VecDeque<Sample>,
+    /// How much of the arena is in the headphones.
+    arena: Arc<Knob>,
+    /// With PFL on its lane ([`Legs::pfl`]), how much of what is listened to.
+    own: Arc<Knob>,
+    pfl: Arc<AtomicBool>,
+    local: VecDeque<Both>,
     /// How far behind it starts, in samples.
     lag: usize,
     state: Follows,
-    last: Vec<Sample>,
-    g: f32,
+    last: Vec<Both>,
+    /// How loud the two are now.
+    g: [f32; 2],
     step: f32,
     left: u16,
 }
@@ -540,11 +564,26 @@ impl Follower {
     const LAG: usize = 60;
     const MOST: usize = 240;
 
-    fn new(tee: Arc<Tee>, mute: Arc<AtomicBool>, level: Arc<Knob>) -> Follower {
+    fn new(legs: &Legs, mute: Arc<AtomicBool>, phones: &Phones) -> Follower {
+        let (tee, pfl, arena, own) = (legs.tee.clone(), legs.pfl.clone(), phones.arena.clone(), phones.own.clone());
         let (i, ch, rate) = (tee.join(), tee.channels.get() as usize, tee.rate.get());
         let step = 1.0 / (rate as f32 * DECLICK_MS as f32 / 1000.0).max(1.0);
         let lag = Self::LAG * rate as usize / 1000 * ch;
-        Follower { tee, i, mute, level, local: VecDeque::new(), lag, state: Follows::Waits, last: vec![0.0; ch], g: 0.0, step, left: 0 }
+        Follower {
+            tee,
+            i,
+            mute,
+            arena,
+            own,
+            pfl,
+            local: VecDeque::new(),
+            lag,
+            state: Follows::Waits,
+            last: vec![(0.0, 0.0); ch],
+            g: [0.0; 2],
+            step,
+            left: 0,
+        }
     }
 
     /// The next samples to `local`; false when the voice is over.
@@ -552,7 +591,7 @@ impl Follower {
         let ch = self.tee.channels.get() as usize;
         let most = Self::MOST * self.tee.rate.get() as usize / 1000 * ch;
         let (has, ended) = self.tee.waits(self.i);
-        if self.state == Follows::Skips && self.g == 0.0 {
+        if self.state == Follows::Skips && self.g == [0.0; 2] {
             self.tee.skip(self.i, has.saturating_sub(self.lag));
             self.state = Follows::Plays;
         }
@@ -571,7 +610,7 @@ impl Follower {
             }
             // from where it was to silence, not at once
             for _ in 0..CHUNK {
-                self.last.iter_mut().for_each(|x| *x *= 0.95);
+                self.last.iter_mut().for_each(|x| *x = (x.0 * 0.95, x.1 * 0.95));
                 self.local.extend(&self.last);
             }
             return true;
@@ -600,11 +639,15 @@ impl Iterator for Follower {
         let x = self.local.pop_front()?;
         if self.left == 0 {
             self.left = self.tee.channels.get();
-            let to = if self.state != Follows::Plays || self.mute.load(Ordering::Relaxed) { 0.0 } else { self.level.get() };
-            self.g = if self.g < to { (self.g + self.step).min(to) } else { (self.g - self.step).max(to) };
+            let heard = self.state == Follows::Plays && !self.mute.load(Ordering::Relaxed);
+            let own = if self.pfl.load(Ordering::Relaxed) { self.own.get() } else { 0.0 };
+            for (g, to) in self.g.iter_mut().zip([self.arena.get(), own]) {
+                let to = if heard { to } else { 0.0 };
+                *g = if *g < to { (*g + self.step).min(to) } else { (*g - self.step).max(to) };
+            }
         }
         self.left -= 1;
-        Some(x * self.g)
+        Some(x.0 * self.g[0] + x.1 * self.g[1])
     }
 }
 
@@ -708,6 +751,8 @@ struct Legs {
     legs: Mutex<Vec<(usize, Box<dyn Play>)>>,
     /// (it had its first levels, it should play)
     run: Mutex<(bool, bool)>,
+    /// In the headphones as well, before its fader.
+    pfl: Arc<AtomicBool>,
     /// Never over the network: Spotify, whose rules do not let its sound be passed on.
     here: bool,
 }
@@ -715,7 +760,7 @@ struct Legs {
 impl Legs {
     fn new(src: Box<dyn Source + Send>, ctl: Arc<Ctl>, here: bool) -> Rc<Legs> {
         let tee = Tee::new(Box::new(Mixed::new(src, ctl.clone())));
-        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)), here })
+        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)), pfl: Arc::default(), here })
     }
     /// A leg on device `dev`'s stream.
     fn add(&self, dev: usize, stream: &dyn Stream, leg: impl Source + Send + 'static) {
@@ -793,6 +838,9 @@ impl Voice for FileVoice {
     }
     fn stop(&mut self) {
         self.legs.stop();
+    }
+    fn pfl(&mut self, on: bool) {
+        self.legs.pfl.store(on, Ordering::Relaxed);
     }
     fn heard(&self) -> Heard {
         let frames = self.legs.ctl.played.load(Ordering::Relaxed) / (1_000_000_000 / self.rate.get() as u64);
@@ -877,6 +925,9 @@ impl Voice for SpotifyVoice {
         self.legs.stop();
         self.sp.stop_take(self.take);
     }
+    fn pfl(&mut self, on: bool) {
+        self.legs.pfl.store(on, Ordering::Relaxed);
+    }
     fn heard(&self) -> Heard {
         Heard { position: Some(self.position()), length: None, ended: false }
     }
@@ -897,8 +948,6 @@ pub struct Route {
     pub channel: u32,
     pub outputs: Vec<(String, bool)>,
     pub mono: bool,
-    /// The operator's headphones (#90): what the arena hears can be blended in.
-    pub headphones: bool,
 }
 
 /// A device, opened once for every output on it.
@@ -911,8 +960,8 @@ struct Dev {
     tried: Option<u64>,
 }
 
-/// The id of the desks' output ([`crate::desks`]): no device of the sound server has it.
-const DESKS: &str = "(desks)";
+/// The id of the desks' output ([`crate::desks`], `{ network = "desks" }`): no device of the sound server has it.
+pub const DESKS: &str = "(desks)";
 
 impl Dev {
     fn new(id: &str) -> Dev {
@@ -931,9 +980,8 @@ struct Out {
     told: Option<Health>,
 }
 
-/// The headphones' channel, and the two sides of its blend.
+/// The two sides of the headphones' blend.
 struct Phones {
-    channel: u32,
     /// What is listened to.
     own: Arc<Knob>,
     /// What the arena hears.
@@ -987,7 +1035,7 @@ impl<B: Backend> Speakers<B> {
             devs,
             outs,
             mono: routes.iter().filter(|r| r.mono).map(|r| r.channel).collect(),
-            phones: routes.iter().find(|r| r.headphones).map(|r| Phones { channel: r.channel, own: Knob::new(1.0), arena: Knob::new(0.0) }),
+            phones: routes.iter().any(|r| r.channel == PFL).then(|| Phones { own: Knob::new(1.0), arena: Knob::new(0.0) }),
             desks: None,
             mic: Arc::default(),
             speaks: HashMap::new(),
@@ -1003,14 +1051,12 @@ impl<B: Backend> Speakers<B> {
         }
     }
 
-    /// With the desks as one more output of the headphones, after those of `default.toml`: open while one listens.
+    /// With the desks, for the output that is them, if there is one: open while one listens.
     pub fn with_desks(mut self, desks: Arc<Desks>) -> Speakers<B> {
-        if let Some(channel) = self.phones.as_ref().map(|p| p.channel) {
-            let n = self.outs.range((channel, 0)..=(channel, usize::MAX)).count() + 1;
-            self.devs.push(Dev { output: Output::Off, name: Some("Desks on the network".into()), ..Dev::new(DESKS) });
-            self.outs.insert((channel, n), Out { dev: self.devs.len() - 1, mute: Arc::default(), told: None });
-            self.desks = Some(desks);
+        for d in self.devs.iter_mut().filter(|d| d.id == DESKS) {
+            (d.output, d.name) = (Output::Off, Some("Desks on the network".into()));
         }
+        self.desks = Some(desks);
         self
     }
 
@@ -1026,15 +1072,17 @@ impl<B: Backend> Speakers<B> {
             return;
         }
         for d in 0..self.devs.len() {
-            let arena = self.outs.iter().any(|((c, _), o)| o.dev == d && self.phones.as_ref().is_none_or(|p| p.channel != *c));
+            let arena = self.outs.iter().any(|((c, _), o)| o.dev == d && *c != PFL);
             if !arena || self.devs[d].stream.is_none() || self.speaks.contains_key(&d) {
                 continue;
             }
             let (mouth, id) = (Arc::new(Mouth::default()), self.devs[d].id.clone());
             let id = (id != "default").then_some(id.as_str());
-            let play = self.backend.speak(id, mouth.clone()).inspect_err(|e| {
+            // the desks have one stream, so it is among the music there
+            let play = if self.devs[d].id == DESKS { Err(String::new()) } else { self.backend.speak(id, mouth.clone()) };
+            if let Some(e) = play.as_ref().err().filter(|e| !e.is_empty()) {
                 eprintln!("sound: a voice on {} would go among the music, and be later for it: {e}", self.devs[d].id);
-            });
+            }
             self.speaks.insert(d, Speak { mouth, short: play.is_ok(), play: play.ok(), on: false });
             self.speak(d);
         }
@@ -1066,7 +1114,7 @@ impl<B: Backend> Speakers<B> {
     fn voice(&mut self, channel: u32, src: Box<dyn Source + Send>, ctl: Arc<Ctl>, here: bool) -> Option<Rc<Legs>> {
         let src: Box<dyn Source + Send> = if self.mono.contains(&channel) { Box::new(Mono::new(src)) } else { src };
         let legs = Legs::new(src, ctl, here);
-        let own = self.phones.as_ref().filter(|p| p.channel == channel).map(|p| p.own.clone());
+        let own = self.phones.as_ref().filter(|_| channel == PFL).map(|p| p.own.clone());
         for (_, o) in self.outs.range((channel, 0)..=(channel, usize::MAX)) {
             if let Some(s) = self.devs[o.dev].for_voice(here) {
                 legs.add(o.dev, s, Leg::new(legs.tee.clone(), o.mute.clone(), false).at(own.clone()));
@@ -1076,10 +1124,10 @@ impl<B: Backend> Speakers<B> {
         if lock(&legs.legs).is_empty() {
             return None;
         }
-        if let Some(p) = self.phones.as_ref().filter(|p| p.channel != channel) {
-            for (_, o) in self.outs.range((p.channel, 0)..=(p.channel, usize::MAX)) {
+        if let Some(p) = self.phones.as_ref().filter(|_| channel != PFL) {
+            for (_, o) in self.outs.range((PFL, 0)..=(PFL, usize::MAX)) {
                 if let Some(s) = self.devs[o.dev].for_voice(here) {
-                    legs.add(o.dev, s, Follower::new(legs.tee.clone(), o.mute.clone(), p.arena.clone()));
+                    legs.add(o.dev, s, Follower::new(&legs, o.mute.clone(), p));
                 }
             }
         }
@@ -1094,13 +1142,13 @@ impl<B: Backend> Speakers<B> {
         let Some(stream) = &self.devs[d].stream else { return };
         let may = |l: &Rc<Legs>| self.devs[d].for_voice(l.here).is_some();
         for ((c, _), o) in self.outs.iter().filter(|(_, o)| o.dev == d) {
-            let phones = self.phones.as_ref().filter(|p| p.channel == *c);
+            let phones = self.phones.as_ref().filter(|_| *c == PFL);
             for legs in self.voices.get(c).into_iter().flatten().filter_map(Weak::upgrade).filter(may) {
                 legs.add(d, stream.as_ref(), Leg::new(legs.tee.clone(), o.mute.clone(), true).at(phones.map(|p| p.own.clone())));
             }
             let Some(p) = phones else { continue };
             for legs in self.voices.iter().filter(|(v, _)| *v != c).flat_map(|(_, v)| v).filter_map(Weak::upgrade).filter(may) {
-                legs.add(d, stream.as_ref(), Follower::new(legs.tee.clone(), o.mute.clone(), p.arena.clone()));
+                legs.add(d, stream.as_ref(), Follower::new(&legs, o.mute.clone(), p));
             }
         }
     }
@@ -1161,7 +1209,7 @@ impl<B: Backend> Device for Speakers<B> {
     }
 
     fn blend(&mut self, channel: u32, own: f32, arena: f32) {
-        if let Some(p) = self.phones.as_ref().filter(|p| p.channel == channel) {
+        if let Some(p) = self.phones.as_ref().filter(|_| channel == PFL) {
             p.own.set(own);
             p.arena.set(arena);
         }
@@ -1660,8 +1708,36 @@ mod tests {
         Levels { curve: Curve::Linear, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
     }
 
+    /// A source with nothing done to it.
+    struct Plain(SamplesBuffer);
+    impl Iterator for Plain {
+        type Item = Sample;
+        fn next(&mut self) -> Option<Sample> {
+            self.0.next()
+        }
+    }
+    impl Source for Plain {
+        fn current_span_len(&self) -> Option<usize> {
+            None
+        }
+        fn channels(&self) -> ChannelCount {
+            self.0.channels()
+        }
+        fn sample_rate(&self) -> SampleRate {
+            self.0.sample_rate()
+        }
+        fn total_duration(&self) -> Option<Duration> {
+            None
+        }
+    }
+    impl Feed for Plain {
+        fn both(&mut self) -> Option<Both> {
+            self.next().map(|x| (x, x))
+        }
+    }
+
     fn route(channel: u32, outputs: &[(&str, bool)]) -> Route {
-        Route { channel, outputs: outputs.iter().map(|(n, m)| (n.to_string(), *m)).collect(), mono: false, headphones: false }
+        Route { channel, outputs: outputs.iter().map(|(n, m)| (n.to_string(), *m)).collect(), mono: false }
     }
 
     fn states(h: &[(u32, usize, Health)]) -> Vec<(u32, usize, &'static str)> {
@@ -1710,9 +1786,9 @@ mod tests {
     /// What the arena's output plays of a 2 s song while the headphones read `reads` frames for each 100 of the arena's.
     fn arena_while(reads: usize) -> (Vec<f32>, Vec<f32>) {
         let fake = Fake::with(&["usb", "jack"]);
-        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), Route { headphones: true, ..route(9, &[("jack", false)]) }]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[("jack", false)])]);
         s.check(0);
-        s.blend(9, 0.0, 1.0);
+        s.blend(PFL, 0.0, 1.0);
         let f = wav(16_000);
         let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
         v.levels(&full());
@@ -1748,7 +1824,7 @@ mod tests {
     #[test]
     fn the_headphones_blend_what_is_listened_to_with_the_arena() {
         let fake = Fake::with(&["usb", "jack"]);
-        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), Route { headphones: true, ..route(9, &[("jack", false)]) }]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[("jack", false)])]);
         s.check(0);
         let f = wav(16_000);
         let mut a = s.open(1, f.path(), 1000, 1.0).unwrap().unwrap();
@@ -1762,12 +1838,12 @@ mod tests {
             fake.pull("jack", 200)
         };
         assert!(turn(10).iter().all(|x| *x == 0.0), "the arena is not in them until it is asked for");
-        let mut p = s.open(9, f.path(), 0, 1.0).unwrap().unwrap();
+        let mut p = s.open(PFL, f.path(), 0, 1.0).unwrap().unwrap();
         p.levels(&full());
         assert_eq!(fake.sources("usb").len(), 1, "what is listened to is not on the arena's output");
         let alone = turn(2)[0];
         assert!(near(alone, at(200)), "{alone}");
-        s.blend(9, 0.0, 0.5);
+        s.blend(PFL, 0.0, 0.5);
         let x = turn(8)[0];
         assert!(x > 0.4 && x < 0.6, "the arena at half, and nothing of the preview: {x}");
         // a new song of the arena comes there as well, and the output that comes back has them all
@@ -1789,13 +1865,85 @@ mod tests {
         assert!(s.open(1, f.path(), 0, 1.0).unwrap().is_none(), "the headphones are no output of the arena");
     }
 
+    /// Requirements: RP-133. PFL as on a desk: before the fader, the duck, the master and a fade, with the song's own level;
+    /// together with the arena's blend it is one sound, from one place in the song.
+    #[test]
+    fn a_lane_with_pfl_is_in_the_headphones_before_its_fader() {
+        let fake = Fake::with(&["usb", "jack"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[("jack", false)])]);
+        s.check(0);
+        let f = wav(16_000);
+        let mut a = s.open(1, f.path(), 1000, 1.0).unwrap().unwrap();
+        // the fader down, but not all the way, so that its place in the song is seen; the song itself at half
+        let low = Levels { volume: Move::at(0.25), duck: Move::at(0.5), master: Move::at(0.5), song: Move::at(0.5), ..full() };
+        a.levels(&low);
+        let turn = |n: usize| {
+            let mut got = (Vec::new(), Vec::new());
+            for _ in 0..n {
+                got = (fake.pull("usb", 200), fake.pull("jack", 200));
+            }
+            (got.0[0], got.1[0])
+        };
+        assert_eq!(turn(20).1, 0.0, "not before it is asked for");
+        a.pfl(true);
+        let (arena, ear) = turn(10);
+        let song = arena * 32.0; // 0.25 × 0.5 × 0.5 × 0.5
+        assert!(ear > 0.4 && near(ear, (song - 0.048) * 0.5) || (ear - song * 0.5).abs() < 0.06, "at the song's own level: {ear} of {song}");
+        // the arena mixed in as well: 1.0 of the one and 1.0 of the other are their sum, frame by frame
+        let one = ear / song;
+        s.blend(PFL, 1.0, 1.0);
+        let (arena, both) = turn(10);
+        assert!((both / (arena * 32.0) - one * (1.0 + 1.0 / 16.0)).abs() < 0.03, "{both} {arena}");
+        s.blend(PFL, 1.0, 0.0);
+        // it fades out for the arena, over 2 s: whole in the headphones, until it is over
+        a.levels(&Levels { fade: Move { from: 1.0, to: 0.0, ms: 2_000 }, ..low });
+        let (arena, ear) = turn(20);
+        assert!(ear > 0.4 && arena > 0.0, "{ear}");
+        a.pfl(false);
+        assert_eq!(turn(20).1, 0.0);
+    }
+
+    /// Requirements: RP-133. Nothing clicks when a song pauses or stops under PFL: its last moment is a short ramp.
+    #[test]
+    fn before_the_fader_a_song_starts_and_stops_without_a_click() {
+        let mut g = Gain::default();
+        let go = |fade: Move, n: usize, g: &mut Gain| {
+            g.set(&Levels { fade, volume: Move::at(0.0), ..full() }, 1000);
+            (0..n).map(|_| (g.before(), g.frame()).0).collect::<Vec<_>>()
+        };
+        let mut all = go(Move { from: 0.0, to: 1.0, ms: 100 }, 200, &mut g);
+        assert_eq!(all[150], 1.0);
+        let out = go(Move { from: 1.0, to: 0.0, ms: 100 }, 101, &mut g);
+        assert_eq!((out[50], *out.last().unwrap()), (1.0, 0.0), "whole until the end");
+        all.extend(out);
+        all.extend(go(Move { from: 0.0, to: 1.0, ms: 0 }, 50, &mut g));
+        assert_eq!(all.last(), Some(&1.0), "and again after a pause");
+        let step = all.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        assert!(step <= 1.01 / DECLICK_MS as f32, "{step}");
+    }
+
+    /// Requirements: RP-128. The desk is an output of the arena as well, when `default.toml` says so.
+    #[test]
+    fn the_desks_can_hear_a_channel_of_the_arena() {
+        let fake = Fake::with(&["usb"]);
+        let desks: Arc<Desks> = Arc::default();
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), (DESKS, false)])]).with_desks(desks.clone());
+        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (1, 2, "off")]);
+        let _here = desks.join(|_| ());
+        assert_eq!(states(&s.check(10)), [(1, 2, "ok")]);
+        let tone = || Box::new(Tone::new()) as Box<dyn Source + Send>;
+        assert_eq!(lock(&s.voice(1, tone(), Arc::default(), false).unwrap().legs).len(), 2);
+        // Spotify never leaves the server, wherever the desks sit
+        assert_eq!(lock(&s.voice(1, tone(), Arc::default(), true).unwrap().legs).len(), 1);
+    }
+
     /// Requirements: RP-130, RP-131.
     #[test]
     fn the_voice_is_on_each_output_of_its_channel_only_while_someone_talks() {
         let fake = Fake::with(&["usb", "jack", "ears"]);
         lock(&fake.0).short = vec!["usb".into(), "ears".into()];
         let mic: Arc<Mic> = Arc::default();
-        let routes = [route(1, &[("usb", false), ("jack", true)]), Route { headphones: true, ..route(9, &[("ears", false)]) }];
+        let routes = [route(1, &[("usb", false), ("jack", true)]), route(PFL, &[("ears", false)])];
         let mut s = Speakers::new(fake.clone(), &routes).with_mic(mic.clone());
         s.check(0);
         let spoken = || lock(&fake.0).spoken.iter().filter_map(|(id, m)| Some((id.clone(), m.upgrade()?))).collect::<Vec<_>>();
@@ -1851,19 +1999,18 @@ mod tests {
     fn the_desks_are_an_output_of_the_headphones_while_one_listens() {
         let fake = Fake::with(&["usb"]);
         let desks: Arc<Desks> = Arc::default();
-        let mut s =
-            Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), Route { headphones: true, ..route(9, &[]) }]).with_desks(desks.clone());
-        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (9, 1, "off")]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[(DESKS, false)])]).with_desks(desks.clone());
+        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (PFL, 1, "off")]);
         let f = wav(160_000);
-        assert!(s.open(9, f.path(), 0, 1.0).unwrap().is_none(), "nobody listens");
+        assert!(s.open(PFL, f.path(), 0, 1.0).unwrap().is_none(), "nobody listens");
         let got = Arc::new(AtomicU32::new(0));
         let g = got.clone();
         let here = desks.join(move |_| {
             g.fetch_add(1, Ordering::Relaxed);
         });
-        assert_eq!(states(&s.check(10)), [(9, 1, "ok")]);
+        assert_eq!(states(&s.check(10)), [(PFL, 1, "ok")]);
         assert_eq!(fake.opened("(desks)"), 0, "it is no device of the sound server");
-        let mut p = s.open(9, f.path(), 0, 1.0).unwrap().unwrap();
+        let mut p = s.open(PFL, f.path(), 0, 1.0).unwrap().unwrap();
         p.levels(&full());
         std::thread::sleep(Duration::from_millis(300));
         assert!(p.heard().position.unwrap() >= 200, "it plays by the desks' own clock: {:?}", p.heard().position);
@@ -1879,12 +2026,12 @@ mod tests {
         assert_eq!(legs(s.voice(1, tone(), Arc::default(), false)), 2);
         let spotify = s.voice(1, tone(), Arc::default(), true).unwrap();
         assert_eq!(lock(&spotify.legs).len(), 1);
-        assert_eq!(legs(s.voice(9, tone(), Arc::default(), true)), 0);
+        assert_eq!(legs(s.voice(PFL, tone(), Arc::default(), true)), 0);
         // it goes, and another comes: still not for Spotify
         drop(here);
-        assert_eq!(states(&s.check(20)), [(9, 1, "off")]);
+        assert_eq!(states(&s.check(20)), [(PFL, 1, "off")]);
         let _again = desks.join(|_| ());
-        assert_eq!(states(&s.check(30)), [(9, 1, "ok")]);
+        assert_eq!(states(&s.check(30)), [(PFL, 1, "ok")]);
         assert_eq!(lock(&spotify.legs).len(), 1);
     }
 
@@ -2006,7 +2153,7 @@ mod tests {
     #[test]
     fn the_tee_gives_every_leg_the_same_samples() {
         let samples: Vec<f32> = (0..20_000).map(|i| i as f32).collect();
-        let tee = Tee::new(Box::new(SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), samples)));
+        let tee = Tee::new(Box::new(Plain(SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), samples))));
         let mute = Arc::new(AtomicBool::new(false));
         let mut a = Leg::new(tee.clone(), mute.clone(), false);
         let mut b = Leg::new(tee.clone(), mute.clone(), false);

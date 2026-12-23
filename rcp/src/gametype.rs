@@ -754,29 +754,35 @@ mod tests {
     use super::*;
     use crate::core::ClipInfo;
     use crate::hub::{Hub, Out};
+    use crate::line::PFL;
 
     /// Requirements: RP-125.
     #[test]
     fn the_headphones_are_no_part_of_a_game_type_or_a_session() {
         let mut core = crate::script::standard();
-        core.channels.extend(Core::with_channels([9]).channels);
-        core.set_headphones(9);
+        core.add_pfl(0.0);
+        core.apply(&crate::line::parse("MIXER 1-20 PFL ON").cmd.unwrap(), 0).unwrap();
         let mut gt = from_core(&core, "x");
-        assert!(gt.lanes.iter().all(|l| l.addr.channel != 9));
-        assert!(!crate::state::show(&core, &Default::default()).lanes.contains_key(&9));
+        assert!(gt.lanes.iter().all(|l| l.addr.channel != PFL));
+        assert!(!crate::state::show(&core, &Default::default()).lanes.contains_key(&PFL));
         let v = check(&core, &gt, false).unwrap();
         assert_eq!((v["removed"].as_array().unwrap().len(), v["added"].as_array().unwrap().len()), (0, 0));
         load(&mut core, &gt, false).unwrap();
-        assert_eq!(core.channels[&9].lanes.len(), 1, "its lane stays");
+        assert_eq!(core.channels[&PFL].lanes.len(), 1, "its lane stays");
         // A file, or a session, with lanes on that channel: as a channel the venue lacks.
-        gt.lanes[0].addr.channel = 9;
+        gt.lanes[0].addr.channel = PFL;
         assert_eq!(load(&mut core, &gt, false).unwrap_err().code, 401);
         let mut show = crate::state::show(&core, &Default::default());
         let lanes = show.lanes[&1].clone();
-        show.lanes.insert(9, lanes);
-        assert_eq!(crate::state::channels_missing(&core, &show), [9]);
+        show.lanes.insert(PFL, lanes);
+        assert_eq!(crate::state::channels_missing(&core, &show), [PFL]);
         crate::state::apply_show(&mut core, &show);
-        assert_eq!(core.channels[&9].lanes.len(), 1);
+        assert_eq!(core.channels[&PFL].lanes.len(), 1);
+        // a lane that is gone takes its PFL with it, and one that stays keeps it
+        assert_eq!(core.pfl.len(), 1);
+        show.lanes.get_mut(&1).unwrap().remove(&20);
+        let audio = crate::state::apply_show(&mut core, &show);
+        assert!(core.pfl.is_empty() && audio.iter().any(|a| matches!(a, crate::core::Audio::Pfl { on: false, .. })));
     }
 
     fn clip(len: u64) -> ClipInfo {

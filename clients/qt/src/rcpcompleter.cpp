@@ -12,9 +12,9 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW]"},
+    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW] | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
-    {"MIXER", "channel|lane DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS|BLEND …"},
+    {"MIXER", "channel|lane|PFL DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS|PFL|BLEND …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
@@ -39,6 +39,8 @@ Cands lanes(const RcpCompleter::Sources &s) {
 }
 
 Cands addrs(const RcpCompleter::Sources &s) { return words(s.channels) + lanes(s); }
+
+Cands phones(const RcpCompleter::Sources &s) { return s.pfl ? words({"PFL"}) : Cands(); }
 
 Cands quoted(const QStringList &values) {
     Cands c;
@@ -112,7 +114,12 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     }
     if (c == "PLAY") {
         if (n == 0)
-            return lanes(s);
+            return lanes(s) + phones(s);
+        if (is(a[0], "PFL")) { // the headphones' own player (#215)
+            if (n == 1)
+                return clips(s);
+            return is(a.last(), "LANE") ? lanes(s) : options(a.mid(2), {"SEEK", "LENGTH", "LANE"});
+        }
         if (n == 1)
             return clips(s) + words({"SEEK", "MIX", "ALONGSIDE"});
         // SEEK and MIX take a number; ALONGSIDE (mix with the channel instead of covering) stands alone, and so does
@@ -154,9 +161,11 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     }
     if (c == "MIXER") {
         if (n == 0)
-            return addrs(s);
+            return addrs(s) + phones(s);
         if (n == 1)
-            return a[0].contains('-') ? words({"VOLUME"}) : words({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS", "BLEND"});
+            return is(a[0], "PFL") ? words({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}) : a[0].contains('-') ? words({"VOLUME", "PFL"}) : words({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"});
+        if (n == 2 && a[0].contains('-') && is(a[1], "PFL"))
+            return words({"ON", "OFF"});
         if (n == 2 && is(a[1], "CURVE"))
             return words({"LINEAR", "SQUARE", "LOG"});
         if (n == 2 && is(a[1], "LOUDNESS"))
@@ -364,6 +373,7 @@ RcpCompleter::Sources RcpCompleter::sources() const {
     for (const RcpClient::Lane &l : m_client->lanes())
         s.lanes << qMakePair(l.address, l.name);
     s.channels = m_client->channels();
+    s.pfl = m_client->hasPfl();
     s.clips = m_client->clips();
     s.events = m_client->matchEvents();
     s.sessions = m_client->sessions();

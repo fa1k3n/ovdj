@@ -43,6 +43,8 @@ pub struct Watch {
     volumes: BTreeMap<Addr, f64>,
     /// The channels whose last output went away.
     down: BTreeSet<u32>,
+    /// The lanes that are in the headphones as well.
+    pfl: BTreeSet<Addr>,
     /// What went wrong as it was followed.
     wrong: Option<String>,
 }
@@ -59,13 +61,14 @@ impl Watch {
             voices: BTreeMap::new(),
             volumes: BTreeMap::new(),
             down: BTreeSet::new(),
+            pfl: BTreeSet::new(),
             wrong: None,
         };
         let out = hub.line(id, "SUBSCRIBE STATE", now);
         w.state = out.lines.iter().rfind(|(i, _)| *i == id).and_then(|(_, l)| serde_json::from_str(l).ok()).map(whole).expect("the state");
         w.positions(now);
         let chs = w.state["channels"].as_object().into_iter().flatten();
-        w.down = chs.filter(|(_, ch)| silent(&ch["outputs"])).filter_map(|(c, _)| c.parse().ok()).collect();
+        w.down = chs.filter(|(_, ch)| silent(&ch["outputs"])).filter_map(|(c, _)| number(c)).collect();
         told.iter().for_each(|a| w.hear(a, now));
         w
     }
@@ -109,6 +112,13 @@ impl Watch {
             },
             Audio::Level { target, prop: MixerProp::Volume, level, .. } => {
                 self.volumes.insert(*target, *level);
+            }
+            Audio::Pfl { lane, on } => {
+                if *on {
+                    self.pfl.insert(*lane)
+                } else {
+                    self.pfl.remove(lane)
+                };
             }
             Audio::Rename { clip, to } => {
                 for v in self.voices.values_mut().filter(|v| v.clip == *clip) {
@@ -160,12 +170,25 @@ impl Watch {
             return;
         }
         // the rest is about a channel or a lane
-        let layer = b["layer"].as_str().unwrap_or("").to_string();
-        let channel = b["channel"].as_u64().map(|c| c.to_string()).or(layer.split_once('-').map(|(c, _)| c.to_string()));
+        let layer = b["layer"].as_str().unwrap_or("").replace("PFL", "PFL-1");
+        if b["property"] == "PFL" {
+            let list = self.state["channels"]["PFL"]["lanes"].as_array_mut().expect("the lanes in the headphones");
+            list.retain(|a| *a != layer.as_str());
+            if b["on"] == true {
+                list.push(layer.into());
+                list.sort_by_key(|a| a.as_str().and_then(crate::line::parse_addr)); // as the state has them
+            }
+            return;
+        }
+        let channel = b["channel"]
+            .as_u64()
+            .map(|c| c.to_string())
+            .or(b["channel"].as_str().map(String::from))
+            .or(layer.split_once('-').map(|(c, _)| c.to_string()));
         let Some(channel) = channel else { return };
         let ch = &mut self.state["channels"][&channel];
         if name == "OUTPUT" {
-            let c = channel.parse().expect("a channel's number");
+            let c = number(&channel).expect("a channel's number");
             if silent(&b["outputs"]) {
                 self.down.insert(c)
             } else {
@@ -317,6 +340,9 @@ impl Watch {
 
     /// The ear against the core.
     fn listen(&mut self, hub: &Hub, now: u64) -> Result<(), String> {
+        if self.pfl != hub.core.pfl {
+            return Err(format!("in the headphones: {:?}, and heard there: {:?}", hub.core.pfl, self.pfl));
+        }
         for (c, ch) in &hub.core.channels {
             if self.down.contains(c) {
                 continue;
@@ -358,13 +384,17 @@ impl Watch {
 }
 
 /// None of a channel's outputs is there: its voices are gone, and come with what the hub says when one is back.
-/// The state with the headphones' channel (#90) among the others: what is told of it is followed as well.
+fn number(channel: &str) -> Option<u32> {
+    crate::line::parse_addr(channel).map(|a| a.channel)
+}
+
+/// The state with the headphones (#215) among the channels, their player as a lane: what is told of them is followed as well.
 fn whole(mut state: Value) -> Value {
-    if let Some(mut h) = state.as_object_mut().and_then(|s| s.remove("headphones")) {
-        let c = h["channel"].to_string();
-        put(&mut h, "channel", None);
-        put(&mut h, "lane", None);
-        state["channels"][c] = h;
+    if let Some(mut h) = state.as_object_mut().and_then(|s| s.remove("pfl")) {
+        let player = h["player"].take();
+        put(&mut h, "player", None);
+        h["layers"] = json!({"1": player});
+        state["channels"]["PFL"] = h;
     }
     state
 }

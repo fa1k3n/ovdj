@@ -69,7 +69,7 @@ RcpGame::RcpGame(RcpClient *client, QObject *parent)
         m_client->request("INFO", [this](const RcpMessage &m) {
             if (m.code != 201)
                 return;
-            applyState(QJsonObject{{"channels", m.json().value("channels")}, {"headphones", m.json().value("headphones")}, {"talking", m.json().value("talking")}});
+            applyState(QJsonObject{{"channels", m.json().value("channels")}, {"pfl", m.json().value("pfl")}, {"talking", m.json().value("talking")}});
             rebuild();
         });
     });
@@ -252,6 +252,19 @@ QVariantMap RcpGame::headphones() const {
             {"error", out.value("error").toString()}};
 }
 
+QString RcpGame::deskOutput() const {
+    const auto desks = [](const QJsonObject &bus) {
+        const QJsonArray outs = bus.value("outputs").toArray();
+        return std::any_of(outs.begin(), outs.end(), [](const QJsonValue &o) { return o.toObject().value("network").toBool(); });
+    };
+    if (desks(m_headphones))
+        return ear();
+    for (auto c = m_channels.begin(); c != m_channels.end(); ++c)
+        if (desks(c->toObject()))
+            return c.key();
+    return {};
+}
+
 void RcpGame::hearAll(const QStringList &cmds, const QString &from) {
     if (cmds.isEmpty())
         return;
@@ -296,7 +309,7 @@ void RcpGame::setEar(const QString &prop, double x) {
 
 void RcpGame::sendEar() {
     for (const QString &prop : std::exchange(m_earLeft, {})) {
-        const QString c = QString("MIXER %1 %2 %3").arg(ear().section('-', 0, 0), prop, QString::number(m_earSet.value(prop), 'f', 2));
+        const QString c = QString("MIXER %1 %2 %3").arg(ear(), prop, QString::number(m_earSet.value(prop), 'f', 2));
         sent << c;
         ++m_earAsked;
         const QString id = m_client->request(c, [this](const RcpMessage &m) {
@@ -314,7 +327,7 @@ void RcpGame::hear(const QString &addr, int place, qint64 ms) { hearAll(hearComm
 
 void RcpGame::hearSong(const QString &clip, qint64 ms) {
     if (!ear().isEmpty() && !clip.isEmpty())
-        hearAll({QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(ear(), RcpLine::quote(clip)).arg(std::max<qint64>(0, ms))}, {});
+        hearAll({QString("PLAY %1 %2 SEEK %3").arg(ear(), RcpLine::quote(clip)).arg(std::max<qint64>(0, ms))}, {});
 }
 
 void RcpGame::hearPad(const QString &addr) {
@@ -325,7 +338,7 @@ void RcpGame::hearPad(const QString &addr) {
     const QJsonObject l = lane(addr);
     if (isPreset(l)) {
         if (const QString clip = presetClip(l); !clip.isEmpty())
-            return hearAll({QString("PLAY %1 %2 SEEK %3 PREVIEW").arg(ear(), RcpLine::quote(clip)).arg(l.value("starts").toObject().value(clip).toInteger())}, addr);
+            return hearAll({QString("PLAY %1 %2 LANE %3").arg(ear(), RcpLine::quote(clip), addr)}, addr); // from where it starts there, as loud
     } else {
         const QList<LaneSong> songs = laneSongs(l);
         const QList<LaneMix> mixes = laneMixes(songs);
@@ -591,7 +604,7 @@ void RcpGame::applyState(const QJsonObject &st) {
         m_gains = st.value("gains").toObject();
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
-        m_headphones = st.value("headphones").toObject();
+        m_headphones = st.value("pfl").toObject();
         m_talking = st.value("talking").toObject().value("screen").toString();
         if (m_earAsked <= 0 && m_earLeft.isEmpty())
             m_earSet.clear();
@@ -605,14 +618,14 @@ void RcpGame::applyState(const QJsonObject &st) {
         m_pos.clear();
         QJsonObject all = m_channels;
         if (!ear().isEmpty())
-            all[ear().section('-', 0, 0)] = m_headphones;
+            all[ear()] = QJsonObject{{"layers", QJsonObject{{"", m_headphones.value("player")}}}};
         for (auto c = all.constBegin(); c != all.constEnd(); ++c) {
             const QJsonObject layers = c->toObject().value("layers").toObject();
             for (auto l = layers.begin(); l != layers.end(); ++l) {
                 const QJsonObject lane = l->toObject();
                 const QJsonObject fg = lane.value("foreground").isObject() ? lane.value("foreground").toObject() : lane.value("suspended").toObject();
                 if (!fg.isEmpty())
-                    m_pos.insert(c.key() + "-" + l.key(), Pos{fg.value("position").toInteger(), t, fg.value("length").toInteger(),
+                    m_pos.insert(c.key() == ear() ? ear() : c.key() + "-" + l.key(), Pos{fg.value("position").toInteger(), t, fg.value("length").toInteger(),
                                                              lane.value("foreground").isObject() && !fg.value("paused").toBool()});
             }
         }
@@ -785,7 +798,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         return;
     }
     // the headphones are no channel of the arena: what is told of them never makes them one
-    if (!ear().isEmpty() && b.value("channel").toInt(-1) == m_headphones.value("channel").toInt()) {
+    if (b.value("channel") == "PFL") {
         refresh();
         return;
     }
@@ -859,7 +872,7 @@ QString RcpGame::setupNote() const { return RcpRules::setupNote(m_channels, m_up
 
 QJsonObject RcpGame::lane(const QString &addr) const {
     if (!addr.isEmpty() && addr == ear())
-        return m_headphones.value("layers").toObject().value(addr.section('-', 1, 1)).toObject();
+        return m_headphones.value("player").toObject();
     return m_channels.value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1, 1)).toObject();
 }
 

@@ -19,6 +19,7 @@ private slots:
     void initTestCase() {
         s.lanes = {{"1-10", "Intermission"}, {"1-20", "Break music"}, {"1-60", "Home goal"}, {"2-10", "Crowd SFX"}};
         s.channels = {"1", "2"};
+        s.pfl = true;
         s.clips = {"goals/rock-the-rink", "goals/away-horn", "pause/warm up", "sfx/make-some-noise"};
         s.events = {{"0724-goal-TBY", "goal"}, {"1200-penalty-HAM", "penalty"}};
         s.sessions = {"Final 3", "Cup"};
@@ -52,7 +53,7 @@ private slots:
         QCOMPARE(r.line, "PLAY 1-");
         QCOMPARE(r.start, 5);
         r = at("PLAY ");
-        QCOMPARE(r.candidates.size(), 4);
+        QCOMPARE(r.candidates.size(), 5); // the headphones too, when the venue has them
         // a channel too where a channel may go; STOP takes a lane only
         QCOMPARE(inserts(at("INFO ")), QStringList({"1", "2", "1-10", "1-20", "1-60", "2-10"}));
         QCOMPARE(inserts(at("STOP ")), QStringList({"1-10", "1-20", "1-60", "2-10"}));
@@ -107,9 +108,14 @@ private slots:
     }
 
     void keywords() {
-        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS", "BLEND"}));
+        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"}));
+        // the headphones (#215)
+        QCOMPARE(inserts(at("MIXER PFL ")), QStringList({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}));
+        QCOMPARE(inserts(at("MIXER 1-60 PFL ")), QStringList({"ON", "OFF"}));
+        QCOMPARE(inserts(at("PLAY PFL goals/away-horn ")), QStringList({"SEEK", "LENGTH", "LANE"}));
+        QCOMPARE(at("PLAY PFL goals/away-horn LANE Hom").line, "PLAY PFL goals/away-horn LANE 1-60 ");
         QCOMPARE(inserts(at("MIXER 1 LOUDNESS ")), QStringList({"OFF", "-18", "-14"}));
-        QCOMPARE(inserts(at("MIXER 1-60 ")), QStringList({"VOLUME"}));
+        QCOMPARE(inserts(at("MIXER 1-60 ")), QStringList({"VOLUME", "PFL"}));
         QCOMPARE(at("MIXER 1 CURVE s").line, "MIXER 1 CURVE SQUARE ");
         QCOMPARE(inserts(at("MIXER 1 CURVE L")), QStringList({"LINEAR", "LOG"}));
         QCOMPARE(inserts(at("SUBSCRIBE STATE ")), QStringList({"TIME", "MATCH", "SPECTRUM"}));

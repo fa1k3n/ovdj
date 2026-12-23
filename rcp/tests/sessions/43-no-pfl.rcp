@@ -1,0 +1,20 @@
+# Requirements: RP-133
+# #215: a venue without headphones: every PFL command is refused with the reason, and nothing falls back to the arena.
+channel 1
+lane 1-60 "Home goal"
+media goals/glory 60000
+> PLAY PFL goals/glory
+< 403 PLAY ERROR no headphones are set up ([pfl] in default.toml)
+> MIXER 1-60 PFL ON
+< 403 MIXER ERROR no headphones are set up ([pfl] in default.toml)
+> MIXER PFL BLEND 0.5
+< 403 MIXER ERROR no headphones are set up ([pfl] in default.toml)
+> MIXER PFL TEST
+< 403 MIXER ERROR no headphones are set up ([pfl] in default.toml)
+> CLEAR PFL
+< 403 CLEAR ERROR no headphones are set up ([pfl] in default.toml)
+> INFO PFL
+< 403 INFO ERROR no headphones are set up ([pfl] in default.toml)
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null}
