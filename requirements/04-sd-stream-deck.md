@@ -36,6 +36,7 @@ A Stream Deck plugged into the computer that runs Puckspin: the XL (32 keys, 8 Ã
 | SD-28 | With this computer's microphone on (DC-95) the Announce key is held to talk, whatever SD-20's setting says. Let go, unplugged or switched off, it ends. | S | T | Implemented |
 | SD-29 | A key can be Hand over (#220): the button of the screen (DC-97), with the other shortcut's name and "Beat" or "Fade", gray without a hand-over. In the XL's standard layout it is where no key was, beside Stop now. | M | T | Implemented |
 | SD-30 | The deck editor lists, for a key with a shortcut, what its press starts and what it goes over to (#220), and sets it: the same setting as in Game type (DC-98). | M | T | Implemented |
+| SD-31 | The keys go with the game type (#88): saving one keeps the deck editor's size and keys in it, and loading it sets them; the preview says when they will change. One without keys leaves the deck as it is. A key changed is an unsaved change. | S | T | Implemented |
 
 **Verification (2026-12-19, Fedora 45):**
 - Engine unit tests (`deck/`): the layout, the key commands, the hold and the key pictures in every skin.
