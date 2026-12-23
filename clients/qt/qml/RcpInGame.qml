@@ -13,6 +13,13 @@ Rectangle {
     /// Go to another view of the app (Planning, Tracks…), on the same server.
     signal go(string view)
     property alias bar: top
+    // the shortcuts come in one after the other (#236); they take presses all the while
+    property real entering: 1
+    NumberAnimation { id: come; target: screen; property: "entering"; from: 0; to: 1; duration: 250 }
+    function enter() { if (Util.animate) come.restart() }
+    /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 140 ms.
+    function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 250 - i * Math.min(18, 110 / Math.max(1, n))) / 140)); return 1 - Math.pow(1 - q, 3) }
+    Component.onCompleted: enter()
     /// Esc closes what is open over the screen first: the arranging, as Cancel does (#255), the headphones' sliders or the
     /// score's editor (#216): true when it did.
     function escaped() {
@@ -160,6 +167,8 @@ Rectangle {
                             readonly property rect at: play.spot(addr, Qt.rect((cell % 4) * (padcol.cellW + 12), Math.floor(cell / 4) * (padcol.cellH + 12),
                                                                                 wide ? 2 * padcol.cellW + 12 : padcol.cellW, padcol.cellH))
                             x: at.x; y: at.y; width: at.width; height: at.height
+                            readonly property real came: screen.came(index, RcpGame.pads.count)
+                            opacity: came; transform: Translate { y: (1 - came) * 26 }
                         }
                     }
                 }
@@ -205,6 +214,8 @@ Rectangle {
                             required property int index
                             visible: index < presets.across * presets.lines
                             x: index % presets.across * (presets.w + 10); y: Math.floor(index / presets.across) * (presets.high + 10); width: presets.w; height: presets.high
+                            readonly property real came: screen.came(RcpGame.pads.count + index, RcpGame.pads.count + presets.across * presets.lines)
+                            opacity: (empty ? .55 : 1) * came; transform: Translate { y: (1 - came) * 26 }
                         }
                     }
                 }
