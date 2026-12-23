@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `a8594f9` (2026-12-23).
+The steps are written for main at `ea444c8` (2026-12-23).
 
 ## 1. Prepare once
 
