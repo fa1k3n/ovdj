@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 
 // The pictograms of the web client, drawn as strokes on a 24 × 24 grid.
 Item {
@@ -26,18 +25,5 @@ Item {
     width: size
     height: size
     visible: paths[name] !== undefined
-    Shape {
-        width: 24
-        height: 24
-        scale: ic.size / 24
-        transformOrigin: Item.TopLeft
-        ShapePath {
-            strokeColor: ic.color
-            strokeWidth: 2
-            fillColor: "transparent"
-            capStyle: ShapePath.RoundCap
-            joinStyle: ShapePath.RoundJoin
-            PathSvg { path: ic.paths[ic.name] || "" }
-        }
-    }
+    RcpIcon { size: ic.size; stroke: 2; color: ic.color; path: ic.paths[ic.name] || "" }
 }
