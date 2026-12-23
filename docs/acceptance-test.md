@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `317f4ae` (2026-12-23).
+The steps are written for main at `3a78410` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `317f4ae` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `3a78410` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -289,11 +289,14 @@ Needs: the standard game. Bottom button: **Covers**.
 4. Drag a song from the list at the left to **Penalty**. → It is added there.
 5. Drag a song and press **Esc** before you let go. → It stays where it was, and music that plays goes on.
 6. In **In-game**, start **Break music**. Go back. → The lane glows, moving bars say **PLAYING**, and the time left goes down. Pause it:
-   the bars stand still and say **PAUSED**.
-7. Stop the music. Click an empty part of the lane **Home goal**. → The lane gets a border. Press the round Play button at the top. →
+   the bars stand still and say **PAUSED**. The lane has the border: it is chosen, though you started it in In-game.
+7. Press **Space** twice. → The break music goes on, and pauses. No other lane starts. Stop the music. Click an empty part of the lane **Home goal**. → The lane gets a border. Press the round Play button at the top. →
    You hear the lane from its first song. Try the buttons next song, song before and to the start.
 8. Click another lane. → What you heard stops.
 9. Click a song and press **Delete**. → It is off the lane. It is still in the list at the left.
+10. If you have a phone or tablet paired (C1), press **Media** on it and choose the shortcut **Penalty**. On the desk, drag a song of
+    Penalty and hold it. Press **+ Add** at a song on the phone. → The song you hold stays in your hand, and the new one is at the end of
+    the lane.
 
 ### A11. The bin, and moving lanes
 
