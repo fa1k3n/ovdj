@@ -380,8 +380,10 @@ private slots:
         const int rev = client->tracksRev();
         const auto asked = [&] { return fake->lines.filter(" STREAMING TRACKS").size(); };
         fake->push("101 MEDIA\r\n{\"seq\":9,\"added\":[\"goals/new\"],\"removed\":[],\"renamed\":[]}\r\n");
-        client->send("PING");
-        QVERIFY(QTest::qWaitFor([&] { return fake->lines.last().endsWith("PING"); }, 2000));
+        // the client has heard of it when it asks for the clips again; what it asks because of it comes before this PING
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.filter(" CLS").size() == 2; }, 2000));
+        const QString ping = "REQ " + client->send("PING") + " PING";
+        QVERIFY(QTest::qWaitFor([&] { return fake->lines.contains(ping); }, 2000));
         QCOMPARE(asked(), 1);
         fake->tracks.first().replace("}", ",\"art\":\"https://i.scdn.co/image/x\"}");
         fake->push(QString("101 MEDIA\r\n{\"seq\":10,\"added\":[\"") + clip + "\"],\"removed\":[],\"renamed\":[]}\r\n");
