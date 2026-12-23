@@ -600,6 +600,10 @@ Item {
                               objectName: "padtext-" + modelData[0]; text: modelData[1]; height: 32
                               kind: RcpGame.padText === modelData[0] ? "acc" : ""
                               onClicked: RcpGame.padText = modelData[0] } } }
+                // the first-time tour (#295); never while a lane plays
+                Row { spacing: 12
+                    Btn { objectName: "btn-tour"; text: qsTr("Show the tour again"); enabled: !RcpViews.playing; onClicked: Util.showTour() }
+                    Txt { visible: RcpViews.playing; text: qsTr("Stop the music first"); px: 12; color: Rink.mute; anchors.verticalCenter: parent.verticalCenter } }
             }
         }
         }

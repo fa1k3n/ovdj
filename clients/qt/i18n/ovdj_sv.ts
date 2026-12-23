@@ -2610,6 +2610,14 @@
         <translation>Stor</translation>
     </message>
     <message>
+        <source>Show the tour again</source>
+        <translation>Visa rundturen igen</translation>
+    </message>
+    <message>
+        <source>Stop the music first</source>
+        <translation>Stoppa musiken först</translation>
+    </message>
+    <message>
         <source>%1 %2 · GPL-3.0</source>
         <translation>%1 %2 · GPL-3.0</translation>
     </message>
@@ -3635,6 +3643,229 @@
     <message>
         <source>Error %1</source>
         <translation>Fel %1</translation>
+    </message>
+</context>
+<context>
+    <name>Tour</name>
+    <message>
+        <source>connect to the server</source>
+        <translation>anslut till servern</translation>
+    </message>
+    <message>
+        <source>load the standard game type</source>
+        <translation>ladda standardmatchtypen</translation>
+    </message>
+    <message>
+        <source>put songs in the shortcuts</source>
+        <translation>lägg låtar på genvägarna</translation>
+    </message>
+    <message>
+        <source>put songs in %1</source>
+        <translation>lägg låtar på %1</translation>
+    </message>
+    <message>
+        <source>let Break music play on by itself</source>
+        <translation>låt Break music spela vidare av sig själv</translation>
+    </message>
+    <message>
+        <source>save the game</source>
+        <translation>spara matchen</translation>
+    </message>
+    <message>
+        <source>The tour is closed</source>
+        <translation>Rundturen är stängd</translation>
+    </message>
+    <message>
+        <source>What you did is kept. Left to do: %1.</source>
+        <translation>Det du har gjort är sparat. Kvar att göra: %1.</translation>
+    </message>
+    <message>
+        <source>Everything is ready to use.</source>
+        <translation>Allt är klart att använda.</translation>
+    </message>
+    <message>
+        <source>To finish it later: Setup › Look › Show the tour again.</source>
+        <translation>Gör klart den senare: Ställ in › Utseende › Visa rundturen igen.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Welcome to %1</source>
+        <translation>Välkommen till %1</translation>
+    </message>
+    <message>
+        <source>The server plays the music in the arena. This is the desk, where you press.</source>
+        <translation>Servern spelar musiken i arenan. Det här är pulten, där du trycker.</translation>
+    </message>
+    <message>
+        <source>They are connected: it says so up here.</source>
+        <translation>De är anslutna: det står här uppe.</translation>
+    </message>
+    <message>
+        <source>They are not connected yet. Write the server's address here, or pair this computer with it.</source>
+        <translation>De är inte anslutna än. Skriv serverns adress här, eller parkoppla datorn med den.</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Nästa</translation>
+    </message>
+    <message>
+        <source>The shortcuts</source>
+        <translation>Genvägarna</translation>
+    </message>
+    <message>
+        <source>A game type is a set of shortcuts. The standard one has both goals, penalty, break music and intermission. Load it to begin.</source>
+        <translation>En matchtyp är en uppsättning genvägar. Standardtypen har båda målen, utvisning, avbrottsmusik och periodpaus. Ladda den för att börja.</translation>
+    </message>
+    <message>
+        <source>These are the shortcuts of your game type: one for each thing that happens in a game.</source>
+        <translation>Det här är genvägarna i din matchtyp: en för varje sak som händer i en match.</translation>
+    </message>
+    <message>
+        <source>Load it</source>
+        <translation>Ladda den</translation>
+    </message>
+    <message>
+        <source>Put songs in them</source>
+        <translation>Lägg låtar på dem</translation>
+    </message>
+    <message>
+        <source>Each shortcut has a lane of songs. Click a lane, then a song, and press E. Or right-click the song and choose the lane.</source>
+        <translation>Varje genväg har ett spår med låtar. Klicka på ett spår, sedan på en låt, och tryck E. Eller högerklicka på låten och välj spåret.</translation>
+    </message>
+    <message>
+        <source>There are no songs in the music folder yet. Those you put there show here, on the left.</source>
+        <translation>Det finns inga låtar i musikmappen än. De du lägger dit visas här till vänster.</translation>
+    </message>
+    <message>
+        <source>Try it. The tour fills the ones you leave empty: %1.</source>
+        <translation>Prova. Rundturen fyller dem du lämnar tomma: %1.</translation>
+    </message>
+    <message>
+        <source>All of the main ones have songs.</source>
+        <translation>Alla de viktigaste har låtar.</translation>
+    </message>
+    <message>
+        <source>Fill the rest</source>
+        <translation>Fyll resten</translation>
+    </message>
+    <message>
+        <source>During the game</source>
+        <translation>Under matchen</translation>
+    </message>
+    <message>
+        <source>Press a shortcut and its song plays. Press it again to stop. Space does the same for the one that plays.</source>
+        <translation>Tryck på en genväg så spelas dess låt. Tryck igen för att stoppa. Mellanslag gör samma sak för den som spelar.</translation>
+    </message>
+    <message>
+        <source>Stop music fades out. Stop now is silent at once. Try them when the tour is over.</source>
+        <translation>Stoppa musiken tonar ut. Stoppa nu tystar genast. Prova dem när rundturen är klar.</translation>
+    </message>
+    <message>
+        <source>The set list</source>
+        <translation>Låtlistan</translation>
+    </message>
+    <message>
+        <source>Each shortcut has its songs in a row, in the order they play. Its switches say if it plays on by itself, takes songs at random, or starts over.</source>
+        <translation>Varje genväg har sina låtar på rad, i den ordning de spelas. Knapparna säger om den spelar vidare av sig själv, tar låtar slumpvis eller börjar om.</translation>
+    </message>
+    <message>
+        <source>Break music plays on by itself.</source>
+        <translation>Break music spelar vidare av sig själv.</translation>
+    </message>
+    <message>
+        <source>Save the game</source>
+        <translation>Spara matchen</translation>
+    </message>
+    <message>
+        <source>The game is saved as %1. Load it here another day.</source>
+        <translation>Matchen är sparad som %1. Ladda den här en annan dag.</translation>
+    </message>
+    <message>
+        <source>This game is %1. Save what you changed.</source>
+        <translation>Den här matchen är %1. Spara det du har ändrat.</translation>
+    </message>
+    <message>
+        <source>A saved game keeps the shortcuts and their songs. Give it a name.</source>
+        <translation>En sparad match behåller genvägarna och deras låtar. Ge den ett namn.</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Write a name first.</source>
+        <translation>Skriv ett namn först.</translation>
+    </message>
+    <message>
+        <source>Almost ready</source>
+        <translation>Nästan klart</translation>
+    </message>
+    <message>
+        <source>Ready to use</source>
+        <translation>Klart att använda</translation>
+    </message>
+    <message>
+        <source>Left to do: %1.</source>
+        <translation>Kvar att göra: %1.</translation>
+    </message>
+    <message>
+        <source>In Setup you find the sound, the Stream Deck and the Spotify login. The same server also has a screen for a phone or a tablet, in its browser.</source>
+        <translation>I Ställ in finns ljudet, Stream Deck och inloggningen till Spotify. Samma server har också en skärm för telefon eller platta, i dess webbläsare.</translation>
+    </message>
+    <message>
+        <source>See this again: Setup › Look › Show the tour again.</source>
+        <translation>Se det här igen: Ställ in › Utseende › Visa rundturen igen.</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>There are no songs in the music folder yet, so these are still empty: %1.</source>
+        <translation>Det finns inga låtar i musikmappen än, så de här är fortfarande tomma: %1.</translation>
+    </message>
+    <message>
+        <source>The server has no music folder, so the tour put its demo clips in %1. They are only names and make no sound.</source>
+        <translation>Servern har ingen musikmapp, så rundturen lade dess demoklipp på %1. De är bara namn och låter inte.</translation>
+    </message>
+    <message>
+        <source>The tour put songs from the music folder in %1.</source>
+        <translation>Rundturen lade låtar från musikmappen på %1.</translation>
+    </message>
+    <message>
+        <source>The tour closes while music plays. Setup › Look › Show the tour again.</source>
+        <translation>Rundturen stängs medan musik spelas. Ställ in › Utseende › Visa rundturen igen.</translation>
+    </message>
+    <message>
+        <source>There is a game called %1 already. Write another name.</source>
+        <translation>Det finns redan en match som heter %1. Skriv ett annat namn.</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 av %2</translation>
+    </message>
+    <message>
+        <source>My first game</source>
+        <translation>Min första match</translation>
+    </message>
+    <message>
+        <source>Next works when the server is connected.</source>
+        <translation>Nästa går att trycka på när servern är ansluten.</translation>
+    </message>
+    <message>
+        <source>Open the guide</source>
+        <translation>Öppna guiden</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Hoppa över</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
     </message>
 </context>
 <context>

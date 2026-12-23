@@ -24,6 +24,7 @@ Settings::Settings(QObject *parent)
     if (!skins().contains(m_skin))
         m_skin = m_skin == "solarized-light" ? "light" : "dark";
     m_fullScreen = m_store.value("full-screen", false).toBool();
+    m_tourSeen = m_store.value("tour-seen", false).toBool();
     m_covers = m_store.value("covers", true).toBool();
     m_timeline = m_store.value("timeline", false).toBool();
     m_library = m_store.value("library", true).toBool();
@@ -81,6 +82,14 @@ void Settings::setFullScreen(bool on) {
     m_fullScreen = on;
     m_store.setValue("full-screen", on);
     emit fullScreenChanged();
+}
+
+void Settings::setTourSeen(bool on) {
+    if (on == m_tourSeen)
+        return;
+    m_tourSeen = on;
+    m_store.setValue("tour-seen", on);
+    emit tourSeenChanged();
 }
 
 void Settings::setCovers(bool on) {

@@ -12,6 +12,8 @@ class Util : public QObject {
     Q_PROPERTY(QString lastOpened READ lastOpened NOTIFY opened)
     /// The splash at start (#131): off when tests drive the app, unless they ask for it (--splash).
     Q_PROPERTY(bool splash MEMBER splash CONSTANT)
+    /// The first-time tour (#295) may start by itself: off when tests drive the app, unless they ask for it (--tour).
+    Q_PROPERTY(bool tour MEMBER tour CONSTANT)
     /// Pages move when they are changed (#236): not when the system is set to reduce animation, nor in tests that do not ask.
     Q_PROPERTY(bool animate READ animate NOTIFY animateChanged)
 public:
@@ -22,6 +24,7 @@ public:
     QString lastOpened() const { return m_lastOpened; }
     bool browser = true;
     bool splash = true;
+    bool tour = true;
     bool animate() const { return m_animate; }
     /// Follow the system's setting for animations from now on.
     void followMotion();
@@ -46,6 +49,8 @@ public:
     Q_INVOKABLE static double contrast(const QColor &a, const QColor &b);
 
 signals:
+    /// Setup › Look asks for the first-time tour (#295).
+    void showTour();
     void opened();
     void animateChanged();
 
