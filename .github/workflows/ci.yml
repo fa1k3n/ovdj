@@ -156,6 +156,8 @@ jobs:
         run: >
           dnf -y -q install git tar zstd cargo rust clippy rustfmt gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
+      - name: What latency is compared with (#274)
+        run: python3 bench/latency/test_measure.py
       - name: rustfmt
         run: cargo fmt --all --check
       - uses: actions/cache/restore@v4

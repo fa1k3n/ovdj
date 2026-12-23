@@ -480,7 +480,8 @@ Item {
                 anchors.top: abBar.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom
                 width: parent.width
                 under: help.visible ? help.height + 12 : 0
-                song: v.picked; length: v.length; start: v.own.in; end: v.own.out; db: v.db
+                song: v.picked; length: v.length; start: v.own.in; end: v.own.out; db: v.db; levels: RcpViews.levels[v.picked] || []
+                onPoints: all => RcpViews.setLevels(v.picked, all)
                 at: v.at; going: v.previewing
                 tall: AppSettings.songHeight
                 onPut: s => { v.forceActiveFocus(); v.put(s) }
@@ -501,8 +502,8 @@ Item {
                 font.family: Rink.font; font.pixelSize: 13; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.2
                 textFormat: Text.StyledText // our own words alone, never a song's (DC-13)
                 function key(k) { return "<b><font color=\"" + Rink.strong + "\">" + k + "</font></b>" }
-                text: qsTr("Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane chosen.")
-                      .arg(key("I")).arg(key("O")).arg(key("Alt")).arg(key("E"))
+                text: qsTr("Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level: a click on it makes a point to drag, %5 takes it away. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane chosen.")
+                      .arg(key("I")).arg(key("O")).arg(key("Alt")).arg(key("E")).arg(key("Delete"))
             }
         }
     }
@@ -514,7 +515,7 @@ Item {
         visible: v.held
         x: v.hand.x - 24; y: v.hand.y + 10; z: 100; width: 232; height: 46; radius: 8; rotation: -2
         color: Rink.mix(Rink.acc, RcpLook.bg, .25); opacity: .95; border.width: 1; border.color: Rink.acc
-        Wave { x: 9; y: 4; width: parent.width - 18; height: 18; song: v.held ? v.picked : ""; from: wave.a; to: wave.b; tint: Rink.acc; gain: Math.pow(10, v.db / 20) }
+        Wave { x: 9; y: 4; width: parent.width - 18; height: 18; song: v.held ? v.picked : ""; from: wave.a; to: wave.b; tint: Rink.acc; gain: Math.pow(10, v.db / 20); levels: wave.pts }
         Txt { id: held1; x: 9; y: 23; width: parent.width - 18; height: 18; px: 12; num: true; color: Rink.strong; elide: Text.ElideMiddle
               text: (v.song ? v.song.title : "") + " · " + Util.fmt1(wave.a) + " – " + Util.fmt1(wave.b) }
     }

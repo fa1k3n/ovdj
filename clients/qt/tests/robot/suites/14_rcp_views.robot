@@ -892,7 +892,7 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     RCP Log Should Contain    → PLAY 1-60 goals/rock-the-rink SEEK 0 PREVIEW
     Text Should Be    media-play    Pause
     Should Be Visible    playhead
-    Click    track-line
+    Click    track-line    down=.8
     RCP Log Should Contain    → CALL 1-60 SEEK 47
     Text Should Contain    media-time    0:4
     # O where it plays now: it plays on
@@ -1015,7 +1015,7 @@ The Times Are Typed In Media
     Text Should Contain    toast    A time is written as
     Item Property Should Be    media-in    text    0:21.5
     # I after Out: that one goes
-    Click    track-line    at=.8
+    Click    track-line    at=.8    down=.8
     Press Key    I    item=view-tracks
     RCP Log Should Contain    OUT NONE
     Text Should Contain    start-value    In 1:1
@@ -1039,7 +1039,7 @@ What Is Heard In Media Stops Where The Part Ends
     Text Should Be    media-play    Play    timeout=4s
     Text Should Be    media-time    0:10.0
     # from after it, it plays on
-    Click    track-line    at=.5
+    Click    track-line    at=.5    down=.8
     Press Key    Space    item=view-tracks
     Text Should Be    media-play    Pause
     Keyword Should Keep Succeeding    1s    Text Should Be    media-play    Pause
@@ -1217,6 +1217,39 @@ A Song Has Its Own Level
     Double Click    media-level
     RCP Log Should Contain    → GAIN goals/rock-the-rink NONE
     Text Should Be    media-level    0 dB
+
+A Level Moves Between Points On Its Line
+    [Tags]    DC-107    RP-145
+    Go To    tracks
+    Type Into    media-search    rink
+    Click    media-song-0
+    Text Should Be    edit-title    Rock The Rink
+    Text Should Be    media-level    0 dB
+    # a click on the line is a point there, and it has the ring
+    Click    track-line    at=.3
+    RCP Log Should Contain    → LEVELS goals/rock-the-rink
+    RCP Log Should Contain    101 LEVELS
+    Click    track-line    at=.5
+    Text Should Contain    level-point-1    0 dB
+    # dragged down and along
+    Drag    level-point-1    track-line    at=.45    down=.75
+    Text Should Contain    level-point-1    −
+    Text Should Contain    level-point-0    0 dB
+    Take Screenshot    level-points
+    # the arrow keys: up a tenth, with Shift a whole dB
+    ${was}=    Get Text    level-point-1
+    Press Key    Up    modifiers=shift    item=level-point-1
+    ${now}=    Get Text    level-point-1
+    Should Not Be Equal    ${was}    ${now}
+    # a click away from the line moves the playhead, as before
+    Click    track-line    at=.6    down=.9
+    Should Not Be Visible    level-point-2
+    # a double click takes a point away; without any the level is one line again
+    Double Click    level-point-1
+    Should Not Be Visible    level-point-1
+    Double Click    level-point-0
+    RCP Log Should Contain    → LEVELS goals/rock-the-rink NONE
+    Should Not Be Visible    level-point-0
 
 Media Finds Songs By Their Words Or A Link And Previews Without Changing The Lane
     [Tags]    DC-64    DC-50

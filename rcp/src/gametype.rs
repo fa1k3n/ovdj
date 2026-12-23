@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ovdj_names::PRODUCT;
 use serde_json::{Map, Value, json};
 
-use crate::core::{AUTO_MIX, Audio, Core, Cue, Lane, Points, Shape, is_spotify, streams};
+use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Lane, Points, Shape, anchors, is_spotify, streams};
 use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
 use crate::venues;
@@ -89,6 +89,8 @@ pub struct GtSong {
     pub mark: Option<String>,
     pub points: Points,
     pub gain: Option<f64>,
+    /// The points between which its level moves (#133).
+    pub levels: Anchors,
     /// It was heard at home in a version of another length: its points are not right for the file.
     pub check: bool,
 }
@@ -202,7 +204,7 @@ pub fn parse(text: &str) -> Result<GameType, String> {
 
 fn song(v: &Value) -> Option<(String, GtSong)> {
     let o = v.as_object()?;
-    if o.keys().any(|k| !["clip", "title", "length", "mark", "in", "out", "db", "check"].contains(&k.as_str())) {
+    if o.keys().any(|k| !["clip", "title", "length", "mark", "in", "out", "db", "levels", "check"].contains(&k.as_str())) {
         return None;
     }
     let text = |k: &str, most: usize| match o.get(k) {
@@ -222,11 +224,21 @@ fn song(v: &Value) -> Option<(String, GtSong)> {
         None | Some(Value::Null) => None,
         Some(v) => Some((v.as_f64().filter(|g| (GAIN_MIN..=GAIN_MAX).contains(g))? * 10.0).round() / 10.0),
     };
+    let levels = match o.get("levels") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(v) => {
+            let point = |p: &Value| match p.as_array().map(Vec::as_slice) {
+                Some([ms, db]) => Some((ms.as_u64()?, db.as_f64()?)),
+                _ => None,
+            };
+            anchors(v.as_array()?.iter().map(point).collect::<Option<_>>()?)?
+        }
+    };
     let check = match o.get("check") {
         None | Some(Value::Null) => false,
         Some(v) => v.as_bool()?,
     };
-    Some((clip, GtSong { title: text("title", 300)?, length: ms("length")?, mark: text("mark", 64)?, points, gain, check }))
+    Some((clip, GtSong { title: text("title", 300)?, length: ms("length")?, mark: text("mark", 64)?, points, gain, levels, check }))
 }
 
 fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
@@ -428,6 +440,7 @@ pub fn to_json(gt: &GameType) -> Value {
                 [("title", s.title.clone().map(Value::from)), ("length", s.length.map(Value::from)), ("mark", s.mark.clone().map(Value::from))]
                     .into_iter()
                     .chain([("in", s.points.start.map(Value::from)), ("out", s.points.end.map(Value::from)), ("db", s.gain.map(Value::from))])
+                    .chain([("levels", (!s.levels.is_empty()).then(|| json!(s.levels)))])
                     .chain([("check", s.check.then_some(Value::Bool(true)))])
             {
                 if let Some(x) = x {
@@ -517,11 +530,12 @@ fn songs_of(core: &Core, lanes: &mut [GtLane]) -> BTreeMap<String, GtSong> {
         let mark = file.and_then(|i| i.mark.clone());
         let points = core.points.get(&cue.clip).or_else(|| core.points.get(&was)).copied().unwrap_or_default();
         let gain = core.gains.get(&cue.clip).or_else(|| core.gains.get(&was)).copied();
+        let levels = core.levels.get(&cue.clip).or_else(|| core.levels.get(&was)).cloned().unwrap_or_default();
         // A file of this computer is heard as it is; the venue's by its track.
         let check = streams(&cue.clip) && mark.as_ref().is_some_and(|m| core.other.contains(m));
         songs.insert(
             cue.clip.clone(),
-            GtSong { title: file.and_then(|i| i.title.clone()), length: file.map(|i| i.length), mark, points, gain, check },
+            GtSong { title: file.and_then(|i| i.title.clone()), length: file.map(|i| i.length), mark, points, gain, levels, check },
         );
     }
     songs
@@ -532,7 +546,7 @@ fn songs_of(core: &Core, lanes: &mut [GtLane]) -> BTreeMap<String, GtSong> {
 struct Arrived {
     lanes: Vec<GtLane>,
     /// The songs' own points and levels that count here.
-    set: Vec<(String, Points, Option<f64>)>,
+    set: Vec<(String, Points, Option<f64>, Anchors)>,
     /// Songs whose points are to be checked, and the Spotify songs no file here covers.
     check: BTreeSet<String>,
     uncovered: BTreeSet<String>,
@@ -567,7 +581,7 @@ fn arrive(core: &Core, gt: &GameType) -> Result<Arrived, Refused> {
         if is_spotify(clip) {
             if !at_home {
                 a.uncovered.insert(clip.into());
-                a.set.push((clip.into(), s.points, s.gain));
+                a.set.push((clip.into(), s.points, s.gain, s.levels.clone()));
             }
             continue;
         }
@@ -577,8 +591,8 @@ fn arrive(core: &Core, gt: &GameType) -> Result<Arrived, Refused> {
         }
         let agrees = !s.check && s.length.is_none_or(|ms| ms.abs_diff(core.media[&to].length) <= AGREE);
         if agrees {
-            a.set.push((to.clone(), s.points, s.gain));
-        } else if s.points != Points::default() || s.gain.is_some() {
+            a.set.push((to.clone(), s.points, s.gain, s.levels.clone()));
+        } else if s.points != Points::default() || s.gain.is_some() || !s.levels.is_empty() {
             a.check.insert(to.clone());
         }
         now.insert(clip, (to, agrees));
@@ -782,13 +796,17 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     }
     let mut marked: BTreeSet<String> = plan.uncovered.symmetric_difference(&core.uncovered).cloned().collect();
     core.uncovered = plan.uncovered;
-    for (clip, points, gain) in plan.set {
+    for (clip, points, gain, levels) in plan.set {
         if points != Points::default() {
             core.points.insert(clip.clone(), points);
         }
         if let Some(g) = gain {
             core.gains.insert(clip.clone(), g);
             audio.push(Audio::Gain { clip: clip.clone(), db: Some(g) });
+        }
+        if !levels.is_empty() {
+            core.levels.insert(clip.clone(), levels.clone());
+            audio.push(Audio::Levels { clip: clip.clone(), points: levels });
         }
         if core.check.remove(&clip) {
             marked.insert(clip);

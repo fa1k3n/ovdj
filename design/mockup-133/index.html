@@ -1,0 +1,38 @@
+<!DOCTYPE html><meta charset="utf-8"><title>#133: a level that moves within a song</title>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/rcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/rcp-web/fonts/Barlow-Bold.ttf)}
+*{margin:0}body{background:#0d1f26;font-family:Barlow}
+.win{position:relative;width:1366px;height:768px;background:url(media.png)}
+svg{position:absolute;left:671px;top:236px}text{font:700 12px Barlow}
+.help{position:absolute;left:671px;top:648px;width:659px;height:62px;background:#11272f;color:#9ab0b5;font-size:13px;line-height:1.45}.help b{color:#eef3f4}
+.lev{position:absolute;left:1252px;top:171px;width:78px;height:28px;box-sizing:border-box;border:1px solid #2a4a53;border-radius:9px;background:#173a40;color:#eef3f4;font-weight:700;font-size:14px;padding:5px 7px}
+</style>
+<div class="win"><div class="lev">0 dB</div><svg width="659" height="351" id="s"></svg>
+<div class="help">The yellow line is the level. <b>Click on it</b> for a point, and drag the point up, down and along: the level follows while the song plays. <b>Delete</b> or a double click takes a point away. The line itself, dragged between points, moves the whole level.</div></div>
+<script>
+const s = document.getElementById("s"), W = 659, H = 351, mid = H / 2, reach = mid - 34
+const y = db => mid - (db >= 0 ? db / 10 : db / 20) * reach
+const pts = [[190, 0], [250, -11], [395, -11], [440, 4]], hot = 2
+const at = x => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; ++i) if (x <= pts[i][0]) { const [a, b] = pts[i - 1], [c, d] = pts[i]; return b + (d - b) * (x - a) / (c - a) } return pts.at(-1)[1] }
+let o = `<rect width="${W}" height="${H}" rx="8" fill="#173a40"/><rect x="117" width="437" height="${H}" fill="#5fe0d4" opacity=".14"/>`
+let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647
+for (let x = 1; x < W; x += 3) {
+  const h = Math.max(2, Math.min(1, (.42 + .3 * rnd()) * Math.pow(10, at(x) / 20)) * (H - 56))
+  o += `<rect x="${x}" y="${mid - h / 2}" width="2" height="${h}" fill="#5fe0d4" opacity="${x < 117 || x > 554 ? .3 : 1}"/>`
+}
+o += `<rect x="362" width="2" height="${H}" fill="#eef3f4"/>`
+const line = [[0, pts[0][1]], ...pts, [W, pts.at(-1)[1]]].map(([x, d]) => x + "," + y(d)).join(" ")
+o += `<polyline points="${line}" fill="none" stroke="#0d1f26" stroke-width="5" opacity=".6"/><polyline points="${line}" fill="none" stroke="#f6dc85" stroke-width="2"/>`
+for (const [x, t, w] of [[109, "In 0:21.5", 60], [554, "Out 0:39.0", 68]]) {
+  o += `<rect x="${x}" width="8" height="${H}" rx="4" fill="#f2c84b"/><rect x="${x === 109 ? 117 : 554 - w}" width="${w}" height="20" rx="5" fill="#f2c84b"/><text x="${x === 109 ? 124 : 561 - w}" y="14" fill="#0d1f26">${t}</text>`
+}
+pts.forEach(([x, d], i) => {
+  const on = i === hot
+  if (on) o += `<circle cx="${x}" cy="${y(d)}" r="11" fill="none" stroke="#eef3f4" stroke-width="2"/>`
+  o += `<circle cx="${x}" cy="${y(d)}" r="${on ? 7 : 6}" fill="#f6dc85" stroke="#0d1f26" stroke-width="2"/>`
+  if (on) o += `<rect x="${x - 58}" y="${y(d) + 17}" width="116" height="22" rx="11" fill="#f6dc85"/><text x="${x}" y="${y(d) + 32}" text-anchor="middle" fill="#0f2128">−11.0 dB · 0:32.8</text>`
+})
+o += `<rect x="12" y="${y(0) - 11}" width="46" height="22" rx="11" fill="#f6dc85"/><text x="35" y="${y(0) + 4}" text-anchor="middle" fill="#0f2128">0 dB</text>`
+s.innerHTML = o
+</script>

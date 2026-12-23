@@ -337,6 +337,7 @@ impl Hub {
         self.core.points = st.points;
         (self.core.check, self.core.uncovered) = (st.check, st.uncovered);
         audio.extend(state::apply_gains(&mut self.core, &st.gains));
+        audio.extend(state::apply_levels(&mut self.core, st.levels));
         audio.extend(state::apply_show(&mut self.core, &st.show));
         state::apply_match(&mut self.game, &st.show.match_);
         // Without any saved, they stay as the server was started (`default.toml`, `--ovr`).
@@ -405,6 +406,7 @@ impl Hub {
             ovr: None,
             points: self.core.points.clone(),
             gains: self.core.gains.clone(),
+            levels: self.core.levels.clone(),
             check: self.core.check.clone(),
             uncovered: self.core.uncovered.clone(),
             show: self.show(),
@@ -1212,6 +1214,7 @@ impl Hub {
                 Audio::Start { lane, clip, from, fade_in } => Audio::Start { lane, clip: own(clip), from, fade_in },
                 Audio::Cue { lane, clip, from } => Audio::Cue { lane, clip: own(clip), from },
                 Audio::Gain { clip, db } => Audio::Gain { clip: own(clip), db },
+                Audio::Levels { clip, points } => Audio::Levels { clip: own(clip), points },
                 a => a,
             })
             .collect()
