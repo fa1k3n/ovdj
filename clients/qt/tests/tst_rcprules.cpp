@@ -58,7 +58,21 @@ private slots:
         QVERIFY(hearJoinCommands("PFL", lane, 4, length).isEmpty()); // Spotify's
         QVERIFY(hearJoinCommands("PFL", lane, 5, length).isEmpty()); // waits for a press
         QVERIFY(hearJoinCommands("PFL", lane, 1, length).isEmpty());
-        // a lane that goes on by itself: its own crossfade
+        // a lane that plays on by itself goes on past the mix, with its own crossfade, and with LOOP round to the songs before (#227)
+        QJsonObject by = J(R"({"auto":true,"mix":3000,"background":{"clip":"b","place":1},"waiting":[{"clip":"c","place":2},
+            {"clip":"gone","place":3,"missing":true},{"clip":"d","place":4,"auto":true,"mix":500}]})");
+        QCOMPARE(hearCommands("PFL", by, 2, -1), QStringList({"CLEAR PFL", "LOADBG PFL c SEEK 0", "LOADBG PFL d SEEK 0 AUTO MIX 500", "PLAY PFL"}));
+        by["loop"] = true;
+        QCOMPARE(hearCommands("PFL", by, 2, -1), QStringList({"CLEAR PFL", "LOADBG PFL c SEEK 0", "LOADBG PFL d SEEK 0 AUTO MIX 500", "LOADBG PFL b SEEK 0 AUTO MIX 3000", "PLAY PFL"}));
+        by["auto"] = false; // each song waits for a press
+        QCOMPARE(hearCommands("PFL", by, 1, -1), QStringList({"CLEAR PFL", "LOADBG PFL b SEEK 0", "PLAY PFL"}));
+        QJsonArray many;
+        for (int i = 2; i < 60; ++i)
+            many << QJsonObject{{"clip", "c"}, {"place", i}};
+        by["auto"] = true;
+        by["waiting"] = many;
+        QCOMPARE(hearCommands("PFL", by, 1, -1).size(), 14); // twelve songs, CLEAR and PLAY
+        // its own crossfade at a transition
         const QJsonObject on = J(R"({"auto":true,"mix":3000,"background":{"clip":"b","place":1},"waiting":[{"clip":"c","place":2}]})");
         QCOMPARE(hearJoinCommands("PFL", on, 2, length), QStringList({"CLEAR PFL", "LOADBG PFL b SEEK 61000 LENGTH 9000", "LOADBG PFL c SEEK 0 LENGTH 9000 AUTO MIX 3000", "PLAY PFL"}));
     }
