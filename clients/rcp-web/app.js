@@ -157,6 +157,38 @@ function stopCommands(channels) {
   return stoppableLanes(channels).map(a => `STOP ${a} MIX 800`);
 }
 
+/**
+ * One lane going over to another (#220, `LANE SET addr THEN to …`), as the desk says it (clients/qt rcprules.cpp): the other lane
+ * (`to`, `name`), whether it is on the beat (two songs that do not fit cross over as any other), whether the other has a song
+ * (`can`), and the button's line (`says`). Null without a hand-over.
+ */
+function handOverOf(addr, channels) {
+  const at = a => { const [c, l] = String(a).split('-'); return ((channels[c] || {}).layers || {})[l] || {}; };
+  const { then, match } = at(addr);
+  if (!then) return null;
+  const other = at(then.lane), name = other.name || then.lane;
+  const can = !!(other.foreground || other.suspended || [other.background, ...(other.waiting || [])].some(c => c && c.clip && !c.missing));
+  const beat = 'beat' in then, onBeat = beat && match === 'ON';
+  const how = !beat ? (then.mix ? 'a crossfade' : 'at once') : onBeat ? 'on the beat' : !match ? 'on the beat if the songs fit'
+    : 'a crossfade: ' + ({ TEMPO: 'tempos too far apart', SPOTIFY: 'from Spotify' }[match] || 'no beats known');
+  return { addr, to: then.lane, name, onBeat, can, says: can ? `To ${name}, ${how}` : `${name} has no song to play` };
+}
+/** What a press of Hand over does now: of the lanes that play, the one on top that can; else `can` is false and `says` why. */
+function handsOver(channels) {
+  let none = { can: false, says: 'Nothing plays' };
+  for (const c of Object.keys(channels || {}).sort((a, b) => a - b)) {
+    const layers = (channels[c] && channels[c].layers) || {};
+    for (const l of Object.keys(layers).sort((a, b) => b - a)) {
+      const fg = layers[l].foreground;
+      if (fg ? fg.paused || fg.preview : !('delay' in layers[l])) continue;
+      const h = handOverOf(`${c}-${l}`, channels);
+      if (h && h.can) return h;
+      if (!none.addr) none = h || { can: false, says: 'No hand-over set' };
+    }
+  }
+  return none;
+}
+
 /** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
 function padCommand(state, addr, lane) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}${alongside(lane)}`;
@@ -383,7 +415,7 @@ function standbyPlan(channels) {
 if (typeof module !== 'undefined') {
   module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, SLOT_MIN, SLOT_MAX };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
@@ -398,6 +430,7 @@ function main() {
     ovr: {},               // {on, game, polling, connected, last_update}: the server's OVR connection (#40)
     events: new Map(),     // id → MATCH event, kept in the order given
     seen: new Map(),       // id → assist count first seen, for "ASSIST ADDED"
+    from: {},              // "1-60" → when a song told of before it begins does
     pos: {},               // "1-60" → {pos, at, length, running}
     duck: {},              // channel → the DUCK level last given in a MIXER event (INFO gives the level mid-fade)
     clips: [],             // [{clip, length}] from CLS
@@ -726,7 +759,8 @@ function main() {
       for (const [c, ch] of Object.entries(S.channels)) {
         for (const [l, lane] of Object.entries(ch.layers || {})) {
           const fg = lane.foreground || lane.suspended;
-          if (fg) S.pos[`${c}-${l}`] = { pos: fg.position || 0, at: now, length: fg.length || 0, running: !!lane.foreground && !lane.foreground.paused };
+          // one told of a moment before it begins (`in`) stands still until then
+          if (fg) S.pos[`${c}-${l}`] = { pos: fg.position || 0, at: Math.max(now, S.from[`${c}-${l}`] || 0), length: fg.length || 0, running: !!lane.foreground && !lane.foreground.paused };
         }
       }
     }
@@ -758,7 +792,10 @@ function main() {
   }
 
   function onEvent(name, b) {
+    if (name === 'PLAY' || name === 'RESUME') S.from[b.layer] = Date.now() + (b.in || 0);   // the lanes are read again below
     switch (name) {
+      // what did not start, or ended by itself, in the server's words
+      case 'WARNING': toast(b.message); return;
       case 'TIME': {
         const p = S.pos[b.layer] || (S.pos[b.layer] = { length: 0 });
         p.pos = b.position; p.at = Date.now(); p.running = true;
@@ -831,7 +868,7 @@ function main() {
   const posNow = a => {
     const p = S.pos[a];
     if (!p) return 0;
-    return p.pos + (p.running ? Date.now() - p.at : 0);
+    return p.pos + (p.running ? Math.max(0, Date.now() - p.at) : 0);
   };
   const lenOf = (a, clip) => S.pos[a]?.length || (clip && S.clipLen[clip]) || 0;
   function lanes() {
@@ -876,6 +913,8 @@ function main() {
     swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
+    handover: '<path d="M3 17c6 0 6-9 12-9h5M17 5l3 3-3 3M3 8c3 0 4.5 1.5 5.5 3"/>',
+    beat: '<path d="M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   };
   // The icon names a game type uses (rcp/src/gametype.rs ICONS) that are drawn with another pictogram.
@@ -981,6 +1020,7 @@ function main() {
     if (note && $('nosetup').dataset.k !== nsHtml) { $('nosetup').innerHTML = nsHtml; $('nosetup').dataset.k = nsHtml; }
     drawPads();
     drawAnn();
+    drawOver();
     drawEdit();
     drawSheet();
     if (setup) drawSetup();
@@ -1050,14 +1090,17 @@ function main() {
     if (x && x.cmds.length) sendAll(x.cmds, b.textContent, b.dataset.key);
   });
 
-  function padHtml(x, wide) {
+  function padHtml(x, wide, now) {
     const v = laneView(x), name = x.lane.name || 'Shortcut';
+    // what it goes over to (#220), and the one the song that plays goes over to: made ready, not heard yet
+    const over = handOverOf(x.addr, S.channels), next = now.can && now.to === x.addr && v.st !== 'playing';
+    const goes = over ? `<span class="then" title="${esc(over.says)}">${svg('handover', 16)}<i>${esc(over.name)}</i>${over.onBeat ? svg('beat', 14) : ''}</span>` : '';
     const [ic, col] = lookOf(x.lane, slotIcon);
-    const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
+    const label = next ? '<span class="st nx">NEXT</span>' : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${art(v.clip)}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}" title="${v.st === 'playing' ? 'Tap to stop' : ''}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>
-      <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : 'Nothing cued')}</span></button>`;
+      <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : 'Nothing cued')}</span>${goes}</button>`;
   }
 
   function presetHtml(x) {
@@ -1072,7 +1115,8 @@ function main() {
   let padsKey = '';
   function drawPads() {
     const slots = slotLanes(), pre = presetLanes();
-    const html = slots.map((x, i) => padHtml(x, i === 0)).join('');
+    const over = handsOver(S.channels);
+    const html = slots.map((x, i) => padHtml(x, i === 0, over)).join('');
     const phtml = pre.map(presetHtml).join('');
     // Drawn only when something changed, so a press in progress is not lost.
     if (html + phtml !== padsKey) { morph($('pads'), html); morph($('presets'), phtml); padsKey = html + phtml; }
@@ -1105,6 +1149,15 @@ function main() {
     [...row.children].forEach((el, i) => { el.hidden = i >= L.across; });
     // Announce is never taller than the slot pads; the slider and the stops sit right under it.
     $('ann').style.maxHeight = Math.max(110, L.slotH) + 'px';
+  }
+
+  /** Hand over (#220): gray without one, else to which lane and how. */
+  function drawOver() {
+    const h = handsOver(S.channels), el = $('over');
+    if (ND.has('over') && ND.get('over').cmd !== `PLAY ${h.addr} THEN`) ND.delete('over');
+    el.disabled = !h.can;
+    const html = `<b>${svg(h.onBeat ? 'beat' : 'handover', 23)}Hand over</b><span>${esc(h.says)}</span>`;
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   }
 
   function drawAnn() {
@@ -1435,6 +1488,7 @@ function main() {
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
   /** A press again sends a button's undelivered commands again too (same REQ id), even for lanes that stopped since. */
   const withUndelivered = (key, cmds) => stopOrder([...[...ND].filter(([k]) => k.startsWith(key + '#')).map(([, v]) => v.cmd), ...cmds]);
+  $('over').onclick = () => { const h = handsOver(S.channels); if (h.can) act(`PLAY ${h.addr} THEN`, 'Hand over', 'over'); };
   $('stop').onclick = () => { for (const c of withUndelivered('stop', stopCommands(S.channels))) act(c, 'Stop music', markOf('stop', c)); };
   $('stopnow').onclick = () => { for (const c of withUndelivered('stopnow', stopNowCommands(S.channels))) act(c, 'Stop now', markOf('stopnow', c)); };
   $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? 'Pause' : 'Resume', 'pause'); };

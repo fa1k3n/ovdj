@@ -35,6 +35,48 @@ private slots:
         QCOMPARE(announceCommands(ducked, 20), QStringList({"MIXER 1 DUCK 1.0 800", "MIXER 2 DUCK 1.0 800"}));
     }
 
+    /// DC-97: which lane goes over to another at a press of Hand over, and what is said of how.
+    void whatHandsOver() {
+        const auto channels = [](const char *home, const char *rest = R"("background":{"clip":"b"})", const char *away = "{}") {
+            return J(qPrintable(QString(R"({"1":{"layers":{"20":{"name":"Break music",%2},"50":%3,"60":%1}}})").arg(home, rest, away)));
+        };
+        const char *beat = R"({"name":"Home goal","foreground":{"clip":"a"},"then":{"lane":"1-20","beat":8},"match":"ON"})";
+        HandOver h = handsOver(channels(beat));
+        QVERIFY(h.can && h.beat && h.onBeat);
+        QCOMPARE(h.addr, "1-60");
+        QCOMPARE(h.to, "1-20");
+        QCOMPARE(h.name, "Break music");
+        QCOMPARE(h.says, "To Break music, on the beat");
+        const auto says = [&](const char *then) {
+            const HandOver x = handsOver(channels(qPrintable(QString(R"({"name":"Home goal","foreground":{"clip":"a"},%1})").arg(then))));
+            return x.onBeat ? "BEAT " + x.says : x.says;
+        };
+        // an ordinary crossfade, and why
+        QCOMPARE(says(R"("then":{"lane":"1-20","beat":8},"match":"TEMPO")"), "To Break music, a crossfade: tempos too far apart");
+        QCOMPARE(says(R"("then":{"lane":"1-20","beat":8},"match":"NO BEATS")"), "To Break music, a crossfade: no beats known");
+        QCOMPARE(says(R"("then":{"lane":"1-20","beat":8},"match":"SPOTIFY")"), "To Break music, a crossfade: from Spotify");
+        QCOMPARE(says(R"("then":{"lane":"1-20","beat":8})"), "To Break music, on the beat if the songs fit");
+        QCOMPARE(says(R"("then":{"lane":"1-20","mix":4000})"), "To Break music, a crossfade");
+        QCOMPARE(says(R"("then":{"lane":"1-20","mix":0})"), "To Break music, at once");
+        // gray, and why
+        QVERIFY(!handsOver({}).can);
+        QCOMPARE(handsOver({}).says, "Nothing plays");
+        QCOMPARE(says(R"("then":null)"), "No hand-over set");
+        h = handsOver(channels(beat, R"("background":null)"));
+        QVERIFY(!h.can);
+        QCOMPARE(h.says, "Break music has no song to play");
+        QVERIFY(!handsOver(channels(beat, R"("background":{"clip":"b","missing":true})")).can);
+        QVERIFY(handsOver(channels(beat, R"("background":null,"suspended":{"clip":"b"})")).can);
+        QVERIFY(!handsOver(channels(R"({"foreground":{"clip":"a","paused":true},"then":{"lane":"1-20","mix":0}})")).can);
+        QVERIFY(!handsOver(channels(R"({"foreground":{"clip":"a","preview":true},"then":{"lane":"1-20","mix":0}})")).can);
+        QVERIFY(!handsOver(channels(R"({"background":{"clip":"a"},"then":{"lane":"1-20","mix":0}})")).can);
+        // in the pause before a song that starts by itself it can too
+        QVERIFY(handsOver(channels(R"({"delay":500,"then":{"lane":"1-20","mix":0}})")).can);
+        // the one on top; one below it only when that has none
+        QCOMPARE(handsOver(channels(beat, R"("background":{"clip":"b"})", R"({"foreground":{"clip":"c","alongside":true},"then":{"lane":"1-20","mix":0}})")).addr, "1-60");
+        QCOMPARE(handsOver(channels(R"({"foreground":{"clip":"a"}})", R"("background":{"clip":"b"})", R"({"foreground":{"clip":"c"},"then":{"lane":"1-20","mix":0}})")).addr, "1-50");
+    }
+
     /// DC-86: what the headphones play for a lane's plan is what a press would play, on their own lane.
     void hearingAPlan() {
         const QJsonObject lane = J(R"({"auto":false,"mix":0,"starts":{"b":5000},"ends":{"b":65000},

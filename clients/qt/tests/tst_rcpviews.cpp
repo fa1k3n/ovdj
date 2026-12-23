@@ -1043,6 +1043,17 @@ private slots:
         QVERIFY(gotCommand("LANE SET 1-60 AUTO ON"));
         types->setMix("1-60", 2000);
         QVERIFY(gotCommand("LANE SET 1-60 MIX 2000"));
+        // DC-98: the hand-over and the shortcuts that start with it
+        types->setThen("1-60", "1-20", 4000, false);
+        QVERIFY(gotCommand("LANE SET 1-60 THEN 1-20 MIX 4000"));
+        types->setThen("1-60", "1-20", 16, true);
+        QVERIFY(gotCommand("LANE SET 1-60 THEN 1-20 BEAT 16"));
+        types->setThen("1-60", "", 0, false);
+        QVERIFY(gotCommand("LANE SET 1-60 THEN OFF"));
+        types->setWith("1-60", "2-20", true);
+        QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20"));
+        types->setWith("1-60", "2-20", false);
+        QVERIFY(gotCommand("LANE SET 1-60 WITH OFF"));
         types->removePad("1-60");
         QVERIFY(gotCommand("LANE REMOVE 1-60"));
         const QVariantList found = views->findSongs("rock rink", 5);
@@ -1052,6 +1063,30 @@ private slots:
         for (const char *t : {"Lioness", "lioness - lejoninnorna", "Lioness – Lejoninnorna", "own/lioness", "lejónin"})
             QCOMPARE(views->findSongs(QString::fromUtf8(t), 5).value(0).toMap().value("clip").toString(), QString::fromUtf8("own/Lioness – Lejoninnorna"));
         QVERIFY(views->findSongs("lioness rock", 5).isEmpty());
+    }
+
+    /// DC-98: what the set-up shows of a lane's hand-over, and that a change of it is a change to save.
+    void theHandOverOfALane() {
+        QCOMPARE(laneOf("1-60").value("then").toMap(), QVariantMap());
+        QJsonObject one = fake->channels["1"].toObject(), layers = one["layers"].toObject(), home = layers["60"].toObject();
+        home["then"] = QJsonObject{{"lane", "1-20"}, {"beat", 16}};
+        home["match"] = "TEMPO";
+        home["with"] = QJsonArray{"2-20"};
+        layers["60"] = home;
+        one["layers"] = layers;
+        fake->channels["1"] = one;
+        push("LANE", R"({"layer":"1-60"})");
+        QVERIFY(QTest::qWaitFor([&] { return laneOf("1-60").value("then").toMap().value("to") == "1-20"; }, 2000));
+        const QVariantMap t = laneOf("1-60").value("then").toMap();
+        QCOMPARE(t.value("name").toString(), laneOf("1-20").value("name").toString());
+        QCOMPARE(t.value("beat").toBool(), true);
+        QCOMPARE(t.value("onBeat").toBool(), false);
+        QCOMPARE(t.value("n").toInt(), 16);
+        QVERIFY(t.value("says").toString().endsWith("a crossfade: tempos too far apart"));
+        QCOMPARE(laneOf("1-60").value("with").toStringList(), QStringList{"2-20"});
+        // one more is added to those there
+        types->setWith("1-60", "1-20", true);
+        QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20 1-20"));
     }
 
     void theStandardOneAtOnceOnAnEmptyServer() {

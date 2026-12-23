@@ -187,7 +187,7 @@ Rectangle {
                 id: side
                 x: play.width - play.padL - play.sideW; y: padcol.y
                 width: play.sideW; height: play.height - y - play.padB
-                readonly property int restH: stop.height + stopNow.height + 2 * 14
+                readonly property int restH: over.height + stop.height + stopNow.height + 3 * 14
                 RcpPress {
                     id: ann
                     objectName: "rcp-announce"
@@ -230,12 +230,32 @@ Rectangle {
                         Rectangle { height: 5; radius: 3; color: RcpLook.onalert; opacity: DeskSound.micOpen ? 1 : .4; width: parent.width * Math.max(0, Math.min(1, (DeskSound.micLevel + 60) / 60)) }
                     }
                 }
+                // the song that plays goes over to another shortcut's (#220): gray without one set
+                RcpPress {
+                    id: over
+                    objectName: "rcp-handover"
+                    key: "handover"
+                    readonly property var h: RcpGame.handover
+                    property string text: h.says
+                    enabled: h.can
+                    y: ann.height + 14; width: parent.width; height: screen.small ? 64 : 80
+                    onTapped: RcpGame.handOver()
+                    Rectangle { anchors.fill: parent; radius: 13; color: over.h.can ? RcpLook.annBottom : RcpLook.panel; border.color: over.h.can ? RcpLook.acc : RcpLook.line; border.width: 1.5 }
+                    Column {
+                        anchors.centerIn: parent; spacing: 2; opacity: over.h.can ? 1 : .5
+                        Row { spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
+                            RcpIcon { objectName: "rcp-handover-icon"; name: over.h.onBeat ? "beat" : "handover"; size: 23; color: RcpLook.text; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: qsTr("Hand over"); color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.Bold } }
+                        Text { text: over.text; textFormat: Text.PlainText; color: over.h.can ? RcpLook.annsub : RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 14
+                               width: over.width - 20; wrapMode: Text.WordWrap; maximumLineCount: 2; lineHeight: .9; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; anchors.horizontalCenter: parent.horizontalCenter }
+                    }
+                }
                 RcpPress {
                     id: stop
                     objectName: "rcp-stop"
                     key: "stop"
                     property string text: "Stop music"
-                    y: ann.height + 14; width: parent.width; height: screen.small ? 84 : 96
+                    y: over.y + over.height + 14; width: parent.width; height: screen.small ? 64 : 80
                     onTapped: RcpGame.stopMusic()
                     Rectangle { anchors.fill: parent; radius: 13; color: RcpLook.panel; border.color: RcpLook.line; border.width: 1.5 }
                     Column {

@@ -387,7 +387,8 @@ Item {
                         visible: v.naming !== lane.s.addr
                         x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: dense ? 0 : 1
                         readonly property bool dense: !!lane.s.sounds && v.laneH < 88 // a line more in a low lane
-                        Txt { width: parent.width - 20; text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong }
+                        Txt { width: parent.width - (goes.visible ? 28 : 20); text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong
+                              LaneThen { id: goes; objectName: "plan-" + lane.s.addr + "-then"; then: lane.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
                         PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; most: 121
                                       readonly property string rest: (RcpGame.tick, lane.s, RcpViews.laneLeft(lane.s.addr))
                                       text: (lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "")

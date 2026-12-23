@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand } = createRequire(import.meta.url)('../app.js');
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf } = createRequire(import.meta.url)('../app.js');
 
 // RW-29: what feeds the game time and the match data (#191), said by the server or, by an older one, not.
 const said = (adapter, state) => feedText(feedOf({ gametime: { adapter, state } }, {}, 'gametime'));
@@ -67,6 +67,32 @@ assert.equal(padCommand('cued', '2-10', { name: 'Crowd SFX' }), 'PLAY 2-10');
 assert.equal(padCommand('cued', '1-70', { name: 'Horn', pad: true }), 'PLAY 1-70 ALONGSIDE');
 assert.equal(alongside({ name: 'Home goal' }), '');
 assert.equal(alongside(undefined), '');
+
+// RW-34 Hand over (#220): which lane goes over to another at a press, and what is said of how.
+{
+  const set = (home, rest = { background: { clip: 'b' } }, away = {}) =>
+    ({ 1: { layers: { 20: { name: 'Break music', ...rest }, 50: away, 60: { name: 'Home goal', foreground: { clip: 'a' }, ...home } } } });
+  const beat = { then: { lane: '1-20', beat: 8 }, match: 'ON' }, cut = { then: { lane: '1-20', mix: 0 } };
+  const h = handsOver(set(beat));
+  assert.deepEqual([h.can, h.addr, h.to, h.name, h.onBeat, h.says], [true, '1-60', '1-20', 'Break music', true, 'To Break music, on the beat']);
+  const says = home => handsOver(set(home)).says;
+  assert.equal(says({ ...beat, match: 'TEMPO' }), 'To Break music, a crossfade: tempos too far apart');
+  assert.equal(says({ ...beat, match: 'NO BEATS' }), 'To Break music, a crossfade: no beats known');
+  assert.equal(says({ ...beat, match: 'SPOTIFY' }), 'To Break music, a crossfade: from Spotify');
+  assert.equal(says({ then: beat.then }), 'To Break music, on the beat if the songs fit');
+  assert.equal(says({ then: { lane: '1-20', mix: 4000 } }), 'To Break music, a crossfade');
+  assert.equal(says(cut), 'To Break music, at once');
+  assert.deepEqual([handsOver({}).can, handsOver({}).says], [false, 'Nothing plays']);
+  assert.deepEqual([handsOver(set({})).can, says({})], [false, 'No hand-over set']);
+  assert.deepEqual([handsOver(set(beat, {})).can, handsOver(set(beat, {})).says], [false, 'Break music has no song to play']);
+  assert.equal(handsOver(set(beat, { background: { clip: 'b', missing: true } })).can, false);
+  assert.equal(handsOver(set(beat, { suspended: { clip: 'b' } })).can, true);
+  for (const f of [{ clip: 'a', paused: true }, { clip: 'a', preview: true }, null]) assert.equal(handsOver(set({ ...beat, foreground: f })).can, false);
+  assert.equal(handsOver(set({ ...cut, foreground: null, delay: 500 })).can, true);
+  assert.equal(handsOver(set(beat, undefined, { foreground: { clip: 'c' }, ...cut })).addr, '1-60', 'the one on top');
+  assert.equal(handsOver(set({}, undefined, { foreground: { clip: 'c' }, ...cut })).addr, '1-50', 'one below it only when that has none');
+  assert.equal(handOverOf('1-20', set(beat)), null);
+}
 
 // RW-21 No channels (no default.toml, #47) or no lanes: the screen says so instead of an empty page.
 assert.equal(setupNote({}), 'No channels set up — see default.toml on the server');

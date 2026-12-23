@@ -353,6 +353,65 @@ LaneView laneView(const QJsonObject &lane) {
     return {"empty", {}, {}};
 }
 
+static QJsonObject laneAt(const QJsonObject &channels, const QString &addr) {
+    return channels.value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1)).toObject();
+}
+
+static bool hasSong(const QJsonObject &lane) {
+    if (lane.value("foreground").isObject() || lane.value("suspended").isObject())
+        return true;
+    QJsonArray next = lane.value("waiting").toArray();
+    next << lane.value("background");
+    return std::any_of(next.begin(), next.end(), [](const QJsonValue &e) { return e.toObject().contains("clip") && !e.toObject().value("missing").toBool(); });
+}
+
+HandOver handOverOf(const QString &addr, const QJsonObject &channels) {
+    const QJsonObject lane = laneAt(channels, addr), then = lane.value("then").toObject();
+    HandOver h;
+    if (then.isEmpty())
+        return h;
+    h.addr = addr;
+    h.to = then.value("lane").toString();
+    const QJsonObject other = laneAt(channels, h.to);
+    h.name = other.value("name").toString(h.to);
+    h.beat = then.contains("beat");
+    h.n = then.value(h.beat ? "beat" : "mix").toInt();
+    h.can = hasSong(other);
+    const QString match = lane.value("match").toString();
+    h.onBeat = h.beat && match == "ON";
+    h.how = !h.beat              ? QString(h.n ? "a crossfade" : "at once")
+            : h.onBeat           ? "on the beat"
+            : match == "TEMPO"   ? "a crossfade: tempos too far apart"
+            : match == "SPOTIFY" ? "a crossfade: from Spotify"
+            : match.isEmpty()    ? "on the beat if the songs fit"
+                                 : "a crossfade: no beats known";
+    h.says = h.can ? QString("To %1, %2").arg(h.name, h.how) : h.name + " has no song to play";
+    return h;
+}
+
+HandOver handsOver(const QJsonObject &channels) {
+    HandOver none;
+    none.says = "Nothing plays";
+    for (const QString &c : numericKeys(channels)) {
+        const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
+        QStringList down = numericKeys(layers);
+        std::reverse(down.begin(), down.end());
+        for (const QString &l : down) {
+            const QJsonObject lane = layers.value(l).toObject(), fg = lane.value("foreground").toObject();
+            if (fg.isEmpty() ? !lane.contains("delay") : fg.value("paused").toBool() || fg.value("preview").toBool())
+                continue;
+            const HandOver h = handOverOf(c + "-" + l, channels);
+            if (h.can)
+                return h;
+            if (!h.addr.isEmpty() && none.addr.isEmpty())
+                none = h;
+            else if (none.addr.isEmpty())
+                none.says = "No hand-over set";
+        }
+    }
+    return none;
+}
+
 bool played(const QJsonObject &lane, const QString &clip) {
     if (clip.isEmpty())
         return false;

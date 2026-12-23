@@ -542,7 +542,8 @@ Item {
                     Column {
                         visible: t.naming !== row.s.addr
                         x: 16; width: 112; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                        Txt { width: parent.width; text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
+                        Txt { width: parent.width - (goes.visible ? 26 : 0); text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong
+                              LaneThen { id: goes; objectName: row.objectName + "-then"; then: row.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
                         PlayingMark { objectName: row.objectName + "-playing"; visible: !!row.s.sounds; tint: row.tint; moving: !row.s.paused; most: 117
                                       readonly property string rest: (RcpGame.tick, row.s, RcpViews.laneLeft(row.s.addr))
                                       text: (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "") }
