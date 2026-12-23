@@ -1352,21 +1352,13 @@ impl Core {
                 if streams(clip) && !self.in_arena(addr.channel) && self.arena_has_spotify() {
                     return Err(403);
                 }
-                self.free_spotify(*addr, clip, &mut fx);
-                self.lane(*addr)?.fails = 0;
                 // A preview changes nothing of the lane (#94): its SEEK is for this once, and may be past the end point.
                 let seek = match seek {
                     Some(ms) if *preview && *ms < info.length => *ms,
                     Some(_) if *preview => return Err(403),
                     _ => self.seek_for(*addr, clip, *seek, info.length)?,
                 };
-                let dip = self.dips(*addr, clip, true);
-                let mix = mix.unwrap_or(0);
-                if self.lane(*addr)?.fg.is_some() {
-                    self.end(*addr, "REPLACED", if dip { mix / 2 } else { mix }, &mut fx);
-                }
-                let fg = self.fg(*addr, clip.clone(), info.length, seek, *alongside, *preview);
-                self.start(*addr, fg, mix, dip, now, &mut fx);
+                self.play_named(*addr, clip, seek, mix.unwrap_or(0), (*alongside, *preview), now, &mut fx)?;
                 if !preview {
                     self.make_ready(*addr, &mut fx);
                 }
@@ -2628,6 +2620,35 @@ impl Core {
         Ok(())
     }
 
+    /// A song by its name on lane `a`, in the place of the one it plays; what is prepared on the lane stays.
+    #[allow(clippy::too_many_arguments)]
+    fn play_named(&mut self, a: Addr, clip: &str, seek: u64, mix: u64, (alongside, preview): (bool, bool), now: u64, fx: &mut Fx) -> Result<(), u16> {
+        let length = self.clip(clip)?.length;
+        self.free_spotify(a, clip, fx);
+        self.lane(a)?.fails = 0;
+        let dip = self.dips(a, clip, true);
+        if self.lane(a)?.fg.is_some() {
+            self.end(a, "REPLACED", if dip { mix / 2 } else { mix }, fx);
+        }
+        let fg = self.fg(a, clip.to_string(), length, seek, alongside, preview);
+        self.start(a, fg, mix, dip, now, fx);
+        Ok(())
+    }
+
+    /// The one sound of a sound effect (`PAD ON`) that holds none: its cue, else what it played last, as a tap on it plays.
+    fn sound_of(&mut self, a: Addr) -> Option<String> {
+        let lane = self.lane(a).ok().filter(|l| l.pad && l.fg.is_none())?;
+        lane.bg.as_ref().or(lane.played.first()).map(|c| c.clip.clone())
+    }
+
+    /// Can another lane's press start lane `a`: a sound effect by its sound's name, any other as when it is pressed.
+    fn joins(&mut self, a: Addr) -> bool {
+        match self.sound_of(a) {
+            Some(clip) => self.clip(&clip).is_ok(),
+            None => self.startable(a).is_ok(),
+        }
+    }
+
     /// `PLAY ch-layer`: the song it holds goes on, or its cue starts.
     fn press(&mut self, a: Addr, mix: Option<u64>, alongside: bool, now: u64, fx: &mut Fx) -> Result<(), u16> {
         // A missing clip answers 404 and stays cued, so it plays once its file is back.
@@ -2659,7 +2680,7 @@ impl Core {
         let (then, name) = (lane.then.map(|t| t.lane), lane.name.clone());
         let with: Vec<Addr> = lane.with.clone().into_iter().filter(|w| Some(*w) != then).collect();
         let (on, others): (Vec<Addr>, Vec<Addr>) = with.into_iter().partition(|w| self.lane(*w).is_ok_and(|l| l.runs()));
-        if on.is_empty() && !others.iter().any(|w| self.startable(*w).is_ok()) {
+        if on.is_empty() && !others.iter().any(|w| self.joins(*w)) {
             own?;
         }
         // A song one of them holds is not ended by another that starts first.
@@ -2685,19 +2706,27 @@ impl Core {
         }
         let mut spotify = self.sounds_spotify(a);
         for w in others {
-            let can = self.startable(w).is_ok();
+            let (can, sound) = (self.joins(w), self.sound_of(w));
             let lane = self.lane(w)?;
             if let (Some(fg), Some((_, was))) = (&mut lane.fg, holds.iter().find(|(h, _)| *h == w)) {
                 fg.alongside = *was;
             }
             let (called, pad) = (lane.name.clone(), lane.pad);
-            let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(lane.bg.as_ref().map(|c| c.clip.clone()));
+            let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(sound.clone()).or(lane.bg.as_ref().map(|c| c.clip.clone()));
             if !can {
                 fx.warnings.push(format!("{called} did not start with {name}: it has no song to play"));
             } else if spotify && clip.is_some_and(|c| streams(&c)) {
                 fx.warnings.push(format!("{called} did not start with {name}: only one Spotify song can play at a time"));
             } else {
-                self.press(w, mix, alongside || pad || channels.contains(&w.channel), now, fx)?;
+                let alongside = alongside || pad || channels.contains(&w.channel);
+                // Its cue stays, so the next press has it too.
+                if let Some(sound) = sound {
+                    let length = self.clip(&sound)?.length;
+                    let seek = self.seek_for(w, &sound, None, length)?;
+                    self.play_named(w, &sound, seek, mix.unwrap_or(0), (alongside, false), now, fx)?;
+                } else {
+                    self.press(w, mix, alongside, now, fx)?;
+                }
                 channels.push(w.channel);
                 spotify |= self.sounds_spotify(w);
             }
@@ -5135,6 +5164,30 @@ mod tests {
             run(&mut c, line, 0).unwrap();
         }
         assert_eq!(c.running(0).iter().map(|(a, _)| *a).collect::<Vec<_>>(), [at(20), at(40)]);
+    }
+
+    #[test]
+    fn a_sound_effect_started_with_a_shortcut_is_there_for_the_next_press_too() {
+        let mut c = core();
+        for line in ["LANE ADD 2-20 Horn PAD ON", "LOADBG 2-20 goals/b", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/a"] {
+            run(&mut c, line, 0).unwrap();
+        }
+        run(&mut c, "LANE SET 1-60 WITH 2-20", 0).unwrap();
+        let horn = Addr { channel: 2, layer: Some(20) };
+        for now in [0, 100_000] {
+            let fx = run(&mut c, "PLAY 1-60", now).unwrap();
+            assert!(fx.warnings.is_empty(), "{:?}", fx.warnings);
+            assert!(fx.audio.contains(&Audio::Start { lane: horn, clip: "goals/b".into(), from: 0, fade_in: 0 }));
+            let l = c.lane(horn).unwrap();
+            assert_eq!(l.bg.as_ref().map(|b| b.clip.as_str()), Some("goals/b"), "its sound stays on it, as when it is tapped");
+            assert!(l.fg.as_ref().unwrap().alongside);
+            run(&mut c, "STOP 2-20", now + 50_000).unwrap();
+            run(&mut c, "STOP 1-60", now + 50_000).unwrap();
+        }
+        // Without a cue it plays the sound it played last, as a tap does.
+        run(&mut c, "CLEAR 2-20", 200_000).unwrap();
+        assert!(run(&mut c, "PLAY 1-60", 200_000).unwrap().warnings.is_empty());
+        assert_eq!(c.lane(horn).unwrap().fg.as_ref().unwrap().clip, "goals/b");
     }
 
     #[test]
