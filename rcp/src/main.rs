@@ -619,6 +619,10 @@ async fn on_report(s: &Shared, r: rcp::sound::Report) {
         Report::Spectrum { channel, hearing } => s.act(|hub, _| hub.spectrum(channel, hearing)).await,
         Report::NoNext { lane, take } => s.act(|hub, now| hub.no_ahead(lane, take, now)).await,
         Report::Ended { lane, take } => s.act(|hub, now| hub.ended(lane, take, now)).await,
+        Report::Dropouts { channel, output, n } => {
+            eprintln!("sound: channel {channel} output {output} had a gap: the computer was late with the next samples");
+            s.act(|hub, _| hub.dropouts(channel, output, n)).await
+        }
         Report::Output { channel, output, health: h } => {
             eprintln!(
                 "sound: channel {channel} output {output} ({}) {}{}",

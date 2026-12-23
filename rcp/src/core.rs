@@ -600,11 +600,13 @@ pub struct OutputState {
     pub error: Option<Message>,
     /// It is the desks that listen over the network (`{ network = "desks" }`).
     pub network: bool,
+    /// How many gaps its sound had since the start (#279).
+    pub dropouts: u32,
 }
 
 impl OutputState {
     pub fn new(name: &str, muted: bool) -> OutputState {
-        OutputState { name: name.into(), muted, state: "missing".into(), error: None, network: false }
+        OutputState { name: name.into(), muted, state: "missing".into(), error: None, network: false, dropouts: 0 }
     }
 }
 
@@ -3241,13 +3243,32 @@ impl Core {
             ch.outputs.push(OutputState::new("default", false));
         }
         let o = &mut ch.outputs[n - 1];
-        let new = OutputState { name: name.unwrap_or(&o.name).into(), muted: o.muted, state: state.into(), error, network: o.network };
+        let new = OutputState {
+            name: name.unwrap_or(&o.name).into(),
+            muted: o.muted,
+            state: state.into(),
+            error,
+            network: o.network,
+            dropouts: o.dropouts,
+        };
         if *o != new {
             *o = new;
             fx.ev("OUTPUT", outputs_json(channel, ch));
         }
         if channel == PFL {
             fx.and(self.pfl_lost(now));
+        }
+        fx
+    }
+
+    /// Output `n` of a channel had more gaps in its sound (from the audio edge).
+    pub fn dropouts(&mut self, channel: u32, n: usize, more: u32) -> Fx {
+        let mut fx = Fx::default();
+        if let Some(ch) = self.channels.get_mut(&channel) {
+            if let Some(o) = n.checked_sub(1).and_then(|i| ch.outputs.get_mut(i)) {
+                o.dropouts = o.dropouts.saturating_add(more);
+                fx.ev("OUTPUT", outputs_json(channel, ch));
+            }
         }
         fx
     }
@@ -3927,6 +3948,9 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
             if o.network {
                 v["network"] = true.into();
             }
+            if o.dropouts > 0 {
+                v["dropouts"] = o.dropouts.into();
+            }
             v
         })
         .collect();
@@ -4026,6 +4050,20 @@ mod tests {
     fn list(c: &Core, layer: u32) -> Vec<String> {
         let l = &c.channels[&1].lanes[&layer];
         l.bg.iter().chain(&l.waiting).map(|q| q.clip.clone()).collect()
+    }
+
+    /// Requirements: RP-152.
+    #[test]
+    fn gaps_of_an_output_are_counted() {
+        let mut c = core();
+        c.set_outputs(1, vec![OutputState::new("usb", false), OutputState::new("jack", true)]);
+        assert!(outputs_json(1, &c.channels[&1])["outputs"][0].get("dropouts").is_none());
+        assert_eq!(c.dropouts(1, 1, 1).events[0].body["outputs"][0]["dropouts"], 1);
+        c.dropouts(1, 1, 2);
+        c.set_output(1, 1, "lost", None, None, 0);
+        let v = outputs_json(1, &c.channels[&1]);
+        assert_eq!((&v["outputs"][0]["dropouts"], v["outputs"][1].get("dropouts")), (&json!(3), None), "kept when it is lost");
+        assert!(c.dropouts(1, 9, 1).events.is_empty() && c.dropouts(1, 0, 1).events.is_empty());
     }
 
     /// Requirements: RP-02, RP-03.

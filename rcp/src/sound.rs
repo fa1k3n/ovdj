@@ -163,6 +163,10 @@ pub trait Device {
     /// Called every few ms: the outputs whose health changed, as (channel, output from 1, health). A channel's
     /// voices are gone once none of its outputs is `ok`.
     fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)>;
+    /// The outputs whose sound had gaps since the last call (#279), as (channel, output from 1, how many).
+    fn dropouts(&mut self) -> Vec<(u32, usize, u32)> {
+        Vec::new()
+    }
     /// Silence on output `output` of the channel, or sound again (`MIXER ch OUTPUT n MUTE`).
     fn mute(&mut self, _channel: u32, _output: usize, _muted: bool) {}
     /// A test tone on the channel's unmuted outputs, or on one output (`MIXER ch TEST`).
@@ -251,6 +255,8 @@ pub enum Report {
     Failed { lane: Addr, take: u64, error: String },
     /// Output `output` (from 1) of the channel changed.
     Output { channel: u32, output: usize, health: Health },
+    /// Its samples came too late, so many times since the last report.
+    Dropouts { channel: u32, output: usize, n: u32 },
     /// Where the lane's playing song is (every [`REPORT`] ms), and the file's real length when known.
     Position { lane: Addr, take: u64, ms: u64, length: Option<u64> },
     /// The lane's song played to its end.
@@ -1096,6 +1102,7 @@ impl<D: Device> Sound<D> {
             }
             reports.push(Report::Output { channel, output, health: h });
         }
+        reports.extend(self.device.dropouts().into_iter().map(|(channel, output, n)| Report::Dropouts { channel, output, n }));
         self.spotify_turns(now, &mut reports);
         if self.heard.is_none_or(|t| now.saturating_sub(t) >= spectrum::EVERY) {
             // Even steps, also when a step here was late.

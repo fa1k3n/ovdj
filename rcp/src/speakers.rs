@@ -20,7 +20,7 @@ use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ovdj_names::{Message, msg};
 use ovdj_stretch::{Knot, Warp};
@@ -835,6 +835,10 @@ pub trait Stream {
     fn add(&self, src: Box<dyn Source + Send>) -> Box<dyn Play>;
     /// Why the device went away, once it did.
     fn gone(&self) -> Option<String>;
+    /// How many times the sound had a gap, as the next samples came too late (#279).
+    fn dropouts(&self) -> u32 {
+        0
+    }
 }
 
 /// A source on a stream.
@@ -1106,6 +1110,8 @@ struct Dev {
     error: Option<Message>,
     name: Option<String>,
     tried: Option<u64>,
+    /// The gaps it had that were told of, of the stream it has now.
+    gaps: u32,
 }
 
 /// The id of the desks' output ([`crate::desks`], `{ network = "desks" }`): no device of the sound server has it.
@@ -1113,7 +1119,7 @@ pub const DESKS: &str = "(desks)";
 
 impl Dev {
     fn new(id: &str) -> Dev {
-        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None }
+        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None, gaps: 0 }
     }
     /// Its stream, for a voice that may be heard on it.
     fn for_voice(&self, here: bool) -> Option<&dyn Stream> {
@@ -1553,6 +1559,20 @@ impl<B: Backend> Device for Speakers<B> {
         }
         changed
     }
+
+    fn dropouts(&mut self) -> Vec<(u32, usize, u32)> {
+        let mut more = Vec::new();
+        for (i, d) in self.devs.iter_mut().enumerate() {
+            let n = d.stream.as_ref().map_or(0, |s| s.dropouts());
+            // a new stream counts from 0
+            let new = n.saturating_sub(d.gaps);
+            d.gaps = n;
+            if new > 0 {
+                more.extend(self.outs.iter().filter(|(_, o)| o.dev == i).map(|((c, k), _)| (*c, *k, new)));
+            }
+        }
+        more
+    }
 }
 
 /// The devices of the sound server through cpal: its PulseAudio host when there is a sound server (PipeWire or
@@ -1672,7 +1692,12 @@ impl Backend for Cpal {
         }
         .inspect_err(|_| self.host = None)?;
         s.log_on_drop(false);
-        Ok((Box::new(RodioStream { sink: s, gone }), name))
+        let gaps: Arc<AtomicU32> = Arc::default();
+        let (channels, rate) = (s.config().channel_count(), s.config().sample_rate());
+        let piece = if let rodio::cpal::BufferSize::Fixed(n) = s.config().buffer_size() { *n as u64 } else { 0 };
+        let late = Late { store: 2 * piece * 1_000_000 / rate.get() as u64, ..Late::default() };
+        s.mixer().add(Watch { late, began: Instant::now(), n: 0, channels, rate, gaps: gaps.clone() });
+        Ok((Box::new(RodioStream { sink: s, gone, gaps }), name))
     }
 }
 
@@ -1693,9 +1718,93 @@ fn speak(id: Option<&str>, mouth: Arc<Mouth>) -> Result<Box<dyn std::any::Any>, 
     Ok(Box::new(r))
 }
 
+/// Silence among the sources of a device, to see whether it gets its samples in time (#279): cpal does not say. A device takes
+/// samples as fast as it plays them; after a gap it is behind the clock by as much for good. How far behind it is goes up and
+/// down with each piece it takes, so the least of a second is compared with the least of the second before. That also moves when the
+/// sound server changes its pace for another program, without a gap: so a piece must have come too late as well.
+struct Watch {
+    late: Late,
+    began: Instant,
+    /// Samples taken, of all sides.
+    n: u64,
+    channels: ChannelCount,
+    rate: SampleRate,
+    gaps: Arc<AtomicU32>,
+}
+
+/// [`Watch`]'s sums, without a clock.
+#[derive(Default)]
+struct Late {
+    /// What the device has in store at most, us: two pieces.
+    store: u64,
+    /// When it took samples last, and the longest it was without in this second and in the one before.
+    last: u64,
+    longest: [u64; 2],
+    /// The second it is in, and the least it was behind in it, us.
+    second: u64,
+    least: Option<i64>,
+    before: Option<i64>,
+}
+
+impl Late {
+    /// The clocks of two devices differ by far less in a second, and a gap this short is hardly heard.
+    const GAP: i64 = 2_000;
+    /// What comes first fills the buffer.
+    const FIRST: u64 = 2;
+
+    /// After `us` the device has taken `taken` us of sound. True: there was a gap in the second that is over.
+    fn at(&mut self, us: u64, taken: u64) -> bool {
+        let behind = us as i64 - taken as i64;
+        let second = us / 1_000_000;
+        let without = us.saturating_sub(std::mem::replace(&mut self.last, us));
+        if second == self.second {
+            self.least = Some(self.least.map_or(behind, |l| l.min(behind)));
+            self.longest[0] = self.longest[0].max(without);
+            return false;
+        }
+        let late = self.longest.iter().any(|l| *l >= self.store);
+        let gap = late && self.least.zip(self.before).is_some_and(|(now, was)| now - was > Self::GAP);
+        self.longest = [without, self.longest[0]];
+        self.before = self.least.filter(|_| self.second >= Self::FIRST);
+        (self.second, self.least) = (second, Some(behind));
+        gap
+    }
+}
+
+impl Iterator for Watch {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        self.n += 1;
+        let ch = self.channels.get() as u64;
+        if self.n.is_multiple_of(CHUNK as u64 * ch) {
+            let taken = self.n / ch * 1_000_000 / self.rate.get() as u64;
+            if self.late.at(self.began.elapsed().as_micros() as u64, taken) {
+                self.gaps.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        Some(0.0)
+    }
+}
+
+impl Source for Watch {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
 struct RodioStream {
     sink: rodio::MixerDeviceSink,
     gone: Arc<Mutex<Option<String>>>,
+    gaps: Arc<AtomicU32>,
 }
 
 impl Stream for RodioStream {
@@ -1707,6 +1816,9 @@ impl Stream for RodioStream {
     }
     fn gone(&self) -> Option<String> {
         lock(&self.gone).take()
+    }
+    fn dropouts(&self) -> u32 {
+        self.gaps.load(Ordering::Relaxed)
     }
 }
 
@@ -2075,6 +2187,33 @@ mod tests {
         fake.pull("jack", 4000);
         assert_eq!(b.heard().position, was);
         assert!(s.open(1, f.path(), 0, 1.0).unwrap().is_none(), "the headphones are no output of the arena");
+    }
+
+    /// Requirements: RP-152. A device that takes 43 ms at a time, with a late piece now and then, has no gap; one that got nothing
+    /// for 50 ms has one, once; its clock may be a little slow.
+    #[test]
+    fn a_gap_in_the_sound_is_seen_once() {
+        let gaps = |lost_at: &[u64], lose: u64, slow: f64| {
+            let (mut l, mut found, mut lost) = (Late { store: 85_333, ..Late::default() }, 0, 0u64);
+            // one piece after the other; the first ones fill the buffer
+            for k in 0..700u64 {
+                let real = (k * 42_667) as f64 * (1.0 + slow);
+                if lost_at.contains(&k) {
+                    lost += lose;
+                }
+                let late = if k % 7 == 3 { 15_000 } else { 0 };
+                for part in 0..32 {
+                    let taken = (k + 2) * 42_667 + part * 1_333;
+                    found += u32::from(l.at(real as u64 + lost + late + part * 20, taken));
+                }
+            }
+            found
+        };
+        assert_eq!(gaps(&[], 0, 0.0), 0);
+        assert_eq!(gaps(&[], 0, 0.0005), 0, "a slow clock");
+        assert_eq!(gaps(&[300], 50_000, 0.0), 1);
+        assert_eq!(gaps(&[201, 400, 600], 50_000, -0.0005), 3);
+        assert_eq!(gaps(&[300], 30_000, 0.0), 0, "another pace: later by less than what is in store");
     }
 
     /// Requirements: RP-149. 60 ms with the usual buffer, less with a short one, and never so little that a late thread is heard.
