@@ -3,10 +3,9 @@
 //! headphones are the box's own; this only plays what comes.
 //!
 //! Two threads for as long as someone listens: one has the connection (`/sound` on the server's web port, see
-//! `rcp/src/server.rs`), the other the sound card. Between them is a [`buffer::Buffer`]. Each tries again by itself.
+//! `rcp/src/server.rs`), the other the sound card. Between them is a [`Buffer`]. Each tries again by itself. The other way, the speaker's voice: [`voice`].
 
-pub mod buffer;
-mod card;
+pub mod voice;
 
 use std::ffi::{CStr, CString, c_char};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -15,15 +14,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use opusic_c::{Channels, Decoder, SampleRate};
-use tungstenite::Message;
-
-use buffer::Buffer;
+use ovdj_link::buffer::Buffer;
+use ovdj_link::{card, kind, message, parse};
+use tungstenite::{Message, WebSocket};
 
 /// A packet's samples, both sides.
 const FRAME: usize = 960 * 2;
-/// The kinds of messages, as in the server.
-const LISTEN: u8 = 1;
-const HAS: u8 = 2;
 /// How long a connection may take, and how long the server may be silent: it sends 50 packets a second.
 const WAIT: Duration = Duration::from_secs(3);
 
@@ -84,7 +80,7 @@ impl Listen {
                     net.sleep(again);
                 }
             }),
-            std::thread::Builder::new().name("card".into()).spawn(move || card::run(&card, &output)),
+            std::thread::Builder::new().name("card".into()).spawn(move || output_of(&card, &output)),
         ];
         for t in threads {
             if let Err(e) = t {
@@ -118,13 +114,69 @@ impl Drop for Listen {
     }
 }
 
-/// This computer's outputs, `[{"id":"…","name":"…"}]`.
-pub fn outputs() -> serde_json::Value {
-    card::outputs().into_iter().map(|(id, name)| serde_json::json!({"id": id, "name": name})).collect()
+/// `PUCKSPIN_SOUND=null` in the environment: no sound card is used, the clock takes its place (the tests).
+fn null() -> bool {
+    std::env::var("PUCKSPIN_SOUND").is_ok_and(|v| v == "null")
 }
 
-/// One connection, from beginning to end.
-fn connection(s: &Shared, host: &str, port: u16, token: &str) -> Result<(), String> {
+fn listed(all: impl FnOnce() -> Vec<(String, String)>) -> serde_json::Value {
+    let all = if null() { vec![("null".into(), "No sound (test)".into())] } else { all() };
+    all.into_iter().map(|(id, name)| serde_json::json!({"id": id, "name": name})).collect()
+}
+
+/// This computer's outputs, `[{"id":"…","name":"…"}]`.
+pub fn outputs() -> serde_json::Value {
+    listed(card::outputs)
+}
+
+/// Its microphones.
+pub fn inputs() -> serde_json::Value {
+    listed(card::inputs)
+}
+
+/// Plays on `output` until it is over; an output that is not there, or goes away, is tried again.
+fn output_of(s: &Arc<Shared>, output: &str) {
+    while !s.over() {
+        let e = if null() { by_the_clock(s) } else { on(s, output).err().unwrap_or_default() };
+        lock(&s.state).card = e;
+        s.sleep(Duration::from_secs(1));
+    }
+}
+
+fn by_the_clock(s: &Shared) -> String {
+    let t = Instant::now();
+    let mut done = 0u64;
+    while !s.over() {
+        std::thread::sleep(Duration::from_millis(10));
+        let due = t.elapsed().as_millis() as u64 * 48;
+        let mut b = lock(&s.buffer);
+        for _ in done..due {
+            b.next(ovdj_link::RATE as f64);
+        }
+        done = due;
+    }
+    String::new()
+}
+
+fn on(s: &Arc<Shared>, output: &str) -> Result<(), String> {
+    let b = s.clone();
+    let playing = card::play(output, None, move |rate, out| {
+        let mut b = lock(&b.buffer);
+        out.iter_mut().for_each(|f| *f = b.next(rate));
+    })?;
+    lock(&s.state).card.clear();
+    while !s.over() {
+        if let Some(e) = playing.gone(Duration::from_millis(50)) {
+            return Err(e);
+        }
+    }
+    lock(&s.buffer).close();
+    std::thread::sleep(Duration::from_millis(60)); // to silence first
+    Ok(())
+}
+
+/// A connection to the server's `/sound`, with the first message sent.
+fn connect(host: &str, port: u16, first: &serde_json::Value) -> Result<WebSocket<TcpStream>, String> {
     let text = |e: std::io::Error| e.to_string();
     let mut tcp = Err("the server's name is not known here".to_string());
     for at in (host, port).to_socket_addrs().map_err(text)? {
@@ -139,7 +191,13 @@ fn connection(s: &Shared, host: &str, port: u16, token: &str) -> Result<(), Stri
     tcp.set_nodelay(true).map_err(text)?;
     let name = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
     let (mut ws, _) = tungstenite::client(format!("ws://{name}:{port}/sound"), tcp).map_err(|e| e.to_string())?;
-    ws.send(Message::text(serde_json::json!({ "token": token }).to_string())).map_err(|e| e.to_string())?;
+    ws.send(Message::text(first.to_string())).map_err(|e| e.to_string())?;
+    Ok(ws)
+}
+
+/// One connection for the headphones, from beginning to end.
+fn connection(s: &Shared, host: &str, port: u16, token: &str) -> Result<(), String> {
+    let mut ws = connect(host, port, &serde_json::json!({ "token": token }))?;
     let mut dec = Decoder::new(Channels::Stereo, SampleRate::Hz48000).map_err(|e| format!("Opus: {e:?}"))?;
     let mut pcm = vec![0f32; FRAME];
     let mut next = None::<u32>;
@@ -156,8 +214,7 @@ fn connection(s: &Shared, host: &str, port: u16, token: &str) -> Result<(), Stri
                 }
             }
             Message::Binary(b) => {
-                let [LISTEN, n0, n1, n2, n3, opus @ ..] = &b[..] else { continue };
-                let n = u32::from_le_bytes([*n0, *n1, *n2, *n3]);
+                let Some((kind::LISTEN, n, opus)) = parse(&b) else { continue };
                 // one or two left out: Opus fills them in; more is a gap
                 let missed = next.map_or(0, |x| n.wrapping_sub(x));
                 if missed <= 2 {
@@ -172,9 +229,7 @@ fn connection(s: &Shared, host: &str, port: u16, token: &str) -> Result<(), Stri
                     Ok(k) => lock(&s.buffer).push(&pcm[..(k * 2).min(FRAME)]),
                     Err(e) => return Err(format!("Opus: {e:?}")),
                 }
-                let mut has = vec![HAS];
-                has.extend(n.to_le_bytes());
-                ws.send(Message::binary(has)).map_err(|e| e.to_string())?;
+                ws.send(Message::binary(message(kind::HAS, n, &[]))).map_err(|e| e.to_string())?;
             }
             Message::Close(_) => return Err("the server closed the connection".into()),
             _ => {}
@@ -200,6 +255,65 @@ unsafe fn take(p: *const c_char) -> String {
 #[unsafe(no_mangle)]
 pub extern "C" fn ps_outputs() -> *mut c_char {
     give(outputs().to_string())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ps_inputs() -> *mut c_char {
+    give(inputs().to_string())
+}
+
+/// Its C name.
+pub type PsVoice = voice::Voice;
+
+/// # Safety
+/// Each text is null or a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_voice(host: *const c_char, port: u16, token: *const c_char, name: *const c_char, input: *const c_char) -> *mut PsVoice {
+    let (host, token, name, input) = unsafe { (take(host), take(token), take(name), take(input)) };
+    Box::into_raw(Box::new(voice::Voice::start(&host, port, &token, &name, &input)))
+}
+
+/// # Safety
+/// `v` is null or from [`ps_voice`], and not stopped.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_voice_set(v: *const PsVoice, gain: f32, gate: f32) {
+    if let Some(v) = unsafe { v.as_ref() } {
+        v.set(gain, gate);
+    }
+}
+
+/// # Safety
+/// `v` is null or from [`ps_voice`], and not stopped.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_voice_hold(v: *const PsVoice, down: bool, duck: f64, channel: u32) {
+    if let Some(v) = unsafe { v.as_ref() } {
+        v.hold(down, duck, channel);
+    }
+}
+
+/// # Safety
+/// `v` is null or from [`ps_voice`], and not stopped.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_voice_try(v: *const PsVoice, on: bool) {
+    if let Some(v) = unsafe { v.as_ref() } {
+        v.try_out(on);
+    }
+}
+
+/// # Safety
+/// `v` is null or from [`ps_voice`], and not stopped.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_voice_status(v: *const PsVoice) -> *mut c_char {
+    give(unsafe { v.as_ref() }.map_or_else(|| "{}".into(), |v| v.status().to_string()))
+}
+
+/// # Safety
+/// `v` is null or from [`ps_voice`], and not stopped.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_voice_stop(v: *mut PsVoice) {
+    if !v.is_null() {
+        drop(unsafe { Box::from_raw(v) });
+    }
 }
 
 /// # Safety

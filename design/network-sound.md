@@ -77,6 +77,8 @@ desk's microphone ─ gate ─ Opus ─ /sound ─ decode ─ short buffer ─ M
 | Buffer against uneven arrival | 10–20 ms |
 | The box's output buffer | not known: the server takes the system's default today |
 
+**Measured (2026-12-23, built):** see the end.
+
 Two things can break it. The output buffer may need a fixed, smaller size, which affects all playback. And over TCP a lost
 packet holds back all after it, often for longer than the whole budget: fine on a cable, not on busy Wi-Fi. If the first
 measurement shows that, the voice goes over UDP, encrypted with a key handed out on the paired connection.
@@ -96,3 +98,21 @@ measurement shows that, the voice goes over UDP, encrypted with a key handed out
 - **A plain connection can be listened to** by others on the arena's network, as the commands can today. For music that hardly
   matters; for a microphone it might. Encrypting waits for #148 (the box's own HTTPS name) unless it is wanted sooner.
 - **Which channel the voice goes to**, when a venue has several: recommended is the one with the music, with a choice in Setup.
+
+## The voice as it was built (#158), and what was measured
+
+The music's output buffer is 50 ms, which is the whole budget. Making it shorter would touch all playback, so the voice has a
+stream of its own on the same card (2 × 5 ms). Opening that makes the sound server work in shorter steps, and the music skipped
+about 5 ms; so it is opened once and kept.
+
+From a virtual microphone to a virtual loudspeaker, both recorded in one file, server and desk on one computer. The "network" is
+Linux's `netem` on the loopback; TCP throughout.
+
+| Network | Measured | Heard |
+|---|---|---|
+| none | 38 ms (the first word 50 to 55) | clean |
+| 5 ± 5 ms each way | 47 ms | clean |
+| 5 ± 5 ms and 2 % lost | 78 ms, at worst 92 | in 6 s: gaps of 10, 18 and 228 ms |
+
+So a WebSocket is good enough on a cable and on Wi-Fi that loses little. On Wi-Fi that loses packets the voice is late and has holes: TCP waits about 200 ms before it sends a
+lost packet again. After 300 ms the server ends the talking, and the desk asks again while Announce is held. There UDP would help. Real Wi-Fi, a real microphone and a real sound card are not measured yet.

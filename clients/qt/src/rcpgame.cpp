@@ -69,7 +69,7 @@ RcpGame::RcpGame(RcpClient *client, QObject *parent)
         m_client->request("INFO", [this](const RcpMessage &m) {
             if (m.code != 201)
                 return;
-            applyState(QJsonObject{{"channels", m.json().value("channels")}, {"headphones", m.json().value("headphones")}});
+            applyState(QJsonObject{{"channels", m.json().value("channels")}, {"headphones", m.json().value("headphones")}, {"talking", m.json().value("talking")}});
             rebuild();
         });
     });
@@ -177,6 +177,24 @@ static QString markOf(const QString &key, const QString &cmd) { return key + "#"
 void RcpGame::announcePress() {
     for (const QString &c : announceCommands(m_channels, m_duckPct))
         act(c, "Announce", markOf("ann", c));
+}
+
+void RcpGame::duckHeld(bool down) {
+    for (const QString &c : duckCommands(m_channels, m_duckPct, down))
+        act(c, "Announce", markOf("ann", c));
+}
+
+void RcpGame::talkChanged() {
+    rebuild();
+}
+
+bool RcpGame::talk(bool down) {
+    if (!m_talker || (down && !m_talker->ready()) || down == m_holdsTalk)
+        return false;
+    m_holdsTalk = down;
+    m_talker->hold(down);
+    rebuild();
+    return true;
 }
 
 void RcpGame::stopMusic() {
@@ -574,6 +592,7 @@ void RcpGame::applyState(const QJsonObject &st) {
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("headphones").toObject();
+        m_talking = st.value("talking").toObject().value("screen").toString();
         if (m_earAsked <= 0 && m_earLeft.isEmpty())
             m_earSet.clear();
         for (auto it = m_duckOverride.begin(); it != m_duckOverride.end(); ++it)
@@ -797,6 +816,11 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         else
             m_gains[clip] = db;
         emit changed();
+        return;
+    }
+    if (name == "TALK") {
+        m_talking = b.value("screen").toString();
+        rebuild();
         return;
     }
     if (name == "READING") {
@@ -1297,9 +1321,18 @@ void RcpGame::rebuild() {
             bad = (s == "lost" ? QString("Sound output lost") : QString("No sound output found")) +
                   (o.value("error").toString().isEmpty() ? QString(" — trying again") : " — " + o.value("error").toString()) + "|" + s;
     }
-    m_announce = {{"on", on},
-                  {"title", on ? "Announcing" : "Announce"},
-                  {"sub", on ? QString(m_announceHeld ? "Music at %1% while the deck's key is held" : "Music at %1%. Tap to bring it back").arg(qRound(duck * 100)) : QString("Lowers music to %1%").arg(m_duckPct)}};
+    // the speaker's voice (#158): who talks, this desk or another
+    if (!m_talking.isEmpty() || m_holdsTalk)
+        m_announce = {{"on", true},
+                      {"talks", m_holdsTalk},
+                      {"title", m_holdsTalk ? QString("Talking") : m_talking + " is talking"},
+                      {"sub", QString(m_holdsTalk ? "Music at %1%. Let go to stop" : "Music at %1%").arg(qRound(duck * 100))}};
+    else if (talkReady() && !on)
+        m_announce = {{"on", false}, {"title", "Hold to talk"}, {"sub", QString("Lowers music to %1%").arg(m_duckPct)}};
+    else
+        m_announce = {{"on", on},
+                      {"title", on ? "Announcing" : "Announce"},
+                      {"sub", on ? QString(m_announceHeld ? "Music at %1% while the deck's key is held" : "Music at %1%. Tap to bring it back").arg(qRound(duck * 100)) : QString("Lowers music to %1%").arg(m_duckPct)}};
     // The standby output (#60): the lost banner offers it (or it is taken at once, as set); on standby a calm banner
     // says so and offers switching back once the main output is ok. Never back by itself.
     const StandbyPlan plan = standbyPlan(m_channels);

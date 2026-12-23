@@ -423,7 +423,8 @@ async fn a_paired_desk_listens_over_the_network() {
     };
     let (full, view) = (pair("laptop"), pair("board READONLY"));
     let desks: Arc<Desks> = Arc::default();
-    let shared = Shared::new(hub, Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(desks.clone());
+    let shared =
+        Shared::new(hub, Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(desks.clone(), Arc::default());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
     let (tcp_at, port) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap().port());
@@ -469,33 +470,156 @@ async fn a_paired_desk_listens_over_the_network() {
     assert!(!desks.any());
 }
 
-/// Requirements: RP-123, RP-129. On the kit's own network a desk listens without a token, and goes on doing so.
+/// Requirements: RP-130, RP-131. A desk talks to the arena on `/sound`: only one that is paired with full rights, one at a time, and
+/// the music comes back when it lets go, falls silent, is gone, or is forgotten.
 #[cfg(feature = "sound")]
 #[tokio::test]
-async fn a_desk_on_the_kits_own_network_listens_without_pairing() {
+async fn a_paired_desk_talks_to_the_arena() {
+    use ovdj_link::{kind, message, parse};
+    type Sock = WebSocketStream<TcpStream>;
+    let mut hub = Hub::new(rcp::script::standard());
+    let me = hub.connect_from(true);
+    let mut pair = |name: &str| {
+        let pin = hub.pairing.pin(0).0.unwrap();
+        let out = hub.line(me, &format!("PAIR {pin} {name}"), 0);
+        serde_json::from_str::<serde_json::Value>(&out.lines[1].1).unwrap()["token"].as_str().unwrap().to_string()
+    };
+    let (full, view, other) = (pair("laptop"), pair("board READONLY"), pair("tablet"));
+    let mic: Arc<rcp::mic::Mic> = Arc::default();
+    let shared =
+        Shared::new(hub, Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(Arc::default(), mic.clone());
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
+    let (tcp_at, port) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap().port());
+    let at = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
+    tokio::spawn(serve(shared, tcp, ws, None));
+
+    async fn next(s: &mut Sock) -> Message {
+        timeout(WAIT, s.next()).await.expect("in time").expect("open").unwrap()
+    }
+    let ask = |token: String| async move {
+        let req = format!("ws://{at}/sound").into_client_request().unwrap();
+        let (mut sock, _) = tokio_tungstenite::client_async(req, from_elsewhere(at).await).await.unwrap();
+        sock.send(Message::text(format!(r#"{{"token":"{token}","name":"liar","voice":true}}"#))).await.unwrap();
+        let m = next(&mut sock).await;
+        (sock, m.to_string())
+    };
+    assert_eq!(ask(view).await.1, r#"{"error":"not paired"}"#);
+    assert_eq!(ask("nonsense".into()).await.1, r#"{"error":"not paired"}"#);
+    let (mut desk, ok) = ask(full.clone()).await;
+    assert_eq!(ok, r#"{"ok":true}"#);
+    let (mut tablet, _) = ask(other).await;
+
+    let mut bench = TcpScreen::new(tcp_at).await;
+    /// How the server is: who talks, and the music's level.
+    async fn now(bench: &mut TcpScreen) -> (serde_json::Value, f64) {
+        bench.send("INFO\r\n").await;
+        assert_eq!(bench.next().await, "201 INFO OK");
+        let v: serde_json::Value = serde_json::from_str(&bench.next().await).unwrap();
+        (v["talking"]["screen"].clone(), v["channels"]["1"]["duck"].as_f64().unwrap())
+    }
+    async fn back(bench: &mut TcpScreen) {
+        timeout(WAIT, async { while now(bench).await != (serde_json::Value::Null, 1.0) {} }).await.expect("the music back");
+    }
+    let mut enc = opusic_c::Encoder::new(opusic_c::Channels::Mono, opusic_c::SampleRate::Hz48000, opusic_c::Application::LowDelay).unwrap();
+    // 1 is the first after a press
+    let mut piece = |n: u32| {
+        if n == 1 {
+            enc.reset().unwrap();
+        }
+        let pcm: Vec<f32> = (0..480).map(|i| ((n * 480 + i) as f32 * 440.0 / 48_000.0 * std::f32::consts::TAU).sin() * 0.5).collect();
+        let mut opus = [0u8; 1500];
+        let len = enc.encode_float_to_slice(&pcm, &mut opus).unwrap();
+        Message::binary(message(kind::VOICE, n, &opus[..len]))
+    };
+
+    // nothing is heard before it may talk
+    assert!(mic.wanted());
+    let mouth = Arc::default();
+    mic.open(&mouth, Arc::default(), 1.0);
+    desk.send(piece(0)).await.unwrap();
+    desk.send(Message::text(r#"{"talk":true,"duck":0.3}"#)).await.unwrap();
+    assert_eq!(next(&mut desk).await.to_string(), r#"{"talk":true}"#);
+    assert_eq!(now(&mut bench).await, ("laptop".into(), 0.3), "by the name it was paired with");
+    assert_eq!(mic.late(), Some(Duration::ZERO));
+    // someone else has to wait
+    tablet.send(Message::text(r#"{"talk":true}"#)).await.unwrap();
+    let said: serde_json::Value = serde_json::from_str(&next(&mut tablet).await.to_string()).unwrap();
+    assert_eq!(said, serde_json::json!({"talk": false, "by": "laptop"}));
+    // each packet is heard, also in place of one that is lost, and answered with how late it is
+    for n in [1, 2, 4] {
+        desk.send(piece(n)).await.unwrap();
+        let b = next(&mut desk).await.into_data();
+        let (k, of, late) = parse(&b).unwrap();
+        assert_eq!((k, of), (kind::HEARD, n));
+        assert_eq!(u32::from_le_bytes(late.try_into().unwrap()), if n == 4 { 40_000 } else { n * 10_000 });
+    }
+    let mut out = [[0f32; 2]; 960];
+    mouth.fill(48_000.0, &mut out);
+    let loud = |x: &[[f32; 2]]| x.iter().fold(0f32, |m, x| m.max(x[0]));
+    assert!(loud(&out[480..]) > 0.3, "it is the voice: {:?}", out.chunks(120).map(loud).collect::<Vec<_>>());
+    // let go
+    desk.send(Message::text(r#"{"talk":false}"#)).await.unwrap();
+    back(&mut bench).await;
+    // silent for 300 ms: over, and it is told
+    desk.send(Message::text(r#"{"talk":true}"#)).await.unwrap();
+    assert_eq!(next(&mut desk).await.to_string(), r#"{"talk":true}"#);
+    assert_eq!(next(&mut desk).await.to_string(), r#"{"talk":false}"#);
+    back(&mut bench).await;
+    // gone in the middle of a word: the other can talk
+    desk.send(Message::text(r#"{"talk":true}"#)).await.unwrap();
+    assert_eq!(next(&mut desk).await.to_string(), r#"{"talk":true}"#);
+    drop(desk);
+    back(&mut bench).await;
+    tablet.send(Message::text(r#"{"talk":true}"#)).await.unwrap();
+    assert_eq!(next(&mut tablet).await.to_string(), r#"{"talk":true}"#);
+    // forgotten while it talks
+    bench.send("UNPAIR tablet\r\n").await;
+    assert_eq!(bench.next().await, "202 UNPAIR OK");
+    let mut n = 10;
+    timeout(WAIT, async {
+        while tablet.send(piece(n)).await.is_ok() {
+            n += 1;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("closed");
+    back(&mut bench).await;
+}
+
+/// Requirements: RP-123, RP-129, RP-130. On the kit's own network a desk listens and talks without a token, and goes on doing so.
+#[cfg(feature = "sound")]
+#[tokio::test]
+async fn a_desk_on_the_kits_own_network_has_sound_without_pairing() {
     let desks: Arc<rcp::desks::Desks> = Arc::default();
     let open = rcp::config::OpenNetwork::parse("127.0.0.1/30");
     let shared = Shared::new(Hub::new(rcp::script::standard()), Arc::new(|_: &Audio| {}))
         .with_trusted(|_| false)
         .with_open_network(open)
-        .with_desks(desks.clone());
+        .with_desks(desks.clone(), Arc::default());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = ws.local_addr().unwrap();
     tokio::spawn(serve(shared, tcp, ws, None));
-    let ask = |from: [u8; 4]| async move {
+    let ask = |from: [u8; 4], first: &'static str| async move {
         let sock = tokio::net::TcpSocket::new_v4().unwrap();
         sock.bind(SocketAddr::new(Ipv4Addr::from(from).into(), 0)).unwrap();
         let req = format!("ws://{at}/sound").into_client_request().unwrap();
         let (mut sock, _) = tokio_tungstenite::client_async(req, sock.connect(at).await.unwrap()).await.unwrap();
-        sock.send(Message::text("{}")).await.unwrap();
+        sock.send(Message::text(first)).await.unwrap();
         let m = timeout(WAIT, sock.next()).await.unwrap().unwrap().unwrap();
         (sock, m.to_string())
     };
     // 127.0.0.2 is on the open network, 127.0.0.9 is not
-    assert_eq!(ask([127, 0, 0, 9]).await.1, r#"{"error":"not paired"}"#);
-    let (mut sock, said) = ask([127, 0, 0, 2]).await;
+    assert_eq!(ask([127, 0, 0, 9], "{}").await.1, r#"{"error":"not paired"}"#);
+    let (mut sock, said) = ask([127, 0, 0, 2], "{}").await;
     assert_eq!(said, r#"{"ok":true}"#);
+    assert_eq!(ask([127, 0, 0, 9], r#"{"voice":true}"#).await.1, r#"{"error":"not paired"}"#);
+    let (mut desk, said) = ask([127, 0, 0, 2], r#"{"voice":true,"name":"laptop"}"#).await;
+    assert_eq!(said, r#"{"ok":true}"#);
+    desk.send(Message::text(r#"{"talk":true}"#)).await.unwrap();
+    assert_eq!(timeout(WAIT, desk.next()).await.unwrap().unwrap().unwrap().to_string(), r#"{"talk":true}"#);
     // it is looked at again every second
     assert!(timeout(Duration::from_millis(2300), sock.next()).await.is_err(), "still there");
     assert!(desks.any());

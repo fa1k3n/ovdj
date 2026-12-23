@@ -296,6 +296,26 @@ private slots:
         QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
     }
 
+    /// SD-28: with a microphone the key is held to talk, whatever the setting, and lets go when the deck is switched off.
+    void announceTalks() {
+        struct Mic : RcpGame::Talker {
+            QList<bool> held;
+            bool ready() const override { return true; }
+            void hold(bool down) override { held << down; }
+        } mic;
+        settings->setDeckAnnounce("toggle");
+        game->setTalker(&mic);
+        deck->setEnabled(true);
+        dev->press(Deck::Announce, true);
+        dev->press(Deck::Announce, false);
+        QCOMPARE(mic.held, QList<bool>({true, false}));
+        dev->press(Deck::Announce, true);
+        deck->setEnabled(false);
+        QCOMPARE(mic.held, QList<bool>({true, false, true, false}));
+        QVERIFY(!fake->commands().join('\n').contains("DUCK"));
+        game->setTalker(nullptr);
+    }
+
     /// SD-20: at quit the last command leaves before the connection closes.
     void announceHeldAtQuit() {
         settings->setDeckAnnounce("hold");

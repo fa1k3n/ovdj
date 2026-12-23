@@ -236,8 +236,8 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let player = start_spotify(&sp, config.data(), &ws);
-    // The headphones' mix also goes to the desks that ask for it, over the network (#90).
-    let desks: DesksRef = (sound && config.headphones().is_some()).then(Default::default);
+    // The headphones' mix goes to the desks that ask for it, over the network (#90), and a desk's voice comes from it (#158).
+    let desks: DesksRef = sound.then(Default::default);
     let (audio, reports) = if sound {
         start_sound(locate, sp_ref(&player), routes, desks.clone())
     } else {
@@ -251,7 +251,7 @@ async fn main() -> std::io::Result<()> {
         .with_open_network(config.rcp.open_network.as_ref().and_then(|o| rcp::config::OpenNetwork::parse(o.get_ref())));
     #[cfg(feature = "sound")]
     let shared = match desks {
-        Some(d) => shared.with_desks(d),
+        Some((d, m)) => shared.with_desks(d, m),
         None => shared,
     };
     #[cfg(unix)]
@@ -467,7 +467,7 @@ type Reports = Option<tokio::sync::mpsc::UnboundedReceiver<()>>;
 
 /// The desks that listen over the network.
 #[cfg(feature = "sound")]
-type DesksRef = Option<Arc<rcp::desks::Desks>>;
+type DesksRef = Option<(Arc<rcp::desks::Desks>, Arc<rcp::mic::Mic>)>;
 #[cfg(not(feature = "sound"))]
 type DesksRef = Option<()>;
 
@@ -480,7 +480,7 @@ fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers
     let speakers = move || {
         let s = Speakers::new(Cpal::new(), &routes);
         let s = match desks {
-            Some(d) => s.with_desks(d),
+            Some((d, m)) => s.with_desks(d).with_mic(m),
             None => s,
         };
         #[cfg(feature = "spotify")]

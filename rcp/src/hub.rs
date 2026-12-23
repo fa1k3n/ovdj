@@ -1419,6 +1419,21 @@ impl Hub {
         out
     }
 
+    /// A desk asks to talk to the arena (#158). Err: who talks already, or nobody when there is no such channel.
+    pub fn talk_start(&mut self, who: &str, channel: Option<u32>, duck: f64, now: u64) -> (Out, Result<(), Option<String>>) {
+        let mut out = self.tick(now);
+        let r = self.core.talk_start(who, channel, duck).map(|fx| self.send(fx, &mut out));
+        (out, r)
+    }
+
+    /// It no longer talks, or cannot.
+    pub fn talk_end(&mut self, who: &str, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.talk_end(who);
+        self.send(fx, &mut out);
+        out
+    }
+
     /// Time passes: songs that end, `TIME` once a second, and replies too old to keep.
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();

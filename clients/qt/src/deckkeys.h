@@ -170,6 +170,8 @@ struct View {
     bool ears = false, listening = false;
     QString heard = {};
     bool hearing = false;
+    /// This computer's microphone is ready (#158): Announce is held to talk.
+    bool talks = false;
     Bindings layout() const { return keys.isEmpty() ? standard() : keys; }
     /// The function of a key ("" for none, or no such key).
     QString fn(int key) const { return layout().value(key).fn; }

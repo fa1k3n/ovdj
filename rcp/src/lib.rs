@@ -26,6 +26,8 @@ pub mod line;
 pub mod loudness;
 #[cfg(feature = "media")]
 pub mod media;
+#[cfg(feature = "sound")]
+pub mod mic;
 pub mod ovr;
 #[cfg(feature = "ovr")]
 pub mod ovr_fetch;

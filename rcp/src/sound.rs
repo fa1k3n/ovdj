@@ -139,6 +139,8 @@ pub trait Device {
     fn test(&mut self, _channel: u32, _output: Option<usize>) {}
     /// The two sides of the headphones' mix (#90): what is listened to, and what the arena hears, each 0 to 1 and more.
     fn blend(&mut self, _channel: u32, _own: f32, _arena: f32) {}
+    /// The speaker's voice on the channel's outputs (#158), at this level; None: no more.
+    fn talk(&mut self, _channel: u32, _level: Option<f32>) {}
     /// Each channel's levels by band, for the screens to draw, and how loud it is; called every [`spectrum::EVERY`] ms.
     fn hear(&mut self) -> Vec<(u32, Hearing)> {
         Vec::new()
@@ -489,6 +491,8 @@ pub struct Sound<D: Device> {
     sounds: HashMap<u32, bool>,
     /// Each song's own level, dB (`GAIN`).
     gains: HashMap<String, f64>,
+    /// The channel the speaker's voice goes to.
+    talks: Option<u32>,
 }
 
 /// How far a song's own level raises one whose peaks are not known (Spotify's, or a file not measured), dB.
@@ -509,6 +513,7 @@ impl<D: Device> Sound<D> {
             heard: None,
             sounds: HashMap::new(),
             gains: HashMap::new(),
+            talks: None,
         }
     }
 
@@ -597,6 +602,15 @@ impl<D: Device> Sound<D> {
             blend: 0.0,
             loud: 1.0,
         })
+    }
+
+    /// The speaker's voice is as loud as the channel's master volume says, and never ducked.
+    fn voice_level(&mut self, channel: u32) {
+        if self.talks == Some(channel) {
+            let ch = self.channel(channel);
+            let g = ch.curve.gain(ch.loud as f64) as f32;
+            self.device.talk(channel, Some(g));
+        }
     }
 
     /// The headphones' mix (#90), the same loudness all the way. A song that is listened to has the channel's level already.
@@ -747,6 +761,7 @@ impl<D: Device> Sound<D> {
                         ch.master.go(level, *ms, now);
                         ch.loud = level;
                         self.blend(target.channel);
+                        self.voice_level(target.channel);
                     }
                     MixerProp::Blend => {
                         self.channel(target.channel).blend = level;
@@ -757,6 +772,13 @@ impl<D: Device> Sound<D> {
             Audio::Curve { channel, curve } => {
                 self.channel(*channel).curve = *curve;
                 self.blend(*channel);
+                self.voice_level(*channel);
+            }
+            Audio::Talk { channel } => {
+                if let Some(c) = std::mem::replace(&mut self.talks, *channel) {
+                    self.device.talk(c, None);
+                }
+                channel.iter().for_each(|c| self.voice_level(*c));
             }
             Audio::Loudness { channel, target } => self.channel(*channel).target = *target,
             Audio::Gain { clip, db } => {

@@ -43,6 +43,13 @@ class Settings : public QObject {
     /// The headphones are heard on this computer (#90), and on which output ("": the system's own choice).
     Q_PROPERTY(bool listenHere READ listenHere WRITE setListenHere NOTIFY listenChanged)
     Q_PROPERTY(QString listenOutput READ listenOutput NOTIFY listenChanged)
+    /// This computer's microphone is for Announce (#158): which ("": the system's own choice), how much it is raised and what is
+    /// too quiet to be sent, dB, and the arena's channel it goes to (0: the first).
+    Q_PROPERTY(bool micOn READ micOn WRITE setMicOn NOTIFY micChanged)
+    Q_PROPERTY(QString micInput READ micInput NOTIFY micChanged)
+    Q_PROPERTY(int micGain READ micGain WRITE setMicGain NOTIFY micChanged)
+    Q_PROPERTY(int micGate READ micGate WRITE setMicGate NOTIFY micChanged)
+    Q_PROPERTY(int micChannel READ micChannel WRITE setMicChannel NOTIFY micChanged)
     Q_PROPERTY(QString rcpAddress READ rcpAddress WRITE setRcpAddress NOTIFY rcpAddressChanged)
 
 public:
@@ -122,8 +129,21 @@ public:
     QString listenOutputName() const { return m_store.value("listen-output-name").toString(); }
     Q_INVOKABLE void setListenOutput(const QString &id, const QString &name);
 
+    bool micOn() const { return m_store.value("mic", false).toBool(); }
+    void setMicOn(bool on) { setMic("mic", on); }
+    QString micInput() const { return m_store.value("mic-input").toString(); }
+    QString micInputName() const { return m_store.value("mic-input-name").toString(); }
+    Q_INVOKABLE void setMicInput(const QString &id, const QString &name);
+    int micGain() const { return qBound(-20, m_store.value("mic-gain", 0).toInt(), 30); }
+    void setMicGain(int db) { setMic("mic-gain", qBound(-20, db, 30)); }
+    int micGate() const { return qBound(-70, m_store.value("mic-gate", -45).toInt(), -10); }
+    void setMicGate(int db) { setMic("mic-gate", qBound(-70, db, -10)); }
+    int micChannel() const { return m_store.value("mic-channel", 0).toInt(); }
+    void setMicChannel(int c) { setMic("mic-channel", c); }
+
 signals:
     void listenChanged();
+    void micChanged();
     void skinChanged();
     void fullScreenChanged();
     void coversChanged();
@@ -143,6 +163,7 @@ signals:
     void rcpAddressChanged();
 
 private:
+    void setMic(const QString &key, const QVariant &v);
     QSettings m_store;
     QString m_skin;
     bool m_fullScreen;
