@@ -1,10 +1,10 @@
-//! `ovdj-tray`: OV DJ, the box, on Windows (#144). It plays through the user's sound session, so it is a program of the
+//! `ovdj-tray`: OV DJ Engine on Windows (#144). It plays through the user's sound session, so it is a program of the
 //! user's that starts with Windows, not a Windows service. Its icon's menu opens the web screen, the setup and the log.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("ovdj-tray is for Windows; elsewhere the server runs as the user service ovdj");
+    eprintln!("ovdj-tray is for Windows; elsewhere OV DJ Engine runs as the user service ovdj-engine");
     std::process::exit(2);
 }
 
@@ -94,7 +94,7 @@ mod windows {
             let w = CreateWindowExW(
                 0,
                 class.as_ptr(),
-                wide("OV DJ").as_ptr(),
+                wide(ovdj_names::ENGINE).as_ptr(),
                 0,
                 0,
                 0,
@@ -167,7 +167,7 @@ mod windows {
 
     fn start(f: &Folders) -> std::io::Result<Child> {
         let log = open_log(&f.log())?;
-        Command::new(f.app.join("ovdj.exe"))
+        Command::new(f.app.join("ovdj-engine.exe"))
             .args(f.options())
             .current_dir(&f.own)
             .stdin(Stdio::piped())
@@ -208,11 +208,11 @@ mod windows {
             if d.hIcon.is_null() {
                 d.hIcon = LoadIconW(std::ptr::null_mut(), IDI_APPLICATION);
             }
-            put(&mut d.szTip, "OV DJ");
+            put(&mut d.szTip, ovdj_names::ENGINE);
             if let Some(b) = balloon {
                 d.uFlags |= NIF_INFO;
                 d.dwInfoFlags = NIIF_WARNING;
-                put(&mut d.szInfoTitle, "OV DJ does not start");
+                put(&mut d.szInfoTitle, &format!("{} does not start", ovdj_names::ENGINE));
                 put(&mut d.szInfo, b);
             }
             Shell_NotifyIconW(what, &d);

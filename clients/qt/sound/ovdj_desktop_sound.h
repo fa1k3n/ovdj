@@ -1,5 +1,5 @@
 #pragma once
-// Puckspin's own sound (#90): a Rust library (src/lib.rs). Every text is UTF-8; one that is returned is freed with
+// OV DJ Desktop's own sound (#90): a Rust library (src/lib.rs). Every text is UTF-8; one that is returned is freed with
 // ps_text_free. No call waits for the network or for a sound card, except ps_outputs, which asks the sound server.
 #ifdef __cplusplus
 extern "C" {

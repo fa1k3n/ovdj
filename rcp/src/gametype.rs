@@ -26,6 +26,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ovdj_names::PRODUCT;
 use serde_json::{Map, Value, json};
 
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Lane, Points, Shape, anchors, is_spotify, streams};
@@ -158,7 +159,7 @@ pub fn parse(text: &str) -> Result<GameType, String> {
     }
     match o.get("version").and_then(Value::as_u64) {
         Some(VERSION) => {}
-        Some(n) if n > VERSION => return Err(format!("made by a newer OV DJ (version {n}); this server reads version {VERSION}")),
+        Some(n) if n > VERSION => return Err(format!("made by a newer {PRODUCT} (version {n}); this server reads version {VERSION}")),
         _ => return Err(format!("\"version\" must be {VERSION}")),
     }
     let name = o.get("name").and_then(Value::as_str).and_then(name_ok).ok_or("\"name\" must be 1 to 60 characters")?;
@@ -184,7 +185,7 @@ pub fn parse(text: &str) -> Result<GameType, String> {
         None | Some(Value::Null) => {}
         Some(Value::Array(a)) => {
             for (i, s) in a.iter().enumerate() {
-                let (clip, s) = song(s).ok_or(format!("song {} in \"songs\" is not as OV DJ writes it", i + 1))?;
+                let (clip, s) = song(s).ok_or(format!("song {} in \"songs\" is not as {PRODUCT} writes it", i + 1))?;
                 songs.insert(clip, s);
             }
         }
@@ -949,7 +950,7 @@ mod tests {
         assert!(bad("\"goals/gone\"", "7").starts_with("lane 1-60 (\"Home goal\"): song 2 in \"clips\""));
         // An end point comes after the start point (#77).
         assert!(bad("\"end\":60000", "\"end\":5000").starts_with("lane 1-20 (\"Break music\"): song 2 in \"clips\""));
-        assert_eq!(bad("\"version\":1", "\"version\":2"), "made by a newer OV DJ (version 2); this server reads version 1");
+        assert_eq!(bad("\"version\":1", "\"version\":2"), format!("made by a newer {PRODUCT} (version 2); this server reads version 1"));
         assert!(parse("{\"lanes\": []}").unwrap_err().contains("\"format\""));
         assert!(parse("not json").unwrap_err().starts_with("not a game type file"));
         // Over the network: 403, and nothing loads.

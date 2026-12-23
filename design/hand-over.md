@@ -48,4 +48,4 @@ not in the sound card's callback.
    that starts several lanes with one press. In game types and sessions.
 4. **Beat on beat** (done; between the songs of the kit each clear hit is within 2 ms): the song that comes in is ready and silent, and starts on a beat of the one that goes, counted by that song's
    own samples and not by a clock. Past ±8 %, with a Spotify song, or where no beat is known: a crossfade, and the screens say so.
-5. **Puckspin, the Stream Deck and the web screen** (done; pictures in `design/ux/220-*.png`).
+5. **OV DJ Desktop, the Stream Deck and the web screen** (done; pictures in `design/ux/220-*.png`).

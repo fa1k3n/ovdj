@@ -73,7 +73,7 @@ public:
     explicit FakeDeck(QObject *parent = nullptr);
     bool connected() const override { return m_connected; }
     QString model() const override { return m_connected ? m_model : QString(); }
-    /// Another model plugged in (PUCKSPIN_DECK_MODEL for --automation; the XL by default).
+    /// Another model plugged in (OVDJ_DECK_MODEL for --automation; the XL by default).
     void setModel(const QString &id);
     void setImage(int key, const QImage &image) override;
     void setBrightness(int percent) override { brightness = percent; }

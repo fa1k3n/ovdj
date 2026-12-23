@@ -3,7 +3,7 @@ Documentation     The headphones on this computer (#90): a server that mixes the
 ...               is used on either side: the arena's is one that no computer has, and here the clock takes the place of one.
 Resource          ../resources/common.resource
 Suite Setup       Start With Headphones On Desks
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
@@ -11,7 +11,7 @@ Start With Headphones On Desks
     ${folder}=    Make Music Folder
     Set Suite Variable    ${music}    ${folder}
     Give The Venue Headphones On Desks
-    Start Puckspin    --sound    --media    ${music}
+    Start OV DJ Desktop    --sound    --media    ${music}
     RCP Send    LOADBG 1-60 test/quiet-then-loud SEEK 10000
 
 Sound Comes

@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A thin line with a round handle, − and + at its ends; `at` from 0 to 1.
 Row {

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import Puckspin.Core
+import Ovdj.Core
 
 // In-game on RCP (issue #14, DC-21 to DC-33): the reference look of the approved mockups (design/ux/14-*.png), the
 // behaviour of the web screen (clients/rcp-web). It draws only from the server (RcpGame); no layer numbers, channels
@@ -347,7 +347,7 @@ Rectangle {
         objectName: "rcp-offline"
         visible: screen.offline
         readonly property bool stranger: Rcp.access === "none"
-        property string text: stranger ? "This computer is not paired with the server yet. Press here to pair it." : RcpGame.wasUp ? "Offline — reconnecting… The screen shows what it last knew." : "Connecting to Puckspin… The screen shows what it last knew."
+        property string text: stranger ? "This computer is not paired with the server yet. Press here to pair it." : RcpGame.wasUp ? "Offline — reconnecting… The screen shows what it last knew." : "Connecting to " + Names.product + "… The screen shows what it last knew."
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }

@@ -116,7 +116,7 @@ struct PageKey {
 
 /// `/spotify/player` and its WebSocket, for the browser the server starts; only with the key it was given.
 pub fn routes(sp: Arc<Spotify>) -> Router {
-    Router::new().route("/spotify/player", get(|| async { Html(spotify::browser::PAGE) })).route("/spotify/player/ws", get(page_ws)).with_state(sp)
+    Router::new().route("/spotify/player", get(|| async { Html(spotify::browser::page()) })).route("/spotify/player/ws", get(page_ws)).with_state(sp)
 }
 
 async fn page_ws(ws: WebSocketUpgrade, Query(k): Query<PageKey>, State(sp): State<Arc<Spotify>>) -> Response {

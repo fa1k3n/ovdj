@@ -15,7 +15,7 @@ static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist"
 static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "spotify", "look", "admin"};
 
 Settings::Settings(QObject *parent)
-    : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {
+    : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop") {
     m_skin = m_store.value("skin").toString();
     if (!skins().contains(m_skin))
         m_skin = m_skin == "solarized-light" ? "light" : "dark";
@@ -40,7 +40,7 @@ Settings::Settings(QObject *parent)
     // the deck's look was the old helper's own file (before #81): taken over once
     QJsonObject old;
     if (!m_store.contains("deck-skin")) {
-        QFile f(settingsFolder() + "/puckspin/deck.json");
+        QFile f(settingsFolder() + "/ovdj-desktop/deck.json");
         if (f.open(QIODevice::ReadOnly))
             old = QJsonDocument::fromJson(f.readAll()).object();
     }
@@ -267,11 +267,11 @@ bool Settings::rcpValid(const QString &address) { return RcpClient::parseAddress
 
 QString settingsFolder() {
     // where Qt puts the file, not GenericConfigLocation: on Windows that is another folder (Local, not Roaming)
-    const QSettings s(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop");
+    const QSettings s(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop");
     return QFileInfo(QFileInfo(s.fileName()).absolutePath()).absolutePath();
 }
 
-QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir) {
+QStringList moveOldNames(const QString &configDir, const QString &documentsDir) {
     QStringList moved;
     const auto move = [&](const QString &from, const QString &to) {
         if (QFileInfo::exists(to) || !QFileInfo::exists(from))
@@ -282,8 +282,21 @@ QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir
         else
             qWarning("could not move %s to %s", qPrintable(from), qPrintable(to));
     };
+    const QString own = configDir + "/ovdj-desktop", presets = documentsDir + "/OV DJ";
+    move(configDir + "/puckspin", own);
     for (const char *f : {"desktop.ini", "deck.json"})
-        move(configDir + "/rinkdj/" + f, configDir + "/puckspin/" + f);
-    move(documentsDir + "/RinkDJ", documentsDir + "/Puckspin");
+        move(configDir + "/rinkdj/" + f, own + "/" + f);
+    for (const char *was : {"Puckspin", "RinkDJ"})
+        move(documentsDir + "/" + was, presets);
+    // the preset that is loaded, by its path; only when it is there now
+    if (QFileInfo::exists(own + "/desktop.ini")) {
+        QSettings s(own + "/desktop.ini", QSettings::IniFormat);
+        const QString path = s.value("preset/path").toString();
+        for (const char *was : {"Puckspin", "RinkDJ"}) {
+            const QString old = documentsDir + "/" + was + "/", now = presets + "/" + path.mid(old.size());
+            if (path.startsWith(old) && !QFileInfo::exists(path) && QFileInfo::exists(now))
+                s.setValue("preset/path", now);
+        }
+    }
     return moved;
 }

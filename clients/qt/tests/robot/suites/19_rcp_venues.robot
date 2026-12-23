@@ -1,15 +1,15 @@
 *** Settings ***
-Documentation     A game planned at home with the songs of a venue (#178), against a real ovdj with Spotify simulated
+Documentation     A game planned at home with the songs of a venue (#178), against a real ovdj-engine with Spotify simulated
 ...               (--spotify-sim, SP-10): the venue's list read from a stick, a song planned before it can be heard,
 ...               found on Spotify and confirmed, and the songs the venue lacks marked.
 Resource          ../resources/common.resource
 Suite Setup       Start At Home
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start At Home
-    Start Puckspin    --spotify-sim
+    Start OV DJ Desktop    --spotify-sim
     Go To Setup    spotify
     Click    spotify-login
     ${page}=    Wait Until Keyword Succeeds    3s    0.1s    Client Opened Page

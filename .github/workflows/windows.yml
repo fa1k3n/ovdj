@@ -1,4 +1,4 @@
-# Puckspin on Windows (#143): the unit tests, and the installer, installed, started and removed again. CI runs it on every
+# OV DJ Desktop on Windows (#143): the unit tests, and the installer, installed, started and removed again. CI runs it on every
 # push, and the nightly builds publish its installer.
 name: Windows
 on:
@@ -35,15 +35,15 @@ jobs:
         with:
           path: ${{ runner.temp }}\Qt
           key: qt-windows-${{ env.QT }}
-      - name: Puckspin, its unit tests and its installer
+      - name: OV DJ Desktop, its unit tests and its installer
         run: packaging\windows\build.cmd "$env:RUNNER_TEMP\Qt\$env:QT\msvc2022_64" ${{ inputs.version }}
       - name: It installs, starts, and is removed again
-        run: python packaging\windows\check.py (Get-Item dist\puckspin-*.exe).FullName shots
+        run: python packaging\windows\check.py (Get-Item dist\ovdj-*.exe).FullName shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows
           path: |
-            dist/puckspin-*.exe
+            dist/ovdj-*.exe
             shots
           if-no-files-found: ignore

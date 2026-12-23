@@ -122,7 +122,7 @@ struct Model {
     int cols = 8, rows = 4, px = 96;
     int keys() const { return cols * rows; }
 };
-/// The decks Puckspin knows: xl, mk2 (15 keys), neo, mini, pedal.
+/// The decks OV DJ Desktop knows: xl, mk2 (15 keys), neo, mini, pedal.
 const QList<Model> &models();
 /// The model by id; the XL for one not known.
 const Model &model(const QString &id);

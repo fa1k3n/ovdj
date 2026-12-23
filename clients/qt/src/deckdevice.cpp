@@ -103,7 +103,7 @@ QString HidDeck::cannotOpen() {
 #ifdef Q_OS_WIN
     return tr("Another program has the Stream Deck. Close the Stream Deck app to use the deck here.");
 #else
-    // usually permissions: the udev rule (60-puckspin-streamdeck.rules) is missing
+    // usually permissions: the udev rule (60-ovdj-streamdeck.rules) is missing
     return tr("A Stream Deck is plugged in but cannot be opened (is the udev rule installed?)");
 #endif
 }

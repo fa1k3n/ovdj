@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The look of the RCP In-game screen, as the approved #14 mockups (design/ux/14-*.png) and the web screen's style.css:
 // dark, or Solarized light with the skin Solarized Light (DC-31). Pad text sizes from RcpGame.padText (DC-32).

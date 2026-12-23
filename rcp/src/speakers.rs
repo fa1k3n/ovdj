@@ -1833,7 +1833,7 @@ impl Play for rodio::Player {
     }
 }
 
-/// `ovdj --list-outputs`: the outputs to put in `default.toml`.
+/// `ovdj-engine --list-outputs`: the outputs to put in `default.toml`.
 pub fn list_outputs() -> Result<String, String> {
     let mut c = Cpal::new();
     let host = c.host_name();
@@ -2820,11 +2820,11 @@ mod tests {
         }
     }
 
-    /// A cut between two parts of real files, to a file of samples: how exact it is, by `PUCKSPIN_CUT="a.mp3 10090 b.flac 15150 out.f32"`.
+    /// A cut between two parts of real files, to a file of samples: how exact it is, by `OVDJ_CUT="a.mp3 10090 b.flac 15150 out.f32"`.
     #[test]
     #[ignore = "a measurement, not a check"]
     fn measure_a_cut() {
-        let w = std::env::var("PUCKSPIN_CUT").unwrap();
+        let w = std::env::var("OVDJ_CUT").unwrap();
         let w: Vec<&str> = w.split(' ').collect();
         let fake = Fake::with(&[]);
         let mut v = playing(&fake, Path::new(w[0]));
