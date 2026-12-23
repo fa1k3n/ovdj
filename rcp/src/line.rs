@@ -2155,7 +2155,10 @@ mod tests {
         assert_eq!((p(""), p(" use F14")), (Ok(Command::Match(MatchOp::Formats)), Ok(Command::Match(MatchOp::UseFormat("F14".into())))));
         assert!(parse("MATCH FORMAT").cmd.unwrap().reads_only());
         let f = Format { name: "U12 cup".into(), periods: 2, length: 900, intermission: 600, overtime: Overtime::Length(300), shootout: false };
-        assert_eq!(p(" SAVE \"U12 cup\" PERIODS 2 LENGTH 15:00 INTERMISSION 10:00 OVERTIME 5:00 SHOOTOUT OFF"), Ok(Command::Match(MatchOp::SaveFormat(f))));
+        assert_eq!(
+            p(" SAVE \"U12 cup\" PERIODS 2 LENGTH 15:00 INTERMISSION 10:00 OVERTIME 5:00 SHOOTOUT OFF"),
+            Ok(Command::Match(MatchOp::SaveFormat(f)))
+        );
         for bad in [" F14", " SAVE x PERIODS two LENGTH 15:00", " SAVE x PERIODS 2 LENGTH 15", " SAVE x COLOR red", " USE a b"] {
             assert_eq!(p(bad), Err(Refusal::Bad), "{bad}");
         }

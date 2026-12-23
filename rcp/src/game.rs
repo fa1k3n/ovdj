@@ -165,7 +165,7 @@ impl Format {
     }
 
     /// OVR's period: its overtime comes after the format's last, whichever that is.
-    fn from_ovr(&self, p: u32) -> u32 {
+    fn ovr_period(&self, p: u32) -> u32 {
         if p >= ovr::OVERTIME { self.periods + 1 + (p - ovr::OVERTIME) } else { p }
     }
 
@@ -207,7 +207,7 @@ impl GameTime {
     /// What OVR's page says; `was` is what its page before said.
     fn from_ovr(page: &Page, was: Option<&GameTime>, f: &Format) -> GameTime {
         let last_goal = page.events.iter().rev().find_map(|e| if let ovr::Kind::Goal { score, .. } = e.kind { Some(score) } else { None });
-        let period = page.period.or(page.events.last().map(|e| e.period)).map(|p| f.from_ovr(p)).or(was.map(|w| w.period)).unwrap_or(0);
+        let period = page.period.or(page.events.last().map(|e| e.period)).map(|p| f.ovr_period(p)).or(was.map(|w| w.period)).unwrap_or(0);
         // The total game time: the site's clock within the period, or the last one kept, and never before the
         // last event.
         let last_event = page.events.last().map(|e| e.clock.clone());
