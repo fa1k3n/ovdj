@@ -753,7 +753,7 @@ A Click In The Song That Plays Goes On From There
     ${x}=    Get Property    tl-1-40-strip    contentX
     Should Be True    ${x} > 200    the playhead is in the middle
     Take Screenshot    timeline-playhead
-    Click    tl-1-40-song-1    at=0.75
+    Click    tl-1-40-song-1    at=0.4
     RCP Log Should Contain    → CALL 1-40 SEEK
     Text Should Contain    tl-1-40    PLAYING
     # a song that does not play is only chosen
