@@ -280,11 +280,13 @@ Item {
                 Column {
                     visible: !!v.pad && !v.pad.pad
                     width: parent.width; spacing: 10
-                    Txt { text: qsTr("When a song ends"); px: 12; color: Rink.mute }
-                    Row { spacing: 8
+                    HandOverSetup { id: goes; width: parent.width; addr: v.pad ? v.pad.addr : ""; named: "gt" }
+                    // one that goes over to another does that at the end of its song
+                    Txt { visible: !goes.then; text: qsTr("When a song ends"); px: 12; color: Rink.mute }
+                    Row { visible: !goes.then; spacing: 8
                         Btn { objectName: "gt-auto-off"; height: 32; size: 13; text: qsTr("Stop"); kind: v.pad && !v.pad.auto ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setFlag(ed.addr, "AUTO", false) } }
                         Btn { objectName: "gt-auto-on"; height: 32; size: 13; text: qsTr("Play the next"); kind: v.pad && v.pad.auto ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setFlag(ed.addr, "AUTO", true) } } }
-                    Row { visible: !!v.pad && v.pad.auto; spacing: 8
+                    Row { visible: !!v.pad && v.pad.auto && !goes.then; spacing: 8
                         Txt { text: qsTr("Fade"); px: 13; width: 40; anchors.verticalCenter: parent.verticalCenter }
                         Repeater { model: [0, 1000, 2000, 4000]
                             Btn { required property int modelData

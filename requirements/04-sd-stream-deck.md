@@ -34,6 +34,8 @@ A Stream Deck plugged into the computer that runs Puckspin: the XL (32 keys, 8 Ã
 | SD-26 | No key sets the score, the clock or the period, or starts a new game (#139): the game comes from what feeds it (#191). Such keys in a layout from before do nothing. | M | T | Implemented |
 | SD-27 | A key can be Headphones (#90): while it is held, a press of a shortcut plays what is next on it in the headphones and not in the arena. Pressed alone while something is heard, it is silence. It is the headphones button of the screen (DC-86, #215): held, the screen is tinted, and while the button is on there the shortcuts here are listened to as well. The key is gray when the venue has no headphones. It is in no standard layout. | S | T | Implemented |
 | SD-28 | With this computer's microphone on (DC-95) the Announce key is held to talk, whatever SD-20's setting says. Let go, unplugged or switched off, it ends. | S | T | Implemented |
+| SD-29 | A key can be Hand over (#220): the button of the screen (DC-97), with the other shortcut's name and "Beat" or "Fade", gray without a hand-over. In the XL's standard layout it is where no key was, beside Stop now. | M | T | Implemented |
+| SD-30 | The deck editor lists, for a key with a shortcut, what its press starts and what it goes over to (#220), and sets it: the same setting as in Game type (DC-98). | M | T | Implemented |
 
 **Verification (2026-12-19, Fedora 45):**
 - Engine unit tests (`deck/`): the layout, the key commands, the hold and the key pictures in every skin.
@@ -65,4 +67,5 @@ A Stream Deck plugged into the computer that runs Puckspin: the XL (32 keys, 8 Ã
 - Robot suite `11_stream_deck.robot`: the size, the editor and a commands key in Setup, with a fake deck (SD-24 to SD-26).
 - `tst_streamdeck` and Robot suite `21_headphones.robot`: a shortcut pressed while Headphones is held (SD-27).
 - `tst_streamdeck` (`announceTalks`) and Robot suite `24_microphone.robot`: Announce held to talk (SD-28).
+- `tst_deckkeys` (`theHandOverKey`) and Robot suite `25_hand_over.robot`: the Hand over key and the editor's list (SD-29, SD-30).
 - Not tried on a real deck.

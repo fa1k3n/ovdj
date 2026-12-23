@@ -105,6 +105,33 @@ try {
     assert.notEqual(bg, bg2, 'Stop now looks different from Stop music');
   });
 
+  await check('RW-34 Hand over: gray without one, says to which shortcut and how, and goes over', async () => {
+    const text = () => page.textContent('#over span');
+    assert.equal(await page.isDisabled('#over'), true);
+    assert.equal(await text(), 'Nothing plays');
+    const events = await page.evaluate(() => document.querySelectorAll('.rows .row').length);
+    await hook('/fake/then?lane=1-60&to=1-20&match=ON');
+    await page.waitForSelector('[data-key="pad:1-60"] .then');
+    await hook('/fake/play?lane=1-60&clip=goals/glory-days');
+    await page.waitForSelector('#over:not([disabled])');
+    assert.equal(await text(), 'To Break music, on the beat');
+    assert.equal(await page.textContent('[data-key="pad:1-20"] .st'), 'NEXT');
+    await shot('hand-over');
+    await hook('/fake/then?lane=1-60&to=1-20&match=TEMPO');
+    await page.waitForFunction(() => /tempos too far apart/.test(document.querySelector('#over span').textContent));
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.rows .row').length), events, 'BEATS is no event of the match');
+    await page.click('#over');
+    await page.waitForSelector('[data-key="pad:1-20"].playing');
+    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY')).at(-1), 'PLAY 1-60 THEN');
+    assert.equal(await page.isDisabled('#over'), true);
+    await hook('/fake/warn?say=' + encodeURIComponent('Horn did not start with Home goal: it has no song to play'));
+    await page.waitForFunction(() => /Horn did not start/.test(document.querySelector('#toast.on')?.textContent || ''));
+    await hook('/fake/then?lane=1-60');
+    await page.waitForSelector('[data-key="pad:1-60"] .then', { state: 'detached' });
+    await page.click('#stopnow');
+    await page.waitForSelector('#pz', { state: 'hidden' });
+  });
+
   await check('RW-18 RW-29 a score by hand while OVR feeds it holds until its next report', async () => {
     const homeIs = n => page.waitForFunction(n => document.querySelector('#score .n').textContent === n, n);
     assert.equal(await page.textContent('#score .src'), 'OVR');

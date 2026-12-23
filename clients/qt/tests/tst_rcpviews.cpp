@@ -218,7 +218,9 @@ private slots:
         QCOMPARE(game->channels().keys(), QStringList({"1", "2"})); // no channel of the arena
         QCOMPARE(views->lanes().size(), 3);
 
-        QCOMPARE(after([&] { game->hearPad("1-20"); }, 3), QStringList({"CLEAR PFL", "LOADBG PFL pause/breathe SEEK 12000 LENGTH 138000", "PLAY PFL"}));
+        // Break music plays on by itself: what follows is heard too, up to the one on Spotify (#227)
+        QCOMPARE(after([&] { game->hearPad("1-20"); }, 5), QStringList({"CLEAR PFL", "LOADBG PFL pause/breathe SEEK 12000 LENGTH 138000", "LOADBG PFL pause/organ SEEK 0 AUTO MIX 0",
+                                                                        "LOADBG PFL pause/skate SEEK 0 AUTO MIX 0", "PLAY PFL"}));
         phones("pause/breathe", 20000);
         QTRY_COMPARE(game->headphones().value("from").toString(), QString("1-20"));
         QTRY_COMPARE(laneOf("1-20").value("preview").toString(), QString("pause/breathe"));
@@ -227,13 +229,13 @@ private slots:
         QVERIFY2(at >= 20 && at < 25, qPrintable(QString::number(at)));
         // again: silence, and so is Stop on the Set list
         QCOMPARE(after([&] { game->hearPad("1-20"); }, 1), QStringList({"CLEAR PFL"}));
-        QCOMPARE(after([&] { game->hearPad("1-20"); }, 3).size(), 3);
+        QCOMPARE(after([&] { game->hearPad("1-20"); }, 5).size(), 5);
         QCOMPARE(after([&] { views->stopPreview("1-20"); }, 1), QStringList({"CLEAR PFL"}));
 
         // the Set list's Play while the headphones button is on (#215), and Media's always
         game->setListening(true);
         QVERIFY(game->listening());
-        QCOMPARE(after([&] { views->listen("1-20", 3, 4.5); }, 3), QStringList({"CLEAR PFL", "LOADBG PFL pause/organ SEEK 4500", "PLAY PFL"}));
+        QCOMPARE(after([&] { views->listen("1-20", 3, 4.5); }, 4), QStringList({"CLEAR PFL", "LOADBG PFL pause/organ SEEK 4500", "LOADBG PFL pause/skate SEEK 0 AUTO MIX 0", "PLAY PFL"}));
         QCOMPARE(after([&] { views->playFrom("PFL", "own/horn", 2); }, 1), QStringList({"PLAY PFL own/horn SEEK 2000"}));
         // a pad that plays and has nothing after it: that song. A sound effect: its sound
         QCOMPARE(after([&] { game->hearPad("1-60"); }, 3)[1], "LOADBG PFL goals/rock-the-rink SEEK 0");
@@ -1043,6 +1045,17 @@ private slots:
         QVERIFY(gotCommand("LANE SET 1-60 AUTO ON"));
         types->setMix("1-60", 2000);
         QVERIFY(gotCommand("LANE SET 1-60 MIX 2000"));
+        // DC-98: the hand-over and the shortcuts that start with it
+        types->setThen("1-60", "1-20", 4000, false);
+        QVERIFY(gotCommand("LANE SET 1-60 THEN 1-20 MIX 4000"));
+        types->setThen("1-60", "1-20", 16, true);
+        QVERIFY(gotCommand("LANE SET 1-60 THEN 1-20 BEAT 16"));
+        types->setThen("1-60", "", 0, false);
+        QVERIFY(gotCommand("LANE SET 1-60 THEN OFF"));
+        types->setWith("1-60", "2-20", true);
+        QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20"));
+        types->setWith("1-60", "2-20", false);
+        QVERIFY(gotCommand("LANE SET 1-60 WITH OFF"));
         types->removePad("1-60");
         QVERIFY(gotCommand("LANE REMOVE 1-60"));
         const QVariantList found = views->findSongs("rock rink", 5);
@@ -1052,6 +1065,33 @@ private slots:
         for (const char *t : {"Lioness", "lioness - lejoninnorna", "Lioness – Lejoninnorna", "own/lioness", "lejónin"})
             QCOMPARE(views->findSongs(QString::fromUtf8(t), 5).value(0).toMap().value("clip").toString(), QString::fromUtf8("own/Lioness – Lejoninnorna"));
         QVERIFY(views->findSongs("lioness rock", 5).isEmpty());
+    }
+
+    /// DC-98: what the set-up shows of a lane's hand-over, and that a change of it is a change to save.
+    void theHandOverOfALane() {
+        QCOMPARE(laneOf("1-60").value("then").toMap(), QVariantMap());
+        QJsonObject one = fake->channels["1"].toObject(), layers = one["layers"].toObject(), home = layers["60"].toObject();
+        home["then"] = QJsonObject{{"lane", "1-20"}, {"beat", 16}};
+        home["match"] = "TEMPO";
+        home["with"] = QJsonArray{"2-20"};
+        home["auto"] = true;
+        layers["60"] = home;
+        one["layers"] = layers;
+        fake->channels["1"] = one;
+        push("LANE", R"({"layer":"1-60"})");
+        QVERIFY(QTest::qWaitFor([&] { return laneOf("1-60").value("then").toMap().value("to") == "1-20"; }, 2000));
+        const QVariantMap t = laneOf("1-60").value("then").toMap();
+        QCOMPARE(t.value("name").toString(), laneOf("1-20").value("name").toString());
+        QCOMPARE(t.value("beat").toBool(), true);
+        QCOMPARE(t.value("onBeat").toBool(), false);
+        QCOMPARE(t.value("n").toInt(), 16);
+        QVERIFY(t.value("says").toString().endsWith("a crossfade: tempos too far apart"));
+        QCOMPARE(laneOf("1-60").value("with").toStringList(), QStringList{"2-20"});
+        // AUTO is on, but the other one comes when a song ends
+        QVERIFY(laneOf("1-60").value("auto").toBool() && !laneOf("1-60").value("goesOn").toBool());
+        // one more is added to those there
+        types->setWith("1-60", "1-20", true);
+        QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20 1-20"));
     }
 
     void theStandardOneAtOnceOnAnEmptyServer() {

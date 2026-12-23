@@ -337,6 +337,21 @@ function run(c, p) {
     case 'PLAY': {
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
       if (!ln) return ['404 PLAY ERROR'];
+      // over to the lane it is set to go to (#220), in half a second here
+      if ((p[2] || '').toUpperCase() === 'THEN') {
+        if (!ln.then || !ln.foreground) return ['403 PLAY ERROR'];
+        const to = channels[ln.then.lane.split('-')[0]].layers[ln.then.lane.split('-')[1]];
+        if (!to.background && !to.suspended) return ['404 PLAY ERROR'];
+        setTimeout(() => {
+          event('HANDOVER', { layer: a, to: ln.then.lane, mix: ln.then.mix ?? 4000 });
+          endLane(a, 'STOPPED');
+          to.foreground = to.suspended || { ...to.background, position: 0, length: clips[to.background.clip] || 120000, paused: false };
+          if (!to.suspended) to.background = null;
+          to.suspended = null; started[ln.then.lane] = Date.now();
+          event('PLAY', { layer: ln.then.lane, clip: to.foreground.clip, position: to.foreground.position, length: to.foreground.length, in: 400 });
+        });
+        return [ok(202)];
+      }
       // PLAY lane clip plays that clip and leaves the cue as it is. ALONGSIDE mixes with the channel: it covers
       // nothing and nothing covers it.
       const named = p[2] && !/^(SEEK|MIX|ALONGSIDE)$/i.test(p[2]) ? p[2] : null;
@@ -631,6 +646,16 @@ const server = http.createServer((req, res) => {
         if ('report' in q) { const r = sections().matchdata.score; if (r && feeds.gametime === 'ovr') match.score = [r.home, r.away]; matchInfo(); break; }
         match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); matchInfo(); break;
       case '/fake/read': { const e = events.find(x => x.id === q.id); if (e) { e.read = q.read !== 'false'; event('MATCH', e, 'MATCH'); } break; }
+      // /fake/then?lane=1-60&to=1-20&match=ON: a hand-over (#220), on the beat with match, else a crossfade; no `to` ends it
+      case '/fake/then': {
+        const [ch, l] = q.lane.split('-'), ln = channels[ch].layers[l];
+        delete ln.then; delete ln.match;
+        if (q.to) { ln.then = q.match ? { lane: q.to, beat: 8 } : { lane: q.to, mix: 4000 }; if (q.match) ln.match = q.match; const to = channels[q.to.split('-')[0]].layers[q.to.split('-')[1]]; to.background ||= { clip: 'pause/breathe-instrumental', seek: 0 }; }
+        event('LANE', { layer: q.lane });
+        if (q.match) event('BEATS', { layer: q.lane, match: q.match });
+        break;
+      }
+      case '/fake/warn': event('WARNING', { message: q.say }); break;
       case '/fake/kit': kit = { wifi: 'own', own: 'OV DJ', venue: null, password: 'abcd2345ef', address: '10.42.0.1', error: null }; break;
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
