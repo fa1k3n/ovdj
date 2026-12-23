@@ -447,7 +447,7 @@ Item {
             spacing: 5
             Repeater {
                 id: lanes
-                model: t.pads.length
+                model: Rows { of: t.pads.length }
                 Rectangle {
                     id: row
                     required property int index
@@ -624,7 +624,7 @@ Item {
                         }
                         Txt { visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Repeater {
-                            model: row.s.mixes.length
+                            model: Rows { of: row.s.mixes.length }
                             Item {
                                 id: mix
                                 required property int index
@@ -664,7 +664,7 @@ Item {
                                     Txt { id: lasts; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; visible: bar.width > 100; text: Util.fmt(mix.g.sec); num: true; px: 12; color: bar.ink }
                                 }
                                 Repeater {
-                                    model: t.inner >= 20 ? mix.m.songs.length : 0
+                                    model: Rows { of: t.inner >= 20 ? mix.m.songs.length : 0 }
                                     Item {
                                         id: piece
                                         required property int index

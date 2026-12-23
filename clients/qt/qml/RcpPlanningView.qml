@@ -43,6 +43,7 @@ Item {
         target: RcpViews
         function onLanesChanged() {
             const h = v.held
+            if (!h && v.byTime) return // the timeline sees to its own hand (#269)
             if (!h || v.landing) return v.letGo()
             const l = h.addr ? v.pads.find(x => x.addr === h.addr) : null, m = l ? l.mixes[h.mix] : null
             if (h.addr && (!m || m.st === "p" || m.name !== h.name)) v.letGo()
@@ -306,7 +307,7 @@ Item {
             Repeater {
                 id: lanes
                 // by number, so that a row stays (and stays scrolled) when its songs change
-                model: v.pads.length
+                model: Rows { of: v.pads.length }
                 Rectangle {
                     id: lane
                     readonly property var s: v.pads[index] || ({ addr: "", name: "", color: "", mixes: [] })
@@ -460,7 +461,7 @@ Item {
                             x: 12; height: parent.height; spacing: 12
                             Repeater {
                                 id: mixes
-                                model: lane.s.mixes.length
+                                model: Rows { of: lane.s.mixes.length }
                                 Frame {
                                     id: frame
                                     readonly property var modelData: lane.s.mixes[index] || ({ st: "w", name: "", songs: [] })
