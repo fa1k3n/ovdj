@@ -5,6 +5,7 @@
 #include "rcpgametypes.h"
 #include "rcpvenues.h"
 #include "rcpviews.h"
+#include "settings.h"
 
 #include <QDir>
 #include <QFile>
@@ -830,6 +831,95 @@ private slots:
         const QJsonObject own = readFile(path).value("client").toObject();
         QCOMPARE(own.value("deck").toObject().value("later").toInt(), 1);
         QCOMPARE(QJsonDocument(own.value("pads").toArray()).toJson(QJsonDocument::Compact), R"([{"lane":"1-60"},{"lane":"1-20"},{"lane":"2-20"}])");
+    }
+
+    // DC-106: In-game's blocks are the preset's: they come with it, stay over a restart, and moving one is a change to save.
+    void inGameIsArranged() {
+        const QString path = writeFile("mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"Break music"}]})");
+        types->loadFile(path);
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+        types->confirm();
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+        QTest::qWait(600); // settled
+        QVERIFY(types->arranged().isEmpty());
+        QVERIFY(!types->dirty());
+
+        types->moveBlock("stop", 0, 0); // not while it is not being arranged
+        QVERIFY(types->arranged().isEmpty());
+        types->arrange();
+        QVERIFY(types->arranging());
+        const QVariantMap before = types->arranged();
+        QVERIFY(before.contains("1-60") && before.contains("stopnow") && before.contains("sounds"));
+        types->moveBlock("announce", before["stop"].toMap()["x"].toInt(), before["stop"].toMap()["y"].toInt());
+        types->arrangeDone(false); // Cancel
+        QVERIFY(!types->arranging() && types->arranged().isEmpty() && !types->dirty());
+
+        types->arrange();
+        types->arrangeDone(true); // nothing moved: as it looks by itself
+        QVERIFY(types->arranged().isEmpty() && !types->dirty());
+
+        types->arrange();
+        types->resizeBlock("1-20", 4, 5);
+        types->arrangeDone(true);
+        const QVariantMap mine = types->arranged();
+        QCOMPARE(mine["1-20"].toMap()["w"].toInt(), 4);
+        QVERIFY(types->dirty());
+        QSignalSpy saved(types, &RcpGameTypes::savedTo);
+        types->save();
+        QVERIFY(saved.wait(2000));
+        QVERIFY(!types->dirty());
+        QCOMPARE(readFile(path).value("client").toObject().value("ingame").toObject().value("1-20").toArray().at(2).toInt(), 4);
+
+        delete types;
+        types = new RcpGameTypes(client, game);
+        QCOMPARE(types->arranged(), mine);
+        // a shortcut hidden has no place, and its place is there again when it is shown
+        types->setShow("1-20", false);
+        QVERIFY(!types->arranged().contains("1-20") && types->arranged().contains("1-60"));
+        types->setShow("1-20", true);
+        QCOMPARE(types->arranged(), mine);
+        // the standard layout again
+        types->arrange();
+        types->arrangeStandard();
+        types->arrangeDone(true);
+        QVERIFY(types->arranged().isEmpty());
+        QVERIFY(types->dirty());
+    }
+
+    // SD-31: the deck's keys go with the preset; one without any leaves them as they are.
+    void theDecksKeysAreThePresets() {
+        Settings settings;
+        settings.clearDeckKeys();
+        const QJsonObject keys{{"0,0", QJsonObject{{"key", "stop-music"}}}};
+        types->setDeck(&settings);
+        const QString with = writeFile("with.json", R"({"format":"rinkdj-game-type","version":1,"name":"With","lanes":[{"lane":"1-20","name":"Break music"}],
+            "client":{"deck":{"size":"5x3","keys":{"0,0":{"key":"stop-music"}},"later":1}}})");
+        const QString without = writeFile("without.json", R"({"format":"rinkdj-game-type","version":1,"name":"Without","lanes":[{"lane":"1-20","name":"Break music"}]})");
+        auto load = [&](const QString &p, bool said) {
+            types->loadFile(p);
+            QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+            QCOMPARE(types->preview().value("deck").toBool(), said);
+            types->confirm();
+            QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+            QTest::qWait(600);
+            QVERIFY(!types->dirty());
+        };
+        load(with, true); // the preview says that the keys change
+        QCOMPARE(settings.deckKeys(), keys);
+        QCOMPARE(settings.deckSize(), QSize(5, 3));
+        load(without, false);
+        QCOMPARE(settings.deckKeys(), keys);
+        // a key changed is a change of the preset
+        settings.setDeckKeys({{"0,0", QJsonObject{{"key", "announce"}}}});
+        QVERIFY(types->dirty());
+        QSignalSpy saved(types, &RcpGameTypes::savedTo);
+        types->save();
+        QVERIFY(saved.wait(2000));
+        QCOMPARE(readFile(without).value("client").toObject().value("deck").toObject().value("keys").toObject(), settings.deckKeys());
+        settings.clearDeckKeys();
+        settings.setDeckSize({});
+        delete types; // before the settings it follows
+        types = nullptr;
     }
 
     void saveAsNeverReplacesUnasked() {

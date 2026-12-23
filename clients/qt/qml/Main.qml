@@ -62,7 +62,8 @@ Window {
     }
 
     Connections { target: RcpViews; function onToast(text) { toast.show(text) } }
-    Connections { target: GameTypes; function onToast(text) { toast.show(text) } }
+    Connections { target: GameTypes; function onToast(text) { toast.show(text) }
+                  function onArrangedChanged() { if (GameTypes.arranging && win.view !== "in-game") win.go("in-game") } }
     Connections { target: Venues; function onToast(text) { toast.show(text) } }
     Connections { target: RcpGame; enabled: win.view !== "in-game"; function onToast(text) { toast.show(text) } }
 

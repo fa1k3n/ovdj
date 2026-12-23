@@ -1,8 +1,10 @@
 #include "rcpgametypes.h"
+#include "deckkeys.h"
 #include "rcpclient.h"
 #include "rcpgame.h"
 #include "rcpline.h"
 #include "rcprules.h"
+#include "settings.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -48,6 +50,7 @@ RcpGameTypes::RcpGameTypes(RcpClient *client, RcpGame *game, const QString &dir,
     connect(game, &RcpGame::changed, this, [this] {
         if (m_settle.isActive())
             m_settle.start();
+        placeAgain();
         check();
     });
     // the order of the songs is not in mark() (they move as they play): a move is a change
@@ -85,6 +88,125 @@ void RcpGameTypes::applyClient(const QJsonObject &client) {
             hidden << addr;
     }
     m_game->setPadView(order, hidden);
+    m_draft.clear();
+    placeAgain();
+}
+
+void RcpGameTypes::setDeck(Settings *settings) {
+    m_deck = settings;
+    connect(settings, &Settings::deckLayoutChanged, this, &RcpGameTypes::check);
+}
+
+void RcpGameTypes::applyDeck(const QJsonObject &deck) {
+    if (!m_deck || !deck.contains("keys"))
+        return;
+    const QStringList size = deck.value("size").toString().split('x');
+    if (size.size() == 2)
+        m_deck->setDeckSize({size[0].toInt(), size[1].toInt()});
+    const QJsonObject keys = deck.value("keys").toObject();
+    keys.isEmpty() ? m_deck->clearDeckKeys() : m_deck->setDeckKeys(keys);
+}
+
+QJsonObject RcpGameTypes::deckPart() const {
+    if (!m_deck)
+        return {};
+    // a layout from before there was one grid is not known here: it is taken over when it is edited
+    for (const Deck::Model &m : Deck::models())
+        if (m_deck->deckKeys().isEmpty() && !m_deck->deckLayoutBefore(m.id).isEmpty())
+            return {};
+    QJsonObject d{{"keys", m_deck->deckKeys()}};
+    if (const QSize s = m_deck->deckSize(); !s.isEmpty())
+        d["size"] = QString("%1x%2").arg(s.width()).arg(s.height());
+    return d;
+}
+
+// ---------- In-game's blocks ----------
+
+QStringList RcpGameTypes::shownPads(bool *sounds) const {
+    QStringList pads;
+    *sounds = false;
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes()) {
+        if (m_game->hiddenPads().contains(l.addr))
+            continue;
+        if (isPreset(l.lane))
+            *sounds = true;
+        else
+            pads << l.addr;
+    }
+    return pads;
+}
+
+void RcpGameTypes::placeAgain() {
+    bool sounds;
+    const QStringList pads = shownPads(&sounds), ids = Arrange::ids(pads, sounds);
+    const Arrange::Blocks was = arranging() ? m_draft : m_placed;
+    if (arranging()) {
+        m_draft = Arrange::fit(m_draft, ids);
+        if (m_draft.isEmpty())
+            m_draft = Arrange::standard(pads, sounds);
+    }
+    m_placed = Arrange::fit(Arrange::read(m_own.value("ingame").toObject()), ids);
+    if (was != (arranging() ? m_draft : m_placed))
+        emit arrangedChanged();
+}
+
+QVariantMap RcpGameTypes::arranged() const {
+    QVariantMap out;
+    const Arrange::Blocks &b = arranging() ? m_draft : m_placed;
+    for (auto it = b.begin(); it != b.end(); ++it)
+        out[it.key()] = QVariantMap{{"x", it->x()}, {"y", it->y()}, {"w", it->width()}, {"h", it->height()}};
+    return out;
+}
+
+void RcpGameTypes::arrange() {
+    if (arranging() || !m_game->up())
+        return;
+    placeAgain();
+    bool sounds;
+    const QStringList pads = shownPads(&sounds);
+    m_draft = m_placed.isEmpty() ? Arrange::standard(pads, sounds) : m_placed;
+    emit arrangedChanged();
+}
+
+void RcpGameTypes::moveBlock(const QString &id, int x, int y) {
+    if (!arranging())
+        return;
+    m_draft = Arrange::moved(m_draft, id, {x, y});
+    emit arrangedChanged();
+}
+
+void RcpGameTypes::resizeBlock(const QString &id, int w, int h) {
+    if (!arranging())
+        return;
+    m_draft = Arrange::resized(m_draft, id, {w, h});
+    emit arrangedChanged();
+}
+
+void RcpGameTypes::arrangeStandard() {
+    if (!arranging())
+        return;
+    bool sounds;
+    const QStringList pads = shownPads(&sounds);
+    m_draft = Arrange::standard(pads, sounds);
+    emit arrangedChanged();
+}
+
+void RcpGameTypes::arrangeDone(bool keepIt) {
+    if (!arranging())
+        return;
+    if (keepIt) {
+        bool sounds;
+        const QStringList pads = shownPads(&sounds);
+        if (m_draft == Arrange::standard(pads, sounds))
+            m_own.remove("ingame"); // by itself, which fits the window better than the grid
+        else
+            m_own["ingame"] = Arrange::write(m_draft);
+        keep();
+    }
+    m_draft.clear();
+    placeAgain();
+    emit arrangedChanged();
+    check();
 }
 
 QJsonObject RcpGameTypes::clientPart() const {
@@ -97,6 +219,13 @@ QJsonObject RcpGameTypes::clientPart() const {
     }
     QJsonObject own = m_own;
     own["pads"] = pads;
+    if (const QJsonObject d = deckPart(); !d.isEmpty()) {
+        QJsonObject deck = own.value("deck").toObject();
+        deck.remove("size");
+        for (auto it = d.begin(); it != d.end(); ++it)
+            deck[it.key()] = it.value();
+        own["deck"] = deck;
+    }
     return own;
 }
 
@@ -116,6 +245,11 @@ QString RcpGameTypes::mark() const {
                 o[k] = v;
         all << o;
     }
+    // this app's own, only when there is any: a preset from before is not changed by that
+    if (const QJsonObject placed = m_own.value("ingame").toObject(); !placed.isEmpty())
+        all << QJsonObject{{"ingame", placed}};
+    if (const QJsonObject deck = deckPart(); !deck.value("keys").toObject().isEmpty())
+        all << QJsonObject{{"deck", deck}};
     return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(all).toJson(QJsonDocument::Compact), QCryptographicHash::Sha1).toHex());
 }
 
@@ -234,7 +368,8 @@ void RcpGameTypes::previewText(const QString &text, const QString &path) {
             after << QVariantMap{{"name", l.value("name").toString()}, {"icon", icon}, {"color", color}, {"pad", l.value("pad").toBool()}};
         }
         m_preview = {{"kind", "preview"}, {"name", p.name}, {"description", p.description}, {"after", after}, {"gone", gone},
-                     {"missing", p.missing}, {"mustStop", p.mustStop}, {"unsaved", m_dirty ? m_name : QString()}};
+                     {"missing", p.missing}, {"mustStop", p.mustStop}, {"unsaved", m_dirty ? m_name : QString()},
+                     {"deck", m_deck && own.value("deck").toObject().contains("keys") && own.value("deck").toObject().value("keys") != QJsonValue(m_deck->deckKeys())}};
         m_preview.insert(planFound(m.json()));
         m_json = json;
         m_newOwn = own;
@@ -280,6 +415,7 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
             m_preview = {{"kind", "done"}, {"name", m_name}, {"missing", missing}};
             m_preview.insert(planFound(done));
             applyClient(m_newOwn);
+            applyDeck(m_newOwn.value("deck").toObject());
             settle();
             emit toast(m_name + " loaded");
         }

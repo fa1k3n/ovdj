@@ -90,6 +90,7 @@ int main(int argc, char **argv) {
     RcpGame rcpGame(&rcp);
     RcpViews rcpViews(&rcp, &rcpGame);
     RcpGameTypes gameTypes(&rcp, &rcpGame);
+    gameTypes.setDeck(&settings);
     RcpVenues venues(&rcp);
     RcpAdmin admin(&rcp);
     QObject::connect(&admin, &RcpAdmin::refused, &rcpViews, &RcpViews::toast);

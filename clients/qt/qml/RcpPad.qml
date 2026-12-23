@@ -118,13 +118,14 @@ RcpPress {
         anchors.leftMargin: pad.small ? 14 : 16; anchors.rightMargin: pad.small ? 14 : 16
         anchors.topMargin: pad.small ? 10 : 11; anchors.bottomMargin: pad.small ? 10 : 12
         // the icon stands out on a light cover too
-        Rectangle { visible: !pad.across && pad.song !== ""; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: RcpLook.panel }
-        RcpIcon { id: ic; name: pad.icon; color: RcpLook.tok(pad.color); size: 30 }
+        Rectangle { visible: !pad.across && pad.song !== "" && !inside.low; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: RcpLook.panel }
+        readonly property bool low: pad.height < 84 // only its name and song have room
+        RcpIcon { id: ic; visible: !inside.low; name: pad.icon; color: RcpLook.tok(pad.color); size: 30 }
         Text {
             objectName: "rcp-pad-state-" + pad.addr
             id: state
             x: pad.roomy ? 0 : ic.width + 10; y: pad.roomy ? words.y - height - 2 : 5
-            visible: pad.st !== "empty"
+            visible: pad.st !== "empty" && !inside.low
             text: pad.st === "cued" && !pad.next ? "CUED" : pad.label // no time: that is the header's (#163)
             color: pad.next ? RcpLook.violet : pad.st === "cued" ? RcpLook.acc : RcpLook.home
             width: Math.min(implicitWidth, parent.width - x); elide: Text.ElideRight

@@ -39,6 +39,7 @@ qt_add_library(puckspin_core STATIC
     src/desksound.h src/desksound.cpp
     src/rcpviews.h src/rcpviews.cpp
     src/rcpgametypes.h src/rcpgametypes.cpp
+    src/arrange.h src/arrange.cpp
     src/rcpvenues.h src/rcpvenues.cpp
     src/rcpadmin.h src/rcpadmin.cpp
     src/rcpart.h src/rcpart.cpp
@@ -92,7 +93,7 @@ qt_add_qml_module(puckspin
         qml/Toggle.qml qml/Field.qml qml/Toast.qml
         qml/RcpTerminal.qml
         qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml qml/RcpPreset.qml
-        qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml
+        qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml qml/ArrangeInGame.qml
         qml/RcpFadeCover.qml qml/RcpScoreTab.qml qml/RcpBackdrop.qml qml/RcpTopBar.qml qml/RcpNav.qml qml/RcpScoreEditor.qml qml/RcpPlanningView.qml qml/RcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/RcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/RcpMediaView.qml qml/RcpSessionsView.qml
         qml/RcpSettingsView.qml qml/AdminPanels.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml
