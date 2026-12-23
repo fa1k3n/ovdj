@@ -54,10 +54,10 @@ Rectangle {
                     Txt { text: qsTr("Headphones"); px: 15; font.weight: Font.Bold; color: Rink.strong }
                     Item { width: parent.width; height: 38
                         Txt { height: 38; text: qsTr("Volume"); px: 14; color: Rink.ink }
-                        Slide { anchors.right: parent.right; name: "headphones-level"; long: 170; at: RcpGame.headphones.level || 0; onTo: x => RcpGame.setEarLevel(x) } }
+                        Slide { anchors.right: parent.right; name: "headphones-level"; span: 170; at: RcpGame.headphones.level || 0; onTo: x => RcpGame.setEarLevel(x) } }
                     Item { width: parent.width; height: 38
                         Txt { height: 38; text: qsTr("Arena"); px: 14; color: Rink.ink }
-                        Slide { anchors.right: parent.right; name: "headphones-blend"; long: 170; at: RcpGame.headphones.blend || 0; onTo: x => RcpGame.setEarBlend(x) } }
+                        Slide { anchors.right: parent.right; name: "headphones-blend"; span: 170; at: RcpGame.headphones.blend || 0; onTo: x => RcpGame.setEarBlend(x) } }
                     Txt { objectName: "headphones-blend-says"; width: parent.width; wrapMode: Text.Wrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                           readonly property real b: RcpGame.headphones.blend || 0
                           text: b === 0 ? qsTr("Only what you listen to") : b === 1 ? qsTr("Only what the arena hears") : qsTr("What you listen to, with %1 % of what the arena hears").arg(Math.round(b * 100)) }
