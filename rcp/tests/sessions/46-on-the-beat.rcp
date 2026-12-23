@@ -1,0 +1,88 @@
+# Requirements: RP-138
+# #220: a hand-over on the beat (`BEAT n`): where the songs meet, and an ordinary crossfade when they cannot.
+channel 1
+lane 1-20 "Break music" RESUME ON
+lane 1-60 "Home goal"
+media break/a 100000
+beats break/a 100 480 4
+media break/fast 100000
+beats break/fast 0 400
+media break/none 100000
+media goals/a 30000
+beats goals/a 0 500 4
+>> SUBSCRIBE STATE
+>> LOADBG 1-20 break/a
+> LANE SET 1-60 THEN 1-20 BEAT
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"then":{"lane":"1-20","beat":8}}
+# Which it will be is told once both songs are known.
+> LOADBG 1-60 goals/a
+< 202 LOADBG OK
+< 101 LOADBG
+< {"layer":"1-60","clip":"goals/a","seek":0,"hot":true}
+< 101 BEATS
+< {"layer":"1-60","match":"ON"}
+> INFO 1-60
+< 201 INFO OK
+<~ {"match":"ON"}
+> PLAY 1-60
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/a","position":0,"length":30000}
+# The last beat that begins a bar with 8 beats to go is at 24 s; it is told 0.4 s before.
+@ +23599
+@ +1
+< 101 HANDOVER
+< {"layer":"1-60","to":"1-20","mix":4000,"beat":true}
+< 101 END
+< {"layer":"1-60","clip":"goals/a","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/a"}]}
+< 101 PLAY
+< {"layer":"1-20","clip":"break/a","position":100,"length":100000,"in":400}
+< 101 BEATS
+< {"layer":"1-60","match":null}
+@ +5400
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a","position":5100}}
+# Early: on the next beat, and there in the same place of the bar.
+> LOADBG 1-60 goals/a
+< 202 LOADBG OK
+< 101 LOADBG
+< ...
+< 101 BEATS
+< {"layer":"1-60","match":"ON"}
+>> PLAY 1-60
+@ +5900
+> PLAY 1-60 THEN
+< 202 PLAY OK
+< 101 HANDOVER
+< {"layer":"1-60","to":"1-20","mix":4000,"beat":true}
+< 101 END
+< ...
+< 101 WAITING
+< ...
+< 101 RESUME
+< {"layer":"1-20","clip":"break/a","position":6340,"in":600}
+< 101 BEATS
+< {"layer":"1-60","match":null}
+disconnect
+[desk]
+# Too far apart, and without beats: a crossfade of half a second for each beat, and the lane says why.
+>> CLEAR 1-20
+>> LOADBG 1-20 break/fast
+>> LOADBG 1-60 goals/a
+> INFO 1-60
+< 201 INFO OK
+<~ {"match":"TEMPO"}
+>> PLAY 1-60
+@ +25999
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+@ +1
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/fast","position":0}}

@@ -16,6 +16,7 @@ use crate::grid::Grid;
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
+use crate::playlog::{Clock, LogFile, PlayLog, PlayLogOp, Stamp};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
 use crate::venues::{self, Venues};
 
@@ -66,6 +67,8 @@ pub enum JobOp {
     Thumbnail(String),
     /// A kit's network (#147), for [`crate::server::Shared::set_network`].
     Network(NetworkOp),
+    /// What reads the play log (#232): off the hub, as a log of years takes a while to check.
+    PlayLog(PlayLogOp, LogFile),
 }
 
 /// What the Spotify edge gives back for a job.
@@ -97,8 +100,12 @@ pub fn spotify_json(s: &spotify::Status) -> Value {
 struct Client {
     name: Option<String>,
     access: Access,
-    /// Whether it connected from the server's own machine.
+    /// Whether it needs no pairing: on the server's own machine, or on a kit's own network.
     trusted: bool,
+    /// It may read the play log, and what else needs it (#232): the server's own machine, and a screen made one.
+    admin: bool,
+    /// On the server's own machine: an admin whatever is said of its name.
+    local: bool,
     /// The paired screen it is, by its token.
     screen: Option<String>,
     topics: HashSet<Topic>,
@@ -117,6 +124,11 @@ struct Waiting {
 }
 
 pub struct Hub {
+    /// What the arena hears in a live session (#232).
+    plays: PlayLog,
+    clock: Clock,
+    /// The hub's time in this step.
+    at: u64,
     pub core: Core,
     pub game: Game,
     clients: BTreeMap<Id, Client>,
@@ -141,6 +153,7 @@ pub struct Hub {
     base: String,
     /// The session's name and "unsaved changes" as the screens last heard.
     told: (Option<String>, bool),
+    told_private: bool,
     /// The match's values as last set by hand (OVR's are not saved).
     manual: SavedMatch,
     /// How long the tracks suggested last are, ms, until one is confirmed; never kept.
@@ -182,6 +195,10 @@ impl Hub {
             session: None,
             base: String::new(),
             told: (None, false),
+            told_private: false,
+            plays: PlayLog::new(LogFile::default(), &Stamp::utc(0)).0,
+            clock: Box::new(Stamp::utc),
+            at: 0,
             manual: SavedMatch::default(),
             found: BTreeMap::new(),
             warning: None,
@@ -202,9 +219,24 @@ impl Hub {
         self
     }
 
+    pub fn plays(&self) -> &PlayLog {
+        &self.plays
+    }
+
+    /// The time on the wall, for the play log; before [`Hub::with_store`].
+    pub fn with_clock(mut self, clock: Clock) -> Hub {
+        self.clock = clock;
+        self
+    }
+
     /// Keep the state and the sessions in `store`.
     pub fn with_store(mut self, store: Box<dyn Store>) -> Hub {
         self.store = store;
+        let (plays, bad) = PlayLog::new(self.store.play_log(), &(self.clock)(0));
+        self.plays = plays;
+        if let Some(e) = bad {
+            self.warn(e);
+        }
         // A damaged file: nobody is paired, and the operator is told.
         if let Err(e) = self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(()))) {
             self.warn(format!("{e}: pair the screens again"));
@@ -334,8 +366,9 @@ impl Hub {
         self.broadcast(&e, true, out);
     }
 
-    /// Write the state to disk now: before the server stops.
+    /// Write the state to disk now: before the server stops, and what plays ends with it.
     pub fn flush(&mut self) {
+        self.plays.end_all("SERVER STOPPED", self.at, &(self.clock)(self.at));
         self.store.flush();
     }
 
@@ -388,8 +421,8 @@ impl Hub {
             self.store.put_state(json);
         }
         let now = (self.session.clone(), self.modified());
-        if now != self.told {
-            self.told = now;
+        if now != self.told || self.plays.private() != self.told_private {
+            (self.told, self.told_private) = (now, self.plays.private());
             self.rev += 1;
             let e = Event { name: "SESSION", topic: Topic::State, body: self.session_json().as_object().expect("object").clone() };
             self.broadcast(&e, true, out);
@@ -397,7 +430,11 @@ impl Hub {
     }
 
     fn session_json(&mut self) -> Value {
-        json!({"name": self.session, "modified": self.modified()})
+        let mut v = json!({"name": self.session, "modified": self.modified()});
+        if self.plays.private() {
+            v["private"] = true.into();
+        }
+        v
     }
 
     /// The whole state, as SUBSCRIBE and INFO give it.
@@ -432,12 +469,20 @@ impl Hub {
         self.connect_from(true)
     }
 
+    /// A screen that needs no pairing, but is not on the server's own machine (a kit's own network): no admin.
+    pub fn connect_guest(&mut self) -> Id {
+        let id = self.connect_from(true);
+        let c = self.clients.get_mut(&id).expect("client");
+        (c.admin, c.local) = (false, false);
+        id
+    }
+
     /// A screen from another computer (not `trusted`) may do nothing until it is paired.
     pub fn connect_from(&mut self, trusted: bool) -> Id {
         let id = self.next;
         self.next += 1;
         let access = if trusted { Access::Full } else { Access::None };
-        self.clients.insert(id, Client { name: None, access, trusted, screen: None, topics: HashSet::new(), seq: 0 });
+        self.clients.insert(id, Client { name: None, access, trusted, admin: trusted, local: trusted, screen: None, topics: HashSet::new(), seq: 0 });
         id
     }
 
@@ -610,21 +655,25 @@ impl Hub {
                 }
                 let c = &self.clients[&id];
                 let sound = self.sound_port;
-                let hello = |access: Access| {
+                let hello = |access: Access, admin: bool| {
                     let mut v = json!({"server": crate::SERVER, "protocol": crate::PROTOCOL, "access": access.as_str()});
+                    if admin {
+                        v["admin"] = true.into();
+                    }
                     if let Some(p) = sound {
                         v["sound"] = p.into();
                     }
                     vec![ok(201), v.to_string()]
                 };
-                match token.as_deref().map(|t| self.pairing.screen(t).map(|s| (s.name.clone(), s.readonly))) {
+                match token.as_deref().map(|t| self.pairing.screen(t).map(|s| (s.name.clone(), s.readonly, s.admin))) {
                     // A paired screen: its token, under its own name.
-                    Some(Some((paired, readonly))) if paired == who => {
+                    Some(Some((paired, readonly, admin))) if paired == who => {
                         let wall = self.wall(now);
                         self.pairing.seen(&paired, wall);
                         self.save_screens(out);
                         let c = self.clients.get_mut(&id).expect("client");
                         c.screen = Some(paired);
+                        c.admin |= admin;
                         if !c.trusted {
                             c.access = if readonly { Access::ReadOnly } else { Access::Full };
                         }
@@ -634,7 +683,7 @@ impl Hub {
                     // A token not known (forgotten with UNPAIR), or another screen's: pair again.
                     Some(_) => return vec![format!("503 {name} FAILED")],
                     // Not paired: it may pair, but not take a name (nor a screen's place, nor its replies).
-                    None if c.access == Access::None => return hello(Access::None),
+                    None if c.access == Access::None => return hello(Access::None, false),
                     None => {}
                 }
                 // The same screen again: the older connection is closed, its remembered replies carry over.
@@ -650,7 +699,7 @@ impl Hub {
                 }
                 let c = self.clients.get_mut(&id).expect("client");
                 c.name = Some(who);
-                hello(c.access)
+                hello(c.access, c.admin)
             }
             Command::Pair(None) => match self.pairing.pin(now) {
                 (Some(pin), left) => vec![ok(201), json!({"pin": pin, "seconds": left.div_ceil(1000)}).to_string()],
@@ -665,6 +714,9 @@ impl Hub {
                         self.save_screens(out);
                         // A screen paired again under this name: its old token is gone, and so is its connection.
                         for (i, c) in self.clients.iter_mut() {
+                            if c.screen.as_deref() == Some(&screen) && !c.local {
+                                c.admin = false;
+                            }
                             if *i != id && c.screen.as_deref() == Some(&screen) {
                                 c.screen = None;
                                 if !c.trusted {
@@ -695,12 +747,33 @@ impl Hub {
                             .screens()
                             .iter()
                             .map(|s| {
-                                json!({"name": s.name, "readonly": s.readonly, "paired": s.paired, "last_seen": s.last_seen, "connected": connected.contains(s.name.as_str())})
-                                    .to_string()
+                                let mut v = json!({"name": s.name, "readonly": s.readonly, "paired": s.paired, "last_seen": s.last_seen, "connected": connected.contains(s.name.as_str())});
+                                if s.admin {
+                                    v["admin"] = true.into();
+                                }
+                                v.to_string()
                             })
                             .collect(),
                     ),
                 )
+            }
+            Command::Admin(screen, on) => {
+                if let Err(code) = self.pairing.admin(&screen, on) {
+                    return vec![format!("{code} {name} ERROR")];
+                }
+                eprintln!("the screen {screen:?} is {} admin", if on { "an" } else { "no longer an" });
+                self.save_screens(out);
+                for c in self.clients.values_mut().filter(|c| c.screen.as_deref() == Some(&screen)) {
+                    c.admin = on || c.local;
+                }
+                // Every screen hears it, and the one it is about knows its name.
+                fx.ev("ADMIN", json!({"name": screen, "admin": on}));
+                vec![ok(202)]
+            }
+            Command::PlayLog(PlayLogOp::Status) => vec![ok(201), self.plays.json().to_string()],
+            Command::PlayLog(op) => {
+                out.jobs.push(job(JobOp::PlayLog(op, self.plays.file())));
+                Vec::new()
             }
             Command::Unpair(screen) => {
                 if !self.pairing.unpair(&screen) {
@@ -717,6 +790,7 @@ impl Hub {
                 for c in self.clients.values_mut() {
                     if c.screen.as_deref() == Some(&screen) {
                         c.screen = None;
+                        c.admin = c.local;
                         // Nothing more from it, even what it sends before the connection is gone.
                         if !c.trusted {
                             c.access = Access::None;
@@ -905,6 +979,14 @@ impl Hub {
                 self.base = state::fingerprint(&self.show());
                 Ok(Reply::Ok)
             }
+            // Not while a song plays, as its half would be in the log.
+            SessionOp::Private(on) => {
+                if self.playing() {
+                    return Err(403);
+                }
+                self.plays.set_private(on, now, &(self.clock)(now));
+                Ok(Reply::Ok)
+            }
             SessionOp::Delete(name) => {
                 match self.store.delete(&name) {
                     Ok(true) => {}
@@ -968,6 +1050,7 @@ impl Hub {
     /// and `MATCHINFO`.
     fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx) {
         self.core.end_held(fx);
+        self.plays.new_game(now, &(self.clock)(now)); // and it is live (#232)
         fx.audio.extend(state::apply_show(&mut self.core, show));
         fx.events.extend(state::apply_match(&mut self.game, &show.match_));
         self.manual = show.match_.clone();
@@ -1004,6 +1087,12 @@ impl Hub {
 
     /// Send events to the screens subscribed to their topics, with their `seq` and the server's `rev`.
     fn send(&mut self, fx: Fx, out: &mut Out) {
+        let (session, game) = (&self.session, &self.game);
+        let about = || {
+            let g = game.json();
+            json!({"session": session, "game": g["game"], "home": g["home"]["name"], "away": g["away"]["name"]})
+        };
+        self.plays.follow(&fx, &self.core, &about, self.at, &self.clock);
         self.audio(fx.audio, out);
         let changed = !fx.events.is_empty();
         for e in fx.events {
@@ -1215,7 +1304,7 @@ impl Hub {
         let name = job.name.as_str();
         let refused = |code: u16| vec![format!("{code} {name} {}", if code >= 500 { "FAILED" } else { "ERROR" })];
         let mut fx = Fx::default();
-        let picture = matches!(job.op, JobOp::Thumbnail(_));
+        let picture = matches!(job.op, JobOp::Thumbnail(_) | JobOp::PlayLog(..));
         let mut reply = match (job.op, done) {
             // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
             (JobOp::Learn(_), _) => Vec::new(),
@@ -1255,7 +1344,7 @@ impl Hub {
                     .collect();
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
-            (JobOp::Network(_), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
+            (JobOp::Network(_) | JobOp::PlayLog(..), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
             (JobOp::Code(_) | JobOp::Logout | JobOp::Network(_), Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
@@ -1294,7 +1383,7 @@ impl Hub {
     /// Audio instructions out, each lane's starts counted (see [`Hub::position`]).
     fn audio(&mut self, audio: Vec<Audio>, out: &mut Out) {
         for a in &audio {
-            if let Audio::Start { lane, .. } = a {
+            if let Audio::Start { lane, .. } | Audio::Match { lane, .. } = a {
                 *self.takes.entry(*lane).or_default() += 1;
             }
         }
@@ -1337,6 +1426,7 @@ impl Hub {
     pub fn switched(&mut self, lane: Addr, take: u64, now: u64) -> Out {
         let mut out = Out::default();
         if self.takes.get(&lane) == Some(&take) {
+            self.at = now;
             let fx = self.core.switched(lane, now);
             self.send(fx, &mut out);
         }
@@ -1447,6 +1537,7 @@ impl Hub {
     /// Time passes: songs that end, `TIME` once a second, and replies too old to keep.
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
+        self.at = now;
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
         while let Some(w) = self.store.take_warning() {
@@ -1473,6 +1564,9 @@ impl Hub {
 /// Whether a screen may send this command: everything when trusted or paired; a read-only screen what changes
 /// nothing; one not paired only what pairs it. A paired screen may always forget itself.
 fn may(c: &Client, cmd: &Command) -> bool {
+    if cmd.admin_only() && !c.admin {
+        return false;
+    }
     match c.access {
         Access::Full => true,
         Access::ReadOnly => cmd.reads_only() || matches!(cmd, Command::Unpair(n) if c.screen.as_deref() == Some(n)),

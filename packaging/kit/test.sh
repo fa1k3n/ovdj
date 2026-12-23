@@ -8,7 +8,7 @@ share=$(realpath "$2")
 here=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 server=
-trap '[ -z "$server" ] || kill $server 2>/dev/null; rm -rf "$T"' EXIT
+trap 'kill $(jobs -p) $server 2>/dev/null || true; rm -rf "$T"' EXIT
 export OVDJ_KIT_ROOT=$T/root OVDJ_KIT_SHARE=$share OVDJ_KIT_PORT=5992 LOG=$T/log T
 export PATH=$T/bin:$PATH
 mkdir -p "$T/bin" "$T/root/run"; : >"$LOG"
@@ -24,11 +24,13 @@ echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exi
 echo 'touch "$T/user"' >>"$T/bin/useradd"
 cat >"$T/bin/nmcli" <<'N'
 echo "nmcli $*" >>"$LOG"
+# more than a pipe holds: what is looked for is found although nmcli is still writing
+many() { printf "$1\\n%.0s" {1..12000}; }
 case "$*" in
-    *"-f TYPE device") [ -e "$T/no-wifi" ] || echo wifi; echo ethernet ;;
+    *"-f TYPE device") [ -e "$T/no-wifi" ] || echo wifi; many ethernet ;;
     *'up OV DJ venue') [ ! -e "$T/wrong-password" ] ;;
     *'up OV DJ kit') [ ! -e "$T/no-own" ] ;;
-    *'show --active') echo lo; [ ! -e "$T/on-venue" ] || echo "OV DJ venue" ;;
+    *'show --active') echo lo; [ ! -e "$T/on-venue" ] || echo "OV DJ venue"; many bridge ;;
     *'IP4.ADDRESS connection show OV DJ venue') echo 192.168.7.31/24 ;;
     *'wifi list --rescan yes') echo "80:WPA2:Norrvik: Arena" ;;
 esac
@@ -95,7 +97,17 @@ ok "the sample game: every song is there, and a press plays the goal song"
 
 kit pin || bad "pin"
 grep -qE '^PIN: [0-9]{6} ' "$T/out" || bad "no PIN"
+cp "$T/out" "$T/pin"
 ok "the PIN for a new screen"
+
+refused "pair it first" admin "Stand 3"
+[[ $(rcp "PAIR $(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin") \"Stand 3\"") == *"201 PAIR OK"* ]] || bad "not paired"
+kit admin "Stand 3" || bad "admin"
+[[ $(rcp PAIRED) == *'"admin":true'* ]] || bad "no admin: $(rcp PAIRED)"
+kit admin "Stand 3" off || bad "admin off"
+[[ $(rcp PAIRED) != *'"admin":true'* ]] || bad "still an admin"
+refused "without quotes" admin 'a" ON'
+ok "a paired screen is made an admin, and is one no longer"
 
 password=$(nm "$own" psk)
 kit setup --name "Vår läktare" || bad "setup again"

@@ -1,0 +1,167 @@
+# Requirements: RP-136
+# #220: a lane hands over to another, by a crossfade, when its song is at its out point or at `PLAY ch-layer THEN`.
+channel 1
+channel 2
+lane 1-20 "Break music" RESUME ON AUTO ON MIX 2000
+lane 1-30 "Fun" AUTO ON LOOP ON
+lane 1-60 "Home goal"
+lane 2-10 "Crowd"
+media break/a 60000
+media break/b 50000
+media fun/a 40000
+media goals/a 30000
+media goals/b 20000
+media goals/tail 10000
+media crowd/a 9000
+>> SUBSCRIBE STATE
+> LANE SET 1-60 THEN 1-20 MIX 4000
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"then":{"lane":"1-20","mix":4000}}
+< 101 SESSION
+< {"name":null,"modified":true}
+> LANE LIST 1
+< 200 LANE OK
+< 1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP OFF
+< 1-30 Fun RESUME OFF AUTO ON MIX 2000 LOOP ON
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF THEN 1-20 MIX 4000
+<
+# Not to itself, not to a lane that is not there, not to the headphones; and a kind is needed.
+> LANE SET 1-60 THEN 1-60 MIX 1000
+< 403 LANE ERROR
+> LANE SET 1-60 THEN 1-99 MIX 1000
+< 401 LANE ERROR
+> LANE SET 1-60 THEN 1-20
+< 402 LANE ERROR
+> LANE SET 1-60 THEN 1-20 BEAT 0
+< 403 LANE ERROR
+# Nothing to hand over: the lane does not play, or has no hand-over set.
+> PLAY 1-60 THEN
+< 403 PLAY ERROR
+>> LOADBG 1-20 break/a
+>> LOADBG 1-20 break/b
+>> LOADBG 1-60 goals/a
+>> LOADBG 1-60 goals/b
+>> PLAY 1-20
+@ +10000
+>> PLAY 1-60
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"suspended":{"clip":"break/a"}}
+> PLAY 1-20 THEN
+< 403 PLAY ERROR
+# At the out point less the crossfade the goal ends and the music goes on where it was (RESUME).
+@ +25999
+@ +1
+< 101 HANDOVER
+< {"layer":"1-60","to":"1-20","mix":4000}
+< 101 END
+< {"layer":"1-60","clip":"goals/a","reason":"FINISHED"}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/a"}]}
+< 101 RESUME
+< {"layer":"1-20","clip":"break/a","position":10800}
+# Early, by the operator.
+>> PLAY 1-60
+@ +5000
+> PLAY 1-60 THEN
+< 202 PLAY OK
+< 101 HANDOVER
+< {"layer":"1-60","to":"1-20","mix":4000}
+< 101 END
+< {"layer":"1-60","clip":"goals/b","reason":"STOPPED"}
+< 101 WAITING
+< {"layer":"1-60","waiting":[],"played":[{"clip":"goals/b"},{"clip":"goals/a"}]}
+< 101 RESUME
+< {"layer":"1-20","clip":"break/a","position":11600}
+# (Another screen from here on, that hears no events.)
+disconnect
+[desk]
+# A lane without RESUME starts its next song; and that lane hands over in its turn, before its own AUTO and LOOP.
+>> LANE SET 1-60 THEN 1-30 MIX 1000
+>> LANE SET 1-30 THEN 1-20 BEAT
+>> LOADBG 1-30 fun/a
+>> LOADBG 1-60 goals/a
+>> PLAY 1-60
+>> PLAY 1-60 THEN
+> INFO 1-30
+< 201 INFO OK
+<~ {"foreground":{"clip":"fun/a","position":0},"then":{"lane":"1-20","beat":8}}
+@ +36000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a"}}
+> INFO 1-30
+< 201 INFO OK
+<~ {"foreground":null}
+# The rest of a mix plays first.
+>> LANE SET 1-60 THEN 1-20 MIX 4000
+>> LOADBG 1-60 goals/a
+>> LOADBG 1-60 goals/tail AUTO
+>> PLAY 1-60
+@ +30000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/tail"}}
+@ +6000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a"}}
+# A preview hands nothing over.
+>> PLAY 1-60 goals/b PREVIEW
+> PLAY 1-60 THEN
+< 403 PLAY ERROR
+>> STOP 1-60
+# To a lane on another channel; what the goal covered comes back too, as after any end.
+>> LANE SET 1-60 THEN 2-10 MIX 1000
+>> LOADBG 2-10 crowd/a
+>> PLAY 1-60 goals/b
+>> PLAY 1-60 THEN
+> INFO 2-10
+< 201 INFO OK
+<~ {"foreground":{"clip":"crowd/a"}}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a"}}
+@ +9000
+# Nothing there to play: said at the press, and the song ends as without a hand-over.
+[watcher]
+>> SUBSCRIBE STATE
+> PLAY 1-60 goals/b
+< 202 PLAY OK
+< 101 SUSPEND
+< ...
+< 101 PLAY
+< ...
+< 101 WARNING
+< {"message":"Home goal has nothing to go over to: Crowd has no song to play"}
+disconnect
+[desk]
+> PLAY 1-60 THEN
+< 404 PLAY ERROR
+@ +20000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a"}}
+# Kept over a restart; gone with the lane it goes to, or with OFF.
+restart
+> INFO 1-60
+< 201 INFO OK
+<~ {"then":{"lane":"2-10","mix":1000}}
+>> LANE REMOVE 2-10
+> LANE LIST 1
+< 200 LANE OK
+< 1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP OFF
+< 1-30 Fun RESUME OFF AUTO ON MIX 2000 LOOP ON THEN 1-20 BEAT 8
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+<
+>> LANE SET 1-30 THEN OFF
+> LANE LIST 1
+< 200 LANE OK
+< 1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP OFF
+< 1-30 Fun RESUME OFF AUTO ON MIX 2000 LOOP ON
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+<

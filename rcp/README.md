@@ -31,6 +31,8 @@ The Rink Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text prot
 - `src/state.rs`: what is kept on disk, the state (DATA/rcp-state.json) and the sessions (DATA/sessions), through the
   save rules of the `ovdj-store` crate (`store/`). The hub reaches the disk through a
   `Store`: `DiskStore` in the server, `MemStore` in the tests.
+- `src/playlog.rs`: the play log (#232), its hash chain, the export and the check. The hub gives it every change of the lanes.
+  In every made-up game it is compared with the lanes after each step.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/rcp`) on one hub; the WebSocket's Origin check.
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
@@ -154,7 +156,7 @@ Topic `STATE`. Sent when the media folder changed:
 
 After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
 
-**Style, tempo and when it was added (#134).** `CINF` also has `"isrc"` (the recording's code, from the tag, #176), `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
+**Style, tempo and when it was added (#134).** `CINF` also has `"isrc"` (the recording's code, from the tag, #176), `"composer"` and `"label"` (#232), `"style"` (the genre tag: ID3 `TCON`, Vorbis `GENRE`, MP4
 `©gen`; the first of several), `"tempo"` (whole beats a minute) and `"added"` (Unix seconds), each left out when it is
 not known. The tempo is the file's BPM tag, else measured in the background in the same reading as the loudness; a song
 goes as well at half or twice its tempo, so a slow or very fast one may be given the other. A streaming service's songs
@@ -429,16 +431,21 @@ among the music, about 40 ms later.
 
 | Command | Reply |
 |---|---|
-| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair). A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
 | `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
 | `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
-| `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds) |
+| `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
 | `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
+| `ADMIN "name" ON\|OFF` | (#232) `202`: the paired screen is an admin, or no longer; every screen gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such screen, `403` for one that may only read. Only from an admin |
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA EXPORT`, `VENUE LIST`, the `LIST`s, `MIXER`/`START` without a value,
-`ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything.
+`ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything but what needs an admin.
+
+**Admin (#232).** `PLAYLOG`, `SESSION PRIVATE` and `ADMIN` need an admin; for others they are `503 <COMMAND> FAILED`. A screen on
+the server's own machine is one, and makes others with `ADMIN`; pairing never does, and a screen paired again under an admin's
+name is none. A kit's own network lets screens in without a PIN, not as admins: there `sudo ovdj-kit admin NAME` makes the first.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -622,7 +629,8 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
 | `PLAY ch-layer [clip] [SEEK ms] [MIX ms] ALONGSIDE` | That play **mixes** with whatever sounds on the channel: it neither covers, suspends nor ends the other lanes, and a lane that starts later (higher or lower) neither covers nor ends it. It does not count as sounding over a covered lane, so that lane comes back as usual when the plain play above it stops. DUCK, VOLUME, MASTERVOLUME, CURVE and STOP apply as usual, and Stop music's per-lane STOPs stop it too. `PLAY` and `INFO` show `"alongside": true` on it (the key is left out otherwise). For preset pads and crowd sound effects (a horn over a cheer). A plain PLAY keeps the covering model. Only one Spotify track can sound at a time still (the dip) |
 | `PLAY ch-layer clip [SEEK ms] [MIX ms] PREVIEW` | (#77) With `SEEK` it plays from there this once: the start point stays (#94). Plays the song now as `PLAY ch-layer clip` does (its start and end point on the lane, the lane's volume, covering as usual), but it leaves the lane as it was: it does not go to Played when it ends (any end), the cue and what waits stay, LOOP does not count it and an AUTO lane does not go on after it. A restart, a session and `GAMETYPE GET` leave it out. `PLAY` and the lane's `foreground` show `"preview": true`. For trying a song or its start and end point before the game (the desktop app's Tracks). `PLAY ch-layer PREVIEW` without `PLAN n` is `403` |
-| `PLAY ch-layer PREVIEW PLAN n [SEEK ms] [MIX ms]` | (#98) The n-th song of the lane's plan and the `AUTO` ones after it, as a press would play them: their parts, cuts, crossfades, pauses and fade-outs. On an AUTO lane all of the plan follows over the lane's MIX, and with LOOP it comes round (#227). The lane is left as it was, as after the preview above. `SEEK` is a place in entry n's song, to hear a cut from a few seconds before it. It plays the list as it was at the command; `STOP` ends all of it. `403` for no such entry, and for a `SEEK` outside its part |
+| `PLAY ch-layer PREVIEW PLAN n [SEEK ms] [MIX ms]` | (#98) The n-th song of the lane's plan and the `AUTO` ones after it, as a press would play them: their parts, cuts, crossfades, pauses and fade-outs. On an AUTO lane all of the plan follows over the lane's MIX, and with LOOP it comes round (#227); where a hand-over is set (THEN) it ends after the mix, as the other lane is not tried (#220). The lane is left as it was, as after the preview above. `SEEK` is a place in entry n's song, to hear a cut from a few seconds before it. It plays the list as it was at the command; `STOP` ends all of it. `403` for no such entry, and for a `SEEK` outside its part |
+| `PLAY ch-layer THEN` | `202`. (#220) The lane hands over now. `403` when its song does not play, is a preview, or no hand-over is set; `404` when the other lane has no song to play: then nothing changes |
 | `SHUFFLE ch-layer` | (#77) `202`: the songs waiting behind the cue get a new random order in one step (`WAITING` when it changed); the cue stays, as the operator sees it as the next one. A mix moves whole. Nothing for fewer than two waiting songs. One command, so it cannot race with another screen or a song ending, as a `MOVE` per song could |
 | `CALL ch-layer SEEK ms` | (#94, as in CasparCG) `202`: the song playing or paused on the lane goes on from there, and every screen gets `SEEK` (`{"layer","clip","position","length"}`). The lane's start point stays. From past the end point it plays to the end of the song, this once. `403` when nothing plays there (or it is covered), or at or past the song's end |
 | `WAVEFORM clip [SEEK ms] [LENGTH ms]` | (#94) `201` and `{"clip","peaks":[…]}`: how loud the file is along its length, 600 even parts, 0 to 100 (the loudest is 100), to draw it. With `LENGTH`, 600 parts of that part of it, to place a cut by (#98): the same scale, and `"seek"` and `"length"` in the answer; 0 past the end. Worked out when first asked for, then kept until the file changes. `404` for no such clip and for Spotify, which gives no sound ahead of time |
@@ -631,6 +639,8 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `LANE SET ch-layer LOOP ON\|OFF` | `202`. OFF (the default): the lane ends after its last song. ON: once the last song has ended (nothing cued or waiting), the lane starts over: Played goes back to waiting in the order it played (first played, first again) and the first becomes the cue (`LOADBG`, `WAITING`). With AUTO ON the lane plays on into song 1 with its MIX, an endless playlist; with AUTO OFF the next press plays song 1. STOP on the last song wraps the cue to song 1 and starts nothing, as STOP never does. Any end but CLEAR wraps (finished, stopped, replaced, failed); a song played with `PLAY lane clip` is in Played and so comes round too. Turning LOOP ON on a lane that has played everything and plays nothing wraps it at once |
 | `LANE SET ch-layer SHUFFLE ON\|OFF` | `202`. (#98) ON: the lane plays its songs in a random order, mixes whole, each once a round; the plan keeps its order and only the next one is chosen (see [The plan](#the-plan-98)). The cue stays. With LOOP ON each round has a new order, which does not begin with the song that ended the last one; with LOOP OFF the lane ends when all have played. OFF: the lane goes on from the next song in the order of the plan. `"shuffle": true` in the lane's JSON when on, and in game types |
 | `LANE SET ch-layer HOLD ON\|OFF` | `202`. (#113) ON: `STOP` pauses the lane's song where it is (`PAUSE`, over its `MIX`), and the next `PLAY ch-layer` goes on from there; what the song covered comes back meanwhile, as after any STOP (`PAUSE` keeps it silent). A covered song is held too, and stays silent. A second `STOP` ends it, as does `CUE` of another song. A held song does not keep a session, a game type or a new game from loading, or its lane from being removed: it ends. Previews and sound-effect lanes are not held. OFF (the default): `STOP` ends the song. `"hold": true` in the lane's JSON when on, and in game types |
+| `LANE SET ch-layer THEN ch-layer MIX ms\|BEAT [n]\|OFF` | `202`. (#220) The lane **hands over** to another when its song is at its out point, see [Hand-over](#hand-over-220). `403` for itself, for the headphones, for no kind or more than 64 beats; `401` for a lane that is not there. `"then": {"lane": "1-20", "mix": 4000}` or `"beat": 8` in the lane's JSON, in game types and sessions |
+| `LANE SET ch-layer WITH ch-layer …\|OFF` | `202`. (#220) `PLAY ch-layer` starts those lanes too, all at once, see [Hand-over](#hand-over-220). `"with": ["1-40","2-10"]` in the lane's JSON, in game types and sessions |
 
 This differs from CasparCG on purpose: there `LOADBG` replaces the background; here it adds to the lane, and
 `REPLACE` gives CasparCG's behaviour. A move (Planning's drag) is `MOVE ch-layer from to`.
@@ -712,9 +722,9 @@ straight on. A song on Spotify starts by the clock, and two of them cannot sound
 | Command | Reply |
 |---|---|
 | `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause`, ` PAD ON`, ` SHUFFLE ON` and ` HOLD ON` when set |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [PAD ON\|OFF]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE, HOLD and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [PAD ON\|OFF] [THEN …] [WITH …]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE, HOLD and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered, or is in the pause between two songs. A song that STOP holds (`HOLD`) ends. The cue, waiting songs and Played go with the lane, and what it covered comes back |
-| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [PAD ON\|OFF]` | `202`, any of them |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [PAD ON\|OFF] [THEN …\|OFF] [WITH …\|OFF]` | `202`, any of them |
 
 **The lane's look** (#49), the same on every screen and the Stream Deck: `COLOR` is `#rrggbb`; `ICON` is a built-in
 name (`music`, `crowd`, `mic`, `puck`, `net`, `pause`, `whistle`, `bolt`, `burst`, `horn`, `drum`, `bell`, `loop`,
@@ -737,6 +747,40 @@ ADD` on a channel the venue lacks is `401`, its error text naming the channel. T
 ones built in before, are the session files' `setup standard`: 1-10 Intermission and 1-20 Break music (RESUME ON,
 AUTO ON with MIX 2000, LOOP ON), 1-30 Power play, 1-40 Penalty, 1-50 Away goal, 1-60 Home goal, 2-10 Crowd SFX.
 
+## Hand-over (#220)
+
+All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-20 MIX 4000`).
+
+- **When:** as its song comes to its out point, less the crossfade (at most half the song), or at `PLAY ch-layer THEN`. A mix's
+  `AUTO` songs play first; then `THEN` comes before the lane's own `AUTO` and `LOOP`. A song that fails hands over at once.
+- **What comes in:** as a press of that lane: the song it holds goes on where it was (a `RESUME` lane that was covered), else its
+  next song starts, over the hand-over's crossfade. One that plays already plays on. Two Spotify songs dip.
+- `101 HANDOVER {"layer":"1-60","to":"1-20","mix":4000}`, then the `END`, and the `PLAY` or `RESUME` of the other lane.
+- **At the press** the other lane is made ready: a Spotify song is held ready. Nothing of it is heard. A `WARNING` says so
+  when it has nothing to play; then the song ends as without a hand-over.
+- A preview hands nothing over. When a lane is removed, the hand-overs to it go too.
+
+**On the beat:** `LANE SET 1-60 THEN 1-20 BEAT 8` goes over in 8 beats of the song that goes (8 without a number, at most 64).
+
+- The other song comes in on a beat, at the tempo of the one that goes and with its pitch as it is, and then eases back to its own
+  tempo over as many beats again. At its out point it begins on a bar, where that is known; after `PLAY ch-layer THEN` on the next
+  beat, in the same place of the bar. A song at half or twice the tempo comes in on every other beat.
+- It is a crossfade of n half seconds instead when the tempos are more than 8 % apart, when the beats of one are not known where they are
+  needed, and with a Spotify song.
+- `"match"` in the lane's JSON, and `101 BEATS {"layer":"1-60","match":"ON"}` when it changes, say which it will be: `ON`, or why not:
+  `TEMPO`, `NO BEATS`, `SPOTIFY`. Null while one of the songs is not known.
+- `HANDOVER` has `"beat": true` and the real length of the crossfade in `mix`. It is told up to 0.4 s ahead (after `PLAY … THEN` up to a
+  beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`.
+
+**One press, several lanes:** `LANE SET 1-60 WITH 1-40 2-10` makes `PLAY 1-60` start all three at the same moment.
+
+- Those that share a channel play alongside one another. One that plays already plays on. The one of `THEN` is only made ready.
+- A sound effect (`PAD ON`) plays its one sound as when it is tapped: the sound stays on it, for the next press.
+- A lane without a song is told in a `WARNING` and the others start; `404` only when none can. The lane pressed needs no song itself.
+- Two Spotify songs cannot play at once: the second does not start, with a `WARNING`.
+- A press while the lane plays starts nothing. Each lane is stopped by itself. A lane's own `WITH` counts only when it is pressed
+  itself, and not for `PLAY ch-layer clip`.
+
 ## Game types (#49)
 
 A **game type** is the lanes of a game and what is prepared in them: a plain JSON file a club can keep, copy and
@@ -749,7 +793,7 @@ share. A screen loads it (the web screen's Setup › Game type); the server's `d
 
 `lane` and `name` are needed; `resume`, `auto`, `loop` and `pad` are false and `mix` as `LANE ADD` makes it when left
 out. `clips` is the prepared playlist in order (the first is the cue): media-folder names or `spotify:track:` links,
-with a start point (`seek`, ms) when not 0. An unknown field is an error, so a typo does not pass.
+with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only name lanes of the file. An unknown field is an error, so a typo does not pass.
 
 | Command | Reply |
 |---|---|
@@ -906,6 +950,7 @@ with its `.bak`.
 | `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, waiting songs, Played, start points), the match from 0–0; `403` while a song plays |
 | `SESSION RESTART` | (#98) `202`: a new game with the lanes as they are: each from the first song of its plan with nothing played, the match from 0–0, the teams kept, and the session stays the one loaded. `403` while a song plays |
 | `SESSION DELETE "name"` | `202`; `404` for no such session |
+| `SESSION PRIVATE ON\|OFF` | (#232) `202`: the session is private, and what is played is not logged (see "The play log"). `403` while a song plays; only from an admin. While it is private, `session` in the state and the `SESSION` event have `"private":true`. A new or loaded session, a new game and a server that starts are live |
 
 Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).
 
@@ -921,6 +966,34 @@ When either changes:
 
     101 SESSION
     {"seq":9,"rev":21,"name":"Final 3","modified":true}
+
+## The play log
+
+(#232) Every song the arena hears in a live session is logged, background music too, for the club's reports to STIM, SAMI and
+IFPI. Nothing chooses which plays are told: every play is in the log, and every play is in the export. No screen shows anything of
+it but an admin's. Not logged: what is only in the headphones, the microphone, and private sessions (`SESSION PRIVATE ON`).
+
+`DATA/rcp-play-log.txt` is only added to, one entry a line: the SHA-256 of the entry's JSON, a space, the JSON.
+
+    5f0c… {"n":42,"prev":"91ab…","kind":"play","at":1798052401000,"time":"2026-12-23T20:00:01.000+01:00","run":37,"home":"Norrvik","away":"Hamnstad","lane":"1-60","name":"Home goal","clip":"goals/engine","source":"file","title":"Engine","composer":"A. Writer","isrc":"SEABC1234567","from":0}
+    c27e… {"n":43,"prev":"5f0c…","kind":"end","at":1798052431000,"time":"2026-12-23T20:00:31.000+01:00","run":37,"play":42,"heard":30400,"reason":"STOPPED"}
+
+- `kind` is `play`, `end` (of entry `play`: `heard` in ms to the end of its fade, without the time it was paused or covered, and
+  why it ended), `game` (a new game begins), `private` or `live` (the log was switched off or on: the gap can be seen). `run` is
+  the number of the entry that began the game. `trial` marks a `PREVIEW`. After a power cut a play may have no end.
+- `prev` is the hash of the entry before, so an entry that is changed, moved or taken out shows, and where. Entries taken from the
+  end show by `DATA/rcp-play-log.head`, the last entry's number and hash.
+- Whoever can write the file can also make it again whole, with a chain that holds. Its last hash is another one then. Every
+  export has the last hash; `PLAYLOG VERIFY hash` says whether that entry is still in the log. So keep the reports that were sent.
+- The composer (`TCOM`), the record label (`TPUB`) and the ISRC come from the file's tag; they are also in `CINF`. An ISWC is not read.
+- OV DJ never deletes from the log, and it is not in a venue's export.
+
+| Command (admin) | Reply |
+|---|---|
+| `PLAYLOG` | `201` and `{"private","entries","hash"}`: the last entry's number and hash |
+| `PLAYLOG GAMES` | `201` and the games with a play in them, newest first: `[{"game":37,"time","plays":58,"home","away","session","ovr"}]` |
+| `PLAYLOG EXPORT [GAME n] [FROM yyyy-mm-dd] [TO yyyy-mm-dd] [AS CSV\|JSON\|TEXT]` | `201` and `{"name","text","plays","no_composer","no_isrc","no_end","entries","hash","ok"}`: the file's name and text, how many plays it has and how many lack a composer, an ISRC or an end, the log's last entry and hash, and whether the chain holds. `CSV` (the default) is in Swedish for STIM and SAMI, with `;` for a spreadsheet; `TEXT` is a set list. `404` for no such game |
+| `PLAYLOG VERIFY [hash]` | `201` and `{"ok","entries","hash","cut","faults":[{"entry","what"}]}`; with a hash also `"found"`, the entry that has it, or null. `cut` counts lines a power cut left unfinished: no fault |
 
 ## Match and OVR
 

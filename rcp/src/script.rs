@@ -15,6 +15,7 @@
 //!   by it (a token from `PAIR`). `<= name`: the next line is kept whole as `$name` (a game type from `GAMETYPE GET`).
 //! - `disconnect` drops the current screen's connection.
 //! - `media clip length [isrc]` puts a clip in the fake media index; its mark is its first name.
+//! - `beats clip first step [bar]`: a beat every `step` ms from `first` on is known of the clip, each `bar` beats a bar.
 //! - `rename old new` and `missing clip`: the media scanner saw a file renamed or removed.
 //! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
 //!   for the game followed; `ovr fail`: a fetch failed; `ovr games DATE FILE HH:MM`: the day's list for DATE
@@ -248,6 +249,15 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             hub.core
                 .media
                 .insert(clip.into(), ClipInfo { length: len, isrc: w.next().map(String::from), mark: Some(clip.into()), ..Default::default() });
+        } else if let Some(rest) = l.strip_prefix("beats ") {
+            let w: Vec<&str> = rest.split_whitespace().collect();
+            let n = |i: usize| w.get(i).and_then(|x| x.parse::<u32>().ok());
+            let length = w.first().and_then(|c| hub.core.media.get(*c)).map(|i| i.length as u32);
+            let (Some(length), Some(first), Some(step)) = (length, n(1), n(2).filter(|s| *s > 0)) else {
+                return Err(at("beats takes a clip of the index, the first beat and the step, ms".into()));
+            };
+            let beats = (first..length).step_by(step as usize).collect();
+            hub.beats(w[0], std::sync::Arc::new(crate::grid::Grid { beats, every: n(3).unwrap_or(1) as u8, first: 0 }));
         } else if let Some(rest) = l.strip_prefix("rename ").or(l.strip_prefix("missing ")) {
             ensure_read(&room.screens[&cur])?;
             let w: Vec<&str> = rest.split_whitespace().collect();
@@ -402,6 +412,7 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
         // a made-up one: the scripts have no files
         JobOp::Waveform(..) => Done::Peaks(vec![20, 100, 60]),
         JobOp::Network(_) => Done::Refused(501),
+        JobOp::PlayLog(op, log) => crate::playlog::done(op, log),
         JobOp::Thumbnail(_) => Done::Picture("iVBORw0KGgo=".into()),
         JobOp::Length { clip, .. } | JobOp::Learn(clip) => tracks(clip),
     }

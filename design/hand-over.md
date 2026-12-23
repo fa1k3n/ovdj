@@ -46,6 +46,6 @@ not in the sound card's callback.
 2. **Where the beats are:** measured with the loudness, kept in the media index.
 3. **The hand-over in RCP:** `LANE SET ch-layer THEN ch-layer MIX ms`, `… BEAT n`, `… OFF`; `PLAY ch-layer THEN`; and a shortcut
    that starts several lanes with one press. In game types and sessions.
-4. **Beat on beat:** the song that comes in is ready and silent, and starts on a beat of the one that goes, counted by that song's
+4. **Beat on beat** (done; between the songs of the kit each clear hit is within 2 ms): the song that comes in is ready and silent, and starts on a beat of the one that goes, counted by that song's
    own samples and not by a clock. Past ±8 %, with a Spotify song, or where no beat is known: a crossfade, and the screens say so.
 5. **Puckspin, the Stream Deck and the web screen.**

@@ -40,7 +40,7 @@ pin 123456
 [screen]
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
 [intruder] remote
 > HELLO 0.1 bench
 < 201 HELLO OK
@@ -119,7 +119,7 @@ pin 222222
 [local]
 > HELLO 0.1 local TOKEN nonsense
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
 
 # Five wrong PINs close pairing until the next PIN is due (5 minutes), even for the right PIN.
 [guesser] remote

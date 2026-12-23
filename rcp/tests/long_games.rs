@@ -80,7 +80,8 @@ fn command(d: &mut Dice) -> String {
     match d.below(100) {
         0..12 => format!(">> PLAY {lane}{mix}"),
         12..20 => format!(">> PLAY {lane} {song}{mix}"),
-        20..23 => format!(">> PLAY {lane} {song}{mix} ALONGSIDE"),
+        20..22 => format!(">> PLAY {lane} {song}{mix} ALONGSIDE"),
+        22 => format!(">> PLAY {lane} THEN"),
         23 => format!(">> PLAY {lane} {song} PREVIEW"),
         24..26 => format!(
             ">> PLAY {lane} PREVIEW PLAN {}{}",
@@ -104,14 +105,18 @@ fn command(d: &mut Dice) -> String {
             let what = d.of(&["AUTO", "LOOP", "SHUFFLE", "HOLD", "RESUME"]);
             format!(">> LANE SET {lane} {what} {}", switch(d))
         }
-        86..88 => format!(">> START {lane} {song} {}", d.below(length)),
-        88..90 => format!(">> ENDPOINT {lane} {song} {}", if d.one_in(3) { "NONE".into() } else { d.below(length).to_string() }),
+        86 => format!(">> LANE SET {lane} THEN {other} MIX {}", d.of(&[0, 1000, 4000])),
+        87 if d.one_in(2) => format!(">> LANE SET {lane} THEN {other} BEAT"),
+        87 => format!(">> LANE SET {lane} WITH {other} {}", d.of(&LANES)),
+        88 => format!(">> START {lane} {song} {}", d.below(length)),
+        89 => format!(">> ENDPOINT {lane} {song} {}", if d.one_in(3) { "NONE".into() } else { d.below(length).to_string() }),
         90..92 => format!(">> MIXER {lane} VOLUME 0.{} 300", 1 + d.below(9)),
         92..94 => format!(">> MIXER 1 DUCK 0.{} 300", 1 + d.below(9)),
         94 => format!("fail {lane}"),
         95 => format!(">> LANE REMOVE {lane}"),
         96 => format!(">> LANE ADD {lane} \"Lane {}\" AUTO {} LOOP {}", d.below(9), switch(d), switch(d)),
         97 => d.of(&["sound 1 1 lost", "sound 1 1 ok", "sound 1 1 ok"]).into(),
+        98 if d.one_in(4) => d.of(&[">> SESSION PRIVATE ON", ">> SESSION PRIVATE OFF"]).into(),
         98 => d.of(&[">> SESSION SAVE Derby", ">> SESSION LOAD Derby", ">> SESSION NEW", ">> SESSION LOAD Derby"]).into(),
         _ => d.of(&["restart", ">> INFO", ">> INFO"]).into(),
     }
@@ -122,6 +127,9 @@ fn game(seed: u64) -> String {
     let mut s = String::from("setup standard\npfl\noutput 1 \"hall\"\noutput PFL \"jack\"\nsound 1 1 ok\nsound PFL 1 ok\n");
     for (song, length) in SONGS.iter().filter(|(s, _)| !s.starts_with("spotify:")) {
         s += &format!("media {song} {length}\n");
+        if let Some(step) = ["break/a 90 500", "break/b 20 480 4", "break/c 0 1010 2", "goals/a 300 470 4"].iter().find(|b| b.starts_with(song)) {
+            s += &format!("beats {step}\n");
+        }
     }
     for _ in 0..400 {
         if d.one_in(6) {
@@ -137,6 +145,7 @@ fn game(seed: u64) -> String {
             _ => {}
         }
     }
+    s += "> PLAYLOG VERIFY\n< 201 PLAYLOG OK\n<~ {\"ok\":true}\n";
     s
 }
 
@@ -181,6 +190,7 @@ fn whole_games_of_made_up_commands_keep_the_screens_the_sound_and_the_state_toge
                     }
                     let text = game(seed);
                     if let Err(e) = rcp::script::run(&text) {
+                        eprintln!("game {seed}: {}", e.lines().take(4).collect::<Vec<_>>().join(" | "));
                         failed.lock().unwrap().push((seed, text, e));
                     }
                 }

@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
 use crate::game::{Adapters, DataAdapter, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
+use crate::playlog::LogFile;
 
 /// The format of the files; a file says which one it has.
 pub const VERSION: u32 = 1;
@@ -68,6 +69,12 @@ pub struct SavedLane {
     pub shuffle: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<bool>,
+    /// The lane it hands over to (#220), as [`crate::line::Then::json`] writes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<serde_json::Value>,
+    /// The lanes a press of it starts too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
     #[serde(default)]
     pub cued: Option<SavedCue>,
     /// What waits behind the cue. Files from before the lane model call it `queue`.
@@ -272,6 +279,8 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         looping: Some(l.looping),
         shuffle: l.shuffle.then_some(true),
         hold: l.hold.then_some(true),
+        then: l.then.map(|t| t.json()),
+        with: l.with.iter().map(Addr::to_string).collect(),
         volume: l.volume,
         cued,
         waiting,
@@ -321,6 +330,8 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 l.looping = s.looping.unwrap_or(old);
                 l.shuffle = s.shuffle.unwrap_or(false);
                 l.hold = s.hold.unwrap_or(false);
+                l.then = s.then.as_ref().and_then(crate::line::Then::read);
+                l.with = s.with.iter().filter_map(|a| crate::line::parse_addr(a)).collect();
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
                 l.waiting = s.waiting.iter().map(unsave).collect();
@@ -339,6 +350,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
             })
             .collect();
     }
+    core.drop_links();
     core.begin_rounds();
     // The first Spotify cue is the one held ready.
     let first = core
@@ -459,6 +471,10 @@ pub trait Store: Send {
     fn take_warning(&mut self) -> Option<String> {
         None
     }
+    /// The play log (#232).
+    fn play_log(&self) -> LogFile {
+        LogFile::default()
+    }
     /// The paired screens, as JSON (see [`crate::pair`]); None when there are none yet.
     fn screens(&mut self) -> Result<Option<String>, String> {
         Ok(None)
@@ -537,6 +553,7 @@ pub struct DiskStore {
     data: PathBuf,
     sessions: PathBuf,
     saver: Saver,
+    plays: LogFile,
     warnings: Arc<Mutex<Vec<String>>>,
 }
 
@@ -564,7 +581,9 @@ impl DiskStore {
             eprintln!("{e}");
             w.lock().unwrap_or_else(|p| p.into_inner()).push(e);
         });
-        Ok((DiskStore { data: data.to_path_buf(), sessions, saver, warnings }, loaded))
+        let w = warnings.clone();
+        let plays = LogFile::open(data, move |e| w.lock().unwrap_or_else(|p| p.into_inner()).push(e));
+        Ok((DiskStore { data: data.to_path_buf(), sessions, saver, plays, warnings }, loaded))
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -583,6 +602,11 @@ impl Store for DiskStore {
 
     fn flush(&mut self) {
         self.saver.flush();
+        self.plays.flush();
+    }
+
+    fn play_log(&self) -> LogFile {
+        self.plays.clone()
     }
 
     fn list(&mut self) -> Vec<SessionFile> {
@@ -698,6 +722,7 @@ struct Mem {
     matches: Option<String>,
     venues: Option<String>,
     sessions: BTreeMap<String, SessionFile>,
+    plays: LogFile,
     clock: u64,
 }
 
@@ -714,6 +739,9 @@ impl MemStore {
 impl Store for MemStore {
     fn put_state(&mut self, json: String) {
         self.mem().state = Some(json);
+    }
+    fn play_log(&self) -> LogFile {
+        self.mem().plays.clone()
     }
     fn screens(&mut self) -> Result<Option<String>, String> {
         Ok(self.mem().screens.clone())
