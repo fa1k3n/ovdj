@@ -129,6 +129,7 @@ int main(int argc, char **argv) {
     qml.addImageProvider("cover", new CoverProvider);
     qml.addImageProvider("rcpart", new RcpArtProvider);
     qml.addImageProvider("rcpmark", new RcpMarkProvider);
+    qml.addImageProvider("rcpicon", new RcpIconProvider);
     qml.addImageProvider("rcpcrest", new RcpCrestProvider);
     qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
     qml.loadFromModule("Puckspin", "Main");

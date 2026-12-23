@@ -2,6 +2,10 @@
 #include "rcpart.h"
 #include "util.h"
 
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -57,6 +61,38 @@ private slots:
         QCOMPARE(qAlpha(folder.pixel(14, 15)), 0);
         QCOMPARE(QColor(spotify.pixel(14, 2)), QColor(0x1e, 0xd7, 0x60));
         QVERIFY(marks.requestImage("venue/14/ff0000", &size, {}) != folder); // DC-83
+    }
+
+    // Requirements: DC-37 (#219). An icon in a scrolled list is drawn in the list only, and is gone when it is scrolled away.
+    void anIconStaysInsideItsList() {
+        QQmlEngine engine;
+        engine.addImageProvider("rcpicon", new RcpIconProvider);
+        QQmlComponent c(&engine);
+        c.setData("import QtQuick\nimport \"file://" QML_DIR R"("
+            Window { width: 100; height: 200; color: "black"
+                property alias list: list
+                Flickable { id: list; width: 100; height: 100; clip: true; contentHeight: 400
+                    RcpIcon { x: 20; y: 80; size: 40; name: "puck"; color: "#ffffff" } } })", QUrl("inline.qml"));
+        const std::unique_ptr<QObject> top(c.create());
+        QVERIFY2(top, qPrintable(c.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(top.get());
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto lit = [&](int from, int to) {
+            const QImage img = window->grabWindow().scaled(100, 200);
+            int n = 0;
+            for (int y = from; y < to; ++y)
+                for (int x = 0; x < 100; ++x)
+                    n += qGray(img.pixel(x, y)) > 40;
+            return n;
+        };
+        QTRY_VERIFY(lit(0, 100) > 0);
+        QCOMPARE(lit(100, 200), 0); // its lower half is under the list's edge
+        auto *list = top->property("list").value<QObject *>();
+        list->setProperty("contentY", 40);
+        QTRY_VERIFY(lit(40, 80) > 60);
+        list->setProperty("contentY", 200);
+        QTRY_COMPARE(lit(0, 200), 0);
     }
 
     // Requirements: DC-52. A real cover fills the square (its middle part), rounded, gray once played; the cache
