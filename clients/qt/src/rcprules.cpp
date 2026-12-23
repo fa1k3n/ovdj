@@ -541,8 +541,19 @@ QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place,
     if (streamed(first))
         return {QString("PLAY %1 %2 SEEK %3").arg(ear, RcpLine::quote(first.clip)).arg(p.start)};
     QStringList out{"CLEAR " + ear, hearLoad(ear, first, p) + hearFade(first)};
-    for (qsizetype i = place; i < songs.size() && songs[i].joined && !streamed(songs[i]); ++i)
-        out << hearLoad(ear, songs[i], partOf(lane, songs[i])) + hearJoin(songs[i], 0) + hearFade(songs[i]);
+    // The rest of its mix; on a lane that plays on by itself what comes after it too, and with LOOP the songs before it: one
+    // round, and no more than a few, as all are sent again when the line is moved (#227).
+    constexpr qsizetype Most = 12;
+    const bool on = lane.value("auto").toBool();
+    const qsizetype last = on && lane.value("loop").toBool() ? songs.size() + place - 1 : songs.size();
+    for (qsizetype i = place; i < last && out.size() <= Most; ++i) {
+        const LaneSong &s = songs[i % songs.size()];
+        if (!(s.joined || on) || streamed(s))
+            break; // a press, or Spotify, which plays one song at a time
+        if (on && s.missing)
+            continue;
+        out << hearLoad(ear, s, partOf(lane, s)) + hearJoin(s, lane.value("mix").toInteger()) + hearFade(s);
+    }
     return out << "PLAY " + ear;
 }
 
