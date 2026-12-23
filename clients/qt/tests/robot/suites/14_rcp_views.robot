@@ -561,6 +561,48 @@ A Lane Is Chosen And Heard In The Covers
     RCP Send    STOP 1-60 MIX 0
     RCP Send    CLEAR 1-40 PLAN 1 COUNT 2
 
+The Lane That Starts Is Chosen In The Set List
+    [Tags]    DC-75
+    [Teardown]    Click    plan-view-covers
+    # #265: break music from In-game, while Home goal was the lane chosen; Space is for what is heard
+    RCP Send    LOADBG 1-60 goals/away-horn
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    Go To    planning
+    Click    plan-view-timeline
+    Click    tl-1-60-title
+    Item Property Should Be    tl-1-60    chosen    true
+    Go To    in-game
+    Click    rcp-pad-1-40
+    RCP Log Should Contain    → PLAY 1-40
+    Go To    planning
+    Item Property Should Be    tl-1-40    chosen    true
+    Press Key    Space    item=timeline
+    Text Should Be    tl-play    Play
+    Item Property Should Be    tl-1-60    chosen    false
+    # one clicked while it plays stays chosen, also after another page
+    RCP Send    STOP 1-40 MIX 0
+    RCP Send    CLEAR 1-40
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    RCP Send    PLAY 1-40
+    Text Should Be    tl-play    Pause
+    Item Property Should Be    tl-1-40    chosen    true
+    Click    tl-1-60-title
+    Go To    sessions
+    Go To    planning
+    Item Property Should Be    tl-1-60    chosen    true
+    # until another one starts
+    RCP Send    STOP 1-40 MIX 0
+    Should Not Be Visible    tl-1-40-playing
+    Item Property Should Be    tl-1-60    chosen    true
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    RCP Send    PLAY 1-40
+    Item Property Should Be    tl-1-40    chosen    true
+    RCP Send    STOP 1-40 MIX 0
+    # those that played too
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 3
+    Text Should Be    tl-1-40-note    Empty
+    RCP Send    CLEAR 1-60
+
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60
     Go To    planning
