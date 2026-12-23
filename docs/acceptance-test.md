@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `79ae53b` (2026-12-23).
+The steps are written for main at `fdaedf2` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `79ae53b` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `fdaedf2` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -507,7 +507,7 @@ Needs: the standard game.
 
 ### A26. Songs come and go in the music folder
 
-Covers: RP-17, RP-40, RP-41, RP-60, RP-61
+Covers: RP-17, RP-40, RP-41, RP-60, RP-61, DC-23, SD-14, RW-04
 Needs: the standard game.
 
 1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
@@ -515,10 +515,12 @@ Needs: the standard game.
 3. Play **Break music**. Move the file of its next song out of the folder. → The song says "missing" in **Set list**. When the song that
    plays ends, the missing one is skipped and the one after it plays.
 4. Move it back. → The word goes away.
-5. Stop the music. Move the only song of **Penalty** out of the folder and press **Penalty**. → Nothing plays, and a message comes. Today it
-   says "nothing cued", and **In-game** still shows the song as **CUED** (known fault, [#217](https://github.com/fa1k3n/ovdj/issues/217)). Move it back
-   and press again. → It plays.
-6. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
+5. Stop the music. Move the file of the next song of **Home goal** out of the folder. → The shortcut says **SKIPS 1 MISSING** in yellow, and
+   shows the song after it. Press it. → That song plays, and the bar at the top names the one that is missing. The web screen and the
+   Stream Deck say the same.
+6. Stop the music. Move the only song of **Penalty** out of the folder. → The shortcut says **MISSING**. Press it. → Nothing plays, and a
+   message comes. Move both files back and press **Penalty** again. → It plays.
+7. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
    message says "Break music stopped: none of its songs can be played". Move them back.
 
 ### A27. The RCP terminal
