@@ -53,7 +53,7 @@ try {
     for (const s of ['rel="manifest"', 'apple-touch-icon', 'apple-mobile-web-app-capable', 'viewport-fit=cover']) assert.ok(html.includes(s), s);
   });
 
-  for (const [name, w, h] of [['ipad', 1180, 820], ['ipad-10', 1080, 810], ['ipad-mini', 1133, 744], ['ipad-9.7', 1024, 768],
+  for (const [name, w, h] of [['ipad', 1180, 820], ['ipad-10', 1080, 810], ['ipad-mini', 1133, 744], ['ipad-9.7', 1024, 768], ['laptop-720', 1280, 720],
     ['ipad-up', 820, 1180], ['ipad-mini-up', 744, 1133], ['phone', 390, 844], ['small-phone', 360, 640]]) {
     await check(`RW-31 it fits ${name} (${w} × ${h})`, async () => {
       const page = await open(w, h);
@@ -69,6 +69,9 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), w);
       const gap = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - Math.min(innerWidth < 600 ? document.getElementById('padcol').getBoundingClientRect().bottom : 1e9, Math.max(...[...document.querySelectorAll('.pad')].map(p => p.getBoundingClientRect().bottom))));
       assert.ok(gap >= 6, `the shortcuts touch the Game sheet: ${gap}`);
+      if (w >= 600) assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.pad b')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)), [], 'no name is cut');
+      const stop = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - document.getElementById('stopnow').getBoundingClientRect().bottom);
+      assert.ok(stop >= 4, `Stop now runs under the Game sheet: ${stop}`);
       const apart = await page.evaluate(() => { const a = document.getElementById('score').getBoundingClientRect(), b = document.querySelector('.right').getBoundingClientRect(); return b.left - a.right; });
       assert.ok(apart >= 0, `the score runs into the corner: ${apart}`);
       await shot(page, name);

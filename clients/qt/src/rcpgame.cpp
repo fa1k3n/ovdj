@@ -41,7 +41,6 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 RcpGame::RcpGame(RcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop"),
       m_pads("key", {"addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "wide", "then", "beat", "next"}),
-      m_presets("key", {"addr", "name", "song", "playing", "empty", "icon", "color", "len"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
     m_duckPct = m_store.value("ingame/duck", 20).toInt();
@@ -70,9 +69,20 @@ RcpGame::RcpGame(RcpClient *client, QObject *parent)
             if (m.code != 201)
                 return;
             applyState(QJsonObject{{"channels", m.json().value("channels")}, {"pfl", m.json().value("pfl")}, {"talking", m.json().value("talking")}});
-            rebuild();
+            soon();
         });
     });
+    m_soon.setSingleShot(true);
+    m_soon.setTimerType(Qt::PreciseTimer);
+    connect(&m_soon, &QTimer::timeout, this, [this] {
+        const qint64 begun = m_clock.elapsed();
+        rebuild();
+        // how long this took, and how much later than asked it began (the drawing of the one before, a busy computer):
+        // twice that is left for clicks and keys before the next
+        m_rest = std::clamp((m_clock.elapsed() - begun + std::max(qint64(0), begun - m_soonAt)) * 2, qint64(20), qint64(400));
+        m_free = m_clock.elapsed() + m_rest;
+    });
+    m_clock.start();
     m_earTimer.setSingleShot(true);
     m_earTimer.setInterval(50);
     connect(&m_earTimer, &QTimer::timeout, this, [this] {
@@ -154,26 +164,12 @@ void RcpGame::tapPad(const QString &addr) {
     if (listening())
         return hearPad(addr);
     // by the lane, not by what the pad shows: one that only fades out yet starts its next song (#266)
-    act(padCommand(laneView(lane(addr)).st, addr, lane(addr)), row.value("name").toString(), "pad:" + addr);
+    act(padCommand(laneView(lane(addr)).st, addr), row.value("name").toString(), "pad:" + addr);
 }
 
 void RcpGame::tapSlot(int n) {
     if (n >= 0 && n < m_pads.count())
         tapPad(m_pads.get(n).value("addr").toString());
-}
-
-void RcpGame::tapPreset(const QString &addr) {
-    if (listening())
-        return hearPad(addr);
-    const QJsonObject l = lane(addr);
-    const QString name = l.value("name").toString("Sound");
-    const QString cmd = presetCommand(l, addr);
-    if (cmd.isEmpty()) {
-        emit toast(name + ": no sound set");
-        emit refused("pad:" + addr);
-        return;
-    }
-    act(cmd, name, "pad:" + addr);
 }
 
 /// The marks of a button that acts on every channel or lane: one per command.
@@ -359,17 +355,12 @@ void RcpGame::hearPad(const QString &addr) {
     if (headphones().value("from") == addr)
         return stopHearing();
     const QJsonObject l = lane(addr);
-    if (isPreset(l)) {
-        if (const QString clip = presetClip(l); !clip.isEmpty())
-            return hearAll({QString("PLAY %1 %2 LANE %3").arg(ear(), RcpLine::quote(clip), addr)}, addr); // from where it starts there, as loud
-    } else {
-        const QList<LaneSong> songs = laneSongs(l);
-        const QList<LaneMix> mixes = laneMixes(songs);
-        for (const char *st : {"n", "p"}) // what is next; with nothing after it, what plays
-            for (const LaneMix &m : mixes)
-                if (m.st == st)
-                    return hear(addr, songs[m.first].place, -1);
-    }
+    const QList<LaneSong> songs = laneSongs(l);
+    const QList<LaneMix> mixes = laneMixes(songs);
+    for (const char *st : {"n", "p"}) // what is next; with nothing after it, what plays
+        for (const LaneMix &m : mixes)
+            if (m.st == st)
+                return hear(addr, songs[m.first].place, -1);
     emit toast(l.value("name").toString() + ": nothing to listen to");
 }
 
@@ -469,19 +460,8 @@ void RcpGame::saveSheet() {
     m_store.setValue("ingame/tab", m_tab);
 }
 
-// The channel the songs play on: the first with a lane that is not a sound effect's, else the first there is.
-QString RcpGame::musicChannel() const {
-    QString first;
-    for (auto c = m_channels.begin(); c != m_channels.end(); ++c) {
-        if (first.isEmpty())
-            first = c.key();
-        const QJsonObject lanes = c->toObject().value("layers").toObject();
-        for (const QJsonValue &l : lanes)
-            if (!l.toObject().value("pad").toBool())
-                return c.key();
-    }
-    return first;
-}
+// The channel the songs play on: the first group (#264).
+QString RcpGame::musicChannel() const { const QList<Group> all = groups(m_channels); return all.isEmpty() ? QString() : QString::number(all.first().ch); }
 
 bool RcpGame::loudnessOn() const {
     return m_channels.value(musicChannel()).toObject().value("loudness").isDouble();
@@ -790,7 +770,21 @@ void RcpGame::loadGames() {
     });
 }
 
-void RcpGame::refresh() { m_refresh.start(); }
+// Not started again by the next event: in a stream of them it would never come.
+void RcpGame::refresh() {
+    if (!m_refresh.isActive())
+        m_refresh.start(int(std::max(qint64(40), m_rest)));
+}
+
+// What an event tells is shown soon, together with what the next ones tell, so that a stream of them never keeps a click
+// waiting (#278): the first at once, those that follow after a rest.
+void RcpGame::soon() {
+    if (m_soon.isActive())
+        return;
+    const qint64 wait = std::max(qint64(0), m_free - m_clock.elapsed());
+    m_soonAt = m_clock.elapsed() + wait;
+    m_soon.start(int(wait));
+}
 
 void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     if (name == "TIME") {
@@ -806,10 +800,17 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         const QString addr = b.value("layer").toString();
         if (const int fade = b.value("fade").toInt(); fade > 0) {
             m_leaving[addr] = {b.value("clip").toString(), nowMs() + fade, fill(addr)};
-            QTimer::singleShot(fade + 20, this, &RcpGame::rebuild);
+            QTimer::singleShot(fade + 20, Qt::PreciseTimer, this, &RcpGame::rebuild); // the usual one may come 5 % early, and the shortcut then said PLAYING on
         } else {
             m_leaving.remove(addr);
         }
+    }
+    if (name == "HUSH") { // what still fades is silent sooner than it said (#280)
+        const qint64 until = nowMs() + b.value("fade").toInt();
+        for (Leaving &l : m_leaving)
+            l.until = qMin(l.until, until);
+        QTimer::singleShot(b.value("fade").toInt() + 20, this, &RcpGame::rebuild);
+        return;
     }
     if (name == "MATCH") {
         const QString id = b.value("id").toString();
@@ -829,7 +830,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
                 e[it.key()] = it.value();
             m_eventById.insert(id, e);
         }
-        rebuild();
+        soon();
         return;
     }
     if (name == "MATCHINFO") {
@@ -838,7 +839,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             const auto [h, a] = scoreOf(m_match);
             m_edit = {{"home", h}, {"away", a}};
         }
-        rebuild();
+        soon();
         return;
     }
     if (name == "MATCHFORMATS") {
@@ -854,13 +855,13 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     if (name == "STATE") { // after a new game or a session loaded
         m_duckOverride.clear();
         applyState(b);
-        rebuild();
+        soon();
         return;
     }
     if (name == "MATCHGAME") { // another game is followed: drop the old one
         resetMatch();
         applyMatch(b, true);
-        rebuild();
+        soon();
         return;
     }
     if (name == "OVR") {
@@ -868,7 +869,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             if (b.contains(k))
                 m_ovr[k] = b.value(k);
         gameChanged();
-        rebuild();
+        soon();
         return;
     }
     if (name == "WARNING") {
@@ -905,7 +906,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         if (b.value("outputs").isArray())
             ch["outputs"] = b.value("outputs");
         m_channels[c] = ch;
-        rebuild();
+        soon();
         return;
     }
     if (name == "POINTS") {
@@ -939,7 +940,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "TALK") {
         m_talking = b.value("screen").toString();
-        rebuild();
+        soon();
         return;
     }
     if (name == "READING") {
@@ -966,7 +967,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         QJsonObject ch = m_channels.value(c).toObject();
         ch["duck"] = b.value("level");
         m_channels[c] = ch;
-        rebuild();
+        soon();
         return;
     }
     refresh(); // PLAY, LOADBG, END, SUSPEND, RESUME, PAUSE, LANE, MEDIA…: read the lanes again
@@ -1045,16 +1046,14 @@ void RcpGame::buildMixes() {
     }
 }
 
-QVariantMap RcpGame::padLayout(int h, int w) const {
+QVariantMap RcpGame::padLayout(int h) const {
     const int rows = std::max(1, (m_pads.count() + 1 + 3) / 4);
-    const PadLayout L = RcpRules::padLayout(h, w, rows, m_presets.count());
-    return {{"show", L.show}, {"slotH", L.slotH}, {"across", L.across}, {"rows", rows}};
+    return {{"slotH", padsHeight(h, rows)}, {"rows", rows}};
 }
 
 QList<RcpGame::LaneAt> RcpGame::orderedLanes() const {
     struct Ref {
         LaneAt at;
-        bool pad;
         qsizetype own;
         int ch, layer;
     };
@@ -1065,17 +1064,13 @@ QList<RcpGame::LaneAt> RcpGame::orderedLanes() const {
             const QString addr = c.key() + "-" + l.key();
             const qsizetype own = m_padOrder.indexOf(addr);
             // a pad the operator's order does not have comes after those it has
-            all << Ref{{addr, l->toObject()}, isPreset(l->toObject()), own < 0 ? m_padOrder.size() : own, c.key().toInt(), l.key().toInt()};
+            all << Ref{{addr, l->toObject()}, own < 0 ? m_padOrder.size() : own, c.key().toInt(), l.key().toInt()};
         }
     }
     std::sort(all.begin(), all.end(), [](const Ref &a, const Ref &b) {
-        if (a.pad != b.pad)
-            return b.pad;
-        if (a.own != b.own)
-            return a.own < b.own;
         if (a.ch != b.ch)
             return a.ch < b.ch;
-        return a.pad ? a.layer < b.layer : a.layer > b.layer;
+        return a.own != b.own ? a.own < b.own : a.layer > b.layer;
     });
     QList<LaneAt> out;
     for (const Ref &r : all)
@@ -1092,8 +1087,7 @@ void RcpGame::setPadView(const QStringList &order, const QStringList &hidden) {
 }
 
 void RcpGame::buildPads() {
-    QVariantList pads, presets;
-    QList<LaneAt> pre;
+    QVariantList pads;
     int i = 0;
     const QList<LaneAt> all = orderedLanes();
     // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
@@ -1106,10 +1100,6 @@ void RcpGame::buildPads() {
     for (const LaneAt &x : all) {
         if (m_hiddenPads.contains(x.addr))
             continue;
-        if (isPreset(x.lane)) {
-            pre << x;
-            continue;
-        }
         LaneView v = laneView(x.lane);
         if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
             v.label.clear(); // on every shortcut the word tells nothing (#238)
@@ -1123,26 +1113,12 @@ void RcpGame::buildPads() {
                             {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? QString("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? QString("Nothing cued") : titleOf(shown.clip)},
                             {"played", shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
-        if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr, x.lane)) {
-            m_nd.remove("pad:" + x.addr);
-            emit undeliveredChanged();
-        }
-    }
-    for (const LaneAt &x : pre) {
-        const QString clip = presetClip(x.lane);
-        const bool on = x.lane.value("foreground").isObject() && !x.lane.value("foreground").toObject().value("paused").toBool();
-        const auto [icon, color] = lookOf(x.lane);
-        const qint64 len = lenOf(x.addr, clip);
-        presets << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Sound")}, {"song", clip}, {"playing", on},
-                               {"empty", clip.isEmpty()}, {"icon", icon}, {"color", color},
-                               {"len", on ? QString("PLAYING") : clip.isEmpty() ? QString("No sound set") : len ? mmss(len) : QString()}};
-        if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != presetCommand(x.lane, x.addr)) {
+        if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr)) {
             m_nd.remove("pad:" + x.addr);
             emit undeliveredChanged();
         }
     }
     m_pads.setRows(pads);
-    m_presets.setRows(presets);
 }
 
 void RcpGame::buildNow() {
@@ -1442,6 +1418,7 @@ QString RcpGame::titleOf(const QString &clip) const {
 }
 
 void RcpGame::rebuild() {
+    m_soon.stop();
     buildMixes();
     buildPads();
     buildSheet();

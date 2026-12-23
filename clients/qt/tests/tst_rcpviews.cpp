@@ -26,7 +26,7 @@ static const char *Channels = R"({
          "waiting":[{"clip":"pause/organ"},{"clip":"pause/skate"},{"clip":"spotify:track:abc"}],"played":[{"clip":"pause/intro"}],"starts":{"pause/breathe":12000},"ends":{"pause/breathe":150000}},
    "60":{"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","position":86000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[]}}},
  "2":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
-   "20":{"name":"Goal horn","pad":true,"foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
+   "20":{"name":"Goal horn","foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
 
 class FakeServer : public QObject {
 public:
@@ -253,12 +253,12 @@ private slots:
         QVERIFY(game->listening());
         QCOMPARE(after([&] { views->listen("1-20", 3, 4.5); }, 4), QStringList({"CLEAR PFL", "LOADBG PFL pause/organ SEEK 4500", "LOADBG PFL pause/skate SEEK 0 AUTO MIX 0", "PLAY PFL"}));
         QCOMPARE(after([&] { views->playFrom("PFL", "own/horn", 2); }, 1), QStringList({"PLAY PFL own/horn SEEK 2000"}));
-        // a pad that plays and has nothing after it: that song. A sound effect: its sound
+        // a pad that plays and has nothing after it: that song. A sound effect is no other
         QCOMPARE(after([&] { game->hearPad("1-60"); }, 3)[1], "LOADBG PFL goals/rock-the-rink SEEK 0");
-        QCOMPARE(after([&] { game->hearPad("2-20"); }, 1), QStringList({"PLAY PFL sfx/goal-horn LANE 2-20"}));
+        QCOMPARE(after([&] { game->hearPad("2-20"); }, 3)[1], "LOADBG PFL sfx/goal-horn SEEK 0");
 
         // a shortcut pressed, by hand or by its F key, and Space: never the arena
-        QCOMPARE(after([&] { game->tapPreset("2-20"); }, 1), QStringList({"PLAY PFL sfx/goal-horn LANE 2-20"}));
+        QCOMPARE(after([&] { game->tapPad("2-20"); }, 3)[1], "LOADBG PFL sfx/goal-horn SEEK 0");
         QCOMPARE(after([&] { game->tapPad("1-60"); }, 3)[1], "LOADBG PFL goals/rock-the-rink SEEK 0");
         QCOMPARE(after([&] { game->space(); }, 1).first(), "CLEAR PFL");
         game->setListening(false);
@@ -378,7 +378,10 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return laneOf("1-20").value("songs").toList()[4].toMap().value("title") == "Skate On"; }, 2000));
         QCOMPARE(laneOf("1-20").value("songs").toList()[4].toMap().value("artist").toString(), "The Blades");
         QCOMPARE(laneOf("1-20").value("songs").toList()[4].toMap().value("src").toString(), "spotify");
-        QVERIFY(laneOf("2-20").value("pad").toBool());
+        // the groups (#264)
+        QCOMPARE(views->groups().size(), 2);
+        QCOMPARE(views->groups()[0].toMap().value("lanes").toStringList(), QStringList({"1-60", "1-20"}));
+        QCOMPARE(views->groups()[1].toMap().value("name").toString(), "Channel 2");
         QVERIFY(views->playing());
         QCOMPARE(views->session().value("name").toString(), "Saturday");
         QCOMPARE(views->teams().value("home").toString(), "Norrtuna HC");
@@ -816,7 +819,7 @@ private slots:
     }
 
     void aPresetIsPreviewedThenLoaded() {
-        QCOMPARE(types->nowText(), "2 shortcuts, 1 sound effect");
+        QCOMPARE(types->nowText(), "3 shortcuts");
         types->readPresets();
         types->loadFile(presets() + "/Normal match.json");
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
@@ -886,7 +889,7 @@ private slots:
         types->arrange();
         QVERIFY(types->arranging());
         const QVariantMap before = types->arranged();
-        QVERIFY(before.contains("1-60") && before.contains("stopnow") && before.contains("sounds"));
+        QVERIFY(before.contains("1-60") && before.contains("stopnow") && before.contains("2-20"));
         types->moveBlock("announce", before["stop"].toMap()["x"].toInt(), before["stop"].toMap()["y"].toInt());
         types->arrangeDone(false); // Cancel
         QVERIFY(!types->arranging() && types->arranged().isEmpty() && !types->dirty());
@@ -1156,12 +1159,12 @@ private slots:
     /// DC-54: what the pad editor sends.
     void thePadsAreEdited() {
         QSignalSpy added(types, &RcpGameTypes::added);
-        types->addPad(false);
+        types->addLane(1, "New shortcut");
         QVERIFY(added.wait(2000));
         QVERIFY(gotCommand("LANE ADD 1-70 \"New shortcut\""));
         QCOMPARE(added.last().first().toString(), "1-70");
-        types->addPad(true);
-        QVERIFY(gotCommand("LANE ADD 2-30 \"New sound\" PAD ON"));
+        types->addLane(2, "New shortcut");
+        QVERIFY(gotCommand("LANE ADD 2-30 \"New sound\" LOOP ON"));
         types->rename("1-60", " Mål hemma ");
         QVERIFY(gotCommand("LANE SET 1-60 NAME \"Mål hemma\""));
         types->setColor("1-60", "#2aa198");
@@ -1183,6 +1186,21 @@ private slots:
         QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20"));
         types->setWith("1-60", "2-20", false);
         QVERIFY(gotCommand("LANE SET 1-60 WITH OFF"));
+        // to another group (#264): over the lane it was let go above, and under it
+        QSignalSpy moved(types, &RcpGameTypes::moved);
+        types->placeLane("1-20", 2, 0);
+        QVERIFY(moved.wait(2000));
+        QVERIFY(gotCommand("LANE MOVE 1-20 2-30"));
+        QCOMPARE(moved.last().at(1).toString(), "2-30");
+        types->placeLane("1-20", 2, 1);
+        QVERIFY(gotCommand("LANE MOVE 1-20 2-10"));
+        // in its own group the order on the screen alone
+        fake->lines.clear();
+        types->placeLane("1-20", 1, 0);
+        QCOMPARE(game->orderedLanes().first().addr, "1-20");
+        QTest::qWait(50);
+        for (const QString &c : fake->commands())
+            QVERIFY2(!c.contains("LANE MOVE"), qPrintable(c));
         types->removePad("1-60");
         QVERIFY(gotCommand("LANE REMOVE 1-60"));
         const QVariantList found = views->findSongs("rock rink", 5);

@@ -92,6 +92,9 @@ impl Default for Rcp {
 pub struct Channel {
     /// 1 and up: the `ch` of `ch-layer`.
     pub id: toml::Spanned<u32>,
+    /// What the screens call it: the heading over its lanes, a group (#264). Left out: `Channel n`.
+    #[serde(default)]
+    pub name: Option<String>,
     /// One sound output by name: the same as `outputs = [{ name = "…" }]`.
     #[serde(default)]
     pub output: Option<toml::Spanned<String>>,

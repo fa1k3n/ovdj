@@ -1,0 +1,60 @@
+# Requirements: RP-13, RP-150
+# Lanes in the same group (a channel) take turns, and groups play together (#264). A lane moves to another group with all it holds.
+setup standard
+media sfx/cheer 20000
+media sfx/horn 5000
+media goals/glory 30000
+media break/a 60000
+media break/b 60000
+>> LANE ADD 2-20 Horn LOOP ON
+>> LOADBG 2-20 sfx/horn
+>> LOADBG 2-10 sfx/cheer
+>> LANE SET 2-10 LOOP ON
+>> LOADBG 1-60 goals/glory
+# The goal song and the crowd are of two groups: both sound.
+>> PLAY 1-60
+>> PLAY 2-10
+@ +1000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/glory","position":1000,"paused":false}}
+> INFO 2-10
+< 201 INFO OK
+<~ {"foreground":{"clip":"sfx/cheer","position":1000,"paused":false}}
+# The horn is of the crowd's group: it takes its turn. The goal song plays on.
+>> PLAY 2-20
+> INFO 2-10
+< 201 INFO OK
+<~ {"foreground":null}
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/glory","paused":false}}
+# A lane with one sound and LOOP has it again for the next press.
+@ +6000
+> INFO 2-20
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"sfx/horn"}}
+# Nothing plays over its own group any more.
+> PLAY 2-20 sfx/horn ALONGSIDE
+< 403 PLAY ERROR
+> LANE SET 2-20 PAD ON
+< 403 LANE ERROR
+# A lane goes to another group, with its songs; not while it plays, nor to a place that is taken.
+>> STOP 1-60
+>> LOADBG 1-20 break/a
+>> LOADBG 1-20 break/b
+>> PLAY 1-20
+> LANE MOVE 1-20 2-30
+< 403 LANE ERROR
+>> STOP 1-20
+> LANE MOVE 1-20 2-20
+< 403 LANE ERROR
+> LANE MOVE 1-20 3-10
+< 401 LANE ERROR
+>> SUBSCRIBE STATE
+> LANE MOVE 1-20 2-30
+< 202 LANE OK
+< 101 STATE
+<~ {"channels":{"1":{"name":"Channel 1","layers":{"10":{"name":"Intermission"}}},"2":{"name":"Channel 2","layers":{"30":{"name":"Break music","auto":true,"loop":true,"background":{"clip":"break/b"},"played":[{"clip":"break/a"}]}}}}}
+> INFO 1-20
+< 401 INFO ERROR

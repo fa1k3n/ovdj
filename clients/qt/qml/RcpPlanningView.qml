@@ -12,8 +12,8 @@ Item {
     property bool armNewGame: false
     Timer { id: disarm; interval: 4000; onTriggered: v.armNewGame = false }
     readonly property var mark: ({ x: "·", p: "▶", n: "›", w: "·" })
-    readonly property var pads: RcpViews.lanes.filter(l => !l.pad)
-    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 44 - 6 * (pads.length - 1)) / Math.max(1, pads.length)))
+    readonly property var pads: RcpViews.lanes
+    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 20 - 34 * RcpViews.groups.length - 6 * pads.length) / Math.max(1, pads.length)))
     readonly property real side: laneH - 26
     property var told: null // the frame under the mouse: the bar says its name
 
@@ -26,7 +26,11 @@ Item {
     function remove(addr) { const l = pads.find(x => x.addr === addr); if (l && !onAir(l)) going.open(addr) }
     function onAir(l) { return !!l.sounds && !l.paused }
     function overBin(p) { return bin.holds(v, p) }
-    Connections { target: GameTypes; function onAdded(addr) { v.rename(addr, ""); Qt.callLater(() => rows.contentY = Math.max(0, rows.contentHeight - rows.height)) } }
+    Connections { target: GameTypes; function onAdded(addr) { v.rename(addr, ""); Qt.callLater(() => {
+        const y = groups.base.tops[addr] || 0
+        if (y < rows.contentY || y + v.laneH > rows.contentY + rows.height) rows.contentY = Math.max(0, Math.min(rows.contentHeight - rows.height, y - rows.height / 2))
+    }) }
+        function onMoved(addr, to) { if (deck.open === addr) deck.open = to } }
 
     // ---- what the hand holds: {addr, mix, songs, name, color} of a pad, or {clip, songs, name} of the list
     property var held: null
@@ -289,6 +293,8 @@ Item {
         visible: !v.byTime
         clip: true
         contentHeight: col.height
+        LaneGroups { id: groups; groups: RcpViews.groups; rowH: v.laneH; top: 20
+                     lifted: v.lifted && !v.binned ? { addr: v.lifted.s.addr, dy: v.lifted.dy } : null }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         // where the pad in the hand lands
@@ -296,14 +302,24 @@ Item {
             objectName: "plan-pad-ghost"
             visible: !!v.lifted
             width: col.width; height: v.laneH; radius: 12
-            y: v.lifted ? (v.lifted.index + v.lifted.by) * (v.laneH + col.spacing) : 0
+            y: v.lifted ? groups.y(v.lifted.s.addr) : 0
             color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .18) : "transparent"
             border.width: 2; border.color: v.lifted ? Rink.mix(v.lifted.tint, RcpLook.bg, .6) : "transparent"
         }
-        Column {
+        Item {
             id: col
             width: rows.width - (rows.contentHeight > rows.height + 1 ? 14 : 0)
-            spacing: 6
+            height: groups.now.height
+            readonly property real spacing: groups.space
+            Txt { objectName: "plan-rule"; visible: Rcp.connected; height: 20; px: 13; color: Rink.mute; text: qsTr("Lanes in the same group take turns. Groups play together.") }
+            Repeater {
+                model: Rows { of: RcpViews.groups.length }
+                GroupHead { required property int index
+                    named: "plan"; group: RcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                    y: groups.now.heads[index] || 0; width: col.width; lit: !!groups.landing && groups.landing.ch === group.ch
+                    adds: index ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
+                    onAdd: GameTypes.addLane(group.ch, qsTr("New lane")) }
+            }
             Repeater {
                 id: lanes
                 // by number, so that a row stays (and stays scrolled) when its songs change
@@ -319,15 +335,15 @@ Item {
                     width: col.width; height: v.laneH
                     radius: 12
                     property real dy: 0
-                    readonly property int by: v.binned ? 0 : Math.max(-index, Math.min(v.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
+                    // its place, and how far the lane in the hand moves it from there
+                    readonly property real own: groups.base.tops[s.addr] || 0
+                    readonly property var landing: carried ? groups.landing : null
+                    y: own
                     required property int index
                     z: carried ? 10 : 0
                     opacity: !carried ? 1 : v.binned ? .3 : .9
                     // the others make room for the one in the hand
-                    readonly property real aside: {
-                        const l = v.lifted, step = height + col.spacing
-                        return !l || l === lane ? 0 : index > l.index && index <= l.index + l.by ? -step : index < l.index && index >= l.index + l.by ? step : 0
-                    }
+                    readonly property real aside: carried ? 0 : groups.y(s.addr) - own
                     transform: Translate { y: lane.dy + lane.slide }
                     property real slide: aside
                     Behavior on slide { enabled: !!v.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
@@ -365,7 +381,7 @@ Item {
                         width: 148; height: parent.height
                         view: v; lane: parent; column: col
                         onTapped: v.choose(lane.s.addr)
-                        onMoved: by => GameTypes.movePad(lane.s.addr, by)
+                        onPlaced: (ch, at) => GameTypes.placeLane(lane.s.addr, ch, at)
                         onThrown: v.remove(lane.s.addr)
                         onDoubleClicked: v.rename(lane.s.addr, lane.s.name)
                     }
@@ -445,7 +461,7 @@ Item {
                             width: Math.max(strip.width, strip.contentWidth); height: strip.height
                             view: v; lane: strip.owner; column: col; songs: strip
                             onTapped: v.choose(lane.s.addr)
-                            onMoved: by => GameTypes.movePad(lane.s.addr, by)
+                            onPlaced: (ch, at) => GameTypes.placeLane(lane.s.addr, ch, at)
                             onThrown: v.remove(lane.s.addr)
                         }
                         Txt { visible: lane.s.mixes.length === 0 && !lane.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
@@ -513,16 +529,6 @@ Item {
                     }
                 }
             }
-            Rectangle {
-                objectName: "plan-addpad"
-                width: col.width; height: 38; radius: 12
-                color: more.containsMouse ? RcpLook.panel : "transparent"
-                border.width: 1; border.color: RcpLook.line
-                visible: Rcp.connected
-                Txt { x: 16; height: parent.height; text: qsTr("+ Add a lane"); px: 14; font.weight: Font.DemiBold; color: Rink.mute }
-                MouseArea { id: more; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: GameTypes.addPad(false, qsTr("New lane")) }
-            }
-            Txt { visible: v.pads.length === 0 && Rcp.connected; text: qsTr("No lanes yet: add one, or load a game type."); color: Rink.mute }
         }
     }
 

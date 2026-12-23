@@ -66,12 +66,10 @@ RcpGameTypes::RcpGameTypes(RcpClient *client, RcpGame *game, const QString &dir,
 QString RcpGameTypes::file() const { return QFileInfo(m_path).fileName(); }
 
 QString RcpGameTypes::nowText() const {
-    int pads = 0, fx = 0;
-    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
-        ++(isPreset(l.lane) ? fx : pads);
-    if (!pads && !fx)
+    const qsizetype pads = m_game->orderedLanes().size();
+    if (!pads)
         return "No shortcuts yet: load a game type.";
-    return (m_path.isEmpty() ? QString() : file() + " · ") + QString("%1 shortcut%2, %3 sound effect%4").arg(pads).arg(pads == 1 ? "" : "s").arg(fx).arg(fx == 1 ? "" : "s");
+    return (m_path.isEmpty() ? QString() : file() + " · ") + QString("%1 shortcut%2").arg(pads).arg(pads == 1 ? "" : "s");
 }
 
 // ---------- what is this app's alone ----------
@@ -122,28 +120,21 @@ QJsonObject RcpGameTypes::deckPart() const {
 
 // ---------- In-game's blocks ----------
 
-QStringList RcpGameTypes::shownPads(bool *sounds) const {
+QStringList RcpGameTypes::shownPads() const {
     QStringList pads;
-    *sounds = false;
-    for (const RcpGame::LaneAt &l : m_game->orderedLanes()) {
-        if (m_game->hiddenPads().contains(l.addr))
-            continue;
-        if (isPreset(l.lane))
-            *sounds = true;
-        else
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+        if (!m_game->hiddenPads().contains(l.addr))
             pads << l.addr;
-    }
     return pads;
 }
 
 void RcpGameTypes::placeAgain() {
-    bool sounds;
-    const QStringList pads = shownPads(&sounds), ids = Arrange::ids(pads, sounds);
+    const QStringList pads = shownPads(), ids = Arrange::ids(pads);
     const Arrange::Blocks was = arranging() ? m_draft : m_placed;
     if (arranging()) {
         m_draft = Arrange::fit(m_draft, ids);
         if (m_draft.isEmpty())
-            m_draft = Arrange::standard(pads, sounds);
+            m_draft = Arrange::standard(pads);
     }
     m_placed = Arrange::fit(Arrange::read(m_own.value("ingame").toObject()), ids);
     if (was != (arranging() ? m_draft : m_placed))
@@ -162,9 +153,8 @@ void RcpGameTypes::arrange() {
     if (arranging() || !m_game->up())
         return;
     placeAgain();
-    bool sounds;
-    const QStringList pads = shownPads(&sounds);
-    m_draft = m_placed.isEmpty() ? Arrange::standard(pads, sounds) : m_placed;
+    const QStringList pads = shownPads();
+    m_draft = m_placed.isEmpty() ? Arrange::standard(pads) : m_placed;
     emit arrangedChanged();
 }
 
@@ -185,9 +175,8 @@ void RcpGameTypes::resizeBlock(const QString &id, int w, int h) {
 void RcpGameTypes::arrangeStandard() {
     if (!arranging())
         return;
-    bool sounds;
-    const QStringList pads = shownPads(&sounds);
-    m_draft = Arrange::standard(pads, sounds);
+    const QStringList pads = shownPads();
+    m_draft = Arrange::standard(pads);
     emit arrangedChanged();
 }
 
@@ -195,9 +184,8 @@ void RcpGameTypes::arrangeDone(bool keepIt) {
     if (!arranging())
         return;
     if (keepIt) {
-        bool sounds;
-        const QStringList pads = shownPads(&sounds);
-        if (m_draft == Arrange::standard(pads, sounds))
+        const QStringList pads = shownPads();
+        if (m_draft == Arrange::standard(pads))
             m_own.remove("ingame"); // by itself, which fits the window better than the grid
         else
             m_own["ingame"] = Arrange::write(m_draft);
@@ -235,12 +223,9 @@ QString RcpGameTypes::mark() const {
         QStringList clips;
         for (const LaneSong &s : laneSongs(l.lane))
             clips << s.clip;
-        // a sound effect is played by its name, so its one sound comes to Played again and again
-        if (isPreset(l.lane))
-            clips.removeDuplicates();
         clips.sort();
         QJsonObject o{{"lane", l.addr}, {"clips", QJsonArray::fromStringList(clips)}, {"show", !m_game->hiddenPads().contains(l.addr)}};
-        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "shape", "pad", "starts", "ends", "then", "with"})
+        for (const char *k : {"name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "shape", "starts", "ends", "then", "with"})
             if (const QJsonValue v = l.lane.value(k); !v.isNull() && !v.isUndefined() && v != QJsonValue(false) && v != QJsonValue(QJsonObject()))
                 o[k] = v;
         all << o;
@@ -291,14 +276,14 @@ void RcpGameTypes::readPresets() {
         const QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
         if (o.value("format").toString() != "rinkdj-game-type")
             continue;
-        int pads = 0, sounds = 0;
+        int pads = 0;
         qsizetype songs = 0;
         for (const QJsonValue &l : o.value("lanes").toArray()) {
-            ++(l.toObject().value("pad").toBool() ? sounds : pads);
+            ++pads;
             songs += l.toObject().value("clips").toArray().size();
         }
         m_presets << QVariantMap{{"file", path}, {"name", o.value("name").toString()}, {"description", o.value("description").toString()},
-                                 {"pads", pads}, {"sounds", sounds}, {"songs", int(songs)}, {"current", path == m_path}};
+                                 {"pads", pads}, {"songs", int(songs)}, {"current", path == m_path}};
     }
     emit presetsChanged();
 }
@@ -361,11 +346,11 @@ void RcpGameTypes::previewText(const QString &text, const QString &path) {
         for (const RcpGame::LaneAt &l : m_game->orderedLanes())
             if (p.gone.contains(l.addr)) {
                 const auto [icon, color] = lookOf(l.lane);
-                gone << QVariantMap{{"name", l.lane.value("name").toString()}, {"icon", icon}, {"color", color}, {"pad", isPreset(l.lane)}};
+                gone << QVariantMap{{"name", l.lane.value("name").toString()}, {"icon", icon}, {"color", color}};
             }
         for (const QJsonObject &l : p.after) {
             const auto [icon, color] = lookOf(l);
-            after << QVariantMap{{"name", l.value("name").toString()}, {"icon", icon}, {"color", color}, {"pad", l.value("pad").toBool()}};
+            after << QVariantMap{{"name", l.value("name").toString()}, {"icon", icon}, {"color", color}};
         }
         m_preview = {{"kind", "preview"}, {"name", p.name}, {"description", p.description}, {"after", after}, {"gone", gone},
                      {"missing", p.missing}, {"mustStop", p.mustStop}, {"unsaved", m_dirty ? m_name : QString()},
@@ -534,35 +519,68 @@ void RcpGameTypes::setShow(const QString &addr, bool on) {
 }
 
 void RcpGameTypes::movePad(const QString &addr, int by) {
-    // the pads and the sound effects each have their own place on the screen
-    QStringList pads, sounds;
-    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
-        (isPreset(l.lane) ? sounds : pads) << l.addr;
-    QStringList &of = pads.contains(addr) ? pads : sounds;
-    const qsizetype from = of.indexOf(addr);
-    if (from < 0)
-        return;
-    const qsizetype to = qBound(qsizetype(0), from + by, of.size() - 1);
-    if (to == from)
-        return;
-    of.move(from, to);
-    m_game->setPadView(pads + sounds, m_game->hiddenPads());
-    m_own = clientPart();
-    keep();
+    const QStringList of = laneOrder(addr.section('-', 0, 0).toInt());
+    if (const qsizetype from = of.indexOf(addr); from >= 0)
+        placeLane(addr, addr.section('-', 0, 0).toInt(), int(qBound(qsizetype(0), from + by, of.size() - 1)));
 }
 
-void RcpGameTypes::addPad(bool sound, const QString &name) {
-    const QString addr = sound ? nextPresetAddr(m_game->channels()) : nextPadAddr(m_game->channels());
+QStringList RcpGameTypes::laneOrder(int ch) const {
+    QStringList of;
+    for (const RcpGame::LaneAt &l : m_game->orderedLanes())
+        if (!ch || l.addr.section('-', 0, 0).toInt() == ch)
+            of << l.addr;
+    return of;
+}
+
+void RcpGameTypes::placeLane(const QString &addr, int ch, int at) {
+    QStringList of = laneOrder(ch);
+    const qsizetype was = of.indexOf(addr);
+    of.removeAll(addr);
+    at = qBound(0, at, int(of.size()));
+    const auto put = [this, addr, ch, at](const QString &as, const QStringList &group) {
+        QStringList order = laneOrder();
+        order.removeAll(addr);
+        // in front of the one it comes before, else after the last of the group
+        const qsizetype next = at < group.size() ? order.indexOf(group[at]) : group.isEmpty() ? order.size() : order.indexOf(group.last()) + 1;
+        order.insert(next < 0 ? order.size() : next, as);
+        QStringList hidden = m_game->hiddenPads();
+        hidden.replaceInStrings(QRegularExpression("^" + addr + "$"), as);
+        m_game->setPadView(order, hidden);
+        m_own = clientPart();
+        keep();
+    };
+    if (was >= 0) {
+        if (was != at)
+            put(addr, of);
+        return;
+    }
+    // to another group (#264): the server moves it with its songs, and its place in In-game stays
+    const QString as = laneBetween(m_game->channels(), ch, at ? of[at - 1] : QString(), at < of.size() ? of[at] : QString());
+    if (as.isEmpty())
+        return;
+    send(QString("LANE MOVE %1 %2").arg(addr, as), "Move lane", [this, put, addr, as, of] {
+        if (QJsonObject placed = m_own.value("ingame").toObject(); placed.contains(addr)) {
+            placed[as] = placed.take(addr);
+            m_own["ingame"] = placed;
+        }
+        put(as, of);
+        emit moved(addr, as);
+    });
+}
+
+void RcpGameTypes::addLane(int ch, const QString &name) {
+    const QList<Group> all = groups(m_game->channels());
+    const QString addr = newLane(m_game->channels(), ch);
     if (addr.isEmpty()) {
         emit toast("No channels set up: see default.toml on the server");
         return;
     }
-    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(!name.isEmpty() ? name : sound ? "New sound" : "New shortcut"), sound ? " PAD ON" : ""), "Add pad", [this, addr] {
+    // beside the music: a sound effect, one sound that every press has (#264)
+    const bool sound = ch != all.first().ch;
+    send(QString("LANE ADD %1 %2%3").arg(addr, RcpLine::quote(sound ? "New sound" : name), sound ? " LOOP ON" : ""), "Add lane", [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
-        QStringList order, hidden = m_game->hiddenPads();
-        for (const RcpGame::LaneAt &l : m_game->orderedLanes())
-            if (l.addr != addr)
-                order << l.addr;
+        QStringList order = laneOrder(), hidden = m_game->hiddenPads();
+        order.removeAll(addr);
         hidden.removeAll(addr);
         m_game->setPadView(order << addr, hidden);
         emit added(addr);

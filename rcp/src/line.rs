@@ -107,14 +107,12 @@ pub struct MatchSet {
     pub away_code: Option<String>,
 }
 
-/// How a lane looks on every screen (#49): `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`. None:
+/// How a lane looks on every screen (#49): `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`. None:
 /// not given; `Some(None)` for COLOR and ICON: NONE, taken off.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LaneLook {
     pub color: Option<Option<String>>,
     pub icon: Option<Option<String>>,
-    /// A sound-effect pad: screens show it with the sound effects and play it ALONGSIDE.
-    pub pad: Option<bool>,
     /// Its songs in a random order (`SHUFFLE ON|OFF`), a new one each round when it starts over.
     pub shuffle: Option<bool>,
     /// STOP pauses its song instead of ending it (`HOLD ON|OFF`).
@@ -185,7 +183,7 @@ impl Then {
 pub enum LaneOp {
     /// Every lane, or a channel's.
     List(Option<u32>),
-    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF] [COLOR c] [ICON i] [PAD ON|OFF]`.
+    /// `LANE ADD ch-layer "Name" [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF] [COLOR c] [ICON i]`.
     Add {
         addr: Addr,
         name: String,
@@ -196,8 +194,10 @@ pub enum LaneOp {
         look: LaneLook,
     },
     Remove(Addr),
+    /// `LANE MOVE ch-layer ch-layer`: the lane with all it holds to another place, on its channel or another (#264).
+    Move(Addr, Addr),
     /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF]
-    /// [COLOR c] [ICON i] [PAD ON|OFF] [THEN ch-layer MIX ms|BEAT [n]|OFF] [WITH ch-layer …|OFF]`,
+    /// [COLOR c] [ICON i] [THEN ch-layer MIX ms|BEAT [n]|OFF] [WITH ch-layer …|OFF]`,
     /// any of them.
     Set {
         addr: Addr,
@@ -344,16 +344,14 @@ pub enum Command {
         replace: bool,
         piece: Piece,
     },
-    /// `PLAY ch-layer [clip] [SEEK ms] [MIX ms] [ALONGSIDE]`. ALONGSIDE mixes with whatever sounds on the
-    /// channel instead of covering it.
     /// `PLAY ch-layer THEN`: the lane hands over now (#220).
     HandOver(Addr),
+    /// `PLAY ch-layer [clip] [SEEK ms] [MIX ms]`.
     Play {
         addr: Addr,
         clip: Option<String>,
         seek: Option<u64>,
         mix: Option<u64>,
-        alongside: bool,
         /// `PREVIEW` (with a clip, #77): heard as it will play, but it changes nothing of the lane: it does not go
         /// to Played, and an AUTO lane does not go on after it.
         preview: bool,
@@ -922,24 +920,22 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 return Ok(Command::HandOver(addr));
             }
             // A second word that is a keyword starts the options; anything else is a clip.
-            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE" | "PREVIEW")).cloned();
+            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "PREVIEW")).cloned();
             let from = if clip.is_some() { 2 } else { 1 };
             let rest = &p[from.min(p.len())..];
-            let flag = |k: &str| rest.iter().any(|w| w.eq_ignore_ascii_case(k));
-            let (alongside, preview) = (flag("ALONGSIDE"), flag("PREVIEW"));
-            let rest: Vec<String> =
-                rest.iter().filter(|w| !w.eq_ignore_ascii_case("ALONGSIDE") && !w.eq_ignore_ascii_case("PREVIEW")).cloned().collect();
+            let preview = rest.iter().any(|w| w.eq_ignore_ascii_case("PREVIEW"));
+            let rest: Vec<String> = rest.iter().filter(|w| !w.eq_ignore_ascii_case("PREVIEW")).cloned().collect();
             if clip.is_none() && preview {
                 let o = opts(&rest, &["SEEK", "MIX", "PLAN"])?;
                 let n = o.plan.ok_or(Refusal::Bad)? as usize;
-                return if alongside { Err(Refusal::Bad) } else { Ok(Command::Try { addr, n, seek: o.seek, mix: o.mix }) };
+                return Ok(Command::Try { addr, n, seek: o.seek, mix: o.mix });
             }
             let o = opts(&rest, &["SEEK", "MIX"])?;
             // SEEK goes with a clip: the cue has its own start point and is the lane's next song.
             if clip.is_none() && o.seek.is_some() {
                 return Err(Refusal::Bad);
             }
-            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside, preview, shape: o.shape }
+            Command::Play { addr, clip, seek: o.seek, mix: o.mix, preview, shape: o.shape }
         }
         "PAUSE" => {
             none_after(1)?;
@@ -1258,7 +1254,7 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
 }
 
 /// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`,
-/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`, `THEN ch-layer MIX ms|BEAT [n]|OFF`, `WITH ch-layer …|OFF`.
+/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `THEN ch-layer MIX ms|BEAT [n]|OFF`, `WITH ch-layer …|OFF`.
 #[derive(Default)]
 struct LaneSettings {
     name: Option<String>,
@@ -1310,7 +1306,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             s.look.with = Some(with);
             continue;
         }
-        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "SHUFFLE" | "HOLD" | "COLOR" | "ICON" | "PAD") {
+        if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "SHUFFLE" | "HOLD" | "COLOR" | "ICON") {
             return Err(Refusal::Bad);
         }
         let v = pair.get(1).ok_or(Refusal::Missing)?;
@@ -1322,7 +1318,6 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "LOOP" => s.looping = Some(on_off(v)?),
             "SHUFFLE" => s.look.shuffle = Some(on_off(v)?),
             "HOLD" => s.look.hold = Some(on_off(v)?),
-            "PAD" => s.look.pad = Some(on_off(v)?),
             "COLOR" if none => s.look.color = Some(None),
             "COLOR" => s.look.color = Some(Some(crate::gametype::color(v).ok_or(Refusal::Bad)?)),
             "ICON" if none => s.look.icon = Some(None),
@@ -1377,6 +1372,12 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
                 return Err(Refusal::Bad);
             }
             LaneOp::Remove(lane(rest, 0)?)
+        }
+        "MOVE" => {
+            if rest.len() > 2 {
+                return Err(Refusal::Bad);
+            }
+            LaneOp::Move(lane(rest, 0)?, lane(rest, 1)?)
         }
         "SET" => {
             let addr = lane(rest, 0)?;
@@ -1673,15 +1674,7 @@ mod tests {
         assert_eq!(r.text, "play 1-60");
         assert_eq!(
             r.cmd,
-            Ok(Command::Play {
-                addr: Addr { channel: 1, layer: Some(60) },
-                clip: None,
-                seek: None,
-                mix: None,
-                alongside: false,
-                preview: false,
-                shape: None
-            })
+            Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, preview: false, shape: None })
         );
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
@@ -1715,25 +1708,14 @@ mod tests {
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
         assert_eq!(
             parse("PLAY 1-60 MIX 500").cmd,
-            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false, preview: false, shape: None })
+            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), preview: false, shape: None })
         );
         assert_eq!(
             parse("PLAY 1-60 goals/x SEEK 5").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false, preview: false, shape: None })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, preview: false, shape: None })
         );
-        let pad = Addr { channel: 2, layer: Some(20) };
-        assert_eq!(
-            parse("PLAY 2-20 sfx/horn MIX 100 alongside").cmd,
-            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true, preview: false, shape: None })
-        );
-        assert_eq!(
-            parse("PLAY 2-20 ALONGSIDE").cmd,
-            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true, preview: false, shape: None })
-        );
-        assert_eq!(
-            parse("PLAY 2-20 ALONGSIDE MIX 5").cmd,
-            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false, shape: None })
-        );
+        // nothing plays over its own group (#264)
+        assert_eq!(parse("PLAY 2-20 sfx/horn ALONGSIDE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("CALL 1-60 seek 41300").cmd, Ok(Command::Seek { addr: a, ms: 41_300 }));
         assert_eq!(parse("CALL 1-60 SEEK").cmd, Err(Refusal::Missing));
         assert_eq!(parse("CALL 1-60 LOOP 1").cmd, Err(Refusal::Bad));
@@ -1909,6 +1891,9 @@ mod tests {
         assert_eq!(parse("LANE ADD 1-35 X RESUME").cmd, Err(Refusal::Missing));
         assert_eq!(parse("LANE ADD 1-35 X RESUME MAYBE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("LANE REMOVE 1-35").cmd, Ok(Command::Lane(LaneOp::Remove(a))));
+        assert_eq!(parse("LANE MOVE 1-35 2-10").cmd, Ok(Command::Lane(LaneOp::Move(a, Addr { channel: 2, layer: Some(10) }))));
+        assert_eq!(parse("LANE MOVE 1-35").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("LANE SET 1-35 PAD ON").cmd, Err(Refusal::Bad), "a sound effect is a lane as any other (#264)");
         assert_eq!(
             parse(r#"LANE SET 1-35 NAME "Big save" RESUME OFF"#).cmd,
             Ok(Command::Lane(LaneOp::Set {
@@ -1979,18 +1964,17 @@ mod tests {
         let a = Addr { channel: 1, layer: Some(60) };
         assert_eq!(
             parse("PLAY 1-60 goals/x PREVIEW").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, alongside: false, preview: true, shape: None })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, preview: true, shape: None })
         );
         assert_eq!(
             parse("play 1-60 goals/x seek 0 preview").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, alongside: false, preview: true, shape: None })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, preview: true, shape: None })
         );
         // An entry of the list and what follows it by itself, only by its number (#98).
         assert_eq!(parse("PLAY 1-60 PREVIEW").cmd, Err(Refusal::Bad));
         assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2").cmd, Ok(Command::Try { addr: a, n: 2, seek: None, mix: None }));
         assert_eq!(parse("play 1-60 plan 2 seek 500 preview").cmd, Err(Refusal::Bad), "a clip called \"plan\" has no option 2");
         assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2 SEEK 500 MIX 100").cmd, Ok(Command::Try { addr: a, n: 2, seek: Some(500), mix: Some(100) }));
-        assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2 ALONGSIDE").cmd, Err(Refusal::Bad));
         assert_eq!(parse("ENDPOINT 1-60 goals/x 90000").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(Some(90000)) }));
         assert_eq!(parse("endpoint 1-60 goals/x none").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: Some(None) }));
         assert_eq!(parse("ENDPOINT 1-60 goals/x").cmd, Ok(Command::EndPoint { addr: a, clip: "goals/x".into(), ms: None }));

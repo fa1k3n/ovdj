@@ -98,8 +98,20 @@ pub struct SavedLane {
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// Files from before #264 only: a sound effect was a kind of its own, one sound for every press ([`SavedLane::lane`]).
+    #[serde(default, skip_serializing)]
     pub pad: bool,
+}
+
+impl SavedLane {
+    /// As a lane is now (#264): a sound effect's one sound is a song that LOOP gives again to the next press.
+    fn lane(self) -> SavedLane {
+        if !self.pad {
+            return self;
+        }
+        let cued = self.cued.or(self.played.into_iter().next());
+        SavedLane { cued, played: Vec::new(), auto: Some(false), looping: Some(true), pad: false, ..self }
+    }
 }
 
 fn one() -> f64 {
@@ -266,17 +278,17 @@ fn unsave(c: &SavedCue) -> Cue {
     }
 }
 
-/// A lane as it starts a new game: its plan from the first song on, nothing played. A sound-effect pad plays its sounds by
-/// name: what it has played is no plan.
+/// A lane as it starts a new game: its plan from the first song on, nothing played.
 pub fn restart(l: &SavedLane) -> SavedLane {
-    let mut all: Vec<SavedCue> = if l.pad { Vec::new() } else { l.played.iter().rev().cloned().collect() };
+    let l = l.clone().lane();
+    let mut all: Vec<SavedCue> = l.played.iter().rev().cloned().collect();
     all.extend(l.cued.iter().chain(&l.waiting).cloned());
     all.sort_by_key(|c| c.place); // stable: all None, as they are
     for c in &mut all {
         c.place = None;
     }
     let waiting = all.split_off(all.len().min(1));
-    SavedLane { cued: all.pop(), waiting, played: Vec::new(), ..l.clone() }
+    SavedLane { cued: all.pop(), waiting, played: Vec::new(), ..l }
 }
 
 /// A lane as saved: the song playing (or paused, or covered) is cued again at its start point.
@@ -309,7 +321,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         ends: l.ends.clone(),
         color: l.color.clone(),
         icon: l.icon.clone(),
-        pad: l.pad,
+        pad: false,
     }
 }
 
@@ -343,6 +355,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
         ch.lanes = lanes
             .iter()
             .map(|(n, s)| {
+                let s = s.clone().lane();
                 let mut l = Lane::new(&s.name, s.resume);
                 let old = old_default(*c, *n);
                 l.auto = s.auto.unwrap_or(old);
@@ -366,7 +379,6 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 // A look from a file is untrusted too: what is not a colour or a safe icon is left out.
                 l.color = s.color.as_deref().and_then(crate::gametype::color);
                 l.icon = s.icon.as_deref().and_then(crate::gametype::icon);
-                l.pad = s.pad;
                 (*n, l)
             })
             .collect();
@@ -858,19 +870,7 @@ mod tests {
         };
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
-        c.apply(
-            &Command::Play {
-                addr: at(20),
-                clip: Some("pause/p".into()),
-                seek: Some(5_000),
-                mix: None,
-                alongside: false,
-                preview: false,
-                shape: None,
-            },
-            0,
-        )
-        .unwrap();
+        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, preview: false, shape: None }, 0).unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
         c.apply(
             &Command::Lane(LaneOp::Set {
@@ -1082,10 +1082,9 @@ mod tests {
         let clips: Vec<_> = l.cued.iter().chain(&l.waiting).map(|c| c.clip.as_str()).collect();
         assert_eq!(clips, ["goals/a", "goals/b", "pause/p"], "every song, in the order of the plan");
         assert!(l.played.is_empty() && l.shuffle == Some(true));
-        assert_eq!(
-            restart(&SavedLane { cued: None, waiting: Vec::new(), played: vec![l.cued.clone().unwrap()], pad: true, ..l }).cued,
-            None,
-            "a sound-effect pad has no plan"
-        );
+        // a sound effect of an older file: its one sound, for every press (#264)
+        let old = SavedLane { cued: None, waiting: Vec::new(), played: vec![l.cued.clone().unwrap()], looping: Some(false), pad: true, ..l };
+        let new = restart(&old);
+        assert_eq!((new.cued.map(|c| c.clip).as_deref(), new.looping, new.pad), (Some("goals/a"), Some(true), false));
     }
 }

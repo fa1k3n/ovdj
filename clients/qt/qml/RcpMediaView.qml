@@ -20,7 +20,7 @@ Item {
     // the song's own points, s; 0: none
     readonly property var own: RcpViews.points[picked] || ({ in: 0, out: 0 })
     readonly property real db: Number(RcpViews.gains[picked] || 0)
-    readonly property var lanes: RcpViews.lanes.filter(l => !l.pad)
+    readonly property var lanes: RcpViews.lanes
     // where it is heard: the lane it is heard on now, else the first that plays nothing for the arena
     property string heard: ""
     // the headphones, when there are any (#90): then never on a lane
@@ -240,7 +240,9 @@ Item {
                 property var grip: null // what it is held by
                 readonly property bool carried: v.lifted === lane
                 property real dy: 0
-                readonly property int by: Math.max(-index, Math.min(v.lanes.length - 1 - index, Math.round(dy / (height + names.spacing))))
+                // among those of its group; to another it goes in the Set list or Game type
+                readonly property int first: v.lanes.findIndex(l => l.ch === s.ch)
+                readonly property int by: Math.max(first - index, Math.min(first + v.lanes.filter(l => l.ch === s.ch).length - 1 - index, Math.round(dy / (height + names.spacing))))
                 z: carried ? 10 : 1
                 opacity: carried ? .9 : 1
                 // the others make room for the one in the hand
