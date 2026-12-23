@@ -401,6 +401,9 @@ impl Lane {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Channel {
+    /// The operator's headphones (#90): its one lane is the server's, no part of a game type or a session, and the state has
+    /// it under `headphones`, so that what a screen does to every channel leaves it alone.
+    pub headphones: bool,
     pub master: f64,
     pub duck: f64,
     /// How the channel's levels map to gain.
@@ -747,10 +750,60 @@ impl Core {
     pub fn with_channels(ids: impl IntoIterator<Item = u32>) -> Core {
         let mut c = Core::new();
         for id in ids {
-            c.channels
-                .insert(id, Channel { master: 1.0, duck: 1.0, curve: Curve::default(), loudness: None, lanes: BTreeMap::new(), outputs: Vec::new() });
+            c.channels.insert(
+                id,
+                Channel {
+                    headphones: false,
+                    master: 1.0,
+                    duck: 1.0,
+                    curve: Curve::default(),
+                    loudness: None,
+                    lanes: BTreeMap::new(),
+                    outputs: Vec::new(),
+                },
+            );
         }
         c
+    }
+
+    /// Channel `id` is the operator's headphones, with its one lane ([`Core::LISTEN`]).
+    pub fn set_headphones(&mut self, id: u32) {
+        if let Some(ch) = self.channels.get_mut(&id) {
+            ch.headphones = true;
+            ch.lanes = BTreeMap::from([(Core::LISTEN, Lane::new("Headphones", false))]);
+        }
+    }
+
+    /// The layer of the lane in the headphones.
+    pub const LISTEN: u32 = 1;
+
+    /// The headphones' lane, when the venue has headphones.
+    pub fn headphones(&self) -> Option<Addr> {
+        self.channels.iter().find(|(_, c)| c.headphones).map(|(c, _)| Addr { channel: *c, layer: Some(Core::LISTEN) })
+    }
+
+    /// The channels the arena hears.
+    pub fn arena(&self) -> impl Iterator<Item = (&u32, &Channel)> {
+        self.channels.iter().filter(|(_, c)| !c.headphones)
+    }
+
+    /// Whether the arena has channel `c`.
+    pub fn in_arena(&self, c: u32) -> bool {
+        self.channels.get(&c).is_some_and(|c| !c.headphones)
+    }
+
+    /// Spotify plays one track at a time, and the arena comes first: while a song of the arena has the player, also one that is
+    /// paused or covered, nothing else of Spotify is listened to.
+    fn arena_has_spotify(&self) -> bool {
+        self.arena().any(|(_, ch)| ch.lanes.values().any(|l| l.fg.as_ref().is_some_and(|f| streams(&f.clip))))
+    }
+
+    /// A Spotify song is about to sound in the arena: one in the headphones gives way at once.
+    fn free_spotify(&mut self, a: Addr, clip: &str, fx: &mut Fx) {
+        let Some(h) = self.headphones().filter(|h| h.channel != a.channel && streams(clip)) else { return };
+        if self.lane(h).is_ok_and(|l| l.fg.as_ref().is_some_and(|f| streams(&f.clip))) {
+            self.end(h, "REPLACED", 0, fx);
+        }
     }
 
     fn lane(&mut self, a: Addr) -> Result<&mut Lane, u16> {
@@ -835,7 +888,7 @@ impl Core {
     /// The lanes in use: a song playing, paused or covered, or the pause between two songs. One held by a STOP does not
     /// count: it is ended ([`Core::end_held`]) when its lane is to go.
     pub(crate) fn playing(&self) -> Vec<Addr> {
-        let lanes = self.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
+        let lanes = self.arena().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
         lanes.filter(|(a, l)| l.due.is_some() || l.fg.is_some() && !self.held(*a)).map(|(a, _)| a).collect()
     }
 
@@ -1101,6 +1154,9 @@ impl Core {
             Command::LoadBg { addr, clip, seek, mix, at, replace, piece } => {
                 let len = self.lane(*addr)?.entries();
                 self.known(clip)?;
+                if streams(clip) && !self.in_arena(addr.channel) {
+                    return Err(403); // Spotify's player holds the arena's next song ready, and two of its songs never mix
+                }
                 // AT n: 1 to one past the end (to add); with REPLACE an entry that is there.
                 let last = if *replace { len.max(1) } else { len + 1 };
                 if at.is_some_and(|n| n < 1 || n > last) {
@@ -1126,6 +1182,10 @@ impl Core {
             Command::Play { addr, clip: Some(clip), seek, mix, alongside, preview } => {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
+                if streams(clip) && !self.in_arena(addr.channel) && self.arena_has_spotify() {
+                    return Err(403);
+                }
+                self.free_spotify(*addr, clip, &mut fx);
                 self.lane(*addr)?.fails = 0;
                 // A preview changes nothing of the lane (#94): its SEEK is for this once, and may be past the end point.
                 let seek = match seek {
@@ -1154,6 +1214,7 @@ impl Core {
                 let rest: VecDeque<Cue> = mixed.take_while(|c| c.piece.auto).collect();
                 let info = self.clip(&cue.clip)?;
                 let (clip, own) = (cue.clip.clone(), cue.mix.filter(|_| !cue.piece.auto));
+                self.free_spotify(*addr, &clip, &mut fx);
                 let mut fg = self.fg_of(*addr, cue, info.length, false);
                 if let Some(ms) = seek {
                     if *ms < fg.start || *ms >= fg.length {
@@ -1186,6 +1247,7 @@ impl Core {
                         // A missing clip answers 404 and stays cued, so it plays once its file is back.
                         let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
                         let info = self.clip(&clip)?;
+                        self.free_spotify(*addr, &clip, &mut fx);
                         self.lane(*addr)?.fails = 0; // a press tries a whole round again
                         let cue = self.take_cue(*addr, &mut fx);
                         let dip = self.dips(*addr, &cue.clip, false);
@@ -1717,7 +1779,7 @@ impl Core {
     /// half the MIX, then the new one fades in over the other half.
     fn dips(&self, a: Addr, clip: &str, here: bool) -> bool {
         streams(clip)
-            && self.channels.iter().any(|(c, ch)| {
+            && self.arena().any(|(c, ch)| {
                 ch.lanes.iter().any(|(n, l)| {
                     let other = Addr { channel: *c, layer: Some(*n) } != a;
                     (here || other) && l.fg.as_ref().is_some_and(|f| f.run == Run::Running && streams(&f.clip))
@@ -1752,6 +1814,7 @@ impl Core {
     /// With `dip`, the MIX is halved: the others fade out over one half, this one fades in over the other.
     fn start(&mut self, a: Addr, mut fg: Fg, mix: u64, dip: bool, now: u64, fx: &mut Fx) {
         let layer = a.layer.expect("lane");
+        self.free_spotify(a, &fg.clip, fx); // one that starts by itself
         let mix = if dip { mix / 2 } else { mix };
         if !fg.alongside {
             self.cover(a, mix, dip, now, fx);
@@ -1835,6 +1898,7 @@ impl Core {
     /// Let a paused or suspended lane sound again, covering the rest as a start does.
     fn wake(&mut self, a: Addr, fade_in: u64, now: u64, fx: &mut Fx) {
         let clip = self.lane(a).expect("lane").fg.as_ref().expect("fg").clip.clone();
+        self.free_spotify(a, &clip, fx);
         let dip = self.dips(a, &clip, false);
         let fade_in = if dip { fade_in / 2 } else { fade_in };
         if !self.lane(a).expect("lane").fg.as_ref().expect("fg").alongside {
@@ -2544,13 +2608,19 @@ impl Core {
             fx.ev("LANE", v);
         };
         let on = |b: bool| if b { "ON" } else { "OFF" };
+        // The headphones' lane is the server's.
+        if let LaneOp::Add { addr, .. } | LaneOp::Remove(addr) | LaneOp::Set { addr, .. } = op {
+            if self.channels.get(&addr.channel).is_some_and(|c| c.headphones) {
+                return Err(403);
+            }
+        }
         match op {
             LaneOp::List(channel) => {
                 if let Some(c) = channel {
                     self.channels.get(c).ok_or(401u16)?;
                 }
                 let mut lines = Vec::new();
-                for (c, ch) in self.channels.iter().filter(|(c, _)| channel.is_none_or(|w| w == **c)) {
+                for (c, ch) in self.channels.iter().filter(|(c, ch)| channel.map_or(!ch.headphones, |w| w == **c)) {
                     for (n, l) in &ch.lanes {
                         let mut line = format!(
                             "{c}-{n} {} RESUME {} AUTO {} MIX {} LOOP {}",
@@ -2921,10 +2991,15 @@ impl Core {
     pub fn info(&self, a: Option<Addr>, now: u64) -> Result<Value, u16> {
         match a {
             None => {
-                let chans: Map<String, Value> = self.channels.iter().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
+                let chans: Map<String, Value> = self.arena().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
                     let mut v = json!({"channels": chans, "points": points, "gains": self.gains});
+                    if let Some(h) = self.headphones() {
+                        v["headphones"] = self.channel_json(h.channel, &self.channels[&h.channel], now);
+                        v["headphones"]["channel"] = h.channel.into();
+                        v["headphones"]["lane"] = h.to_string().into();
+                    }
                     if !self.venues.lists.is_empty() {
                         v["venues"] = self.venues.json().into();
                     }
@@ -4405,6 +4480,44 @@ mod tests {
             c.media.insert(n.into(), ClipInfo { length: 200_000, title: None, artist: None, art: None, ..Default::default() });
         }
         c
+    }
+
+    /// Requirements: RP-126.
+    #[test]
+    fn spotify_in_the_headphones_never_stops_the_arenas_and_gives_way_to_it() {
+        let mut c = spotify_core();
+        c.channels.extend(Core::with_channels([9]).channels);
+        c.set_headphones(9);
+        let h = c.headphones().unwrap();
+        let listen = |clip: &str| Command::Play { addr: h, clip: Some(clip.into()), seek: None, mix: None, alongside: false, preview: true };
+        // The arena starts one: what is listened to ends at once, and the arena does not wait for a dip.
+        c.apply(&listen(SA), 0).unwrap();
+        let (_, fx) = c
+            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: None, mix: Some(1000), alongside: false, preview: false }, 1_000)
+            .unwrap();
+        assert_eq!(
+            fx.audio,
+            [Audio::Stop { lane: h, fade: 0 }, Audio::Start { lane: at(60), clip: SB.into(), from: 0, fade_in: 1000 }],
+            "the arena's MIX is whole"
+        );
+        // While the arena has the player, also paused or covered: refused, and nothing changes. A file is listened to as ever.
+        for line in ["PAUSE 1-60", "RESUME 1-60", "PLAY 1-60 goals/a"] {
+            assert_eq!(c.apply(&listen(SA), 2_000).map(|_| ()), Err(403));
+            assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().unwrap().clip, SB);
+            say(&mut c, line).unwrap();
+        }
+        c.apply(&listen("goals/b"), 3_000).unwrap();
+        c.apply(&listen(SA), 4_000).unwrap();
+        // One that starts by itself, or from the cue, comes first too.
+        say(&mut c, "STOP 1-60").unwrap();
+        c.apply(&load(SB, 60), 5_000).unwrap();
+        let (_, fx) = c.apply(&press(60), 5_000).unwrap();
+        assert!(fx.audio.contains(&Audio::Stop { lane: h, fade: 0 }), "{:?}", fx.audio);
+        assert_eq!(
+            c.apply(&Command::LoadBg { addr: h, clip: SA.into(), seek: None, mix: None, at: None, replace: false, piece: Piece::default() }, 0)
+                .map(|_| ()),
+            Err(403)
+        );
     }
 
     /// Requirements: RP-53.

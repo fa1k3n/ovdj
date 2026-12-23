@@ -275,7 +275,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
 }
 
 pub fn show(core: &Core, m: &SavedMatch) -> Show {
-    Show { lanes: core.channels.iter().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(), match_: m.clone() }
+    Show { lanes: core.arena().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(), match_: m.clone() }
 }
 
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
@@ -293,7 +293,7 @@ fn old_default(channel: u32, layer: u32) -> bool {
 
 /// The channels a show has lanes on that the core (the venue) does not have.
 pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
-    show.lanes.iter().filter(|(c, l)| !l.is_empty() && !core.channels.contains_key(c)).map(|(c, _)| *c).collect()
+    show.lanes.iter().filter(|(c, l)| !l.is_empty() && !core.in_arena(**c)).map(|(c, _)| *c).collect()
 }
 
 /// Put a show's lanes in the core, nothing playing. A channel the core does not have is left out; a channel the
@@ -301,7 +301,7 @@ pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
     for (c, lanes) in &show.lanes {
-        let Some(ch) = core.channels.get_mut(c) else { continue };
+        let Some(ch) = core.channels.get_mut(c).filter(|c| !c.headphones) else { continue };
         ch.lanes = lanes
             .iter()
             .map(|(n, s)| {

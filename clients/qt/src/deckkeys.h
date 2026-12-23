@@ -131,7 +131,7 @@ const Model &model(const QString &id);
 /// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "sfx": the lane pads that did not fit,
 /// then the sound-effect pads; "commands": RCP lines of one's own.
 inline const QStringList Fns{"",         "pad",       "sfx",      "stop-music", "stop-now", "pause",
-                             "announce", "now-lane", "now-title", "now-left",   "commands"};
+                             "announce", "now-lane", "now-title", "now-left",   "commands", "headphones"};
 /// A function in words, for the editor.
 QString fnName(const QString &fn);
 
@@ -164,7 +164,12 @@ struct View {
     /// Announce lowers the music only while its key is down.
     bool announceHold = false;
     /// What each key does; empty: the standard layout of 8 × 4.
-    Bindings keys;
+    Bindings keys = {};
+    /// The operator's headphones (#90): there are any; their key is held down, so that a pad is listened to rather than
+    /// played; and the pad that is heard ("" for none) and whether anything is.
+    bool ears = false, listening = false;
+    QString heard = {};
+    bool hearing = false;
     Bindings layout() const { return keys.isEmpty() ? standard() : keys; }
     /// The function of a key ("" for none, or no such key).
     QString fn(int key) const { return layout().value(key).fn; }

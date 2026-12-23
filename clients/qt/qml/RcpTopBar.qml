@@ -21,6 +21,18 @@ Rectangle {
     Row {
         anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
         spacing: bar.width < 1400 ? 14 : 22
+        // what is in the headphones (#90), from every view; a press: silence
+        Rectangle {
+            objectName: "headphones-now"
+            property string text: heard.text
+            visible: !!RcpGame.headphones.clip
+            width: Math.min(bar.width < 1200 ? 200 : 300, heard.implicitWidth + 50); height: 32; radius: 16; anchors.verticalCenter: parent.verticalCenter
+            color: hush.containsMouse ? RcpLook.navon : "transparent"; border.width: 1; border.color: RcpLook.acc
+            RcpIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; size: 18; stroke: 2; name: "headphones"; color: RcpLook.acc }
+            Text { id: heard; x: 36; width: parent.width - 50; height: parent.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; textFormat: Text.PlainText
+                   text: RcpGame.headphones.clip ? RcpViews.songTitle(RcpGame.headphones.clip) : ""; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
+            MouseArea { id: hush; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpGame.stopHearing() }
+        }
         Text { id: today; color: RcpLook.mute; font.family: RcpLook.font; font.pixelSize: 15; anchors.verticalCenter: parent.verticalCenter
                text: (RcpGame.tick, Qt.formatDateTime(new Date(), "ddd MMM d, HH:mm")) }
         Row {

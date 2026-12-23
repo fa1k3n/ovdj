@@ -432,8 +432,7 @@ fn playlist(l: &Lane) -> Vec<(SavedCue, Option<u64>)> {
 /// The lanes as they are, as a game type named `name`.
 pub fn from_core(core: &Core, name: &str) -> GameType {
     let mut lanes: Vec<GtLane> = core
-        .channels
-        .iter()
+        .arena()
         .flat_map(|(c, ch)| {
             ch.lanes.iter().map(move |(n, l)| GtLane {
                 addr: Addr { channel: *c, layer: Some(*n) },
@@ -580,7 +579,7 @@ pub struct Refused {
 
 /// The channels the file has lanes on that the venue lacks: nothing loads.
 fn channels_lacking(core: &Core, gt: &GameType) -> Result<(), Refused> {
-    let mut lacking: Vec<u32> = gt.lanes.iter().map(|l| l.addr.channel).filter(|c| !core.channels.contains_key(c)).collect();
+    let mut lacking: Vec<u32> = gt.lanes.iter().map(|l| l.addr.channel).filter(|c| !core.in_arena(*c)).collect();
     lacking.dedup();
     match lacking.as_slice() {
         [] => Ok(()),
@@ -625,7 +624,7 @@ pub fn check(core: &Core, gt: &GameType, spotify_on: bool) -> Result<Value, Refu
     channels_lacking(core, gt)?;
     let plan = arrive(core, gt)?;
     let now: BTreeMap<Addr, &Lane> =
-        core.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l))).collect();
+        core.arena().flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l))).collect();
     let lane = |a: &Addr, name: &str| json!({"lane": a.to_string(), "name": name});
     let added: Vec<Value> = gt.lanes.iter().filter(|l| !now.contains_key(&l.addr)).map(|l| lane(&l.addr, &l.name)).collect();
     let replaced: Vec<Value> =
@@ -675,7 +674,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     let mut learn = Vec::new();
     let mut show = Show::default();
     // Every channel of the venue: one the file has no lanes on is left with none.
-    for c in core.channels.keys() {
+    for (c, _) in core.arena() {
         show.lanes.insert(*c, BTreeMap::new());
     }
     for l in &plan.lanes {
@@ -755,6 +754,30 @@ mod tests {
     use super::*;
     use crate::core::ClipInfo;
     use crate::hub::{Hub, Out};
+
+    /// Requirements: RP-125.
+    #[test]
+    fn the_headphones_are_no_part_of_a_game_type_or_a_session() {
+        let mut core = crate::script::standard();
+        core.channels.extend(Core::with_channels([9]).channels);
+        core.set_headphones(9);
+        let mut gt = from_core(&core, "x");
+        assert!(gt.lanes.iter().all(|l| l.addr.channel != 9));
+        assert!(!crate::state::show(&core, &Default::default()).lanes.contains_key(&9));
+        let v = check(&core, &gt, false).unwrap();
+        assert_eq!((v["removed"].as_array().unwrap().len(), v["added"].as_array().unwrap().len()), (0, 0));
+        load(&mut core, &gt, false).unwrap();
+        assert_eq!(core.channels[&9].lanes.len(), 1, "its lane stays");
+        // A file, or a session, with lanes on that channel: as a channel the venue lacks.
+        gt.lanes[0].addr.channel = 9;
+        assert_eq!(load(&mut core, &gt, false).unwrap_err().code, 401);
+        let mut show = crate::state::show(&core, &Default::default());
+        let lanes = show.lanes[&1].clone();
+        show.lanes.insert(9, lanes);
+        assert_eq!(crate::state::channels_missing(&core, &show), [9]);
+        crate::state::apply_show(&mut core, &show);
+        assert_eq!(core.channels[&9].lanes.len(), 1);
+    }
 
     fn clip(len: u64) -> ClipInfo {
         ClipInfo { length: len, title: None, artist: None, art: None, ..Default::default() }

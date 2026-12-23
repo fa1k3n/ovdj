@@ -18,7 +18,7 @@ Item {
     readonly property bool up: Rcp.connected
     readonly property var tabs: [
         { is: "server", name: qsTr("Server"), wrong: !up },
-        { is: "sound", name: qsTr("Sound"), wrong: up && !!RcpGame.sound.bad },
+        { is: "sound", name: qsTr("Sound"), wrong: up && (!!RcpGame.sound.bad || RcpGame.headphones.ok === false) },
         { is: "game", name: qsTr("Game"), wrong: up && (!!RcpViews.ovr.gametimeWarn || !!RcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
         { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
@@ -280,6 +280,23 @@ Item {
                     Txt { objectName: "announce-level-text"; height: 30; px: 15; num: true; font.weight: Font.Bold; color: Rink.strong; text: RcpGame.duck + " %" } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("How loud the music stays while Announce is on, in In-game and on the Stream Deck.") }
+            }
+        }
+        // the operator's own output (#90): set up on the server
+        Panel {
+            width: parent.width; height: earCol.height + 60
+            title: qsTr("Headphones")
+            accent: Rink.acc
+            Column {
+                id: earCol
+                readonly property var hp: RcpGame.headphones
+                width: parent.width; spacing: 8
+                Txt { objectName: "headphones-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
+                      color: !v.up || !earCol.hp.lane ? Rink.ink : earCol.hp.ok ? Rink.ok : Rink.danger
+                      text: !v.up ? qsTr("Not connected to the server") : !earCol.hp.lane ? qsTr("None set up") : earCol.hp.ok ? qsTr("Ready") : qsTr("No sound: %1").arg(earCol.hp.error || qsTr("the output does not open")) }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: earCol.hp.lane ? qsTr("Listen to what comes next with the headphones button on a shortcut, a song or a transition, or by holding Headphones on the Stream Deck. The arena hears nothing of it.")
+                                           : qsTr("With a second sound output on the server you can listen to songs before the arena hears them. Give it a channel of its own with headphones = true in default.toml.") }
             }
         }
         Panel {

@@ -228,6 +228,11 @@ the server keeps it in its saved state.
 - `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
   `outputs = [{ name = "…", muted = true }, …]`; see "Sound outputs" below) and `mono`. Any number of channels:
   channel 3 and up work.
+- **The operator's headphones** (#90): one channel may have `headphones = true`. Give it an output of its own, not one the
+  arena hears. It has one lane, `ch-1`, made by the server: `PLAY 9-1 clip SEEK ms PREVIEW` to hear a song, or `LOADBG`
+  with `AUTO MIX` and `PLAY 9-1` to hear a transition; `CLEAR 9-1` for silence. `LANE ADD`, `SET` and `REMOVE` on it are
+  `403`. The state has it as `headphones` (`{"channel":9,"lane":"9-1","layers":{…},…}`), apart from `channels`, and
+  no game type or session holds it. A Spotify song plays there only while the arena has none.
 - **No lanes in the file.** They come from the game type, or from the saved state: a saved state's lanes win over
   a fresh start, so after a restart the lanes are back; only a new state starts with none. Lanes saved on a
   channel the venue no longer has are left out, with a `WARNING`.
@@ -252,7 +257,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
 | `rcp.open_network` | none | The server's own address on a network whose screens need no PIN, as `"10.42.0.1/24"`: a portable kit's own Wi-Fi (#147). It counts only while the server has that address |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name` and `muted`) and mono (`false`). No channels: no lanes |
+| `[[channel]]` `id`, `output` or `outputs`, `mono`, `headphones` | none | The venue's channels, their sound outputs (each with `name` and `muted`) mono (`false`), and whether it is the operator's headphones (`false`). No channels: no lanes |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
 | `[matchdata.ovr]` | no table | The same for the match data (events, line-ups); `MATCH MATCHDATA` |

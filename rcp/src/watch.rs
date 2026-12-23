@@ -62,7 +62,7 @@ impl Watch {
             wrong: None,
         };
         let out = hub.line(id, "SUBSCRIBE STATE", now);
-        w.state = out.lines.iter().rfind(|(i, _)| *i == id).and_then(|(_, l)| serde_json::from_str(l).ok()).expect("the state");
+        w.state = out.lines.iter().rfind(|(i, _)| *i == id).and_then(|(_, l)| serde_json::from_str(l).ok()).map(whole).expect("the state");
         w.positions(now);
         let chs = w.state["channels"].as_object().into_iter().flatten();
         w.down = chs.filter(|(_, ch)| silent(&ch["outputs"])).filter_map(|(c, _)| c.parse().ok()).collect();
@@ -139,6 +139,7 @@ impl Watch {
             for (k, v) in b.as_object().into_iter().flatten() {
                 self.state[k] = v.clone();
             }
+            self.state = whole(self.state.take());
             self.positions(now);
             return;
         }
@@ -262,7 +263,7 @@ impl Watch {
         if let Some(w) = self.wrong.take() {
             return Err(w);
         }
-        let is = hub.core.info(None, now).expect("the state");
+        let is = whole(hub.core.info(None, now).expect("the state"));
         for k in ["points", "gains"] {
             if self.state[k] != is[k] {
                 return Err(format!("{k}: a screen has {}, the server {}", self.state[k], is[k]));
@@ -357,6 +358,17 @@ impl Watch {
 }
 
 /// None of a channel's outputs is there: its voices are gone, and come with what the hub says when one is back.
+/// The state with the headphones' channel (#90) among the others: what is told of it is followed as well.
+fn whole(mut state: Value) -> Value {
+    if let Some(mut h) = state.as_object_mut().and_then(|s| s.remove("headphones")) {
+        let c = h["channel"].to_string();
+        put(&mut h, "channel", None);
+        put(&mut h, "lane", None);
+        state["channels"][c] = h;
+    }
+    state
+}
+
 fn silent(outputs: &Value) -> bool {
     outputs.as_array().is_some_and(|o| !o.is_empty() && o.iter().all(|o| o["state"] == "lost" || o["state"] == "missing"))
 }

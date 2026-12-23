@@ -99,6 +99,9 @@ pub struct Channel {
     /// Both sides of a stereo song to one: for a PA that takes one cable.
     #[serde(default)]
     pub mono: bool,
+    /// The operator's headphones, not heard in the arena (#90): one channel at most.
+    #[serde(default)]
+    pub headphones: Option<toml::Spanned<bool>>,
 }
 
 /// One output of a channel.
@@ -171,6 +174,10 @@ impl Config {
             ));
         }
         let mut seen = std::collections::BTreeSet::new();
+        let mut phones = c.channels.iter().filter_map(|ch| ch.headphones.as_ref().filter(|h| *h.get_ref()));
+        if let (Some(_), Some(two)) = (phones.next(), phones.next()) {
+            return Err(format!("line {}, key `headphones`: only one channel is the headphones", line(two.span().start)));
+        }
         for ch in &c.channels {
             let id = *ch.id.get_ref();
             if id == 0 {
@@ -229,6 +236,11 @@ impl Config {
         let mut ids: Vec<u32> = self.channels.iter().map(|c| *c.id.get_ref()).collect();
         ids.sort_unstable();
         ids
+    }
+
+    /// The channel that is the headphones.
+    pub fn headphones(&self) -> Option<u32> {
+        self.channels.iter().find(|c| c.headphones.as_ref().is_some_and(|h| *h.get_ref())).map(|c| *c.id.get_ref())
     }
 
     /// The data folder, or its default.
@@ -365,6 +377,17 @@ mod tests {
         assert!(e.contains("mute") && e.contains("line 3"), "a typo is refused: {e}");
         let e = Config::parse("[[channel]]\nid = 1\noutput = \"\"\n").unwrap_err();
         assert!(e.contains("empty"), "{e}");
+    }
+
+    /// Requirements: RP-125.
+    #[test]
+    fn one_channel_can_be_the_headphones() {
+        let ch = |id: u32, h: &str| format!("[[channel]]\nid = {id}\noutput = \"default\"\n{h}\n");
+        assert_eq!(Config::parse(&ch(1, "")).unwrap().headphones(), None);
+        assert_eq!(Config::parse(&(ch(1, "") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
+        assert_eq!(Config::parse(&(ch(1, "headphones = false") + &ch(9, "headphones = true"))).unwrap().headphones(), Some(9));
+        let e = Config::parse(&(ch(8, "headphones = true") + &ch(9, "headphones = true"))).unwrap_err();
+        assert_eq!(e, "line 8, key `headphones`: only one channel is the headphones");
     }
 
     /// Requirements: RP-58, RP-59.

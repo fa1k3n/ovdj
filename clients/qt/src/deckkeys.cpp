@@ -183,7 +183,8 @@ QString fnName(const QString &fn) {
     static const QHash<QString, QString> names{
         {"", "Nothing"},          {"pad", "Shortcut"},     {"sfx", "Sound-effect shortcut"}, {"stop-music", "Stop music"},
         {"stop-now", "Stop now"}, {"pause", "Pause"},      {"announce", "Announce"},         {"now-lane", "Now playing"},
-        {"now-title", "Title"},   {"now-left", "Time left"}, {"commands", "Commands"}};
+        {"now-title", "Title"},   {"now-left", "Time left"}, {"commands", "Commands"},
+        {"headphones", "Headphones"}};
     return names.value(fn, fn);
 }
 
@@ -481,6 +482,11 @@ QList<Face> faces(const View &v) {
         k["announce"].sub = QString(v.announceHold ? "Hold · to %1%" : "Music to %1%").arg(v.announce);
     }
 
+    k["headphones"] = face("Headphones", "", "acc");
+    k["headphones"].lit = v.ears && (v.listening || v.hearing);
+    k["headphones"].gray = !v.ears;
+    k["headphones"].sub = !v.ears ? "None set up" : v.listening ? "Press a shortcut" : v.hearing ? "Press to stop" : "Hold to listen";
+
     // Now playing, over three keys.
     if (t && t->foreground) {
         const auto [icon, color] = look(*t);
@@ -529,6 +535,8 @@ QList<Face> faces(const View &v) {
         Face f;
         if (const Lane *l = p[key].isEmpty() ? nullptr : st.lane(p[key])) {
             f = padFace(st, *l);
+            if (v.ears && v.heard == l->addr())
+                f.sub = "In headphones";
         } else if (b.fn == "commands") {
             f = face(b.name.isEmpty() ? "Commands" : b.name, b.icon, "acc");
             f.gray = b.lines().isEmpty();

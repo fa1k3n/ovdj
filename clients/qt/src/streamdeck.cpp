@@ -62,6 +62,7 @@ void StreamDeck::setEnabled(bool on) {
         m_shown.clear();
         // a deck unplugged never says its key went up
         announceUp();
+        m_listening = false;
         emit changed();
         emit gridChanged();
     });
@@ -79,6 +80,7 @@ void StreamDeck::stop() {
     if (!m_device)
         return;
     announceUp();
+    m_listening = false;
     m_rcp->flush();
     // the keys go blank first, so the deck does not show a stale state
     const QImage blank = Deck::image(Deck::Face{}, m_settings->deckSkin());
@@ -114,7 +116,13 @@ Deck::State StreamDeck::state() const {
 }
 
 Deck::View StreamDeck::view(const Deck::State &st) const {
-    return {&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold", grid()};
+    Deck::View v{&st, rcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold", grid()};
+    const QVariantMap ears = m_game->headphones();
+    v.ears = !ears.isEmpty();
+    v.listening = m_listening;
+    v.heard = ears.value("from").toString();
+    v.hearing = !ears.value("clip").toString().isEmpty();
+    return v;
 }
 
 QString StreamDeck::model() const { return m_device && m_device->connected() ? m_device->model() : QString(); }
@@ -257,7 +265,18 @@ void StreamDeck::key(int key, bool down) {
     // the release goes by how the press was taken, whatever the setting says by then
     if (v.fn(at) == "announce" && (m_announcing || m_settings->deckAnnounce() == "hold"))
         down ? announceDown() : announceUp();
-    else if (down)
+    else if (v.fn(at) == "headphones") {
+        // held: the shortcuts are listened to; pressed alone: silence again
+        if (!down && m_listening && !m_listened && v.hearing)
+            m_game->stopHearing();
+        m_listening = down && v.ears;
+        m_listened = false;
+    } else if (const QString pad = m_listening ? Deck::pads(st, v.layout()).value(at) : QString(); !pad.isEmpty()) {
+        if (down) {
+            m_listened = true;
+            m_game->hearPad(pad);
+        }
+    } else if (down)
         send(Deck::action(v, at), v.fn(at) == "commands" ? at : -1);
     draw();
 }
