@@ -563,12 +563,15 @@ The Lane That Starts Is Chosen In The Set List
     Item Property Should Be    tl-1-60    chosen    true
     # until another one starts
     RCP Send    STOP 1-40 MIX 0
+    Should Not Be Visible    tl-1-40-playing
     Item Property Should Be    tl-1-60    chosen    true
     RCP Send    LOADBG 1-40 pause/organ-loop
     RCP Send    PLAY 1-40
     Item Property Should Be    tl-1-40    chosen    true
     RCP Send    STOP 1-40 MIX 0
-    RCP Send    CLEAR 1-40
+    # those that played too
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 3
+    Text Should Be    tl-1-40-note    Empty
     RCP Send    CLEAR 1-60
 
 A Song Is Found And Dragged To A Pad
