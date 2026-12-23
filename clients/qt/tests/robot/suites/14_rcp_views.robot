@@ -112,6 +112,32 @@ Planning Shows What Each Press Plays And Moves It
     Text Should Be    plan-1-20-2    › Warmup Mix
     RCP Send    STOP 1-20 MIX 0
 
+A Song In The Hand Stays There When Its Lane Gets One More
+    [Tags]    DC-60
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    Go To    planning
+    Should Be Visible    plan-1-40-1
+    Drag And Hold    plan-1-40-1    plan-1-40-0    0.4
+    # #269: from another screen, in the middle of the drag
+    RCP Send    LOADBG 1-40 goals/away-horn
+    Should Be Visible    plan-1-40-2
+    Carry    plan-1-40-0    0.2
+    Let Go    plan-1-40-0    0.2
+    RCP Log Should Contain    → MOVE 1-40 PLAN 2
+    Text Should Be    plan-1-40-0    › Organ Loop
+    Item Property Should Be    plan-1-40-ghost    visible    false
+    # the same in the timeline
+    Click    plan-view-timeline
+    Drag And Hold    tl-1-40-1-bar    tl-1-40-0-bar    0.4
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    Should Be Visible    tl-1-40-3
+    Carry    tl-1-40-0-bar    0.1
+    Let Go    tl-1-40-0-bar    0.1
+    Text Should Be    tl-1-40-0    Rock The Rink
+    Click    plan-view-covers
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 4
+
 A Lane Stays Where It Is Scrolled To
     [Tags]    DC-60
     FOR    ${i}    IN RANGE    14

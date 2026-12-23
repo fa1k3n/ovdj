@@ -306,7 +306,7 @@ Item {
             Repeater {
                 id: lanes
                 // by number, so that a row stays (and stays scrolled) when its songs change
-                model: v.pads.length
+                model: Rows { of: v.pads.length }
                 Rectangle {
                     id: lane
                     readonly property var s: v.pads[index] || ({ addr: "", name: "", color: "", mixes: [] })
@@ -460,7 +460,7 @@ Item {
                             x: 12; height: parent.height; spacing: 12
                             Repeater {
                                 id: mixes
-                                model: lane.s.mixes.length
+                                model: Rows { of: lane.s.mixes.length }
                                 Frame {
                                     id: frame
                                     readonly property var modelData: lane.s.mixes[index] || ({ st: "w", name: "", songs: [] })
