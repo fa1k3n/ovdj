@@ -1,21 +1,18 @@
 // A headless check of pairing (#5) against the fake server in --pair mode, with screenshots:
 //   node dev/pairing.mjs [OUT_DIR]
-// PLAYWRIGHT (the playwright-core index.mjs) and CHROME (a Chromium headless shell) say where they are; the
-// defaults are the owner's laptop.
+// Needs a browser: see dev/browser.mjs.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launch } from './browser.mjs';
 
-const HOME = process.env.HOME;
-const { chromium } = await import(process.env.PLAYWRIGHT || `${HOME}/.cache/mytrip-shots/node_modules/playwright-core/index.mjs`);
-const CHROME = process.env.CHROME || `${HOME}/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell`;
 const OUT = process.argv[2] || '/tmp';
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const dev = path.dirname(fileURLToPath(import.meta.url));
 
 const fake = spawn(process.execPath, [path.join(dev, 'fake.mjs'), '--port', String(PORT), '--pair'], { stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise(r => fake.stdout.once('data', r));
-const browser = await chromium.launch({ executablePath: CHROME });
+const browser = await launch();
 let failed = false;
 const check = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) failed = true; };
 try {

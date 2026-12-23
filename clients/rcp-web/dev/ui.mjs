@@ -3,16 +3,13 @@
 //
 //   node dev/ui.mjs [--shots DIR]
 //
-// Needs playwright-core and a Chromium: PLAYWRIGHT (the path of playwright-core's index.mjs) and CHROMIUM (the
-// browser), by default the ones in ~/.cache. Not part of dev/test.mjs, which needs nothing but node.
+// Needs a browser: see dev/browser.mjs. Not part of dev/test.mjs, which needs nothing but node.
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launch } from './browser.mjs';
 
-const HOME = process.env.HOME;
-const PW = process.env.PLAYWRIGHT || `${HOME}/.cache/mytrip-shots/node_modules/playwright-core/index.mjs`;
-const CHROMIUM = process.env.CHROMIUM || `${HOME}/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell`;
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 const PORT = 18000 + Math.floor(Math.random() * 2000);
@@ -21,14 +18,13 @@ const BASE = `http://127.0.0.1:${PORT}`;
 // (the games list gives today's "HH:MM"). Etc/GMT-N is UTC+N.
 const off = ((12 - new Date().getUTCHours() + 36) % 24) - 12;
 const TZ = `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}`;
-const { chromium } = await import(PW);
 
 const fake = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake.mjs'), '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TZ } });
 await new Promise(r => fake.stdout.once('data', r));
 const hook = async (p) => (await fetch(BASE + p)).text();
 const log = async () => JSON.parse(await hook('/fake/log'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const browser = await chromium.launch({ executablePath: CHROMIUM });
+const browser = await launch();
 let passed = 0;
 const check = async (name, f) => { await f(); passed++; console.log('ok', name); };
 
