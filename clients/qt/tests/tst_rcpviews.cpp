@@ -1173,6 +1173,48 @@ private slots:
     }
 
     /// DC-98: what the set-up shows of a lane's hand-over, and that a change of it is a change to save.
+    void theChosenLaneFollowsWhatIsHeard() { // #265
+        const auto set = [this](const QString &n, const QJsonObject &with) {
+            QJsonObject one = fake->channels["1"].toObject(), layers = one["layers"].toObject(), lane = layers[n].toObject();
+            lane["foreground"] = lane["suspended"] = QJsonValue::Null;
+            lane.remove("delay");
+            for (auto i = with.begin(); i != with.end(); ++i)
+                lane[i.key()] = i.value();
+            layers[n] = lane;
+            one["layers"] = layers;
+            fake->channels["1"] = one;
+        };
+        const auto seen = [this](const QString &addr) {
+            QSignalSpy spy(game, &RcpGame::changed);
+            push("LANE", R"({"layer":"1-20"})");
+            spy.wait(500);
+            return QTest::qWaitFor([&] { return views->chosenLane() == addr; }, 1000);
+        };
+        const QJsonObject song{{"clip", "pause/organ"}, {"position", 0}, {"length", 60000}, {"paused", false}};
+        QCOMPARE(views->chosenLane(), "1-60"); // it plays
+        // the goal song ends and the break music, covered until now, is back
+        set("20", {{"suspended", song}});
+        QVERIFY(seen("1-60"));
+        set("60", {});
+        set("20", {{"foreground", song}});
+        QVERIFY(seen("1-20"));
+        // one clicked stays, through the pause between two songs and through a cover that ends
+        views->chooseLane("1-60");
+        set("20", {{"delay", 2000}});
+        QVERIFY(seen("1-60"));
+        set("20", {{"foreground", song}});
+        QVERIFY(seen("1-60"));
+        set("20", {{"suspended", song}});
+        QVERIFY(seen("1-60"));
+        set("20", {{"foreground", song}});
+        QVERIFY(seen("1-60"));
+        // until a lane starts
+        set("20", {});
+        QVERIFY(seen("1-60"));
+        set("20", {{"foreground", song}});
+        QVERIFY(seen("1-20"));
+    }
+
     void theHandOverOfALane() {
         QCOMPARE(laneOf("1-60").value("then").toMap(), QVariantMap());
         QJsonObject one = fake->channels["1"].toObject(), layers = one["layers"].toObject(), home = layers["60"].toObject();

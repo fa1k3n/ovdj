@@ -112,6 +112,35 @@ Planning Shows What Each Press Plays And Moves It
     Text Should Be    plan-1-20-2    › Warmup Mix
     RCP Send    STOP 1-20 MIX 0
 
+A Song In The Hand Stays There When Its Lane Gets One More
+    [Tags]    DC-60
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    Go To    planning
+    Should Be Visible    plan-1-40-1
+    Drag And Hold    plan-1-40-1    plan-1-40-0    0.4
+    # #269: from another screen, in the middle of the drag
+    RCP Send    LOADBG 1-40 goals/away-horn
+    Should Be Visible    plan-1-40-2
+    Carry    plan-1-40-strip    0.02
+    Let Go    plan-1-40-strip    0.02
+    RCP Log Should Contain    → MOVE 1-40 PLAN 2
+    Text Should Be    plan-1-40-0    › Organ Loop
+    Item Property Should Be    plan-1-40-ghost    visible    false
+    # the same in the timeline
+    Click    plan-view-timeline
+    Click    tl-1-40-title
+    Click    tl-whole
+    Drag And Hold    tl-1-40-1-bar    tl-1-40-0-bar    0.4
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    Should Be Visible    tl-1-40-3
+    Carry    tl-1-40-strip    0.02
+    Let Go    tl-1-40-strip    0.02
+    Text Should Be    tl-1-40-0    Rock The Rink
+    Click    tl-whole
+    Click    plan-view-covers
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 4
+
 A Lane Stays Where It Is Scrolled To
     [Tags]    DC-60
     FOR    ${i}    IN RANGE    14
@@ -531,6 +560,48 @@ A Lane Is Chosen And Heard In The Covers
     Text Should Be    plan-play    Play
     RCP Send    STOP 1-60 MIX 0
     RCP Send    CLEAR 1-40 PLAN 1 COUNT 2
+
+The Lane That Starts Is Chosen In The Set List
+    [Tags]    DC-75
+    [Teardown]    Click    plan-view-covers
+    # #265: break music from In-game, while Home goal was the lane chosen; Space is for what is heard
+    RCP Send    LOADBG 1-60 goals/away-horn
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    Go To    planning
+    Click    plan-view-timeline
+    Click    tl-1-60-title
+    Item Property Should Be    tl-1-60    chosen    true
+    Go To    in-game
+    Click    rcp-pad-1-40
+    RCP Log Should Contain    → PLAY 1-40
+    Go To    planning
+    Item Property Should Be    tl-1-40    chosen    true
+    Press Key    Space    item=timeline
+    Text Should Be    tl-play    Play
+    Item Property Should Be    tl-1-60    chosen    false
+    # one clicked while it plays stays chosen, also after another page
+    RCP Send    STOP 1-40 MIX 0
+    RCP Send    CLEAR 1-40
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    RCP Send    PLAY 1-40
+    Text Should Be    tl-play    Pause
+    Item Property Should Be    tl-1-40    chosen    true
+    Click    tl-1-60-title
+    Go To    sessions
+    Go To    planning
+    Item Property Should Be    tl-1-60    chosen    true
+    # until another one starts
+    RCP Send    STOP 1-40 MIX 0
+    Should Not Be Visible    tl-1-40-playing
+    Item Property Should Be    tl-1-60    chosen    true
+    RCP Send    LOADBG 1-40 pause/organ-loop
+    RCP Send    PLAY 1-40
+    Item Property Should Be    tl-1-40    chosen    true
+    RCP Send    STOP 1-40 MIX 0
+    # those that played too
+    RCP Send    CLEAR 1-40 PLAN 1 COUNT 3
+    Text Should Be    tl-1-40-note    Empty
+    RCP Send    CLEAR 1-60
 
 A Song Is Found And Dragged To A Pad
     [Tags]    DC-60

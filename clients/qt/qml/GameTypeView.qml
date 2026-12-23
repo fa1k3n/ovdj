@@ -210,7 +210,7 @@ Item {
                     Txt { text: qsTr("Shortcuts"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
                     Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("Shown"); px: 12; color: Rink.mute } }
                 Column { width: parent.width; spacing: 2
-                    Repeater { model: v.pads.length // by place: a change of the pads never rebuilds the rows, so a drag goes on
+                    Repeater { model: Rows { of: v.pads.length } // by place: a change of the pads never rebuilds the rows, so a drag goes on
                         GameTypePadRow { required index; width: col.width; pad: v.pads[index] || v.noPad; count: v.pads.length
                                          selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) } } }
                 Row { spacing: 8
@@ -220,7 +220,7 @@ Item {
                     Txt { text: qsTr("Sound effects"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
                     Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("One sound each"); px: 12; color: Rink.mute } }
                 Column { width: parent.width; spacing: 2
-                    Repeater { model: v.sounds.length // by place: a change of the pads never rebuilds the rows, so a drag goes on
+                    Repeater { model: Rows { of: v.sounds.length } // by place: a change of the pads never rebuilds the rows, so a drag goes on
                         GameTypePadRow { required index; width: col.width; pad: v.sounds[index] || v.noPad; count: v.sounds.length
                                          selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) } } }
                 Btn { objectName: "gt-addsound"; height: 32; size: 13; text: qsTr("+ Add sound effect"); enabled: Rcp.connected; onClicked: GameTypes.addPad(true) }
