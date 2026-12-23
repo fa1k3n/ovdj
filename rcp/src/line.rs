@@ -1615,7 +1615,15 @@ mod tests {
         assert_eq!(r.text, "play 1-60");
         assert_eq!(
             r.cmd,
-            Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None })
+            Ok(Command::Play {
+                addr: Addr { channel: 1, layer: Some(60) },
+                clip: None,
+                seek: None,
+                mix: None,
+                alongside: false,
+                preview: false,
+                shape: None
+            })
         );
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
