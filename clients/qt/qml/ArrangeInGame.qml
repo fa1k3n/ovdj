@@ -11,7 +11,7 @@ Item {
     property real cellW
     property real cellH
     property var blocks: ({})
-    readonly property var names: ({"announce": qsTr("Announce"), "handover": qsTr("Hand over"), "stop": qsTr("Stop music"), "stopnow": qsTr("Stop now"), "sounds": qsTr("Sound effects")})
+    readonly property var names: ({"announce": qsTr("Announce"), "handover": qsTr("Hand over"), "stop": qsTr("Stop music"), "stopnow": qsTr("Stop now")})
 
     // no press goes through to what is behind
     MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: (w) => w.accepted = true }

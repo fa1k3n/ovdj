@@ -452,39 +452,33 @@ try {
     await page.click('#tabs [data-tab=events]'); await sleep(80);
   });
 
-  // The preset row shows only when the slot pads keep 130 px a row; the slot pads are at most 245 px a row.
   const padCheck = () => page.evaluate(() => {
-    const col = document.getElementById('padcol'), pads = document.getElementById('pads'), row = document.getElementById('presets');
-    return { col: col.clientHeight, pads: pads.getBoundingClientRect().height, row: !row.hidden, n: [...row.children].filter(e => !e.hidden).length,
-      ann: document.getElementById('ann').getBoundingClientRect().height };
+    const col = document.getElementById('padcol'), pads = document.getElementById('pads');
+    return { col: col.clientHeight, pads: pads.getBoundingClientRect().height, rows: getComputedStyle(pads).gridTemplateRows.split(' ').length, low: pads.classList.contains('low'),
+      n: pads.children.length, ann: document.getElementById('ann').getBoundingClientRect().height };
   });
-  await check('RW-05 the sound-effect row shows only when there is room; the slot pads and Announce are capped', async () => {
+  await check('RW-05 every lane is a pad; low rows when there are many, never under 44 px; the pads and Announce are capped', async () => {
     for (const [w, h, mode] of [[1456, 816, 'open'], [1456, 816, 'collapsed'], [1366, 768, 'open'], [1366, 768, 'collapsed'], [1920, 1080, 'open'], [1920, 1080, 'collapsed']]) {
       await page.setViewportSize({ width: w, height: h });
-      await page.click(`#dock [data-size=${mode}]`); await sleep(80);
-      await sleep(150);
-      const c = await padCheck();
-      const room = c.col >= 2 * 130 + 12 + 12 + 54;
-      assert.equal(c.row, room, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
-      assert.ok(c.pads <= 2 * 245 + 12 + 1, `${w}×${h} ${mode}: slot pads capped`);
+      await page.click(`#dock [data-size=${mode}]`); await sleep(230);
+      const c = await padCheck(), row = (c.pads - (c.rows - 1) * 12) / c.rows;
+      assert.equal(c.n, 16, 'the music and the sound effects');
+      assert.ok(row >= 43.5 && row <= 246, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
+      assert.equal(c.low, row < 100, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
       assert.ok(c.ann <= Math.max(110, c.pads) + 1, `${w}×${h} ${mode}: Announce no taller than the pads`);
-      if (room) assert.equal(c.n, Math.max(4, Math.floor(await page.$eval('#padcol', el => el.clientWidth) / 160)), 'as many as fit');
       await shot(`pads-${w}x${h}-${mode}`);
     }
     await page.setViewportSize({ width: 1456, height: 816 });
-    await page.click('#dock [data-size=open]'); await sleep(80);
-    // At 1456×816 with the sheet open there is no room (as in the mockups); collapsed there is.
     await page.click('#dock [data-size=collapsed]'); await sleep(80);
-    assert.ok((await padCheck()).row);
   });
 
   await check('RW-19 Setup › Screen › Shortcut text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
     const fit = () => page.evaluate(() => {
       const bad = [];
-      for (const pad of document.querySelectorAll('#pads .pad, #presets:not([hidden]) .ppad:not([hidden])')) {
+      for (const pad of document.querySelectorAll('#pads .pad')) {
         const r = pad.getBoundingClientRect(), name = pad.querySelector('b'), n = name.getBoundingClientRect();
-        const top = pad.querySelector('.ptop'), t = top && top.getBoundingClientRect();
-        const tr = pad.querySelector('.tr, .len'), x = tr && tr.getBoundingClientRect();
+        const top = pad.querySelector('.ptop'), t = top && top.offsetParent && top.getBoundingClientRect();
+        const tr = pad.querySelector('.tr'), x = tr && tr.getBoundingClientRect();
         if (name.scrollWidth > name.clientWidth + 1) bad.push(`${name.textContent}: name cut`);
         if (n.top < r.top || n.bottom > r.bottom) bad.push(`${name.textContent}: name outside`);
         if (t && n.top < t.bottom - 1) bad.push(`${name.textContent}: name over the top row`);
@@ -503,8 +497,7 @@ try {
           await page.click(`#dock [data-size=${mode}]`); await sleep(120);
           const f = await fit(), c = await padCheck();
           assert.deepEqual(f.bad, [], `${t} ${w}×${h} ${mode}`);
-          assert.equal(c.row, c.col >= 2 * 130 + 12 + 12 + 54, `${t} ${w}×${h} ${mode}: the preset row rule`);
-          assert.ok(c.pads <= 2 * 245 + 12 + 1, `${t} ${w}×${h} ${mode}: slot pads capped`);
+          assert.ok(c.pads <= c.rows * 257, `${t} ${w}×${h} ${mode}: slot pads capped`);
           if (w === 1456) sizes[t] = f.size;
           if (mode === 'collapsed') await shot(`padtext-${t}-${w}x${h}`);
         }
@@ -520,26 +513,26 @@ try {
     await page.click('#dock [data-size=collapsed]'); await sleep(80);
   });
 
-  await check('RW-06 a sound-effect pad plays its one sound by name, alongside, and stops on a second tap', async () => {
-    const pad = '[data-preset="2-20"]';
-    // Another sound plays on channel 2 first: the horn mixes with it instead of ending it (ALONGSIDE, #36).
-    await page.click('[data-preset="2-30"]');
-    await page.waitForSelector('[data-preset="2-30"].playing');
-    await page.click(pad);
-    await page.waitForSelector(pad + '.playing');
-    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY 2-20')).at(-1), 'PLAY 2-20 sfx/goal-horn ALONGSIDE');
-    assert.ok(await page.$('[data-preset="2-30"].playing'), 'both sound');
-    await page.click('[data-preset="2-30"]');
-    await page.waitForSelector('[data-preset="2-30"]:not(.playing)');
-    assert.match(await page.textContent(pad), /PLAYING · 0:0\d/);
-    await page.click(pad);
-    await page.waitForSelector(pad + ':not(.playing)');
-    assert.equal((await log()).ran.filter(c => c.startsWith('STOP')).at(-1), 'STOP 2-20 MIX 800');
-    assert.match(await page.textContent(pad), /Goal horn\s*0:06/, 'the sound stays: its length shows again');
-    await page.click(pad);
-    await page.waitForSelector(pad + '.playing');
-    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY 2-20')).length, 2, 'plays again');
-    await page.click(pad);
+  await check('RW-06 a sound effect plays with the music, takes turns in its group, and its sound is there again', async () => {
+    const horn = '[data-play="2-20"]', drums = '[data-play="2-30"]';
+    const goal = `[data-play="${await page.getAttribute('#pads .pad.cued[data-play^="1-"]', 'data-play')}"]`;
+    await page.click(goal);
+    await page.waitForSelector(goal + '.playing');
+    await page.click(horn);
+    await page.waitForSelector(horn + '.playing');
+    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY 2-20')).at(-1), 'PLAY 2-20');
+    assert.ok(await page.$(goal + '.playing'), 'both sound');
+    // one of the same group over it: that one's turn
+    await page.click(drums);
+    await page.waitForSelector(drums + '.playing');
+    await page.waitForSelector(horn + '.cued');
+    assert.ok(await page.$(goal + '.playing'), 'the music goes on');
+    await page.click(drums);
+    await page.waitForSelector(drums + '.cued');
+    assert.equal((await log()).ran.filter(c => c.startsWith('STOP')).at(-1), 'STOP 2-30 MIX 800');
+    assert.match(await page.textContent(drums), /Drumline/, 'the sound stays');
+    await page.click(goal);
+    await page.waitForSelector(goal + ':not(.playing)');
   });
 
   await check('RW-07 Setup › Sound effects adds a pad with a sound, changes its sound and removes it', async () => {
@@ -552,7 +545,7 @@ try {
     await page.click('#padd');
     await page.waitForSelector('#presetlist [data-psound="2-110"]');
     const ran = (await log()).ran.filter(c => /^(LANE|LOADBG)/.test(c));
-    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn PAD ON', 'LOADBG 2-110 sfx/siren REPLACE'], 'RW-24 a sound effect is a PAD ON lane');
+    assert.deepEqual(ran.slice(-2), ['LANE ADD 2-110 Test horn LOOP ON', 'LOADBG 2-110 sfx/siren REPLACE'], 'RW-24 a sound effect is a lane of the second group that loops');
     await page.selectOption('#presetlist [data-psound="2-110"]', 'sfx/buzzer');
     await page.waitForFunction(() => (document.querySelector('#presetlist [data-psound="2-110"]').closest('.srow').textContent).includes('Buzzer'));
     assert.equal((await log()).ran.filter(c => c.startsWith('LOADBG')).at(-1), 'LOADBG 2-110 sfx/buzzer REPLACE');
@@ -636,10 +629,10 @@ try {
     if (pads !== 60) lost.push(`pad ${pads}/60`);
     // A sound-effect pad.
     n0 = (await log()).received.length;
-    for (let i = 0; i < 30; i++) { await tap('[data-preset="2-30"]'); await sleep(80); }
+    for (let i = 0; i < 30; i++) { await tap('[data-key="pad:2-30"]'); await sleep(80); }
     await sleep(300);
     const pre = await count(n0, /^(PLAY|STOP) 2-30\b/);
-    if (pre !== 30) lost.push(`preset ${pre}/30`);
+    if (pre !== 30) lost.push(`effect ${pre}/30`);
     // Announce: down and back up by turns, one command per channel.
     n0 = (await log()).received.length;
     for (let i = 0; i < 40; i++) { await tap('#ann'); await sleep(80); }
@@ -663,7 +656,7 @@ try {
     const undo = await count(n0, new RegExp(`^MATCH UNREAD ${ids[29]}$`));
     if (undo !== 1) lost.push(`hold-to-undo ${undo}/1`);
     await hook('/fake/storm?for=0');
-    console.log(`   (rows ${reads}/30, pad ${pads}/60, preset ${pre}/30, announce ${ann}/40, stop ${stops}/40)`);
+    console.log(`   (rows ${reads}/30, pad ${pads}/60, effect ${pre}/30, announce ${ann}/40, stop ${stops}/40)`);
     assert.deepEqual(lost, [], 'taps lost');
     if (await page.$eval('#ann', el => el.classList.contains('on'))) await page.click('#ann');
     await page.click('#stopnow');
@@ -680,8 +673,8 @@ try {
     await page.waitForSelector('[data-key="pad:1-60"]');
     assert.ok((await log()).ran.some(c => c.startsWith('GAMETYPE LOAD')), 'one GAMETYPE LOAD');
     await page.waitForSelector('#nosetup', { state: 'hidden' });
-    assert.equal(await page.$$eval('#pads .pad', els => els.length), 6, 'six slot pads; Crowd SFX is a sound effect');
-    assert.ok(await page.$('[data-preset="2-10"]'), 'Crowd SFX in the sound-effect row');
+    assert.equal(await page.$$eval('#pads .pad', els => els.length), 7, 'the music and Crowd SFX');
+    assert.ok(await page.$('[data-play="2-10"]'));
     // RW-23 the pad's colour and icon are the lane's own, from the game type.
     assert.equal(await page.$eval('[data-key="pad:1-30"] .ic', el => getComputedStyle(el).color), 'rgb(240, 201, 74)');
     await shot('gametype-standard-loaded');
@@ -690,7 +683,7 @@ try {
   await check('RW-22 Setup › Game type: a preview, then load; refused while music plays; save as a file; a bad file says why', async () => {
     await page.click('#nav-setup'); await page.click('[data-page=gametype]');
     await page.waitForSelector('[data-gtload="f10-poolspel.json"]');
-    assert.match(await page.textContent('#gtnowtxt'), /6 shortcuts, 1 sound effect/);
+    assert.match(await page.textContent('#gtnowtxt'), /7 shortcuts/);
     // The music plays: the preview says to stop it first, and Load is off.
     await hook('/fake/play?lane=1-20&clip=pause/organ-loop');
     await sleep(300);
@@ -711,7 +704,7 @@ try {
     await page.click('[data-gtconfirm]');
     await page.waitForFunction(() => /LOADED/.test(document.getElementById('gtprev').textContent));
     assert.match(await page.textContent('#gtprev'), /warmup\/arena-anthem/);
-    await page.waitForFunction(() => /5 shortcuts, 0 sound effects/.test(document.getElementById('gtnowtxt').textContent));
+    await page.waitForFunction(() => /5 shortcuts/.test(document.getElementById('gtnowtxt').textContent));
     assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer|GAMETYPE/i, 'RW-01: no lanes, channels or RCP words on show');
     // Save this setup: the server's GAMETYPE GET, kept as a file.
     await page.fill('#gtname', 'Pool day');

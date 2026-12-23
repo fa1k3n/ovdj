@@ -130,45 +130,33 @@ private slots:
         QCOMPARE(padCommand("playing", "2-10"), "STOP 2-10 MIX 800");
         for (const char *st : {"suspended", "cued", "empty"})
             QCOMPARE(padCommand(st, "1-60"), "PLAY 1-60");
-        // a sound-effect lane (PAD ON, #49) plays ALONGSIDE, on any channel; the channel says nothing (#65)
-        QCOMPARE(padCommand("cued", "2-10"), "PLAY 2-10");
-        QCOMPARE(padCommand("cued", "1-70", J(R"({"pad":true})")), "PLAY 1-70 ALONGSIDE");
-        QCOMPARE(alongside(J(R"({"name":"Crowd SFX"})")), "");
-        QCOMPARE(alongside(J(R"({"pad":true})")), " ALONGSIDE");
         QVERIFY(resendsItself("MATCH READ \"3152-penalty-HAM\"") && resendsItself("MATCH UNREAD x"));
         for (const char *c : {"PLAY 1-60", "STOP 1-60 MIX 0", "PAUSE 1-20", "MIXER 1 DUCK 0.20 300", "MATCH SET HOME 2", "SESSION NEW"})
             QVERIFY2(!resendsItself(c), c);
     }
 
-    void presets() {
-        QVERIFY(isPreset(J(R"({"pad":true})")));
-        QVERIFY(!isPreset(J(R"({"pad":false})")) && !isPreset(J(R"({"name":"Goal horn"})")) && !isPreset({}));
-        // where a new sound effect goes: the sound effects' channel, 10 above its highest lane, at least 20
-        QCOMPARE(nextPresetAddr(J(R"({"1":{"layers":{"60":{}}},"2":{"layers":{"10":{},"30":{"pad":true}}}})")), "2-40");
-        QCOMPARE(nextPresetAddr(J(R"({"1":{"layers":{"60":{}}},"3":{"layers":{}}})")), "3-20");
-        QCOMPARE(nextPresetAddr({}), "");
-        QCOMPARE(presetCommand(J(R"({"background":{"clip":"sfx/goal-horn"},"played":[]})"), "2-20"), "PLAY 2-20 sfx/goal-horn ALONGSIDE");
-        QCOMPARE(presetCommand(J(R"({"background":null,"played":[{"clip":"sfx/air horn"},{"clip":"sfx/a"}]})"), "2-30"), "PLAY 2-30 \"sfx/air horn\" ALONGSIDE");
-        QCOMPARE(presetCommand(J(R"({"foreground":{"clip":"sfx/a","paused":false},"background":{"clip":"sfx/a"}})"), "2-20"), "STOP 2-20 MIX 800");
-        QCOMPARE(presetCommand(J(R"({"background":null,"played":[]})"), "2-20"), "");
-        QCOMPARE(presetClip({}), "");
+    // #264: the channels are the groups, and where a lane goes in one.
+    void groupsOfLanes() {
+        const QJsonObject c = J(R"({"1":{"name":"Music","layers":{"10":{},"20":{},"25":{}}},"2":{"layers":{}},"10":{"name":"Speech"}})");
+        const QList<Group> all = groups(c);
+        QCOMPARE(all.size(), 3);
+        QCOMPARE(all[0].name, "Music");
+        QVERIFY(all[1].ch == 2 && all[1].name == "Channel 2");
+        QVERIFY(all[2].ch == 10 && all[2].name == "Speech");
+        QCOMPARE(newLane(c, 1), "1-35");
+        QCOMPARE(newLane(c, 2), "2-10");
+        QCOMPARE(newLane(c, 3), "");
+        QCOMPARE(laneBetween(c, 1, "1-20", "1-10"), "1-15");
+        QCOMPARE(laneBetween(c, 1, "", "1-25"), "1-35"); // on top
+        QCOMPARE(laneBetween(c, 1, "1-10", ""), "1-5");  // below them all
+        QCOMPARE(laneBetween(J(R"({"1":{"layers":{"10":{},"11":{}}}})"), 1, "1-11", "1-10"), "1-21"); // no place between
+        QCOMPARE(laneBetween(c, 2, "", ""), "2-10");
     }
 
-    void padLayoutRows() {
-        PadLayout L = padLayout(300, 984, 2, 6);
-        QCOMPARE(L.show, false);
-        QCOMPARE(L.slotH, 300);
-        L = padLayout(2 * 130 + 12 + 12 + 54, 984, 2, 6);
-        QVERIFY(L.show);
-        QCOMPARE(L.slotH, 272);
-        QCOMPARE(L.across, 6);
-        QVERIFY(!padLayout(2 * 130 + 12 + 12 + 53, 984, 2, 6).show);
-        L = padLayout(1000, 1448, 2, 9);
-        QVERIFY(L.show);
-        QCOMPARE(L.slotH, 2 * 245 + 12);
-        QCOMPARE(L.across, 9);
-        QCOMPARE(padLayout(1000, 500, 2, 3).across, 4);
-        QVERIFY(!padLayout(1000, 984, 2, 0).show);
+    void padRows() {
+        QCOMPARE(padsHeight(300, 2), 300);
+        QCOMPARE(padsHeight(1000, 2), 2 * 245 + 12);
+        QCOMPARE(padsHeight(-5, 2), 0);
         QCOMPARE(sheetDefaultHeight(816), 300);
         QCOMPARE(sheetDefaultHeight(768), 254);
     }
@@ -220,7 +208,7 @@ private slots:
         QCOMPARE(clockInPeriod("", 1), "––:––");
         QCOMPARE(slotIcon("Away goal").first, "net");
         QCOMPARE(slotIcon("Home goal").first, "puck");
-        QCOMPARE(presetIcon("Air horn"), qMakePair(QString("horn"), QString("yellow")));
+        QCOMPARE(slotIcon("Air horn"), qMakePair(QString("horn"), QString("yellow")));
         // a lane's state on its pad
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":false}})")).st, "playing");
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":true}})")).label, "Paused");
@@ -300,7 +288,7 @@ private slots:
         QCOMPARE(lookOf(J(R"({"name":"Away goal"})")), qMakePair(QString("net"), QString("acc")));
         const QJsonObject own{{"name", "Away goal"}, {"color", "\x23" "4a7bd0"}, {"icon", "star"}};
         QCOMPARE(lookOf(own), qMakePair(QString("star"), own.value("color").toString()));
-        QCOMPARE(lookOf(J(R"({"name":"Goal horn","pad":true})")), qMakePair(QString("horn"), QString("home")));
+        QCOMPARE(lookOf(J(R"({"name":"Air horn"})")), qMakePair(QString("horn"), QString("yellow")));
         QCOMPARE(lookOf(J(R"({"name":"Medals","icon":"M4 4h16v16H4z"})")).first, "M4 4h16v16H4z");
     }
 
@@ -439,7 +427,7 @@ private slots:
 
     void gameTypes() {
         const QJsonObject file = J(R"({"name":"F10","lanes":[{"lane":"1-10","name":"Warm-up","icon":"loop"},
-            {"lane":"1-20","name":"Match music"},{"lane":"2-20","name":"Signal","pad":true}]})");
+            {"lane":"1-20","name":"Match music"},{"lane":"2-20","name":"Signal"}]})");
         const QJsonObject plan = J(R"({"name":"F10 poolspel","description":"Pool play","added":[{"lane":"2-20","name":"Signal"}],
             "replaced":[{"lane":"1-10","name":"Warm-up","was":"Intermission"},{"lane":"1-20","name":"Match music","was":"Match music"}],
             "removed":[{"lane":"1-60","name":"Home goal"}],"missing":[{"lane":"1-10","clip":"warmup/anthem"},{"lane":"1-10","clip":"venue:x1","title":"Gone Song"}],"playing":[]})");
@@ -447,7 +435,7 @@ private slots:
         QCOMPARE(p.name, "F10 poolspel");
         QCOMPARE(p.description, "Pool play");
         QCOMPARE(p.after.size(), 3);
-        QVERIFY(p.after[2].value("pad").toBool());
+        QCOMPARE(p.after[2].value("name").toString(), "Signal");
         QCOMPARE(p.gone, QStringList({"1-60", "1-10"}));
         QCOMPARE(p.missing, QStringList({"Warm-up: warmup/anthem", "Warm-up: Gone Song"}));
         QVERIFY(!p.mustStop);
@@ -457,10 +445,6 @@ private slots:
         // never out of the folder, never hidden
         QCOMPARE(gameTypeFile("../../F12: a/b"), "F12 a b.json");
         QCOMPARE(gameTypeFile(".."), "My game type.json");
-        // a new pad covers the others: over the highest lane of the channel with the most pads
-        QCOMPARE(nextPadAddr(J(R"({"1":{"layers":{"10":{},"60":{}}},"2":{"layers":{"20":{"pad":true},"30":{"pad":true},"40":{"pad":true}}}})")), "1-70");
-        QCOMPARE(nextPadAddr(J(R"({"1":{"layers":{}}})")), "1-10");
-        QCOMPARE(nextPadAddr({}), "");
         QCOMPARE(refusalReason("403 GAMETYPE ERROR stop the music first: 1-20 is playing"), "stop the music first: 1-20 is playing");
         QCOMPARE(refusalReason("404 SESSION ERROR"), "");
     }

@@ -19,7 +19,7 @@ QJsonObject lane(const QString &name) {
                        {"starts", QJsonObject()}};
 }
 
-/// The lanes of `setup standard` (no PAD, COLOR or ICON), with a cue on Home goal and two sound-effect pads (PAD ON),
+/// The lanes of `setup standard` (no COLOR or ICON), with a cue on Home goal and two more in the group of the effects,
 /// one with its horn.
 struct Fixture {
     QJsonObject ch1, ch2;
@@ -28,13 +28,10 @@ struct Fixture {
         QJsonObject home = lane("Home goal");
         home["background"] = QJsonObject{{"clip", "goals/rock-the-rink"}, {"seek", 0}, {"length", 95000}, {"hot", true}};
         QJsonObject horn = lane("Air horn");
-        horn["played"] = QJsonArray{QJsonObject{{"clip", "sfx/air-horn"}}};
-        horn["pad"] = true;
-        QJsonObject siren = lane("Siren");
-        siren["pad"] = true;
+        horn["background"] = QJsonObject{{"clip", "sfx/air-horn"}, {"seek", 0}, {"length", 3000}};
         ch1 = {{"10", lane("Intermission")}, {"20", lane("Break music")}, {"30", lane("Power play")},
                {"40", lane("Penalty")}, {"50", lane("Away goal")}, {"60", home}};
-        ch2 = {{"10", lane("Crowd SFX")}, {"20", horn}, {"30", siren}};
+        ch2 = {{"10", lane("Crowd SFX")}, {"20", horn}, {"30", lane("Siren")}};
     }
     void set(int ch, const QString &layer, const QString &key, const QJsonValue &v) {
         QJsonObject &c = ch == 1 ? ch1 : ch2;
@@ -139,25 +136,25 @@ private slots:
         QVERIFY(!standard(5, 3).contains("hand-over"));
     }
 
-    /// SD-03, SD-13, SD-18: slot lanes in the top row (by channel, the highest layer first), the sound-effect pads
-    /// (PAD ON) in the bottom row.
+    /// SD-03, SD-13, SD-18: the lanes on the pad keys, group by group, the highest layer first (#264: sound effects as any other).
     void lanesGoOnThePadsByRole() {
         const State s = Fixture().state();
         const QStringList p = pads(s);
-        QCOMPARE(p.mid(0, 8), QStringList({"1-60", "1-50", "1-40", "1-30", "1-20", "1-10", "2-10", ""}));
-        QCOMPARE(p.mid(More, 3), QStringList({"2-20", "2-30", ""}));
+        QCOMPARE(p.mid(0, 8), QStringList({"1-60", "1-50", "1-40", "1-30", "1-20", "1-10", "2-30", "2-20"}));
+        QCOMPARE(p.mid(More, 2), QStringList({"2-10", ""}));
         const QList<Face> k = faces({&s});
         QCOMPARE(k[0].label, QString("Home goal"));
         QCOMPARE(k[0].sub, QString("Cued · Rock The Rink"));
         QCOMPARE(k[0].icon, QString("goal"));
         QCOMPARE(k[0].color, QString("home"));
         QVERIFY2(k[1].gray && k[1].sub == "Nothing cued", "an empty lane is gray");
-        QCOMPARE(k[6].label, QString("Crowd SFX"));
-        QCOMPARE(k[6].icon, QString("puck"));
-        QCOMPARE(k[More].label, QString("Air horn"));
-        QVERIFY2(!k[More].gray, "a sound-effect pad with a sound");
-        QVERIFY(k[More + 1].gray && k[More + 1].sub == "No sound set");
-        QVERIFY(k[7].blank() && k[More + 2].blank());
+        QVERIFY(k[6].label == "Siren" && k[6].gray);
+        QCOMPARE(k[7].label, QString("Air horn"));
+        QCOMPARE(k[7].icon, QString("play"));
+        QVERIFY(!k[7].gray);
+        QCOMPARE(k[More].label, QString("Crowd SFX"));
+        QCOMPARE(k[More].icon, QString("puck"));
+        QVERIFY(k[More + 1].blank());
     }
 
     /// SD-21: the keys follow the app's order and leave its hidden pads out.
@@ -165,12 +162,11 @@ private slots:
         State s = Fixture().state();
         s.shown = QStringList({"1-20", "1-60", "2-30", "2-20"});
         const QStringList p = pads(s);
-        QCOMPARE(p.mid(0, 8), QStringList({"1-20", "1-60", "", "", "", "", "", ""}));
-        QCOMPARE(p.mid(More, 3), QStringList({"2-30", "2-20", ""}));
+        QCOMPARE(p.mid(0, 8), QStringList({"1-20", "1-60", "2-30", "2-20", "", "", "", ""}));
     }
 
     /// SD-24: every grid has a standard layout, with Stop music and, where there is room for two keys, Stop now; "pad" keys
-    /// take the lanes, "sfx" keys those that did not fit and then the sound-effect pads.
+    /// take the lanes.
     void everyGridHasAStandardLayout() {
         QCOMPARE(model("mini").keys(), 6);
         QCOMPARE(model("pedal").px, 0);
@@ -193,10 +189,10 @@ private slots:
         QCOMPARE(action(mini, 0), now({"PLAY 1-60"}));
         QVERIFY(action(mini, 4).first().startsWith("MIXER 1 DUCK"));
         QCOMPARE(action(mini, 6), QStringList());
-        // 15 keys: 5 lane pads, then the lanes left over and the sound-effect pads on the bottom row
+        // 15 keys: 5 lane pads, then those left over on the bottom row
         const QStringList p = pads(s, standard(5, 3));
         QCOMPARE(p.mid(0, 5), (QStringList{"1-60", "1-50", "1-40", "1-30", "1-20"}));
-        QCOMPARE(p.mid(10, 5), (QStringList{"1-10", "2-10", "2-20", "2-30", ""}));
+        QCOMPARE(p.mid(10, 5), (QStringList{"1-10", "2-30", "2-20", "2-10", ""}));
         // the editor's: Announce first, a pad
         const View mine{&s, true, 20, false, {"announce", "pad", "", "stop-now"}};
         const QList<Face> m = faces(mine);
@@ -212,6 +208,9 @@ private slots:
             QVERIFY2(!Fns.contains(gone), gone);
         QCOMPARE(fromBefore("mini", {"announce", "pad", "score", "", "stop-now", "home-up"}), (Bindings{"announce", "pad", "", "", "stop-now", ""}));
         QVERIFY(fromBefore("mini", {"announce", "pad"}).isEmpty());
+        // the keys of the sound effects are shortcuts as the others (#264)
+        QCOMPARE(Binding::from({{"fn", "sfx"}}), Binding("pad"));
+        QCOMPARE(fromBefore("mini", {"pad", "sfx", "", "", "", ""})[1], Binding("pad"));
         QCOMPARE(Binding::from({{"fn", "new-game"}}), Binding());
     }
 
@@ -225,10 +224,10 @@ private slots:
         QCOMPARE(action(v, 0), QStringList());
         b.name = "Horn, then \"Goal\"";
         b.icon = "horn";
-        b.commands = "PLAY 2-20 sfx/air-horn ALONGSIDE\n\n  PLAY 1-60 \r\n";
+        b.commands = "PLAY 2-20 sfx/air-horn\n\n  PLAY 1-60 \r\n";
         QCOMPARE(Binding::from(b.json()), b);
         v.keys = {b};
-        QCOMPARE(action(v, 0), (QStringList{"PLAY 2-20 sfx/air-horn ALONGSIDE", "PLAY 1-60"}));
+        QCOMPARE(action(v, 0), (QStringList{"PLAY 2-20 sfx/air-horn", "PLAY 1-60"}));
         const Face f = faces(v)[0];
         QCOMPARE(f.label, b.name);
         QCOMPARE(f.icon, QString("horn"));
@@ -239,16 +238,15 @@ private slots:
         QCOMPARE(Binding::from({{"fn", "commands"}, {"icon", "<script>"}}).icon, QString());
     }
 
-    /// SD-13, SD-18: a tap plays a lane; on a playing one it stops it with a fade; a sound-effect pad plays its one
-    /// sound by name, ALONGSIDE.
+    /// SD-13, SD-18: a tap plays a lane; on a playing one it stops it with a fade, in every group the same.
     void padsSendWhatTheWebScreenSends() {
         Fixture f;
         State s = f.state();
         View v{&s};
         QCOMPARE(action(v, 0), now({"PLAY 1-60"}));
         QCOMPARE(action(v, 1), QStringList());
-        QCOMPARE(action(v, More), now({"PLAY 2-20 sfx/air-horn ALONGSIDE"}));
-        QCOMPARE(action(v, More + 1), QStringList());
+        QCOMPARE(action(v, 7), now({"PLAY 2-20"}));
+        QCOMPARE(action(v, 6), QStringList());
 
         f.set(1, "60", "foreground", song("goals/rock-the-rink", 5000, 95000));
         f.set(1, "20", "suspended", song("pause/organ", 1000, 60000));
@@ -258,8 +256,8 @@ private slots:
         v = {&s};
         QCOMPARE(action(v, 0), now({"STOP 1-60 MIX 800"}));
         QCOMPARE(action(v, 4), now({"PLAY 1-20"}));  // a covered lane plays again
-        QCOMPARE(action(v, 6), now({"PLAY 2-10"}));  // a lane without PAD is a slot, whatever its channel
-        QCOMPARE(action(v, More), now({"STOP 2-20 MIX 800"}));
+        QCOMPARE(action(v, More), now({"PLAY 2-10"}));
+        QCOMPARE(action(v, 7), now({"STOP 2-20 MIX 800"}));
     }
 
     /// SD-13: Stop music and Stop now go lane by lane, the lowest layer first; Announce ducks every channel and brings
@@ -338,7 +336,7 @@ private slots:
         QCOMPARE(qMakePair(k[1].icon, k[1].color), qMakePair(QString("M4 4h16v16H4z"), QString("away")));
         QCOMPARE(qMakePair(k[2].icon, k[2].color), qMakePair(QString("whistle"), QString("pen")));
         QCOMPARE(k[3].icon, QString("pp"));
-        QCOMPARE(qMakePair(k[More].icon, k[More].color), qMakePair(QString("horn"), QString("#f0c94a")));
+        QCOMPARE(qMakePair(k[7].icon, k[7].color), qMakePair(QString("horn"), QString("#f0c94a")));
         QCOMPARE(qMakePair(k[5].icon, k[5].color), qMakePair(QString("zamboni"), QString("ok")));
 
         f.set(1, "60", "foreground", song("goals/rock-the-rink", 0, 95000));
@@ -348,26 +346,22 @@ private slots:
         QCOMPARE(k[NowLeft].color, QString("#f0a050"));
     }
 
-    /// SD-17, SD-18: the keys follow the lanes: a new look, a lane that became a sound-effect pad, a look taken off.
+    /// SD-17, SD-18: the keys follow the lanes: a new look, a lane that moved to another group (#264), a look taken off.
     void keysFollowLaneChanges() {
         Fixture f;
         f.set(1, "60", "color", "#aa3311");
         f.set(1, "60", "icon", "trophy");
-        f.set(2, "10", "pad", true);
-        f.set(2, "10", "background", QJsonObject{{"clip", "sfx/make-some-noise"}, {"seek", 0}, {"length", 4000}});
+        f.ch1["70"] = f.ch2.take("20");
         State s = f.state();
         QList<Face> k = faces({&s});
-        QCOMPARE(qMakePair(k[0].icon, k[0].color), qMakePair(QString("trophy"), QString("#aa3311")));
-        QVERIFY2(k[6].blank(), "Crowd SFX left the top row");
-        QCOMPARE(pads(s)[More], QString("2-10"));
-        QCOMPARE(k[More].label, QString("Crowd SFX"));
-        QCOMPARE(action({&s}, More), now({"PLAY 2-10 sfx/make-some-noise ALONGSIDE"}));
-        QCOMPARE(k[More].sub, QString("0:04"));
+        QCOMPARE(qMakePair(k[1].icon, k[1].color), qMakePair(QString("trophy"), QString("#aa3311")));
+        QCOMPARE(k[0].label, QString("Air horn"));
+        QCOMPARE(action({&s}, 0), now({"PLAY 1-70"}));
 
         s = Fixture().state();
         k = faces({&s});
         QCOMPARE(qMakePair(k[0].icon, k[0].color), qMakePair(QString("goal"), QString("home")));
-        QCOMPARE(k[6].label, QString("Crowd SFX"));
+        QCOMPARE(k[7].label, QString("Air horn"));
     }
 
     /// SD-02, SD-10, SD-11: every key that presses maps to an action and only those; without the server nothing acts.

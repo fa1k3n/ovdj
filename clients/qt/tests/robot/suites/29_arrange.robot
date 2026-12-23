@@ -9,7 +9,7 @@ Test Teardown     Screenshot If Failed
 *** Keywords ***
 Start With Songs
     Start Puckspin
-    The Box Gets    LANE ADD 2-20 "Air horn" PAD ON
+    The Box Gets    LANE ADD 2-20 "Air horn"
     The Box Gets    LOADBG 2-20 sfx/make-some-noise
     The Box Gets    LOADBG 1-60 goals/rock-the-rink
 

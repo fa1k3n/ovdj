@@ -59,16 +59,16 @@ const lane = (name, resume, bg, auto = false) => ({ name, resume, auto, mix: aut
 const outs = () => [{ output: 1, name: 'Scarlett 2i2 USB', state: 'ok', muted: false, error: null },
   { output: 2, name: 'System default (Built-in Audio)', state: 'ok', muted: true, error: null }];
 const channels = {
-  1: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: {
+  1: { name: 'Music', mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: {
     10: lane('Intermission', true, 'intermission/warm-up-mix', true), 20: lane('Break music', true, 'pause/breathe-instrumental', true),
     30: lane('Power play', false, 'pp/power-play'), 40: lane('Penalty', false, 'penalty/pressure-drop'),
     50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
-  2: { mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: { 10: { ...lane('Crowd SFX', false, 'sfx/crowd-eruption'), pad: true } } },
+  2: { name: 'Effects', mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: { 10: { ...lane('Crowd SFX', false, 'sfx/crowd-eruption'), loop: true } } },
 };
-// The sound-effect pads (PAD ON, #49): lanes 2-20 and up, one sound each.
+// The sound effects (#264): lanes 2-20 and up, one sound each that is there again after it was played.
 [['Goal horn', 'sfx/goal-horn'], ['Drumline', 'sfx/drumline'], ['Cheer', 'sfx/cheer'], ['Charge!', 'sfx/charge'], ['Let\'s go', 'sfx/lets-go'],
   ['Buzzer', 'sfx/buzzer'], ['Air horn', 'sfx/air-horn'], ['Clap clap', 'sfx/clap-clap'], ['Chant', 'sfx/chant']]
-  .forEach(([n, c], i) => { channels[2].layers[20 + 10 * i] = { ...lane(n, false, c), pad: true }; });
+  .forEach(([n, c], i) => { channels[2].layers[20 + 10 * i] = { ...lane(n, false, c), loop: true }; });
 channels[1].layers[60].waiting.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
@@ -203,10 +203,11 @@ function endLane(a, reason, fade = 0) {
   if (!ln.foreground) return;
   event('END', { layer: a, clip: ln.foreground.clip, reason, ...(fade > 0 && !ln.foreground.paused ? { fade } : {}) });
   ln.played.unshift({ clip: ln.foreground.clip }); ln.foreground = null; delete started[a];
+  if (ln.loop && !ln.background) { ln.background = { clip: ln.played.pop().clip, seek: 0 }; event('LOADBG', { layer: a, ...ln.background, hot: true }); }
   event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played });
-  // A covered lane comes back (lanes playing alongside do not count).
+  // A covered lane comes back.
   for (const [ll, low] of Object.entries(channels[c].layers)) {
-    if (low.suspended && +ll < +l && !Object.entries(channels[c].layers).some(([h, x]) => +h > +ll && x.foreground && !x.foreground.alongside)) {
+    if (low.suspended && +ll < +l && !Object.entries(channels[c].layers).some(([h, x]) => +h > +ll && x.foreground)) {
       low.foreground = low.suspended; low.suspended = null; started[`${c}-${ll}`] = Date.now() - low.foreground.position;
       event('RESUME', { layer: `${c}-${ll}`, clip: low.foreground.clip, position: low.foreground.position });
     }
@@ -234,7 +235,7 @@ function gameType(c, op, rawJson) {
     const lanesOut = [];
     for (const [ch, x] of Object.entries(channels)) for (const [l, ln] of Object.entries(x.layers)) {
       const clipsOf = [...(ln.played || []).slice().reverse(), ...(ln.foreground ? [ln.foreground] : []), ...(ln.background ? [ln.background] : []), ...(ln.waiting || [])].map(q => q.clip);
-      lanesOut.push({ lane: `${ch}-${l}`, name: ln.name, ...(ln.color ? { color: ln.color } : {}), ...(ln.icon ? { icon: ln.icon } : {}), resume: !!ln.resume, auto: !!ln.auto, mix: ln.mix || 0, loop: !!ln.loop, pad: !!ln.pad, clips: [...new Set(clipsOf)] });
+      lanesOut.push({ lane: `${ch}-${l}`, name: ln.name, ...(ln.color ? { color: ln.color } : {}), ...(ln.icon ? { icon: ln.icon } : {}), resume: !!ln.resume, auto: !!ln.auto, mix: ln.mix || 0, loop: !!ln.loop, clips: [...new Set(clipsOf)] });
     }
     return ['201 GAMETYPE OK', JSON.stringify({ format: 'rinkdj-game-type', version: 1, name: rawJson || 'My game type', lanes: lanesOut })];
   }
@@ -260,7 +261,7 @@ function gameType(c, op, rawJson) {
     const list = (l.clips || []).map(x => typeof x === 'string' ? { clip: x, seek: 0 } : { clip: x.clip, seek: x.seek || 0 })
       .map(q => missing.some(m => m.lane === l.lane && m.clip === q.clip) ? { ...q, missing: true } : q);
     channels[ch].layers[n] = { ...lane(l.name, !!l.resume, null, !!l.auto), mix: l.mix ?? (l.auto ? 2000 : 0), loop: !!l.loop,
-      ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), ...(l.pad ? { pad: true } : {}), background: list[0] || null, waiting: list.slice(1) };
+      ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), background: list[0] || null, waiting: list.slice(1) };
   }
   setTimeout(() => event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } }));
   return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, lanes: g.lanes.length, missing })];
@@ -359,17 +360,15 @@ function run(c, p) {
         });
         return [ok(202)];
       }
-      // PLAY lane clip plays that clip and leaves the cue as it is. ALONGSIDE mixes with the channel: it covers
-      // nothing and nothing covers it.
-      const named = p[2] && !/^(SEEK|MIX|ALONGSIDE)$/i.test(p[2]) ? p[2] : null;
-      const along = p.some(w => /^ALONGSIDE$/i.test(w));
+      // PLAY lane clip plays that clip and leaves the cue as it is.
+      const named = p[2] && !/^(SEEK|MIX)$/i.test(p[2]) ? p[2] : null;
       if (named && !(named in clips)) return ['404 PLAY ERROR'];
       if (!named && !ln.background) return ['404 PLAY ERROR'];
       // Cover the lower lanes of the channel: resume lanes are suspended, the others end.
       const out = [ok(202)];
       setTimeout(() => {
         for (const [ll, low] of Object.entries(channels[ch].layers)) {
-          if (!along && +ll < +l && low.foreground && !low.foreground.alongside) {
+          if (+ll < +l && low.foreground) {
             if (low.resume) { low.foreground.position = pos(`${ch}-${ll}`); low.suspended = low.foreground; low.foreground = null; delete started[`${ch}-${ll}`]; event('SUSPEND', { layer: `${ch}-${ll}`, clip: low.suspended.clip, position: low.suspended.position }); }
             else endLane(`${ch}-${ll}`, 'COVERED');
           }
@@ -378,8 +377,8 @@ function run(c, p) {
         if (!named && !ln.background) return;
         if (ln.foreground) endLane(a, 'STOPPED');
         const clip = named || ln.background.clip;
-        ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false, ...(along ? { alongside: true } : {}) }; if (!named) ln.background = null; started[a] = Date.now();
-        event('PLAY', { layer: a, clip, position: 0, length: ln.foreground.length, ...(along ? { alongside: true } : {}) });
+        ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false }; if (!named) ln.background = null; started[a] = Date.now();
+        event('PLAY', { layer: a, clip, position: 0, length: ln.foreground.length });
         // The next one moves up to the cue.
         if (!named && ln.waiting.length) { ln.background = ln.waiting.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
       });
@@ -420,9 +419,9 @@ function run(c, p) {
       if (!channels[ch]) return ['401 LANE ERROR'];
       if (op === 'ADD') {
         if (!(+l > 0) || channels[ch].layers[l] || !p[3]) return ['403 LANE ERROR'];
-        const pad = p.slice(4).join(' ').toUpperCase().includes('PAD ON');
-        channels[ch].layers[l] = { ...lane(p[3], false, null), ...(pad ? { pad: true } : {}) };
-        setTimeout(() => event('LANE', { layer: a, name: p[3], resume: false, auto: false, mix: 0, volume: 1.0, ...(pad ? { pad: true } : {}) }));
+        const loop = p.slice(4).join(' ').toUpperCase().includes('LOOP ON');
+        channels[ch].layers[l] = { ...lane(p[3], false, null), loop };
+        setTimeout(() => event('LANE', { layer: a, name: p[3], resume: false, auto: false, mix: 0, volume: 1.0, loop }));
         return [ok(202)];
       }
       if (op === 'REMOVE') {

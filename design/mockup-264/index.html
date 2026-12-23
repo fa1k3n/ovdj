@@ -1,0 +1,36 @@
+<!DOCTYPE html><meta charset="utf-8"><title>#264: lanes in named groups</title>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/rcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/rcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/rcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#0d1f26;--panel:#11272f;--panel2:#173a40;--line:#2a4a53;--ink:#d3dfe2;--strong:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4}
+*{box-sizing:border-box;margin:0}body{font:14px Barlow;color:var(--ink);background:var(--bg);padding:18px 22px;width:940px}
+.rule{color:var(--mute);font-size:13px;margin-bottom:12px}
+.g{display:flex;align-items:center;gap:10px;height:30px;margin-top:8px}.g b{font-size:15px;color:var(--strong)}.g i{flex:1;height:1px;background:var(--line)}
+.g.on b{color:var(--acc)}.g.on i{background:var(--acc);height:2px}
+.l{display:flex;height:66px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:6px;overflow:hidden;position:relative}
+.l:before{content:"";position:absolute;left:1px;top:10px;bottom:10px;width:4px;border-radius:2px;background:var(--c)}
+.h{width:138px;border-right:1px solid var(--line);padding:9px 0 0 16px}.h b{display:block;font-size:17px;color:var(--strong)}.h small{color:var(--mute);font-size:12px}
+.s{display:flex;gap:12px;align-items:center;padding:0 12px;color:var(--mute)}.c{width:52px;height:52px;border-radius:9px;border:1px solid var(--line);font-weight:700;font-size:11px;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;background:linear-gradient(135deg,var(--c),#173a40)}
+.add{height:36px;border:1px solid var(--line);border-radius:12px;padding:0 16px;line-height:34px;font-weight:600;color:var(--mute);margin-bottom:4px}
+.ghost{height:66px;border:2px dashed var(--c);border-radius:12px;margin-bottom:6px;opacity:.7}
+.hand{position:absolute;left:60px;width:880px;transform:translateY(-34px);opacity:.93;box-shadow:0 8px 24px #000a;border:2px solid var(--c)}
+.p{height:46px;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:8px}.p.sel{background:var(--panel2);border:1px solid var(--acc)}.p b{width:200px;font-size:15px;color:var(--strong);font-weight:600}.p small{flex:1;color:var(--mute)}
+.d{color:var(--mute)}.q{width:28px;height:28px;border-radius:6px;background:var(--c);opacity:.6}.t{width:42px;height:24px;border-radius:12px;background:#27575a;position:relative}.t:after{content:"";position:absolute;left:21px;top:3px;width:18px;height:18px;border-radius:9px;background:var(--acc)}
+.b{display:inline-block;height:32px;border:1px solid var(--line);border-radius:9px;padding:0 14px;line-height:30px;font-size:13px;font-weight:600;margin:4px 8px 4px 0}
+</style><body><script>
+const s = new URLSearchParams(location.search).get('s') || 'setlist'
+const music = [['Home goal', '#f0a050', '3 songs · 2:35', ['Rock The Rink', 'Light The Lamp', 'Top Shelf']], ['Away goal', '#5fe0d4', '1 song · 0:08', ['Away Horn']],
+  ['Penalty', '#e58bb7', '2 songs · 1:10', ['Sin Bin', 'Two Minutes']], ['Break music', '#a99cf0', '4 songs · loops', ['Organ Loop', 'Warmup Mix', 'Skate On', 'Breathe']]]
+const fx = [['Horn', '#e8796f', '1 sound · loops', ['Goal Horn']], ['Crowd', '#f08a6a', '1 sound · loops', ['Crowd Cheer']]]
+const rule = '<div class="rule">Lanes in the same group take turns. Groups play together.</div>'
+const lane = ([n, c, t, songs], x = '') => `<div class="l ${x}" style="--c:${c}"><div class="h"><b>${n}</b><small>${t}</small></div><div class="s">${songs.map(q => `<span class="c">${q}</span>`).join('')}</div></div>`
+const head = (n, on) => `<div class="g ${on ? 'on' : ''}"><b>${n}</b><i></i></div>`
+const add = '<div class="add">+ Add a lane</div>'
+const pad = ([n, c, t], i, sel) => `<div class="p ${sel ? 'sel' : ''}" style="--c:${c}"><span class="d">⋮⋮</span><span class="q"></span><b>${n}</b><small>${t}</small><span class="t"></span></div>`
+document.body.innerHTML = rule + (s === 'gametype'
+  ? head('Music') + music.map((l, i) => pad(l, i, i === 0)).join('') + '<span class="b">+ Add a lane</span>' + head('Effects') + fx.map(l => pad(l)).join('') + '<span class="b">+ Add a sound effect</span>'
+  : s === 'drag'
+  ? head('Music') + music.slice(0, 3).map(l => lane(l)).join('') + add + head('Effects', true) + lane(fx[0]) + '<div class="ghost" style="--c:#a99cf0"></div>' + lane(music[3], 'hand') + lane(fx[1]) + add
+  : head('Music') + music.map(l => lane(l)).join('') + add + head('Effects') + fx.map(l => lane(l)).join('') + add)
+</script>
