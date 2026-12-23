@@ -4,8 +4,7 @@ import Puckspin.Core
 
 // The deck editor (#88, #139): one grid of keys, as many columns and rows as the deck plugged in until others are chosen;
 // a deck shows the grid's upper left part. Click a key, then what it does; drag a key onto another to trade places.
-// "Shortcut" keys take the shortcuts in their order, "Sound-effect shortcut" keys the shortcuts that did not fit and
-// then the sound-effect pads; "Commands" sends RCP lines of one's own.
+// "Shortcut" keys take the shortcuts in their order, group by group; "Commands" sends RCP lines of one's own.
 Column {
     id: e
     spacing: 10
@@ -58,7 +57,7 @@ Column {
                 id: key
                 required property int index
                 required property var modelData
-                readonly property bool taken: modelData.fn === "pad" || modelData.fn === "sfx"
+                readonly property bool taken: modelData.fn === "pad"
                 property string text: e.says(modelData)
                 objectName: "deck-edit-" + index
                 property bool lifted: false
@@ -125,7 +124,7 @@ Column {
         readonly property string lane: (RcpViews.lanes, StreamDeck.keys, e.picked >= 0 && e.key.fn === "pad" ? StreamDeck.laneOn(e.picked) : "")
         readonly property var of: RcpViews.lanes.find(l => l.addr === lane) || null
         objectName: "deck-starts"
-        visible: !!of && !of.pad
+        visible: !!of
         width: parent.width; height: startsCol.height + 24; radius: Rink.radius; color: Rink.panel2
         Column {
             id: startsCol
@@ -177,7 +176,7 @@ Column {
                 objectName: "deck-own-commands"
                 width: parent.width; height: Math.max(84, implicitHeight)
                 font.family: Rink.mono; font.pixelSize: 14; color: Rink.strong; selectByMouse: true
-                placeholderText: "PLAY 2-20 sfx/horn ALONGSIDE\nPLAY 1-60"; placeholderTextColor: Rink.mute
+                placeholderText: "PLAY 2-20\nPLAY 1-60"; placeholderTextColor: Rink.mute
                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                 KeyNavigation.priority: KeyNavigation.BeforeItem
                 KeyNavigation.tab: reset; KeyNavigation.backtab: ownName

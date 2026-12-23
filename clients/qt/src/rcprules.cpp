@@ -61,6 +61,12 @@ QStringList stopNowCommands(const QJsonObject &channels) {
     QStringList out;
     for (const QString &a : stoppableLanes(channels))
         out << "STOP " + a + " MIX 0";
+    // nothing plays, but something may still fade out: any lane's STOP ends that (#280)
+    for (const QString &c : out.isEmpty() ? numericKeys(channels) : QStringList()) {
+        const QStringList layers = numericKeys(channels.value(c).toObject().value("layers").toObject());
+        if (!layers.isEmpty())
+            return {"STOP " + c + "-" + layers.first() + " MIX 0"};
+    }
     return out;
 }
 
@@ -81,10 +87,8 @@ QStringList stopOrder(const QStringList &commands) {
     return out;
 }
 
-QString alongside(const QJsonObject &lane) { return isPreset(lane) ? " ALONGSIDE" : ""; }
-
-QString padCommand(const QString &state, const QString &addr, const QJsonObject &lane) {
-    return state == "playing" ? "STOP " + addr + " MIX 800" : "PLAY " + addr + alongside(lane);
+QString padCommand(const QString &state, const QString &addr) {
+    return state == "playing" ? "STOP " + addr + " MIX 800" : "PLAY " + addr;
 }
 
 bool resendsItself(const QString &command) {
@@ -92,66 +96,35 @@ bool resendsItself(const QString &command) {
     return re.match(command).hasMatch();
 }
 
-bool isPreset(const QJsonObject &lane) { return lane.value("pad").toBool(); }
-
-QString nextPresetAddr(const QJsonObject &channels) {
-    const QStringList chans = numericKeys(channels);
-    if (chans.isEmpty())
-        return {};
-    QString ch = chans.last();
-    for (const QString &c : chans) {
-        const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
-        if (std::any_of(layers.begin(), layers.end(), [](const QJsonValue &l) { return isPreset(l.toObject()); })) {
-            ch = c;
-            break;
-        }
+QList<Group> groups(const QJsonObject &channels) {
+    QList<Group> out;
+    for (const QString &c : numericKeys(channels)) {
+        const QString name = channels.value(c).toObject().value("name").toString();
+        out << Group{c.toInt(), name.isEmpty() ? "Channel " + c : name};
     }
-    const QStringList layers = numericKeys(channels.value(ch).toObject().value("layers").toObject());
-    return QString("%1-%2").arg(ch).arg(std::max(20, layers.isEmpty() ? 20 : layers.last().toInt() + 10));
+    return out;
 }
 
-QString nextPadAddr(const QJsonObject &channels) {
-    QString ch;
-    qsizetype most = -1;
-    for (const QString &c : numericKeys(channels)) {
-        const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
-        const qsizetype n = std::count_if(layers.begin(), layers.end(), [](const QJsonValue &l) { return !isPreset(l.toObject()); });
-        if (n > most) {
-            most = n;
-            ch = c;
-        }
-    }
-    if (ch.isEmpty())
+QString newLane(const QJsonObject &channels, int ch) {
+    const QString c = QString::number(ch);
+    if (!channels.contains(c))
         return {};
-    const QStringList layers = numericKeys(channels.value(ch).toObject().value("layers").toObject());
+    const QStringList layers = numericKeys(channels.value(c).toObject().value("layers").toObject());
     return QString("%1-%2").arg(ch).arg(layers.isEmpty() ? 10 : layers.last().toInt() + 10);
 }
 
-QString presetClip(const QJsonObject &lane) {
-    if (lane.isEmpty())
-        return {};
-    const QString bg = lane.value("background").toObject().value("clip").toString();
-    if (!bg.isEmpty())
-        return bg;
-    const QJsonArray h = lane.value("played").toArray();
-    if (!h.isEmpty())
-        return h.first().toObject().value("clip").toString();
-    return lane.value("foreground").toObject().value("clip").toString();
+QString laneBetween(const QJsonObject &channels, int ch, const QString &above, const QString &below) {
+    const QJsonObject layers = channels.value(QString::number(ch)).toObject().value("layers").toObject();
+    const int up = above.section('-', 1).toInt(), low = below.section('-', 1).toInt();
+    if (up > low) { // free places between the two: the middle; at the bottom one step down
+        const int n = low ? (up + low) / 2 : up > 10 ? up - 10 : up / 2;
+        if (n > low && n < up && !layers.contains(QString::number(n)))
+            return QString("%1-%2").arg(ch).arg(n);
+    }
+    return newLane(channels, ch);
 }
 
-QString presetCommand(const QJsonObject &lane, const QString &addr) {
-    const QJsonObject fg = lane.value("foreground").toObject();
-    if (!fg.isEmpty() && !fg.value("paused").toBool())
-        return "STOP " + addr + " MIX 800";
-    const QString clip = presetClip(lane);
-    return clip.isEmpty() ? QString() : "PLAY " + addr + " " + RcpLine::quote(clip) + " ALONGSIDE";
-}
-
-PadLayout padLayout(int h, int w, int rows, int presets) {
-    const int min = rows * SlotMin + (rows - 1) * PadGap, max = rows * SlotMax + (rows - 1) * PadGap;
-    const bool show = presets > 0 && h >= min + PadGap + PresetRow;
-    return {show, std::max(0, std::min(max, h - (show ? PadGap + PresetRow : 0))), std::max(4, w / PresetW)};
-}
+int padsHeight(int h, int rows) { return std::clamp(h, 0, rows * SlotMax + (rows - 1) * PadGap); }
 
 int sheetDefaultHeight(int windowHeight) { return windowHeight >= 800 ? 300 : 254; }
 
@@ -461,26 +434,8 @@ QString clockInPeriod(const QString &clock, const QJsonValue &period) {
 
 static bool has(const QString &n, const char *re) { return QRegularExpression(re).match(n).hasMatch(); }
 
-QPair<QString, QString> slotIcon(const QString &name) {
-    const QString n = name.toLower();
-    if (has(n, "away"))
-        return {"net", "acc"};
-    if (has(n, "goal|mål"))
-        return {"puck", "home"};
-    if (has(n, "pause|break|paus"))
-        return {"pause", "violet"};
-    if (has(n, "penalt|utvisning"))
-        return {"whistle", "pink"};
-    if (has(n, "power"))
-        return {"bolt", "yellow"};
-    if (has(n, "crowd|sfx|publik"))
-        return {"burst", "coral"};
-    if (has(n, "interm|warm|period"))
-        return {"loop", "ok"};
-    return {"tracks", "violet"};
-}
-
-QPair<QString, QString> presetIcon(const QString &name) {
+/// A sound effect by its name, else a song.
+static QPair<QString, QString> soundIcon(const QString &name) {
     const QString n = name.toLower();
     if (has(n, "horn|air"))
         return {"horn", has(n, "air") ? "yellow" : "home"};
@@ -497,9 +452,30 @@ QPair<QString, QString> presetIcon(const QString &name) {
     return {"tracks", "violet"};
 }
 
+QPair<QString, QString> slotIcon(const QString &name) {
+    const QString n = name.toLower();
+    if (has(n, "horn")) // a goal horn is a horn
+        return soundIcon(name);
+    if (has(n, "away"))
+        return {"net", "acc"};
+    if (has(n, "goal|mål"))
+        return {"puck", "home"};
+    if (has(n, "pause|break|paus"))
+        return {"pause", "violet"};
+    if (has(n, "penalt|utvisning"))
+        return {"whistle", "pink"};
+    if (has(n, "power"))
+        return {"bolt", "yellow"};
+    if (has(n, "crowd|sfx|publik"))
+        return {"burst", "coral"};
+    if (has(n, "interm|warm|period"))
+        return {"loop", "ok"};
+    return soundIcon(name);
+}
+
 QPair<QString, QString> lookOf(const QJsonObject &lane) {
     const QString name = lane.value("name").toString();
-    const auto [icon, color] = isPreset(lane) ? presetIcon(name) : slotIcon(name);
+    const auto [icon, color] = slotIcon(name);
     const QString own = lane.value("icon").toString(), col = lane.value("color").toString();
     return {own.isEmpty() ? icon : own, col.isEmpty() ? color : col};
 }
@@ -764,7 +740,7 @@ GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan
     for (const QJsonValue &v : file.value("lanes").toArray()) {
         const QJsonObject l = v.toObject();
         names.insert(l.value("lane").toString(), l.value("name").toString());
-        p.after << QJsonObject{{"name", l.value("name")}, {"icon", l.value("icon")}, {"color", l.value("color")}, {"pad", l.value("pad").toBool()}};
+        p.after << QJsonObject{{"name", l.value("name")}, {"icon", l.value("icon")}, {"color", l.value("color")}};
     }
     for (const QJsonValue &v : plan.value("removed").toArray())
         p.gone << v.toObject().value("lane").toString();

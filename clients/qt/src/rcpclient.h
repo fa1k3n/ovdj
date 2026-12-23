@@ -286,7 +286,7 @@ private:
     QHash<QString, qint64> m_clipLen;
     QHash<QString, Track> m_tracks;
     QHash<QString, Facts> m_facts;
-    QTimer m_factsSoon;
+    QTimer m_factsSoon, m_more;
     int m_tracksRev = 0;
     /// Streaming tracks an event named before they were known: asked about once.
     QSet<QString> m_asked;

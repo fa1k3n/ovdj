@@ -9,11 +9,10 @@ Item {
     id: v
     objectName: "view-gametype"
     readonly property var p: GameTypes.preview
-    readonly property var pads: RcpViews.lanes.filter(l => !l.pad)
-    readonly property var sounds: RcpViews.lanes.filter(l => l.pad)
+    readonly property var pads: RcpViews.lanes
     property string sel: ""
     readonly property var noPad: ({addr: "", name: "", icon: "music", color: "#839496", show: true, total: 0})
-    readonly property var pad: RcpViews.lanes.find(l => l.addr === sel) || pads[0] || sounds[0] || null
+    readonly property var pad: RcpViews.lanes.find(l => l.addr === sel) || pads[0] || null
     // "", "load" (the presets) or "save" (Save as)
     property string open: ""
     property bool taken: false
@@ -37,6 +36,7 @@ Item {
     function openLoad() { GameTypes.readPresets(); open = open === "load" ? "" : "load" }
     Connections {
         target: GameTypes
+        function onMoved(addr, to) { if (v.sel === addr) v.sel = to }
         function onAdded(addr) { v.pick(addr); name.forceActiveFocus(); name.selectAll() }
         function onSavedTo() { v.open = ""; v.taken = false }
     }
@@ -142,7 +142,7 @@ Item {
                                     Txt { width: parent.width; text: modelData.name + (modelData.current ? " · " + qsTr("loaded") : ""); px: 15; font.weight: Font.DemiBold; color: Rink.strong }
                                     Txt { width: parent.width; visible: text !== ""; text: modelData.description; px: 12; color: Rink.mute } }
                                 Txt { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; px: 12; color: Rink.mute
-                                      text: qsTr("%1 shortcuts · %2 songs").arg(modelData.pads + modelData.sounds).arg(modelData.songs) }
+                                      text: qsTr("%1 shortcuts · %2 songs").arg(modelData.pads).arg(modelData.songs) }
                                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                             onClicked: { v.open = ""; GameTypes.loadFile(modelData.file) } }
                             }
@@ -177,11 +177,11 @@ Item {
                         Txt { visible: v.p.kind === "preview"; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("The shortcuts after") }
                         Flow { visible: v.p.kind === "preview"; width: parent.width; spacing: 8
                             Repeater { model: v.p.after || []
-                                LaneChip { required property var modelData; name: modelData.name; icon: modelData.icon; tint: modelData.color; pad: modelData.pad; added: true } } }
+                                LaneChip { required property var modelData; name: modelData.name; icon: modelData.icon; tint: modelData.color; added: true } } }
                         Txt { visible: v.p.kind === "preview" && (v.p.gone || []).length > 0; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("Gone") }
                         Flow { visible: v.p.kind === "preview" && (v.p.gone || []).length > 0; width: parent.width; spacing: 8
                             Repeater { model: v.p.gone || []
-                                LaneChip { required property var modelData; name: modelData.name; icon: modelData.icon; tint: modelData.color; pad: modelData.pad; gone: true } } }
+                                LaneChip { required property var modelData; name: modelData.name; icon: modelData.icon; tint: modelData.color; gone: true } } }
                         Txt { objectName: "gametype-missing"; visible: (v.p.missing || []).length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.warn
                               text: {
                                   const n = (v.p.missing || []).length
@@ -205,27 +205,32 @@ Item {
                     }
                 }
 
-                // the pads
+                // the pads, under the headings of their groups (#264)
                 Item { width: parent.width; height: 18
-                    Txt { text: qsTr("Shortcuts"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
+                    Txt { objectName: "gt-rule"; text: qsTr("Lanes in the same group take turns. Groups play together."); px: 13; color: Rink.mute }
                     Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("Shown"); px: 12; color: Rink.mute } }
-                Column { width: parent.width; spacing: 2
-                    Repeater { model: Rows { of: v.pads.length } // by place: a change of the pads never rebuilds the rows, so a drag goes on
-                        GameTypePadRow { required index; width: col.width; pad: v.pads[index] || v.noPad; count: v.pads.length
-                                         selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) } } }
-                Row { spacing: 8
-                    Btn { objectName: "gt-addpad"; height: 32; size: 13; text: qsTr("+ Add shortcut"); enabled: Rcp.connected; onClicked: GameTypes.addPad(false) }
-                    Btn { objectName: "gt-arrange"; height: 32; size: 13; text: qsTr("Arrange In-game…"); enabled: Rcp.connected; onClicked: { v.commitName(); GameTypes.arrange() } } }
-                Item { width: parent.width; height: 18
-                    Txt { text: qsTr("Sound effects"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
-                    Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("One sound each"); px: 12; color: Rink.mute } }
-                Column { width: parent.width; spacing: 2
-                    Repeater { model: Rows { of: v.sounds.length } // by place: a change of the pads never rebuilds the rows, so a drag goes on
-                        GameTypePadRow { required index; width: col.width; pad: v.sounds[index] || v.noPad; count: v.sounds.length
-                                         selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) } } }
-                Btn { objectName: "gt-addsound"; height: 32; size: 13; text: qsTr("+ Add sound effect"); enabled: Rcp.connected; onClicked: GameTypes.addPad(true) }
+                Item {
+                    id: board
+                    width: parent.width; height: places.now.height
+                    property var lifted: null // the row in the hand
+                    LaneGroups { id: places; groups: RcpViews.groups; rowH: 46; space: 2; lifted: board.lifted ? { addr: board.lifted.pad.addr, dy: board.lifted.dy } : null }
+                    Repeater {
+                        model: Rows { of: RcpViews.groups.length }
+                        GroupHead { required property int index
+                            named: "gt"; group: RcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                            y: places.now.heads[index] || 0; width: board.width; lit: !!places.landing && places.landing.ch === group.ch
+                            adds: index ? qsTr("+ Add sound effect") : qsTr("+ Add shortcut")
+                            onAdd: { v.commitName(); GameTypes.addLane(group.ch, qsTr("New shortcut")) } }
+                    }
+                    Repeater {
+                        model: Rows { of: v.pads.length } // by place: a change of the pads never rebuilds the rows, so a drag goes on
+                        GameTypePadRow { required property int index; width: board.width; pad: v.pads[index] || v.noPad; view: board; groups: places
+                                         selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) }
+                    }
+                }
+                Btn { objectName: "gt-arrange"; height: 32; size: 13; text: qsTr("Arrange In-game…"); enabled: Rcp.connected; onClicked: { v.commitName(); GameTypes.arrange() } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it.") }
+                      text: qsTr("A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it, also to another group.") }
             }
         }
     }
@@ -235,7 +240,7 @@ Item {
         id: padPanel
         anchors.left: padsPanel.right; anchors.leftMargin: 14; anchors.right: parent.right
         height: parent.height
-        title: v.pad && v.pad.pad ? qsTr("Sound effect") : qsTr("Shortcut")
+        title: qsTr("Shortcut")
         accent: v.pad ? Rink.lane(v.pad.color) : Rink.acc
         Txt { visible: !v.pad; text: qsTr("No shortcuts yet: load a game type, or add a shortcut."); color: Rink.mute; px: 13 }
         Flickable {
@@ -280,9 +285,9 @@ Item {
                             RcpIcon { anchors.centerIn: parent; name: modelData; size: 20; color: parent.on ? Rink.strong : Rink.ink }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { v.commitName(); GameTypes.setIcon(ed.addr, modelData) } } } } }
 
-                // how it plays (a sound effect just plays its sound)
+                // how it plays
                 Column {
-                    visible: !!v.pad && !v.pad.pad
+                    visible: !!v.pad
                     width: parent.width; spacing: 10
                     HandOverSetup { id: goes; width: parent.width; addr: v.pad ? v.pad.addr : ""; named: "gt" }
                     // one that goes over to another does that at the end of its song
@@ -309,7 +314,7 @@ Item {
 
                 // its songs
                 Item { width: parent.width; height: 18
-                    Txt { text: v.pad && v.pad.pad ? qsTr("Its sound") : qsTr("Songs loaded with this shortcut"); px: 12; color: Rink.mute } }
+                    Txt { text: qsTr("Songs loaded with this shortcut"); px: 12; color: Rink.mute } }
                 Field { id: find; objectName: "gt-find"; width: parent.width; placeholderText: qsTr("Search the music folder, or paste a Spotify link")
                         readonly property bool link: /^(http|spotify:)/i.test(text.trim())
                         onAccepted: {

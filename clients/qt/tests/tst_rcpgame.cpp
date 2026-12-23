@@ -21,8 +21,8 @@ static const char *Channels = R"({
    "60":{"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","position":86000,"length":198000,"paused":false},"suspended":null,"background":null,"waiting":[],"played":[]}}},
  "2":{"duck":1.0,"output":{"state":"ok","error":null},"layers":{
    "10":{"name":"Crowd SFX","foreground":null,"suspended":null,"background":{"clip":"sfx/crowd"},"waiting":[],"played":[]},
-   "30":{"name":"Air horn","pad":true,"foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"sfx/air horn"}]},
-   "20":{"name":"Goal horn","pad":true,"foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
+   "30":{"name":"Air horn","foreground":null,"suspended":null,"background":null,"waiting":[],"played":[{"clip":"sfx/air horn"}]},
+   "20":{"name":"Goal horn","foreground":null,"suspended":null,"background":{"clip":"sfx/goal-horn"},"waiting":[],"played":[]}}}})";
 static const char *Match = R"({"on":true,"game":"1195846","ovr":true,"connected":true,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
  "score":{"home":2,"away":1},"period":2,"clock":"32:47","final":false,"last_update":null,
  "penalties":[{"team":"HAM","side":"away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]})";
@@ -153,9 +153,9 @@ private slots:
         delete fake;
     }
 
-    void padsAndPresetsFromTheLanes() {
-        // slot pads: channel by channel, the highest layer first; the first is wide
-        QCOMPARE(keys(game->pads()), QStringList({"pad:1-60", "pad:1-50", "pad:1-20", "pad:2-10"}));
+    void padsFromTheLanes() {
+        // group by group, the highest layer first; the first is wide. Sound effects are shortcuts as the others (#264)
+        QCOMPARE(keys(game->pads()), QStringList({"pad:1-60", "pad:1-50", "pad:1-20", "pad:2-30", "pad:2-20", "pad:2-10"}));
         QVariantMap home = game->pads()->get(0);
         QCOMPARE(home.value("st").toString(), "playing");
         QCOMPARE(home.value("title").toString(), "Rock The Rink");
@@ -165,10 +165,7 @@ private slots:
         // a lane's own colour and icon (#49, #65)
         QCOMPARE(game->pads()->get(2).value("icon").toString(), "star");
         QCOMPARE(game->pads()->get(2).value("color").toString(), "#4a7bd0");
-        // sound-effect pads: the lanes set PAD ON (not by channel), in layer order; one has no cue but played before
-        QCOMPARE(keys(game->presets()), QStringList({"pad:2-20", "pad:2-30"}));
-        QCOMPARE(game->presets()->get(1).value("song").toString(), "sfx/air horn");
-        QCOMPARE(game->presets()->get(1).value("len").toString(), "0:02");
+        QCOMPARE(game->pads()->get(4).value("icon").toString(), "horn");
         // now playing: the top lane that plays
         QCOMPARE(game->now().value("title").toString(), "Rock The Rink");
         QCOMPARE(game->now().value("lane").toString(), "Home goal");
@@ -179,16 +176,15 @@ private slots:
     /// DC-53: the operator's own order, and pads left out; what covers what is the server's all the same.
     void thePadsInTheOperatorsOrderWithoutTheHidden() {
         game->setPadView({"2-10", "1-20", "2-30", "9-90"}, {"1-50", "2-20"});
-        // those the order does not have come after
-        QCOMPARE(keys(game->pads()), QStringList({"pad:2-10", "pad:1-20", "pad:1-60"}));
-        QCOMPARE(keys(game->presets()), QStringList({"pad:2-30"}));
+        // within their groups; those the order does not have come after
+        QCOMPARE(keys(game->pads()), QStringList({"pad:1-20", "pad:1-60", "pad:2-10", "pad:2-30"}));
         QCOMPARE(game->now().value("lane").toString(), "Home goal");
         QStringList all;
         for (const RcpGame::LaneAt &l : game->orderedLanes())
             all << l.addr;
-        QCOMPARE(all, QStringList({"2-10", "1-20", "1-60", "1-50", "2-30", "2-20"}));
+        QCOMPARE(all, QStringList({"1-20", "1-60", "1-50", "2-10", "2-30", "2-20"}));
         game->setPadView({}, {});
-        QCOMPARE(keys(game->pads()), QStringList({"pad:1-60", "pad:1-50", "pad:1-20", "pad:2-10"}));
+        QCOMPARE(keys(game->pads()), QStringList({"pad:1-60", "pad:1-50", "pad:1-20", "pad:2-30", "pad:2-20", "pad:2-10"}));
     }
 
     void tapsSendWhatThePadSays() {
@@ -196,10 +192,8 @@ private slots:
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));
         game->tapPad("1-50");
         QVERIFY(gotCommand("PLAY 1-50"));
-        game->tapPad("2-10"); // a slot pad on channel 2: a plain PLAY (only PAD lanes mix, #65)
+        game->tapPad("2-10"); // another group: it plays with the music
         QVERIFY(gotCommand("PLAY 2-10"));
-        game->tapPreset("2-30"); // its one sound by name, so the cue stays
-        QVERIFY(gotCommand("PLAY 2-30 \"sfx/air horn\" ALONGSIDE"));
         game->pauseResume();
         QVERIFY(gotCommand("PAUSE 1-60"));
     }
@@ -224,6 +218,11 @@ private slots:
         QVERIFY(gotCommand("PLAY 1-60"));
         QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 2000);
         QVERIFY(game->leaving("1-60").isEmpty());
+        // silent sooner than its END said: Stop now (#280)
+        fake->push("END", QString(R"({"seq":3,"layer":"1-60","clip":"%1","reason":"STOPPED","fade":8000})").arg(song));
+        QTRY_COMPARE(pad().value("st").toString(), "playing");
+        fake->push("HUSH", R"({"seq":4,"fade":0})");
+        QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 1000);
     }
 
     /// DC-95: with a microphone Announce is held, and the server lowers the music; without one, or when it is not ready, as ever.
@@ -317,6 +316,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return game->handover().value("can").toBool(); }, 2000));
         QCOMPARE(game->events()->count(), events); // no event of the match
         QCOMPARE(game->handover().value("says").toString(), "To Break music, on the beat");
+        QVERIFY(QTest::qWaitFor([&] { return !game->pads()->get(0).value("then").toString().isEmpty(); }, 2000)); // shown soon after (#278)
         const QVariantMap goal = game->pads()->get(0), rest = game->pads()->get(2);
         QCOMPARE(goal.value("then").toString(), "Break music");
         QCOMPARE(goal.value("beat").toBool(), true);
@@ -370,6 +370,27 @@ private slots:
         QCOMPARE(refused.first().value(0).toString(), "pad:1-10");
     }
 
+    // DC-26 (#278): a flood of events is shown a few times, never once for each; all it tells is there at the end, and the lanes
+    // are read again while it goes on.
+    void aFloodOfEventsIsShownTogether() {
+        QSignalSpy shown(game, &RcpGame::changed);
+        const QString state = QString::fromUtf8(QJsonDocument(QJsonObject{{"channels", fake->channels}}).toJson(QJsonDocument::Compact));
+        for (int i = 0; i < 300; ++i) {
+            fake->push("STATE", state);
+            fake->push("MIXER", QString(R"({"channel":1,"property":"DUCK","level":%1})").arg(i == 299 ? 0.25 : 1.0));
+        }
+        QVERIFY(QTest::qWaitFor([&] { return game->announce().value("on").toBool(); }, 5000));
+        QVERIFY2(shown.count() < 100, qPrintable(QString::number(shown.count())));
+        const qsizetype before = fake->commands().count("INFO");
+        for (int i = 0; i < 60; ++i) { // closer together than the pause before the lanes are read
+            fake->push("LOADBG", R"({"layer":"1-20","clip":"pause/organ"})");
+            QTest::qWait(10);
+        }
+        QVERIFY(fake->commands().count("INFO") > before);
+        fake->push("MIXER", R"({"channel":1,"property":"DUCK","level":1})");
+        QVERIFY(QTest::qWaitFor([&] { return !game->announce().value("on").toBool(); }, 2000));
+    }
+
     void updatesKeepTheRows() {
         const int made = game->pads()->created();
         // the server's state again and again (#12): the pads stay the same rows
@@ -380,7 +401,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return fake->commands().count("INFO") >= 1; }, 2000));
         QTest::qWait(150);
         QCOMPARE(game->pads()->created(), made);
-        QCOMPARE(game->pads()->count(), 4);
+        QCOMPARE(game->pads()->count(), 6); // Effects' three too (#264)
     }
 
     void theGameSheet() {

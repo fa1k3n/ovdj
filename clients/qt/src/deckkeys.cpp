@@ -63,7 +63,6 @@ QString Lane::clip() const {
     return waiting.value(0);
 }
 
-QString Lane::presetClip() const { return RcpRules::presetClip(json); }
 
 static std::optional<Song> song(const QJsonValue &v) {
     if (!v.isObject())
@@ -117,7 +116,6 @@ State State::from(const QJsonObject &channels) {
             x.played = clips(o.value("played"));
             x.color = Deck::color(o.value("color").toString());
             x.icon = Deck::icon(o.value("icon").toString());
-            x.pad = o.value("pad").toBool();
             st.lanes << x;
         }
     }
@@ -181,7 +179,7 @@ const Model &model(const QString &id) {
 
 QString fnName(const QString &fn) {
     static const QHash<QString, QString> names{
-        {"", "Nothing"},          {"pad", "Shortcut"},     {"sfx", "Sound-effect shortcut"}, {"stop-music", "Stop music"},
+        {"", "Nothing"},          {"pad", "Shortcut"},     {"stop-music", "Stop music"},
         {"stop-now", "Stop now"}, {"pause", "Pause"},      {"announce", "Announce"},         {"now-lane", "Now playing"},
         {"now-title", "Title"},   {"now-left", "Time left"}, {"commands", "Commands"},
         {"headphones", "Headphones"}, {"hand-over", "Hand over"}};
@@ -209,6 +207,8 @@ QJsonObject Binding::json() const {
 
 Binding Binding::from(const QJsonObject &o) {
     Binding b(o.value("fn").toString());
+    if (b.fn == "sfx") // from before the sound effects were shortcuts as the others (#264)
+        b.fn = "pad";
     if (!Fns.contains(b.fn))
         return {};
     b.name = o.value("name").toString();
@@ -236,7 +236,7 @@ Bindings standard(int cols, int rows) {
         // the Pedal's three, pressed without looking: Stop music never beside Pause
         fns = cols == 3 ? QStringList{"pause", "announce", "stop-music"} : steering(cols);
     } else {
-        fns = QStringList(cols, "pad") + steering(cols) + QStringList(cols * (rows - 2), "sfx");
+        fns = QStringList(cols, "pad") + steering(cols) + QStringList(cols * (rows - 2), "pad");
     }
     return Bindings(fns.begin(), fns.end());
 }
@@ -246,20 +246,17 @@ Bindings fromBefore(const QString &id, const QStringList &saved) {
         return {};
     Bindings out;
     for (const QString &f : saved)
-        out << Binding(Fns.contains(f) && f != "commands" ? f : QString());
+        out << (f == "commands" ? Binding() : Binding::from({{"fn", f}}));
     return out;
 }
 
 QStringList pads(const State &st, const Bindings &layoutIn) {
     const Bindings layout = layoutIn.isEmpty() ? standard() : layoutIn;
     QStringList k(layout.size());
-    QList<int> order, more;
-    for (int i = 0; i < layout.size(); ++i) {
+    QList<int> keys;
+    for (int i = 0; i < layout.size(); ++i)
         if (layout[i].fn == "pad")
-            order << i;
-        else if (layout[i].fn == "sfx")
-            more << i;
-    }
+            keys << i;
     QList<const Lane *> all;
     if (st.shown) {
         for (const QString &addr : *st.shown)
@@ -268,35 +265,12 @@ QStringList pads(const State &st, const Bindings &layoutIn) {
     } else {
         all = st.sorted();
     }
-    // the lane pads on the pad keys, then on the sound-effect keys; then the sound-effect pads
-    QList<int> keys = order + more;
-    int next = 0;
-    for (const Lane *l : all) {
-        if (l->pad)
-            continue;
-        if (next == keys.size())
-            return k;
-        k[keys[next++]] = l->addr();
-    }
-    QList<const Lane *> presets;
-    for (const Lane *l : all)
-        if (l->pad)
-            presets << l;
-    if (!st.shown)
-        std::sort(presets.begin(), presets.end(), [](const Lane *a, const Lane *b) { return a->ch != b->ch ? a->ch < b->ch : a->layer < b->layer; });
-    // never on a pad key: those are the lanes'
-    int at = std::max(0, int(next - order.size()));
-    for (const Lane *l : presets) {
-        if (at >= more.size())
-            break;
-        k[more[at++]] = l->addr();
-    }
+    for (int i = 0; i < std::min(keys.size(), all.size()); ++i)
+        k[keys[i]] = all[i]->addr();
     return k;
 }
 
 QString padCommand(const Lane &l) {
-    if (l.pad)
-        return RcpRules::presetCommand(l.json, l.addr());
     switch (l.state()) {
     case LaneState::Playing:
         return "STOP " + l.addr() + " MIX 800";
@@ -351,29 +325,8 @@ QStringList action(const View &v, int key) {
     return {};
 }
 
-QPair<QString, QString> laneLook(const QString &name) {
-    const QString n = name.toLower();
-    auto has = [&](std::initializer_list<const char *> ws) {
-        return std::any_of(ws.begin(), ws.end(), [&](const char *w) { return n.contains(QString::fromUtf8(w)); });
-    };
-    if (has({"away"}))
-        return {"goal", "away"};
-    if (has({"goal", "mål"}))
-        return {"goal", "home"};
-    if (has({"pause", "break", "paus"}))
-        return {"pause", "pause"};
-    if (has({"penalt", "utvisning"}))
-        return {"whistle", "pen"};
-    if (has({"power"}))
-        return {"pp", "warn"};
-    if (has({"crowd", "sfx", "publik"}))
-        return {"puck", "warm"};
-    if (has({"interm", "warm", "period"}))
-        return {"zamboni", "ok"};
-    return {"play", "acc"};
-}
-
-QPair<QString, QString> presetLook(const QString &name) {
+/// A sound effect by its name, else a song.
+static QPair<QString, QString> soundLook(const QString &name) {
     const QString n = name.toLower();
     auto has = [&](std::initializer_list<const char *> ws) {
         return std::any_of(ws.begin(), ws.end(), [&](const char *w) { return n.contains(QString::fromUtf8(w)); });
@@ -390,11 +343,35 @@ QPair<QString, QString> presetLook(const QString &name) {
         return {"whistle", "pen"};
     if (has({"siren"}))
         return {"auto", "ok"};
-    return {"play", "pause"};
+    return {"play", "acc"};
+}
+
+QPair<QString, QString> laneLook(const QString &name) {
+    const QString n = name.toLower();
+    auto has = [&](std::initializer_list<const char *> ws) {
+        return std::any_of(ws.begin(), ws.end(), [&](const char *w) { return n.contains(QString::fromUtf8(w)); });
+    };
+    if (has({"horn"})) // a goal horn is a horn
+        return soundLook(name);
+    if (has({"away"}))
+        return {"goal", "away"};
+    if (has({"goal", "mål"}))
+        return {"goal", "home"};
+    if (has({"pause", "break", "paus"}))
+        return {"pause", "pause"};
+    if (has({"penalt", "utvisning"}))
+        return {"whistle", "pen"};
+    if (has({"power"}))
+        return {"pp", "warn"};
+    if (has({"crowd", "sfx", "publik"}))
+        return {"puck", "warm"};
+    if (has({"interm", "warm", "period"}))
+        return {"zamboni", "ok"};
+    return soundLook(name);
 }
 
 QPair<QString, QString> look(const Lane &l) {
-    const auto [i, c] = l.pad ? presetLook(l.name) : laneLook(l.name);
+    const auto [i, c] = laneLook(l.name);
     return {l.icon.value_or(i), l.color.value_or(c)};
 }
 
@@ -415,20 +392,6 @@ static QString leftText(const State &st, const QString &addr) {
 static Face padFace(const State &st, const Lane &l) {
     const auto [icon, color] = look(l);
     const QString left = leftText(st, l.addr());
-    if (l.pad) {
-        Face f = face(l.name.isEmpty() ? "Sound" : l.name, icon, color);
-        const bool on = l.foreground && !l.foreground->paused;
-        const QString clip = l.presetClip();
-        f.lit = on;
-        if (on)
-            f.sub = left.isEmpty() ? "Playing" : left + " left";
-        else if (!clip.isEmpty())
-            f.sub = l.cue && l.cue->second > 0 ? mmss(l.cue->second / 1000.0) : QString();
-        else
-            f.sub = "No sound set";
-        f.gray = !on && clip.isEmpty();
-        return f;
-    }
     Face f = face(l.name.isEmpty() ? "Shortcut" : l.name, icon, color);
     const LaneState shown = l.leaving && !l.foreground ? LaneState::Playing : l.state();
     switch (shown) {
@@ -466,7 +429,7 @@ QList<Face> faces(const View &v) {
     k["stop-music"].gray = idle;
     k["stop-now"] = face("Stop now", "", "danger");
     k["stop-now"].sub = "No fade";
-    k["stop-now"].gray = idle;
+    k["stop-now"].gray = RcpRules::stopNowCommands(st.channels).isEmpty(); // it ends a fade that is still heard too (#280)
     const RcpRules::HandOver over = RcpRules::handsOver(st.channels);
     k["hand-over"] = face("Hand over", over.onBeat ? "beat" : "handover", "acc");
     k["hand-over"].sub = over.can ? (over.onBeat ? "Beat · " : over.beat || over.n ? "Fade · " : "To ") + over.name

@@ -35,6 +35,8 @@ origins = []
 # no sound device, and says so to every screen.
 #
 #   id       1 and up, each once
+#   name     what the screens call it: the heading over its lanes. Lanes in the same group take turns; groups play
+#            together. Left out: "Channel 1". A group more is a [[channel]] more
 #   output   the sound output by name: "default" is the system's; `ovdj --list-outputs` lists the others
 #            (put the id, the first word, here: it stays the same over reboots and re-plugging)
 #   outputs  instead of output, several: the channel's mix goes to each, e.g. a Scarlett and a muted standby:
@@ -48,10 +50,12 @@ origins = []
 #   mono     true: both sides of a song to one, for a PA that takes one cable (default false)
 [[channel]]
 id = 1
+name = "Music"
 output = "default"
 
 [[channel]]
 id = 2
+name = "Effects"
 output = "default"
 
 # The operator's headphones (PFL on a mixing desk): songs, and what the lanes play, are listened to there before the arena

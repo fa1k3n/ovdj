@@ -850,6 +850,14 @@ impl Hub {
             cmd => match self.core.apply(&cmd, now) {
                 Ok((reply, f)) => {
                     *fx = f;
+                    if let Command::Lane(LaneOp::Move(from, to)) = &cmd {
+                        if from != to {
+                            // the whole state says all of the lane there; nothing of it before that, no screen knows it yet
+                            let there = Some(Value::from(to.to_string()));
+                            fx.events.retain(|e| e.body.get("layer") != there.as_ref());
+                            self.whole(now, fx);
+                        }
+                    }
                     reply_lines(name, reply)
                 }
                 Err(code) => {
@@ -1030,12 +1038,7 @@ impl Hub {
                 for clip in loaded.learn {
                     out.jobs.push(Job { client: id, req: None, name: "GAMETYPE".into(), op: JobOp::Learn(clip) });
                 }
-                let mut st = match self.core.info(None, now) {
-                    Ok(Value::Object(m)) => m,
-                    _ => Map::new(),
-                };
-                self.game.state(&mut st);
-                fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
+                self.whole(now, fx);
                 let mut said = json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing});
                 said.as_object_mut().expect("an object").extend(loaded.plan);
                 Ok(said)
@@ -1048,6 +1051,16 @@ impl Hub {
         !self.core.playing().is_empty()
     }
 
+    /// Every screen gets the whole state again.
+    fn whole(&self, now: u64, fx: &mut Fx) {
+        let mut st = match self.core.info(None, now) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        };
+        self.game.state(&mut st);
+        fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
+    }
+
     /// Put a show in place of the one running (nothing plays): the screens get the whole state again as `STATE`,
     /// and `MATCHINFO`.
     fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx) {
@@ -1056,12 +1069,7 @@ impl Hub {
         fx.audio.extend(state::apply_show(&mut self.core, show));
         fx.events.extend(state::apply_match(&mut self.game, &show.match_));
         self.manual = show.match_.clone();
-        let mut st = match self.core.info(None, now) {
-            Ok(Value::Object(m)) => m,
-            _ => Map::new(),
-        };
-        self.game.state(&mut st);
-        fx.events.push(Event { name: "STATE", topic: Topic::State, body: st });
+        self.whole(now, fx);
         fx.events.push(self.game.info_event());
     }
 
@@ -1762,7 +1770,7 @@ mod tests {
         assert_eq!(lines(&out), ["401 STOP ERROR"]);
         assert!(out.audio.is_empty(), "the song plays on");
         let out = h.line(id, "STOP 1-60", 2_000);
-        assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
+        assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }, Audio::Hush { fade: 0 }]);
     }
 
     /// Requirements: RP-59.
