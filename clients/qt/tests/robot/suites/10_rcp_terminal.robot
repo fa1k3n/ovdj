@@ -1,12 +1,12 @@
 *** Settings ***
-Documentation     The client's RCP connection and the hidden RCP terminal, against a real ovdj.
+Documentation     The client's RCP connection and the hidden RCP terminal, against a real ovdj-engine.
 Resource          ../resources/common.resource
-Suite Setup       Start Puckspin With RCP
-Suite Teardown    Stop Puckspin
+Suite Setup       Start OV DJ Desktop With RCP
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start Puckspin With RCP
+Start OV DJ Desktop With RCP
     Start RCP Server
     Start Client    --rcp-terminal
     Client Should Be Connected

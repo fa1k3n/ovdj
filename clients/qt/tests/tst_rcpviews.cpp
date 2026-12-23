@@ -170,9 +170,9 @@ class TestRcpViews : public QObject {
 private slots:
     void initTestCase() { QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path()); }
     void init() {
-        QFile::remove(dir.path() + "/puckspin/desktop.ini");
+        QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         QDir(presets()).removeRecursively();
-        qputenv("PUCKSPIN_PRESETS", presets().toUtf8());
+        qputenv("OVDJ_PRESETS", presets().toUtf8());
         fake = new FakeServer;
         client = new RcpClient;
         client->setName("desktop-test");
@@ -942,7 +942,7 @@ private slots:
     void theVenuesSongsAreSavedToAStick() {
         QTemporaryDir plugged;
         QVERIFY(QDir(plugged.path()).mkdir("DJ STICK"));
-        qputenv("PUCKSPIN_STICKS", plugged.path().toUtf8());
+        qputenv("OVDJ_STICKS", plugged.path().toUtf8());
         const QString stick = plugged.path() + "/DJ STICK";
         {
             RcpVenues venues(client);
@@ -977,7 +977,7 @@ private slots:
             QCOMPARE(saved.size(), 2);
         }
         QCOMPARE(RcpVenues(client).venue(), "Rink 1/2");
-        qunsetenv("PUCKSPIN_STICKS");
+        qunsetenv("OVDJ_STICKS");
     }
 
     /// DC-83: a venue's songs are among the songs, what it lacks is marked, and the DJ picks the track a song is heard by.
@@ -1029,7 +1029,7 @@ private slots:
     void aPlanGoesByAStick() {
         QTemporaryDir plugged;
         QVERIFY(QDir(plugged.path()).mkdir("S"));
-        qputenv("PUCKSPIN_STICKS", plugged.path().toUtf8());
+        qputenv("OVDJ_STICKS", plugged.path().toUtf8());
         const QString was = types->file();
         types->saveCopy("Final: 3", plugged.path() + "/S");
         const QString path = plugged.path() + "/S/Final 3.json";
@@ -1051,14 +1051,14 @@ private slots:
         types->cancel();
         venues.checked("own/horn");
         QVERIFY(gotCommand("POINTS own/horn CHECKED"));
-        qunsetenv("PUCKSPIN_STICKS");
+        qunsetenv("OVDJ_STICKS");
     }
 
     /// DC-83: the lists on a stick are found by what they say they are.
     void aVenuesListIsReadFromAStick() {
         QTemporaryDir plugged;
         QVERIFY(QDir(plugged.path()).mkdir("S"));
-        qputenv("PUCKSPIN_STICKS", plugged.path().toUtf8());
+        qputenv("OVDJ_STICKS", plugged.path().toUtf8());
         const auto put = [&](const QString &name, const QByteArray &text) {
             QFile f(plugged.path() + "/S/" + name);
             QVERIFY(f.open(QIODevice::WriteOnly));
@@ -1080,7 +1080,7 @@ private slots:
         QCOMPARE(RcpVenues::age(now.toSecsSinceEpoch() - 60, now), "made today");
         QCOMPARE(RcpVenues::age(now.addSecs(-2 * 3600).toSecsSinceEpoch(), now), "made yesterday");
         QCOMPARE(RcpVenues::age(now.addDays(-3).toSecsSinceEpoch(), now), "made 3 days ago");
-        qunsetenv("PUCKSPIN_STICKS");
+        qunsetenv("OVDJ_STICKS");
     }
 
     /// DC-54: changed since it was saved, and saved again.

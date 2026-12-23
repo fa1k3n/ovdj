@@ -17,7 +17,9 @@ use std::process::{Child, Command, Stdio};
 use serde::{Deserialize, Serialize};
 
 /// The player page; the server serves it.
-pub const PAGE: &str = include_str!("player.html");
+pub fn page() -> String {
+    include_str!("player.html").replace("%PRODUCT%", ovdj_names::PRODUCT)
+}
 
 /// Server to page, one JSON object per WebSocket message.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -68,7 +70,7 @@ pub enum FromPage {
 
 /// The browser that runs the player.
 pub fn find() -> Option<PathBuf> {
-    if let Some(b) = std::env::var_os("PUCKSPIN_BROWSER") {
+    if let Some(b) = std::env::var_os("OVDJ_BROWSER") {
         return Some(PathBuf::from(b));
     }
     let names: &[&str] = if cfg!(windows) { &["firefox.exe"] } else { &["firefox"] };

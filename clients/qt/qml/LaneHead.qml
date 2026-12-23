@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // What a lane is held by: its name, and its empty part (#165). A click chooses the lane and a drag moves it up or down, the
 // others making room. `view` has `lifted` (the lane in the hand) and `hand` (where that is, in the view), `binned` (it is over

@@ -1,4 +1,4 @@
-// puckspin: the Qt controller of the OV DJ server (ovdj), over RCP.
+// ovdj-desktop: the desktop app for OV DJ Engine (ovdj-engine), over RCP.
 
 #include "automation.h"
 #include "spotifycatcher.h"
@@ -17,6 +17,7 @@
 #include "rcplog.h"
 #include "settings.h"
 #include "streamdeck.h"
+#include "names.h"
 #include "util.h"
 
 #include <QCommandLineParser>
@@ -30,20 +31,19 @@
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    app.setOrganizationName("puckspin");
+    app.setOrganizationName("ovdj-desktop");
     app.setApplicationName("desktop");
-    app.setApplicationDisplayName("Puckspin");
-    // the window belongs to puckspin.desktop: its icon in the task switcher and the dock (Wayland app id)
-    app.setDesktopFileName("puckspin");
+    app.setApplicationDisplayName(Names::desktop());
+    // the window belongs to ovdj-desktop.desktop: its icon in the task switcher and the dock (Wayland app id)
+    app.setDesktopFileName("ovdj-desktop");
     app.setApplicationVersion(PROJECT_VERSION_STRING);
-    app.setWindowIcon(QIcon(":/assets/puckspin-256.png"));
-    // the files of the old name, once (#136), before anything reads them
-    for (const QString &m : moveFromRinkDJ(settingsFolder(),
-                                           QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)))
-        qInfo("moved %s (RinkDJ is now Puckspin)", qPrintable(m));
+    app.setWindowIcon(QIcon(":/assets/ovdj-256.png"));
+    // the files of the old names, once (#136, #254), before anything reads them
+    for (const QString &m : moveOldNames(settingsFolder(), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)))
+        qInfo("moved %s (this is %s now)", qPrintable(m), qPrintable(Names::desktop()));
 
     QCommandLineParser cli;
-    cli.setApplicationDescription("Puckspin: the desktop controller of the OV DJ server (RCP)");
+    cli.setApplicationDescription(Names::desktop() + ": the desktop controller of the engine (RCP)");
     cli.addHelpOption();
     cli.addVersionOption();
     QCommandLineOption autoOpt("automation", "Let tests drive the client from 127.0.0.1 on this port.", "port");
@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
 
     Settings settings;
     Util util;
+    Names names;
     // the browser comes back from the Spotify sign in to 127.0.0.1:8898: pass it on to the server (SP-03)
     SpotifyCatcher catcher;
     if (cli.isSet(autoOpt))
@@ -82,7 +83,7 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
-    rcp.setPairingFile(settingsFolder() + "/puckspin/paired.json");
+    rcp.setPairingFile(settingsFolder() + "/ovdj-desktop/paired.json");
     rcp.setAddress(rcpAddress);
     if (!settings.rcpName().isEmpty())
         rcp.setName(settings.rcpName());
@@ -109,21 +110,22 @@ int main(int argc, char **argv) {
     // Settings › Server: another RCP server
     QObject::connect(&settings, &Settings::rcpAddressChanged, &rcp, [&] { rcp.setAddress(settings.rcpAddress()); });
 
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "AppSettings", &settings);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Util", &util);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Rcp", &rcp);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "StreamDeck", &deck);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpLog", &rcpView);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpCompletion", &completer);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpGame", &rcpGame);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpViews", &rcpViews);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "DeskSound", &deskSound);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "GameTypes", &gameTypes);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Venues", &venues);
-    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Admin", &admin);
-    qmlRegisterType<SoundLandscape>("Puckspin.Core", 1, 0, "SoundLandscape");
-    qmlRegisterType<LevelMeter>("Puckspin.Core", 1, 0, "LevelMeter");
-    qmlRegisterUncreatableType<KeyedModel>("Puckspin.Core", 1, 0, "KeyedModel", "made by RcpGame");
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "AppSettings", &settings);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Util", &util);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Names", &names);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Rcp", &rcp);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "StreamDeck", &deck);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpLog", &rcpView);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpCompletion", &completer);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpGame", &rcpGame);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpViews", &rcpViews);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "DeskSound", &deskSound);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameTypes", &gameTypes);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
+    qmlRegisterType<SoundLandscape>("Ovdj.Core", 1, 0, "SoundLandscape");
+    qmlRegisterType<LevelMeter>("Ovdj.Core", 1, 0, "LevelMeter");
+    qmlRegisterUncreatableType<KeyedModel>("Ovdj.Core", 1, 0, "KeyedModel", "made by RcpGame");
 
     QQmlApplicationEngine qml;
     qml.addImageProvider("rcpart", new RcpArtProvider);
@@ -131,7 +133,7 @@ int main(int argc, char **argv) {
     qml.addImageProvider("rcpicon", new RcpIconProvider);
     qml.addImageProvider("rcpcrest", new RcpCrestProvider);
     qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
-    qml.loadFromModule("Puckspin", "Main");
+    qml.loadFromModule("Ovdj", "Main");
     if (qml.rootObjects().isEmpty())
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(qml.rootObjects().first());

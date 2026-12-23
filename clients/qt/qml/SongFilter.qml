@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // What the song list is narrowed to (#134): where the songs come from, their style, tempo and length, and whether a lane
 // has them. It is the same for Media and the Set list, until the app closes.

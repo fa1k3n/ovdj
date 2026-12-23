@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // Planning's timeline (#98): every lane shows its mixes by the second, with their sound, all at one scale and one height,
 // as an editor's tracks. A mix is dragged by the bar above it, one song by its body, and a transition from the tools onto

@@ -1,15 +1,17 @@
 // The screen as an app on a tablet (#148), in a headless Chromium against the fake server: what makes it installable, that
 // it fits an iPad on its side, that fingers find the buttons, and what it says when the box is not found.
 //
-//   node dev/app.mjs [--shots DIR] [--icons]      --icons draws icons/ anew from puckspin.svg
+//   node dev/app.mjs [--shots DIR] [--icons]      --icons draws icons/ anew from ovdj.svg
 //
 // Needs playwright-core and a Chromium, as dev/ui.mjs: PLAYWRIGHT and CHROMIUM, by default those in ~/.npm and ~/.cache.
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+const NAMES = createRequire(import.meta.url)('../names.js');
 const HOME = process.env.HOME, here = path.dirname(fileURLToPath(import.meta.url)), web = path.dirname(here);
 const under = (dir, rest) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).map(x => path.join(dir, x, rest)).find(f => fs.existsSync(f));
 const PW = process.env.PLAYWRIGHT || under(`${HOME}/.npm/_npx`, 'node_modules/playwright-core/index.mjs');
@@ -19,7 +21,7 @@ const { chromium } = await import(PW);
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 
 if (args.includes('--icons')) {
-  const svg = fs.readFileSync(path.join(web, 'puckspin.svg'), 'utf8');
+  const svg = fs.readFileSync(path.join(web, 'ovdj.svg'), 'utf8');
   const page = await browser.newPage();
   // iOS and Android cut the corners themselves: a full square, and for `maskable` the picture inside the safe circle
   for (const [name, size, scale, square] of [['touch-180', 180, 0.9, true], ['icon-192', 192, 1, false], ['icon-512', 512, 1, false], ['maskable-512', 512, 0.76, true]]) {
@@ -46,7 +48,7 @@ const shot = async (page, n) => { if (SHOTS) await page.screenshot({ path: path.
 try {
   await check('RW-30 it can be installed: a manifest with its icons, and what Safari reads', async () => {
     const m = await (await fetch(BASE + '/app.webmanifest')).json();
-    assert.equal(m.name, 'Puckspin'); assert.equal(m.display, 'standalone');
+    assert.equal(m.name, NAMES.web); assert.equal(m.short_name, NAMES.product); assert.equal(m.display, 'standalone');
     for (const i of m.icons) {
       const b = Buffer.from(await (await fetch(`${BASE}/${i.src}`)).arrayBuffer());
       assert.equal(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`, i.sizes, i.src);

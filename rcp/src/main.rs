@@ -1,4 +1,4 @@
-//! `ovdj`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
+//! `ovdj-engine`: the RCP core behind TCP (5270, try it with `nc` or `telnet`) and WebSocket (5271, `/rcp`).
 //! Without `--sound` the audio is fake: what the core asks of it is printed, and songs "play" by the clock. With it,
 //! each channel plays on its outputs from `default.toml` (#58; `--list-outputs` lists them) and the songs'
 //! positions and ends come from the samples played.
@@ -32,9 +32,9 @@ use tokio::net::TcpListener;
 /// How long the server waits for the media folder to be read before it listens.
 const READ_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
 
-const HELP: &str = "ovdj [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
+const HELP: &str = "ovdj-engine [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
-ovdj --list-outputs
+ovdj-engine --list-outputs
   --config  the venue instead of ~/.config/ovdj/default.toml (see default.example.toml); the options below
             override it. Without either: no channels and no lanes
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
@@ -73,7 +73,7 @@ async fn main() -> std::io::Result<()> {
     let mut with_stdin = false;
     // the files of the old name, once (#136)
     for m in rcp::config::move_old_name() {
-        eprintln!("moved {m} (RinkDJ is now OV DJ)");
+        eprintln!("moved {m} (this is {} now)", ovdj_names::ENGINE);
     }
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -112,7 +112,7 @@ async fn main() -> std::io::Result<()> {
     let adapters = if ovr { rcp::game::OVR } else { config.adapters() };
     let game = game.or(config.ovr.game.clone());
     if sound && !cfg!(feature = "sound") {
-        eprintln!("--sound: this ovdj is built without the `sound` feature");
+        eprintln!("--sound: this ovdj-engine is built without the `sound` feature");
         std::process::exit(2);
     }
     let mut core = Core::with_channels(config.channel_ids());
@@ -235,7 +235,7 @@ async fn main() -> std::io::Result<()> {
         None => Box::new(rcp::sound::Folder(".".into())),
     };
     if (sp.sim || sp.client_id.is_some() || sp.window) && !cfg!(feature = "spotify") {
-        eprintln!("--spotify-…: this ovdj is built without the `spotify` feature");
+        eprintln!("--spotify-…: this ovdj-engine is built without the `spotify` feature");
         std::process::exit(2);
     }
     let player = start_spotify(&sp, config.data(), &ws);
@@ -346,7 +346,7 @@ async fn main() -> std::io::Result<()> {
     if cfg!(feature = "ovr") {
         follow(shared.clone());
     } else if adapters != (None, None) {
-        eprintln!("--ovr, [gametime.ovr], [matchdata.ovr]: this ovdj is built without the `ovr` feature");
+        eprintln!("--ovr, [gametime.ovr], [matchdata.ovr]: this ovdj-engine is built without the `ovr` feature");
         std::process::exit(2)
     }
     if let Some(mut rx) = reports {
@@ -592,7 +592,7 @@ fn list_outputs() -> ! {
 
 #[cfg(not(feature = "sound"))]
 fn list_outputs() -> ! {
-    eprintln!("--list-outputs: this ovdj is built without the `sound` feature");
+    eprintln!("--list-outputs: this ovdj-engine is built without the `sound` feature");
     std::process::exit(2)
 }
 

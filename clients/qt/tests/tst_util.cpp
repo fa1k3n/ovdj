@@ -37,9 +37,9 @@ private slots:
     }
     /// DC-90: a file dialog opens in the right folder on every system.
     void fileAddresses() {
-        QCOMPARE(Util::fileUrl("/home/x/Puckspin/a b#1.json").toString(QUrl::FullyEncoded), "file:///home/x/Puckspin/a%20b%231.json");
+        QCOMPARE(Util::fileUrl("/home/x/OV DJ/a b#1.json").toString(QUrl::FullyEncoded), "file:///home/x/OV%20DJ/a%20b%231.json");
 #ifdef Q_OS_WIN
-        QCOMPARE(Util::fileUrl("C:/Users/x/Documents/Puckspin").toString(), "file:///C:/Users/x/Documents/Puckspin");
+        QCOMPARE(Util::fileUrl("C:/Users/x/Documents/OV DJ").toString(), "file:///C:/Users/x/Documents/OV DJ");
 #endif
     }
     void measuresContrast() {

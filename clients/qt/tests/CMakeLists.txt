@@ -1,7 +1,7 @@
 # Unit tests (Qt Test). The Robot tests are in robot/ and run against the built client and the RCP server.
 foreach(t util images arrange settings skins automation spotifycatcher rcpclient rcpcompleter rcplog deckkeys deckrender streamdeck rcprules keyedmodel rcpgame rcpviews rcpadmin landscape grip)
     qt_add_executable(tst_${t} tst_${t}.cpp)
-    target_link_libraries(tst_${t} PRIVATE puckspin_core Qt6::Test)
+    target_link_libraries(tst_${t} PRIVATE ovdj_desktop_core Qt6::Test)
     target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../qml")
     if(WIN32) # into a file as well: see packaging/windows/build.cmd
         set(results -o ${t}.results.txt,txt -o -,txt)
@@ -28,7 +28,7 @@ foreach(file ${robot_suites})
     add_test(NAME robot-${suite} COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh
              --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot-results/${suite} --suite ${suite})
     set_tests_properties(robot-${suite} PROPERTIES LABELS robot TIMEOUT 600 FIXTURES_REQUIRED robot-venv
-        ENVIRONMENT "PUCKSPIN_DESKTOP=$<TARGET_FILE:puckspin>;PUCKSPIN_PORTS=${port}-${last}")
+        ENVIRONMENT "OVDJ_DESKTOP=$<TARGET_FILE:ovdj-desktop>;OVDJ_PORTS=${port}-${last}")
     # The browser comes back from the Spotify sign in to one fixed port: the suites that log in take turns.
     file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/robot/suites/${file} logs_in REGEX "spotify-login")
     if(logs_in)

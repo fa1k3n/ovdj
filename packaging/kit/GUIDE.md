@@ -49,7 +49,7 @@ The sound card matters: Fedora does not list the Pi's own headphone jack as supp
    (`sdX` is the card: everything on it is erased).
 2. Start the Pi with it, make a user and connect the Pi to the internet with a cable.
 3. Copy the two packages from the [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly) and install them:
-   `sudo dnf install ./ovdj-*.rpm`
+   `sudo dnf install ./ovdj-engine-*.rpm ./ovdj-kit-*.rpm`
 4. `sudo ovdj-kit setup --country SE` (your own country: it decides which Wi-Fi channels are allowed).
 5. Write what it shows on a label: the network, the password and the address. `sudo ovdj-kit label` shows it again.
 

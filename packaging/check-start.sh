@@ -1,11 +1,11 @@
 #!/bin/sh
-# Check that an OV DJ server starts on this computer, serves its web screen and answers RCP: no sound card is needed.
-#   packaging/check-start.sh [OVDJ] [WEB]     (default: the installed ones)
+# Check that OV DJ Engine starts on this computer, serves its web screen and answers RCP: no sound card is needed.
+#   packaging/check-start.sh [ENGINE] [WEB]     (default: the installed ones)
 set -e
-ovdj=${1:-ovdj}
+engine=${1:-ovdj-engine}
 web=${2:-/usr/share/ovdj/rcp-web}
 tmp=$(mktemp -d)
-XDG_CONFIG_HOME=$tmp "$ovdj" --listen 127.0.0.1:5990 --ws 127.0.0.1:5991 --web "$web" --data "$tmp" >"$tmp/log" 2>&1 &
+XDG_CONFIG_HOME=$tmp "$engine" --listen 127.0.0.1:5990 --ws 127.0.0.1:5991 --web "$web" --data "$tmp" >"$tmp/log" 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null; rm -rf "$tmp"' EXIT
 n=0

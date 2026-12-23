@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(puckspin VERSION 0.1.0 LANGUAGES CXX)
+project(ovdj-desktop VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,9 +24,9 @@ qt_standard_project_setup(REQUIRES 6.8)
 qt_policy(SET QTP0004 NEW)
 
 # Everything but QML and main(): the unit tests link it too.
-qt_add_library(puckspin_core STATIC
+qt_add_library(ovdj_desktop_core STATIC
     src/settings.h src/settings.cpp
-    src/util.h src/util.cpp
+    src/util.h src/util.cpp src/names.h
     src/automation.h src/automation.cpp
     src/spotifycatcher.h src/spotifycatcher.cpp
     src/rcpline.h src/rcpline.cpp
@@ -48,45 +48,56 @@ qt_add_library(puckspin_core STATIC
     src/deckrender.h src/deckrender.cpp
     src/deckdevice.h src/deckdevice.cpp
     src/streamdeck.h src/streamdeck.cpp)
-target_include_directories(puckspin_core PUBLIC src)
+target_include_directories(ovdj_desktop_core PUBLIC src)
+# the names people see are written once, in the web screen's names.js (#254)
+set(NAMES_JS ${CMAKE_CURRENT_SOURCE_DIR}/../rcp-web/names.js)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${NAMES_JS})
+foreach(name PRODUCT LONG_NAME)
+    file(STRINGS ${NAMES_JS} line REGEX "^const ${name} = '.+';$")
+    if(NOT line MATCHES "'(.+)'")
+        message(FATAL_ERROR "no ${name} in ${NAMES_JS}")
+    endif()
+    set(OVDJ_${name} "${CMAKE_MATCH_1}")
+    target_compile_definitions(ovdj_desktop_core PUBLIC "OVDJ_${name}=\"${CMAKE_MATCH_1}\"")
+endforeach()
 
 # This computer's own sound (#90): the Rust library in sound/, built by cargo beside the server, whose crates it shares.
 get_filename_component(REPO ${CMAKE_CURRENT_SOURCE_DIR}/../.. ABSOLUTE)
-set(PUCKSPIN_SOUND ${REPO}/target/release/${CMAKE_STATIC_LIBRARY_PREFIX}puckspin_sound${CMAKE_STATIC_LIBRARY_SUFFIX})
-add_custom_target(puckspin_sound_lib
-    COMMAND cargo build --release --locked --quiet -p puckspin-sound --lib --target-dir ${REPO}/target
-    WORKING_DIRECTORY ${REPO} BYPRODUCTS ${PUCKSPIN_SOUND} USES_TERMINAL VERBATIM)
-add_library(puckspin_sound STATIC IMPORTED)
-set_target_properties(puckspin_sound PROPERTIES IMPORTED_LOCATION ${PUCKSPIN_SOUND} INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/sound)
-add_dependencies(puckspin_sound puckspin_sound_lib)
+set(OVDJ_SOUND ${REPO}/target/release/${CMAKE_STATIC_LIBRARY_PREFIX}ovdj_desktop_sound${CMAKE_STATIC_LIBRARY_SUFFIX})
+add_custom_target(ovdj_desktop_sound_lib
+    COMMAND cargo build --release --locked --quiet -p ovdj-desktop-sound --lib --target-dir ${REPO}/target
+    WORKING_DIRECTORY ${REPO} BYPRODUCTS ${OVDJ_SOUND} USES_TERMINAL VERBATIM)
+add_library(ovdj_desktop_sound STATIC IMPORTED)
+set_target_properties(ovdj_desktop_sound PROPERTIES IMPORTED_LOCATION ${OVDJ_SOUND} INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/sound)
+add_dependencies(ovdj_desktop_sound ovdj_desktop_sound_lib)
 if(WIN32)
-    target_link_libraries(puckspin_sound INTERFACE ws2_32 userenv ntdll dbghelp ole32 oleaut32 uuid propsys avrt)
+    target_link_libraries(ovdj_desktop_sound INTERFACE ws2_32 userenv ntdll dbghelp ole32 oleaut32 uuid propsys avrt)
 else()
     find_library(ASOUND asound REQUIRED)
-    target_link_libraries(puckspin_sound INTERFACE ${ASOUND} pthread dl m)
+    target_link_libraries(ovdj_desktop_sound INTERFACE ${ASOUND} pthread dl m)
 endif()
-target_link_libraries(puckspin_core PRIVATE puckspin_sound)
+target_link_libraries(ovdj_desktop_core PRIVATE ovdj_desktop_sound)
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
-target_link_libraries(puckspin_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE ${HIDAPI_LIB})
-qt_add_resources(puckspin_core "data" PREFIX "/" FILES skins.json)
-qt_add_resources(puckspin_core "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
+target_link_libraries(ovdj_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE ${HIDAPI_LIB})
+qt_add_resources(ovdj_desktop_core "data" PREFIX "/" FILES skins.json)
+qt_add_resources(ovdj_desktop_core "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
 # the game types shipped with the app (#49): the web screen's, one source for both
-qt_add_resources(puckspin_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
+qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
     ../rcp-web/gametypes/index.json ../rcp-web/gametypes/standard.json
     ../rcp-web/gametypes/normal-match.json ../rcp-web/gametypes/f10-poolspel.json)
 
-qt_add_executable(puckspin src/main.cpp)
+qt_add_executable(ovdj-desktop src/main.cpp)
 if(WIN32)
     # no console beside the window, and the icon and version Explorer shows
-    set_target_properties(puckspin PROPERTIES WIN32_EXECUTABLE ON)
-    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/windows/puckspin.rc.in puckspin.rc @ONLY)
-    target_sources(puckspin PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/puckspin.rc)
+    set_target_properties(ovdj-desktop PROPERTIES WIN32_EXECUTABLE ON)
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/windows/ovdj.rc.in ovdj.rc @ONLY)
+    target_sources(ovdj-desktop PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/ovdj.rc)
 endif()
-target_link_libraries(puckspin PRIVATE puckspin_core Qt6::QuickControls2)
-target_compile_definitions(puckspin PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}")
+target_link_libraries(ovdj-desktop PRIVATE ovdj_desktop_core Qt6::QuickControls2)
+target_compile_definitions(ovdj-desktop PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}")
 set_source_files_properties(qml/Rink.qml qml/RcpLook.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-qt_add_qml_module(puckspin
-    URI Puckspin
+qt_add_qml_module(ovdj-desktop
+    URI Ovdj
     VERSION 1.0
     QML_FILES
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Panel.qml
@@ -98,12 +109,12 @@ qt_add_qml_module(puckspin
         qml/RcpSettingsView.qml qml/AdminPanels.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/RcpEar.qml)
-qt_add_resources(puckspin "assets" PREFIX "/" BASE ../.. FILES ../../assets/puckspin-64.png ../../assets/puckspin-256.png)
+qt_add_resources(ovdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/ovdj-64.png ../../assets/ovdj-256.png)
 # The RCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/rcp-web, CREDITS.md)
-qt_add_resources(puckspin "rcplook" PREFIX "/rcp" BASE ../rcp-web FILES ../rcp-web/bg-arena.jpg
+qt_add_resources(ovdj-desktop "rcplook" PREFIX "/rcp" BASE ../rcp-web FILES ../rcp-web/bg-arena.jpg
     ../rcp-web/fonts/Barlow-Regular.ttf ../rcp-web/fonts/Barlow-Medium.ttf ../rcp-web/fonts/Barlow-SemiBold.ttf ../rcp-web/fonts/Barlow-Bold.ttf)
 
-install(TARGETS puckspin RUNTIME DESTINATION bin)
+install(TARGETS ovdj-desktop RUNTIME DESTINATION bin)
 
 include(CTest)
 if(BUILD_TESTING)

@@ -1,3 +1,4 @@
+#include "names.h"
 #include "deckkeys.h"
 
 #include "rcprules.h"
@@ -533,7 +534,7 @@ QList<Face> faces(const View &v) {
     if (!v.connected) {
         // the now-playing key says why nothing acts
         k["now-lane"] = Face{};
-        k["now-lane"].label = "Puckspin";
+        k["now-lane"].label = Names::product();
         k["now-lane"].sub = "Not connected";
         k["now-lane"].color = "warn";
     }

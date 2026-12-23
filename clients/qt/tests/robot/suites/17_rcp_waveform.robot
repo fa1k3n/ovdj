@@ -1,14 +1,14 @@
 *** Settings ***
-Documentation     Media with real files (#94, #122): the server draws from the music folder (ovdj --media, fake audio).
+Documentation     Media with real files (#94, #122): the server draws from the music folder (ovdj-engine --media, fake audio).
 ...               What the client sends: tst_rcpviews; what the server works out: `wave`.
 Resource          ../resources/common.resource
 Suite Setup       Start With A Music Folder
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 
 *** Keywords ***
 Start With A Music Folder
     ${music}=    Make Music Folder
-    Start Puckspin    --media    ${music}
+    Start OV DJ Desktop    --media    ${music}
 
 The Waveform Is Drawn
     ${bars}=    Get Property    waveform    loud

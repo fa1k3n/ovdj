@@ -1,14 +1,14 @@
 *** Settings ***
-Documentation     One shortcut goes over to another, and one press starts several (#220), against a real ovdj: set up in Game type
+Documentation     One shortcut goes over to another, and one press starts several (#220), against a real ovdj-engine: set up in Game type
 ...               and in the deck's editor, pressed in In-game and on the Stream Deck.
 Resource          ../resources/common.resource
 Suite Setup       Start With Songs
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start With Songs
-    Start Puckspin
+    Start OV DJ Desktop
     The Box Gets    LANE ADD 2-20 "Air horn" PAD ON
     The Box Gets    LOADBG 1-60 goals/rock-the-rink
     The Box Gets    LOADBG 1-60 goals/rock-the-rink

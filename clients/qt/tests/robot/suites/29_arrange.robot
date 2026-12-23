@@ -1,14 +1,14 @@
 *** Settings ***
-Documentation     In-game as the operator arranges it (#123), against a real ovdj: from Game type, by dragging, kept over a restart
+Documentation     In-game as the operator arranges it (#123), against a real ovdj-engine: from Game type, by dragging, kept over a restart
 ...               of the app, and back to the standard layout.
 Resource          ../resources/common.resource
 Suite Setup       Start With Songs
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start With Songs
-    Start Puckspin
+    Start OV DJ Desktop
     The Box Gets    LANE ADD 2-20 "Air horn" PAD ON
     The Box Gets    LOADBG 2-20 sfx/make-some-noise
     The Box Gets    LOADBG 1-60 goals/rock-the-rink

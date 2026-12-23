@@ -1,14 +1,14 @@
 *** Settings ***
-Documentation     In-game on RCP (#14) against a real ovdj (fake audio, demo clips): the pads, the sound-effect pads,
+Documentation     In-game on RCP (#14) against a real ovdj-engine (fake audio, demo clips): the pads, the sound-effect pads,
 ...               Announce, Stop music, Stop now, the keys, and the screen while the server is away. What the client sent
 ...               is read from its RCP terminal.
 Resource          ../resources/common.resource
-Suite Setup       Start Puckspin On RCP
-Suite Teardown    Stop Puckspin
+Suite Setup       Start OV DJ Desktop On RCP
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start Puckspin On RCP
+Start OV DJ Desktop On RCP
     Start RCP Server
     Start Client    --rcp-terminal
     RCP Should Be Connected

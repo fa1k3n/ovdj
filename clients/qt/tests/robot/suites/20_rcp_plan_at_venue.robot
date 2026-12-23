@@ -4,7 +4,7 @@ Documentation     A game's way from the venue to the DJ's home and back (#177, #
 ...               stick, and loaded at the venue, where its own files play.
 Resource          ../resources/common.resource
 Suite Setup       The Venue Saves Its List
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
@@ -13,7 +13,7 @@ The Venue Saves Its List
     VAR    ${MUSIC}    ${music}    scope=SUITE
     Go To Computer    venue
     Plug In USB Stick    DJ STICK
-    Start Puckspin    --media    ${music}    --spotify-sim
+    Start OV DJ Desktop    --media    ${music}    --spotify-sim
     Go To Setup    venues
     Type Into    venue-name    Brinken
     Text Should Be    venue-save-0    Save to DJ STICK    timeout=5s
@@ -44,7 +44,7 @@ Plan
 A Game Is Planned At Home And Saved To The Stick
     [Tags]    DC-84
     Go To Computer    home
-    Start Puckspin    --spotify-sim
+    Start OV DJ Desktop    --spotify-sim
     Go To Setup    spotify
     Log In To Spotify
     Go To Setup    venues
@@ -74,7 +74,7 @@ At The Venue Its Own Files Play
     # the file has another name since: it is known by what is in it
     Rename File    ${MUSIC}/club/blue-line.wav    ${MUSIC}/club/blue-line-2026.wav
     Go To Computer    venue
-    Start Puckspin    --media    ${MUSIC}    --spotify-sim
+    Start OV DJ Desktop    --media    ${MUSIC}    --spotify-sim
     Go To    gametype
     Click    gt-load
     Text Should Be    gt-stick-0    Final 3    timeout=5s

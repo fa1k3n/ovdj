@@ -1,4 +1,4 @@
-// Puckspin's web screen: the in-game view and the OVR prompter. It speaks RCP, as every screen does; a browser cannot
+// OV DJ Web: the in-game view and the OVR prompter. It speaks RCP, as every screen does; a browser cannot
 // open a TCP connection, so here the same lines travel in a WebSocket.
 // It draws only from the server's state (SUBSCRIBE, INFO, MATCH LOG) and its events, never from its own presses.
 'use strict';
@@ -426,6 +426,10 @@ if (typeof document === 'undefined') { /* loaded by the unit test */ } else main
 
 
 function main() {
+  // the names people see, from names.js
+  for (const e of document.querySelectorAll('[data-name]')) {
+    if (e.tagName === 'META') e.content = NAMES[e.dataset.name]; else e.textContent = NAMES[e.dataset.name];
+  }
   // ---------- state, from the server only ----------
   const S = {
     up: false,
@@ -598,9 +602,9 @@ function main() {
         localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
         err.textContent = '';
         await start();
-      } else if (r.code === 503) err.textContent = 'Too many wrong PINs. Wait for the next PIN on the Puckspin computer (at most 5 minutes).';
-      else err.textContent = 'Wrong PIN. It changes every 5 minutes and after each pairing: check the Puckspin computer.';
-    } catch (x) { err.textContent = 'Not connected to Puckspin. Trying again…'; }
+      } else if (r.code === 503) err.textContent = 'Too many wrong PINs. Wait for the next PIN on the ' + NAMES.product + ' computer (at most 5 minutes).';
+      else err.textContent = 'Wrong PIN. It changes every 5 minutes and after each pairing: check the ' + NAMES.product + ' computer.';
+    } catch (x) { err.textContent = 'Not connected to ' + NAMES.product + '. Trying again…'; }
     $('pairgo').disabled = false;
   };
 
@@ -634,7 +638,7 @@ function main() {
   $('pairother').onclick = async () => {
     const out = $('pinout');
     out.hidden = false;
-    out.textContent = 'Asking Puckspin…';
+    out.textContent = 'Asking ' + NAMES.product + '…';
     try {
       const r = await send('PAIR');
       const p = r.code === 201 ? JSON.parse(r.line) : null;
@@ -1062,7 +1066,7 @@ function main() {
     $('awaytxt').textContent = moving ? `The box moves to the Wi-Fi "${moving}". Join that network here too, then look again.` : 'The box is not found. Is it on, and is this screen on its network?';
     $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
-    $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to Puckspin… The screen shows what it last knew.';
+    $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to ' + NAMES.product + '… The screen shows what it last knew.';
     const conn = $('conn');
     conn.textContent = S.up ? 'Connected' : wasUp ? 'Offline' : 'Connecting…';
     conn.className = 'conn' + (S.up ? ' ok' : '');

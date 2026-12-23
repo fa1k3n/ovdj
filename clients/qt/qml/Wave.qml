@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A part of a song's sound, `from` to `to` s; a flat line for Spotify, which gives none ahead of time. In the Set list's
 // timeline and in Media, where it follows the song's level (`gain`, times as loud).

@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The splash (#131): a puck slides in, spins and becomes a record, the stick swings in as its tonearm, and the name and
 // the credits come up. It stays while the app connects and reads the server's lanes (at least as long as the animation,
@@ -15,7 +15,7 @@ Window {
     x: Screen.virtualX + Math.round((Screen.width - width) / 2); y: Screen.virtualY + Math.round((Screen.height - height) / 2)
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
-    title: "Puckspin"
+    title: Names.desktop
     transientParent: null // else it waits for the main window, which waits for it
     visible: true
     onClosing: e => { e.accepted = sp.over; sp.finish() }
@@ -137,8 +137,8 @@ Window {
                         c.strokeStyle = "rgba(10,21,25,.85)"; c.lineWidth = edge; c.strokeText(text, nx, y); c.fillStyle = fill; c.fillText(text, nx, y) }
                     c.globalAlpha = nm
                     c.textBaseline = "top"
-                    word("Puckspin", cy - 40, "bold 46px Barlow", "rgb(238,243,244)", 7)
-                    word(qsTr("Hockey music planner"), cy + 16, "500 17px Barlow", "rgb(" + TEAL.join(",") + ")", 5)
+                    word(Names.product, cy - 40, "bold 46px Barlow", "rgb(238,243,244)", 7)
+                    word(Names.longName, cy + 16, "500 17px Barlow", "rgb(" + TEAL.join(",") + ")", 5)
                     c.globalAlpha = 1
                 }
             }
@@ -151,7 +151,7 @@ Window {
             x: 52 * art.k; y: 276 * art.k; width: parent.width - 104 * art.k
             spacing: 4 * art.k
             opacity: Math.max(0, Math.min(1, (sp.t - 2.0) / 0.5))
-            Text { objectName: "splash-step"; text: "Puckspin " + Qt.application.version + " · " + sp.step; color: "#b4c4c8"; font.family: "Barlow"; font.weight: Font.Medium; font.pixelSize: 13 * art.k; textFormat: Text.PlainText }
+            Text { objectName: "splash-step"; text: Names.desktop + " " + Qt.application.version + " · " + sp.step; color: "#b4c4c8"; font.family: "Barlow"; font.weight: Font.Medium; font.pixelSize: 13 * art.k; textFormat: Text.PlainText }
             Text { text: qsTr("Created by Johan Falkenström. Free software under the GNU GPL 3. ovdj.se"); color: "#b4c4c8"; font.family: "Barlow"; font.weight: Font.Medium; font.pixelSize: 13 * art.k }
             Text { text: qsTr("Sharing is caring: pass it on to the next club's DJ."); color: sp.teal; font.family: "Barlow"; font.weight: Font.Medium; font.pixelSize: 13 * art.k }
         }

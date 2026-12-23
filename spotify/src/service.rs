@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use oauth2::basic::BasicClient;
 use oauth2::{AuthUrl, AuthorizationCode, ClientId, CsrfToken, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse, TokenUrl};
+use ovdj_names::PRODUCT;
 use tokio::sync::{mpsc, watch};
 
 #[cfg(feature = "audio")]
@@ -42,7 +43,7 @@ pub fn no_player(os: &str, arch: &str) -> Option<&'static str> {
 
 /// Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only.
 const NO_WIDEVINE: &str = "Spotify is off: the server's computer has an ARM processor, and Firefox there has no Widevine, the copy protection Spotify needs. The music folder plays as usual.";
-const NO_TAP: &str = "Spotify is off: OV DJ cannot play it on a Windows computer yet. The music folder plays as usual.";
+const NO_TAP: &str = "Spotify is off: it cannot be played on a Windows computer yet. The music folder plays as usual.";
 const NOT_BUILT: &str = "This server is built without Spotify";
 
 impl Options {
@@ -282,7 +283,7 @@ impl Spotify {
         if let Some(id) = &self.opts.client_id {
             return Ok((id.clone(), webapi::SCOPES));
         }
-        Err("OV DJ needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start ovdj once with --spotify-client-id <its Client ID>.".into())
+        Err(format!("{PRODUCT} needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start ovdj-engine once with --spotify-client-id <its Client ID>."))
     }
 
     async fn logged_in(self: Arc<Self>, client_id: String, t: oauth2::basic::BasicTokenResponse) {
@@ -320,11 +321,11 @@ impl Spotify {
                 continue;
             }
             let text = match self.code(&path) {
-                Ok(()) => "You are logged in to Spotify. You can close this page and go back to OV DJ.".to_string(),
+                Ok(()) => format!("You are logged in to Spotify. You can close this page and go back to {PRODUCT}."),
                 Err(e) => e,
             };
             let body = format!(
-                "<!doctype html><meta charset=utf-8><title>OV DJ</title><body style=\"font:18px sans-serif;margin:3em\"><p>{}</p>",
+                "<!doctype html><meta charset=utf-8><title>{PRODUCT}</title><body style=\"font:18px sans-serif;margin:3em\"><p>{}</p>",
                 text.replace('<', "&lt;")
             );
             let _ = s
@@ -641,7 +642,7 @@ impl Spotify {
             return;
         };
         let Some(bin) = browser::find() else {
-            self.set("error", self.who(), Some("Firefox is needed to play Spotify. Install it and restart OV DJ.".into()), None);
+            self.set("error", self.who(), Some(format!("Firefox is needed to play Spotify. Install it and restart {PRODUCT}.")), None);
             return;
         };
         let tap = match tap::open(self.pcm.clone()) {

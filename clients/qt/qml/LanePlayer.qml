@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The set list's chosen lane, and what plays it (#120, #164): by ourselves (a preview), from the line, a place in one of its
 // songs. One for both views, so that the lane and the line stay when the view is changed. A lane that plays for the arena is

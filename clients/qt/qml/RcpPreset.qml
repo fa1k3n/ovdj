@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A sound-effect pad (DC-25): one sound, played alongside; a tap while it plays stops it.
 RcpPress {

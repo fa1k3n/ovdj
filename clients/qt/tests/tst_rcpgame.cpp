@@ -138,7 +138,7 @@ class TestRcpGame : public QObject {
 private slots:
     void initTestCase() { QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path()); }
     void init() {
-        QFile::remove(dir.path() + "/puckspin/desktop.ini");
+        QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         fake = new FakeServer;
         client = new RcpClient;
         client->setName("desktop-test");
@@ -274,7 +274,7 @@ private slots:
         QTRY_COMPARE(game->reading(), QString());
         game->setDuck(35);
         QCOMPARE(game->duck(), 35);
-        QSettings s(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop");
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop");
         QCOMPARE(s.value("ingame/duck").toInt(), 35);
     }
 
@@ -391,7 +391,7 @@ private slots:
         QCOMPARE(lu, QStringList({"GOALIES", "#1", "LINE 1", "#19", "#5", "COACHES", ""}));
         game->clickRow("home:#19");
         QVERIFY(game->rowRead("home:#19"));
-        QSettings s(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop");
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop");
         QCOMPARE(s.value("ingame/lu/1195846").toStringList(), QStringList({"home:#19"}));
         game->undoRow("home:#19");
         QVERIFY(!game->rowRead("home:#19"));

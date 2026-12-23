@@ -10,7 +10,7 @@ The Splash Shows The Credits And Goes When The Server Is Read
     Start RCP Server
     Start Client    --splash
     Should Be Visible    splash
-    Text Should Contain    splash-step    Puckspin
+    Text Should Contain    splash-step    ${PRODUCT} Desktop
     # in a window of its own, with the desktop behind it; the app's window waits (#167)
     Item Property Should Be    splash    clear    true
     Should Not Be Visible    rcp-ingame

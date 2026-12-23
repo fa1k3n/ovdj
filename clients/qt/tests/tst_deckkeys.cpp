@@ -391,11 +391,11 @@ private slots:
         QCOMPARE(k[NowLane].sub, QString("Not connected"));
     }
 
-    /// With PUCKSPIN_DECK_PNG=DIR, writes every key in every skin to DIR, to look at.
+    /// With OVDJ_DECK_PNG=DIR, writes every key in every skin to DIR, to look at.
     void writePngsWhenAsked() {
-        const QString dir = qEnvironmentVariable("PUCKSPIN_DECK_PNG");
+        const QString dir = qEnvironmentVariable("OVDJ_DECK_PNG");
         if (dir.isEmpty())
-            QSKIP("PUCKSPIN_DECK_PNG is not set");
+            QSKIP("OVDJ_DECK_PNG is not set");
         QDir().mkpath(dir);
         Fixture f;
         f.set(1, "60", "foreground", song("goals/rock-the-rink", 5000, 95000));

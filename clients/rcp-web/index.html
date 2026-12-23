@@ -8,22 +8,22 @@
 <link rel="apple-touch-icon" href="icons/touch-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Puckspin">
+<meta name="apple-mobile-web-app-title" data-name="product">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0b1a20">
-<title>Puckspin</title>
-<link rel="icon" href="puckspin.svg">
+<title data-name="web"></title>
+<link rel="icon" href="ovdj.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="down" class="banner down" hidden>Connecting to Puckspin… The screen shows what it last knew.</div>
+<div id="down" class="banner down" hidden>Connecting to <span data-name="product"></span>… The screen shows what it last knew.</div>
 <div id="away" class="banner standby" hidden><span id="awaytxt">The box is not found. Is it on, and is this screen on its network?</span><button class="btnx" id="lookagain">Look again</button></div>
 <div id="awake" class="banner standby" hidden><span>This screen may turn itself off during a game. Set Auto-Lock to Never in the tablet's settings (Display).</span><button class="btnx" id="awakeok">OK</button></div>
 <div id="sound" class="banner sound" hidden></div>
 <div id="nosetup" class="banner nosetup" hidden></div>
 
 <header class="top">
-  <div class="brand"><img src="puckspin.svg" alt=""><div><b>Puckspin</b><small>Hockey music planner</small></div></div>
+  <div class="brand"><img src="ovdj.svg" alt=""><div><b data-name="product"></b><small data-name="long"></small></div></div>
   <div class="score" id="score" title="Tap to correct the score"></div>
   <div class="scoreedit" id="scoreedit" hidden></div>
   <div class="right">
@@ -159,7 +159,7 @@
       </section>
       <section class="page" data-page="network" hidden>
         <div class="sp-h">Network</div>
-        <div class="sp-s">How phones, tablets and Puckspin reach this box.</div>
+        <div class="sp-s">How phones, tablets and <span data-name="desktop"></span> reach this box.</div>
         <div class="card setcard">
           <div class="srow big"><div class="lbl"><b>Wi-Fi</b><span>The box makes its own network, or joins the venue's.</span><span class="feed late" id="neterr" hidden></span></div>
             <div class="seg" id="netmode"><button data-net="own">Its own</button><button data-net="venue">The venue's</button></div></div>
@@ -206,9 +206,9 @@
 
 <div class="pairview" id="pairview" hidden>
   <form class="card paircard" id="pairform" autocomplete="off">
-    <img class="plogo" src="puckspin.svg" alt="">
+    <img class="plogo" src="ovdj.svg" alt="">
     <h1>Pair this screen</h1>
-    <p>Type the PIN shown on the Puckspin computer. This is needed once per screen.</p>
+    <p>Type the PIN shown on the <span data-name="product"></span> computer. This is needed once per screen.</p>
     <input id="pin" class="pin" inputmode="numeric" maxlength="6" placeholder="000000" aria-label="PIN" required>
     <label>Name of this screen<input id="pairname" maxlength="60" placeholder="Bench tablet" required></label>
     <label class="ro"><input type="checkbox" id="pairro"> View only (a scoreboard: it cannot change anything)</label>
@@ -219,6 +219,7 @@
 
 <div class="ring" id="ring" hidden><svg><circle class="bg"/><circle class="fg"/></svg></div>
 <div id="toast"></div>
+<script src="names.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

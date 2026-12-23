@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // What a press of a shortcut starts, and the shortcut it goes over to (#220). In Game type and in the deck's editor alike:
 // it is the lane's own setting, kept with the game type. `named` begins its items' names.

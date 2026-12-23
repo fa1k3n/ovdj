@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // One song as an editor's track (#132): a ruler, its waveform with the part that plays between two yellow edges, its level
 // as a line across, and under it the whole song with a box round what is seen. A drag that begins inside the part takes it

@@ -1,5 +1,5 @@
-# Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly": puckspin for x86_64, and ovdj, the box alone, for
-# aarch64 (a Raspberry Pi, #146). A night without new commits is skipped. Started by hand on a branch, it builds and checks
+# Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly": ovdj-desktop and ovdj-engine for x86_64, and ovdj-engine with
+# ovdj-kit for aarch64 (a Raspberry Pi, #146). A night without new commits is skipped. Started by hand on a branch, it builds and checks
 # the RPMs, and publishes nothing. The installer for Windows (#143) goes with them.
 name: Nightly RPMs
 on:
@@ -40,10 +40,8 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-latest
-            package: puckspin
           - arch: aarch64
             runner: ubuntu-24.04-arm
-            package: ovdj
     runs-on: ${{ matrix.runner }}
     container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
     steps:
@@ -51,23 +49,23 @@ jobs:
         run: dnf -y -q install git rpm-build dnf-plugins-core
       - uses: actions/checkout@v4
       - name: Build dependencies
-        run: dnf -y -q builddep packaging/puckspin.spec
+        run: dnf -y -q builddep packaging/ovdj.spec
       - name: RPMs (with the Rust and unit tests in %check)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           packaging/rpmbuild-here.sh dist "$(date -u +%Y%m%d)git$(git rev-parse --short HEAD)"
-      - name: The RPM holds the RCP server, its web screen and service, and on x86_64 the desktop client
-        run: packaging/check-rpm.sh dist/${{ matrix.package }}-[0-9]*.${{ matrix.arch }}.rpm
-      - name: It installs, and the server starts
+      - name: The RPMs hold the engine, its web screen and service, and on x86_64 the desktop app
+        run: for r in dist/ovdj-*.${{ matrix.arch }}.rpm; do packaging/check-rpm.sh "$r" || exit 1; done
+      - name: They install, and the engine starts
         run: |
-          dnf -y -q install ./dist/${{ matrix.package }}-[0-9]*.${{ matrix.arch }}.rpm
+          dnf -y -q install ./dist/ovdj-*.${{ matrix.arch }}.rpm
           packaging/check-start.sh
       - name: The kit (#147) installs, and sets up a computer
         if: matrix.arch == 'aarch64'
         run: |
           packaging/check-rpm.sh dist/ovdj-kit-[0-9]*.noarch.rpm
           dnf -y -q install ./dist/ovdj-kit-[0-9]*.noarch.rpm firewalld
-          packaging/kit/test.sh /usr/bin/ovdj /usr/share/ovdj/kit
+          packaging/kit/test.sh /usr/bin/ovdj-engine /usr/share/ovdj/kit
       - uses: actions/upload-artifact@v4
         with:
           name: rpms-fc${{ matrix.fedora }}-${{ matrix.arch }}
@@ -112,5 +110,5 @@ jobs:
             gh release create nightly -R "$R" --target "$GITHUB_SHA" --prerelease --title "Nightly" \
               --notes "Built every night from main, when it has changed."
           fi
-          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44). A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-0*.fc45.aarch64.rpm (or fc44); a portable kit: also ./ovdj-kit-*.fc45.noarch.rpm. On Windows 10 or 11: puckspin-…-windows-x64.exe; it is not signed, so SmartScreen warns: More info, then Run anyway."
+          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./ovdj-*.fc45.x86_64.rpm (or fc44): OV DJ Desktop and OV DJ Engine, or one of the two. A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-engine-*.fc45.aarch64.rpm (or fc44); a portable kit: also ./ovdj-kit-*.fc45.noarch.rpm. On Windows 10 or 11: ovdj-…-windows-x64.exe; it is not signed, so SmartScreen warns: More info, then Run anyway."
           gh release upload nightly rpms/*.rpm windows/dist/*.exe -R "$R" --clobber

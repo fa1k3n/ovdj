@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // The deck editor (#88, #139): one grid of keys, as many columns and rows as the deck plugged in until others are chosen;
 // a deck shows the grid's upper left part. Click a key, then what it does; drag a key onto another to trade places.

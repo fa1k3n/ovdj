@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The score and the period by hand, under the bar. It always works; while OVR feeds the game time a change holds until its
 // next report, and one press keeps it by hand (#191).

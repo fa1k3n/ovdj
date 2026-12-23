@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // The bar over every view, as In-game's approved mockups: the date and time, the server, full screen.
 Rectangle {
@@ -14,11 +14,11 @@ Rectangle {
     Rectangle { visible: !bar.open; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line }
     Row {
         x: 22; anchors.verticalCenter: parent.verticalCenter; spacing: 14
-        Image { source: "qrc:/assets/puckspin-256.png"; width: 48; height: 48; smooth: true; mipmap: true }
+        Image { source: "qrc:/assets/ovdj-256.png"; width: 48; height: 48; smooth: true; mipmap: true }
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            Text { text: "Puckspin"; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 21; font.weight: Font.Bold }
-            Text { text: "Hockey music planner"; color: RcpLook.acc; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
+            Text { text: Names.product; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 21; font.weight: Font.Bold }
+            Text { text: Names.longName; color: RcpLook.acc; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
         }
     }
     Row {

@@ -2,8 +2,8 @@
 Documentation     A server on another computer (#208): the desktop app asks for its PIN once, and is known from then on. The server
 ...               listens on this computer's own address on the network, where it takes the app for another computer's.
 Resource          ../resources/common.resource
-Suite Setup       Start Puckspin
-Suite Teardown    Stop Puckspin
+Suite Setup       Start OV DJ Desktop
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Test Cases ***
