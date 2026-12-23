@@ -4,7 +4,7 @@
 use crate::playlog::{Form, PlayLogOp, Wanted};
 use std::fmt;
 
-use crate::core::Curve;
+use crate::core::{Curve, Shape};
 use crate::game::{DataAdapter, TimeAdapter};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
@@ -119,6 +119,8 @@ pub struct LaneLook {
     pub shuffle: Option<bool>,
     /// STOP pauses its song instead of ending it (`HOLD ON|OFF`).
     pub hold: Option<bool>,
+    /// `SMOOTH|LINEAR|CUT` after `MIX ms`: the shape of its fades (#91).
+    pub shape: Option<Shape>,
     /// `THEN ch-layer MIX ms|BEAT [n]`; `Some(None)`: `THEN OFF`.
     pub then: Option<Option<Then>>,
     /// `WITH ch-layer …`, the lanes a press starts too; none: `WITH OFF`.
@@ -349,6 +351,8 @@ pub enum Command {
         /// `PREVIEW` (with a clip, #77): heard as it will play, but it changes nothing of the lane: it does not go
         /// to Played, and an AUTO lane does not go on after it.
         preview: bool,
+        /// `SMOOTH|LINEAR|CUT` after `MIX ms` (#91); None: the lane's own.
+        shape: Option<Shape>,
     },
     /// `PLAY lane PREVIEW PLAN n [SEEK ms] [MIX ms]` (#98): the n-th song of the plan and the AUTO ones after it, heard as a press would
     /// play them, from `seek` in the entry's song; the list stays as it is.
@@ -438,6 +442,7 @@ pub enum Command {
     Stop {
         addr: Addr,
         mix: Option<u64>,
+        shape: Option<Shape>,
     },
     /// `CLEAR ch-layer`: the song and the cue go; `CLEAR ch-layer n`: entry n of the lane's list goes.
     Clear(Addr, Option<usize>),
@@ -800,10 +805,11 @@ struct Opts {
     delay: Option<u64>,
     fade: Option<u64>,
     plan: Option<u64>,
+    shape: Option<Shape>,
 }
 
 fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
-    let mut o = Opts { seek: None, mix: None, at: None, length: None, delay: None, fade: None, plan: None };
+    let mut o = Opts { seek: None, mix: None, at: None, length: None, delay: None, fade: None, plan: None, shape: None };
     let mut i = 0;
     while i < p.len() {
         let k = p[i].to_ascii_uppercase();
@@ -821,6 +827,11 @@ fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
             _ => o.at = Some(v),
         }
         i += 2;
+        // A shape after MIX, as CasparCG has a tween.
+        if let Some(shape) = p.get(i).filter(|_| k == "MIX").and_then(|w| Shape::parse(w)) {
+            o.shape = Some(shape);
+            i += 1;
+        }
     }
     Ok(o)
 }
@@ -915,7 +926,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             if clip.is_none() && o.seek.is_some() {
                 return Err(Refusal::Bad);
             }
-            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside, preview }
+            Command::Play { addr, clip, seek: o.seek, mix: o.mix, alongside, preview, shape: o.shape }
         }
         "PAUSE" => {
             none_after(1)?;
@@ -928,7 +939,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "STOP" => {
             let addr = lane(p, 0)?;
             let o = opts(&p[1..], &["MIX"])?;
-            Command::Stop { addr, mix: o.mix }
+            Command::Stop { addr, mix: o.mix, shape: o.shape }
         }
         "CLEAR" if p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("PLAN")) => {
             none_after(5)?;
@@ -1290,7 +1301,13 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "ICON" if none => s.look.icon = Some(None),
             // Untrusted: a built-in name or path data only, never markup.
             "ICON" => s.look.icon = Some(Some(crate::gametype::icon(v).ok_or(Refusal::Bad)?)),
-            _ => s.mix = Some(num(v)?),
+            _ => {
+                s.mix = Some(num(v)?);
+                if let Some(shape) = p.get(i).and_then(|w| Shape::parse(w)) {
+                    s.look.shape = Some(shape);
+                    i += 1;
+                }
+            }
         }
     }
     Ok(s)
@@ -1598,7 +1615,15 @@ mod tests {
         assert_eq!(r.text, "play 1-60");
         assert_eq!(
             r.cmd,
-            Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, alongside: false, preview: false })
+            Ok(Command::Play {
+                addr: Addr { channel: 1, layer: Some(60) },
+                clip: None,
+                seek: None,
+                mix: None,
+                alongside: false,
+                preview: false,
+                shape: None
+            })
         );
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
@@ -1632,29 +1657,29 @@ mod tests {
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
         assert_eq!(
             parse("PLAY 1-60 MIX 500").cmd,
-            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false, preview: false })
+            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), alongside: false, preview: false, shape: None })
         );
         assert_eq!(
             parse("PLAY 1-60 goals/x SEEK 5").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false, preview: false })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, alongside: false, preview: false, shape: None })
         );
         let pad = Addr { channel: 2, layer: Some(20) };
         assert_eq!(
             parse("PLAY 2-20 sfx/horn MIX 100 alongside").cmd,
-            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true, preview: false })
+            Ok(Command::Play { addr: pad, clip: Some("sfx/horn".into()), seek: None, mix: Some(100), alongside: true, preview: false, shape: None })
         );
         assert_eq!(
             parse("PLAY 2-20 ALONGSIDE").cmd,
-            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true, preview: false })
+            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: None, alongside: true, preview: false, shape: None })
         );
         assert_eq!(
             parse("PLAY 2-20 ALONGSIDE MIX 5").cmd,
-            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false })
+            Ok(Command::Play { addr: pad, clip: None, seek: None, mix: Some(5), alongside: true, preview: false, shape: None })
         );
         assert_eq!(parse("CALL 1-60 seek 41300").cmd, Ok(Command::Seek { addr: a, ms: 41_300 }));
         assert_eq!(parse("CALL 1-60 SEEK").cmd, Err(Refusal::Missing));
         assert_eq!(parse("CALL 1-60 LOOP 1").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800) }));
+        assert_eq!(parse("STOP 1-60 MIX 800").cmd, Ok(Command::Stop { addr: a, mix: Some(800), shape: None }));
         // Playback commands take one lane, as in CasparCG: a bare channel is no lane.
         for l in ["STOP 1", "STOP 1 MIX 800", "PAUSE 1", "RESUME 1", "CLEAR 1", "LOADBG 1 goals/x"] {
             assert_eq!(parse(l).cmd, Err(Refusal::NoLane), "{l}");
@@ -1896,11 +1921,11 @@ mod tests {
         let a = Addr { channel: 1, layer: Some(60) };
         assert_eq!(
             parse("PLAY 1-60 goals/x PREVIEW").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, alongside: false, preview: true })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, alongside: false, preview: true, shape: None })
         );
         assert_eq!(
             parse("play 1-60 goals/x seek 0 preview").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, alongside: false, preview: true })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, alongside: false, preview: true, shape: None })
         );
         // An entry of the list and what follows it by itself, only by its number (#98).
         assert_eq!(parse("PLAY 1-60 PREVIEW").cmd, Err(Refusal::Bad));

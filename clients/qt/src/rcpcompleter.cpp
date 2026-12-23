@@ -13,8 +13,8 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms] [ALONGSIDE] [PREVIEW] | lane THEN | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
-    {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
+    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms [SMOOTH|LINEAR|CUT]] [ALONGSIDE] [PREVIEW] | lane THEN | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
+    {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms [SMOOTH|LINEAR|CUT]]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
     {"MIXER", "channel|lane|PFL DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS|PFL|BLEND …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
@@ -81,6 +81,8 @@ Cands options(const QStringList &done, const QStringList &opts) {
 
 /// A lane's settings after LANE ADD's name or LANE SET's lane: keyword and value pairs, each keyword once.
 Cands laneSettings(QStringList done, QStringList keys, const RcpCompleter::Sources &s) {
+    // the shape after MIX ms (#91) stands alone
+    done.removeIf([](const QString &w) { return is(w, "SMOOTH") || is(w, "LINEAR") || is(w, "CUT"); });
     // THEN lane MIX ms | BEAT [n] | OFF, and WITH lane… | OFF (#220), are no pairs: they are taken out first
     for (const char *k : {"THEN", "WITH"}) {
         const auto word = std::find_if(done.begin(), done.end(), [&](const QString &w) { return is(w, k); });
