@@ -434,6 +434,11 @@ impl Lane {
         self.bg.iter().count() + self.waiting.len()
     }
 
+    /// AUTO plays this lane's next song when one ends: not on a lane that goes over to another then (#220).
+    fn goes_on(&self) -> bool {
+        self.auto && self.then.is_none()
+    }
+
     /// A preview plays, or is in the pause between two of its songs: the list has no part in what comes next.
     fn trying(&self) -> bool {
         self.fg.as_ref().map_or(!self.trial.is_empty(), |f| f.preview)
@@ -1419,9 +1424,16 @@ impl Core {
                 let mut plan: Vec<Cue> = lane.cues().into_iter().map(|c| c.clone()).collect();
                 lane.tidy();
                 plan.sort_by_key(|c| c.place);
-                let mut mixed = plan.into_iter().map(|c| Cue { place: None, ..c }).skip(n.checked_sub(1).ok_or(403u16)?);
-                let cue = mixed.next().ok_or(403u16)?;
-                let rest: VecDeque<Cue> = mixed.take_while(|c| c.piece.auto).collect();
+                let mut before: Vec<Cue> = plan.into_iter().map(|c| Cue { place: None, ..c }).collect();
+                let at = n.checked_sub(1).filter(|i| *i < before.len()).ok_or(403u16)?;
+                let mixed = before.split_off(at + 1);
+                let cue = before[at].clone();
+                // An AUTO lane goes on past the mix, and with LOOP it comes round to this one again (#227).
+                let (auto, looping) = (self.lane(*addr)?.goes_on(), self.lane(*addr)?.looping);
+                let mut rest: VecDeque<Cue> = mixed.into_iter().take_while(|c| auto || c.piece.auto).collect();
+                if auto && looping {
+                    rest.extend(before);
+                }
                 let info = self.clip(&cue.clip)?;
                 let (clip, own) = (cue.clip.clone(), cue.mix.filter(|_| !cue.piece.auto));
                 self.free_spotify(*addr, &clip, &mut fx);
@@ -2254,7 +2266,11 @@ impl Core {
     /// does not. The next entry says it (AUTO), else the lane.
     fn follow(l: &Lane) -> Option<(u64, u64)> {
         if l.trying() {
-            return l.trial.front().map(|c| (c.mix.unwrap_or(0), c.piece.delay.unwrap_or(0)));
+            return match l.trial.front() {
+                Some(c) if c.piece.auto => Some((c.mix.unwrap_or(0), c.piece.delay.unwrap_or(0))),
+                Some(_) if l.goes_on() => Some((l.mix, 0)),
+                _ => None,
+            };
         }
         let next = match &l.bg {
             Some(c) => Some(c),
@@ -2394,9 +2410,23 @@ impl Core {
         let trying = lane_trying;
         self.end(a, reason, if dip { fade / 2 } else { fade }, fx);
         if trying {
-            // The next song of the mix that is tried; one whose file is gone ends it.
+            // The next song of what is tried; one whose file is gone ends a mix, and an AUTO lane skips it.
             let lane = self.lane(a).expect("lane");
-            match lane.trial.pop_front().and_then(|c| Some((self.media.get(&c.clip)?.length, c))) {
+            let (auto, looping) = (lane.goes_on(), lane.looping);
+            let mut next = None;
+            while let Some(cue) = self.lane(a).expect("lane").trial.pop_front() {
+                if let Some(info) = self.media.get(&cue.clip) {
+                    next = Some((info.length, cue));
+                } else if auto {
+                    continue;
+                }
+                break;
+            }
+            if let Some((_, cue)) = next.as_ref().filter(|_| auto && looping) {
+                let round = cue.clone();
+                self.lane(a).expect("lane").trial.push_back(round);
+            }
+            match next {
                 Some((length, cue)) => {
                     let mut fg = self.fg_of(a, cue, length, alongside);
                     fg.preview = true;
@@ -2902,7 +2932,7 @@ impl Core {
     }
 
     /// Lane `a`'s song finished: on an AUTO lane the cue starts (crossfading over `fade`), else the lane ends
-    /// (fading over `fade`: before an end point). After a preview only the rest of the mix that is tried follows.
+    /// (fading over `fade`: before an end point). After a preview only what is left of its round or mix follows.
     fn finish(&mut self, a: Addr, fade: u64, now: u64, fx: &mut Fx) {
         let lane = self.lane(a).expect("lane");
         let follow = Core::follow(lane);
@@ -2916,6 +2946,7 @@ impl Core {
             self.advance(a, "FINISHED", fade, now, fx);
         } else if !self.hand_over(a, "FINISHED", fade, now, fx) {
             self.end(a, "FINISHED", fade, fx);
+            self.lane(a).expect("lane").trial.clear(); // AUTO was turned off while it was tried
             self.resume_covered(a.channel, now, fx);
         }
     }
@@ -4680,6 +4711,90 @@ mod tests {
         for bad in ["PLAY 1-60 PREVIEW PLAN 0", "PLAY 1-60 PREVIEW PLAN 3", "PLAY 1-60 PREVIEW PLAN 1 SEEK 10000", "PLAY 1-20 PREVIEW PLAN 1"] {
             assert_eq!(run(&mut c, bad, 0).unwrap_err(), 403, "{bad}");
         }
+    }
+
+    /// Requirements: RP-84, RP-99 (#227): by the audio, after a press and after a preview, the sound edge is told the next song.
+    #[test]
+    fn a_song_with_an_out_point_goes_on_by_the_audio_on_an_auto_lane() {
+        for start in ["PLAY 1-20", "PLAY 1-20 PREVIEW PLAN 1"] {
+            let mut c = audio_core();
+            queue(&mut c, &["POINTS goals/a OUT 10400", "LOADBG 1-20 goals/a", "LOADBG 1-20 goals/b"]);
+            run(&mut c, start, 0).unwrap();
+            c.heard(at(20), 7_900, Some(100_000), 7_900);
+            let fx = c.tick(7_900);
+            let want = Ahead { clip: "goals/b".into(), from: 0, at: Some(10_400), fade: 2_000 };
+            assert_eq!(fx.audio, [Audio::Next { lane: at(20), next: Some(want) }], "{start}");
+            let fx = c.switched(at(20), 8_400);
+            assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["clip"], "goals/b", "{start}");
+            // An edge that cannot do it ahead: by the clock.
+            let mut c = audio_core();
+            queue(&mut c, &["POINTS goals/a OUT 10400", "LOADBG 1-20 goals/a", "LOADBG 1-20 goals/b"]);
+            run(&mut c, start, 0).unwrap();
+            c.no_ahead(at(20));
+            c.heard(at(20), 8_400, Some(100_000), 8_400);
+            let fx = c.tick(8_400);
+            assert!(fx.audio.contains(&Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: 2_000 }), "{start}: {:?}", fx.audio);
+        }
+    }
+
+    /// Requirements: RP-99 (#227): a song that cannot be played ends the preview, and nothing of its round stays on the lane.
+    #[test]
+    fn a_song_that_fails_ends_the_round_of_a_preview() {
+        let mut c = core();
+        queue(&mut c, &["LOADBG 1-20 goals/a", "LOADBG 1-20 goals/b"]);
+        let before = c.info(Some(at(20)), 0).unwrap();
+        run(&mut c, "PLAY 1-20 PREVIEW PLAN 1", 0).unwrap();
+        assert_eq!(names(&c.failed(at(20), 1_000)), ["END"]);
+        assert!(c.channels[&1].lanes[&20].trial.is_empty());
+        assert!(c.tick(500_000).events.is_empty());
+        assert_eq!(c.info(Some(at(20)), 0).unwrap(), before);
+        // The next press plays the lane, and goes on by its own list.
+        c.apply(&press(20), 500_000).unwrap();
+        assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().map(|f| (f.clip.as_str(), f.preview)), Some(("goals/a", false)));
+    }
+
+    /// Requirements: RP-99 (#227).
+    #[test]
+    fn a_preview_on_an_auto_lane_goes_on_and_comes_round() {
+        let mut c = core();
+        queue(&mut c, &["POINTS goals/a OUT 10000", "LOADBG 1-20 goals/a", "LOADBG 1-20 goals/b LENGTH 20000"]);
+        let before = c.info(Some(at(20)), 0).unwrap();
+        run(&mut c, "PLAY 1-20 PREVIEW PLAN 1", 0).unwrap();
+        // Finished at its out point: the next one comes in over the lane's MIX, then the first again.
+        for (now, clip) in [(8_000, "goals/b"), (26_000, "goals/a"), (34_000, "goals/b")] {
+            assert!(c.tick(now - 1).events.is_empty(), "{now}");
+            let fx = c.tick(now);
+            assert_eq!(names(&fx), ["END", "PLAY"], "{now}");
+            assert_eq!((&fx.events[1].body["clip"], &fx.events[1].body["preview"]), (&clip.into(), &true.into()));
+            assert!(fx.audio.iter().any(|x| matches!(x, Audio::Start { fade_in: 2_000, .. })), "{:?}", fx.audio);
+        }
+        // AUTO turned off while it is tried: this one is the last, and nothing is left of the preview.
+        run(&mut c, "LANE SET 1-20 AUTO OFF", 35_000).unwrap();
+        assert_eq!(names(&c.tick(60_000)), ["END"]);
+        assert!(c.channels[&1].lanes[&20].trial.is_empty());
+        run(&mut c, "LANE SET 1-20 AUTO ON", 60_000).unwrap();
+        assert_eq!(c.info(Some(at(20)), 0).unwrap(), before, "the lane is as it was");
+        // Without LOOP it ends with the last song.
+        run(&mut c, "LANE SET 1-20 LOOP OFF", 60_000).unwrap();
+        run(&mut c, "PLAY 1-20 PREVIEW PLAN 2", 60_000).unwrap();
+        assert_eq!(names(&c.tick(80_000)), ["END"]);
+    }
+
+    /// Requirements: RP-99, RP-136 (#227, #220): a preview stops where the lane would go over to another.
+    #[test]
+    fn a_preview_on_an_auto_lane_that_hands_over_ends_with_its_mix() {
+        let mut c = core();
+        queue(&mut c, &["LOADBG 1-20 goals/a LENGTH 10000", "LOADBG 1-20 goals/b LENGTH 10000 AUTO MIX 0", "LOADBG 1-20 goals/a LENGTH 10000"]);
+        run(&mut c, "LANE SET 1-20 THEN 1-60 MIX 0", 0).unwrap();
+        let before = c.info(Some(at(20)), 0).unwrap();
+        run(&mut c, "PLAY 1-20 PREVIEW PLAN 1", 0).unwrap();
+        let mut heard = vec![];
+        for now in (0..60_000).step_by(500) {
+            heard.extend(c.tick(now).events.iter().filter(|e| e.name == "PLAY").map(|e| e.body["clip"].clone()));
+        }
+        assert_eq!(heard, ["goals/b"], "the rest of the mix, and nothing after it");
+        assert!(c.channels[&1].lanes[&20].trial.is_empty());
+        assert_eq!(c.info(Some(at(20)), 60_000).unwrap(), before, "the lane is as it was");
     }
 
     /// Requirements: RP-84.

@@ -398,11 +398,11 @@ Item {
                               readonly property bool tight: v.laneH < 75
                               // room for a second line
                               readonly property bool roomy: v.laneH >= (lane.s.sounds ? 106 : 91)
-                              readonly property bool asked: mixed.over || kept.over || again.over
+                              readonly property bool asked: goes.over || mixed.over || kept.over || again.over
                               visible: !lane.s.sounds || !tight || asked
                               readonly property string span: (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, !roomy))
                               // what the switch under the mouse does, else how long the lane is and what is left (#135)
-                              text: mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                              text: goes.over ? (lane.s.auto ? qsTr("Plays on by itself") : qsTr("Each song waits for a press")) : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (lane.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
                                   : lane.s.auto && (!span || head.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty") }
@@ -411,7 +411,8 @@ Item {
                             id: modes
                             // their icons are not clipped by the list (Qt's Shape), nor hidden with it: only while they are in sight
                             opacity: !v.byTime && lane.y + lane.height / 2 + 8 > rows.contentY && lane.y + lane.height - 4 < rows.contentY + rows.height ? 1 : 0
-                            spacing: 5
+                            spacing: 3
+                            LaneMode { id: goes; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-auto"; flag: "AUTO"; on: !!lane.s.auto; icon: "goeson" }
                             LaneMode { id: mixed; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
                             LaneMode { id: again; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
                             LaneMode { id: kept; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "carry" }
