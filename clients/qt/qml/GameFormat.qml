@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // How the game is played (#289): its periods, their length, the intermission, overtime and shootout. Chosen in Sessions,
 // under the teams; the server's own formats and the venue's, which are made and changed here.
