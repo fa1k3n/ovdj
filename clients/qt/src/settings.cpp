@@ -10,7 +10,6 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QStandardPaths>
 
 static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
 static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "spotify", "look"};
@@ -41,7 +40,7 @@ Settings::Settings(QObject *parent)
     // the deck's look was the old helper's own file (before #81): taken over once
     QJsonObject old;
     if (!m_store.contains("deck-skin")) {
-        QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/puckspin/deck.json");
+        QFile f(settingsFolder() + "/puckspin/deck.json");
         if (f.open(QIODevice::ReadOnly))
             old = QJsonDocument::fromJson(f.readAll()).object();
     }
@@ -238,6 +237,12 @@ void Settings::setRcpAddress(const QString &address) {
 }
 
 bool Settings::rcpValid(const QString &address) { return RcpClient::parseAddress(address.trimmed()); }
+
+QString settingsFolder() {
+    // where Qt puts the file, not GenericConfigLocation: on Windows that is another folder (Local, not Roaming)
+    const QSettings s(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop");
+    return QFileInfo(QFileInfo(s.fileName()).absolutePath()).absolutePath();
+}
 
 QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir) {
     QStringList moved;

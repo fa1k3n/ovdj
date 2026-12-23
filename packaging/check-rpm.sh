@@ -10,7 +10,7 @@ desk='/usr/bin/puckspin /usr/lib/udev/rules.d/60-puckspin-streamdeck.rules /usr/
 name=$(rpm -qp --qf '%{NAME}' "$rpm")
 # the kit (#147) is a package of its own beside ovdj
 if [ "$name" = ovdj-kit ]; then
-    for f in /usr/bin/ovdj-kit /usr/share/ovdj/kit/kit.json /usr/share/ovdj/kit/music/goals/red-light.flac /usr/lib/firewalld/zones/ovdj.xml; do
+    for f in /usr/bin/ovdj-kit /usr/share/ovdj/kit/kit.json /usr/share/ovdj/kit/music/goals/red-light.flac /usr/lib/firewalld/zones/ovdj.xml /usr/lib/systemd/system/ovdj-kit.socket /usr/lib/systemd/system/ovdj-kit@.service; do
         echo "$files" | grep -qx "$f" || { echo "missing in $rpm: $f" >&2; exit 1; }
     done
     echo "$rpm: all there"
@@ -22,7 +22,7 @@ case $name in
     *) echo "$rpm is neither puckspin nor ovdj" >&2; exit 1 ;;
 esac
 for f in $want /usr/bin/ovdj /usr/libexec/ovdj/ovdj-start \
-         /usr/share/ovdj/rcp-web/index.html /usr/share/ovdj/rcp-web/fonts/OFL.txt \
+         /usr/share/ovdj/rcp-web/index.html /usr/share/ovdj/rcp-web/app.webmanifest /usr/share/ovdj/rcp-web/icons/touch-180.png /usr/share/ovdj/rcp-web/fonts/OFL.txt \
          /usr/share/ovdj/default.toml /usr/share/ovdj/gametypes/standard.json /usr/share/ovdj/gametypes/normal-match.json \
          /usr/share/ovdj/gametypes/f10-poolspel.json /usr/share/ovdj/rcp-web/gametypes/index.json \
          /usr/lib/systemd/user/ovdj.service; do
