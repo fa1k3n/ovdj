@@ -26,7 +26,7 @@ Sent Exactly Once
 
 *** Test Cases ***
 The Tour Sets Everything Up And Is Not Shown Again
-    [Tags]    DC-118    DC-119
+    [Tags]    DC-120    DC-119
     Start RCP Server Without Lanes
     Start With The Tour
     Step Should Be    1    Welcome to ${PRODUCT}
@@ -82,7 +82,7 @@ The Tour Sets Everything Up And Is Not Shown Again
     Text Should Be    tour-step    1 of 7
 
 Skip Keeps What Is Done And Says How To Finish
-    [Tags]    DC-118
+    [Tags]    DC-120
     Start RCP Server Without Lanes
     Start With The Tour
     Text Should Be    tour-step    1 of 7    timeout=6s
@@ -99,7 +99,7 @@ Skip Keeps What Is Done And Says How To Finish
     Should Be Visible    rcp-pad-1-60
 
 Without A Server It Shows Where To Connect
-    [Tags]    DC-118
+    [Tags]    DC-120
     Start RCP Server Without Lanes
     Stop RCP Server
     Start Client    --tour
@@ -137,7 +137,7 @@ With An Empty Music Folder It Says What Is Left
     Text Should Contain    tour-text    Left to do: put songs in Home goal
 
 It Is Never There While A Lane Plays
-    [Tags]    DC-118
+    [Tags]    DC-120
     Start RCP Server
     Start Client    --rcp-terminal
     RCP Should Be Connected

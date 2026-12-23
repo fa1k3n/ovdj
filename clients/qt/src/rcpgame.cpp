@@ -809,7 +809,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         const qint64 until = nowMs() + b.value("fade").toInt();
         for (Leaving &l : m_leaving)
             l.until = qMin(l.until, until);
-        QTimer::singleShot(b.value("fade").toInt() + 20, this, &RcpGame::rebuild);
+        QTimer::singleShot(b.value("fade").toInt() + 20, Qt::PreciseTimer, this, &RcpGame::rebuild);
         return;
     }
     if (name == "MATCH") {
@@ -840,6 +840,11 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             m_edit = {{"home", h}, {"away", a}};
         }
         soon();
+        return;
+    }
+    if (name == "MATCHFORMATS") {
+        m_match["formats"] = b.value("formats");
+        emit changed();
         return;
     }
     if (name == "SESSION") {
@@ -1188,7 +1193,7 @@ void RcpGame::buildScore() {
                {"homeCode", home},
                {"awayCode", away},
                {"top", pre ? QString("Puck drop") : perTxt},
-               {"clock", pre ? hhmm(st) : clockInPeriod(m.value("clock").toString(), per)},
+               {"clock", pre ? hhmm(st) : clockInPeriod(m.value("clock").toString(), per, m.value("format").toObject())},
                {"pre", pre},
                {"penHome", pens[0]},
                {"penAway", pens[1]},

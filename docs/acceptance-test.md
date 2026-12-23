@@ -14,7 +14,7 @@ a phone or a tablet.
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `43d21c7` (2026-12-23).
+The steps are written for main at `c039c00` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -96,17 +96,19 @@ address = "0.0.0.0"
 
 [[channel]]
 id = 1
+name = "Music"
 output = "default"
 
 [[channel]]
 id = 2
+name = "Effects"
 output = "default"
 
 [ovr]
 district = 15
 ```
 
-Channel 1 is the music, channel 2 the sound effects. The box reads the file only when it starts, so restart it after every
+Each channel is a group of lanes: channel 1 is the music, channel 2 the sound effects. The box reads the file only when it starts, so restart it after every
 change: `systemctl --user restart ovdj-engine-dev`. Its log is `journalctl --user -u ovdj-engine-dev -f`.
 
 `0.0.0.0` lets phones and other computers in. If they cannot reach the box, open its firewall:
@@ -180,8 +182,8 @@ Covers: DC-22, DC-42, DC-43, RP-01, RP-62, RP-66, RP-70
 Needs: a reset (1.6).
 
 1. Open **In-game**. → "No shortcuts set up yet" and one button.
-2. Press **Load the standard game type**. → Six shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Break music,
-   Intermission. Under them the small one Crowd SFX. Each has its own colour and icon and says **Nothing cued**.
+2. Press **Load the standard game type**. → Seven shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Break music,
+   Intermission and, last, the sound effect Crowd SFX. Each has its own colour and icon and says **Nothing cued**.
 3. Look for technical words. → No layer numbers, no channels, no commands anywhere.
 4. Press **Home goal**. → A message says that nothing is cued. Nothing breaks.
 
@@ -212,7 +214,7 @@ Needs: the standard game.
    next goal song is shown, with
    **CUED**: the shortcut that **Space** plays. Play and stop **Penalty**. → **CUED** is on Penalty, and on no other. Play and stop
    **Home goal** again.
-3. Press **F1**. → Home goal plays the next song. **F2** to **F6** are the other shortcuts in their order on the screen.
+3. Press **F1**. → Home goal plays the next song. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.
@@ -235,21 +237,28 @@ Needs: the standard game.
    next song follows here too. (It stopped there before: [#227](https://github.com/fa1k3n/ovdj/issues/227). If step 6 stops at
    such a song, write that in the issue.)
 
-### A6. Sound effects
+### A6. Sound effects, and the groups
 
-Covers: DC-25, RP-13
+Covers: DC-25, DC-117, RP-13, RP-150
 Needs: the standard game, sounds in `sfx/`.
 
-1. Open **Game type** and scroll down to the sound effects. Click **Crowd SFX**, search for a cheer on the right and click it.
-2. Press **+ Add sound effect**, give it the name `Horn`, and choose a horn. → Both show in one row under the shortcuts in
-   **In-game**.
+1. Open **Game type**. → The shortcuts stand under two headings, **Music** and **Effects**, and it says: "Lanes in the same group take
+   turns. Groups play together." Click **Crowd SFX** under Effects, search for a cheer on the right and click it.
+2. Press **+ Add sound effect** at the heading Effects, give it the name `Horn`, and choose a horn. → Both are ordinary shortcuts in
+   **In-game**, after the music.
 3. Play **Break music** and press **Horn**. → The horn sounds on top of the music. The music goes on.
-4. Press **Crowd SFX** and **Horn** quickly after each other. → Both sound together.
-5. Press **Crowd SFX** while it plays. → It stops.
+4. Press **Crowd SFX**, and **Horn** while the cheer sounds. → The horn takes the cheer's turn: only the horn sounds, and the music goes
+   on. Wait until it ends and press **Horn** again. → The same horn again.
+5. Press **Crowd SFX** while it plays. → It fades out, as a song does.
+6. Stop the music. In **Set list**, look at **Covers** and **Timeline**. → The same two headings and the same sentence. No channel
+   numbers.
+7. Drag the lane **Horn** by its name to the first place under the heading **Music**, and hold it. → You see where it will land. Let
+   go. → It is there, with its sound. Play **Break music** and press **Horn**. → Now the horn covers the break music.
+8. Play **Horn** and try to drag it back while it plays. → It does not move. Stop it and drag it back under **Effects**.
 
 ### A7. Announce, Stop music and Stop now
 
-Covers: DC-24, RP-05, RP-18
+Covers: DC-24, RP-05, RP-18, RP-148
 Needs: the standard game. The microphone is off in **Setup › Sound**.
 
 1. Play **Break music** and press **Announce**. → The music goes down. The button turns red and says **Announcing**, and how to get
@@ -259,6 +268,9 @@ Needs: the standard game. The microphone is off in **Setup › Sound**.
    louder than before. Put it back to 20 %.
 4. Play a goal over the break music and press **Stop music**. → Both fade out. Nothing comes back.
 5. The same again with **Stop now**. → Silence at once, with no fade.
+6. In **Game type**, click **Home goal** and choose **Break music** and **8 s** under **Goes over to**. Play **Home goal**, press **Hand
+   over**, and **Stop now** while both sound. → Both are silent at once, and no shortcut says **PLAYING**.
+7. Do it again with **Stop music**. → Both are silent within about a second. Choose **Nothing** under **Goes over to**.
 
 ### A8. The landscape and the level meter
 
@@ -314,7 +326,7 @@ Needs: the standard game.
 3. Drag a lane by its name to another place. Then drag it by an empty part. → The other lanes make room. The order in **In-game**
    follows.
 4. Drag a lane and press **Esc**. → It goes back.
-5. Press **+ Add a lane** and write `Timeout`. → A new lane, and a new shortcut in **In-game**.
+5. Press **+ Add a lane** at the heading **Music** and write `Timeout`. → A new lane, and a new shortcut in **In-game**.
 6. Double-click its name, change it and press **Enter**. → The new name shows in **In-game** too.
 7. Drag the lane to the bin. → It asks "Remove the lane …?". Press **Keep it**. → It stays. Again, and press **Remove**. → It is gone.
 8. Play **Break music** and drag its lane to the bin. → "This lane plays". It is not removed.
@@ -453,7 +465,7 @@ Needs: the standard game.
 1. In **Game type**, click **Penalty**. On the right, change its name, colour and icon. → **In-game** follows at once.
 2. Drag a shortcut to another place by its dots. Switch off **Shown** for **Intermission**. → **In-game** has the new order, and
    Intermission is not there. Its songs are kept.
-3. Press **+ Add shortcut**, give it a name, and add two songs from the search field. Set **Play the next** and a fade of 2 s. → It
+3. Press **+ Add shortcut** at the heading **Music**, give it a name, and add two songs from the search field. Set **Play the next** and a fade of 2 s. → It
    plays both songs after each other, and one fades into the other. Press **Next at full at once** under the fade and play it again. → The
    second song starts at full level while the first fades out. Press **Smooth** to go back.
 4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/OV DJ`.
@@ -825,7 +837,7 @@ Needs: A41.
 Covers: DC-106
 Needs: the standard game, and a sound effect (A6).
 
-1. In **Game type**, press **Arrange In-game…**. → In-game opens with a block for each shortcut, the sound effects together,
+1. In **Game type**, press **Arrange In-game…**. → In-game opens with a block for each shortcut, also the sound effects,
    **Announce**, **Hand over**, **Stop music** and **Stop now**.
 2. Drag **Announce** onto **Home goal**. → They trade places. Nothing plays.
 3. Pull the corner of **Away goal** to make it smaller, and then drag it to a free place. → A frame shows where it will be. It
@@ -835,7 +847,7 @@ Needs: the standard game, and a sound effect (A6).
    → They do what they did before. **Game type** says "unsaved changes".
 6. Open the Game sheet or make the window low. → Every button is still there, and can be pressed.
 7. In **Game type**, press **Save as…** and save it as `UAT arranged`. Restart OV DJ Desktop. → In-game is still as you arranged it.
-8. Press **+ Add shortcut**. → In In-game it is in a free place. If there was no room for it, In-game has the standard layout, and
+8. Press **+ Add shortcut** at the heading **Music**. → In In-game it is in a free place. If there was no room for it, In-game has the standard layout, and
    nothing is missing. Remove the shortcut again.
 9. Load **Standard**. → The standard layout. Load **UAT arranged**. → Yours.
 10. Play a song, press **Arrange In-game…** and then **Esc**. → It should close as with Cancel, and the music go on. Today the music
@@ -886,8 +898,8 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 3. Look at **Now playing**, **Title** and **Time left** in the second row. → They fit **In-game**.
 4. Press it again. → It fades out.
 5. Play **Break music**, then a goal. → Break music says that it is covered.
-6. Press a sound effect in the third row. → It sounds on top of the music.
-7. Press **Pause**, **Stop music** and **Stop now**. → The same as in **In-game**.
+6. Press a sound effect: they come after the music. → It sounds on top of the music, and the key looks and stops as the others.
+7. Press **Pause**, **Stop music** and **Stop now**. → The same as in **In-game**. **Stop now** is not gray when nothing plays.
 8. In **Game type**, move a shortcut, hide one and change a colour. → The deck follows within a second.
 
 ### B3. The Announce key **[HW]**
@@ -1019,9 +1031,11 @@ Needs: C1, and the sound effects of A6.
 1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
 2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out, and says **PLAYING** until it is silent.
 3. Play **Break music**, then a goal. → **COVERED**, and it comes back.
-4. Press a sound effect. → It sounds on top of the music. (On a small phone there may be no room for them: turn it.)
+4. Press a sound effect: they come after the music. → It sounds on top of the music. If there are many shortcuts, they are lower, or you
+   scroll to the last ones.
 5. Press **Announce**. → The music goes low. Press it again. Change the slider **Music during announcements** and try again.
-6. Press **Stop music**, and later **Stop now**.
+6. Press **Stop music**, and later **Stop now**. Open the Game sheet, also on a tablet on its side. → **Stop now** is still whole, above
+   the sheet.
 7. Tap the score, press **+** and **Done**. → The desk has the new score.
 8. Start a song on the desk. → The phone shows it within a second.
 9. Two people press **Home goal** on the desk and the phone at about the same time. → One song starts, not two.
@@ -1057,7 +1071,7 @@ Needs: C1, and a sound in `sfx/` that no shortcut has.
 
 1. Open **Setup › Sound effects**. Press **Add them**. → Each new sound in `sfx/` has a shortcut.
 2. Choose another sound for one of them. → It plays the new sound in **In-game**.
-3. Write a name, choose a sound and press **Add**. → It is there.
+3. Write a name, choose a sound and press **Add**. → It is there, and on the desk it stands under **Effects**.
 4. Press **Remove** on it. → It is gone, on the desk too.
 
 ### C7. The look of the screen **[HW]**
@@ -1290,8 +1304,6 @@ Needs: E1 to E3. A training game or a real one, with everything you use at a gam
 4. After the game, save the log: `journalctl --user -u ovdj-engine --since today > game.log`. → No press was lost, no song was wrong, and
    nothing had to be restarted.
 
----
-
 ### E6. Quicker from the press to the sound **[HW]**
 
 Covers: RP-149
@@ -1304,6 +1316,8 @@ Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole eveni
    setting later on ([#279](https://github.com/fa1k3n/ovdj/issues/279)).
 5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Take the line away, or
    keep the number that worked, and restart.
+
+---
 
 ## Part F. Plan at home with a USB stick
 
@@ -1621,7 +1635,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A3 | Find songs and put them on shortcuts | laptop | |
 | A4 | Play and stop a shortcut | laptop | |
 | A5 | A goal covers the break music, which comes back | laptop | |
-| A6 | Sound effects | laptop | |
+| A6 | Sound effects, and the groups | laptop | |
 | A7 | Announce, Stop music and Stop now | laptop | |
 | A8 | The landscape and the level meter | laptop | |
 | A9 | Score and teams by hand | laptop | |
