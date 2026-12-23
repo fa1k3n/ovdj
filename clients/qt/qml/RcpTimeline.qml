@@ -695,6 +695,8 @@ Item {
                                             tint: Rink.mix(row.tint, RcpLook.bg, .8)
                                             from: piece.p.start + x0 / t.scale; to: from + width / t.scale
                                             song: piece.o.clip
+                                            // as loud as it is heard
+                                            gain: Math.pow(10, (RcpViews.gains[song] || 0) / 20); levels: RcpViews.levels[song] || []
                                         }
                                         Grab { id: body; anchors.fill: parent; movable: !mix.playing && !t.cutting
                                                cursorShape: t.cutting && !mix.playing ? Qt.CrossCursor : dragging ? Qt.ClosedHandCursor : movable ? Qt.OpenHandCursor : Qt.ArrowCursor
