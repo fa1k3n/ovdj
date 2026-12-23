@@ -71,7 +71,7 @@ A Lane That Plays On By Itself Does So In The Headphones
     The Headphones Play    Organ Loop
     Should Be Visible    rcp-pad-heard-1-60
     # the arena heard nothing, and the lane is as it was
-    Text Should Be    rcp-pad-state-1-60    CUED
+    Item Property Should Be    rcp-pad-1-60    st    cued
     Click    headphones-now
     The Headphones Are Silent
     Click    headphones-listen
