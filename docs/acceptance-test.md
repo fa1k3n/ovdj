@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `ed99a20` (2026-12-23).
+The steps are written for main at `317f4ae` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `ed99a20` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `317f4ae` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
@@ -348,7 +348,7 @@ Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 
 ### A14. The timeline: cut, zoom and take away
 
-Covers: DC-62, DC-71
+Covers: DC-62, DC-71, DC-105
 Needs: A13.
 
 1. Press **C** (the scissors) and click in the middle of a song. → It is two parts that follow each other. Press **V** for the hand.
@@ -358,7 +358,10 @@ Needs: A13.
 5. **Shift** and the wheel → the lanes get higher or lower.
 6. Drag a song out of the mix to another lane. → Only that song moves.
 7. Drag a crossfade label to the bin. → It becomes a cut.
-8. Quit Puckspin and start it. → **Set list** opens in **Timeline**, as you left it.
+8. Play **Break music** in In-game and open **Set list**. → The timeline has the place where it plays in the middle.
+9. Click further on in the song that plays. → The music goes on from there. Click in a song that does not play. → It is only chosen; the
+   music goes on.
+10. Stop the music. Quit Puckspin and start it. → **Set list** opens in **Timeline**, as you left it.
 
 ### A15. Media: the part of a song and its level
 
@@ -429,14 +432,15 @@ Needs: the standard game.
 
 ### A20. Change the shortcuts and save them as a game type
 
-Covers: DC-43, DC-53, DC-54, RP-68
+Covers: DC-43, DC-53, DC-54, RP-68, RP-144
 Needs: the standard game.
 
 1. In **Game type**, click **Penalty**. On the right, change its name, colour and icon. → **In-game** follows at once.
 2. Drag a shortcut to another place by its dots. Switch off **Shown** for **Intermission**. → **In-game** has the new order, and
    Intermission is not there. Its songs are kept.
 3. Press **+ Add shortcut**, give it a name, and add two songs from the search field. Set **Play the next** and a fade of 2 s. → It
-   plays both songs after each other.
+   plays both songs after each other, and one fades into the other. Press **Next at full at once** under the fade and play it again. → The
+   second song starts at full level while the first fades out. Press **Smooth** to go back.
 4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/Puckspin`.
 5. Change a colour. → "unsaved changes". Press **Save**. → Gone.
 6. Click your new shortcut and press **Remove shortcut** twice. → It is gone after the second press.
