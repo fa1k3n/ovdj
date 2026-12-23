@@ -732,7 +732,12 @@ function main() {
     }
     if (st.match) applyMatch(st.match, true);
     if ('session' in st) S.session = st.session;
+    if (st.warning && st.warning !== warned) warn(st.warning); // from before this screen came; not one that was closed here
   }
+  /** What the server warns of in plain words (#218) stays until it is pressed. */
+  let warned = null;
+  function warn(text) { const el = $('warning'); el.textContent = text; el.hidden = false; }
+  $('warning').onclick = () => { warned = $('warning').textContent; $('warning').hidden = true; };
 
   /** Forget everything of the game followed: events, teams, score, clock, penalties, read marks, OVR's link. */
   function resetMatch() {
@@ -783,6 +788,7 @@ function main() {
       // Another game is followed: drop the old one, take the new one's whole state.
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
+      case 'WARNING': warn(b.message); return;
       case 'MEDIA': loadClips(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];

@@ -209,6 +209,20 @@ private slots:
         return got;
     }
 
+    /// DC-102 (#218): what the server warns of stays until it is closed.
+    void theServersWarnings() {
+        push("WARNING", R"({"seq":4,"message":"Break music stopped: none of its songs can be played"})");
+        QTRY_COMPARE(game->warning(), "Break music stopped: none of its songs can be played");
+        game->closeWarning();
+        QVERIFY(game->warning().isEmpty());
+        push("LANE", R"({"seq":5,"layer":"1-20"})"); // the state is read again
+        QTest::qWait(300);
+        QVERIFY(game->warning().isEmpty());
+        push("WARNING", R"({"seq":6,"message":"Break music stopped: none of its songs can be played"})"); // it did so again
+        QTRY_VERIFY(!game->warning().isEmpty());
+        game->closeWarning();
+    }
+
     /// DC-86: with headphones all listening is theirs, and no command goes to a lane of the arena.
     void listeningInTheHeadphones() {
         QVERIFY(game->headphones().isEmpty());
@@ -294,6 +308,7 @@ private slots:
         push("WARNING", R"({"seq":4,"message":"Listening ended: nobody hears the headphones: no output of theirs is there"})");
         QTRY_COMPARE(said.size(), 1); // said, also when nothing was pressed
         QVERIFY(said[0][0].toString().contains("nobody hears the headphones"));
+        QVERIFY(game->warning().isEmpty()); // told once is enough
         fake->headphones = {}; // the server came back without
         push("LANE", R"({"seq":4,"layer":"1-20"})");
         QTRY_VERIFY(!game->listening());

@@ -627,7 +627,15 @@ QString RcpGame::reading() const {
     return of > 0 ? QString("Reading the music: %1 of %2").arg(m_reading.value("read").toInt()).arg(of) : QString("Reading the music …");
 }
 
+void RcpGame::closeWarning() {
+    m_warned = std::exchange(m_warning, {});
+    emit changed();
+}
+
 void RcpGame::applyState(const QJsonObject &st) {
+    // from before this screen came; not one that was closed here
+    if (const QString w = st.value("warning").toString(); !w.isEmpty() && w != m_warned)
+        m_warning = w;
     if (st.contains("channels")) // the whole state: without it, all is read
         m_reading = st.value("reading").toObject();
     if (st.contains("loudness"))
@@ -833,9 +841,15 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         rebuild();
         return;
     }
-    // the headphones are lost, and what was heard in them ended (#215); the server's other warnings are #218
-    if (name == "WARNING" && b.value("message").toString().startsWith("Listening ended")) {
-        emit toast(b.value("message").toString());
+    if (name == "WARNING") {
+        const QString text = b.value("message").toString();
+        if (text.startsWith("Listening ended")) { // the headphones are lost, and what was heard in them ended (#215)
+            m_warned = text;
+            emit toast(text);
+        } else {
+            m_warning = text;
+            emit changed();
+        }
         return;
     }
     if (name == "MIXER" && b.value("property").toString() == "PFL") {
