@@ -176,7 +176,7 @@ Window {
                   text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
         }
 
-        Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 54 }
+        Toast { id: toast; anchors.centerIn: parent; z: 20 }
     }
     Loader {
         id: splash

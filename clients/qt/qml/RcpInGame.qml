@@ -334,16 +334,6 @@ Rectangle {
 
     RcpRing { id: ring; z: 50 }
 
-    Rectangle {
-        id: toast
-        objectName: "rcp-toast"
-        property string text: ""
-        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 60; z: 60
-        width: tt.implicitWidth + 36; height: tt.implicitHeight + 20; radius: 20
-        color: RcpLook.text; opacity: 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        Text { id: tt; anchors.centerIn: parent; text: toast.text; textFormat: Text.PlainText; color: RcpLook.bg; font.family: RcpLook.font; font.pixelSize: 15; font.weight: Font.DemiBold }
-        Timer { id: toastT; interval: 2600; onTriggered: toast.opacity = 0 }
-        Connections { target: RcpGame; function onToast(t) { toast.text = t; toast.opacity = 1; toastT.restart() } }
-    }
+    Toast { id: toast; objectName: "rcp-toast"; anchors.centerIn: parent; z: 60 }
+    Connections { target: RcpGame; function onToast(t) { toast.show(t) } }
 }
