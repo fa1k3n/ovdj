@@ -1762,7 +1762,7 @@ mod tests {
         assert_eq!(lines(&out), ["401 STOP ERROR"]);
         assert!(out.audio.is_empty(), "the song plays on");
         let out = h.line(id, "STOP 1-60", 2_000);
-        assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }]);
+        assert_eq!(out.audio, [Audio::Stop { lane: Addr { channel: 1, layer: Some(60) }, fade: 0 }, Audio::Hush { fade: 0 }]);
     }
 
     /// Requirements: RP-59.

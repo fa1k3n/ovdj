@@ -136,7 +136,15 @@ function stopOrder(cmds) {
 
 /** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, sound effects too). */
 function stopNowCommands(channels) {
-  return stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  const now = stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  if (now.length) return now;
+  // nothing plays, but something may still fade out: any lane's STOP ends that (#280)
+  const num = (a, b) => a - b;
+  for (const c of Object.keys(channels).sort(num)) {
+    const first = Object.keys((channels[c] && channels[c].layers) || {}).sort(num)[0];
+    if (first) return [`STOP ${c}-${first} MIX 0`];
+  }
+  return [];
 }
 
 /** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
@@ -826,6 +834,11 @@ function main() {
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
+    }
+    if (name === 'HUSH') {   // what still fades is silent sooner than it said (#280)
+      for (const l of Object.values(S.leaving)) l.until = Math.min(l.until, Date.now() + b.fade);
+      setTimeout(render, b.fade + 20);
+      return;
     }
     switch (name) {
       case 'TIME': {

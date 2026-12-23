@@ -224,6 +224,11 @@ private slots:
         QVERIFY(gotCommand("PLAY 1-60"));
         QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 2000);
         QVERIFY(game->leaving("1-60").isEmpty());
+        // silent sooner than its END said: Stop now (#280)
+        fake->push("END", QString(R"({"seq":3,"layer":"1-60","clip":"%1","reason":"STOPPED","fade":8000})").arg(song));
+        QTRY_COMPARE(pad().value("st").toString(), "playing");
+        fake->push("HUSH", R"({"seq":4,"fade":0})");
+        QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 1000);
     }
 
     /// DC-95: with a microphone Announce is held, and the server lowers the music; without one, or when it is not ready, as ever.

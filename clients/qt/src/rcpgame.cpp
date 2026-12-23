@@ -811,6 +811,13 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             m_leaving.remove(addr);
         }
     }
+    if (name == "HUSH") { // what still fades is silent sooner than it said (#280)
+        const qint64 until = nowMs() + b.value("fade").toInt();
+        for (Leaving &l : m_leaving)
+            l.until = qMin(l.until, until);
+        QTimer::singleShot(b.value("fade").toInt() + 20, this, &RcpGame::rebuild);
+        return;
+    }
     if (name == "MATCH") {
         const QString id = b.value("id").toString();
         if (b.value("removed").toBool()) {

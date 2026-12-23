@@ -119,6 +119,7 @@ for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-2
 // Stop now cuts every sounding or covered lane, without a fade, the lowest first.
 assert.deepEqual(stopNowCommands(playing), ['STOP 1-20 MIX 0', 'STOP 1-60 MIX 0', 'STOP 1-100 MIX 0', 'STOP 2-10 MIX 0', 'STOP 2-20 MIX 0']);
 assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), []);
+assert.deepEqual(stopNowCommands({ 1: { layers: {} }, 2: { layers: { 20: { foreground: null }, 10: { foreground: null } } } }), ['STOP 2-10 MIX 0'], 'what still fades out (#280)');
 
 // RW-06, RW-24: sound-effect pads are the lanes set PAD ON (#49), on any channel.
 assert.ok(isPreset({ pad: true }) && isPreset(crowd));

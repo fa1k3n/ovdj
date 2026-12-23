@@ -834,6 +834,13 @@ try {
     assert.equal(await page.textContent('[data-play="1-60"] .tr'), song);
     assert.equal(await page.textContent('[data-play="1-60"] .st'), 'PLAYING');
     await page.waitForSelector('[data-play="1-60"]:not(.playing)', { timeout: 3000 });
+    // Stop now while it fades: it is silent, and says so at once (#280)
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    await page.waitForSelector('[data-play="1-60"].playing');
+    await page.click('#stop');
+    await page.waitForSelector('[data-play="1-60"].playing:not([data-st="playing"])', { timeout: 700 });
+    await page.click('#stopnow');
+    await page.waitForSelector('[data-play="1-60"]:not(.playing)', { timeout: 400 });
   });
 
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
