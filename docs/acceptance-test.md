@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `563a693` (2026-12-23).
+The steps are written for main at `97429f7` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -43,7 +43,7 @@ services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show a commit from `563a693` or later, and the list
+1. Check first that the release is new enough: its text or file names must show a commit from `97429f7` or later, and the list
    must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
