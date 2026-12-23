@@ -130,6 +130,26 @@ F1 To F8 Play The Pads And Esc Stops The Music
     Press Key    Escape    item=rcp-ingame
     RCP Log Should Contain    → STOP 1-30 MIX 800
 
+Esc Closes The Score Editor And Leaves The Music Alone
+    [Tags]    DC-24
+    # #216: what is open over the screen goes first, and only the next Esc is for the music
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Click    rcp-score
+    Should Be Visible    rcp-score-editor
+    Press Key    Escape    item=rcp-ingame
+    Should Not Be Visible    rcp-score-editor
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    # the same when the key is the window's
+    Click    rcp-score
+    Should Be Visible    rcp-score-editor
+    Press Key    Escape
+    Should Not Be Visible    rcp-score-editor
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Press Key    Escape    item=rcp-ingame
+    RCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+
 Space Does What A Press Of The Playing Shortcut Does
     [Tags]    DC-69
     RCP Send    LANE SET 1-60 HOLD OFF
@@ -155,6 +175,34 @@ Space Does What A Press Of The Playing Shortcut Does
     Press Key    Space    item=rcp-ingame
     Text Should Be    rcp-np-title    Nothing playing    timeout=5s
     RCP Send    LANE SET 1-60 HOLD OFF
+    RCP Send    CLEAR 1-60
+
+What The Server Warns Of Stays Until It Is Pressed
+    [Tags]    DC-102
+    # #218: a shortcut starts another one that has no song
+    RCP Send    LOADBG 1-60 goals/rock-the-rink
+    RCP Send    LANE SET 1-60 WITH 2-10
+    Should Not Be Visible    rcp-warning
+    RCP Send    PLAY 1-60
+    Text Should Contain    rcp-warning    did not start with Home goal: it has no song to play
+    Take Screenshot    warning
+    # on every view, and it covers nothing there
+    Go To    planning
+    Should Be Visible    rcp-warning
+    Take Screenshot    warning-set-list
+    Click    rcp-warning
+    Should Not Be Visible    rcp-warning
+    Go To    in-game
+    Should Not Be Visible    rcp-warning
+    # a screen that comes later is told too
+    Stop Client
+    Start Client    --rcp-terminal
+    RCP Should Be Connected
+    Resize Window    1366    768
+    Text Should Contain    rcp-warning    it has no song to play    timeout=5s
+    Click    rcp-warning
+    RCP Send    STOP 1-60 MIX 0
+    RCP Send    LANE SET 1-60 WITH OFF
     RCP Send    CLEAR 1-60
 
 A Notice Stands In The Middle, The Same On Every View
