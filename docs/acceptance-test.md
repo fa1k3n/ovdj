@@ -1,0 +1,1318 @@
+# User acceptance test of OV DJ and Puckspin
+
+This is the test you do by hand, to accept everything built so far. OV DJ is the box: the server that plays the music.
+Puckspin is the desk: the app you press. The web screen is the box's own page for a phone or a tablet.
+
+**How to use it**
+
+- Do the preparation once. Then take the parts in any order, but do part A first.
+- In a step, the text after → is what should happen.
+- Write the result in the table at the end, or tick the test in issue #212.
+- If a step fails, write down the test number, the step and what you saw. That becomes an issue. Go on with the next test.
+- **[HW]** marks a test that needs hardware. **[2 PC]** marks a test that needs a second computer.
+- The words in bold are the words on the screen.
+- "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
+
+The steps are written for main at `43b3731` (2026-12-23). OV DJ on Windows (PR #213) is not in it, so it is not tested here.
+
+## 1. Prepare once
+
+### 1.1 What you need
+
+| Thing | For |
+|---|---|
+| The laptop with Fedora | parts A to F |
+| A second computer with Fedora (the box) | parts D and F |
+| A Stream Deck (the XL is the one tried so far) | part B |
+| A phone, and a tablet if you have one | parts C and G |
+| Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
+| A microphone (the laptop's own will do) | part D and E3 |
+| A USB stick, FAT or exFAT, with a name | part F |
+| Loudspeakers and an amplifier in the arena | part E |
+| A Raspberry Pi 4, its power supply and a **spare** SD card | part G |
+| A computer with Windows 10 or 11 | part H |
+| Spotify Premium and Firefox on the box | A32 to A35, F3 |
+
+### 1.2 Install
+
+Choose one way for each computer.
+
+**The development build (your laptop).** On the build computer: `bash ~/rinkdj-tools/dep.sh LAPTOP-ADDRESS`. It installs the
+services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
+
+**The packages (a second computer, the Pi, Windows).** Take them from
+<https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
+
+1. Check first that the release is new enough: its text or file names must show a commit from `43b3731` or later, and the list
+   must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
+   **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
+2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
+3. Start the box: `systemctl --user enable --now ovdj`. Start the desk: **Puckspin** in the app menu.
+
+In the tests the services are called `ovdj-dev` and `puckspin-dev`. With the packages, write `ovdj`, and start and quit
+Puckspin by hand.
+
+### 1.3 Keep your own data safe
+
+Do this before anything else. It moves your own set-up aside, and you put it back at the end (1.7).
+
+```sh
+systemctl --user stop ovdj-dev puckspin-dev
+B=~/uat-backup; mkdir "$B"
+mv ~/.local/share/ovdj "$B/data"
+mv ~/.config/ovdj "$B/config-ovdj"
+mv ~/.config/puckspin "$B/config-puckspin"
+mv "$(xdg-user-dir DOCUMENTS)/Puckspin" "$B/presets"
+```
+
+"No such file" for one of them is fine. If `mkdir` says that the folder exists, stop: you have a backup already.
+
+To stay logged in to Spotify, copy the login back: `mkdir -p ~/.local/share/ovdj && cp -a ~/uat-backup/data/spotify ~/.local/share/ovdj/`
+
+### 1.4 The music folder
+
+Make `~/uat-music` and copy real songs into it. Do not move them.
+
+```
+~/uat-music/goals/    3 songs or more
+~/uat-music/pause/    5 songs or more, some loud and new, some quiet and old
+~/uat-music/sfx/      2 or 3 short sounds: a horn, a cheer
+```
+
+At least one song should have a cover, and most should have an artist and a style in their tags.
+
+### 1.5 default.toml
+
+Write `~/.config/ovdj/default.toml` (make the folder first). Put your own user name in `media`.
+
+```toml
+[paths]
+media = "/home/YOU/uat-music"
+
+[rcp]
+address = "0.0.0.0"
+
+[[channel]]
+id = 1
+output = "default"
+
+[[channel]]
+id = 2
+output = "default"
+
+[ovr]
+district = 15
+```
+
+Channel 1 is the music, channel 2 the sound effects. The box reads the file only when it starts, so restart it after every
+change: `systemctl --user restart ovdj-dev`. Its log is `journalctl --user -u ovdj-dev -f`.
+
+`0.0.0.0` lets phones and other computers in. If they cannot reach the box, open its firewall:
+`sudo firewall-cmd --add-port=5270-5271/tcp` (until the next restart of the computer).
+
+### 1.6 Reset to a clean state
+
+Do this at the start of a part, or when a test has left things in a mess. It removes only what the tests made. It keeps the
+Spotify login and what is known about the songs.
+
+```sh
+systemctl --user stop ovdj-dev puckspin-dev
+test -d ~/uat-backup && find ~/.local/share/ovdj -mindepth 1 -maxdepth 1 ! -name spotify ! -name media-index.json -exec rm -r {} +
+test -d ~/uat-backup && rm -rf ~/.config/puckspin "$(xdg-user-dir DOCUMENTS)/Puckspin"
+systemctl --user start ovdj-dev puckspin-dev
+```
+
+After a reset every phone and computer must be paired again.
+
+**The standard game** is what most tests start from:
+
+1. Reset. In **In-game**, press **Load the standard game type**.
+2. In **Media**, click the lane **Home goal** in the column **LANES**. Click a goal song and press **E**. Do it for three songs.
+3. The same for **Break music** with four songs, and for **Penalty** with one.
+4. In **Sessions**, write `UAT` under **Save as** and press **Save as**. Later you get it all back with **New game** on that
+   session.
+
+### 1.7 When all is done
+
+Put your own data back.
+
+```sh
+systemctl --user stop ovdj-dev puckspin-dev
+mv ~/.local/share/ovdj ~/uat-data-old; mv ~/.config/ovdj ~/uat-config-old; mv ~/.config/puckspin ~/uat-desk-old
+mv "$(xdg-user-dir DOCUMENTS)/Puckspin" ~/uat-presets-old
+mv ~/uat-backup/data ~/.local/share/ovdj; mv ~/uat-backup/config-ovdj ~/.config/ovdj
+mv ~/uat-backup/config-puckspin ~/.config/puckspin
+mv ~/uat-backup/presets "$(xdg-user-dir DOCUMENTS)/Puckspin"
+systemctl --user start ovdj-dev puckspin-dev
+```
+
+Look that your own shortcuts and songs are there. Then you can delete the four `uat-…-old` folders and `~/uat-music`.
+
+---
+
+## Part A. The desk alone (the laptop)
+
+Box and desk are both on the laptop. You hold the mouse and the keyboard, and hear the laptop's own speakers.
+
+### A1. Start, splash and full screen
+
+Covers: DC-16, DC-21, DC-37, DC-57, DC-70, DC-80, RP-113
+Needs: the laptop. Start from a reset (1.6).
+
+1. Quit Puckspin and start **Puckspin (dev)** from the app menu. → A window without a frame shows a puck that slides in, spins
+   and becomes a record. Under it stand the version, what it is doing, and who made it.
+2. Wait. → After 3 to 8 seconds the splash fades and the main window comes. The bar at the top says **Connected**.
+3. Start it again and click on the splash. → It goes at once.
+4. Look at the menu on the left. → In-game, Set list, Media, Sessions, Game type, Setup. Click each: the top bar and the menu stay
+   the same.
+5. Press **F11**. → Full screen, no window frame. Press **Esc**. → It stays in full screen.
+6. Quit with full screen on and start again. → It opens in full screen. Press **F11** to leave it.
+7. Only if you have a big music folder (1000 songs): set `media` to it, stop the box, move
+   `~/.local/share/ovdj/media-index.json` away and start. → The splash and the bottom line count: "Reading the music: 120 of
+   2000". You can use the app meanwhile.
+
+### A2. A new box gets the standard game type
+
+Covers: DC-22, DC-42, DC-43, RP-01, RP-62, RP-66, RP-70
+Needs: a reset (1.6).
+
+1. Open **In-game**. → "No shortcuts set up yet" and one button.
+2. Press **Load the standard game type**. → Six shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Break music,
+   Intermission. Under them the small one Crowd SFX. Each has its own colour and icon and says **Nothing cued**.
+3. Look for technical words. → No layer numbers, no channels, no commands anywhere.
+4. Press **Home goal**. → A message says that nothing is cued. Nothing breaks.
+
+### A3. Find songs and put them on shortcuts
+
+Covers: DC-13, DC-52, DC-56, DC-64, DC-79, RP-06, RP-39, RP-92, SE-16
+Needs: A2.
+
+1. Open **Media**. → Your songs with artist, name and length. A song with a cover shows it.
+2. Type two words of a song in the search field, in the wrong order and in small letters. → The song is found. Accents do not
+   matter: `e` finds `é`.
+3. In the column **LANES**, click **Home goal**. → It gets a ring.
+4. Click the song and press **E**. → "Added … to Home goal". The lane shows how many songs it has and how long they are, with the
+   song's cover.
+5. Right-click another song, and choose a lane in the menu. → It is added there.
+6. Copy a song into the folder with the name `goals/<b>Test</b> & Co.mp3` and find it. → The name shows as it is written. It is
+   not bold.
+7. Now make the standard game (1.6, steps 2 to 4). The tests after this one need it.
+
+### A4. Play and stop a shortcut
+
+Covers: DC-23, DC-24, DC-69, RP-07, RP-11, RP-16
+Needs: the standard game.
+
+1. In **In-game**, press **Home goal**. → It plays at once and says **PLAYING**. At the top stand the song, "Home goal" and the
+   time. The time is only there, not on the shortcut.
+2. Press **Home goal** again. → It fades out in about a second. The next goal song is **CUED**.
+3. Press **F1**. → Home goal plays the next song. **F2** to **F6** are the other shortcuts in their order on the screen.
+4. Press **Space**. → It stops. **Space** again → the next goal song plays.
+5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
+6. Press **Esc**. → The music fades out.
+7. Press **Home goal** until the songs are finished. → "Nothing cued".
+
+### A5. A goal covers the break music, which comes back
+
+Covers: RP-02, RP-03, RP-05, RP-10, RP-19, RP-56, RP-57
+Needs: the standard game.
+
+1. Press **Break music**. Let it play for 10 seconds.
+2. Press **Home goal**. → The break music fades under the goal song. Break music says **COVERED**.
+3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start.
+4. Press **Home goal**, then **Stop music**. → All goes silent. The break music does not come back.
+5. Press **Break music**. In **Set list**, let it play to the end of a song (or use short songs). → The next song comes in over
+   about two seconds, as loud halfway as before.
+6. Let it run past its last song. → It starts over with the first.
+
+### A6. Sound effects
+
+Covers: DC-25, RP-13
+Needs: the standard game, sounds in `sfx/`.
+
+1. Open **Game type** and scroll down to the sound effects. Click **Crowd SFX**, search for a cheer on the right and click it.
+2. Press **+ Add sound effect**, give it the name `Horn`, and choose a horn. → Both show in one row under the shortcuts in
+   **In-game**.
+3. Play **Break music** and press **Horn**. → The horn sounds on top of the music. The music goes on.
+4. Press **Crowd SFX** and **Horn** quickly after each other. → Both sound together.
+5. Press **Crowd SFX** while it plays. → It stops.
+
+### A7. Announce, Stop music and Stop now
+
+Covers: DC-24, RP-05, RP-18
+Needs: the standard game. The microphone is off in **Setup › Sound**.
+
+1. Play **Break music** and press **Announce**. → The music goes down. The button turns red and says **Announcing**, and how to get
+   the music back.
+2. Press it again. → The music comes back softly.
+3. In **Setup › Sound**, drag **Music during announcements** to 40 %. Press **Announce** in **In-game**. → "Music at 40%", and it is
+   louder than before. Put it back to 20 %.
+4. Play a goal over the break music and press **Stop music**. → Both fade out. Nothing comes back.
+5. The same again with **Stop now**. → Silence at once, with no fade.
+
+### A8. The landscape and the level meter
+
+Covers: DC-59, DC-65, RP-97, RP-107
+Needs: the standard game.
+
+1. Play a song in **In-game**. → A landscape of lines moves from the song's name up behind the top bar and follows the sound.
+2. Look at the round meter on the right. → A number in LUFS in the middle, and a ring that moves with the peaks: green, then
+   yellow, then red.
+3. Stop the music. → The meter shows "–" and the landscape goes flat.
+
+### A9. Score and teams by hand
+
+Covers: DC-46, DC-81, RP-43, RP-86
+Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data **Off**.
+
+1. In **Sessions**, write two teams under **Teams**. Leave the second short name empty. Press **Use these teams**. → "Teams set". The
+   short name is made for you.
+2. Open **In-game**. → The strip at the bottom shows both short names, 0–0 and "By hand".
+3. Click the strip. → A small box opens. Press **+** for home twice and **−** once. → 1–0.
+4. Press **Next period**, then **Done**. → "Period 1".
+
+### A10. The Set list: covers and playback
+
+Covers: DC-60, DC-72, DC-74, DC-75, RP-09, RP-94, RP-99, RP-100, RP-102, RP-110
+Needs: the standard game. Bottom button: **Covers**.
+
+1. Open **Set list**. → One lane for each shortcut, with its songs as covers. The next song has a frame in the lane's colour. Under
+   the lane's name: "4 songs · 14:20".
+2. Click the third song of Break music. → It gets the frame. The songs do not change place.
+3. Drag the first song to the end of the lane. → A faint copy shows where it will land, and the others make room.
+4. Drag a song from the list at the left to **Penalty**. → It is added there.
+5. Drag a song and press **Esc** before you let go. → It stays where it was, and music that plays goes on.
+6. In **In-game**, start **Break music**. Go back. → The lane glows, moving bars say **PLAYING**, and the time left goes down. Pause it:
+   the bars stand still and say **PAUSED**.
+7. Stop the music. Click an empty part of the lane **Home goal**. → The lane gets a border. Press the round Play button at the top. →
+   You hear the lane from its first song. Try the buttons next song, song before and to the start.
+8. Click another lane. → What you heard stops.
+9. Click a song and press **Delete**. → It is off the lane. It is still in the list at the left.
+
+### A11. The bin, and moving lanes
+
+Covers: DC-61, DC-71
+Needs: the standard game.
+
+1. In **Set list**, drag a song. → A big see-through bin pops up at the bottom.
+2. Hold the song over the bin. → The bin turns solid, its lid opens and its edge gets red. Let go. → The song is off the lane.
+3. Drag a lane by its name to another place. Then drag it by an empty part. → The other lanes make room. The order in **In-game**
+   follows.
+4. Drag a lane and press **Esc**. → It goes back.
+5. Press **+ Add a lane** and write `Timeout`. → A new lane, and a new shortcut in **In-game**.
+6. Double-click its name, change it and press **Enter**. → The new name shows in **In-game** too.
+7. Drag the lane to the bin. → It asks "Remove the lane …?". Press **Keep it**. → It stays. Again, and press **Remove**. → It is gone.
+8. Play **Break music** and drag its lane to the bin. → "This lane plays". It is not removed.
+9. Press the button **Timeline** at the bottom and repeat steps 3 and 4. → The same.
+
+### A12. The lane's three switches
+
+Covers: DC-61, DC-68, DC-69, RP-56, RP-98, RP-101, RP-104
+Needs: the standard game. The switches are the small icons under the lane's name. Hold the mouse on one to read what it does.
+
+1. Switch on the first (random order) for **Home goal**. Play and stop it three times. → The order is random, but no song comes twice.
+   The songs do not move in the Set list.
+2. Switch it off, and switch on the second (start over). Play past the last song. → It begins again.
+3. Switch on the third. → It says "Carries on where it stopped". In **In-game**, play **Home goal**, stop it after 10 seconds and
+   press it again. → The song goes on from the same place.
+4. Press **Space** twice. → Pause, and on from the same place.
+5. Open **Timeline**. → The same switches with the same positions.
+6. Switch all three off for Home goal.
+
+### A13. The timeline: make a mix
+
+Covers: DC-58, DC-62, RP-93, RP-95, RP-96
+Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
+
+1. Look at a lane. → Each song is a block with its waveform, as long as the song.
+2. Drag the tool **Crossfade** (the crossing lines) to where the first and the second song of **Home goal** meet. A line shows where it lands. → The two become one mix. A label
+   says "Crossfade 2 s".
+3. Click the label and press its **+** a few times. → It gets longer, a tenth of a second each time.
+4. Press **Space**. → You hear the end of the first song and how the second comes in. Press **Space** again to stop.
+5. Drag the right edge of the last song to the left. → It ends earlier. A fade-out of 1 s is set. Make it longer with its **+**.
+6. In **In-game**, press **Home goal** once. → Both songs play as one, with one time for the whole mix.
+7. Click the label in the timeline and press **Delete**. → "Cut": the second starts right after the first, with no gap. **Delete** again. →
+   Two separate songs.
+8. Drag the tool **Delay** (beside Crossfade) to where the two songs meet. → A pause of 1 s between them.
+
+### A14. The timeline: cut, zoom and take away
+
+Covers: DC-62, DC-71
+Needs: A13.
+
+1. Press **C** (the scissors) and click in the middle of a song. → It is two parts that follow each other. Press **V** for the hand.
+2. Click in a song: the line is there. Move the scissors close to the line. → The line gets brighter, and the cut is on the line.
+3. Zoom with **Ctrl** and the wheel, with the slider and by a pinch on the touchpad. → What is under the pointer stays in place.
+4. Press **Shift+Z**. → The whole lane fits. Again → back.
+5. **Shift** and the wheel → the lanes get higher or lower.
+6. Drag a song out of the mix to another lane. → Only that song moves.
+7. Drag a crossfade label to the bin. → It becomes a cut.
+8. Quit Puckspin and start it. → **Set list** opens in **Timeline**, as you left it.
+
+### A15. Media: the part of a song and its level
+
+Covers: DC-55, DC-66, DC-76, RP-90, RP-91, RP-106, RP-108
+Needs: the standard game.
+
+1. In **Media**, click a goal song. → Its waveform fills the view, with a yellow edge at each end.
+2. Drag the left yellow edge to the chorus. → "In 0:23.5" or so. The list shows the part too.
+3. Click later in the waveform and press **O**. → The end is there. **Alt+O** → "To the end". Press **O** again.
+4. Write `0:30` in the field **In** and `15` in **Length**, with **Enter** after each. → The edges move.
+5. Press an edge and use the arrow keys. → A tenth of a second each. With **Shift**: one second.
+6. Press Play. → You hear only the part, and it stops at the end of it.
+7. Drag the yellow line across the waveform down. → The level goes down, and the waveform gets lower. Double-click the line. → 0 dB.
+8. Click in the field **Level** and press the up arrow quickly five times. → +0.5 dB. Every press counts.
+9. Press the song's shortcut in **In-game**. → It plays the part, with the level you set.
+
+### A16. Media: drag to a lane, zoom, and the song that plays
+
+Covers: DC-50, DC-73, DC-76, DC-79, RP-83
+Needs: A15.
+
+1. Drag from inside the yellow part to a lane under **LANES**. → The lane says "+ at the end". Let go: it is added.
+2. Drag across the waveform outside the part. → Only the line moves. The edges stay.
+3. Press the button **Lanes**. → The column closes. Drag the part again. → The column comes while you drag. Open it again.
+4. Zoom in with **Ctrl** and the wheel. → A box in the small strip below shows what you see. Drag the box.
+5. In **In-game**, play **Break music**. Open **Media**. → It opens on the song that plays, and the song has a small mark. The lane
+   glows.
+6. Click another song. When the next break song starts → the mark moves, but your chosen song stays.
+7. Stop the music. Press Play on a song in **Media** and stop it. → The lanes and their next songs are as before.
+
+### A17. The song list: views, order and filter
+
+Covers: DC-77, DC-78, RP-111
+Needs: the standard game.
+
+1. In **Media**, press the three view buttons over the list. → A plain list, a list with covers, a grid.
+2. Press the button beside **Filter** and sort by tempo. → The slowest first. Choose tempo again → the fastest first. Songs without a
+   tempo come last.
+3. Look at the tempo of five songs you know. → They are right, not half or double.
+4. Press **Filter** and choose a style. → "6 of 15 songs". Add a tempo and a length.
+5. Close the filter. → Each choice is a small chip. Click a chip. → That filter is gone.
+6. Filter on used in a lane, and not used. → It fits the Set list.
+7. Open **Set list**. → The list at the left has the same filter and order. Press **Clear** in the filter.
+
+### A18. Sessions
+
+Covers: DC-40, DC-47, RP-36, RP-37, RP-38, RP-87
+Needs: the standard game, saved as `UAT`.
+
+1. Change something in the Set list. → The bottom line says "unsaved changes".
+2. In **Sessions**, press **Save**. → The words go away.
+3. Write `UAT` under **Save as** and press **Save as**. → The button says **Replace it**. Press it.
+4. Save as `UAT 2`. → It is first in the list, with the teams, the score, how many songs and the time.
+5. Play a goal, set the score to 2–1 and press **Save**. Then press **New game** on `UAT`. → Songs are not played, the score is 0–0.
+6. Press **Continue** on `UAT 2`. → The score is 2–1 again and the goal song is played.
+7. Play a song and press **New game** on `UAT`. → It says **Click again**. The music plays until you do.
+8. Press **✕** on `UAT 2` twice. → It is gone.
+
+### A19. A new game with the same songs
+
+Covers: DC-60, RP-103
+Needs: the standard game.
+
+1. Play and stop some songs, and set the score to 1–1.
+2. While a song plays, press **New game** in **Set list**, twice. → It says to stop the music first.
+3. Stop the music. Press **New game**. → "Click again: new game". Wait 5 seconds. → It is **New game** again. Nothing happened.
+4. Press it twice. → Every lane begins with its first song, and the score is 0–0.
+
+### A20. Change the shortcuts and save them as a game type
+
+Covers: DC-43, DC-53, DC-54, RP-68
+Needs: the standard game.
+
+1. In **Game type**, click **Penalty**. On the right, change its name, colour and icon. → **In-game** follows at once.
+2. Drag a shortcut to another place by its dots. Switch off **Shown** for **Intermission**. → **In-game** has the new order, and
+   Intermission is not there. Its songs are kept.
+3. Press **+ Add shortcut**, give it a name, and add two songs from the search field. Set **Play the next** and a fade of 2 s. → It
+   plays both songs after each other.
+4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/Puckspin`.
+5. Change a colour. → "unsaved changes". Press **Save**. → Gone.
+6. Click your new shortcut and press **Remove shortcut** twice. → It is gone after the second press.
+7. Scroll the list of shortcuts, and look at the bottom line, here and in the other views. → No icon is drawn over it. (It was in the
+   trial run without a screen. It may look right on a real one.)
+
+### A21. Load a game type
+
+Covers: DC-42, RP-64, RP-69
+Needs: A20.
+
+1. In **Game type**, press **Load…**. → F10 poolspel, Normal match, Standard and UAT type.
+2. Choose **Normal match**. → A preview: the shortcuts after, the ones gone, unsaved changes that will be lost, and the songs that
+   are not in your music folder. Nothing has changed yet.
+3. Press **Cancel**. → All as before.
+4. Play a song, press **Load…** and choose **UAT type**. → "Stop the music first". Stop it.
+5. Load **F10 poolspel**. → Warm-up, Match music, Team change, Start/stop signal and Medals. The missing songs are marked.
+6. Load **UAT type**. → Your shortcuts, order, hidden shortcut and songs are back.
+
+### A22. Equally loud songs
+
+Covers: DC-63, RP-105
+Needs: one loud and one quiet song on **Break music**.
+
+1. In **Setup › Sound**, look at **Equally loud songs**. → A line says how many songs are measured, at last "All … songs are measured".
+2. With it off, play the loud song and then the quiet one. → You hear the difference.
+3. Switch it on, at −18 LUFS. Play both again from the start. → About equally loud. The change counts from the next song that starts.
+4. Restart the box. → The switch is still on. Switch it off.
+
+### A23. The look, and the tabs in Setup
+
+Covers: DC-10, DC-11, DC-31, DC-32, DC-85
+Needs: the standard game.
+
+1. In **Setup › Look**, choose **Light**. Look at every view. → All text is easy to read. Choose **Dark**.
+2. Switch off **Cover art**. → **In-game**, **Media** and **Set list** show no covers, and names instead. Switch it on.
+3. Set **Shortcut text** to **Small** and **Large**. → The text on the shortcuts follows. No shortcut name is cut.
+4. Choose the tab **Venues**, quit and start. Open **Setup**. → It opens on **Venues**. The look is as you left it.
+
+### A24. A restart in the middle of a game
+
+Covers: RP-32, RP-33
+Needs: the standard game.
+
+1. Play a break song, set the score to 1–0, and restart the box: `systemctl --user restart ovdj-dev`. → The music stops. The desk
+   connects again by itself within a few seconds.
+2. Look. → The shortcuts, the songs and the score are there. **Nothing plays by itself.**
+3. Press **Break music**. → The same song plays from its start.
+4. Pull the power, or hold the power button, only if you want to be sure. Start again. → The same as in step 2.
+
+### A25. The box goes away
+
+Covers: DC-16, DC-21, DC-85
+Needs: the standard game.
+
+1. Stop the box: `systemctl --user stop ovdj-dev`. → **In-game** says "Offline — reconnecting…" and shows what it last knew. The bar at
+   the top does not say Connected.
+2. Press a shortcut. → Nothing plays, and nothing is played later either.
+3. Open **Setup**. → The tab **Server** has a dot.
+4. Start the box: `systemctl --user start ovdj-dev`. → Connected again by itself.
+
+### A26. Songs come and go in the music folder
+
+Covers: RP-17, RP-40, RP-41, RP-60, RP-61
+Needs: the standard game.
+
+1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
+2. Rename a file that is on **Break music**. → The lane keeps the song, now with its new name.
+3. Play **Break music**. Move the file of its next song out of the folder. → The song says "missing" in **Set list**. When the song that
+   plays ends, the missing one is skipped and the one after it plays.
+4. Move it back. → The word goes away.
+5. Stop the music. Move the only song of **Penalty** out of the folder and press **Penalty**. → Nothing plays, and a message comes. Today it
+   says "nothing cued", and **In-game** still shows the song as **CUED** (known fault, found when this test was written). Move it back
+   and press again. → It plays.
+6. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
+   RCP terminal has `101 WARNING` with the reason. The screens do not show it (known fault). Move them back.
+
+### A27. The RCP terminal
+
+Covers: DC-17, DC-18, DC-19, DC-20, RP-04, RP-12, RP-21
+Needs: the standard game.
+
+1. Press **Ctrl+Shift+T**. → A window of its own with the lines between desk and box, each with a time and an arrow.
+2. Press **Home goal** in **In-game**. → You see `→ PLAY 1-60`, its answer and the events, in different colours. Press **No TIME**. →
+   The ticking lines go away.
+3. Write `PLAY 1-60` and press **Enter** while it plays. → An answer with 202. The song does not start again.
+4. Write `PLA` and press **Tab**. → It becomes `PLAY`. Write `PLAY home` and press **Tab**. → It becomes `PLAY 1-60`. After a space, the
+   beginning of a song and **Tab** give you the song.
+5. Write `NONSENSE`. → 400. Write `PLAY 1`. → 401.
+6. Press the up arrow. → The last lines you wrote. Try **Pause**, **Copy** and **Clear**.
+7. Press **Ctrl+Shift+T**. → The window closes.
+
+### A28. The setup file, right and wrong **[HW]**
+
+Covers: RP-58, RP-59, RP-77, RP-116, RW-21
+Needs: a USB sound card or headset plugged in. Keep a copy of your `default.toml`.
+
+1. Run `ovdj --list-outputs`. → All sound outputs with a name and a description. The USB one is there. A Bluetooth loudspeaker is
+   there when it is connected.
+2. Write `outputt = "default"` for channel 1 and restart the box. Look in the log. → It does not start. It says the line and the
+   wrong word, and which words it knows.
+3. Take away both `[[channel]]` parts and restart. → The box runs. Puckspin and <http://localhost:5271/> say "No channels set up —
+   see default.toml on the server".
+4. Set `output` of channel 1 and 2 to the USB one's name. Restart and play. → The sound comes from the USB one.
+5. Put your copy back and restart. → All your shortcuts are there.
+
+### A29. The sound is lost **[HW]**
+
+Covers: DC-33, DC-34, RP-42, RP-71, RP-72, RP-73, RP-74, RP-75
+Needs: a USB sound card or headset. In `default.toml`, write this for channel 1 **and** channel 2, instead of `output`, and restart:
+
+```toml
+outputs = [
+  { name = "THE-USB-NAME" },
+  { name = "default", muted = true },
+]
+```
+
+`default` must be the laptop's own speakers: choose them in the desktop's sound settings, also after the USB one is in.
+
+1. Stop the music. In the RCP terminal, write `MIXER 1 TEST`. → A tone in the USB one. `MIXER 1 OUTPUT 2 TEST` → a tone in the
+   speakers.
+2. Play **Break music**. → Only the USB one sounds. Under the menu: Arena sound **Online**.
+3. Pull out the USB plug. → A red banner: "Sound lost on … — switch to …?". Arena sound says **Lost**. Nothing switches by itself.
+4. Press **Switch to standby**. → The music goes on in the speakers, about where it would have been.
+5. Put the plug back. → The banner says that it is back. Press **Switch back to …**. → The sound moves back.
+6. In **Setup › Sound**, set **If the sound is lost** to **Switch at once**. Play and pull the plug. → It moves by itself, and a message
+   says so.
+7. Put it back to **Ask**. Restore your `default.toml`.
+
+### A30. Listen in the headphones first **[HW]**
+
+Covers: DC-86, DC-89, RP-125, RP-127
+Needs: two outputs. The arena is the USB one, and your headphones are in the laptop's jack, or the other way round. Set channel 1 and
+2 to the arena's name. Add this with the headphones' name (not `default`) and restart:
+
+```toml
+[[channel]]
+id = 9
+output = "THE-HEADPHONES-NAME"
+headphones = true
+```
+
+1. Open **Setup › Sound**. → Headphones: **Ready**.
+2. In **In-game**, press the small headphones button on **Home goal**. → You hear the next goal song in the headphones. The arena
+   hears nothing. The top bar says what you listen to.
+3. Press **Break music**. → It plays in the arena while you listen to the goal song.
+4. Press the song's name in the top bar. → The headphones are silent. The arena plays on.
+5. Press the headphones icon in the top bar. → Two sliders. Drag **Arena** up. → You hear the arena too. At the end: "Only what the
+   arena hears". Change **Volume**. → Only the headphones change.
+6. Click the icon again to close the sliders. **Do not press Esc**: that stops the arena's music (known fault, found when this test
+   was written).
+7. In **Media**, press Play on a song. In **Set list**, press Play on a lane. → Both only in the headphones.
+8. Give the headphones the same output as the arena and restart. → The box does not start, and the log says why. Put it right.
+
+### A31. Compare two songs, and hear a transition **[HW]**
+
+Covers: DC-87, DC-88
+Needs: A30, and a crossfade between two songs (A13).
+
+1. In **Media**, press **A/B**. Choose a song, click where it should start, and press **Set from the line** beside **A**.
+2. Choose another song, or another place, and set **B**.
+3. Press **Listen (X)**, then **X** a few times. → You change between the two in the headphones.
+4. Press **Keep A** or **Keep B**. → That song now has its In where you set it. Close **A/B**.
+5. In **Set list › Timeline**, click the crossfade's label and press its headphones button. → The end of the first song, the
+   crossfade and the start of the next. Then silence. The arena hears nothing.
+
+### A32. Log in to Spotify
+
+Covers: DC-41, RP-52, RP-79, SP-03, SP-04, SP-05, SP-12, SP-14
+Needs: Spotify Premium, Firefox, and your own app at developer.spotify.com with the address `http://127.0.0.1:8898/login`.
+Spotify is for private listening, so do these tests at home.
+
+1. If the box does not know your app: stop it and run `ovdj --spotify-client-id YOUR-ID` once. Press **Ctrl+C** and start the
+   service again.
+2. In **Setup › Spotify**, log out if you are logged in. → A box says what Spotify's rules allow, with a link.
+3. Press **I understand, log in**. → Spotify's own page opens in the browser. Log in. → The page says that you can close it. Setup says
+   "Logged in as …".
+4. Look at the bottom line and the web screen. → Both know that Spotify is on.
+5. Restart the box. → Still logged in.
+6. Run `ls -l ~/.local/share/ovdj/spotify`. → Only you can read `web-login.json` (`-rw-------`).
+7. Look in the log. → No password and no long secret code.
+
+### A33. Play Spotify songs
+
+Covers: DC-36, DC-65, RP-51, RP-53, RP-81, RP-82, RP-88, RP-89, SP-01, SP-02, SP-06, SP-07, SP-09, SP-11, SP-13, SP-15
+Needs: A32.
+
+1. In **Media**, paste a link to a Spotify song in the search field. → The song with its cover, artist and length. Add it to
+   **Home goal** with **E**.
+2. Paste a link to a playlist. → All its songs are listed.
+3. Make the Spotify song next, and press **Home goal**. → It plays within about 2 seconds, in the same speakers. The level meter is
+   hidden.
+4. Try pause, **Announce** and **Stop music**. → They work as with a file.
+5. Let it cover **Break music**. → The break music comes back.
+6. Set an In point in **Media** and play. → It begins there.
+7. Start one Spotify song while another plays. → The first fades out, then the second fades in. They never sound together.
+8. In the RCP terminal, write `PLAY 1-60 ` and a word of the song's title, then **Tab**. → It finds the song.
+9. Look in the Set list. → Only Spotify songs have a mark.
+10. Restart the box. → The Spotify songs still have their names and covers.
+
+### A34. Spotify without a network
+
+Covers: RP-55, RP-60, SP-08
+Needs: A33. A Spotify song first and a file second on **Break music**.
+
+1. Turn off the laptop's network. Press **Break music**. → The Spotify song fails with a message, and the file plays.
+2. Look at **Setup › Spotify**. → It says that something is wrong.
+3. Turn on the network and wait a minute. → Spotify songs play again without a restart.
+
+### A35. Spotify and more than one output **[HW]**
+
+Covers: RP-78, RP-126
+Needs: A33, two outputs as in A29 but with `muted = false` for both, and then the headphones as in A30.
+
+1. With the set-up of A29, and both outputs open, play a Spotify song. → It sounds in both.
+2. With the set-up of A30, listen to a Spotify song in the headphones. Start a file in the arena. → Both play.
+3. Start a Spotify song in the arena. → The headphones go silent. The arena goes first.
+4. Listen to a Spotify song again. → A message says that Spotify is busy in the arena.
+
+### A36. Follow a real game from OVR
+
+Covers: DC-48, DC-81, RP-44, RP-45, RP-46, RP-48, RP-49, RP-80, RP-114, RP-115
+Needs: a day with games in your district, and the internet.
+
+1. In **Setup › Game**, set **Game time** and **Match data** to **OVR**. Press **Change …**. → Today's games with time, teams, league and
+   arena, and if they are live.
+2. Choose a live game. → **In-game** has the teams, the score, the period and the clock, and "OVR". It is 10 to 25 seconds late.
+3. Click the score and press **+**. → It changes at once and "OVR has x–y" shows. After OVR's next report it is OVR's score again.
+4. Click the score and press **Keep it by hand**. Change it. → It stays, and OVR does not change it.
+5. Set **Game time** to **OVR** again. Choose a game that is finished. → "Final". Nothing is left from the other game.
+6. Turn off the internet for a minute. → "No answer from OVR", and the last score stays. Turn it on.
+7. Set both back to **By hand** and **Off**. → The Game sheet is gone from **In-game**.
+
+### A37. The Game sheet
+
+Covers: DC-27, DC-28, DC-29, DC-35, RP-47, RP-50
+Needs: a live game as in A36. On a day without games, use the test server with invented players: in a checkout of this repo, run
+`node clients/rcp-web/dev/fake.mjs --tcp 5280`, and start `puckspin --rcp 127.0.0.1:5280`. It has no sound. New events come when you
+open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
+
+1. Open **In-game**. → At the bottom the tabs **Events**, **Home**, **Away** and **Officials**. The newest event is last.
+2. Click an event. → It is struck through. On another screen (<http://localhost:5271/>, or port 8080) it is struck too.
+3. Hold it for one second. → Nothing. Hold it for 3 seconds. → A green ring fills round the pointer, and the line is gone.
+4. Open **Home**. → Goalies first, then line 1, 2, 3, and the coaches last. Click some names as you read them.
+5. When a new event comes → a number on the tab **Events**. Open it. → The number goes away.
+6. Drag the sheet's top edge. Then try the three buttons on its right: small, normal and large.
+7. Before a game: open **Home** when no line-up is out. → "Line-up not published yet".
+8. After the test, run `grep -rl "A PLAYER'S LAST NAME" ~/.local/share/ovdj`. → Nothing: names are never saved.
+
+---
+
+## Part B. The desk with the Stream Deck
+
+You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
+
+### B1. Plug it in, pull it out **[HW]**
+
+Covers: SD-01, SD-02, SD-09, SD-11, SD-12
+Needs: a Stream Deck, the standard game.
+
+1. Without the deck, switch on **Stream Deck** in **Setup › Stream Deck**. → It says that no deck is found and what to check. The tab has a
+   dot. The app works as usual.
+2. Plug in the deck. You need no root password. → The keys light up within some seconds. Setup says which deck it is. The bottom line
+   says **Deck** with a green dot.
+3. Pull it out and put it back. → It works again by itself.
+4. Switch off **Stream Deck**. → The keys go dark. Switch it on.
+5. Stop the box. → The keys turn gray and do nothing. Start the box. → They are back.
+6. Quit Puckspin. → The keys go dark. Start it again. → They are back without a click.
+
+### B2. Play from the deck **[HW]**
+
+Covers: DC-58, SD-06, SD-13, SD-14, SD-17, SD-18, SD-21
+Needs: B1. An XL shows all keys. A smaller deck shows fewer.
+
+1. Look at the top row. → The shortcuts in the same order as **In-game**, with their colours and icons, and the next song's name.
+2. Press **Home goal**. → You hear it at once. The key is lit and shows the time left.
+3. Look at **Now playing**, **Title** and **Time left** in the second row. → They fit **In-game**.
+4. Press it again. → It fades out.
+5. Play **Break music**, then a goal. → Break music says that it is covered.
+6. Press a sound effect in the third row. → It sounds on top of the music.
+7. Press **Pause**, **Stop music** and **Stop now**. → The same as in **In-game**.
+8. In **Game type**, move a shortcut, hide one and change a colour. → The deck follows within a second.
+
+### B3. The Announce key **[HW]**
+
+Covers: SD-20
+Needs: B1. The microphone is off in **Setup › Sound**.
+
+1. In **Setup › Stream Deck**, choose Announce key **While held**. Play music and hold the key. → The music is low while you hold it, and comes
+   back when you let go.
+2. Hold it and pull out the deck. → The music comes back.
+3. Choose **On and off**. → One press lowers the music, the next brings it back.
+
+### B4. Looks and brightness **[HW]**
+
+Covers: SD-07
+Needs: B1.
+
+1. Choose **LCARS**, **Solarized Dark** and **Solarized Light**. → The keys change at once. All are easy to read.
+2. Choose 30, 50, 70 and 100 %. → The brightness follows.
+3. Restart Puckspin. → The deck is as you left it.
+
+### B5. Choose what the keys do **[HW]**
+
+Covers: SD-24, SD-26
+Needs: B1.
+
+1. In **Setup › Stream Deck**, click the empty key in the second row and choose **Shortcut**. → The key on the deck changes at once.
+2. Drag one key onto another. → They change places, on the deck too.
+3. Read the list of what a key can do. → No score, no clock, no period and no new game.
+4. Press **−** beside **Columns** twice. → The last two columns on the deck go dark.
+5. Press **As the deck**. → The keys are back. Press **Standard layout**. → The first layout.
+
+### B6. A key with your own commands **[HW]**
+
+Covers: SD-25
+Needs: B1.
+
+1. Click a key in the editor and choose **Commands**. Give it the name `Low` and an icon. Write two lines: `MIXER 1 MASTERVOLUME 0.5` and
+   `MIXER 2 MASTERVOLUME 0.5`. → The deck shows the name and the icon.
+2. Play music and press the key. → The music gets lower.
+3. Make another key with `MIXER 1 MASTERVOLUME 1` and `MIXER 2 MASTERVOLUME 1`. Press it. → As before.
+4. Make a key with `PLAY 1-99`. Press it. → It shows "Error 401" for some seconds.
+5. Press **Standard layout**.
+
+### B7. The Headphones key **[HW]**
+
+Covers: SD-27
+Needs: B1 and the headphones of A30.
+
+1. Give a key **Headphones**. → It says "Hold to listen".
+2. Hold it and press **Home goal** on the deck. → You hear the goal song in the headphones, and the arena does not.
+3. Let go and press **Headphones** alone. → Silence in the headphones.
+4. Take channel 9 out of `default.toml` and restart the box. → The key is gray and says "None set up".
+
+### B8. Bitfocus Companion **[HW]**
+
+Covers: SD-16
+Needs: Companion on the box's computer. Switch **Stream Deck** off in Puckspin first. Skip this test if you do not use Companion.
+
+1. Add the connection **Generic: TCP/UDP**: `127.0.0.1`, port `5270`, TCP.
+2. Add a trigger that sends `PING` every 5 seconds.
+3. Make a button that sends `PLAY 1-60` and one that sends `STOP 1-60 MIX 800`, both with `\r\n` at the end.
+4. Press them. → The goal song plays and stops. Puckspin shows it within a second.
+
+---
+
+## Part C. The web screen on a phone or a tablet
+
+The box is the laptop. Phone and laptop are on the same Wi-Fi. Find the laptop's address with `hostname -I`.
+
+### C1. Open it and pair **[HW]**
+
+Covers: DC-93, RP-28, RP-29, RP-30
+Needs: a phone or a tablet, and the standard game.
+
+1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this screen**. It shows and does nothing before that.
+2. Write `000000` and press **Pair**. → It says that the PIN is wrong.
+3. On the laptop, press **Pair another screen** in **Setup › Server**. → A PIN of 6 digits.
+4. Write the PIN and a name on the phone, and press **Pair**. → The screen opens.
+5. Close the page and open it again. Restart the box. → No PIN is asked for.
+6. On the phone, press **⋯** and **Pair another screen**. → A new PIN: the first one is used up.
+7. Press **⋯** and **Forget this screen**. → It asks for a PIN again. Pair it.
+
+### C2. A screen that can only look **[HW]**
+
+Covers: RP-29
+Needs: C1.
+
+1. On the phone, forget the screen and pair it again with **View only** ticked.
+2. Play a song on the laptop. → The phone shows it.
+3. Press a shortcut on the phone. → Nothing plays.
+4. Forget the screen, and pair it without **View only**.
+
+### C3. Play a game from the screen **[HW]**
+
+Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-23, RW-24, RW-29
+Needs: C1, and the sound effects of A6.
+
+1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
+2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out.
+3. Play **Break music**, then a goal. → **COVERED**, and it comes back.
+4. Press a sound effect. → It sounds on top of the music. (On a small phone there may be no room for them: turn it.)
+5. Press **Announce**. → The music goes low. Press it again. Change the slider **Music during announcements** and try again.
+6. Press **Stop music**, and later **Stop now**.
+7. Tap the score, press **+** and **Done**. → The desk has the new score.
+8. Start a song on the desk. → The phone shows it within a second.
+9. Two people press **Home goal** on the desk and the phone at about the same time. → One song starts, not two.
+
+### C4. Songs from the phone **[HW]**
+
+Covers: RW-08, RW-28
+Needs: C1.
+
+1. Press **Media**. → A panel with the songs. Choose **Break music** under **Shortcut**. → What is cued and coming up, how long it is and
+   what is left.
+2. Search a song under **Library** and press **+ Add**. → It is last in the list, and in the desk's Set list.
+3. Press **Remove** on it. → It is gone.
+4. Play **Break music**. → The time left goes down.
+
+### C5. Setup on the screen: game type, new game and teams **[HW]**
+
+Covers: RW-17, RW-22, RW-27
+Needs: C1.
+
+1. Open **Setup › Game type**. → The shortcuts now, and three game types. Press **Load…** at **F10 poolspel**. → A preview with what comes, what
+   goes and what is missing. Press **Cancel**.
+2. Press **Save file**. → The phone gets a file. Press **Choose a file…** and take it. → The same preview. Cancel it.
+3. Open **Setup › Game**. Write two teams and press **Use these teams**. → The desk has them.
+4. While a song plays, press **New game** twice. → It says to stop the music first.
+5. Stop the music and press **New game** twice. → 0–0, and nothing is played.
+6. Load the session `UAT` on the desk again.
+
+### C6. Sound effects on the screen **[HW]**
+
+Covers: RW-07
+Needs: C1, and a sound in `sfx/` that no shortcut has.
+
+1. Open **Setup › Sound effects**. Press **Add them**. → Each new sound in `sfx/` has a shortcut.
+2. Choose another sound for one of them. → It plays the new sound in **In-game**.
+3. Write a name, choose a sound and press **Add**. → It is there.
+4. Press **Remove** on it. → It is gone, on the desk too.
+
+### C7. The look of the screen **[HW]**
+
+Covers: RW-03, RW-19, RW-25
+Needs: C1. For step 3: the two outputs of A29.
+
+1. In **Setup › Screen**, choose **Solarized light**, then **Dark**. → Both are easy to read.
+2. Set **Shortcut text** to **Small** and **Large**. → No name is cut. The desk does not change.
+3. With the set-up of A29, play and pull out the USB plug. → A banner asks to switch. Press the button. → The sound goes on. Put the plug
+   back and press **Switch back to …**.
+
+### C8. The Game sheet on the screen **[HW]**
+
+Covers: RW-09, RW-10, RW-11, RW-12, RW-13, RW-14, RW-15, RW-16, RW-26
+Needs: a day with games. Best on a tablet. Without games: open <http://127.0.0.1:8080/> on the laptop with the test server of A37.
+
+1. In **Setup › Game time and match data**, set both to **OVR** and choose a game. → The Game sheet shows, here and on the desk.
+2. Before the game → "Puck drop" and the time, and "Line-up not published yet". Less than 10 minutes before: "Line-up still missing", and a dot
+   on the tab. (Test server: open `/fake/pregame?mins=8` and `/fake/roster?away=none`.)
+3. Tap an event. → It is struck through on the desk too.
+4. Hold it for 3 seconds. → A ring, big enough to see round your finger. Then the line is gone.
+5. Open **Home**, **Away** and **Officials**. → Goalies first, coaches last.
+6. Drag the top edge, and try the three buttons. Reload the page. → The size is as you left it.
+7. Turn **Match data** to **Off** on the desk. → The sheet is gone from the phone too.
+
+### C9. As an app, in both directions **[HW]**
+
+Covers: RW-30, RW-31, RW-32
+Needs: an iPhone or iPad with Safari, or Android with Chrome.
+
+1. Safari: **Share › Add to Home Screen**. Chrome: **Install**. → The Puckspin icon on the home screen.
+2. Open it from there. → Full screen, without the browser's bars. It may ask for a PIN once more.
+3. Hold it upright and on its side. → Every button is on the screen and big enough for a finger. On a phone the menu is at the bottom.
+4. Pinch, double-tap and drag the page. → It does not zoom or slide away.
+5. Read the note about **Auto-Lock**, and press **OK**. Reload. → It does not come back.
+6. Turn off Wi-Fi on the phone for 15 seconds. → "The box is not found…" and **Look again**. Turn it on. → It comes back.
+
+---
+
+## Part D. Two computers: the box and the desk
+
+The box is one computer with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
+the laptop, stop its own box: `systemctl --user stop ovdj-dev`. On the box, write the `default.toml` of 1.5 and add:
+
+```toml
+[[channel]]
+id = 9
+headphones = true
+```
+
+### D1. Pair the desk with the box **[HW] [2 PC]**
+
+Covers: DC-92, DC-93, RP-29, RP-30
+Needs: two computers.
+
+1. On the laptop, write the box's address in **Setup › Server** and press **Connect**. → "… does not know this computer yet". Every view
+   says so.
+2. On the box, find the PIN: `journalctl --user -u ovdj | grep PIN | tail -1`. Write a wrong PIN on the laptop first. → "Wrong PIN".
+3. Write the right PIN and press **Pair**. → **Connected**. Your shortcuts are the box's.
+4. Load the standard game on the box, and press **Home goal** on the laptop. → The music comes from the box.
+5. Quit and start Puckspin. → Connected, without a PIN.
+6. Run `ls -l ~/.config/puckspin/paired.json`. → Only you can read it.
+7. Press **Forget this computer** in **Setup › Server**. → It asks for the PIN again. Pair it.
+
+### D2. The headphones on the laptop **[HW] [2 PC]**
+
+Covers: DC-94, RP-128, RP-129, SP-17
+Needs: D1, headphones in the laptop.
+
+1. In **Setup › Sound**, look at **Headphones**. → "Nobody hears them yet: turn them on here".
+2. In **In-game**, press the headphones button on a shortcut. → A message says that nobody would hear it.
+3. Switch on **On this computer** and choose the output. → **Ready**.
+4. Press the headphones button again. → You hear the song in the laptop. The box's loudspeakers do not play it.
+5. Listen for five minutes while the arena plays. → Smooth, with no cracks.
+6. Turn up **Arena** in the headphones' sliders. → You hear the arena, a little late.
+7. If the box has Spotify: play a Spotify song in the arena with **Arena** up. → Silence in the headphones. Spotify's sound is never
+   sent.
+8. Restart Puckspin. → The headphones are on, with the same output.
+
+### D3. Talk to the arena **[HW] [2 PC]**
+
+Covers: DC-95, RP-130, RP-131, SD-28
+Needs: D1 and a microphone. Turn the box's loudspeakers down first, or sit in another room.
+
+1. Look at **Announce** in **In-game**. → **Announce**, as before. The microphone is off until you turn it on.
+2. In **Setup › Sound**, switch on **Talk to the arena from this computer** and choose the microphone. → "Ready".
+3. Hold **Hold to try** and speak. → The bar moves. The box is silent. Change **Louder** until the bar is good.
+4. Play **Break music**. In **In-game**, hold **Hold to talk** and speak. → The music goes down and the loudspeakers have your voice. The
+   button says **Talking**, how loud you are, and how late you are heard. Write down that number. It should be under about 55 ms.
+5. Let go. → The music comes back.
+6. Switch off the laptop's Wi-Fi while you talk. → The music comes back by itself within a second.
+7. With a Stream Deck: hold its **Announce** key and speak. → The same, also when the key is set to **On and off**.
+8. With a third computer or a second desk: talk from both. → The second one sees who is talking, and is not heard.
+9. Switch the microphone off. → **Announce** is a normal button again.
+
+### D4. The network is bad **[HW] [2 PC]**
+
+Covers: DC-16, DC-30
+Needs: D1.
+
+1. Play **Break music** and pull the laptop's cable, or switch off its Wi-Fi. → The box plays on. The laptop says that it is offline
+   within about 10 seconds.
+2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". It does not play later by itself.
+3. Put the network back. → Connected, and the screen is right.
+4. Shut the laptop's lid for a minute and open it. → Connected again by itself.
+
+---
+
+## Part E. In the arena
+
+The box is connected to the arena's loudspeakers. Do this when nobody else is there. Begin with the amplifier low. Use your own
+files, not Spotify: Spotify is not licensed for playing in public.
+
+### E1. The right loudspeakers **[HW]**
+
+Covers: RP-75, RP-76, RP-77
+Needs: the arena's amplifier.
+
+1. Run `ovdj --list-outputs` and write the sound card's name in `default.toml` for channel 1 and 2. Restart.
+2. Write `MIXER 1 TEST` in the RCP terminal. → The tone is in the arena. The same with `MIXER 2 TEST`.
+3. If the amplifier has only one cable: add `mono = true` to both channels and restart. Play a song with a clear left and right side. →
+   You hear all of it.
+4. Restart the computer. → The same loudspeakers, without a change.
+
+### E2. The level in the arena **[HW]**
+
+Covers: DC-63, DC-66, RP-19, RP-105, RP-108
+Needs: E1, and the songs for a real game.
+
+1. Switch on **Equally loud songs**, at −18 LUFS. Set the amplifier so that a goal song is as loud as you want it.
+2. Play ten songs, old and new. → You do not need to touch the amplifier.
+3. Is one still too loud or too quiet? Change its **Level** in **Media**. → It is right at its next start.
+4. Stand far away. Let a goal cover the break music and come back. → No click and no hole in the sound.
+
+### E3. Your voice in the arena **[HW]**
+
+Covers: DC-95, RP-130, RP-131
+Needs: E1, D3, and a microphone. Two computers if you can.
+
+1. Stand where you will sit in a game. Set **Louder** to 0 dB and hold **Announce**. → The arena hears you. Is there a howl? Let go, turn the
+   microphone down, or move it away from the loudspeakers.
+2. Ask someone to stand on the ice. → They understand every word over the music. If not, lower **Music during announcements**.
+3. Talk for a minute over the arena's Wi-Fi. → No words are lost. If words are lost, write it down: it decides how the voice is sent
+   later on.
+4. Do you hear yourself so late that it is hard to speak? Write down the number on the button.
+
+### E4. Pull the cable in the arena **[HW]**
+
+Covers: DC-34, RP-42
+Needs: the standby set-up of A29 with the arena's sound card first.
+
+1. Play **Break music** and pull the sound card's USB plug. → The red banner on every screen within some seconds.
+2. Press **Switch to standby**. → The music goes on where the standby is connected.
+3. Put the plug back and press **Switch back to …**. → The arena has the music again.
+
+### E5. A whole game **[HW]**
+
+Covers: DC-14, DC-24, DC-26
+Needs: E1 to E3. A training game or a real one, with everything you use at a game: desk, deck and tablet.
+
+1. Load your game type before the warm-up. Start the warm-up music. Restart nothing during the game.
+2. Use it as usual: warm-up, break music at each whistle, goals, penalties, announcements, intermissions.
+3. Write down each time that something did not do what you expected, with the time on the clock.
+4. After the game, save the log: `journalctl --user -u ovdj --since today > game.log`. → No press was lost, no song was wrong, and
+   nothing had to be restarted.
+
+---
+
+## Part F. Plan at home with a USB stick
+
+"The venue" is the box with its music folder. "Home" is the laptop with **another** music folder. With one computer: do F1, then change
+`media` in `default.toml` to another folder, reset (1.6) and restart. Change back before F5.
+
+### F1. At the venue: save the list of songs **[HW]**
+
+Covers: DC-82, RP-118
+Needs: the venue's computer and a USB stick.
+
+1. Open **Setup › Venues**. Plug in the stick. → A button **Save to** and the stick's name. It is gray until the venue has a name.
+2. Write the venue's name and press the button. → "Saved … songs to …. Eject it before you pull it out."
+3. Look on the stick. → A file with the venue's name and today's date. Only a list: no songs, and nothing from Spotify.
+4. Try **Save somewhere else…**. → The same file where you choose.
+
+### F2. At home: read the list **[HW] [2 PC]**
+
+Covers: DC-83, RP-119
+Needs: F1.
+
+1. Plug in the stick at home and open **Setup › Venues**. → **Read** and the venue's name.
+2. Press it. → The venue is in the list with the age of its songs. The bottom line says "Planning for …".
+3. Open **Media**. → The venue's songs are there with a mark of their own.
+4. Click a song that only you have. → "not at …". You can still use it.
+5. Click a venue song and add it to **Home goal** with **E**. → It is added. It says that it is silent until you find it on Spotify.
+
+### F3. Find the venue's songs on Spotify **[HW] [2 PC]**
+
+Covers: DC-83, RP-117
+Needs: F2, and Spotify logged in at home.
+
+1. In **Media**, click a venue song and press **Find on Spotify**. → Up to ten suggestions, the likeliest first, each with how much longer or
+   shorter it is.
+2. Press **It is this one** on the right one. → "you picked".
+3. Press Play. → You hear it from Spotify.
+4. Set an In point and a level.
+5. Do the same with a song that has another length on Spotify. → It works. The length is told.
+6. Restart the box. → Your choices are kept.
+7. Press **Not this one** and find it again.
+
+### F4. Save the plan to the stick **[HW] [2 PC]**
+
+Covers: DC-84, RP-120
+Needs: F3.
+
+1. Put three songs on **Home goal**: the two of F3 and one Spotify song that the venue does not have.
+2. In **Game type**, press **Save as…** and write a name. → "Planned for …".
+3. Press **Save to** and the stick's name. → "Saved … to …".
+
+### F5. Back at the venue: load the plan **[HW] [2 PC]**
+
+Covers: DC-84, RP-120
+Needs: F4.
+
+1. Plug in the stick at the venue. In **Game type**, press **Load…**. → Your plan, with the venue it is made for.
+2. Choose it. → It says which songs have points to check, and how many are from Spotify.
+3. Load it and press **Home goal**. → The venue's own file plays, not Spotify, from your In point.
+4. In **Media**, click the song that had another length. → "check the points". Set the In point, or press **It is right**. → The mark goes
+   away.
+5. Look at the Spotify song. → "not at the venue". It is not refused.
+6. At home, in **Setup › Venues**, press **Planning for it** and then **Remove** twice. → The venue is gone, and so is the text in the bottom
+   line.
+
+---
+
+## Part G. The Raspberry Pi kit
+
+This has never been tried on a real Pi. Use a **spare** SD card, so that what the Pi does today is safe. The whole guide is
+[packaging/kit/GUIDE.md](../packaging/kit/GUIDE.md).
+
+### G1. Make the kit **[HW] [2 PC]**
+
+Covers: RP-121
+Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and the two packages (1.2).
+
+1. Write Fedora's ARM image to the card. **Check with `lsblk` that `sdX` is the card: everything on it is erased.**
+   `sudo arm-image-installer --image=FEDORA.raw.xz --target=rpi4 --media=/dev/sdX --resizefs`
+2. Start the Pi with the card and the cable. Make a user.
+3. Copy the two packages to it, and run `sudo dnf install ./ovdj-*.rpm`.
+4. Run `sudo ovdj-kit setup --country SE`. → It ends with the network's name, the password and the address. Write them on a label.
+5. Run it again. → The same password. Songs and shortcuts stay.
+
+### G2. Play from a phone **[HW]**
+
+Covers: RP-123, SP-16
+Needs: G1. Only the Pi, its sound card and a phone.
+
+1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
+2. Join it with the password. Open <http://ovdj.local>. If that fails: <http://10.42.0.1>. Write down which one worked. → The web screen,
+   **without** a PIN.
+3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
+4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
+5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
+6. Connect Puckspin on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** says that Spotify does not play here, and
+   why.
+
+### G3. Another Wi-Fi name and password **[HW]**
+
+Covers: RP-122, RW-33
+Needs: G2.
+
+1. On the phone, open **Setup › Network**. → The kit's own name and password.
+2. Write a new name and password and press **Save**. → The screen says which network to join.
+3. Join it. → The screen comes back.
+
+### G4. The kit on the venue's Wi-Fi **[HW]**
+
+Covers: RP-122, RW-33
+Needs: G3, opened as `http://ovdj.local`, and a Wi-Fi you know.
+
+1. In **Setup › Network**, press **The venue's**. → The networks near you.
+2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
+   wrong.
+3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, without a PIN.
+4. Open it on another phone. → That one must give a PIN: `sudo ovdj-kit pin` shows it.
+5. Press **Its own** to go back.
+
+### G5. Take the kit away **[HW]**
+
+Covers: RP-121
+Needs: G1.
+
+1. Run `sudo ovdj-kit remove`. → The network and the start at power on are gone. The songs in `/home/ovdj` stay.
+2. Put the old SD card back. → The Pi does what it did before.
+
+---
+
+## Part H. Puckspin on Windows
+
+The box runs on another computer (part D). OV DJ itself on Windows is PR #213, and is not in main yet.
+
+### H1. Install **[HW] [2 PC]**
+
+Covers: DC-90
+Needs: Windows 10 or 11, and `puckspin-…-windows-x64.exe` (1.2).
+
+1. Start the installer. → Windows warns, because it is not signed. Press **More info** and **Run anyway**.
+2. Choose to install for you only. → No administrator password is asked for.
+3. Start **Puckspin** from the Start menu. → The splash, then the main window. It says that it is not connected.
+
+### H2. Use it with the box **[HW] [2 PC]**
+
+Covers: DC-90, DC-92
+Needs: H1 and D1.
+
+1. In **Setup › Server**, write the box's address and pair with the PIN. → **Connected**.
+2. Do A4, A7 and A10 in short: play, announce, and move a song in the Set list. → As on Fedora.
+3. In **Game type**, press **Save as…**. → The file is in `Documents\Puckspin`.
+4. Plug in a USB stick and open **Setup › Venues**. → The stick has a button.
+5. Press **F11**. → Full screen without a frame.
+
+### H3. The Stream Deck on Windows **[HW] [2 PC]**
+
+Covers: DC-91
+Needs: H2 and a Stream Deck.
+
+1. Start Elgato's Stream Deck app. Switch on **Stream Deck** in Puckspin. → Setup says to close Elgato's app. The keys are still Elgato's.
+2. Quit Elgato's app. → Puckspin takes the deck. Press **Home goal**. → It plays.
+
+### H4. Headphones and microphone on Windows **[HW] [2 PC]**
+
+Covers: DC-94, DC-95
+Needs: H2, and headphones and a microphone in the Windows computer.
+
+1. Do D2, steps 3 to 5. → You hear the song.
+2. Do D3, steps 2 to 5. → The box has your voice. Windows may ask if the app may use the microphone: say yes.
+
+### H5. Update and remove **[HW] [2 PC]**
+
+Covers: DC-90
+Needs: H2.
+
+1. Run the installer again. → Your settings, the pairing and your game types are there.
+2. Remove Puckspin in Windows' settings. → It is gone from the Start menu. `%APPDATA%\puckspin` and `Documents\Puckspin` stay.
+
+---
+
+## Not tested by hand
+
+Every requirement that no test above covers, and why.
+
+### Tested by machine only
+
+"Automatic" means the Robot tests, the RCP scripts and the unit tests, which run on every change. The file names are in
+[requirements/](../requirements/README.md).
+
+| Requirement | What | Why not by hand |
+|---|---|---|
+| DC-01 | Builds for Fedora, Windows and macOS | Fedora is used in part A and Windows in part H. macOS has never been built. The row is still a draft. |
+| DC-15 | Tests can drive the app | Internal: only for the automatic tests. |
+| DC-67, RP-109 | Settings and data move from the old name RinkDJ | Happens once per computer, and your computers have done it. Automatic. |
+| SP-10 | Tests run without a Spotify account | Internal: it is about the tests. |
+| SD-10 | Key pictures and layout are tested without a deck | Internal: it is about the tests. |
+| SD-19 | Only safe path data is drawn as an icon | Needs a harmful file made on purpose. Automatic. |
+| RW-20 | 200 taps during a storm of updates are all sent | Too fast for a hand. Automatic. C3 and E5 are the nearest by hand. |
+| RP-08, RP-14, RP-15, RP-84, RP-85 | Details of the commands for a lane: clear, played songs, start and end points, shuffle | No screen shows them directly, or no screen uses them any more. Automatic. |
+| RP-20 | The curve of the volume | No screen has it. Automatic. |
+| RP-22, RP-23, RP-24, RP-26, RP-27 | Repeated commands, names, numbered events, idle connections, slow lookups | Internal to the protocol. Automatic. D4 is the nearest by hand. |
+| RP-31 | Foreign web pages are refused | Needs a hostile web page. Automatic. |
+| RP-34 | Reads saved files from old versions | Needs old files. Automatic. |
+| RP-35 | A damaged saved file is replaced by its backup | Means breaking your data on purpose. Automatic. |
+| RP-54 | The next Spotify song is kept ready | Not seen directly. A33 step 3 (starts within 2 seconds) shows the effect. |
+| RP-63, RP-65, RP-67 | Wrong game type files are refused | Needs broken files made on purpose. Automatic. |
+| RP-112 | Whole random games with two desks agree after every step | Thousands of steps, made by a program. E5 is the nearest by hand. |
+
+### Retired
+
+These rows are replaced by others, or taken away. The row itself names what replaced it, and the tests cover that one.
+
+- Sessions: SE-01, SE-02, SE-03, SE-04, SE-05, SE-06, SE-07, SE-08, SE-09, SE-10, SE-11, SE-12, SE-13, SE-14, SE-15, SE-17
+- Desk: DC-02, DC-03, DC-04, DC-05, DC-06, DC-07, DC-08, DC-09, DC-12, DC-38, DC-39, DC-44, DC-45, DC-49, DC-51
+- Stream Deck: SD-03, SD-04, SD-05, SD-08, SD-15, SD-22, SD-23
+
+RP-124 is not on main yet, so it is not here.
+
+## Results
+
+Write **OK**, **Fail** or **Skipped**, and a few words.
+
+| Test | Title | Needs | Result |
+|---|---|---|---|
+| A1 | Start, splash and full screen | laptop | |
+| A2 | A new box gets the standard game type | laptop | |
+| A3 | Find songs and put them on shortcuts | laptop | |
+| A4 | Play and stop a shortcut | laptop | |
+| A5 | A goal covers the break music, which comes back | laptop | |
+| A6 | Sound effects | laptop | |
+| A7 | Announce, Stop music and Stop now | laptop | |
+| A8 | The landscape and the level meter | laptop | |
+| A9 | Score and teams by hand | laptop | |
+| A10 | The Set list: covers and playback | laptop | |
+| A11 | The bin, and moving lanes | laptop | |
+| A12 | The lane's three switches | laptop | |
+| A13 | The timeline: make a mix | laptop | |
+| A14 | The timeline: cut, zoom and take away | laptop | |
+| A15 | Media: the part of a song and its level | laptop | |
+| A16 | Media: drag to a lane, zoom, and the song that plays | laptop | |
+| A17 | The song list: views, order and filter | laptop | |
+| A18 | Sessions | laptop | |
+| A19 | A new game with the same songs | laptop | |
+| A20 | Change the shortcuts and save them as a game type | laptop | |
+| A21 | Load a game type | laptop | |
+| A22 | Equally loud songs | laptop | |
+| A23 | The look, and the tabs in Setup | laptop | |
+| A24 | A restart in the middle of a game | laptop | |
+| A25 | The box goes away | laptop | |
+| A26 | Songs come and go in the music folder | laptop | |
+| A27 | The RCP terminal | laptop | |
+| A28 | The setup file, right and wrong | laptop, USB sound card [HW] | |
+| A29 | The sound is lost | laptop, USB sound card [HW] | |
+| A30 | Listen in the headphones first | laptop, USB sound card, headphones [HW] | |
+| A31 | Compare two songs, and hear a transition | laptop, USB sound card, headphones [HW] | |
+| A32 | Log in to Spotify | laptop, Spotify | |
+| A33 | Play Spotify songs | laptop, Spotify | |
+| A34 | Spotify without a network | laptop, Spotify | |
+| A35 | Spotify and more than one output | laptop, Spotify, two outputs [HW] | |
+| A36 | Follow a real game from OVR | laptop, a day with games | |
+| A37 | The Game sheet | laptop, a game or the test server | |
+| B1 | Plug it in, pull it out | laptop, deck [HW] | |
+| B2 | Play from the deck | laptop, deck [HW] | |
+| B3 | The Announce key | laptop, deck [HW] | |
+| B4 | Looks and brightness | laptop, deck [HW] | |
+| B5 | Choose what the keys do | laptop, deck [HW] | |
+| B6 | A key with your own commands | laptop, deck [HW] | |
+| B7 | The Headphones key | laptop, deck, headphones [HW] | |
+| B8 | Bitfocus Companion | laptop, Companion [HW] | |
+| C1 | Open it and pair | laptop, phone or tablet [HW] | |
+| C2 | A screen that can only look | laptop, phone or tablet [HW] | |
+| C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
+| C4 | Songs from the phone | laptop, phone or tablet [HW] | |
+| C5 | Setup on the screen: game type, new game and teams | laptop, phone or tablet [HW] | |
+| C6 | Sound effects on the screen | laptop, phone or tablet [HW] | |
+| C7 | The look of the screen | laptop, phone or tablet [HW] | |
+| C8 | The Game sheet on the screen | laptop, phone or tablet, a day with games [HW] | |
+| C9 | As an app, in both directions | laptop, phone or tablet [HW] | |
+| D1 | Pair the desk with the box | box, laptop [HW] [2 PC] | |
+| D2 | The headphones on the laptop | box, laptop, headphones [HW] [2 PC] | |
+| D3 | Talk to the arena | box, laptop, microphone [HW] [2 PC] | |
+| D4 | The network is bad | box, laptop [HW] [2 PC] | |
+| E1 | The right loudspeakers | arena [HW] | |
+| E2 | The level in the arena | arena [HW] | |
+| E3 | Your voice in the arena | arena, microphone [HW] | |
+| E4 | Pull the cable in the arena | arena, a second output [HW] | |
+| E5 | A whole game | arena [HW] | |
+| F1 | At the venue: save the list of songs | venue and home, stick [HW] | |
+| F2 | At home: read the list | venue and home, stick [HW] [2 PC] | |
+| F3 | Find the venue's songs on Spotify | home, stick, Spotify [HW] [2 PC] | |
+| F4 | Save the plan to the stick | venue and home, stick [HW] [2 PC] | |
+| F5 | Back at the venue: load the plan | venue and home, stick [HW] [2 PC] | |
+| G1 | Make the kit | Pi, phone [HW] [2 PC] | |
+| G2 | Play from a phone | Pi, phone [HW] | |
+| G3 | Another Wi-Fi name and password | Pi, phone [HW] | |
+| G4 | The kit on the venue's Wi-Fi | Pi, phone [HW] | |
+| G5 | Take the kit away | Pi [HW] | |
+| H1 | Install | box, Windows PC [HW] [2 PC] | |
+| H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
+| H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
+| H4 | Headphones and microphone on Windows | box, Windows PC, headphones, microphone [HW] [2 PC] | |
+| H5 | Update and remove | box, Windows PC [HW] [2 PC] | |

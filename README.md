@@ -148,6 +148,10 @@ and Qt.
 `packaging/laptop-deploy.sh` builds this checkout for the laptop's Fedora, copies it there and starts the user
 services `ovdj-dev` (the server and its web screen) and `puckspin-dev` (the desktop app).
 
+## Accept it by hand
+
+The owner's test, step by step, of everything built so far: [docs/acceptance-test.md](docs/acceptance-test.md).
+
 ## Licence
 
 Puckspin is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)).
