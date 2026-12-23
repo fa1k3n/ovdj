@@ -2,7 +2,7 @@
 Documentation     The pages move when they are changed (#236), and take presses all the while. Other suites run without.
 Resource          ../resources/common.resource
 Suite Setup       Start Moving
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***

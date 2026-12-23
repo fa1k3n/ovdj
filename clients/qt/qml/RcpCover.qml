@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A song's cover (image://rcpart), rounded; gray when the song has played in its lane already (DC-23). The real
 // cover once fetched, when the server gives one (a Spotify track's album art, `"art"`, #82, DC-52); until then, or

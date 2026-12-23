@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A small button for how a waveform is looked at, with its name under the mouse.
 Item {

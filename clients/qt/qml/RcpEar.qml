@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The headphones button (#90) of a shortcut, a song or a transition: it is heard in the operator's headphones, and by nobody in
 // the arena; again: silence. Not there when the venue has no headphones.

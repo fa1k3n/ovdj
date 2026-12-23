@@ -2,11 +2,11 @@
 
 ## The new reference (2026-12-19)
 
-`reference/` holds the reference for the next look of Puckspin, and `../assets/puckspin.svg` is its icon: a record with a hockey stick as the tonearm.
+`reference/` holds the reference for the next look of OV DJ Desktop, and `../assets/ovdj.svg` is its icon: a record with a hockey stick as the tonearm.
 - `in-game.png` and `in-game-announcing.png`: In-game, with the track that plays as a waveform, the slot pads, a match log, **Announce**, which lowers the music (to 20 %) while the speaker talks, **Stop music**, and a read-out of the selected event in Swedish or English.
 - `planning.png` and `planning-inspector.png`: Planning as lanes, one per slot, each with its played, cued and up-next tracks, and a track inspector with the start point, length, BPM, key, energy and tags.
 
-These go beyond what Puckspin does today; the requirements for the new parts are still to be written.
+These go beyond what OV DJ Desktop does today; the requirements for the new parts are still to be written.
 
 ## The RCP terminal (2026-12-20)
 

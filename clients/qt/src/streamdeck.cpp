@@ -41,7 +41,7 @@ StreamDeck::StreamDeck(RcpClient *rcp, RcpGame *game, Settings *settings, QObjec
 StreamDeck::~StreamDeck() { stop(); }
 
 DeckDevice *StreamDeck::defaultDevice() {
-    if (qEnvironmentVariable("PUCKSPIN_DECK_DEVICE") == "fake")
+    if (qEnvironmentVariable("OVDJ_DECK_DEVICE") == "fake")
         return new FakeDeck;
     return new HidDeck;
 }

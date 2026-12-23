@@ -8,7 +8,7 @@
 // those left out of In-game and the Stream Deck; "ingame" is where In-game has its blocks (arrange.h), and "deck" what the
 // Stream Deck's keys do ({"size": "8x4", "keys": {…}}, as Settings keeps it). Keys of it that this version does not know are kept.
 //
-// The presets are the .json files of a folder (Documents/Puckspin), which starts with the game types shipped.
+// The presets are the .json files of a folder (Documents/OV DJ), which starts with the game types shipped.
 
 #include "arrange.h"
 
@@ -51,7 +51,7 @@ public:
     RcpGameTypes(RcpClient *client, RcpGame *game, const QString &dir = ":/gametypes", QObject *parent = nullptr);
 
     QVariantList presets() const { return m_presets; }
-    /// PUCKSPIN_PRESETS (the tests), else Documents/Puckspin.
+    /// OVDJ_PRESETS (the tests), else Documents/OV DJ.
     QString folder() const { return m_folder; }
     void setFolder(const QString &path) { m_folder = path; }
     QString name() const { return m_name; }

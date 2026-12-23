@@ -199,8 +199,8 @@ EOF
     # the web screen's Setup > Network asks here (ovdj-kit answer)
     systemctl enable --now ovdj-kit.socket
     loginctl enable-linger $WHO
-    as_ovdj enable ovdj.service
-    as_ovdj restart ovdj.service
+    as_ovdj enable ovdj-engine.service
+    as_ovdj restart ovdj-engine.service
     say "OV DJ starts by itself"
     load_game
 
@@ -293,18 +293,19 @@ wifi() {
 sound() {
     local list id
     id=$(id -u $WHO)
-    list=$(runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$id" ovdj --list-outputs)
+    list=$(runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$id" ovdj-engine --list-outputs)
     if [ $# -eq 0 ]; then echo "$list"; return; fi
     [[ $1 != *[\"\\\|\&]* ]] || die "not an output's name: $1"
     [ "$1" = default ] || grep -qF -- "$1" <<<"$list" || die "no output $1. There are:
 $list"
     sed -i "s|^output = .*|output = \"$1\"|" "$CONFIG"
-    as_ovdj restart ovdj.service
+    as_ovdj restart ovdj-engine.service
     echo "OV DJ plays on $1"
 }
 
 remove() {
-    as_ovdj disable --now ovdj.service || true
+    as_ovdj disable --now ovdj-engine.service || true
+    as_ovdj disable ovdj.service || true   # a kit from before #254 started it by that name
     systemctl disable --now ovdj-kit.socket || true
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done

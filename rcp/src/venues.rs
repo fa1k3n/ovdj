@@ -64,7 +64,7 @@ pub fn parse(json: &str) -> Result<List, String> {
         return Err("not a venue's songs".into());
     }
     if l.version != 1 {
-        return Err("made by a newer OV DJ".into());
+        return Err(format!("made by a newer {}", ovdj_names::PRODUCT));
     }
     let clean = |s: &str, most: usize| s.chars().filter(|c| !c.is_control()).take(most).collect::<String>().trim().to_string();
     l.venue = clean(&l.venue, 60);

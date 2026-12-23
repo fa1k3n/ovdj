@@ -1,5 +1,5 @@
 [package]
-name = "ovdj"
+name = "ovdj-engine"
 version = "0.1.0"
 edition = "2024"
 description = "Rink Control Protocol (RCP): the parser, the core of lanes and queues, the test runner, and its edges (TCP, WebSocket, sound, the media scanner) behind features"
@@ -9,17 +9,17 @@ license = "GPL-3.0-only"
 name = "rcp"
 
 [features]
-# The network edges (ovdj): TCP for trying RCP by hand from a terminal, and WebSocket; default.toml (the venue).
+# The network edges (ovdj-engine): TCP for trying RCP by hand from a terminal, and WebSocket; default.toml (the venue).
 server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "dep:chrono", "media"]
-# Real sound through rodio (ovdj --sound), on the sound server's outputs through cpal's PulseAudio host (pure
+# Real sound through rodio (ovdj-engine --sound), on the sound server's outputs through cpal's PulseAudio host (pure
 # Rust, no system library: it lists PipeWire's and PulseAudio's sinks, Bluetooth included). Without it the sound edge only has fakes.
 sound = ["dep:rodio", "dep:cpal", "dep:ebur128", "dep:opusic-c", "dep:ovdj-link", "dep:ovdj-stretch"]
 # Spotify in the sound edge: Spotify's web player in a browser the server starts, its sound tapped into the lanes
-# (ovdj --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
+# (ovdj-engine --sound; needs Spotify Premium, the owner's Spotify app, Firefox, and PipeWire with pulseaudio-utils).
 spotify = ["server", "sound", "axum/query", "ovdj-spotify/browser", "ovdj-spotify/audio", "dep:tracing-subscriber"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
 media = ["dep:lofty", "dep:notify", "dep:base64"]
-# Following a game on stats.swehockey.se (`ovdj --ovr`).
+# Following a game on stats.swehockey.se (`ovdj-engine --ovr`).
 ovr = ["server", "dep:reqwest", "dep:chrono"]
 
 [lints]
@@ -32,6 +32,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"], opti
 getrandom = { version = "0.3", optional = true }
 ovdj-spotify = { path = "../spotify" }
 ovdj-store = { path = "../store" }
+ovdj-names = { path = "../names" }
 ovdj-link = { path = "../link", optional = true }
 # a song at another's tempo, where one lane hands over to another on the beat (#220)
 ovdj-stretch = { path = "../stretch", optional = true }
@@ -65,5 +66,5 @@ name = "server"
 required-features = ["server"]
 
 [[bin]]
-name = "ovdj"
+name = "ovdj-engine"
 required-features = ["server"]

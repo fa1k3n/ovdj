@@ -3,13 +3,13 @@ Documentation     This computer's microphone to the arena (#158), against a serv
 ...               is heard: a tone takes the microphone's place, and the arena's output is one that no computer has.
 Resource          ../resources/common.resource
 Suite Setup       Start With A Microphone
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start With A Microphone
     Give The Venue Headphones On Desks
-    Start Puckspin    --sound
+    Start OV DJ Desktop    --sound
 
 *** Test Cases ***
 The Microphone Is Off By Default And Tried In Setup

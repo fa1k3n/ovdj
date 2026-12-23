@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OV DJ Desktop
+GenericName=Hockey game DJ
+Comment=On Venue DJ: music for hockey games
+Exec=ovdj-desktop
+Icon=ovdj-desktop
+StartupWMClass=ovdj-desktop
+Categories=AudioVideo;Audio;Player;
+Keywords=hockey;dj;music;arena;ovdj;puckspin;

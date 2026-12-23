@@ -1,6 +1,6 @@
 {
-  "name": "Puckspin",
-  "short_name": "Puckspin",
+  "name": "OV DJ Web",
+  "short_name": "OV DJ",
   "description": "The music at a hockey game, from the box in the venue.",
   "id": "./",
   "start_url": "./",
