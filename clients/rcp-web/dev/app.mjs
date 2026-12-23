@@ -1,0 +1,184 @@
+// The screen as an app on a tablet (#148), in a headless Chromium against the fake server: what makes it installable, that
+// it fits an iPad on its side, that fingers find the buttons, and what it says when the box is not found.
+//
+//   node dev/app.mjs [--shots DIR] [--icons]      --icons draws icons/ anew from puckspin.svg
+//
+// Needs playwright-core and a Chromium, as dev/ui.mjs: PLAYWRIGHT and CHROMIUM, by default those in ~/.npm and ~/.cache.
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HOME = process.env.HOME, here = path.dirname(fileURLToPath(import.meta.url)), web = path.dirname(here);
+const under = (dir, rest) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).map(x => path.join(dir, x, rest)).find(f => fs.existsSync(f));
+const PW = process.env.PLAYWRIGHT || under(`${HOME}/.npm/_npx`, 'node_modules/playwright-core/index.mjs');
+const CHROMIUM = process.env.CHROMIUM || under(`${HOME}/.cache/ms-playwright`, 'chrome-headless-shell-linux64/chrome-headless-shell');
+const args = process.argv.slice(2), SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
+const { chromium } = await import(PW);
+const browser = await chromium.launch({ executablePath: CHROMIUM });
+
+if (args.includes('--icons')) {
+  const svg = fs.readFileSync(path.join(web, 'puckspin.svg'), 'utf8');
+  const page = await browser.newPage();
+  // iOS and Android cut the corners themselves: a full square, and for `maskable` the picture inside the safe circle
+  for (const [name, size, scale, square] of [['touch-180', 180, 0.9, true], ['icon-192', 192, 1, false], ['icon-512', 512, 1, false], ['maskable-512', 512, 0.76, true]]) {
+    await page.setViewportSize({ width: size, height: size });
+    await page.setContent(`<style>*{margin:0}body{width:${size}px;height:${size}px;display:grid;place-items:center;${square ? 'background:#0e1d24' : ''}}svg{width:${size * scale}px;height:${size * scale}px}</style>${svg}`);
+    await page.screenshot({ path: path.join(web, 'icons', name + '.png'), omitBackground: !square });
+  }
+  await browser.close();
+  process.exit();
+}
+
+const PORT = 18000 + Math.floor(Math.random() * 2000), BASE = `http://127.0.0.1:${PORT}`;
+const start = async () => { const f = spawn(process.execPath, [path.join(here, 'fake.mjs'), '--port', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise(r => f.stdout.once('data', r)); return f; };
+let fake = await start(), passed = 0;
+const check = async (name, f) => { await f(); passed++; console.log('ok', name); };
+const open = async (width, height, more = {}) => {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, ...more });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+  return page;
+};
+const shot = async (page, n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n + '.png') }); };
+
+try {
+  await check('RW-30 it can be installed: a manifest with its icons, and what Safari reads', async () => {
+    const m = await (await fetch(BASE + '/app.webmanifest')).json();
+    assert.equal(m.name, 'Puckspin'); assert.equal(m.display, 'standalone');
+    for (const i of m.icons) {
+      const b = Buffer.from(await (await fetch(`${BASE}/${i.src}`)).arrayBuffer());
+      assert.equal(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`, i.sizes, i.src);
+    }
+    assert.ok(m.icons.some(i => i.purpose === 'maskable'));
+    const html = await (await fetch(BASE + '/')).text();
+    for (const s of ['rel="manifest"', 'apple-touch-icon', 'apple-mobile-web-app-capable', 'viewport-fit=cover']) assert.ok(html.includes(s), s);
+  });
+
+  for (const [name, w, h] of [['ipad', 1180, 820], ['ipad-10', 1080, 810], ['ipad-mini', 1133, 744], ['ipad-9.7', 1024, 768],
+    ['ipad-up', 820, 1180], ['ipad-mini-up', 744, 1133], ['phone', 390, 844], ['small-phone', 360, 640]]) {
+    await check(`RW-31 it fits ${name} (${w} × ${h})`, async () => {
+      const page = await open(w, h);
+      await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+      await fetch(BASE + '/fake/play?lane=1-60&at=14000');
+      await page.waitForSelector('.pad.playing');
+      const out = await page.evaluate(() => [...document.querySelectorAll('.pad,.ann,.stop,.stopnow,#pz,.tab,.wb,.nav button,#menubtn,#duck')]
+        .filter(e => e.offsetParent && !(innerWidth < 600 && e.closest('.padcol')))   // a phone's shortcuts scroll
+        .map(e => [e.id || e.className, e.getBoundingClientRect()])
+        .filter(([, r]) => r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.height < 44 && r.height > 0 && r.width < 200).map(([n, r]) => `${n} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`));
+      await shot(page, name);
+      assert.deepEqual(out, []);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), w);
+      const gap = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - Math.min(innerWidth < 600 ? document.getElementById('padcol').getBoundingClientRect().bottom : 1e9, Math.max(...[...document.querySelectorAll('.pad')].map(p => p.getBoundingClientRect().bottom))));
+      assert.ok(gap >= 6, `the shortcuts touch the Game sheet: ${gap}`);
+      const apart = await page.evaluate(() => { const a = document.getElementById('score').getBoundingClientRect(), b = document.querySelector('.right').getBoundingClientRect(); return b.left - a.right; });
+      assert.ok(apart >= 0, `the score runs into the corner: ${apart}`);
+      await shot(page, name);
+      await page.context().close();
+    });
+  }
+
+  await check('RW-31 a tap on Stop music lands, at the right edge', async () => {
+    const page = await open(1180, 820);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await page.tap('#stop');
+    await page.waitForTimeout(300);
+    assert.ok(JSON.parse(await (await fetch(BASE + '/fake/log')).text()).ran.some(c => JSON.stringify(c).includes('STOP')));
+    await page.context().close();
+  });
+
+  for (const [name, w, h] of [['ipad-up', 820, 1180], ['phone', 390, 844]]) {
+    await check(`RW-31 Setup, Media, pairing and the Game sheet fit ${name}`, async () => {
+      const page = await open(w, h);
+      await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+      const fits = async what => { await shot(page, `${name}-${what}`); assert.equal(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll('.srow>*,.drawer,.drawer button,.paircard,.row,.msg')].filter(e => e.offsetParent || e.classList.contains('drawer') && !e.hidden).map(e => Math.floor(e.getBoundingClientRect().right)))) <= w, true, what); };
+      await page.tap('#nav-setup');
+      for (const p of ['gametype', 'game', 'ovr', 'presets', 'screen']) { await page.tap(`#subnav [data-page=${p}]`); await page.waitForTimeout(80); await fits(p); }
+      await page.tap('#nav-game'); await page.tap('[data-size=max]'); await fits('sheet');
+      await page.tap('[data-tab=home]'); await page.waitForTimeout(100); await fits('lineup');
+      await page.tap('[data-size=collapsed]');
+      await page.tap('#nav-songs'); await page.waitForTimeout(150); await fits('media'); await page.tap('#dclose');
+      await page.evaluate(() => { document.getElementById('pairview').hidden = false; }); await fits('pair');
+      await page.context().close();
+    });
+  }
+
+  await check('RW-33 a kit\'s Wi-Fi: its own name and password, a wrong password for the venue\'s, and the right one', async () => {
+    const LOCAL = `http://localhost:${PORT}`;
+    let page = await open(390, 844);
+    await page.goto(LOCAL + '/'); await page.waitForSelector('#conn.ok');
+    await page.tap('#nav-setup');
+    assert.equal(await page.isVisible('#nettab'), false, 'only a kit has it');
+    await fetch(BASE + '/fake/kit'); await page.reload(); await page.waitForSelector('#conn.ok');
+    const tab = async () => { await page.tap('#nav-setup'); await page.tap('#nettab'); };
+    await tab();
+    await page.waitForFunction(() => document.getElementById('ownpass').value === 'abcd2345ef');
+    assert.equal(await page.inputValue('#ownname'), 'OV DJ');
+    assert.equal(await page.getAttribute('#ownpass', 'type'), 'password');
+    await page.tap('#ownshow'); assert.equal(await page.getAttribute('#ownpass', 'type'), 'text');
+    await shot(page, 'net-own');
+    await page.fill('#ownpass', 'short'); await page.tap('#ownsave');
+    await page.waitForFunction(() => /8 to 63/.test(document.body.textContent));
+
+    await page.tap('[data-net=venue]'); await page.waitForSelector('[data-wifi="Norrvik Arena"]');
+    assert.equal(await page.isDisabled('[data-wifi="Staff"]'), true);
+    await page.tap('[data-wifi="Norrvik Arena"]'); await page.fill('#joinpass', 'wrong1234');
+    if (SHOTS) await page.waitForTimeout(3500);   // the refusal is off the picture
+    await shot(page, 'net-venue');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
+    await page.tap('#join');
+    await page.waitForSelector('#away', { state: 'visible', timeout: 5000 });
+    assert.match(await page.textContent('#awaytxt'), /moves to the Wi-Fi "Norrvik Arena"/);
+    await shot(page, 'net-moving');
+    assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.pairing')).token), 'known on the other network too');
+    await page.waitForSelector('#conn.ok', { timeout: 9000 });
+    await page.waitForSelector('#neterr', { state: 'visible' });
+    assert.match(await page.textContent('#neterr'), /^The kit could not join Norrvik Arena/);
+
+    await page.tap('[data-net=venue]'); await page.tap('[data-wifi=""]');
+    await page.fill('#joinname', 'Hidden "one"'); await page.fill('#joinpass', 'venue1234'); await page.tap('#join');
+    await page.waitForSelector('#away', { state: 'visible', timeout: 5000 });
+    await page.waitForSelector('#conn.ok', { timeout: 9000 });
+    await page.waitForFunction(() => /same network/.test(document.getElementById('openor').textContent) && document.getElementById('neterr').hidden);
+    const log = await (await fetch(BASE + '/fake/log')).text();
+    assert.ok(log.includes('Hidden'), log.slice(-300));
+    await page.context().close();
+
+    // opened by its number, the screen would not be known on the other network: it says so instead
+    page = await open(820, 1180);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await tab();
+    await page.waitForSelector('[data-wifi="Kiosk"]'); await page.tap('[data-wifi="Kiosk"]');
+    assert.equal(await page.isVisible('#join'), false);
+    assert.match(await page.textContent('#joinnote'), /ovdj\.local/);
+    await shot(page, 'net-number');
+    await page.context().close();
+  });
+
+  await check('RW-32 without HTTPS it says once that the screen may turn itself off', async () => {
+    const page = await open(1180, 820);
+    await page.addInitScript(() => { delete Navigator.prototype.wakeLock; });
+    await page.goto(BASE + '/'); await page.waitForSelector('#awake', { state: 'visible' });
+    await page.waitForSelector('#conn.ok');
+    await shot(page, 'awake');
+    await page.tap('#awakeok'); await page.reload(); await page.waitForSelector('#conn.ok');
+    assert.equal(await page.isVisible('#awake'), false);
+    await page.context().close();
+  });
+
+  await check('RW-32 the box is not found: it says so, looks again on a press, and is back', async () => {
+    const page = await open(1180, 820);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    fake.kill(); await new Promise(r => fake.once('exit', r));
+    await page.waitForSelector('#down', { state: 'visible', timeout: 6000 });
+    await page.waitForSelector('#away', { state: 'visible', timeout: 15000 });
+    assert.equal(await page.isVisible('#down'), false);
+    await shot(page, 'away');
+    fake = await start();
+    await page.tap('#lookagain');
+    await page.waitForSelector('#conn.ok', { timeout: 6000 });
+    assert.equal(await page.isVisible('#away'), false);
+    await page.context().close();
+  });
+  console.log(`${passed} checks passed`);
+} finally { await browser.close(); fake.kill(); }

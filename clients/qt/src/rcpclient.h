@@ -199,6 +199,8 @@ signals:
 private:
     void open();
     void onConnected();
+    /// Close the connection, with what was sent last on its way.
+    void leave();
     void onLost();
     void onReadyRead();
     void handle(RcpMessage m);

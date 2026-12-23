@@ -35,6 +35,13 @@ private slots:
         for (const char *bad : {"", "loud", "+-3", "nan"})
             QVERIFY(std::isnan(Util::decibels(bad)));
     }
+    /// DC-90: a file dialog opens in the right folder on every system.
+    void fileAddresses() {
+        QCOMPARE(Util::fileUrl("/home/x/Puckspin/a b#1.json").toString(QUrl::FullyEncoded), "file:///home/x/Puckspin/a%20b%231.json");
+#ifdef Q_OS_WIN
+        QCOMPARE(Util::fileUrl("C:/Users/x/Documents/Puckspin").toString(), "file:///C:/Users/x/Documents/Puckspin");
+#endif
+    }
     void coverUrlsSurviveAnyTitle() {
         QCOMPARE(Util::coverUrl("AC/DC #1? 100%", false), "image://cover/AC%2FDC%20%231%3F%20100%25");
         QVERIFY(Util::coverUrl("x", true).endsWith("?played"));

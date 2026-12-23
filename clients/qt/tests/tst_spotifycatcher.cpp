@@ -28,9 +28,11 @@ private slots:
         QVERIFY(c.setActive(true));
         QSignalSpy got(&c, &SpotifyCatcher::redirected);
         QByteArray reply;
-        std::thread t([&] { reply = get(c.port(), "/login?code=AQ1&state=s9"); });
-        QTRY_COMPARE(got.count(), 1);
+        std::atomic<bool> done = false;
+        std::thread t([&] { reply = get(c.port(), "/login?code=AQ1&state=s9"); done = true; });
+        QTRY_VERIFY(done.load()); // the page goes out from this thread's event loop: not blocked by join before it has
         t.join();
+        QCOMPARE(got.count(), 1);
         QCOMPARE(got.at(0).at(0).toString(), QString("http://127.0.0.1:%1/login?code=AQ1&state=s9").arg(c.port()));
         QVERIFY(reply.startsWith("HTTP/1.1 200 OK"));
         QVERIFY(reply.contains("close this page"));

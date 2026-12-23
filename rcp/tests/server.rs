@@ -157,6 +157,93 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     let _ = std::fs::remove_dir_all(&web);
 }
 
+/// A kit (#147): a screen on its own network is let in, and asks it to change network; the kit is a stand-in here.
+/// Requirements: RP-122, RP-123.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_kit_changes_its_network_and_lets_its_own_in_without_a_pin() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+    let dir = std::env::temp_dir().join(format!("ovdj-kit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let at = dir.join("kit.sock");
+    let _ = std::fs::remove_file(&at);
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let asked = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let heard = asked.clone();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let (rd, mut wr) = sock.into_split();
+            let mut l = tokio::io::BufReader::new(rd).lines();
+            let mut q = Vec::new();
+            for _ in 0..3 {
+                q.push(l.next_line().await.unwrap().unwrap());
+            }
+            let q = q.join("|");
+            heard.lock().unwrap().push(q.clone());
+            let say = match q.as_str() {
+                "state||" => "ok\nwifi own\nown OV DJ\npassword abcd2345\naddress 10.42.0.1\n",
+                "scan||" => "ok\n80:WPA2:Norrvik Arena\n\n",
+                "join|Norrvik Arena|wrong1234" => "ok\nno the kit could not join Norrvik Arena\n",
+                _ => "no the network is being changed already\n",
+            };
+            wr.write_all(say.as_bytes()).await.unwrap();
+            // As systemd's: what is asked has ended when the socket closes.
+            drop(wr);
+            let _ = l.into_inner().read(&mut [0]).await;
+        }
+    });
+
+    let open = rcp::config::OpenNetwork::parse("127.0.0.1/30");
+    let shared = Shared::new(Hub::new(rcp::script::standard()), Arc::new(|_: &Audio| {})).with_trusted(|_| false).with_open_network(open);
+    rcp::kit::attach(&shared, at.clone()).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp_at = tcp.local_addr().unwrap();
+    tokio::spawn(serve(shared, tcp, ws, None));
+
+    // 127.0.0.2 is on the open network.
+    let mut phone = TcpScreen::over(from_elsewhere(tcp_at).await);
+    phone.send("HELLO 0.1 phone\r\n").await;
+    assert_eq!(phone.next().await, "201 HELLO OK");
+    assert!(phone.next().await.contains(r#""access":"full""#));
+    phone.send("NETWORK\r\n").await;
+    assert_eq!(phone.next().await, "201 NETWORK OK");
+    let n: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
+    assert_eq!(n, serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "password": "abcd2345", "address": "10.42.0.1"}));
+    phone.send("SUBSCRIBE STATE\r\n").await;
+    assert_eq!(phone.next().await, "201 SUBSCRIBE OK");
+    let state: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
+    assert_eq!(
+        state["network"],
+        serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "address": "10.42.0.1", "error": null}),
+        "no password"
+    );
+    phone.send("NETWORK SCAN\r\n").await;
+    assert_eq!(phone.next().await, "201 NETWORK OK");
+    let found: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
+    assert_eq!(found, serde_json::json!([{"name": "Norrvik Arena", "needs": "password", "signal": 80}]));
+    // It says yes first, and what came of it after.
+    phone.send("NETWORK JOIN \"Norrvik Arena\" wrong1234\r\n").await;
+    assert_eq!(phone.next().await, "202 NETWORK OK");
+    assert_eq!(phone.next().await, "101 NETWORK");
+    assert!(phone.next().await.contains(r#""error":"the kit could not join Norrvik Arena""#));
+    phone.send("NETWORK OWN\r\n").await;
+    assert_eq!(phone.next().await, "503 NETWORK FAILED");
+    assert_eq!(asked.lock().unwrap().last().unwrap(), "own||");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Requirements: RP-122.
+#[tokio::test]
+async fn a_server_that_is_no_kit_has_no_network_to_change() {
+    let (tcp_at, _) = start(Hub::new(rcp::script::standard()), rcp::server::IDLE).await;
+    let mut s = TcpScreen::new(tcp_at).await;
+    s.send("NETWORK\r\nNETWORK JOIN Arena\r\n").await;
+    assert_eq!(s.next().await, "501 NETWORK FAILED");
+    assert_eq!(s.next().await, "501 NETWORK FAILED");
+}
+
 /// Pairing over the network: 127.0.0.1 is the server's own machine, 127.0.0.2 another computer.
 /// Requirements: RP-29, RP-31.
 #[tokio::test]

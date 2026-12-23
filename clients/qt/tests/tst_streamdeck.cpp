@@ -9,6 +9,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QElapsedTimer>
+#include <QThread>
 #include <QPointer>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -138,7 +140,6 @@ class TestStreamDeck : public QObject {
 private slots:
     void initTestCase() {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
-        qputenv("XDG_CONFIG_HOME", dir.filePath("config").toUtf8());
     }
     void init() {
         QFile::remove(dir.path() + "/puckspin/desktop.ini");
@@ -186,9 +187,15 @@ private slots:
         QCOMPARE(face(Deck::More).label, QString("Goal horn"));
         QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         // a key whose face did not change is not sent again
+        deck->draw(); // the time left may have gone on since
         const int sent = dev->sent;
+        const auto before = deck->faces();
         deck->draw();
-        QCOMPARE(dev->sent, sent);
+        const auto after = deck->faces();
+        int changed = 0;
+        for (int k = 0; k < after.size(); ++k)
+            changed += after[k] != before[k];
+        QCOMPARE(dev->sent, sent + changed);
         settings->setDeckBrightness(100);
         QCOMPARE(dev->brightness, 100);
     }
@@ -295,9 +302,58 @@ private slots:
         deck->setEnabled(true);
         dev->press(Deck::Announce, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        // This server is on the client's own thread, so it reads only once the client has gone. Writing then, an answer or one
+        // still on its way out, resets the connection, and Windows drops the lines not read yet: so it has said all it has
+        // to say, and answers no more. The next test has a server that answers meanwhile, as the real one does.
+        QVERIFY(gotCommand("MIXER 2 DUCK 0.20 300"));
+        QTRY_COMPARE(fake->sockets.last()->bytesToWrite(), 0);
+        fake->mute = true;
         deck->stop();
         client->stop();
         QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
+    }
+
+    /// SD-20: the same as the app does it, where the client is destroyed without being stopped, and with a server that
+    /// answers meanwhile: it does not take long.
+    void announceHeldAtQuitOfTheApp() {
+        QThread thread;
+        QObject there;
+        QByteArray heard;
+        quint16 port = 0;
+        there.moveToThread(&thread);
+        thread.start();
+        QTcpServer *server = nullptr;
+        QMetaObject::invokeMethod(&there, [&] {
+            server = new QTcpServer;
+            server->listen(QHostAddress::LocalHost);
+            port = server->serverPort();
+            connect(server, &QTcpServer::newConnection, server, [&] {
+                QTcpSocket *s = server->nextPendingConnection();
+                connect(s, &QTcpSocket::readyRead, s, [&heard, s] {
+                    while (s->canReadLine()) {
+                        const QByteArray l = s->readLine();
+                        heard += l;
+                        s->write("RES " + l.split(' ').value(1) + " 202 OK\r\n");
+                    }
+                });
+            });
+        }, Qt::BlockingQueuedConnection);
+        auto *c = new RcpClient;
+        c->setName("quits");
+        c->setAddress(QString("127.0.0.1:%1").arg(port));
+        c->start();
+        QTRY_VERIFY(c->connected());
+        c->request("MIXER 1 DUCK 0.9 800");
+        c->request("MIXER 2 DUCK 0.9 800");
+        QElapsedTimer t;
+        t.start();
+        delete c;
+        const qint64 took = t.elapsed();
+        QMetaObject::invokeMethod(&there, [&] { delete server; }, Qt::BlockingQueuedConnection);
+        thread.quit();
+        thread.wait();
+        QVERIFY2(heard.contains("MIXER 2 DUCK 0.9 800"), heard);
+        QVERIFY2(took < 300, qPrintable(QString::number(took)));
     }
 
     /// SD-20: let go while the server is away, or unanswered when it went, the music comes back once it is there again.
@@ -497,10 +553,10 @@ private slots:
         QCOMPARE(deck->grid(), Deck::standard(3, 2));
     }
 
-    /// SD-07: the look the old helper kept in ~/.config/puckspin/deck.json is taken over once.
+    /// SD-07: the look the old helper kept in ~/.puckspin/deck.json is taken over once.
     void oldSettingsAreTakenOver() {
-        QDir().mkpath(dir.filePath("config/puckspin"));
-        QFile f(dir.filePath("config/puckspin/deck.json"));
+        QDir().mkpath(dir.filePath("puckspin"));
+        QFile f(dir.filePath("puckspin/deck.json"));
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write(R"({"skin":"solarized-dark","brightness":40,"announce":20})");
         f.close();
@@ -512,7 +568,18 @@ private slots:
         }
         Settings s;
         QCOMPARE(s.deckSkin(), QString("solarized-light"));
-        QFile::remove(dir.filePath("config/puckspin/deck.json"));
+        QFile::remove(dir.filePath("puckspin/deck.json"));
+    }
+
+    /// DC-91: on Windows Elgato's own app has the deck first, and Setup says what to do.
+    void saysWhoHasTheDeck() {
+#ifdef Q_OS_WIN
+        QVERIFY(HidDeck::runs("TST_streamdeck.exe")); // this test itself
+        QVERIFY(HidDeck::cannotOpen().contains("Close the Stream Deck app"));
+#else
+        QVERIFY(HidDeck::cannotOpen().contains("udev"));
+#endif
+        QVERIFY(!HidDeck::runs("no-such-program.exe"));
     }
 };
 
