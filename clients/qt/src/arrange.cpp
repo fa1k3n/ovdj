@@ -10,18 +10,13 @@ static const QRect Grid(0, 0, Cols, Rows);
 QSize least(const QString &id) {
     if (id == "announce")
         return {5, 6};
-    if (id == "sounds")
-        return {6, 4};
     if (id == "handover" || id == "stop" || id == "stopnow")
         return {5, 4};
-    return {4, 5};
+    return {4, 4}; // six of them where the sound effects were together, before they were shortcuts (#264)
 }
 
-QStringList ids(const QStringList &pads, bool sounds) {
-    QStringList all = pads;
-    if (sounds)
-        all << "sounds";
-    return all << "announce" << "handover" << "stop" << "stopnow";
+QStringList ids(const QStringList &pads) {
+    return QStringList(pads) << "announce" << "handover" << "stop" << "stopnow";
 }
 
 static bool taken(const Blocks &b, const QRect &r, const QStringList &but) {
@@ -42,14 +37,12 @@ bool valid(const Blocks &b, const QStringList &ids) {
     return true;
 }
 
-Blocks standard(const QStringList &pads, bool sounds) {
+Blocks standard(const QStringList &pads) {
     Blocks b{{"announce", {24, 0, 8, 12}}, {"handover", {24, 12, 8, 4}}, {"stop", {24, 16, 8, 4}}, {"stopnow", {24, 20, 8, 4}}};
-    if (sounds)
-        b["sounds"] = {0, 20, 24, 4};
     // four beside each other, the first as wide as two; more than fit so are made narrower
-    const int high = sounds ? 20 : 24;
+    const int high = Rows;
     int across = 4;
-    while (across < 6 && (pads.size() + across) / across * least("").height() > high)
+    while (across < 6 && (pads.size() + across) / across * 5 > high)
         ++across;
     const int rows = std::max(1, int(pads.size() + across) / across), w = 24 / across, h = std::min(high / rows, 12);
     for (int i = 0; i < pads.size(); ++i) {
@@ -66,20 +59,20 @@ Blocks fit(const Blocks &b, const QStringList &ids) {
     for (const QString &id : ids)
         if (b.contains(id))
             out[id] = b[id];
-    for (const QString &id : ids) {
-        if (out.contains(id))
-            continue;
-        // as large as a shortcut usually is, else as small as it may be
-        for (const QSize &s : {QSize(6, 7).expandedTo(least(id)), least(id)}) {
-            for (int y = 0; y + s.height() <= Rows && !out.contains(id); ++y)
-                for (int x = 0; x + s.width() <= Cols && !out.contains(id); ++x)
-                    if (!taken(out, {QPoint(x, y), s}, {}))
-                        out[id] = {QPoint(x, y), s};
+    // the new ones as large as a shortcut usually is, else as small as they may be: one size for all, so that the last find room
+    for (const QSize &usual : {QSize(6, 7), QSize(6, 4), QSize(4, 4)}) {
+        Blocks all = out;
+        for (const QString &id : ids) {
+            const QSize s = usual.expandedTo(least(id));
+            for (int y = 0; y + s.height() <= Rows && !all.contains(id); ++y)
+                for (int x = 0; x + s.width() <= Cols && !all.contains(id); ++x)
+                    if (!taken(all, {QPoint(x, y), s}, {}))
+                        all[id] = {QPoint(x, y), s};
         }
-        if (!out.contains(id))
-            return {};
+        if (valid(all, ids))
+            return all;
     }
-    return valid(out, ids) ? out : Blocks();
+    return {};
 }
 
 Blocks moved(const Blocks &b, const QString &id, QPoint to) {

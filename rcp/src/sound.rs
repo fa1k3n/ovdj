@@ -891,6 +891,16 @@ impl<D: Device> Sound<D> {
                     }
                 }
             }
+            Audio::Hush { fade } => {
+                let end = now + fade;
+                for l in self.lanes.iter_mut().filter(|(a, _)| a.channel != crate::line::PFL).map(|(_, l)| l) {
+                    let out = l.now.iter_mut().filter(|p| p.then == Then::Pause && !p.paused).chain(&mut l.leaving);
+                    for p in out.filter(|p| p.later.is_some() || p.fade.plan().1 > end) {
+                        p.later = None;
+                        p.fade.go(0.0, *fade, now);
+                    }
+                }
+            }
             Audio::Pause { lane, fade } => {
                 if let Some(h) = self.lanes.get_mut(lane).and_then(|l| l.held.as_mut()) {
                     h.paused = true;
@@ -1617,6 +1627,29 @@ mod tests {
         // A stop without a fade stops at once.
         s.apply(&Audio::Stop { lane: at(60), fade: 0 }, 2000);
         assert!(said(&s, 2, "stop"));
+    }
+
+    /// Requirements: RP-148.
+    #[test]
+    fn a_hush_ends_the_fades_that_last_longer() {
+        let mut s = sound();
+        s.apply(&start(20, "a", 0), 0);
+        s.apply(&start(60, "b", 0), 0);
+        s.apply(&Audio::Stop { lane: at(20), fade: 10_000 }, 100);
+        s.apply(&Audio::Stop { lane: at(60), fade: 300 }, 100);
+        s.apply(&Audio::Hush { fade: 800 }, 200);
+        s.step(400 + GRACE);
+        assert!(said(&s, 2, "stop"), "a shorter fade keeps its own time");
+        assert!(!said(&s, 1, "stop"));
+        s.step(1_000 + GRACE);
+        assert!(said(&s, 1, "stop"));
+        // Stop now: at once, and a held song that still fades too.
+        s.apply(&start(20, "a", 0), 2_000);
+        s.apply(&start(60, "b", 0), 2_000);
+        s.apply(&Audio::Stop { lane: at(20), fade: 10_000 }, 2_100);
+        s.apply(&Audio::Pause { lane: at(60), fade: 10_000 }, 2_100);
+        s.apply(&Audio::Hush { fade: 0 }, 2_200);
+        assert!(said(&s, 3, "stop") && said(&s, 4, "pause"));
     }
 
     /// Requirements: RP-138.

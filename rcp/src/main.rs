@@ -116,6 +116,9 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let mut core = Core::with_channels(config.channel_ids());
+    for c in &config.channels {
+        core.channels.get_mut(c.id.get_ref()).expect("just made").name = c.name.clone();
+    }
     if let Some(p) = &config.pfl {
         core.add_pfl(p.blend.as_ref().map_or(0.0, |b| *b.get_ref()));
     }

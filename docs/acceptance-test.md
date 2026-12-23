@@ -13,7 +13,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `c9f09f1` (2026-12-23).
+The steps are written for main at `43d21c7` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -1276,6 +1276,19 @@ Needs: E1 to E3. A training game or a real one, with everything you use at a gam
 
 ---
 
+### E6. Quicker from the press to the sound **[HW]**
+
+Covers: RP-149
+Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole evening, so not on a game day.
+
+1. Press **Home goal** in **In-game** a few times. → Remember how long it takes before you hear it.
+2. In `default.toml`, write `[sound]` and under it `buffer = 256`. Restart. → The song comes noticeably sooner after the press.
+3. Let **Break music** play the whole evening, and use the computer for other things meanwhile. → No crackling and no holes.
+4. If it crackles, try 512 and then 1024. Write down the computer and the smallest number without crackling: it decides the usual
+   setting later on ([#279](https://github.com/fa1k3n/ovdj/issues/279)).
+5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Take the line away, or
+   keep the number that worked, and restart.
+
 ## Part F. Plan at home with a USB stick
 
 "The venue" is the box with its music folder. "Home" is the laptop with **another** music folder. With one computer: do F1, then change
@@ -1661,6 +1674,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | E3 | Your voice in the arena | arena, microphone [HW] | |
 | E4 | Pull the cable in the arena | arena, a second output [HW] | |
 | E5 | A whole game | arena [HW] | |
+| E6 | Quicker from the press to the sound | laptop, then the Pi; sound card [HW] | |
 | F1 | At the venue: save the list of songs | venue and home, stick [HW] | |
 | F2 | At home: read the list | venue and home, stick [HW] [2 PC] | |
 | F3 | Find the venue's songs on Spotify | home, stick, Spotify [HW] [2 PC] | |

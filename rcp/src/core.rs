@@ -306,8 +306,6 @@ pub struct Lane {
     pub color: Option<String>,
     /// A built-in icon's name or SVG path data (never markup, see [`crate::gametype::icon`]); None: the screen picks.
     pub icon: Option<String>,
-    /// A sound-effect pad: screens show it with the sound effects and play it ALONGSIDE.
-    pub pad: bool,
 }
 
 impl Lane {
@@ -338,21 +336,17 @@ impl Lane {
             ends: BTreeMap::new(),
             color: None,
             icon: None,
-            pad: false,
         }
     }
 
-    /// The look's keys for a lane's JSON: `color` and `icon` when set, `pad` when on (left out otherwise, as
-    /// `missing` and `alongside` are).
+    /// The look's keys for a lane's JSON: `color` and `icon` when set (left out otherwise, as
+    /// `missing` is).
     pub fn look_json(&self, v: &mut Value) {
         if let Some(c) = &self.color {
             v["color"] = c.clone().into();
         }
         if let Some(i) = &self.icon {
             v["icon"] = i.clone().into();
-        }
-        if self.pad {
-            v["pad"] = true.into();
         }
         if self.shuffle {
             v["shuffle"] = true.into();
@@ -386,9 +380,6 @@ impl Lane {
         }
         if let Some(i) = &look.icon {
             self.icon = i.clone();
-        }
-        if let Some(p) = look.pad {
-            self.pad = p;
         }
         if let Some(s) = look.shuffle {
             self.shuffle = s;
@@ -474,6 +465,8 @@ impl Lane {
 pub struct Channel {
     /// The PFL bus alone: how much of the arena is in the headphones (`MIXER PFL BLEND`), 0 to 1.
     pub blend: f64,
+    /// What the screens call it (`[[channel]] name`): the heading over its lanes, which take turns (#264).
+    pub name: Option<String>,
     pub master: f64,
     pub duck: f64,
     /// How the channel's levels map to gain.
@@ -663,6 +656,10 @@ pub enum Audio {
         lane: Addr,
         fade: u64,
     },
+    /// Nothing plays in the arena any more, by a STOP: what still fades out is silent within `fade` (#280).
+    Hush {
+        fade: u64,
+    },
     Pause {
         lane: Addr,
         fade: u64,
@@ -829,6 +826,8 @@ pub struct Core {
     /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
     /// under another name.
     pub missing: BTreeSet<String>,
+    /// Until when a song that ended is heard, the last of them.
+    fading: u64,
     /// The one Spotify cue held ready (only one Spotify track can sound at a time).
     pub(crate) hot: Option<Addr>,
     /// SHUFFLE's random numbers (xorshift), stirred with the time of each shuffle.
@@ -933,6 +932,7 @@ impl Core {
             there: None,
             missing: BTreeSet::new(),
             hot: None,
+            fading: 0,
             talk: None,
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
@@ -953,7 +953,16 @@ impl Core {
         for id in ids {
             c.channels.insert(
                 id,
-                Channel { blend: 0.0, master: 1.0, duck: 1.0, curve: Curve::default(), loudness: None, lanes: BTreeMap::new(), outputs: Vec::new() },
+                Channel {
+                    blend: 0.0,
+                    name: None,
+                    master: 1.0,
+                    duck: 1.0,
+                    curve: Curve::default(),
+                    loudness: None,
+                    lanes: BTreeMap::new(),
+                    outputs: Vec::new(),
+                },
             );
         }
         c
@@ -1382,6 +1391,19 @@ impl Core {
         reply.map(|r| (r, fx))
     }
 
+    /// The screens show a song that fades out until its END said it is over (#266): one that goes sooner is told of (#280).
+    fn tell_hush(&mut self, now: u64, fx: &mut Fx) {
+        let ends = fx.events.iter().filter(|e| e.name == "END").filter_map(|e| e.body.get("fade")?.as_u64()).max();
+        let hush = fx.audio.iter().find_map(|a| if let Audio::Hush { fade } = a { Some(*fade) } else { None });
+        if let Some(fade) = hush {
+            if self.fading > now + fade {
+                fx.ev("HUSH", json!({"fade": fade}));
+            }
+            self.fading = now + fade;
+        }
+        self.fading = self.fading.max(ends.map_or(0, |ms| now + ms));
+    }
+
     /// Does `what`, and settles the songs' places in their plans after it: all of a lane's songs have one, or none has. The
     /// screens hear the places as they are in the end, whatever the events along the way said. None: it was refused, and the
     /// places it looked at go again.
@@ -1400,6 +1422,7 @@ impl Core {
         let mut fx = done.unwrap_or_default();
         if !refused {
             self.tell_matches(now, &mut fx);
+            self.tell_hush(now, &mut fx);
         }
         for (a, _) in lanes(self) {
             let lane = self.lane(a).expect("lane");
@@ -1472,7 +1495,7 @@ impl Core {
                 self.put_list(*addr, list, n == 0, &mut fx);
                 Reply::Ok
             }
-            Command::Play { addr, clip: Some(clip), seek, mix, alongside, preview, .. } => {
+            Command::Play { addr, clip: Some(clip), seek, mix, preview, .. } => {
                 self.lane(*addr)?;
                 let info = self.clip(clip)?;
                 if streams(clip) && !self.in_arena(addr.channel) && self.arena_has_spotify() {
@@ -1484,7 +1507,7 @@ impl Core {
                     Some(_) if *preview => return Err(403),
                     _ => self.seek_for(*addr, clip, *seek, info.length)?,
                 };
-                self.play_named(*addr, clip, seek, mix.unwrap_or(0), (*alongside, *preview), now, &mut fx)?;
+                self.play_named(*addr, clip, seek, mix.unwrap_or(0), (false, *preview), now, &mut fx)?;
                 if !preview {
                     self.make_ready(*addr, &mut fx);
                 }
@@ -1576,10 +1599,10 @@ impl Core {
                 self.start(*addr, fg, mix, dip, now, &mut fx);
                 Reply::Ok
             }
-            Command::Play { addr, clip: None, mix, alongside, .. } => {
+            Command::Play { addr, clip: None, mix, .. } => {
                 // A double tap: nothing new to start.
                 if !self.lane(*addr)?.runs() {
-                    self.press_all(*addr, *mix, *alongside, now, &mut fx)?;
+                    self.press_all(*addr, *mix, now, &mut fx)?;
                 }
                 Reply::Ok
             }
@@ -1629,7 +1652,7 @@ impl Core {
             Command::Stop { addr, mix, .. } => {
                 // HOLD: the song waits where it is for the next press. A second STOP ends it.
                 let lane = self.lane(*addr)?;
-                let fg = lane.fg.as_mut().filter(|f| lane.hold && !lane.pad && !f.preview);
+                let fg = lane.fg.as_mut().filter(|f| lane.hold && !f.preview);
                 if let Some(fg) = fg.filter(|f| !matches!(f.run, Run::Paused | Run::Suspended { paused: true })) {
                     fg.stopped = true;
                     if fg.run == Run::Running {
@@ -1648,6 +1671,15 @@ impl Core {
                 } else if self.lane(*addr)?.due.is_some() {
                     self.undue(*addr, true, &mut fx);
                     self.resume_covered(addr.channel, now, &mut fx);
+                }
+                // The last one stopped: what is on its way out, of a crossfade or of a stop before, goes as fast (#280). A horn
+                // that is faded out says nothing about the song under it: the sound effects are the lanes of any channel but
+                // the first (#264).
+                let fade = mix.unwrap_or(0);
+                let music = self.channels.keys().next() == Some(&addr.channel);
+                let counts = addr.channel != PFL && (fade == 0 || music);
+                if counts && self.running(now).iter().all(|(a, _)| a.channel == PFL) {
+                    fx.audio.push(Audio::Hush { fade });
                 }
                 Reply::Ok
             }
@@ -2832,20 +2864,6 @@ impl Core {
         Ok(())
     }
 
-    /// The one sound of a sound effect (`PAD ON`) that holds none: its cue, else what it played last, as a tap on it plays.
-    fn sound_of(&mut self, a: Addr) -> Option<String> {
-        let lane = self.lane(a).ok().filter(|l| l.pad && l.fg.is_none())?;
-        lane.bg.as_ref().or(lane.played.first()).map(|c| c.clip.clone())
-    }
-
-    /// Can another lane's press start lane `a`: a sound effect by its sound's name, any other as when it is pressed.
-    fn joins(&mut self, a: Addr) -> bool {
-        match self.sound_of(a) {
-            Some(clip) => self.clip(&clip).is_ok(),
-            None => self.startable(a).is_ok(),
-        }
-    }
-
     /// `PLAY ch-layer`: the song it holds goes on, or its cue starts.
     fn press(&mut self, a: Addr, mix: Option<u64>, alongside: bool, now: u64, fx: &mut Fx) -> Result<(), u16> {
         // With no file left to play it is 404 and the song stays cued, so it plays once its file is back.
@@ -2882,13 +2900,13 @@ impl Core {
     /// A press of lane `a` with the lanes it starts too (`WITH`, #220), all at once. Those that share a channel play
     /// alongside one another; one that plays already plays on; the one it hands over to is only made ready. One without a
     /// song is said, and the others play.
-    fn press_all(&mut self, a: Addr, mix: Option<u64>, alongside: bool, now: u64, fx: &mut Fx) -> Result<(), u16> {
+    fn press_all(&mut self, a: Addr, mix: Option<u64>, now: u64, fx: &mut Fx) -> Result<(), u16> {
         let own = self.startable(a);
         let lane = self.lane(a)?;
         let (then, name) = (lane.then.map(|t| t.lane), lane.name.clone());
         let with: Vec<Addr> = lane.with.clone().into_iter().filter(|w| Some(*w) != then).collect();
         let (on, others): (Vec<Addr>, Vec<Addr>) = with.into_iter().partition(|w| self.lane(*w).is_ok_and(|l| l.runs()));
-        if on.is_empty() && !others.iter().any(|w| self.joins(*w)) {
+        if on.is_empty() && !others.iter().any(|w| self.startable(*w).is_ok()) {
             own?;
         }
         // A song one of them holds is not ended by another that starts first.
@@ -2909,33 +2927,25 @@ impl Core {
                     fx.ev("RESUME", json!({"layer": w.to_string(), "clip": fg.clip, "position": fg.position(now), "alongside": true}));
                 }
             }
-            self.press(a, mix, alongside, now, fx)?;
+            self.press(a, mix, false, now, fx)?;
             channels.push(a.channel);
         }
         let mut spotify = self.sounds_spotify(a);
         for w in others {
-            let (can, sound) = (self.joins(w), self.sound_of(w));
+            let can = self.startable(w).is_ok();
             let lane = self.lane(w)?;
             if let (Some(fg), Some((_, was))) = (&mut lane.fg, holds.iter().find(|(h, _)| *h == w)) {
                 fg.alongside = *was;
             }
-            let (called, pad) = (lane.name.clone(), lane.pad);
-            let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(sound.clone());
+            let called = lane.name.clone();
+            let clip = lane.fg.as_ref().map(|f| f.clip.clone());
             let clip = clip.or_else(|| self.next_up(w));
             if !can {
                 fx.warnings.push(format!("{called} did not start with {name}: it has no song to play"));
             } else if spotify && clip.is_some_and(|c| streams(&c)) {
                 fx.warnings.push(format!("{called} did not start with {name}: only one Spotify song can play at a time"));
             } else {
-                let alongside = alongside || pad || channels.contains(&w.channel);
-                // Its cue stays, so the next press has it too.
-                if let Some(sound) = sound {
-                    let length = self.clip(&sound)?.length;
-                    let seek = self.seek_for(w, &sound, None, length)?;
-                    self.play_named(w, &sound, seek, mix.unwrap_or(0), (alongside, false), now, fx)?;
-                } else {
-                    self.press(w, mix, alongside, now, fx)?;
-                }
+                self.press(w, mix, channels.contains(&w.channel), now, fx)?;
                 channels.push(w.channel);
                 spotify |= self.sounds_spotify(w);
             }
@@ -3437,7 +3447,7 @@ impl Core {
         };
         let on = |b: bool| if b { "ON" } else { "OFF" };
         // The headphones' player is no lane.
-        if let LaneOp::Add { addr, .. } | LaneOp::Remove(addr) | LaneOp::Set { addr, .. } = op {
+        if let LaneOp::Add { addr, .. } | LaneOp::Remove(addr) | LaneOp::Move(addr, _) | LaneOp::Set { addr, .. } = op {
             if addr.channel == PFL {
                 return Err(403);
             }
@@ -3465,9 +3475,6 @@ impl Core {
                         }
                         if let Some(i) = &l.icon {
                             line += &format!(" ICON {}", crate::line::quote(i));
-                        }
-                        if l.pad {
-                            line += " PAD ON";
                         }
                         if l.shuffle {
                             line += " SHUFFLE ON";
@@ -3527,6 +3534,37 @@ impl Core {
                 self.resume_covered(addr.channel, now, fx);
                 Ok(Reply::Ok)
             }
+            // The hub gives the screens the whole state after it: the lane goes with its songs, its points and its level.
+            LaneOp::Move(from, to) => {
+                self.lane(*from)?;
+                let there = self.channels.get(&to.channel).filter(|_| to.channel != PFL).ok_or(401u16)?;
+                let (layer, taken) = (to.layer.expect("a lane"), |n: u32| there.lanes.contains_key(&n));
+                if from == to {
+                    return Ok(Reply::Ok);
+                }
+                if layer == 0 || taken(layer) || self.playing().contains(from) {
+                    return Err(403);
+                }
+                if self.held(*from) {
+                    self.end(*from, "STOPPED", 0, fx);
+                }
+                let pfl = self.pfl.contains(from);
+                self.set_pfl(*from, false, fx);
+                let lane = self.channels.get_mut(&from.channel).expect("channel").lanes.remove(&from.layer.expect("a lane")).expect("lane");
+                fx.audio.push(Audio::Level { target: *to, prop: MixerProp::Volume, level: lane.volume, ms: 0 });
+                self.channels.get_mut(&to.channel).expect("channel").lanes.insert(layer, lane);
+                self.set_pfl(*to, pfl, fx);
+                if self.hot == Some(*from) {
+                    self.hot = Some(*to);
+                }
+                for l in self.channels.values_mut().flat_map(|ch| ch.lanes.values_mut()) {
+                    if let Some(t) = l.then.as_mut().filter(|t| t.lane == *from) {
+                        t.lane = *to;
+                    }
+                    l.with.iter_mut().filter(|w| **w == *from).for_each(|w| *w = *to);
+                }
+                Ok(Reply::Ok)
+            }
             LaneOp::Set { addr, name, resume, auto, mix, looping, look } => {
                 let name = name.as_deref().map(Core::lane_name).transpose()?;
                 self.lane(*addr)?;
@@ -3534,7 +3572,7 @@ impl Core {
                 let lane = self.lane(*addr)?;
                 let looks = |l: &Lane| {
                     let more = (l.then, l.with.clone(), l.shape);
-                    (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.pad, l.shuffle, l.hold, more)
+                    (l.name.clone(), l.resume, l.auto, l.mix, l.looping, l.color.clone(), l.icon.clone(), l.shuffle, l.hold, more)
                 };
                 let before = looks(lane);
                 lane.set_look(look);
@@ -3558,12 +3596,12 @@ impl Core {
                 }
                 // SHUFFLE turned on: what waits comes in a random order from now; the plan stays. Off: the plan goes on from
                 // the next song.
-                if lane.shuffle && !before.8 {
+                if lane.shuffle && !before.7 {
                     lane.mark_places();
                     self.shuffle_waiting(*addr, fx);
                     self.waiting_event(*addr, fx);
                     self.loadbg_event(*addr, fx);
-                } else if before.8 && !lane.shuffle {
+                } else if before.7 && !lane.shuffle {
                     lane.mark_places();
                     let next = lane.bg.iter().chain(&lane.waiting).nth(lane.rest()).and_then(|c| c.place);
                     self.follow_plan(*addr, next, false, fx);
@@ -3691,6 +3729,9 @@ impl Core {
         let layers: Map<String, Value> =
             ch.lanes.iter().map(|(n, l)| (n.to_string(), self.lane_json(Addr { channel: c, layer: Some(*n) }, l, now))).collect();
         let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "loudness": ch.loudness, "layers": layers});
+        if c != PFL {
+            v["name"] = ch.name.clone().unwrap_or_else(|| format!("Channel {c}")).into();
+        }
         if !ch.outputs.is_empty() {
             let o = outputs_json(c, ch);
             v["output"] = json!({"state": o["output"], "error": o["error"]});
@@ -3967,10 +4008,10 @@ mod tests {
         fx.events.iter().map(|e| e.name).collect()
     }
     fn play(clip: &str, layer: u32) -> Command {
-        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, alongside: false, preview: false, shape: None }
+        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, preview: false, shape: None }
     }
     fn press(layer: u32) -> Command {
-        Command::Play { addr: at(layer), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }
+        Command::Play { addr: at(layer), clip: None, seek: None, mix: None, preview: false, shape: None }
     }
     fn load(clip: &str, layer: u32) -> Command {
         Command::LoadBg { addr: at(layer), clip: clip.into(), seek: None, mix: None, at: None, replace: false, piece: Default::default() }
@@ -4061,35 +4102,58 @@ mod tests {
         assert!(names(&c.apply(&stop(60, 800), 2_000).unwrap().1).contains(&"RESUME"));
     }
 
+    /// Requirements: RP-148.
+    #[test]
+    fn the_last_stop_hurries_what_fades_out() {
+        let hush = |fx: &Fx| fx.audio.iter().find_map(|a| if let Audio::Hush { fade } = a { Some(*fade) } else { None });
+        let mut c = core();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&play("goals/a", 60), 1_000).unwrap();
+        assert_eq!(hush(&c.apply(&stop(20, 0), 2_000).unwrap().1), None, "the goal song plays on");
+        assert_eq!(hush(&c.apply(&stop(60, 800), 2_000).unwrap().1), Some(800));
+        let (_, fx) = c.apply(&stop(20, 0), 2_100).unwrap();
+        assert_eq!(hush(&fx), Some(0), "Stop now while nothing but the fade is heard");
+        assert_eq!(names(&fx), ["HUSH"], "the shortcut that shows the fading song is told");
+        assert!(c.apply(&stop(20, 0), 2_200).unwrap().1.events.is_empty(), "nothing is heard any more: nothing to tell");
+        // The covered song comes back: something plays.
+        c.apply(&play("pause/p", 20), 3_000).unwrap();
+        c.apply(&play("goals/a", 60), 4_000).unwrap();
+        assert_eq!(hush(&c.apply(&stop(60, 0), 5_000).unwrap().1), None);
+        c.apply(&stop(20, 5_000), 6_000).unwrap();
+        // A sound effect let go of leaves the song's long fade alone; Stop now does not.
+        run(&mut c, "LANE MOVE 1-40 2-40", 6_050).unwrap();
+        assert_eq!(hush(&run(&mut c, "STOP 2-40 MIX 800", 6_100).unwrap()), None);
+        assert_eq!(hush(&run(&mut c, "STOP 2-40 MIX 0", 6_100).unwrap()), Some(0));
+    }
+
     /// Requirements: RP-13.
     #[test]
-    fn alongside_neither_covers_nor_is_covered() {
+    fn a_lane_moves_to_another_group_with_all_it_holds() {
         let mut c = core();
-        let along = |clip: &str, layer| Command::Play {
-            addr: at(layer),
-            clip: Some(clip.into()),
-            seek: None,
-            mix: None,
-            alongside: true,
-            preview: false,
-            shape: None,
-        };
-        c.apply(&play("pause/p", 20), 0).unwrap();
-        let (_, fx) = c.apply(&along("goals/a", 60), 1_000).unwrap();
-        assert_eq!(names(&fx), ["PLAY"], "the break music plays on under it");
-        assert_eq!(fx.events[0].body["alongside"], true);
-        let (_, fx) = c.apply(&play("goals/b", 40), 2_000).unwrap();
-        assert_eq!(names(&fx), ["SUSPEND", "PLAY"], "a plain play covers the break music, not the alongside one above it");
-        assert_eq!(c.running(3_000).len(), 2);
-        assert_eq!(c.info(Some(at(60)), 3_000).unwrap()["foreground"]["alongside"], true);
-        assert!(c.info(Some(at(40)), 3_000).unwrap()["foreground"].get("alongside").is_none());
-        // Stopping the plain one brings the break music back though the alongside one sounds.
-        let (_, fx) = c.apply(&stop(40, 0), 4_000).unwrap();
-        assert_eq!(names(&fx), ["END", "WAITING", "RESUME"]);
-        // STOP still stops it.
-        c.apply(&stop(20, 0), 5_000).unwrap();
-        c.apply(&stop(60, 0), 5_000).unwrap();
-        assert!(c.running(5_000).is_empty());
+        let to = Addr { channel: 2, layer: Some(40) };
+        for l in
+            ["LOADBG 1-40 goals/a", "LOADBG 1-40 goals/b", "MIXER 1-40 VOLUME 0.5", "LANE SET 1-60 THEN 1-40 MIX 2000", "LANE SET 1-20 WITH 1-40"]
+        {
+            run(&mut c, l, 0).unwrap();
+        }
+        run(&mut c, "PLAY 1-40", 0).unwrap();
+        assert_eq!(run(&mut c, "LANE MOVE 1-40 2-40", 0).unwrap_err(), 403, "not while it plays");
+        run(&mut c, "STOP 1-40", 0).unwrap();
+        let fx = run(&mut c, "LANE MOVE 1-40 2-40", 1_000).unwrap();
+        assert!(fx.audio.contains(&Audio::Level { target: to, prop: MixerProp::Volume, level: 0.5, ms: 0 }));
+        assert_eq!(c.lane(at(40)).unwrap_err(), 401);
+        let l = c.lane(to).unwrap();
+        assert_eq!((l.name.as_str(), l.bg.as_ref().unwrap().clip.as_str(), l.played.len(), l.volume), ("Penalty", "goals/b", 1, 0.5));
+        assert_eq!(c.lane(at(60)).unwrap().then.unwrap().lane, to, "who hands over to it still does");
+        assert_eq!(c.lane(at(20)).unwrap().with, [to]);
+        assert_eq!(run(&mut c, "LANE MOVE 2-40 1-60", 0).unwrap_err(), 403, "the place is taken");
+        assert_eq!(run(&mut c, "LANE MOVE 2-40 9-10", 0).unwrap_err(), 401, "no such channel");
+        // the two groups play together
+        run(&mut c, "LOADBG 1-60 goals/a", 2_000).unwrap();
+        run(&mut c, "PLAY 1-60", 2_000).unwrap();
+        run(&mut c, "PLAY 2-40", 2_000).unwrap();
+        assert_eq!(c.running(2_000).len(), 2);
+        assert_eq!(c.info(None, 0).unwrap()["channels"]["2"]["name"], "Channel 2", "one without a name of its own");
     }
 
     /// Requirements: RP-06.
@@ -4284,7 +4348,7 @@ mod tests {
         assert_eq!(names(&fx), ["END", "WAITING"]);
         assert_eq!(fx.events[0].body["reason"], "STOPPED");
         assert_eq!(fx.events[0].body["fade"], 800, "how long it is heard yet (#266)");
-        assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 800 }]);
+        assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 800 }, Audio::Hush { fade: 800 }]);
         assert!(c.running(5_000).is_empty(), "silence: STOP never starts the next");
         assert!(c.tick(500_000).events.is_empty());
         assert_eq!(list(&c, 20), ["goals/b"], "the next song is the cue");
@@ -4305,12 +4369,8 @@ mod tests {
             0,
         )
         .unwrap();
-        let (_, fx) = c
-            .apply(
-                &Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false, shape: None },
-                0,
-            )
-            .unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, preview: false, shape: None }, 0).unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the cue is not touched");
         c.tick(100_000);
         let l = &c.channels[&2].lanes[&10];
@@ -4380,11 +4440,7 @@ mod tests {
         assert_eq!(names(&fx), ["MEDIA", "LOADBG", "WAITING"]);
         assert_eq!(fx.events[1].body["missing"], true);
         assert_eq!(fx.events[2].body["waiting"][0]["missing"], true);
-        assert_eq!(
-            c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }, 0)
-                .unwrap_err(),
-            404
-        );
+        assert_eq!(c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, preview: false, shape: None }, 0).unwrap_err(), 404);
         assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
         assert_eq!(c.apply(&Command::Cinf("goals/a".into()), 0).unwrap_err(), 404);
         assert!(c.channels[&1].lanes[&60].bg.is_some(), "the cue stays");
@@ -4398,7 +4454,7 @@ mod tests {
         assert!(c.missing.is_empty());
         let info = c.info(Some(at(60)), 0).unwrap();
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
-        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, preview: false, shape: None }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
     }
 
@@ -4508,7 +4564,10 @@ mod tests {
         assert_eq!(of(&c.tick(100_000 - AUTO_MIX)), cut, "what follows by itself");
         // For this one alone, and another lane has its own.
         let (_, fx) = c.apply(&Command::Stop { addr: at(20), mix: Some(800), shape: Some(Shape::Linear) }, 100_000).unwrap();
-        assert_eq!(fx.audio, [Audio::Shape(Shape::Linear), Audio::Stop { lane: at(20), fade: 800 }, Audio::Shape(Shape::Smooth)]);
+        assert_eq!(
+            fx.audio,
+            [Audio::Shape(Shape::Linear), Audio::Stop { lane: at(20), fade: 800 }, Audio::Hush { fade: 800 }, Audio::Shape(Shape::Smooth)]
+        );
         let (_, fx) = c.apply(&play("goals/a", 60), 101_000).unwrap();
         assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Shape(_))));
     }
@@ -4639,7 +4698,7 @@ mod tests {
         assert_eq!(c.apply(&seek(1_000), 0).unwrap_err(), 403, "nothing plays");
         c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
         c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
-        let play = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false, shape: None };
+        let play = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: false, shape: None };
         c.apply(&play, 0).unwrap();
         let (_, fx) = c.apply(&seek(20_000), 1_000).unwrap();
         assert_eq!(fx.events[0].name, "SEEK");
@@ -4665,15 +4724,7 @@ mod tests {
         let mut c = core();
         c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
         c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
-        let from = |ms| Command::Play {
-            addr: at(60),
-            clip: Some("goals/a".into()),
-            seek: Some(ms),
-            mix: None,
-            alongside: false,
-            preview: true,
-            shape: None,
-        };
+        let from = |ms| Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(ms), mix: None, preview: true, shape: None };
         let (_, fx) = c.apply(&from(50_000), 0).unwrap();
         assert_eq!(fx.events[0].body["position"], 50_000);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"]["goals/a"], 5_000);
@@ -4770,11 +4821,7 @@ mod tests {
         assert_eq!(c.apply(&start(Some(100_000)), 0).unwrap_err(), 403, "past the end");
         assert_eq!(c.apply(&Command::Start { addr: at(60), clip: "nope".into(), ms: Some(1) }, 0).unwrap_err(), 404);
         // PLAY with a clip and no SEEK starts there too.
-        c.apply(
-            &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: false, shape: None },
-            0,
-        )
-        .unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: false, shape: None }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 31_000)]);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"], json!({"goals/a": 30_000}));
     }
@@ -4952,8 +4999,7 @@ mod tests {
         let mut c = core();
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&load("goals/b", 60), 0).unwrap();
-        let preview =
-            Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true, shape: None };
+        let preview = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: true, shape: None };
         let (_, fx) = c.apply(&preview, 5_000).unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["preview"], true);
@@ -5179,7 +5225,7 @@ mod tests {
                 .unwrap();
             }
             c.apply(&Command::EndPoint { addr: at(20), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
-            c.apply(&Command::Play { addr: at(20), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }, 0).unwrap();
+            c.apply(&Command::Play { addr: at(20), clip: None, seek: None, mix: None, preview: false, shape: None }, 0).unwrap();
             assert!(c.tick(39_999 - mix).audio.is_empty(), "MIX {mix}");
             let fx = c.tick(40_000 - mix);
             assert_eq!(
@@ -5413,7 +5459,7 @@ mod tests {
         say(0, "PLAY 1-60");
         let (fx, p) = say(400, "STOP 1-60 MIX 300");
         assert_eq!((names(&fx), p.as_str()), (vec!["PAUSE"], "*0 >1 2 3 4"));
-        assert_eq!(fx.audio, [Audio::Pause { lane: at(60), fade: 300 }]);
+        assert_eq!(fx.audio, [Audio::Pause { lane: at(60), fade: 300 }, Audio::Hush { fade: 300 }]);
         let (fx, _) = say(9_000, "PLAY 1-60");
         assert_eq!((names(&fx), fx.events[0].body["position"].clone()), (vec!["RESUME"], json!(700)), "on from where it fell silent");
         // A second STOP ends it, as does another song chosen; a preview is never held.
@@ -5630,7 +5676,7 @@ mod tests {
     #[test]
     fn a_sound_effect_started_with_a_shortcut_is_there_for_the_next_press_too() {
         let mut c = core();
-        for line in ["LANE ADD 2-20 Horn PAD ON", "LOADBG 2-20 goals/b", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/a"] {
+        for line in ["LANE ADD 2-20 Horn LOOP ON", "LOADBG 2-20 goals/b", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/a"] {
             run(&mut c, line, 0).unwrap();
         }
         run(&mut c, "LANE SET 1-60 WITH 2-20", 0).unwrap();
@@ -5640,15 +5686,10 @@ mod tests {
             assert!(fx.warnings.is_empty(), "{:?}", fx.warnings);
             assert!(fx.audio.contains(&Audio::Start { lane: horn, clip: "goals/b".into(), from: 0, fade_in: 0 }));
             let l = c.lane(horn).unwrap();
-            assert_eq!(l.bg.as_ref().map(|b| b.clip.as_str()), Some("goals/b"), "its sound stays on it, as when it is tapped");
-            assert!(l.fg.as_ref().unwrap().alongside);
+            assert!(l.fg.as_ref().is_some_and(|f| !f.alongside), "the groups play together of themselves");
             run(&mut c, "STOP 2-20", now + 50_000).unwrap();
             run(&mut c, "STOP 1-60", now + 50_000).unwrap();
         }
-        // Without a cue it plays the sound it played last, as a tap does.
-        run(&mut c, "CLEAR 2-20", 200_000).unwrap();
-        assert!(run(&mut c, "PLAY 1-60", 200_000).unwrap().warnings.is_empty());
-        assert_eq!(c.lane(horn).unwrap().fg.as_ref().unwrap().clip, "goals/b");
     }
 
     #[test]
@@ -5812,12 +5853,8 @@ mod tests {
         let listen = |clip: &str| Command::Listen { clip: clip.into(), seek: None, length: None, lane: None };
         // The arena starts one: what is listened to ends at once, and the arena does not wait for a dip.
         c.apply(&listen(SA), 0).unwrap();
-        let (_, fx) = c
-            .apply(
-                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: None, mix: Some(1000), alongside: false, preview: false, shape: None },
-                1_000,
-            )
-            .unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: None, mix: Some(1000), preview: false, shape: None }, 1_000).unwrap();
         assert_eq!(
             fx.audio,
             [Audio::Stop { lane: h, fade: 0 }, Audio::Start { lane: at(60), clip: SB.into(), from: 0, fade_in: 1000 }],
@@ -5849,10 +5886,7 @@ mod tests {
         let mut c = spotify_core();
         c.apply(&play(SA, 20), 0).unwrap();
         let (_, fx) = c
-            .apply(
-                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), alongside: false, preview: false, shape: None },
-                5_000,
-            )
+            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), preview: false, shape: None }, 5_000)
             .unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["mix"], "dip");
@@ -5863,18 +5897,7 @@ mod tests {
         );
         // A local song over Spotify mixes as before.
         let (_, fx) = c
-            .apply(
-                &Command::Play {
-                    addr: at(60),
-                    clip: Some("goals/a".into()),
-                    seek: Some(0),
-                    mix: Some(1000),
-                    alongside: false,
-                    preview: false,
-                    shape: None,
-                },
-                6_000,
-            )
+            .apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(0), mix: Some(1000), preview: false, shape: None }, 6_000)
             .unwrap();
         assert!(fx.events.iter().all(|e| e.body.get("mix").is_none()));
         assert!(fx.audio.contains(&Audio::Start { lane: at(60), clip: "goals/a".into(), from: 0, fade_in: 1000 }));
@@ -5886,21 +5909,14 @@ mod tests {
         let mut c = spotify_core();
         c.apply(&play(SA, 60), 0).unwrap();
         let (_, fx) = c
-            .apply(
-                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), alongside: false, preview: false, shape: None },
-                1_000,
-            )
+            .apply(&Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), preview: false, shape: None }, 1_000)
             .unwrap();
         assert_eq!(fx.audio[0], Audio::Stop { lane: at(60), fade: 300 });
         assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["mix"], "dip");
         // Spotify on another channel ends.
         let ch2 = Addr { channel: 2, layer: Some(10) };
-        let (_, fx) = c
-            .apply(
-                &Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, alongside: false, preview: false, shape: None },
-                2_000,
-            )
-            .unwrap();
+        let (_, fx) =
+            c.apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, preview: false, shape: None }, 2_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
         assert_eq!(fx.events[0].body["layer"], "1-60");
     }
@@ -6074,7 +6090,7 @@ mod tests {
         piece(c, 60, "pause/p", 0, Piece::default(), None);
     }
     fn go(c: &mut Core, layer: u32, now: u64) -> Fx {
-        c.apply(&Command::Play { addr: at(layer), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }, now).unwrap().1
+        c.apply(&Command::Play { addr: at(layer), clip: None, seek: None, mix: None, preview: false, shape: None }, now).unwrap().1
     }
     fn starts(fx: &Fx) -> Vec<(String, u64, u64)> {
         fx.audio
@@ -6150,11 +6166,7 @@ mod tests {
         c.tick(35_000);
         assert_eq!(time(&mut c, 60, 60_000), (236_000, Some(200_000)), "the mix is over, the next press is left");
         // Heard by ourselves alone it is as it was.
-        c.apply(
-            &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, alongside: false, preview: true, shape: None },
-            60_000,
-        )
-        .unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: true, shape: None }, 60_000).unwrap();
         assert_eq!(time(&mut c, 60, 65_000), (236_000, Some(200_000)));
         c.apply(&stop(60, 0), 66_000).unwrap();
         go(&mut c, 60, 70_000);
