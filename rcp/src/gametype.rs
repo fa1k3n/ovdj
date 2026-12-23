@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ovdj_names::PRODUCT;
 use serde_json::{Map, Value, json};
 
-use crate::core::{AUTO_MIX, Audio, Core, Cue, Lane, Points, is_spotify, streams};
+use crate::core::{AUTO_MIX, Audio, Core, Cue, Lane, Points, Shape, is_spotify, streams};
 use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
 use crate::venues;
@@ -106,6 +106,8 @@ pub struct GtLane {
     pub shuffle: bool,
     /// STOP pauses its song.
     pub hold: bool,
+    /// The shape of its fades (#91).
+    pub shape: Shape,
     /// The lane it hands over to (#220), and those a press of it starts too.
     pub then: Option<Then>,
     pub with: Vec<Addr>,
@@ -245,7 +247,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         return Err(format!("{who}: \"lane\" {addr} is in the file twice"));
     }
     for k in o.keys() {
-        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "then", "with", "pad", "clips"]
+        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "shape", "then", "with", "pad", "clips"]
             .contains(&k.as_str())
         {
             return Err(format!("{who}: unknown field {}", shown(k)));
@@ -260,6 +262,10 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
     };
     let (resume, auto, looping, shuffle, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("shuffle")?, flag("pad")?);
     let hold = flag("hold")?;
+    let shape = match o.get("shape") {
+        None | Some(Value::Null) => Shape::Smooth,
+        Some(s) => s.as_str().and_then(Shape::parse).ok_or(format!("{who}: \"shape\" must be \"smooth\", \"linear\" or \"cut\""))?,
+    };
     let then = match o.get("then") {
         None | Some(Value::Null) => None,
         Some(t) => {
@@ -302,7 +308,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, then, with, pad, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, shape, then, with, pad, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -370,6 +376,9 @@ pub fn to_json(gt: &GameType) -> Value {
             }
             if l.hold {
                 v.insert("hold".into(), true.into());
+            }
+            if l.shape != Shape::Smooth {
+                v.insert("shape".into(), l.shape.name().to_lowercase().into());
             }
             if let Some(t) = &l.then {
                 v.insert("then".into(), t.json());
@@ -480,6 +489,7 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 looping: l.looping,
                 shuffle: l.shuffle,
                 hold: l.hold,
+                shape: l.shape,
                 then: l.then,
                 with: l.with.clone(),
                 pad: l.pad,
@@ -748,6 +758,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             looping: Some(l.looping),
             shuffle: l.shuffle.then_some(true),
             hold: l.hold.then_some(true),
+            shape: (l.shape != Shape::Smooth).then(|| l.shape.name().to_lowercase()),
             then: l.then.map(|t| t.json()),
             with: l.with.iter().map(Addr::to_string).collect(),
             cued: cues.next(),
@@ -973,6 +984,7 @@ mod tests {
             looping: None,
             shuffle: None,
             hold: None,
+            shape: None,
             then: None,
             with: Vec::new(),
             cued: None,

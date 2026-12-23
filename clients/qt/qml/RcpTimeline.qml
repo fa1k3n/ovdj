@@ -130,7 +130,21 @@ Item {
     onHeldChanged: if (held) touched = true
     onLiftedChanged: if (lifted) touched = true // another lane first is no reason to change the scale
     onEdgeChanged: if (edge) touched = true; else snapped = false
-    function fit() { if (first && !touched) scale = Math.max(3, Math.min(40, (width - 220) / Math.max(5, layout("", first.songs).sec))) }
+    function fit() {
+        if (first && !touched) scale = Math.max(3, Math.min(40, (width - 220) / Math.max(5, layout("", first.songs).sec)))
+        if (opening.running) Qt.callLater(centre)
+    }
+    // opened while a lane plays: where it plays is in the middle (#239), also when the songs' lengths come a little later
+    Timer { id: opening; interval: 1500; running: true }
+    function centre() {
+        for (let i = 0; i < lanes.count; ++i) {
+            const l = lanes.itemAt(i), x = l ? l.playX() : -1
+            if (x < 0) continue
+            l.strip.contentX = Math.max(0, Math.min(Math.max(0, l.strip.contentWidth - l.strip.width), x - l.strip.width / 2))
+            if (l.y < rows.contentY || l.y + l.height > rows.contentY + rows.height)
+                rows.contentY = Math.max(0, Math.min(Math.max(0, rows.contentHeight - rows.height), l.y + l.height / 2 - rows.height / 2))
+        }
+    }
     // px a second, at least and at most
     readonly property real least: .4
     readonly property real most: 150
@@ -525,6 +539,14 @@ Item {
                         const f = chosen && t.at ? t.find(s.addr, t.at.place) : null, g = f ? geo[f.mix] : null
                         return g ? g.x + g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale : -1
                     }
+                    // and where the lane plays for the arena
+                    function playX() {
+                        for (let m = 0; s.sounds && !s.preview && m < s.mixes.length && m < geo.length; ++m) {
+                            const i = s.mixes[m].songs.findIndex(o => o.st === "p"), o = s.mixes[m].songs[i], sec = o ? RcpViews.playhead(s.addr, o.clip) : -1
+                            if (sec >= 0) return geo[m].x + geo[m].songs[i].x + (Math.min(o.end, sec) - o.start) * t.scale
+                        }
+                        return -1
+                    }
                     LaneBar { x: 1; y: 10; height: parent.height - 2 * y; tint: row.tint; lit: !!row.s.sounds }
                     // a double click on the name writes another: the pad's, everywhere
                     Field {
@@ -686,6 +708,8 @@ Item {
                                                    if (t.cutting && !mix.playing) { t.player.open = row.s.addr; t.sel = null; t.forceActiveFocus(); RcpViews.cutSong(row.s.addr, piece.o.place, piece.o.start, s, piece.o.end); t.player.line = { addr: row.s.addr, place: piece.o.place + 1, sec: s }; return }
                                                    t.pick(row.s.addr, piece.o.place, "song")
                                                    if (!mix.playing) t.put(piece.o.place, s)
+                                                   // the song that plays goes on from there (#239); never a play of its own
+                                                   else if (!t.cutting && piece.o.st === "p" && !row.s.preview && RcpViews.playhead(row.s.addr, piece.o.clip) >= 0) RcpViews.playFrom(row.s.addr, piece.o.clip, s)
                                                }
                                                // where the scissors would cut
                                                Rectangle { visible: t.cutting && !mix.playing && body.containsMouse; x: (body.sec - piece.o.start) * t.scale; width: body.onLine ? 2 : 1; height: parent.height; color: body.onLine ? Rink.acc : Rink.strong

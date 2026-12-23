@@ -1,7 +1,7 @@
 //! The sound edge: carries out the core's [`Audio`] instructions. One voice per lane; the lanes of a channel are
 //! mixed and go to each of the channel's outputs (`[[channel]] outputs`, #58). Fades, pause and resume, duck, lane volume and master volume are levels; each moves in a
 //! straight line, and the voice works out its gain for every sample ([`Gain`]): each level mapped to a gain through
-//! the channel's [`Curve`], a fade's through its own shape ([`fade_gain`]), the gains multiplied. So a fade, a MIX crossfade or a duck is a smooth ramp with no
+//! the channel's [`Curve`], a fade's through its own [`Shape`], the gains multiplied. So a fade, a MIX crossfade or a duck is a smooth ramp with no
 //! steps in it. A level set without a time still moves, over 5 ms, so it does not click.
 //!
 //! The timing comes from the audio: each voice counts the samples it played, and the playing lanes' positions go
@@ -29,7 +29,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use crate::core::{Audio, Curve};
+use crate::core::{Audio, Curve, Shape};
 use crate::grid::Meet;
 use crate::line::{Addr, MixerProp};
 use crate::spectrum;
@@ -95,8 +95,8 @@ pub trait Voice {
     fn play(&mut self);
     fn stop(&mut self);
     /// Go on with another file by itself (#98): `next` is it and where in it, when this one is at `at` ms (None: at the end of
-    /// its file), over the last `fade` ms; None calls it off. False: this voice cannot.
-    fn follow(&mut self, _next: Option<(&Path, u64, f32)>, _at: Option<u64>, _fade: u64) -> Result<bool, String> {
+    /// its file), over the last `fade` ms in its shape; None calls it off. False: this voice cannot.
+    fn follow(&mut self, _next: Option<(&Path, u64, f32)>, _at: Option<u64>, _fade: (u64, Shape)) -> Result<bool, String> {
         Ok(false)
     }
     /// It is in the headphones as well, before its fader (`MIXER ch-layer PFL`), or no longer.
@@ -286,17 +286,12 @@ impl Move {
     }
 }
 
-/// A fade's level (0 to 1) as a gain: a quarter of a sine, so that two songs crossfading have the same power together
-/// all the way (#91). Through the channel's curve they were 9 dB too quiet halfway.
-pub fn fade_gain(level: f64) -> f64 {
-    (level.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2).sin()
-}
-
-/// What makes a voice's gain: its fade through [`fade_gain`], three levels through the channel's curve, and the song's
+/// What makes a voice's gain: its fade through its [`Shape`], three levels through the channel's curve, and the song's
 /// own level (`GAIN`, #92) as it is, a gain; the gains multiplied.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
     pub curve: Curve,
+    pub shape: Shape,
     /// The voice's own fade (in, out, pause, resume): 0 to 1.
     pub fade: Move,
     /// The lane's volume.
@@ -329,6 +324,7 @@ struct Slide {
 pub struct Gain {
     slides: [Slide; 5],
     curve: Curve,
+    shape: Shape,
     gain: f32,
     /// Before the fader: the song's own level alone, 1 a frame while it sounds; and what it moves in a frame, 1 over the
     /// declick's frames.
@@ -343,6 +339,11 @@ impl Gain {
     /// `rate` frames a second. A level that changes moves over [`DECLICK_MS`] at least.
     pub fn set(&mut self, l: &Levels, rate: u32) {
         let first = !self.set;
+        // A fade that changes its shape on the way goes on from the same gain.
+        if self.shape != l.shape {
+            self.slides[0].level = l.shape.level(self.shape.gain(self.slides[0].level));
+            self.shape = l.shape;
+        }
         for (s, m) in self.slides.iter_mut().zip(l.moves()) {
             if first {
                 s.level = m.from as f64;
@@ -391,8 +392,11 @@ impl Gain {
     fn update(&mut self) {
         let c = self.curve;
         let [fade, rest @ .., song] = &self.slides; // the order of `Levels::moves`
-        self.gain =
-            if self.set { (fade_gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32 } else { 0.0 };
+        self.gain = if self.set {
+            (self.shape.gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32
+        } else {
+            0.0
+        };
         self.moving = self.slides.iter().any(|s| s.left > 0);
     }
 }
@@ -432,7 +436,7 @@ impl Ramp {
 
 /// What a voice was last told of its levels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Plan(Curve, [(f32, u64); 5]);
+struct Plan(Curve, Shape, [(f32, u64); 5]);
 
 /// What a voice does when its fade is over.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -455,6 +459,8 @@ struct Later {
 struct Playing {
     voice: Box<dyn Voice>,
     fade: Ramp,
+    /// Of the fade: SMOOTH or LINEAR; a CUT is no fade in, and out it is smooth.
+    shape: Shape,
     later: Option<Later>,
     then: Then,
     paused: bool,
@@ -479,6 +485,7 @@ impl Playing {
         Playing {
             voice,
             fade,
+            shape: Shape::Smooth,
             later: None,
             then,
             paused,
@@ -495,6 +502,15 @@ impl Playing {
 }
 
 impl Playing {
+    /// Fade to `to` over `ms` from now, in this shape, from the gain it has.
+    fn fade_to(&mut self, to: f32, ms: u64, now: u64, shape: Shape) {
+        let shape = if shape == Shape::Linear { shape } else { Shape::Smooth };
+        self.fade.go(to, ms, now);
+        if self.shape != shape {
+            self.fade.from = shape.level(self.shape.gain(self.fade.from as f64)) as f32;
+            self.shape = shape;
+        }
+    }
     /// A Spotify voice that has the player's sound now, or until its fade out is over.
     fn sounds_spotify(&self) -> bool {
         self.spotify && !self.paused && self.wait.is_none()
@@ -565,6 +581,8 @@ pub struct Sound<D: Device> {
     gains: HashMap<String, f64>,
     /// The channel the speaker's voice goes to.
     talks: Option<u32>,
+    /// Of the fades it is told now ([`Audio::Shape`]).
+    shape: Shape,
 }
 
 /// How far a song's own level raises one whose peaks are not known (Spotify's, or a file not measured), dB.
@@ -579,6 +597,7 @@ impl<D: Device> Sound<D> {
             locate,
             lanes: HashMap::new(),
             channels: HashMap::new(),
+            shape: Shape::Smooth,
             hot: None,
             up: HashMap::new(),
             reported: None,
@@ -718,6 +737,9 @@ impl<D: Device> Sound<D> {
     /// Carry out one instruction; a song that cannot play is reported.
     pub fn apply(&mut self, a: &Audio, now: u64) -> Vec<Report> {
         let mut reports = Vec::new();
+        let shape = self.shape;
+        // With CUT what comes in is at full at once.
+        let full = |ms: u64| if shape == Shape::Cut { 0 } else { ms };
         match a {
             Audio::Start { lane, .. } | Audio::Match { lane, .. } => self.not_later(*lane, 0, now),
             Audio::Stop { lane, fade } | Audio::Pause { lane, fade } => self.not_later(*lane, *fade, now),
@@ -759,6 +781,7 @@ impl<D: Device> Sound<D> {
                     Err(error) => reports.push(Report::Failed { lane: *lane, take: l.take, error }),
                 }
             }
+            Audio::Shape(s) => self.shape = *s,
             Audio::Start { lane, clip, from, fade_in } => {
                 let l = self.lanes.entry(*lane).or_default();
                 l.take += 1;
@@ -771,10 +794,10 @@ impl<D: Device> Sound<D> {
                 if crate::core::is_spotify(clip) {
                     match self.spotify_busy(*lane, now) {
                         Some(until) if until > now && until != u64::MAX => {
-                            let held = Held { clip: clip.clone(), from: *from, fade_in: *fade_in, until, paused: false };
+                            let held = Held { clip: clip.clone(), from: *from, fade_in: full(*fade_in), until, paused: false };
                             self.lanes.get_mut(lane).expect("lane").held = Some(held);
                         }
-                        _ => self.open_spotify(*lane, clip, *from, *fade_in, false, now, &mut reports),
+                        _ => self.open_spotify(*lane, clip, *from, full(*fade_in), false, now, &mut reports),
                     }
                     reports.extend(self.step(now));
                     return reports;
@@ -786,9 +809,11 @@ impl<D: Device> Sound<D> {
                 match opened {
                     Ok(Some(voice)) => {
                         let mut fade = Ramp::at(0.0);
-                        fade.go(1.0, *fade_in, now);
+                        fade.go(1.0, full(*fade_in), now);
                         let song = self.song(lane.channel, clip);
-                        self.lanes.get_mut(lane).expect("lane").now = Some(Playing::new(voice, fade, Then::Play, false, false, clip, song));
+                        let mut p = Playing::new(voice, fade, Then::Play, false, false, clip, song);
+                        p.shape = if shape == Shape::Linear { shape } else { Shape::Smooth };
+                        self.lanes.get_mut(lane).expect("lane").now = Some(p);
                     }
                     Ok(None) => {} // no output now; the hub replays it when the output is back
                     Err(error) => reports.push(Report::Failed { lane: *lane, take: self.lanes[lane].take, error }),
@@ -800,8 +825,8 @@ impl<D: Device> Sound<D> {
                 let gain = next.as_ref().map_or(1.0, |n| self.matched(lane.channel, &n.clip));
                 let Some(l) = self.lanes.get_mut(lane) else { return reports };
                 let done = match (&path, l.now.as_mut()) {
-                    (None, Some(p)) => p.voice.follow(None, None, 0),
-                    (Some((Some(file), n)), Some(p)) => p.voice.follow(Some((file, n.from, gain)), n.at, n.fade),
+                    (None, Some(p)) => p.voice.follow(None, None, (0, shape)),
+                    (Some((Some(file), n)), Some(p)) => p.voice.follow(Some((file, n.from, gain)), n.at, (n.fade, shape)),
                     _ => Ok(false),
                 };
                 if let Some(p) = l.now.as_mut() {
@@ -817,7 +842,7 @@ impl<D: Device> Sound<D> {
                     l.held = None;
                     if let Some(mut p) = l.now.take() {
                         p.wait = None;
-                        p.fade.go(0.0, *fade, now);
+                        p.fade_to(0.0, *fade, now, shape);
                         p.then = Then::Stop;
                         l.leaving.push(p);
                     }
@@ -829,21 +854,21 @@ impl<D: Device> Sound<D> {
                 }
                 if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
                     p.wait = None;
-                    p.fade.go(0.0, *fade, now);
+                    p.fade_to(0.0, *fade, now, shape);
                     p.then = Then::Pause;
                 }
             }
             Audio::Resume { lane, fade_in } => {
                 if let Some(h) = self.lanes.get_mut(lane).and_then(|l| l.held.as_mut()) {
                     h.paused = false;
-                    h.fade_in = *fade_in;
+                    h.fade_in = full(*fade_in);
                 }
                 let spotify_paused = self.lanes.get(lane).and_then(|l| l.now.as_ref()).is_some_and(|p| p.spotify && p.paused);
                 let busy = if spotify_paused { self.spotify_busy(*lane, now) } else { None };
                 if let Some(until) = busy.filter(|u| *u > now && *u != u64::MAX) {
                     // Another Spotify track still fades out: this one goes on when it is silent.
                     if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
-                        p.wait = Some((until, *fade_in));
+                        p.wait = Some((until, full(*fade_in)));
                         p.then = Then::Play;
                     }
                 } else {
@@ -855,7 +880,7 @@ impl<D: Device> Sound<D> {
                         if std::mem::take(&mut p.paused) {
                             p.voice.play();
                         }
-                        p.fade.go(1.0, *fade_in, now);
+                        p.fade_to(1.0, full(*fade_in), now, shape);
                         p.then = Then::Play;
                     }
                 }
@@ -1037,21 +1062,29 @@ impl<D: Device> Sound<D> {
             let volume = l.volume.unwrap_or(one);
             for p in l.now.iter_mut().chain(l.leaving.iter_mut()) {
                 if let Some(w) = p.later.filter(|w| w.at <= now) {
-                    p.fade.go(w.to, w.ms, now);
+                    p.fade_to(w.to, w.ms, now, Shape::Smooth);
                     p.later = None;
                 }
                 if std::mem::replace(&mut p.pfl, l.pfl) != l.pfl {
                     p.voice.pfl(l.pfl);
                 }
                 // A voice hears of its levels when where they go changes; it ramps them itself.
-                let plan = Plan(curve, [p.fade.plan(), volume.plan(), duck.plan(), master.plan(), p.song.plan()]);
+                let plan = Plan(curve, p.shape, [p.fade.plan(), volume.plan(), duck.plan(), master.plan(), p.song.plan()]);
                 if p.plan != Some(plan) {
                     // A new voice starts silent, so even a start at once is a short ramp up (the declick).
                     let mut fade = p.fade.mv(now);
                     if p.plan.replace(plan).is_none() {
                         fade.from = 0.0;
                     }
-                    p.voice.levels(&Levels { curve, fade, volume: volume.mv(now), duck: duck.mv(now), master: master.mv(now), song: p.song.mv(now) });
+                    p.voice.levels(&Levels {
+                        curve,
+                        shape: p.shape,
+                        fade,
+                        volume: volume.mv(now),
+                        duck: duck.mv(now),
+                        master: master.mv(now),
+                        song: p.song.mv(now),
+                    });
                 }
                 if p.fade.over(now) && p.then == Then::Pause && !p.paused {
                     p.voice.pause();
@@ -1763,7 +1796,7 @@ mod tests {
     // The gain, sample by sample.
 
     fn levels(curve: Curve, fade: Move) -> Levels {
-        Levels { curve, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
+        Levels { curve, shape: Shape::Smooth, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
     }
     /// The lane's volume moves, the song sounds: the curve alone.
     fn volume(curve: Curve, volume: Move) -> Levels {
@@ -1801,6 +1834,37 @@ mod tests {
     }
 
     #[test]
+    fn a_linear_fade_is_a_straight_line_and_a_new_shape_goes_on_from_the_same_gain() {
+        let mut g = Gain::default();
+        let linear = |fade| Levels { shape: Shape::Linear, ..levels(Curve::Square, fade) };
+        g.set(&linear(Move { from: 0.0, to: 1.0, ms: 1000 }), 1000);
+        let v = frames(&mut g, 501);
+        assert!((v[250] - 0.25).abs() < 1e-5 && (v[500] - 0.5).abs() < 1e-5);
+        g.set(&levels(Curve::Square, Move { from: 0.0, to: 0.0, ms: 1000 }), 1000);
+        let v = frames(&mut g, 2);
+        assert!((v[0] - 0.5).abs() < 5e-3, "no jump: {}", v[0]);
+    }
+
+    #[test]
+    fn with_cut_the_next_song_is_at_full_at_once_while_the_last_fades() {
+        let mut s = sound();
+        s.apply(&start(20, "pause/p", 0), 0);
+        s.apply(&Audio::Shape(Shape::Cut), 1_000);
+        s.apply(&Audio::Stop { lane: at(20), fade: 1_000 }, 1_000);
+        s.apply(&start(60, "goals/a", 1_000), 1_000);
+        s.apply(&Audio::Shape(Shape::Smooth), 1_000);
+        assert_eq!(gain(&s, 2, 1_000 + DECLICK_MS), "gain 1.00");
+        assert_eq!(gain(&s, 1, 1_500), "gain 0.71", "smoothly");
+        // Only what was told in between has the shape.
+        s.apply(&start(60, "goals/b", 1_000), 3_000);
+        assert_eq!(gain(&s, 3, 3_500), "gain 0.71");
+        s.apply(&Audio::Shape(Shape::Linear), 5_000);
+        s.apply(&Audio::Stop { lane: at(60), fade: 1_000 }, 5_000);
+        s.apply(&Audio::Shape(Shape::Smooth), 5_000);
+        assert_eq!(gain(&s, 3, 5_500), "gain 0.50");
+    }
+
+    #[test]
     fn the_curve_maps_the_level_of_every_frame() {
         let mut g = Gain::default();
         g.set(&volume(Curve::Square, Move { from: 0.0, to: 1.0, ms: 1000 }), 1000);
@@ -1819,6 +1883,7 @@ mod tests {
         let mut g = Gain::default();
         let l = Levels {
             curve: Curve::Linear,
+            shape: Shape::Smooth,
             fade: Move::at(1.0),
             volume: Move::at(0.5),
             duck: Move { from: 1.0, to: 0.5, ms: 100 },
