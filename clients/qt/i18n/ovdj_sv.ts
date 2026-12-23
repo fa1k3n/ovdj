@@ -176,6 +176,220 @@
     </message>
 </context>
 <context>
+    <name>Controller</name>
+    <message>
+        <source>Play and stop</source>
+        <translation>Spela och stoppa</translation>
+    </message>
+    <message>
+        <source>Listen first (PFL)</source>
+        <translation>Lyssna först (PFL)</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Nivå</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Add the song chosen in Media</source>
+        <translation>Lägg till låten som är vald i Media</translation>
+    </message>
+    <message>
+        <source>Arena or listen first</source>
+        <translation>Arenan eller lyssna först</translation>
+    </message>
+    <message>
+        <source>Choose a song in Media</source>
+        <translation>Välj en låt i Media</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Fader, channel %1</source>
+        <translation>Skjutreglage, kanal %1</translation>
+    </message>
+    <message>
+        <source>Button %1, channel %2</source>
+        <translation>Knapp %1, kanal %2</translation>
+    </message>
+    <message>
+        <source>Control %1, channel %2</source>
+        <translation>Reglage %1, kanal %2</translation>
+    </message>
+    <message>
+        <source>Could not save the layout: %1</source>
+        <translation>Kunde inte spara inställningen: %1</translation>
+    </message>
+    <message>
+        <source>Saved the layout: %1</source>
+        <translation>Sparade inställningen: %1</translation>
+    </message>
+    <message>
+        <source>Could not read it: %1</source>
+        <translation>Kunde inte läsa den: %1</translation>
+    </message>
+    <message>
+        <source>That file is not a layout for a controller</source>
+        <translation>Filen är ingen inställning för en DJ-kontroll</translation>
+    </message>
+    <message>
+        <source>Loaded the layout</source>
+        <translation>Laddade inställningen</translation>
+    </message>
+    <message>
+        <source>Deck A</source>
+        <translation>Däck A</translation>
+    </message>
+    <message>
+        <source>Deck B</source>
+        <translation>Däck B</translation>
+    </message>
+    <message>
+        <source>Headphones</source>
+        <translation>Hörlurar</translation>
+    </message>
+    <message>
+        <source>Everywhere</source>
+        <translation>Överallt</translation>
+    </message>
+    <message>
+        <source>Shortcuts</source>
+        <translation>Genvägar</translation>
+    </message>
+    <message>
+        <source>Deck %1 has no shortcut: choose one in Setup, Controller</source>
+        <translation>Däck %1 har ingen genväg: välj en i Ställ in, DJ-kontroll</translation>
+    </message>
+    <message>
+        <source>There is no shortcut %1 now</source>
+        <translation>Genvägen %1 finns inte nu</translation>
+    </message>
+    <message>
+        <source>This screen may not do that (pair it with the server)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+    </message>
+    <message>
+        <source>Level: %1</source>
+        <translation>Nivå: %1</translation>
+    </message>
+</context>
+<context>
+    <name>ControllerPanels</name>
+    <message>
+        <source>Deck A</source>
+        <translation>Däck A</translation>
+    </message>
+    <message>
+        <source>Deck B</source>
+        <translation>Däck B</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Inget</translation>
+    </message>
+    <message>
+        <source>There is no shortcut %1 now</source>
+        <translation>Genvägen %1 finns inte nu</translation>
+    </message>
+    <message>
+        <source>DJ controller</source>
+        <translation>DJ-kontroll</translation>
+    </message>
+    <message>
+        <source>Use a DJ controller on this computer</source>
+        <translation>Använd en DJ-kontroll på den här datorn</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>%1 is connected</source>
+        <translation>%1 är ansluten</translation>
+    </message>
+    <message>
+        <source>No controller found. Check that its cable is in, and that no other DJ program uses it.</source>
+        <translation>Ingen DJ-kontroll hittades. Se efter att kabeln sitter i och att inget annat DJ-program använder den.</translation>
+    </message>
+    <message>
+        <source>Load a layout…</source>
+        <translation>Ladda en inställning…</translation>
+    </message>
+    <message>
+        <source>Save the layout…</source>
+        <translation>Spara inställningen…</translation>
+    </message>
+    <message>
+        <source>Load a layout</source>
+        <translation>Ladda en inställning</translation>
+    </message>
+    <message>
+        <source>Layouts (*.json)</source>
+        <translation>Inställningar (*.json)</translation>
+    </message>
+    <message>
+        <source>Save the layout</source>
+        <translation>Spara inställningen</translation>
+    </message>
+    <message>
+        <source>What the decks play</source>
+        <translation>Vad däcken spelar</translation>
+    </message>
+    <message>
+        <source>What each control does</source>
+        <translation>Vad varje reglage gör</translation>
+    </message>
+    <message>
+        <source>Press Set, then press or move the control. A fader takes hold when it passes the level that is set, so that nothing jumps.</source>
+        <translation>Tryck på Välj, och tryck sedan på eller rör reglaget. Ett skjutreglage tar över när det passerar nivån som är inställd, så att inget hoppar.</translation>
+    </message>
+    <message>
+        <source>Move a fader or knob…</source>
+        <translation>Rör ett skjutreglage eller en ratt…</translation>
+    </message>
+    <message>
+        <source>Turn the knob…</source>
+        <translation>Vrid på ratten…</translation>
+    </message>
+    <message>
+        <source>Press a button…</source>
+        <translation>Tryck på en knapp…</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Inte inställd</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändra</translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Add a shortcut</source>
+        <translation>Lägg till en genväg</translation>
+    </message>
+</context>
+<context>
     <name>DeckEditor</name>
     <message>
         <source>Columns</source>
@@ -1110,6 +1324,14 @@
     <message>
         <source>Hand over</source>
         <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Hand over: nothing plays there, or no hand-over is set</source>
+        <translation>Lämna över: inget spelas där, eller ingen överlämning är inställd</translation>
+    </message>
+    <message>
+        <source>Hand over: %1</source>
+        <translation>Lämna över: %1</translation>
     </message>
     <message>
         <source>Stop now</source>
@@ -2104,6 +2326,10 @@
     <message>
         <source>Stream Deck</source>
         <translation>Stream Deck</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>DJ-kontroll</translation>
     </message>
     <message>
         <source>Spotify</source>
@@ -3647,6 +3873,17 @@
     <message>
         <source>Error %1</source>
         <translation>Fel %1</translation>
+    </message>
+</context>
+<context>
+    <name>SystemMidi</name>
+    <message>
+        <source>%1 is used by another program</source>
+        <translation>%1 används av ett annat program</translation>
+    </message>
+    <message>
+        <source>MIDI cannot be used on this computer: %1</source>
+        <translation>MIDI går inte att använda på den här datorn: %1</translation>
     </message>
 </context>
 <context>
