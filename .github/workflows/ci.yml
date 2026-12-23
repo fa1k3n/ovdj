@@ -96,6 +96,8 @@ jobs:
           cmake -S clients/qt -B clients/qt/build -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build clients/qt/build
           ccache --show-stats --verbose | grep -iE "hits|misses" | head -4 || true
+      - name: The desk starts, with every page
+        run: ctest --test-dir clients/qt/build --output-on-failure -R '^desk-starts$'
       - name: Web screen
         run: node clients/rcp-web/dev/test.mjs
       - name: Unit and Robot tests
