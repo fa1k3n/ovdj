@@ -622,6 +622,45 @@
     </message>
 </context>
 <context>
+    <name>LaneModes</name>
+    <message>
+        <source>Plays on by itself</source>
+        <translation>Spelar vidare av sig själv</translation>
+    </message>
+    <message>
+        <source>Goes over to %1</source>
+        <translation>Går över till %1</translation>
+    </message>
+    <message>
+        <source>Each song waits for a press</source>
+        <translation>Varje låt väntar på ett tryck</translation>
+    </message>
+    <message>
+        <source>Shuffle is on</source>
+        <translation>Slumpad ordning är på</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>Slumpa</translation>
+    </message>
+    <message>
+        <source>Repeat is on</source>
+        <translation>Upprepning är på</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Upprepa</translation>
+    </message>
+    <message>
+        <source>Carries on where it stopped</source>
+        <translation>Fortsätter där den stannade</translation>
+    </message>
+    <message>
+        <source>Stop goes to the next song</source>
+        <translation>Stopp går till nästa låt</translation>
+    </message>
+</context>
+<context>
     <name>LanePfl</name>
     <message>
         <source>PFL: no headphones are set up</source>
@@ -1097,6 +1136,10 @@
     <message>
         <source>Reading the music …</source>
         <translation>Läser musiken …</translation>
+    </message>
+    <message>
+        <source>Playing</source>
+        <translation>Spelar</translation>
     </message>
     <message>
         <source>Pad</source>
@@ -1788,42 +1831,6 @@
     <message>
         <source>Name</source>
         <translation>Namn</translation>
-    </message>
-    <message>
-        <source>Plays on by itself</source>
-        <translation>Spelar vidare av sig själv</translation>
-    </message>
-    <message>
-        <source>Goes over to %1</source>
-        <translation>Går över till %1</translation>
-    </message>
-    <message>
-        <source>Each song waits for a press</source>
-        <translation>Varje låt väntar på ett tryck</translation>
-    </message>
-    <message>
-        <source>Shuffle is on</source>
-        <translation>Slumpad ordning är på</translation>
-    </message>
-    <message>
-        <source>Shuffle</source>
-        <translation>Slumpa</translation>
-    </message>
-    <message>
-        <source>Carries on where it stopped</source>
-        <translation>Fortsätter där den stannade</translation>
-    </message>
-    <message>
-        <source>Stop goes to the next song</source>
-        <translation>Stopp går till nästa låt</translation>
-    </message>
-    <message>
-        <source>Repeat is on</source>
-        <translation>Upprepning är på</translation>
-    </message>
-    <message>
-        <source>Repeat</source>
-        <translation>Upprepa</translation>
     </message>
     <message>
         <source>Runs by itself</source>
@@ -2713,36 +2720,8 @@
         <translation>Spelar vidare av sig själv</translation>
     </message>
     <message>
-        <source>Goes over to %1</source>
-        <translation>Går över till %1</translation>
-    </message>
-    <message>
-        <source>Each song waits for a press</source>
-        <translation>Varje låt väntar på ett tryck</translation>
-    </message>
-    <message>
-        <source>Shuffle is on</source>
-        <translation>Slumpad ordning är på</translation>
-    </message>
-    <message>
-        <source>Shuffle</source>
-        <translation>Slumpa</translation>
-    </message>
-    <message>
-        <source>Carries on where it stopped</source>
-        <translation>Fortsätter där den stannade</translation>
-    </message>
-    <message>
-        <source>Stop goes to the next song</source>
-        <translation>Stopp går till nästa låt</translation>
-    </message>
-    <message>
-        <source>Repeat is on</source>
-        <translation>Upprepning är på</translation>
-    </message>
-    <message>
-        <source>Repeat</source>
-        <translation>Upprepa</translation>
+        <source>Waits for the next press</source>
+        <translation>Väntar på nästa tryck</translation>
     </message>
     <message>
         <source>Runs by itself</source>
@@ -2787,18 +2766,6 @@
     <message>
         <source>Plays out</source>
         <translation>Spelas ut</translation>
-    </message>
-    <message>
-        <source>plays
-on</source>
-        <translation>spelar
-vidare</translation>
-    </message>
-    <message>
-        <source>next
-press</source>
-        <translation>nästa
-tryck</translation>
     </message>
     <message>
         <source>Take it off the lane</source>

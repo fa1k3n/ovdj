@@ -47,7 +47,7 @@ fail 1-20
 < {"layer":"1-20","clip":"loop/b","position":0,"length":50000}
 @ +48000
 < 101 END
-< {"layer":"1-20","clip":"loop/b","reason":"FINISHED"}
+< {"layer":"1-20","clip":"loop/b","reason":"FINISHED","fade":2000}
 < 101 WAITING
 < ...
 < 101 LOADBG

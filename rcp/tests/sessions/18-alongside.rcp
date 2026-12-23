@@ -46,19 +46,19 @@ media break/a 60000
 > STOP 1-60 MIX 800
 < 202 STOP OK
 < 101 END
-< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED"}
+< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED","fade":800}
 < 101 WAITING
 < ...
 > STOP 2-10 MIX 800
 < 202 STOP OK
 < 101 END
-< {"layer":"2-10","clip":"sfx/cheer","reason":"STOPPED"}
+< {"layer":"2-10","clip":"sfx/cheer","reason":"STOPPED","fade":800}
 < 101 WAITING
 < ...
 > STOP 2-30 MIX 800
 < 202 STOP OK
 < 101 END
-< {"layer":"2-30","clip":"sfx/drums","reason":"STOPPED"}
+< {"layer":"2-30","clip":"sfx/drums","reason":"STOPPED","fade":800}
 < 101 WAITING
 < ...
 @ +100000

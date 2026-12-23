@@ -826,11 +826,22 @@ try {
     await page.waitForSelector(`[data-play="${lane}"]:not(.playing)`);
   });
 
+  await check('RW-37 a stopped song keeps its cover and PLAYING until it has faded out', async () => {
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    await page.waitForSelector('[data-play="1-60"].playing');
+    const song = await page.textContent('[data-play="1-60"] .tr');
+    await page.evaluate(() => document.querySelector('[data-play="1-60"]').click());
+    await page.waitForSelector('[data-play="1-60"].playing:not([data-st="playing"])', { timeout: 700 });
+    assert.equal(await page.textContent('[data-play="1-60"] .tr'), song);
+    assert.equal(await page.textContent('[data-play="1-60"] .st'), 'PLAYING');
+    await page.waitForSelector('[data-play="1-60"]:not(.playing)', { timeout: 3000 });
+  });
+
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
     const text = await page.evaluate(() => document.querySelector('.play').innerText + document.getElementById('dock').innerText);
     assert.doesNotMatch(text, /\b[12]-\d0\b|channel|layer|LOADBG|QUEUE|MATCH /i);
   });
-  await check('RW-37 the screen is in the browser\'s language, or the one chosen in the corner menu', async () => {
+  await check('RW-38 the screen is in the browser\'s language, or the one chosen in the corner menu', async () => {
     const words = JSON.parse(fs.readFileSync(new URL('../lang/web.sv.json', import.meta.url), 'utf8')), engine = JSON.parse(fs.readFileSync(new URL('../lang/engine.sv.json', import.meta.url), 'utf8'));
     const c2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const sv = await c2.newPage();

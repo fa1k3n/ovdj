@@ -432,9 +432,10 @@ static Face padFace(const State &st, const Lane &l) {
         return f;
     }
     Face f = face(l.name.isEmpty() ? Words::tr("Shortcut") : l.name, icon, color);
-    switch (l.state()) {
+    const LaneState shown = l.leaving && !l.foreground ? LaneState::Playing : l.state();
+    switch (shown) {
     case LaneState::Playing:
-        f.sub = left.isEmpty() ? Words::tr("Playing") : Words::tr("%1 left").arg(left);
+        f.sub = left.isEmpty() || !l.foreground ? Words::tr("Playing") : Words::tr("%1 left").arg(left);
         break;
     case LaneState::Paused:
         f.sub = Words::tr("Paused");
@@ -450,8 +451,8 @@ static Face padFace(const State &st, const Lane &l) {
         f.sub = Words::tr("Nothing cued");
         break;
     }
-    f.lit = l.state() == LaneState::Playing;
-    f.gray = l.state() == LaneState::Empty;
+    f.lit = shown == LaneState::Playing;
+    f.gray = shown == LaneState::Empty;
     return f;
 }
 

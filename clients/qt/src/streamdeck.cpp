@@ -105,6 +105,8 @@ QString StreamDeck::error() const {
 
 Deck::State StreamDeck::state() const {
     Deck::State st = Deck::State::from(m_game->channels());
+    for (Deck::Lane &l : st.lanes)
+        l.leaving = !m_game->leaving(l.addr()).isEmpty();
     for (const RcpClient::Track &t : m_rcp->tracks())
         st.titles.insert(t.clip, t.title);
     QStringList shown;

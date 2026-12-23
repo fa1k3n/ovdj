@@ -530,7 +530,7 @@ QString RcpViews::laneNote(const QString &addr, bool brief) const {
     const bool sounds = !fg.isEmpty() && !fg.value("preview").toBool();
     if (time.value("left").isNull())
         out << tr("loops");
-    else if (!sounds && time.value("left").toInteger() < time.value("total").toInteger())
+    else if (!sounds && fg.isEmpty() && l.value("delay").isDouble()) // the pause before its next song: it plays on
         out << laneLeft(addr).replace(' ', QChar::Nbsp); // never "1:00" on one line and "left" on the next
     if (brief && out.size() > 2)
         out.removeFirst();
