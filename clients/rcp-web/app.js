@@ -268,11 +268,12 @@ function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`;
  * when the slot pads can still have their 130 px. `h`, `w`: the column's size; `rows`: slot pad rows; `presets`:
  * how many there are. Gives whether the row shows, the slot grid's height, and how many presets fit across.
  */
+const SLOT_PHONE = 84;   // a phone's pads are lower, and scroll when they still do not fit
 const SLOT_MIN = 130, SLOT_MAX = 245, PRESET_ROW = 54, PAD_GAP = 12, PRESET_W = 160;
-function padLayout(h, w, rows, presets) {
-  const min = rows * SLOT_MIN + (rows - 1) * PAD_GAP, max = rows * SLOT_MAX + (rows - 1) * PAD_GAP;
+function padLayout(h, w, rows, presets, phone = false) {
+  const min = rows * (phone ? SLOT_PHONE : SLOT_MIN) + (rows - 1) * PAD_GAP, max = rows * SLOT_MAX + (rows - 1) * PAD_GAP;
   const show = presets > 0 && h >= min + PAD_GAP + PRESET_ROW;
-  return { show, slotH: Math.max(0, Math.min(max, h - (show ? PAD_GAP + PRESET_ROW : 0))), across: Math.max(4, Math.floor(w / PRESET_W)) };
+  return { show, slotH: Math.max(phone ? min : 0, Math.min(max, h - (show ? PAD_GAP + PRESET_ROW : 0))), across: Math.max(phone ? 2 : 4, Math.floor(w / PRESET_W)) };
 }
 
 // ---------- the Game sheet ----------
@@ -408,7 +409,7 @@ function main() {
   let sheet = null;
   try { sheet = JSON.parse(localStorage.getItem('rinkdj.sheet') || 'null'); } catch (e) { /* the default */ }
   const local = {
-    sheet: sheet && ['open', 'collapsed', 'max'].includes(sheet.mode) ? sheet : { mode: 'open', h: null },   // the Game sheet's size
+    sheet: sheet && ['open', 'collapsed', 'max'].includes(sheet.mode) ? sheet : { mode: innerWidth < 600 ? 'collapsed' : 'open', h: null },   // the Game sheet's size
     tab: localStorage.getItem('rinkdj.sheetTab') || 'events',
     badge: 0,              // events that came while the Events tab was not shown
     view: 'game',          // game or setup
@@ -453,8 +454,8 @@ function main() {
   // ---------- connection ----------
   // A PING every 2 s. Nothing heard for 4 s (a PONG 2 s late), or no connection within 4 s: the connection is
   // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
-  const PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
-  let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null;
+  const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
+  let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
   const pending = new Map();
   const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
   const resend = [];          // {id, cmd, at}: idempotent commands to send again after a reconnect
@@ -486,6 +487,7 @@ function main() {
     for (const p of pending.values()) p.rej(new Error('disconnected'));
     pending.clear();
     render();
+    if (!lost) lost = Date.now();
     if (!retry) { retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 4000); }
   }
 
@@ -520,7 +522,7 @@ function main() {
       await loadLog();
       loadRoster(); loadGames(); loadClips();
       pairing = false;
-      S.up = true; wasUp = true; backoff = 500;
+      S.up = true; wasUp = true; backoff = 500; lost = 0;
       render();
       for (const r of resend.splice(0)) if (Date.now() - r.at < REMEMBER_MS) send(r.cmd, r.id).catch(() => {});
     } catch (e) { console.warn('RCP: start failed', e); drop(); }
@@ -561,6 +563,25 @@ function main() {
     } catch (x) { err.textContent = 'Not connected to Puckspin. Trying again…'; }
     $('pairgo').disabled = false;
   };
+
+  $('lookagain').onclick = () => {
+    clearTimeout(retry); retry = null; backoff = 500; lost = Date.now();
+    if (ws) drop(); else connect();
+    render();
+  };
+  setInterval(() => { if (!S.up && $('away').hidden) render(); }, 1000);
+
+  // ---------- a tablet that stays on (#148) ----------
+  // Browsers keep a screen on only for a page on HTTPS (or on this computer); else say once what to set by hand.
+  if (matchMedia('(pointer:coarse)').matches) {
+    if ('wakeLock' in navigator) {
+      const hold = () => { if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {}); };
+      document.addEventListener('visibilitychange', hold); hold();
+    } else if (!localStorage.getItem('rinkdj.awake')) $('awake').hidden = false;
+    $('awakeok').onclick = () => { localStorage.setItem('rinkdj.awake', '1'); $('awake').hidden = true; };
+  }
+  // Safari's pinch, which touch-action does not always stop
+  document.addEventListener('gesturestart', e => e.preventDefault());
 
   // The corner menu: pair another screen (its PIN), forget this one.
   $('menubtn').onclick = () => {
@@ -935,7 +956,10 @@ function main() {
 
   function draw() {
     document.body.classList.toggle('light', local.skin === 'light');
-    $('down').hidden = S.up || pairing;
+    // not found for a while: say what to look at, and look again on a press (#148)
+    const away = !S.up && !pairing && lost > 0 && Date.now() - lost > AWAY_MS;
+    $('away').hidden = !away;
+    $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to Puckspin… The screen shows what it last knew.';
     const conn = $('conn');
@@ -1060,12 +1084,15 @@ function main() {
     }
   }
 
+  /** How many slot pads there are in a row: 4, 3 on a tablet upright, 2 on a phone (style.css). */
+  function padsAcross() { return getComputedStyle($('pads')).gridTemplateColumns.split(' ').length; }
+
   /** The slot pads' height and the preset row: only when there is room (see padLayout). */
   function layout() {
     if (local.view === 'setup') return;
     const col = $('padcol'), n = slotLanes().length, pre = presetLanes().length;
-    const rows = Math.max(1, Math.ceil((n + 1) / 4));
-    const L = padLayout(col.clientHeight, col.clientWidth, rows, pre);
+    const rows = Math.max(1, Math.ceil((n + 1) / padsAcross()));
+    const L = padLayout(col.clientHeight, col.clientWidth, rows, pre, innerWidth < 600);
     const pads = $('pads'), row = $('presets');
     pads.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
     pads.style.height = L.slotH + 'px';
