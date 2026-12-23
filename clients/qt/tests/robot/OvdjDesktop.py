@@ -238,6 +238,15 @@ class OvdjDesktop:
         shutil.copyfile(ROOT / "clients/qt/tests/fixtures" / fixture, f"{self.tmp}/rcp-data/rcp-streaming-tracks.json")
 
     @keyword
+    def start_rcp_server_without_lanes(self, *extra):
+        """Start ovdj-engine as a new user has it: no game type loaded, no shortcuts (#295)."""
+        lanes, self.STANDARD_LANES = self.STANDARD_LANES, []
+        try:
+            self.start_rcp_server(*extra)
+        finally:
+            self.STANDARD_LANES = lanes
+
+    @keyword
     def stop_rcp_server(self):
         if self.rcp:
             self.rcp.terminate()

@@ -193,6 +193,33 @@ Window {
 
         Toast { id: toast; anchors.centerIn: parent; z: 20 }
     }
+    // The first-time tour (#295), once: when the server is read, or after 3 s without one. Not at all in a run where a lane
+    // played then, so that it never comes up in the middle of a game.
+    Timer {
+        id: tourStart
+        property int waited: 0
+        interval: 250; repeat: true
+        running: win.opened && Util.tour && !AppSettings.tourSeen
+        onTriggered: {
+            waited += interval
+            if (!RcpGame.up && waited < 3000) return
+            repeat = false
+            if (!RcpViews.playing) tour.active = true
+        }
+    }
+    Connections { target: Util; function onShowTour() { if (!RcpViews.playing) tour.active = true } }
+    Loader {
+        id: tour
+        anchors.fill: parent; z: 200
+        active: false
+        sourceComponent: Component {
+            Tour {
+                onGo: (v) => { if (v === "settings") AppSettings.setupTab = "server"; if (win.view !== v) win.go(v) }
+                onSays: (text) => toast.show(text)
+                onClosed: { win.go("in-game"); Qt.callLater(() => tour.active = false) }
+            }
+        }
+    }
     Loader {
         id: splash
         active: Util.splash
