@@ -149,7 +149,8 @@ try {
     assert.equal((await log()).ran.filter(c => c.startsWith('PLAY')).at(-1), 'PLAY 1-60 THEN');
     assert.equal(await page.isDisabled('#over'), true);
     await hook('/fake/warn?say=' + encodeURIComponent('Horn did not start with Home goal: it has no song to play'));
-    await page.waitForFunction(() => /Horn did not start/.test(document.querySelector('#toast.on')?.textContent || ''));
+    await page.waitForFunction(() => /Horn did not start/.test(document.querySelector('#warning:not([hidden])')?.textContent || ''));
+    await page.click('#warning');
     await hook('/fake/then?lane=1-60');
     await page.waitForSelector('[data-key="pad:1-60"] .then', { state: 'detached' });
     await page.click('#stopnow');
