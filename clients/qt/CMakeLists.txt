@@ -28,7 +28,6 @@ qt_add_library(puckspin_core STATIC
     src/settings.h src/settings.cpp
     src/util.h src/util.cpp
     src/images.h src/images.cpp
-    src/arrange.h src/arrange.cpp
     src/automation.h src/automation.cpp
     src/spotifycatcher.h src/spotifycatcher.cpp
     src/rcpline.h src/rcpline.cpp
@@ -41,6 +40,7 @@ qt_add_library(puckspin_core STATIC
     src/desksound.h src/desksound.cpp
     src/rcpviews.h src/rcpviews.cpp
     src/rcpgametypes.h src/rcpgametypes.cpp
+    src/arrange.h src/arrange.cpp
     src/rcpvenues.h src/rcpvenues.cpp
     src/rcpadmin.h src/rcpadmin.cpp
     src/rcpart.h src/rcpart.cpp
