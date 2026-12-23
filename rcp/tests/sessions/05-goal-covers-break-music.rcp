@@ -17,7 +17,7 @@ media goals/rock-the-rink 198000
 > STOP 1-60 MIX 800
 < 202 STOP OK
 < 101 END
-< {"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED"}
+< {"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED","fade":800}
 < 101 WAITING
 < {"layer":"1-60","waiting":[],"played":[{"clip":"goals/rock-the-rink"}]}
 < 101 RESUME
