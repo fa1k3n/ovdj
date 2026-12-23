@@ -289,6 +289,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return game->handover().value("can").toBool(); }, 2000));
         QCOMPARE(game->events()->count(), events); // no event of the match
         QCOMPARE(game->handover().value("says").toString(), "To Break music, on the beat");
+        QVERIFY(QTest::qWaitFor([&] { return !game->pads()->get(0).value("then").toString().isEmpty(); }, 2000)); // shown soon after (#278)
         const QVariantMap goal = game->pads()->get(0), rest = game->pads()->get(2);
         QCOMPARE(goal.value("then").toString(), "Break music");
         QCOMPARE(goal.value("beat").toBool(), true);
