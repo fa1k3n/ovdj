@@ -205,16 +205,18 @@ Rectangle {
             // the right column, level with the pads: Announce (never taller than the slot pads), Stop music, Stop now
             Item {
                 id: side
+                objectName: "rcp-side"
                 x: play.width - play.padL - play.sideW; y: padcol.y
                 width: play.sideW; height: play.height - y - play.padB
-                readonly property int buttonH: screen.small ? 64 : 80
+                // where the Game sheet leaves little room these give way, then Announce: Stop now is always whole and free (#261)
+                readonly property int buttonH: Math.max(44, Math.min(screen.small ? 64 : 80, Math.floor((height - 110 - lastH - 3 * 14) / 2)))
                 readonly property int lastH: screen.small ? 48 : 54
                 readonly property int restH: 2 * buttonH + lastH + 3 * 14
                 RcpPress {
                     id: ann
                     objectName: "rcp-announce"
                     key: "ann"; radius: 14
-                    readonly property int standardH: Math.max(110, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
+                    readonly property int standardH: Math.max(60, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
                     readonly property rect at: play.sideSpot("announce", 0, standardH)
                     x: at.x; y: at.y; width: at.width; height: at.height
                     readonly property bool on: !!RcpGame.announce.on
@@ -233,7 +235,7 @@ Rectangle {
                     }
                     Column {
                         anchors.centerIn: parent; spacing: 4
-                        RcpIcon { visible: ann.height >= 130 || !play.arranged["announce"]; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
+                        RcpIcon { visible: ann.height >= 130; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: ann.text; color: ann.on ? RcpLook.onalert : RcpLook.text; font.family: RcpLook.font; font.pixelSize: screen.small ? 28 : 31
                                font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: RcpGame.announce.sub || ""; color: ann.on ? RcpLook.onalert : RcpLook.annsub; font.family: RcpLook.font; font.pixelSize: 16
