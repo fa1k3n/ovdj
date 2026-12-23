@@ -1,4 +1,5 @@
 #include "rcpart.h"
+#include "deckrender.h"
 #include "rcprules.h"
 
 #include <QNetworkAccessManager>
@@ -269,6 +270,20 @@ QImage RcpMarkProvider::mark(const QString &kind, int side, const QColor &color)
 
 QImage RcpMarkProvider::requestImage(const QString &id, QSize *size, const QSize &) {
     const QImage img = mark(id.section('/', 0, 0), qBound(8, id.section('/', 1, 1).toInt(), 64), QColor("#" + id.section('/', 2, 2)));
+    if (size)
+        *size = img.size();
+    return img;
+}
+
+QImage RcpIconProvider::requestImage(const QString &id, QSize *size, const QSize &) {
+    const int side = qBound(1, id.section('/', 0, 0).toInt(), 512);
+    QImage img(side, side, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(side / 24.0, side / 24.0);
+    p.setPen(QPen(QColor("#" + id.section('/', 2, 2)), id.section('/', 1, 1).toDouble(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(Deck::parsePath(QUrl::fromPercentEncoding(id.section('/', 3).toUtf8())));
     if (size)
         *size = img.size();
     return img;

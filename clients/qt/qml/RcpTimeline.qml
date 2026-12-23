@@ -542,16 +542,17 @@ Item {
                     Column {
                         visible: t.naming !== row.s.addr
                         x: 16; width: 112; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                        Txt { width: parent.width; text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
+                        Txt { width: parent.width - (hands.visible ? 26 : 0); text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong
+                              LaneThen { id: hands; objectName: row.objectName + "-then"; then: row.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
                         PlayingMark { objectName: row.objectName + "-playing"; visible: !!row.s.sounds; tint: row.tint; moving: !row.s.paused; most: 117
                                       readonly property string rest: (RcpGame.tick, row.s, RcpViews.laneLeft(row.s.addr))
                                       text: (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "") }
                         // what the switch under the mouse does, else what is on the lane
                         Txt { objectName: row.objectName + "-note"; visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
-                              text: goes.over ? (row.s.auto ? qsTr("Plays on by itself") : qsTr("Each song waits for a press")) : mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                              text: goes.over ? (row.s.goesOn ? qsTr("Plays on by itself") : row.s.auto ? qsTr("Goes over to %1").arg(row.s.then.name) : qsTr("Each song waits for a press")) : mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (row.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (row.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
-                                  : row.s.auto && (!span || over.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty")
+                                  : row.s.goesOn && (!span || over.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty")
                               readonly property string span: (RcpGame.tick, row.s, RcpViews.laneNote(row.s.addr, t.tall < (row.s.sounds ? 106 : 91))) }
                         Item { visible: modes.visible; width: 1; height: 2 }
                         // the lane's switches, as in the covers (#151)
@@ -852,7 +853,7 @@ Item {
                                     }
                                 }
                                 Txt { visible: mix.index < row.s.mixes.length - 1; x: parent.width; width: t.gap; height: parent.height; horizontalAlignment: Text.AlignHCenter
-                                      objectName: row.objectName + "-gap-" + mix.index; text: row.s.auto ? qsTr("plays\non") : qsTr("next\npress"); px: 11; color: Rink.mute; opacity: row.room ? 0 : 1; maximumLineCount: 2; elide: Text.ElideNone }
+                                      objectName: row.objectName + "-gap-" + mix.index; text: row.s.goesOn ? qsTr("plays\non") : qsTr("next\npress"); px: 11; color: Rink.mute; opacity: row.room ? 0 : 1; maximumLineCount: 2; elide: Text.ElideNone }
                             }
                         }
                         // where it lands: itself, faint, or a line inside a mix

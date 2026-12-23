@@ -131,7 +131,7 @@ const Model &model(const QString &id);
 /// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "sfx": the lane pads that did not fit,
 /// then the sound-effect pads; "commands": RCP lines of one's own.
 inline const QStringList Fns{"",         "pad",       "sfx",      "stop-music", "stop-now", "pause",
-                             "announce", "now-lane", "now-title", "now-left",   "commands", "headphones"};
+                             "announce", "now-lane", "now-title", "now-left",   "commands", "headphones", "hand-over"};
 /// A function in words, for the editor.
 QString fnName(const QString &fn);
 

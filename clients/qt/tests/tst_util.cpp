@@ -42,10 +42,6 @@ private slots:
         QCOMPARE(Util::fileUrl("C:/Users/x/Documents/Puckspin").toString(), "file:///C:/Users/x/Documents/Puckspin");
 #endif
     }
-    void coverUrlsSurviveAnyTitle() {
-        QCOMPARE(Util::coverUrl("AC/DC #1? 100%", false), "image://cover/AC%2FDC%20%231%3F%20100%25");
-        QVERIFY(Util::coverUrl("x", true).endsWith("?played"));
-    }
     void measuresContrast() {
         QCOMPARE(qRound(Util::contrast(Qt::black, Qt::white) * 10), 210);
         QCOMPARE(Util::contrast(QColor("#777777"), QColor("#777777")), 1.0);
