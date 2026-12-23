@@ -175,7 +175,10 @@ What The Server Warns Of Stays Until It Is Pressed
     Go To    in-game
     Should Not Be Visible    rcp-warning
     # a screen that comes later is told too
-    Restart The Client
+    Stop Client
+    Start Client    --rcp-terminal
+    RCP Should Be Connected
+    Resize Window    1366    768
     Text Should Contain    rcp-warning    it has no song to play    timeout=5s
     Click    rcp-warning
     RCP Send    STOP 1-60 MIX 0
