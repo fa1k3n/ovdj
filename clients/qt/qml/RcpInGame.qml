@@ -13,6 +13,15 @@ Rectangle {
     /// Go to another view of the app (Planning, Tracks…), on the same server.
     signal go(string view)
     property alias bar: top
+    /// Esc closes what is open over the screen first: the arranging, as Cancel does (#255), the headphones' sliders or the
+    /// score's editor (#216): true when it did.
+    function escaped() {
+        if (GameTypes.arranging) { GameTypes.arrangeDone(false); return true }
+        if (top.escaped()) return true
+        const was = score.visible
+        if (was) RcpGame.closeScoreEditor()
+        return was
+    }
     Component.onDestruction: GameTypes.arrangeDone(true) // to another page: what was dragged is kept, as with Done
     readonly property bool small: height < 800
     readonly property bool offline: !RcpGame.up
@@ -20,10 +29,9 @@ Rectangle {
     // F1–F8 play the shortcuts, Space does what a press of the playing one does (#152), Esc stops the music
     Keys.onPressed: (e) => {
         if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
-        if (e.key === Qt.Key_Escape && GameTypes.arranging) { GameTypes.arrangeDone(false); e.accepted = true; return }
         if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
         else if (e.key === Qt.Key_Space) { RcpGame.space(); e.accepted = true }
-        else if (e.key === Qt.Key_Escape) { if (!top.escaped()) RcpGame.stopMusic(); e.accepted = true }
+        else if (e.key === Qt.Key_Escape) { if (!screen.escaped()) RcpGame.stopMusic(); e.accepted = true }
     }
 
     RcpBackdrop { anchors.fill: parent }
@@ -342,7 +350,7 @@ Rectangle {
         opacity: screen.offline ? .35 : 1; enabled: !screen.offline
         Loader { active: !sheet.visible; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { RcpScoreTab { } } }
     }
-    RcpScoreEditor { z: 12; x: nav.width + (parent.width - nav.width - width) / 2
+    RcpScoreEditor { id: score; z: 12; x: nav.width + (parent.width - nav.width - width) / 2
                      y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 38) - height - 8 }
 
     // ---------- banners ----------

@@ -319,11 +319,10 @@ private slots:
 
     /// DC-97: what did not start with a shortcut, or has nothing to go over to, is said.
     void whatDidNotStartIsSaid() {
-        QSignalSpy toast(game, &RcpGame::toast);
         fake->push("WARNING", R"({"message":"Horn did not start with Home goal: it has no song to play"})");
+        QTRY_COMPARE_WITH_TIMEOUT(game->warning(), "Horn did not start with Home goal: it has no song to play", 2000);
         fake->push("WARNING", R"({"message":"Home goal has nothing to go over to: Break music has no song to play"})");
-        QTRY_COMPARE_WITH_TIMEOUT(toast.size(), 2, 2000);
-        QCOMPARE(toast[0][0].toString(), "Horn did not start with Home goal: it has no song to play");
+        QTRY_COMPARE_WITH_TIMEOUT(game->warning(), "Home goal has nothing to go over to: Break music has no song to play", 2000);
     }
 
     void aPressWithoutAReplyIsNotDeliveredAndGoesAgainWithItsId() {
