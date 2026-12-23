@@ -2285,7 +2285,12 @@ impl Core {
         let lane = self.lane(a).expect("lane");
         let Some(fg) = lane.fg.take() else { return };
         (lane.ahead, lane.no_ahead) = (None, false);
-        fx.ev("END", json!({"layer": a.to_string(), "clip": fg.clip, "reason": reason}));
+        let mut ev = json!({"layer": a.to_string(), "clip": fg.clip, "reason": reason});
+        // It is heard a while yet: a screen shows it as long (#266).
+        if fade > 0 && fg.run == Run::Running && !fg.preview {
+            ev["fade"] = fade.into();
+        }
+        fx.ev("END", ev);
         fx.audio.push(Audio::Stop { lane: a, fade });
         // A preview leaves the lane as it was: not to Played, no LOOP round, the count of failures untouched.
         if reason != "FINISHED" {
@@ -4250,6 +4255,7 @@ mod tests {
         let (_, fx) = c.apply(&stop(20, 800), 5_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING"]);
         assert_eq!(fx.events[0].body["reason"], "STOPPED");
+        assert_eq!(fx.events[0].body["fade"], 800, "how long it is heard yet (#266)");
         assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 800 }]);
         assert!(c.running(5_000).is_empty(), "silence: STOP never starts the next");
         assert!(c.tick(500_000).events.is_empty());

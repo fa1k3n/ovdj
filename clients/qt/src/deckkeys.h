@@ -78,6 +78,8 @@ struct Lane {
     /// Played, newest first.
     QStringList played;
     std::optional<QString> color, icon;
+    /// It was stopped, and is heard until it has faded out (#266): shown as playing, pressed as the lane is.
+    bool leaving = false;
     /// The lane as the server gave it.
     QJsonObject json;
 
