@@ -314,7 +314,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let (Some(c), Some(n), Some(state)) = (w.next().and_then(channel), w.next().and_then(|n| n.parse().ok()), w.next()) else {
                 return Err(at("sound takes a channel, an output and a state".into()));
             };
-            let out = hub.output_of(c, n, state, w.next().map(String::from), None, now);
+            let out = hub.output_of(c, n, state, w.next().map(ovdj_names::Message::from), None, now);
             deliver(out, &mut hub, now, &mut room);
         } else if let Some(uri) = l.strip_prefix("spotify fail ") {
             ensure_read(&room.screens[&cur])?;

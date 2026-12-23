@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ovdj_names::{Message, msg};
 use ovdj_stretch::{Knot, Warp};
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
@@ -1085,7 +1086,7 @@ struct Dev {
     id: String,
     stream: Option<Box<dyn Stream>>,
     output: Output,
-    error: Option<String>,
+    error: Option<Message>,
     name: Option<String>,
     tried: Option<u64>,
 }
@@ -1283,7 +1284,7 @@ impl<B: Backend> Speakers<B> {
         }
     }
 
-    fn dev_down(&mut self, d: usize, why: String) {
+    fn dev_down(&mut self, d: usize, why: Message) {
         let mic = self.mic.clone();
         if let Some(s) = self.speaks.remove(&d) {
             mic.close(&s.mouth);
@@ -1453,7 +1454,7 @@ impl<B: Backend> Device for Speakers<B> {
         for d in 0..self.devs.len() {
             if let Some(why) = self.devs[d].stream.as_ref().and_then(|s| s.gone()) {
                 eprintln!("sound: the output {} is gone ({why}); trying again every 2 s", self.devs[d].id);
-                self.dev_down(d, format!("The sound output stopped: {why}"));
+                self.dev_down(d, msg!("output.stopped", why = why));
             }
         }
         // The desks: open while one listens.
@@ -1465,10 +1466,10 @@ impl<B: Backend> Device for Speakers<B> {
                         (self.devs[d].output, self.devs[d].error) = (Output::Ok, None);
                         self.dev_up(d);
                     }
-                    Err(e) => (self.devs[d].output, self.devs[d].error) = (Output::Missing, Some(e)),
+                    Err(e) => (self.devs[d].output, self.devs[d].error) = (Output::Missing, Some(e.into())),
                 },
                 (false, true) => {
-                    self.dev_down(d, String::new());
+                    self.dev_down(d, "".into());
                     (self.devs[d].output, self.devs[d].error) = (Output::Off, None);
                 }
                 _ => {}
@@ -1483,7 +1484,7 @@ impl<B: Backend> Device for Speakers<B> {
                     let dev = &self.devs[d];
                     if dev.stream.is_some() && dev.id != "default" && dev.id != DESKS && !found.iter().any(|f| f.id == dev.id) {
                         eprintln!("sound: the output {} is gone; trying again every 2 s", dev.id);
-                        self.dev_down(d, "The sound output stopped: the device is gone (unplugged or switched off?)".into());
+                        self.dev_down(d, msg!("output.gone"));
                     }
                 }
             }
@@ -1509,7 +1510,7 @@ impl<B: Backend> Device for Speakers<B> {
                 Err(_) if dev.output == Output::Lost => {}
                 Err(e) => {
                     dev.output = Output::Missing;
-                    dev.error = Some(format!("No sound output: {e}"));
+                    dev.error = Some(msg!("output.none", why = e));
                 }
             }
         }

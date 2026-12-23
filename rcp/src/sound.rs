@@ -208,7 +208,7 @@ impl Output {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Health {
     pub output: Output,
-    pub error: Option<String>,
+    pub error: Option<ovdj_names::Message>,
     /// The device's description for people (`Scarlett 2i2 USB`), once found.
     pub name: Option<String>,
 }

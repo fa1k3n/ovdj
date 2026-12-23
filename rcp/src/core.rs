@@ -25,6 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+use ovdj_names::{Message, msg};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -523,7 +524,7 @@ pub struct OutputState {
     pub name: String,
     pub muted: bool,
     pub state: String,
-    pub error: Option<String>,
+    pub error: Option<Message>,
     /// It is the desks that listen over the network (`{ network = "desks" }`).
     pub network: bool,
 }
@@ -648,7 +649,7 @@ pub struct Fx {
     pub events: Vec<Event>,
     pub audio: Vec<Audio>,
     /// Things the operator should know, in plain words: the hub sends them as `WARNING`.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Message>,
 }
 
 impl Fx {
@@ -875,21 +876,21 @@ impl Core {
 
     /// Why nobody hears the headphones now, in words for the operator; None: they are heard. Without `--sound` there is no
     /// output to be found, and they count as heard until one is said to be gone.
-    pub fn pfl_silent(&self) -> Option<&'static str> {
-        let Some(ch) = self.channels.get(&PFL) else { return Some("no headphones are set up ([pfl] in default.toml)") };
+    pub fn pfl_silent(&self) -> Option<Message> {
+        let Some(ch) = self.channels.get(&PFL) else { return Some(msg!("pfl.none")) };
         if ch.outputs.is_empty() && !self.audio_timing {
             return None;
         }
         if ch.outputs.iter().all(|o| o.muted) {
-            return Some("nobody hears the headphones: every output of theirs is muted");
+            return Some(msg!("pfl.muted"));
         }
         let heard = |o: &OutputState| !o.muted && (o.state == "ok" || self.no_sound || !self.audio_timing && o.state == "missing");
         if ch.outputs.iter().any(heard) {
             None
         } else if ch.outputs.iter().any(|o| o.state == "off") {
-            Some("nobody hears the headphones: no output of theirs is there, and no desk listens")
+            Some(msg!("pfl.no_output_no_desk"))
         } else {
-            Some("nobody hears the headphones: no output of theirs is there")
+            Some(msg!("pfl.no_output"))
         }
     }
 
@@ -929,7 +930,7 @@ impl Core {
         self.settled(now, |c| {
             let mut fx = Fx::default();
             c.clear_pfl("STOPPED", now, &mut fx);
-            fx.warnings.push(format!("Listening ended: {why}"));
+            fx.warnings.push(msg!("pfl.ended", why = why));
             Some(fx)
         })
     }
@@ -2636,7 +2637,7 @@ impl Core {
 
     fn warn_no_song(&mut self, a: Addr, b: Addr, fx: &mut Fx) {
         let name = |c: &mut Core, a: Addr| c.lane(a).map(|l| l.name.clone()).unwrap_or_default();
-        fx.warnings.push(format!("{} has nothing to go over to: {} has no song to play", name(self, a), name(self, b)));
+        fx.warnings.push(msg!("lane.nothing_to_go_to", lane = name(self, a), to = name(self, b)));
     }
 
     /// Lane `a` was started by a press: the lane it hands over to is made ready, and nothing of it is heard yet.
@@ -2754,9 +2755,9 @@ impl Core {
             let (called, pad) = (lane.name.clone(), lane.pad);
             let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(sound.clone()).or(lane.bg.as_ref().map(|c| c.clip.clone()));
             if !can {
-                fx.warnings.push(format!("{called} did not start with {name}: it has no song to play"));
+                fx.warnings.push(msg!("lane.with_no_song", lane = called, with = name.clone()));
             } else if spotify && clip.is_some_and(|c| streams(&c)) {
-                fx.warnings.push(format!("{called} did not start with {name}: only one Spotify song can play at a time"));
+                fx.warnings.push(msg!("lane.with_spotify", lane = called, with = name.clone()));
             } else {
                 let alongside = alongside || pad || channels.contains(&w.channel);
                 // Its cue stays, so the next press has it too.
@@ -2810,7 +2811,7 @@ impl Core {
             self.cued(a, false, fx);
             self.waiting_event(a, fx);
         }
-        fx.warnings.push(format!("{name} stopped: none of its songs can be played"));
+        fx.warnings.push(msg!("lane.none_playable", lane = name));
     }
 
     /// Once nothing on the channel sounds (lanes playing alongside do not count, nor songs a STOP holds), the highest
@@ -3050,7 +3051,7 @@ impl Core {
 
     /// Output `n` (from 1) of a channel changed (from the audio edge): `OUTPUT` when it is news. `name` is the
     /// device's description, when the edge found it. A channel with no outputs set up gets them as they come.
-    pub fn set_output(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>, now: u64) -> Fx {
+    pub fn set_output(&mut self, channel: u32, n: usize, state: &str, error: Option<Message>, name: Option<&str>, now: u64) -> Fx {
         let mut fx = Fx::default();
         let Some(ch) = self.channels.get_mut(&channel) else { return fx };
         if n == 0 {
@@ -3502,6 +3503,9 @@ impl Core {
         if !ch.outputs.is_empty() {
             let o = outputs_json(c, ch);
             v["output"] = json!({"state": o["output"], "error": o["error"]});
+            for k in ["error_id", "error_values"].iter().filter(|k| !o[**k].is_null()) {
+                v["output"][*k] = o[*k].clone();
+            }
             v["outputs"] = o["outputs"].clone();
         }
         v
@@ -3705,7 +3709,8 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
         .iter()
         .enumerate()
         .map(|(i, o)| {
-            let mut v = json!({"output": i + 1, "name": o.name, "state": o.state, "muted": o.muted, "error": o.error});
+            let mut v = json!({"output": i + 1, "name": o.name, "state": o.state, "muted": o.muted, "error": null});
+            put_error(&o.error, &mut v);
             if o.network {
                 v["network"] = true.into();
             }
@@ -3718,11 +3723,19 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
         None => ("muted".to_string(), None),
         Some(o) if o.state == "ok" => ("ok".into(), None),
         Some(o) => {
-            let error = o.error.as_ref().map(|e| if ch.outputs.len() > 1 { format!("{}: {e}", o.name) } else { e.clone() });
+            let error = o.error.as_ref().map(|e| if ch.outputs.len() > 1 { msg!("output.which", name = o.name.clone(), why = e.clone()) } else { e.clone() });
             (o.state.clone(), error)
         }
     };
-    json!({"channel": number(channel), "output": state, "error": error, "outputs": outputs})
+    let mut v = json!({"channel": number(channel), "output": state, "error": null, "outputs": outputs});
+    put_error(&error, &mut v);
+    v
+}
+
+fn put_error(e: &Option<Message>, to: &mut Value) {
+    if let (Some(e), Some(to)) = (e, to.as_object_mut()) {
+        e.put("error", to);
+    }
 }
 
 /// A channel in an event: its number, or the headphones' name.
