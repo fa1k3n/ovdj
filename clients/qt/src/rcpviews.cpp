@@ -190,6 +190,45 @@ void RcpViews::build() {
         m_lanes = out;
         emit lanesChanged();
     }
+    followLanes();
+}
+
+void RcpViews::chooseLane(const QString &addr) {
+    if (addr == m_chosenLane)
+        return;
+    m_chosenLane = addr;
+    m_clicked = true;
+    emit chosenLaneChanged();
+}
+
+// So that Space acts on what is heard: the lane that starts is chosen, wherever it was started from. One that was covered and
+// comes back is too, unless the operator clicked another meanwhile; the next song of a lane that runs is no start. Sound
+// effects are not in the Set list. Of several at once it is the one In-game says plays.
+void RcpViews::followLanes() {
+    QHash<QString, bool> now;
+    QStringList begun, back;
+    for (const RcpGame::LaneAt &r : m_game->orderedLanes()) {
+        const QJsonObject fg = r.lane.value("foreground").toObject();
+        const bool heard = !fg.isEmpty() && !fg.value("preview").toBool();
+        if (isPreset(r.lane) || (!heard && !r.lane.value("suspended").isObject() && !r.lane.contains("delay")))
+            continue;
+        now[r.addr] = heard;
+        if (heard && !m_running.contains(r.addr))
+            begun << r.addr;
+        else if (heard && !m_running.value(r.addr))
+            back << r.addr;
+    }
+    m_running = now;
+    if (!begun.isEmpty())
+        m_clicked = false;
+    const QStringList &of = begun.isEmpty() ? back : begun;
+    if (of.isEmpty() || m_clicked)
+        return;
+    const QString top = m_game->now().value("cmd").toString().section(' ', 1, 1);
+    if (const QString to = of.contains(top) ? top : of.first(); to != m_chosenLane) {
+        m_chosenLane = to;
+        emit chosenLaneChanged();
+    }
 }
 
 QVariantMap RcpViews::session() const {

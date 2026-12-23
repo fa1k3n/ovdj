@@ -222,7 +222,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { }
             // by number: a lane that changes under the hand is still the same row
-            model: v.lanes.length
+            model: Rows { of: v.lanes.length }
             // where the lane in the hand lands
             Rectangle {
                 parent: names.contentItem
