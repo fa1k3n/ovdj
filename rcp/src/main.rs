@@ -208,10 +208,10 @@ async fn main() -> std::io::Result<()> {
         }
         ovdj_store::Loaded::Recovered(st, why) => {
             restored = hub.restore(st);
-            hub.warn(why);
+            hub.warn(ovdj_names::msg!("state.recovered", why = why));
         }
         ovdj_store::Loaded::Broken(why) => {
-            hub.warn(format!("{why}. Started with no lanes: load a saved session."));
+            hub.warn(ovdj_names::msg!("state.started_empty", why = why));
         }
         ovdj_store::Loaded::Missing => {}
     }

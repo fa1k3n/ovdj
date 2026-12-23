@@ -1,5 +1,6 @@
 #include "rcprules.h"
 #include "rcpline.h"
+#include "words.h"
 
 #include <QJsonObject>
 #include <QDateTime>
@@ -100,7 +101,7 @@ QList<Group> groups(const QJsonObject &channels) {
     QList<Group> out;
     for (const QString &c : numericKeys(channels)) {
         const QString name = channels.value(c).toObject().value("name").toString();
-        out << Group{c.toInt(), name.isEmpty() ? "Channel " + c : name};
+        out << Group{c.toInt(), name.isEmpty() ? Words::tr("Channel %1").arg(c) : name};
     }
     return out;
 }
@@ -179,19 +180,19 @@ QList<LineupGroup> readoutOrder(const QJsonObject &team) {
     }
     std::sort(lines.begin(), lines.end());
     if (!goalies.isEmpty())
-        group("GOALIES", goalies);
+        group(Words::tr("GOALIES"), goalies);
     for (int l : lines) {
         QList<QJsonObject> rows;
         for (const QJsonObject &p : players)
             if (p.value("position").toString() != "G" && !p.value("line").isNull() && !p.value("line").isUndefined() && p.value("line").toInt() == l)
                 rows << p;
-        group(QString("LINE %1").arg(l), fwdFirst(rows));
+        group(Words::tr("LINE %1").arg(l), fwdFirst(rows));
     }
     if (!rest.isEmpty())
-        group("PLAYERS", fwdFirst(rest));
+        group(Words::tr("PLAYERS"), fwdFirst(rest));
     const QJsonArray coaches = team.value("coaches").toArray();
     if (!coaches.isEmpty()) {
-        LineupGroup g{"COACHES", {}};
+        LineupGroup g{Words::tr("COACHES"), {}};
         for (int i = 0; i < coaches.size(); ++i) {
             const QJsonObject c = coaches[i].toObject();
             g.rows << LineupRow{QString("c%1").arg(i), {}, personName(c.value("name").toString()), c.value("role").toString()};
@@ -279,10 +280,10 @@ Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> 
 QString since(const QDateTime &then, const QDateTime &now) {
     const qint64 s = std::max<qint64>(0, then.secsTo(now));
     if (s < 60)
-        return QString("%1 s ago").arg(s);
+        return Words::tr("%1 s ago").arg(s);
     if (s < 3600)
-        return QString("%1 min ago").arg(s / 60);
-    const QLocale en(QLocale::English);
+        return Words::tr("%1 min ago").arg(s / 60);
+    const QLocale en; // the language chosen (#259)
     if (then.date() == now.date())
         return en.toString(then, "HH:mm");
     return en.toString(then, then.daysTo(now) < 7 ? "ddd HH:mm" : "d MMM");
@@ -291,7 +292,7 @@ QString since(const QDateTime &then, const QDateTime &now) {
 QString title(const QString &clip) {
     if (clip.isEmpty())
         return {};
-    QString base = clip.startsWith("spotify:") ? QString("Spotify track") : clip.startsWith("venue:") ? QString("A venue's song") : clip.section('/', -1);
+    QString base = clip.startsWith("spotify:") ? Words::tr("Spotify track") : clip.startsWith("venue:") ? Words::tr("A venue's song") : clip.section('/', -1);
     base.remove(QRegularExpression(R"(\.[a-z0-9]{2,4}$)", QRegularExpression::CaseInsensitiveOption));
     base.replace(" - ", " – "); // artist and song
     base.replace(QRegularExpression("[-_]+"), " ");
@@ -313,10 +314,10 @@ QString mmss(qint64 ms) {
 LaneView laneView(const QJsonObject &lane) {
     const QJsonObject fg = lane.value("foreground").toObject(), sus = lane.value("suspended").toObject();
     if (!fg.isEmpty())
-        return fg.value("paused").toBool() ? LaneView{"suspended", fg.value("clip").toString(), "Paused"}
-                                           : LaneView{"playing", fg.value("clip").toString(), "Playing"};
+        return fg.value("paused").toBool() ? LaneView{"suspended", fg.value("clip").toString(), Words::tr("Paused")}
+                                           : LaneView{"playing", fg.value("clip").toString(), Words::tr("Playing")};
     if (!sus.isEmpty())
-        return {"suspended", sus.value("clip").toString(), "Covered"};
+        return {"suspended", sus.value("clip").toString(), Words::tr("Covered")};
     // What a press plays: it goes past the songs whose files are gone (#217, RP-41).
     QJsonArray next = lane.value("waiting").toArray();
     if (const QJsonObject bg = lane.value("background").toObject(); !bg.value("clip").toString().isEmpty())
@@ -327,7 +328,7 @@ LaneView laneView(const QJsonObject &lane) {
     while (gone < next.size() && next[gone].toObject().value("missing").toBool())
         ++gone;
     const bool none = gone == next.size();
-    return {"cued", next[none ? 0 : gone].toObject().value("clip").toString(), none ? QString("Missing") : gone ? QString("Skips %1 missing").arg(gone) : QString("Cued"), gone > 0};
+    return {"cued", next[none ? 0 : gone].toObject().value("clip").toString(), none ? Words::tr("Missing") : gone ? Words::tr("Skips %1 missing").arg(gone) : Words::tr("Cued"), gone > 0};
 }
 
 static QJsonObject laneAt(const QJsonObject &channels, const QString &addr) {
@@ -356,19 +357,19 @@ HandOver handOverOf(const QString &addr, const QJsonObject &channels) {
     h.can = hasSong(other);
     const QString match = lane.value("match").toString();
     h.onBeat = h.beat && match == "ON";
-    h.how = !h.beat              ? QString(h.n ? "a crossfade" : "at once")
-            : h.onBeat           ? "on the beat"
-            : match == "TEMPO"   ? "a crossfade: tempos too far apart"
-            : match == "SPOTIFY" ? "a crossfade: from Spotify"
-            : match.isEmpty()    ? "on the beat if the songs fit"
-                                 : "a crossfade: no beats known";
-    h.says = h.can ? QString("To %1, %2").arg(h.name, h.how) : h.name + " has no song to play";
+    h.how = !h.beat              ? QString(h.n ? Words::tr("a crossfade") : Words::tr("at once"))
+            : h.onBeat           ? Words::tr("on the beat")
+            : match == "TEMPO"   ? Words::tr("a crossfade: tempos too far apart")
+            : match == "SPOTIFY" ? Words::tr("a crossfade: from Spotify")
+            : match.isEmpty()    ? Words::tr("on the beat if the songs fit")
+                                 : Words::tr("a crossfade: no beats known");
+    h.says = h.can ? Words::tr("To %1, %2").arg(h.name, h.how) : Words::tr("%1 has no song to play").arg(h.name);
     return h;
 }
 
 HandOver handsOver(const QJsonObject &channels) {
     HandOver none;
-    none.says = "Nothing plays";
+    none.says = Words::tr("Nothing plays");
     for (const QString &c : numericKeys(channels)) {
         const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
         QStringList down = numericKeys(layers);
@@ -383,7 +384,7 @@ HandOver handsOver(const QJsonObject &channels) {
             if (!h.addr.isEmpty() && none.addr.isEmpty())
                 none = h;
             else if (none.addr.isEmpty())
-                none.says = "No hand-over set";
+                none.says = Words::tr("No hand-over set");
         }
     }
     return none;
@@ -416,8 +417,8 @@ Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &sec
 
 QString feedText(const Feed &f) {
     if (!f.ovr())
-        return "By hand";
-    return f.state == "stale" ? "No answer from OVR" : f.state == "waiting" ? "Waiting for OVR" : "OVR";
+        return Words::tr("By hand");
+    return f.state == "stale" ? Words::tr("No answer from OVR") : f.state == "waiting" ? Words::tr("Waiting for OVR") : "OVR";
 }
 
 GameFormat gameFormat(const QJsonObject &o) {
@@ -434,16 +435,15 @@ GameFormat gameFormat(const QJsonObject &o) {
 }
 
 QString formatSays(const GameFormat &f) {
-    const auto min = [](int s) { return s % 60 ? QString("%1:%2 min").arg(s / 60).arg(s % 60, 2, 10, QChar('0')) : QString("%1 min").arg(s / 60); };
-    QString s = (f.periods == 1 ? QString("1 period of ") : QString("%1 periods of ").arg(f.periods)) + min(f.length);
-    const QString over = f.overtime > 0 ? "overtime of " + min(f.overtime) : QString("overtime");
-    if (f.overtime && f.shootout)
-        s += ", then " + over + " and a shootout";
+    const auto min = [](int s) { return Words::tr("%1 min").arg(s % 60 ? QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0')) : QString::number(s / 60)); };
+    QString s = (f.periods == 1 ? Words::tr("1 period of %1") : Words::tr("%1 periods of %2").arg(f.periods)).arg(min(f.length));
+    if (f.overtime > 0)
+        s = (f.shootout ? Words::tr("%1, then overtime of %2 and a shootout") : Words::tr("%1, then overtime of %2")).arg(s, min(f.overtime));
     else if (f.overtime)
-        s += ", then " + over;
+        s = (f.shootout ? Words::tr("%1, then overtime and a shootout") : Words::tr("%1, then overtime")).arg(s);
     else if (f.shootout)
-        s += ", then a shootout";
-    return s + "." + (f.intermission && f.periods > 1 ? " Intermission " + min(f.intermission) + "." : QString());
+        s = Words::tr("%1, then a shootout").arg(s);
+    return s + "." + (f.intermission && f.periods > 1 ? " " + Words::tr("Intermission %1.").arg(min(f.intermission)) : QString());
 }
 
 int nextPeriod(const QJsonValue &period, const GameFormat &f) {
@@ -757,11 +757,11 @@ QString setupNote(const QJsonObject &channels, bool known) {
     if (!known)
         return {};
     if (channels.isEmpty())
-        return "No channels set up — see default.toml on the server";
+        return Words::tr("No channels set up — see default.toml on the server");
     for (const QJsonValue &c : channels)
         if (!c.toObject().value("layers").toObject().isEmpty())
             return {};
-    return "No shortcuts set up yet";
+    return Words::tr("No shortcuts set up yet");
 }
 
 GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan) {
@@ -794,7 +794,7 @@ QString gameTypeFile(const QString &name) {
     s = s.simplified();
     // no hidden file, and no dots at the end (Windows drops them)
     s.remove(QRegularExpression("^[. ]+|[. ]+$"));
-    return (s.isEmpty() ? QString("My game type") : s) + ".json";
+    return (s.isEmpty() ? Words::tr("My game type") : s) + ".json";
 }
 
 QString refusalReason(const QString &head) {

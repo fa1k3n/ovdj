@@ -36,7 +36,7 @@ Item {
             anchors.margins: 6; anchors.bottomMargin: 4
             height: 16; radius: 4; color: RcpLook.danger
             Text { anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-                   text: "Not delivered · press again"; color: "white"; font.family: RcpLook.font; font.pixelSize: 11; font.weight: Font.Bold }
+                   text: qsTr("Not delivered · press again"); color: "white"; font.family: RcpLook.font; font.pixelSize: 11; font.weight: Font.Bold }
         }
     }
 }

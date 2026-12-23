@@ -17,7 +17,7 @@ Item {
     property bool skipped: false
     readonly property int count: 7
     readonly property bool up: Rcp.connected && RcpGame.up
-    readonly property bool bare: RcpGame.setupNote === "No shortcuts set up yet"
+    readonly property bool bare: RcpGame.empty
     readonly property bool named: !!RcpViews.session.name
     /// The songs the tour put in: how many, in which shortcuts, and whether they are the server's demo clips.
     property var filled: ({ songs: 0, lanes: [], demo: false })

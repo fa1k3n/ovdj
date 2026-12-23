@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+use ovdj_names::{Message, msg};
 use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, streams, track_json};
@@ -94,7 +95,11 @@ pub enum Done {
 /// Spotify's status as RCP sends it (#39: a streaming service's, with `"service":"spotify"`): every field there,
 /// null when unknown.
 pub fn spotify_json(s: &spotify::Status) -> Value {
-    json!({"service": "spotify", "state": s.state, "user": s.user, "text": s.text, "url": s.url, "redirect": s.redirect, "sim": s.sim})
+    let mut v = json!({"service": "spotify", "state": s.state, "user": s.user, "text": null, "url": s.url, "redirect": s.redirect, "sim": s.sim});
+    if let (Some(t), Some(v)) = (&s.text, v.as_object_mut()) {
+        t.put("text", v);
+    }
+    v
 }
 
 struct Client {
@@ -110,6 +115,8 @@ struct Client {
     screen: Option<String>,
     topics: HashSet<Topic>,
     seq: u64,
+    /// Its refusals carry the message's ID (RP-147).
+    ids: bool,
 }
 
 /// A command with a `REQ` whose reply comes with [`Hub::spotify_done`]: sent again meanwhile it does not run twice, and the
@@ -159,7 +166,7 @@ pub struct Hub {
     /// How long the tracks suggested last are, ms, until one is confirmed; never kept.
     found: BTreeMap<String, u64>,
     /// The last warning for the operator (a damaged file, a failed save), until the server restarts.
-    warning: Option<String>,
+    warning: Option<Message>,
     /// The paired screens and the PIN.
     pub pairing: Pairing,
     /// The time when `now` was 0, seconds since 1970; 0 when nobody said ([`Hub::born`]).
@@ -235,11 +242,11 @@ impl Hub {
         let (plays, bad) = PlayLog::new(self.store.play_log(), &(self.clock)(0));
         self.plays = plays;
         if let Some(e) = bad {
-            self.warn(e);
+            self.warn(msg!("playlog.problem", why = e));
         }
         // A damaged file: nobody is paired, and the operator is told.
         if let Err(e) = self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(()))) {
-            self.warn(format!("{e}: pair the screens again"));
+            self.warn(msg!("pairing.unreadable", why = e));
         }
         // The streaming tracks learned before (#42). Losing them costs only lookups again: no warning for the
         // operator, a line in the log.
@@ -268,14 +275,14 @@ impl Hub {
                 (self.core.matches, self.core.other) = (m.matches, m.other);
             }
             Err(e) => {
-                self.warn(format!("The Spotify matches confirmed before are not read: {e}"));
+                self.warn(msg!("matches.unreadable", why = e));
             }
         }
         let venues = self.store.venues().and_then(|j| j.map(|j| serde_json::from_str::<Venues>(&j).map_err(|e| e.to_string())).transpose());
         match venues {
             Ok(v) => self.core.venues = v.unwrap_or_default(),
             Err(e) => {
-                self.warn(format!("The venues' songs are not read: {e}: read their lists again"));
+                self.warn(msg!("venues.unreadable", why = e));
             }
         }
         self.core.venues_changed(&mut Fx::default());
@@ -317,7 +324,7 @@ impl Hub {
 
     fn save_screens(&mut self, out: &mut Out) {
         if let Err(e) = self.store.put_screens(self.pairing.to_json()) {
-            self.warn_into(e, out);
+            self.warn_into(msg!("save.failed", why = e), out);
         }
     }
 
@@ -326,10 +333,10 @@ impl Hub {
         let lost = state::channels_missing(&self.core, &st.show);
         if !lost.is_empty() {
             let list = lost.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
-            let (s, have) = if lost.len() == 1 { ("", "is") } else { ("s", "are") };
-            self.warn(format!(
-                "The saved state has lanes on channel{s} {list}, which {have} not in this server's setup (default.toml): those lanes are left out"
-            ));
+            self.warn(match lost.len() {
+                1 => msg!("state.channel_left_out", channel = list),
+                _ => msg!("state.channels_left_out", channels = list),
+            });
         }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
         audio.extend(state::apply_pfl(&mut self.core, st.pfl));
@@ -354,17 +361,19 @@ impl Hub {
     }
 
     /// Tell every screen something the operator should know (topic STATE), and keep it in the state.
-    pub fn warn(&mut self, message: String) -> Out {
+    pub fn warn(&mut self, message: Message) -> Out {
         let mut out = Out::default();
         self.warn_into(message, &mut out);
         out
     }
 
-    fn warn_into(&mut self, message: String, out: &mut Out) {
+    fn warn_into(&mut self, message: Message, out: &mut Out) {
         eprintln!("warning: {message}");
         self.warning = Some(message.clone());
         self.rev += 1;
-        let e = Event { name: "WARNING", topic: Topic::State, body: json!({"message": message}).as_object().expect("object").clone() };
+        let mut body = Map::new();
+        message.put("message", &mut body);
+        let e = Event { name: "WARNING", topic: Topic::State, body };
         self.broadcast(&e, true, out);
     }
 
@@ -450,7 +459,10 @@ impl Hub {
         };
         self.game.state(&mut state);
         state.insert("session".into(), self.session_json());
-        state.insert("warning".into(), self.warning.clone().into());
+        state.insert("warning".into(), Value::Null);
+        if let Some(w) = &self.warning {
+            w.put("warning", &mut state);
+        }
         state.insert("streaming".into(), self.streaming_json());
         state.insert("setup".into(), self.setup_json());
         state.insert("network".into(), self.network.clone());
@@ -465,8 +477,11 @@ impl Hub {
     /// The venue as the server read it: the file, and what to tell the operator when it set up no channels.
     fn setup_json(&self) -> Value {
         let file = self.setup_file.as_deref().unwrap_or("default.toml");
-        let message = self.core.channels.is_empty().then(|| format!("No channels set up: add [[channel]] to {file} and restart the server"));
-        json!({"file": self.setup_file, "message": message})
+        let mut v = Map::from_iter([("file".to_string(), json!(self.setup_file)), ("message".to_string(), Value::Null)]);
+        if self.core.channels.is_empty() {
+            msg!("setup.no_channels", file = file).put("message", &mut v);
+        }
+        v.into()
     }
 
     /// A screen on the server's own machine: trusted.
@@ -487,7 +502,10 @@ impl Hub {
         let id = self.next;
         self.next += 1;
         let access = if trusted { Access::Full } else { Access::None };
-        self.clients.insert(id, Client { name: None, access, trusted, admin: trusted, local: trusted, screen: None, topics: HashSet::new(), seq: 0 });
+        self.clients.insert(
+            id,
+            Client { name: None, access, trusted, admin: trusted, local: trusted, screen: None, topics: HashSet::new(), seq: 0, ids: false },
+        );
         id
     }
 
@@ -556,13 +574,19 @@ impl Hub {
         out
     }
 
+    /// A refusal with its reason: in words, or as `{"id":…,"values":{…},"text":…}` for a screen that asked for it (`MESSAGES IDS`, RP-147).
+    fn refused(&self, id: Id, code: u16, name: &str, why: Message) -> String {
+        let why = if self.clients[&id].ids { Value::from(why).to_string() } else { why.to_string() };
+        format!("{code} {name} ERROR {why}")
+    }
+
     /// Run a command; no lines when it waits for Spotify.
     #[allow(clippy::too_many_arguments)]
     fn run(&mut self, id: Id, req: &Option<String>, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
         let ok = |code: u16| format!("{code} {name} OK");
         // The headphones: what cannot be heard there is refused, with the reason, and never goes to the arena instead (#215).
         if let Some(why) = self.core.pfl_silent().filter(|_| cmd.listens() || cmd.pfl() && self.core.player().is_none()) {
-            return vec![format!("403 {name} ERROR {why}")];
+            return vec![self.refused(id, 403, name, why)];
         }
         let spotify_on = self.spotify["state"] != "off";
         let job = |op| Job { client: id, req: req.clone(), name: name.to_string(), op };
@@ -817,7 +841,7 @@ impl Hub {
             Command::Info(None) => vec![ok(201), Value::Object(self.full_state(now)).to_string()],
             Command::GameType(op) => match self.gametype_op(op, id, now, fx, out) {
                 Ok(json) => vec![ok(201), json.to_string()],
-                Err(r) => vec![format!("{} {name} ERROR {}", r.code, r.why).trim_end().to_string()],
+                Err(r) => vec![self.refused(id, r.code, name, r.why)],
             },
             Command::Session(op) => match self.session_op(op, now, fx, out) {
                 Ok(reply) => reply_lines(name, reply),
@@ -844,6 +868,10 @@ impl Hub {
                     None => "PONG".into(),
                 },
             ],
+            Command::Messages(ids) => {
+                self.clients.get_mut(&id).expect("client").ids = ids;
+                vec![ok(202)]
+            }
             Command::Version => vec![ok(201), crate::SERVER.into()],
             Command::Bye => {
                 out.close.push(id);
@@ -865,13 +893,12 @@ impl Hub {
                 }
                 Err(code) => {
                     // A lane on a channel the venue lacks: the reason, for the one setting it up.
-                    let why = match &cmd {
+                    vec![match &cmd {
                         Command::Lane(LaneOp::Add { addr, .. }) if code == 401 && !self.core.channels.contains_key(&addr.channel) => {
-                            format!(" channel {} is not in this server's setup (default.toml)", addr.channel)
+                            self.refused(id, code, name, msg!("channel.missing", channel = addr.channel))
                         }
-                        _ => String::new(),
-                    };
-                    vec![format!("{code} {name} ERROR{why}")]
+                        _ => format!("{code} {name} ERROR"),
+                    }]
                 }
             },
         }
@@ -912,7 +939,7 @@ impl Hub {
                 let shown = |side: &str| serde_json::from_value::<state::SavedTeam>(self.game.json()[side].clone()).ok();
                 let teams = Some((shown("home"), shown("away")));
                 if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show, teams }) {
-                    self.warn_into(e, out);
+                    self.warn_into(msg!("save.failed", why = e), out);
                     return Err(500);
                 }
                 self.session = Some(name);
@@ -927,11 +954,11 @@ impl Hub {
                     ovdj_store::Loaded::Ok(f) => f,
                     ovdj_store::Loaded::Missing => return Err(404),
                     ovdj_store::Loaded::Recovered(f, why) => {
-                        self.warn_into(why, out);
+                        self.warn_into(msg!("state.recovered", why = why), out);
                         f
                     }
                     ovdj_store::Loaded::Broken(why) => {
-                        self.warn_into(why, out);
+                        self.warn_into(msg!("session.unreadable", why = why), out);
                         return Err(500);
                     }
                 };
@@ -1005,7 +1032,7 @@ impl Hub {
                     Ok(true) => {}
                     Ok(false) => return Err(404),
                     Err(e) => {
-                        self.warn_into(e, out);
+                        self.warn_into(msg!("save.failed", why = e), out);
                         return Err(500);
                     }
                 }
@@ -1023,7 +1050,7 @@ impl Hub {
     /// the lanes as one.
     fn gametype_op(&mut self, op: GameTypeOp, id: Id, now: u64, fx: &mut Fx, out: &mut Out) -> Result<Value, gametype::Refused> {
         let spotify_on = self.spotify["state"] != "off";
-        let bad = |why: String| gametype::Refused { code: 403, why };
+        let bad = |why: Message| gametype::Refused { code: 403, why };
         match op {
             GameTypeOp::Get(name) => {
                 let name = name.or_else(|| self.session.clone()).unwrap_or_default();
@@ -1180,7 +1207,7 @@ impl Hub {
             serde_json::to_string(&state::Matches { version: state::VERSION, matches: self.core.matches.clone(), other: self.core.other.clone() })
                 .expect("matches as JSON");
         if let Err(e) = self.store.put_matches(json) {
-            fx.warnings.push(e);
+            fx.warnings.push(msg!("save.failed", why = e));
         }
         // A venue's song can be heard now, or no more.
         self.core.venues_changed(fx);
@@ -1208,7 +1235,7 @@ impl Hub {
         };
         self.core.venues.version = 1;
         if let Err(e) = self.store.put_venues(serde_json::to_string(&self.core.venues).expect("venues as JSON")) {
-            fx.warnings.push(e);
+            fx.warnings.push(msg!("save.failed", why = e));
         }
         let Value::Object(body) = json!({"venues": self.core.venues.json()}) else { unreachable!() };
         fx.events.push(Event { name: "VENUE", topic: Topic::State, body });
@@ -1516,12 +1543,12 @@ impl Hub {
 
     /// The channel's first sound output changed (see [`Hub::output_of`]).
     pub fn output(&mut self, channel: u32, state: &str, error: Option<String>, now: u64) -> Out {
-        self.output_of(channel, 1, state, error, None, now)
+        self.output_of(channel, 1, state, error.map(Message::from), None, now)
     }
 
     /// Output `n` (from 1) of a channel changed; `name` is the device's description when the edge found it. When
     /// the channel had no output left and one is back, the audio engine is told again what should sound.
-    pub fn output_of(&mut self, channel: u32, n: usize, state: &str, error: Option<String>, name: Option<&str>, now: u64) -> Out {
+    pub fn output_of(&mut self, channel: u32, n: usize, state: &str, error: Option<Message>, name: Option<&str>, now: u64) -> Out {
         let mut out = self.tick(now);
         let was = self.core.output_up(channel);
         let fx = self.core.set_output(channel, n, state, error, name, now);
@@ -1555,7 +1582,7 @@ impl Hub {
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
         while let Some(w) = self.store.take_warning() {
-            self.warn_into(w, &mut out);
+            self.warn_into(msg!("save.failed", why = w), &mut out);
         }
         if now / 1000 > self.last_time / 1000 {
             for (a, pos) in self.core.running(now) {
@@ -1707,6 +1734,14 @@ mod tests {
         let p = line::PFL;
         h.output_of(p, 1, "lost", None, None, 0);
         h.output_of(p, 2, "off", None, Some("Desks"), 0);
+        assert!(lines(&h.line(id, "PLAY PFL goals/a", 0))[0].starts_with("403 PLAY ERROR nobody hears"));
+        // RP-147: with the message's ID for a screen that asks, in words again after TEXT
+        assert_eq!(lines(&h.line(id, "MESSAGES IDS", 0)), ["202 MESSAGES OK"]);
+        let out = h.line(id, "PLAY PFL goals/a", 0);
+        let said = lines(&out);
+        let why: Value = serde_json::from_str(said[0].strip_prefix("403 PLAY ERROR ").unwrap()).unwrap();
+        assert!(why["id"].as_str().unwrap().starts_with("pfl.") && why["text"].as_str().unwrap().starts_with("nobody hears"), "{why}");
+        h.line(id, "MESSAGES TEXT", 0);
         assert!(lines(&h.line(id, "PLAY PFL goals/a", 0))[0].starts_with("403 PLAY ERROR nobody hears"));
         h.output_of(p, 2, "ok", None, Some("Desks"), 0);
         h.line(id, "PLAY PFL goals/a", 0);

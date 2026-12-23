@@ -81,7 +81,7 @@ Column {
             property string form: "CSV"
             function ask(as) {
                 form = as
-                const day = ad.what === "game" ? ad.at.day : ad.what === "days" ? from.text + " to " + to.text : ""
+                const day = ad.what === "game" ? ad.at.day : ad.what === "days" ? qsTr("%1 to %2").arg(from.text).arg(to.text) : ""
                 selectedFile = Util.fileUrl(GameTypes.folder + "/" + Admin.fileName(day, as))
                 open()
             }

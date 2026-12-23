@@ -2,9 +2,11 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { texts } from './words.mjs';
 const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer } = createRequire(import.meta.url)('../app.js');
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer,
+  tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
 // The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
 const NAMES = createRequire(import.meta.url)('../names.js');
@@ -231,4 +233,30 @@ assert.equal(laneTime({ background: null, waiting: [], played: [], time: { total
 assert.equal(laneTime(timed({ total: 60000, left: 60000 }, { foreground: { clip: 'x', preview: true } })), '3 songs · 1:00', 'one only listened to is not one more');
 assert.deepEqual([{ clip: 'x' }, { clip: 'x', paused: true }, { clip: 'x', preview: true }].map(foreground => laneRuns({ foreground })), [true, false, false]);
 assert.deepEqual([laneRuns({ foreground: null, delay: 500 }), laneRuns({ foreground: null, delay: null }), laneRuns({ foreground: null })], [true, false, false]);
-console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams ok');
+
+// ---------- the language (#259) ----------
+assert.deepEqual([languageOf(null, ['sv-SE', 'en']), languageOf(null, ['fi', 'en-GB', 'sv']), languageOf(null, ['fi']), languageOf(null, undefined), languageOf('en', ['sv']), languageOf('xx', ['sv'])],
+  ['sv', 'en', 'en', 'en', 'en', 'sv']);
+assert.equal(tr('To {name}, {how}', { name: '{how}', how: 'at once' }), 'To {how}, at once', 'a value is never filled in again');
+// every text of the screen is in every language's file, with the same values, and nothing else is
+const places = s => (s.match(/\{\w+\}/g) || []).sort().join();
+for (const lang of ['sv']) {
+  const words = JSON.parse(text(`clients/rcp-web/lang/web.${lang}.json`)), all = texts();
+  assert.ok(all.length > 300, 'the texts are found: ' + all.length);
+  assert.deepEqual(all.filter(t => !words[t]), [], 'not translated: write them in web.' + lang + '.json');
+  assert.deepEqual(Object.keys(words).filter(t => !all.includes(t)), [], 'no longer used');
+  assert.deepEqual(Object.keys(words).filter(t => places(t) !== places(words[t])), [], 'other values than in English');
+}
+const engineSv = JSON.parse(text('clients/rcp-web/lang/engine.sv.json')), webSv = JSON.parse(text('clients/rcp-web/lang/web.sv.json'));
+const ended = { message: 'Listening ended: no headphones', id: 'pfl.ended', values: { why: { id: 'pfl.none', values: {}, text: 'no headphones' } } };
+const refused = { ok: false, code: 403, text: '403 X'.slice(4) + ' ERROR {"id":"gametype.stop_music","values":{"lanes":"1-60"},"text":"stop the music first"}' };
+assert.equal(told(ended), ended, 'in English what the engine wrote');
+assert.equal(toldRefusal(refused).text, 'X ERROR stop the music first');
+setLanguage('sv', webSv, engineSv);
+assert.equal(told(ended).message, engineSv['pfl.ended'].replace('{why}', engineSv['pfl.none']));
+assert.equal(told({ warning: 'new words', warning_id: 'from.tomorrow', warning_values: {} }).warning, 'new words', 'an unknown message stays in words');
+assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error_id: 'output.gone', error_values: {} }] } } }).channels[1].outputs[0].error, engineSv['output.gone']);
+assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
+assert.equal(setupNote({}), webSv['No channels set up — see default.toml on the server']);
+setLanguage('en');
+console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams, languages ok');

@@ -33,6 +33,8 @@ struct RcpMessage {
     QString name;
     /// The lines after the head: the JSON of an event, the one line of a 201, a 200's lines (without the empty end).
     QStringList body;
+    /// Why it was refused, as the server's message ID (RP-147); empty from a server that gives words only.
+    QString refusal;
     /// The reply to a keepalive PING (the terminal hides those by default).
     bool keepalive = false;
 
@@ -93,6 +95,8 @@ public:
     QString address() const { return m_address; }
     /// Connects there (again); ignored when it is not an address.
     void setAddress(const QString &address);
+    /// Read the whole state again, such as in another language (DC-110).
+    void askState();
     QString name() const { return m_name; }
     void setName(const QString &name);
     bool connected() const { return m_connected; }
@@ -236,6 +240,7 @@ private:
     void onConnected();
     void hello();
     void begin();
+
     void setAccess(const QString &access, const QString &error = {});
     void setAdmin(bool on);
     void setPairing(const QString &name, const QString &token);

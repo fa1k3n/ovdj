@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 #[cfg(feature = "audio")]
 use std::time::Duration;
 
+use ovdj_names::Message;
 use serde::Serialize;
 
 #[cfg(feature = "browser")]
@@ -244,13 +245,18 @@ pub struct Status {
     pub user: Option<String>,
     /// Why it is off or failed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    #[serde(serialize_with = "as_text")]
+    pub text: Option<Message>,
     /// The sign-in page, while the state is login.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// Where the browser ends up, for the controllers that catch it themselves.
     pub redirect: &'static str,
     pub sim: bool,
+}
+
+fn as_text<S: serde::Serializer>(m: &Option<Message>, s: S) -> Result<S::Ok, S::Error> {
+    m.as_deref().serialize(s)
 }
 
 impl Status {

@@ -878,6 +878,20 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 
 ---
 
+### A46. In Swedish and in English
+
+Covers: DC-110, RP-147
+Needs: the standard game.
+
+1. In **Setup › Look**, under **Language**, press **Svenska**. → Everything is in Swedish at once: the menu, the buttons and this page.
+   The names of the shortcuts stay as they are.
+2. Look at every view. → No text is cut, and no English is left, but the names of shortcuts and game types.
+3. In **Match**, play a shortcut without a song. → The message is in Swedish.
+4. Give **Break music** only songs whose files you then take out of the music folder, and play it. → The bar at the top says in Swedish
+   that none of its songs can be played. Put the files back.
+5. Quit and start. → It is still in Swedish.
+6. Press **English**, then **As the computer**. → English, and then the computer's own language.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -1146,6 +1160,15 @@ Needs: C1, a song with a cover and one without. For step 3: Spotify (A32).
 4. Load the session `UAT` again.
 
 ---
+
+### C12. The screen in Swedish **[HW]**
+
+Covers: RW-38
+Needs: C1, and a phone whose language is Swedish.
+
+1. Open the screen on the phone. → It is in Swedish.
+2. Press **⋯** in the corner and then **English**. → The screen is in English. Music that plays goes on. The desk does not change.
+3. Close the page and open it again. → Still English. Press **⋯** and **Svenska**.
 
 ## Part D. Two computers: the box and the desk
 
@@ -1683,6 +1706,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A42 | A private session | laptop | |
 | A43 | Arrange In-game yourself | laptop | |
 | A44 | The update from Puckspin to OV DJ Desktop | a computer with Puckspin [HW] | |
+| A46 | In Swedish and in English | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -1704,6 +1728,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C9 | As an app, in both directions | laptop, phone or tablet [HW] | |
 | C10 | Hand over from the screen | laptop, phone or tablet [HW] | |
 | C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
+| C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
 | D1 | Pair the desk with the box | box, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | box, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | box, laptop, microphone [HW] [2 PC] | |

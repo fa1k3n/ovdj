@@ -6,6 +6,7 @@
 // Needs a browser: see dev/browser.mjs. Not part of dev/test.mjs, which needs nothing but node.
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from './browser.mjs';
@@ -859,6 +860,40 @@ try {
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
     const text = await page.evaluate(() => document.querySelector('.play').innerText + document.getElementById('dock').innerText);
     assert.doesNotMatch(text, /\b[12]-\d0\b|channel|layer|LOADBG|QUEUE|MATCH /i);
+  });
+  await check('RW-38 the screen is in the browser\'s language, or the one chosen in the corner menu', async () => {
+    const words = JSON.parse(fs.readFileSync(new URL('../lang/web.sv.json', import.meta.url), 'utf8')), engine = JSON.parse(fs.readFileSync(new URL('../lang/engine.sv.json', import.meta.url), 'utf8'));
+    const c2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
+    const sv = await c2.newPage();
+    sv.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+    await sv.goto(BASE + '/');
+    await sv.waitForSelector('#conn.ok');
+    const said = q => sv.evaluate(q => document.querySelector(q).textContent, q);
+    assert.equal(await said('#conn'), words.Connected);
+    assert.equal(await said('#stop b'), words['Stop music']);
+    assert.match(await said('#ann'), new RegExp(words.Announce));
+    assert.equal(await sv.evaluate(() => document.documentElement.lang), 'sv');
+    if (SHOTS) await sv.screenshot({ path: path.join(SHOTS, 'swedish.png') });
+    // a warning by its ID; one this screen does not know in the engine's words
+    await hook('/fake/warn?say=Horn+has+stopped&id=lane.none_playable&values=' + encodeURIComponent('{"lane":"Horn"}'));
+    await sv.waitForSelector('#warning:not([hidden])');
+    assert.equal(await said('#warning'), engine['lane.none_playable'].replace('{lane}', 'Horn'));
+    await hook('/fake/warn?say=Something+new&id=from.tomorrow');
+    await sv.waitForFunction(() => document.getElementById('warning').textContent === 'Something new');
+    await sv.click('#warning');
+    await sv.click('#nav-setup');
+    for (const p of ['gametype', 'game', 'ovr', 'presets', 'screen']) {
+      await sv.click(`#subnav [data-page="${p}"]`);
+      if (SHOTS) { await sleep(150); await sv.screenshot({ path: path.join(SHOTS, `swedish-${p}.png`) }); }
+    }
+    await sv.click('#menubtn');
+    if (SHOTS) await sv.screenshot({ path: path.join(SHOTS, 'swedish-menu.png') });
+    await sv.click('#langs [data-lang="en"]');
+    await sv.waitForFunction(() => document.getElementById('conn') && document.getElementById('conn').textContent === 'Connected');
+    await sv.reload();
+    await sv.waitForSelector('#conn.ok');
+    assert.equal(await said('#conn'), 'Connected', 'the choice is kept');
+    await c2.close();
   });
 } finally {
   await browser.close();

@@ -25,7 +25,7 @@ qt_policy(SET QTP0004 NEW)
 
 # Everything but QML and main(): the unit tests link it too.
 qt_add_library(ovdj_desktop_core STATIC
-    src/settings.h src/settings.cpp
+    src/settings.h src/settings.cpp src/language.h src/language.cpp src/words.h
     src/util.h src/util.cpp src/names.h
     src/automation.h src/automation.cpp
     src/spotifycatcher.h src/spotifycatcher.cpp
@@ -81,10 +81,22 @@ target_link_libraries(ovdj_desktop_core PRIVATE ovdj_desktop_sound)
 target_link_libraries(ovdj_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE ${HIDAPI_LIB})
 qt_add_resources(ovdj_desktop_core "data" PREFIX "/" FILES skins.json)
 qt_add_resources(ovdj_desktop_core "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
+# what the server tells, in the other languages (#259): one file for this app and the web screen
+qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../rcp-web FILES ../rcp-web/lang/engine.sv.json)
 # the game types shipped with the app (#49): the web screen's, one source for both
 qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
     ../rcp-web/gametypes/index.json ../rcp-web/gametypes/standard.json
     ../rcp-web/gametypes/normal-match.json ../rcp-web/gametypes/f10-poolspel.json)
+
+# The texts in Swedish (#259, DC-110): i18n/ovdj_sv.ts, made into the app. After new texts: cmake --build … -t update_translations.
+find_package(Qt6 6.8 QUIET COMPONENTS LinguistTools)
+if(Qt6LinguistTools_FOUND)
+    file(GLOB texts CONFIGURE_DEPENDS src/*.cpp src/*.h qml/*.qml)
+    qt_add_translations(TARGETS ovdj_desktop_core TS_FILES i18n/ovdj_sv.ts RESOURCE_PREFIX /i18n
+        SOURCES ${texts} LUPDATE_OPTIONS -no-obsolete -locations none)
+else()
+    message(WARNING "Qt's translation tools are not here (Fedora: qt6-qttools-devel): the app is built in English only")
+endif()
 
 qt_add_executable(ovdj-desktop src/main.cpp)
 if(WIN32)

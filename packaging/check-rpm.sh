@@ -24,6 +24,7 @@ fi
 [ "$name" = ovdj-engine ] || { echo "$rpm is not a package of OV DJ" >&2; exit 1; }
 for f in /usr/bin/ovdj-engine /usr/libexec/ovdj/ovdj-engine-start \
          /usr/share/ovdj/rcp-web/index.html /usr/share/ovdj/rcp-web/app.webmanifest /usr/share/ovdj/rcp-web/icons/touch-180.png /usr/share/ovdj/rcp-web/fonts/OFL.txt \
+         /usr/share/ovdj/rcp-web/lang/web.sv.json /usr/share/ovdj/rcp-web/lang/engine.sv.json \
          /usr/share/ovdj/default.toml /usr/share/ovdj/gametypes/standard.json /usr/share/ovdj/gametypes/normal-match.json \
          /usr/share/ovdj/gametypes/f10-poolspel.json /usr/share/ovdj/rcp-web/gametypes/index.json \
          /usr/lib/systemd/user/ovdj-engine.service /usr/lib/systemd/user/ovdj.service; do

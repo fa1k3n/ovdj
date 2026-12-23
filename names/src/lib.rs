@@ -7,3 +7,6 @@ pub const PRODUCT: &str = env!("OVDJ_PRODUCT");
 pub const LONG_NAME: &str = env!("OVDJ_LONG_NAME");
 /// What this is on a computer: the server with everything it plays.
 pub const ENGINE: &str = concat!(env!("OVDJ_PRODUCT"), " Engine");
+
+mod message;
+pub use message::Message;
