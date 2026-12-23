@@ -52,6 +52,8 @@ copy /y target\release\ovdj-tray.exe dist\ovdj >nul || exit /b 1
 copy /y rcp\default.example.toml dist\ovdj\default.toml >nul || exit /b 1
 copy /y LICENSE dist\ovdj\LICENSE.txt >nul || exit /b 1
 copy /y packaging\windows\opus-LICENSE.txt dist\ovdj >nul || exit /b 1
+copy /y stretch\signalsmith\LICENSE.txt dist\ovdj\signalsmith-stretch-LICENSE.txt >nul || exit /b 1
+copy /y stretch\signalsmith\signalsmith-linear\LICENSE.txt dist\ovdj\signalsmith-linear-LICENSE.txt >nul || exit /b 1
 xcopy /e /i /q clients\rcp-web dist\ovdj\web >nul || exit /b 1
 rmdir /s /q dist\ovdj\web\dev
 
