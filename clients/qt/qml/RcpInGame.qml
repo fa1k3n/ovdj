@@ -314,6 +314,7 @@ Rectangle {
             Loader {
                 active: GameTypes.arranging
                 x: play.padL; y: np.y; z: 20; width: play.width - 2 * play.padL; height: play.height - y - play.padB
+                onLoaded: if (sheet.mode === "max") RcpGame.setSheetMode("open") // else it is all behind the Game sheet
                 sourceComponent: Component { ArrangeInGame { top: padcol.y - np.y; cellW: play.cellW; cellH: play.cellH; blocks: play.arranged } }
             }
         }

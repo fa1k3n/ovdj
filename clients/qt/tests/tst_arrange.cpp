@@ -6,7 +6,7 @@
 
 using namespace Arrange;
 
-// Requirements: DC-102.
+// Requirements: DC-106.
 class TestArrange : public QObject {
     Q_OBJECT
     QStringList pads(int n) {

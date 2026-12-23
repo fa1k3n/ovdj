@@ -20,7 +20,7 @@ The Box Gets
 
 *** Test Cases ***
 Arranging Begins In Game Type, And What Is Dragged Does Not Play
-    [Tags]    DC-102
+    [Tags]    DC-106
     Go To    gametype
     Click    gt-arrange
     Should Be Visible    rcp-ingame
@@ -37,13 +37,13 @@ Arranging Begins In Game Type, And What Is Dragged Does Not Play
     RCP Log Should Not Contain    DUCK
 
 Cancel Leaves Everything As It Was
-    [Tags]    DC-102
+    [Tags]    DC-106
     Click    arrange-cancel
     Should Not Be Visible    arrange
     Item Property Should Be    rcp-announce    width    324
 
 A Corner Resizes, And Done Keeps It
-    [Tags]    DC-102
+    [Tags]    DC-106
     Go To    gametype
     Click    gt-arrange
     Drag    arrange-1-60    arrange-announce
@@ -62,7 +62,7 @@ A Corner Resizes, And Done Keeps It
     Text Should Contain    gametype-now    unsaved changes
 
 The Standard Layout Comes Back
-    [Tags]    DC-102
+    [Tags]    DC-106
     Click    gt-arrange
     Click    arrange-standard
     Click    arrange-done

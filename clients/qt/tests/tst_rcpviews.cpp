@@ -833,7 +833,7 @@ private slots:
         QCOMPARE(QJsonDocument(own.value("pads").toArray()).toJson(QJsonDocument::Compact), R"([{"lane":"1-60"},{"lane":"1-20"},{"lane":"2-20"}])");
     }
 
-    // DC-102: In-game's blocks are the preset's: they come with it, stay over a restart, and moving one is a change to save.
+    // DC-106: In-game's blocks are the preset's: they come with it, stay over a restart, and moving one is a change to save.
     void inGameIsArranged() {
         const QString path = writeFile("mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"Break music"}]})");
         types->loadFile(path);
