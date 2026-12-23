@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use ovdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
-use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
+use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points, Shape};
 use crate::game::{Adapters, DataAdapter, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
@@ -69,6 +69,9 @@ pub struct SavedLane {
     pub shuffle: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<bool>,
+    /// `linear` or `cut` (#91); none: smooth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<String>,
     /// The lane it hands over to (#220), as [`crate::line::Then::json`] writes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then: Option<serde_json::Value>,
@@ -279,6 +282,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         looping: Some(l.looping),
         shuffle: l.shuffle.then_some(true),
         hold: l.hold.then_some(true),
+        shape: (l.shape != Shape::Smooth).then(|| l.shape.name().to_lowercase()),
         then: l.then.map(|t| t.json()),
         with: l.with.iter().map(Addr::to_string).collect(),
         volume: l.volume,
@@ -330,6 +334,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 l.looping = s.looping.unwrap_or(old);
                 l.shuffle = s.shuffle.unwrap_or(false);
                 l.hold = s.hold.unwrap_or(false);
+                l.shape = s.shape.as_deref().and_then(Shape::parse).unwrap_or_default();
                 l.then = s.then.as_ref().and_then(crate::line::Then::read);
                 l.with = s.with.iter().filter_map(|a| crate::line::parse_addr(a)).collect();
                 l.volume = s.volume.clamp(0.0, 2.0);
@@ -830,8 +835,19 @@ mod tests {
         };
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, alongside: false, preview: false }, 0)
-            .unwrap();
+        c.apply(
+            &Command::Play {
+                addr: at(20),
+                clip: Some("pause/p".into()),
+                seek: Some(5_000),
+                mix: None,
+                alongside: false,
+                preview: false,
+                shape: None,
+            },
+            0,
+        )
+        .unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
         c.apply(
             &Command::Lane(LaneOp::Set {

@@ -296,6 +296,11 @@ Item {
                             Btn { required property int modelData
                                   objectName: "gt-mix-" + modelData; height: 30; size: 13; text: modelData ? qsTr("%1 s").arg(modelData / 1000) : qsTr("None")
                                   kind: v.pad && v.pad.mix === modelData ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setMix(ed.addr, modelData) } } } }
+                    // the shape of that fade (#91), or of the crossfade of a hand-over
+                    Row { visible: goes.then ? !goes.then.beat && goes.then.n > 0 : !!v.pad && v.pad.auto && v.pad.mix > 0; spacing: 8
+                        Item { width: 40; height: 1 }
+                        Btn { objectName: "gt-fade-smooth"; height: 30; size: 13; text: qsTr("Smooth"); kind: v.pad && v.pad.shape !== "cut" ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setCut(ed.addr, v.pad.mix, false) } }
+                        Btn { objectName: "gt-fade-cut"; height: 30; size: 13; text: qsTr("Next at full at once"); kind: v.pad && v.pad.shape === "cut" ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setCut(ed.addr, v.pad.mix, true) } } }
                     Toggle { objectName: "gt-loop"; on: !!v.pad && v.pad.loop; text: qsTr("Start over after the last song"); onToggled: GameTypes.setFlag(ed.addr, "LOOP", !v.pad.loop) }
                     Toggle { objectName: "gt-shuffle"; on: !!v.pad && !!v.pad.shuffle; text: qsTr("Songs in a random order"); onToggled: GameTypes.setFlag(ed.addr, "SHUFFLE", !v.pad.shuffle) }
                     Toggle { objectName: "gt-hold"; on: !!v.pad && !!v.pad.hold; text: qsTr("Stop pauses the song: the next press goes on from there"); onToggled: GameTypes.setFlag(ed.addr, "HOLD", !v.pad.hold) }
