@@ -14,6 +14,8 @@
 #[cfg(feature = "server")]
 pub mod config;
 pub mod core;
+#[cfg(feature = "sound")]
+pub mod desks;
 pub mod game;
 pub mod gametype;
 pub mod hub;

@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
+use crate::desks::{DeskStream, Desks};
 use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Voice, file_problem};
 use crate::spectrum::{self, Ear};
 
@@ -702,12 +703,14 @@ struct Legs {
     legs: Mutex<Vec<(usize, Box<dyn Play>)>>,
     /// (it had its first levels, it should play)
     run: Mutex<(bool, bool)>,
+    /// Never over the network: Spotify, whose rules do not let its sound be passed on.
+    here: bool,
 }
 
 impl Legs {
-    fn new(src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Rc<Legs> {
+    fn new(src: Box<dyn Source + Send>, ctl: Arc<Ctl>, here: bool) -> Rc<Legs> {
         let tee = Tee::new(Box::new(Mixed::new(src, ctl.clone())));
-        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)) })
+        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)), here })
     }
     /// A leg on device `dev`'s stream.
     fn add(&self, dev: usize, stream: &dyn Stream, leg: impl Source + Send + 'static) {
@@ -903,6 +906,19 @@ struct Dev {
     tried: Option<u64>,
 }
 
+/// The id of the desks' output ([`crate::desks`]): no device of the sound server has it.
+const DESKS: &str = "(desks)";
+
+impl Dev {
+    fn new(id: &str) -> Dev {
+        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None }
+    }
+    /// Its stream, for a voice that may be heard on it.
+    fn for_voice(&self, here: bool) -> Option<&dyn Stream> {
+        self.stream.as_deref().filter(|_| !(here && self.id == DESKS))
+    }
+}
+
 /// An output of a channel.
 struct Out {
     dev: usize,
@@ -926,6 +942,8 @@ pub struct Speakers<B: Backend> {
     outs: BTreeMap<(u32, usize), Out>,
     mono: Vec<u32>,
     phones: Option<Phones>,
+    /// The desks that listen over the network, when that is served.
+    desks: Option<Arc<Desks>>,
     /// Each channel's voices, to give them a leg on an output that is back.
     voices: HashMap<u32, Vec<Weak<Legs>>>,
     /// Each channel's last 3 s of loudness, a look at a time (#109).
@@ -946,7 +964,7 @@ impl<B: Backend> Speakers<B> {
         for r in routes {
             for (n, (id, muted)) in r.outputs.iter().enumerate() {
                 let dev = devs.iter().position(|d| d.id == *id).unwrap_or_else(|| {
-                    devs.push(Dev { id: id.clone(), stream: None, output: Output::Missing, error: None, name: None, tried: None });
+                    devs.push(Dev::new(id));
                     devs.len() - 1
                 });
                 outs.insert((r.channel, n + 1), Out { dev, mute: Arc::new(AtomicBool::new(*muted)), told: None });
@@ -958,6 +976,7 @@ impl<B: Backend> Speakers<B> {
             outs,
             mono: routes.iter().filter(|r| r.mono).map(|r| r.channel).collect(),
             phones: routes.iter().find(|r| r.headphones).map(|r| Phones { channel: r.channel, own: Knob::new(1.0), arena: Knob::new(0.0) }),
+            desks: None,
             voices: HashMap::new(),
             short: HashMap::new(),
             tones: Vec::new(),
@@ -968,6 +987,17 @@ impl<B: Backend> Speakers<B> {
         }
     }
 
+    /// With the desks as one more output of the headphones, after those of `default.toml`: open while one listens.
+    pub fn with_desks(mut self, desks: Arc<Desks>) -> Speakers<B> {
+        if let Some(channel) = self.phones.as_ref().map(|p| p.channel) {
+            let n = self.outs.range((channel, 0)..=(channel, usize::MAX)).count() + 1;
+            self.devs.push(Dev { output: Output::Off, name: Some("Desks on the network".into()), ..Dev::new(DESKS) });
+            self.outs.insert((channel, n), Out { dev: self.devs.len() - 1, mute: Arc::default(), told: None });
+            self.desks = Some(desks);
+        }
+        self
+    }
+
     /// With Spotify tracks played through `sp`.
     #[cfg(feature = "spotify")]
     pub fn with_spotify(mut self, sp: Arc<spotify::Spotify>) -> Speakers<B> {
@@ -976,13 +1006,14 @@ impl<B: Backend> Speakers<B> {
     }
 
     /// A voice on every output of the channel that is open now; `None` when none is.
-    fn voice(&mut self, channel: u32, src: Box<dyn Source + Send>, ctl: Arc<Ctl>) -> Option<Rc<Legs>> {
+    /// `here`: not over the network.
+    fn voice(&mut self, channel: u32, src: Box<dyn Source + Send>, ctl: Arc<Ctl>, here: bool) -> Option<Rc<Legs>> {
         let src: Box<dyn Source + Send> = if self.mono.contains(&channel) { Box::new(Mono::new(src)) } else { src };
-        let legs = Legs::new(src, ctl);
+        let legs = Legs::new(src, ctl, here);
         let own = self.phones.as_ref().filter(|p| p.channel == channel).map(|p| p.own.clone());
         for (_, o) in self.outs.range((channel, 0)..=(channel, usize::MAX)) {
-            if let Some(s) = &self.devs[o.dev].stream {
-                legs.add(o.dev, s.as_ref(), Leg::new(legs.tee.clone(), o.mute.clone(), false).at(own.clone()));
+            if let Some(s) = self.devs[o.dev].for_voice(here) {
+                legs.add(o.dev, s, Leg::new(legs.tee.clone(), o.mute.clone(), false).at(own.clone()));
             }
         }
         // the headphones are no output of the arena: without one of its own there is no voice
@@ -991,8 +1022,8 @@ impl<B: Backend> Speakers<B> {
         }
         if let Some(p) = self.phones.as_ref().filter(|p| p.channel != channel) {
             for (_, o) in self.outs.range((p.channel, 0)..=(p.channel, usize::MAX)) {
-                if let Some(s) = &self.devs[o.dev].stream {
-                    legs.add(o.dev, s.as_ref(), Follower::new(legs.tee.clone(), o.mute.clone(), p.arena.clone()));
+                if let Some(s) = self.devs[o.dev].for_voice(here) {
+                    legs.add(o.dev, s, Follower::new(legs.tee.clone(), o.mute.clone(), p.arena.clone()));
                 }
             }
         }
@@ -1005,13 +1036,14 @@ impl<B: Backend> Speakers<B> {
     /// Device `d` is open: the voices of its channels that play on get a leg on it, from where they are.
     fn dev_up(&mut self, d: usize) {
         let Some(stream) = &self.devs[d].stream else { return };
+        let may = |l: &Rc<Legs>| self.devs[d].for_voice(l.here).is_some();
         for ((c, _), o) in self.outs.iter().filter(|(_, o)| o.dev == d) {
             let phones = self.phones.as_ref().filter(|p| p.channel == *c);
-            for legs in self.voices.get(c).into_iter().flatten().filter_map(Weak::upgrade) {
+            for legs in self.voices.get(c).into_iter().flatten().filter_map(Weak::upgrade).filter(may) {
                 legs.add(d, stream.as_ref(), Leg::new(legs.tee.clone(), o.mute.clone(), true).at(phones.map(|p| p.own.clone())));
             }
             let Some(p) = phones else { continue };
-            for legs in self.voices.iter().filter(|(v, _)| *v != c).flat_map(|(_, v)| v).filter_map(Weak::upgrade) {
+            for legs in self.voices.iter().filter(|(v, _)| *v != c).flat_map(|(_, v)| v).filter_map(Weak::upgrade).filter(may) {
                 legs.add(d, stream.as_ref(), Follower::new(legs.tee.clone(), o.mute.clone(), p.arena.clone()));
             }
         }
@@ -1035,21 +1067,21 @@ impl<B: Backend> Device for Speakers<B> {
         let (dec, length) = open_file(path, from)?;
         let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
         let src = Splice::new(Box::new(dec.amplify(gain)), splice.clone());
-        let Some(legs) = self.voice(channel, Box::new(src), Arc::default()) else { return Ok(None) };
+        let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
         Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None })))
     }
 
     #[cfg(feature = "spotify")]
     fn open_spotify(&mut self, channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
         let Some(sp) = self.spotify.clone() else { return Err("could not be played: this server plays no Spotify".into()) };
-        let up = self.outs.iter().any(|((c, _), o)| *c == channel && self.devs[o.dev].stream.is_some());
-        if !up {
-            return Ok(None);
+        let up = |here| self.outs.iter().any(|((c, _), o)| *c == channel && self.devs[o.dev].for_voice(here).is_some());
+        if !up(true) {
+            return if up(false) { Err("is not played over the network: Spotify does not allow it".into()) } else { Ok(None) };
         }
         let take = sp.take(uri, from)?;
         let ctl = Arc::new(Ctl::default());
         ctl.gate();
-        let legs = self.voice(channel, Box::new(spotify::PcmSource::new(sp.pcm())), ctl).expect("an output is open");
+        let legs = self.voice(channel, Box::new(spotify::PcmSource::new(sp.pcm())), ctl, true).expect("an output is open");
         // Spotify's sound is not measured (#109, its rules)
         lock(&legs.tee.ear).measured = false;
         Ok(Some(Box::new(SpotifyVoice { legs, sp, uri: uri.to_string(), take, from })))
@@ -1130,14 +1162,32 @@ impl<B: Backend> Device for Speakers<B> {
                 self.dev_down(d, format!("The sound output stopped: {why}"));
             }
         }
+        // The desks: open while one listens.
+        if let Some((d, desks)) = self.devs.iter().position(|d| d.id == DESKS).zip(self.desks.clone()) {
+            match (desks.any(), self.devs[d].stream.is_some()) {
+                (true, false) => match DeskStream::open(desks) {
+                    Ok(s) => {
+                        self.devs[d].stream = Some(Box::new(s));
+                        (self.devs[d].output, self.devs[d].error) = (Output::Ok, None);
+                        self.dev_up(d);
+                    }
+                    Err(e) => (self.devs[d].output, self.devs[d].error) = (Output::Missing, Some(e)),
+                },
+                (false, true) => {
+                    self.dev_down(d, String::new());
+                    (self.devs[d].output, self.devs[d].error) = (Output::Off, None);
+                }
+                _ => {}
+            }
+        }
         // A device no longer in the list: the sound server may have moved its stream elsewhere without a word.
-        let named = self.devs.iter().any(|d| d.stream.is_some() && d.id != "default");
+        let named = self.devs.iter().any(|d| d.stream.is_some() && d.id != "default" && d.id != DESKS);
         if named && self.listed.is_none_or(|t| now.saturating_sub(t) >= LIST) {
             self.listed = Some(now);
             if let Ok(found) = self.backend.list() {
                 for d in 0..self.devs.len() {
                     let dev = &self.devs[d];
-                    if dev.stream.is_some() && dev.id != "default" && !found.iter().any(|f| f.id == dev.id) {
+                    if dev.stream.is_some() && dev.id != "default" && dev.id != DESKS && !found.iter().any(|f| f.id == dev.id) {
                         eprintln!("sound: the output {} is gone; trying again every 2 s", dev.id);
                         self.dev_down(d, "The sound output stopped: the device is gone (unplugged or switched off?)".into());
                     }
@@ -1147,7 +1197,7 @@ impl<B: Backend> Device for Speakers<B> {
         // Devices not open: tried again every 2 s.
         for d in 0..self.devs.len() {
             let dev = &mut self.devs[d];
-            if dev.stream.is_some() || dev.tried.is_some_and(|t| now.saturating_sub(t) < RETRY) {
+            if dev.id == DESKS || dev.stream.is_some() || dev.tried.is_some_and(|t| now.saturating_sub(t) < RETRY) {
                 continue;
             }
             dev.tried = Some(now);
@@ -1616,6 +1666,48 @@ mod tests {
         fake.pull("jack", 4000);
         assert_eq!(b.heard().position, was);
         assert!(s.open(1, f.path(), 0, 1.0).unwrap().is_none(), "the headphones are no output of the arena");
+    }
+
+    /// Requirements: RP-128, SP-17.
+    #[test]
+    fn the_desks_are_an_output_of_the_headphones_while_one_listens() {
+        let fake = Fake::with(&["usb"]);
+        let desks: Arc<Desks> = Arc::default();
+        let mut s =
+            Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), Route { headphones: true, ..route(9, &[]) }]).with_desks(desks.clone());
+        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (9, 1, "off")]);
+        let f = wav(160_000);
+        assert!(s.open(9, f.path(), 0, 1.0).unwrap().is_none(), "nobody listens");
+        let got = Arc::new(AtomicU32::new(0));
+        let g = got.clone();
+        let here = desks.join(move |_| {
+            g.fetch_add(1, Ordering::Relaxed);
+        });
+        assert_eq!(states(&s.check(10)), [(9, 1, "ok")]);
+        assert_eq!(fake.opened("(desks)"), 0, "it is no device of the sound server");
+        let mut p = s.open(9, f.path(), 0, 1.0).unwrap().unwrap();
+        p.levels(&full());
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(p.heard().position.unwrap() >= 200, "it plays by the desks' own clock: {:?}", p.heard().position);
+        assert!(got.load(Ordering::Relaxed) >= 10);
+        // the arena goes to them too, but never moves for them, and what must stay here has no leg there
+        let mut a = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
+        a.levels(&full());
+        let was = a.heard().position;
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(a.heard().position, was);
+        let tone = || Box::new(Tone::new()) as Box<dyn Source + Send>;
+        let legs = |l: Option<Rc<Legs>>| l.map_or(0, |l| lock(&l.legs).len());
+        assert_eq!(legs(s.voice(1, tone(), Arc::default(), false)), 2);
+        let spotify = s.voice(1, tone(), Arc::default(), true).unwrap();
+        assert_eq!(lock(&spotify.legs).len(), 1);
+        assert_eq!(legs(s.voice(9, tone(), Arc::default(), true)), 0);
+        // it goes, and another comes: still not for Spotify
+        drop(here);
+        assert_eq!(states(&s.check(20)), [(9, 1, "off")]);
+        let _again = desks.join(|_| ());
+        assert_eq!(states(&s.check(30)), [(9, 1, "ok")]);
+        assert_eq!(lock(&spotify.legs).len(), 1);
     }
 
     /// Requirements: RP-73.

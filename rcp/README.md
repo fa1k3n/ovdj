@@ -228,7 +228,7 @@ the server keeps it in its saved state.
 - `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
   `outputs = [{ name = "…", muted = true }, …]`; see "Sound outputs" below) and `mono`. Any number of channels:
   channel 3 and up work.
-- **The operator's headphones** (#90): one channel may have `headphones = true`. Give it an output of its own. It has one lane, `ch-1`, made by the server: `PLAY 9-1 clip SEEK ms PREVIEW` to hear a song, or `LOADBG`
+- **The operator's headphones** (#90): one channel may have `headphones = true`. Give it an output of its own, or none: then it is heard only at desks, over the network (see "Sound over the network"). It has one lane, `ch-1`, made by the server: `PLAY 9-1 clip SEEK ms PREVIEW` to hear a song, or `LOADBG`
   with `AUTO MIX` and `PLAY 9-1` to hear a transition; `CLEAR 9-1` for silence. `LANE ADD`, `SET` and `REMOVE` on it are
   `403`. The state has it as `headphones` (`{"channel":9,"lane":"9-1","layers":{…},…}`), apart from `channels`, and
   no game type or session holds it. A Spotify song plays there only while the arena has none.
@@ -364,6 +364,23 @@ With the bands come how loud the channel is (#109): `"lufs"`, its short-term lou
 K-weighting, ungated) to a tenth of a LUFS, and `"peak"`, the largest sample of the last 40 ms in dBFS. Both are null
 while nothing that is measured sounds: silence (below −70 LUFS), or Spotify, whose sound is never measured (its rules).
 The sides are measured as their mean, as for a song whose two sides are the same.
+
+### Sound over the network (#90)
+
+With `--sound` and a headphones channel, the web port also has `/sound`, a WebSocket of its own: a command never waits behind
+sound. `HELLO`'s reply says on which port (`"sound":5271`). A desk sends one text message, `{"token":"…"}`, its token from
+pairing, with full rights (on the server's own machine, and on a kit's own network, none is needed), and gets `{"ok":true}`, or `{"error":"not paired"}` and
+the end. From then on each message is binary: a kind (1 byte), a number (4 bytes, the low one first), and what it carries.
+
+| Kind | From | |
+|---|---|---|
+| 1 | server | the headphones' mix: packet *number*, its Opus (48 kHz, both sides, 20 ms) |
+| 2 | desk | packet *number* has come |
+
+A desk answers every packet. With 15 unanswered (300 ms) the server leaves packets out until it hears from the desk again, so what
+is heard is never far behind. A desk silent for 5 s is gone. The desks are one more output of the headphones' channel, `off`
+while none listens; when the last one leaves and no other output is there, what was listened to ends. **Spotify is never sent**:
+its rules do not let its sound be passed on. The connection is not encrypted (#148).
 
 ### Proposed additions to the spec: pairing
 

@@ -144,6 +144,12 @@ class Puckspin:
         self.headphones = True
 
     @keyword
+    def give_the_venue_headphones_on_desks(self):
+        """The server started next has headphones that are heard only over the network. Started with --sound it mixes them
+        for real; the arena's output is one that no computer has, so that nothing is ever heard here."""
+        self.headphones = "desks"
+
+    @keyword
     def restart_rcp_server_as_another_computer(self):
         """The server again, on this computer's own address on the network instead of 127.0.0.1: to it, a client that comes
         that way is on another computer, and must pair. Skips where there is no such address."""
@@ -184,8 +190,11 @@ class Puckspin:
         first = not os.path.exists(f"{self.tmp}/rcp-data")
         config = f"{self.tmp}/default.toml"
         with open(config, "w") as f:
-            f.write('[[channel]]\nid = 1\noutput = "default"\n\n[[channel]]\nid = 2\noutput = "default"\n')
-            if self.headphones:
+            out = "alsa_output.puckspin-test-none" if self.headphones == "desks" else "default"
+            f.write(f'[[channel]]\nid = 1\noutput = "{out}"\n\n[[channel]]\nid = 2\noutput = "{out}"\n')
+            if self.headphones == "desks":
+                f.write('\n[[channel]]\nid = 9\nheadphones = true\n')
+            elif self.headphones:
                 f.write('\n[[channel]]\nid = 9\noutput = "headphones"\nheadphones = true\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj"))
         args = [exe, "--config", config, "--listen", f"{self.host}:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
@@ -295,6 +304,8 @@ class Puckspin:
                    XDG_CONFIG_HOME=f"{self.tmp}/config", PUCKSPIN_PRESETS=f"{self.tmp}/presets", PUCKSPIN_STICKS=f"{self.tmp}/sticks", LANG="C.UTF-8")
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
         env.setdefault("PUCKSPIN_DECK_DEVICE", "fake")
+        # the headphones on this computer: played by the clock, never on a real output
+        env.setdefault("PUCKSPIN_SOUND", "null")
         log = open(f"{self.tmp}/client.log", "a")
         if not self.rcp_port:
             raise AssertionError("Start the RCP server (or the fake one) before the client")

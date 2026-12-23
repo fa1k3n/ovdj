@@ -159,6 +159,8 @@ pub enum Output {
     Missing,
     /// The device went away while running; tried again every 2 s.
     Lost,
+    /// Nobody is there to hear it now: the desks' output (#90) while none listens.
+    Off,
 }
 
 impl Output {
@@ -167,6 +169,7 @@ impl Output {
             Output::Ok => "ok",
             Output::Missing => "missing",
             Output::Lost => "lost",
+            Output::Off => "off",
         }
     }
 }

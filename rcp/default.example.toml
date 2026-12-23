@@ -45,8 +45,13 @@ origins = []
 #            A muted output stays open and plays silence; a screen can unmute it (MIXER 1 OUTPUT 2 MUTE OFF).
 #   headphones  true: this channel is the operator's headphones, not heard in the arena (one channel at most). On the
 #            screens every song gets a button to listen to it there first, and Announce, Stop music and Stop now leave
-#            it alone. It takes no lanes. The computer needs a second sound output for it, such as its headphone jack
-#            beside a USB sound card for the arena:
+#            it alone. It takes no lanes. It can be heard at a desk on another computer (Setup › Sound in Puckspin), over
+#            the network, and then needs no output here:
+#              [[channel]]
+#              id = 9
+#              headphones = true
+#            To hear it at this computer too, give it a second sound output, such as the headphone jack beside a USB
+#            sound card for the arena:
 #              [[channel]]
 #              id = 9
 #              output = "alsa_output.pci-0000_00_1f.3.analog-stereo"

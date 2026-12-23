@@ -2,6 +2,7 @@
 
 #include "automation.h"
 #include "spotifycatcher.h"
+#include "desksound.h"
 #include "rcpclient.h"
 #include "rcpcompleter.h"
 #include "landscape.h"
@@ -95,6 +96,9 @@ int main(int argc, char **argv) {
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &rcpViews, [&](const QString &u) { rcpViews.spotifyCode(u); });
     QObject::connect(&rcpViews, &RcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 
+    // the headphones on this computer, over the network (#90)
+    DeskSound deskSound(&rcp, &rcpGame, &settings);
+
     // the Stream Deck XL, driven from the In-game view on the same connection, when the setting is on (SD-11, SD-12)
     StreamDeck deck(&rcp, &rcpGame, &settings);
     QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
@@ -110,6 +114,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpCompletion", &completer);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpGame", &rcpGame);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpViews", &rcpViews);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "DeskSound", &deskSound);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Venues", &venues);
     qmlRegisterType<SoundLandscape>("Puckspin.Core", 1, 0, "SoundLandscape");
