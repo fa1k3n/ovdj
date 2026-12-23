@@ -87,15 +87,15 @@ RcpPress {
         }
     }
 
-    // what is next on it, in the headphones (#90): over the pad's own press
-    RcpEar {
+    // what is next on it is in the headphones (#90, #215): a sign, not a button
+    Rectangle {
         id: ear
-        objectName: "rcp-pad-ear-" + pad.addr
+        objectName: "rcp-pad-heard-" + pad.addr
         z: 11
+        visible: RcpGame.headphones.from === pad.addr
         anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 9
-        shown: pad.st !== "empty" || on
-        on: RcpGame.headphones.from === pad.addr
-        onClicked: RcpGame.hearPad(pad.addr)
+        width: 30; height: 30; radius: 15; color: RcpLook.pfl
+        RcpIcon { anchors.centerIn: parent; size: 17; stroke: 2; name: "headphones"; color: RcpLook.onpfl }
     }
 
     Item {

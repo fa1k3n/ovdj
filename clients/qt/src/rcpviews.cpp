@@ -749,8 +749,13 @@ void RcpViews::removeAlone(const QString &addr, int entry) {
 void RcpViews::listen(const QString &addr, int entry, double sec) {
     if (entry < 1)
         return;
-    if (!m_game->ear().isEmpty())
+    // What is in the headphones stays there when its line is moved, also with their button off since (#215): the arena never
+    // gets it by that. The other way round, the arena's ends first.
+    if (m_game->listening() || m_game->headphones().value("from") == addr) {
+        if (!previewClip(lane(addr)).isEmpty())
+            send(QString("STOP %1").arg(addr), "Stop preview");
         return m_game->hear(addr, entry, sec < 0 ? -1 : qRound64(sec * 1000));
+    }
     QString c = QString("PLAY %1 PREVIEW PLAN %2").arg(addr).arg(entry);
     if (sec >= 0)
         c += QString(" SEEK %1").arg(qRound64(sec * 1000));

@@ -252,6 +252,21 @@ private slots:
         QTRY_COMPARE(fake->commands().filter("CLEAR PFL").size(), 2);
         dev->press(1, true);
         QVERIFY(gotCommand("PLAY 1-50"));
+        dev->press(1, false);
+        // the headphones button of the screen is the deck's too, and the key held is the screen's
+        const auto sent = [&](const QString &c) { return fake->commands().count(c); };
+        const auto real = sent("PLAY 1-50"), heard = sent("PLAY PFL");
+        game->setListening(true);
+        QTRY_COMPARE(face(Deck::Announce).sub, QString("Press a shortcut"));
+        dev->press(1, true);
+        dev->press(1, false);
+        QTRY_COMPARE(sent("PLAY PFL"), heard + 1);
+        QCOMPARE(sent("PLAY 1-50"), real);
+        game->setListening(false);
+        dev->press(Deck::Announce, true);
+        QVERIFY(game->listening());
+        deck->setEnabled(false); // unplugged while it is held
+        QVERIFY(!game->listening());
     }
 
     /// SD-20: Announce lowers the music while its key is down and brings it back when let go, also for
