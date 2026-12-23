@@ -104,7 +104,7 @@ linger to run without a login:
 
 Without linger, systemd stops the server, and the music, when the user logs out. Spotify also needs Firefox,
 `pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them. Spotify runs on Linux only so
-far. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
+far; elsewhere Setup says that it is off. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
 `spotify/src/browser.rs`).
 
 On a tablet the web screen can be an app: open it, then Share › Add to Home Screen in Safari, or Install in Chrome. The app
@@ -132,16 +132,23 @@ A portable kit to lend to others, with its own Wi-Fi and sample songs, is the pa
 
 ## On Windows
 
-Puckspin, the desk, runs on Windows 10 and 11; OV DJ, the box, runs on another computer. The installer,
-`puckspin-…-windows-x64.exe`, is in the [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly). It needs no
-administrator. It is not signed, so SmartScreen warns: press More info, then Run anyway. Then set the box's address in
-Setup › Server.
+Puckspin, the desk, and OV DJ, the box, run on Windows 10 and 11. The installer, `puckspin-…-windows-x64.exe`, is in the
+[nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly) and asks which of them to install: both on this
+computer, only the desk (then set the box's address in Setup › Server), or only the box. It is not signed, so SmartScreen
+warns: press More info, then Run anyway. It needs no administrator; installed for everybody it can also open the firewall for
+the box on private networks (TCP 5270 and 5271).
 
-The settings are in `%APPDATA%\puckspin` and the presets in `Documents\Puckspin`; both stay when Puckspin is removed. A Stream
-Deck works here only while Elgato's Stream Deck app is closed.
+OV DJ is an icon in the tray, and starts with Windows if you want. Its menu opens the web screen (http://localhost:5271/), the
+setup, the log (with the PIN for pairing), and restarts or quits it. It plays the Music folder to the default sound output. To
+change that, or to let screens on other computers in (`address = "0.0.0.0"`), pick Change the setup…, save, then Restart.
+Spotify does not play on Windows yet.
 
-To build it: `packaging\windows\build.cmd C:\Qt\6.10.3\msvc2022_64`, with Visual Studio's C++ tools, CMake, Ninja, Inno Setup 6
-and Qt.
+The settings are in `%APPDATA%\puckspin`, the presets in `Documents\Puckspin`, and the box's setup, state and log in
+`%APPDATA%\ovdj`; they stay when the programs are removed. A Stream Deck works here only while Elgato's Stream Deck app is
+closed.
+
+To build it: `packaging\windows\build.cmd C:\Qt\6.10.3\msvc2022_64`, with Visual Studio's C++ tools, CMake, Ninja, Rust,
+Inno Setup 6 and Qt.
 
 ## On the laptop (development)
 

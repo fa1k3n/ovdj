@@ -70,6 +70,7 @@ async fn main() -> std::io::Result<()> {
     let (mut config_file, mut media_dir, mut data_dir, mut listen, mut ws, mut sound) = (None, None, None, None, None, false);
     let (mut ovr, mut game, mut web) = (false, None, None::<PathBuf>);
     let mut sp = Sp::default();
+    let mut with_stdin = false;
     // the files of the old name, once (#136)
     for m in rcp::config::move_old_name() {
         eprintln!("moved {m} (RinkDJ is now OV DJ)");
@@ -91,6 +92,8 @@ async fn main() -> std::io::Result<()> {
             "--spotify-sim" => sp.sim = true,
             "--spotify-client-id" => sp.client_id = Some(value()),
             "--spotify-window" => sp.window = true,
+            // for the tray program on Windows (#144), which has no SIGTERM to send: not in the help
+            "--stop-with-stdin" => with_stdin = true,
             _ => exit_help(),
         }
     }
@@ -363,6 +366,7 @@ async fn main() -> std::io::Result<()> {
     let r = tokio::select! {
         r = serve_with(shared.clone(), tcp, wsl, web, more) => r,
         _ = told_to_stop() => Ok(()),
+        _ = stdin_closed(), if with_stdin => Ok(()),
     };
     shared
         .act(|hub, _| {
@@ -373,6 +377,16 @@ async fn main() -> std::io::Result<()> {
     // The Spotify player's browser and its tap go with the server.
     shutdown(spotify);
     r
+}
+
+/// Whoever started the server let go of its input, or is gone. On a thread of its own, as a read cannot be taken back.
+async fn stdin_closed() {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+        let _ = tx.send(());
+    });
+    let _ = rx.await;
 }
 
 /// Ctrl-C, or the system's word to stop (`systemctl stop`, a shutdown): the state is written and the player's browser goes.
