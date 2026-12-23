@@ -30,9 +30,9 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use crate::core::{Anchors, Audio, Curve, Shape, anchored};
-use crate::line::{GAIN_MAX, GAIN_MIN};
 use crate::grid::Meet;
 use crate::line::{Addr, MixerProp};
+use crate::line::{GAIN_MAX, GAIN_MIN};
 use crate::spectrum;
 
 /// Clip names to files: the media scanner's index (`MediaIndex`), or [`Folder`] without it.
@@ -1446,7 +1446,7 @@ mod tests {
         s.apply(&Audio::Gain { clip: "goals/a".into(), db: Some(-3.0) }, 0);
         s.apply(&Audio::Levels { clip: "goals/a".into(), points: vec![(0, 0.0), (10_000, -10.0)] }, 0);
         s.apply(&Audio::Start { lane: Addr { channel: 1, layer: Some(60) }, clip: "goals/a".into(), from: 5_000, fade_in: 0 }, 0);
-        let db = 20.0 * s.device.opened.last().unwrap().log10();
+        let db = 20.0 * catch_up(&s.device.gains, 1, 10).log10();
         assert!((db + 8.0).abs() < 0.05, "-3 dB of its own and -5 dB of the place: {db}");
     }
 
