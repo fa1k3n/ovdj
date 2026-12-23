@@ -283,7 +283,9 @@ impl Spotify {
         if let Some(id) = &self.opts.client_id {
             return Ok((id.clone(), webapi::SCOPES));
         }
-        Err(format!("{PRODUCT} needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start ovdj-engine once with --spotify-client-id <its Client ID>."))
+        Err(format!(
+            "{PRODUCT} needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start ovdj-engine once with --spotify-client-id <its Client ID>."
+        ))
     }
 
     async fn logged_in(self: Arc<Self>, client_id: String, t: oauth2::basic::BasicTokenResponse) {

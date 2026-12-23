@@ -32,7 +32,8 @@ use tokio::net::TcpListener;
 /// How long the server waits for the media folder to be read before it listens.
 const READ_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
 
-const HELP: &str = "ovdj-engine [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
+const HELP: &str =
+    "ovdj-engine [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
 ovdj-engine --list-outputs
   --config  the venue instead of ~/.config/ovdj/default.toml (see default.example.toml); the options below
