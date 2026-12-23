@@ -144,11 +144,11 @@ assert.equal(laneSound(null), null);
 assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
 assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
 assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
-// RW-05: the pads get 52 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+// RW-05: the pads get 44 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
 assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
 assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
 assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
-assert.deepEqual(padLayout(100, 5), { height: 5 * 52 + 4 * 12, low: true }, 'no lower: they scroll');
+assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 12, low: true }, 'no lower: they scroll');
 assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
 assert.equal(sheetDefaultHeight(816), 300);

@@ -69,6 +69,7 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), w);
       const gap = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - Math.min(innerWidth < 600 ? document.getElementById('padcol').getBoundingClientRect().bottom : 1e9, Math.max(...[...document.querySelectorAll('.pad')].map(p => p.getBoundingClientRect().bottom))));
       assert.ok(gap >= 6, `the shortcuts touch the Game sheet: ${gap}`);
+      if (w >= 600) assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.pad b')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)), [], 'no name is cut');
       const apart = await page.evaluate(() => { const a = document.getElementById('score').getBoundingClientRect(), b = document.querySelector('.right').getBoundingClientRect(); return b.left - a.right; });
       assert.ok(apart >= 0, `the score runs into the corner: ${apart}`);
       await shot(page, name);

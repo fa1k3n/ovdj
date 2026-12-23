@@ -289,10 +289,10 @@ function removeFromLane(lane, n) { return `CLEAR ${lane} ${n}`; }
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
 
 /**
- * The pads get 52 to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
+ * The pads get 44 (what a finger hits) to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
  * `rows`: how many rows of pads. Gives the grid's height, and whether the pads are low: icon and name on a line.
  */
-const PAD_PHONE = 84, PAD_MIN = 52, PAD_MAX = 245, PAD_GAP = 12, PAD_LOW = 100;
+const PAD_PHONE = 84, PAD_MIN = 44, PAD_MAX = 245, PAD_GAP = 12, PAD_LOW = 100;
 function padLayout(h, rows, phone = false) {
   const of = row => rows * row + (rows - 1) * PAD_GAP;
   const height = Math.max(of(phone ? PAD_PHONE : PAD_MIN), Math.min(of(PAD_MAX), h));

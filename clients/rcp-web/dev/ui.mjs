@@ -457,13 +457,13 @@ try {
     return { col: col.clientHeight, pads: pads.getBoundingClientRect().height, rows: getComputedStyle(pads).gridTemplateRows.split(' ').length, low: pads.classList.contains('low'),
       n: pads.children.length, ann: document.getElementById('ann').getBoundingClientRect().height };
   });
-  await check('RW-05 every lane is a pad; low rows when there are many, never under 52 px; the pads and Announce are capped', async () => {
+  await check('RW-05 every lane is a pad; low rows when there are many, never under 44 px; the pads and Announce are capped', async () => {
     for (const [w, h, mode] of [[1456, 816, 'open'], [1456, 816, 'collapsed'], [1366, 768, 'open'], [1366, 768, 'collapsed'], [1920, 1080, 'open'], [1920, 1080, 'collapsed']]) {
       await page.setViewportSize({ width: w, height: h });
       await page.click(`#dock [data-size=${mode}]`); await sleep(230);
       const c = await padCheck(), row = (c.pads - (c.rows - 1) * 12) / c.rows;
       assert.equal(c.n, 16, 'the music and the sound effects');
-      assert.ok(row >= 51.5 && row <= 246, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
+      assert.ok(row >= 43.5 && row <= 246, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
       assert.equal(c.low, row < 100, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
       assert.ok(c.ann <= Math.max(110, c.pads) + 1, `${w}×${h} ${mode}: Announce no taller than the pads`);
       await shot(`pads-${w}x${h}-${mode}`);
