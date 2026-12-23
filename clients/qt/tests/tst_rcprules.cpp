@@ -117,6 +117,11 @@ private slots:
         // its own crossfade at a transition
         const QJsonObject on = J(R"({"auto":true,"mix":3000,"background":{"clip":"b","place":1},"waiting":[{"clip":"c","place":2}]})");
         QCOMPARE(hearJoinCommands("PFL", on, 2, length), QStringList({"CLEAR PFL", "LOADBG PFL b SEEK 61000 LENGTH 9000", "LOADBG PFL c SEEK 0 LENGTH 9000 AUTO MIX 3000", "PLAY PFL"}));
+        // one that goes over to another shortcut does so after its mix: no more is heard, and there is no such transition (#220)
+        QJsonObject over = by, joined = on;
+        over["then"] = joined["then"] = J(R"({"lane":"1-60","mix":4000})");
+        QCOMPARE(hearCommands("PFL", over, 1, -1), QStringList({"CLEAR PFL", "LOADBG PFL b SEEK 0", "PLAY PFL"}));
+        QVERIFY(hearJoinCommands("PFL", joined, 2, length).isEmpty());
     }
 
     void padTaps() {

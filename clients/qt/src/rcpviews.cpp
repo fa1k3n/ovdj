@@ -168,6 +168,7 @@ void RcpViews::build() {
                            {"color", color},
                            {"pad", isPreset(r.lane)},
                            {"auto", r.lane.value("auto").toBool()},
+                           {"goesOn", goesOn(r.lane)},
                            {"loop", r.lane.value("loop").toBool()},
                            {"shuffle", r.lane.value("shuffle").toBool()},
                            {"paused", fg.value("paused").toBool()},

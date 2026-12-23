@@ -1074,6 +1074,7 @@ private slots:
         home["then"] = QJsonObject{{"lane", "1-20"}, {"beat", 16}};
         home["match"] = "TEMPO";
         home["with"] = QJsonArray{"2-20"};
+        home["auto"] = true;
         layers["60"] = home;
         one["layers"] = layers;
         fake->channels["1"] = one;
@@ -1086,6 +1087,8 @@ private slots:
         QCOMPARE(t.value("n").toInt(), 16);
         QVERIFY(t.value("says").toString().endsWith("a crossfade: tempos too far apart"));
         QCOMPARE(laneOf("1-60").value("with").toStringList(), QStringList{"2-20"});
+        // AUTO is on, but the other one comes when a song ends
+        QVERIFY(laneOf("1-60").value("auto").toBool() && !laneOf("1-60").value("goesOn").toBool());
         // one more is added to those there
         types->setWith("1-60", "1-20", true);
         QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20 1-20"));

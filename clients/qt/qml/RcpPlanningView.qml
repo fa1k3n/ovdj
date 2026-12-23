@@ -387,8 +387,8 @@ Item {
                         visible: v.naming !== lane.s.addr
                         x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: dense ? 0 : 1
                         readonly property bool dense: !!lane.s.sounds && v.laneH < 88 // a line more in a low lane
-                        Txt { width: parent.width - (goes.visible ? 28 : 20); text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong
-                              LaneThen { id: goes; objectName: "plan-" + lane.s.addr + "-then"; then: lane.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
+                        Txt { width: parent.width - (hands.visible ? 28 : 20); text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong
+                              LaneThen { id: hands; objectName: "plan-" + lane.s.addr + "-then"; then: lane.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
                         PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; most: 121
                                       readonly property string rest: (RcpGame.tick, lane.s, RcpViews.laneLeft(lane.s.addr))
                                       text: (lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "")
@@ -402,10 +402,10 @@ Item {
                               visible: !lane.s.sounds || !tight || asked
                               readonly property string span: (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, !roomy))
                               // what the switch under the mouse does, else how long the lane is and what is left (#135)
-                              text: goes.over ? (lane.s.auto ? qsTr("Plays on by itself") : qsTr("Each song waits for a press")) : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                              text: goes.over ? (lane.s.goesOn ? qsTr("Plays on by itself") : lane.s.auto ? qsTr("Goes over to %1").arg(lane.s.then.name) : qsTr("Each song waits for a press")) : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (lane.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
-                                  : lane.s.auto && (!span || head.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty") }
+                                  : lane.s.goesOn && (!span || head.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty") }
                         Item { visible: modes.visible && !parent.dense; width: 1; height: 2 }
                         Row {
                             id: modes

@@ -81,6 +81,15 @@ The Set List Shows Where A Lane Goes Over To
     Text Should Be    plan-1-60-then    Break music
     Should Not Be Visible    plan-1-50-then
     Take Screenshot    hand-over-setlist
+    # AUTO does not make it play its own next song: the other one comes
+    The Box Gets    LANE SET 1-60 AUTO ON
+    Item Property Should Be    plan-1-60-auto    on    true
+    Click    plan-view-timeline
+    Text Should Be    tl-1-60-then    Break music
+    Text Should Be    tl-1-60-gap-0    next\npress
+    The Box Gets    LANE SET 1-60 AUTO OFF
+    Item Property Should Be    tl-1-60-auto    on    false
+    Click    plan-view-covers
 
 The Deck Has A Key For It And Its Editor Lists The Lanes
     [Tags]    SD-29    SD-30
