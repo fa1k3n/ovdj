@@ -90,8 +90,6 @@ sound PFL 1 ok
 < 401 PLAY ERROR
 > PLAY PFL goals/rock SEEK 90000
 < 403 PLAY ERROR
-> PLAY PFL goals/rock ALONGSIDE
-< 403 PLAY ERROR
 # A transition: the end of one song and the start of the next, with the crossfade between them.
 >> CLEAR PFL
 >> LOADBG PFL goals/glory SEEK 50000 LENGTH 10000

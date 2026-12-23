@@ -26,11 +26,10 @@ Item {
     readonly property int tall: AppSettings.laneHeight
     readonly property int inner: tall - 54 // a song's
     function size(px) {
-        const was = tall + col.spacing
+        const i = opened, was = groups.base.tops[i] || 0, all = Math.max(1, groups.base.height), y = was - rows.contentY, high = tall
         AppSettings.laneHeight = Math.round(px)
         // the lane that is chosen stays where it is, when it is in sight; else the one in the middle
-        const now = tall + col.spacing, i = pads.findIndex(l => l.addr === opened), y = i * was - rows.contentY
-        const to = y > -was / 2 && y < rows.height - was / 2 ? i * now - Math.max(0, y) : (rows.contentY + rows.height / 2) * now / was - rows.height / 2
+        const to = y > -high / 2 && y < rows.height - high / 2 ? (groups.base.tops[i] || 0) - Math.max(0, y) : (rows.contentY + rows.height / 2) * groups.base.height / all - rows.height / 2
         rows.contentY = Math.max(0, Math.min(Math.max(0, rows.contentHeight - rows.height), to))
     }
 
@@ -430,6 +429,8 @@ Item {
         x: t.drawer; width: parent.width - x
         clip: true
         contentHeight: col.height
+        LaneGroups { id: groups; groups: RcpViews.groups; rowH: t.tall; space: 5; top: 20
+                     lifted: t.lifted && !t.binned ? { addr: t.lifted.s.addr, dy: t.lifted.dy } : null }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         // where the lane in the hand lands
@@ -437,14 +438,23 @@ Item {
             objectName: "tl-lane-ghost"
             visible: !!t.lifted
             width: col.width; height: t.tall; radius: 12
-            y: t.lifted ? (t.lifted.index + t.lifted.by) * (t.tall + col.spacing) : 0
+            y: t.lifted ? groups.y(t.lifted.s.addr) : 0
             color: t.lifted ? Rink.mix(t.lifted.tint, RcpLook.bg, .18) : "transparent"
             border.width: 2; border.color: t.lifted ? Rink.mix(t.lifted.tint, RcpLook.bg, .6) : "transparent"
         }
-        Column {
+        Item {
             id: col
             width: rows.width - (rows.contentHeight > rows.height + 1 ? 14 : 0)
-            spacing: 5
+            height: groups.now.height
+            Txt { objectName: "tl-rule"; visible: Rcp.connected; height: 20; px: 13; color: Rink.mute; text: qsTr("Lanes in the same group take turns. Groups play together.") }
+            Repeater {
+                model: Rows { of: RcpViews.groups.length }
+                GroupHead { required property int index
+                    named: "tl"; group: RcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                    y: groups.now.heads[index] || 0; width: col.width; lit: !!groups.landing && groups.landing.ch === group.ch
+                    adds: index ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
+                    onAdd: GameTypes.addLane(group.ch, qsTr("New lane")) }
+            }
             Repeater {
                 id: lanes
                 model: Rows { of: t.pads.length }
@@ -516,7 +526,7 @@ Item {
                         width: 134; height: parent.height
                         view: t; lane: parent; column: col
                         onTapped: { t.player.open = row.s.addr; t.forceActiveFocus() }
-                        onMoved: by => GameTypes.movePad(row.s.addr, by)
+                        onPlaced: (ch, at) => GameTypes.placeLane(row.s.addr, ch, at)
                         onThrown: t.thrown(row.s.addr)
                         onDoubleClicked: { t.written = row.s.name; t.naming = row.s.addr }
                     }
@@ -524,13 +534,12 @@ Item {
                     property var grip: null // what it is held by
                     readonly property bool carried: t.lifted === row
                     property real dy: 0
-                    readonly property int by: t.binned ? 0 : Math.max(-index, Math.min(t.pads.length - 1 - index, Math.round(dy / (height + col.spacing))))
+                    readonly property real own: groups.base.tops[s.addr] || 0
+                    readonly property var landing: carried ? groups.landing : null
+                    y: own
                     z: carried ? 10 : 0
                     opacity: !carried ? 1 : t.binned ? .3 : .9
-                    readonly property real aside: {
-                        const l = t.lifted, step = height + col.spacing
-                        return !l || l === row ? 0 : index > l.index && index <= l.index + l.by ? -step : index < l.index && index >= l.index + l.by ? step : 0
-                    }
+                    readonly property real aside: carried ? 0 : groups.y(s.addr) - own
                     transform: Translate { y: row.dy + row.slide }
                     property real slide: aside
                     Behavior on slide { enabled: !!t.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
@@ -619,7 +628,7 @@ Item {
                             width: Math.max(strip.width, strip.contentWidth); height: strip.height
                             view: t; lane: row; column: col; songs: strip
                             onTapped: { t.player.open = row.s.addr; t.sel = null; t.forceActiveFocus() }
-                            onMoved: by => GameTypes.movePad(row.s.addr, by)
+                            onPlaced: (ch, at) => GameTypes.placeLane(row.s.addr, ch, at)
                             onThrown: t.thrown(row.s.addr)
                         }
                         Txt { visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }

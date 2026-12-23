@@ -4,9 +4,9 @@
 // the duck of the last MIXER event, where each song is). The lane pads follow the web screen's rules
 // (clients/rcp-web/app.js); the commands are RcpRules'.
 //
-//  0  1  2  3  4  5  6  7    lane pads (every lane but the sound-effect pads), by channel, the highest layer first
+//  0  1  2  3  4  5  6  7    lane pads, by channel, the highest layer first
 //  8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | · | Stop now
-// 16 … 31                    more lane pads, then the sound-effect pads (lanes set PAD ON)
+// 16 … 31                    more lane pads
 //
 // That is the standard layout of 8 × 4 keys. The keys are a grid of columns and rows (#139), and what each does is set
 // in Setup's deck editor (a Binding): a View says which.
@@ -78,8 +78,6 @@ struct Lane {
     /// Played, newest first.
     QStringList played;
     std::optional<QString> color, icon;
-    /// PAD ON: a sound-effect pad.
-    bool pad = false;
     /// The lane as the server gave it.
     QJsonObject json;
 
@@ -87,8 +85,6 @@ struct Lane {
     LaneState state() const;
     /// The song the pad shows: the one sounding, paused or covered, else the cue (or the first waiting).
     QString clip() const;
-    /// A sound-effect pad's one sound: its cue, else the last it played, else what it plays.
-    QString presetClip() const;
 };
 
 /// The server's state as far as the deck shows it.
@@ -128,9 +124,8 @@ struct Model {
 const QList<Model> &models();
 /// The model by id; the XL for one not known.
 const Model &model(const QString &id);
-/// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "sfx": the lane pads that did not fit,
-/// then the sound-effect pads; "commands": RCP lines of one's own.
-inline const QStringList Fns{"",         "pad",       "sfx",      "stop-music", "stop-now", "pause",
+/// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "commands": RCP lines of one's own.
+inline const QStringList Fns{"",         "pad",       "stop-music", "stop-now", "pause",
                              "announce", "now-lane", "now-title", "now-left",   "commands", "headphones", "hand-over"};
 /// A function in words, for the editor.
 QString fnName(const QString &fn);
@@ -180,7 +175,7 @@ struct View {
 /// Keys of the standard layout of 8 × 4.
 enum Key {
     StopMusic = 8, Pause = 9, Announce = 10, NowLane = 11, NowTitle = 12, NowLeft = 13, StopNow = 15,
-    /// The first of the keys with more lane pads, then the sound-effect pads.
+    /// The first of the keys with more lane pads.
     More = 16,
 };
 
@@ -197,7 +192,6 @@ QStringList action(const View &v, int key);
 /// A lane key's pictogram and colour: the lane's own, else picked by its name.
 QPair<QString, QString> look(const Lane &l);
 QPair<QString, QString> laneLook(const QString &name);
-QPair<QString, QString> presetLook(const QString &name);
 /// The keys, row by row, left to right, as many as the layout has.
 QList<Face> faces(const View &v);
 

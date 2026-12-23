@@ -61,7 +61,7 @@ sound 1 2 ok
 < 201 INFO OK
 <~ {"foreground":{"clip":"goals/ours","position":10000},"background":null}
 [tablet]
->> PLAY 2-10 sfx/crowd ALONGSIDE
+>> PLAY 2-10 sfx/crowd
 @ +4500
 # Both desks stop it: the second finds the music playing, and stops nothing.
 > STOP 1-60 MIX 800

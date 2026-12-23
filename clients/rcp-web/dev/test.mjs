@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, alongside, isPreset, nextUp, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer } = createRequire(import.meta.url)('../app.js');
 
 // RW-04: what a press plays, past the songs whose files are gone (#217).
@@ -67,17 +67,10 @@ assert.deepEqual(announceCommands(chans, 20), ['MIXER 1 DUCK 0.20 300', 'MIXER 2
 assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked channel counts');
 assert.deepEqual(announceCommands({ 1: { duck: 1 }, 2: { duck: 0.2 } }, 20), ['MIXER 1 DUCK 1.0 800', 'MIXER 2 DUCK 1.0 800']);
 // A tap on a playing pad stops it; on a covered, paused, cued or empty pad it plays.
-const crowd = { name: 'Crowd SFX', pad: true };
-assert.equal(padCommand('playing', '2-10', crowd), 'STOP 2-10 MIX 800');
+assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
 assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Stop music does');
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
-// RW-24 A sound-effect lane (PAD ON, #49) plays ALONGSIDE: it mixes with what sounds instead of covering it. The
-// channel says nothing any more: a lane on channel 2 without PAD covers as any other, one on channel 1 with it mixes.
-for (const st of ['cued', 'empty']) assert.equal(padCommand(st, '2-10', crowd), 'PLAY 2-10 ALONGSIDE');
-assert.equal(padCommand('cued', '2-10', { name: 'Crowd SFX' }), 'PLAY 2-10');
-assert.equal(padCommand('cued', '1-70', { name: 'Horn', pad: true }), 'PLAY 1-70 ALONGSIDE');
-assert.equal(alongside({ name: 'Home goal' }), '');
-assert.equal(alongside(undefined), '');
+assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
 
 // RW-34 Hand over (#220): which lane goes over to another at a press, and what is said of how.
 {
@@ -120,23 +113,19 @@ for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-2
 assert.deepEqual(stopNowCommands(playing), ['STOP 1-20 MIX 0', 'STOP 1-60 MIX 0', 'STOP 1-100 MIX 0', 'STOP 2-10 MIX 0', 'STOP 2-20 MIX 0']);
 assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), []);
 
-// RW-06, RW-24: sound-effect pads are the lanes set PAD ON (#49), on any channel.
-assert.ok(isPreset({ pad: true }) && isPreset(crowd));
-assert.ok(!isPreset({ name: 'Home goal' }) && !isPreset(null) && !isPreset({ pad: false }));
-// A new one goes on the channel of the sound effects there are, 10 above its highest lane (at least 20), else on the
-// last channel.
-assert.equal(nextPresetAddr({ 1: { layers: { 10: {}, 60: {} } }, 2: { layers: { 10: { pad: true } } } }), '2-20');
-assert.equal(nextPresetAddr({ 1: { layers: { 10: {}, 70: { pad: true } } }, 2: { layers: {} } }), '1-80');
-assert.equal(nextPresetAddr({ 1: { layers: { 10: {} } }, 2: { layers: { 10: {}, 20: {}, 40: { pad: true } } } }), '2-50');
-assert.equal(nextPresetAddr({ 1: { layers: {} } }), '1-20');
-assert.equal(nextPresetAddr({}), null);
+// RW-24 (#264): the channels are the groups; a new sound effect goes in the second, over the lanes there.
+assert.deepEqual(groupsOf({ 10: {}, 2: { name: 'Effects' }, 1: { name: 'Music' } }), [{ ch: 1, name: 'Music' }, { ch: 2, name: 'Effects' }, { ch: 10, name: 'Channel 10' }]);
+assert.deepEqual(groupsOf(undefined), []);
+assert.equal(nextEffectAddr({ 1: { layers: { 60: {} } }, 2: { layers: { 10: {}, 40: {} } } }), '2-50');
+assert.equal(nextEffectAddr({ 1: {}, 3: {} }), '3-10');
+assert.equal(nextEffectAddr({ 1: { layers: { 10: {} } } }), null, 'one group: no place for them');
 
 // RW-22 Game types (#49): the preview from the server's GAMETYPE CHECK answer, a file name to save as, a refusal's reason.
-const gt = { name: 'F10 poolspel', description: 'Pool play', lanes: [{ lane: '1-20', name: 'Match music', icon: 'music', color: '#a99cf0' }, { lane: '1-40', name: 'Signal', pad: true }] };
+const gt = { name: 'F10 poolspel', description: 'Pool play', lanes: [{ lane: '1-20', name: 'Match music', icon: 'music', color: '#a99cf0' }, { lane: '1-40', name: 'Signal'}] };
 const plan = { name: 'F10 poolspel', description: 'Pool play', added: [{ lane: '1-40', name: 'Signal' }], replaced: [{ lane: '1-20', name: 'Match music', was: 'Break music' }],
   removed: [{ lane: '1-60', name: 'Home goal' }], missing: [{ lane: '1-20', clip: 'pause/organ' }], playing: [] };
 assert.deepEqual(gameTypePreview(gt, plan), { name: 'F10 poolspel', description: 'Pool play',
-  after: [{ name: 'Match music', icon: 'music', color: '#a99cf0', pad: false }, { name: 'Signal', icon: null, color: null, pad: true }],
+  after: [{ name: 'Match music', icon: 'music', color: '#a99cf0' }, { name: 'Signal', icon: null, color: null}],
   gone: ['1-60', '1-20'], missing: ['Match music: pause/organ'], mustStop: false });
 assert.equal(gameTypePreview(gt, { ...plan, playing: ['1-60'] }).mustStop, true, 'the music must stop first');
 assert.deepEqual(gameTypePreview(gt, { ...plan, replaced: [{ lane: '1-20', name: 'Match music', was: 'Match music' }] }).gone, ['1-60'], 'the same pad again is not gone');
@@ -145,29 +134,22 @@ assert.equal(gameTypeFile('  '), 'game-type.json');
 assert.equal(refusalReason({ code: 403, text: 'GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"' }),
   'lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"');
 assert.equal(refusalReason({ code: 401, text: 'GAMETYPE ERROR channel 3 is not in this server\'s setup (default.toml)' }), 'channel 3 is not in this server\'s setup (default.toml)');
-// A preset plays its one sound by name (so the cue stays) and ALONGSIDE (a horn over the cheer): its cue, else the
-// last it played (Played is newest first); a tap while it plays stops it.
-assert.equal(presetCommand({ background: { clip: 'sfx/goal-horn' }, played: [] }, '2-20'), 'PLAY 2-20 sfx/goal-horn ALONGSIDE');
-assert.equal(presetCommand({ background: null, played: [{ clip: 'sfx/air horn' }, { clip: 'sfx/a' }] }, '2-30'), 'PLAY 2-30 "sfx/air horn" ALONGSIDE');
-assert.equal(presetCommand({ foreground: { clip: 'sfx/a', paused: false }, background: { clip: 'sfx/a' } }, '2-20'), 'STOP 2-20 MIX 800');
-assert.equal(presetCommand({ background: null, played: [] }, '2-20'), null, 'no sound: nothing to send');
-assert.equal(presetClip(null), null);
+// RW-07 The sound of a sound effect: its cue, else the last it played (Played is newest first), else what plays.
+assert.equal(laneSound({ background: { clip: 'sfx/goal-horn' }, played: [{ clip: 'sfx/a' }] }), 'sfx/goal-horn');
+assert.equal(laneSound({ background: null, played: [{ clip: 'sfx/air horn' }, { clip: 'sfx/a' }] }), 'sfx/air horn');
+assert.equal(laneSound({ foreground: { clip: 'sfx/a' } }), 'sfx/a');
+assert.equal(laneSound(null), null);
 // RW-08: every lane operation in one place.
 // #36: LOADBG adds to a lane (no QUEUE); CLEAR lane n takes entry n off (1 is the cue); REPLACE swaps the cue.
 assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
 assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
 assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
-// RW-05: slot pads 130–245 px a row; the preset row (54 px) only when the slot pads keep 130 px.
-let L = padLayout(300, 984, 2, 6);
-assert.deepEqual([L.show, L.slotH], [false, 272 + 0 + 28], 'no room: slot pads take it all');
-L = padLayout(2 * 130 + 12 + 12 + 54, 984, 2, 6);
-assert.deepEqual([L.show, L.slotH, L.across], [true, 272, 6], 'just room');
-L = padLayout(2 * 130 + 12 + 12 + 53, 984, 2, 6);
-assert.equal(L.show, false, 'one px short');
-L = padLayout(1000, 1448, 2, 9);
-assert.deepEqual([L.show, L.slotH, L.across], [true, 2 * 245 + 12, 9], 'capped at 245 px a row');
-assert.equal(padLayout(1000, 500, 2, 3).across, 4, 'at least 4 across');
-assert.equal(padLayout(1000, 984, 2, 0).show, false, 'no presets: no row');
+// RW-05: the pads get 52 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
+assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
+assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
+assert.deepEqual(padLayout(100, 5), { height: 5 * 52 + 4 * 12, low: true }, 'no lower: they scroll');
+assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
 assert.equal(sheetDefaultHeight(816), 300);
 assert.equal(sheetDefaultHeight(768), 254);
@@ -239,4 +221,4 @@ assert.equal(laneTime({ background: null, waiting: [], played: [], time: { total
 assert.equal(laneTime(timed({ total: 60000, left: 60000 }, { foreground: { clip: 'x', preview: true } })), '3 songs · 1:00', 'one only listened to is not one more');
 assert.deepEqual([{ clip: 'x' }, { clip: 'x', paused: true }, { clip: 'x', preview: true }].map(foreground => laneRuns({ foreground })), [true, false, false]);
 assert.deepEqual([laneRuns({ foreground: null, delay: 500 }), laneRuns({ foreground: null, delay: null }), laneRuns({ foreground: null })], [true, false, false]);
-console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, presets, pad layout, line-ups, standby output, teams ok');
+console.log('rcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams ok');

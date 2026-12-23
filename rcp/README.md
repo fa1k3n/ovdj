@@ -105,7 +105,7 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 
 - A covered song plays on while it fades out, and goes on from where it fell silent: that is the `position` in `SUSPEND`, and
   in `PAUSE` for a song that `STOP … MIX` holds. `RESUME` has `"paused":true` when the song comes back paused, and
-  `"alongside":true` when it plays alongside.
+  `"alongside":true` when a press started it with others of its group (`WITH`).
 - `PAUSE` and `RESUME` say what they want: `PAUSE` of a paused lane and `RESUME` of a playing one answer `202`
   and change nothing (no event). Two screens pressing Pause at once cannot cancel out, as a toggle would.
 - **Stop music and Stop now** are one `STOP` per lane (a STOP takes one lane, see "The lane model"): `STOP
@@ -258,7 +258,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `rcp.ws_port` | `5271` | RCP over WebSocket. `--ws` |
 | `rcp.open_network` | none | The server's own address on a network whose screens need no PIN, as `"10.42.0.1/24"`: a portable kit's own Wi-Fi (#147). It counts only while the server has that address |
 | `rcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `output` or `outputs`, `mono` | none | The venue's channels, their sound outputs (each with `name`, or `network = "desks"`, and `muted`) and mono (`false`). No channels: no lanes |
+| `[[channel]]` `id`, `name`, `output` or `outputs`, `mono` | none | The venue's channels, what the screens call them (`Channel 1`), their sound outputs (each with `name`, or `network = "desks"`, and `muted`) and mono (`false`). No channels: no lanes |
 | `[pfl]` `outputs`, `blend` | no table | The operator's headphones: their outputs, and how much of the arena is mixed in at the first start (`0.0`). No table: none |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
@@ -632,8 +632,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `MOVE ch-layer from to [COUNT n] [TO ch-layer]` | `202`: `COUNT n` moves that many entries from `from` on as one, `TO` moves them to another lane (see [Mixes](#mixes-98)). Without them: the entry at position `from` moves to `to` in one step (1 is the cue: moving to 1 makes it the next one played, as NEXT/PREV did; moving the cue away moves the next one up). `LOADBG` when the cue changed and `WAITING` when what waits did, so every screen updates. `403` for a position out of range, `402` for one missing, `401` for a bare channel or no such lane. One command, so it cannot race with another screen or a song ending, as CLEAR and LOADBG AT could |
 | `STOP ch-layer [MIX ms [shape]]` | On a lane set to `HOLD` the song is paused (below); else `202`: the song ends (`END … STOPPED`) and goes to Played. The cue stays, so the next press plays the next song, never the same one again. STOP never starts the next song, even on an AUTO lane. A covered lane that is stopped stays gone; a lane below comes back only when nothing else sounds |
 | `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
-| `PLAY ch-layer clip` | Plays that song now and leaves the cue alone (the preset pads of #14: `PLAY 2-20 <clip>`) |
-| `PLAY ch-layer [clip] [SEEK ms] [MIX ms] ALONGSIDE` | That play **mixes** with whatever sounds on the channel: it neither covers, suspends nor ends the other lanes, and a lane that starts later (higher or lower) neither covers nor ends it. It does not count as sounding over a covered lane, so that lane comes back as usual when the plain play above it stops. DUCK, VOLUME, MASTERVOLUME, CURVE and STOP apply as usual, and Stop music's per-lane STOPs stop it too. `PLAY` and `INFO` show `"alongside": true` on it (the key is left out otherwise). For preset pads and crowd sound effects (a horn over a cheer). A plain PLAY keeps the covering model. Only one Spotify track can sound at a time still (the dip) |
+| `PLAY ch-layer clip` | Plays that song now and leaves the cue alone |
 | `PLAY ch-layer clip [SEEK ms] [MIX ms] PREVIEW` | (#77) With `SEEK` it plays from there this once: the start point stays (#94). Plays the song now as `PLAY ch-layer clip` does (its start and end point on the lane, the lane's volume, covering as usual), but it leaves the lane as it was: it does not go to Played when it ends (any end), the cue and what waits stay, LOOP does not count it and an AUTO lane does not go on after it. A restart, a session and `GAMETYPE GET` leave it out. `PLAY` and the lane's `foreground` show `"preview": true`. For trying a song or its start and end point before the game (the desktop app's Tracks). `PLAY ch-layer PREVIEW` without `PLAN n` is `403` |
 | `PLAY ch-layer PREVIEW PLAN n [SEEK ms] [MIX ms]` | (#98) The n-th song of the lane's plan and the `AUTO` ones after it, as a press would play them: their parts, cuts, crossfades, pauses and fade-outs. On an AUTO lane all of the plan follows over the lane's MIX, and with LOOP it comes round (#227); where a hand-over is set (THEN) it ends after the mix, as the other lane is not tried (#220). The lane is left as it was, as after the preview above. `SEEK` is a place in entry n's song, to hear a cut from a few seconds before it. It plays the list as it was at the command; `STOP` ends all of it. `403` for no such entry, and for a `SEEK` outside its part |
 | `PLAY ch-layer THEN` | `202`. (#220) The lane hands over now. `403` when its song does not play, is a preview, or no hand-over is set; `404` when the other lane has no song to play: then nothing changes |
@@ -727,19 +726,23 @@ straight on. A song on Spotify starts by the clock, and two of them cannot sound
 
 | Command | Reply |
 |---|---|
-| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause`, ` PAD ON`, ` SHUFFLE ON` and ` HOLD ON` when set |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [PAD ON\|OFF] [THEN …] [WITH …]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE, HOLD and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause`, ` SHUFFLE ON` and ` HOLD ON` when set |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [THEN …] [WITH …]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE, HOLD and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered, or is in the pause between two songs. A song that STOP holds (`HOLD`) ends. The cue, waiting songs and Played go with the lane, and what it covered comes back |
-| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [PAD ON\|OFF] [THEN …\|OFF] [WITH …\|OFF]` | `202`, any of them |
+| `LANE MOVE ch-layer ch-layer` | (#264) `202`: the lane to another place, on its channel or another, with its songs, points, level and PFL; the hand-overs and lists that name it follow. Every screen gets the whole state again (`101 STATE`). `403` as for `REMOVE`, and when the place is taken; `401` for no such channel |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [THEN …\|OFF] [WITH …\|OFF]` | `202`, any of them |
 
 **The lane's look** (#49), the same on every screen and the Stream Deck: `COLOR` is `#rrggbb`; `ICON` is a built-in
 name (`music`, `crowd`, `mic`, `puck`, `net`, `pause`, `whistle`, `bolt`, `burst`, `horn`, `drum`, `bell`, `loop`,
 `trophy`, `swap`, `flag`, `star`, `clock`) or SVG path data for a 24×24 box, quoted (`ICON "M4 4h16v16H4z"`: path
 command letters, digits, `.,+-` and spaces only, so never markup or script); `NONE` takes either off and the screen
-picks its own. `PAD ON` makes the lane a sound-effect pad: screens show it with the sound effects (not as a slot) and
-play it `ALONGSIDE`, so it mixes with the music. The server keeps them (saved state, sessions, game types) but plays
-a pad lane as any other: the screen sends `ALONGSIDE`. In the lane's JSON `color` and `icon` are there when set and
-`pad` when on (left out otherwise, as `missing` and `alongside` are).
+picks its own. In the
+lane's JSON `color` and `icon` are there when set (left out otherwise, as `missing` is).
+
+**Groups** (#264): a channel is a group of lanes, with a name (`"name"` in its JSON). Lanes in the same group take turns: a higher
+one covers a lower one, as above. Groups play together: a goal song on 1-60 and a horn on 2-20 both sound. A sound effect is a
+lane as any other, in a group beside the music: one sound, with `LOOP ON`, so that the next press has it again. Game types,
+sessions and states from before have `"pad": true` on their sound effects: they come in as such lanes, on the same channel.
 
 Names are 1 to 60 characters. Events, on topic STATE, when something changed:
 
@@ -781,7 +784,6 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 **One press, several lanes:** `LANE SET 1-60 WITH 1-40 2-10` makes `PLAY 1-60` start all three at the same moment.
 
 - Those that share a channel play alongside one another. One that plays already plays on. The one of `THEN` is only made ready.
-- A sound effect (`PAD ON`) plays its one sound as when it is tapped: the sound stays on it, for the next press.
 - A lane without a song is told in a `WARNING` and the others start; `404` only when none can. The lane pressed needs no song itself.
 - Two Spotify songs cannot play at once: the second does not start, with a `WARNING`.
 - A press while the lane plays starts nothing. Each lane is stopped by itself. A lane's own `WITH` counts only when it is pressed
@@ -794,7 +796,7 @@ share. A screen loads it (the web screen's Setup › Game type); the server's `d
 
     {"format": "rinkdj-game-type", "version": 1, "name": "Standard", "description": "…",
      "lanes": [{"lane": "1-20", "name": "Break music", "color": "#a99cf0", "icon": "pause",
-                "resume": true, "auto": true, "mix": 2000, "loop": true, "pad": false,
+                "resume": true, "auto": true, "mix": 2000, "loop": true,
                 "clips": ["pause/organ-loop", {"clip": "pause/breathe", "seek": 12000}]}]}
 
 `lane` and `name` are needed; `resume`, `auto`, `loop` and `pad` are false and `mix` as `LANE ADD` makes it when left
@@ -1187,8 +1189,8 @@ with `\r\n`:
 | Stop the goal song (fade) | `STOP 1-60 MIX 800` |
 | Announce | `MIXER 1 DUCK 0.2 300` (and `MIXER 2 DUCK 0.2 300` for the sound effects) |
 | Music back | `MIXER 1 DUCK 1.0 800` (and channel 2) |
-| Crowd SFX over the music | `PLAY 2-10 ALONGSIDE` |
-| A preset's sound | `PLAY 2-20 "sfx/air-horn" ALONGSIDE` |
+| Crowd SFX over the music | `PLAY 2-10` |
+| A sound effect | `PLAY 2-20` (its lane has one sound and LOOP ON, so the next press has it again) |
 | Penalty | `PLAY 1-40` |
 
 The server closes a connection that sends nothing for 15 s. Add a Companion trigger on a time interval (every
