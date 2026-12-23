@@ -270,7 +270,8 @@ private slots:
         QCOMPARE(action(v, Pause), QStringList());
         QCOMPARE(action(v, Announce), now({"MIXER 1 DUCK 0.20 300", "MIXER 2 DUCK 0.20 300"}));
         QList<Face> k = faces(v);
-        QVERIFY(k[StopMusic].gray && k[StopNow].gray && k[Pause].gray);
+        QVERIFY(k[StopMusic].gray && !k[StopNow].gray && k[Pause].gray); // a fade may still be heard (#280)
+        QCOMPARE(action(v, StopNow).size(), 1);
         QCOMPARE(k[Announce].sub, QString("Music to 20%"));
 
         f.set(1, "60", "foreground", song("goals/rock-the-rink", 5000, 95000));

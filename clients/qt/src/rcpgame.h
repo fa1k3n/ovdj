@@ -17,6 +17,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QStringList>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QVariantMap>
 #include <functional>
@@ -262,6 +263,7 @@ private:
     void loadGames();
     void refresh();
     void rebuild();
+    void soon(); // rebuild(), with what the next events tell
     void onTick();
     void hearAll(const QStringList &cmds, const QString &from);
     void setEar(const QString &prop, double x);
@@ -362,6 +364,8 @@ private:
     QString m_live;
     int m_tick = 0;
     qint64 m_readAt = 0;
-    QTimer m_ticker, m_refresh, m_rosterTimer;
+    QTimer m_ticker, m_refresh, m_rosterTimer, m_soon;
+    QElapsedTimer m_clock;
+    qint64 m_soonAt = 0, m_free = 0, m_rest = 20; // by m_clock: when the next one is due, when it may be, and the rest between two
     QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152), and it alone says CUED (#238)
 };

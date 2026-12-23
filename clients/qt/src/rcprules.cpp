@@ -61,6 +61,12 @@ QStringList stopNowCommands(const QJsonObject &channels) {
     QStringList out;
     for (const QString &a : stoppableLanes(channels))
         out << "STOP " + a + " MIX 0";
+    // nothing plays, but something may still fade out: any lane's STOP ends that (#280)
+    for (const QString &c : out.isEmpty() ? numericKeys(channels) : QStringList()) {
+        const QStringList layers = numericKeys(channels.value(c).toObject().value("layers").toObject());
+        if (!layers.isEmpty())
+            return {"STOP " + c + "-" + layers.first() + " MIX 0"};
+    }
     return out;
 }
 

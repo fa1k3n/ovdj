@@ -392,6 +392,7 @@ function run(c, p) {
       setTimeout(() => {
         if (ln.suspended) { event('END', { layer: a, clip: ln.suspended.clip, reason: 'STOPPED' }); ln.played.unshift({ clip: ln.suspended.clip }); ln.suspended = null; event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
         else endLane(a, 'STOPPED', p[2] === 'MIX' ? +p[3] : 0);
+        if (!Object.values(channels).some(c => Object.values(c.layers).some(x => x.foreground && !x.foreground.paused))) event('HUSH', { fade: p[2] === 'MIX' ? +p[3] : 0 });
       });
       return [ok(202)];
     }

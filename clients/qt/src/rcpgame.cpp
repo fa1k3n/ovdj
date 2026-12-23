@@ -69,9 +69,20 @@ RcpGame::RcpGame(RcpClient *client, QObject *parent)
             if (m.code != 201)
                 return;
             applyState(QJsonObject{{"channels", m.json().value("channels")}, {"pfl", m.json().value("pfl")}, {"talking", m.json().value("talking")}});
-            rebuild();
+            soon();
         });
     });
+    m_soon.setSingleShot(true);
+    m_soon.setTimerType(Qt::PreciseTimer);
+    connect(&m_soon, &QTimer::timeout, this, [this] {
+        const qint64 begun = m_clock.elapsed();
+        rebuild();
+        // how long this took, and how much later than asked it began (the drawing of the one before, a busy computer):
+        // twice that is left for clicks and keys before the next
+        m_rest = std::clamp((m_clock.elapsed() - begun + std::max(qint64(0), begun - m_soonAt)) * 2, qint64(20), qint64(400));
+        m_free = m_clock.elapsed() + m_rest;
+    });
+    m_clock.start();
     m_earTimer.setSingleShot(true);
     m_earTimer.setInterval(50);
     connect(&m_earTimer, &QTimer::timeout, this, [this] {
@@ -770,7 +781,21 @@ void RcpGame::loadGames() {
     });
 }
 
-void RcpGame::refresh() { m_refresh.start(); }
+// Not started again by the next event: in a stream of them it would never come.
+void RcpGame::refresh() {
+    if (!m_refresh.isActive())
+        m_refresh.start(int(std::max(qint64(40), m_rest)));
+}
+
+// What an event tells is shown soon, together with what the next ones tell, so that a stream of them never keeps a click
+// waiting (#278): the first at once, those that follow after a rest.
+void RcpGame::soon() {
+    if (m_soon.isActive())
+        return;
+    const qint64 wait = std::max(qint64(0), m_free - m_clock.elapsed());
+    m_soonAt = m_clock.elapsed() + wait;
+    m_soon.start(int(wait));
+}
 
 void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     if (name == "TIME") {
@@ -786,10 +811,17 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         const QString addr = b.value("layer").toString();
         if (const int fade = b.value("fade").toInt(); fade > 0) {
             m_leaving[addr] = {b.value("clip").toString(), nowMs() + fade, fill(addr)};
-            QTimer::singleShot(fade + 20, this, &RcpGame::rebuild);
+            QTimer::singleShot(fade + 20, Qt::PreciseTimer, this, &RcpGame::rebuild); // the usual one may come 5 % early, and the shortcut then said PLAYING on
         } else {
             m_leaving.remove(addr);
         }
+    }
+    if (name == "HUSH") { // what still fades is silent sooner than it said (#280)
+        const qint64 until = nowMs() + b.value("fade").toInt();
+        for (Leaving &l : m_leaving)
+            l.until = qMin(l.until, until);
+        QTimer::singleShot(b.value("fade").toInt() + 20, this, &RcpGame::rebuild);
+        return;
     }
     if (name == "MATCH") {
         const QString id = b.value("id").toString();
@@ -809,7 +841,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
                 e[it.key()] = it.value();
             m_eventById.insert(id, e);
         }
-        rebuild();
+        soon();
         return;
     }
     if (name == "MATCHINFO") {
@@ -818,7 +850,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             const auto [h, a] = scoreOf(m_match);
             m_edit = {{"home", h}, {"away", a}};
         }
-        rebuild();
+        soon();
         return;
     }
     if (name == "SESSION") {
@@ -829,13 +861,13 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     if (name == "STATE") { // after a new game or a session loaded
         m_duckOverride.clear();
         applyState(b);
-        rebuild();
+        soon();
         return;
     }
     if (name == "MATCHGAME") { // another game is followed: drop the old one
         resetMatch();
         applyMatch(b, true);
-        rebuild();
+        soon();
         return;
     }
     if (name == "OVR") {
@@ -843,7 +875,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             if (b.contains(k))
                 m_ovr[k] = b.value(k);
         gameChanged();
-        rebuild();
+        soon();
         return;
     }
     if (name == "WARNING") {
@@ -880,7 +912,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         if (b.value("outputs").isArray())
             ch["outputs"] = b.value("outputs");
         m_channels[c] = ch;
-        rebuild();
+        soon();
         return;
     }
     if (name == "POINTS") {
@@ -914,7 +946,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "TALK") {
         m_talking = b.value("screen").toString();
-        rebuild();
+        soon();
         return;
     }
     if (name == "READING") {
@@ -941,7 +973,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         QJsonObject ch = m_channels.value(c).toObject();
         ch["duck"] = b.value("level");
         m_channels[c] = ch;
-        rebuild();
+        soon();
         return;
     }
     if (name == "MIXER" && b.value("property").toString() == "VOLUME" && b.contains("layer")) {
@@ -1406,6 +1438,7 @@ QString RcpGame::titleOf(const QString &clip) const {
 }
 
 void RcpGame::rebuild() {
+    m_soon.stop();
     buildMixes();
     buildPads();
     buildSheet();

@@ -136,7 +136,15 @@ function stopOrder(cmds) {
 
 /** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, sound effects too). */
 function stopNowCommands(channels) {
-  return stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  const now = stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  if (now.length) return now;
+  // nothing plays, but something may still fade out: any lane's STOP ends that (#280)
+  const num = (a, b) => a - b;
+  for (const c of Object.keys(channels).sort(num)) {
+    const first = Object.keys((channels[c] && channels[c].layers) || {}).sort(num)[0];
+    if (first) return [`STOP ${c}-${first} MIX 0`];
+  }
+  return [];
 }
 
 /** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
@@ -292,11 +300,11 @@ function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`;
  * The pads get 44 (what a finger hits) to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
  * `rows`: how many rows of pads. Gives the grid's height, and whether the pads are low: icon and name on a line.
  */
-const PAD_PHONE = 84, PAD_MIN = 44, PAD_MAX = 245, PAD_GAP = 12, PAD_LOW = 100;
+const PAD_PHONE = 84, PAD_MIN = 44, PAD_MAX = 245, PAD_GAP = 12, PAD_LOW = 100, LOW_GAP = 8;
 function padLayout(h, rows, phone = false) {
-  const of = row => rows * row + (rows - 1) * PAD_GAP;
-  const height = Math.max(of(phone ? PAD_PHONE : PAD_MIN), Math.min(of(PAD_MAX), h));
-  return { height, low: !phone && height < of(PAD_LOW) };
+  const of = (row, gap = PAD_GAP) => rows * row + (rows - 1) * gap;
+  const height = Math.max(phone ? of(PAD_PHONE) : of(PAD_MIN, LOW_GAP), Math.min(of(PAD_MAX), h));
+  return { height, low: !phone && height < of(PAD_LOW) }; // low ones are closer together, too
 }
 
 // ---------- the Game sheet ----------
@@ -810,6 +818,11 @@ function main() {
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
+    }
+    if (name === 'HUSH') {   // what still fades is silent sooner than it said (#280)
+      for (const l of Object.values(S.leaving)) l.until = Math.min(l.until, Date.now() + b.fade);
+      setTimeout(render, b.fade + 20);
+      return;
     }
     switch (name) {
       case 'TIME': {

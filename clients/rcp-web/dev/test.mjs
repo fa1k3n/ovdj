@@ -112,6 +112,7 @@ for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-2
 // Stop now cuts every sounding or covered lane, without a fade, the lowest first.
 assert.deepEqual(stopNowCommands(playing), ['STOP 1-20 MIX 0', 'STOP 1-60 MIX 0', 'STOP 1-100 MIX 0', 'STOP 2-10 MIX 0', 'STOP 2-20 MIX 0']);
 assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), []);
+assert.deepEqual(stopNowCommands({ 1: { layers: {} }, 2: { layers: { 20: { foreground: null }, 10: { foreground: null } } } }), ['STOP 2-10 MIX 0'], 'what still fades out (#280)');
 
 // RW-24 (#264): the channels are the groups; a new sound effect goes in the second, over the lanes there.
 assert.deepEqual(groupsOf({ 10: {}, 2: { name: 'Effects' }, 1: { name: 'Music' } }), [{ ch: 1, name: 'Music' }, { ch: 2, name: 'Effects' }, { ch: 10, name: 'Channel 10' }]);
@@ -148,7 +149,7 @@ assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
 assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
 assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
 assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
-assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 12, low: true }, 'no lower: they scroll');
+assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true }, 'no lower: they scroll');
 assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
 assert.equal(sheetDefaultHeight(816), 300);

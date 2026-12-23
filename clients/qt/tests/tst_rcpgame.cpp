@@ -218,6 +218,11 @@ private slots:
         QVERIFY(gotCommand("PLAY 1-60"));
         QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 2000);
         QVERIFY(game->leaving("1-60").isEmpty());
+        // silent sooner than its END said: Stop now (#280)
+        fake->push("END", QString(R"({"seq":3,"layer":"1-60","clip":"%1","reason":"STOPPED","fade":8000})").arg(song));
+        QTRY_COMPARE(pad().value("st").toString(), "playing");
+        fake->push("HUSH", R"({"seq":4,"fade":0})");
+        QTRY_VERIFY_WITH_TIMEOUT(pad().value("st").toString() != "playing", 1000);
     }
 
     /// DC-95: with a microphone Announce is held, and the server lowers the music; without one, or when it is not ready, as ever.
@@ -311,6 +316,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return game->handover().value("can").toBool(); }, 2000));
         QCOMPARE(game->events()->count(), events); // no event of the match
         QCOMPARE(game->handover().value("says").toString(), "To Break music, on the beat");
+        QVERIFY(QTest::qWaitFor([&] { return !game->pads()->get(0).value("then").toString().isEmpty(); }, 2000)); // shown soon after (#278)
         const QVariantMap goal = game->pads()->get(0), rest = game->pads()->get(2);
         QCOMPARE(goal.value("then").toString(), "Break music");
         QCOMPARE(goal.value("beat").toBool(), true);
@@ -362,6 +368,27 @@ private slots:
         game->tapPad("1-10");
         QVERIFY(QTest::qWaitFor([&] { return !refused.isEmpty(); }, 2000));
         QCOMPARE(refused.first().value(0).toString(), "pad:1-10");
+    }
+
+    // DC-26 (#278): a flood of events is shown a few times, never once for each; all it tells is there at the end, and the lanes
+    // are read again while it goes on.
+    void aFloodOfEventsIsShownTogether() {
+        QSignalSpy shown(game, &RcpGame::changed);
+        const QString state = QString::fromUtf8(QJsonDocument(QJsonObject{{"channels", fake->channels}}).toJson(QJsonDocument::Compact));
+        for (int i = 0; i < 300; ++i) {
+            fake->push("STATE", state);
+            fake->push("MIXER", QString(R"({"channel":1,"property":"DUCK","level":%1})").arg(i == 299 ? 0.25 : 1.0));
+        }
+        QVERIFY(QTest::qWaitFor([&] { return game->announce().value("on").toBool(); }, 5000));
+        QVERIFY2(shown.count() < 100, qPrintable(QString::number(shown.count())));
+        const qsizetype before = fake->commands().count("INFO");
+        for (int i = 0; i < 60; ++i) { // closer together than the pause before the lanes are read
+            fake->push("LOADBG", R"({"layer":"1-20","clip":"pause/organ"})");
+            QTest::qWait(10);
+        }
+        QVERIFY(fake->commands().count("INFO") > before);
+        fake->push("MIXER", R"({"channel":1,"property":"DUCK","level":1})");
+        QVERIFY(QTest::qWaitFor([&] { return !game->announce().value("on").toBool(); }, 2000));
     }
 
     void updatesKeepTheRows() {

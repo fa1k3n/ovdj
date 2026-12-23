@@ -429,7 +429,7 @@ QList<Face> faces(const View &v) {
     k["stop-music"].gray = idle;
     k["stop-now"] = face("Stop now", "", "danger");
     k["stop-now"].sub = "No fade";
-    k["stop-now"].gray = idle;
+    k["stop-now"].gray = RcpRules::stopNowCommands(st.channels).isEmpty(); // it ends a fade that is still heard too (#280)
     const RcpRules::HandOver over = RcpRules::handsOver(st.channels);
     k["hand-over"] = face("Hand over", over.onBeat ? "beat" : "handover", "acc");
     k["hand-over"].sub = over.can ? (over.onBeat ? "Beat · " : over.beat || over.n ? "Fade · " : "To ") + over.name

@@ -461,10 +461,10 @@ try {
     for (const [w, h, mode] of [[1456, 816, 'open'], [1456, 816, 'collapsed'], [1366, 768, 'open'], [1366, 768, 'collapsed'], [1920, 1080, 'open'], [1920, 1080, 'collapsed']]) {
       await page.setViewportSize({ width: w, height: h });
       await page.click(`#dock [data-size=${mode}]`); await sleep(230);
-      const c = await padCheck(), row = (c.pads - (c.rows - 1) * 12) / c.rows;
+      const c = await padCheck(), row = (c.pads - (c.rows - 1) * (c.low ? 8 : 12)) / c.rows;
       assert.equal(c.n, 16, 'the music and the sound effects');
       assert.ok(row >= 43.5 && row <= 246, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
-      assert.equal(c.low, row < 100, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
+      assert.equal(c.low, c.pads < c.rows * 100 + (c.rows - 1) * 12, `${w}×${h} ${mode}: ${JSON.stringify(c)}`);
       assert.ok(c.ann <= Math.max(110, c.pads) + 1, `${w}×${h} ${mode}: Announce no taller than the pads`);
       await shot(`pads-${w}x${h}-${mode}`);
     }
@@ -827,6 +827,13 @@ try {
     assert.equal(await page.textContent('[data-play="1-60"] .tr'), song);
     assert.equal(await page.textContent('[data-play="1-60"] .st'), 'PLAYING');
     await page.waitForSelector('[data-play="1-60"]:not(.playing)', { timeout: 3000 });
+    // Stop now while it fades: it is silent, and says so at once (#280)
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    await page.waitForSelector('[data-play="1-60"].playing');
+    await page.click('#stop');
+    await page.waitForSelector('[data-play="1-60"].playing:not([data-st="playing"])', { timeout: 700 });
+    await page.click('#stopnow');
+    await page.waitForSelector('[data-play="1-60"]:not(.playing)', { timeout: 400 });
   });
 
   await check('RW-01 the play screen shows no lane addresses, channels or RCP terms', async () => {
