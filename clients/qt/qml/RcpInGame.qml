@@ -13,6 +13,13 @@ Rectangle {
     /// Go to another view of the app (Planning, Tracks…), on the same server.
     signal go(string view)
     property alias bar: top
+    // the shortcuts come in one after the other (#236); they take presses all the while
+    property real entering: 1
+    NumberAnimation { id: come; target: screen; property: "entering"; from: 0; to: 1; duration: 250 }
+    function enter() { if (Util.animate) come.restart() }
+    /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 140 ms.
+    function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 250 - i * Math.min(18, 110 / Math.max(1, n))) / 140)); return 1 - Math.pow(1 - q, 3) }
+    Component.onCompleted: enter()
     readonly property bool small: height < 800
     readonly property bool offline: !RcpGame.up
 
@@ -138,6 +145,8 @@ Rectangle {
                             y: Math.floor(cell / 4) * (padcol.cellH + 12)
                             width: wide ? 2 * padcol.cellW + 12 : padcol.cellW
                             height: padcol.cellH
+                            readonly property real came: screen.came(index, RcpGame.pads.count)
+                            opacity: came; transform: Translate { y: (1 - came) * 26 }
                         }
                     }
                 }
@@ -177,6 +186,8 @@ Rectangle {
                             required property int index
                             visible: index < padcol.lay.across
                             x: index * (presets.w + 10); width: presets.w; height: 54
+                            readonly property real came: screen.came(RcpGame.pads.count + index, RcpGame.pads.count + padcol.lay.across)
+                            opacity: (empty ? .55 : 1) * came; transform: Translate { y: (1 - came) * 26 }
                         }
                     }
                 }

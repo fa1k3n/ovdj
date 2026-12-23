@@ -12,6 +12,8 @@ class Util : public QObject {
     Q_PROPERTY(QString lastOpened READ lastOpened NOTIFY opened)
     /// The splash at start (#131): off when tests drive the app, unless they ask for it (--splash).
     Q_PROPERTY(bool splash MEMBER splash CONSTANT)
+    /// Pages move when they are changed (#236): not when the system is set to reduce animation, nor in tests that do not ask.
+    Q_PROPERTY(bool animate READ animate NOTIFY animateChanged)
 public:
     using QObject::QObject;
 
@@ -20,6 +22,9 @@ public:
     QString lastOpened() const { return m_lastOpened; }
     bool browser = true;
     bool splash = true;
+    bool animate() const { return m_animate; }
+    /// Follow the system's setting for animations from now on.
+    void followMotion();
 
     /// 75.4 → "1:15"
     Q_INVOKABLE static QString fmt(double secs);
@@ -41,7 +46,9 @@ public:
 
 signals:
     void opened();
+    void animateChanged();
 
 private:
+    bool m_animate = false;
     QString m_lastOpened;
 };
