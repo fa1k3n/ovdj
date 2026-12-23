@@ -344,13 +344,17 @@ LaneView laneView(const QJsonObject &lane) {
                                            : LaneView{"playing", fg.value("clip").toString(), "Playing"};
     if (!sus.isEmpty())
         return {"suspended", sus.value("clip").toString(), "Covered"};
-    const QString bg = lane.value("background").toObject().value("clip").toString();
-    if (!bg.isEmpty())
-        return {"cued", bg, "Cued"};
-    const QJsonArray w = lane.value("waiting").toArray();
-    if (!w.isEmpty())
-        return {"cued", w.first().toObject().value("clip").toString(), "Cued"};
-    return {"empty", {}, {}};
+    // What a press plays: it goes past the songs whose files are gone (#217, RP-41).
+    QJsonArray next = lane.value("waiting").toArray();
+    if (const QJsonObject bg = lane.value("background").toObject(); !bg.value("clip").toString().isEmpty())
+        next.prepend(bg);
+    if (next.isEmpty())
+        return {"empty", {}, {}};
+    int gone = 0;
+    while (gone < next.size() && next[gone].toObject().value("missing").toBool())
+        ++gone;
+    const bool none = gone == next.size();
+    return {"cued", next[none ? 0 : gone].toObject().value("clip").toString(), none ? QString("Missing") : gone ? QString("Skips %1 missing").arg(gone) : QString("Cued"), gone > 0};
 }
 
 static QJsonObject laneAt(const QJsonObject &channels, const QString &addr) {

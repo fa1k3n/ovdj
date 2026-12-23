@@ -116,6 +116,8 @@ struct LaneView {
     QString st;
     QString clip;
     QString label;
+    /// The file of its next song is gone (#217).
+    bool gone = false;
 };
 LaneView laneView(const QJsonObject &lane);
 /// One lane going over to another (#220): `LANE SET addr THEN to …`, as the lane at `addr` says it.

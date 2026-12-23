@@ -27,7 +27,7 @@ missing goals/2027/rock-the-rink
 < {"layer":"1-60","clip":"goals/2027/rock-the-rink","seek":0,"hot":true,"missing":true}
 < 101 WAITING
 < {"layer":"1-60","waiting":[{"clip":"goals/away-horn","seek":0},{"clip":"goals/2027/rock-the-rink","seek":0,"missing":true}],"played":[]}
-> PLAY 1-60
+> PLAY 1-60 goals/2027/rock-the-rink
 < 404 PLAY ERROR
 # The operator takes the missing cue away: the next one moves up.
 > CLEAR 1-60 1
