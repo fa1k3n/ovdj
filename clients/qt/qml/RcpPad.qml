@@ -126,7 +126,7 @@ RcpPress {
             objectName: "rcp-pad-state-" + pad.addr
             id: state
             x: pad.roomy ? 0 : ic.width + 10; y: pad.roomy ? words.y - height - 2 : 5
-            visible: pad.st !== "empty" && !inside.low
+            visible: text !== "" && !inside.low
             text: pad.label // no time: that is the header's (#163)
             color: pad.gone ? RcpLook.yellow : pad.next ? RcpLook.violet : pad.st === "cued" ? RcpLook.acc : RcpLook.home
             width: Math.min(implicitWidth, parent.width - x); elide: Text.ElideRight

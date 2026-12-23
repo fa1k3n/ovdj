@@ -1061,19 +1061,24 @@ void RcpGame::buildPads() {
     QVariantList pads, presets;
     QList<LaneAt> pre;
     int i = 0;
+    const QList<LaneAt> all = orderedLanes();
+    // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
+    const bool free = std::none_of(all.begin(), all.end(), [](const LaneAt &x) { return x.lane.value("foreground").isObject(); });
     const HandOver now = handsOver(m_channels);
     if (m_nd.contains("handover") && m_nd["handover"].cmd != "PLAY " + now.addr + " THEN") {
         m_nd.remove("handover");
         emit undeliveredChanged();
     }
-    for (const LaneAt &x : orderedLanes()) {
+    for (const LaneAt &x : all) {
         if (m_hiddenPads.contains(x.addr))
             continue;
         if (isPreset(x.lane)) {
             pre << x;
             continue;
         }
-        const LaneView v = laneView(x.lane);
+        LaneView v = laneView(x.lane);
+        if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
+            v.label.clear(); // on every shortcut the word tells nothing (#238)
         const auto [icon, color] = lookOf(x.lane);
         const HandOver over = handOverOf(x.addr, m_channels);
         // the lane the song that plays goes over to: made ready, not heard yet

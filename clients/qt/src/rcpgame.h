@@ -351,5 +351,5 @@ private:
     int m_tick = 0;
     qint64 m_readAt = 0;
     QTimer m_ticker, m_refresh, m_rosterTimer;
-    QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152)
+    QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152), and it alone says CUED (#238)
 };
