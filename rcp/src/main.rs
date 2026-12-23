@@ -496,7 +496,13 @@ type DesksRef = Option<()>;
 
 /// The sound thread; what it reports comes back on the channel.
 #[cfg(feature = "sound")]
-fn start_sound(locate: Box<dyn Locate>, player: SpRef, routes: Vec<rcp::speakers::Route>, desks: DesksRef, buffer: Option<u32>) -> (AudioOut, Reports) {
+fn start_sound(
+    locate: Box<dyn Locate>,
+    player: SpRef,
+    routes: Vec<rcp::speakers::Route>,
+    desks: DesksRef,
+    buffer: Option<u32>,
+) -> (AudioOut, Reports) {
     use rcp::sound::spawn;
     use rcp::speakers::{Cpal, Speakers};
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
