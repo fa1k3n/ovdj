@@ -33,8 +33,18 @@ Item {
         width: parent.width * 0.42; height: parent.height
         title: qsTr("Current session")
         accent: Rink.warn
+        Flickable {
+        id: curFlick
+        objectName: "session-scroll"
+        anchors.fill: parent
+        anchors.rightMargin: -4 // or the clip takes the last pixel of what is as wide as the panel
+        contentHeight: curCol.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+        // to the format's form when it opens, and never left below the end when it closes
+        function toEnd() { contentY = Math.max(0, contentHeight - height) }
+        onContentHeightChanged: if (format.open || contentY > Math.max(0, contentHeight - height)) toEnd()
         Column {
-            width: parent.width
+            id: curCol
+            width: curFlick.width - 4
             spacing: 10
             Txt { objectName: "session-current"; width: parent.width; text: v.cur.name || qsTr("Not saved yet"); px: 26; font.weight: Font.ExtraBold; color: Rink.strong }
             Txt { objectName: "session-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
@@ -74,6 +84,8 @@ Item {
             Txt { objectName: "teams-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                   text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR: a change here holds until its next report.")
                                     : qsTr("For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Setup) takes its teams.") }
+            GameFormat { id: format; width: parent.width }
+        }
         }
     }
 

@@ -421,15 +421,46 @@ QString feedText(const Feed &f) {
     return f.state == "stale" ? Words::tr("No answer from OVR") : f.state == "waiting" ? Words::tr("Waiting for OVR") : "OVR";
 }
 
-QString clockInPeriod(const QString &clock, const QJsonValue &period) {
+GameFormat gameFormat(const QJsonObject &o) {
+    GameFormat f;
+    if (o.isEmpty())
+        return f;
+    f.periods = o.value("periods").toInt(3);
+    f.length = std::max(1, seconds(o.value("length").toString()));
+    f.intermission = std::max(0, seconds(o.value("intermission").toString()));
+    const QString over = o.value("overtime").toString();
+    f.overtime = over == "none" ? 0 : over == "open" ? -1 : seconds(over);
+    f.shootout = o.value("shootout").toBool();
+    return f;
+}
+
+QString formatSays(const GameFormat &f) {
+    const auto min = [](int s) { return Words::tr("%1 min").arg(s % 60 ? QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0')) : QString::number(s / 60)); };
+    QString s = (f.periods == 1 ? Words::tr("1 period of %1") : Words::tr("%1 periods of %2").arg(f.periods)).arg(min(f.length));
+    if (f.overtime > 0)
+        s = (f.shootout ? Words::tr("%1, then overtime of %2 and a shootout") : Words::tr("%1, then overtime of %2")).arg(s, min(f.overtime));
+    else if (f.overtime)
+        s = (f.shootout ? Words::tr("%1, then overtime and a shootout") : Words::tr("%1, then overtime")).arg(s);
+    else if (f.shootout)
+        s = Words::tr("%1, then a shootout").arg(s);
+    return s + "." + (f.intermission && f.periods > 1 ? " " + Words::tr("Intermission %1.").arg(min(f.intermission)) : QString());
+}
+
+int nextPeriod(const QJsonValue &period, const GameFormat &f) {
+    const int next = period.toInt() + 1;
+    return period.isString() || next > f.periods + (f.overtime ? 1 : 0) ? 0 : next;
+}
+
+QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format) {
+    const GameFormat f = gameFormat(format);
     const int c = seconds(clock);
     if (c < 0)
         return clock.isEmpty() ? QString("––:––") : clock;
     int start = 0;
     if (period.toString() == "OT")
-        start = 60 * 60;
+        start = f.periods * f.length;
     else if (period.isDouble() && period.toInt() > 1)
-        start = (period.toInt() - 1) * 20 * 60;
+        start = (period.toInt() - 1) * f.length;
     return mmss(qint64(c - (c >= start ? start : 0)) * 1000);
 }
 

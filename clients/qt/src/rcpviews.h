@@ -39,6 +39,11 @@ class RcpViews : public QObject {
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
     /// The match's teams: {home, homeCode, away, awayCode, game, ovr}; names empty until set by hand or read from OVR.
     Q_PROPERTY(QVariantMap teams READ teams NOTIFY changed)
+    /// How the game is played (#289): {name, label, says, own, periods, minutes, breakMinutes, overMinutes, overtime, shootout}, and every format there is.
+    Q_PROPERTY(QVariantMap format READ format NOTIFY changed)
+    Q_PROPERTY(QVariantList formats READ formats NOTIFY changed)
+    /// What the button for the next period says; "" when there is no further one.
+    Q_PROPERTY(QString nextPeriod READ nextPeriod NOTIFY changed)
     /// The OVR connection, for Settings › Game: {on, game, connected, polling, text}; `text` says the game chosen.
     /// And what feeds each section: `gametime`, `matchdata`, each with `…Text` (how OVR answers) and `…Warn`.
     Q_PROPERTY(QVariantMap ovr READ ovr NOTIFY changed)
@@ -82,6 +87,9 @@ public:
     QVariantMap session() const;
     QVariantList sessions() const;
     QVariantMap teams() const;
+    QVariantMap format() const;
+    QVariantList formats() const;
+    QString nextPeriod() const;
     QVariantMap ovr() const;
     QVariantList games() const { return m_games; }
     QString gamesNote() const { return m_gamesNote; }
@@ -217,6 +225,10 @@ public:
     Q_INVOKABLE void sessionLoad(const QString &name, bool fresh);
     Q_INVOKABLE void sessionDelete(const QString &name);
     /// The teams by hand, for a game OVR does not report; a short form left empty is made from the name.
+    Q_INVOKABLE void useFormat(const QString &name);
+    /// `over`: minutes, 0 for none, -1 when its length is not known.
+    Q_INVOKABLE void saveFormat(const QString &name, int periods, int minutes, int breakMinutes, int over, bool shootout);
+    Q_INVOKABLE void removeFormat(const QString &name);
     Q_INVOKABLE void setTeams(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode);
 
     // ---- Settings: the game on OVR ----

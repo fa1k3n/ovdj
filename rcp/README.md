@@ -1039,6 +1039,10 @@ Commands (all on topic MATCH):
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
 | `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand" |
+| `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is |
+| `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format |
+| `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 3 periods. `403` for one of the server's own names or a time out of range |
+| `MATCH FORMAT REMOVE "name"` | `202`; a game that is played so goes on so. `403` for one of the server's own |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
 | `MATCH GAMETIME OVR` / `MATCH GAMETIME OFF` | `202`: OVR feeds the game time, or nothing does (it goes on by hand from what it was); `501` for OVR on a server built without `ovr` |
 | `MATCH MATCHDATA OVR` / `MATCH MATCHDATA OFF` | The same for the match data: the events, the stats and the line-up |
@@ -1172,8 +1176,11 @@ runs, and what they set is kept in the saved state. A file from before the secti
 `clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
 shows the time within the period over the score, and the periods before are added; it is never before the last
 event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
-unknown length). `period` is 1–3, `"OT"` from
-the 4th on, 0 before the game. `home`/`away` are null until a page is read. `penalties` are the penalties that have
+unknown length). `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
+`{"name","periods","length","intermission","overtime","shootout"}`, `overtime` being `"none"`, `"open"` (there is one, its length is not known) or its
+length. `overtime` beside it is the length alone, as reported, else the format's. The match state has every format in `formats`, with
+`built_in`; `101 MATCHFORMATS` brings the list again when it changed. The format is kept with the game, as the teams by hand are; an event's own
+`period` is OVR's: 4 for overtime and 5 for the shots, whatever the format. `home`/`away` are null until a page is read. `penalties` are the penalties that have
 started and whose `end` (the event's span, as OVR shortens it after a power-play goal) is after `clock`; none
 after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The screen
 counts down from `end`. `MATCH SET CLOCK` sets the total game time.

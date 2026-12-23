@@ -919,6 +919,7 @@ function main() {
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
+      case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
@@ -1311,7 +1312,8 @@ function main() {
     const per = m.period;
     const c = secs(m.clock);
     if (c !== null) {
-      const start = per === 'OT' ? 60 * 60 : (typeof per === 'number' && per > 1 ? (per - 1) * 20 * 60 : 0);
+      const f = m.format || { periods: 3, length: '20:00' }, len = secs(f.length);
+      const start = per === 'OT' ? f.periods * len : (typeof per === 'number' && per > 1 ? (per - 1) * len : 0);
       clock = mmss((c - (c >= start ? start : 0)) * 1000);
     }
     // Where it comes from, marked when OVR has not answered; and the match data's own score when it is another one.
@@ -1629,6 +1631,15 @@ function main() {
     if (r && r.ok) { local.teamsEdited = false; toast(tr('Teams set')); }
   };
   for (const id of ['thome', 'thomec', 'taway', 'tawayc']) $(id).oninput = () => { local.teamsEdited = true; };
+  $('formats').onclick = e => { const b = e.target.closest('[data-format]'); if (b) act(`MATCH FORMAT USE ${quote(b.dataset.format)}`, tr('Game format')); };
+  function drawFormats() {
+    const all = S.match.formats || [], now = (S.match.format || {}).name;
+    $('formatcard').hidden = !all.length; // a server without them
+    // one taken from the list is still how this game is played
+    const show = all.some(f => f.name === now) || !S.match.format ? all : [...all, S.match.format];
+    const html = show.map(f => `<button data-format="${esc(f.name)}" class="${f.name === now ? 'on' : ''}">${esc(f.name)} ${f.periods} × ${Math.floor(secs(f.length) / 60)}</button>`).join('');
+    if ($('formats').dataset.html !== html) { $('formats').innerHTML = html; $('formats').dataset.html = html; } // never under a finger
+  }
   function drawTeams() {
     const ovr = !!(S.ovr.on && S.ovr.last_update && (S.match.home || S.match.away));
     $('teamsnote').textContent = ovr ? tr('The teams come from the game followed on OVR: a change here holds until its next report.')
@@ -1875,7 +1886,7 @@ function main() {
     for (const b of $('standbyset').children) b.classList.toggle('on', b.dataset.standby === local.standby);
     if (local.page === 'presets') drawPresetSetup();
     if (local.page === 'gametype') drawGameType();
-    if (local.page === 'game') drawTeams();
+    if (local.page === 'game') { drawTeams(); drawFormats(); }
     if (local.page === 'network') drawNetwork();
   }
 

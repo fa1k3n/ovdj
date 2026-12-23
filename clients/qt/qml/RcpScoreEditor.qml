@@ -47,7 +47,8 @@ Rectangle {
         }
         Rectangle {
             objectName: "rcp-period-next"
-            property string text: qsTr("Next period")
+            property string text: RcpViews.nextPeriod // of this game's format (#289)
+            visible: text !== ""
             width: 110; height: 30; radius: 6; color: "transparent"; border.color: RcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 15 }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: RcpViews.periodNext() }

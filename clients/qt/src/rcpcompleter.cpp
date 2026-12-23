@@ -17,7 +17,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms [SMOOTH|LINEAR|CUT]]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
     {"MIXER", "channel|lane|PFL DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS|PFL|BLEND …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"LEVELS", "clip [ms dB …|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|MOVE|SET"}, {"MESSAGES", "IDS|TEXT"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
-    {"MATCH", "INFO|SET|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
+    {"MATCH", "INFO|SET|FORMAT|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
     {"REQ", "id command"},
@@ -245,7 +245,7 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     }
     if (c == "MATCH") {
         if (n == 0)
-            return words({"INFO", "SET", "GAME", "GAMETIME", "MATCHDATA", "OVR", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});
+            return words({"INFO", "SET", "FORMAT", "GAME", "GAMETIME", "MATCHDATA", "OVR", "LOG", "ROSTER", "READ", "UNREAD", "GAMES"});
         const QString sub = a[0].toUpper();
         if ((sub == "READ" || sub == "UNREAD") && n == 1) {
             Cands out;
@@ -255,6 +255,8 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
         }
         if (sub == "GAME" && n == 1)
             return words({"OFF"});
+        if (sub == "FORMAT" && n == 1)
+            return words({"USE", "SAVE", "REMOVE"});
         if (sub == "GAMETIME" && n == 1)
             return words({"OVR", "OFF"});
         if (sub == "MATCHDATA" && n == 1)

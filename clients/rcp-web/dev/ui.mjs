@@ -240,6 +240,26 @@ try {
     await page.click('#nav-game');
   });
 
+  await check('RW-39 Setup › Game chooses how the game is played, and the clock within the period goes by it', async () => {
+    const says = t => page.waitForFunction(t => document.querySelector('#score .clk').textContent.includes(t), t);
+    await hook('/fake/clock?period=2&clock=32:47');
+    await says('12:47');
+    await page.click('#nav-setup'); await page.click('[data-page=game]');
+    assert.deepEqual(await page.$$eval('#formats button', b => b.map(x => x.textContent + (x.className ? ' *' : ''))), ['Seniors 3 × 20 *', 'F14 2 × 20', 'Youth 3 × 15', 'U12 cup 1 × 40']);
+    await page.click('[data-format=Youth]');
+    await page.waitForSelector('[data-format=Youth].on');
+    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH FORMAT')).pop(), 'MATCH FORMAT USE Youth');
+    await shot('setup-format');
+    await page.click('#nav-game');
+    await says('17:47');
+    await page.click('#nav-setup'); await page.click('[data-format=F14]'); await page.click('#nav-game');
+    await hook('/fake/clock?period=OT&clock=41:10');
+    await says('1:10'); await says('Overtime');
+    await page.click('#nav-setup'); await page.click('[data-format=Seniors]'); await page.click('#nav-game');
+    await hook('/fake/clock?period=0');
+    await says('Not started');
+  });
+
   await check('RW-18 a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
     await hook('/fake/play?lane=1-40');
     await page.waitForSelector('#pz:not([hidden])');
