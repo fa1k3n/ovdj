@@ -439,7 +439,9 @@ private slots:
         QVERIFY(client->pairError().isEmpty());
         ready();
         QCOMPARE(client->token(), "s3cret");
+#ifndef Q_OS_WIN // there the user's own folder is what keeps it private; Qt sees no more than read-only or not
         QCOMPARE(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther), QFile::Permissions());
+#endif
         // the next start: no PIN
         delete client;
         start();
