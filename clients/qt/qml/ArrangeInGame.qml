@@ -7,7 +7,7 @@ import Puckspin.Core
 Item {
     id: v
     objectName: "arrange"
-    property real top
+    property real under // how far below its top the shortcuts begin
     property real cellW
     property real cellH
     property var blocks: ({})
@@ -15,7 +15,7 @@ Item {
 
     // no press goes through to what is behind
     MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: (w) => w.accepted = true }
-    Rectangle { anchors.fill: parent; color: RcpLook.bg; opacity: .9; radius: 13 }
+    Rectangle { anchors.fill: parent; color: RcpLook.bg; radius: 13 }
 
     component Choice: Rectangle {
         id: c
@@ -46,7 +46,7 @@ Item {
 
     Item {
         id: floor
-        y: v.top; width: parent.width; height: parent.height - y
+        y: v.under; width: parent.width; height: parent.height - y
         Repeater {
             model: Object.keys(v.blocks)
             Item {
@@ -77,7 +77,7 @@ Item {
                     x: b.at.x * v.cellW + (b.sizing ? 0 : b.dx); y: b.at.y * v.cellH + (b.sizing ? 0 : b.dy)
                     width: Math.max(40, b.at.w * v.cellW - 12 + (b.sizing ? b.dx : 0)); height: Math.max(30, b.at.h * v.cellH - 12 + (b.sizing ? b.dy : 0))
                     radius: 13; opacity: b.held ? .92 : 1
-                    color: b.modelData === "announce" ? RcpLook.annBottom : RcpLook.panel
+                    color: b.modelData === "announce" ? RcpLook.annBottom : Qt.alpha(RcpLook.panel, 1)
                     border.width: 1.5
                     border.color: b.held || b.modelData === "announce" ? RcpLook.acc : b.modelData === "stopnow" ? RcpLook.danger : RcpLook.line
                     Text {

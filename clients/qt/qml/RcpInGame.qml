@@ -233,7 +233,7 @@ Rectangle {
                     }
                     Column {
                         anchors.centerIn: parent; spacing: 4
-                        RcpIcon { visible: ann.height >= 104; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
+                        RcpIcon { visible: ann.height >= 130 || !play.arranged["announce"]; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? RcpLook.onalert : RcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: ann.text; color: ann.on ? RcpLook.onalert : RcpLook.text; font.family: RcpLook.font; font.pixelSize: screen.small ? 28 : 31
                                font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
                         Text { text: RcpGame.announce.sub || ""; color: ann.on ? RcpLook.onalert : RcpLook.annsub; font.family: RcpLook.font; font.pixelSize: 16
@@ -305,7 +305,7 @@ Rectangle {
                     Row {
                         anchors.centerIn: parent; spacing: 10
                         Text { text: "Stop now"; color: RcpLook.stopnow; font.family: RcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
-                        Text { visible: stopNow.width > 300; text: "Cuts all sound at once, no fade"; color: RcpLook.stopnow2; font.family: RcpLook.font; font.pixelSize: 13
+                        Text { visible: stopNow.width > 270; text: "Cuts all sound at once, no fade"; color: RcpLook.stopnow2; font.family: RcpLook.font; font.pixelSize: 13
                                anchors.baseline: parent.children[0].baseline }
                     }
                 }
@@ -315,7 +315,7 @@ Rectangle {
                 active: GameTypes.arranging
                 x: play.padL; y: np.y; z: 20; width: play.width - 2 * play.padL; height: play.height - y - play.padB
                 onLoaded: if (sheet.mode === "max") RcpGame.setSheetMode("open") // else it is all behind the Game sheet
-                sourceComponent: Component { ArrangeInGame { top: padcol.y - np.y; cellW: play.cellW; cellH: play.cellH; blocks: play.arranged } }
+                sourceComponent: Component { ArrangeInGame { under: padcol.y - np.y; cellW: play.cellW; cellH: play.cellH; blocks: play.arranged } }
             }
         }
 

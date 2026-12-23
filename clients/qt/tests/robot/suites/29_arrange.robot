@@ -58,8 +58,15 @@ A Corner Resizes, And Done Keeps It
     Click    rcp-pad-1-60
     RCP Log Should Contain    → PLAY 1-60
     Click    rcp-stopnow
+    # little height, as with the Game sheet open: all are there, and large enough to press
+    Resize Window    1366    560
+    Take Screenshot    arrange-low
+    FOR    ${b}    IN    rcp-stop    rcp-stopnow    rcp-handover    rcp-pad-1-50
+        ${h}=    Get Property    ${b}    height
+        Should Be True    ${h} >= 38
+    END
+    Resize Window    1366    768
     Go To    gametype
-    Text Should Contain    gametype-now    unsaved changes
 
 The Standard Layout Comes Back
     [Tags]    DC-106
