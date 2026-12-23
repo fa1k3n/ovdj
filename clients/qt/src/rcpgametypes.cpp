@@ -400,7 +400,7 @@ void RcpGameTypes::load(const QString &json, const QString &name) {
     const QString id = m_client->request("GAMETYPE LOAD " + json, [this, name](const RcpMessage &m) {
         m_busy = false;
         if (!m.ok()) {
-            const bool stop = m.code == 403 && m.head.contains("stop the music");
+            const bool stop = m.code == 403 && (m.refusal == "gametype.stop_music" || m.head.contains("stop the music"));
             m_preview = {{"kind", "error"},
                          {"title", QString("%1 WAS NOT LOADED").arg(name.isEmpty() ? QString("THE GAME TYPE") : name.toUpper())},
                          {"error", stop ? tr("Stop the music first: a game type loads only while nothing plays.") : refusalReason(m.head)}};

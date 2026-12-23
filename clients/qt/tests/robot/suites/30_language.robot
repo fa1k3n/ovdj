@@ -27,3 +27,18 @@ It Is Kept
     Go To Setup    look
     Click    language-en
     Text Should Be    rcp-nav-settings    Setup
+
+What The Server Tells Is In The Language Too
+    [Tags]    DC-110    RP-147
+    # the same warning, in one language and then in the other, though the server said it once
+    Other Client Sends    LANE SET 1-60 WITH 2-10
+    Other Client Sends    LOADBG 1-60 goals/rock-the-rink
+    Other Client Sends    PLAY 1-60
+    Text Should Contain    rcp-warning    it has no song to play
+    Go To Setup    look
+    Click    language-sv
+    Text Should Not Contain    rcp-warning    it has no song to play
+    Text Should Contain    rcp-warning    Home goal
+    Click    rcp-warning
+    Click    language-en
+    Should Not Be Visible    rcp-warning

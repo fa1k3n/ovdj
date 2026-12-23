@@ -81,6 +81,8 @@ target_link_libraries(ovdj_desktop_core PRIVATE ovdj_desktop_sound)
 target_link_libraries(ovdj_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE ${HIDAPI_LIB})
 qt_add_resources(ovdj_desktop_core "data" PREFIX "/" FILES skins.json)
 qt_add_resources(ovdj_desktop_core "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
+# what the server tells, in the other languages (#259): one file for this app and the web screen
+qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../rcp-web FILES ../rcp-web/lang/engine.sv.json)
 # the game types shipped with the app (#49): the web screen's, one source for both
 qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
     ../rcp-web/gametypes/index.json ../rcp-web/gametypes/standard.json

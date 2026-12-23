@@ -39,7 +39,7 @@ media horn/a 5000
 < 101 PLAY
 < {"layer":"2-10","clip":"crowd/a","position":0,"length":9000}
 < 101 WARNING
-< {"message":"Horn did not start with Home goal: it has no song to play"}
+< {"message":"Horn did not start with Home goal: it has no song to play","id":"lane.with_no_song","values":{"lane":"Horn","with":"Home goal"}}
 # The one it hands over to waits. (Another screen from here on, that hears no events.)
 disconnect
 [desk]
@@ -77,7 +77,7 @@ disconnect
 < 101 PLAY
 < {"layer":"1-40","clip":"drums/a","position":0,"length":20000}
 < 101 WARNING
-< {"message":"Crowd did not start with Home goal: it has no song to play"}
+< {"message":"Crowd did not start with Home goal: it has no song to play","id":"lane.with_no_song","values":{"lane":"Crowd","with":"Home goal"}}
 disconnect
 [desk]
 >> STOP 1-40

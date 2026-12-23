@@ -3502,10 +3502,7 @@ impl Core {
         let mut v = json!({"mastervolume": ch.master, "duck": ch.duck, "curve": ch.curve.name(), "loudness": ch.loudness, "layers": layers});
         if !ch.outputs.is_empty() {
             let o = outputs_json(c, ch);
-            v["output"] = json!({"state": o["output"], "error": o["error"]});
-            for k in ["error_id", "error_values"].iter().filter(|k| !o[**k].is_null()) {
-                v["output"][*k] = o[*k].clone();
-            }
+            v["output"] = output_brief(&o);
             v["outputs"] = o["outputs"].clone();
         }
         v
@@ -3729,6 +3726,15 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
     };
     let mut v = json!({"channel": number(channel), "output": state, "error": null, "outputs": outputs});
     put_error(&error, &mut v);
+    v
+}
+
+/// A channel's output in the state, from what `OUTPUT` says of it: how it is, and why with the message's ID.
+pub fn output_brief(o: &Value) -> Value {
+    let mut v = json!({"state": o["output"], "error": o["error"]});
+    for k in ["error_id", "error_values"].iter().filter(|k| !o[**k].is_null()) {
+        v[*k] = o[*k].clone();
+    }
     v
 }
 

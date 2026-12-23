@@ -13,6 +13,7 @@ Rectangle {
     color: open ? "transparent" : RcpLook.bar
     Rectangle { visible: !bar.open; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line }
     Row {
+        id: brand
         x: 22; anchors.verticalCenter: parent.verticalCenter; spacing: 14
         Image { source: "qrc:/assets/ovdj-256.png"; width: 48; height: 48; smooth: true; mipmap: true }
         Column {
@@ -21,7 +22,23 @@ Rectangle {
             Text { text: Names.longName; color: RcpLook.acc; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
         }
     }
+    // what the server warns of (#218), in the room between the name and the clock, so that it covers nothing; a press closes it
+    Rectangle {
+        objectName: "rcp-warning"
+        property string text: RcpGame.warning
+        readonly property real room: tools.x - brand.x - brand.width - 48
+        visible: text !== ""
+        x: brand.x + brand.width + 24 + (room - width) / 2; anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(room, warned.implicitWidth + 62); height: 46; radius: 10
+        color: shut.containsMouse ? RcpLook.navon : RcpLook.menu; border.width: 1.5; border.color: RcpLook.yellow
+        Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: "!"; color: RcpLook.yellow; font.family: RcpLook.font; font.pixelSize: 20; font.weight: Font.Bold }
+        Text { id: warned; x: 30; width: parent.width - 62; height: parent.height; verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+               textFormat: Text.PlainText; text: parent.text; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium; lineHeight: .95 }
+        RcpIcon { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; size: 16; stroke: 2.4; name: "M6 6l12 12M18 6L6 18"; color: RcpLook.mute }
+        MouseArea { id: shut; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpGame.closeWarning() }
+    }
     Row {
+        id: tools
         anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
         spacing: bar.width < 1400 ? 14 : 22
         // what is in the headphones (#90), from every view; a press: silence

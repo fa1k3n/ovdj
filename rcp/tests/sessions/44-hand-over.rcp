@@ -134,7 +134,7 @@ disconnect
 < 101 PLAY
 < ...
 < 101 WARNING
-< {"message":"Home goal has nothing to go over to: Crowd has no song to play"}
+< {"message":"Home goal has nothing to go over to: Crowd has no song to play","id":"lane.nothing_to_go_to","values":{"lane":"Home goal","to":"Crowd"}}
 disconnect
 [desk]
 > PLAY 1-60 THEN

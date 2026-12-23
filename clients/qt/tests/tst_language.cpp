@@ -2,6 +2,8 @@
 #include "rcprules.h"
 
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QTest>
@@ -37,6 +39,28 @@ private slots:
         QVERIFY(RcpRules::title("spotify:track:1") != english);
         QVERIFY(l.use("en"));
         QCOMPARE(RcpRules::title("spotify:track:1"), english);
+    }
+
+    // what the server tells, by its ID (#259); one that is not known stays in the server's words
+    void tellsTheServersMessages() {
+        const QJsonObject none{{"id", "pfl.none"}, {"values", QJsonObject()}, {"text", "no headphones"}};
+        const QJsonObject warning{{"message", "Listening ended: no headphones"}, {"id", "pfl.ended"}, {"values", QJsonObject{{"why", none}}}};
+        const QJsonObject lane{{"id", "lane.none_playable"}, {"values", QJsonObject{{"lane", "{lane} 1"}}}, {"text", "x"}};
+        const QJsonObject state{{"channels", QJsonObject{{"1", QJsonObject{{"output", QJsonObject{{"error", "gone"}, {"error_id", "output.gone"}, {"error_values", QJsonObject()}}}}}}},
+                                {"warning", "new words"}, {"warning_id", "from.tomorrow"}, {"warning_values", QJsonObject()}, {"id", "a-game"}};
+        Language l;
+        QVERIFY(l.use("en"));
+        QCOMPARE(Language::told(warning), warning);
+        QVERIFY(l.use("sv"));
+        QFile f(":/lang/engine.sv.json");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject sv = QJsonDocument::fromJson(f.readAll()).object();
+        QCOMPARE(Language::told(warning).value("message").toString(), sv["pfl.ended"].toString().replace("{why}", sv["pfl.none"].toString()));
+        QCOMPARE(Language::text(lane), sv["lane.none_playable"].toString().replace("{lane}", "{lane} 1"));
+        const QJsonObject told = Language::told(state);
+        QCOMPARE(told["channels"]["1"]["output"]["error"], sv["output.gone"]);
+        QCOMPARE(told["warning"], "new words");
+        QCOMPARE(told["id"], "a-game");
     }
 
     // every text has its Swedish, with the same places for values

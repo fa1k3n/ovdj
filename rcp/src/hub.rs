@@ -1718,6 +1718,14 @@ mod tests {
         h.output_of(p, 1, "lost", None, None, 0);
         h.output_of(p, 2, "off", None, Some("Desks"), 0);
         assert!(lines(&h.line(id, "PLAY PFL goals/a", 0))[0].starts_with("403 PLAY ERROR nobody hears"));
+        // RP-147: with the message's ID for a screen that asks, in words again after TEXT
+        assert_eq!(lines(&h.line(id, "MESSAGES IDS", 0)), ["202 MESSAGES OK"]);
+        let out = h.line(id, "PLAY PFL goals/a", 0);
+        let said = lines(&out);
+        let why: Value = serde_json::from_str(said[0].strip_prefix("403 PLAY ERROR ").unwrap()).unwrap();
+        assert!(why["id"].as_str().unwrap().starts_with("pfl.") && why["text"].as_str().unwrap().starts_with("nobody hears"), "{why}");
+        h.line(id, "MESSAGES TEXT", 0);
+        assert!(lines(&h.line(id, "PLAY PFL goals/a", 0))[0].starts_with("403 PLAY ERROR nobody hears"));
         h.output_of(p, 2, "ok", None, Some("Desks"), 0);
         h.line(id, "PLAY PFL goals/a", 0);
         let out = h.output_of(p, 2, "off", None, Some("Desks"), 1_000);

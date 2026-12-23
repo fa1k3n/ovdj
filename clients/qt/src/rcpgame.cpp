@@ -136,7 +136,7 @@ void RcpGame::act(const QString &cmd, const QString &what, const QString &key, T
             if (m.code == 404 && cue.value("unmatched").toBool()) // a venue's song (#178)
                 emit toast(tr("%1: that song is at the venue. Pick it on Spotify in Media to hear it here").arg(what));
             else
-                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? tr("%1: nothing cued").arg(what) : QString("%1: %2").arg(what, m.head));
+                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? tr("%1: nothing cued").arg(what) : QString("%1: %2").arg(what, refusalReason(m.head).isEmpty() ? m.head : refusalReason(m.head)));
             if (!key.isEmpty())
                 emit refused(key);
         }
@@ -637,7 +637,23 @@ QString RcpGame::reading() const {
     return of > 0 ? tr("Reading the music: %1 of %2").arg(m_reading.value("read").toInt()).arg(of) : tr("Reading the music …");
 }
 
+/// One warning, the same in every language.
+static QString whichWarning(const QJsonObject &o, const char *text, const char *id, const char *values) {
+    return o.contains(id) ? QString::fromUtf8(QJsonDocument(QJsonObject{{"id", o.value(id)}, {"values", o.value(values)}}).toJson(QJsonDocument::Compact)) : o.value(text).toString();
+}
+
+void RcpGame::closeWarning() {
+    m_warned = std::exchange(m_warningIs, {});
+    m_warning.clear();
+    emit changed();
+}
+
 void RcpGame::applyState(const QJsonObject &st) {
+    // from before this screen came; not one that was closed here
+    if (const QString w = st.value("warning").toString(), is = whichWarning(st, "warning", "warning_id", "warning_values"); !w.isEmpty() && is != m_warned) {
+        m_warning = w;
+        m_warningIs = is;
+    }
     if (st.contains("channels")) // the whole state: without it, all is read
         m_reading = st.value("reading").toObject();
     if (st.contains("loudness"))
@@ -846,9 +862,16 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         rebuild();
         return;
     }
-    // what did not start, or ended by itself, in the server's words; one from before this screen came is #218
     if (name == "WARNING") {
-        emit toast(b.value("message").toString());
+        const QString text = b.value("message").toString(), is = whichWarning(b, "message", "id", "values");
+        if (b.value("id") == "pfl.ended" || text.startsWith("Listening ended")) { // the headphones are lost, and what was heard in them ended (#215)
+            m_warned = is;
+            emit toast(text);
+        } else {
+            m_warning = text;
+            m_warningIs = is;
+            emit changed();
+        }
         return;
     }
     if (name == "MIXER" && b.value("property").toString() == "PFL") {

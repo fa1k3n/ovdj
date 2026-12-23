@@ -62,6 +62,8 @@ class RcpGame : public QObject {
     Q_PROPERTY(bool empty READ empty NOTIFY changed) // channels, and no shortcut on any
 
     /// The headphones button is on, or the Stream Deck's key held (#215): a press of Play, a shortcut or a song is listened to.
+    /// What the server last warned of in plain words (#218), until it is closed.
+    Q_PROPERTY(QString warning READ warning NOTIFY changed)
     Q_PROPERTY(bool listening READ listening NOTIFY changed)
     /// Hand over (#220): {can (a press does it), says ("To Break music, on the beat", or why not), onBeat, to, cmd}.
     Q_PROPERTY(QVariantMap handover READ handover NOTIFY changed)
@@ -187,6 +189,8 @@ public:
     /// The open sheet's height for a stage this tall in a window this tall.
     Q_INVOKABLE int sheetHeight(int stageH, int windowH) const;
     Q_INVOKABLE void toggleScoreEditor();
+    QString warning() const { return m_warning; }
+    Q_INVOKABLE void closeWarning();
     Q_INVOKABLE void closeScoreEditor();
     /// The game time by hand from now on (`MATCH GAMETIME OFF`, #191), from what it is: no adapter feeds it.
     Q_INVOKABLE void scoreByHand();
@@ -343,6 +347,8 @@ private:
     bool m_announceHeld = false;
     Talker *m_talker = nullptr;
     bool m_holdsTalk = false;
+    /// The warning shown, and the last one that was closed (the server's state keeps it).
+    QString m_warning, m_warningIs, m_warned;
     QString m_talking;
     QVariantMap m_now, m_score, m_announce, m_sound, m_sheet;
     QString m_live;

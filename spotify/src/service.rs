@@ -898,13 +898,13 @@ mod tests {
         // a login kept from another computer is left alone: no player is started for it
         std::fs::create_dir_all(&dir).unwrap();
         webapi::save(&dir, &webapi::Saved { client_id: "abc".into(), refresh: "r".into(), user: None }).unwrap();
-        let opts = |sim| Options { client_id: Some("abc".into()), no_player: Some(why), ..Options::new(sim) };
+        let opts = |sim| Options { client_id: Some("abc".into()), no_player: Some(why.clone()), ..Options::new(sim) };
         let s = Spotify::new(dir.clone(), opts(false), tx.clone());
         s.start();
-        assert_eq!((s.status().state, s.status().text.as_deref()), ("off", Some(why)));
+        assert_eq!((s.status().state, s.status().text.as_deref()), ("off", Some(&*why)));
         assert!(why.contains("Widevine") && why.contains("music folder"), "{why}");
-        assert_eq!(s.login().unwrap_err(), why);
-        assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), why);
+        assert_eq!(s.login().unwrap_err(), *why);
+        assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), *why);
         assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("the server's computer cannot play Spotify"));
         assert!(rx.try_recv().is_err());
         // the simulation needs no browser

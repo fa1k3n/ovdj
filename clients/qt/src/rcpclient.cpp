@@ -1,4 +1,5 @@
 #include "rcpclient.h"
+#include "language.h"
 #include "rcpart.h"
 #include "rcpline.h"
 
@@ -315,6 +316,19 @@ void RcpClient::hidePin() {
 void RcpClient::begin() {
     if (std::exchange(m_begun, true))
         return;
+    askState();
+    refreshClips();
+    refreshSessions();
+    m_asked.clear();
+    m_tracksAsking = false;
+    refreshTracks();
+    // refusals with their message's ID (#259); a server without it says 400, and goes on in words
+    request("MESSAGES IDS");
+}
+
+void RcpClient::askState() {
+    if (!m_begun)
+        return;
     request("SUBSCRIBE", [this](const RcpMessage &m) {
         if (m.code != 201)
             return;
@@ -326,11 +340,6 @@ void RcpClient::begin() {
         if (m_listen)
             request("SUBSCRIBE SPECTRUM"); // its reply is the state again, which is here already
     });
-    refreshClips();
-    refreshSessions();
-    m_asked.clear();
-    m_tracksAsking = false;
-    refreshTracks();
 }
 
 void RcpClient::onLost() {
@@ -423,8 +432,18 @@ void RcpClient::handle(RcpMessage m) {
         begin();
     }
     emit received(m);
+    // from here on in the language chosen (#259); the terminal has it as it came
+    if (const qsizetype at = m.head.indexOf(" ERROR {"); m.kind == RcpMessage::Reply && !m.ok() && at > 0) {
+        const QJsonObject why = QJsonDocument::fromJson(m.head.mid(at + 7).toUtf8()).object();
+        if (!why.isEmpty()) {
+            m.refusal = why.value("id").toString();
+            m.head = m.head.left(at + 7) + Language::text(why);
+        }
+    } else if (m.ok() && (m.name == "SUBSCRIBE" || m.name == "INFO" || m.name == "STREAMING") && m.body.value(0).contains("_id\":")) {
+        m.body[0] = QString::fromUtf8(QJsonDocument(Language::told(m.json())).toJson(QJsonDocument::Compact));
+    }
     if (m.kind == RcpMessage::Event) {
-        QJsonObject body = m.json();
+        QJsonObject body = Language::told(m.json());
         body.remove("seq");
         body.remove("rev");
         applyEvent(m.name, body);

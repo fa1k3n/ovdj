@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonObject>
 #include <QObject>
 #include <QStringList>
 #include <QTranslator>
@@ -15,6 +16,12 @@ public:
     /// False when the texts are not built in (then English).
     bool use(const QString &choice);
     QString now() const { return m_now; }
+
+    /// What the server told (#259): each text of the engine's in `body` (`message` with `id` and `values`, or `error` with
+    /// `error_id` and `error_values`, …) in the language used now. A message it does not know stays in the server's words.
+    static QJsonObject told(QJsonObject body);
+    /// One message: `{"id":…,"values":{…},"text":…}`.
+    static QString text(const QJsonObject &message);
 
 signals:
     void changed();

@@ -30,7 +30,7 @@ fail 1-20
 < 101 WAITING
 < {"layer":"1-20","waiting":[{"clip":"loop/b","seek":0}],"played":[]}
 < 101 WARNING
-< {"message":"Break music stopped: none of its songs can be played"}
+< {"message":"Break music stopped: none of its songs can be played","id":"lane.none_playable","values":{"lane":"Break music"}}
 @ +1000000
 > INFO 1-20
 < 201 INFO OK
