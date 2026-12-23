@@ -83,7 +83,7 @@ media pause/air 50000
 @ +28999
 @ +1
 < 101 END
-< {"layer":"1-60","clip":"goals/glory","reason":"FINISHED"}
+< {"layer":"1-60","clip":"goals/glory","reason":"FINISHED","fade":1000}
 < 101 WAITING
 < {"layer":"1-60","waiting":[],"played":[{"clip":"goals/glory"}]}
 # The state has each lane's end points; NONE takes one off.
@@ -109,7 +109,7 @@ media pause/air 50000
 < {"layer":"1-20","clip":"pause/organ","position":0,"length":30000}
 @ +28000
 < 101 END
-< {"layer":"1-20","clip":"pause/organ","reason":"FINISHED"}
+< {"layer":"1-20","clip":"pause/organ","reason":"FINISHED","fade":2000}
 < 101 WAITING
 < {"layer":"1-20","waiting":[],"played":[{"clip":"pause/organ"}]}
 < 101 PLAY

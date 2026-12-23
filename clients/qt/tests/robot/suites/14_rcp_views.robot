@@ -482,9 +482,9 @@ Each Lane Says How Long It Is And What Is Left
     Text Should Contain    tl-1-40-playing    PLAYING · 2:3
     Text Should Be    tl-1-40-note    2 mixes · 2:40
     Take Screenshot    lane-times-timeline
-    # stopped, the next press is what is left
+    # stopped, nothing is told of what is left (#266)
     RCP Send    STOP 1-40 MIX 0
-    Text Should Contain    tl-1-40-note    2:40 · 1:05\xa0left
+    Text Should Not Contain    tl-1-40-note    left
     # a lane that loops has no end
     RCP Send    LANE SET 1-40 LOOP ON
     Text Should Contain    tl-1-40-note    2:40 · loops
@@ -1168,11 +1168,11 @@ A Lane That Plays On By Itself Does So From The Set List Too
     RCP Send    LOADBG 1-40 pause/organ-loop LENGTH 30000
     Click    plan-view-timeline
     Item Property Should Be    tl-1-40-auto    on    false
-    Text Should Be    tl-1-40-gap-0    next\npress
+    Text Should Be    tl-1-40-gap-0    Waits for the next press
     Click    tl-1-40-auto
     RCP Log Should Contain    → LANE SET 1-40 AUTO ON
     Item Property Should Be    tl-1-40-auto    on    true
-    Text Should Be    tl-1-40-gap-0    plays\non
+    Text Should Be    tl-1-40-gap-0    Plays on by itself
     Take Screenshot    timeline-plays-on
     # Play goes on past the first song, and the line goes with it
     Click    tl-1-40-0-bar    at=0.02
