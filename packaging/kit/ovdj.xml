@@ -2,7 +2,7 @@
 <!-- The kit's networks (#147): screens reach OV DJ, and phones get an address and find ovdj.local. Nothing else. -->
 <zone target="default">
   <short>OV DJ kit</short>
-  <description>The networks of an OV DJ kit: its web screen, Puckspin, and what a phone needs to join.</description>
+  <description>The networks of an OV DJ kit: its web screen, OV DJ Desktop, and what a phone needs to join.</description>
   <service name="http"/>
   <service name="mdns"/>
   <service name="dhcp"/>

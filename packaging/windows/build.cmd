@@ -1,5 +1,5 @@
 @echo off
-rem Builds Puckspin, the desk (#143), and OV DJ, the box (#144), on Windows, runs their tests and makes the installer in dist\.
+rem Builds OV DJ Desktop (#143) and OV DJ Engine (#144) on Windows, runs their tests and makes the installer in dist\.
 rem   packaging\windows\build.cmd QT [VERSION]     QT: such as C:\Qt\6.10.3\msvc2022_64
 rem Needs Visual Studio's C++ tools, CMake, Ninja, Rust and Inno Setup 6.
 setlocal
@@ -24,40 +24,40 @@ ctest --test-dir build\windows -L unit --output-on-failure -j 4 || (
   exit /b 1
 )
 
-if exist dist\puckspin rmdir /s /q dist\puckspin
-mkdir dist\puckspin || exit /b 1
-copy /y build\windows\puckspin.exe dist\puckspin >nul || exit /b 1
-"%QT%\bin\windeployqt.exe" --release --qmldir clients\qt\qml --no-translations --no-compiler-runtime --no-opengl-sw dist\puckspin\puckspin.exe || exit /b 1
+if exist dist\ovdj-desktop rmdir /s /q dist\ovdj-desktop
+mkdir dist\ovdj-desktop || exit /b 1
+copy /y build\windows\ovdj-desktop.exe dist\ovdj-desktop >nul || exit /b 1
+"%QT%\bin\windeployqt.exe" --release --qmldir clients\qt\qml --no-translations --no-compiler-runtime --no-opengl-sw dist\ovdj-desktop\ovdj-desktop.exe || exit /b 1
 rem Microsoft's C++ libraries beside the program: its own installer would need an administrator
-for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy /y "%%d\*.dll" dist\puckspin >nul || exit /b 1
-if not exist dist\puckspin\vcruntime140.dll (echo no C++ libraries in %VCToolsRedistDir% & exit /b 1)
-copy /y LICENSE dist\puckspin\LICENSE.txt >nul || exit /b 1
-copy /y clients\qt\fonts\OFL.txt dist\puckspin\OFL-Antonio.txt >nul || exit /b 1
-copy /y clients\rcp-web\fonts\OFL.txt dist\puckspin\OFL-Barlow.txt >nul || exit /b 1
-copy /y packaging\windows\hidapi-LICENSE.txt dist\puckspin >nul || exit /b 1
-copy /y packaging\windows\opus-LICENSE.txt dist\puckspin >nul || exit /b 1
+for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy /y "%%d\*.dll" dist\ovdj-desktop >nul || exit /b 1
+if not exist dist\ovdj-desktop\vcruntime140.dll (echo no C++ libraries in %VCToolsRedistDir% & exit /b 1)
+copy /y LICENSE dist\ovdj-desktop\LICENSE.txt >nul || exit /b 1
+copy /y clients\qt\fonts\OFL.txt dist\ovdj-desktop\OFL-Antonio.txt >nul || exit /b 1
+copy /y clients\rcp-web\fonts\OFL.txt dist\ovdj-desktop\OFL-Barlow.txt >nul || exit /b 1
+copy /y packaging\windows\hidapi-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
+copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 
 rem the box: the server, its tray program and the web screen
 rem the C runtime is built in, so that these two need no library beside them
 rem (only from here on: the desk's own Rust library, built above by CMake, uses the runtime Qt does)
 set "RUSTFLAGS=-C target-feature=+crt-static"
 cargo test --locked --workspace || exit /b 1
-cargo test --locked -p ovdj --all-features || exit /b 1
-cargo build --release --locked -p ovdj --features server,sound,media,ovr,spotify || exit /b 1
+cargo test --locked -p ovdj-engine --all-features || exit /b 1
+cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify || exit /b 1
 cargo build --release --locked -p ovdj-tray || exit /b 1
-if exist dist\ovdj rmdir /s /q dist\ovdj
-mkdir dist\ovdj || exit /b 1
-copy /y target\release\ovdj.exe dist\ovdj >nul || exit /b 1
-copy /y target\release\ovdj-tray.exe dist\ovdj >nul || exit /b 1
-copy /y rcp\default.example.toml dist\ovdj\default.toml >nul || exit /b 1
-copy /y LICENSE dist\ovdj\LICENSE.txt >nul || exit /b 1
-copy /y packaging\windows\opus-LICENSE.txt dist\ovdj >nul || exit /b 1
-copy /y stretch\signalsmith\LICENSE.txt dist\ovdj\signalsmith-stretch-LICENSE.txt >nul || exit /b 1
-copy /y stretch\signalsmith\signalsmith-linear\LICENSE.txt dist\ovdj\signalsmith-linear-LICENSE.txt >nul || exit /b 1
-xcopy /e /i /q clients\rcp-web dist\ovdj\web >nul || exit /b 1
-rmdir /s /q dist\ovdj\web\dev
+if exist dist\ovdj-engine rmdir /s /q dist\ovdj
+mkdir dist\ovdj-engine || exit /b 1
+copy /y target\release\ovdj-engine.exe dist\ovdj-engine >nul || exit /b 1
+copy /y target\release\ovdj-tray.exe dist\ovdj-engine >nul || exit /b 1
+copy /y rcp\default.example.toml dist\ovdj-engine\default.toml >nul || exit /b 1
+copy /y LICENSE dist\ovdj-engine\LICENSE.txt >nul || exit /b 1
+copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-engine >nul || exit /b 1
+copy /y stretch\signalsmith\LICENSE.txt dist\ovdj-engine\signalsmith-stretch-LICENSE.txt >nul || exit /b 1
+copy /y stretch\signalsmith\signalsmith-linear\LICENSE.txt dist\ovdj-engine\signalsmith-linear-LICENSE.txt >nul || exit /b 1
+xcopy /e /i /q clients\rcp-web dist\ovdj-engine\web >nul || exit /b 1
+rmdir /s /q dist\ovdj-engine\web\dev
 
 set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
-"%ISCC%" /Q "/DVersion=%VERSION%" "/DFiles=%CD%\dist\puckspin" "/DBox=%CD%\dist\ovdj" "/O%CD%\dist" packaging\windows\puckspin.iss || exit /b 1
+"%ISCC%" /Q "/DVersion=%VERSION%" "/DFiles=%CD%\dist\ovdj-desktop" "/DBox=%CD%\dist\ovdj-engine" "/O%CD%\dist" packaging\windows\ovdj.iss || exit /b 1
 dir dist\*.exe

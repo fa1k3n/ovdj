@@ -45,19 +45,19 @@ jobs:
       - name: Tests
         run: |
           cargo test --locked --workspace
-          cargo test --locked -p ovdj --all-features
+          cargo test --locked -p ovdj-engine --all-features
       # on x86_64 the desktop job builds the server
       - name: The server as it is installed
         if: matrix.arch == 'aarch64'
         run: |
-          cargo build --release --locked -p ovdj --features server,sound,media,ovr,spotify
-          packaging/check-start.sh target/release/ovdj clients/rcp-web
+          cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify
+          packaging/check-start.sh target/release/ovdj-engine clients/rcp-web
       - name: The portable kit (#147)
         if: matrix.arch == 'aarch64'
         run: |
           dnf -y -q install python3-numpy flac NetworkManager firewalld
           packaging/kit/samples.py /tmp/kit
-          packaging/kit/test.sh target/release/ovdj /tmp/kit
+          packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
         with:
@@ -90,7 +90,7 @@ jobs:
           key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
           restore-keys: desktop-${{ hashFiles('**/Cargo.lock') }}-
       - name: Server
-        run: cargo build --release --locked -p ovdj --features server,spotify
+        run: cargo build --release --locked -p ovdj-engine --features server,spotify
       - name: Desktop client
         run: |
           cmake -S clients/qt -B clients/qt/build -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -171,9 +171,9 @@ jobs:
       - name: clippy
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo clippy -p ovdj --all-targets --locked --features server,sound,ovr -- -D warnings
-          cargo clippy -p ovdj --all-targets --locked --features media -- -D warnings
-          cargo clippy -p ovdj --all-targets --locked --features server,sound,spotify,ovr -- -D warnings
+          cargo clippy -p ovdj-engine --all-targets --locked --features server,sound,ovr -- -D warnings
+          cargo clippy -p ovdj-engine --all-targets --locked --features media -- -D warnings
+          cargo clippy -p ovdj-engine --all-targets --locked --features server,sound,spotify,ovr -- -D warnings
           cargo clippy -p ovdj-spotify --all-targets --locked --all-features -- -D warnings
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
@@ -195,7 +195,7 @@ jobs:
           - -p ovdj-spotify --no-default-features --features service
           - -p ovdj-spotify --no-default-features --features audio
           - -p ovdj-spotify --no-default-features --features browser
-          - -p ovdj --no-default-features --features spotify
+          - -p ovdj-engine --no-default-features --features spotify
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45
     steps:

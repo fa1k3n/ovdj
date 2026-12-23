@@ -63,11 +63,11 @@ private slots:
     /// DC-90: what RinkDJ left is looked for where the settings are, on Windows too.
     void theSettingsFolderIsTheSettingsOwn() {
         QCOMPARE(QDir(settingsFolder()).canonicalPath(), QDir(dir.path()).canonicalPath());
-        QVERIFY(QFile::exists(settingsFolder() + "/puckspin/desktop.ini"));
+        QVERIFY(QFile::exists(settingsFolder() + "/ovdj-desktop/desktop.ini"));
     }
     void aLookFromBeforeBecomesTheNearestOne() {
         for (const auto &[was, is] : {std::pair{"lcars", "dark"}, {"solarized-dark", "dark"}, {"solarized-light", "light"}, {"dark", "dark"}}) {
-            QSettings(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop").setValue("skin", was);
+            QSettings(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop").setValue("skin", was);
             QCOMPARE(Settings().skin(), is);
         }
     }
@@ -80,30 +80,66 @@ private slots:
         QCOMPARE(s.skin(), skin);
         QCOMPARE(s.rcpAddress(), rcp);
     }
-    // DC-67: the desk's files under the old name (RinkDJ, #136) are moved once; the server's are left to it
-    void movesTheFilesOfTheOldName() {
+    static void put(const QString &path, const QByteArray &text = "x") {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(text);
+    }
+    static QByteArray textOf(const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("not there");
+    }
+    // DC-108: Puckspin's folders are moved whole, with the pairing, and the loaded preset is found where it is now
+    void movesPuckspinsFiles() {
         QTemporaryDir config, docs;
-        QDir(config.path()).mkpath("rinkdj");
-        QDir(docs.path()).mkpath("RinkDJ");
-        for (const QString f : {"rinkdj/desktop.ini", "rinkdj/deck.json", "rinkdj/default.toml"}) {
-            QFile w(config.filePath(f));
-            QVERIFY(w.open(QIODevice::WriteOnly));
-            w.write(f.toUtf8());
+        const QString c = config.path(), d = docs.path();
+        {
+            QDir().mkpath(c + "/puckspin");
+            QSettings s(c + "/puckspin/desktop.ini", QSettings::IniFormat);
+            s.setValue("skin", "light");
+            s.setValue("preset/path", d + "/Puckspin/F14 - Brinken.json");
         }
-        QFile p(docs.filePath("RinkDJ/F14 - Brinken.json"));
-        QVERIFY(p.open(QIODevice::WriteOnly));
-        p.close();
-        QCOMPARE(moveFromRinkDJ(config.path(), docs.path()).size(), 3);
-        QVERIFY(QFile::exists(config.filePath("puckspin/desktop.ini")));
-        QVERIFY(QFile::exists(config.filePath("puckspin/deck.json")));
-        QVERIFY(QFile::exists(config.filePath("rinkdj/default.toml"))); // the server's
-        QVERIFY(QFile::exists(docs.filePath("Puckspin/F14 - Brinken.json")));
-        QVERIFY(!QFile::exists(docs.filePath("RinkDJ")));
+        put(c + "/puckspin/paired.json", "token");
+        put(c + "/ovdj/default.toml", "venue");
+        put(d + "/Puckspin/F14 - Brinken.json", "preset");
+        QCOMPARE(moveOldNames(c, d).size(), 2);
+        QCOMPARE(textOf(c + "/ovdj-desktop/paired.json"), "token");
+        QCOMPARE(textOf(d + "/OV DJ/F14 - Brinken.json"), "preset");
+        QCOMPARE(textOf(c + "/ovdj/default.toml"), "venue"); // the engine's
+        QVERIFY(!QFile::exists(c + "/puckspin") && !QFile::exists(d + "/Puckspin"));
+        const QSettings s(c + "/ovdj-desktop/desktop.ini", QSettings::IniFormat);
+        QCOMPARE(s.value("skin").toString(), "light");
+        QCOMPARE(s.value("preset/path").toString(), d + "/OV DJ/F14 - Brinken.json");
         // once: never over the new ones
-        QFile again(config.filePath("rinkdj/desktop.ini"));
-        QVERIFY(again.open(QIODevice::WriteOnly));
-        again.close();
-        QVERIFY(moveFromRinkDJ(config.path(), docs.path()).isEmpty());
+        put(c + "/puckspin/desktop.ini", "old again");
+        put(d + "/Puckspin/a.json");
+        QVERIFY(moveOldNames(c, d).isEmpty());
+        QVERIFY(textOf(c + "/ovdj-desktop/desktop.ini").contains("light"));
+    }
+    // DC-108: a preset the operator keeps in a place of their own stays there
+    void aPresetElsewhereKeepsItsPath() {
+        QTemporaryDir config, docs;
+        put(config.path() + "/puckspin/desktop.ini", "[preset]\npath=/srv/club/Puckspin/a.json\n");
+        QCOMPARE(moveOldNames(config.path(), docs.path()).size(), 1);
+        QCOMPARE(QSettings(config.path() + "/ovdj-desktop/desktop.ini", QSettings::IniFormat).value("preset/path").toString(), "/srv/club/Puckspin/a.json");
+    }
+    // DC-67: the app's files under its first name (RinkDJ, #136) are moved once; the engine's are left to it
+    void movesTheFilesOfTheFirstName() {
+        QTemporaryDir config, docs;
+        const QString c = config.path(), d = docs.path();
+        for (const char *f : {"desktop.ini", "deck.json", "default.toml"})
+            put(c + "/rinkdj/" + f);
+        put(d + "/RinkDJ/F14 - Brinken.json");
+        QCOMPARE(moveOldNames(c, d).size(), 3);
+        QVERIFY(QFile::exists(c + "/ovdj-desktop/desktop.ini"));
+        QVERIFY(QFile::exists(c + "/ovdj-desktop/deck.json"));
+        QVERIFY(QFile::exists(c + "/rinkdj/default.toml")); // the engine's
+        QVERIFY(QFile::exists(d + "/OV DJ/F14 - Brinken.json"));
+        QVERIFY(!QFile::exists(d + "/RinkDJ"));
+        // once: never over the new ones
+        put(c + "/rinkdj/desktop.ini");
+        QVERIFY(moveOldNames(c, d).isEmpty());
     }
 };
 

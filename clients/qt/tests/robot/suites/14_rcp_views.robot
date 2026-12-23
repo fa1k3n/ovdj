@@ -1,14 +1,14 @@
 *** Settings ***
 Documentation     The Set list, Media, Sessions and Settings on RCP (#23, #122), and Game type with the lane's look
-...               and sound-effect pads (#49, #65, #88), against a real ovdj (fake audio, demo clips). What the client
+...               and sound-effect pads (#49, #65, #88), against a real ovdj-engine (fake audio, demo clips). What the client
 ...               sent is read from its RCP terminal.
 Resource          ../resources/common.resource
-Suite Setup       Start Puckspin On RCP
-Suite Teardown    Stop Puckspin
+Suite Setup       Start OV DJ Desktop On RCP
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start Puckspin On RCP
+Start OV DJ Desktop On RCP
     Start RCP Server
     Start Client    --rcp-terminal
     RCP Should Be Connected

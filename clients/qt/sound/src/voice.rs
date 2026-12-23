@@ -492,7 +492,7 @@ mod tests {
     #[test]
     fn held_it_asks_again_when_the_server_lost_it() {
         // SAFETY: no other test here reads the environment
-        unsafe { std::env::set_var("PUCKSPIN_SOUND", "null") };
+        unsafe { std::env::set_var("OVDJ_SOUND", "null") };
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let v = Voice::start("127.0.0.1", l.local_addr().unwrap().port(), "t", "desk", "");
         let mut ws = tungstenite::accept(l.accept().unwrap().0).unwrap();

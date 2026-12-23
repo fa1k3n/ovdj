@@ -1421,7 +1421,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "ovdj"
+name = "ovdj-desktop-sound"
+version = "0.1.0"
+dependencies = [
+ "opusic-c",
+ "ovdj-link",
+ "serde_json",
+ "tungstenite",
+]
+
+[[package]]
+name = "ovdj-engine"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -1435,6 +1445,7 @@ dependencies = [
  "notify",
  "opusic-c",
  "ovdj-link",
+ "ovdj-names",
  "ovdj-spotify",
  "ovdj-store",
  "ovdj-stretch",
@@ -1460,12 +1471,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ovdj-names"
+version = "0.1.0"
+
+[[package]]
 name = "ovdj-spotify"
 version = "0.1.0"
 dependencies = [
  "axum",
  "futures-util",
  "oauth2",
+ "ovdj-names",
  "reqwest",
  "rodio",
  "serde",
@@ -1493,6 +1509,7 @@ dependencies = [
 name = "ovdj-tray"
 version = "0.1.0"
 dependencies = [
+ "ovdj-names",
  "tempfile",
  "windows-sys 0.61.2",
  "winresource",
@@ -1562,16 +1579,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "puckspin-sound"
-version = "0.1.0"
-dependencies = [
- "opusic-c",
- "ovdj-link",
- "serde_json",
- "tungstenite",
 ]
 
 [[package]]

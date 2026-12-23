@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // Settings › Game time and match data (#191), as the web screen's Setup page of that name: what feeds each of the two,
 // the game followed on OVR (#77), and the day's games to choose it from. In-game shows the Game sheet with match data.

@@ -138,7 +138,7 @@ pub struct Pfl {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(try_from = "RawOutput")]
 pub struct OutputSetup {
-    /// `default` (the system's), or a device as `ovdj --list-outputs` shows it: its id (stable over
+    /// `default` (the system's), or a device as `ovdj-engine --list-outputs` shows it: its id (stable over
     /// reboots and re-plugging) or its description.
     pub name: String,
     /// Silence on this output from the start, while it stays open (a standby); `MIXER ch OUTPUT n MUTE OFF`

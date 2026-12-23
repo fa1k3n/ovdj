@@ -148,7 +148,7 @@ class TestController : public QObject {
 private slots:
     void init() {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
-        QFile::remove(dir.path() + "/puckspin/desktop.ini");
+        QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         fake = new FakeServer;
         fake->headphones = QJsonDocument::fromJson(R"({"lanes":["1-60"],"blend":0.2,"mastervolume":0.5,"output":{"state":"ok"},"player":{}})").object();
         client = new RcpClient;

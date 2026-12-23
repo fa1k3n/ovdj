@@ -8,12 +8,13 @@
 #include <QSize>
 #include <QStringList>
 
-/// The desk's files under its old name, RinkDJ (#136, DC-67): desktop.ini and deck.json in configDir/rinkdj, and the
-/// presets' folder documentsDir/RinkDJ, go to Puckspin's places once, when those are not there yet. The server's files
-/// are left to it. What was moved, to be told.
-/// The folder that holds puckspin/desktop.ini: ~/.config, and on Windows %APPDATA%.
+/// The folder that holds ovdj-desktop/desktop.ini: ~/.config, and on Windows %APPDATA%.
 QString settingsFolder();
-QStringList moveFromRinkDJ(const QString &configDir, const QString &documentsDir);
+/// The app's files under its old names go to its own places once, when those are not there yet. Puckspin (#254, DC-108): the
+/// folder configDir/puckspin (settings, pairing, the deck's old file) and the presets' folder documentsDir/Puckspin. RinkDJ
+/// (#136, DC-67): desktop.ini and deck.json in configDir/rinkdj, and documentsDir/RinkDJ; the engine's file there is left to
+/// it. The settings hold the path of the loaded preset: it is changed with its folder. What was moved, to be told.
+QStringList moveOldNames(const QString &configDir, const QString &documentsDir);
 
 class Settings : public QObject {
     Q_OBJECT
@@ -93,7 +94,7 @@ public:
     bool deck() const { return m_deck; }
     void setDeck(bool on);
     /// The deck's skin (key `deck-skin`, LCARS by default; when there is none yet, the one the old helper kept in
-    /// ~/.config/puckspin/deck.json). Ignores a skin that does not exist.
+    /// ~/.config/ovdj-desktop/deck.json). Ignores a skin that does not exist.
     QString deckSkin() const { return m_deckSkin; }
     void setDeckSkin(const QString &skin);
     /// The deck's brightness, 0-100 (key `deck-brightness`, 70 by default).

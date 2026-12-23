@@ -1,7 +1,8 @@
-# User acceptance test of OV DJ and Puckspin
+# User acceptance test of OV DJ
 
-This is the test you do by hand, to accept everything built so far. OV DJ is the box: the server that plays the music.
-Puckspin is the desk: the app you press. The web screen is the box's own page for a phone or a tablet.
+This is the test you do by hand, to accept everything built so far. OV DJ Engine is the box: the
+server that plays the music. OV DJ Desktop is the desk: the app you press. OV DJ Web is the web screen: the box's own page for
+a phone or a tablet.
 
 **How to use it**
 
@@ -11,7 +12,7 @@ Puckspin is the desk: the app you press. The web screen is the box's own page fo
 - If a step fails, write down the test number, the step and what you saw. That becomes an issue. Go on with the next test.
 - **[HW]** marks a test that needs hardware. **[2 PC]** marks a test that needs a second computer.
 - The words in bold are the words on the screen.
-- "RCP terminal" is the hidden window in Puckspin where you type commands: **Ctrl+Shift+T**.
+- "RCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
 The steps are written for main at `43d21c7` (2026-12-23).
 
@@ -38,31 +39,32 @@ The steps are written for main at `43d21c7` (2026-12-23).
 Choose one way for each computer.
 
 **The development build (your laptop).** On the build computer: `bash ~/rinkdj-tools/dep.sh LAPTOP-ADDRESS`. It installs the
-services `ovdj-dev` and `puckspin-dev`, and **Puckspin (dev)** in the app menu.
+services `ovdj-engine-dev` and `ovdj-desktop-dev`, and **OV DJ Desktop (dev)** in the app menu.
 
 **The packages (a second computer, the Pi, Windows).** Take them from
 <https://github.com/fa1k3n/ovdj/releases/tag/nightly>.
 
-1. Check first that the release is new enough: its text or file names must show the commit named above or a later one, and the list
-   must have a `…windows-x64.exe`, an `ovdj-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
+1. Check first that the release is new enough: its text or file names must show a commit from the merge of
+   [#254](https://github.com/fa1k3n/ovdj/issues/254) or later, and the list
+   must have a `…windows-x64.exe`, an `ovdj-engine-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
-2. Fedora: `sudo dnf install ./puckspin-*.x86_64.rpm` (take the file for your Fedora release).
-3. Start the box: `systemctl --user enable --now ovdj`. Start the desk: **Puckspin** in the app menu.
+2. Fedora: `sudo dnf install ./ovdj-desktop-*.x86_64.rpm ./ovdj-engine-*.x86_64.rpm` (take the files for your Fedora release).
+3. Start the box: `systemctl --user enable --now ovdj-engine`. Start the desk: **OV DJ Desktop** in the app menu.
 
-In the tests the services are called `ovdj-dev` and `puckspin-dev`. With the packages, write `ovdj`, and start and quit
-Puckspin by hand.
+In the tests the services are called `ovdj-engine-dev` and `ovdj-desktop-dev`. With the packages, write `ovdj-engine`, and start and quit
+OV DJ Desktop by hand.
 
 ### 1.3 Keep your own data safe
 
 Do this before anything else. It moves your own set-up aside, and you put it back at the end (1.7).
 
 ```sh
-systemctl --user stop ovdj-dev puckspin-dev
+systemctl --user stop ovdj-engine-dev ovdj-desktop-dev
 B=~/uat-backup; mkdir "$B"
 mv ~/.local/share/ovdj "$B/data"
 mv ~/.config/ovdj "$B/config-ovdj"
-mv ~/.config/puckspin "$B/config-puckspin"
-mv "$(xdg-user-dir DOCUMENTS)/Puckspin" "$B/presets"
+mv ~/.config/ovdj-desktop "$B/config-ovdj-desktop"
+mv "$(xdg-user-dir DOCUMENTS)/OV DJ" "$B/presets"
 ```
 
 "No such file" for one of them is fine. If `mkdir` says that the folder exists, stop: you have a backup already.
@@ -105,7 +107,7 @@ district = 15
 ```
 
 Channel 1 is the music, channel 2 the sound effects. The box reads the file only when it starts, so restart it after every
-change: `systemctl --user restart ovdj-dev`. Its log is `journalctl --user -u ovdj-dev -f`.
+change: `systemctl --user restart ovdj-engine-dev`. Its log is `journalctl --user -u ovdj-engine-dev -f`.
 
 `0.0.0.0` lets phones and other computers in. If they cannot reach the box, open its firewall:
 `sudo firewall-cmd --add-port=5270-5271/tcp` (until the next restart of the computer).
@@ -116,10 +118,10 @@ Do this at the start of a part, or when a test has left things in a mess. It rem
 Spotify login and what is known about the songs.
 
 ```sh
-systemctl --user stop ovdj-dev puckspin-dev
+systemctl --user stop ovdj-engine-dev ovdj-desktop-dev
 test -d ~/uat-backup && find ~/.local/share/ovdj -mindepth 1 -maxdepth 1 ! -name spotify ! -name media-index.json -exec rm -r {} +
-test -d ~/uat-backup && rm -rf ~/.config/puckspin "$(xdg-user-dir DOCUMENTS)/Puckspin"
-systemctl --user start ovdj-dev puckspin-dev
+test -d ~/uat-backup && rm -rf ~/.config/ovdj-desktop "$(xdg-user-dir DOCUMENTS)/OV DJ"
+systemctl --user start ovdj-engine-dev ovdj-desktop-dev
 ```
 
 After a reset every phone and computer must be paired again.
@@ -137,13 +139,13 @@ After a reset every phone and computer must be paired again.
 Put your own data back.
 
 ```sh
-systemctl --user stop ovdj-dev puckspin-dev
-mv ~/.local/share/ovdj ~/uat-data-old; mv ~/.config/ovdj ~/uat-config-old; mv ~/.config/puckspin ~/uat-desk-old
-mv "$(xdg-user-dir DOCUMENTS)/Puckspin" ~/uat-presets-old
+systemctl --user stop ovdj-engine-dev ovdj-desktop-dev
+mv ~/.local/share/ovdj ~/uat-data-old; mv ~/.config/ovdj ~/uat-config-old; mv ~/.config/ovdj-desktop ~/uat-desk-old
+mv "$(xdg-user-dir DOCUMENTS)/OV DJ" ~/uat-presets-old
 mv ~/uat-backup/data ~/.local/share/ovdj; mv ~/uat-backup/config-ovdj ~/.config/ovdj
-mv ~/uat-backup/config-puckspin ~/.config/puckspin
-mv ~/uat-backup/presets "$(xdg-user-dir DOCUMENTS)/Puckspin"
-systemctl --user start ovdj-dev puckspin-dev
+mv ~/uat-backup/config-ovdj-desktop ~/.config/ovdj-desktop
+mv ~/uat-backup/presets "$(xdg-user-dir DOCUMENTS)/OV DJ"
+systemctl --user start ovdj-engine-dev ovdj-desktop-dev
 ```
 
 Look that your own shortcuts and songs are there. Then you can delete the four `uat-…-old` folders and `~/uat-music`.
@@ -159,7 +161,7 @@ Box and desk are both on the laptop. You hold the mouse and the keyboard, and he
 Covers: DC-16, DC-21, DC-37, DC-57, DC-70, DC-80, DC-104, RP-113
 Needs: the laptop. Start from a reset (1.6).
 
-1. Quit Puckspin and start **Puckspin (dev)** from the app menu. → A window without a frame shows a puck that slides in, spins
+1. Quit OV DJ Desktop and start **OV DJ Desktop (dev)** from the app menu. → A window without a frame shows a puck that slides in, spins
    and becomes a record. Under it stand the version, what it is doing, and who made it.
 2. Wait. → After 5 to 8 seconds, long enough to read it, the splash fades and the main window comes. The bar at the top says **Connected**.
 3. Start it again and click on the splash. → It goes at once.
@@ -369,7 +371,7 @@ Needs: A13.
 8. Play **Break music** in In-game and open **Set list**. → The timeline has the place where it plays in the middle.
 9. Click further on in the song that plays. → The music goes on from there. Click in a song that does not play. → It is only chosen; the
    music goes on.
-10. Stop the music. Quit Puckspin and start it. → **Set list** opens in **Timeline**, as you left it.
+10. Stop the music. Quit OV DJ Desktop and start it. → **Set list** opens in **Timeline**, as you left it.
 
 ### A15. Media: the part of a song and its level
 
@@ -454,7 +456,7 @@ Needs: the standard game.
 3. Press **+ Add shortcut**, give it a name, and add two songs from the search field. Set **Play the next** and a fade of 2 s. → It
    plays both songs after each other, and one fades into the other. Press **Next at full at once** under the fade and play it again. → The
    second song starts at full level while the first fades out. Press **Smooth** to go back.
-4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/Puckspin`.
+4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/OV DJ`.
 5. Change a colour. → "unsaved changes". Press **Save**. → Gone.
 6. Click your new shortcut and press **Remove shortcut** twice. → It is gone after the second press.
 7. Scroll the list of shortcuts, and look at the bottom line, here and in the other views. → No icon is drawn over it.
@@ -497,7 +499,7 @@ Needs: the standard game.
 Covers: RP-32, RP-33
 Needs: the standard game.
 
-1. Play a break song, set the score to 1–0, and restart the box: `systemctl --user restart ovdj-dev`. → The music stops. The desk
+1. Play a break song, set the score to 1–0, and restart the box: `systemctl --user restart ovdj-engine-dev`. → The music stops. The desk
    connects again by itself within a few seconds.
 2. Look. → The shortcuts, the songs and the score are there. **Nothing plays by itself.**
 3. Press **Break music**. → The same song plays from its start.
@@ -508,11 +510,11 @@ Needs: the standard game.
 Covers: DC-16, DC-21, DC-85
 Needs: the standard game.
 
-1. Stop the box: `systemctl --user stop ovdj-dev`. → **In-game** says "Offline — reconnecting…" and shows what it last knew. The bar at
+1. Stop the box: `systemctl --user stop ovdj-engine-dev`. → **In-game** says "Offline — reconnecting…" and shows what it last knew. The bar at
    the top does not say Connected.
 2. Press a shortcut. → Nothing plays, and nothing is played later either.
 3. Open **Setup**. → The tab **Server** has a dot.
-4. Start the box: `systemctl --user start ovdj-dev`. → Connected again by itself.
+4. Start the box: `systemctl --user start ovdj-engine-dev`. → Connected again by itself.
 
 ### A26. Songs come and go in the music folder
 
@@ -552,11 +554,11 @@ Needs: the standard game.
 Covers: RP-58, RP-59, RP-77, RP-116, RW-21
 Needs: a USB sound card or headset plugged in. Keep a copy of your `default.toml`.
 
-1. Run `ovdj --list-outputs`. → All sound outputs with a name and a description. The USB one is there. A Bluetooth loudspeaker is
+1. Run `ovdj-engine --list-outputs`. → All sound outputs with a name and a description. The USB one is there. A Bluetooth loudspeaker is
    there when it is connected.
 2. Write `outputt = "default"` for channel 1 and restart the box. Look in the log. → It does not start. It says the line and the
    wrong word, and which words it knows.
-3. Take away both `[[channel]]` parts and restart. → The box runs. Puckspin and <http://localhost:5271/> say "No channels set up —
+3. Take away both `[[channel]]` parts and restart. → The box runs. OV DJ Desktop and <http://localhost:5271/> say "No channels set up —
    see default.toml on the server".
 4. Set `output` of channel 1 and 2 to the USB one's name. Restart and play. → The sound comes from the USB one.
 5. Put your copy back and restart. → All your shortcuts are there.
@@ -644,7 +646,7 @@ Covers: DC-41, RP-52, RP-79, SP-03, SP-04, SP-05, SP-12, SP-14
 Needs: Spotify Premium, Firefox, and your own app at developer.spotify.com with the address `http://127.0.0.1:8898/login`.
 Spotify is for private listening, so do these tests at home.
 
-1. If the box does not know your app: stop it and run `ovdj --spotify-client-id YOUR-ID` once. Press **Ctrl+C** and start the
+1. If the box does not know your app: stop it and run `ovdj-engine --spotify-client-id YOUR-ID` once. Press **Ctrl+C** and start the
    service again.
 2. In **Setup › Spotify**, log out if you are logged in. → A box says what Spotify's rules allow, with a link.
 3. Press **I understand, log in**. → Spotify's own page opens in the browser. Log in. → The page says that you can close it. Setup says
@@ -710,7 +712,7 @@ Needs: a day with games in your district, and the internet.
 
 Covers: DC-27, DC-28, DC-29, DC-35, RP-47, RP-50
 Needs: a live game as in A36. On a day without games, use the test server with invented players: in a checkout of this repo, run
-`node clients/rcp-web/dev/fake.mjs --tcp 5280`, and start `puckspin --rcp 127.0.0.1:5280`. It has no sound. New events come when you
+`node clients/rcp-web/dev/fake.mjs --tcp 5280`, and start `ovdj-desktop --rcp 127.0.0.1:5280`. It has no sound. New events come when you
 open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 
 1. Open **In-game**. → At the bottom the tabs **Events**, **Home**, **Away** and **Officials**. The newest event is last.
@@ -741,7 +743,7 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
    mouse over it. → "To Break music, a crossfade".
 7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → Hand over is gray and says "Break music has
    no song to play". The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
-   **Media**. → The bar still says it. Click it. → It is gone. Restart Puckspin. → A screen that starts later shows the last one again.
+   **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A screen that starts later shows the last one again.
    Click it away.
 8. Put songs on Break music. In **Game type**, press **Save as…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
    over to**. → "unsaved changes". Load **UAT hand over** again. → Home goal goes over to Break music.
@@ -832,13 +834,27 @@ Needs: the standard game, and a sound effect (A6).
 5. Do steps 1 to 3 again and press **Done**. → In-game is as you arranged it. Press **Home goal**, **Announce** and **Stop music**.
    → They do what they did before. **Game type** says "unsaved changes".
 6. Open the Game sheet or make the window low. → Every button is still there, and can be pressed.
-7. In **Game type**, press **Save as…** and save it as `UAT arranged`. Restart Puckspin. → In-game is still as you arranged it.
+7. In **Game type**, press **Save as…** and save it as `UAT arranged`. Restart OV DJ Desktop. → In-game is still as you arranged it.
 8. Press **+ Add shortcut**. → In In-game it is in a free place. If there was no room for it, In-game has the standard layout, and
    nothing is missing. Remove the shortcut again.
 9. Load **Standard**. → The standard layout. Load **UAT arranged**. → Yours.
 10. Play a song, press **Arrange In-game…** and then **Esc**. → It should close as with Cancel, and the music go on. Today the music
     stops, and it stays open (known fault, [#255](https://github.com/fa1k3n/ovdj/issues/255)). Press **Cancel**.
 11. Press **Arrange In-game…**, **Standard layout** and **Done**. → All is back.
+
+### A44. The update from Puckspin to OV DJ Desktop **[HW]**
+
+Covers: DC-108, RP-146
+Needs: a computer that still has Puckspin, with your own set-up. Do this before 1.3. Skip it if all your computers have the new names.
+
+1. In Puckspin, look at your shortcuts, the look you use, the name of the game type and the Stream Deck's keys. Quit it.
+2. Install the new version (1.2). → No error. The app menu has **OV DJ Desktop** (or **OV DJ Desktop (dev)**), and Puckspin is gone from it.
+3. Start it. → The splash says **OV DJ** and **On Venue DJ**. The shortcuts, the look, the game type and the keys are as before, and no
+   PIN is asked for.
+4. Run `ls ~/.config "$(xdg-user-dir DOCUMENTS)"`. → `ovdj-desktop` and `OV DJ` are there. `puckspin` and `Puckspin` are not.
+5. With the packages: `systemctl --user status ovdj`. → It shows `ovdj-engine.service`. If the box started by itself before, it still
+   does after a restart of the computer.
+6. If Puckspin was pinned in the dock: take the old icon away, and pin **OV DJ Desktop**. → One icon for the app that runs.
 
 ---
 
@@ -858,7 +874,7 @@ Needs: a Stream Deck, the standard game.
 3. Pull it out and put it back. → It works again by itself.
 4. Switch off **Stream Deck**. → The keys go dark. Switch it on.
 5. Stop the box. → The keys turn gray and do nothing. Start the box. → They are back.
-6. Quit Puckspin. → The keys go dark. Start it again. → They are back without a click.
+6. Quit OV DJ Desktop. → The keys go dark. Start it again. → They are back without a click.
 
 ### B2. Play from the deck **[HW]**
 
@@ -891,7 +907,7 @@ Needs: B1.
 
 1. Choose **LCARS**, **Solarized Dark** and **Solarized Light**. → The keys change at once. All are easy to read.
 2. Choose 30, 50, 70 and 100 %. → The brightness follows.
-3. Restart Puckspin. → The deck is as you left it.
+3. Restart OV DJ Desktop. → The deck is as you left it.
 
 ### B5. Choose what the keys do **[HW]**
 
@@ -933,12 +949,12 @@ Needs: B1 and the headphones of A30.
 ### B8. Bitfocus Companion **[HW]**
 
 Covers: SD-16
-Needs: Companion on the box's computer. Switch **Stream Deck** off in Puckspin first. Skip this test if you do not use Companion.
+Needs: Companion on the box's computer. Switch **Stream Deck** off in OV DJ Desktop first. Skip this test if you do not use Companion.
 
 1. Add the connection **Generic: TCP/UDP**: `127.0.0.1`, port `5270`, TCP.
 2. Add a trigger that sends `PING` every 5 seconds.
 3. Make a button that sends `PLAY 1-60` and one that sends `STOP 1-60 MIX 800`, both with `\r\n` at the end.
-4. Press them. → The goal song plays and stops. Puckspin shows it within a second.
+4. Press them. → The goal song plays and stops. OV DJ Desktop shows it within a second.
 
 ### B9. Hand over from the deck **[HW]**
 
@@ -1073,7 +1089,7 @@ Needs: a day with games. Best on a tablet. Without games: open <http://127.0.0.1
 Covers: RW-30, RW-31, RW-32
 Needs: an iPhone or iPad with Safari, or Android with Chrome.
 
-1. Safari: **Share › Add to Home Screen**. Chrome: **Install**. → The Puckspin icon on the home screen.
+1. Safari: **Share › Add to Home Screen**. Chrome: **Install**. → The icon **OV DJ** on the home screen.
 2. Open it from there. → Full screen, without the browser's bars. It may ask for a PIN once more.
 3. Hold it upright and on its side. → Every button is on the screen and big enough for a finger. On a phone the menu is at the bottom.
 4. Pinch, double-tap and drag the page. → It does not zoom or slide away.
@@ -1111,7 +1127,7 @@ Needs: C1, a song with a cover and one without. For step 3: Spotify (A32).
 ## Part D. Two computers: the box and the desk
 
 The box is one computer with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
-the laptop, stop its own box: `systemctl --user stop ovdj-dev`. On the box, write the `default.toml` of 1.5 and add:
+the laptop, stop its own box: `systemctl --user stop ovdj-engine-dev`. On the box, write the `default.toml` of 1.5 and add:
 
 ```toml
 [pfl]
@@ -1125,11 +1141,11 @@ Needs: two computers.
 
 1. On the laptop, write the box's address in **Setup › Server** and press **Connect**. → "… does not know this computer yet". Every view
    says so.
-2. On the box, find the PIN: `journalctl --user -u ovdj | grep PIN | tail -1`. Write a wrong PIN on the laptop first. → "Wrong PIN".
+2. On the box, find the PIN: `journalctl --user -u ovdj-engine | grep PIN | tail -1`. Write a wrong PIN on the laptop first. → "Wrong PIN".
 3. Write the right PIN and press **Pair**. → **Connected**. Your shortcuts are the box's.
 4. Load the standard game on the box, and press **Home goal** on the laptop. → The music comes from the box.
-5. Quit and start Puckspin. → Connected, without a PIN.
-6. Run `ls -l ~/.config/puckspin/paired.json`. → Only you can read it.
+5. Quit and start OV DJ Desktop. → Connected, without a PIN.
+6. Run `ls -l ~/.config/ovdj-desktop/paired.json`. → Only you can read it.
 7. Press **Forget this computer** in **Setup › Server**. → It asks for the PIN again. Pair it.
 
 ### D2. The headphones on the laptop **[HW] [2 PC]**
@@ -1146,7 +1162,7 @@ Needs: D1, headphones in the laptop.
 6. Turn up **Arena** in the headphones' sliders. → You hear the arena, a little late.
 7. If the box has Spotify: play a Spotify song in the arena with **Arena** up. → Silence in the headphones. Spotify's sound is
    never sent.
-8. Restart Puckspin. → The headphones are on, with the same output.
+8. Restart OV DJ Desktop. → The headphones are on, with the same output.
 9. While you listen to a song, switch **On this computer** off. → "Listening ended: …" with the reason, and nothing goes to the
    arena. Switch it on.
 
@@ -1180,10 +1196,10 @@ Needs: D1.
 ### D5. Who may see what was played **[HW] [2 PC]**
 
 Covers: DC-100, RP-142
-Needs: D1. Puckspin is also installed on the box, or you use the RCP terminal of a Puckspin that runs there.
+Needs: D1. OV DJ Desktop is also installed on the box, or you use the RCP terminal of an OV DJ Desktop that runs there.
 
 1. Look in **Setup** on the laptop. → There is no tab **Admin**. In the laptop's RCP terminal, write `PLAYLOG`. → 503.
-2. In Puckspin on the box, open **Setup › Admin**. → **Who may see this** has the laptop's name, with **No**.
+2. In OV DJ Desktop on the box, open **Setup › Admin**. → **Who may see this** has the laptop's name, with **No**.
 3. Switch it to **Admin**. → The laptop gets the tab **Admin** at once, with the same games.
 4. On the laptop, save a game as a spreadsheet. → The file is on the laptop.
 5. Switch it off on the box. → The tab goes away on the laptop.
@@ -1195,7 +1211,7 @@ Needs: D1. Puckspin is also installed on the box, or you use the RCP terminal of
 
 Covers: DC-94, RP-128, SP-17
 Needs: D1. On the box, take `[pfl]` out of `default.toml`. Write this for channel 1 instead of `output`, with the loudspeakers'
-name from `ovdj --list-outputs`, and restart the box:
+name from `ovdj-engine --list-outputs`, and restart the box:
 
 ```toml
 outputs = [
@@ -1209,7 +1225,7 @@ outputs = [
 2. Press **Break music**. → The loudspeakers and the laptop play it, the laptop a little late. A goal song that covers it sounds
    the same in both.
 3. Listen for five minutes. → Smooth in both.
-4. Quit Puckspin while it plays. → The loudspeakers play on without a gap. Start it again. → You hear it again.
+4. Quit OV DJ Desktop while it plays. → The loudspeakers play on without a gap. Start it again. → You hear it again.
 5. If the box has Spotify: play a Spotify song. → The loudspeakers play it. The laptop is silent.
 6. Leave the line with `network` in channel 1, and add `[pfl]` with `outputs = [{ network = "desks" }]` too. Restart. → The box
    does not start: the desks are one output, and only one may have it. Then put back the `default.toml` of part D.
@@ -1226,7 +1242,7 @@ files, not Spotify: Spotify is not licensed for playing in public.
 Covers: RP-75, RP-76, RP-77
 Needs: the arena's amplifier.
 
-1. Run `ovdj --list-outputs` and write the sound card's name in `default.toml` for channel 1 and 2. Restart.
+1. Run `ovdj-engine --list-outputs` and write the sound card's name in `default.toml` for channel 1 and 2. Restart.
 2. Write `MIXER 1 TEST` in the RCP terminal. → The tone is in the arena. The same with `MIXER 2 TEST`.
 3. If the amplifier has only one cable: add `mono = true` to both channels and restart. Play a song with a clear left and right side. →
    You hear all of it.
@@ -1271,7 +1287,7 @@ Needs: E1 to E3. A training game or a real one, with everything you use at a gam
 1. Load your game type before the warm-up. Start the warm-up music. Restart nothing during the game.
 2. Use it as usual: warm-up, break music at each whistle, goals, penalties, announcements, intermissions.
 3. Write down each time that something did not do what you expected, with the time on the clock.
-4. After the game, save the log: `journalctl --user -u ovdj --since today > game.log`. → No press was lost, no song was wrong, and
+4. After the game, save the log: `journalctl --user -u ovdj-engine --since today > game.log`. → No press was lost, no song was wrong, and
    nothing had to be restarted.
 
 ---
@@ -1367,7 +1383,7 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 1. Write Fedora's ARM image to the card. **Check with `lsblk` that `sdX` is the card: everything on it is erased.**
    `sudo arm-image-installer --image=FEDORA.raw.xz --target=rpi4 --media=/dev/sdX --resizefs`
 2. Start the Pi with the card and the cable. Make a user.
-3. Copy the two packages to it, and run `sudo dnf install ./ovdj-*.rpm`.
+3. Copy the two packages to it, and run `sudo dnf install ./ovdj-engine-*.rpm ./ovdj-kit-*.rpm`.
 4. Run `sudo ovdj-kit setup --country SE`. → It ends with the network's name, the password and the address. Write them on a label.
 5. Run it again. → The same password. Songs and shortcuts stay.
 
@@ -1382,7 +1398,7 @@ Needs: G1. Only the Pi, its sound card and a phone.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect Puckspin on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** says that Spotify does not play here, and
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** says that Spotify does not play here, and
    why.
 
 ### G3. Another Wi-Fi name and password **[HW]**
@@ -1417,9 +1433,9 @@ Needs: G1.
 ### G6. The list of what was played, on the kit **[HW] [2 PC]**
 
 Covers: RP-142
-Needs: G4, on the venue's Wi-Fi, and Puckspin on a laptop on the same Wi-Fi. Do this before G5.
+Needs: G4, on the venue's Wi-Fi, and OV DJ Desktop on a laptop on the same Wi-Fi. Do this before G5.
 
-1. In Puckspin, connect to `ovdj.local`. Get the PIN with `sudo ovdj-kit pin` on the Pi, and pair. → **Connected**. There is no
+1. In OV DJ Desktop, connect to `ovdj.local`. Get the PIN with `sudo ovdj-kit pin` on the Pi, and pair. → **Connected**. There is no
    tab **Admin** in **Setup**.
 2. In the RCP terminal, write `PAIRED`. → The names of the paired screens, with the laptop's.
 3. On the Pi, run `sudo ovdj-kit admin "NAME"` with that name. → "… is an admin now". The tab **Admin** comes at once.
@@ -1432,17 +1448,17 @@ Needs: G4, on the venue's Wi-Fi, and Puckspin on a laptop on the same Wi-Fi. Do 
 Covers: RP-134, RP-138
 Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
 
-1. In Puckspin, put **One Man Up** (128 BPM) on **Home goal** and **Fresh Ice** (126 BPM) on **Break music**, and click each so
+1. In OV DJ Desktop, put **One Man Up** (128 BPM) on **Home goal** and **Fresh Ice** (126 BPM) on **Break music**, and click each so
    that it is next. They are sample songs of the kit.
 2. In **Game type**, click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**. → "The
    songs that are next: on the beat". If it says that no beats are known, wait a few minutes: the Pi may still be measuring the songs.
 3. Press **Home goal**. After 15 seconds, press **Hand over**. → The beats fall together. The sound has no cracks and no gaps,
    during the 8 beats and after.
-4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj`.
+4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj-engine`.
 
 ---
 
-## Part H. Puckspin and OV DJ on Windows
+## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
 In H1 to H5 the box runs on another computer (part D), and Windows has only the desk. In H6 to H10 the box is on Windows too. Its sound
 has never been tried on a real Windows computer. Spotify does not play from a box on Windows yet.
@@ -1450,12 +1466,12 @@ has never been tried on a real Windows computer. Spotify does not play from a bo
 ### H1. Install **[HW] [2 PC]**
 
 Covers: DC-90
-Needs: Windows 10 or 11, and `puckspin-…-windows-x64.exe` (1.2).
+Needs: Windows 10 or 11, and `ovdj-…-windows-x64.exe` (1.2).
 
 1. Start the installer. → Windows warns, because it is not signed. Press **More info** and **Run anyway**.
 2. Choose to install for you only. → No administrator password is asked for.
-3. Choose **Only Puckspin: OV DJ runs on another computer**.
-4. Start **Puckspin** from the Start menu. → The splash, then the main window. It says that it is not connected.
+3. Choose **Only OV DJ Desktop: OV DJ Engine runs on another computer**.
+4. Start **OV DJ Desktop** from the Start menu. → The splash, then the main window. It says that it is not connected.
 
 ### H2. Use it with the box **[HW] [2 PC]**
 
@@ -1464,7 +1480,7 @@ Needs: H1 and D1.
 
 1. In **Setup › Server**, write the box's address and pair with the PIN. → **Connected**.
 2. Do A4, A7 and A10 in short: play, announce, and move a song in the Set list. → As on Fedora.
-3. In **Game type**, press **Save as…**. → The file is in `Documents\Puckspin`.
+3. In **Game type**, press **Save as…**. → The file is in `Documents\OV DJ`.
 4. Plug in a USB stick and open **Setup › Venues**. → The stick has a button.
 5. Press **F11**. → Full screen without a frame.
 
@@ -1473,8 +1489,8 @@ Needs: H1 and D1.
 Covers: DC-91
 Needs: H2 and a Stream Deck.
 
-1. Start Elgato's Stream Deck app. Switch on **Stream Deck** in Puckspin. → Setup says to close Elgato's app. The keys are still Elgato's.
-2. Quit Elgato's app. → Puckspin takes the deck. Press **Home goal**. → It plays.
+1. Start Elgato's Stream Deck app. Switch on **Stream Deck** in OV DJ Desktop. → Setup says to close Elgato's app. The keys are still Elgato's.
+2. Quit Elgato's app. → OV DJ Desktop takes the deck. Press **Home goal**. → It plays.
 
 ### H4. Headphones and microphone on Windows **[HW] [2 PC]**
 
@@ -1490,15 +1506,15 @@ Covers: DC-90
 Needs: H2.
 
 1. Run the installer again. → Your settings, the pairing and your game types are there.
-2. Remove Puckspin in Windows' settings. → It is gone from the Start menu. `%APPDATA%\puckspin` and `Documents\Puckspin` stay.
+2. Remove **OV DJ** in Windows' settings. → **OV DJ Desktop** is gone from the Start menu. `%APPDATA%\ovdj-desktop` and `Documents\OV DJ` stay.
 
 ### H6. The box on Windows: install and play **[HW]**
 
 Covers: RP-124, SP-16
 Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder, and no `%APPDATA%\ovdj` from before.
 
-1. Run the installer for you only. Choose **Both, on this computer**. Leave **Start OV DJ with Windows** ticked.
-2. At the end, start both. → An OV DJ icon is in the tray, by the clock (perhaps behind the small arrow). Puckspin says **Connected**. If
+1. Run the installer for you only. Choose **Both, on this computer**. Leave **Start OV DJ Engine with Windows** ticked.
+2. At the end, start both. → The icon of OV DJ Engine is in the tray, by the clock (perhaps behind the small arrow). OV DJ Desktop says **Connected**. If
    it still has the address of part D, write `127.0.0.1` in **Setup › Server** and press **Connect**.
 3. In **In-game**, press **Load the standard game type**. In **Media**, put songs on **Home goal** and **Break music**. → Your songs from the
    Music folder are there.
@@ -1514,11 +1530,11 @@ Needs: H6.
 1. Click the icon. → The web screen opens in the browser.
 2. Right-click it. → Open the web screen, Change the setup…, Restart, Show the log, Quit.
 3. Choose **Show the log (and the PIN)**. → Notepad opens the log.
-4. In PowerShell, run `& "$env:LOCALAPPDATA\Programs\Puckspin\ovdj\ovdj.exe" --list-outputs`. → The computer's sound outputs with their names.
+4. In PowerShell, run `& "$env:LOCALAPPDATA\Programs\OV DJ\ovdj\ovdj-engine.exe" --list-outputs`. → The computer's sound outputs with their names.
 5. Choose **Change the setup…**. → Notepad opens `default.toml`, with your Music folder in it. Write another output's name for channel 1 and
    2, save, and choose **Restart, with the setup as it is now**. → The sound comes from that output. The shortcuts are kept.
-6. Play a song and choose **Quit: stops the music**. → Silence, and the icon is gone. Puckspin says that it is offline.
-7. Start **OV DJ** from the Start menu. → The icon is back, and Puckspin is connected. Your shortcuts are there and nothing plays by
+6. Play a song and choose **Quit: stops the music**. → Silence, and the icon is gone. OV DJ Desktop says that it is offline.
+7. Start **OV DJ Engine** from the Start menu. → The icon is back, and OV DJ Desktop is connected. Your shortcuts are there and nothing plays by
    itself.
 
 ### H8. Let a phone reach the box on Windows **[HW]**
@@ -1527,7 +1543,7 @@ Covers: RP-124
 Needs: H6 and a phone on the same Wi-Fi. Windows must call that network **private** (Settings › Network).
 
 1. In **Change the setup…**, write `address = "0.0.0.0"` under `[rcp]`, save, and choose **Restart, with the setup as it is now**. → Windows may ask
-   if OV DJ may use the network. Allow it on private networks only.
+   if OV DJ Engine may use the network. Allow it on private networks only.
 2. Find the computer's address with `ipconfig`. Open `http://ITS-ADDRESS:5271/` on the phone. → **Pair this screen**.
 3. Find the PIN with **Show the log (and the PIN)**. Pair, and press **Home goal** on the phone. → It plays.
 4. If you can be administrator: remove the program, and install it for everybody with the firewall choice ticked. → Windows does not ask, and
@@ -1538,11 +1554,11 @@ Needs: H6 and a phone on the same Wi-Fi. Windows must call that network **privat
 Covers: RP-124
 Needs: H7.
 
-1. Play a song. In PowerShell, run `taskkill /F /IM ovdj.exe`. → The music stops. After a few seconds Puckspin is connected again, with your
+1. Play a song. In PowerShell, run `taskkill /F /IM ovdj-engine.exe`. → The music stops. After a few seconds OV DJ Desktop is connected again, with your
    shortcuts. Nothing plays by itself.
-2. Set the score to 2–1. Log out of Windows and log in. → OV DJ starts by itself. The score and the shortcuts are there.
-3. In **Change the setup…**, write a wrong word, for example `outputt = "default"`. Save and restart OV DJ from its menu. → After some tries a
-   notice says "OV DJ does not start", with the line that is wrong. It does not go on for ever.
+2. Set the score to 2–1. Log out of Windows and log in. → OV DJ Engine starts by itself. The score and the shortcuts are there.
+3. In **Change the setup…**, write a wrong word, for example `outputt = "default"`. Save and restart it from its menu. → After some tries a
+   notice says "OV DJ Engine does not start", with the line that is wrong. It does not go on for ever.
 4. Correct it, save, and choose **Restart, with the setup as it is now**. → It works again.
 
 ### H10. Update and remove the box on Windows **[HW]**
@@ -1550,8 +1566,8 @@ Needs: H7.
 Covers: RP-124
 Needs: H6. Do this last.
 
-1. Play a song and run the installer again. → It stops OV DJ, updates it, and offers to start it. Your shortcuts are there.
-2. Remove the program in Windows' settings while OV DJ runs. → The icon goes away and the music stops. OV DJ and Puckspin are gone from the
+1. Play a song and run the installer again. → It stops OV DJ Engine, updates it, and offers to start it. Your shortcuts are there.
+2. Remove the program in Windows' settings while OV DJ Engine runs. → The icon goes away and the music stops. OV DJ Engine and OV DJ Desktop are gone from the
    Start menu.
 3. Look in `%APPDATA%\ovdj`. → Your setup, your shortcuts and the log stay. Your music is not touched.
 
@@ -1570,6 +1586,7 @@ Every requirement that no test above covers, and why.
 |---|---|---|
 | DC-01 | Builds for Fedora, Windows and macOS | Fedora is used in part A and Windows in part H. macOS has never been built. The row is still a draft. |
 | DC-15 | Tests can drive the app | Internal: only for the automatic tests. |
+| DC-109 | The names are written in one place | Nothing to see. Automatic. |
 | DC-67, RP-109 | Settings and data move from the old name RinkDJ | Happens once per computer, and your computers have done it. Automatic. |
 | SP-10 | Tests run without a Spotify account | Internal: it is about the tests. |
 | SD-10 | Key pictures and layout are tested without a deck | Internal: it is about the tests. |
@@ -1642,6 +1659,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A41 | The list of what was played | laptop | |
 | A42 | A private session | laptop | |
 | A43 | Arrange In-game yourself | laptop | |
+| A44 | The update from Puckspin to OV DJ Desktop | a computer with Puckspin [HW] | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

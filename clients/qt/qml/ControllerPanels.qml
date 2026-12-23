@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Dialogs
-import Puckspin.Core
+import Ovdj.Core
 
 // Setup › Controller (#273): a DJ controller over MIDI. Whether it is used, what its two decks play, and what each of its
 // buttons, faders and knobs does: press Set, then the control.

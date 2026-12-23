@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Window
-import Puckspin.Core
+import Ovdj.Core
 
 Window {
     id: win
@@ -16,7 +16,7 @@ Window {
     readonly property string sessionName: RcpViews.session.name
     readonly property bool dirty: RcpViews.session.modified
     readonly property bool up: Rcp.connected
-    title: "Puckspin" + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
+    title: Names.desktop + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
 
     property string view: "in-game"
     function go(v) { view = v; root.forceActiveFocus() }

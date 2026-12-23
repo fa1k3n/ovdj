@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The Set list's bin (#138; design/ux/138-bin.png): it rises while something of a lane is dragged, over the buttons at the
 // bottom with a little spring, transparent so that the covers behind it show (#170). Under what is dragged it is solid, its lid open and

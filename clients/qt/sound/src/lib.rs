@@ -1,4 +1,4 @@
-//! Puckspin's own sound (#90): the headphones' mix that OV DJ sends over the network, on an output of this computer. The box
+//! OV DJ Desktop's own sound (#90): the headphones' mix that OV DJ sends over the network, on an output of this computer. The box
 //! mixes it, so everything about it (what is heard, the levels, the arena in it) is commands to the box, as when the
 //! headphones are the box's own; this only plays what comes.
 //!
@@ -114,9 +114,9 @@ impl Drop for Listen {
     }
 }
 
-/// `PUCKSPIN_SOUND=null` in the environment: no sound card is used, the clock takes its place (the tests).
+/// `OVDJ_SOUND=null` in the environment: no sound card is used, the clock takes its place (the tests).
 fn null() -> bool {
-    std::env::var("PUCKSPIN_SOUND").is_ok_and(|v| v == "null")
+    std::env::var("OVDJ_SOUND").is_ok_and(|v| v == "null")
 }
 
 fn listed(all: impl FnOnce() -> Vec<(String, String)>) -> serde_json::Value {

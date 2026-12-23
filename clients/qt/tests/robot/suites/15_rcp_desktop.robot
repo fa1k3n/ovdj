@@ -1,10 +1,10 @@
 *** Settings ***
-Documentation     The desktop app as a whole on RCP, against a real ovdj (fake audio, demo clips): keys while
+Documentation     The desktop app as a whole on RCP, against a real ovdj-engine (fake audio, demo clips): keys while
 ...               typing, the server's address, the look, text shown as text, a change from another RCP client and the
 ...               automation port.
 Resource          ../resources/common.resource
-Suite Setup       Start Puckspin
-Suite Teardown    Stop Puckspin
+Suite Setup       Start OV DJ Desktop
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Test Cases ***

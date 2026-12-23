@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // PFL on a lane's row (#215), beside its switches: what the lane plays is in the headphones too, before its fader. Lit in a
 // colour of its own, as on a mixing desk; gray and dead when there are no headphones, or nobody hears them.

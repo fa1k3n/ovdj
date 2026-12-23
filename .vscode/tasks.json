@@ -1,39 +1,39 @@
 {
-  // Puckspin tasks. With Remote-SSH they run on the development machine. Terminal → Run Build Task (Ctrl+Shift+B)
+  // OV DJ Desktop tasks. With Remote-SSH they run on the development machine. Terminal → Run Build Task (Ctrl+Shift+B)
   // builds this checkout and runs it on the laptop: packaging/laptop-deploy.sh.
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Puckspin: build and run on laptop",
+      "label": "OV DJ: build and run on laptop",
       "type": "shell",
       "command": "packaging/laptop-deploy.sh",
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": ["$rustc", "$gcc"]
     },
     {
-      "label": "Puckspin: build and run server only on laptop",
+      "label": "OV DJ: build and run engine only on laptop",
       "type": "shell",
       "command": "packaging/laptop-deploy.sh --no-client",
       "group": "build",
       "problemMatcher": ["$rustc", "$gcc"]
     },
     {
-      "label": "Puckspin: stop on laptop",
+      "label": "OV DJ: stop on laptop",
       "type": "shell",
       "command": "packaging/laptop-deploy.sh --stop",
       "problemMatcher": []
     },
     {
-      "label": "Puckspin: Rust tests",
+      "label": "OV DJ: Rust tests",
       "type": "shell",
       "command": "cargo test --workspace",
       "group": "test",
       "problemMatcher": ["$rustc"]
     },
     {
-      "label": "Puckspin: desktop client tests (unit and Robot)",
+      "label": "OV DJ: desktop client tests (unit and Robot)",
       "type": "shell",
-      "command": "cargo build --release -p ovdj --features server,spotify && cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build && ctest --test-dir clients/qt/build --output-on-failure",
+      "command": "cargo build --release -p ovdj-engine --features server,spotify && cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build && ctest --test-dir clients/qt/build --output-on-failure",
       "group": "test",
       "problemMatcher": ["$gcc"]
     }

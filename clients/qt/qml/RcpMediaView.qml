@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
-import Puckspin.Core
+import Ovdj.Core
 
 // Media (#122, #132): the music library, and one song of it as an editor. The songs of the music folder and the Spotify
 // tracks known, found by every word typed or by a link; the one picked has its own in and out points and its own level,

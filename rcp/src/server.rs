@@ -344,7 +344,7 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr
     let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
     if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
         eprintln!("{peer}: WebSocket refused for the web page {:?} (not this server's; see rcp.origins)", field(header::ORIGIN).unwrap_or(""));
-        return (StatusCode::FORBIDDEN, "This page may not control OV DJ.\n").into_response();
+        return (StatusCode::FORBIDDEN, format!("This page may not control {}.\n", ovdj_names::PRODUCT)).into_response();
     }
     ws.on_upgrade(move |sock| websocket(s, sock, peer))
 }
@@ -454,7 +454,7 @@ mod sound {
     pub async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Shared>) -> Response {
         let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
         if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
-            return (StatusCode::FORBIDDEN, "This page may not listen to OV DJ.\n").into_response();
+            return (StatusCode::FORBIDDEN, format!("This page may not listen to {}.\n", ovdj_names::PRODUCT)).into_response();
         }
         ws.max_message_size(16 * 1024).on_upgrade(move |sock| desk(s, sock, peer))
     }

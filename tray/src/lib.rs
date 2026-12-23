@@ -1,4 +1,4 @@
-//! What the tray program does that is not Windows itself: which options the server gets, as `ovdj-start` gives them on
+//! What the tray program does that is not Windows itself: which options the server gets, as `ovdj-engine-start` gives them on
 //! Linux, when it is started again, and its log.
 
 use std::ffi::OsString;

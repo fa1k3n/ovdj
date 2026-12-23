@@ -8,7 +8,7 @@
 #include <utility>
 
 MidiDevice *MidiDevice::make() {
-    if (qEnvironmentVariable("PUCKSPIN_MIDI_DEVICE") == "fake")
+    if (qEnvironmentVariable("OVDJ_MIDI_DEVICE") == "fake")
         return new FakeMidi;
     return new SystemMidi;
 }
