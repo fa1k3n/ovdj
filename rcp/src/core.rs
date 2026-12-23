@@ -630,6 +630,10 @@ pub enum Audio {
         lane: Addr,
         fade: u64,
     },
+    /// Nothing plays in the arena any more, by a STOP: what still fades out is silent within `fade` (#280).
+    Hush {
+        fade: u64,
+    },
     Pause {
         lane: Addr,
         fade: u64,
@@ -1609,6 +1613,13 @@ impl Core {
                 } else if self.lane(*addr)?.due.is_some() {
                     self.undue(*addr, true, &mut fx);
                     self.resume_covered(addr.channel, now, &mut fx);
+                }
+                // The last one stopped: what is on its way out, of a crossfade or of a stop before, goes as fast (#280). A horn
+                // that is faded out says nothing about the song under it.
+                let fade = mix.unwrap_or(0);
+                let counts = addr.channel != PFL && (fade == 0 || !self.lane(*addr)?.pad);
+                if counts && self.running(now).iter().all(|(a, _)| a.channel == PFL) {
+                    fx.audio.push(Audio::Hush { fade });
                 }
                 Reply::Ok
             }
@@ -3956,6 +3967,27 @@ mod tests {
         assert!(names(&c.apply(&stop(60, 800), 2_000).unwrap().1).contains(&"RESUME"));
     }
 
+    /// Requirements: RP-148.
+    #[test]
+    fn the_last_stop_hurries_what_fades_out() {
+        let hush = |fx: &Fx| fx.audio.iter().find_map(|a| if let Audio::Hush { fade } = a { Some(*fade) } else { None });
+        let mut c = core();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.apply(&play("goals/a", 60), 1_000).unwrap();
+        assert_eq!(hush(&c.apply(&stop(20, 0), 2_000).unwrap().1), None, "the goal song plays on");
+        assert_eq!(hush(&c.apply(&stop(60, 800), 2_000).unwrap().1), Some(800));
+        assert_eq!(hush(&c.apply(&stop(20, 0), 2_100).unwrap().1), Some(0), "Stop now while nothing but the fade is heard");
+        // The covered song comes back: something plays.
+        c.apply(&play("pause/p", 20), 3_000).unwrap();
+        c.apply(&play("goals/a", 60), 4_000).unwrap();
+        assert_eq!(hush(&c.apply(&stop(60, 0), 5_000).unwrap().1), None);
+        c.apply(&stop(20, 5_000), 6_000).unwrap();
+        // A sound effect let go of leaves the song's long fade alone; Stop now does not.
+        c.lane(at(40)).unwrap().pad = true;
+        assert_eq!(hush(&c.apply(&stop(40, 800), 6_100).unwrap().1), None);
+        assert_eq!(hush(&c.apply(&stop(40, 0), 6_100).unwrap().1), Some(0));
+    }
+
     /// Requirements: RP-13.
     #[test]
     fn alongside_neither_covers_nor_is_covered() {
@@ -4178,7 +4210,7 @@ mod tests {
         let (_, fx) = c.apply(&stop(20, 800), 5_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING"]);
         assert_eq!(fx.events[0].body["reason"], "STOPPED");
-        assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 800 }]);
+        assert_eq!(fx.audio, [Audio::Stop { lane: at(20), fade: 800 }, Audio::Hush { fade: 800 }]);
         assert!(c.running(5_000).is_empty(), "silence: STOP never starts the next");
         assert!(c.tick(500_000).events.is_empty());
         assert_eq!(list(&c, 20), ["goals/b"], "the next song is the cue");
@@ -4372,7 +4404,7 @@ mod tests {
         assert_eq!(of(&c.tick(100_000 - AUTO_MIX)), cut, "what follows by itself");
         // For this one alone, and another lane has its own.
         let (_, fx) = c.apply(&Command::Stop { addr: at(20), mix: Some(800), shape: Some(Shape::Linear) }, 100_000).unwrap();
-        assert_eq!(fx.audio, [Audio::Shape(Shape::Linear), Audio::Stop { lane: at(20), fade: 800 }, Audio::Shape(Shape::Smooth)]);
+        assert_eq!(fx.audio, [Audio::Shape(Shape::Linear), Audio::Stop { lane: at(20), fade: 800 }, Audio::Hush { fade: 800 }, Audio::Shape(Shape::Smooth)]);
         let (_, fx) = c.apply(&play("goals/a", 60), 101_000).unwrap();
         assert!(!fx.audio.iter().any(|a| matches!(a, Audio::Shape(_))));
     }
@@ -5277,7 +5309,7 @@ mod tests {
         say(0, "PLAY 1-60");
         let (fx, p) = say(400, "STOP 1-60 MIX 300");
         assert_eq!((names(&fx), p.as_str()), (vec!["PAUSE"], "*0 >1 2 3 4"));
-        assert_eq!(fx.audio, [Audio::Pause { lane: at(60), fade: 300 }]);
+        assert_eq!(fx.audio, [Audio::Pause { lane: at(60), fade: 300 }, Audio::Hush { fade: 300 }]);
         let (fx, _) = say(9_000, "PLAY 1-60");
         assert_eq!((names(&fx), fx.events[0].body["position"].clone()), (vec!["RESUME"], json!(700)), "on from where it fell silent");
         // A second STOP ends it, as does another song chosen; a preview is never held.

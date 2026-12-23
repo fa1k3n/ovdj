@@ -27,6 +27,8 @@ private slots:
         QCOMPARE(stoppableLanes(playing), QStringList({"1-20", "1-60", "1-100", "2-10", "2-20"}));
         QCOMPARE(stopCommands(playing), QStringList({"STOP 1-20 MIX 800", "STOP 1-60 MIX 800", "STOP 1-100 MIX 800", "STOP 2-10 MIX 800", "STOP 2-20 MIX 800"}));
         QCOMPARE(stopNowCommands(playing).first(), "STOP 1-20 MIX 0");
+        QVERIFY(stopNowCommands(idle).isEmpty());
+        QCOMPARE(stopNowCommands(J(R"({"1":{"layers":{}},"2":{"layers":{"20":{"foreground":null},"10":{"foreground":null}}}})")), QStringList({"STOP 2-10 MIX 0"})); // what still fades (#280)
         QCOMPARE(stopOrder({"STOP 1-60 MIX 800", "STOP 1-20 MIX 800", "STOP 1-60 MIX 800"}), QStringList({"STOP 1-20 MIX 800", "STOP 1-60 MIX 800"}));
         QVERIFY(!anyDucked(idle));
         QCOMPARE(announceCommands(idle, 20), QStringList({"MIXER 1 DUCK 0.20 300", "MIXER 2 DUCK 0.20 300"}));

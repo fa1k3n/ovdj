@@ -136,7 +136,15 @@ function stopOrder(cmds) {
 
 /** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, sound effects too). */
 function stopNowCommands(channels) {
-  return stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  const now = stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  if (now.length) return now;
+  // nothing plays, but something may still fade out: any lane's STOP ends that (#280)
+  const num = (a, b) => a - b;
+  for (const c of Object.keys(channels).sort(num)) {
+    const first = Object.keys((channels[c] && channels[c].layers) || {}).sort(num)[0];
+    if (first) return [`STOP ${c}-${first} MIX 0`];
+  }
+  return [];
 }
 
 /** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
