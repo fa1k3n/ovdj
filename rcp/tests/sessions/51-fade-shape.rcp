@@ -1,0 +1,35 @@
+# Requirements: RP-144
+# #91: a shape after MIX, SMOOTH (the default), LINEAR or CUT, for a lane or for one PLAY or STOP.
+setup standard
+media pause/one 60000
+media pause/two 60000
+# Once, for a press and a stop.
+> PLAY 1-20 pause/one MIX 1000 LINEAR
+< 202 PLAY OK
+> STOP 1-20 MIX 800 linear
+< 202 STOP OK
+> PLAY 1-20 pause/two MIX 1000 SQUARE
+< 403 PLAY ERROR
+# Kept on the lane, and told.
+>> SUBSCRIBE STATE
+> LANE SET 1-20 MIX 1500 CUT
+< 202 LANE OK
+< 101 LANE
+<~ {"layer":"1-20","mix":1500,"shape":"cut"}
+# The same again is no news, and MIX alone leaves the shape.
+> LANE SET 1-20 MIX 1500 CUT
+< 202 LANE OK
+> LANE SET 1-20 MIX 2000
+< 202 LANE OK
+< 101 LANE
+<~ {"layer":"1-20","mix":2000,"shape":"cut"}
+> LANE SET 1-20 MIX 2000 SMOOTH
+< 202 LANE OK
+< 101 LANE
+<~ {"layer":"1-20","mix":2000}
+> LANE SET 1-20 CUT
+< 403 LANE ERROR
+> LANE SET 1-20 MIX 2000 ROUND
+< 403 LANE ERROR
+> LANE SET 1-20 MIX CUT
+< 403 LANE ERROR
