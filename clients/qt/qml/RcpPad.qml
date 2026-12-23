@@ -9,6 +9,7 @@ RcpPress {
     required property string name
     required property string st
     required property string label
+    required property bool gone // the file of its next song is (#217)
     required property string song
     required property string title
     required property bool played
@@ -126,8 +127,8 @@ RcpPress {
             id: state
             x: pad.roomy ? 0 : ic.width + 10; y: pad.roomy ? words.y - height - 2 : 5
             visible: pad.st !== "empty" && !inside.low
-            text: pad.st === "cued" && !pad.next ? "CUED" : pad.label // no time: that is the header's (#163)
-            color: pad.next ? RcpLook.violet : pad.st === "cued" ? RcpLook.acc : RcpLook.home
+            text: pad.label // no time: that is the header's (#163)
+            color: pad.gone ? RcpLook.yellow : pad.next ? RcpLook.violet : pad.st === "cued" ? RcpLook.acc : RcpLook.home
             width: Math.min(implicitWidth, parent.width - x); elide: Text.ElideRight
             font.family: RcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }
