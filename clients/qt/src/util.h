@@ -35,7 +35,6 @@ public:
     Q_INVOKABLE static QString when(qint64 secs);
     /// A file's or folder's address for a file dialog: file:///home/…, and on Windows file:///C:/….
     Q_INVOKABLE static QUrl fileUrl(const QString &path);
-    Q_INVOKABLE static QString coverUrl(const QString &title, bool played);
     /// The tokens of a skin from skins.json (lcars when unknown).
     Q_INVOKABLE static QVariantMap skin(const QString &name);
     /// WCAG contrast ratio of two colours.

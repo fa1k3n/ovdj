@@ -159,12 +159,16 @@ void RcpViews::build() {
         }
         const auto [icon, color] = lookOf(r.lane);
         const QJsonObject fg = r.lane.value("foreground").toObject();
+        QVariantMap then;
+        if (const HandOver h = handOverOf(r.addr, m_game->channels()); !h.to.isEmpty())
+            then = {{"to", h.to}, {"name", h.name}, {"beat", h.beat}, {"onBeat", h.onBeat}, {"n", h.n}, {"how", h.how}, {"says", h.says}, {"can", h.can}};
         out << QVariantMap{{"addr", r.addr},
                            {"name", r.lane.value("name").toString()},
                            {"icon", icon},
                            {"color", color},
                            {"pad", isPreset(r.lane)},
                            {"auto", r.lane.value("auto").toBool()},
+                           {"goesOn", goesOn(r.lane)},
                            {"loop", r.lane.value("loop").toBool()},
                            {"shuffle", r.lane.value("shuffle").toBool()},
                            {"paused", fg.value("paused").toBool()},
@@ -173,6 +177,8 @@ void RcpViews::build() {
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
                            {"shape", r.lane.value("shape").toString("smooth")},
+                           {"then", then},
+                           {"with", r.lane.value("with").toVariant().toStringList()},
                            {"show", !m_game->hiddenPads().contains(r.addr)},
                            {"preview", ears.value("from") == r.addr ? ears.value("clip").toString() : previewClip(r.lane)},
                            {"played", played},

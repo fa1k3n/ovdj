@@ -62,6 +62,8 @@ class RcpGame : public QObject {
 
     /// The headphones button is on, or the Stream Deck's key held (#215): a press of Play, a shortcut or a song is listened to.
     Q_PROPERTY(bool listening READ listening NOTIFY changed)
+    /// Hand over (#220): {can (a press does it), says ("To Break music, on the beat", or why not), onBeat, to, cmd}.
+    Q_PROPERTY(QVariantMap handover READ handover NOTIFY changed)
 
 public:
     explicit RcpGame(RcpClient *client, QObject *parent = nullptr);
@@ -75,6 +77,9 @@ public:
     int slotCount() const { return m_pads.count(); }
     QVariantMap now() const { return m_now; }
     QVariantMap score() const { return m_score; }
+    QVariantMap handover() const;
+    /// The song that plays goes over to the other lane now.
+    Q_INVOKABLE void handOver();
     QVariantMap announce() const { return m_announce; }
     QVariantMap sound() const { return m_sound; }
     QVariantMap sheet() const { return m_sheet; }
@@ -293,6 +298,7 @@ private:
         bool running = false;
     };
     QHash<QString, Pos> m_pos;
+    QHash<QString, qint64> m_from; // a song told of before it begins (`in`): when it does
     QJsonObject m_match;
     qint64 m_matchAt = 0;
     QJsonObject m_ovr; // on, game, polling, connected, last_update (the server's OVR connection, #40)

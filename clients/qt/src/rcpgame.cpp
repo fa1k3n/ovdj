@@ -40,7 +40,7 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 
 RcpGame::RcpGame(RcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop"),
-      m_pads("key", {"addr", "name", "st", "label", "song", "title", "played", "icon", "color", "wide"}),
+      m_pads("key", {"addr", "name", "st", "label", "song", "title", "played", "icon", "color", "wide", "then", "beat", "next"}),
       m_presets("key", {"addr", "name", "song", "playing", "empty", "icon", "color", "len"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
@@ -209,6 +209,16 @@ void RcpGame::stopMusic() {
             cmds.prepend(it->cmd);
     for (const QString &c : stopOrder(cmds))
         act(c, "Stop music", markOf("stop", c));
+}
+
+QVariantMap RcpGame::handover() const {
+    const HandOver h = handsOver(m_channels);
+    return {{"can", h.can}, {"says", h.says}, {"onBeat", h.onBeat}, {"to", h.name}, {"cmd", h.can ? "PLAY " + h.addr + " THEN" : QString()}};
+}
+
+void RcpGame::handOver() {
+    if (const QString c = handover().value("cmd").toString(); !c.isEmpty())
+        act(c, "Hand over", "handover");
 }
 
 void RcpGame::stopNow() {
@@ -662,8 +672,9 @@ void RcpGame::applyState(const QJsonObject &st) {
             for (auto l = layers.begin(); l != layers.end(); ++l) {
                 const QJsonObject lane = l->toObject();
                 const QJsonObject fg = lane.value("foreground").isObject() ? lane.value("foreground").toObject() : lane.value("suspended").toObject();
+                const QString addr = c.key() == ear() ? ear() : c.key() + "-" + l.key();
                 if (!fg.isEmpty())
-                    m_pos.insert(c.key() == ear() ? ear() : c.key() + "-" + l.key(), Pos{fg.value("position").toInteger(), t, fg.value("length").toInteger(),
+                    m_pos.insert(addr, Pos{fg.value("position").toInteger(), std::max(t, m_from.value(addr)), fg.value("length").toInteger(),
                                                              lane.value("foreground").isObject() && !fg.value("paused").toBool()});
             }
         }
@@ -780,6 +791,8 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         p.running = true;
         return; // the tick draws it
     }
+    if (name == "PLAY" || name == "RESUME") // the lanes are read again below
+        m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
     if (name == "MATCH") {
         const QString id = b.value("id").toString();
         if (b.value("removed").toBool()) {
@@ -835,8 +848,8 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         rebuild();
         return;
     }
-    // the headphones are lost, and what was heard in them ended (#215); the server's other warnings are #218
-    if (name == "WARNING" && b.value("message").toString().startsWith("Listening ended")) {
+    // what did not start, or ended by itself, in the server's words; one from before this screen came is #218
+    if (name == "WARNING") {
         emit toast(b.value("message").toString());
         return;
     }
@@ -944,7 +957,7 @@ qint64 RcpGame::posNow(const QString &addr) const {
     if (!m_pos.contains(addr))
         return 0;
     const Pos &p = m_pos[addr];
-    return p.pos + (p.running ? nowMs() - p.at : 0);
+    return p.pos + (p.running ? std::max<qint64>(0, nowMs() - p.at) : 0);
 }
 
 qint64 RcpGame::sinceRead() const { return nowMs() - m_readAt; }
@@ -1046,6 +1059,11 @@ void RcpGame::buildPads() {
     QVariantList pads, presets;
     QList<LaneAt> pre;
     int i = 0;
+    const HandOver now = handsOver(m_channels);
+    if (m_nd.contains("handover") && m_nd["handover"].cmd != "PLAY " + now.addr + " THEN") {
+        m_nd.remove("handover");
+        emit undeliveredChanged();
+    }
     for (const LaneAt &x : orderedLanes()) {
         if (m_hiddenPads.contains(x.addr))
             continue;
@@ -1055,8 +1073,11 @@ void RcpGame::buildPads() {
         }
         const LaneView v = laneView(x.lane);
         const auto [icon, color] = lookOf(x.lane);
+        const HandOver over = handOverOf(x.addr, m_channels);
+        // the lane the song that plays goes over to: made ready, not heard yet
+        const bool next = now.can && now.to == x.addr && v.st != "playing";
         pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", v.st},
-                            {"label", v.label.toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : titleOf(v.clip)},
+                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next ? QString("Next") : v.label).toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : titleOf(v.clip)},
                             {"played", v.st == "cued" && played(x.lane, v.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr, x.lane)) {
