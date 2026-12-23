@@ -371,10 +371,10 @@ Item {
                         Txt { anchors.verticalCenter: parent.verticalCenter; px: 12; color: Rink.mute; text: qsTr("Only what passes the mark is sent. The arena does not hear this.") } }
                     Grid { columns: 3; columnSpacing: 12; verticalItemAlignment: Grid.AlignVCenter
                         Txt { px: 14; text: qsTr("Louder") }
-                        Slide { name: "mic-gain"; long: 220; step: .02; at: (AppSettings.micGain + 20) / 50; onTo: x => AppSettings.micGain = Math.round(x * 50 - 20) }
+                        Slide { name: "mic-gain"; span: 220; step: .02; at: (AppSettings.micGain + 20) / 50; onTo: x => AppSettings.micGain = Math.round(x * 50 - 20) }
                         Txt { objectName: "mic-gain-text"; px: 14; num: true; text: (AppSettings.micGain > 0 ? "+" : "") + AppSettings.micGain + " dB" }
                         Txt { px: 14; text: qsTr("Sent from") }
-                        Slide { name: "mic-gate"; long: 220; step: .02; at: (AppSettings.micGate + 70) / 60; onTo: x => AppSettings.micGate = Math.round(x * 60 - 70) }
+                        Slide { name: "mic-gate"; span: 220; step: .02; at: (AppSettings.micGate + 70) / 60; onTo: x => AppSettings.micGate = Math.round(x * 60 - 70) }
                         Txt { objectName: "mic-gate-text"; px: 14; num: true; text: AppSettings.micGate + " dB" }
                     }
                 }
