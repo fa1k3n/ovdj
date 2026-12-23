@@ -104,6 +104,57 @@ try {
     });
   }
 
+  await check('RW-33 a kit\'s Wi-Fi: its own name and password, a wrong password for the venue\'s, and the right one', async () => {
+    const LOCAL = `http://localhost:${PORT}`;
+    let page = await open(390, 844);
+    await page.goto(LOCAL + '/'); await page.waitForSelector('#conn.ok');
+    await page.tap('#nav-setup');
+    assert.equal(await page.isVisible('#nettab'), false, 'only a kit has it');
+    await fetch(BASE + '/fake/kit'); await page.reload(); await page.waitForSelector('#conn.ok');
+    const tab = async () => { await page.tap('#nav-setup'); await page.tap('#nettab'); };
+    await tab();
+    await page.waitForFunction(() => document.getElementById('ownpass').value === 'abcd2345ef');
+    assert.equal(await page.inputValue('#ownname'), 'OV DJ');
+    assert.equal(await page.getAttribute('#ownpass', 'type'), 'password');
+    await page.tap('#ownshow'); assert.equal(await page.getAttribute('#ownpass', 'type'), 'text');
+    await shot(page, 'net-own');
+    await page.fill('#ownpass', 'short'); await page.tap('#ownsave');
+    await page.waitForFunction(() => /8 to 63/.test(document.body.textContent));
+
+    await page.tap('[data-net=venue]'); await page.waitForSelector('[data-wifi="Norrvik Arena"]');
+    assert.equal(await page.isDisabled('[data-wifi="Staff"]'), true);
+    await page.tap('[data-wifi="Norrvik Arena"]'); await page.fill('#joinpass', 'wrong1234');
+    if (SHOTS) await page.waitForTimeout(3500);   // the refusal is off the picture
+    await shot(page, 'net-venue');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
+    await page.tap('#join');
+    await page.waitForSelector('#away', { state: 'visible', timeout: 5000 });
+    assert.match(await page.textContent('#awaytxt'), /moves to the Wi-Fi "Norrvik Arena"/);
+    await shot(page, 'net-moving');
+    assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.pairing')).token), 'known on the other network too');
+    await page.waitForSelector('#conn.ok', { timeout: 9000 });
+    await page.waitForSelector('#neterr', { state: 'visible' });
+    assert.match(await page.textContent('#neterr'), /^The kit could not join Norrvik Arena/);
+
+    await page.tap('[data-net=venue]'); await page.tap('[data-wifi=""]');
+    await page.fill('#joinname', 'Hidden "one"'); await page.fill('#joinpass', 'venue1234'); await page.tap('#join');
+    await page.waitForSelector('#away', { state: 'visible', timeout: 5000 });
+    await page.waitForSelector('#conn.ok', { timeout: 9000 });
+    await page.waitForFunction(() => /same network/.test(document.getElementById('openor').textContent) && document.getElementById('neterr').hidden);
+    const log = await (await fetch(BASE + '/fake/log')).text();
+    assert.ok(log.includes('Hidden'), log.slice(-300));
+    await page.context().close();
+
+    // opened by its number, the screen would not be known on the other network: it says so instead
+    page = await open(820, 1180);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await tab();
+    await page.waitForSelector('[data-wifi="Kiosk"]'); await page.tap('[data-wifi="Kiosk"]');
+    assert.equal(await page.isVisible('#join'), false);
+    assert.match(await page.textContent('#joinnote'), /ovdj\.local/);
+    await shot(page, 'net-number');
+    await page.context().close();
+  });
+
   await check('RW-32 without HTTPS it says once that the screen may turn itself off', async () => {
     const page = await open(1180, 820);
     await page.addInitScript(() => { delete Navigator.prototype.wakeLock; });

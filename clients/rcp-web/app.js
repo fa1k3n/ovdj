@@ -456,6 +456,7 @@ function main() {
   // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
   const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
   let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
+  let moving = null;   // the Wi-Fi the box was sent to from here, until it is found again
   const pending = new Map();
   const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
   const resend = [];          // {id, cmd, at}: idempotent commands to send again after a reconnect
@@ -522,7 +523,7 @@ function main() {
       await loadLog();
       loadRoster(); loadGames(); loadClips();
       pairing = false;
-      S.up = true; wasUp = true; backoff = 500; lost = 0;
+      S.up = true; wasUp = true; backoff = 500; lost = 0; moving = null;
       render();
       for (const r of resend.splice(0)) if (Date.now() - r.at < REMEMBER_MS) send(r.cmd, r.id).catch(() => {});
     } catch (e) { console.warn('RCP: start failed', e); drop(); }
@@ -714,6 +715,7 @@ function main() {
   const assists = e => (e.details && Array.isArray(e.details.assists)) ? e.details.assists.length : 0;
 
   function applyState(st) {
+    if ('network' in st) S.network = st.network;
     if (st.channels) {
       S.stated = true;
       S.channels = st.channels;
@@ -775,6 +777,7 @@ function main() {
         return;
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
+      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
@@ -957,8 +960,9 @@ function main() {
   function draw() {
     document.body.classList.toggle('light', local.skin === 'light');
     // not found for a while: say what to look at, and look again on a press (#148)
-    const away = !S.up && !pairing && lost > 0 && Date.now() - lost > AWAY_MS;
+    const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);
     $('away').hidden = !away;
+    $('awaytxt').textContent = moving ? `The box moves to the Wi-Fi "${moving}". Join that network here too, then look again.` : 'The box is not found. Is it on, and is this screen on its network?';
     $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to Puckspin… The screen shows what it last knew.';
@@ -1571,9 +1575,113 @@ function main() {
     if (!b) return;
     local.page = b.dataset.page; render();
     if (local.page === 'presets') loadClips();
+    if (local.page === 'network') openNetwork();
   });
 
+  // ---------- a kit's Wi-Fi (#147): the box makes its own network, or joins the venue's ----------
+  const sentence = t => t ? t[0].toUpperCase() + t.slice(1) + '.' : '';
+  // `mode` is the side looked at, before anything is changed; `list` the networks in reach (null: not asked, or being
+  // asked for), `pick` the one chosen ('' is one written by hand)
+  const net = { mode: null, list: null, failed: false, pick: null, busy: false };
+  const byAddress = /^[\d.]+$|^\[/.test(location.hostname);
+
+  async function openNetwork() {
+    Object.assign(net, { mode: null, list: null, failed: false, pick: null, busy: false });
+    $('ownpass').type = 'password'; $('ownshow').textContent = 'Show';
+    $('joinpass').value = ''; $('joinname').value = '';
+    render();
+    const r = await send('NETWORK').catch(() => null);
+    if (!r || !r.ok) return;
+    const n = JSON.parse(r.line);
+    $('ownname').value = n.own || ''; $('ownpass').value = n.password || '';
+    S.network = { ...S.network, wifi: n.wifi, own: n.own, venue: n.venue, address: n.address };
+    if (n.wifi === 'venue') scanNetworks();
+    render();
+  }
+  async function scanNetworks() {
+    net.list = null; net.failed = false; render();
+    const r = await send('NETWORK SCAN').catch(() => null);
+    net.failed = !r || !r.ok;
+    net.list = net.failed ? [] : JSON.parse(r.line);
+    render();
+  }
+  function drawNetwork() {
+    const n = S.network || {}, mode = net.mode || n.wifi;
+    for (const b of $('netmode').children) b.classList.toggle('on', b.dataset.net === mode);
+    $('neterr').hidden = !n.error; $('neterr').textContent = sentence(n.error);
+    $('netown').hidden = mode !== 'own'; $('netvenue').hidden = mode !== 'venue';
+    $('ownsave').textContent = n.wifi === 'own' ? 'Save' : 'Use its own';
+    $('ownnote').textContent = n.wifi === 'own' ? 'Changing these disconnects every screen: join the new network again.' : `The box leaves "${n.venue}", and every screen joins its own network instead.`;
+    $('ownsave').disabled = $('join').disabled = net.busy;
+    const now = n.wifi === 'venue' ? n.venue : null;
+    const rows = (net.list || []).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? 'The box is on it' : w.needs === 'login' ? 'Needs a user name: not possible' : w.needs === 'password' ? 'Password needed' : 'Open'}</span><span>${w.signal >= 60 ? 'Strong' : w.signal >= 35 ? 'Fair' : 'Weak'}</span></button>`);
+    morph($('nets'), (net.list ? '' : '<div class="msg2">Looking for networks…</div>') + (net.failed ? '<div class="msg2">The box could not look for networks now. Write the name instead.</div>' : '') + rows.join('')
+      + (net.list ? `<button type="button" data-wifi="" class="${net.pick === '' ? 'cur' : ''}"><b>Another network…</b><span>Write its name</span></button><button type="button" id="netagain"><b>Look again</b></button>` : ''));
+    const w = (net.list || []).find(x => x.name === net.pick);
+    $('netother').hidden = net.pick !== '';
+    $('joinrow').hidden = net.pick === null || byAddress;
+    $('joinpass').hidden = !!w && w.needs === 'nothing';
+    $('joinlbl').textContent = !w ? 'Password, if it has one' : w.needs === 'nothing' ? w.name : `Password for ${w.name}`;
+    $('joinnote').innerHTML = byAddress ? 'To let the box join another network, open this screen at <a href="http://ovdj.local">http://ovdj.local</a> first. The address it has now will not work there.'
+      : `This screen loses the box while it moves. If the box cannot join within a minute, its own network "${esc(n.own || '')}" comes back.`;
+    $('openor').textContent = n.wifi === 'own' ? `or, if that does not open, http://${n.address}` : 'while the phone is on the same network' + (n.address ? `, or at http://${n.address}` : '');
+  }
+  $('netmode').addEventListener('click', e => {
+    const b = e.target.closest('[data-net]');
+    if (!b) return;
+    net.mode = b.dataset.net;
+    if (net.mode === 'venue' && !net.list) scanNetworks();
+    render();
+  });
+  $('nets').addEventListener('click', e => {
+    if (e.target.closest('#netagain')) return void scanNetworks();
+    const b = e.target.closest('[data-wifi]');
+    if (!b || b.disabled) return;
+    net.pick = b.dataset.wifi; $('joinpass').value = '';
+    render();
+  });
+  $('ownshow').onclick = () => { const p = $('ownpass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('ownshow').textContent = show ? 'Hide' : 'Show'; };
+  const plain = p => /^[ -~]{8,63}$/.test(p);
+  /** Send a change of network. The box answers before it moves; then this screen loses it. */
+  async function move(cmd, to) {
+    net.busy = true; render();
+    const r = await act(cmd, 'The network', null, 12000);
+    net.busy = false;
+    if (r && r.ok) { moving = to; S.network = { ...S.network, error: null }; }
+    render();
+  }
+  $('netown').onsubmit = e => {
+    e.preventDefault();
+    const name = $('ownname').value.trim(), pass = $('ownpass').value;
+    if (!name || new TextEncoder().encode(name).length > 32 || name.includes(';')) return toast('A name has 1 to 32 characters, and no ;');
+    if (!plain(pass)) return toast('A password has 8 to 63 plain letters, digits and signs');
+    move(`NETWORK OWN ${quote(name)} ${quote(pass)}`, name);
+  };
+  $('netvenue').onsubmit = async e => {
+    e.preventDefault();
+    const w = (net.list || []).find(x => x.name === net.pick), name = w ? w.name : $('joinname').value.trim(), pass = w && w.needs === 'nothing' ? '' : $('joinpass').value;
+    if (net.pick === null || byAddress) return;
+    if (!name) return toast('Write the name of the network');
+    if (pass ? !plain(pass) : w && w.needs === 'password') return toast('A Wi-Fi password has at least 8 characters');
+    // On the box's own network this screen was let in without a PIN; on the venue's it needs to be known.
+    if (S.network.wifi === 'own' && !await keepIn()) return toast('This screen could not be paired for the other network: try again in 5 minutes');
+    move(`NETWORK JOIN ${quote(name)}${pass ? ' ' + quote(pass) : ''}`, name);
+  };
+  async function keepIn() {
+    try {
+      const pin = JSON.parse((await send('PAIR')).line).pin;
+      const r = pin && await send(`PAIR ${pin} ${quote(paired ? paired.name : NAME)}`);
+      if (!r || r.code !== 201) return false;
+      const p = JSON.parse(r.line);
+      paired = { name: p.name, token: p.token };
+      localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
+      return true;
+    } catch (x) { return false; }
+  }
+
   function drawSetup() {
+    $('nettab').hidden = !S.network || access !== 'full';
+    if ($('nettab').hidden && local.page === 'network') local.page = 'gametype';
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
     // What feeds the game time and the match data, and the game.
@@ -1595,6 +1703,7 @@ function main() {
     if (local.page === 'presets') drawPresetSetup();
     if (local.page === 'gametype') drawGameType();
     if (local.page === 'game') drawTeams();
+    if (local.page === 'network') drawNetwork();
   }
 
   // What feeds each section; OVR with no game chosen: the day's games open to pick one.

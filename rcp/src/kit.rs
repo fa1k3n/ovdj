@@ -1,0 +1,200 @@
+//! The kit's network (#147): a portable box makes its own Wi-Fi, or joins the venue's. The server is an ordinary user's
+//! program and may not change that: `ovdj-kit answer`, started by systemd as root on a socket that only the server's user
+//! may open, does it. One question a connection: a word, a network's name and its password, a line each. It answers
+//! `ok` and what it has to say, or `no` and why.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::net::UnixStream;
+use tokio::net::unix::OwnedReadHalf;
+
+use crate::hub::{Done, Job, JobOp};
+use crate::line::NetworkOp;
+use crate::server::Shared;
+
+/// Where the kit answers; `OVDJ_KIT_SOCKET` is another place (the tests).
+pub const SOCKET: &str = "/run/ovdj-kit.sock";
+/// The longest the kit may look for networks.
+const SCAN: Duration = Duration::from_secs(20);
+/// The longest a change of network may take: a minute to join, half a minute to come back.
+const CHANGE: Duration = Duration::from_secs(120);
+
+pub fn socket() -> PathBuf {
+    std::env::var_os("OVDJ_KIT_SOCKET").map_or_else(|| SOCKET.into(), PathBuf::from)
+}
+
+/// On a kit: tell the hub which network it is on, and carry out `NETWORK`. Elsewhere there is no socket, and nothing is done.
+pub async fn attach(s: &Shared, at: PathBuf) {
+    if !at.exists() {
+        return;
+    }
+    // A kit from the start, before the first screen; which network it is on comes in a moment.
+    s.act(|hub, now| hub.network(unknown(), now)).await;
+    let at: Arc<Path> = at.into();
+    {
+        let (s, at) = (s.clone(), at.clone());
+        tokio::spawn(async move { tell(&s, &at, None).await });
+    }
+    let shared = s.clone();
+    s.set_network(Arc::new(move |job| {
+        let (s, at) = (shared.clone(), at.clone());
+        tokio::spawn(async move { run(&s, &at, job).await });
+    }));
+}
+
+fn unknown() -> Value {
+    json!({"wifi": "own", "own": null, "venue": null, "address": null, "error": null})
+}
+
+/// Without the password: every screen gets it.
+fn open(mut v: Value) -> Value {
+    v.as_object_mut().expect("an object").remove("password");
+    v
+}
+
+/// The state to the hub, with what went wrong with the last change.
+async fn tell(s: &Shared, at: &Path, error: Option<String>) {
+    match state(at).await {
+        Ok(v) => {
+            let mut v = open(v);
+            v["error"] = error.into();
+            s.act(|hub, now| hub.network(v, now)).await;
+        }
+        Err(e) => eprintln!("the kit's network: {e}"),
+    }
+}
+
+async fn run(s: &Shared, at: &Path, job: Job) {
+    let JobOp::Network(op) = &job.op else { return };
+    let failed = |e: String| {
+        eprintln!("the kit's network: {e}");
+        Done::Refused(503)
+    };
+    let (word, name, password) = match op {
+        NetworkOp::Info => {
+            // The box may have started before its Wi-Fi: every screen hears what it is now.
+            let now_on = state(at).await;
+            if let Ok(v) = &now_on {
+                let v = open(v.clone());
+                s.act(|hub, now| hub.network(v, now)).await;
+            }
+            let done = now_on.map_or_else(failed, Done::Json);
+            return s.act(|hub, now| hub.spotify_done(job, done, now)).await;
+        }
+        NetworkOp::Scan => {
+            let done = tokio::time::timeout(SCAN, scan(at)).await.unwrap_or_else(|_| Err("no answer to a scan".into()));
+            let done = done.map_or_else(failed, Done::Json);
+            return s.act(|hub, now| hub.spotify_done(job, done, now)).await;
+        }
+        NetworkOp::Own(None) => ("own", "", ""),
+        NetworkOp::Own(Some((n, p))) => ("own", n.as_str(), p.as_str()),
+        NetworkOp::Join(n, p) => ("join", n.as_str(), p.as_deref().unwrap_or("")),
+    };
+    // It is answered before the network changes, as the screen may be gone after.
+    match ask(at, word, name, password).await {
+        Err(e) => {
+            let done = failed(e);
+            s.act(|hub, now| hub.spotify_done(job, done, now)).await;
+        }
+        Ok(mut rest) => {
+            s.act(|hub, now| hub.spotify_done(job, Done::Ok, now)).await;
+            let end = tokio::time::timeout(CHANGE, rest.next_line()).await;
+            drop(rest);
+            let error = match end {
+                Ok(Ok(Some(l))) if l == "done" => None,
+                Ok(Ok(Some(l))) => Some(l.strip_prefix("no ").unwrap_or(&l).to_string()),
+                _ => Some("The network did not change".into()),
+            };
+            tell(s, at, error).await;
+        }
+    }
+}
+
+/// Ask, and give the lines after `ok`; the error is what the kit said after `no`.
+async fn ask(at: &Path, word: &str, name: &str, password: &str) -> Result<Lines<BufReader<OwnedReadHalf>>, String> {
+    let sock = UnixStream::connect(at).await.map_err(|e| format!("{}: {e}", at.display()))?;
+    let (rd, mut wr) = sock.into_split();
+    wr.write_all(format!("{word}\n{name}\n{password}\n").as_bytes()).await.map_err(|e| e.to_string())?;
+    // Kept open: closing one half would end what systemd started.
+    wr.forget();
+    let mut lines = BufReader::new(rd).lines();
+    match tokio::time::timeout(SCAN, lines.next_line()).await {
+        Ok(Ok(Some(l))) if l == "ok" => Ok(lines),
+        Ok(Ok(Some(l))) => Err(l.strip_prefix("no ").unwrap_or(&l).to_string()),
+        _ => Err("no answer".into()),
+    }
+}
+
+/// `{"wifi":"own"|"venue","own","venue","password","address"}`: the kit says a word and its value on each line.
+async fn state(at: &Path) -> Result<Value, String> {
+    let mut lines = ask(at, "state", "", "").await?;
+    let mut v = json!({"wifi": "own", "own": null, "venue": null, "password": null, "address": null});
+    while let Ok(Some(l)) = lines.next_line().await {
+        if let Some((k, is)) = l.split_once(' ')
+            && v.get(k).is_some()
+        {
+            v[k] = is.into();
+        }
+    }
+    Ok(v)
+}
+
+/// The networks in reach, the strongest first, each name once.
+async fn scan(at: &Path) -> Result<Value, String> {
+    let mut lines = ask(at, "scan", "", "").await?;
+    let mut found = Vec::new();
+    while let Ok(Some(l)) = lines.next_line().await {
+        found.push(l);
+    }
+    Ok(networks(&found))
+}
+
+/// NetworkManager's `SIGNAL:SECURITY:SSID` lines.
+fn networks(lines: &[String]) -> Value {
+    let mut all: Vec<(u32, &str, &str)> = lines
+        .iter()
+        .filter_map(|l| {
+            let mut p = l.splitn(3, ':');
+            Some((p.next()?.parse().ok()?, p.next()?, p.next().filter(|n| !n.is_empty())?))
+        })
+        .collect();
+    all.sort_by_key(|(signal, ..)| std::cmp::Reverse(*signal));
+    let mut seen = std::collections::HashSet::new();
+    all.retain(|(_, _, name)| seen.insert(*name));
+    all.into_iter()
+        .map(|(signal, security, name)| {
+            // A network with a user name and password of one's own cannot be joined with a password alone.
+            let needs = match security {
+                "" | "--" => "nothing",
+                s if s.contains("802.1X") => "login",
+                _ => "password",
+            };
+            json!({"name": name, "signal": signal, "needs": needs})
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Requirements: RP-122.
+    #[test]
+    fn networks_are_listed_once_the_strongest_first() {
+        let l =
+            ["40:WPA2:Kiosk", "88:WPA1 WPA2:Norrvik: Arena", "60:WPA1 WPA2:Norrvik: Arena", "70::Guest", "65:WPA2 802.1X:Staff", "90:WPA2:", "junk"];
+        assert_eq!(
+            networks(&l.map(String::from)),
+            json!([
+                {"name": "Norrvik: Arena", "signal": 88, "needs": "password"},
+                {"name": "Guest", "signal": 70, "needs": "nothing"},
+                {"name": "Staff", "signal": 65, "needs": "login"},
+                {"name": "Kiosk", "signal": 40, "needs": "password"},
+            ])
+        );
+    }
+}
