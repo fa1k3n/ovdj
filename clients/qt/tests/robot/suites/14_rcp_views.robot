@@ -755,7 +755,7 @@ A Click In The Song That Plays Goes On From There
     Take Screenshot    timeline-playhead
     Click    tl-1-40-song-1    at=0.4
     RCP Log Should Contain    → CALL 1-40 SEEK
-    Text Should Contain    tl-1-40    PLAYING
+    Should Be Visible    tl-1-40-playing
     # a song that does not play is only chosen
     Click    tl-1-60-song-1
     RCP Log Should Not Contain    → CALL 1-60
