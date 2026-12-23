@@ -1,0 +1,21 @@
+# Requirements: RP-41
+# #217: a press goes past the songs whose files are gone: they go to Played, and the next one that is there plays.
+setup standard
+media goals/one 60000
+media goals/two 60000
+>> LOADBG 1-60 goals/one
+>> LOADBG 1-60 goals/two
+missing goals/one
+>> PLAY 1-60
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/two"}}
+>> STOP 1-60
+# None is there: 404, and the song stays cued.
+>> LOADBG 1-60 goals/two
+missing goals/two
+> PLAY 1-60
+< 404 PLAY ERROR
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/two","missing":true}}
