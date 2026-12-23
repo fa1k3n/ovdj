@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import QtQuick.Controls.Basic
 import Puckspin.Core
 
@@ -20,10 +19,10 @@ Rectangle {
     Row {
         id: row
         anchors.centerIn: parent; spacing: 6
-        RcpIcon { size: t.bare ? 13 : 16; renderer: Shape.GeometryRenderer; name: t.bare && t.kind === "beat" ? "beat" : "handover"; color: RcpLook.violet; anchors.verticalCenter: parent.verticalCenter }
+        RcpIcon { size: t.bare ? 13 : 16; name: t.bare && t.kind === "beat" ? "beat" : "handover"; color: RcpLook.violet; anchors.verticalCenter: parent.verticalCenter }
         Txt { visible: !t.bare; text: t.text; px: 13; font.weight: Font.DemiBold; color: RcpLook.violet; anchors.verticalCenter: parent.verticalCenter
               width: Math.min(implicitWidth, t.most - 38 - (beat.visible ? 20 : 0)) }
-        RcpIcon { id: beat; visible: !t.bare && t.kind === "beat"; size: 14; renderer: Shape.GeometryRenderer; name: "beat"; color: RcpLook.acc; anchors.verticalCenter: parent.verticalCenter }
+        RcpIcon { id: beat; visible: !t.bare && t.kind === "beat"; size: 14; name: "beat"; color: RcpLook.acc; anchors.verticalCenter: parent.verticalCenter }
     }
     HoverHandler { id: over; enabled: t.says !== "" }
     ToolTip {
