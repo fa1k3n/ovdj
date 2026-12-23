@@ -555,6 +555,7 @@ The Lane That Starts Is Chosen In The Set List
     RCP Send    CLEAR 1-40
     RCP Send    LOADBG 1-40 pause/organ-loop
     RCP Send    PLAY 1-40
+    Text Should Be    tl-play    Pause
     Item Property Should Be    tl-1-40    chosen    true
     Click    tl-1-60-title
     Go To    sessions
