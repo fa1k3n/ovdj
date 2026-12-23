@@ -23,6 +23,8 @@ Item {
     signal stepStart(real by)
     signal stepEnd(real by)
     signal level(real db)
+    property var levels: []       // the points between which it moves (#133), [[ms, dB], …], on top of it
+    signal points(var all)
     // the part in the hand, at a point of this item
     signal carried(point p)
     signal dropped(point p)
@@ -63,11 +65,11 @@ Item {
         before = b
     }
     function show(s) { if (s >= 0 && (s < from || s > from + span)) begin = s - span / 10 }
-    onSongChanged: { cancel(); part = null; lev = null; hold.stop(); zoomed = 0; begin = 0; before = null }
+    onSongChanged: { cancel(); wait.stop(); moved = null; part = null; lev = null; hold.stop(); zoomed = 0; begin = 0; before = null }
     // while it plays the page is turned, unless someone looks elsewhere
     onAtChanged: if (going && !mode && at > from + span && at < from + span + 2) begin = at - span / 20
 
-    // ---- what is in the hand: "take", "line", "level", "start" or "end"
+    // ---- what is in the hand: "take", "line", "level", "point", "start" or "end"
     property string mode: ""
     property var part: null       // {a, b}, until the server has answered
     property var lev: null
@@ -76,11 +78,40 @@ Item {
     readonly property real a: part ? part.a : start
     readonly property real b: part ? part.b : end > 0 ? end : length
     readonly property real gainDb: lev !== null ? lev : db
+    // the level's points: the server's, or what the hand made of them until it has answered
+    property var moved: null
+    readonly property string told: JSON.stringify(levels)
+    readonly property var pts: moved || JSON.parse(told)
+    readonly property int mostPoints: 32
+    onToldChanged: if (mode !== "point" && moved && same(moved, levels)) { wait.stop(); moved = null }
+    Timer { id: wait; interval: 1500; onTriggered: if (w.mode !== "point") w.moved = null }
+    function same(a, b) { return a.length === b.length && a.every((p, i) => Math.round(p[0]) === Math.round(b[i][0]) && Math.abs(p[1] - b[i][1]) < .051) }
+    function levelAt(s) { return Util.levelAt(pts, gainDb, s * 1000) }
+    // the points as they are now, told to the server
+    function tell(all) { moved = all; wait.restart(); points(all) }
+    // point `i` to `s` seconds at `db` in all, between its neighbours
+    function placed(i, s, db) {
+        const all = pts.map(p => [p[0], p[1]])
+        const lo = i ? all[i - 1][0] + 10 : 0, hi = i < all.length - 1 ? all[i + 1][0] - 10 : Math.floor(length * 1000)
+        all[i] = [Math.round(Math.max(lo, Math.min(hi, s * 1000))), Math.round(Math.max(-30, Math.min(30, db - gainDb)) * 10) / 10]
+        return all
+    }
+    function addPoint(s) {
+        const ms = Math.round(s * 1000)
+        if (pts.length >= mostPoints || pts.some(p => Math.abs(p[0] - ms) < 10)) return
+        const all = pts.map(p => [p[0], p[1]])
+        all.push([ms, Math.round((levelAt(s) - gainDb) * 10) / 10])
+        all.sort((a, b) => a[0] - b[0])
+        tell(all)
+        const i = all.findIndex(p => p[0] === ms)
+        Qt.callLater(() => { const d = dots.itemAt(i); if (d) d.forceActiveFocus() })
+    }
+    function dropPoint(i) { mode = ""; tell(pts.filter((p, k) => k !== i)) }
     property bool snapped: false
     readonly property real shortest: .5
     // a time within 8 px of the line, when it stands still, is the line's
     function snap(s) { snapped = !going && at >= 0 && Math.abs(s - at) * pps <= 8; return snapped ? at : s }
-    function cancel() { const m = mode; mode = ""; snapped = false; if (m === "take") lost(); if (m) { part = null; lev = null; spot = -1 } }
+    function cancel() { const m = mode; mode = ""; snapped = false; if (m === "take") lost(); if (m === "point") moved = null; if (m) { part = null; lev = null; spot = -1 } }
     function kept() { mode = ""; snapped = false; hold.restart() }
     Timer { id: hold; interval: 600; onTriggered: { w.part = null; w.lev = null } }
     // the server has answered: its word is the same as what was let go
@@ -152,7 +183,7 @@ Item {
             from: w.sOf(x1); to: w.sOf(x1 + width)
             song: w.length > 0 ? w.song : ""
             tint: w.tint
-            gain: Math.pow(10, w.gainDb / 20)
+            gain: Math.pow(10, w.gainDb / 20); levels: w.pts
         }
         // what does not play is dimmed, with stripes
         component Off: Item {
@@ -177,7 +208,22 @@ Item {
 
         // the level, under what is dragged but over the sound
         readonly property color ink: Rink.mix(Rink.warn, "#ffffff", .7)
-        Rectangle { objectName: "media-level-line"; y: track.levelY - 1; width: parent.width; height: w.mode === "level" ? 3 : 2; color: track.ink; visible: w.song !== "" }
+        Canvas {
+            objectName: "media-level-line"
+            anchors.fill: parent; visible: w.song !== ""
+            readonly property var key: [JSON.stringify(w.pts), w.gainDb, w.from, w.pps, w.mode, track.ink, width, height]
+            onKeyChanged: requestPaint()
+            onPaint: {
+                const c = getContext("2d")
+                c.clearRect(0, 0, width, height)
+                c.beginPath()
+                for (let x = 0; x <= width; x += 2) c.lineTo(x, track.yOf(w.levelAt(w.sOf(x))))
+                c.lineJoin = "round"
+                // a dark edge, for it crosses the sound
+                if (w.pts.length) { c.strokeStyle = Qt.alpha(RcpLook.bg, .6); c.lineWidth = 5; c.stroke() }
+                c.strokeStyle = track.ink; c.lineWidth = w.mode === "level" ? 3 : 2; c.stroke()
+            }
+        }
 
         MouseArea {
             id: ground
@@ -189,7 +235,8 @@ Item {
             property real y0
             property bool taken // the press was inside the part
             function inside(x) { return x >= w.xOf(w.a) && x <= w.xOf(w.b) }
-            readonly property bool onLevel: Math.abs(mouseY - track.levelY) < 6
+            function near(x, y) { return Math.abs(y - track.yOf(w.levelAt(w.sOf(x)))) < 6 }
+            readonly property bool onLevel: near(mouseX, mouseY)
             cursorShape: w.mode === "take" ? Qt.ClosedHandCursor : w.mode === "level" || (!pressed && onLevel) ? Qt.SizeVerCursor : (pressed ? w.mode !== "line" && taken : inside(mouseX)) ? Qt.OpenHandCursor : Qt.PointingHandCursor
             property bool live: false
             onPressed: m => { x0 = m.x; y0 = m.y; taken = inside(m.x); live = true; w.mode = ""; hold.stop(); w.part = null; w.lev = null }
@@ -198,11 +245,11 @@ Item {
                 const dx = m.x - x0, dy = m.y - y0
                 if (!w.mode) {
                     // on the level's line, up or down is the level and along is the part
-                    if (Math.abs(y0 - track.levelY) < 6 && Math.abs(dy) > 3 && Math.abs(dy) > Math.abs(dx)) w.mode = "level"
+                    if (near(x0, y0) && Math.abs(dy) > 3 && Math.abs(dy) > Math.abs(dx)) w.mode = "level"
                     else if (taken ? Math.hypot(dx, dy) > 8 : Math.abs(dx) > 4) w.mode = taken ? "take" : "line"
                     else return
                 }
-                if (w.mode === "level") w.lev = track.dbOf(m.y)
+                if (w.mode === "level") w.lev = Math.max(-20, Math.min(10, Math.round((track.dbOf(m.y) - Util.levelAt(w.pts, 0, w.sOf(x0) * 1000)) * 10) / 10))
                 else if (w.mode === "line") { w.pull(m.x); w.spot = w.sOf(m.x) }
                 else if (w.mode === "take") w.carried(mapToItem(w, m.x, m.y))
             }
@@ -213,10 +260,16 @@ Item {
                 if (mode === "line") { const s = w.spot; w.mode = ""; w.spot = -1; w.put(s) }
                 else if (mode === "level") { const d = w.lev; w.kept(); w.level(d) }
                 else if (mode === "take") { w.mode = ""; w.dropped(mapToItem(w, m.x, m.y)) }
+                else if (near(m.x, m.y)) w.addPoint(w.sOf(m.x))
                 else w.put(w.sOf(m.x))
             }
-            onDoubleClicked: m => { if (Math.abs(m.y - track.levelY) < 6) w.level(0) }
             onCanceled: { live = false; w.cancel() }
+        }
+        // where a click on the level makes a point
+        Rectangle {
+            visible: ground.containsMouse && !ground.pressed && ground.onLevel && w.song !== "" && w.pts.length < w.mostPoints
+            x: ground.mouseX - 6; y: track.yOf(w.levelAt(w.sOf(ground.mouseX))) - 6; width: 12; height: 12; radius: 6
+            color: Qt.alpha(track.ink, .5); border.width: 1; border.color: RcpLook.bg
         }
         // the drag was let go of with Esc: the rest of it is nothing
         Connections { target: w; function onModeChanged() { if (!w.mode) ground.live = false } }
@@ -294,6 +347,60 @@ Item {
                 onCanceled: { live = false; w.cancel() }
             }
         }
+        // the level's points: dragged up, down and along, moved by the arrow keys, taken away by Delete or a double click
+        Repeater {
+            id: dots
+            model: w.pts.length
+            Rectangle {
+                id: dot
+                required property int index
+                readonly property var p: w.pts[index] || [0, 0]
+                readonly property real sec: p[0] / 1000
+                readonly property real db: w.levelAt(sec)
+                readonly property bool held: w.mode === "point" && hand.live
+                objectName: "level-point-" + index
+                property string text: w.fmtDb(db) + " · " + Util.fmt1(sec)
+                x: w.xOf(sec) - 7; y: track.yOf(db) - 7; width: 14; height: 14; radius: 7
+                visible: w.song !== "" && sec >= w.from - .01 && sec <= w.from + w.span + .01
+                color: track.ink; border.width: 2; border.color: RcpLook.bg
+                activeFocusOnTab: true
+                Rectangle { anchors.fill: parent; anchors.margins: -4; radius: 11; color: "transparent"; border.width: 2; border.color: Rink.strong; visible: dot.activeFocus || dot.held || hand.containsMouse }
+                Rectangle {
+                    visible: dot.activeFocus || dot.held || hand.containsMouse
+                    width: tellsDot.implicitWidth + 18; height: 22; radius: 11; color: track.ink
+                    x: Math.max(4 - dot.x, Math.min(track.width - 4 - width - dot.x, 7 - width / 2))
+                    y: dot.y + 46 < track.height ? 24 : -32
+                    Txt { id: tellsDot; anchors.centerIn: parent; px: 12; num: true; font.weight: Font.Bold; color: "#0f2128"; elide: Text.ElideNone; text: dot.text }
+                }
+                Keys.onPressed: e => {
+                    const by = e.modifiers & Qt.ShiftModifier ? 1 : .1
+                    if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) w.dropPoint(index)
+                    else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) w.tell(w.placed(index, sec + (e.key === Qt.Key_Left ? -by : by), db))
+                    else if (e.key === Qt.Key_Up || e.key === Qt.Key_Down) w.tell(w.placed(index, sec, Math.max(-20, Math.min(10, db + (e.key === Qt.Key_Down ? -by : by)))))
+                    else return
+                    e.accepted = true
+                }
+                MouseArea {
+                    id: hand
+                    anchors.fill: parent; anchors.margins: -5
+                    hoverEnabled: true; preventStealing: true; cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    property bool live: false
+                    property point from0
+                    onPressed: m => { dot.forceActiveFocus(); w.mode = ""; from0 = mapToItem(track, m.x, m.y); live = true }
+                    onPositionChanged: m => {
+                        if (!pressed || !live) return
+                        const at = mapToItem(track, m.x, m.y)
+                        if (!w.mode && Math.hypot(at.x - from0.x, at.y - from0.y) < 3) return
+                        w.mode = "point"
+                        w.moved = w.placed(dot.index, w.sOf(at.x), track.dbOf(at.y))
+                    }
+                    onReleased: { if (live && w.mode === "point") { const all = w.moved; w.mode = ""; w.tell(all) } live = false }
+                    onDoubleClicked: { live = false; w.dropPoint(dot.index) }
+                    onCanceled: { live = false; w.cancel() }
+                    Connections { target: w; function onModeChanged() { if (!w.mode) hand.live = false } }
+                }
+            }
+        }
         WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => w.zoom(Math.pow(1.25, e.angleDelta.y / 120), point.position.x) }
         WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => AppSettings.songHeight = w.tall + (e.angleDelta.y || e.angleDelta.x) / 120 * 8 }
         WheelHandler {
@@ -312,7 +419,7 @@ Item {
         width: parent.width; height: 38; radius: 6; clip: true
         color: RcpLook.panel2
         readonly property real k: w.length > 0 ? width / w.length : 0
-        Wave { anchors.fill: parent; song: w.length > 0 ? w.song : ""; from: 0; to: w.length; tint: Rink.mix(w.tint, RcpLook.bg, .6); gain: wave.gain }
+        Wave { anchors.fill: parent; song: w.length > 0 ? w.song : ""; from: 0; to: w.length; tint: Rink.mix(w.tint, RcpLook.bg, .6); gain: wave.gain; levels: w.pts }
         Rectangle { width: w.a * strip.k; height: parent.height; color: Qt.alpha(RcpLook.bg, .6) }
         Rectangle { x: w.b * strip.k; width: parent.width - x; height: parent.height; color: Qt.alpha(RcpLook.bg, .6) }
         Rectangle { visible: w.line >= 0 && w.length > 0; x: w.line * strip.k - 1; width: 1; height: parent.height; color: Rink.strong }

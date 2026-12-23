@@ -449,9 +449,9 @@ class OvdjDesktop:
     # ---------- what the user sees and does ----------
 
     @keyword
-    def click(self, name, button="left", at=0.5):
-        """Click the item with this objectName, waiting up to 5 s for it to be there; `at` of the way along it (0 to 1)."""
-        self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button, at=float(at)) is not None, None), 5)
+    def click(self, name, button="left", at=0.5, down=0.5):
+        """Click the item with this objectName, waiting up to 5 s for it to be there; `at` of the way along it and `down` it (0 to 1)."""
+        self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button, at=float(at), down=float(down)) is not None, None), 5)
 
     @keyword
     def press_and_hold(self, name, seconds):
@@ -493,9 +493,9 @@ class OvdjDesktop:
         threading.Thread(target=speak, daemon=True).start()
 
     @keyword
-    def drag(self, name, to):
-        """Drag the item with this objectName onto the item `to`, as a hand does (press, move, let go)."""
-        self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to) is not None, None), 5)
+    def drag(self, name, to, at=0.5, down=0.5):
+        """Drag the item with this objectName onto the item `to`, `at` of the way along it and `down` it, as a hand does (press, move, let go)."""
+        self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, at=float(at), down=float(down)) is not None, None), 5)
 
     @keyword
     def drag_and_hold(self, name, to, at=0.5, begin=0.5):
@@ -625,9 +625,13 @@ class OvdjDesktop:
         return f"{self.host}:{self.rcp_port}"
 
     @keyword
-    def client_opened_page(self):
-        """The last web page the client would have opened in the browser (the client opens none under test)."""
-        return self._call("state")["opened"]
+    def client_opened_page(self, timeout="5s"):
+        """The last web page the client would have opened in the browser (the client opens none under test). It waits for one:
+        a login's address comes from the server, later on a busy computer."""
+        def check():
+            page = self._call("state")["opened"]
+            return bool(page), page
+        return self._wait("no page was opened", check, timeout)
 
     @keyword
     def take_screenshot(self, name="screenshot", item=""):

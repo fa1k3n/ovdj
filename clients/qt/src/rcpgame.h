@@ -118,6 +118,8 @@ public:
     QJsonObject points() const { return m_points; }
     /// Each song's own level (#92), dB, by clip; a song not here is at 0 dB.
     QJsonObject gains() const { return m_gains; }
+    /// The points between which a song's level moves (#133), on top of that, by clip: [[ms, dB], …].
+    QJsonObject levels() const { return m_levels; }
     /// A lane of the server: "ch-layer" and the lane as SUBSCRIBE gives it.
     struct LaneAt {
         QString addr;
@@ -329,6 +331,7 @@ private:
     QString musicChannel() const;
     QJsonObject m_points;
     QJsonObject m_gains;
+    QJsonObject m_levels;
     QJsonObject m_reading;  // {"read": n, "of": n} while the server reads the music folder
     QJsonObject m_measured; // {"measured": n, "of": n}, or nothing when the server measures nothing
     int m_duckPct = 20;
@@ -355,5 +358,5 @@ private:
     int m_tick = 0;
     qint64 m_readAt = 0;
     QTimer m_ticker, m_refresh, m_rosterTimer;
-    QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152)
+    QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152), and it alone says CUED (#238)
 };

@@ -26,7 +26,7 @@ A Shortcut Is Heard Before The Arena Hears It
     [Tags]    DC-86
     The Headphones Are Silent
     Should Not Be Visible    listening-tint
-    Text Should Be    rcp-pad-state-1-60    CUED
+    Text Should Be    rcp-pad-song-1-60    Rock The Rink
     Click    headphones-listen
     Should Be Visible    listening-tint
     Text Should Be    headphones-listen    Listening
@@ -34,7 +34,7 @@ A Shortcut Is Heard Before The Arena Hears It
     RCP Log Should Contain    → LOADBG PFL goals/rock-the-rink SEEK 5000
     The Headphones Play    Rock The Rink
     # the shortcut itself waits as before
-    Text Should Be    rcp-pad-state-1-60    CUED
+    Text Should Be    rcp-pad-song-1-60    Rock The Rink
     Should Be Visible    rcp-pad-heard-1-60
     Take Screenshot    headphones-ingame
     Click    rcp-pad-1-60
@@ -71,7 +71,7 @@ A Lane That Plays On By Itself Does So In The Headphones
     The Headphones Play    Organ Loop
     Should Be Visible    rcp-pad-heard-1-60
     # the arena heard nothing, and the lane is as it was
-    Text Should Be    rcp-pad-state-1-60    CUED
+    Item Property Should Be    rcp-pad-1-60    st    cued
     Click    headphones-now
     The Headphones Are Silent
     Click    headphones-listen

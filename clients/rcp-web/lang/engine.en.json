@@ -8,6 +8,8 @@
   "gametype.wrong": "{why}",
   "lane.none_playable": "{lane} stopped: none of its songs can be played",
   "lane.nothing_to_go_to": "{lane} has nothing to go over to: {to} has no song to play",
+  "lane.skipped_one": "{lane} skipped {song}: it is not in the music folder",
+  "lane.skipped_many": "{lane} skipped {count} songs that are not in the music folder",
   "lane.with_no_song": "{lane} did not start with {with}: it has no song to play",
   "lane.with_spotify": "{lane} did not start with {with}: only one Spotify song can play at a time",
   "matches.unreadable": "The Spotify matches confirmed before are not read: {why}",

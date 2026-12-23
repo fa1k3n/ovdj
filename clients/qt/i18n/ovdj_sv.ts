@@ -999,6 +999,10 @@
         <translation>%1: ingen låt på tur</translation>
     </message>
     <message>
+        <source>%1: its song is not in the music folder</source>
+        <translation>%1: låten finns inte i musikmappen</translation>
+    </message>
+    <message>
         <source>Sound</source>
         <translation>Ljud</translation>
     </message>
@@ -1696,8 +1700,8 @@
         <translation>Behåll %1</translation>
     </message>
     <message>
-        <source>Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane chosen.</source>
-        <translation>Välj vad som spelas med de gula kanterna, med %1 och %2 vid linjen (%3 och samma: ingen), eller skriv tiderna. Den gula linjen är nivån. Dra den valda delen till ett spår för att lägga den sist, eller tryck %4 för det valda spåret.</translation>
+        <source>Set what plays by the yellow edges, with %1 and %2 at the line (%3 with them: none), or type the times. The yellow line is the level: a click on it makes a point to drag, %5 takes it away. Drag the chosen part onto a lane to add it at its end, or press %4 for the lane chosen.</source>
+        <translation>Ställ in vad som spelas med de gula kanterna, med %1 och %2 vid strecket (%3 med dem: ingen), eller skriv tiderna. Den gula linjen är nivån: ett klick på den ger en punkt att dra, %5 tar bort den. Dra den valda delen till ett spår för att lägga den sist där, eller tryck på %4 för det valda spåret.</translation>
     </message>
 </context>
 <context>
@@ -1729,13 +1733,6 @@
     <message>
         <source>Arena sound</source>
         <translation>Arenans ljud</translation>
-    </message>
-</context>
-<context>
-    <name>RcpPad</name>
-    <message>
-        <source>CUED</source>
-        <translation>PÅ TUR</translation>
     </message>
 </context>
 <context>
@@ -3759,10 +3756,6 @@ tryck</translation>
         <translation>Avbruten</translation>
     </message>
     <message>
-        <source>Cued · %1</source>
-        <translation>På tur · %1</translation>
-    </message>
-    <message>
         <source>Nothing cued</source>
         <translation>Ingen låt på tur</translation>
     </message>
@@ -3893,6 +3886,14 @@ tryck</translation>
     <message>
         <source>Cued</source>
         <translation>På tur</translation>
+    </message>
+    <message>
+        <source>Missing</source>
+        <translation>Saknas</translation>
+    </message>
+    <message>
+        <source>Skips %1 missing</source>
+        <translation>Hoppar över %1 som saknas</translation>
     </message>
     <message>
         <source>a crossfade</source>

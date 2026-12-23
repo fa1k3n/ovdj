@@ -72,7 +72,6 @@
  "Sound lost on {from} — switched to {to}": "Ljudet försvann på {from} – bytte till {to}",
  "Shortcut": "Genväg",
  "NEXT": "NÄSTA",
- "CUED": "PÅ TUR",
  "Tap to stop": "Tryck för att stoppa",
  "Nothing cued": "Ingen låt på tur",
  "Sound": "Ljud",
@@ -336,5 +335,7 @@
  "Away team": "Bortalag",
  "Goal horn": "Måltuta",
  "Filter": "Sök",
- "Bench tablet": "Båsets platta"
+ "Bench tablet": "Båsets platta",
+ "Skips {n} missing": "Hoppar över {n} som saknas",
+ "{what}: its song is not in the music folder": "{what}: låten finns inte i musikmappen"
 }

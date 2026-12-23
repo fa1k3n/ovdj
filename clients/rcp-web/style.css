@@ -145,7 +145,7 @@ body.light .cover.idle{background:#e6dfc8}
 .ptop{display:flex;align-items:flex-start;gap:10px;position:relative}
 .ptop .ic{flex:none}
 .ptop .st{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--acc);margin-top:5px;white-space:nowrap}
-.ptop .st.pl{color:var(--home)}.ptop .st.pd{color:var(--mute)}
+.ptop .st.pl{color:var(--home)}.ptop .st.gone{color:var(--yellow)}.ptop .st.pd{color:var(--mute)}
 .cover.pa{width:46px;height:46px;border-radius:8px;margin-left:auto;box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.08)}
 .cover.played{filter:grayscale(1) brightness(.75)}
 .pad b{font-size:var(--padname);font-weight:700;line-height:1.15;margin-top:auto;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

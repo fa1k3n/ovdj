@@ -443,7 +443,8 @@ static Face padFace(const State &st, const Lane &l) {
         f.sub = Words::tr("Covered");
         break;
     case LaneState::Cued:
-        f.sub = Words::tr("Cued · %1").arg(st.title(l.clip()));
+        // past the songs whose files are gone (#217)
+        f.sub = RcpRules::laneView(l.json).label + " · " + st.title(RcpRules::laneView(l.json).clip);
         break;
     case LaneState::Empty:
         f.sub = Words::tr("Nothing cued");

@@ -299,8 +299,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "click") {
         reveal(it);
         QQuickWindow *w = it->window();
-        // `at` of the way along it, from 0 to 1: its middle when not given
-        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() / 2));
+        // `at` of the way along it and `down` it, from 0 to 1: its middle when not given
+        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() * req.value("down").toDouble(.5)));
         const QPointF g = w ? w->mapToGlobal(p) : p;
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         // the mouse gets there first, as a hand's does: some things show only then
@@ -354,7 +354,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         // `begin`: how far along the item it is taken, its middle when not given
         const QPointF from = it->mapToScene(QPointF(it->width() * req.value("begin").toDouble(.5), it->height() / 2));
         // `at`: how far along `to` it is taken, 0 its left edge and 1 its right one
-        const QPointF dest = to->mapToScene(QPointF(to->width() * req.value("at").toDouble(.5), to->height() / 2));
+        const QPointF dest = to->mapToScene(QPointF(to->width() * req.value("at").toDouble(.5), to->height() * req.value("down").toDouble(.5)));
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         auto send = [&](QEvent::Type t, QPointF p, Qt::MouseButtons held) {
             // a move is of no button: with one, Qt Quick takes it for another press and gives it to the item there

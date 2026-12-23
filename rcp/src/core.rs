@@ -487,6 +487,32 @@ pub struct Channel {
     pub outputs: Vec<OutputState>,
 }
 
+/// The points between which a song's level moves (#133): where in the song, ms, and dB on top of its `GAIN`; in order.
+pub type Anchors = Vec<(u64, f64)>;
+
+/// At most this many a song, this far up or down.
+pub const ANCHORS: usize = 32;
+pub const ANCHOR_DB: f64 = 30.0;
+
+/// Points as they are kept: in order, to a tenth of a dB; None when they are none, too many, out of range, or two at one place.
+pub fn anchors(mut all: Anchors) -> Option<Anchors> {
+    all.sort_by_key(|(ms, _)| *ms);
+    all.iter_mut().for_each(|(_, db)| *db = (*db * 10.0).round() / 10.0 + 0.0);
+    let good = (1..=ANCHORS).contains(&all.len()) && all.iter().all(|(_, db)| db.abs() <= ANCHOR_DB) && all.windows(2).all(|w| w[0].0 < w[1].0);
+    good.then_some(all)
+}
+
+/// The dB at `ms`: a straight line between two points, and as the first before it and the last after it.
+pub fn anchored(all: &[(u64, f64)], ms: u64) -> f64 {
+    let after = all.partition_point(|(at, _)| *at <= ms);
+    match (after.checked_sub(1).map(|i| all[i]), all.get(after)) {
+        (Some((a, x)), Some((b, y))) => x + (y - x) * (ms - a) as f64 / (b - a) as f64,
+        (Some((_, x)), None) => x,
+        (None, Some((_, y))) => *y,
+        (None, None) => 0.0,
+    }
+}
+
 /// The shape of a fade (#91): what its level, which moves evenly from 0 to 1, is as a gain.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
@@ -600,6 +626,11 @@ pub struct Event {
 /// What the audio engine should do. The core decides; an edge plays.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Audio {
+    /// The points a song's level moves between (#133), on top of its `GAIN`; none: it does not.
+    Levels {
+        clip: String,
+        points: Anchors,
+    },
     /// The shape of the fades told after this one, in the same breath (#91). SMOOTH again after them.
     Shape(Shape),
     /// What the lane plays is in the headphones as well, before its fader (#215), or no longer.
@@ -774,6 +805,8 @@ pub struct Core {
     pub talk: Option<Talk>,
     /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
     pub gains: BTreeMap<String, f64>,
+    /// The points between which its level moves (#133), on top of that.
+    pub levels: BTreeMap<String, Anchors>,
     pub media: BTreeMap<String, ClipInfo>,
     /// The Spotify track a file is, confirmed by the DJ on this computer (#176): the file's mark → `spotify:track:…`.
     pub matches: BTreeMap<String, String>,
@@ -887,6 +920,7 @@ impl Core {
             measured: None,
             reading: None,
             gains: BTreeMap::new(),
+            levels: BTreeMap::new(),
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
             matches: BTreeMap::new(),
@@ -1103,6 +1137,9 @@ impl Core {
     pub fn track_changed(&mut self, clip: &str, fx: &mut Fx) {
         if self.gains.contains_key(clip) {
             fx.audio.push(Audio::Gain { clip: clip.into(), db: self.gains.get(clip).copied() });
+        }
+        if let Some(points) = self.levels.get(clip) {
+            fx.audio.push(Audio::Levels { clip: clip.into(), points: points.clone() });
         }
         let lanes = self.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
         let cues: Vec<Addr> = lanes.filter(|(_, l)| l.bg.as_ref().is_some_and(|c| c.clip == clip)).map(|(a, _)| a).collect();
@@ -1820,6 +1857,28 @@ impl Core {
                 if was != db {
                     fx.ev("GAIN", json!({"clip": clip, "db": db.unwrap_or(0.0)}));
                     fx.audio.push(Audio::Gain { clip: clip.clone(), db });
+                }
+                Reply::Ok
+            }
+            Command::Levels { clip, points: None } => {
+                self.known(clip)?;
+                let all = self.levels.get(clip).into_iter().flatten();
+                Reply::One(all.map(|(ms, db)| format!("{ms} {db:.1}")).collect::<Vec<_>>().join(" "))
+            }
+            Command::Levels { clip, points: Some(points) } => {
+                let length = self.known(clip)?.length;
+                // One past the song's end would never be reached.
+                if points.iter().flatten().any(|(ms, _)| length > 0 && *ms > length) {
+                    return Err(403);
+                }
+                let was = match points {
+                    Some(p) => self.levels.insert(clip.clone(), p.clone()),
+                    None => self.levels.remove(clip),
+                };
+                if was != *points {
+                    let points = points.clone().unwrap_or_default();
+                    fx.ev("LEVELS", json!({"clip": clip, "levels": points}));
+                    fx.audio.push(Audio::Levels { clip: clip.clone(), points });
                 }
                 Reply::Ok
             }
@@ -2548,14 +2607,8 @@ impl Core {
             let cue = self.take_cue(a, fx);
             let Ok(info) = self.clip(&clip) else {
                 // Its file is missing: skipped, as a song that failed.
-                let lane = self.lane(a).expect("lane");
-                lane.fails += 1;
-                lane.played.insert(0, cue);
-                if lane.bg.is_none() {
-                    self.loadbg_event(a, fx); // it was the last: nothing is cued now
-                }
-                self.waiting_event(a, fx);
-                self.wrap(a, fx);
+                self.lane(a).expect("lane").fails += 1;
+                self.skipped(a, cue, fx);
                 continue;
             };
             let fade = match reason {
@@ -2725,14 +2778,37 @@ impl Core {
         }
     }
 
-    /// Can a press start lane `a`: 404 without a song, or with one whose file is gone.
+    /// Can a press start lane `a`: 404 without a song, or when the files of all its songs are gone.
     fn startable(&mut self, a: Addr) -> Result<(), u16> {
-        let lane = self.lane(a)?;
-        if lane.fg.is_none() {
-            let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
+        if self.lane(a)?.fg.is_none() {
+            let clip = self.next_up(a).ok_or(404u16)?;
             self.clip(&clip)?;
         }
         Ok(())
+    }
+
+    /// The song a press of lane `a` starts: the first whose file is there (#217), on a LOOP lane also from the start again.
+    fn next_up(&self, a: Addr) -> Option<String> {
+        let lane = self.at(a)?;
+        lane.bg.as_ref()?; // cleared: nothing starts, whatever it played before
+        let again = lane.played.iter().rev().filter(|_| lane.looping);
+        lane.bg.iter().chain(&lane.waiting).chain(again).map(|c| &c.clip).find(|c| !self.gone(c)).cloned()
+    }
+
+    /// The cue of lane `a` cannot be played: to Played, and the next one is cued (RP-60).
+    fn skip_cue(&mut self, a: Addr, fx: &mut Fx) {
+        let cue = self.take_cue(a, fx);
+        self.skipped(a, cue, fx);
+    }
+
+    fn skipped(&mut self, a: Addr, cue: Cue, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        lane.played.insert(0, cue);
+        if lane.bg.is_none() {
+            self.loadbg_event(a, fx); // it was the last: nothing is cued now
+        }
+        self.waiting_event(a, fx);
+        self.wrap(a, fx);
     }
 
     /// A song by its name on lane `a`, in the place of the one it plays; what is prepared on the lane stays.
@@ -2766,7 +2842,7 @@ impl Core {
 
     /// `PLAY ch-layer`: the song it holds goes on, or its cue starts.
     fn press(&mut self, a: Addr, mix: Option<u64>, alongside: bool, now: u64, fx: &mut Fx) -> Result<(), u16> {
-        // A missing clip answers 404 and stays cued, so it plays once its file is back.
+        // With no file left to play it is 404 and the song stays cued, so it plays once its file is back.
         self.startable(a)?;
         let lane = self.lane(a)?;
         if let Some(fg) = &mut lane.fg {
@@ -2775,12 +2851,23 @@ impl Core {
             return Ok(());
         }
         lane.fails = 0; // a press tries a whole round again
-        let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
+        let name = lane.name.clone();
+        let mut gone = Vec::new();
+        while let Some(clip) = self.lane(a)?.bg.as_ref().map(|c| c.clip.clone()).filter(|c| self.gone(c)) {
+            self.skip_cue(a, fx);
+            gone.push(clip);
+        }
+        match &gone[..] {
+            [] => {}
+            [one] => fx.warnings.push(msg!("lane.skipped_one", lane = name, song = one.rsplit('/').next().unwrap_or(one))),
+            more => fx.warnings.push(msg!("lane.skipped_many", lane = name, count = more.len())),
+        }
+        let clip = self.lane(a)?.bg.as_ref().ok_or(404u16)?.clip.clone();
         let info = self.clip(&clip)?;
         self.free_spotify(a, &clip, fx);
         let cue = self.take_cue(a, fx);
         let dip = self.dips(a, &cue.clip, false);
-        let own = cue.mix;
+        let own = cue.mix.filter(|_| !cue.piece.auto); // not the join to a song that was skipped
         let fg = self.fg_of(a, cue, info.length, alongside);
         self.start(a, fg, mix.or(own).unwrap_or(0), dip, now, fx);
         Ok(())
@@ -2827,7 +2914,8 @@ impl Core {
                 fg.alongside = *was;
             }
             let (called, pad) = (lane.name.clone(), lane.pad);
-            let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(sound.clone()).or(lane.bg.as_ref().map(|c| c.clip.clone()));
+            let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(sound.clone());
+            let clip = clip.or_else(|| self.next_up(w));
             if !can {
                 fx.warnings.push(msg!("lane.with_no_song", lane = called, with = name.clone()));
             } else if spotify && clip.is_some_and(|c| streams(&c)) {
@@ -3682,6 +3770,9 @@ impl Core {
         if let Some(g) = self.gains.remove(old) {
             self.gains.insert(new.into(), g);
         }
+        if let Some(l) = self.levels.remove(old) {
+            self.levels.insert(new.into(), l);
+        }
         if self.check.remove(old) {
             self.check.insert(new.into());
         }
@@ -3743,7 +3834,7 @@ impl Core {
                 let chans: Map<String, Value> = self.arena().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
-                    let mut v = json!({"channels": chans, "points": points, "gains": self.gains});
+                    let mut v = json!({"channels": chans, "points": points, "gains": self.gains, "levels": self.levels});
                     if let Some(pfl) = self.pfl_json(now) {
                         v["pfl"] = pfl;
                     }
@@ -4225,6 +4316,36 @@ mod tests {
         assert_eq!(c.channels[&1].lanes[&60].played[0].clip, "goals/b2");
     }
 
+    /// The points of a song's level (#133): kept in order, told once, and they go with a renamed file.
+    /// Requirements: RP-145.
+    #[test]
+    fn a_songs_level_points_are_kept_with_the_song() {
+        let mut c = core();
+        let set = |p: Option<Anchors>| Command::Levels { clip: "goals/a".into(), points: Some(p) };
+        let (_, fx) = c.apply(&set(Some(vec![(0, 0.0), (9_000, -6.5)])), 0).unwrap();
+        assert_eq!(names(&fx), ["LEVELS"]);
+        assert_eq!(fx.events[0].body["levels"], json!([[0, 0.0], [9_000, -6.5]]));
+        assert_eq!(fx.audio, [Audio::Levels { clip: "goals/a".into(), points: vec![(0, 0.0), (9_000, -6.5)] }]);
+        assert!(c.apply(&set(Some(vec![(0, 0.0), (9_000, -6.5)])), 0).unwrap().1.events.is_empty(), "the same again is no news");
+        assert_eq!(c.apply(&set(Some(vec![(900_000_000, 0.0)])), 0).err(), Some(403), "past its end");
+        c.rename_clip("goals/a", "goals/new");
+        assert_eq!(c.levels.keys().collect::<Vec<_>>(), ["goals/new"]);
+    }
+
+    /// Requirements: RP-145.
+    #[test]
+    fn a_level_goes_in_a_straight_line_between_two_points() {
+        let all = anchors(vec![(4_000, -10.0), (2_000, 2.04)]).unwrap();
+        assert_eq!(all, [(2_000, 2.0), (4_000, -10.0)]);
+        for (ms, db) in [(0, 2.0), (2_000, 2.0), (3_000, -4.0), (4_000, -10.0), (60_000, -10.0)] {
+            assert_eq!(anchored(&all, ms), db, "at {ms}");
+        }
+        assert_eq!(anchored(&[], 5), 0.0);
+        assert_eq!(anchors(vec![(1, 0.0), (1, 1.0)]), None, "two at one place");
+        assert_eq!(anchors(vec![(1, 31.0)]), None);
+        assert_eq!(anchors((0..33).map(|i| (i, 0.0)).collect()), None, "too many");
+    }
+
     /// Requirements: RP-41.
     #[test]
     fn a_missing_clip_stays_cued_answers_404_and_comes_back() {
@@ -4255,6 +4376,54 @@ mod tests {
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
         c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false, shape: None }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
+    }
+
+    /// Requirements: RP-41 (#217): a press goes past the songs whose files are gone, and says so.
+    #[test]
+    fn a_press_skips_songs_whose_files_are_gone() {
+        let mut c = core();
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None, ..Default::default() });
+        for clip in ["goals/a", "goals/b", "goals/c"] {
+            c.apply(&load(clip, 60), 0).unwrap();
+        }
+        c.media_changed(&MediaChange { removed: vec!["goals/a".into(), "goals/b".into()], ..Default::default() });
+        let (_, fx) = c.apply(&press(60), 0).unwrap();
+        assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["clip"], "goals/c");
+        assert_eq!(fx.warnings, ["Home goal skipped 2 songs that are not in the music folder"]);
+        assert_eq!(c.channels[&1].lanes[&60].played.iter().map(|c| c.clip.as_str()).collect::<Vec<_>>(), ["goals/b", "goals/a"]);
+        // Only songs that are gone are left: 404, and they stay cued.
+        c.tick(60_000);
+        c.apply(&load("goals/c", 60), 60_000).unwrap();
+        c.media_changed(&MediaChange { removed: vec!["goals/c".into()], ..Default::default() });
+        assert_eq!(c.apply(&press(60), 60_000).unwrap_err(), 404);
+        assert_eq!(list(&c, 60), ["goals/c"]);
+        // On a LOOP lane the round starts again.
+        c.media.insert("goals/a".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None, ..Default::default() });
+        c.missing.remove("goals/a");
+        c.apply(&set_loop(60, true), 60_000).unwrap();
+        let (_, fx) = c.apply(&press(60), 60_000).unwrap();
+        assert_eq!(fx.warnings, ["Home goal skipped c: it is not in the music folder"]);
+        assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().map(|f| f.clip.as_str()), Some("goals/a"));
+    }
+
+    /// Requirements: RP-41 (#217): a lane that starts with another and was cleared has no song, though it plays its songs over again:
+    /// the other starts, and the screens are told.
+    #[test]
+    fn a_cleared_loop_lane_does_not_stop_the_press_it_goes_with() {
+        let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.tick(3_600_000);
+        let now = 3_600_000;
+        let lane = c.lane(at(20)).unwrap();
+        lane.looping = true;
+        assert!(lane.fg.is_none() && lane.bg.is_none() && !lane.played.is_empty(), "as a CLEAR leaves it");
+        c.lane(at(60)).unwrap().with = vec![at(20)];
+        c.apply(&load("goals/a", 60), now).unwrap();
+        let (_, fx) = c.apply(&press(60), now).unwrap();
+        assert!(names(&fx).contains(&"PLAY"), "{:?}", names(&fx));
+        assert_eq!(fx.warnings.len(), 1, "it says that the other has no song: {:?}", fx.warnings);
+        assert_eq!(c.running(now), [(at(60), 0)]);
     }
 
     /// A song's own level (#92): set, read, NONE back to 0 dB, to the audio edge, renamed with its file; a song unknown is 404.

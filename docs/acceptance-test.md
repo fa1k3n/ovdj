@@ -14,7 +14,7 @@ a phone or a tablet.
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `97429f7` (2026-12-23).
+The steps are written for main at `fdaedf2` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -158,15 +158,16 @@ Box and desk are both on the laptop. You hold the mouse and the keyboard, and he
 
 ### A1. Start, splash and full screen
 
-Covers: DC-16, DC-21, DC-37, DC-57, DC-70, DC-80, RP-113
+Covers: DC-16, DC-21, DC-37, DC-57, DC-70, DC-80, DC-104, RP-113
 Needs: the laptop. Start from a reset (1.6).
 
 1. Quit OV DJ Desktop and start **OV DJ Desktop (dev)** from the app menu. → A window without a frame shows a puck that slides in, spins
    and becomes a record. Under it stand the version, what it is doing, and who made it.
-2. Wait. → After 3 to 8 seconds the splash fades and the main window comes. The bar at the top says **Connected**.
+2. Wait. → After 5 to 8 seconds, long enough to read it, the splash fades and the main window comes. The bar at the top says **Connected**.
 3. Start it again and click on the splash. → It goes at once.
 4. Look at the menu on the left. → In-game, Set list, Media, Sessions, Game type, Setup. Click each: the top bar and the menu stay
-   the same.
+   the same, and the page fades in. In **In-game** the shortcuts come in one after the other. Go to In-game and press **F1** at once. →
+   Home goal plays, though the shortcuts still move. Press **Esc**.
 5. Press **F11**. → Full screen, no window frame. Press **Esc**. → It stays in full screen.
 6. Quit with full screen on and start again. → It opens in full screen. Press **F11** to leave it.
 7. Only if you have a big music folder (1000 songs): set `media` to it, stop the box, move
@@ -268,15 +269,16 @@ Needs: the standard game.
 
 ### A9. Score and teams by hand
 
-Covers: DC-46, DC-81, RP-43, RP-86
+Covers: DC-24, DC-46, DC-81, RP-43, RP-86
 Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data **Off**.
 
 1. In **Sessions**, write two teams under **Teams**. Leave the second short name empty. Press **Use these teams**. → "Teams set".
    The short name is made for you.
 2. Open **In-game**. → The strip at the bottom shows both short names, 0–0 and "By hand".
 3. Click the strip. → A small box opens. Press **+** for home twice and **−** once. → 1–0.
-4. Press **Next period**, then **Done**. → "Period 1". While the box is open, do not press Esc: it stops the arena's music and
-   leaves the box open (known fault, [#216](https://github.com/fa1k3n/ovdj/issues/216)).
+4. Press **Next period**, then **Done**. → "Period 1".
+5. Start a song and click the strip again. Press **Esc**. → The box closes, and the music goes on. Press **Esc** again. → The music
+   stops.
 
 ### A10. The Set list: covers and playback
 
@@ -290,11 +292,14 @@ Needs: the standard game. Bottom button: **Covers**.
 4. Drag a song from the list at the left to **Penalty**. → It is added there.
 5. Drag a song and press **Esc** before you let go. → It stays where it was, and music that plays goes on.
 6. In **In-game**, start **Break music**. Go back. → The lane glows, moving bars say **PLAYING**, and the time left goes down. Pause it:
-   the bars stand still and say **PAUSED**.
-7. Stop the music. Click an empty part of the lane **Home goal**. → The lane gets a border. Press the round Play button at the top. →
+   the bars stand still and say **PAUSED**. The lane has the border: it is chosen, though you started it in In-game.
+7. Press **Space** twice. → The break music goes on, and pauses. No other lane starts. Stop the music. Click an empty part of the lane **Home goal**. → The lane gets a border. Press the round Play button at the top. →
    You hear the lane from its first song. Try the buttons next song, song before and to the start.
 8. Click another lane. → What you heard stops.
 9. Click a song and press **Delete**. → It is off the lane. It is still in the list at the left.
+10. If you have a phone or tablet paired (C1), press **Media** on it and choose the shortcut **Penalty**. On the desk, drag a song of
+    Penalty and hold it. Press **+ Add** at a song on the phone. → The song you hold stays in your hand, and the new one is at the end of
+    the lane.
 
 ### A11. The bin, and moving lanes
 
@@ -349,7 +354,7 @@ Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 
 ### A14. The timeline: cut, zoom and take away
 
-Covers: DC-62, DC-71
+Covers: DC-62, DC-71, DC-105
 Needs: A13.
 
 1. Press **C** (the scissors) and click in the middle of a song. → It is two parts that follow each other. Press **V** for the hand.
@@ -359,7 +364,10 @@ Needs: A13.
 5. **Shift** and the wheel → the lanes get higher or lower.
 6. Drag a song out of the mix to another lane. → Only that song moves.
 7. Drag a crossfade label to the bin. → It becomes a cut.
-8. Quit OV DJ Desktop and start it. → **Set list** opens in **Timeline**, as you left it.
+8. Play **Break music** in In-game and open **Set list**. → The timeline has the place where it plays in the middle.
+9. Click further on in the song that plays. → The music goes on from there. Click in a song that does not play. → It is only chosen; the
+   music goes on.
+10. Stop the music. Quit OV DJ Desktop and start it. → **Set list** opens in **Timeline**, as you left it.
 
 ### A15. Media: the part of a song and its level
 
@@ -430,14 +438,15 @@ Needs: the standard game.
 
 ### A20. Change the shortcuts and save them as a game type
 
-Covers: DC-43, DC-53, DC-54, RP-68
+Covers: DC-43, DC-53, DC-54, RP-68, RP-144
 Needs: the standard game.
 
 1. In **Game type**, click **Penalty**. On the right, change its name, colour and icon. → **In-game** follows at once.
 2. Drag a shortcut to another place by its dots. Switch off **Shown** for **Intermission**. → **In-game** has the new order, and
    Intermission is not there. Its songs are kept.
 3. Press **+ Add shortcut**, give it a name, and add two songs from the search field. Set **Play the next** and a fade of 2 s. → It
-   plays both songs after each other.
+   plays both songs after each other, and one fades into the other. Press **Next at full at once** under the fade and play it again. → The
+   second song starts at full level while the first fades out. Press **Smooth** to go back.
 4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/OV DJ`.
 5. Change a colour. → "unsaved changes". Press **Save**. → Gone.
 6. Click your new shortcut and press **Remove shortcut** twice. → It is gone after the second press.
@@ -500,7 +509,7 @@ Needs: the standard game.
 
 ### A26. Songs come and go in the music folder
 
-Covers: RP-17, RP-40, RP-41, RP-60, RP-61
+Covers: RP-17, RP-40, RP-41, RP-60, RP-61, DC-23, SD-14, RW-04
 Needs: the standard game.
 
 1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
@@ -508,10 +517,12 @@ Needs: the standard game.
 3. Play **Break music**. Move the file of its next song out of the folder. → The song says "missing" in **Set list**. When the song that
    plays ends, the missing one is skipped and the one after it plays.
 4. Move it back. → The word goes away.
-5. Stop the music. Move the only song of **Penalty** out of the folder and press **Penalty**. → Nothing plays, and a message comes. Today it
-   says "nothing cued", and **In-game** still shows the song as **CUED** (known fault, [#217](https://github.com/fa1k3n/ovdj/issues/217)). Move it back
-   and press again. → It plays.
-6. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
+5. Stop the music. Move the file of the next song of **Home goal** out of the folder. → The shortcut says **SKIPS 1 MISSING** in yellow, and
+   shows the song after it. Press it. → That song plays, and the bar at the top names the one that is missing. The web screen and the
+   Stream Deck say the same.
+6. Stop the music. Move the only song of **Penalty** out of the folder. → The shortcut says **MISSING**. Press it. → Nothing plays, and a
+   message comes. Move both files back and press **Penalty** again. → It plays.
+7. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
    message says "Break music stopped: none of its songs can be played". Move them back.
 
 ### A27. The RCP terminal
@@ -706,7 +717,7 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 
 ### A38. A goal song hands over to the break music
 
-Covers: DC-97, DC-98, DC-99, RP-136
+Covers: DC-97, DC-98, DC-99, DC-102, RP-136
 Needs: the standard game. When a shortcut has no songs left, click a song on its lane in **Set list**: that one is next.
 
 1. Look at **Hand over** in **In-game**, above **Stop music**. → It is gray and says "Nothing plays". Press **Home goal**. → "No
@@ -722,7 +733,9 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
 6. In **Set list**, look at the lane **Home goal**, in the covers and in the timeline. → A small arrow beside its name. Hold the
    mouse over it. → "To Break music, a crossfade".
 7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → Hand over is gray and says "Break music has
-   no song to play". The song ends as usual, and a message says that there is nothing to go over to.
+   no song to play". The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
+   **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A screen that starts later shows the last one again.
+   Click it away.
 8. Put songs on Break music. In **Game type**, press **Save as…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
    over to**. → "unsaved changes". Load **UAT hand over** again. → Home goal goes over to Break music.
 9. Restart the box. → It still does. Choose **Nothing**.
@@ -756,7 +769,7 @@ Needs: A38, a sound on **Crowd SFX** and a song on **Penalty**.
 2. In **In-game**, press **Home goal**. → The goal song, the crowd and the penalty song start together. None of them stops another.
 3. Press **Penalty**. → Only that one stops. Press **Stop music**. → All go silent.
 4. Press **Home goal** again. → The crowd sounds again: a sound effect keeps its sound. Penalty had only one song, so the other
-   two start without it. A message says "Penalty did not start with Home goal: it has no song to play".
+   two start without it. The bar at the top says "Penalty did not start with Home goal: it has no song to play". Click it. → Gone.
 5. In **Game type**, press **Crowd SFX** and **Penalty** under **A press also starts** again. → Neither is lit. Home goal starts
    alone.
 
@@ -1090,12 +1103,12 @@ Needs: an iPhone or iPad with Safari, or Android with Chrome.
 
 ### C10. Hand over from the screen **[HW]**
 
-Covers: RW-34
+Covers: RW-34, RW-35
 Needs: C1. On the desk, Home goal goes over to Break music, and a press of it also starts Crowd SFX and Penalty (A38, A40). Take
 all songs off **Penalty**.
 
 1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
-2. Press **Home goal**. → The song and the crowd start together. A message says that Penalty did not start. The shortcut has a small
+2. Press **Home goal**. → The song and the crowd start together. A bar at the top says that Penalty did not start, until you press it. The shortcut has a small
    arrow, and Break music says **NEXT**.
 3. Read **Hand over**. → "To Break music", and how, the same as on the desk. Press it. → The song goes over, and the desk shows it
    too.

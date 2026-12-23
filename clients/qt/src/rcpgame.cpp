@@ -40,7 +40,7 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 
 RcpGame::RcpGame(RcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop"),
-      m_pads("key", {"addr", "name", "st", "label", "song", "title", "played", "icon", "color", "wide", "then", "beat", "next"}),
+      m_pads("key", {"addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "wide", "then", "beat", "next"}),
       m_presets("key", {"addr", "name", "song", "playing", "empty", "icon", "color", "len"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
@@ -136,7 +136,7 @@ void RcpGame::act(const QString &cmd, const QString &what, const QString &key, T
             if (m.code == 404 && cue.value("unmatched").toBool()) // a venue's song (#178)
                 emit toast(tr("%1: that song is at the venue. Pick it on Spotify in Media to hear it here").arg(what));
             else
-                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? tr("%1: nothing cued").arg(what) : QString("%1: %2").arg(what, refusalReason(m.head).isEmpty() ? m.head : refusalReason(m.head)));
+                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? (cue.value("missing").toBool() ? tr("%1: its song is not in the music folder") : tr("%1: nothing cued")).arg(what) : QString("%1: %2").arg(what, refusalReason(m.head).isEmpty() ? m.head : refusalReason(m.head)));
             if (!key.isEmpty())
                 emit refused(key);
         }
@@ -662,6 +662,8 @@ void RcpGame::applyState(const QJsonObject &st) {
         m_points = st.value("points").toObject();
     if (st.contains("gains"))
         m_gains = st.value("gains").toObject();
+    if (st.contains("levels"))
+        m_levels = st.value("levels").toObject();
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("pfl").toObject();
@@ -919,6 +921,16 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         emit changed();
         return;
     }
+    if (name == "LEVELS") {
+        const QString clip = b.value("clip").toString();
+        const QJsonArray all = b.value("levels").toArray();
+        if (all.isEmpty())
+            m_levels.remove(clip);
+        else
+            m_levels[clip] = all;
+        emit changed();
+        return;
+    }
     if (name == "TALK") {
         m_talking = b.value("screen").toString();
         rebuild();
@@ -1070,25 +1082,30 @@ void RcpGame::buildPads() {
     QVariantList pads, presets;
     QList<LaneAt> pre;
     int i = 0;
+    const QList<LaneAt> all = orderedLanes();
+    // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
+    const bool free = std::none_of(all.begin(), all.end(), [](const LaneAt &x) { return x.lane.value("foreground").isObject(); });
     const HandOver now = handsOver(m_channels);
     if (m_nd.contains("handover") && m_nd["handover"].cmd != "PLAY " + now.addr + " THEN") {
         m_nd.remove("handover");
         emit undeliveredChanged();
     }
-    for (const LaneAt &x : orderedLanes()) {
+    for (const LaneAt &x : all) {
         if (m_hiddenPads.contains(x.addr))
             continue;
         if (isPreset(x.lane)) {
             pre << x;
             continue;
         }
-        const LaneView v = laneView(x.lane);
+        LaneView v = laneView(x.lane);
+        if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
+            v.label.clear(); // on every shortcut the word tells nothing (#238)
         const auto [icon, color] = lookOf(x.lane);
         const HandOver over = handOverOf(x.addr, m_channels);
         // the lane the song that plays goes over to: made ready, not heard yet
         const bool next = now.can && now.to == x.addr && v.st != "playing";
         pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString(tr("Pad"))}, {"st", v.st},
-                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next ? tr("Next") : v.label).toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? tr("Nothing cued") : titleOf(v.clip)},
+                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !v.gone ? tr("Next") : v.label).toUpper()}, {"gone", v.gone}, {"song", v.clip}, {"title", v.clip.isEmpty() ? tr("Nothing cued") : titleOf(v.clip)},
                             {"played", v.st == "cued" && played(x.lane, v.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr, x.lane)) {
