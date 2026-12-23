@@ -635,8 +635,9 @@ struct Follower {
     own: Arc<Knob>,
     pfl: Arc<AtomicBool>,
     local: VecDeque<Both>,
-    /// How far behind it starts, in samples.
+    /// How far behind it is, in samples, and at most.
     lag: usize,
+    most: usize,
     state: Follows,
     last: Vec<Both>,
     /// How loud the two are now.
@@ -655,15 +656,20 @@ enum Follows {
 }
 
 impl Follower {
-    /// How far behind the arena, ms: at first, and at most.
+    /// How far behind the arena, ms, at first; at most four times that.
     const LAG: usize = 60;
-    const MOST: usize = 240;
+
+    /// The same for outputs that are given `buffer` samples at a time (#279): 60 ms goes with the usual 2048, and the arena's
+    /// pieces are what it has to last between. Never under 15, as threads are late now and then.
+    fn lag(buffer: Option<u32>) -> usize {
+        buffer.map_or(Self::LAG, |n| (n as usize * Self::LAG / 2048).clamp(15, 240))
+    }
 
     fn new(legs: &Legs, mute: Arc<AtomicBool>, phones: &Phones) -> Follower {
         let (tee, pfl, arena, own) = (legs.tee.clone(), legs.pfl.clone(), phones.arena.clone(), phones.own.clone());
         let (i, ch, rate) = (tee.join(), tee.channels.get() as usize, tee.rate.get());
         let step = 1.0 / (rate as f32 * DECLICK_MS as f32 / 1000.0).max(1.0);
-        let lag = Self::LAG * rate as usize / 1000 * ch;
+        let lag = phones.lag * rate as usize / 1000 * ch;
         Follower {
             tee,
             i,
@@ -673,6 +679,7 @@ impl Follower {
             pfl,
             local: VecDeque::new(),
             lag,
+            most: lag * 4,
             state: Follows::Waits,
             last: vec![(0.0, 0.0); ch],
             g: [0.0; 2],
@@ -684,7 +691,6 @@ impl Follower {
     /// The next samples to `local`; false when the voice is over.
     fn fill(&mut self) -> bool {
         let ch = self.tee.channels.get() as usize;
-        let most = Self::MOST * self.tee.rate.get() as usize / 1000 * ch;
         let (has, ended) = self.tee.waits(self.i);
         if self.state == Follows::Skips && self.g == [0.0; 2] {
             self.tee.skip(self.i, has.saturating_sub(self.lag));
@@ -694,7 +700,7 @@ impl Follower {
             Follows::Waits if has >= self.lag || (ended && has > 0) => self.state = Follows::Plays,
             Follows::Plays if has == 0 && !ended => {
                 self.state = Follows::Waits;
-                self.lag = (self.lag * 2).min(most);
+                self.lag = (self.lag * 2).min(self.most);
             }
             Follows::Plays if has > self.lag * 2 => self.state = Follows::Skips,
             _ => {}
@@ -1128,6 +1134,8 @@ struct Phones {
     own: Arc<Knob>,
     /// What the arena hears.
     arena: Arc<Knob>,
+    /// How far behind the arena, ms ([`Follower::lag`]).
+    lag: usize,
 }
 
 /// The outputs of every channel.
@@ -1177,7 +1185,7 @@ impl<B: Backend> Speakers<B> {
             devs,
             outs,
             mono: routes.iter().filter(|r| r.mono).map(|r| r.channel).collect(),
-            phones: routes.iter().any(|r| r.channel == PFL).then(|| Phones { own: Knob::new(1.0), arena: Knob::new(0.0) }),
+            phones: routes.iter().any(|r| r.channel == PFL).then(|| Phones { own: Knob::new(1.0), arena: Knob::new(0.0), lag: Follower::LAG }),
             desks: None,
             mic: Arc::default(),
             speaks: HashMap::new(),
@@ -1191,6 +1199,14 @@ impl<B: Backend> Speakers<B> {
             #[cfg(feature = "spotify")]
             spotify: None,
         }
+    }
+
+    /// With outputs that are given `buffer` samples at a time: the headphones are as close to the arena as that lets them.
+    pub fn with_buffer(mut self, buffer: Option<u32>) -> Speakers<B> {
+        if let Some(p) = &mut self.phones {
+            p.lag = Follower::lag(buffer);
+        }
+        self
     }
 
     /// With the desks, for the output that is them, if there is one: open while one listens.
@@ -1543,11 +1559,18 @@ impl<B: Backend> Device for Speakers<B> {
 /// PulseAudio, Bluetooth speakers included), else ALSA's.
 pub struct Cpal {
     host: Option<rodio::cpal::Host>,
+    /// Samples at a time (`[sound] buffer`); None: as rodio chooses.
+    buffer: Option<u32>,
 }
 
 impl Cpal {
     pub fn new() -> Cpal {
-        Cpal { host: None }
+        Cpal { host: None, buffer: None }
+    }
+
+    pub fn with_buffer(mut self, frames: Option<u32>) -> Cpal {
+        self.buffer = frames;
+        self
     }
 
     fn host(&mut self) -> &rodio::cpal::Host {
@@ -1620,13 +1643,13 @@ impl Backend for Cpal {
             Some(_) => describe(&d),
         };
         let gone: Arc<Mutex<Option<String>>> = Arc::default();
-        let g = gone.clone();
-        let mut s = DeviceSinkBuilder::from_device(d)
-            .map_err(|e| {
-                self.host = None;
-                e.to_string()
-            })?
-            .with_error_callback(move |e: rodio::CpalError| match e.kind() {
+        let start = |buffer: Option<u32>| {
+            let g = gone.clone();
+            let mut b = DeviceSinkBuilder::from_device(d.clone()).map_err(|e| e.to_string())?;
+            if let Some(n) = buffer {
+                b = b.with_buffer_size(rodio::cpal::BufferSize::Fixed(n));
+            }
+            b.with_error_callback(move |e: rodio::CpalError| match e.kind() {
                 CpalErrorKind::DeviceNotAvailable | CpalErrorKind::HostUnavailable | CpalErrorKind::StreamInvalidated => {
                     *lock(&g) = Some(e.to_string());
                 }
@@ -1634,10 +1657,20 @@ impl Backend for Cpal {
                 _ => eprintln!("sound: {e}"),
             })
             .open_stream()
-            .map_err(|e| {
-                self.host = None;
-                e.to_string()
-            })?;
+            .map_err(|e| e.to_string())
+        };
+        let mut s = match (start(self.buffer), self.buffer) {
+            // The music is worth more than the buffer: one the device does not take is left out.
+            (Err(e), Some(n)) => {
+                let s = start(None);
+                if s.is_ok() {
+                    eprintln!("sound: {name} does not take a buffer of {n} ({e}); it plays with the usual one");
+                }
+                s
+            }
+            (s, _) => s,
+        }
+        .inspect_err(|_| self.host = None)?;
         s.log_on_drop(false);
         Ok((Box::new(RodioStream { sink: s, gone }), name))
     }
@@ -2042,6 +2075,15 @@ mod tests {
         fake.pull("jack", 4000);
         assert_eq!(b.heard().position, was);
         assert!(s.open(1, f.path(), 0, 1.0).unwrap().is_none(), "the headphones are no output of the arena");
+    }
+
+    /// Requirements: RP-149. 60 ms with the usual buffer, less with a short one, and never so little that a late thread is heard.
+    #[test]
+    fn the_headphones_are_as_close_as_the_buffer_lets_them() {
+        assert_eq!([None, Some(2048), Some(1024), Some(512), Some(64), Some(8192)].map(Follower::lag), [60, 60, 30, 15, 15, 240]);
+        let fake = Fake::default();
+        let s = Speakers::new(fake, &[route(1, &[("usb", false)]), route(PFL, &[("jack", false)])]);
+        assert_eq!(s.with_buffer(Some(256)).phones.unwrap().lag, 15);
     }
 
     /// Requirements: RP-133. PFL as on a desk: before the fader, the duck, the master and a fade, with the song's own level;
