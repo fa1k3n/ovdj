@@ -18,16 +18,18 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
 use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ovdj_stretch::{Knot, Warp};
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
 use crate::desks::{DeskStream, Desks};
+use crate::grid::Meet;
 use crate::line::PFL;
 use crate::mic::{Among, Mic, Mouth};
-use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Voice, file_problem};
+use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Place, Voice, file_problem};
 use crate::spectrum::{self, Ear};
 
 /// How long between tries when a device is not there, ms.
@@ -175,6 +177,8 @@ struct SpliceCtl {
     next: Mutex<Option<Option<Follow>>>,
     /// The frame at which it went on, plus one; 0: it did not since it was asked.
     switched: AtomicU64,
+    /// The frames it gave.
+    given: Arc<AtomicU64>,
 }
 
 /// One file after another, each starting at the exact sample (#98): a cut, or a crossfade with the same loudness all through.
@@ -273,6 +277,7 @@ impl Splice {
             self.old = None;
         }
         self.frames += 1;
+        self.ctl.given.store(self.frames, Ordering::Relaxed);
         true
     }
 }
@@ -289,6 +294,84 @@ impl Iterator for Splice {
 }
 
 impl Source for Splice {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// What a [`Gate`] tells of itself.
+#[derive(Default)]
+struct GateCtl {
+    /// The frames of silence it gave, less those of the song that it left out.
+    waited: AtomicI64,
+    open: AtomicBool,
+}
+
+/// A song that comes in on another's beat (#220): silence until that song's voice is there, then the song, to the frame. Both
+/// voices are taken 64 frames at a time, so that is how exact it is.
+struct Gate<I> {
+    song: I,
+    channels: ChannelCount,
+    rate: SampleRate,
+    /// What it waits for; None: nothing.
+    place: Option<Place>,
+    ctl: Arc<GateCtl>,
+    /// It waits no longer than this many frames: the other song may be gone.
+    patience: u64,
+    waited: u64,
+    /// The samples of silence left of this frame.
+    left: u16,
+}
+
+impl<I: Iterator<Item = Sample>> Gate<I> {
+    /// How late it may be told and still fall in where the song would be by then, ms. Later than that it starts from its beat.
+    const LATE_MS: u64 = 500;
+
+    fn ready(&mut self) -> bool {
+        let Some(p) = &self.place else { return true };
+        let given = p.given.load(Ordering::Relaxed);
+        if given >= p.at {
+            let late = (given - p.at) * u64::from(self.rate.get()) / u64::from(p.rate);
+            if late <= Self::LATE_MS * u64::from(self.rate.get()) / 1000 {
+                self.song.by_ref().take(late as usize * self.channels.get() as usize).for_each(drop);
+                self.ctl.waited.fetch_sub(late as i64, Ordering::Relaxed);
+            }
+            return true;
+        }
+        self.waited >= self.patience
+    }
+}
+
+impl<I: Iterator<Item = Sample>> Iterator for Gate<I> {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        if self.left == 0 && !self.ctl.open.load(Ordering::Relaxed) {
+            if self.ready() {
+                self.ctl.open.store(true, Ordering::Release);
+            } else {
+                self.waited += 1;
+                self.ctl.waited.fetch_add(1, Ordering::Relaxed);
+                self.left = self.channels.get();
+            }
+        }
+        if self.left > 0 {
+            self.left -= 1;
+            return Some(0.0);
+        }
+        self.song.next()
+    }
+}
+
+impl<I: Iterator<Item = Sample>> Source for Gate<I> {
     fn current_span_len(&self) -> Option<usize> {
         None
     }
@@ -811,16 +894,50 @@ struct FileVoice {
     base: u64,
     /// Where the file told ahead starts, and its length.
     next: Option<(u64, Option<u64>)>,
+    /// It came in on another song's beat.
+    bent: Option<Bent>,
+}
+
+/// How a song that came in on another's beat goes.
+struct Bent {
+    gate: Arc<GateCtl>,
+    /// How many frames further the song is than what was heard of it.
+    ahead: Arc<AtomicI64>,
+    /// Where in the song it has its own tempo again, ms, and how far ahead it is from there on.
+    own_from: u64,
+    own: i64,
+}
+
+impl FileVoice {
+    fn frames(&self, ms: u64) -> u64 {
+        ms * u64::from(self.rate.get()) / 1000
+    }
+
+    /// The frame of the splice that has the song at `ms`; None while it does not go at its own tempo there.
+    fn frame_of(&self, ms: u64) -> Option<u64> {
+        let at = self.base + self.frames(ms.saturating_sub(self.from));
+        match &self.bent {
+            None => Some(at),
+            Some(b) if ms < b.own_from || !b.gate.open.load(Ordering::Acquire) => None,
+            Some(b) => Some((at as i64 + b.gate.waited.load(Ordering::Relaxed) - b.own).max(0) as u64),
+        }
+    }
 }
 
 /// A file's sound from `from` ms, and its length.
 fn open_file(path: &Path, from: u64) -> Result<(Decoder<std::io::BufReader<std::fs::File>>, Option<u64>), String> {
+    open_at(path, |_| Duration::from_millis(from))
+}
+
+/// A file's sound from where `from` says, given its sound's frames a second, and its length.
+fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration) -> Result<(Decoder<std::io::BufReader<std::fs::File>>, Option<u64>), String> {
     let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
     let mut dec = Decoder::try_from(file).map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
     let length = dec.total_duration().map(|d| d.as_millis() as u64);
-    if from > 0 {
-        if let Err(e) = dec.try_seek(Duration::from_millis(from)) {
-            eprintln!("sound: {}: cannot seek to {from} ms: {e}", path.display());
+    let from = from(&dec);
+    if !from.is_zero() {
+        if let Err(e) = dec.try_seek(from) {
+            eprintln!("sound: {}: cannot seek to {} ms: {e}", path.display(), from.as_millis());
         }
     }
     Ok((dec, length))
@@ -844,11 +961,21 @@ impl Voice for FileVoice {
     }
     fn heard(&self) -> Heard {
         let frames = self.legs.ctl.played.load(Ordering::Relaxed) / (1_000_000_000 / self.rate.get() as u64);
-        let ms = frames.saturating_sub(self.base) * 1000 / self.rate.get() as u64;
+        let mut frames = frames.saturating_sub(self.base) as i64;
+        if let Some(b) = &self.bent {
+            frames = (frames - b.gate.waited.load(Ordering::Relaxed)).max(0) + b.ahead.load(Ordering::Relaxed);
+        }
+        let ms = frames.max(0) as u64 * 1000 / self.rate.get() as u64;
         Heard { position: Some(self.from + ms), length: self.length, ended: self.legs.ctl.ended() }
     }
     fn follow(&mut self, next: Option<(&Path, u64, f32)>, at: Option<u64>, fade: u64) -> Result<bool, String> {
-        let frames = |ms: u64| ms * self.rate.get() as u64 / 1000;
+        let at = match at {
+            Some(ms) if next.is_some() => match self.frame_of(ms) {
+                Some(f) => Some(f),
+                None => return Ok(false), // still at another song's tempo there
+            },
+            _ => None,
+        };
         let (told, next) = match next {
             None => (None, None),
             Some((path, from, gain)) => {
@@ -857,8 +984,7 @@ impl Voice for FileVoice {
                 let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
                 let src: Box<dyn Source + Send> =
                     if same { Box::new(dec) } else { Box::new(rodio::source::UniformSourceIterator::new(dec, self.channels, self.rate)) };
-                let at = at.map(|ms| self.base + frames(ms.saturating_sub(self.from)));
-                (Some(Follow { src, at, fade: frames(fade), inside: from > 0 }), Some((from, length)))
+                (Some(Follow { src, at, fade: self.frames(fade), inside: from > 0 }), Some((from, length)))
             }
         };
         self.next = next;
@@ -871,10 +997,14 @@ impl Voice for FileVoice {
             return false;
         }
         self.base = at - 1;
+        self.bent = None;
         if let Some((from, length)) = self.next.take() {
             (self.from, self.length) = (from, length);
         }
         true
+    }
+    fn place(&self, ms: u64) -> Option<Place> {
+        Some(Place { given: self.splice.given.clone(), at: self.frame_of(ms)?, rate: self.rate.get() })
     }
 }
 
@@ -1176,7 +1306,36 @@ impl<B: Backend> Device for Speakers<B> {
         let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
         let src = Splice::new(Box::new(dec.amplify(gain)), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
-        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None })))
+        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None, bent: None })))
+    }
+
+    fn open_on_beat(
+        &mut self,
+        channel: u32,
+        path: &Path,
+        meet: &Meet,
+        gain: f32,
+        place: Option<Place>,
+        wait: u64,
+    ) -> Result<Option<Box<dyn Voice>>, String> {
+        // A little before it comes in: the stretching needs that for a clean start.
+        let at = |d: &dyn Source| meet.from * u64::from(d.sample_rate().get()) / 1000;
+        let before =
+            |d: &dyn Source| Warp::<Decoder<std::io::BufReader<std::fs::File>>>::before(d.channels().get(), d.sample_rate().get()).min(at(d));
+        let (dec, length) = open_at(path, |d| Duration::from_secs_f64((at(d) - before(d)) as f64 / f64::from(d.sample_rate().get())))?;
+        let (channels, rate, lead) = (dec.channels(), dec.sample_rate(), before(&dec));
+        let frames = |ms: u32| u64::from(ms) * u64::from(rate.get()) / 1000;
+        let knots: Vec<Knot> = meet.knots.iter().map(|(heard, song)| Knot { heard: frames(*heard), song: frames(*song) }).collect();
+        let own = knots.last().map_or(0, |k| k.song as i64 - k.heard as i64);
+        let song = Warp::new(dec.amplify(gain), channels.get(), rate.get(), lead, knots);
+        let (ahead, gate) = (song.ahead(), Arc::<GateCtl>::default());
+        let patience = (wait + 300) * u64::from(rate.get()) / 1000;
+        let song = Gate { song, channels, rate, place, ctl: gate.clone(), patience, waited: 0, left: 0 };
+        let splice = Arc::<SpliceCtl>::default();
+        let src = Splice::new(Box::new(song), splice.clone());
+        let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
+        let bent = Some(Bent { gate, ahead, own_from: meet.own_from(), own });
+        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from: meet.from, length, base: 0, next: None, bent })))
     }
 
     #[cfg(feature = "spotify")]
@@ -2260,6 +2419,205 @@ mod tests {
         }
         frames(&fake, 100);
         assert!(v.switched() && v.heard().ended);
+    }
+
+    /// A stereo WAV at `rate` of a click on every beat (ms) over a soft tone.
+    fn clicks(rate: u32, beats: &[u32], ms: u32) -> tempfile::NamedTempFile {
+        let n = ms as usize * rate as usize / 1000;
+        let mut x: Vec<f32> = (0..n).map(|i| (i as f32 / rate as f32 * 220.0 * std::f32::consts::TAU).sin() * 0.02).collect();
+        for b in beats {
+            let at = *b as usize * rate as usize / 1000;
+            for k in 0..(rate as usize / 100).min(n.saturating_sub(at)) {
+                x[at + k] += 0.7 * (1.0 - k as f32 * 100.0 / rate as f32) * if k % 8 < 4 { 1.0 } else { -1.0 };
+            }
+        }
+        let both: Vec<f32> = x.iter().flat_map(|v| [*v, *v]).collect();
+        let f = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+        std::fs::write(f.path(), wav_of(&both, rate)).unwrap();
+        f
+    }
+
+    /// Requirements: RP-138.
+    #[test]
+    fn a_song_comes_in_on_the_beat_of_another() {
+        const RATE: u32 = 48_000;
+        let even = |first: u32, step: u32, ms: u32| crate::grid::Grid { beats: (first..ms).step_by(step as usize).collect(), every: 1, first: 0 };
+        let (ga, gb) = (even(200, 500, 20_000), even(130, 480, 30_000));
+        let (a, b) = (clicks(RATE, &ga.beats, 20_000), clicks(RATE, &gb.beats, 30_000));
+        let goes = crate::grid::Goes { grid: &ga, out: 20_000, earliest: 3_000, at_end: false };
+        let meet = crate::grid::meet(goes, crate::grid::Comes { grid: &gb, from: 1_000, end: 30_000 }, 8).unwrap();
+        // The song that goes on another device: the two are heard apart, taken in turns as by the sound server.
+        let fake = Fake::with(&["one", "two"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("one", false)]), route(2, &[("two", false)])]);
+        s.check(0);
+        let mut va = s.open(1, a.path(), 0, 1.0).unwrap().unwrap();
+        va.levels(&full());
+        let take = |ms: usize| -> Vec<(f32, f32)> {
+            let mut out = Vec::new();
+            for _ in 0..ms * 48 / 64 {
+                let one = fake.pull("one", 128);
+                let two = if lock(&fake.stream("two").srcs).is_empty() { vec![0.0; 128] } else { fake.pull("two", 128) };
+                out.extend(one.chunks(2).zip(two.chunks(2)).map(|(a, b)| (a[0], b[0])));
+            }
+            out
+        };
+        let mut heard = take(2_800);
+        let mut vb = s.open_on_beat(2, b.path(), &meet, 1.0, va.place(meet.at), 400).unwrap().unwrap();
+        vb.levels(&full());
+        assert_eq!(vb.heard().position, Some(meet.from), "it waits there");
+        heard.extend(take(12_000));
+        let hits = |side: fn(&(f32, f32)) -> f32| {
+            let mut at: Vec<f64> = Vec::new();
+            for (i, x) in heard.iter().enumerate() {
+                let ms = i as f64 * 1000.0 / RATE as f64;
+                if side(x).abs() > 0.3 && at.last().is_none_or(|l| ms - l > 100.0) {
+                    at.push(ms);
+                }
+            }
+            at
+        };
+        let (one, two) = (hits(|x| x.0), hits(|x| x.1));
+        assert!((two[0] - meet.at as f64).abs() < 12.0, "{two:?}");
+        for k in 0..=8 {
+            let near = one.iter().map(|x| (x - two[k]).abs()).fold(f64::MAX, f64::min);
+            assert!(near < 3.0, "beat {k} is {near} ms off");
+        }
+        // Later it goes at its own tempo, and says where it is.
+        let late = &two[18..];
+        assert!(late.windows(2).all(|w| (w[1] - w[0] - 480.0).abs() < 0.1), "{late:?}");
+        let beat = late[late.len() - 1];
+        let last = gb.beats[gb.from(meet.from) + two.len() - 1] as f64;
+        let is = vb.heard().position.unwrap() as f64;
+        assert!((is - (last + 14_800.0 - beat)).abs() < 3.0, "{is}");
+        // From there on another can follow it at the exact moment; not where it was at the other's tempo.
+        assert!(!vb.follow(Some((a.path(), 0, 1.0)), Some(meet.from + 1_000), 0).unwrap());
+        let out = is as u64 + 1_000;
+        assert!(vb.follow(Some((a.path(), 0, 1.0)), Some(out), 0).unwrap());
+        take(1_500);
+        assert!(vb.switched());
+        let ms = vb.heard().position.unwrap();
+        assert!((497..=503).contains(&ms), "{ms}");
+    }
+
+    /// Hand-overs between the songs of a folder (`KIT=…`): how far each hit of the song that comes in is from the beat of the one that
+    /// goes, ms.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn measure_the_beats_of_hand_overs() {
+        let mut files: Vec<_> =
+            std::fs::read_dir(std::env::var("KIT").unwrap()).unwrap().map(|f| f.unwrap().path()).filter(|p| p.is_file()).collect();
+        files.sort();
+        let songs: Vec<_> = std::thread::scope(|s| {
+            let all: Vec<_> = files.iter().map(|f| s.spawn(move || crate::loudness::measure(f, None).ok().map(|m| (f, m.2)))).collect();
+            all.into_iter().filter_map(|t| t.join().unwrap()).filter_map(|(f, g)| Some((f, g?))).collect()
+        });
+        let name = |p: &Path| p.file_stem().unwrap().to_string_lossy().chars().take(14).collect::<String>();
+        let pairs: Vec<_> = songs.iter().flat_map(|a| songs.iter().filter(move |b| b.0 != a.0).map(move |b| (a, b))).collect();
+        let one_of = |i: usize| {
+            for ((a, ga), (b, gb)) in pairs.iter().skip(i).step_by(6) {
+                let end = |g: &crate::grid::Grid| u64::from(*g.beats.last().unwrap());
+                let goes = crate::grid::Goes { grid: ga, out: end(ga), earliest: 0, at_end: true };
+                let Ok(meet) = crate::grid::meet(goes, crate::grid::Comes { grid: gb, from: 0, end: end(gb) }, 16) else { continue };
+                if std::env::var("ONLY").is_ok_and(|o| !format!("{}>{}", name(a), name(b)).contains(&o)) {
+                    continue;
+                }
+                let fake = Fake::with(&["one", "two"]);
+                let mut s = Speakers::new(fake.clone(), &[route(1, &[("one", false)]), route(2, &[("two", false)])]);
+                s.check(0);
+                let from = meet.at - 1_000;
+                let mut va = s.open(1, a, from, 1.0).unwrap().unwrap();
+                va.levels(&full());
+                let mut vb = s.open_on_beat(2, b, &meet, 1.0, va.place(meet.at), 1_000).unwrap().unwrap();
+                vb.levels(&full());
+                let rate = lock(&fake.stream("two").srcs)[0].src.sample_rate().get();
+                let ms = 1_000 + meet.fade + 20_000;
+                let mut out = Vec::new();
+                for _ in 0..ms * u64::from(rate) / 1000 / 64 {
+                    fake.pull("one", 128);
+                    out.extend(fake.pull("two", 128));
+                }
+                // how the loudness rises, by the ms, in what is heard and in the file
+                let rises = |x: &[f32]| -> Vec<f32> {
+                    let ms = rate as usize / 1000 * 2;
+                    let loud: Vec<f32> =
+                        x.chunks(ms).map(|c| (c.windows(3).map(|w| (w[2] - w[0]).abs()).sum::<f32>() / ms as f32 + 1e-5).ln()).collect();
+                    (0..loud.len()).map(|i| (loud[i] - loud[i.saturating_sub(3)]).max(0.0)).collect()
+                };
+                let whole: Vec<f32> = open_file(b, 0).unwrap().0.take((meet.own_from() as usize + 2_000) * rate as usize / 1000 * 2).collect();
+                let (heard, file) = (rises(&out), rises(&whole));
+                // each beat of the overlap: how far what is around it was moved, against where it should be
+                let mut off: Vec<i64> = Vec::new();
+                for k in meet.knots.iter().filter(|k| u64::from(k.0) <= meet.fade) {
+                    let (h, f) = (1_000 + i64::from(k.0), meet.from as i64 + i64::from(k.1));
+                    let like = |lag: i64| -> f32 {
+                        let at = |v: &[f32], i: i64| usize::try_from(i).ok().and_then(|i| v.get(i)).copied().unwrap_or(0.0);
+                        (-60..60).map(|d| at(&heard, h + d + lag) * at(&file, f + d)).sum()
+                    };
+                    let best = (-150..=150).max_by(|a, b| like(*a).total_cmp(&like(*b))).unwrap();
+                    // A beat without a hit, or with another sound there, says nothing.
+                    let power = |v: &[f32], i: i64| (-60..60).map(|d| v.get((i + d).max(0) as usize).map_or(0.0, |x| x * x)).sum::<f32>();
+                    if like(best) > 0.7 * (power(&heard, h + best) * power(&file, f)).sqrt().max(1.0) {
+                        off.push(best);
+                    }
+                }
+                off.sort_by_key(|x| x.abs());
+                let (n, last) = (off.len(), meet.knots.iter().rfind(|k| u64::from(k.0) <= meet.fade).unwrap());
+                let speed = f64::from(last.1) / f64::from(last.0);
+                println!("{} > {}: speed {speed:.3}, {n} beats, {off:?}", name(a), name(b));
+            }
+        };
+        std::thread::scope(|s| {
+            (0..6).for_each(|i| {
+                drop(s.spawn({
+                    let one_of = &one_of;
+                    move || one_of(i)
+                }))
+            })
+        });
+    }
+
+    /// Stereo samples as a WAV file.
+    fn wav_of(x: &[f32], rate: u32) -> Vec<u8> {
+        let data = (x.len() * 2) as u32;
+        let mut b = Vec::with_capacity(x.len() * 2 + 44);
+        b.extend(b"RIFF");
+        b.extend((36 + data).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend([1, 0, 2, 0]);
+        b.extend(rate.to_le_bytes());
+        b.extend((rate * 4).to_le_bytes());
+        b.extend([4, 0, 16, 0]);
+        b.extend(b"data");
+        b.extend(data.to_le_bytes());
+        x.iter().for_each(|v| b.extend(((v * 32_000.0) as i16).to_le_bytes()));
+        b
+    }
+
+    /// Requirements: RP-138.
+    #[test]
+    fn a_song_told_late_falls_in_and_one_whose_other_is_gone_starts_by_itself() {
+        let (a, b) = (clicks(48_000, &[], 10_000), clicks(48_000, &[1_000, 1_500, 2_000, 2_500, 3_000], 10_000));
+        let meet = Meet { at: 2_000, from: 1_000, fade: 1_000, knots: vec![(0, 0), (500, 500), (1_000, 1_000)] };
+        for (heard, gone) in [(2_100, false), (1_500, true)] {
+            let fake = Fake::with(&["one"]);
+            let mut s = Speakers::new(fake.clone(), &[route(1, &[("one", false)])]);
+            s.check(0);
+            let mut va = s.open(1, a.path(), 0, 1.0).unwrap().unwrap();
+            va.levels(&full());
+            fake.pull("one", heard * 96);
+            let place = va.place(meet.at);
+            if gone {
+                va.stop();
+            }
+            let mut vb = s.open_on_beat(1, b.path(), &meet, 1.0, place, 400).unwrap().unwrap();
+            vb.levels(&full());
+            (0..750).for_each(|_| drop(fake.pull("one", 128))); // 1 s
+            // Late: 100 ms further in at once. Gone: after 700 ms at the latest.
+            let want = if gone { 1_300 } else { 2_100 };
+            let ms = vb.heard().position.unwrap();
+            assert!(ms.abs_diff(want) < 5, "{ms}");
+        }
     }
 
     /// A cut between two parts of real files, to a file of samples: how exact it is, by `PUCKSPIN_CUT="a.mp3 10090 b.flac 15150 out.f32"`.

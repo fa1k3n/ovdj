@@ -1294,7 +1294,7 @@ impl Hub {
     /// Audio instructions out, each lane's starts counted (see [`Hub::position`]).
     fn audio(&mut self, audio: Vec<Audio>, out: &mut Out) {
         for a in &audio {
-            if let Audio::Start { lane, .. } = a {
+            if let Audio::Start { lane, .. } | Audio::Match { lane, .. } = a {
                 *self.takes.entry(*lane).or_default() += 1;
             }
         }

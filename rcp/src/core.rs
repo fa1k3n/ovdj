@@ -28,7 +28,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::grid::Grid;
+use crate::grid::{self, Apart, Grid, Meet};
 use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic};
 use crate::venues::{self, There, Venues};
 
@@ -126,6 +126,8 @@ pub struct Fg {
     pub stopped: bool,
     /// The output went away while it was covered, and its voice with it: it is started again, not resumed.
     pub lost: bool,
+    /// It came in on another song's beat (#220), at that song's tempo: up to here it does not play at its own.
+    pub bent: u64,
 }
 
 impl Fg {
@@ -228,6 +230,11 @@ pub struct Ahead {
 pub const AHEAD: u64 = 3_000;
 /// The clock takes over when the edge has not said of the switch this long after it should have been.
 const LATE: u64 = 200;
+/// A hand-over on the beat (#220) is given to the edge this long before, ms: time to open the file and make its first sound.
+const LEAD: u64 = 400;
+/// The soonest that it can still be, ms; and after a press, where it was not to be seen coming.
+const SOON: u64 = 150;
+const PRESSED: u64 = 250;
 /// What a song whose length is not known yet counts as in its lane's time (#135), ms.
 const LENGTH_GUESS: u64 = 180_000;
 
@@ -280,6 +287,9 @@ pub struct Lane {
     pub starts: BTreeMap<String, u64>,
     /// Each song's end point on this lane (#77), in ms: where it stops; a song not here plays to its end.
     pub ends: BTreeMap<String, u64>,
+    /// With `THEN … BEAT`: whether the two songs will meet on the beat (`ON`), or why not (`TEMPO`, `NO BEATS`, `SPOTIFY`): then
+    /// it is a crossfade. None: one of the songs is not known yet.
+    pub matched: Option<&'static str>,
     /// `#rrggbb`, the same on every screen (#49); None: the screen picks one.
     pub color: Option<String>,
     /// A built-in icon's name or SVG path data (never markup, see [`crate::gametype::icon`]); None: the screen picks.
@@ -309,6 +319,7 @@ impl Lane {
             hold: false,
             then: None,
             with: Vec::new(),
+            matched: None,
             fails: 0,
             starts: BTreeMap::new(),
             ends: BTreeMap::new(),
@@ -338,6 +349,9 @@ impl Lane {
         }
         if let Some(t) = &self.then {
             v["then"] = t.json();
+        }
+        if let Some(m) = self.matched {
+            v["match"] = m.into();
         }
         if !self.with.is_empty() {
             v["with"] = self.with.iter().map(Addr::to_string).collect::<Vec<_>>().into();
@@ -536,6 +550,15 @@ pub enum Audio {
         clip: String,
         from: u64,
         fade_in: u64,
+    },
+    /// A lane goes over into another beat on beat (#220): `lane` starts `clip` as `meet` says, by the sound of the song in lane
+    /// `after`, which ends with the crossfade. `wait`: how long until then, ms, by the clock.
+    Match {
+        lane: Addr,
+        clip: String,
+        after: Addr,
+        wait: u64,
+        meet: Meet,
     },
     Stop {
         lane: Addr,
@@ -893,7 +916,7 @@ impl Core {
         let on =
             !self.pfl.is_empty() || self.player().is_some_and(|h| self.lane(h).is_ok_and(|l| l.fg.is_some() || l.due.is_some() || l.entries() > 0));
         let Some(why) = self.pfl_silent().filter(|_| on) else { return Fx::default() };
-        self.settled(|c| {
+        self.settled(now, |c| {
             let mut fx = Fx::default();
             c.clear_pfl("STOPPED", now, &mut fx);
             fx.warnings.push(format!("Listening ended: {why}"));
@@ -1207,6 +1230,7 @@ impl Core {
             fading: false,
             stopped: false,
             lost: false,
+            bent: 0,
         }
     }
 
@@ -1224,7 +1248,7 @@ impl Core {
     /// Does a command: its reply, and what the screens and the sound edge hear of it.
     pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
         let mut reply = Err(500);
-        let fx = self.settled(|c| match c.command(cmd, now) {
+        let fx = self.settled(now, |c| match c.command(cmd, now) {
             Ok((r, fx)) => {
                 reply = Ok(r);
                 Some(fx)
@@ -1240,7 +1264,7 @@ impl Core {
     /// Does `what`, and settles the songs' places in their plans after it: all of a lane's songs have one, or none has. The
     /// screens hear the places as they are in the end, whatever the events along the way said. None: it was refused, and the
     /// places it looked at go again.
-    fn settled(&mut self, what: impl FnOnce(&mut Core) -> Option<Fx>) -> Fx {
+    fn settled(&mut self, now: u64, what: impl FnOnce(&mut Core) -> Option<Fx>) -> Fx {
         type Places = (Option<u32>, Vec<Option<u32>>);
         let places = |l: &Lane| -> Places { (l.bg.as_ref().and_then(|c| c.place), l.waiting.iter().chain(&l.played).map(|c| c.place).collect()) };
         let lanes = |c: &Core| -> Vec<(Addr, Places)> {
@@ -1253,6 +1277,9 @@ impl Core {
         let done = what(self);
         let refused = done.is_none();
         let mut fx = done.unwrap_or_default();
+        if !refused {
+            self.tell_matches(now, &mut fx);
+        }
         for (a, _) in lanes(self) {
             let lane = self.lane(a).expect("lane");
             if refused {
@@ -2209,7 +2236,7 @@ impl Core {
 
     /// The sound edge started lane `a`'s next song, as told ahead: the lane goes on, and the sound needs no telling.
     pub fn switched(&mut self, a: Addr, now: u64) -> Fx {
-        self.settled(|c| Some(c.went_on(a, now)))
+        self.settled(now, |c| Some(c.went_on(a, now)))
     }
 
     fn went_on(&mut self, a: Addr, now: u64) -> Fx {
@@ -2489,7 +2516,20 @@ impl Core {
         let next: Vec<String> = to.bg.iter().chain(&to.waiting).map(|c| c.clip.clone()).collect();
         let clip = held.clone().or_else(|| next.into_iter().find(|c| self.clip(c).is_ok())).expect("a song");
         let dip = !runs && self.dips(b, &clip, false);
-        fx.ev("HANDOVER", json!({"layer": a.to_string(), "to": b.to_string(), "mix": fade}));
+        let meet =
+            self.meets(a, reason == "FINISHED", Some(if reason == "FINISHED" { SOON } else { PRESSED }), now).filter(|_| !runs && reason != "FAILED");
+        let mut ev = json!({"layer": a.to_string(), "to": b.to_string(), "mix": fade});
+        if let Some(Ok(m)) = &meet {
+            (ev["mix"], ev["beat"]) = (m.fade.into(), true.into());
+        } else if matches!(then.how, How::Beat(_)) {
+            ev["mix"] = fade.min(then.ms()).into();
+        }
+        let fade = ev["mix"].as_u64().unwrap_or(fade);
+        fx.ev("HANDOVER", ev);
+        // How long until the other comes in.
+        let wait = |c: &Core, m: &Meet| c.at(a).and_then(|l| l.fg.as_ref()).map_or(0, |f| m.at.saturating_sub(f.position(now)));
+        let meet = meet.and_then(Result::ok).map(|m| (wait(self, &m), m));
+        let sounds = fx.audio.len();
         if self.lane(a).expect("lane").fg.is_some() {
             self.end(a, reason, if dip { fade / 2 } else { fade }, fx);
         } else {
@@ -2505,10 +2545,83 @@ impl Core {
             self.lane(b).expect("lane").fails = 0;
             self.next_song(b, "FINISHED", fade, dip, alongside, false, now, fx);
         }
+        if let Some((wait, meet)) = meet {
+            self.come_in(a, b, wait, meet, now, (sounds, fx));
+        }
         if a.channel != b.channel {
             self.resume_covered(a.channel, now, fx);
         }
         true
+    }
+
+    /// Lane `b` has just taken over from `a`: it does so where the two songs meet, in `wait` ms. `fx`: what is told since
+    /// audio instruction `.0`.
+    fn come_in(&mut self, a: Addr, b: Addr, wait: u64, meet: Meet, now: u64, (since, fx): (usize, &mut Fx)) {
+        let Some(fg) = self.lane(b).ok().and_then(|l| l.fg.as_mut()) else { return };
+        (fg.pos, fg.since, fg.bent) = (meet.from, now + wait, meet.own_from());
+        let clip = fg.clip.clone();
+        let of = json!(b.to_string());
+        if let Some(e) = fx.events.iter_mut().rfind(|e| matches!(e.name, "PLAY" | "RESUME") && e.body["layer"] == of) {
+            e.body["position"] = meet.from.into();
+            if wait > 0 {
+                e.body.insert("in".into(), wait.into()); // it is told a moment before it starts
+            }
+        }
+        let mut i = 0;
+        fx.audio.retain(|x| {
+            i += 1;
+            i <= since || !matches!(x, Audio::Stop { lane, .. } | Audio::Start { lane, .. } | Audio::Resume { lane, .. } if *lane == a || *lane == b)
+        });
+        fx.audio.push(Audio::Match { lane: b, clip, after: a, wait, meet });
+    }
+
+    fn at(&self, a: Addr) -> Option<&Lane> {
+        self.channels.get(&a.channel)?.lanes.get(&a.layer?)
+    }
+
+    /// Where lane `a`'s song goes over into that of the lane it hands over to, with `THEN … BEAT`: at its out point (`end`), or as
+    /// soon as it can, but not within `soon` ms; `soon` None: as it will be, from its beginning, also while it does not play. None:
+    /// that is not asked for, or one of the songs is not known.
+    fn meets(&self, a: Addr, end: bool, soon: Option<u64>, now: u64) -> Option<Result<Meet, &'static str>> {
+        let l = self.at(a)?;
+        let Some(Then { lane: b, how: How::Beat(n) }) = l.then else { return None };
+        let fg = l.fg.as_ref().filter(|f| !f.preview);
+        let to = self.at(b)?;
+        let held = to.fg.as_ref().filter(|f| !f.preview);
+        let next = to.bg.iter().chain(&to.waiting).find(|c| self.clip(&c.clip).is_ok());
+        let (goes, comes) = (fg.map(|f| &f.clip).or(l.bg.as_ref().map(|c| &c.clip))?, held.map(|f| &f.clip).or(next.map(|c| &c.clip))?);
+        if self.streams_here(goes) || self.streams_here(comes) {
+            return Some(Err("SPOTIFY"));
+        }
+        let (ia, ib) = (self.file(goes)?, self.file(comes)?);
+        let (Some(ga), Some(gb)) = (&ia.beats, &ib.beats) else { return Some(Err("NO BEATS")) };
+        // Paused, or fading out already: nothing to go over from.
+        let plays = fg.filter(|f| f.run == Run::Running && !f.fading);
+        if soon.is_some() && plays.is_none() {
+            return Some(Err("NO BEATS"));
+        }
+        let earliest = soon.zip(plays).map_or(0, |(s, f)| (f.position(now) + s).max(f.bent));
+        let own = l.bg.as_ref().and_then(|c| c.piece.length.map(|n| c.seek + n));
+        let out = fg.map_or_else(|| own.or(l.ends.get(goes).copied()).unwrap_or(ia.length).min(ia.length), |f| f.length);
+        let from = held.map_or_else(|| next.map_or(0, |c| c.seek), |f| f.position(now));
+        let stop = held.map(|f| f.length).or(next.and_then(|c| c.piece.length.map(|n| c.seek + n))).or(to.ends.get(comes).copied());
+        let goes = grid::Goes { grid: ga, out, earliest, at_end: end };
+        let comes = grid::Comes { grid: gb, from, end: stop.unwrap_or(ib.length) };
+        let met = grid::meet(goes, comes, n as usize);
+        Some(met.map_err(|why| if why == Apart::Tempo { "TEMPO" } else { "NO BEATS" }))
+    }
+
+    /// `MATCH` for every lane whose hand-over is now another than was told: on the beat, or why not. What is told is what will
+    /// happen at its out point.
+    fn tell_matches(&mut self, now: u64, fx: &mut Fx) {
+        let lanes = self.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
+        let is = lanes.filter(|(_, l)| l.matched.is_some() || matches!(l.then, Some(Then { how: How::Beat(_), .. })));
+        let will = |a: Addr| self.meets(a, true, None, now).map(|m| m.err().unwrap_or("ON"));
+        let is: Vec<(Addr, Option<&'static str>)> = is.map(|(a, l)| (a, will(a), l.matched)).filter(|x| x.1 != x.2).map(|x| (x.0, x.1)).collect();
+        for (a, m) in is {
+            self.lane(a).expect("lane").matched = m;
+            fx.ev("BEATS", json!({"layer": a.to_string(), "match": m}));
+        }
     }
 
     fn warn_no_song(&mut self, a: Addr, b: Addr, fx: &mut Fx) {
@@ -2750,7 +2863,7 @@ impl Core {
     /// Songs that reached their end by `now`; on an AUTO lane with a cue, the end of the song less its MIX
     /// (at most half the song), where the next one starts.
     pub fn tick(&mut self, now: u64) -> Fx {
-        self.settled(|c| Some(c.clock(now)))
+        self.settled(now, |c| Some(c.clock(now)))
     }
 
     fn clock(&mut self, now: u64) -> Fx {
@@ -2759,6 +2872,7 @@ impl Core {
         self.fade_outs(now, &mut fx);
         let (media, timing) = (&self.media, self.audio_timing);
         let core = &*self;
+        let met = |a: Addr| core.meets(a, true, Some(SOON), now).and_then(Result::ok).map(|m| m.at.saturating_sub(LEAD));
         let done: Vec<(Addr, u64)> = self
             .channels
             .iter()
@@ -2768,6 +2882,9 @@ impl Core {
                     let next = Core::follow(l).filter(|_| Core::next_clip(l).is_some_and(|b| media.contains_key(b)));
                     let next = next.or_else(|| Core::then(l).filter(|t| core.has_song(t.lane)).map(|t| (t.ms(), 0)));
                     let fade = next.map_or(0, |(mix, _)| mix.min(f.length / 2));
+                    // On the beat it begins where the songs meet.
+                    let on_beat = Core::then(l).and_then(|_| met(Addr { channel: *c, layer: Some(*n) }));
+                    let fade = on_beat.map_or(fade, |at| f.length.saturating_sub(at).max(1));
                     // Into a pause it ends as with nothing after it.
                     let next = next.is_some_and(|(_, delay)| delay == 0);
                     // Before an end point the song fades out, as it stops mid-song. Not when the next one takes over:
@@ -2839,7 +2956,7 @@ impl Core {
     pub fn heard(&mut self, a: Addr, ms: u64, length: Option<u64>, now: u64) {
         let timing = self.audio_timing;
         let Ok(lane) = self.lane(a) else { return };
-        if let Some(f) = lane.fg.as_mut().filter(|f| timing && f.run == Run::Running) {
+        if let Some(f) = lane.fg.as_mut().filter(|f| timing && f.run == Run::Running && f.since <= now) {
             // An end point before the file's real end stays where the song stops.
             let real = length.filter(|l| *l > 0);
             f.length = match (f.end, real) {
@@ -2855,7 +2972,7 @@ impl Core {
     /// The sound of lane `a`'s song ran out: it finished (on an AUTO lane the cue starts at once). Only with
     /// [`Core::audio_timing`], and while it plays.
     pub fn ended(&mut self, a: Addr, now: u64) -> Fx {
-        self.settled(|c| Some(c.over(a, now)))
+        self.settled(now, |c| Some(c.over(a, now)))
     }
 
     fn over(&mut self, a: Addr, now: u64) -> Fx {
@@ -2869,7 +2986,7 @@ impl Core {
     /// The song in a lane failed to play (from the audio engine): it ends. On an AUTO lane where it was playing
     /// the next one starts (see [`Core::advance`]); otherwise the next is cued but not started.
     pub fn failed(&mut self, a: Addr, now: u64) -> Fx {
-        self.settled(|c| Some(c.unplayed(a, now)))
+        self.settled(now, |c| Some(c.unplayed(a, now)))
     }
 
     fn unplayed(&mut self, a: Addr, now: u64) -> Fx {

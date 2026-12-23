@@ -25,10 +25,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use crate::core::{Audio, Curve};
+use crate::grid::Meet;
 use crate::line::{Addr, MixerProp};
 use crate::spectrum;
 
@@ -99,6 +101,10 @@ pub trait Voice {
     }
     /// It is in the headphones as well, before its fader (`MIXER ch-layer PFL`), or no longer.
     fn pfl(&mut self, _on: bool) {}
+    /// The count of the frames it gave, and which of them has the song at `ms`; None when it cannot tell.
+    fn place(&self, _ms: u64) -> Option<Place> {
+        None
+    }
     /// It went on with the other file since the last time this was asked.
     fn switched(&mut self) -> bool {
         false
@@ -127,11 +133,32 @@ pub struct Heard {
     pub ended: bool,
 }
 
+/// A moment of a playing song, to go by (#220): the frames its voice gave until now, the one meant, and how many there are a second.
+#[derive(Clone)]
+pub struct Place {
+    pub given: Arc<AtomicU64>,
+    pub at: u64,
+    pub rate: u32,
+}
+
 /// The sound output: opens clips as voices and says how the device is.
 pub trait Device {
     /// A voice for the file, from `from` ms, its sound times `gain`, silent until its first levels. `Ok(None)`: the file is good but there is no output now.
     /// The error is words for the operator.
     fn open(&mut self, channel: u32, path: &Path, from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String>;
+    /// As [`Device::open`], for a song that comes in on another's beat, played as `meet` says from the moment `place` on; at the
+    /// latest after `wait` ms and a little. A device that cannot plays it from there at once.
+    fn open_on_beat(
+        &mut self,
+        channel: u32,
+        path: &Path,
+        meet: &Meet,
+        gain: f32,
+        _place: Option<Place>,
+        _wait: u64,
+    ) -> Result<Option<Box<dyn Voice>>, String> {
+        self.open(channel, path, meet.from, gain)
+    }
     /// Called every few ms: the outputs whose health changed, as (channel, output from 1, health). A channel's
     /// voices are gone once none of its outputs is `ok`.
     fn check(&mut self, now: u64) -> Vec<(u32, usize, Health)>;
@@ -415,9 +442,20 @@ enum Then {
     Stop,
 }
 
+/// A fade that begins later: where two songs meet.
+#[derive(Clone, Copy)]
+struct Later {
+    at: u64,
+    to: f32,
+    ms: u64,
+    /// The lane that comes in there.
+    into: Addr,
+}
+
 struct Playing {
     voice: Box<dyn Voice>,
     fade: Ramp,
+    later: Option<Later>,
     then: Then,
     paused: bool,
     spotify: bool,
@@ -441,6 +479,7 @@ impl Playing {
         Playing {
             voice,
             fade,
+            later: None,
             then,
             paused,
             spotify,
@@ -680,6 +719,46 @@ impl<D: Device> Sound<D> {
     pub fn apply(&mut self, a: &Audio, now: u64) -> Vec<Report> {
         let mut reports = Vec::new();
         match a {
+            Audio::Start { lane, .. } | Audio::Match { lane, .. } => self.not_later(*lane, 0, now),
+            Audio::Stop { lane, fade } | Audio::Pause { lane, fade } => self.not_later(*lane, *fade, now),
+            _ => {}
+        }
+        match a {
+            Audio::Match { lane, clip, after, wait, meet } => {
+                // By the song that goes, as far as its sound is; the fades go by the clock, which is near enough for them.
+                let goes = self.lanes.get_mut(after).and_then(|l| l.now.take());
+                let place = goes.as_ref().filter(|p| !p.paused).and_then(|p| p.voice.place(meet.at));
+                let heard = goes.as_ref().and_then(|p| p.voice.heard().position);
+                let wait = if goes.is_some() { heard.map_or(*wait, |ms| meet.at.saturating_sub(ms)) } else { 0 };
+                let later = |to: f32| Later { at: now + wait, to, ms: meet.fade, into: *lane };
+                if let Some(mut p) = goes {
+                    (p.wait, p.then, p.later) = (None, Then::Stop, Some(later(0.0)));
+                    self.lanes.get_mut(after).expect("lane").leaving.push(p);
+                }
+                let gain = self.matched(lane.channel, clip);
+                let opened = match self.locate.path(clip) {
+                    None => Err(format!("{clip} could not be played: no such file")),
+                    Some(p) => self.device.open_on_beat(lane.channel, &p, meet, gain, place, wait).map_err(|e| format!("{clip} {e}")),
+                };
+                let song = self.song(lane.channel, clip);
+                let l = self.lanes.entry(*lane).or_default();
+                l.take += 1;
+                l.held = None;
+                if let Some(mut old) = l.now.take() {
+                    old.fade.go(0.0, 0, now);
+                    old.then = Then::Stop;
+                    l.leaving.push(old);
+                }
+                match opened {
+                    Ok(Some(voice)) => {
+                        let mut p = Playing::new(voice, Ramp::at(0.0), Then::Play, false, false, clip, song);
+                        p.later = Some(later(1.0));
+                        l.now = Some(p);
+                    }
+                    Ok(None) => {}
+                    Err(error) => reports.push(Report::Failed { lane: *lane, take: l.take, error }),
+                }
+            }
             Audio::Start { lane, clip, from, fade_in } => {
                 let l = self.lanes.entry(*lane).or_default();
                 l.take += 1;
@@ -859,6 +938,20 @@ impl<D: Device> Sound<D> {
         reports
     }
 
+    /// Lane `lane` is told something else before the songs met: what waits for that does not. The song that was to go into it fades out
+    /// now, as does one that was to leave the lane.
+    fn not_later(&mut self, lane: Addr, fade: u64, now: u64) {
+        for (a, l) in self.lanes.iter_mut() {
+            if let Some(p) = l.now.as_mut().filter(|_| *a == lane) {
+                p.later = None;
+            }
+            for p in l.leaving.iter_mut().filter(|p| p.later.is_some_and(|w| w.into == lane || *a == lane)) {
+                p.later = None;
+                p.fade.go(0.0, fade, now);
+            }
+        }
+    }
+
     /// Spotify voices whose turn has come, now that the one before is silent; and the hot cue, when no Spotify voice
     /// sounds.
     fn spotify_turns(&mut self, now: u64, reports: &mut Vec<Report>) {
@@ -943,6 +1036,10 @@ impl<D: Device> Sound<D> {
             let (duck, master) = ch.map_or((one, one), |c| (c.duck, c.master));
             let volume = l.volume.unwrap_or(one);
             for p in l.now.iter_mut().chain(l.leaving.iter_mut()) {
+                if let Some(w) = p.later.filter(|w| w.at <= now) {
+                    p.fade.go(w.to, w.ms, now);
+                    p.later = None;
+                }
                 if std::mem::replace(&mut p.pfl, l.pfl) != l.pfl {
                     p.voice.pfl(l.pfl);
                 }
@@ -962,7 +1059,7 @@ impl<D: Device> Sound<D> {
                 }
             }
             l.leaving.retain_mut(|p| {
-                let done = p.fade.over(now);
+                let done = p.later.is_none() && p.fade.over(now);
                 if done {
                     p.voice.stop();
                 }
@@ -1050,7 +1147,7 @@ pub fn file_problem(e: &std::io::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::Mutex;
 
     use super::*;
 
@@ -1390,6 +1487,35 @@ mod tests {
         // A stop without a fade stops at once.
         s.apply(&Audio::Stop { lane: at(60), fade: 0 }, 2000);
         assert!(said(&s, 2, "stop"));
+    }
+
+    /// Requirements: RP-138.
+    #[test]
+    fn where_two_songs_meet_the_fades_begin_then_and_a_stop_before_it_ends_both() {
+        let meet = Meet { at: 5_000, from: 700, fade: 1_000, knots: vec![(0, 0), (1_000, 1_000)] };
+        let on = |wait: u64| Audio::Match { lane: at(20), clip: "b".into(), after: at(60), wait, meet: meet.clone() };
+        let mut s = sound();
+        s.apply(&start(60, "a", 0), 0);
+        s.step(100);
+        assert_eq!(gain(&s, 1, 100), "gain 1.00");
+        // The song that goes says that it is 300 ms before: that counts, not what the clock says.
+        s.device.heard.lock().unwrap().insert(1, Heard { position: Some(4_700), length: None, ended: false });
+        s.apply(&on(400), 1_000);
+        s.step(1_290);
+        assert_eq!((gain(&s, 1, 1_290), gain(&s, 2, 1_290)), ("gain 1.00".into(), "gain 0.00".into()));
+        s.step(1_300);
+        s.step(1_800);
+        assert_eq!((gain(&s, 1, 1_800), gain(&s, 2, 1_800)), ("gain 0.71".into(), "gain 0.71".into()));
+        s.step(2_300);
+        s.step(2_300 + GRACE);
+        assert_eq!((said(&s, 1, "stop"), gain(&s, 2, 2_300 + GRACE)), (true, "gain 1.00".into()));
+        // Stopped before they met: both are over.
+        let mut s = sound();
+        s.apply(&start(60, "a", 0), 0);
+        s.apply(&on(400), 1_000);
+        s.apply(&Audio::Stop { lane: at(20), fade: 0 }, 1_100);
+        s.step(1_200);
+        assert!(said(&s, 1, "stop") && said(&s, 2, "stop"));
     }
 
     /// Requirements: RP-17.

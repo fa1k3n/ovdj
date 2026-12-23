@@ -752,7 +752,18 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 - **At the press** the other lane is made ready: a Spotify song is held ready. Nothing of it is heard. A `WARNING` says so
   when it has nothing to play; then the song ends as without a hand-over.
 - A preview hands nothing over. When a lane is removed, the hand-overs to it go too.
-- `BEAT n` is to match the tempo and the beats over n beats (8 without a number). **For now it is a crossfade** of n half seconds.
+
+**On the beat:** `LANE SET 1-60 THEN 1-20 BEAT 8` goes over in 8 beats of the song that goes (8 without a number, at most 64).
+
+- The other song comes in on a beat, at the tempo of the one that goes and with its pitch as it is, and then eases back to its own
+  tempo over as many beats again. At its out point it begins on a bar, where that is known; after `PLAY ch-layer THEN` on the next
+  beat, in the same place of the bar. A song at half or twice the tempo comes in on every other beat.
+- It is a crossfade of n half seconds instead when the tempos are more than 8 % apart, when the beats of one are not known where they are
+  needed, and with a Spotify song.
+- `"match"` in the lane's JSON, and `101 BEATS {"layer":"1-60","match":"ON"}` when it changes, say which it will be: `ON`, or why not:
+  `TEMPO`, `NO BEATS`, `SPOTIFY`. Null while one of the songs is not known.
+- `HANDOVER` has `"beat": true` and the real length of the crossfade in `mix`. It is told up to 0.4 s ahead (after `PLAY … THEN` up to a
+  beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`.
 
 **One press, several lanes:** `LANE SET 1-60 WITH 1-40 2-10` makes `PLAY 1-60` start all three at the same moment.
 
