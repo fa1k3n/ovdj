@@ -833,6 +833,11 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         rebuild();
         return;
     }
+    // the headphones are lost, and what was heard in them ended (#215); the server's other warnings are #218
+    if (name == "WARNING" && b.value("message").toString().startsWith("Listening ended")) {
+        emit toast(b.value("message").toString());
+        return;
+    }
     if (name == "MIXER" && b.value("property").toString() == "PFL") {
         QJsonArray lanes;
         for (const QJsonValue &a : m_headphones.value("lanes").toArray())

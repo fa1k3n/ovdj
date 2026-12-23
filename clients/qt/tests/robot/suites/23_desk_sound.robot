@@ -63,6 +63,7 @@ A Desk That Goes Away Ends What Only It Heard
     Click    headphones-listen
     Go To Setup    sound
     Click    toggle-listen
+    Text Should Contain    toast    Listening ended
     Should Not Be Visible    headphones-now
     Should Not Be Visible    listen-state
     # remembered, also over a restart of the server

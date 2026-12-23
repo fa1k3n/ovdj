@@ -290,6 +290,10 @@ private slots:
         QVERIFY(gotCommand("PLAY 1-20 PREVIEW PLAN 3 SEEK 4500")); // the arena hears it (DC-75)
         game->setListening(true);
         QVERIFY(game->listening());
+        QSignalSpy said(game, &RcpGame::toast);
+        push("WARNING", R"({"seq":4,"message":"Listening ended: nobody hears the headphones: no output of theirs is there"})");
+        QTRY_COMPARE(said.size(), 1); // said, also when nothing was pressed
+        QVERIFY(said[0][0].toString().contains("nobody hears the headphones"));
         fake->headphones = {}; // the server came back without
         push("LANE", R"({"seq":4,"layer":"1-20"})");
         QTRY_VERIFY(!game->listening());
