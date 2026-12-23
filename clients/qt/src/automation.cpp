@@ -2,6 +2,7 @@
 #include "deckdevice.h"
 #include "deckrender.h"
 #include "streamdeck.h"
+#include "controller.h"
 #include "util.h"
 
 #include "rcpclient.h"
@@ -201,6 +202,23 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         return {{"ok", true}, {"enabled", deck->enabled()}, {"rcp", deck->rcpConnected()}, {"deck", deck->deckConnected()},
                 {"error", deck->error()}, {"skin", m_settings->deckSkin()}, {"brightness", m_settings->deckBrightness()}, {"model", deck->model()},
                 {"keys", deck->facesJson()}};
+    }
+    if (op == "controller") {
+        if (!controller)
+            return fail("no controller");
+        auto *fake = qobject_cast<FakeMidi *>(controller->midi());
+        if ((req.contains("midi") || req.contains("plug")) && !fake)
+            return fail("not a fake controller");
+        if (req.contains("plug"))
+            fake->plug(req.value("plug").toBool());
+        if (const QJsonArray m = req.value("midi").toArray(); m.size() == 3)
+            fake->press(m[0].toInt(), m[1].toInt(), m[2].toInt());
+        QJsonObject lights;
+        if (fake)
+            for (const QList<int> &m : fake->sent)
+                lights[Controller::controlOf(m[0], m[1])] = m[2];
+        return {{"ok", true}, {"enabled", controller->enabled()}, {"plugged", controller->plugged()}, {"learning", controller->learning()},
+                {"rows", QJsonArray::fromVariantList(controller->rows())}, {"lights", lights}};
     }
     if (op == "shot") {
         QQuickWindow *w = m_window;

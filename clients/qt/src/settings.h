@@ -37,6 +37,7 @@ class Settings : public QObject {
     Q_PROPERTY(QString setupTab READ setupTab WRITE setSetupTab NOTIFY setupTabChanged)
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
+    Q_PROPERTY(bool controller READ controller WRITE setController NOTIFY controllerChanged)
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
     Q_PROPERTY(QString deckAnnounce READ deckAnnounce WRITE setDeckAnnounce NOTIFY deckAnnounceChanged)
     Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
@@ -78,7 +79,7 @@ public:
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
     void setCovers(bool on);
-    /// Setup's tab: "server", "sound", "game", "venues", "deck", "spotify" or "look". Ignores any other.
+    /// Setup's tab: "server", "sound", "game", "venues", "deck", "controller", "spotify" or "look". Ignores any other.
     QString setupTab() const { return m_setupTab; }
     void setSetupTab(const QString &tab);
     /// The app's looks. One from before (LCARS, Solarized) becomes the one of these nearest to it.
@@ -113,6 +114,11 @@ public:
     QStringList deckLayoutBefore(const QString &model) const;
     /// The standard layout again: forgets `deck-keys` and the layouts from before.
     void clearDeckKeys();
+    /// Use a DJ controller over MIDI (key `controller`, off by default), and its layout (key `controller-layout`, #273).
+    bool controller() const { return m_store.value("controller", false).toBool(); }
+    void setController(bool on);
+    QJsonObject controllerLayout() const;
+    void setControllerLayout(const QJsonObject &layout);
     /// The RCP server, "host:port" (key `rcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
     QString rcpAddress() const { return m_rcp; }
@@ -160,6 +166,7 @@ signals:
     void deckBrightnessChanged();
     void deckAnnounceChanged();
     void deckLayoutChanged();
+    void controllerChanged();
     void rcpAddressChanged();
 
 private:

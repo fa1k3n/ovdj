@@ -1,0 +1,78 @@
+*** Settings ***
+Documentation     A DJ controller over MIDI (#273) in the desktop app, against a real ovdj: its controls are learned in Setup,
+...               then they play, listen first and set levels, and their lights show what the server says.
+...               The controller is a fake one in memory (PUCKSPIN_MIDI_DEVICE=fake); the automation port presses it.
+Resource          ../resources/common.resource
+Suite Setup       Start Puckspin With RCP
+Suite Teardown    Stop Puckspin
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start Puckspin With RCP
+    Start RCP Server
+    Start Client
+    Client Should Be Connected
+    RCP Should Be Connected
+
+Tap Button
+    [Arguments]    ${note}
+    Controller Sends    0x90    ${note}    127
+    Controller Sends    0x80    ${note}    0
+
+*** Test Cases ***
+It Is Off Until It Is Turned On
+    [Tags]    DC-111
+    Go To Setup    controller
+    Text Should Be    ctl-status    Off
+    Click    toggle-controller
+    Text Should Be    ctl-status    Test controller is connected
+    Controller Is Plugged    false
+    Text Should Contain    ctl-status    No controller found
+    Controller Is Plugged    true
+    Text Should Be    ctl-status    Test controller is connected
+
+A Control Is Learned, And Esc Leaves It As It Was
+    [Tags]    DC-112
+    Click    ctl-deck-a-0
+    Click    ctl-a.play-set
+    Text Should Be    ctl-a.play-control    Press a button…
+    Take Screenshot    controller-learn
+    Tap Button    11
+    Text Should Be    ctl-a.play-control    Button 11, channel 1
+    Click    ctl-a.play-set
+    Press Key    Escape
+    Text Should Be    ctl-a.play-control    Button 11, channel 1
+    Click    ctl-a.level-set
+    Controller Sends    0xb0    19    0
+    Text Should Be    ctl-a.level-control    Control 19, channel 1
+
+It Plays Its Deck, And The Light Follows The Server
+    [Tags]    DC-113    DC-114
+    ${reply}=    Other Client Sends    LOADBG 1-60 goals/rock-the-rink
+    Should Start With    ${reply}    202
+    Controller Light Should Be    note:0:11    0
+    Tap Button    11
+    RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
+    Controller Light Should Be    note:0:11    127
+    Take Screenshot    controller-set
+    # Esc leaves the control as it was, and does not stop the music
+    Click    ctl-a.pfl-set
+    Text Should Be    ctl-a.pfl-control    Press a button…
+    Press Key    Escape
+    Text Should Be    ctl-a.pfl-control    Not set
+    Sleep    300ms
+    RCP Log Should Not Contain    → STOP
+    Controller Light Should Be    note:0:11    127
+    # stopped from another screen: the light goes out
+    Other Client Sends    STOP 1-60
+    Controller Light Should Be    note:0:11    0
+
+A Fader Takes Hold At The Level That Is Set
+    [Tags]    DC-115
+    Other Client Sends    MIXER 1-60 VOLUME 0.5
+    Sleep    300ms
+    Controller Sends    0xb0    19    20
+    Sleep    300ms
+    RCP Log Should Not Contain    → MIXER 1-60 VOLUME
+    Controller Sends    0xb0    19    100
+    RCP Log Should Contain    → MIXER 1-60 VOLUME 0.787 20

@@ -80,6 +80,9 @@ public:
     QVariantMap handover() const;
     /// The song that plays goes over to the other lane now.
     Q_INVOKABLE void handOver();
+    /// This lane hands over now (#273), when it plays and has another to go to.
+    bool canHandOver(const QString &addr) const;
+    void handOverFrom(const QString &addr);
     QVariantMap announce() const { return m_announce; }
     QVariantMap sound() const { return m_sound; }
     QVariantMap sheet() const { return m_sheet; }

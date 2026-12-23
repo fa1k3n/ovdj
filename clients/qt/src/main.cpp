@@ -17,6 +17,7 @@
 #include "rcplog.h"
 #include "settings.h"
 #include "streamdeck.h"
+#include "controller.h"
 #include "util.h"
 
 #include <QCommandLineParser>
@@ -114,6 +115,11 @@ int main(int argc, char **argv) {
     StreamDeck deck(&rcp, &rcpGame, &settings);
     QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &StreamDeck::stop);
+    // a DJ controller over MIDI (#273)
+    Controller controller(&rcp, &rcpGame, &settings);
+    QObject::connect(&settings, &Settings::controllerChanged, &controller, [&] { controller.setEnabled(settings.controller()); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, [&] { controller.setEnabled(false); });
+    QObject::connect(&controller, &Controller::toast, &rcpViews, &RcpViews::toast);
     // Settings › Server: another RCP server
     QObject::connect(&settings, &Settings::rcpAddressChanged, &rcp, [&] { rcp.setAddress(settings.rcpAddress()); });
 
@@ -121,6 +127,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Rcp", &rcp);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "StreamDeck", &deck);
+    qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "Controller", &controller);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpLog", &rcpView);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpCompletion", &completer);
     qmlRegisterSingletonInstance("Puckspin.Core", 1, 0, "RcpGame", &rcpGame);
@@ -165,6 +172,7 @@ int main(int argc, char **argv) {
         automation->rcp = &rcp;
         automation->rcpLog = &rcpView;
         automation->deck = &deck;
+        automation->controller = &controller;
         if (!ok || !automation->listen(port)) {
             qCritical("--automation: cannot listen on 127.0.0.1:%s", qPrintable(cli.value(autoOpt)));
             return 2;
@@ -174,6 +182,7 @@ int main(int argc, char **argv) {
 
     rcp.start();
     deck.setEnabled(settings.deck());
+    controller.setEnabled(settings.controller());
     if (cli.isSet(termOpt))
         QMetaObject::invokeMethod(window, "toggleTerminal");
     return app.exec();

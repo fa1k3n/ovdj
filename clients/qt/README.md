@@ -14,6 +14,15 @@ clients/qt/build/puckspin --rcp nuc.local:5270  # another RCP server, for this r
 
 Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/puckspin/desktop.ini`. The RCP server's address is the key `rcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `rcp-name` the name the client says HELLO with (default `desktop-<hostname>`). A server on another computer asks for its PIN once (#208); the token it gives is kept in `~/.config/puckspin/paired.json`.
 
+### A DJ controller (#273)
+
+Setup › Controller (key `controller`, off by default) lets a class-compliant USB MIDI controller play the shortcuts. Its layout is taught: press Set, then the control. It is kept in the key `controller-layout` and can be saved as a file:
+
+    {"ovdj-controller": 1, "decks": {"a": "Break music", "b": "Home goal"},
+     "controls": {"a.play": "note:0:11", "a.level": "cc:0:19", "pad:Goal horn": "note:7:0"}}
+
+A control is `note:CHANNEL:NUMBER`, `cc:CHANNEL:NUMBER` or `bend:CHANNEL`, with channels from 0. The functions are `a.` and `b.` with `play`, `pfl`, `level` and `then` (hand over), `ear.blend`, `ear.level`, `stop`, `stopnow`, `announce` and `pad:NAME`. A light is told by the same message as its button sends, 127 for on and 0 for off. Linux: the ALSA sequencer (`/dev/snd/seq`, open to whoever sits at the computer). Windows: winmm. `PUCKSPIN_MIDI_DEVICE=fake` gives a controller in memory, for the tests.
+
 ### The Stream Deck (#81)
 
 With the Stream Deck switch on (Settings; key `deck`, off by default) the app drives a Stream Deck plugged into this computer itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`RcpGame`), and its presses go out on the app's own RCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-puckspin-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (keys `deck-skin` and `deck-brightness`; the first time, the old helper's `~/.config/puckspin/deck.json` is taken over). Announce on the deck takes the music to the In-game screen's level.
@@ -97,6 +106,7 @@ The unit tests check the RCP connection, In-game and the other views against a f
 The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) and drive it through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. Each suite has its own server on free ports: a real `ovdj` (demo clips, fake audio; `target/release/ovdj`, or `$OVDJ`), or for suite 13 the web screen's fake server (`node clients/rcp-web/dev/fake.mjs --tcp`, a game from OVR with invented names), so a test never reaches a real server on this computer. The Stream Deck is a fake one in memory (`PUCKSPIN_DECK_DEVICE=fake`). The suites:
 
 - `10_rcp_terminal`: the RCP connection and the hidden terminal.
+- `31_controller`: a DJ controller: its controls are taught, play and set levels, and its lights follow the server.
 - `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses, the grid and the deck editor, a key with commands.
 - `12_rcp_ingame`, `13_rcp_game_sheet`: In-game, its pads, the Game sheet, the sound banners.
 - `14_rcp_views`: Set list, Media, Sessions, Settings and Game type.

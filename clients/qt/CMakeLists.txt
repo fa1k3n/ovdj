@@ -47,7 +47,9 @@ qt_add_library(puckspin_core STATIC
     src/deckkeys.h src/deckkeys.cpp
     src/deckrender.h src/deckrender.cpp
     src/deckdevice.h src/deckdevice.cpp
-    src/streamdeck.h src/streamdeck.cpp)
+    src/streamdeck.h src/streamdeck.cpp
+    src/mididevice.h src/mididevice.cpp
+    src/controller.h src/controller.cpp)
 target_include_directories(puckspin_core PUBLIC src)
 
 # This computer's own sound (#90): the Rust library in sound/, built by cargo beside the server, whose crates it shares.
@@ -66,6 +68,10 @@ else()
     target_link_libraries(puckspin_sound INTERFACE ${ASOUND} pthread dl m)
 endif()
 target_link_libraries(puckspin_core PRIVATE puckspin_sound)
+# a DJ controller over MIDI (#273): ALSA is linked for the sound already
+if(WIN32)
+    target_link_libraries(puckspin_core PRIVATE winmm)
+endif()
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
 target_link_libraries(puckspin_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE ${HIDAPI_LIB})
 qt_add_resources(puckspin_core "data" PREFIX "/" FILES skins.json)
@@ -95,7 +101,7 @@ qt_add_qml_module(puckspin
         qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml
         qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml qml/ArrangeInGame.qml
         qml/RcpFadeCover.qml qml/RcpScoreTab.qml qml/RcpBackdrop.qml qml/RcpTopBar.qml qml/RcpNav.qml qml/RcpScoreEditor.qml qml/RcpPlanningView.qml qml/RcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/RcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/RcpMediaView.qml qml/RcpSessionsView.qml
-        qml/RcpSettingsView.qml qml/AdminPanels.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
+        qml/RcpSettingsView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/RcpEar.qml)
 qt_add_resources(puckspin "assets" PREFIX "/" BASE ../.. FILES ../../assets/puckspin-64.png ../../assets/puckspin-256.png)

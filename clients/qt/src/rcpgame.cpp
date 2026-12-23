@@ -206,6 +206,17 @@ void RcpGame::handOver() {
         act(c, "Hand over", "handover");
 }
 
+bool RcpGame::canHandOver(const QString &addr) const {
+    return m_pads.byKey("pad:" + addr).value("st").toString() == "playing" && handOverOf(addr, m_channels).can;
+}
+
+void RcpGame::handOverFrom(const QString &addr) {
+    if (canHandOver(addr))
+        return act("PLAY " + addr + " THEN", "Hand over", "handover");
+    const QString says = handOverOf(addr, m_channels).says;
+    emit toast("Hand over: " + (says.isEmpty() ? QString("nothing plays there, or no hand-over is set") : says));
+}
+
 void RcpGame::stopNow() {
     QStringList cmds = stopNowCommands(m_channels);
     for (auto it = m_nd.begin(); it != m_nd.end(); ++it)
@@ -922,6 +933,20 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         m_channels[c] = ch;
         rebuild();
         return;
+    }
+    if (name == "MIXER" && b.value("property").toString() == "VOLUME" && b.contains("layer")) {
+        // a fader sends many a second: the lanes are not read again for each (#273)
+        const QString at = b.value("layer").toString(), c = at.section('-', 0, 0), l = at.section('-', 1, 1);
+        QJsonObject ch = m_channels.value(c).toObject(), layers = ch.value("layers").toObject();
+        if (layers.contains(l)) {
+            QJsonObject lane = layers.value(l).toObject();
+            lane["volume"] = b.value("level");
+            layers[l] = lane;
+            ch["layers"] = layers;
+            m_channels[c] = ch;
+            emit changed();
+            return;
+        }
     }
     refresh(); // PLAY, LOADBG, END, SUSPEND, RESUME, PAUSE, LANE, MEDIA…: read the lanes again
 }
