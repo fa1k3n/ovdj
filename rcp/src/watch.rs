@@ -278,7 +278,7 @@ impl Watch {
             }
             "PAUSE" if !l["foreground"].is_null() => l["foreground"]["paused"] = true.into(),
             "SEEK" => l["foreground"]["length"] = b["length"].clone(),
-            "MATCH" => put(l, "match", (!b["match"].is_null()).then(|| b["match"].clone())),
+            "BEATS" => put(l, "match", (!b["match"].is_null()).then(|| b["match"].clone())),
             "DELAY" => put(l, "delay", (!b["delay"].is_null()).then(|| true.into())),
             "LOADBG" => l["background"] = if b["clip"].is_null() { Value::Null } else { b.clone() },
             "WAITING" => (l["waiting"], l["played"]) = (b["waiting"].clone(), b["played"].clone()),

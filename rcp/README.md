@@ -760,7 +760,7 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
   beat, in the same place of the bar. A song at half or twice the tempo comes in on every other beat.
 - It is a crossfade of n half seconds instead when the tempos are more than 8 % apart, when the beats of one are not known where they are
   needed, and with a Spotify song.
-- `"match"` in the lane's JSON, and `101 MATCH {"layer":"1-60","match":"ON"}` when it changes, say which it will be: `ON`, or why not:
+- `"match"` in the lane's JSON, and `101 BEATS {"layer":"1-60","match":"ON"}` when it changes, say which it will be: `ON`, or why not:
   `TEMPO`, `NO BEATS`, `SPOTIFY`. Null while one of the songs is not known.
 - `HANDOVER` has `"beat": true` and the real length of the crossfade in `mix`. It is told up to 0.4 s ahead (after `PLAY … THEN` up to a
   beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`.

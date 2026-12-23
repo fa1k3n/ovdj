@@ -2598,7 +2598,7 @@ impl Core {
         let is: Vec<(Addr, Option<&'static str>)> = is.map(|(a, l)| (a, will(a), l.matched)).filter(|x| x.1 != x.2).map(|x| (x.0, x.1)).collect();
         for (a, m) in is {
             self.lane(a).expect("lane").matched = m;
-            fx.ev("MATCH", json!({"layer": a.to_string(), "match": m}));
+            fx.ev("BEATS", json!({"layer": a.to_string(), "match": m}));
         }
     }
 

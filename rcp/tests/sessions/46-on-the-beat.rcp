@@ -21,7 +21,7 @@ beats goals/a 0 500 4
 < 202 LOADBG OK
 < 101 LOADBG
 < {"layer":"1-60","clip":"goals/a","seek":0,"hot":true}
-< 101 MATCH
+< 101 BEATS
 < {"layer":"1-60","match":"ON"}
 > INFO 1-60
 < 201 INFO OK
@@ -41,7 +41,7 @@ beats goals/a 0 500 4
 < {"layer":"1-60","waiting":[],"played":[{"clip":"goals/a"}]}
 < 101 PLAY
 < {"layer":"1-20","clip":"break/a","position":100,"length":100000,"in":400}
-< 101 MATCH
+< 101 BEATS
 < {"layer":"1-60","match":null}
 @ +5400
 > INFO 1-20
@@ -52,7 +52,7 @@ beats goals/a 0 500 4
 < 202 LOADBG OK
 < 101 LOADBG
 < ...
-< 101 MATCH
+< 101 BEATS
 < {"layer":"1-60","match":"ON"}
 >> PLAY 1-60
 @ +5900
@@ -66,7 +66,7 @@ beats goals/a 0 500 4
 < ...
 < 101 RESUME
 < {"layer":"1-20","clip":"break/a","position":6340,"in":600}
-< 101 MATCH
+< 101 BEATS
 < {"layer":"1-60","match":null}
 disconnect
 [desk]
