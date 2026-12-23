@@ -42,7 +42,6 @@ pub fn no_player(os: &str, arch: &str) -> Option<Message> {
     }
 }
 
-
 impl Options {
     pub fn new(sim: bool) -> Options {
         Options { sim, client_id: None, page: None, window: false, no_player: None }
@@ -143,8 +142,7 @@ impl Spotify {
         } else {
             Some(msg!("spotify.not_built"))
         };
-        let st =
-            Status { state: if off.is_some() { "off" } else { "out" }, user: None, text: off, url: None, redirect: REDIRECT, sim };
+        let st = Status { state: if off.is_some() { "off" } else { "out" }, user: None, text: off, url: None, redirect: REDIRECT, sim };
         Arc::new(Spotify {
             sim,
             opts,

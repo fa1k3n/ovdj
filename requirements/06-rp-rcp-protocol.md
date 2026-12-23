@@ -218,5 +218,23 @@ How each requirement is checked: T is `cargo test -p ovdj-engine --all-features`
 | RP-143 | The composer and the record label are read from a file's tag (#232). | S | T | Implemented | `media.rs` (`a_tag_gives_the_writers_and_the_label`) |
 | RP-144 | A fade has a shape (#91), given after `MIX ms`: `SMOOTH` (equal power, the default), `LINEAR`, or `CUT` (the next song at full at once while the last one fades out). `LANE SET … MIX ms shape` keeps it on the lane (`shape` in its JSON, in game types and sessions, left out when smooth) for its presses, stops and what follows by itself; on `PLAY` and `STOP` it is for that one. Within a mix it is smooth. | S | T | Implemented | `51-fade-shape.rcp`, `sound::with_cut_the_next_song_is_at_full_at_once_while_the_last_fades`, `sound::a_linear_fade_is_a_straight_line_and_a_new_shape_goes_on_from_the_same_gain`, `core::a_lanes_shape_goes_with_its_fades` |
 | RP-146 | The server is called OV DJ Engine (#254): the program, the package and the user service are `ovdj-engine`. Its files stay in `~/.config/ovdj` and `~/.local/share/ovdj`. The packages take the place of `puckspin` and `ovdj`, and where the service was enabled as `ovdj` it still starts by itself. RCP and the ports are as before. | M | T | Implemented | `packaging/check-rpm.sh`; the update from the old package, by hand in a container |
+| RP-147 | What the server tells people has a message ID and its values beside the English text (#259), so that a screen can say it in its own language; see "Messages for people" below. A screen that knows nothing of it works as before. RCP's words, the log and the file errors of a game type (inside `gametype.wrong`) stay English. | S | T | Implemented | session 53; `names/src/message.rs` (every ID in the code is in both catalogues, with the same values); `hub.rs` |
 
 **Verification (2026-12-20, Fedora 45):** `cargo test -p ovdj-engine --all-features` passes: the session files, the unit tests and the integration tests named above. The old engine is retired (#23), so none of these is checked against it.
+
+## Messages for people (#259)
+
+Beside a text for people at the key `K` stand `K_id`, the message's ID, and `K_values`, an object with what is filled in. For the key `message` they are `id` and `values`:
+
+```
+101 WARNING
+{"message":"Break music stopped: none of its songs can be played","id":"lane.none_playable","values":{"lane":"Break music"}}
+101 OUTPUT
+{"channel":1,"output":"lost","error":"The sound output stopped: unplugged","error_id":"output.stopped","error_values":{"why":"unplugged"},…}
+```
+
+- It is so in `WARNING`, `OUTPUT`, `STREAMING` and `NETWORK`, and in the same places of the state.
+- A value may be a message itself: `{"id":…,"values":{…},"text":…}`.
+- A refusal is one line, so it has the message only for a screen that asked with `MESSAGES IDS`: `403 PLAY ERROR {"id":"pfl.none","values":{},"text":"no headphones are set up ([pfl] in default.toml)"}`. `MESSAGES TEXT` ends it. It is for that connection only, and every connection begins with `TEXT`.
+- The English texts are in `clients/rcp-web/lang/engine.en.json`, `{name}` being a value; the server is built with them. The Swedish are in `engine.sv.json` beside it, for the desktop app and the web screen.
+- An ID is never used again for something else. A screen shows the text of an ID it does not know.

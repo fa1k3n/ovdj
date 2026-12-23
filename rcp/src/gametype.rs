@@ -640,10 +640,7 @@ fn channels_lacking(core: &Core, gt: &GameType) -> Result<(), Refused> {
     match lacking.as_slice() {
         [] => Ok(()),
         [c] => Err(Refused { code: 401, why: msg!("channel.missing", channel = *c) }),
-        cs => Err(Refused {
-            code: 401,
-            why: msg!("channels.missing", channels = cs.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")),
-        }),
+        cs => Err(Refused { code: 401, why: msg!("channels.missing", channels = cs.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")) }),
     }
 }
 

@@ -3798,7 +3798,8 @@ fn outputs_json(channel: u32, ch: &Channel) -> Value {
         None => ("muted".to_string(), None),
         Some(o) if o.state == "ok" => ("ok".into(), None),
         Some(o) => {
-            let error = o.error.as_ref().map(|e| if ch.outputs.len() > 1 { msg!("output.which", name = o.name.clone(), why = e.clone()) } else { e.clone() });
+            let error =
+                o.error.as_ref().map(|e| if ch.outputs.len() > 1 { msg!("output.which", name = o.name.clone(), why = e.clone()) } else { e.clone() });
             (o.state.clone(), error)
         }
     };

@@ -503,6 +503,14 @@
         <translation>Ingen</translation>
     </message>
     <message>
+        <source>Smooth</source>
+        <translation>Mjuk</translation>
+    </message>
+    <message>
+        <source>Next at full at once</source>
+        <translation>Nästa på full nivå direkt</translation>
+    </message>
+    <message>
         <source>Start over after the last song</source>
         <translation>Börja om efter den sista låten</translation>
     </message>

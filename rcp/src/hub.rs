@@ -497,7 +497,10 @@ impl Hub {
         let id = self.next;
         self.next += 1;
         let access = if trusted { Access::Full } else { Access::None };
-        self.clients.insert(id, Client { name: None, access, trusted, admin: trusted, local: trusted, screen: None, topics: HashSet::new(), seq: 0, ids: false });
+        self.clients.insert(
+            id,
+            Client { name: None, access, trusted, admin: trusted, local: trusted, screen: None, topics: HashSet::new(), seq: 0, ids: false },
+        );
         id
     }
 
