@@ -242,6 +242,69 @@
     </message>
 </context>
 <context>
+    <name>GameFormat</name>
+    <message>
+        <source>min</source>
+        <translation>min</translation>
+    </message>
+    <message>
+        <source>Game format</source>
+        <translation>Matchformat</translation>
+    </message>
+    <message>
+        <source>+ Own…</source>
+        <translation>+ Eget…</translation>
+    </message>
+    <message>
+        <source>Change it…</source>
+        <translation>Ändra…</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Periods</source>
+        <translation>Perioder</translation>
+    </message>
+    <message>
+        <source>Each period</source>
+        <translation>Varje period</translation>
+    </message>
+    <message>
+        <source>Intermission</source>
+        <translation>Paus</translation>
+    </message>
+    <message>
+        <source>Overtime</source>
+        <translation>Förlängning</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+    <message>
+        <source>Shootout</source>
+        <translation>Straffar</translation>
+    </message>
+    <message>
+        <source>Save and use</source>
+        <translation>Spara och använd</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+</context>
+<context>
     <name>GameTypePadRow</name>
     <message>
         <source>no songs</source>
@@ -1866,10 +1929,6 @@
         <translation>Sköt den för hand</translation>
     </message>
     <message>
-        <source>Next period</source>
-        <translation>Nästa period</translation>
-    </message>
-    <message>
         <source>Done</source>
         <translation>Klar</translation>
     </message>
@@ -3273,6 +3332,26 @@
         <translation>Ställning: %1</translation>
     </message>
     <message>
+        <source>Game format</source>
+        <translation>Matchformat</translation>
+    </message>
+    <message>
+        <source>Game format: %1</source>
+        <translation>Matchformat: %1</translation>
+    </message>
+    <message>
+        <source>Game format: that name is one of the server's own, or a time is out of range</source>
+        <translation>Matchformat: namnet är ett av serverns egna, eller så är en tid för kort eller för lång</translation>
+    </message>
+    <message>
+        <source>Overtime</source>
+        <translation>Förlängning</translation>
+    </message>
+    <message>
+        <source>Next period</source>
+        <translation>Nästa period</translation>
+    </message>
+    <message>
         <source>Period</source>
         <translation>Period</translation>
     </message>
@@ -3889,6 +3968,42 @@
     <message>
         <source>Waiting for OVR</source>
         <translation>Väntar på OVR</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>1 period of %1</source>
+        <translation>1 period på %1</translation>
+    </message>
+    <message>
+        <source>%1 periods of %2</source>
+        <translation>%1 perioder på %2</translation>
+    </message>
+    <message>
+        <source>%1, then overtime of %2 and a shootout</source>
+        <translation>%1, sedan förlängning på %2 och straffar</translation>
+    </message>
+    <message>
+        <source>%1, then overtime of %2</source>
+        <translation>%1, sedan förlängning på %2</translation>
+    </message>
+    <message>
+        <source>%1, then overtime and a shootout</source>
+        <translation>%1, sedan förlängning och straffar</translation>
+    </message>
+    <message>
+        <source>%1, then overtime</source>
+        <translation>%1, sedan förlängning</translation>
+    </message>
+    <message>
+        <source>%1, then a shootout</source>
+        <translation>%1, sedan straffar</translation>
+    </message>
+    <message>
+        <source>Intermission %1.</source>
+        <translation>Paus %1.</translation>
     </message>
     <message>
         <source>No channels set up — see default.toml on the server</source>
