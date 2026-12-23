@@ -55,6 +55,30 @@ A Shortcut Is Heard Before The Arena Hears It
     Text Should Contain    rcp-pad-state-1-60    PLAYING
     RCP Send    STOP 1-60 MIX 0
 
+A Lane That Plays On By Itself Does So In The Headphones
+    [Tags]    DC-86
+    # #227: the song's end is not the end of the listening
+    RCP Send    CLEAR 1-60
+    RCP Send    LOADBG 1-60 goals/rock-the-rink LENGTH 1500
+    RCP Send    LOADBG 1-60 pause/organ-loop
+    RCP Send    LANE SET 1-60 AUTO ON MIX 300
+    RCP Log Should Contain    101 LANE
+    Sleep    0.3s    # the screen has the lane as it is now
+    Click    headphones-listen
+    Click    rcp-pad-1-60
+    The Headphones Play    Rock The Rink
+    Sleep    2s
+    The Headphones Play    Organ Loop
+    Should Be Visible    rcp-pad-heard-1-60
+    # the arena heard nothing, and the lane is as it was
+    Text Should Be    rcp-pad-state-1-60    CUED
+    Click    headphones-now
+    The Headphones Are Silent
+    Click    headphones-listen
+    RCP Send    LANE SET 1-60 AUTO OFF MIX 0
+    RCP Send    CLEAR 1-60
+    RCP Send    LOADBG 1-60 goals/rock-the-rink SEEK 5000
+
 Media Is Heard In The Headphones
     [Tags]    DC-86
     Go To    tracks

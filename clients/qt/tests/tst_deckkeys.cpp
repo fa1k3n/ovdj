@@ -109,6 +109,36 @@ private slots:
         QVERIFY(!standard(8, 4).contains("headphones")); // nobody's keys move by themselves
     }
 
+    /// SD-29: the Hand over key: to which lane and how; gray without a hand-over. On the XL it is where no key was.
+    void theHandOverKey() {
+        Fixture f;
+        State s = f.state();
+        View v{&s, true, 20, false, {"hand-over"}};
+        QVERIFY(faces(v)[0].gray);
+        QCOMPARE(faces(v)[0].label, QString("Hand over"));
+        QCOMPARE(faces(v)[0].sub, QString("Nothing plays"));
+        QCOMPARE(action(v, 0), QStringList());
+        f.set(1, "60", "foreground", song("goals/rock-the-rink", 5000, 95000));
+        f.set(1, "20", "background", QJsonObject{{"clip", "pause/organ"}});
+        s = f.state();
+        QVERIFY(faces(v)[0].gray);
+        QCOMPARE(faces(v)[0].sub, QString("Not set"));
+        f.set(1, "60", "then", QJsonObject{{"lane", "1-20"}, {"beat", 8}});
+        f.set(1, "60", "match", "ON");
+        s = f.state();
+        QVERIFY(!faces(v)[0].gray);
+        QCOMPARE(faces(v)[0].sub, QString("Beat · Break music"));
+        QCOMPARE(faces(v)[0].icon, QString("beat"));
+        QCOMPARE(action(v, 0), now({"PLAY 1-60 THEN"}));
+        f.set(1, "60", "match", "TEMPO");
+        s = f.state();
+        QCOMPARE(faces(v)[0].sub, QString("Fade · Break music"));
+        QCOMPARE(faces(v)[0].icon, QString("handover"));
+        QCOMPARE(standard(8, 4)[14].fn, QString("hand-over"));
+        QCOMPARE(standard(8, 4)[15].fn, QString("stop-now"));
+        QVERIFY(!standard(5, 3).contains("hand-over"));
+    }
+
     /// SD-03, SD-13, SD-18: slot lanes in the top row (by channel, the highest layer first), the sound-effect pads
     /// (PAD ON) in the bottom row.
     void lanesGoOnThePadsByRole() {

@@ -278,6 +278,53 @@ private slots:
         QCOMPARE(s.value("ingame/duck").toInt(), 35);
     }
 
+    /// DC-97: Hand over, the marks on the pads, and a song that begins a moment after it is told.
+    void handOver() {
+        QVERIFY(!game->handover().value("can").toBool());
+        QCOMPARE(game->handover().value("says").toString(), "No hand-over set");
+        QCOMPARE(game->pads()->get(0).value("then").toString(), "");
+        game->handOver(); // gray: nothing goes out
+        QJsonObject one = fake->channels["1"].toObject(), layers = one["layers"].toObject(), home = layers["60"].toObject();
+        home["then"] = QJsonObject{{"lane", "1-20"}, {"beat", 8}};
+        home["match"] = "ON";
+        layers["60"] = home;
+        one["layers"] = layers;
+        fake->channels["1"] = one;
+        const int events = game->events()->count();
+        fake->push("BEATS", R"({"layer":"1-60","match":"ON"})");
+        QVERIFY(QTest::qWaitFor([&] { return game->handover().value("can").toBool(); }, 2000));
+        QCOMPARE(game->events()->count(), events); // no event of the match
+        QCOMPARE(game->handover().value("says").toString(), "To Break music, on the beat");
+        const QVariantMap goal = game->pads()->get(0), rest = game->pads()->get(2);
+        QCOMPARE(goal.value("then").toString(), "Break music");
+        QCOMPARE(goal.value("beat").toBool(), true);
+        QCOMPARE(rest.value("addr").toString(), "1-20");
+        QCOMPARE(rest.value("label").toString(), "NEXT");
+        QVERIFY(!fake->commands().join('|').contains("THEN"));
+        game->handOver();
+        QVERIFY(gotCommand("PLAY 1-60 THEN"));
+        // it comes in later than it is told: its time stands still until then
+        layers["60"] = QJsonObject{{"name", "Home goal"}};
+        layers["20"] = QJsonObject{{"name", "Break music"}, {"foreground", QJsonObject{{"clip", "pause/breathe"}, {"position", 5000}, {"length", 60000}}}};
+        one["layers"] = layers;
+        fake->channels["1"] = one;
+        fake->push("PLAY", R"({"layer":"1-20","clip":"pause/breathe","position":5000,"length":60000,"in":1200})");
+        QVERIFY(QTest::qWaitFor([&] { return game->pads()->get(2).value("st") == "playing"; }, 1000));
+        QCOMPARE(game->position("1-20"), 5000);
+        QTest::qWait(300);
+        QCOMPARE(game->position("1-20"), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(game->position("1-20") > 5100, 2500);
+        QVERIFY(game->position("1-20") < 6500);
+    }
+
+    /// DC-97: what did not start with a shortcut, or has nothing to go over to, is said.
+    void whatDidNotStartIsSaid() {
+        fake->push("WARNING", R"({"message":"Horn did not start with Home goal: it has no song to play"})");
+        QTRY_COMPARE_WITH_TIMEOUT(game->warning(), "Horn did not start with Home goal: it has no song to play", 2000);
+        fake->push("WARNING", R"({"message":"Home goal has nothing to go over to: Break music has no song to play"})");
+        QTRY_COMPARE_WITH_TIMEOUT(game->warning(), "Home goal has nothing to go over to: Break music has no song to play", 2000);
+    }
+
     void aPressWithoutAReplyIsNotDeliveredAndGoesAgainWithItsId() {
         fake->hold = {"PLAY 1-50"};
         QSignalSpy nd(game, &RcpGame::undeliveredChanged);

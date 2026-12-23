@@ -31,6 +31,8 @@ QString iconPath(const QString &name) {
         {"pause", "M8 5v14M16 5v14"},
         {"play", "M7 5l12 7-12 7z"},
         {"shuffle", "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"},
+        {"handover", "M3 17c6 0 6-9 12-9h5M17 5l3 3-3 3M3 8c3 0 4.500 1.500 5.500 3"},
+        {"beat", "M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6"},
         {"auto", "M4 12a8 8 0 0 1 14-5.3M20 3v4.5h-4.5M20 12a8 8 0 0 1-14 5.3M4 21v-4.5h4.5"},
         // RCP's built-in lane icons (rcp/src/gametype.rs) that the set above lacks: the web screen's pictograms,
         // one path each; `net` is the goal, `puck`, `pause` and `whistle` are the deck's own
