@@ -1271,12 +1271,13 @@ impl Core {
                 if at.is_some_and(|n| n < 1 || n > last) {
                     return Err(403);
                 }
-                if addr.channel == PFL {
-                    self.lend(1.0, None, &mut fx);
-                }
                 let (seek, piece) = self.with_points(clip, *seek, *piece, *replace);
                 let mut cue = self.entry(*addr, clip, seek, *mix, piece)?;
                 let mut list = self.list(*addr)?;
+                // nothing is refused from here; a song that is listened to keeps its level
+                if addr.channel == PFL && self.lane(*addr)?.fg.is_none() {
+                    self.lend(1.0, None, &mut fx);
+                }
                 let n = at.unwrap_or(if *replace { 1 } else { len + 1 }) - 1;
                 if *replace && n < list.len() {
                     cue.place = list[n].place;
@@ -4762,6 +4763,17 @@ mod tests {
         let stop = Audio::Stop { lane: Addr::PLAYER, fade: 0 };
         assert_eq!(fx.audio, [stop, volume(1.0), Audio::Loudness { channel: PFL, target: None }, start]);
         assert!(c.channels[&1].lanes[&60].played.is_empty() && c.pfl.is_empty());
+        // The song listened to keeps its level when one is put after it, and a refused command changes nothing.
+        say(&mut c, "PLAY PFL goals/a LANE 1-60").unwrap();
+        assert!(say(&mut c, "LOADBG PFL goals/b SEEK 99999999 AUTO").is_err());
+        assert_eq!(c.lane(Addr::PLAYER).unwrap().volume, 0.5);
+        assert!(say(&mut c, "LOADBG PFL goals/b AUTO").unwrap().audio.is_empty());
+        assert_eq!(c.lane(Addr::PLAYER).unwrap().volume, 0.5);
+        say(&mut c, "CLEAR PFL").unwrap();
+        assert!(say(&mut c, "LOADBG PFL goals/b SEEK 99999999").is_err());
+        assert_eq!(c.lane(Addr::PLAYER).unwrap().volume, 0.5);
+        say(&mut c, "LOADBG PFL goals/b").unwrap();
+        assert_eq!(c.lane(Addr::PLAYER).unwrap().volume, 1.0);
     }
 
     /// RP-133: a server without `--sound` has its outputs `off`, and the headphones are not refused for it.
