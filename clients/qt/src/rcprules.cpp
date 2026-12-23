@@ -471,6 +471,8 @@ QString hearFade(const LaneSong &s) {
 }
 } // namespace
 
+bool goesOn(const QJsonObject &lane) { return lane.value("auto").toBool() && lane.value("then").toObject().isEmpty(); }
+
 QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place, qint64 from) {
     const QList<LaneSong> songs = laneSongs(lane);
     if (ear.isEmpty() || place < 1 || place > songs.size())
@@ -485,7 +487,7 @@ QStringList hearCommands(const QString &ear, const QJsonObject &lane, int place,
     // The rest of its mix; on a lane that plays on by itself what comes after it too, and with LOOP the songs before it: one
     // round, and no more than a few, as all are sent again when the line is moved (#227).
     constexpr qsizetype Most = 12;
-    const bool on = lane.value("auto").toBool();
+    const bool on = goesOn(lane);
     const qsizetype last = on && lane.value("loop").toBool() ? songs.size() + place - 1 : songs.size();
     for (qsizetype i = place; i < last && out.size() <= Most; ++i) {
         const LaneSong &s = songs[i % songs.size()];
@@ -504,7 +506,7 @@ QStringList hearJoinCommands(const QString &ear, const QJsonObject &lane, int pl
     if (ear.isEmpty() || place < 2 || place > songs.size())
         return {};
     const LaneSong &a = songs[place - 2], &b = songs[place - 1];
-    if ((!b.joined && !lane.value("auto").toBool()) || streamed(a) || streamed(b))
+    if ((!b.joined && !goesOn(lane)) || streamed(a) || streamed(b))
         return {};
     const qint64 mix = lane.value("mix").toInteger();
     const qint64 fade = !b.joined ? mix : b.e.value("delay").toInteger() > 0 ? a.e.value("fade").toInteger() : b.e.value("mix").toInteger();

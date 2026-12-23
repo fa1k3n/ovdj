@@ -142,6 +142,9 @@ QPair<QString, QString> presetIcon(const QString &name);
 /// then, such as "violet"; a lane's own colour is "#rrggbb"). An icon is a built-in name or SVG path data.
 QPair<QString, QString> lookOf(const QJsonObject &lane);
 
+/// AUTO plays the lane's next song when one ends; where a hand-over is set the other shortcut comes instead (#220).
+bool goesOn(const QJsonObject &lane);
+
 /// The songs of a lane in the order it plays them from the start (as GAMETYPE GET gives them): Played oldest first
 /// (st "x"), the song playing or paused or covered ("p"), the cue ("n"), what waits ("w"). `entry` is the song's
 /// place for MOVE and CLEAR (1 is the cue), 0 for a played or playing one.
