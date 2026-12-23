@@ -5,7 +5,7 @@ use crate::playlog::{Form, PlayLogOp, Wanted};
 use std::fmt;
 
 use crate::core::{Anchors, Curve, Shape, anchors};
-use crate::game::{DataAdapter, TimeAdapter};
+use crate::game::{DataAdapter, Format, Overtime, TimeAdapter, secs};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -302,6 +302,12 @@ pub enum MatchOp {
     Game(Option<String>),
     /// `MATCH GAMETIME OVR|OFF`: what feeds the game time (#191); None: nothing, only `MATCH SET`.
     GameTime(Option<TimeAdapter>),
+    /// `MATCH FORMAT`: how this game is played and every format there is (#289).
+    Formats,
+    /// `MATCH FORMAT USE "name"`, `… SAVE "name" PERIODS n LENGTH mm:ss …` (used too), `… REMOVE "name"`.
+    UseFormat(String),
+    SaveFormat(Format),
+    RemoveFormat(String),
     /// `MATCH MATCHDATA OVR|OFF`: what feeds the match data. `MATCH OVR ON|OFF` is the same.
     MatchData(Option<DataAdapter>),
     Roster,
@@ -609,7 +615,7 @@ impl Command {
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::Venue(op) => matches!(op, VenueOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
-                Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_)),
+                Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_) | MatchOp::Formats),
                 Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,
             }
@@ -1551,6 +1557,37 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
             [n] => MatchOp::Log(Some(num(n)? as usize)),
             _ => return Err(Refusal::Bad),
         },
+        "FORMAT" => match rest {
+            [] => MatchOp::Formats,
+            [w, name] if w.eq_ignore_ascii_case("USE") => MatchOp::UseFormat(name.clone()),
+            [w, name] if w.eq_ignore_ascii_case("REMOVE") => MatchOp::RemoveFormat(name.clone()),
+            [w, name, set @ ..] if w.eq_ignore_ascii_case("SAVE") => {
+                let mut f = Format { name: name.trim().into(), ..Format::default() };
+                let time = |s: &str| clock(s).map(|c| secs(&c));
+                // How many periods there are and how long is what a format is for: neither is guessed.
+                let (mut periods, mut length) = (false, false);
+                for kv in set.chunks(2) {
+                    let [k, v] = kv else { return Err(Refusal::Missing) };
+                    match k.to_ascii_uppercase().as_str() {
+                        "PERIODS" => (f.periods, periods) = (num(v)?.min(99) as u32, true),
+                        "LENGTH" => (f.length, length) = (time(v)?, true),
+                        "INTERMISSION" => f.intermission = time(v)?,
+                        "OVERTIME" if v.eq_ignore_ascii_case("NONE") => f.overtime = Overtime::None,
+                        "OVERTIME" if v.eq_ignore_ascii_case("OPEN") => f.overtime = Overtime::Open,
+                        "OVERTIME" => f.overtime = Overtime::Length(time(v)?),
+                        "SHOOTOUT" if v.eq_ignore_ascii_case("ON") => f.shootout = true,
+                        "SHOOTOUT" if v.eq_ignore_ascii_case("OFF") => f.shootout = false,
+                        _ => return Err(Refusal::Bad),
+                    }
+                }
+                if !(periods && length) {
+                    return Err(Refusal::Missing);
+                }
+                MatchOp::SaveFormat(f)
+            }
+            [w] if ["USE", "SAVE", "REMOVE"].iter().any(|k| w.eq_ignore_ascii_case(k)) => return Err(Refusal::Missing),
+            _ => return Err(Refusal::Bad),
+        },
         "GAMETIME" => match rest {
             [] => return Err(Refusal::Missing),
             [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::GameTime(Some(TimeAdapter::Ovr)),
@@ -2093,6 +2130,25 @@ mod tests {
         assert_eq!(net(&format!("NETWORK JOIN {}", "å".repeat(17))), Err(Refusal::Bad), "34 bytes");
         let shown = format!("{:?} {:?}", net("NETWORK JOIN Arena hemligt12"), net("NETWORK OWN Arena hemligt12"));
         assert!(!shown.contains("hemligt"), "no password in a log: {shown}");
+    }
+
+    /// Requirements: RP-151.
+    #[test]
+    fn the_game_format_commands() {
+        let p = |s: &str| parse(&format!("MATCH FORMAT{s}")).cmd;
+        assert_eq!((p(""), p(" use F14")), (Ok(Command::Match(MatchOp::Formats)), Ok(Command::Match(MatchOp::UseFormat("F14".into())))));
+        assert!(parse("MATCH FORMAT").cmd.unwrap().reads_only());
+        let f = Format { name: "U12 cup".into(), periods: 2, length: 900, intermission: 600, overtime: Overtime::Length(300), shootout: false };
+        assert_eq!(
+            p(" SAVE \"U12 cup\" PERIODS 2 LENGTH 15:00 INTERMISSION 10:00 OVERTIME 5:00 SHOOTOUT OFF"),
+            Ok(Command::Match(MatchOp::SaveFormat(f)))
+        );
+        for bad in [" F14", " SAVE x PERIODS two LENGTH 15:00", " SAVE x PERIODS 2 LENGTH 15", " SAVE x COLOR red", " USE a b"] {
+            assert_eq!(p(bad), Err(Refusal::Bad), "{bad}");
+        }
+        for short in [" USE", " SAVE", " SAVE x", " SAVE x PERIODS 2", " SAVE x PERIODS"] {
+            assert_eq!(p(short), Err(Refusal::Missing), "{short}");
+        }
     }
 
     /// Requirements: RP-141, RP-142.
