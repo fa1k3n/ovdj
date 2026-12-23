@@ -2656,6 +2656,7 @@ impl Core {
     /// The song a press of lane `a` starts: the first whose file is there (#217), on a LOOP lane also from the start again.
     fn next_up(&self, a: Addr) -> Option<String> {
         let lane = self.at(a)?;
+        lane.bg.as_ref()?; // cleared: nothing starts, whatever it played before
         let again = lane.played.iter().rev().filter(|_| lane.looping);
         lane.bg.iter().chain(&lane.waiting).chain(again).map(|c| &c.clip).find(|c| !self.gone(c)).cloned()
     }
@@ -4201,6 +4202,26 @@ mod tests {
         let (_, fx) = c.apply(&press(60), 60_000).unwrap();
         assert_eq!(fx.warnings, ["Home goal skipped c: it is not in the music folder"]);
         assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().map(|f| f.clip.as_str()), Some("goals/a"));
+    }
+
+    /// Requirements: RP-41 (#217): a lane that starts with another and was cleared has no song, though it plays its songs over again:
+    /// the other starts, and the screens are told.
+    #[test]
+    fn a_cleared_loop_lane_does_not_stop_the_press_it_goes_with() {
+        let mut c = core();
+        c.apply(&set_loop(20, false), 0).unwrap();
+        c.apply(&play("pause/p", 20), 0).unwrap();
+        c.tick(3_600_000);
+        let now = 3_600_000;
+        let lane = c.lane(at(20)).unwrap();
+        lane.looping = true;
+        assert!(lane.fg.is_none() && lane.bg.is_none() && !lane.played.is_empty(), "as a CLEAR leaves it");
+        c.lane(at(60)).unwrap().with = vec![at(20)];
+        c.apply(&load("goals/a", 60), now).unwrap();
+        let (_, fx) = c.apply(&press(60), now).unwrap();
+        assert!(names(&fx).contains(&"PLAY"), "{:?}", names(&fx));
+        assert_eq!(fx.warnings.len(), 1, "it says that the other has no song: {:?}", fx.warnings);
+        assert_eq!(c.running(now), [(at(60), 0)]);
     }
 
     /// A song's own level (#92): set, read, NONE back to 0 dB, to the audio edge, renamed with its file; a song unknown is 404.
