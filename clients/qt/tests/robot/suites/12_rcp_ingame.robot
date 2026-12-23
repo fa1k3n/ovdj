@@ -130,6 +130,26 @@ F1 To F8 Play The Pads And Esc Stops The Music
     Press Key    Escape    item=rcp-ingame
     RCP Log Should Contain    → STOP 1-30 MIX 800
 
+Esc Closes The Score Editor And Leaves The Music Alone
+    [Tags]    DC-24
+    # #216: what is open over the screen goes first, and only the next Esc is for the music
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Click    rcp-score
+    Should Be Visible    rcp-score-editor
+    Press Key    Escape    item=rcp-ingame
+    Should Not Be Visible    rcp-score-editor
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    # the same when the key is the window's
+    Click    rcp-score
+    Should Be Visible    rcp-score-editor
+    Press Key    Escape
+    Should Not Be Visible    rcp-score-editor
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    Press Key    Escape    item=rcp-ingame
+    RCP Log Should Contain    → STOP 1-60 MIX 800
+    Text Should Be    rcp-np-title    Nothing playing    timeout=5s
+
 Space Does What A Press Of The Playing Shortcut Does
     [Tags]    DC-69
     RCP Send    LANE SET 1-60 HOLD OFF
