@@ -15,7 +15,6 @@
 #include "rcpviews.h"
 #include "keyedmodel.h"
 #include "rcplog.h"
-#include "images.h"
 #include "settings.h"
 #include "streamdeck.h"
 #include "util.h"
@@ -126,7 +125,6 @@ int main(int argc, char **argv) {
     qmlRegisterUncreatableType<KeyedModel>("Puckspin.Core", 1, 0, "KeyedModel", "made by RcpGame");
 
     QQmlApplicationEngine qml;
-    qml.addImageProvider("cover", new CoverProvider);
     qml.addImageProvider("rcpart", new RcpArtProvider);
     qml.addImageProvider("rcpmark", new RcpMarkProvider);
     qml.addImageProvider("rcpcrest", new RcpCrestProvider);

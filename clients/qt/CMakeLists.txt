@@ -27,7 +27,6 @@ qt_policy(SET QTP0004 NEW)
 qt_add_library(puckspin_core STATIC
     src/settings.h src/settings.cpp
     src/util.h src/util.cpp
-    src/images.h src/images.cpp
     src/automation.h src/automation.cpp
     src/spotifycatcher.h src/spotifycatcher.cpp
     src/rcpline.h src/rcpline.cpp
