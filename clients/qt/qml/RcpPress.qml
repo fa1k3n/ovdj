@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // What every pressable element of the RCP In-game screen has (DC-26, DC-29): a tap goes to the element itself and
 // nothing inside it, a press scales it a little, a refused press flashes red, and a press with no reply in 3 s shows

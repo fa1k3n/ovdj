@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The colour at the left end of a lane in the Set list; it glows while the lane plays for the arena (#138).
 Item {

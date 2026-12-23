@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The skin's tokens (skins.json), for every view.
 QtObject {

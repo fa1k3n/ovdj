@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // Planning (#98): every pad's mixes in play order, as covers. One frame is what one press plays: a song, or songs that
 // follow each other by themselves, their covers overlapping. A frame is dragged as one, to another place or another

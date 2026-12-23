@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // One of a lane's switches (plays on by itself, shuffle, repeat, what Stop does), in the Set list's covers and its timeline alike (#151).
 Rectangle {

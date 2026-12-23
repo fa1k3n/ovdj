@@ -3,13 +3,13 @@ Documentation     The operator's headphones (#90): a server with a PFL bus (#215
 ...               goes to a lane of the arena.
 Resource          ../resources/common.resource
 Suite Setup       Start With Headphones
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start With Headphones
     Give The Venue Headphones
-    Start Puckspin
+    Start OV DJ Desktop
     RCP Send    LOADBG 1-60 goals/rock-the-rink SEEK 5000
     RCP Send    LOADBG 1-40 goals/rock-the-rink
     RCP Send    LOADBG 1-40 pause/organ-loop AUTO MIX 2000

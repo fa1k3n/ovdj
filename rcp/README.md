@@ -1,4 +1,4 @@
-# ovdj
+# ovdj-engine
 
 The Rink Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text protocol. The spec is the
 "Rink Control Protocol (RCP) specification" doc.
@@ -23,7 +23,7 @@ The Rink Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text prot
 - `src/watch.rs`: one more screen and an ear in every session file (#160). The screen goes by the events alone; after every
   line it, what the audio instructions make sound and the server's state must agree, and `restart` must keep the lanes.
   `tests/long_games.rs` plays whole games of made-up commands from two desks that way, the same ones every time; others with
-  `GAMES=1500 SEED=1000 cargo test --release -p ovdj --test long_games`. A failure is shown as the fewest lines that still fail.
+  `GAMES=1500 SEED=1000 cargo test --release -p ovdj-engine --test long_games`. A failure is shown as the fewest lines that still fail.
 - `src/sound.rs`: the sound edge. It carries out the core's audio instructions: a voice per lane, fades as gain
   ramps, pause and resume with fades, duck × lane volume × master volume. Clip names go to files through `Locate`
   (the media scanner's index, or `Folder` in the tests). The device is behind a trait: rodio with feature `sound`,
@@ -43,17 +43,17 @@ The Rink Control Protocol (RCP) core, draft 0.1: a CasparCG/AMCP-style text prot
 
 Try it by hand (fake audio, demo clips; the venue from `default.example.toml`, channels 1 and 2 with no lanes):
 
-    cargo run -p ovdj --features server -- --config rcp/default.example.toml
+    cargo run -p ovdj-engine --features server -- --config rcp/default.example.toml
     # then: nc 127.0.0.1 5270, or a WebSocket to ws://127.0.0.1:5271/rcp, and add lanes:
     # LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON
 
 With sound, the clips being the files in the media folder (`goals/a` is `DIR/goals/a.mp3`; see below):
 
-    cargo run -p ovdj --features server,sound -- --sound --media DIR
+    cargo run -p ovdj-engine --features server,sound -- --sound --media DIR
 
 Following a game on OVR (feature `ovr`; find the game's id on `/GamesByDate/YYYY-MM-DD/ByTime/15`):
 
-    cargo run -p ovdj --features ovr -- --ovr --game 1198283
+    cargo run -p ovdj-engine --features ovr -- --ovr --game 1198283
 
 `--ovr` takes the game time and the match data from OVR, as `[gametime.ovr]` and `[matchdata.ovr]` in `default.toml` do, at
 the first start only (no saved state yet); after that the server keeps what was last set with `MATCH GAMETIME` and
@@ -65,7 +65,7 @@ Options: `--config FILE`, `--media DIR`, `--data DIR`, `--listen ADDR:PORT`, `--
 A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's files, so `http://host:5271/` is
 `DIR/index.html` while `ws://host:5271/rcp` stays RCP:
 
-    cargo run -p ovdj --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
+    cargo run -p ovdj-engine --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
 A screen on another computer must then be paired once: the server prints a PIN in its log (see "Pairing").
 
@@ -74,10 +74,10 @@ The state and the sessions are kept in the data folder (`--data DIR`, default `$
 With Spotify (feature `spotify`; the login is kept in DATA/spotify, DATA being
 `~/.local/share/ovdj`, `--data` or the config's data path):
 
-    cargo run -p ovdj --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
-    cargo run -p ovdj --features spotify -- --spotify-sim                                 # simulated, no sound
+    cargo run -p ovdj-engine --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
+    cargo run -p ovdj-engine --features spotify -- --spotify-sim                                 # simulated, no sound
 
-Don't run two ovdj with Spotify on one computer: they would share the login folder, the player's browser
+Don't run two ovdj-engine with Spotify on one computer: they would share the login folder, the player's browser
 profile, the `ovdj_spotify` sink and 127.0.0.1:8898, and each stops the other's browser at start.
 
 Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
@@ -284,7 +284,7 @@ id = 2
 output = "default"     # one output: the same as outputs = [{ name = "default" }]
 ```
 
-- **Names.** `default` is the system's default output. Any other is a device as `ovdj --list-outputs`
+- **Names.** `default` is the system's default output. Any other is a device as `ovdj-engine --list-outputs`
   prints it: its id (first, stable over reboots and re-plugging: use this one) or its description in brackets
   (`Scarlett 2i2 USB`; the server keeps the id it stands for). The list comes from the sound server (PipeWire or
   PulseAudio, through cpal's PulseAudio host), so a connected Bluetooth speaker is there (`bluez_output.…`); on a
@@ -343,7 +343,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   `rcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
 - **A screen on another computer pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
   pairing, and prints it in its log while it listens beyond loopback; a trusted or paired screen shows it too
-  (the web screen's corner menu ⋯, "Pair another screen"; Puckspin's Setup › Server). The new screen shows "Pair this screen", the operator
+  (the web screen's corner menu ⋯, "Pair another screen"; OV DJ Desktop's Setup › Server). The new screen shows "Pair this screen", the operator
   types the PIN and a name, and the screen gets a token that it keeps (the web screen in `localStorage`) and
   sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
   PIN cannot be guessed.
@@ -1203,5 +1203,5 @@ The server closes a connection that sends nothing for 15 s. Add a Companion trig
 this, and show the lanes' state on the buttons; until then Companion sends and does not show.
 
 
-**Web files.** `ovdj --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
+**Web files.** `ovdj-engine --web DIR` serves DIR as static files on the WebSocket port (`/` is DIR/index.html);
 `/rcp` stays the WebSocket.

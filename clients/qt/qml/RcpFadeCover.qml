@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A cover that crossfades with the sound: when the next song comes in over a MIX, its cover does so over the same time.
 Item {

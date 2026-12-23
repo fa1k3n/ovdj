@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
-import Puckspin.Core
+import Ovdj.Core
 
 // Setup, in tabs (#140, DC-85): a few panels that belong together in each. Server: where the RCP server is. Sound: equally loud songs
 // (#109), the music's level during announcements (#108), a lost output (#60). Game: what feeds the match (#77, #191). Venues: a venue's songs, saved for
@@ -122,7 +122,7 @@ Item {
                     Btn { id: pairBtn; objectName: "pair-go"; height: 40; kind: "acc"; text: qsTr("Pair"); onClicked: Rcp.pair(pin.text) } }
                 Txt { objectName: "pair-error"; visible: Rcp.access === "none" && text !== ""; px: 13; color: Rink.danger; text: Rcp.pairError }
                 Txt { visible: Rcp.access === "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("The PIN is on a screen that is paired already: here in Puckspin, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.") }
+                      text: qsTr("The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.").arg(Names.desktop) }
                 Row { visible: Rcp.access !== "none"; spacing: 8
                     Btn { objectName: "pair-show"; visible: Rcp.access === "full"; height: 32; text: Rcp.pin.minutes ? qsTr("Hide the PIN") : qsTr("Pair another screen")
                           onClicked: Rcp.pin.minutes ? Rcp.hidePin() : Rcp.askPin() }
@@ -488,8 +488,8 @@ Item {
                         Repeater {
                             model: parent.parent.on ? [] : [
                                 qsTr("Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena."),
-                                qsTr("Its rules do not let an app mix or overlap its songs with other sound. Puckspin's crossfades and sound effects do that."),
-                                qsTr("Its rules do not let an app analyse its songs. Puckspin's picture of the sound may count as that."),
+                                qsTr("Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.").arg(Names.product),
+                                qsTr("Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.").arg(Names.product),
                                 qsTr("Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.")]
                             Txt { required property string modelData; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 3; px: 13; color: Rink.ink; text: "•  " + modelData }
                         }
@@ -508,7 +508,7 @@ Item {
                     width: parent.width; spacing: 6
                     visible: v.sp.state === "login"
                     Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                          text: qsTr("When the browser runs on another computer than both Puckspin and the server, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login") }
+                          text: qsTr("When the browser runs on another computer than both %2 and the server, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login").arg(Names.desktop) }
                     Row { width: parent.width; spacing: 8
                         Field { id: paste; objectName: "spotify-paste"; width: parent.width - pasteBtn.width - 8; placeholderText: (v.sp.redirect || "") + "?code=…"; onAccepted: pasteBtn.clicked() }
                         Btn { id: pasteBtn; objectName: "spotify-paste-done"; height: 40; text: qsTr("Done"); enabled: paste.text.trim() !== ""
@@ -594,7 +594,7 @@ Item {
             }
         }
         }
-        Txt { text: qsTr("Puckspin %1 · GPL-3.0").arg(Qt.application.version); px: 12; color: Rink.mute }
+        Txt { text: qsTr("%1 %2 · GPL-3.0").arg(Names.desktop).arg(Qt.application.version); px: 12; color: Rink.mute }
     }
     }
 }

@@ -30,4 +30,4 @@ Verification so far:
 - SE-17: the engine's tests in `engine/src/game.rs` and `engine/src/server.rs`, and the Robot test tagged SE-17 (it kills the engine and starts it again).
 - The rest was demonstrated on a Fedora 45 machine on 2026-12-19 with two browser controllers: SE-03 to SE-10, SE-12, SE-14 and SE-16 (an away team named `<img src=x onerror=…>` showed as text).
 - Those browser checks were one-off scripts and are not in the repository, so the rows stay Implemented rather than Verified.
-- 2026-12-21 (#23): the engine and its tests are gone; the lines above refer to the removed engine. SE-16 is now checked by the Robot test "Team Names Are Shown As Text" in `clients/qt/tests/robot/suites/15_rcp_desktop.robot`, against a real `ovdj`.
+- 2026-12-21 (#23): the engine and its tests are gone; the lines above refer to the removed engine. SE-16 is now checked by the Robot test "Team Names Are Shown As Text" in `clients/qt/tests/robot/suites/15_rcp_desktop.robot`, against a real `ovdj-engine`.

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // The song list (#134), Media's and the Set list's: the songs of the music folder and the Spotify tracks known, found by
 // every word typed or by a link; as a plain list, with covers, or as a grid of covers; filtered and sorted. Each song has

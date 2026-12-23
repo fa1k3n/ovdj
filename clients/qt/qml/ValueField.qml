@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A value with its name over it, that is typed: Return or a click elsewhere takes it, Esc leaves it as it was; the arrow
 // keys up and down move it a step, ten with Shift.

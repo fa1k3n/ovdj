@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // Sessions on RCP (#23) (DC-40): save, save as, load, load as a new game and delete the
 // server's sessions. The teams are set here by hand for a game OVR does not report (#77); while

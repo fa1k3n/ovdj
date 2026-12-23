@@ -1,4 +1,4 @@
-"""Installs Puckspin and OV DJ with their installer, starts both and looks at them, and removes them again (#143, #144).
+"""Installs OV DJ Desktop and OV DJ Engine with their installer, starts both and looks at them, and removes them again (#143, #144).
 
     python check.py INSTALLER OUT [SERVER_COMMAND...]
 
@@ -19,12 +19,12 @@ RCP, AUTO = 15270, 15299
 installer, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
 root = pathlib.Path(__file__).resolve().parents[2]
 server = sys.argv[3:] or ["node", str(root / "clients/rcp-web/dev/fake.mjs"), "--port", "15271", "--tcp", str(RCP)]
-app = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/Puckspin"
-settings = pathlib.Path(os.environ["APPDATA"]) / "puckspin/desktop.ini"
+app = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/OV DJ"
+settings = pathlib.Path(os.environ["APPDATA"]) / "ovdj-desktop/desktop.ini"
 box = app / "ovdj"
 kept = pathlib.Path(os.environ["APPDATA"]) / "ovdj"
-autostart = pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/OV DJ.lnk"
-start_menu = pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Puckspin.lnk"
+autostart = pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/OV DJ Engine.lnk"
+start_menu = pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/OV DJ Desktop.lnk"
 out.mkdir(parents=True, exist_ok=True)
 
 
@@ -46,7 +46,7 @@ def silent(*cmd):
 
 
 silent(installer, "/CURRENTUSER")
-for f in (app / "puckspin.exe", app / "vcruntime140.dll", app / "LICENSE.txt", start_menu, box / "ovdj.exe", box / "ovdj-tray.exe", box / "web/index.html", autostart):
+for f in (app / "ovdj-desktop.exe", app / "vcruntime140.dll", app / "LICENSE.txt", start_menu, box / "ovdj-engine.exe", box / "ovdj-tray.exe", box / "web/index.html", autostart):
     assert f.exists(), f
 print("ok it installs, without an administrator")
 
@@ -54,12 +54,12 @@ print("ok it installs, without an administrator")
 clean = {k: v for k, v in os.environ.items() if not k.upper().startswith("QT")}
 clean["PATH"] = os.pathsep.join(os.path.join(os.environ["SystemRoot"], d) for d in ("System32", ""))
 srv = subprocess.Popen(server)
-log = open(out / "puckspin.log", "w")
+log = open(out / "desktop.log", "w")
 desk = None
 try:
     until("the server", lambda: socket.create_connection(("127.0.0.1", RCP), 1))
     began = time.time()
-    desk = subprocess.Popen([app / "puckspin.exe", "--automation", str(AUTO), "--rcp", f"127.0.0.1:{RCP}"], env=clean, stdout=log, stderr=log)
+    desk = subprocess.Popen([app / "ovdj-desktop.exe", "--automation", str(AUTO), "--rcp", f"127.0.0.1:{RCP}"], env=clean, stdout=log, stderr=log)
     conn = until("the desk", lambda: socket.create_connection(("127.0.0.1", AUTO), 1), 60)
     conn.settimeout(30)
     lines = conn.makefile("rw", encoding="utf-8")
@@ -93,9 +93,9 @@ finally:
         desk.kill()
     srv.kill()
     log.close()
-    print((out / "puckspin.log").read_text(errors="replace"))
+    print((out / "desktop.log").read_text(errors="replace"))
 
-assert (pathlib.Path.home() / "Documents/Puckspin").exists(), "the presets"
+assert (pathlib.Path.home() / "Documents/OV DJ").exists(), "the presets"
 
 
 class Rcp:
@@ -113,8 +113,8 @@ class Rcp:
 
 
 def pids():
-    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq ovdj.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
-    return [int(l.split('","')[1]) for l in out.splitlines() if l.startswith('"ovdj.exe"')]
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq ovdj-engine.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+    return [int(l.split('","')[1]) for l in out.splitlines() if l.startswith('"ovdj-engine.exe"')]
 
 
 def tray_window():
@@ -132,7 +132,7 @@ try:
     subprocess.Popen([box / "ovdj-tray.exe"], env=clean)
     r = until("the box", Rcp)
     page = urllib.request.urlopen("http://127.0.0.1:5271/", timeout=5).read().decode()
-    assert "Puckspin" in page
+    assert "names.js" in page
     assert r.ask('LANE ADD 1-10 "Break music"')[0].startswith("20"), "a lane"
     info = json.loads(r.ask("INFO")[1])
     print("the outputs:", [c["outputs"] for c in info["channels"].values()], "; Spotify:", info["streaming"]["spotify"].get("text"))
@@ -157,8 +157,8 @@ settings.parent.mkdir(exist_ok=True)
 settings.touch()
 silent(installer, "/CURRENTUSER")  # an update over it
 silent(app / "unins000.exe")
-until("the programs gone", lambda: not (app / "puckspin.exe").exists() and not (box / "ovdj.exe").exists())
+until("the programs gone", lambda: not (app / "ovdj-desktop.exe").exists() and not (box / "ovdj-engine.exe").exists())
 assert not pids() and not autostart.exists()
 assert not start_menu.exists()
-assert (kept / "rcp-state.json").exists() and settings.exists() and (pathlib.Path.home() / "Documents/Puckspin").exists(), "the user's own files are gone"
+assert (kept / "rcp-state.json").exists() and settings.exists() and (pathlib.Path.home() / "Documents/OV DJ").exists(), "the user's own files are gone"
 print("ok it is updated and removed, and the settings and presets stay")

@@ -8,7 +8,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-/// Answers as ovdj does; `says` has what a command gets.
+/// Answers as ovdj-engine does; `says` has what a command gets.
 class FakeAdmin : public QObject {
     Q_OBJECT
 public:
