@@ -806,7 +806,7 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
         const QString addr = b.value("layer").toString();
         if (const int fade = b.value("fade").toInt(); fade > 0) {
             m_leaving[addr] = {b.value("clip").toString(), nowMs() + fade, fill(addr)};
-            QTimer::singleShot(fade + 20, this, &RcpGame::rebuild);
+            QTimer::singleShot(fade + 20, Qt::PreciseTimer, this, &RcpGame::rebuild); // the usual one may come 5 % early, and the shortcut then said PLAYING on
         } else {
             m_leaving.remove(addr);
         }
