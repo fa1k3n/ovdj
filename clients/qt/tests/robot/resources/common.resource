@@ -1,9 +1,10 @@
 *** Settings ***
-Documentation     Starting and stopping Puckspin for a suite: a fresh RCP server with its demo clips and the desktop client.
-Library           ../Puckspin.py
+Variables         names.py
+Documentation     Starting and stopping OV DJ Desktop for a suite: a fresh RCP server with its demo clips and the desktop client.
+Library           ../OvdjDesktop.py
 
 *** Keywords ***
-Start Puckspin
+Start OV DJ Desktop
     [Arguments]    @{server}
     Start RCP Server    @{server}
     Start Client    --rcp-terminal
@@ -11,7 +12,7 @@ Start Puckspin
     Resize Window    1366    768
     Should Be Visible    rcp-ingame
 
-Stop Puckspin
+Stop OV DJ Desktop
     Stop Everything
 
 Screenshot If Failed

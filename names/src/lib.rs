@@ -1,0 +1,9 @@
+//! The names people see (#254). They are written once, in `clients/rcp-web/names.js`. What programs read (RCP's own words,
+//! packages, services, folders, a kit's Wi-Fi) does not use them, and stays when they change.
+
+/// The product, such as in "Connecting to …".
+pub const PRODUCT: &str = env!("OVDJ_PRODUCT");
+/// The product, written out.
+pub const LONG_NAME: &str = env!("OVDJ_LONG_NAME");
+/// What this is on a computer: the server with everything it plays.
+pub const ENGINE: &str = concat!(env!("OVDJ_PRODUCT"), " Engine");

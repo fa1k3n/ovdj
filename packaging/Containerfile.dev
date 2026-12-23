@@ -1,5 +1,5 @@
-# The build environment of Puckspin for one Fedora release, for packaging/laptop-build.sh.
+# The build environment of OV DJ for one Fedora release, for packaging/laptop-build.sh.
 ARG release=44
 FROM registry.fedoraproject.org/fedora:${release}
-COPY puckspin.spec /tmp/puckspin.spec
-RUN dnf -y -q install rpm-build dnf-plugins-core binutils && dnf -y -q builddep /tmp/puckspin.spec && dnf clean all
+COPY ovdj.spec /tmp/ovdj.spec
+RUN dnf -y -q install rpm-build dnf-plugins-core binutils && dnf -y -q builddep /tmp/ovdj.spec && dnf clean all

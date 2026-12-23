@@ -1,0 +1,9 @@
+[package]
+name = "ovdj-names"
+version = "0.1.0"
+edition = "2024"
+description = "The names people see, from clients/rcp-web/names.js"
+license = "GPL-3.0-only"
+
+[lints]
+workspace = true

@@ -478,7 +478,7 @@ mod tests {
     }
 
     /// Not a check: the kit's sample songs (`packaging/kit/samples.py DIR`), whose tempo and bars are known.
-    /// `KIT=DIR/music cargo test -p ovdj --lib --features server,sound the_kits_songs -- --ignored --nocapture`
+    /// `KIT=DIR/music cargo test -p ovdj-engine --lib --features server,sound the_kits_songs -- --ignored --nocapture`
     #[test]
     #[ignore = "needs the kit's songs"]
     fn the_kits_songs() {

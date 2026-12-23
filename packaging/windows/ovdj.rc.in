@@ -1,5 +1,5 @@
 #include <windows.h>
-IDI_ICON1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/../../packaging/windows/puckspin.ico"
+IDI_ICON1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/../../packaging/windows/ovdj.ico"
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
 PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
@@ -10,11 +10,11 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "FileDescription", "Puckspin"
+            VALUE "FileDescription", "@OVDJ_PRODUCT@ Desktop"
             VALUE "FileVersion", "@PROJECT_VERSION@"
-            VALUE "ProductName", "Puckspin"
+            VALUE "ProductName", "@OVDJ_PRODUCT@ Desktop"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
-            VALUE "OriginalFilename", "puckspin.exe"
+            VALUE "OriginalFilename", "ovdj-desktop.exe"
         END
     END
     BLOCK "VarFileInfo"

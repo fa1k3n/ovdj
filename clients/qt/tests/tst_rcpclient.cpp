@@ -15,7 +15,7 @@
 
 static const char *State = R"({"seq":0,"rev":3,"channels":{"1":{"mastervolume":1.0,"duck":1.0,"curve":"SQUARE","layers":{"20":{"name":"Break music","resume":true},"60":{"name":"Home goal","resume":false}}},"2":{"layers":{"10":{"name":"Crowd SFX","resume":false}}}},"match":{"score":{"home":0,"away":0},"events":[{"id":"0724-goal-TBY","type":"goal"}]},"session":{"name":null,"modified":false},"warning":null})";
 
-/// Answers as ovdj does, with what a test sets; `hold` keeps replies back until release().
+/// Answers as ovdj-engine does, with what a test sets; `hold` keeps replies back until release().
 class FakeRcp : public QObject {
     Q_OBJECT
 public:
@@ -413,7 +413,7 @@ private slots:
         fake->lines.clear();
         fake->pin = "654321";
         QTemporaryDir dir;
-        const QString file = dir.filePath("puckspin/paired.json");
+        const QString file = dir.filePath("ovdj-desktop/paired.json");
         const auto start = [&] {
             client = new RcpClient;
             client->setName("desktop-test");

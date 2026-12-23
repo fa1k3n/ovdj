@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Puckspin.Core
+import Ovdj.Core
 
 // The lane another goes over to (#220): an arrow and its name, with the sign of a beat when the songs meet on it. `bare`: the
 // sign alone, among a lane's switches; under the mouse it says all.

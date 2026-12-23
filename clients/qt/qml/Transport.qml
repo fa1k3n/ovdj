@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The buttons that play the set list's chosen lane, the same in both its views (#164).
 Row {

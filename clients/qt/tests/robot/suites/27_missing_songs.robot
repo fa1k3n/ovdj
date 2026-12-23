@@ -3,14 +3,14 @@ Documentation     A song whose file is taken out of the music folder (#217): the
 Library           OperatingSystem
 Resource          ../resources/common.resource
 Suite Setup       Start With Two Songs
-Suite Teardown    Stop Puckspin
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start With Two Songs
     ${music}=    Make Venue Music Folder
     Set Suite Variable    ${MUSIC}    ${music}
-    Start Puckspin    --media    ${music}
+    Start OV DJ Desktop    --media    ${music}
     RCP Send    LOADBG 1-60 club/blue-line
     RCP Send    LOADBG 1-60 club/red-line
     RCP Send    LOADBG 1-50 club/blue-line

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Dialogs
-import Puckspin.Core
+import Ovdj.Core
 
 // Setup › Admin (#232; design/ux/232-saved.png), only on an admin's screen: every song the arena heard, saved for the reports to STIM
 // and SAMI; whether that list was changed; a private session; and who else may see this.

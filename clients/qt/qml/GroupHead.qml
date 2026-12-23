@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // The heading of a group of lanes (#264), and the button that adds one to it.
 Item {

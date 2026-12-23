@@ -1,8 +1,8 @@
 *** Settings ***
 Documentation     Setup › Admin (#232): the list of what was played, the check of it and a private session, only on an admin's screen.
 Resource          ../resources/common.resource
-Suite Setup       Start Puckspin
-Suite Teardown    Stop Puckspin
+Suite Setup       Start OV DJ Desktop
+Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Test Cases ***

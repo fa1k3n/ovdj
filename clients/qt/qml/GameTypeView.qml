@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Dialogs
-import Puckspin.Core
+import Ovdj.Core
 
 // Game type (#49, #65, #88): the pads of a game and the songs loaded on them, as a file on this computer (a preset,
 // such as "F14 - Brinken"). One Load button lists the presets; Save and Save as write them. Left: the pads and the

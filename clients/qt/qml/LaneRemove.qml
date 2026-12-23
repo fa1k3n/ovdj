@@ -1,5 +1,5 @@
 import QtQuick
-import Puckspin.Core
+import Ovdj.Core
 
 // A lane was dropped in the bin (#170): over the page, whether it is to go. Keep has the focus; Esc and a click beside the
 // question keep it too, and Esc then does not stop the music.
