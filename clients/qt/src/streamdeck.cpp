@@ -62,7 +62,8 @@ void StreamDeck::setEnabled(bool on) {
         m_shown.clear();
         // a deck unplugged never says its key went up
         announceUp();
-        m_listening = false;
+        if (std::exchange(m_listening, false)) // the key is not there to be let go
+            m_game->holdListening(false);
         emit changed();
         emit gridChanged();
     });
@@ -80,7 +81,8 @@ void StreamDeck::stop() {
     if (!m_device)
         return;
     announceUp();
-    m_listening = false;
+    if (std::exchange(m_listening, false)) // the key is not there to be let go
+        m_game->holdListening(false);
     m_rcp->flush();
     // the keys go blank first, so the deck does not show a stale state
     const QImage blank = Deck::image(Deck::Face{}, m_settings->deckSkin());
@@ -120,7 +122,7 @@ Deck::View StreamDeck::view(const Deck::State &st) const {
     const QVariantMap ears = m_game->headphones();
     v.ears = !ears.isEmpty();
     v.talks = m_game->talkReady();
-    v.listening = m_listening;
+    v.listening = m_game->listening();
     v.heard = ears.value("from").toString();
     v.hearing = !ears.value("clip").toString().isEmpty();
     return v;
@@ -270,9 +272,9 @@ void StreamDeck::key(int key, bool down) {
         // held: the shortcuts are listened to; pressed alone: silence again
         if (!down && m_listening && !m_listened && v.hearing)
             m_game->stopHearing();
-        m_listening = down && v.ears;
+        m_listening = m_game->holdListening(down);
         m_listened = false;
-    } else if (const QString pad = m_listening ? Deck::pads(st, v.layout()).value(at) : QString(); !pad.isEmpty()) {
+    } else if (const QString pad = m_game->listening() ? Deck::pads(st, v.layout()).value(at) : QString(); !pad.isEmpty()) {
         if (down) {
             m_listened = true;
             m_game->hearPad(pad);

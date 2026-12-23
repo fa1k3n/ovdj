@@ -565,6 +565,7 @@ Item {
                             LaneMode { id: mixed; addr: row.s.addr; objectName: row.objectName + "-shuffle"; flag: "SHUFFLE"; on: !!row.s.shuffle; icon: "shuffle" }
                             LaneMode { id: again; addr: row.s.addr; objectName: row.objectName + "-loop"; flag: "LOOP"; on: !!row.s.loop; icon: "loop" }
                             LaneMode { id: kept; addr: row.s.addr; objectName: row.objectName + "-hold"; flag: "HOLD"; on: !!row.s.hold; icon: "carry" }
+                            LanePfl { addr: row.s.addr; objectName: row.objectName + "-pfl" }
                         }
                     }
                     // the lower edge: every lane's height

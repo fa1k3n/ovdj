@@ -53,6 +53,14 @@ Window {
         onLoaded: item.forceActiveFocus()
     }
 
+    // while the headphones button is on (#215): over every view, and it takes no press
+    Rectangle {
+        objectName: "listening-tint"
+        visible: RcpGame.listening
+        anchors.fill: parent; z: 101
+        color: Qt.alpha(RcpLook.pfl, .13); border.width: 6; border.color: RcpLook.pfl
+    }
+
     Connections { target: RcpViews; function onToast(text) { toast.show(text) } }
     Connections { target: GameTypes; function onToast(text) { toast.show(text) } }
     Connections { target: Venues; function onToast(text) { toast.show(text) } }
@@ -67,7 +75,7 @@ Window {
             const f = win.activeFocusItem
             if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
-            else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
+            else if (e.key === Qt.Key_Escape) { const shows = rcpScreen.item || frame.item; if (!shows || !shows.bar.escaped()) RcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
             else if (e.key === Qt.Key_Space) { if (win.view === "tracks" || win.view === "planning") { if (!e.isAutoRepeat) page.item.space() } else RcpGame.space(); e.accepted = true }
         }
@@ -80,6 +88,7 @@ Window {
             active: win.view !== "in-game"
             sourceComponent: Component {
                 Item {
+                    property alias bar: top
                     RcpTopBar { id: top; width: parent.width }
                     RcpNav { y: top.height; height: parent.height - y; view: win.view; onGo: (v) => win.go(v) }
                 }

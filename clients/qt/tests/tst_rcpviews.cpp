@@ -230,12 +230,20 @@ private slots:
         QCOMPARE(after([&] { game->hearPad("1-20"); }, 3).size(), 3);
         QCOMPARE(after([&] { views->stopPreview("1-20"); }, 1), QStringList({"CLEAR PFL"}));
 
-        // the Set list's Play and Media's
+        // the Set list's Play while the headphones button is on (#215), and Media's always
+        game->setListening(true);
+        QVERIFY(game->listening());
         QCOMPARE(after([&] { views->listen("1-20", 3, 4.5); }, 3), QStringList({"CLEAR PFL", "LOADBG PFL pause/organ SEEK 4500", "PLAY PFL"}));
         QCOMPARE(after([&] { views->playFrom("PFL", "own/horn", 2); }, 1), QStringList({"PLAY PFL own/horn SEEK 2000"}));
         // a pad that plays and has nothing after it: that song. A sound effect: its sound
         QCOMPARE(after([&] { game->hearPad("1-60"); }, 3)[1], "LOADBG PFL goals/rock-the-rink SEEK 0");
         QCOMPARE(after([&] { game->hearPad("2-20"); }, 1), QStringList({"PLAY PFL sfx/goal-horn LANE 2-20"}));
+
+        // a shortcut pressed, by hand or by its F key, and Space: never the arena
+        QCOMPARE(after([&] { game->tapPreset("2-20"); }, 1), QStringList({"PLAY PFL sfx/goal-horn LANE 2-20"}));
+        QCOMPARE(after([&] { game->tapPad("1-60"); }, 3)[1], "LOADBG PFL goals/rock-the-rink SEEK 0");
+        QCOMPARE(after([&] { game->space(); }, 1).first(), "CLEAR PFL");
+        game->setListening(false);
 
         // the songs of a lane that goes on by itself
         QVERIFY(game->canHearJoin("1-20", 3) && !game->canHearJoin("1-20", 5));
@@ -253,6 +261,42 @@ private slots:
         QCOMPARE(game->channels().keys(), QStringList({"1", "2"}));
         for (const QString &c : fake->commands())
             QVERIFY2(!c.startsWith("PLAY 1-") && !c.startsWith("LOADBG 1-") && !c.startsWith("CLEAR 1-") && !c.startsWith("STOP"), qPrintable(c));
+    }
+
+    /// DC-86, DC-96: with the button off a press plays for the arena, headphones or not; PFL is the server's to say, and
+    /// without headphones there is neither.
+    void theHeadphonesButtonAndPfl() {
+        game->setListening(true);
+        QVERIFY(!game->listening()); // none
+        phones();
+        QTRY_VERIFY(!game->headphones().isEmpty());
+        game->setPfl("1-20", true);
+        QVERIFY(gotCommand("MIXER 1-20 PFL ON"));
+        push("MIXER", R"({"seq":2,"channel":1,"layer":"1-20","property":"PFL","on":true})");
+        QTRY_COMPARE(game->headphones().value("lanes").toStringList(), QStringList("1-20"));
+        push("MIXER", R"({"seq":3,"channel":1,"layer":"1-20","property":"PFL","on":false})");
+        QTRY_VERIFY(game->headphones().value("lanes").toStringList().isEmpty());
+        // a song in the headphones, the button off: its line moved keeps it there
+        game->hearPad("1-20");
+        phones("pause/breathe", 20000);
+        QTRY_COMPARE(game->headphones().value("from").toString(), QString("1-20"));
+        QVERIFY(!game->listening());
+        views->listen("1-20", 3, 4.5);
+        QVERIFY(gotCommand("LOADBG PFL pause/organ SEEK 4500"));
+        QVERIFY(fake->commands().filter("PLAY 1-20").isEmpty());
+        phones();
+        QTRY_VERIFY(game->headphones().value("clip").toString().isEmpty());
+        views->listen("1-20", 3, 4.5);
+        QVERIFY(gotCommand("PLAY 1-20 PREVIEW PLAN 3 SEEK 4500")); // the arena hears it (DC-75)
+        game->setListening(true);
+        QVERIFY(game->listening());
+        QSignalSpy said(game, &RcpGame::toast);
+        push("WARNING", R"({"seq":4,"message":"Listening ended: nobody hears the headphones: no output of theirs is there"})");
+        QTRY_COMPARE(said.size(), 1); // said, also when nothing was pressed
+        QVERIFY(said[0][0].toString().contains("nobody hears the headphones"));
+        fake->headphones = {}; // the server came back without
+        push("LANE", R"({"seq":4,"layer":"1-20"})");
+        QTRY_VERIFY(!game->listening());
     }
 
     /// DC-89: the headphones' level and the arena in them; a slider that moves sends the last place it had, not every one.

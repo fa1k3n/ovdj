@@ -74,7 +74,7 @@ QtObject {
         RcpViews.listen(opened, o.place, o.sec < f.song.start + .02 ? -1 : o.sec)
     }
     function playPause() {
-        if (live) return RcpGame.space()
+        if (live) return RcpGame.listening ? RcpGame.hearPad(opened) : RcpGame.space()
         const o = now()
         if (!o) return
         if (!going) return play(o)

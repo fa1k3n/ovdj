@@ -110,7 +110,7 @@ Item {
     // the chosen lane, and what plays it, in both views (#164)
     LanePlayer { id: deck; pads: v.pads; onMoved: if (!v.byTime) v.show() }
     // in the covers, when a lane plays for the arena (or is paused), Space is that one's press: what we listen to would cover it
-    function space() { if (!byTime && pads.some(l => l.sounds)) RcpGame.space(); else deck.playPause() }
+    function space() { if (!byTime && !RcpGame.listening && pads.some(l => l.sounds)) RcpGame.space(); else deck.playPause() }
     function choose(addr) { deck.open = addr; forceActiveFocus() }
     // the frame the line is in, in sight
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
@@ -415,6 +415,7 @@ Item {
                             LaneMode { id: mixed; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
                             LaneMode { id: again; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
                             LaneMode { id: kept; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "carry" }
+                            LanePfl { addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-pfl" }
                         }
                     }
                     Rectangle { x: 138; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }

@@ -12,6 +12,7 @@ Rectangle {
     focus: true
     /// Go to another view of the app (Planning, Tracks…), on the same server.
     signal go(string view)
+    property alias bar: top
     readonly property bool small: height < 800
     readonly property bool offline: !RcpGame.up
 
@@ -20,7 +21,7 @@ Rectangle {
         if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
         if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
         else if (e.key === Qt.Key_Space) { RcpGame.space(); e.accepted = true }
-        else if (e.key === Qt.Key_Escape) { RcpGame.stopMusic(); e.accepted = true }
+        else if (e.key === Qt.Key_Escape) { if (!top.escaped()) RcpGame.stopMusic(); e.accepted = true }
     }
 
     RcpBackdrop { anchors.fill: parent }

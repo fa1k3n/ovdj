@@ -8,6 +8,8 @@ Rectangle {
     // In-game: the landscape rises behind it. The score is In-game's alone, in the Game sheet's strip (#168)
     property bool open: false
     height: 70
+    // Esc closes the sliders first, and only then stops the arena's music (#215)
+    function escaped() { const was = mix.visible; mix.close(); return was }
     color: open ? "transparent" : RcpLook.bar
     Rectangle { visible: !bar.open; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: RcpLook.line }
     Row {
@@ -34,6 +36,19 @@ Rectangle {
                    text: RcpGame.headphones.clip ? RcpViews.songTitle(RcpGame.headphones.clip) : ""; color: RcpLook.text; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
             MouseArea { id: hush; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: RcpGame.stopHearing() }
         }
+        // the headphones button (#215): while it is on a press of Play, a shortcut or a song is heard here alone
+        RcpPress {
+            objectName: "headphones-listen"
+            readonly property bool on: RcpGame.listening
+            visible: !!RcpGame.headphones.lane
+            radius: 17; height: 34; width: on ? told.x + told.implicitWidth + 14 : 34; anchors.verticalCenter: parent.verticalCenter
+            property string text: on ? qsTr("Listening") : qsTr("Listen in the headphones")
+            onTapped: RcpGame.setListening(!on)
+            Rectangle { anchors.fill: parent; radius: 17; color: parent.on ? RcpLook.pfl : lh.hovered ? RcpLook.navon : "transparent"; border.width: 1; border.color: RcpLook.pfl }
+            HoverHandler { id: lh }
+            RcpIcon { x: 7; anchors.verticalCenter: parent.verticalCenter; size: 20; stroke: 2; name: "headphones"; color: parent.on ? RcpLook.onpfl : RcpLook.pfl }
+            Text { id: told; visible: parent.on; x: 34; anchors.verticalCenter: parent.verticalCenter; text: qsTr("HEADPHONES ONLY"); color: RcpLook.onpfl; font.family: RcpLook.font; font.pixelSize: 14; font.weight: Font.Bold }
+        }
         // their level, and how much of the arena is in them
         RcpPress {
             objectName: "headphones-mix"
@@ -43,11 +58,12 @@ Rectangle {
             onTapped: mix.visible ? mix.close() : mix.open()
             Rectangle { anchors.fill: parent; radius: 8; color: mh.hovered || mix.visible ? RcpLook.navon : "transparent" }
             HoverHandler { id: mh }
-            RcpIcon { anchors.centerIn: parent; size: 22; color: RcpLook.navtext; name: "headphones" }
+            RcpIcon { anchors.centerIn: parent; size: 22; color: RcpLook.navtext; name: "setup" }
+
             Popup {
                 id: mix
                 y: 42; x: parent.width - width; width: 340; padding: 16
-                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                closePolicy: Popup.CloseOnPressOutsideParent
                 background: Rectangle { radius: 10; color: RcpLook.bg; border.width: 1; border.color: RcpLook.line }
                 contentItem: Column {
                     spacing: 10
