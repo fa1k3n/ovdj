@@ -30,6 +30,8 @@ class RcpViews : public QObject {
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
     /// on the lane in s, 0 when it plays to its end.
     Q_PROPERTY(QVariantList lanes READ lanes NOTIFY lanesChanged)
+    /// The channels (#264): {ch, name, lanes: their addresses in order}. Lanes in the same group take turns, groups play together.
+    Q_PROPERTY(QVariantList groups READ groups NOTIFY groupsChanged)
     /// The session loaded or saved last: {name, modified}; name empty for one not saved yet.
     Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
     /// SESSION LIST, newest first: {name, saved, game, home, away, homeTeam, awayTeam, songs}; the teams are the names
@@ -74,6 +76,7 @@ public:
     RcpViews(RcpClient *client, RcpGame *game, QObject *parent = nullptr);
 
     QVariantList lanes() const { return m_lanes; }
+    QVariantList groups() const { return m_groups; }
     QString chosenLane() const { return m_chosenLane; }
     void chooseLane(const QString &addr); // the operator's click
     QVariantMap session() const;
@@ -238,6 +241,7 @@ public:
 signals:
     void changed();
     void lanesChanged();
+    void groupsChanged();
     void sessionsChanged();
     void gamesChanged();
     void scoreChanged();
@@ -302,7 +306,7 @@ private:
     int placeBefore(const QString &addr, int mix) const;
     RcpClient *m_client;
     RcpGame *m_game;
-    QVariantList m_lanes;
+    QVariantList m_lanes, m_groups;
     /// MATCH GAMES as last read, and what to say instead of a list.
     QJsonArray m_gameRows;
     QVariantList m_games;

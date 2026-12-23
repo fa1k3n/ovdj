@@ -155,10 +155,6 @@
         <translation>Stoppa nu</translation>
     </message>
     <message>
-        <source>Sound effects</source>
-        <translation>Ljudeffekter</translation>
-    </message>
-    <message>
         <source>Arrange In-game</source>
         <translation>Möblera Match</translation>
     </message>
@@ -427,8 +423,12 @@
         <translation>Stäng</translation>
     </message>
     <message>
-        <source>Shortcuts</source>
-        <translation>Genvägar</translation>
+        <source>Lanes in the same group take turns. Groups play together.</source>
+        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
+    </message>
+    <message>
+        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it, also to another group.</source>
+        <translation>En genväg som inte visas är inte med i Match och på Stream Deck, men behåller sina låtar. Dra en genväg för att flytta den, även till en annan grupp.</translation>
     </message>
     <message>
         <source>Shown</source>
@@ -439,28 +439,16 @@
         <translation>+ Ny genväg</translation>
     </message>
     <message>
+        <source>New shortcut</source>
+        <translation>Ny genväg</translation>
+    </message>
+    <message>
         <source>Arrange In-game…</source>
         <translation>Möblera Match…</translation>
     </message>
     <message>
-        <source>Sound effects</source>
-        <translation>Ljudeffekter</translation>
-    </message>
-    <message>
-        <source>One sound each</source>
-        <translation>Ett ljud var</translation>
-    </message>
-    <message>
         <source>+ Add sound effect</source>
         <translation>+ Ny ljudeffekt</translation>
-    </message>
-    <message>
-        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it.</source>
-        <translation>En genväg som inte visas finns varken i Match eller på Stream Deck, men behåller sina låtar. Dra en genväg för att flytta den.</translation>
-    </message>
-    <message>
-        <source>Sound effect</source>
-        <translation>Ljudeffekt</translation>
     </message>
     <message>
         <source>Shortcut</source>
@@ -527,10 +515,6 @@
         <translation>Kom tillbaka när en annan genväg har spelat</translation>
     </message>
     <message>
-        <source>Its sound</source>
-        <translation>Dess ljud</translation>
-    </message>
-    <message>
         <source>Songs loaded with this shortcut</source>
         <translation>Låtar som laddas med genvägen</translation>
     </message>
@@ -561,6 +545,17 @@
     <message>
         <source>Remove shortcut</source>
         <translation>Ta bort genvägen</translation>
+    </message>
+</context>
+<context>
+    <name>GroupHead</name>
+    <message>
+        <source>+ Add a lane</source>
+        <translation>+ Nytt spår</translation>
+    </message>
+    <message>
+        <source>Drag a lane here, or add one</source>
+        <translation>Dra hit ett spår, eller lägg till ett</translation>
     </message>
 </context>
 <context>
@@ -1042,14 +1037,6 @@
         <translation>%1: låten finns inte i musikmappen</translation>
     </message>
     <message>
-        <source>Sound</source>
-        <translation>Ljud</translation>
-    </message>
-    <message>
-        <source>%1: no sound set</source>
-        <translation>%1: inget ljud valt</translation>
-    </message>
-    <message>
         <source>Announce</source>
         <translation>Speaker</translation>
     </message>
@@ -1152,14 +1139,6 @@
     <message>
         <source>Nothing cued</source>
         <translation>Ingen låt på tur</translation>
-    </message>
-    <message>
-        <source>PLAYING</source>
-        <translation>SPELAR</translation>
-    </message>
-    <message>
-        <source>No sound set</source>
-        <translation>Inget ljud valt</translation>
     </message>
     <message>
         <source>Nothing playing</source>
@@ -1441,14 +1420,6 @@
         <translation>%1 genvägar</translation>
     </message>
     <message>
-        <source>1 sound effect</source>
-        <translation>1 ljudeffekt</translation>
-    </message>
-    <message>
-        <source>%1 sound effects</source>
-        <translation>%1 ljudeffekter</translation>
-    </message>
-    <message>
         <source>%1 could not be read</source>
         <translation>%1 kunde inte läsas</translation>
     </message>
@@ -1505,6 +1476,10 @@
         <translation>%1: inte ansluten till servern</translation>
     </message>
     <message>
+        <source>Move lane</source>
+        <translation>Flytta spår</translation>
+    </message>
+    <message>
         <source>No channels set up: see default.toml on the server</source>
         <translation>Inga kanaler är inställda: se default.toml på servern</translation>
     </message>
@@ -1513,12 +1488,8 @@
         <translation>Nytt ljud</translation>
     </message>
     <message>
-        <source>New shortcut</source>
-        <translation>Ny genväg</translation>
-    </message>
-    <message>
-        <source>Add pad</source>
-        <translation>Ny genväg</translation>
+        <source>Add lane</source>
+        <translation>Lägg till spår</translation>
     </message>
     <message>
         <source>Remove shortcut</source>
@@ -1829,6 +1800,14 @@
         <translation>Tidslinje</translation>
     </message>
     <message>
+        <source>Lanes in the same group take turns. Groups play together.</source>
+        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
+    </message>
+    <message>
+        <source>+ Add a sound effect</source>
+        <translation>+ Ny ljudeffekt</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Namn</translation>
     </message>
@@ -1853,10 +1832,6 @@
         <translation>Nytt spår</translation>
     </message>
     <message>
-        <source>No lanes yet: add one, or load a game type.</source>
-        <translation>Inga spår än: lägg till ett, eller ladda en matchtyp.</translation>
-    </message>
-    <message>
         <source>Drag one to a lane</source>
         <translation>Dra en till ett spår</translation>
     </message>
@@ -1871,13 +1846,6 @@
     <message>
         <source>The song stays in Media</source>
         <translation>Låten finns kvar i Media</translation>
-    </message>
-</context>
-<context>
-    <name>RcpPreset</name>
-    <message>
-        <source>PLAYING</source>
-        <translation>SPELAR</translation>
     </message>
 </context>
 <context>
@@ -2726,6 +2694,22 @@
     <message>
         <source>Runs by itself</source>
         <translation>Går av sig själv</translation>
+    </message>
+    <message>
+        <source>Lanes in the same group take turns. Groups play together.</source>
+        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
+    </message>
+    <message>
+        <source>+ Add a sound effect</source>
+        <translation>+ Ny ljudeffekt</translation>
+    </message>
+    <message>
+        <source>+ Add a lane</source>
+        <translation>+ Nytt spår</translation>
+    </message>
+    <message>
+        <source>New lane</source>
+        <translation>Nytt spår</translation>
     </message>
     <message>
         <source>Empty</source>
@@ -3655,10 +3639,6 @@
         <translation>Genväg</translation>
     </message>
     <message>
-        <source>Sound-effect shortcut</source>
-        <translation>Genväg för ljudeffekt</translation>
-    </message>
-    <message>
         <source>Stop music</source>
         <translation>Stoppa musiken</translation>
     </message>
@@ -3699,20 +3679,12 @@
         <translation>Lämna över</translation>
     </message>
     <message>
-        <source>Sound</source>
-        <translation>Ljud</translation>
-    </message>
-    <message>
         <source>Playing</source>
         <translation>Spelar</translation>
     </message>
     <message>
         <source>%1 left</source>
         <translation>%1 kvar</translation>
-    </message>
-    <message>
-        <source>No sound set</source>
-        <translation>Inget ljud valt</translation>
     </message>
     <message>
         <source>Paused</source>
@@ -3817,6 +3789,10 @@
     <message>
         <source>Nothing to send</source>
         <translation>Inget att skicka</translation>
+    </message>
+    <message>
+        <source>Channel %1</source>
+        <translation>Kanal %1</translation>
     </message>
     <message>
         <source>GOALIES</source>

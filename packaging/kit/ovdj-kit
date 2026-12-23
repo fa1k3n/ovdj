@@ -172,10 +172,12 @@ open_network = "$ADDRESS/24"
 
 [[channel]]
 id = 1
+name = "Music"
 output = "default"
 
 [[channel]]
 id = 2
+name = "Effects"
 output = "default"
 EOF
     fi

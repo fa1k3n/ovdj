@@ -4,6 +4,7 @@
 #include "rcpline.h"
 
 #include <utility>
+#include <QElapsedTimer>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -83,6 +84,8 @@ RcpClient::RcpClient(QObject *parent) : QObject(parent), m_name(defaultName()) {
             onLost();
     });
     connect(&m_socket, &QTcpSocket::readyRead, this, &RcpClient::onReadyRead);
+    m_more.setSingleShot(true);
+    connect(&m_more, &QTimer::timeout, this, &RcpClient::onReadyRead);
 }
 
 RcpClient::~RcpClient() {
@@ -400,7 +403,13 @@ QString RcpClient::send(const QString &line, Callback done, bool keepalive) {
 }
 
 void RcpClient::onReadyRead() {
+    QElapsedTimer t;
+    t.start();
     while (m_socket.canReadLine()) {
+        if (t.elapsed() >= 10) { // a click goes before the rest of them (#278)
+            m_more.start(0);
+            return;
+        }
         QByteArray raw = m_socket.readLine();
         while (raw.endsWith('\n') || raw.endsWith('\r'))
             raw.chop(1);

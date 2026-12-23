@@ -3,7 +3,7 @@ import Ovdj.Core
 
 // What a lane is held by: its name, and its empty part (#165). A click chooses the lane and a drag moves it up or down, the
 // others making room. `view` has `lifted` (the lane in the hand) and `hand` (where that is, in the view), `binned` (it is over
-// the bin) and `overBin(p)`; `lane` is the row, with `dy` (how far it is dragged), `by` (how many places that is) and `grip`
+// the bin) and `overBin(p)`; `lane` is the row, with `dy` (how far it is dragged), `landing` (where it lands, of LaneGroups; Media has `by`, how many places that is) and `grip`
 // (what it is held by). `songs`: the row of them that a move sideways scrolls, when it is longer than what is seen.
 Grip {
     id: head
@@ -14,6 +14,7 @@ Grip {
     property real startY: 0
     property real songsX: 0
     signal moved(int by)
+    signal placed(int ch, int at) // among the lanes of a group (#264)
     signal thrown() // let go of over the bin (#170)
     slides: !!songs && songs.contentWidth > songs.width
     function follow() { lane.dy = column.mapFromItem(view, view.hand.x, view.hand.y).y - startY }
@@ -39,9 +40,10 @@ Grip {
     }
     onDropped: (x, y) => {
         carried(x, y)
-        const bin = view.binned, by = lane.by
+        const bin = view.binned, by = lane.by || 0, to = lane.landing || null
         letGo()
         if (bin) thrown()
+        else if (to && !to.own) placed(to.ch, to.at)
         else if (by) moved(by)
     }
     onLost: letGo()

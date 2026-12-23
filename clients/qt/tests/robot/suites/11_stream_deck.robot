@@ -94,9 +94,10 @@ The Keys Follow A Change From Another Screen
     Should Start With    ${reply}    202
     Deck Key Should Be    1    color    \#aa3311
     Deck Key Should Be    1    icon    trophy
-    ${reply}=    Other Client Sends    LANE ADD 2-40 "Air horn" PAD ON
+    ${reply}=    Other Client Sends    LANE ADD 2-40 "Air horn"
     Should Start With    ${reply}    202
-    Deck Key Should Be    16    label    Air horn
+    # over Crowd SFX in its group
+    Deck Key Should Be    6    label    Air horn
 
 The Keys Are One Grid, Set In Setup
     [Tags]    SD-24

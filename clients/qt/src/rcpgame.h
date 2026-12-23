@@ -3,7 +3,7 @@
 // from its own presses), and what its presses send, through the app's one RCP connection (RcpClient). The same
 // behaviour as the web screen (clients/rcp-web, requirements/05-rw-rcp-web.md); the rules are in RcpRules.
 //
-// Lists (pads, sound-effect pads, Game sheet rows) are KeyedModels, updated in place, so a tap is never lost to a
+// Lists (pads, Game sheet rows) are KeyedModels, updated in place, so a tap is never lost to a
 // redraw (#12). What moves by the second (positions, clocks, "updated N s ago") is redrawn by `ticked`.
 
 #include "rcprules.h"
@@ -17,6 +17,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QStringList>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QVariantMap>
 #include <functional>
@@ -29,7 +30,6 @@ class RcpGame : public QObject {
     Q_PROPERTY(bool up READ up NOTIFY changed)
     Q_PROPERTY(bool wasUp READ wasUp NOTIFY changed)
     Q_PROPERTY(KeyedModel *pads READ pads CONSTANT)
-    Q_PROPERTY(KeyedModel *presets READ presets CONSTANT)
     Q_PROPERTY(KeyedModel *events READ events CONSTANT)
     Q_PROPERTY(KeyedModel *lineup READ lineup CONSTANT)
     Q_PROPERTY(int slotCount READ slotCount NOTIFY changed)
@@ -43,7 +43,7 @@ class RcpGame : public QObject {
     Q_PROPERTY(QStringList undelivered READ undelivered NOTIFY undeliveredChanged)
     /// Songs equally loud (`MIXER ch LOUDNESS`): on, how loud (LUFS), and how far the server is with measuring them.
     Q_PROPERTY(bool loudnessOn READ loudnessOn WRITE setLoudnessOn NOTIFY changed)
-    /// The channel the music plays on: the first with a lane that is not a sound-effect pad.
+    /// The channel the music plays on: the first group (#264).
     Q_PROPERTY(int music READ music NOTIFY changed)
     Q_PROPERTY(int loudness READ loudness WRITE setLoudness NOTIFY changed)
     Q_PROPERTY(QJsonObject loudnessMeasured READ loudnessMeasured NOTIFY changed)
@@ -74,7 +74,6 @@ public:
     bool up() const { return m_up; }
     bool wasUp() const { return m_wasUp; }
     KeyedModel *pads() { return &m_pads; }
-    KeyedModel *presets() { return &m_presets; }
     KeyedModel *events() { return &m_events; }
     KeyedModel *lineup() { return &m_lineup; }
     int slotCount() const { return m_pads.count(); }
@@ -125,8 +124,8 @@ public:
         QString addr;
         QJsonObject lane;
     };
-    /// Every lane as the screens list them: the pads (channel by channel, the highest layer first), then the
-    /// sound-effect pads (the lowest first), each in the operator's own order where there is one (setPadView).
+    /// Every lane as the screens list them: group by group, the highest layer first, in the operator's
+    /// own order where there is one (setPadView).
     QList<LaneAt> orderedLanes() const;
     /// The operator's order of the pads and the pads left out of In-game and the Stream Deck (#88): this client's
     /// alone, never the server's, and never what covers what (the layers).
@@ -151,7 +150,6 @@ public:
 
     // ---- presses ----
     Q_INVOKABLE void tapPad(const QString &addr);
-    Q_INVOKABLE void tapPreset(const QString &addr);
     Q_INVOKABLE void announcePress();
     /// The microphone (#158): Announce is held then, not tapped. No talker, or not ready: Announce only lowers the music.
     class Talker {
@@ -233,8 +231,8 @@ public:
     Q_INVOKABLE int fadeIn(const QString &addr) const;
     /// What is left of what the lane plays: the song, or the mix it is in.
     std::optional<qint64> left(const QString &addr) const;
-    /// {show, slotH, across} for the pad column (RcpRules::padLayout).
-    Q_INVOKABLE QVariantMap padLayout(int h, int w) const;
+    /// {slotH, rows} for the pad column.
+    Q_INVOKABLE QVariantMap padLayout(int h) const;
 
     /// Each press's command goes here too (for the tests).
     QStringList sent;
@@ -266,6 +264,7 @@ private:
     void loadGames();
     void refresh();
     void rebuild();
+    void soon(); // rebuild(), with what the next events tell
     void onTick();
     void hearAll(const QStringList &cmds, const QString &from);
     void setEar(const QString &prop, double x);
@@ -290,7 +289,7 @@ private:
     bool m_up = false, m_wasUp = false;
     QStringList m_padOrder, m_hiddenPads;
     QSettings m_store;
-    KeyedModel m_pads, m_presets, m_events, m_lineup;
+    KeyedModel m_pads, m_events, m_lineup;
 
     // from the server
     QJsonObject m_channels;
@@ -366,6 +365,8 @@ private:
     QString m_live;
     int m_tick = 0;
     qint64 m_readAt = 0;
-    QTimer m_ticker, m_refresh, m_rosterTimer;
+    QTimer m_ticker, m_refresh, m_rosterTimer, m_soon;
+    QElapsedTimer m_clock;
+    qint64 m_soonAt = 0, m_free = 0, m_rest = 20; // by m_clock: when the next one is due, when it may be, and the rest between two
     QString m_spaceLane; // the lane Space stopped last: the next Space plays its next song (#152), and it alone says CUED (#238)
 };

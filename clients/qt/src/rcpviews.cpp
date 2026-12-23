@@ -166,7 +166,7 @@ void RcpViews::build() {
                            {"name", r.lane.value("name").toString()},
                            {"icon", icon},
                            {"color", color},
-                           {"pad", isPreset(r.lane)},
+                           {"ch", r.addr.section('-', 0, 0).toInt()},
                            {"auto", r.lane.value("auto").toBool()},
                            {"goesOn", goesOn(r.lane)},
                            {"loop", r.lane.value("loop").toBool()},
@@ -186,10 +186,23 @@ void RcpViews::build() {
                            {"mixes", mixes},
                            {"songs", songs}};
     }
+    QVariantList groups;
+    for (const Group &g : RcpRules::groups(m_game->channels())) {
+        QStringList of;
+        for (const QVariant &l : std::as_const(out))
+            if (l.toMap().value("ch").toInt() == g.ch)
+                of << l.toMap().value("addr").toString();
+        groups << QVariantMap{{"ch", g.ch}, {"name", g.name}, {"lanes", of}};
+    }
+    // the lanes first: a group never names one that is not there
+    const bool other = groups != m_groups;
+    m_groups = groups;
     if (out != m_lanes) {
         m_lanes = out;
         emit lanesChanged();
     }
+    if (other)
+        emit groupsChanged();
     followLanes();
 }
 
@@ -202,15 +215,16 @@ void RcpViews::chooseLane(const QString &addr) {
 }
 
 // So that Space acts on what is heard: the lane that starts is chosen, wherever it was started from. One that was covered and
-// comes back is too, unless the operator clicked another meanwhile; the next song of a lane that runs is no start. Sound
-// effects are not in the Set list. Of several at once it is the one In-game says plays.
+// comes back is too, unless the operator clicked another meanwhile; the next song of a lane that runs is no start. A
+// sound effect (any group but the first, #264) changes nothing: Space is for the music. Of several at once it is the one
+// In-game says plays.
 void RcpViews::followLanes() {
     QHash<QString, bool> now;
     QStringList begun, back;
     for (const RcpGame::LaneAt &r : m_game->orderedLanes()) {
         const QJsonObject fg = r.lane.value("foreground").toObject();
         const bool heard = !fg.isEmpty() && !fg.value("preview").toBool();
-        if (isPreset(r.lane) || (!heard && !r.lane.value("suspended").isObject() && !r.lane.contains("delay")))
+        if (r.addr.section('-', 0, 0).toInt() != m_game->music() || (!heard && !r.lane.value("suspended").isObject() && !r.lane.contains("delay")))
             continue;
         now[r.addr] = heard;
         if (heard && !m_running.contains(r.addr))

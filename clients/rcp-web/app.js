@@ -178,7 +178,15 @@ function stopOrder(cmds) {
 
 /** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, sound effects too). */
 function stopNowCommands(channels) {
-  return stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  const now = stoppableLanes(channels).map(a => `STOP ${a} MIX 0`);
+  if (now.length) return now;
+  // nothing plays, but something may still fade out: any lane's STOP ends that (#280)
+  const num = (a, b) => a - b;
+  for (const c of Object.keys(channels).sort(num)) {
+    const first = Object.keys((channels[c] && channels[c].layers) || {}).sort(num)[0];
+    if (first) return [`STOP ${c}-${first} MIX 0`];
+  }
+  return [];
 }
 
 /** How long the server remembers a reply to a REQ id (60 s); a resend within it keeps the id, so it runs once. */
@@ -232,8 +240,8 @@ function handsOver(channels) {
 }
 
 /** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
-function padCommand(state, addr, lane) {
-  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}${alongside(lane)}`;
+function padCommand(state, addr) {
+  return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
 /**
  * How long a lane is and what is left of it (#135), from the server's `time`: "4 songs · 5:40 · 2:15 left"; what is left is
@@ -264,35 +272,28 @@ function setupNote(channels) {
   return null;
 }
 
-/** Sound effects (lanes set PAD ON, #49) play ALONGSIDE: they mix with what sounds, a horn over a cheer. */
-function alongside(lane) { return lane && lane.pad ? ' ALONGSIDE' : ''; }
-
-
-// ---------- lanes: slot pads and sound-effect pads ----------
+// ---------- groups of lanes (#264) ----------
 
 /**
- * Which lanes are sound-effect pads (presets): the lanes the server has with PAD ON (#49; a game type says which).
- * They show in the row of small pads, one sound each, and play ALONGSIDE. Every other lane is a slot pad.
+ * The channels are groups of lanes: those in the same group take turns, groups play together. The first is the music's, the
+ * second the sound effects'. Gives [{ch, name}] by their numbers; `channels`: the state's map.
  */
-function isPreset(lane) { return !!(lane && lane.pad); }
+function groupsOf(channels) {
+  return Object.keys(channels || {}).map(Number).sort((a, b) => a - b).map(ch => ({ ch, name: channels[ch].name || tr('Channel {n}', { n: ch }) }));
+}
+/** Where a new sound effect goes (`ch-layer`): in the second group, 10 above the highest lane there. Null without one. */
+function nextEffectAddr(channels) {
+  const g = groupsOf(channels)[1];
+  if (!g) return null;
+  const layers = Object.keys(channels[g.ch].layers || {}).map(Number);
+  return `${g.ch}-${Math.max(0, ...layers) + 10}`;
+}
 /** What a press of a lane plays: it goes past the songs whose files are gone (#217, RP-41). Null when nothing is cued. */
 function nextUp(lane) {
   const all = [lane.background, ...(lane.waiting || [])].filter(e => e && e.clip);
   if (!all.length) return null;
   const i = all.findIndex(e => !e.missing);
   return { clip: all[i < 0 ? 0 : i].clip, label: i < 0 ? tr('Missing') : i ? tr('Skips {n} missing', { n: i }) : tr('Cued'), gone: i !== 0 };
-}
-/**
- * Where a new sound effect goes (`ch-layer`): on the channel of the sound effects there are (else the last
- * channel), 10 above the highest lane there and at least 20. Null with no channels. `channels`: the state's map.
- */
-function nextPresetAddr(channels) {
-  const chans = Object.keys(channels || {}).map(Number).sort((a, b) => a - b);
-  if (!chans.length) return null;
-  const withPads = chans.filter(c => Object.values(channels[c].layers || {}).some(isPreset));
-  const ch = withPads.length ? withPads[0] : chans[chans.length - 1];
-  const layers = Object.keys(channels[ch].layers || {}).map(Number);
-  return `${ch}-${Math.max(20, layers.length ? Math.max(...layers) + 10 : 20)}`;
 }
 
 // ---------- game types (#49) ----------
@@ -303,7 +304,7 @@ function nextPresetAddr(channels) {
  * first. `gt`: the file (parsed), `plan`: the answer.
  */
 function gameTypePreview(gt, plan) {
-  const after = (gt.lanes || []).map(l => ({ name: l.name, icon: l.icon || null, color: l.color || null, pad: !!l.pad }));
+  const after = (gt.lanes || []).map(l => ({ name: l.name, icon: l.icon || null, color: l.color || null }));
   // Gone: the pads the file does not have, and those it puts another pad in place of (another name).
   const gone = [...(plan.removed || []).map(r => r.lane), ...(plan.replaced || []).filter(r => r.was !== r.name).map(r => r.lane)];
   const names = Object.fromEntries((gt.lanes || []).map(l => [l.lane, l.name]));
@@ -319,20 +320,13 @@ function gameTypeFile(name) {
 function refusalReason(r) {
   return String((r && r.text) || '').replace(/^\S+ (ERROR|FAILED) ?/, '');
 }
-/** A preset's one sound: what its lane has cued, else the last it played. */
-function presetClip(lane) {
+/** The sound of a sound effect's lane: what it has cued, else the last it played, else what it plays. */
+function laneSound(lane) {
   if (!lane) return null;
   if (lane.background && lane.background.clip) return lane.background.clip;
   const h = lane.played || [];   // newest first
   if (h.length) return h[0].clip;
-  if (lane.foreground) return lane.foreground.clip;
-  return null;
-}
-/** What a tap on a preset sends: stop it while it plays, else play its one sound by name, so the cue stays. */
-function presetCommand(lane, addr) {
-  if (lane && lane.foreground && !lane.foreground.paused) return `STOP ${addr} MIX 800`;
-  const clip = presetClip(lane);
-  return clip ? `PLAY ${addr} ${quote(clip)} ALONGSIDE` : null;
+  return lane.foreground ? lane.foreground.clip : null;
 }
 
 // The lane operations the screen uses that touch what a lane holds. Kept here, and only here, so changing how a
@@ -341,20 +335,18 @@ function presetCommand(lane, addr) {
 function addToLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)}`; }
 /** Take entry n off a lane: 1 is the cue, 2… wait behind it. */
 function removeFromLane(lane, n) { return `CLEAR ${lane} ${n}`; }
-/** Make a song the lane's cue in place of the one there (a preset's one sound). */
+/** Make a song the lane's cue in place of the one there (a sound effect's sound). */
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
 
 /**
- * The pad column: slot pads get 130 to 245 px a row; one row of sound-effect pads (54 px) shows under them only
- * when the slot pads can still have their 130 px. `h`, `w`: the column's size; `rows`: slot pad rows; `presets`:
- * how many there are. Gives whether the row shows, the slot grid's height, and how many presets fit across.
+ * The pads get 44 (what a finger hits) to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
+ * `rows`: how many rows of pads. Gives the grid's height, and whether the pads are low: icon and name on a line.
  */
-const SLOT_PHONE = 84;   // a phone's pads are lower, and scroll when they still do not fit
-const SLOT_MIN = 130, SLOT_MAX = 245, PRESET_ROW = 54, PAD_GAP = 12, PRESET_W = 160;
-function padLayout(h, w, rows, presets, phone = false) {
-  const min = rows * (phone ? SLOT_PHONE : SLOT_MIN) + (rows - 1) * PAD_GAP, max = rows * SLOT_MAX + (rows - 1) * PAD_GAP;
-  const show = presets > 0 && h >= min + PAD_GAP + PRESET_ROW;
-  return { show, slotH: Math.max(phone ? min : 0, Math.min(max, h - (show ? PAD_GAP + PRESET_ROW : 0))), across: Math.max(phone ? 2 : 4, Math.floor(w / PRESET_W)) };
+const PAD_PHONE = 84, PAD_MIN = 44, PAD_MAX = 245, PAD_GAP = 12, PAD_LOW = 100, LOW_GAP = 8;
+function padLayout(h, rows, phone = false) {
+  const of = (row, gap = PAD_GAP) => rows * row + (rows - 1) * gap;
+  const height = Math.max(phone ? of(PAD_PHONE) : of(PAD_MIN, LOW_GAP), Math.min(of(PAD_MAX), h));
+  return { height, low: !phone && height < of(PAD_LOW) }; // low ones are closer together, too
 }
 
 // ---------- the Game sheet ----------
@@ -468,8 +460,8 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, alongside, isPreset, nextUp, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, SLOT_MIN, SLOT_MAX };
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
 
@@ -810,7 +802,7 @@ function main() {
       if (r.code === 201 && r.line) { S.games = JSON.parse(r.line); render(); } else gamesFor = null;
     } catch (e) { gamesFor = null; }
   }
-  /** The library (CLS): lengths for the sound-effect pads, sfx/ for Setup, the Media drawer. */
+  /** The library (CLS): lengths for the pads, sfx/ for Setup, the Media drawer. */
   async function loadClips() {
     try {
       const r = await send('CLS');
@@ -902,6 +894,11 @@ function main() {
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
     }
+    if (name === 'HUSH') {   // what still fades is silent sooner than it said (#280)
+      for (const l of Object.values(S.leaving)) l.until = Math.min(l.until, Date.now() + b.fade);
+      setTimeout(render, b.fade + 20);
+      return;
+    }
     switch (name) {
       case 'TIME': {
         const p = S.pos[b.layer] || (S.pos[b.layer] = { length: 0 });
@@ -987,8 +984,8 @@ function main() {
     }
     return out.sort((a, b) => a.ch - b.ch || b.layer - a.layer);
   }
-  const slotLanes = () => lanes().filter(x => !isPreset(x.lane));
-  const presetLanes = () => lanes().filter(x => isPreset(x.lane)).sort((a, b) => a.ch - b.ch || a.layer - b.layer);
+  /** The lanes of every group but the first, the music's. */
+  const effectLanes = () => { const music = (groupsOf(S.channels)[0] || {}).ch; return lanes().filter(x => x.ch !== music); };
   function laneView(x) {
     const { lane } = x;
     if (lane.foreground && !lane.foreground.paused) return { st: 'playing', clip: lane.foreground.clip, label: tr('Playing') };
@@ -1033,11 +1030,12 @@ function main() {
   /** A pictogram: a built-in name, or SVG path data (a lane's icon from a game type; the server lets nothing else through). */
   const svg = (k, w = 22, extra = '') => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${
     ICONS[k] || (/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,+\-eE ]*$/.test(k || '') ? `<path d="${esc(k)}"/>` : ICONS.tracks)}</svg>`;
-  /** A lane's pictogram and colour: the lane's own (#49), else picked by its name (`pick`: slotIcon or presetIcon). */
-  const lookOf = (lane, pick) => { const [ic, col] = pick(lane.name); return [lane.icon || ic, lane.color || col]; };
-  /** A slot pad's pictogram and colour, by the lane's name. */
-  function slotIcon(name) {
+  /** A lane's pictogram and colour: the lane's own (#49), else picked by its name. */
+  const lookOf = lane => { const [ic, col] = padIcon(lane.name); return [lane.icon || ic, lane.color || col]; };
+  /** A pad's pictogram and colour, by the lane's name. */
+  function padIcon(name) {
     const n = (name || '').toLowerCase();
+    if (/horn/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
     if (/away/.test(n)) return ['net', 'var(--acc)'];
     if (/goal|mål/.test(n)) return ['puck', 'var(--home)'];
     if (/pause|break|paus/.test(n)) return ['pause', 'var(--violet)'];
@@ -1045,14 +1043,8 @@ function main() {
     if (/power/.test(n)) return ['bolt', 'var(--yellow)'];
     if (/crowd|sfx|publik/.test(n)) return ['burst', 'var(--coral)'];
     if (/interm|warm|period/.test(n)) return ['loop', 'var(--ok)'];
-    return ['tracks', 'var(--violet)'];
-  }
-  /** A sound-effect pad's pictogram and colour, by its name. */
-  function presetIcon(name) {
-    const n = (name || '').toLowerCase();
-    if (/horn|air/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
     if (/drum|clap|trum/.test(n)) return ['drum', 'var(--acc)'];
-    if (/cheer|chant|crowd|fans/.test(n)) return ['ingame', 'var(--coral)'];
+    if (/cheer|chant|fans/.test(n)) return ['ingame', 'var(--coral)'];
     if (/buzz|bell|klock/.test(n)) return ['bell', 'var(--pink)'];
     if (/siren/.test(n)) return ['loop', 'var(--ok)'];
     if (/whistle|vissl/.test(n)) return ['whistle', 'var(--pink)'];
@@ -1116,7 +1108,7 @@ function main() {
   // Redraws never replace what a finger may be on (#12): lists are updated in place, element by element, keyed by
   // the pad, event or line-up row they show, so a tap that spans a redraw still lands on the same element (and the
   // elements inside pads, rows and buttons take no pointer events, see style.css).
-  const keyOf = el => el.dataset && (el.dataset.key || el.dataset.id || el.dataset.lu || el.dataset.preset) || null;
+  const keyOf = el => el.dataset && (el.dataset.key || el.dataset.id || el.dataset.lu) || null;
   function syncAttrs(el, n) {
     for (const a of [...el.attributes]) if (!n.hasAttribute(a.name)) el.removeAttribute(a.name);
     for (const a of n.attributes) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
@@ -1247,7 +1239,7 @@ function main() {
     // what it goes over to (#220), and the one the song that plays goes over to: made ready, not heard yet
     const over = handOverOf(x.addr, S.channels), next = now.can && now.to === x.addr && v.st !== 'playing';
     const goes = over ? `<span class="then" title="${esc(over.says)}">${svg('handover', 16)}<i>${esc(over.name)}</i>${over.onBeat ? svg('beat', 14) : ''}</span>` : '';
-    const [ic, col] = lookOf(x.lane, slotIcon);
+    const [ic, col] = lookOf(x.lane);
     const label = next && !v.gone ? `<span class="st nx">${tr('NEXT')}</span>` : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${esc(art(v.clip))}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${real.st === 'playing' ? tr('Tap to stop') : ''}">
@@ -1255,52 +1247,35 @@ function main() {
       <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : tr('Nothing cued'))}</span>${goes}</button>`;
   }
 
-  function presetHtml(x) {
-    const clip = presetClip(x.lane), on = !!(x.lane.foreground && !x.lane.foreground.paused);
-    const [ic, col] = lookOf(x.lane, presetIcon);
-    const len = lenOf(x.addr, clip);
-    return `<button class="card ppad ${on ? 'playing' : ''} ${clip ? '' : 'empty'}" data-preset="${x.addr}" data-key="pad:${x.addr}" title="${on ? tr('Tap to stop') : ''}">
-      <span class="fill"></span><span class="ic" style="color:${col}">${svg(ic, 22)}</span>
-      <span class="tx"><b>${esc(x.lane.name || tr('Sound'))}</b><span class="len" ${on ? `data-left="${x.addr}" data-lbl="${tr('PLAYING')}"` : ''}>${on ? tr('PLAYING') : clip ? (len ? mmss(len) : '') : tr('No sound set')}</span></span></button>`;
-  }
-
   let padsKey = '';
   function drawPads() {
-    const slots = slotLanes(), pre = presetLanes();
-    const over = handsOver(S.channels);
-    const html = slots.map((x, i) => padHtml(x, i === 0, over)).join('');
-    const phtml = pre.map(presetHtml).join('');
+    const all = lanes(), over = handsOver(S.channels);
+    const html = all.map((x, i) => padHtml(x, i === 0, over)).join('');
     // Drawn only when something changed, so a press in progress is not lost.
-    if (html + phtml !== padsKey) { morph($('pads'), html); morph($('presets'), phtml); padsKey = html + phtml; }
+    if (html !== padsKey) { morph($('pads'), html); padsKey = html; }
     // A pad marked "not delivered" whose tap would now send something else: its state changed (the press did
     // land, its reply was lost, or another screen acted), so the mark goes.
-    for (const x of slots) {
+    for (const x of all) {
       const nd = ND.get(`pad:${x.addr}`);
-      if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr, x.lane)) ND.delete(`pad:${x.addr}`);
-    }
-    for (const x of pre) {
-      const nd = ND.get(`pad:${x.addr}`);
-      if (nd && nd.cmd !== presetCommand(x.lane, x.addr)) ND.delete(`pad:${x.addr}`);
+      if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr)) ND.delete(`pad:${x.addr}`);
     }
   }
 
-  /** How many slot pads there are in a row: 4, 3 on a tablet upright, 2 on a phone (style.css). */
+  /** How many pads there are in a row: 4, 3 on a tablet upright, 2 on a phone (style.css). */
   function padsAcross() { return getComputedStyle($('pads')).gridTemplateColumns.split(' ').length; }
 
-  /** The slot pads' height and the preset row: only when there is room (see padLayout). */
+  /** The pads' height (see padLayout). */
   function layout() {
     if (local.view === 'setup') return;
-    const col = $('padcol'), n = slotLanes().length, pre = presetLanes().length;
+    const col = $('padcol'), n = lanes().length;
     const rows = Math.max(1, Math.ceil((n + 1) / padsAcross()));
-    const L = padLayout(col.clientHeight, col.clientWidth, rows, pre, innerWidth < 600);
-    const pads = $('pads'), row = $('presets');
+    const L = padLayout(col.clientHeight, rows, innerWidth < 600);
+    const pads = $('pads');
     pads.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
-    pads.style.height = L.slotH + 'px';
-    row.hidden = !L.show;
-    row.style.gridTemplateColumns = `repeat(${L.across},minmax(0,1fr))`;
-    [...row.children].forEach((el, i) => { el.hidden = i >= L.across; });
-    // Announce is never taller than the slot pads; the slider and the stops sit right under it.
-    $('ann').style.maxHeight = Math.max(110, L.slotH) + 'px';
+    pads.style.height = L.height + 'px';
+    pads.classList.toggle('low', L.low);
+    // Announce is never taller than the pads; the slider and the stops sit right under it.
+    $('ann').style.maxHeight = Math.max(110, Math.min(col.clientHeight, L.height)) + 'px';
   }
 
   /** Hand over (#220): gray without one, else to which lane and how. */
@@ -1443,7 +1418,7 @@ function main() {
     for (const el of document.querySelectorAll('[data-left]')) {
       const a = el.dataset.left;
       const p = S.pos[a], pos = posNow(a), len = p ? p.length : 0;
-      const pad = el.closest('.pad, .ppad'), fill = pad && pad.querySelector('.fill');
+      const pad = el.closest('.pad'), fill = pad && pad.querySelector('.fill');
       const st = el.dataset.lbl || 'PLAYING';
       el.textContent = len && !('bare' in el.dataset) ? `${st} · ${mmss(len - pos)}` : st; // a pad says no time (#163)
       if (fill && pad.classList.contains('playing') && len) fill.style.width = Math.min(100, pos / len * 100) + '%';
@@ -1620,16 +1595,7 @@ function main() {
   document.addEventListener('click', e => {
     const pad = e.target.closest('[data-play]');
     if (pad) {
-      const x = lanes().find(y => y.addr === pad.dataset.play);
-      act(padCommand(pad.dataset.st, pad.dataset.play, x && x.lane), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
-      return;
-    }
-    const pre = e.target.closest('[data-preset]');
-    if (pre) {
-      const x = presetLanes().find(y => y.addr === pre.dataset.preset);
-      const cmd = x && presetCommand(x.lane, x.addr);
-      if (!cmd) { toast(tr('{name}: no sound set (Setup › Sound effects)', { name: pre.querySelector('b').textContent })); flash(pre); return; }
-      act(cmd, pre.querySelector('b').textContent, pre.dataset.key).then(r => { if (r && !r.ok) flash(pre); });
+      act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
     if (local.edit && !e.target.closest('#scoreedit, #score')) { local.edit = null; render(); }
@@ -1964,33 +1930,33 @@ function main() {
     localStorage.setItem('rinkdj.padText', b.dataset.padtext); padText(b.dataset.padtext);
   });
 
-  // Sound effects: each a lane of its own (PAD ON) with one sound, picked here (never shown as lanes).
+  // Sound effects: each a lane of the second group with one sound that loops (#264), picked here.
   const sfxClips = () => S.clips.filter(c => /^sfx\//i.test(c.clip));
   let presetKey = '';
   function drawPresetSetup() {
-    const pre = presetLanes(), sfx = sfxClips(), others = S.clips.filter(c => !/^sfx\//i.test(c.clip));
+    const pre = effectLanes(), sfx = sfxClips(), others = S.clips.filter(c => !/^sfx\//i.test(c.clip));
     const opts = sel => `<option value="">${tr('Pick a sound…')}</option><optgroup label="${tr('Sound effects')}">${sfx.map(c => `<option value="${esc(c.clip)}" ${c.clip === sel ? 'selected' : ''}>${esc(title(c.clip))} · ${mmss(c.length)}</option>`).join('')}</optgroup>
       <optgroup label="${tr('All songs')}">${others.map(c => `<option value="${esc(c.clip)}" ${c.clip === sel ? 'selected' : ''}>${esc(title(c.clip))} · ${mmss(c.length)}</option>`).join('')}</optgroup>`;
     const html = pre.length ? pre.map(x => {
-      const clip = presetClip(x.lane), [ic, col] = lookOf(x.lane, presetIcon);
+      const clip = laneSound(x.lane), [ic, col] = lookOf(x.lane);
       return `<div class="srow prow"><span class="ic" style="color:${col}">${svg(ic, 26)}</span><div class="lbl"><b>${esc(x.lane.name)}</b><span>${clip ? esc(title(clip)) : tr('No sound set')}</span></div>
         <select class="txt" data-psound="${x.addr}">${opts(clip)}</select><button class="btnx danger" data-premove="${x.addr}">${tr('Remove')}</button></div>`;
     }).join('') : `<div class="srow"><div class="lbl"><span>${tr('No sound effects yet.')}</span></div></div>`;
     if (html !== presetKey) { $('presetlist').innerHTML = html; presetKey = html; }
     const pc = $('pclip'), want = opts(pc.value);
     if (pc.dataset.k !== want) { const v = pc.value; pc.innerHTML = want; pc.value = v; pc.dataset.k = want; }
-    const used = new Set(pre.map(x => presetClip(x.lane)));
+    const used = new Set(pre.map(x => laneSound(x.lane)));
     const fresh = sfx.filter(c => !used.has(c.clip));
     $('pdefaults').hidden = !fresh.length;
     $('pdefaultstxt').textContent = tr(fresh.length === 1 ? '1 sound in the media folder\'s sfx folder: one shortcut each.' : '{n} sounds in the media folder\'s sfx folder: one shortcut each.', { n: fresh.length });
   }
   async function addPreset(name, clip) {
-    const addr = nextPresetAddr(S.channels);
-    if (!addr) { toast(tr('No channels set up on this server')); return false; }
-    const r = await act(`LANE ADD ${addr} ${quote(name)} PAD ON`, tr('Add sound effect'));
+    const addr = nextEffectAddr(S.channels);
+    if (!addr) { toast(tr('This server has one group only: see default.toml')); return false; }
+    const r = await act(`LANE ADD ${addr} ${quote(name)} LOOP ON`, tr('Add sound effect'));
     if (!r || !r.ok) return false;
     const ch = S.channels[addr.split('-')[0]];
-    (ch.layers = ch.layers || {})[addr.split('-')[1]] = { name, pad: true, played: [], waiting: [] };   // until the server's state comes
+    (ch.layers = ch.layers || {})[addr.split('-')[1]] = { name, loop: true, played: [], waiting: [] };   // until the server's state comes
     if (clip) await act(cueOnLane(addr, clip), tr('Sound'));
     return true;
   }
@@ -2000,7 +1966,7 @@ function main() {
     if (await addPreset(name, clip)) { $('pname').value = ''; $('pclip').value = ''; }
   };
   $('pfromsfx').onclick = async () => {
-    const used = new Set(presetLanes().map(x => presetClip(x.lane)));
+    const used = new Set(effectLanes().map(x => laneSound(x.lane)));
     for (const c of sfxClips().filter(c => !used.has(c.clip)).slice(0, 12)) if (!(await addPreset(title(c.clip), c.clip))) break;
   };
   $('presetlist').addEventListener('change', e => {
@@ -2026,12 +1992,12 @@ function main() {
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
     return r.text();
   }
-  const chip = (l, cls = '') => { const [ic, col] = lookOf(l, l.pad ? presetIcon : slotIcon); return `<span class="chip ${l.pad ? 'fx' : ''} ${cls}"><span style="color:${esc(col)}">${svg(ic, 18)}</span>${esc(l.name)}</span>`; };
+  const chip = (l, cls = '') => { const [ic, col] = lookOf(l); return `<span class="chip ${cls}"><span style="color:${esc(col)}">${svg(ic, 18)}</span>${esc(l.name)}</span>`; };
   let gtKey = '';
   function drawGameType() {
     if (!GT.list) shippedGameTypes();
-    const all = lanes().sort((a, b) => a.ch - b.ch || a.layer - b.layer), slots = all.filter(x => !isPreset(x.lane)), fx = all.filter(x => isPreset(x.lane));
-    const nowTxt = all.length ? `${S.session && S.session.name ? esc(S.session.name) + ' · ' : ''}${tr(slots.length === 1 ? '1 shortcut' : '{n} shortcuts', { n: slots.length })}, ${tr(fx.length === 1 ? '1 sound effect' : '{n} sound effects', { n: fx.length })}` : tr('No shortcuts yet: load a game type.');
+    const all = lanes();
+    const nowTxt = all.length ? `${S.session && S.session.name ? esc(S.session.name) + ' · ' : ''}${tr(all.length === 1 ? '1 shortcut' : '{n} shortcuts', { n: all.length })}` : tr('No shortcuts yet: load a game type.');
     const empty = !all.length;
     const list = (GT.list || []).map(g => `<div class="srow"><div class="lbl"><b>${esc(g.name)}</b><span data-gtdesc="${esc(g.file)}">${esc(g.description || '')}</span></div>
       <button class="btnx ${empty && g.standard ? 'go' : ''}" data-gtload="${esc(g.file)}">${empty && g.standard ? tr('Load') : tr('Load…')}</button></div>`).join('')
@@ -2141,11 +2107,11 @@ function main() {
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {
     if ($('drawer').hidden) return;
-    const x = slotLanes().find(y => y.addr === local.lane);
+    const x = lanes().find(y => y.addr === local.lane);
     $('dtime').textContent = x ? laneTime(x.lane, laneRuns(x.lane) ? Date.now() - S.readAt : 0) : '';
   }
   function drawDrawer() {
-    const all = slotLanes();
+    const all = lanes();
     if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
     const sel = $('dlane');
     const opts = all.map(x => `<option value="${x.addr}" ${x.addr === local.lane ? 'selected' : ''}>${esc(x.lane.name || tr('Shortcut'))}</option>`).join('');

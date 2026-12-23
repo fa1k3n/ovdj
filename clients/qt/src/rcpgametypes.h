@@ -87,10 +87,12 @@ public:
 
     // ---- the pads ----
     Q_INVOKABLE void setShow(const QString &addr, bool on);
-    /// Moves a pad `by` places among the pads (or the sound-effect pads) on the screen.
+    /// Moves a pad `by` places on the screen, within its group.
     Q_INVOKABLE void movePad(const QString &addr, int by);
-    /// A new pad, or a sound-effect pad; `added` tells its address.
-    Q_INVOKABLE void addPad(bool sound, const QString &name = {});
+    /// To the place `at` among the other lanes of a group (#264): its own, or another, where the server moves it to.
+    Q_INVOKABLE void placeLane(const QString &addr, int ch, int at);
+    /// A new lane in a group, in any but the first a sound effect (it loops); `added` tells its address.
+    Q_INVOKABLE void addLane(int ch, const QString &name);
     Q_INVOKABLE void removePad(const QString &addr);
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
     Q_INVOKABLE void setColor(const QString &addr, const QString &color);
@@ -128,6 +130,7 @@ signals:
     /// Saved to this path.
     void savedTo(const QString &path);
     void added(const QString &addr);
+    void moved(const QString &addr, const QString &to); // it has another address now
 
 private:
     void previewText(const QString &text, const QString &path);
@@ -143,7 +146,8 @@ private:
     void applyDeck(const QJsonObject &deck);
     QJsonObject deckPart() const;
     /// The shortcuts shown, in their order, and whether there are sound effects.
-    QStringList shownPads(bool *sounds) const;
+    QStringList shownPads() const;
+    QStringList laneOrder(int ch = 0) const; // of one group, or all
     void placeAgain();
     QJsonObject clientPart() const;
     /// What a file would hold now, as a hash: the same however far the songs have played.

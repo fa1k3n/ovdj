@@ -1,5 +1,6 @@
 {
   "channel.missing": "kanal {channel} finns inte i serverns inställning (default.toml)",
+  "channel.unnamed": "Kanal {channel}",
   "channels.missing": "kanalerna {channels} finns inte i serverns inställning (default.toml)",
   "gametype.newer": "gjord av en nyare {product} (version {version}); den här servern läser version {reads}",
   "gametype.still_reading": "låtarna på den här datorn läses fortfarande: försök igen om en stund",

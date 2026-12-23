@@ -2,27 +2,30 @@ import QtQuick
 import Ovdj.Core
 
 // A pad in the Game type view (#88): its pictogram, name and songs, and whether In-game and the Stream Deck show it.
-// Dragged up or down among its kind; a click selects it.
+// Dragged up or down, also to another group (#264); a click selects it.
 Rectangle {
     id: row
     property var pad
-    property int index: 0
-    property int count: 1
+    required property Item view // has `lifted`, the row in the hand
+    required property LaneGroups groups
     property bool selected: false
     signal picked()
     readonly property color tint: Rink.lane(pad.color)
     objectName: "gt-pad-" + pad.addr
     property string text: pad.name
     property real dy: 0
-    // how many places the drag has moved it, within the list
-    readonly property int by: Math.max(-index, Math.min(count - 1 - index, Math.round(dy / (height + 2))))
+    readonly property real own: groups.base.tops[pad.addr] || 0
+    readonly property bool carried: view.lifted === row
+    y: own
     height: 46
     radius: Rink.radius / 2
     z: hand.dragging ? 10 : 0
     color: selected || hand.dragging ? Rink.panel2 : "transparent"
     border.width: selected ? 1 : 0
     border.color: Rink.acc
-    transform: Translate { y: hand.dragging ? row.dy : 0 }
+    property real slide: carried ? 0 : groups.y(pad.addr) - own // the others make room
+    Behavior on slide { enabled: !!row.view.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+    transform: Translate { y: row.carried ? row.dy : row.slide }
 
     MouseArea {
         id: hand
@@ -36,17 +39,18 @@ Rectangle {
         onPositionChanged: m => {
             if (!pressed) return
             const dy = outerY(m) - startY
-            if (!dragging && Math.abs(dy) > 8) { dragging = true; row.picked() }
+            if (!dragging && Math.abs(dy) > 8) { dragging = true; row.view.lifted = row; row.picked() }
             if (dragging) row.dy = dy
         }
         onReleased: {
-            const by = dragging ? row.by : 0
+            const had = dragging, to = had ? row.groups.landing : null, addr = row.pad.addr
             dragging = false
+            row.view.lifted = null
             row.dy = 0
-            if (by) GameTypes.movePad(row.pad.addr, by)
-            else row.picked()
+            if (to && !to.own) GameTypes.placeLane(addr, to.ch, to.at)
+            else if (!had) row.picked()
         }
-        onCanceled: { dragging = false; row.dy = 0 }
+        onCanceled: { dragging = false; row.view.lifted = null; row.dy = 0 }
     }
     Row {
         x: 8; spacing: 12; anchors.verticalCenter: parent.verticalCenter

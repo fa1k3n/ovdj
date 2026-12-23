@@ -13,10 +13,10 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms [SMOOTH|LINEAR|CUT]] [ALONGSIDE] [PREVIEW] | lane THEN | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
+    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms [SMOOTH|LINEAR|CUT]] [PREVIEW] | lane THEN | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms [SMOOTH|LINEAR|CUT]]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
     {"MIXER", "channel|lane|PFL DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS|PFL|BLEND …"},
-    {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"LEVELS", "clip [ms dB …|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|SET"}, {"MESSAGES", "IDS|TEXT"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
+    {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"LEVELS", "clip [ms dB …|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|MOVE|SET"}, {"MESSAGES", "IDS|TEXT"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
@@ -160,24 +160,16 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
             return is(a.last(), "LANE") ? lanes(s) : options(a.mid(2), {"SEEK", "LENGTH", "LANE"});
         }
         if (n == 1)
-            return clips(s) + words({"SEEK", "MIX", "ALONGSIDE", "THEN"});
+            return clips(s) + words({"SEEK", "MIX", "THEN"});
         if (is(a[1], "THEN")) // over to the lane it is set to go to (#220)
             return {};
-        // SEEK and MIX take a number; ALONGSIDE (mix with the channel instead of covering) stands alone, and so does
-        // PREVIEW after a clip (heard without changing the lane, #77).
+        // SEEK and MIX take a number; PREVIEW stands alone, after a clip (heard without changing the lane, #77).
         QStringList done = a.mid(1);
-        const bool clip = !QStringList({"SEEK", "MIX", "ALONGSIDE"}).contains(a.value(1).toUpper());
-        QStringList flags;
-        for (const char *f : {"ALONGSIDE", "PREVIEW"})
-            if (!done.contains(f, Qt::CaseInsensitive) && (clip || QString(f) != "PREVIEW"))
-                flags << f;
-        done.removeIf([](const QString &w) { return is(w, "ALONGSIDE") || is(w, "PREVIEW"); });
+        const bool clip = !QStringList({"SEEK", "MIX"}).contains(a.value(1).toUpper()), preview = clip && !done.contains("PREVIEW", Qt::CaseInsensitive);
+        done.removeIf([](const QString &w) { return is(w, "PREVIEW"); });
         if (!done.isEmpty() && QStringList({"SEEK", "MIX"}).contains(done.last().toUpper()))
             return {};
-        Cands out = options(done, {"SEEK", "MIX"});
-        for (const QString &f : flags)
-            out << Candidate{f, {}};
-        return out;
+        return options(done, {"SEEK", "MIX"}) + (preview ? words({"PREVIEW"}) : Cands());
     }
     // Playback commands take one lane, as in CasparCG; CLEAR lane n takes entry n off the lane (a number).
     if (c == "PAUSE" || c == "RESUME" || c == "CLEAR" || c == "MOVE" || c == "SHUFFLE" || c == "CUE")
@@ -215,11 +207,11 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     }
     if (c == "LANE") {
         if (n == 0)
-            return words({"LIST", "ADD", "REMOVE", "SET"});
+            return words({"LIST", "ADD", "REMOVE", "MOVE", "SET"});
         const QString sub = a[0].toUpper();
         if (sub == "LIST")
             return n == 1 ? words(s.channels) : Cands();
-        if (sub == "REMOVE")
+        if (sub == "REMOVE" || sub == "MOVE") // to an address that is free
             return n == 1 ? lanes(s) : Cands();
         if (sub == "ADD")
             return n < 3 ? Cands() : laneSettings(a.mid(3), {"RESUME", "AUTO", "MIX", "LOOP", "SHUFFLE", "HOLD", "THEN", "WITH"}, s);

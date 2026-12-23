@@ -12,7 +12,7 @@ media goals/cut 60000
 < {"name":"Final","lanes":2,"missing":[{"lane":"1-60","clip":"venue:gone","title":"Gone Song"}],"venue":"Rink Two","check":["goals/cut","goals/rock"],"uncovered":["spotify:track:4uLU6hMCjMI75M1A2tKUQC"]}
 > GAMETYPE GET Final
 < 201 GAMETYPE OK
-<~ {"lanes":[{"lane":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"pad":false,"clips":[{"clip":"goals/horn-2026","seek":1000,"end":5000},"goals/rock","venue:gone","spotify:track:4uLU6hMCjMI75M1A2tKUQC"]},{"lane":"1-70","name":"Mix","resume":false,"auto":false,"mix":0,"loop":false,"pad":false,"clips":["goals/cut"]}]}
+<~ {"lanes":[{"lane":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"clips":[{"clip":"goals/horn-2026","seek":1000,"end":5000},"goals/rock","venue:gone","spotify:track:4uLU6hMCjMI75M1A2tKUQC"]},{"lane":"1-70","name":"Mix","resume":false,"auto":false,"mix":0,"loop":false,"clips":["goals/cut"]}]}
 # The points and the level of the one that agrees; the other keeps the venue's.
 > POINTS goals/horn-2026
 < 201 POINTS OK

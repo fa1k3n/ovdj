@@ -108,6 +108,7 @@ RcpPress {
         objectName: "rcp-pad-then-" + pad.addr
         readonly property bool beside: pad.width > 380
         z: 10
+        visible: pad.then !== "" && (beside || !inside.low)
         then: ({name: pad.then, onBeat: pad.beat}); most: beside ? 170 : pad.width - 60
         anchors.bottom: parent.bottom; anchors.bottomMargin: 8
         x: beside ? pad.width - width - 12 - (ear.visible ? ear.width + 6 : 0) : 10
@@ -117,33 +118,36 @@ RcpPress {
         id: inside
         anchors.fill: parent
         anchors.leftMargin: pad.small ? 14 : 16; anchors.rightMargin: pad.small ? 14 : 16
-        anchors.topMargin: pad.small ? 10 : 11; anchors.bottomMargin: pad.small ? 10 : 12
+        anchors.topMargin: low ? 2 : pad.small ? 10 : 11; anchors.bottomMargin: low ? 2 : pad.small ? 10 : 12
         // the icon stands out on a light cover too
         Rectangle { visible: !pad.across && pad.song !== "" && !inside.low; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: RcpLook.panel }
-        readonly property bool low: pad.height < 84 // only its name and song have room
-        RcpIcon { id: ic; visible: !inside.low; name: pad.icon; color: RcpLook.tok(pad.color); size: 30 }
+        readonly property bool low: pad.height < 84 // many shortcuts: the icon, the name over the song, and the state, on a line (#264)
+        RcpIcon { id: ic; y: inside.low ? (inside.height - height) / 2 : 0; name: pad.icon; color: RcpLook.tok(pad.color); size: inside.low ? 22 : 30 }
         Text {
             objectName: "rcp-pad-state-" + pad.addr
             id: state
-            x: pad.roomy ? 0 : ic.width + 10; y: pad.roomy ? words.y - height - 2 : 5
-            visible: text !== "" && !inside.low
+            x: inside.low ? parent.width - width - (goes.visible ? goes.width + 8 : 0) : pad.roomy ? 0 : ic.width + 10
+            y: inside.low ? (parent.height - height) / 2 : pad.roomy ? words.y - height - 2 : 5
+            visible: text !== ""
+            style: inside.low ? Text.Outline : Text.Normal; styleColor: RcpLook.panel
             text: pad.label // no time: that is the header's (#163)
             color: pad.gone ? RcpLook.yellow : pad.next ? RcpLook.violet : pad.st === "cued" ? RcpLook.acc : RcpLook.home
-            width: Math.min(implicitWidth, parent.width - x); elide: Text.ElideRight
+            width: Math.min(implicitWidth, inside.low ? parent.width / 2 : parent.width - x); elide: Text.ElideRight
             font.family: RcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }
         Column {
             id: words
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            anchors.bottomMargin: goes.visible && !goes.beside ? goes.height + 4 : 0
-            anchors.rightMargin: ear.visible ? ear.width : 0
+            anchors.left: parent.left; anchors.leftMargin: inside.low ? ic.width + 10 : 0
+            anchors.right: parent.right; anchors.bottom: parent.bottom
+            anchors.bottomMargin: inside.low ? (inside.height - height) / 2 : goes.visible && !goes.beside ? goes.height + 4 : 0
+            anchors.rightMargin: Math.max(ear.visible ? ear.width : 0, inside.low && state.visible ? inside.width - state.x + 6 : 0)
             spacing: 1
             Text {
                 objectName: "rcp-pad-name-" + pad.addr
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; style: Text.Outline; styleColor: Qt.alpha(RcpLook.panel, .7)
                 text: pad.name
                 color: pad.st === "empty" ? RcpLook.emptyName : RcpLook.text
-                font.family: RcpLook.font; font.pixelSize: pad.small ? RcpLook.padName - 2 : RcpLook.padName; font.weight: Font.Bold
+                font.family: RcpLook.font; font.pixelSize: inside.low ? RcpLook.padName - 6 : pad.small ? RcpLook.padName - 2 : RcpLook.padName; font.weight: Font.Bold
             }
             Text {
                 objectName: "rcp-pad-song-" + pad.addr
@@ -152,7 +156,7 @@ RcpPress {
                 color: pad.playing ? RcpLook.playingTrack : RcpLook.mute
                 opacity: pad.st === "empty" ? 0.75 : 1
                 font.italic: pad.st === "empty"
-                font.family: RcpLook.font; font.pixelSize: RcpLook.padTrack; font.weight: Font.Medium
+                font.family: RcpLook.font; font.pixelSize: inside.low ? RcpLook.padTrack - 2 : RcpLook.padTrack; font.weight: Font.Medium
             }
         }
     }

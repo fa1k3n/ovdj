@@ -27,36 +27,29 @@ QStringList stopCommands(const QJsonObject &channels);
 QStringList stopNowCommands(const QJsonObject &channels);
 /// STOP commands once per lane, the lowest layer first on each channel.
 QStringList stopOrder(const QStringList &commands);
-/// Sound effects (lanes set PAD ON, #49) play ALONGSIDE: " ALONGSIDE" or "".
-QString alongside(const QJsonObject &lane);
-/// A tap on a pad: a playing pad stops (as Stop music does); any other plays (ALONGSIDE for a sound-effect lane).
-QString padCommand(const QString &state, const QString &addr, const QJsonObject &lane = {});
+/// A tap on a pad: a playing pad stops (as Stop music does); any other plays.
+QString padCommand(const QString &state, const QString &addr);
 /// Only read marks and output mutes (both idempotent) are sent again by themselves after a reconnect; music
 /// commands wait for the operator.
 bool resendsItself(const QString &command);
 
-/// Sound-effect pads (presets): the lanes the server has with PAD ON (#49; a game type says which). Every other
-/// lane is a slot pad.
-bool isPreset(const QJsonObject &lane);
-/// Where a new sound effect goes ("ch-layer"): on the channel of the sound effects there are (else the last channel),
-/// 10 above the highest lane there and at least 20. Empty with no channels.
-QString nextPresetAddr(const QJsonObject &channels);
-/// Where a new pad goes ("ch-layer"): on the channel with the most pads (else the first), 10 above the highest lane
-/// there, so it covers the others and the music comes back after it. Empty with no channels.
-QString nextPadAddr(const QJsonObject &channels);
-/// A preset's one sound: its cue, else the last it played (Played is newest first), else what plays.
-QString presetClip(const QJsonObject &lane);
-/// A tap on a preset: stop it while it plays, else play its one sound by name, ALONGSIDE; empty when it has none.
-QString presetCommand(const QJsonObject &lane, const QString &addr);
-
-/// The pad column: slot pads get 130 to 245 px a row; the preset row (54 px) only when they keep 130 px.
-constexpr int SlotMin = 130, SlotMax = 245, PresetRow = 54, PadGap = 12, PresetW = 160;
-struct PadLayout {
-    bool show;
-    int slotH;
-    int across;
+/// A channel as the screens show it (#264): a group of lanes. Those in the same group take turns, groups play together.
+struct Group {
+    int ch;
+    QString name;
 };
-PadLayout padLayout(int h, int w, int rows, int presets);
+/// The channels by their numbers; one without a name of its own is "Channel n".
+QList<Group> groups(const QJsonObject &channels);
+/// Where a new lane of the channel goes ("ch-layer"): 10 above the highest there, so it covers the others and the music comes
+/// back after it. Empty for no such channel.
+QString newLane(const QJsonObject &channels, int ch);
+/// Where a lane goes that is put between two of the channel's, `above` covering it and it covering `below` (empty: none);
+/// without a free place between them as a new one.
+QString laneBetween(const QJsonObject &channels, int ch, const QString &above, const QString &below);
+
+/// The pads' column in In-game: at most 245 px a row.
+constexpr int SlotMax = 245, PadGap = 12;
+int padsHeight(int h, int rows);
 
 /// The Game sheet's default height: 5 event rows, 4 on windows under 800 px tall.
 int sheetDefaultHeight(int windowHeight);
@@ -160,7 +153,6 @@ int seconds(const QString &mmss);
 
 /// A pad's pictogram and its colour's name, by the lane's name.
 QPair<QString, QString> slotIcon(const QString &name);
-QPair<QString, QString> presetIcon(const QString &name);
 /// A lane's pictogram and colour: the lane's own (`icon`, `color`, #49), else picked by its name (a colour's name
 /// then, such as "violet"; a lane's own colour is "#rrggbb"). An icon is a built-in name or SVG path data.
 QPair<QString, QString> lookOf(const QJsonObject &lane);

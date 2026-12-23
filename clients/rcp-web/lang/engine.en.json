@@ -1,5 +1,6 @@
 {
   "channel.missing": "channel {channel} is not in this server's setup (default.toml)",
+  "channel.unnamed": "Channel {channel}",
   "channels.missing": "channels {channels} are not in this server's setup (default.toml)",
   "gametype.newer": "made by a newer {product} (version {version}); this server reads version {reads}",
   "gametype.still_reading": "the songs on this computer are still being read: try again in a moment",
