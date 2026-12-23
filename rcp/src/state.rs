@@ -68,6 +68,12 @@ pub struct SavedLane {
     pub shuffle: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<bool>,
+    /// The lane it hands over to (#220), as [`crate::line::Then::json`] writes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<serde_json::Value>,
+    /// The lanes a press of it starts too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
     #[serde(default)]
     pub cued: Option<SavedCue>,
     /// What waits behind the cue. Files from before the lane model call it `queue`.
@@ -272,6 +278,8 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         looping: Some(l.looping),
         shuffle: l.shuffle.then_some(true),
         hold: l.hold.then_some(true),
+        then: l.then.map(|t| t.json()),
+        with: l.with.iter().map(Addr::to_string).collect(),
         volume: l.volume,
         cued,
         waiting,
@@ -321,6 +329,8 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 l.looping = s.looping.unwrap_or(old);
                 l.shuffle = s.shuffle.unwrap_or(false);
                 l.hold = s.hold.unwrap_or(false);
+                l.then = s.then.as_ref().and_then(crate::line::Then::read);
+                l.with = s.with.iter().filter_map(|a| crate::line::parse_addr(a)).collect();
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
                 l.waiting = s.waiting.iter().map(unsave).collect();
@@ -339,6 +349,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
             })
             .collect();
     }
+    core.drop_links();
     core.begin_rounds();
     // The first Spotify cue is the one held ready.
     let first = core

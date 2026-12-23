@@ -80,7 +80,8 @@ fn command(d: &mut Dice) -> String {
     match d.below(100) {
         0..12 => format!(">> PLAY {lane}{mix}"),
         12..20 => format!(">> PLAY {lane} {song}{mix}"),
-        20..23 => format!(">> PLAY {lane} {song}{mix} ALONGSIDE"),
+        20..22 => format!(">> PLAY {lane} {song}{mix} ALONGSIDE"),
+        22 => format!(">> PLAY {lane} THEN"),
         23..26 => format!(">> PLAY {lane} {song} PREVIEW"),
         26..28 => format!(">> PLAY {lane} ALONGSIDE"),
         28..40 => format!(">> LOADBG {lane} {song}{}", piece(d)),
@@ -99,8 +100,11 @@ fn command(d: &mut Dice) -> String {
             let what = d.of(&["AUTO", "LOOP", "SHUFFLE", "HOLD", "RESUME"]);
             format!(">> LANE SET {lane} {what} {}", switch(d))
         }
-        86..88 => format!(">> START {lane} {song} {}", d.below(length)),
-        88..90 => format!(">> ENDPOINT {lane} {song} {}", if d.one_in(3) { "NONE".into() } else { d.below(length).to_string() }),
+        86 => format!(">> LANE SET {lane} THEN {other} MIX {}", d.of(&[0, 1000, 4000])),
+        87 if d.one_in(2) => format!(">> LANE SET {lane} THEN {other} BEAT"),
+        87 => format!(">> LANE SET {lane} WITH {other} {}", d.of(&LANES)),
+        88 => format!(">> START {lane} {song} {}", d.below(length)),
+        89 => format!(">> ENDPOINT {lane} {song} {}", if d.one_in(3) { "NONE".into() } else { d.below(length).to_string() }),
         90..92 => format!(">> MIXER {lane} VOLUME 0.{} 300", 1 + d.below(9)),
         92..94 => format!(">> MIXER 1 DUCK 0.{} 300", 1 + d.below(9)),
         94 => format!("fail {lane}"),
@@ -176,6 +180,7 @@ fn whole_games_of_made_up_commands_keep_the_screens_the_sound_and_the_state_toge
                     }
                     let text = game(seed);
                     if let Err(e) = rcp::script::run(&text) {
+                        eprintln!("game {seed}: {}", e.lines().take(4).collect::<Vec<_>>().join(" | "));
                         failed.lock().unwrap().push((seed, text, e));
                     }
                 }
