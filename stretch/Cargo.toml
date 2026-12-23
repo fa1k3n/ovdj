@@ -1,0 +1,12 @@
+[package]
+name = "ovdj-stretch"
+version = "0.1.0"
+edition = "2024"
+description = "Plays a song faster or slower without changing its pitch, so that its beats fall on another song's (#220)"
+license = "GPL-3.0-only"
+
+[lints]
+workspace = true
+
+[build-dependencies]
+cc = "1"
