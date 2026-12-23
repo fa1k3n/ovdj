@@ -27,6 +27,8 @@ public:
     Q_INVOKABLE static QString fmt1(double secs);
     /// What is typed as a time, s: "1:15.4", "75.4", "17,5 s"; −1 when it is none.
     Q_INVOKABLE static double seconds(const QString &text);
+    /// A song's level at `ms`, dB (#133): its own, `db`, and what its points [[ms, dB], …] say there; −20 to +10, as the server has it.
+    Q_INVOKABLE static double levelAt(const QVariantList &points, double db, double ms);
     /// What is typed as a level, dB: "+3", "−2,5 dB"; NaN when it is none.
     Q_INVOKABLE static double decibels(const QString &text);
     /// Seconds since 1970 → a short local date and time.

@@ -8,6 +8,7 @@
 #include <QLocale>
 #include <QRegularExpression>
 #include <QUrl>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -38,6 +39,25 @@ double Util::seconds(const QString &text) {
     if (!m.captured(2).isEmpty() && s >= 60)
         return -1;
     return m.captured(1).toInt() * 3600 + m.captured(2).toInt() * 60 + s;
+}
+
+double Util::levelAt(const QVariantList &points, double db, double ms) {
+    double a = 0, x = 0;
+    bool any = false;
+    for (const QVariant &v : points) {
+        const QVariantList p = v.toList();
+        if (p.size() != 2)
+            continue;
+        const double b = p[0].toDouble(), y = p[1].toDouble();
+        if (ms < b) {
+            x = any ? x + (y - x) * (ms - a) / (b - a) : y;
+            break;
+        }
+        a = b;
+        x = y;
+        any = true;
+    }
+    return std::clamp(db + x, -20.0, 10.0);
 }
 
 double Util::decibels(const QString &text) {

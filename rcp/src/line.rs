@@ -4,7 +4,7 @@
 use crate::playlog::{Form, PlayLogOp, Wanted};
 use std::fmt;
 
-use crate::core::{Curve, Shape};
+use crate::core::{Anchors, Curve, Shape, anchors};
 use crate::game::{DataAdapter, TimeAdapter};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
@@ -474,6 +474,12 @@ pub enum Command {
         clip: String,
         db: Option<Option<f64>>,
     },
+    /// `LEVELS clip [ms dB …|NONE]` (#133): the points between which a song's level moves, on top of its `GAIN`; the inner
+    /// None is `NONE`. Without them: read them.
+    Levels {
+        clip: String,
+        points: Option<Option<Anchors>>,
+    },
     /// `MIXER channel LOUDNESS [OFF|lufs]`: how loud the channel's songs are made to be; the inner None is `OFF`.
     Loudness {
         channel: u32,
@@ -596,6 +602,7 @@ impl Command {
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Loudness { target, .. } => target.is_none(),
                 Command::Gain { db, .. } => db.is_none(),
+                Command::Levels { points, .. } => points.is_none(),
                 Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
                 Command::Start { ms, .. } => ms.is_none(),
                 Command::EndPoint { ms, .. } => ms.is_none(),
@@ -1162,6 +1169,20 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 if (GAIN_MIN..=GAIN_MAX).contains(&v) { Ok(Some((v * 10.0).round() / 10.0)) } else { Err(Refusal::Bad) }
             });
             Command::Gain { clip, db: db.transpose()? }
+        }
+        "LEVELS" => {
+            let clip = p.first().ok_or(Refusal::Missing)?.clone();
+            let points = match &p[1..] {
+                [] => None,
+                [w] if w.eq_ignore_ascii_case("NONE") => Some(None),
+                all if all.len() % 2 == 1 => return Err(Refusal::Missing),
+                all => {
+                    let of = |c: &[String]| Ok((num(&c[0])?, c[1].parse::<f64>().map_err(|_| Refusal::Bad)?));
+                    let all = all.chunks(2).map(of).collect::<Result<Vec<_>, Refusal>>()?;
+                    Some(Some(anchors(all).ok_or(Refusal::Bad)?))
+                }
+            };
+            Command::Levels { clip, points }
         }
         "ENDPOINT" => {
             let addr = lane(p, 0)?;

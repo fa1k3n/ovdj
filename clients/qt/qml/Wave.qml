@@ -9,8 +9,9 @@ Canvas {
     property real to: 0
     property color tint
     property real gain: 1
+    property var levels: [] // the points between which that moves (#133), [[ms, dB], …], on top of it
     property int loud: 0 // bars with sound in them
-    property var key: [song, from, to, tint, gain, width, height]
+    property var key: [song, from, to, tint, gain, JSON.stringify(levels), width, height]
     onKeyChanged: requestPaint()
     Connections { target: RcpViews; function onWaveformsChanged() { requestPaint() } }
     onPaint: {
@@ -19,10 +20,11 @@ Canvas {
         c.fillStyle = tint
         const p = n > 0 ? RcpViews.wavePart(song, from, to, n) : []
         let some = 0
+        const db = 20 * Math.log10(gain), moves = levels.length > 0
         if (!p.length)
             c.fillRect(0, mid - 1, width, 2)
         for (let i = 0; i < p.length; ++i) {
-            const h = Math.max(1, Math.min(1, p[i] / 100 * gain) * (height - 4))
+            const h = Math.max(1, Math.min(1, p[i] / 100 * (moves ? Math.pow(10, Util.levelAt(levels, db, (from + (to - from) * (i + .5) / n) * 1000) / 20) : gain)) * (height - 4))
             if (p[i] > 0) ++some
             c.fillRect(i * 3, mid - h / 2, 2, h)
         }

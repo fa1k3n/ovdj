@@ -636,6 +636,8 @@ void RcpGame::applyState(const QJsonObject &st) {
         m_points = st.value("points").toObject();
     if (st.contains("gains"))
         m_gains = st.value("gains").toObject();
+    if (st.contains("levels"))
+        m_levels = st.value("levels").toObject();
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("pfl").toObject();
@@ -880,6 +882,16 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
             m_gains.remove(clip);
         else
             m_gains[clip] = db;
+        emit changed();
+        return;
+    }
+    if (name == "LEVELS") {
+        const QString clip = b.value("clip").toString();
+        const QJsonArray all = b.value("levels").toArray();
+        if (all.isEmpty())
+            m_levels.remove(clip);
+        else
+            m_levels[clip] = all;
         emit changed();
         return;
     }

@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use ovdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
-use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points, Shape};
+use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
 use crate::game::{Adapters, DataAdapter, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
@@ -204,6 +204,9 @@ pub struct State {
     /// Each song's own level, dB (`GAIN`, #92): the songs' own, as the media are; not in sessions.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub gains: BTreeMap<String, f64>,
+    /// The points between which its level moves (`LEVELS`, #133); with the songs too.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub levels: BTreeMap<String, Anchors>,
     /// The songs of a plan made at home (#179) whose points are to be checked, and those the files here do not cover.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub check: BTreeSet<String>,
@@ -389,6 +392,12 @@ pub fn apply_gains(core: &mut Core, gains: &BTreeMap<String, f64>) -> Vec<Audio>
     use crate::line::{GAIN_MAX, GAIN_MIN};
     core.gains = gains.iter().filter(|(_, g)| (GAIN_MIN..=GAIN_MAX).contains(*g) && **g != 0.0).map(|(c, g)| (c.clone(), *g)).collect();
     core.gains.iter().map(|(clip, g)| Audio::Gain { clip: clip.clone(), db: Some(*g) }).collect()
+}
+
+/// As [`apply_gains`], for the points between which the levels move.
+pub fn apply_levels(core: &mut Core, levels: BTreeMap<String, Anchors>) -> Vec<Audio> {
+    core.levels = levels.into_iter().filter_map(|(c, l)| Some((c, anchors(l)?))).collect();
+    core.levels.iter().map(|(clip, l)| Audio::Levels { clip: clip.clone(), points: l.clone() }).collect()
 }
 
 pub fn pfl(core: &Core) -> Option<SavedPfl> {
@@ -891,6 +900,7 @@ mod tests {
             ovr: None,
             points: BTreeMap::new(),
             gains: BTreeMap::new(),
+            levels: BTreeMap::new(),
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
             show: show(&c, &m),

@@ -1,0 +1,31 @@
+# Requirements: RP-145
+# #133: points between which a song's level moves, on top of its GAIN.
+setup standard
+media goals/glory 60000
+> LEVELS goals/glory
+< 201 LEVELS OK
+<
+> LEVELS goals/glory 15000 -8 12000 0
+< 202 LEVELS OK
+> LEVELS goals/glory
+< 201 LEVELS OK
+< 12000 0.0 15000 -8.0
+# Not a pair, two at one place, too far down, past the end, no such song: they stay as they were.
+> LEVELS goals/glory 15000
+< 402 LEVELS ERROR
+> LEVELS goals/glory 15000 -8 15000 0
+< 403 LEVELS ERROR
+> LEVELS goals/glory 15000 -31
+< 403 LEVELS ERROR
+> LEVELS goals/glory 61000 -3
+< 403 LEVELS ERROR
+> LEVELS goals/none 0 -3
+< 404 LEVELS ERROR
+> LEVELS goals/glory
+< 201 LEVELS OK
+< 12000 0.0 15000 -8.0
+>> SUBSCRIBE STATE
+> LEVELS goals/glory NONE
+< 202 LEVELS OK
+< 101 LEVELS
+< {"clip":"goals/glory","levels":[]}

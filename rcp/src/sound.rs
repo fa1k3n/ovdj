@@ -29,7 +29,8 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use crate::core::{Audio, Curve, Shape};
+use crate::core::{Anchors, Audio, Curve, Shape, anchored};
+use crate::line::{GAIN_MAX, GAIN_MIN};
 use crate::grid::Meet;
 use crate::line::{Addr, MixerProp};
 use crate::spectrum;
@@ -475,6 +476,8 @@ struct Playing {
     next: Option<String>,
     /// The song's own level, a gain.
     song: Ramp,
+    /// When it is told next where its level goes, between its points (#133).
+    next_level: u64,
 }
 
 impl Playing {
@@ -494,6 +497,7 @@ impl Playing {
             clip: clip.into(),
             next: None,
             song: Ramp::at(song),
+            next_level: 0,
         }
     }
 }
@@ -578,6 +582,8 @@ pub struct Sound<D: Device> {
     gains: HashMap<String, f64>,
     /// The channel the speaker's voice goes to.
     talks: Option<u32>,
+    /// The points between which songs' levels move (#133).
+    levels: HashMap<String, Anchors>,
     /// Of the fades it is told now ([`Audio::Shape`]).
     shape: Shape,
 }
@@ -586,6 +592,8 @@ pub struct Sound<D: Device> {
 const BLIND_RAISE: f64 = 6.0;
 /// A song's own level that changes moves over this many ms.
 const GAIN_MS: u64 = 300;
+/// Between two points a level goes on in steps of this, each a straight line.
+const LEVEL_MS: u64 = 100;
 
 impl<D: Device> Sound<D> {
     pub fn new(device: D, locate: Box<dyn Locate>) -> Sound<D> {
@@ -594,6 +602,7 @@ impl<D: Device> Sound<D> {
             locate,
             lanes: HashMap::new(),
             channels: HashMap::new(),
+            levels: HashMap::new(),
             shape: Shape::Smooth,
             hot: None,
             up: HashMap::new(),
@@ -673,7 +682,7 @@ impl<D: Device> Sound<D> {
                     fade.go(1.0, fade_in, now);
                     Then::Play
                 };
-                let song = self.song(lane.channel, clip);
+                let song = self.song(lane.channel, clip, from);
                 self.lanes.entry(lane).or_default().now = Some(Playing::new(voice, fade, then, paused, true, clip, song));
             }
             Ok(None) => {}
@@ -718,8 +727,12 @@ impl<D: Device> Sound<D> {
     /// The song's own level as a gain (#92). It lowers as far as it says; it raises a song whose peaks are known only
     /// as far as they have room after the matching (as [`Loudness::gain`]), and one whose peaks are not known (Spotify's
     /// are never measured) [`BLIND_RAISE`] dB at most: what stops a raised song from clipping.
-    fn song(&self, channel: u32, clip: &str) -> f32 {
+    /// Between its points (#133) it is that of the place `ms` in it.
+    fn song(&self, channel: u32, clip: &str, ms: u64) -> f32 {
         let mut db = self.gains.get(clip).copied().unwrap_or(0.0);
+        if let Some(all) = self.levels.get(clip) {
+            db = (db + anchored(all, ms)).clamp(GAIN_MIN, GAIN_MAX);
+        }
         if db > 0.0 {
             let known = if crate::core::is_spotify(clip) { None } else { self.locate.loudness(clip).filter(|l| l.lufs > Loudness::NONE) };
             let room = match known {
@@ -729,6 +742,30 @@ impl<D: Device> Sound<D> {
             db = db.min(room);
         }
         10f64.powf(db / 20.0) as f32
+    }
+
+    /// The level of each song that has points for it (#133) goes on towards where it is in [`LEVEL_MS`]: a short straight line at a
+    /// time, by the place its voice has reached. So it holds for every kind of voice, at any tempo, and in the headphones.
+    fn move_levels(&mut self, now: u64) {
+        let mut to = Vec::new();
+        for (a, l) in &self.lanes {
+            for (i, p) in l.now.iter().chain(&l.leaving).enumerate() {
+                if now >= p.next_level && !p.paused && self.levels.contains_key(&p.clip) {
+                    if let Some(ms) = p.voice.heard().position {
+                        to.push((*a, i, self.song(a.channel, &p.clip, ms + LEVEL_MS)));
+                    }
+                }
+            }
+        }
+        for (a, i, g) in to {
+            let l = self.lanes.get_mut(&a).expect("lane");
+            if let Some(p) = l.now.iter_mut().chain(l.leaving.iter_mut()).nth(i) {
+                if p.song.to != g {
+                    p.song.go(g, LEVEL_MS, now);
+                }
+                p.next_level = now + LEVEL_MS;
+            }
+        }
     }
 
     /// Carry out one instruction; a song that cannot play is reported.
@@ -759,7 +796,7 @@ impl<D: Device> Sound<D> {
                     None => Err(format!("{clip} could not be played: no such file")),
                     Some(p) => self.device.open_on_beat(lane.channel, &p, meet, gain, place, wait).map_err(|e| format!("{clip} {e}")),
                 };
-                let song = self.song(lane.channel, clip);
+                let song = self.song(lane.channel, clip, meet.from);
                 let l = self.lanes.entry(*lane).or_default();
                 l.take += 1;
                 l.held = None;
@@ -807,7 +844,7 @@ impl<D: Device> Sound<D> {
                     Ok(Some(voice)) => {
                         let mut fade = Ramp::at(0.0);
                         fade.go(1.0, full(*fade_in), now);
-                        let song = self.song(lane.channel, clip);
+                        let song = self.song(lane.channel, clip, *from);
                         let mut p = Playing::new(voice, fade, Then::Play, false, false, clip, song);
                         p.shape = if shape == Shape::Linear { shape } else { Shape::Smooth };
                         self.lanes.get_mut(lane).expect("lane").now = Some(p);
@@ -916,17 +953,27 @@ impl<D: Device> Sound<D> {
                 channel.iter().for_each(|c| self.voice_level(*c));
             }
             Audio::Loudness { channel, target } => self.channel(*channel).target = *target,
-            Audio::Gain { clip, db } => {
-                match db {
-                    Some(g) => self.gains.insert(clip.clone(), *g),
-                    None => self.gains.remove(clip),
-                };
+            Audio::Gain { clip, .. } | Audio::Levels { clip, .. } => {
+                match a {
+                    Audio::Gain { db: Some(g), .. } => {
+                        self.gains.insert(clip.clone(), *g);
+                    }
+                    Audio::Levels { points, .. } if !points.is_empty() => {
+                        self.levels.insert(clip.clone(), points.clone());
+                    }
+                    Audio::Levels { .. } => {
+                        self.levels.remove(clip);
+                    }
+                    _ => {
+                        self.gains.remove(clip);
+                    }
+                }
                 // the songs that sound move to it
                 let mut to = Vec::new();
                 for (a, l) in &self.lanes {
                     for (i, p) in l.now.iter().chain(&l.leaving).enumerate() {
                         if p.clip == *clip {
-                            to.push((*a, i, self.song(a.channel, clip)));
+                            to.push((*a, i, self.song(a.channel, clip, p.voice.heard().position.unwrap_or(0) + GAIN_MS)));
                         }
                     }
                 }
@@ -934,6 +981,7 @@ impl<D: Device> Sound<D> {
                     let l = self.lanes.get_mut(&a).expect("lane");
                     if let Some(p) = l.now.iter_mut().chain(l.leaving.iter_mut()).nth(i) {
                         p.song.go(g, GAIN_MS, now);
+                        p.next_level = now + GAIN_MS;
                     }
                 }
             }
@@ -1050,6 +1098,7 @@ impl<D: Device> Sound<D> {
         if report {
             self.reported = Some(now);
         }
+        self.move_levels(now);
         let mut switched = Vec::new();
         for (a, l) in self.lanes.iter_mut() {
             let ch = self.channels.get(&a.channel);
@@ -1093,7 +1142,7 @@ impl<D: Device> Sound<D> {
                     // the song it went on with has its own level: the move takes a second, over the crossfade
                     if let Some(next) = p.next.take() {
                         p.clip = next;
-                        switched.push((*a, p.clip.clone()));
+                        switched.push((*a, p.clip.clone(), p.voice.heard().position.unwrap_or(0)));
                     }
                     reports.push(Report::Switched { lane: *a, take: l.take });
                 }
@@ -1107,10 +1156,11 @@ impl<D: Device> Sound<D> {
                 }
             }
         }
-        for (a, clip) in switched {
-            let g = self.song(a.channel, &clip);
+        for (a, clip, starts) in switched {
+            let g = self.song(a.channel, &clip, starts + 1_000);
             if let Some(p) = self.lanes.get_mut(&a).and_then(|l| l.now.as_mut()) {
                 p.song.go(g, 1_000, now);
+                p.next_level = now + 1_000;
             }
         }
         reports
@@ -1347,6 +1397,46 @@ mod tests {
         s.step(500);
         assert_eq!(last(&s, 1), "", "the voice ramps on its own: nothing more to tell it");
         assert_eq!(gain(&s, 1, 2000), "gain 1.00");
+    }
+
+    /// Between its points (#133) a song's level follows the place its voice has reached, on top of its own level.
+    /// Requirements: RP-145.
+    #[test]
+    fn a_songs_level_moves_between_its_points() {
+        let mut s = sound();
+        let lane = Addr { channel: 1, layer: Some(60) };
+        let at = |s: &mut Sound<FakeDevice>, ms: u64, now: u64| {
+            s.device.heard.lock().unwrap().insert(1, Heard { position: Some(ms), length: None, ended: false });
+            *s.device.clock.lock().unwrap() = now;
+            s.step(now);
+        };
+        s.apply(&Audio::Levels { clip: "goals/a".into(), points: vec![(1_000, 0.0), (3_000, -20.0)] }, 0);
+        s.apply(&Audio::Start { lane, clip: "goals/a".into(), from: 0, fade_in: 0 }, 0);
+        for now in (0..=1_900).step_by(10) {
+            at(&mut s, now, now);
+        }
+        // at 2 s it is half way: -10 dB
+        let half = catch_up(&s.device.gains, 1, 2_000);
+        assert!((20.0 * half.log10() + 10.0).abs() < 0.3, "{half}");
+        for now in (1_910..=3_500).step_by(10) {
+            at(&mut s, now, now);
+        }
+        assert_eq!(gain(&s, 1, 3_600), "gain 0.10", "after the last point it stays as that one");
+        // taken away while it plays: back to its own level
+        s.apply(&Audio::Levels { clip: "goals/a".into(), points: vec![] }, 3_600);
+        assert_eq!(gain(&s, 1, 4_000), "gain 1.00");
+    }
+
+    /// Started in the middle of a song, it is at that place's level from the first moment.
+    /// Requirements: RP-145.
+    #[test]
+    fn a_song_started_in_the_middle_has_the_level_of_that_place() {
+        let mut s = sound();
+        s.apply(&Audio::Gain { clip: "goals/a".into(), db: Some(-3.0) }, 0);
+        s.apply(&Audio::Levels { clip: "goals/a".into(), points: vec![(0, 0.0), (10_000, -10.0)] }, 0);
+        s.apply(&Audio::Start { lane: Addr { channel: 1, layer: Some(60) }, clip: "goals/a".into(), from: 5_000, fade_in: 0 }, 0);
+        let db = 20.0 * s.device.opened.last().unwrap().log10();
+        assert!((db + 8.0).abs() < 0.05, "-3 dB of its own and -5 dB of the place: {db}");
     }
 
     /// Requirements: RP-105.
