@@ -14,6 +14,11 @@ The Waveform Is Drawn
     ${bars}=    Get Property    waveform    loud
     Should Be True    ${bars} > 100
 
+The Waveform Is Lower Than
+    [Arguments]    ${ink}
+    ${now}=    Get Property    waveform    ink
+    Should Be True    ${now} < ${ink}
+
 *** Test Cases ***
 The Pads Show A File's Own Cover, Large
     [Tags]    DC-52
@@ -46,3 +51,17 @@ Media Draws A File's Waveform
     RCP Log Should Contain    test/quiet-then-loud SEEK 4000 PREVIEW
     Should Be Visible    playhead
     Take Screenshot    tracks-waveform
+
+The Waveform Follows The Points Of The Level
+    [Tags]    DC-107
+    Go To    tracks
+    Type Into    media-search    quiet then loud
+    Click    media-song-0
+    Wait Until Keyword Succeeds    3s    0.1s    The Waveform Is Drawn
+    ${ink}=    Get Property    waveform    ink
+    RCP Send    LEVELS test/quiet-then-loud 9000 0 11000 -12 14000 -12 16000 0
+    Text Should Contain    level-point-2    −12.0 dB
+    Wait Until Keyword Succeeds    3s    0.1s    The Waveform Is Lower Than    ${ink} * 0.95
+    Take Screenshot    level-points-sound
+    RCP Send    LEVELS test/quiet-then-loud NONE
+    Should Not Be Visible    level-point-0
