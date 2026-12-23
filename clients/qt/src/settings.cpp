@@ -12,7 +12,7 @@
 #include <QJsonObject>
 
 static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
-static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "spotify", "look"};
+static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "spotify", "look", "admin"};
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop") {

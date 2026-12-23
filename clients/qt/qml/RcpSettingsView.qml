@@ -5,7 +5,7 @@ import Puckspin.Core
 
 // Setup, in tabs (#140, DC-85): a few panels that belong together in each. Server: where the RCP server is. Sound: equally loud songs
 // (#109), the music's level during announcements (#108), a lost output (#60). Game: what feeds the match (#77, #191). Venues: a venue's songs, saved for
-// planning at home (#177) and read there (#178). Then the Stream Deck, the Spotify login through the server, and the look.
+// planning at home (#177) and read there (#178). Then the Stream Deck, the Spotify login through the server, and the look. Admin (#232): only on an admin's screen.
 Item {
     id: v
     objectName: "view-settings"
@@ -24,7 +24,9 @@ Item {
         { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
         { is: "spotify", name: qsTr("Spotify"), wrong: up && sp.state === "error" },
         { is: "look", name: qsTr("Look"), wrong: false }]
-    readonly property string tab: AppSettings.setupTab
+        // only on an admin's screen, and no other says that there is one (#232); the dot: a private session
+        .concat(Admin.on ? [{ is: "admin", name: qsTr("Admin"), wrong: Admin.closed }] : [])
+    readonly property string tab: AppSettings.setupTab === "admin" && !Admin.on ? "server" : AppSettings.setupTab
     onTabChanged: flick.contentY = 0
     function step(by) {
         const to = tabs[tabs.findIndex(t => t.is === tab) + by]
@@ -133,6 +135,9 @@ Item {
                       text: qsTr("A computer, tablet or phone other than the server's own is let in once it has given the PIN.") }
             }
         }
+        }
+        Tab { is: "admin"
+        AdminPanels { width: parent.width; open: v.visible && v.tab === "admin" }
         }
         Tab { is: "game"
         OvrGamePanel { width: parent.width }
