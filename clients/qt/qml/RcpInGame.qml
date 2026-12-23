@@ -279,10 +279,12 @@ Rectangle {
         id: down
         objectName: "rcp-offline"
         visible: screen.offline
-        property string text: RcpGame.wasUp ? "Offline — reconnecting… The screen shows what it last knew." : "Connecting to Puckspin… The screen shows what it last knew."
+        readonly property bool stranger: Rcp.access === "none"
+        property string text: stranger ? "This computer is not paired with the server yet. Press here to pair it." : RcpGame.wasUp ? "Offline — reconnecting… The screen shows what it last knew." : "Connecting to Puckspin… The screen shows what it last knew."
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: RcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
+        MouseArea { anchors.fill: parent; enabled: down.stranger; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "server"; screen.go("settings") } }
     }
     // The sound output: red while it is lost (with the standby's button, #60), calm while on standby (with the
     // button to switch back once the main output is back).

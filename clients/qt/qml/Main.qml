@@ -95,12 +95,15 @@ Window {
             Rectangle {
                 id: offline
                 objectName: "offline-banner"
-                visible: !win.up
+                readonly property bool stranger: Rcp.access === "none"
+                visible: !win.up || stranger
                 width: parent.width; height: visible ? 40 : 0
                 radius: Rink.radius
                 color: Rink.mix(Rink.danger, Rink.panel, 0.25)
-                Txt { anchors.centerIn: parent; color: Rink.strong; px: 14
-                      text: qsTr("Connecting to the server at %1 …").arg(Rcp.address) }
+                Txt { objectName: "offline-text"; anchors.centerIn: parent; color: Rink.strong; px: 14
+                      text: offline.stranger ? qsTr("The server at %1 does not know this computer yet: pair it in Setup › Server").arg(Rcp.address)
+                                             : qsTr("Connecting to the server at %1 …").arg(Rcp.address) }
+                MouseArea { anchors.fill: parent; enabled: offline.stranger; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "server"; win.go("settings") } }
             }
             // No sound comes out, though the server runs: every screen must show it (#1).
             Rectangle {

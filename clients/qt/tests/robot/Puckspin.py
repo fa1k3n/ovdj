@@ -5,6 +5,7 @@ RCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one
 import json
 import os
 import random
+import re
 import shutil
 import socket
 import subprocess
@@ -13,7 +14,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from robot.api import logger
+from robot.api import SkipExecution, logger
 from robot.utils import timestr_to_secs
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn
@@ -60,6 +61,7 @@ class Puckspin:
         self.conn = None
         self.rcp = None
         self.rcp_port = None
+        self.host = "127.0.0.1"
         self.headphones = False
 
     # ---------- the RCP server ----------
@@ -142,6 +144,30 @@ class Puckspin:
         self.headphones = True
 
     @keyword
+    def restart_rcp_server_as_another_computer(self):
+        """The server again, on this computer's own address on the network instead of 127.0.0.1: to it, a client that comes
+        that way is on another computer, and must pair. Skips where there is no such address."""
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            try:
+                s.connect(("192.0.2.1", 9))  # sends nothing: only asks which address would be used
+                host = s.getsockname()[0]
+            except OSError:
+                host = "127.0.0.1"
+        if host.startswith("127."):
+            raise SkipExecution("This computer has no address on a network")
+        self.stop_rcp_server()
+        self.host = host
+        self.start_rcp_server()
+
+    @keyword
+    def the_servers_pin(self):
+        """The PIN last printed in the server's log."""
+        def check():
+            pins = re.findall(r"pairing PIN for a new screen: (\d+)", Path(f"{self.tmp}/rcp.log").read_text())
+            return (bool(pins), pins[-1] if pins else "none yet")
+        return self._wait("The PIN in the server's log", check, "5s")
+
+    @keyword
     def start_rcp_server(self, *extra):
         """Start ovdj (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
@@ -162,7 +188,7 @@ class Puckspin:
             if self.headphones:
                 f.write('\n[[channel]]\nid = 9\noutput = "headphones"\nheadphones = true\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj"))
-        args = [exe, "--config", config, "--listen", f"127.0.0.1:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
+        args = [exe, "--config", config, "--listen", f"{self.host}:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/rcp-data", *[str(x) for x in extra]]
         log = open(f"{self.tmp}/rcp.log", "a")
         self.rcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
@@ -171,7 +197,7 @@ class Puckspin:
             if self.rcp.poll() is not None:
                 raise AssertionError("The RCP server stopped: " + self._tail("rcp.log"))
             try:
-                conn = socket.create_connection(("127.0.0.1", self.rcp_port), timeout=1)
+                conn = socket.create_connection((self.host, self.rcp_port), timeout=1)
             except OSError:
                 time.sleep(0.1)
                 continue
@@ -272,7 +298,7 @@ class Puckspin:
         log = open(f"{self.tmp}/client.log", "a")
         if not self.rcp_port:
             raise AssertionError("Start the RCP server (or the fake one) before the client")
-        self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--rcp", f"127.0.0.1:{self.rcp_port}", *[str(x) for x in extra]],
+        self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--rcp", f"{self.host}:{self.rcp_port}", *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -551,8 +577,8 @@ class Puckspin:
 
     @keyword
     def rcp_address(self):
-        """The address of the RCP server started for the suite, 127.0.0.1:PORT."""
-        return f"127.0.0.1:{self.rcp_port}"
+        """The address of the RCP server started for the suite, HOST:PORT."""
+        return f"{self.host}:{self.rcp_port}"
 
     @keyword
     def client_opened_page(self):
