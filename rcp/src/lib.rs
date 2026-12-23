@@ -19,6 +19,8 @@ pub mod desks;
 pub mod game;
 pub mod gametype;
 pub mod hub;
+#[cfg(all(unix, feature = "server"))]
+pub mod kit;
 pub mod line;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod loudness;

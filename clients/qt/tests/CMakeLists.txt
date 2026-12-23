@@ -3,9 +3,17 @@ foreach(t util images settings skins automation spotifycatcher rcpclient rcpcomp
     qt_add_executable(tst_${t} tst_${t}.cpp)
     target_link_libraries(tst_${t} PRIVATE puckspin_core Qt6::Test)
     target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../qml")
-    add_test(NAME ${t} COMMAND tst_${t})
+    if(WIN32) # into a file as well: see packaging/windows/build.cmd
+        set(results -o ${t}.results.txt,txt -o -,txt)
+    endif()
+    add_test(NAME ${t} COMMAND tst_${t} ${results})
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endforeach()
+
+# Robot's scripts are for a Unix shell (#143): on Windows the unit tests only.
+if(WIN32)
+    return()
+endif()
 
 # The Robot tests, one ctest test a suite, so that they run at the same time (ctest -j): each suite has its own
 # results folder and its own range of ports, so that two never take the same one. The first one builds Robot's venv.

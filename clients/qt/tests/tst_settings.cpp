@@ -60,6 +60,11 @@ private slots:
         QCOMPARE(again.rcpAddress(), "nuc.local:5270");
         QVERIFY(again.deck());
     }
+    /// DC-90: what RinkDJ left is looked for where the settings are, on Windows too.
+    void theSettingsFolderIsTheSettingsOwn() {
+        QCOMPARE(QDir(settingsFolder()).canonicalPath(), QDir(dir.path()).canonicalPath());
+        QVERIFY(QFile::exists(settingsFolder() + "/puckspin/desktop.ini"));
+    }
     void aLookFromBeforeBecomesTheNearestOne() {
         for (const auto &[was, is] : {std::pair{"lcars", "dark"}, {"solarized-dark", "dark"}, {"solarized-light", "light"}, {"dark", "dark"}}) {
             QSettings(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop").setValue("skin", was);

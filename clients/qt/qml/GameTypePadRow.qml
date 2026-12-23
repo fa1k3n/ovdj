@@ -51,7 +51,7 @@ Rectangle {
     Row {
         x: 8; spacing: 12; anchors.verticalCenter: parent.verticalCenter
         opacity: row.pad.show ? 1 : 0.5
-        Txt { width: 10; text: "⋮⋮"; px: 13; color: Rink.mute; anchors.verticalCenter: parent.verticalCenter }
+        Txt { width: 10; elide: Text.ElideNone; text: "⋮⋮"; px: 13; color: Rink.mute; anchors.verticalCenter: parent.verticalCenter }
         Rectangle { width: 28; height: 28; radius: 6; color: Rink.mix(row.tint, Rink.panel, 0.25); anchors.verticalCenter: parent.verticalCenter
             RcpIcon { anchors.centerIn: parent; name: row.pad.icon; size: 19; color: row.tint } }
         Txt { width: Math.max(90, row.width - 330); text: row.pad.name; px: 15; font.weight: Font.DemiBold; color: Rink.strong; anchors.verticalCenter: parent.verticalCenter }

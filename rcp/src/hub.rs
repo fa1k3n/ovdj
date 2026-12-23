@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, streams, track_json};
 use crate::game::Game;
 use crate::gametype;
-use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp};
+use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
@@ -62,6 +62,8 @@ pub enum JobOp {
     Waveform(String, Option<(u64, u64)>),
     /// The picture in a file, by the same edge.
     Thumbnail(String),
+    /// A kit's network (#147), for [`crate::server::Shared::set_network`].
+    Network(NetworkOp),
 }
 
 /// What the Spotify edge gives back for a job.
@@ -71,6 +73,8 @@ pub enum Done {
     /// The sign-in page.
     Url(String),
     Tracks(Vec<spotify::Track>),
+    /// What a kit says of its network.
+    Json(Value),
     /// The tracks a file may be, the likeliest first: only suggestions, so none is kept.
     Found(Vec<spotify::Found>),
     /// A file's waveform: evenly along it, 0 to 100.
@@ -123,6 +127,8 @@ pub struct Hub {
     last_time: u64,
     /// Spotify's status, as the Spotify edge last said; `off` without one.
     spotify: Value,
+    /// The network of a portable kit (#147), without its password; null on every other server.
+    network: Value,
     /// The streaming tracks whose cover was looked up since the start (#82): each is asked once.
     art_asked: std::collections::HashSet<String>,
     store: Box<dyn Store>,
@@ -167,6 +173,7 @@ impl Hub {
             waiting: Vec::new(),
             last_time: 0,
             spotify: spotify_json(&spotify::Status::off("This server plays no Spotify")),
+            network: Value::Null,
             art_asked: Default::default(),
             store: Box::new(MemStore::default()),
             saved: String::new(),
@@ -400,6 +407,7 @@ impl Hub {
         state.insert("warning".into(), self.warning.clone().into());
         state.insert("streaming".into(), self.streaming_json());
         state.insert("setup".into(), self.setup_json());
+        state.insert("network".into(), self.network.clone());
         state
     }
 
@@ -573,6 +581,12 @@ impl Hub {
                         unreachable!("answered above")
                     }
                 }));
+                Vec::new()
+            }
+            // Only a kit's network is the server's to change.
+            Command::Network(_) if self.network.is_null() => vec![format!("501 {name} FAILED")],
+            Command::Network(op) => {
+                out.jobs.push(job(JobOp::Network(op)));
                 Vec::new()
             }
             Command::Venue(op) => match self.venue_op(op, fx) {
@@ -1126,6 +1140,21 @@ impl Hub {
         out
     }
 
+    /// The network a kit is on (#147), told to every screen when it is news. Never its password.
+    /// Without an `error` of its own it keeps the last change's.
+    pub fn network(&mut self, mut network: Value, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if network.get("error").is_none() {
+            network["error"] = self.network["error"].clone();
+        }
+        if network != self.network {
+            self.network = network.clone();
+            let Value::Object(body) = network else { return out };
+            self.send(Fx { events: vec![Event { name: "NETWORK", topic: Topic::State, body }], ..Fx::default() }, &mut out);
+        }
+        out
+    }
+
     /// Spotify could not play a track after it started: the lanes playing it end `FAILED`.
     pub fn spotify_failed(&mut self, clip: &str, now: u64) -> Out {
         let mut out = self.tick(now);
@@ -1218,7 +1247,8 @@ impl Hub {
                     .collect();
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
-            (JobOp::Code(_) | JobOp::Logout, Done::Ok) => vec![format!("202 {name} OK")],
+            (JobOp::Network(_), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
+            (JobOp::Code(_) | JobOp::Logout | JobOp::Network(_), Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
         let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());

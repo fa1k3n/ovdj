@@ -268,11 +268,12 @@ function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`;
  * when the slot pads can still have their 130 px. `h`, `w`: the column's size; `rows`: slot pad rows; `presets`:
  * how many there are. Gives whether the row shows, the slot grid's height, and how many presets fit across.
  */
+const SLOT_PHONE = 84;   // a phone's pads are lower, and scroll when they still do not fit
 const SLOT_MIN = 130, SLOT_MAX = 245, PRESET_ROW = 54, PAD_GAP = 12, PRESET_W = 160;
-function padLayout(h, w, rows, presets) {
-  const min = rows * SLOT_MIN + (rows - 1) * PAD_GAP, max = rows * SLOT_MAX + (rows - 1) * PAD_GAP;
+function padLayout(h, w, rows, presets, phone = false) {
+  const min = rows * (phone ? SLOT_PHONE : SLOT_MIN) + (rows - 1) * PAD_GAP, max = rows * SLOT_MAX + (rows - 1) * PAD_GAP;
   const show = presets > 0 && h >= min + PAD_GAP + PRESET_ROW;
-  return { show, slotH: Math.max(0, Math.min(max, h - (show ? PAD_GAP + PRESET_ROW : 0))), across: Math.max(4, Math.floor(w / PRESET_W)) };
+  return { show, slotH: Math.max(phone ? min : 0, Math.min(max, h - (show ? PAD_GAP + PRESET_ROW : 0))), across: Math.max(phone ? 2 : 4, Math.floor(w / PRESET_W)) };
 }
 
 // ---------- the Game sheet ----------
@@ -408,7 +409,7 @@ function main() {
   let sheet = null;
   try { sheet = JSON.parse(localStorage.getItem('rinkdj.sheet') || 'null'); } catch (e) { /* the default */ }
   const local = {
-    sheet: sheet && ['open', 'collapsed', 'max'].includes(sheet.mode) ? sheet : { mode: 'open', h: null },   // the Game sheet's size
+    sheet: sheet && ['open', 'collapsed', 'max'].includes(sheet.mode) ? sheet : { mode: innerWidth < 600 ? 'collapsed' : 'open', h: null },   // the Game sheet's size
     tab: localStorage.getItem('rinkdj.sheetTab') || 'events',
     badge: 0,              // events that came while the Events tab was not shown
     view: 'game',          // game or setup
@@ -453,8 +454,9 @@ function main() {
   // ---------- connection ----------
   // A PING every 2 s. Nothing heard for 4 s (a PONG 2 s late), or no connection within 4 s: the connection is
   // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
-  const PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
-  let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null;
+  const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
+  let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
+  let moving = null;   // the Wi-Fi the box was sent to from here, until it is found again
   const pending = new Map();
   const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
   const resend = [];          // {id, cmd, at}: idempotent commands to send again after a reconnect
@@ -486,6 +488,7 @@ function main() {
     for (const p of pending.values()) p.rej(new Error('disconnected'));
     pending.clear();
     render();
+    if (!lost) lost = Date.now();
     if (!retry) { retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 4000); }
   }
 
@@ -520,7 +523,7 @@ function main() {
       await loadLog();
       loadRoster(); loadGames(); loadClips();
       pairing = false;
-      S.up = true; wasUp = true; backoff = 500;
+      S.up = true; wasUp = true; backoff = 500; lost = 0; moving = null;
       render();
       for (const r of resend.splice(0)) if (Date.now() - r.at < REMEMBER_MS) send(r.cmd, r.id).catch(() => {});
     } catch (e) { console.warn('RCP: start failed', e); drop(); }
@@ -561,6 +564,25 @@ function main() {
     } catch (x) { err.textContent = 'Not connected to Puckspin. Trying again…'; }
     $('pairgo').disabled = false;
   };
+
+  $('lookagain').onclick = () => {
+    clearTimeout(retry); retry = null; backoff = 500; lost = Date.now();
+    if (ws) drop(); else connect();
+    render();
+  };
+  setInterval(() => { if (!S.up && $('away').hidden) render(); }, 1000);
+
+  // ---------- a tablet that stays on (#148) ----------
+  // Browsers keep a screen on only for a page on HTTPS (or on this computer); else say once what to set by hand.
+  if (matchMedia('(pointer:coarse)').matches) {
+    if ('wakeLock' in navigator) {
+      const hold = () => { if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {}); };
+      document.addEventListener('visibilitychange', hold); hold();
+    } else if (!localStorage.getItem('rinkdj.awake')) $('awake').hidden = false;
+    $('awakeok').onclick = () => { localStorage.setItem('rinkdj.awake', '1'); $('awake').hidden = true; };
+  }
+  // Safari's pinch, which touch-action does not always stop
+  document.addEventListener('gesturestart', e => e.preventDefault());
 
   // The corner menu: pair another screen (its PIN), forget this one.
   $('menubtn').onclick = () => {
@@ -693,6 +715,7 @@ function main() {
   const assists = e => (e.details && Array.isArray(e.details.assists)) ? e.details.assists.length : 0;
 
   function applyState(st) {
+    if ('network' in st) S.network = st.network;
     if (st.channels) {
       S.stated = true;
       S.channels = st.channels;
@@ -754,6 +777,7 @@ function main() {
         return;
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
+      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
@@ -935,7 +959,11 @@ function main() {
 
   function draw() {
     document.body.classList.toggle('light', local.skin === 'light');
-    $('down').hidden = S.up || pairing;
+    // not found for a while: say what to look at, and look again on a press (#148)
+    const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);
+    $('away').hidden = !away;
+    $('awaytxt').textContent = moving ? `The box moves to the Wi-Fi "${moving}". Join that network here too, then look again.` : 'The box is not found. Is it on, and is this screen on its network?';
+    $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? 'Offline — reconnecting… The screen shows what it last knew.' : 'Connecting to Puckspin… The screen shows what it last knew.';
     const conn = $('conn');
@@ -1060,12 +1088,15 @@ function main() {
     }
   }
 
+  /** How many slot pads there are in a row: 4, 3 on a tablet upright, 2 on a phone (style.css). */
+  function padsAcross() { return getComputedStyle($('pads')).gridTemplateColumns.split(' ').length; }
+
   /** The slot pads' height and the preset row: only when there is room (see padLayout). */
   function layout() {
     if (local.view === 'setup') return;
     const col = $('padcol'), n = slotLanes().length, pre = presetLanes().length;
-    const rows = Math.max(1, Math.ceil((n + 1) / 4));
-    const L = padLayout(col.clientHeight, col.clientWidth, rows, pre);
+    const rows = Math.max(1, Math.ceil((n + 1) / padsAcross()));
+    const L = padLayout(col.clientHeight, col.clientWidth, rows, pre, innerWidth < 600);
     const pads = $('pads'), row = $('presets');
     pads.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
     pads.style.height = L.slotH + 'px';
@@ -1544,9 +1575,113 @@ function main() {
     if (!b) return;
     local.page = b.dataset.page; render();
     if (local.page === 'presets') loadClips();
+    if (local.page === 'network') openNetwork();
   });
 
+  // ---------- a kit's Wi-Fi (#147): the box makes its own network, or joins the venue's ----------
+  const sentence = t => t ? t[0].toUpperCase() + t.slice(1) + '.' : '';
+  // `mode` is the side looked at, before anything is changed; `list` the networks in reach (null: not asked, or being
+  // asked for), `pick` the one chosen ('' is one written by hand)
+  const net = { mode: null, list: null, failed: false, pick: null, busy: false };
+  const byAddress = /^[\d.]+$|^\[/.test(location.hostname);
+
+  async function openNetwork() {
+    Object.assign(net, { mode: null, list: null, failed: false, pick: null, busy: false });
+    $('ownpass').type = 'password'; $('ownshow').textContent = 'Show';
+    $('joinpass').value = ''; $('joinname').value = '';
+    render();
+    const r = await send('NETWORK').catch(() => null);
+    if (!r || !r.ok) return;
+    const n = JSON.parse(r.line);
+    $('ownname').value = n.own || ''; $('ownpass').value = n.password || '';
+    S.network = { ...S.network, wifi: n.wifi, own: n.own, venue: n.venue, address: n.address };
+    if (n.wifi === 'venue') scanNetworks();
+    render();
+  }
+  async function scanNetworks() {
+    net.list = null; net.failed = false; render();
+    const r = await send('NETWORK SCAN').catch(() => null);
+    net.failed = !r || !r.ok;
+    net.list = net.failed ? [] : JSON.parse(r.line);
+    render();
+  }
+  function drawNetwork() {
+    const n = S.network || {}, mode = net.mode || n.wifi;
+    for (const b of $('netmode').children) b.classList.toggle('on', b.dataset.net === mode);
+    $('neterr').hidden = !n.error; $('neterr').textContent = sentence(n.error);
+    $('netown').hidden = mode !== 'own'; $('netvenue').hidden = mode !== 'venue';
+    $('ownsave').textContent = n.wifi === 'own' ? 'Save' : 'Use its own';
+    $('ownnote').textContent = n.wifi === 'own' ? 'Changing these disconnects every screen: join the new network again.' : `The box leaves "${n.venue}", and every screen joins its own network instead.`;
+    $('ownsave').disabled = $('join').disabled = net.busy;
+    const now = n.wifi === 'venue' ? n.venue : null;
+    const rows = (net.list || []).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? 'The box is on it' : w.needs === 'login' ? 'Needs a user name: not possible' : w.needs === 'password' ? 'Password needed' : 'Open'}</span><span>${w.signal >= 60 ? 'Strong' : w.signal >= 35 ? 'Fair' : 'Weak'}</span></button>`);
+    morph($('nets'), (net.list ? '' : '<div class="msg2">Looking for networks…</div>') + (net.failed ? '<div class="msg2">The box could not look for networks now. Write the name instead.</div>' : '') + rows.join('')
+      + (net.list ? `<button type="button" data-wifi="" class="${net.pick === '' ? 'cur' : ''}"><b>Another network…</b><span>Write its name</span></button><button type="button" id="netagain"><b>Look again</b></button>` : ''));
+    const w = (net.list || []).find(x => x.name === net.pick);
+    $('netother').hidden = net.pick !== '';
+    $('joinrow').hidden = net.pick === null || byAddress;
+    $('joinpass').hidden = !!w && w.needs === 'nothing';
+    $('joinlbl').textContent = !w ? 'Password, if it has one' : w.needs === 'nothing' ? w.name : `Password for ${w.name}`;
+    $('joinnote').innerHTML = byAddress ? 'To let the box join another network, open this screen at <a href="http://ovdj.local">http://ovdj.local</a> first. The address it has now will not work there.'
+      : `This screen loses the box while it moves. If the box cannot join within a minute, its own network "${esc(n.own || '')}" comes back.`;
+    $('openor').textContent = n.wifi === 'own' ? `or, if that does not open, http://${n.address}` : 'while the phone is on the same network' + (n.address ? `, or at http://${n.address}` : '');
+  }
+  $('netmode').addEventListener('click', e => {
+    const b = e.target.closest('[data-net]');
+    if (!b) return;
+    net.mode = b.dataset.net;
+    if (net.mode === 'venue' && !net.list) scanNetworks();
+    render();
+  });
+  $('nets').addEventListener('click', e => {
+    if (e.target.closest('#netagain')) return void scanNetworks();
+    const b = e.target.closest('[data-wifi]');
+    if (!b || b.disabled) return;
+    net.pick = b.dataset.wifi; $('joinpass').value = '';
+    render();
+  });
+  $('ownshow').onclick = () => { const p = $('ownpass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('ownshow').textContent = show ? 'Hide' : 'Show'; };
+  const plain = p => /^[ -~]{8,63}$/.test(p);
+  /** Send a change of network. The box answers before it moves; then this screen loses it. */
+  async function move(cmd, to) {
+    net.busy = true; render();
+    const r = await act(cmd, 'The network', null, 12000);
+    net.busy = false;
+    if (r && r.ok) { moving = to; S.network = { ...S.network, error: null }; }
+    render();
+  }
+  $('netown').onsubmit = e => {
+    e.preventDefault();
+    const name = $('ownname').value.trim(), pass = $('ownpass').value;
+    if (!name || new TextEncoder().encode(name).length > 32 || name.includes(';')) return toast('A name has 1 to 32 characters, and no ;');
+    if (!plain(pass)) return toast('A password has 8 to 63 plain letters, digits and signs');
+    move(`NETWORK OWN ${quote(name)} ${quote(pass)}`, name);
+  };
+  $('netvenue').onsubmit = async e => {
+    e.preventDefault();
+    const w = (net.list || []).find(x => x.name === net.pick), name = w ? w.name : $('joinname').value.trim(), pass = w && w.needs === 'nothing' ? '' : $('joinpass').value;
+    if (net.pick === null || byAddress) return;
+    if (!name) return toast('Write the name of the network');
+    if (pass ? !plain(pass) : w && w.needs === 'password') return toast('A Wi-Fi password has at least 8 characters');
+    // On the box's own network this screen was let in without a PIN; on the venue's it needs to be known.
+    if (S.network.wifi === 'own' && !await keepIn()) return toast('This screen could not be paired for the other network: try again in 5 minutes');
+    move(`NETWORK JOIN ${quote(name)}${pass ? ' ' + quote(pass) : ''}`, name);
+  };
+  async function keepIn() {
+    try {
+      const pin = JSON.parse((await send('PAIR')).line).pin;
+      const r = pin && await send(`PAIR ${pin} ${quote(paired ? paired.name : NAME)}`);
+      if (!r || r.code !== 201) return false;
+      const p = JSON.parse(r.line);
+      paired = { name: p.name, token: p.token };
+      localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
+      return true;
+    } catch (x) { return false; }
+  }
+
   function drawSetup() {
+    $('nettab').hidden = !S.network || access !== 'full';
+    if ($('nettab').hidden && local.page === 'network') local.page = 'gametype';
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
     // What feeds the game time and the match data, and the game.
@@ -1568,6 +1703,7 @@ function main() {
     if (local.page === 'presets') drawPresetSetup();
     if (local.page === 'gametype') drawGameType();
     if (local.page === 'game') drawTeams();
+    if (local.page === 'network') drawNetwork();
   }
 
   // What feeds each section; OVR with no game chosen: the day's games open to pick one.
