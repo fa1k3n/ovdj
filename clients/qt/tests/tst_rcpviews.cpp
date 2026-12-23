@@ -651,8 +651,8 @@ private slots:
         QCOMPARE(views->laneNote("1-20", false), "5 songs"); // a server from before says no time
         QCOMPARE(views->laneLeft("1-20"), "");
         lane(R"({"total":340000,"left":135000})", "null");
-        QCOMPARE(note("2 songs · 5:40 · 2:15 left"), "ok");
-        QCOMPARE(note("5:40 · 2:15 left", true), "ok");
+        QCOMPARE(note("2 songs · 5:40"), "ok"); // what is left is told only while it plays (#266)
+        QCOMPARE(note("2 songs · 5:40", true), "ok");
         lane(R"({"total":340000,"left":340000})", "null");
         QCOMPARE(note("2 songs · 5:40"), "ok"); // all of it: said once
         QCOMPARE(note("2 songs · 5:40", true), "ok");

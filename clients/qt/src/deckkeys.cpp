@@ -393,9 +393,10 @@ static Face padFace(const State &st, const Lane &l) {
     const auto [icon, color] = look(l);
     const QString left = leftText(st, l.addr());
     Face f = face(l.name.isEmpty() ? "Shortcut" : l.name, icon, color);
-    switch (l.state()) {
+    const LaneState shown = l.leaving && !l.foreground ? LaneState::Playing : l.state();
+    switch (shown) {
     case LaneState::Playing:
-        f.sub = left.isEmpty() ? "Playing" : left + " left";
+        f.sub = left.isEmpty() || !l.foreground ? "Playing" : left + " left";
         break;
     case LaneState::Paused:
         f.sub = "Paused";
@@ -411,8 +412,8 @@ static Face padFace(const State &st, const Lane &l) {
         f.sub = "Nothing cued";
         break;
     }
-    f.lit = l.state() == LaneState::Playing;
-    f.gray = l.state() == LaneState::Empty;
+    f.lit = shown == LaneState::Playing;
+    f.gray = shown == LaneState::Empty;
     return f;
 }
 
