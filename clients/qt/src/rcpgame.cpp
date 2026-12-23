@@ -40,7 +40,7 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 
 RcpGame::RcpGame(RcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "puckspin", "desktop"),
-      m_pads("key", {"addr", "name", "st", "label", "song", "title", "played", "icon", "color", "wide"}),
+      m_pads("key", {"addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "wide"}),
       m_presets("key", {"addr", "name", "song", "playing", "empty", "icon", "color", "len"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
