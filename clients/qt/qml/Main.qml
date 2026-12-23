@@ -20,6 +20,17 @@ Window {
 
     property string view: "in-game"
     function go(v) { view = v; root.forceActiveFocus() }
+    // The page chosen is there and takes presses at once; what moves (#236) is only seen. In-game goes out over it.
+    property bool leaving: false
+    property string was: "in-game"
+    onViewChanged: {
+        const from = was
+        was = view
+        leaving = Util.animate && from === "in-game" && view !== "in-game"
+        if (leaving) leave.restart(); else { leave.stop(); rcpScreen.opacity = 1 }
+        if (view === "in-game" && rcpScreen.item) { rcpScreen.item.forceActiveFocus(); rcpScreen.item.enter() } // back before it had gone
+    }
+    NumberAnimation { id: leave; target: rcpScreen; property: "opacity"; from: 1; to: 0; duration: 110; onFinished: { win.leaving = false; rcpScreen.opacity = 1 } }
 
     // Full screen (DC-57): F11 or the button in the bar, on every view and at the next start. Esc stops the music, always.
     property int windowed: Window.Windowed
@@ -48,7 +59,8 @@ Window {
     Loader {
         id: rcpScreen
         anchors.fill: parent; z: 100
-        active: win.view === "in-game"
+        active: win.view === "in-game" || win.leaving
+        enabled: win.view === "in-game"
         sourceComponent: Component { RcpInGame { onGo: (v) => win.go(v) } }
         onLoaded: item.forceActiveFocus()
     }
@@ -76,7 +88,7 @@ Window {
             const f = win.activeFocusItem
             if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { RcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
-            else if (e.key === Qt.Key_Escape) { const shows = rcpScreen.item || frame.item; if (!shows || !(shows.escaped ? shows.escaped() : shows.bar.escaped())) RcpGame.stopMusic(); e.accepted = true }
+            else if (e.key === Qt.Key_Escape) { const shows = win.view === "in-game" ? rcpScreen.item : frame.item; if (!shows || !(shows.escaped ? shows.escaped() : shows.bar.escaped())) RcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
             else if (e.key === Qt.Key_Space) { if (win.view === "tracks" || win.view === "planning") { if (!e.isAutoRepeat) page.item.space() } else RcpGame.space(); e.accepted = true }
         }
@@ -138,6 +150,8 @@ Window {
                 width: parent.width; anchors.bottom: parent.bottom
                 source: ({ planning: "RcpPlanningView.qml", tracks: "RcpMediaView.qml", sessions: "RcpSessionsView.qml", gametype: "GameTypeView.qml",
                            settings: "RcpSettingsView.qml" })[win.view] || ""
+                onLoaded: if (Util.animate) come.restart()
+                NumberAnimation { id: come; target: page; property: "opacity"; from: 0; to: 1; duration: 150 }
             }
         }
 
