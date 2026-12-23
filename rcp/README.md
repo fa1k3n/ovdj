@@ -303,6 +303,9 @@ output = "default"     # one output: the same as outputs = [{ name = "default" }
   too few for the computer, and it crackles. The arena's songs in the headphones (`MIXER … PFL ON`, `PFL BLEND`) are then closer to
   the arena too: about 20 ms behind instead of 50 to 80. A device that does not take the number plays with the usual one, and the log
   says so.
+- **Gaps** (#279). When the computer is late with the next samples the sound has a gap. The server notices it, for each of the
+  computer's own outputs: a line in its log, and `"dropouts": n` for the output in `OUTPUT` and the state, how many since the start
+  (left out while there is none). At most one is counted a second. If they come, make `[sound] buffer` larger.
 - **No automatic fallback.** The server never unmutes, mutes or moves an output by itself: a screen does (#60).
 - **Drift.** Each device has its own clock, so two outputs of a channel drift apart a little over a game (a few
   ms): fine for a standby, not meant for two speaker systems in step. A Bluetooth output is about 0.2 s behind a

@@ -1522,6 +1522,14 @@ impl Hub {
         out
     }
 
+    /// An output's sound had gaps (#279).
+    pub fn dropouts(&mut self, channel: u32, n: usize, more: u32) -> Out {
+        let mut out = Out::default();
+        let fx = self.core.dropouts(channel, n, more);
+        self.send(fx, &mut out);
+        out
+    }
+
     /// A desk asks to talk to the arena (#158). Err: who talks already, or nobody when there is no such channel.
     pub fn talk_start(&mut self, who: &str, channel: Option<u32>, duck: f64, now: u64) -> (Out, Result<(), Option<String>>) {
         let mut out = self.tick(now);
