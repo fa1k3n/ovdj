@@ -10,12 +10,17 @@ use std::sync::{Arc, Mutex};
 use ebur128::{EbuR128, Mode};
 use rodio::{Decoder, Source};
 
+use crate::grid::Grid;
 use crate::media::MediaIndex;
 use crate::sound::Loudness;
 use crate::tempo::Beats;
 
-/// The whole file's loudness (EBU R 128, integrated) and its true peak, and its tempo ([`crate::tempo`]).
-pub fn measure(path: &Path) -> Result<(Loudness, Option<u32>), String> {
+/// What is measured of a file: its loudness, its tempo, and where its beats are.
+pub type Measured = (Loudness, Option<u32>, Option<Arc<Grid>>);
+
+/// The whole file's loudness (EBU R 128, integrated) and its true peak, and its tempo and beats ([`crate::tempo`]). `tagged` is the
+/// tempo it is known to have.
+pub fn measure(path: &Path, tagged: Option<u32>) -> Result<Measured, String> {
     let dec = Decoder::try_from(File::open(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let (channels, rate) = (u32::from(dec.channels().get()), dec.sample_rate().get());
     let mut meter = EbuR128::new(channels, rate, Mode::I | Mode::TRUE_PEAK).map_err(|e| e.to_string())?;
@@ -36,16 +41,16 @@ pub fn measure(path: &Path) -> Result<(Loudness, Option<u32>), String> {
     let lufs = meter.loudness_global().map_err(|e| e.to_string())?;
     let peak = (0..channels).filter_map(|c| meter.true_peak(c).ok()).fold(0.0, f64::max);
     // Silence, or under 0.4 s, has no loudness: minus infinity, which JSON cannot hold.
-    Ok((Loudness { lufs: lufs.max(Loudness::NONE), peak: (20.0 * peak.log10()).max(Loudness::NONE) }, beats.tempo()))
+    Ok((Loudness { lufs: lufs.max(Loudness::NONE), peak: (20.0 * peak.log10()).max(Loudness::NONE) }, beats.tempo(), beats.grid(tagged)))
 }
 
 /// Measure the files that are not, one at a time: now, and again each time `changed` says that the folder did.
-/// `progress` gets how many are measured, and of how many; `heard` a song's tempo when it is news.
+/// `progress` gets how many are measured, and of how many; `heard` a song's tempo, when it is news, and its beats.
 pub fn spawn(
     index: Arc<Mutex<MediaIndex>>,
     changed: Receiver<()>,
     progress: impl Fn(usize, usize) + Send + 'static,
-    heard: impl Fn(&str, u32) + Send + 'static,
+    heard: impl Fn(&str, Option<u32>, Option<Arc<Grid>>) + Send + 'static,
 ) {
     let work = move || {
         // Files that cannot be measured are left out until they change.
@@ -56,12 +61,13 @@ pub fn spawn(
             loop {
                 let (next, done, of) = lock().unmeasured(&bad);
                 progress(done, of);
-                let Some((clip, path, mtime)) = next else { break };
-                match measure(&path) {
-                    Ok((l, tempo)) => {
-                        let news = lock().measured(&clip, mtime, l, tempo);
-                        if let Some(t) = tempo.filter(|_| news) {
-                            heard(&clip, t);
+                let Some((clip, path, mtime, tagged)) = next else { break };
+                match measure(&path, tagged) {
+                    Ok((l, tempo, beats)) => {
+                        let news = lock().measured(&clip, mtime, l, tempo, beats.clone());
+                        let tempo = tempo.filter(|_| news);
+                        if tempo.is_some() || beats.is_some() {
+                            heard(&clip, tempo, beats);
                         }
                         since += 1;
                     }
@@ -119,12 +125,12 @@ mod tests {
         let path = dir.path().join("a.wav");
         // EBU Tech 3341, case 1: a stereo sine at -23 dBFS is -23 LUFS.
         sine(&path, 10f64.powf(-23.0 / 20.0), 3.0);
-        let (l, _) = measure(&path).unwrap();
+        let (l, _, _) = measure(&path, None).unwrap();
         assert!((l.lufs + 23.0).abs() < 0.1 && (l.peak + 23.0).abs() < 0.1, "{l:?}");
         sine(&path, 0.0, 1.0);
-        assert_eq!(measure(&path).unwrap(), (Loudness { lufs: Loudness::NONE, peak: Loudness::NONE }, None), "silence");
+        assert_eq!(measure(&path, None).unwrap(), (Loudness { lufs: Loudness::NONE, peak: Loudness::NONE }, None, None), "silence");
         std::fs::write(&path, b"no sound").unwrap();
-        assert!(measure(&path).is_err());
+        assert!(measure(&path, None).is_err());
     }
 
     /// Requirements: RP-105.
@@ -138,7 +144,7 @@ mod tests {
         let ix = Arc::new(Mutex::new(ix));
         let (tx, rx) = std::sync::mpsc::channel();
         let (say, said) = std::sync::mpsc::channel();
-        spawn(ix.clone(), rx, move |done, of| say.send((done, of)).unwrap(), |_, _| panic!("a tone has no tempo"));
+        spawn(ix.clone(), rx, move |done, of| say.send((done, of)).unwrap(), |_, _, _| panic!("a tone has no tempo"));
         let next = || said.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
         assert_eq!([next(), next(), next()], [(0, 2), (1, 2), (2, 2)]);
         let of = |ix: &Arc<Mutex<MediaIndex>>, c: &str| ix.lock().unwrap().entry(c).unwrap().loudness.unwrap().lufs;
@@ -160,7 +166,7 @@ mod tests {
         }
     }
 
-    /// Requirements: RP-111.
+    /// Requirements: RP-111, RP-135.
     #[test]
     fn a_tempo_that_is_measured_is_told_and_kept() {
         let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -179,8 +185,12 @@ mod tests {
         let ix = Arc::new(Mutex::new(ix));
         let (_tx, rx) = std::sync::mpsc::channel();
         let (say, said) = std::sync::mpsc::channel();
-        spawn(ix.clone(), rx, |_, _| {}, move |clip, tempo| say.send((clip.to_string(), tempo)).unwrap());
-        assert_eq!(said.recv_timeout(std::time::Duration::from_secs(20)).unwrap(), ("clicks".to_string(), 120));
+        spawn(ix.clone(), rx, |_, _| {}, move |clip, tempo, beats| say.send((clip.to_string(), tempo, beats)).unwrap());
+        let (clip, tempo, beats) = said.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
+        assert_eq!((clip.as_str(), tempo), ("clicks", Some(120)));
+        let beats = beats.expect("beats");
+        assert!((22..=26).contains(&beats.beats.len()) && beats.beats[2..20].iter().all(|b| (b + 20) % 500 < 40), "{beats:?}");
+        assert_eq!(ix.lock().unwrap().clips()["clicks"].beats, Some(beats));
         assert_eq!(ix.lock().unwrap().clips()["clicks"].tempo, Some(120));
     }
 
@@ -190,7 +200,7 @@ mod tests {
     fn the_numbers_of_a_folder() {
         for f in std::fs::read_dir(std::env::var("LOUDNESS_OF").unwrap()).unwrap().flatten().take(12) {
             let t = std::time::Instant::now();
-            if let Ok((l, bpm)) = measure(&f.path()) {
+            if let Ok((l, bpm, _)) = measure(&f.path(), None) {
                 println!("{:.1} {:.1} {bpm:?} {} ms|{}", l.lufs, l.peak, t.elapsed().as_millis(), f.path().display());
             }
         }

@@ -23,10 +23,12 @@
 //!   goes back to waiting in the order it played, its first the cue. With AUTO it plays on into song 1.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::grid::Grid;
 use crate::line::{Addr, Command, LaneOp, MixerProp, OutputOp, Piece, Topic};
 use crate::venues::{self, There, Venues};
 
@@ -42,6 +44,8 @@ pub struct ClipInfo {
     pub style: Option<String>,
     /// Beats a minute: the tag's, else measured ([`crate::tempo`]). None when neither gives one.
     pub tempo: Option<u32>,
+    /// Where its beats are, once measured (#220); None also when it has none.
+    pub beats: Option<Arc<Grid>>,
     /// The recording's code (ISRC), as the file's tag has it (#176).
     pub isrc: Option<String>,
     /// The file's own mark, from its content: the same under another name. None for a streaming track.

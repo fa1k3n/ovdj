@@ -272,11 +272,20 @@ async fn main() -> std::io::Result<()> {
                 s.act(|hub, now| hub.measured(n, of, now)).await;
             }
         });
-        let (beats, mut heard) = tokio::sync::mpsc::unbounded_channel::<(String, u32)>();
+        let (beats, mut heard) = tokio::sync::mpsc::unbounded_channel::<(String, Option<u32>, Option<_>)>();
         let s = shared.clone();
         tokio::spawn(async move {
-            while let Some((clip, tempo)) = heard.recv().await {
-                s.act(|hub, now| hub.tempo(&clip, tempo, now)).await;
+            while let Some((clip, tempo, beats)) = heard.recv().await {
+                s.act(|hub, now| {
+                    if let Some(b) = beats {
+                        hub.beats(&clip, b);
+                    }
+                    match tempo {
+                        Some(t) => hub.tempo(&clip, t, now),
+                        None => hub.tick(now),
+                    }
+                })
+                .await;
             }
         });
         rcp::loudness::spawn(
@@ -285,8 +294,8 @@ async fn main() -> std::io::Result<()> {
             move |n, of| {
                 let _ = tx.send((n, of));
             },
-            move |clip, tempo| {
-                let _ = beats.send((clip.into(), tempo));
+            move |clip, tempo, at| {
+                let _ = beats.send((clip.into(), tempo, at));
             },
         );
     }

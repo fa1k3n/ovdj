@@ -18,6 +18,7 @@ pub mod core;
 pub mod desks;
 pub mod game;
 pub mod gametype;
+pub mod grid;
 pub mod hub;
 #[cfg(all(unix, feature = "server"))]
 pub mod kit;
