@@ -327,6 +327,9 @@ select.txt{max-width:320px}
 #toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:20px;
   font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
 #toast.on{opacity:1}
+#warning{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);max-width:min(620px,calc(100vw - 24px));background:var(--menu);color:var(--text);border:1.5px solid var(--yellow);
+  border-radius:10px;padding:10px 16px;font:inherit;font-size:15px;text-align:left;z-index:60;cursor:pointer}
+#warning::before{content:"!";color:var(--yellow);font-weight:700;margin-right:10px}#warning::after{content:"✕";color:var(--mute);margin-left:14px}
 
 @media (max-width:1400px){.brand{width:230px}.right{gap:14px}.score{gap:12px}.score .clk{padding:0 18px}}
 /* A tap always lands on the pad, row or button itself, never on a part of it that a redraw may replace (#12) */
