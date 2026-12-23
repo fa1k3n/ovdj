@@ -201,6 +201,13 @@ function alongside(lane) { return lane && lane.pad ? ' ALONGSIDE' : ''; }
  * They show in the row of small pads, one sound each, and play ALONGSIDE. Every other lane is a slot pad.
  */
 function isPreset(lane) { return !!(lane && lane.pad); }
+/** What a press of a lane plays: it goes past the songs whose files are gone (#217, RP-41). Null when nothing is cued. */
+function nextUp(lane) {
+  const all = [lane.background, ...(lane.waiting || [])].filter(e => e && e.clip);
+  if (!all.length) return null;
+  const i = all.findIndex(e => !e.missing);
+  return { clip: all[i < 0 ? 0 : i].clip, label: i < 0 ? 'Missing' : i ? `Skips ${i} missing` : 'Cued', gone: i !== 0 };
+}
 /**
  * Where a new sound effect goes (`ch-layer`): on the channel of the sound effects there are (else the last
  * channel), 10 above the highest lane there and at least 20. Null with no channels. `channels`: the state's map.
@@ -382,7 +389,7 @@ function standbyPlan(channels) {
 
 if (typeof module !== 'undefined') {
   module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-    stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    stoppableLanes, stopOrder, alongside, isPreset, nextUp, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
@@ -646,7 +653,7 @@ function main() {
       clearTimeout(t);
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(access === 'readonly' ? 'This screen is view only' : 'Not allowed: this screen is not paired'); return r; }
-      if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? `${what}: nothing cued` : `${what || cmd}: ${r.code} ${r.text}`);
+      if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? `${what}: ${cueGone(cmd) ? 'its song is not in the music folder' : 'nothing cued'}` : `${what || cmd}: ${r.code} ${r.text}`);
       return r;
     } catch (e) { clearTimeout(t); late(); return null; }
   }
@@ -848,10 +855,12 @@ function main() {
     if (lane.foreground && !lane.foreground.paused) return { st: 'playing', clip: lane.foreground.clip, label: 'Playing' };
     if (lane.foreground && lane.foreground.paused) return { st: 'suspended', clip: lane.foreground.clip, label: 'Paused' };
     if (lane.suspended) return { st: 'suspended', clip: lane.suspended.clip, label: 'Covered' };
-    if (lane.background && lane.background.clip) return { st: 'cued', clip: lane.background.clip, label: 'Cued' };
-    if (lane.waiting && lane.waiting.length) return { st: 'cued', clip: lane.waiting[0].clip, label: 'Cued' };
+    const next = nextUp(lane);
+    if (next) return { st: 'cued', ...next };
     return { st: 'empty', clip: null, label: '' };
   }
+  /** Is the song that `PLAY ch-layer` starts gone from the music folder (its 404 is not "nothing cued")? */
+  const cueGone = cmd => { const [c, l] = (cmd.split(' ')[1] || '').split('-'), lane = S.channels[c]?.layers?.[l]; return !!(lane && nextUp(lane)?.gone); };
   const played = (lane, clip) => !!clip && (lane.played || []).some(h => h.clip === clip);
   let toastT;
   function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
@@ -1053,7 +1062,7 @@ function main() {
   function padHtml(x, wide) {
     const v = laneView(x), name = x.lane.name || 'Shortcut';
     const [ic, col] = lookOf(x.lane, slotIcon);
-    const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
+    const label = v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${art(v.clip)}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}" title="${v.st === 'playing' ? 'Tap to stop' : ''}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>

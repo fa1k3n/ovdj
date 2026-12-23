@@ -136,7 +136,7 @@ void RcpGame::act(const QString &cmd, const QString &what, const QString &key, T
             if (m.code == 404 && cue.value("unmatched").toBool()) // a venue's song (#178)
                 emit toast(what + ": that song is at the venue. Pick it on Spotify in Media to hear it here");
             else
-                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? what + ": nothing cued" : QString("%1: %2").arg(what, m.head));
+                emit toast(m.code == 404 && press.cmd.startsWith("PLAY") ? what + (cue.value("missing").toBool() ? ": its song is not in the music folder" : ": nothing cued") : QString("%1: %2").arg(what, m.head));
             if (!key.isEmpty())
                 emit refused(key);
         }
@@ -1044,7 +1044,7 @@ void RcpGame::buildPads() {
         const LaneView v = laneView(x.lane);
         const auto [icon, color] = lookOf(x.lane);
         pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", v.st},
-                            {"label", v.label.toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : titleOf(v.clip)},
+                            {"label", v.label.toUpper()}, {"gone", v.gone}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : titleOf(v.clip)},
                             {"played", v.st == "cued" && played(x.lane, v.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr, x.lane)) {

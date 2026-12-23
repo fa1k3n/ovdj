@@ -116,6 +116,8 @@ struct LaneView {
     QString st;
     QString clip;
     QString label;
+    /// The file of its next song is gone (#217).
+    bool gone = false;
 };
 LaneView laneView(const QJsonObject &lane);
 /// Has the lane played this clip already (its cover is gray then)?

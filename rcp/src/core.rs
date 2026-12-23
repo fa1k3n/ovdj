@@ -2473,14 +2473,8 @@ impl Core {
             let cue = self.take_cue(a, fx);
             let Ok(info) = self.clip(&clip) else {
                 // Its file is missing: skipped, as a song that failed.
-                let lane = self.lane(a).expect("lane");
-                lane.fails += 1;
-                lane.played.insert(0, cue);
-                if lane.bg.is_none() {
-                    self.loadbg_event(a, fx); // it was the last: nothing is cued now
-                }
-                self.waiting_event(a, fx);
-                self.wrap(a, fx);
+                self.lane(a).expect("lane").fails += 1;
+                self.skipped(a, cue, fx);
                 continue;
             };
             let fade = match reason {
@@ -2650,14 +2644,36 @@ impl Core {
         }
     }
 
-    /// Can a press start lane `a`: 404 without a song, or with one whose file is gone.
+    /// Can a press start lane `a`: 404 without a song, or when the files of all its songs are gone.
     fn startable(&mut self, a: Addr) -> Result<(), u16> {
-        let lane = self.lane(a)?;
-        if lane.fg.is_none() {
-            let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
+        if self.lane(a)?.fg.is_none() {
+            let clip = self.next_up(a).ok_or(404u16)?;
             self.clip(&clip)?;
         }
         Ok(())
+    }
+
+    /// The song a press of lane `a` starts: the first whose file is there (#217), on a LOOP lane also from the start again.
+    fn next_up(&self, a: Addr) -> Option<String> {
+        let lane = self.at(a)?;
+        let again = lane.played.iter().rev().filter(|_| lane.looping);
+        lane.bg.iter().chain(&lane.waiting).chain(again).map(|c| &c.clip).find(|c| !self.gone(c)).cloned()
+    }
+
+    /// The cue of lane `a` cannot be played: to Played, and the next one is cued (RP-60).
+    fn skip_cue(&mut self, a: Addr, fx: &mut Fx) {
+        let cue = self.take_cue(a, fx);
+        self.skipped(a, cue, fx);
+    }
+
+    fn skipped(&mut self, a: Addr, cue: Cue, fx: &mut Fx) {
+        let lane = self.lane(a).expect("lane");
+        lane.played.insert(0, cue);
+        if lane.bg.is_none() {
+            self.loadbg_event(a, fx); // it was the last: nothing is cued now
+        }
+        self.waiting_event(a, fx);
+        self.wrap(a, fx);
     }
 
     /// A song by its name on lane `a`, in the place of the one it plays; what is prepared on the lane stays.
@@ -2691,7 +2707,7 @@ impl Core {
 
     /// `PLAY ch-layer`: the song it holds goes on, or its cue starts.
     fn press(&mut self, a: Addr, mix: Option<u64>, alongside: bool, now: u64, fx: &mut Fx) -> Result<(), u16> {
-        // A missing clip answers 404 and stays cued, so it plays once its file is back.
+        // With no file left to play it is 404 and the song stays cued, so it plays once its file is back.
         self.startable(a)?;
         let lane = self.lane(a)?;
         if let Some(fg) = &mut lane.fg {
@@ -2700,12 +2716,23 @@ impl Core {
             return Ok(());
         }
         lane.fails = 0; // a press tries a whole round again
-        let clip = lane.bg.as_ref().ok_or(404u16)?.clip.clone();
+        let name = lane.name.clone();
+        let mut gone = Vec::new();
+        while let Some(clip) = self.lane(a)?.bg.as_ref().map(|c| c.clip.clone()).filter(|c| self.gone(c)) {
+            self.skip_cue(a, fx);
+            gone.push(clip);
+        }
+        match &gone[..] {
+            [] => {}
+            [one] => fx.warnings.push(format!("{name} skipped {}: it is not in the music folder", one.rsplit('/').next().unwrap_or(one))),
+            more => fx.warnings.push(format!("{name} skipped {} songs that are not in the music folder", more.len())),
+        }
+        let clip = self.lane(a)?.bg.as_ref().ok_or(404u16)?.clip.clone();
         let info = self.clip(&clip)?;
         self.free_spotify(a, &clip, fx);
         let cue = self.take_cue(a, fx);
         let dip = self.dips(a, &cue.clip, false);
-        let own = cue.mix;
+        let own = cue.mix.filter(|_| !cue.piece.auto); // not the join to a song that was skipped
         let fg = self.fg_of(a, cue, info.length, alongside);
         self.start(a, fg, mix.or(own).unwrap_or(0), dip, now, fx);
         Ok(())
@@ -2752,7 +2779,8 @@ impl Core {
                 fg.alongside = *was;
             }
             let (called, pad) = (lane.name.clone(), lane.pad);
-            let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(sound.clone()).or(lane.bg.as_ref().map(|c| c.clip.clone()));
+            let clip = lane.fg.as_ref().map(|f| f.clip.clone()).or(sound.clone());
+            let clip = clip.or_else(|| self.next_up(w));
             if !can {
                 fx.warnings.push(format!("{called} did not start with {name}: it has no song to play"));
             } else if spotify && clip.is_some_and(|c| streams(&c)) {
@@ -4145,6 +4173,34 @@ mod tests {
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
         c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, alongside: false, preview: false }, 0).unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
+    }
+
+    /// Requirements: RP-41 (#217): a press goes past the songs whose files are gone, and says so.
+    #[test]
+    fn a_press_skips_songs_whose_files_are_gone() {
+        let mut c = core();
+        c.media.insert("goals/c".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None, ..Default::default() });
+        for clip in ["goals/a", "goals/b", "goals/c"] {
+            c.apply(&load(clip, 60), 0).unwrap();
+        }
+        c.media_changed(&MediaChange { removed: vec!["goals/a".into(), "goals/b".into()], ..Default::default() });
+        let (_, fx) = c.apply(&press(60), 0).unwrap();
+        assert_eq!(fx.events.iter().find(|e| e.name == "PLAY").unwrap().body["clip"], "goals/c");
+        assert_eq!(fx.warnings, ["Home goal skipped 2 songs that are not in the music folder"]);
+        assert_eq!(c.channels[&1].lanes[&60].played.iter().map(|c| c.clip.as_str()).collect::<Vec<_>>(), ["goals/b", "goals/a"]);
+        // Only songs that are gone are left: 404, and they stay cued.
+        c.tick(60_000);
+        c.apply(&load("goals/c", 60), 60_000).unwrap();
+        c.media_changed(&MediaChange { removed: vec!["goals/c".into()], ..Default::default() });
+        assert_eq!(c.apply(&press(60), 60_000).unwrap_err(), 404);
+        assert_eq!(list(&c, 60), ["goals/c"]);
+        // On a LOOP lane the round starts again.
+        c.media.insert("goals/a".into(), ClipInfo { length: 50_000, title: None, artist: None, art: None, ..Default::default() });
+        c.missing.remove("goals/a");
+        c.apply(&set_loop(60, true), 60_000).unwrap();
+        let (_, fx) = c.apply(&press(60), 60_000).unwrap();
+        assert_eq!(fx.warnings, ["Home goal skipped c: it is not in the music folder"]);
+        assert_eq!(c.channels[&1].lanes[&60].fg.as_ref().map(|f| f.clip.as_str()), Some("goals/a"));
     }
 
     /// A song's own level (#92): set, read, NONE back to 0 dB, to the audio edge, renamed with its file; a song unknown is 404.
