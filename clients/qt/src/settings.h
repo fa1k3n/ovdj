@@ -19,6 +19,7 @@ QStringList moveOldNames(const QString &configDir, const QString &documentsDir);
 class Settings : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString skin READ skin WRITE setSkin NOTIFY skinChanged)
+    Q_PROPERTY(bool tourSeen READ tourSeen WRITE setTourSeen NOTIFY tourSeenChanged)
     Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY fullScreenChanged)
     /// The height of every lane in the timeline, px.
     Q_PROPERTY(int laneHeight READ laneHeight WRITE setLaneHeight NOTIFY laneHeightChanged)
@@ -88,6 +89,9 @@ public:
     /// Without the desktop's window frame (key `full-screen`).
     bool fullScreen() const { return m_fullScreen; }
     void setFullScreen(bool on);
+    /// The first-time tour (#295) was gone through or skipped (key `tour-seen`): it does not start by itself again.
+    bool tourSeen() const { return m_tourSeen; }
+    void setTourSeen(bool on);
     /// The looks of the deck's keys.
     static QStringList deckSkins() { return {"lcars", "solarized-dark", "solarized-light"}; }
     /// Drive a Stream Deck XL (key `deck`; off by default).
@@ -153,6 +157,7 @@ signals:
     void micChanged();
     void skinChanged();
     void fullScreenChanged();
+    void tourSeenChanged();
     void coversChanged();
     void timelineChanged();
     void setupTabChanged();
@@ -175,6 +180,7 @@ private:
     QSettings m_store;
     QString m_skin;
     bool m_fullScreen;
+    bool m_tourSeen;
     bool m_covers;
     bool m_timeline;
     bool m_library;

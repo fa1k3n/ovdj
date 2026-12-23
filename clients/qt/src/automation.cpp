@@ -170,7 +170,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         return r;
     }
     if (op == "settings")
-        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"fullScreen", m_settings->fullScreen()}, {"rcp", m_settings->rcpAddress()},
+        return {{"ok", true}, {"skin", m_settings->skin()}, {"covers", m_settings->covers()}, {"fullScreen", m_settings->fullScreen()}, {"tourSeen", m_settings->tourSeen()}, {"rcp", m_settings->rcpAddress()},
                 {"deck", m_settings->deck()}, {"deckSkin", m_settings->deckSkin()},
                 {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}, {"micOn", m_settings->micOn()}};
     if (op == "deck") {
