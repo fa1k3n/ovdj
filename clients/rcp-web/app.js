@@ -446,6 +446,7 @@ function main() {
     ovr: {},               // {on, game, polling, connected, last_update}: the server's OVR connection (#40)
     events: new Map(),     // id → MATCH event, kept in the order given
     seen: new Map(),       // id → assist count first seen, for "ASSIST ADDED"
+    leaving: {},           // "1-60" → { clip, until }: a stopped song that still fades out
     from: {},              // "1-60" → when a song told of before it begins does
     pos: {},               // "1-60" → {pos, at, length, running}
     duck: {},              // channel → the DUCK level last given in a MIXER event (INFO gives the level mid-fade)
@@ -826,6 +827,10 @@ function main() {
 
   function onEvent(name, b) {
     if (name === 'PLAY' || name === 'RESUME') S.from[b.layer] = Date.now() + (b.in || 0);   // the lanes are read again below
+    if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
+      if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
+      else delete S.leaving[b.layer];
+    }
     switch (name) {
       case 'TIME': {
         const p = S.pos[b.layer] || (S.pos[b.layer] = { length: 0 });
@@ -1166,14 +1171,15 @@ function main() {
   });
 
   function padHtml(x, wide, now) {
-    const v = laneView(x), name = x.lane.name || 'Shortcut';
+    const real = laneView(x), out = S.leaving[x.addr], name = x.lane.name || 'Shortcut';
+    const v = out && out.until > Date.now() && !x.lane.foreground ? { st: 'playing', clip: out.clip, label: 'Playing' } : real;
     // what it goes over to (#220), and the one the song that plays goes over to: made ready, not heard yet
     const over = handOverOf(x.addr, S.channels), next = now.can && now.to === x.addr && v.st !== 'playing';
     const goes = over ? `<span class="then" title="${esc(over.says)}">${svg('handover', 16)}<i>${esc(over.name)}</i>${over.onBeat ? svg('beat', 14) : ''}</span>` : '';
     const [ic, col] = lookOf(x.lane, slotIcon);
     const label = next && !v.gone ? '<span class="st nx">NEXT</span>' : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${esc(art(v.clip))}"></span>` : '';
-    return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}" title="${v.st === 'playing' ? 'Tap to stop' : ''}">
+    return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${real.st === 'playing' ? 'Tap to stop' : ''}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>
       <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : 'Nothing cued')}</span>${goes}</button>`;
   }

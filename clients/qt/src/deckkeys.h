@@ -80,6 +80,8 @@ struct Lane {
     std::optional<QString> color, icon;
     /// PAD ON: a sound-effect pad.
     bool pad = false;
+    /// It was stopped, and is heard until it has faded out (#266): shown as playing, pressed as the lane is.
+    bool leaving = false;
     /// The lane as the server gave it.
     QJsonObject json;
 

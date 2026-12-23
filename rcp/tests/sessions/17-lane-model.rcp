@@ -49,7 +49,7 @@ media sfx/noise 4000
 @ +57999
 @ +1
 < 101 END
-< {"layer":"1-20","clip":"break/a","reason":"FINISHED"}
+< {"layer":"1-20","clip":"break/a","reason":"FINISHED","fade":2000}
 < 101 WAITING
 < {"layer":"1-20","waiting":[{"clip":"break/c","seek":0}],"played":[{"clip":"break/a"}]}
 < 101 LOADBG
@@ -64,7 +64,7 @@ media sfx/noise 4000
 > STOP 1-20 MIX 800
 < 202 STOP OK
 < 101 END
-< {"layer":"1-20","clip":"break/b","reason":"STOPPED"}
+< {"layer":"1-20","clip":"break/b","reason":"STOPPED","fade":800}
 < 101 WAITING
 < {"layer":"1-20","waiting":[],"played":[{"clip":"break/b"},{"clip":"break/a"}]}
 @ +100000
@@ -133,7 +133,7 @@ media sfx/noise 4000
 > STOP 1-60 MIX 800
 < 202 STOP OK
 < 101 END
-< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED"}
+< {"layer":"1-60","clip":"goals/glory","reason":"STOPPED","fade":800}
 < 101 WAITING
 < ...
 @ +100000

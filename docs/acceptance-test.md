@@ -14,7 +14,7 @@ a phone or a tablet.
 - The words in bold are the words on the screen.
 - "RCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `fdaedf2` (2026-12-23).
+The steps are written for main at `2bdcf3d` (2026-12-23).
 
 ## 1. Prepare once
 
@@ -208,7 +208,9 @@ Needs: the standard game.
 
 1. In **In-game**, press **Home goal**. → It plays at once and says **PLAYING**. At the top stand the song, "Home goal" and the
    time. The time is only there, not on the shortcut.
-2. Press **Home goal** again. → It fades out in about a second. The next goal song is **CUED**.
+2. Press **Home goal** again. → It fades out in about a second. The next goal song is shown, with
+   **CUED**: the shortcut that **Space** plays. Play and stop **Penalty**. → **CUED** is on Penalty, and on no other. Play and stop
+   **Home goal** again.
 3. Press **F1**. → Home goal plays the next song. **F2** to **F6** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
@@ -371,7 +373,7 @@ Needs: A13.
 
 ### A15. Media: the part of a song and its level
 
-Covers: DC-55, DC-66, DC-76, RP-90, RP-91, RP-106, RP-108
+Covers: DC-55, DC-66, DC-76, DC-107, RP-90, RP-91, RP-106, RP-108, RP-145
 Needs: the standard game.
 
 1. In **Media**, click a goal song. → Its waveform fills the view, with a yellow edge at each end.
@@ -380,9 +382,14 @@ Needs: the standard game.
 4. Write `0:30` in the field **In** and `15` in **Length**, with **Enter** after each. → The edges move.
 5. Press an edge and use the arrow keys. → A tenth of a second each. With **Shift**: one second.
 6. Press Play. → You hear only the part, and it stops at the end of it.
-7. Drag the yellow line across the waveform down. → The level goes down, and the waveform gets lower. Double-click the line. → 0 dB.
+7. Drag the yellow line across the waveform down. → The level goes down, and the waveform gets lower. Double-click the number in **Level**. → 0 dB.
 8. Click in the field **Level** and press the up arrow quickly five times. → +0.5 dB. Every press counts.
-9. Press the song's shortcut in **In-game**. → It plays the part, with the level you set.
+9. Press the song's shortcut in **In-game**. → It plays the part, with the level you set. Stop it.
+10. Back in **Media**, click on the yellow level line at two places. → Two points. Drag the second one down. → The line slopes between
+    them, the waveform follows, and the point says its level and time.
+11. Press Play. → The song gets quieter from the first point to the second. Drag the second point while it plays. → You hear it at once.
+12. Press the arrow keys. → The point with the ring moves by a tenth, with **Shift** by 1. Press **Delete**. → It is gone. Double-click the
+    other one. → Gone too.
 
 ### A16. Media: drag to a lane, zoom, and the song that plays
 
@@ -596,7 +603,7 @@ to write.
 2. Press the round headphones button in the top bar. → It says **HEADPHONES ONLY**, and the whole screen is tinted, with a blue
    frame.
 3. In **In-game**, press **Home goal**. → You hear the next goal song in the headphones, and the arena hears nothing. The top bar
-   has the song's name. The shortcut has a small headphones sign and still says **CUED**. Press it again. → Silence.
+   has the song's name. The shortcut has a small headphones sign and does not say **PLAYING**. Press it again. → Silence.
 4. Press **Home goal** again, and then the headphones button. → The tint goes away. You still hear the goal song.
 5. Press **Break music**. → It plays in the arena while you listen to the goal song.
 6. Press the song's name in the top bar. → The headphones are silent. The arena plays on.
@@ -612,7 +619,7 @@ to write.
     Only you hear it. Press the headphones button again.
 12. Give three songs on **Break music** an end after 10 seconds (A15), take the others off it, and see that **Plays on by
     itself** and **Repeat** are on (A12). Press the headphones button and **Break music** in In-game. → You hear all three after
-    each other, and then silence: one round. The arena hears nothing, and the shortcut still says **CUED**. Press the headphones
+    each other, and then silence: one round. The arena hears nothing, and the shortcut never says **PLAYING**. Press the headphones
     button again.
 13. Pull out the headphones' sound card, if it is the USB one, while you listen to a song. → A line says "Listening ended: …" with
     the reason. Nothing goes to the arena. Put it back.
