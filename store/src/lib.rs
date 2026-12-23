@@ -233,8 +233,10 @@ mod tests {
     use super::*;
 
     fn dir() -> PathBuf {
+        // the time alone is the same for two tests that start together: Windows' clock is coarse
+        static N: AtomicU64 = AtomicU64::new(0);
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("ovdj-store-{}-{n}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("ovdj-store-{}-{n}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&d).unwrap();
         d
     }
