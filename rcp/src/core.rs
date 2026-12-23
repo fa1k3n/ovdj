@@ -48,6 +48,10 @@ pub struct ClipInfo {
     pub beats: Option<Arc<Grid>>,
     /// The recording's code (ISRC), as the file's tag has it (#176).
     pub isrc: Option<String>,
+    /// Who wrote it, as the file's tag has it (#232): a report to STIM asks for it.
+    pub composer: Option<String>,
+    /// Who released the recording, from the tag: a report to SAMI and IFPI is about recordings (#232).
+    pub label: Option<String>,
     /// The file's own mark, from its content: the same under another name. None for a streaming track.
     pub mark: Option<String>,
     /// When it was first seen, seconds since 1970; 0 when that is not known.
@@ -67,6 +71,12 @@ impl ClipInfo {
         }
         if let Some(i) = &self.isrc {
             v["isrc"] = i.as_str().into();
+        }
+        if let Some(c) = &self.composer {
+            v["composer"] = c.as_str().into();
+        }
+        if let Some(l) = &self.label {
+            v["label"] = l.as_str().into();
         }
         if self.added > 0 {
             v["added"] = self.added.into();

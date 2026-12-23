@@ -95,7 +95,17 @@ ok "the sample game: every song is there, and a press plays the goal song"
 
 kit pin || bad "pin"
 grep -qE '^PIN: [0-9]{6} ' "$T/out" || bad "no PIN"
+cp "$T/out" "$T/pin"
 ok "the PIN for a new screen"
+
+refused "pair it first" admin "Stand 3"
+[[ $(rcp "PAIR $(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin") \"Stand 3\"") == *"201 PAIR OK"* ]] || bad "not paired"
+kit admin "Stand 3" || bad "admin"
+[[ $(rcp PAIRED) == *'"admin":true'* ]] || bad "no admin: $(rcp PAIRED)"
+kit admin "Stand 3" off || bad "admin off"
+[[ $(rcp PAIRED) != *'"admin":true'* ]] || bad "still an admin"
+refused "without quotes" admin 'a" ON'
+ok "a paired screen is made an admin, and is one no longer"
 
 password=$(nm "$own" psk)
 kit setup --name "Vår läktare" || bad "setup again"

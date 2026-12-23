@@ -14,7 +14,7 @@ setup standard
 < 403 HELLO ERROR
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
 media goals/a 10000
 media goals/b 10000
 media pause/p 60000
@@ -37,7 +37,7 @@ media pause/p 60000
 [bench again]
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
 [screen]
 < (closed)
 [bench again]

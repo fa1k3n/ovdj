@@ -8,7 +8,7 @@ media goals/b 10000
 [bench]
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
 > SUBSCRIBE STATE
 < 201 SUBSCRIBE OK
 <~ {"seq":0,"rev":1}
@@ -36,7 +36,7 @@ disconnect
 [bench back]
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
 > REQ p1 LOADBG 1-60 goals/a
 < RES p1 202 LOADBG OK
 > INFO 1-60
