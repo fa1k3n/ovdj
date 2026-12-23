@@ -121,6 +121,9 @@ fn game(seed: u64) -> String {
     let mut s = String::from("setup standard\npfl\noutput 1 \"hall\"\noutput PFL \"jack\"\nsound 1 1 ok\nsound PFL 1 ok\n");
     for (song, length) in SONGS.iter().filter(|(s, _)| !s.starts_with("spotify:")) {
         s += &format!("media {song} {length}\n");
+        if let Some(step) = ["break/a 90 500", "break/b 20 480 4", "break/c 0 1010 2", "goals/a 300 470 4"].iter().find(|b| b.starts_with(song)) {
+            s += &format!("beats {step}\n");
+        }
     }
     for _ in 0..400 {
         if d.one_in(6) {

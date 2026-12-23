@@ -27,7 +27,7 @@ struct Voice {
 
 impl Voice {
     fn at(&self, now: u64) -> u64 {
-        self.from + self.holds.map_or(now, |h| h.min(now)) - self.since
+        self.from + self.holds.map_or(now, |h| h.min(now)).saturating_sub(self.since)
     }
 }
 
@@ -88,12 +88,19 @@ impl Watch {
     }
 
     fn hear(&mut self, a: &Audio, now: u64) {
+        // The lane that goes is over also when the other has no output to come in on.
+        if let Audio::Match { after, .. } = a {
+            self.voices.remove(after);
+        }
         let away = |a: &Addr| self.down.contains(&a.channel);
         match a {
             // Nothing sounds without an output; what plays is started when one is back.
-            Audio::Start { lane, .. } | Audio::Resume { lane, .. } if away(lane) => {}
+            Audio::Start { lane, .. } | Audio::Resume { lane, .. } | Audio::Match { lane, .. } if away(lane) => {}
             Audio::Start { lane, clip, from, .. } => {
                 self.voices.insert(*lane, Voice { clip: clip.clone(), from: *from, since: now, holds: None });
+            }
+            Audio::Match { lane, clip, wait, meet, .. } => {
+                self.voices.insert(*lane, Voice { clip: clip.clone(), from: meet.from, since: now + wait, holds: None });
             }
             Audio::Stop { lane, .. } => {
                 self.voices.remove(lane);
@@ -233,7 +240,7 @@ impl Watch {
             return;
         }
         if let Some(p) = b["position"].as_u64() {
-            self.at.insert(layer.clone(), (p, now));
+            self.at.insert(layer.clone(), (p, now + b["in"].as_u64().unwrap_or(0)));
         } else if name == "PAUSE" {
             self.wrong = Some("a PAUSE without a position".into());
         }
@@ -271,6 +278,7 @@ impl Watch {
             }
             "PAUSE" if !l["foreground"].is_null() => l["foreground"]["paused"] = true.into(),
             "SEEK" => l["foreground"]["length"] = b["length"].clone(),
+            "MATCH" => put(l, "match", (!b["match"].is_null()).then(|| b["match"].clone())),
             "DELAY" => put(l, "delay", (!b["delay"].is_null()).then(|| true.into())),
             "LOADBG" => l["background"] = if b["clip"].is_null() { Value::Null } else { b.clone() },
             "WAITING" => (l["waiting"], l["played"]) = (b["waiting"].clone(), b["played"].clone()),
@@ -327,7 +335,7 @@ impl Watch {
                 for k in ["foreground", "suspended"] {
                     let Some(is) = l[k]["position"].as_u64() else { continue };
                     let (p, at) = self.at.get(&format!("{c}-{n}")).copied().unwrap_or_default();
-                    let shown = if l[k]["paused"] == true { p } else { p + now - at };
+                    let shown = if l[k]["paused"] == true { p } else { p + now.saturating_sub(at) };
                     let shown = shown.min(l[k]["length"].as_u64().unwrap_or(u64::MAX));
                     if shown != is {
                         return Err(format!("{c}-{n} is at {is} ms, and a screen shows {shown}"));
