@@ -1,4 +1,4 @@
-# Requirements: RP-13, RP-146
+# Requirements: RP-13, RP-150
 # Lanes in the same group (a channel) take turns, and groups play together (#264). A lane moves to another group with all it holds.
 setup standard
 media sfx/cheer 20000
