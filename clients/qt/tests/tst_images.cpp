@@ -68,7 +68,7 @@ private slots:
         QQmlEngine engine;
         engine.addImageProvider("rcpicon", new RcpIconProvider);
         QQmlComponent c(&engine);
-        c.setData("import QtQuick\nimport \"file://" QML_DIR R"("
+        c.setData("import QtQuick\nimport \"" + QUrl::fromLocalFile(QML_DIR).toEncoded() + R"("
             Window { width: 100; height: 200; color: "black"
                 property alias list: list
                 Flickable { id: list; width: 100; height: 100; clip: true; contentHeight: 400
