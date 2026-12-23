@@ -26,6 +26,8 @@ tcp_port = 5270
 ws_port = 5271
 # Web pages that may open the WebSocket besides the server's own (--web) and pages on its machine.
 origins = []
+# The server's own address on a network whose screens need no PIN: only for a portable kit's own Wi-Fi.
+# open_network = "10.42.0.1/24"
 
 # The channels: any number, each with its own lanes, master volume and duck. A lane is ch-layer (1-60 is
 # layer 60 on channel 1). Channels have no priority between them: priority is between the layers of a channel.

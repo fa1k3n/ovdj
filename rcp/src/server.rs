@@ -28,6 +28,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, mpsc};
 
+use crate::config::OpenNetwork;
 use crate::core::Audio;
 use crate::hub::{Done, Hub, Id, Job, JobOp, Out};
 
@@ -53,6 +54,7 @@ pub struct Shared {
     audio: AudioOut,
     jobs: Arc<std::sync::OnceLock<JobOut>>,
     waves: Arc<std::sync::OnceLock<JobOut>>,
+    network: Arc<std::sync::OnceLock<JobOut>>,
     t0: Instant,
     /// Web pages allowed to open the WebSocket besides the server's own and its machine's.
     origins: Arc<Vec<String>>,
@@ -60,6 +62,8 @@ pub struct Shared {
     names: Arc<Vec<String>>,
     /// Which peers are the server's own machine: loopback.
     trusted: fn(IpAddr) -> bool,
+    /// The network whose screens need no pairing: a kit's own (`rcp.open_network`).
+    open: Option<OpenNetwork>,
     /// How long a connection may stay silent before it is closed.
     idle: Duration,
 }
@@ -72,10 +76,12 @@ impl Shared {
             audio,
             jobs: Arc::default(),
             waves: Arc::default(),
+            network: Arc::default(),
             t0: Instant::now(),
             origins: Arc::default(),
             names: Arc::new(host_names()),
             trusted: local,
+            open: None,
             idle: IDLE,
         }
     }
@@ -90,6 +96,12 @@ impl Shared {
     /// another computer).
     pub fn with_trusted(mut self, trusted: fn(IpAddr) -> bool) -> Shared {
         self.trusted = trusted;
+        self
+    }
+
+    /// Let the screens on this network in without pairing.
+    pub fn with_open_network(mut self, open: Option<OpenNetwork>) -> Shared {
+        self.open = open;
         self
     }
 
@@ -109,6 +121,11 @@ impl Shared {
         let _ = self.waves.set(f);
     }
 
+    /// Where a kit's `NETWORK` goes, once ([`crate::kit`]).
+    pub fn set_network(&self, f: JobOut) {
+        let _ = self.network.set(f);
+    }
+
     /// The hub's clock, in ms.
     pub fn now(&self) -> u64 {
         self.t0.elapsed().as_millis() as u64
@@ -119,9 +136,10 @@ impl Shared {
     pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
         let mut hub = self.hub.lock().await;
         let mut out = f(&mut hub, self.now());
-        let waves: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_))).collect();
-        for j in waves {
-            match self.waves.get() {
+        let own: Vec<Job> = out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_))).collect();
+        for j in own {
+            let to = if matches!(j.op, JobOp::Network(_)) { &self.network } else { &self.waves };
+            match to.get() {
                 Some(f) => f(j),
                 None => {
                     let more = hub.spotify_done(j, Done::Refused(501), self.now());
@@ -161,7 +179,7 @@ impl Shared {
 
     async fn connect(&self, peer: SocketAddr) -> (Id, mpsc::UnboundedReceiver<Option<Vec<String>>>) {
         let (tx, rx) = mpsc::unbounded_channel();
-        let id = self.hub.lock().await.connect_from((self.trusted)(peer.ip()));
+        let id = self.hub.lock().await.connect_from((self.trusted)(peer.ip()) || self.open.is_some_and(|o| o.has(peer.ip())));
         self.senders.lock().unwrap_or_else(|p| p.into_inner()).insert(id, tx);
         (id, rx)
     }

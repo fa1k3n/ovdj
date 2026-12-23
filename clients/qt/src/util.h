@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QObject>
+#include <QUrl>
 #include <QVariant>
 
 class Util : public QObject {
@@ -30,6 +31,8 @@ public:
     Q_INVOKABLE static double decibels(const QString &text);
     /// Seconds since 1970 → a short local date and time.
     Q_INVOKABLE static QString when(qint64 secs);
+    /// A file's or folder's address for a file dialog: file:///home/…, and on Windows file:///C:/….
+    Q_INVOKABLE static QUrl fileUrl(const QString &path);
     Q_INVOKABLE static QString coverUrl(const QString &title, bool played);
     /// The tokens of a skin from skins.json (lcars when unknown).
     Q_INVOKABLE static QVariantMap skin(const QString &name);

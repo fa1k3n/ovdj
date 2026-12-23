@@ -45,6 +45,10 @@ public:
     void close() override;
     /// Why the deck cannot be used (no USB HID, a deck that cannot be opened), in words; empty when none.
     QString problem() const;
+    /// What to do about a deck that is plugged in and cannot be opened.
+    static QString cannotOpen();
+    /// Whether this Windows program runs, as "StreamDeck.exe"; false on other systems.
+    static bool runs(const QString &program);
 
 private:
     void run();

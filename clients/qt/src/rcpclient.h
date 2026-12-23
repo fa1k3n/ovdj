@@ -228,6 +228,8 @@ private:
     void begin();
     void setAccess(const QString &access, const QString &error = {});
     void setPairing(const QString &name, const QString &token);
+    /// Close the connection, with what was sent last on its way.
+    void leave();
     void onLost();
     void onReadyRead();
     void handle(RcpMessage m);

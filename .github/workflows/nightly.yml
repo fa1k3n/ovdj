@@ -1,6 +1,6 @@
 # Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly": puckspin for x86_64, and ovdj, the box alone, for
 # aarch64 (a Raspberry Pi, #146). A night without new commits is skipped. Started by hand on a branch, it builds and checks
-# the RPMs, and publishes nothing.
+# the RPMs, and publishes nothing. The installer for Windows (#143) goes with them.
 name: Nightly RPMs
 on:
   schedule:
@@ -15,11 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.check.outputs.build }}
+      version: ${{ steps.check.outputs.version }}
     steps:
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          echo "version=0.1.0-$(date -u +%Y%m%d)git${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
           last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" -q .object.sha 2>/dev/null || true)
           if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$GITHUB_SHA" ]; then
             echo "No new commits since the last nightly"; echo build=false >> "$GITHUB_OUTPUT"
@@ -75,8 +77,15 @@ jobs:
             dist/*.noarch.rpm
             ${{ matrix.arch == 'x86_64' && 'dist/*.src.rpm' || '' }}
 
+  windows:
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.changed.outputs.version }}
+
   publish:
-    needs: rpm
+    needs: [rpm, windows]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -85,6 +94,10 @@ jobs:
           pattern: rpms-*
           path: rpms
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: windows
       - name: The "nightly" pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,5 +112,5 @@ jobs:
             gh release create nightly -R "$R" --target "$GITHUB_SHA" --prerelease --title "Nightly" \
               --notes "Built every night from main, when it has changed."
           fi
-          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44). A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-0*.fc45.aarch64.rpm (or fc44); a portable kit: also ./ovdj-kit-*.fc45.noarch.rpm."
-          gh release upload nightly rpms/*.rpm -R "$R" --clobber
+          gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./puckspin-*.fc45.x86_64.rpm (or fc44). A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-0*.fc45.aarch64.rpm (or fc44); a portable kit: also ./ovdj-kit-*.fc45.noarch.rpm. On Windows 10 or 11: puckspin-…-windows-x64.exe; it is not signed, so SmartScreen warns: More info, then Run anyway."
+          gh release upload nightly rpms/*.rpm windows/dist/*.exe -R "$R" --clobber

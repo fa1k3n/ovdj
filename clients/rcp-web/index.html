@@ -2,13 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- an app on a tablet's home screen (#148): Safari › Share › Add to Home Screen, Chrome › Install -->
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icons/touch-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Puckspin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b1a20">
 <title>Puckspin</title>
 <link rel="icon" href="puckspin.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="down" class="banner down" hidden>Connecting to Puckspin… The screen shows what it last knew.</div>
+<div id="away" class="banner standby" hidden><span id="awaytxt">The box is not found. Is it on, and is this screen on its network?</span><button class="btnx" id="lookagain">Look again</button></div>
+<div id="awake" class="banner standby" hidden><span>This screen may turn itself off during a game. Set Auto-Lock to Never in the tablet's settings (Display).</span><button class="btnx" id="awakeok">OK</button></div>
 <div id="sound" class="banner sound" hidden></div>
 <div id="nosetup" class="banner nosetup" hidden></div>
 
@@ -89,6 +99,7 @@
       <button data-page="ovr">Game time and match data</button>
       <button data-page="presets">Sound effects</button>
       <button data-page="screen">Screen</button>
+      <button data-page="network" id="nettab" hidden>Network</button>
     </div>
     <div class="pages">
       <section class="page" data-page="gametype">
@@ -144,6 +155,27 @@
             <input class="txt" id="pname" maxlength="60" placeholder="Goal horn"><select class="txt" id="pclip"></select><button class="btnx" id="padd">Add</button></div>
           <div class="srow" id="pdefaults"><div class="lbl"><b>Start from the sfx folder</b><span id="pdefaultstxt"></span></div><button class="btnx" id="pfromsfx">Add them</button></div>
         </div>
+      </section>
+      <section class="page" data-page="network" hidden>
+        <div class="sp-h">Network</div>
+        <div class="sp-s">How phones, tablets and Puckspin reach this box.</div>
+        <div class="card setcard">
+          <div class="srow big"><div class="lbl"><b>Wi-Fi</b><span>The box makes its own network, or joins the venue's.</span><span class="feed late" id="neterr" hidden></span></div>
+            <div class="seg" id="netmode"><button data-net="own">Its own</button><button data-net="venue">The venue's</button></div></div>
+          <form id="netown">
+            <div class="srow"><div class="lbl"><b>Name</b><span>What phones see in their list of networks.</span></div><input class="txt" id="ownname" maxlength="32" autocomplete="off" autocapitalize="off"></div>
+            <div class="srow"><div class="lbl"><b>Password</b><span>At least 8 characters. Write the new one on the label.</span></div>
+              <input class="txt" id="ownpass" type="password" maxlength="63" autocomplete="off" autocapitalize="off"><button type="button" class="btnx" id="ownshow">Show</button></div>
+            <div class="srow"><div class="lbl"><span id="ownnote"></span></div><button class="btnx go" id="ownsave">Save</button></div>
+          </form>
+          <form id="netvenue" hidden>
+            <div class="nets" id="nets"></div>
+            <div class="srow" id="netother" hidden><div class="lbl"><b>Name</b><span>Written exactly as the network's own.</span></div><input class="txt" id="joinname" maxlength="32" autocomplete="off" autocapitalize="off"></div>
+            <div class="srow" id="joinrow" hidden><div class="lbl"><b id="joinlbl"></b></div><input class="txt" id="joinpass" type="password" maxlength="63" autocomplete="off" autocapitalize="off"><button class="btnx go" id="join">Join</button></div>
+            <div class="srow"><div class="lbl"><span id="joinnote"></span></div></div>
+          </form>
+        </div>
+        <div class="card setcard"><div class="srow"><div class="lbl openat"><b>Open the screen at</b><a href="http://ovdj.local">http://ovdj.local</a><span id="openor"></span></div></div></div>
       </section>
       <section class="page" data-page="screen" hidden>
         <div class="sp-h">Screen</div>

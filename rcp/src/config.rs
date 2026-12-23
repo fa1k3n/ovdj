@@ -72,11 +72,13 @@ pub struct Rcp {
     /// Web pages (`http://host:port`) that may open the WebSocket besides the server's own pages and pages on
     /// its machine.
     pub origins: Vec<String>,
+    /// The server's own address on a network whose screens need no pairing, as `10.42.0.1/24`: a kit's own Wi-Fi.
+    pub open_network: Option<toml::Spanned<String>>,
 }
 
 impl Default for Rcp {
     fn default() -> Self {
-        Rcp { address: "127.0.0.1".into(), tcp_port: 5270, ws_port: 5271, origins: Vec::new() }
+        Rcp { address: "127.0.0.1".into(), tcp_port: 5270, ws_port: 5271, origins: Vec::new(), open_network: None }
     }
 }
 
@@ -165,6 +167,12 @@ impl Config {
     pub fn parse(text: &str) -> Result<Config, String> {
         let c: Config = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
         let line = |at: usize| text[..at.min(text.len())].matches('\n').count() + 1;
+        if let Some(o) = c.rcp.open_network.as_ref().filter(|o| OpenNetwork::parse(o.get_ref()).is_none()) {
+            return Err(format!(
+                "line {}, key `open_network`: the server's address there and the network's bits, as \"10.42.0.1/24\"",
+                line(o.span().start)
+            ));
+        }
         let mut seen = std::collections::BTreeSet::new();
         let mut phones = c.channels.iter().filter_map(|ch| ch.headphones.as_ref().filter(|h| *h.get_ref()));
         if let (Some(_), Some(two)) = (phones.next(), phones.next()) {
@@ -256,6 +264,29 @@ impl Config {
     }
 }
 
+/// A network whose screens need no pairing, because whoever is on it has given its password: the server's own address
+/// there and how many bits of it the network has. It counts only while the server has that address, so a venue's
+/// network with the same numbers is not taken for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OpenNetwork {
+    own: std::net::Ipv4Addr,
+    bits: u32,
+}
+
+impl OpenNetwork {
+    /// `10.42.0.1/24`; at least 16 bits, and no whole internet by a slip.
+    pub fn parse(s: &str) -> Option<OpenNetwork> {
+        let (own, bits) = s.split_once('/')?;
+        Some(OpenNetwork { own: own.parse().ok()?, bits: bits.parse().ok().filter(|b| (16..=30).contains(b))? })
+    }
+
+    pub fn has(self, peer: std::net::IpAddr) -> bool {
+        let std::net::IpAddr::V4(peer) = peer.to_canonical() else { return false };
+        let mask = u32::MAX << (32 - self.bits);
+        peer.to_bits() & mask == self.own.to_bits() & mask && std::net::UdpSocket::bind((self.own, 0)).is_ok()
+    }
+}
+
 /// `$XDG_CONFIG_HOME/ovdj/default.toml`, or `~/.config/ovdj/default.toml`.
 pub fn default_path() -> Option<PathBuf> {
     xdg("XDG_CONFIG_HOME", ".config").map(|d| d.join("ovdj").join(FILE))
@@ -317,6 +348,8 @@ mod tests {
         assert_eq!(Config::parse("").unwrap(), Config::default());
         assert!(Config::parse("").unwrap().channel_ids().is_empty());
         assert_eq!(Config::parse("[rcp]\ntcp_port = 6000\n").unwrap().rcp.ws_port, 5271);
+        let e = Config::parse("[rcp]\nopen_network = \"10.42.0.1\"\n").unwrap_err();
+        assert!(e.contains("line 2") && e.contains("open_network"), "{e}");
         let e = Config::parse("[paths]\nmedai = \"/x\"\n").unwrap_err();
         assert!(e.contains("medai") && e.contains("line 2"), "{e}");
     }
@@ -443,5 +476,18 @@ mod tests {
         std::fs::write(c.join("rinkdj/default.toml"), "old again").unwrap();
         assert!(move_old_name_in(Some(c), Some(d)).is_empty());
         assert_eq!(std::fs::read_to_string(c.join("ovdj/default.toml")).unwrap(), "venue");
+    }
+
+    /// Requirements: RP-123.
+    #[test]
+    fn an_open_network_is_the_servers_own_only() {
+        let open = OpenNetwork::parse("127.0.0.1/24").unwrap();
+        assert!(open.has("127.0.0.7".parse().unwrap()) && open.has("::ffff:127.0.0.7".parse().unwrap()));
+        assert!(!open.has("127.0.1.7".parse().unwrap()) && !open.has("::1".parse().unwrap()));
+        // 192.0.2.0/24 is for examples: no computer has it. A venue's network with the kit's numbers is as this.
+        assert!(!OpenNetwork::parse("192.0.2.1/24").unwrap().has("192.0.2.7".parse().unwrap()), "not an address of this computer");
+        for bad in ["", "10.42.0.1", "10.42.0.1/0", "10.42.0.1/33", "ovdj.local/24", "::1/64"] {
+            assert_eq!(OpenNetwork::parse(bad), None, "{bad}");
+        }
     }
 }

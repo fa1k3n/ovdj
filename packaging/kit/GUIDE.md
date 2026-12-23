@@ -24,7 +24,7 @@ the licences of your arena. Spotify does not play on the kit.
 | | |
 |---|---|
 | No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
-| The screen asks for a PIN | `sudo ovdj-kit pin` shows it. A screen that is in shows it too: ⋯ › Pair another screen. |
+| The screen asks for a PIN | Only on the venue's network. A screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
 | Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |
 
@@ -51,5 +51,7 @@ The sound card matters: Fedora does not list the Pi's own headphone jack as supp
 `sudo ovdj-kit setup` can be run again at any time, for instance with `--name` or `--password`. It keeps the songs and the
 shortcuts.
 
-**On the venue's network instead:** `sudo ovdj-kit wifi join "Name of the network"`. The kit makes its own network again
-if it cannot join, or where that network is not there. `sudo ovdj-kit wifi own` goes back.
+**On the venue's network instead:** open the screen at http://ovdj.local, then Setup › Network › The venue's, and pick the
+network. Join it with the phone too. The kit makes its own network again if it cannot join, or where that network is not
+there. Its own network's name and password are changed on the same page. On the kit itself: `sudo ovdj-kit wifi join "Name of
+the network"` and `sudo ovdj-kit wifi own`.

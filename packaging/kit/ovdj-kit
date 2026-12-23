@@ -23,6 +23,7 @@ OWN=$NM/ovdj-own.nmconnection
 VENUE=$NM/ovdj-venue.nmconnection
 ADDRESS=10.42.0.1
 PORT=${OVDJ_KIT_PORT:-5270}
+LOCK=$R/run/ovdj-kit.lock
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
@@ -147,6 +148,8 @@ media = "/home/$WHO/Music"
 address = "0.0.0.0"
 # the port of a plain http://ovdj.local
 ws_port = 80
+# the kit's own network: whoever has its password needs no PIN
+open_network = "$ADDRESS/24"
 
 [[channel]]
 id = 1
@@ -172,6 +175,8 @@ EOF
     say "the name ovdj.local"
     if systemctl -q is-active firewalld; then firewall-cmd -q --reload; say "the firewall lets screens in on the kit's networks"; fi
 
+    # the web screen's Setup > Network asks here (ovdj-kit answer)
+    systemctl enable --now ovdj-kit.socket
     loginctl enable-linger $WHO
     as_ovdj enable ovdj.service
     as_ovdj restart ovdj.service
@@ -184,27 +189,82 @@ EOF
     [ -f "$VENUE" ] || nmcli --wait 30 connection up "OV DJ kit" >/dev/null || die "the network does not start: journalctl -u NetworkManager. Give the country, as --country SE"
 }
 
+# The kit makes its own network; with NAME PASSWORD, these from now on. If that fails, the old ones stay.
+go_own() {
+    local name password
+    name=$(kept "$OWN" ssid); password=$(kept "$OWN" psk)
+    if [ -f "$VENUE" ]; then nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true; rm -f "$VENUE"; fi
+    [ $# -eq 0 ] || network "$OWN" "OV DJ kit" "$1" "$2" own
+    if nmcli --wait 30 connection up "OV DJ kit" >/dev/null; then return; fi
+    if [ $# -gt 0 ]; then
+        network "$OWN" "OV DJ kit" "$name" "$password" own
+        nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
+        die "the kit could not make the network $1, and keeps $name"
+    fi
+    die "the kit could not make its own network"
+}
+
+# NAME PASSWORD: the kit joins that network, or makes its own again.
+go_join() {
+    network "$VENUE" "OV DJ venue" "$1" "$2" venue
+    if nmcli --wait 60 connection up "OV DJ venue" >/dev/null; then return; fi
+    nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true
+    rm -f "$VENUE"
+    nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
+    die "the kit could not join $1, and makes its own network again"
+}
+
+# The server's question on the socket (rcp/src/kit.rs): a word, a name and a password, a line each. What the commands
+# here say goes to the journal, and only the answer to the server.
+answer() {
+    local word='' name='' password='' on=own list
+    IFS= read -r -t 10 word && IFS= read -r -t 10 name && IFS= read -r -t 10 password || exit 1
+    exec 3>&1 1>&2
+    tell() { printf '%s\n' "$*" >&3; }
+    die() { echo "ovdj-kit: $*"; tell "no $*"; exit 1; }
+    [ -f "$OWN" ] || die "the kit is not set up yet"
+    case $word in
+        state)
+            tell ok
+            if nmcli -t -f NAME connection show --active | grep -qx "OV DJ venue"; then on=venue; fi
+            tell "wifi $on"
+            tell "own $(kept "$OWN" ssid)"
+            tell "password $(kept "$OWN" psk)"
+            [ ! -f "$VENUE" ] || tell "venue $(kept "$VENUE" ssid)"
+            if [ $on = own ]; then list=$ADDRESS; else list=$(nmcli -g IP4.ADDRESS connection show "OV DJ venue" | head -1); fi
+            [ -z "$list" ] || tell "address ${list%%/*}" ;;
+        scan)
+            list=$(nmcli -t -e no -f SIGNAL,SECURITY,SSID device wifi list --rescan yes) || die "the kit cannot look for networks now"
+            tell ok
+            tell "$list" ;;
+        own | join)
+            exec 9>"$LOCK"
+            flock -n 9 || die "the network is being changed already"
+            if [ "$word" = join ] || [ -n "$name" ]; then check_name "$name"; fi
+            if [ -n "$password" ] || { [ "$word" = own ] && [ -n "$name" ]; }; then check_password "$password"; fi
+            tell ok
+            sleep 1   # the screen hears that it is on its way
+            if [ "$word" = join ]; then go_join "$name" "$password"
+            elif [ -n "$name" ]; then go_own "$name" "$password"
+            else go_own; fi
+            tell done ;;
+        *) die "not a question: $word" ;;
+    esac
+}
+
 wifi() {
     [ -f "$OWN" ] || die "not set up yet: ovdj-kit setup"
     case ${1:-} in
         own)
-            if [ -f "$VENUE" ]; then nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true; rm -f "$VENUE"; fi
-            nmcli --wait 30 connection up "OV DJ kit" >/dev/null
+            go_own
             label ;;
         join)
             local name=${2:-} password=
             check_name "$name"
             if [ -t 0 ]; then read -r -s -p "Password for $name (none: Enter): " password; echo; else IFS= read -r password || true; fi
             [ -z "$password" ] || check_password "$password"
-            network "$VENUE" "OV DJ venue" "$name" "$password" venue
-            if nmcli --wait 60 connection up "OV DJ venue" >/dev/null; then
-                echo "The kit is on $name. Open http://ovdj.local on a phone on the same network."
-            else
-                nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true
-                rm -f "$VENUE"
-                nmcli --wait 30 connection up "OV DJ kit" >/dev/null
-                die "the kit could not join $name, and makes its own network again"
-            fi ;;
+            go_join "$name" "$password"
+            echo "The kit is on $name. Open http://ovdj.local on a phone on the same network." ;;
         *) die "$usage" ;;
     esac
 }
@@ -224,6 +284,7 @@ $list"
 
 remove() {
     as_ovdj disable --now ovdj.service || true
+    systemctl disable --now ovdj-kit.socket || true
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
     rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$R/etc/modprobe.d/ovdj-kit.conf"
@@ -233,7 +294,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | pin | label | remove) ;;
+    setup | wifi | sound | pin | label | remove | answer) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

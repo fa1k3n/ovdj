@@ -149,6 +149,7 @@ mkdir -p %{buildroot}%{_datadir}/ovdj/kit
 cp -r kit/. %{buildroot}%{_datadir}/ovdj/kit/
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 packaging/kit/ovdj.xml %{buildroot}%{_prefix}/lib/firewalld/zones/ovdj.xml
+install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service
 %endif
 
 %if %{with desk}
@@ -164,6 +165,8 @@ install -Dm644 packaging/kit/ovdj.xml %{buildroot}%{_prefix}/lib/firewalld/zones
 %license LICENSE
 %doc packaging/kit/GUIDE.md
 %{_bindir}/ovdj-kit
+%{_unitdir}/ovdj-kit.socket
+%{_unitdir}/ovdj-kit@.service
 %{_datadir}/ovdj/kit/
 %{_prefix}/lib/firewalld/zones/ovdj.xml
 
