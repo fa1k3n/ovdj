@@ -2,8 +2,8 @@ import QtQuick
 import Puckspin.Core
 
 // The splash (#131): a puck slides in, spins and becomes a record, the stick swings in as its tonearm, and the name and
-// the credits come up. It stays while the app connects and reads the server's lanes (at least as long as the animation,
-// at most 8 s), then fades; a click or a key skips it. Drawn as the agreed mockup (design/ux, 2026-12-22).
+// the credits come up. It stays while the app connects and reads the server's lanes (at least 4.5 s,
+// so that the credits can be read, at most 8 s), then fades; a click or a key skips it. Drawn as the agreed mockup (design/ux, 2026-12-22).
 // A window of its own with nothing behind the drawing (#167): the desktop shows through. What lies there is not known, so
 // the colours are its own, not the look's, and what is read has a dark edge or plate. Without compositing it is on black.
 Window {
@@ -30,12 +30,14 @@ Window {
         property real t: 0                 // seconds into the animation
         readonly property real length: 2.8
         readonly property bool ready: RcpGame.up
+        property bool read: false          // it has stood long enough to read the credits (#236)
         property bool done: false
         readonly property string step: !Rcp.connected ? qsTr("Connecting to %1 …").arg(Rcp.address)
                                       : !RcpGame.up ? qsTr("Reading the lanes …") : RcpGame.reading || qsTr("Ready")
         function finish() { if (!done) { done = true; fade.start() } }
-        // over when both the animation and the start are; never longer than 8 s
-        function check() { if (t >= length && ready) finish() }
+        // over when the animation, the reading time and the start are; never longer than 8 s
+        function check() { if (t >= length && read && ready) finish() }
+        Timer { interval: 4500; running: true; onTriggered: { sp.read = true; sp.check() } }
         onReadyChanged: check()
         Timer { interval: 8000; running: true; onTriggered: sp.finish() }
         NumberAnimation on t { id: run; from: 0; to: sp.length; duration: sp.length * 1000; running: true; onFinished: sp.check() }
