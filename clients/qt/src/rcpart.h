@@ -72,6 +72,14 @@ public:
     QImage requestImage(const QString &id, QSize *size, const QSize &requested) override;
 };
 
+/// A pictogram's strokes (rcpicons.js) on their 24 × 24 grid: image://rcpicon/<px>/<stroke>/<aarrggbb>/<path>. An image too:
+/// a Shape is drawn outside a scrolled list, over what lies there, and stays (#219).
+class RcpIconProvider : public QQuickImageProvider {
+public:
+    RcpIconProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString &id, QSize *size, const QSize &requested) override;
+};
+
 class RcpCrestProvider : public QQuickImageProvider {
 public:
     RcpCrestProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
