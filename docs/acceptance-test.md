@@ -1469,6 +1469,7 @@ Every requirement that no test above covers, and why.
 |---|---|---|
 | DC-01 | Builds for Fedora, Windows and macOS | Fedora is used in part A and Windows in part H. macOS has never been built. The row is still a draft. |
 | DC-15 | Tests can drive the app | Internal: only for the automatic tests. |
+| DC-109 | The names are written in one place | Nothing to see. Automatic. |
 | DC-67, RP-109 | Settings and data move from the old name RinkDJ | Happens once per computer, and your computers have done it. Automatic. |
 | SP-10 | Tests run without a Spotify account | Internal: it is about the tests. |
 | SD-10 | Key pictures and layout are tested without a deck | Internal: it is about the tests. |

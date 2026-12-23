@@ -14,6 +14,10 @@ The Waveform Is Drawn
     ${bars}=    Get Property    waveform    loud
     Should Be True    ${bars} > 100
 
+The Song's Sound Is In The Timeline
+    ${bars}=    Get Property    tl-1-50-song-1-wave    loud
+    Should Be True    ${bars} > 50
+
 *** Test Cases ***
 The Pads Show A File's Own Cover, Large
     [Tags]    DC-52
@@ -31,6 +35,18 @@ The Pads Show A File's Own Cover, Large
     RCP Send    STOP 1-20 MIX 0
     RCP Send    CLEAR 1-60 1
     RCP Send    CLEAR 1-50 1
+
+The Timeline Draws A Song's Sound And Says Its Name
+    [Documentation]    A mark with the id `from` hid what the wave and the name's place read by that word.
+    [Tags]    DC-62
+    RCP Send    LOADBG 1-50 test/quiet-then-loud REPLACE
+    Go To    planning
+    Click    plan-view-timeline
+    Should Be Visible    tl-1-50-song-1-name
+    Wait Until Keyword Succeeds    5s    0.1s    The Song's Sound Is In The Timeline
+    Take Screenshot    timeline-waveform
+    RCP Send    CLEAR 1-50 1
+    Click    plan-view-covers
 
 Media Draws A File's Waveform
     [Tags]    DC-55    DC-76

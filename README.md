@@ -59,6 +59,7 @@ The commands are the same in both. See [rcp/README.md](rcp/README.md).
 | `clients/rcp-web/` | The web screen, which the server serves at `http://SERVER:5271/`. On a phone it is the remote |
 | `requirements/` | What OV DJ must do, one file per area, with the tests that check it |
 | `design/` | The pictures each screen was built from |
+| `names/` | The names people see, for the engine. They are written once, in `clients/rcp-web/names.js`; the manifest, the menu entry and the installer have them too, and a test says when they differ |
 | `packaging/` | The RPMs, the services and the scripts for a development laptop |
 
 Without the desktop app, Bitfocus Companion can drive the server from a Stream Deck
