@@ -361,7 +361,7 @@ Item {
                     LaneHead {
                         id: head
                         objectName: "plan-" + lane.s.addr + "-head"
-                        width: 138; height: parent.height
+                        width: 148; height: parent.height
                         view: v; lane: parent; column: col
                         onTapped: v.choose(lane.s.addr)
                         onMoved: by => GameTypes.movePad(lane.s.addr, by)
@@ -371,7 +371,7 @@ Item {
                     Field {
                         objectName: "plan-" + lane.s.addr + "-name"
                         visible: v.naming === lane.s.addr
-                        x: 10; width: 122; height: 36; z: 2; anchors.verticalCenter: parent.verticalCenter
+                        x: 10; width: 132; height: 36; z: 2; anchors.verticalCenter: parent.verticalCenter
                         placeholderText: qsTr("Name")
                         onVisibleChanged: if (visible) { text = v.written; forceActiveFocus(); selectAll() }
                         Component.onCompleted: if (visible) { text = v.written; forceActiveFocus() }
@@ -385,11 +385,11 @@ Item {
                     // and paused rather than ended by a stop
                     Column {
                         visible: v.naming !== lane.s.addr
-                        x: 16; width: 116; anchors.verticalCenter: parent.verticalCenter; spacing: dense ? 0 : 1
+                        x: 16; width: 126; anchors.verticalCenter: parent.verticalCenter; spacing: dense ? 0 : 1
                         readonly property bool dense: !!lane.s.sounds && v.laneH < 88 // a line more in a low lane
                         Txt { width: parent.width - (hands.visible ? 28 : 20); text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong
                               LaneThen { id: hands; objectName: "plan-" + lane.s.addr + "-then"; then: lane.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
-                        PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; most: 121
+                        PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; most: 131
                                       readonly property string rest: (RcpGame.tick, lane.s, RcpViews.laneLeft(lane.s.addr))
                                       text: (lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "")
                                       visible: !!lane.s.sounds && !(note.asked && note.tight) }
@@ -397,34 +397,27 @@ Item {
                               // no room for both it and that the lane plays: that, until something is asked
                               readonly property bool tight: v.laneH < 75
                               // room for a second line
-                              readonly property bool roomy: v.laneH >= (lane.s.sounds ? 106 : 91)
-                              readonly property bool asked: goes.over || mixed.over || kept.over || again.over
+                              readonly property bool roomy: v.laneH >= (lane.s.sounds ? 106 : 91) + (modes.two ? 23 : 0)
+                              readonly property bool asked: modes.asked
                               visible: !lane.s.sounds || !tight || asked
                               readonly property string span: (RcpGame.tick, lane.s, RcpViews.laneNote(lane.s.addr, !roomy))
                               // what the switch under the mouse does, else how long the lane is and what is left (#135)
-                              text: goes.over ? (lane.s.goesOn ? qsTr("Plays on by itself") : lane.s.auto ? qsTr("Goes over to %1").arg(lane.s.then.name) : qsTr("Each song waits for a press")) : mixed.over ? (lane.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
-                                  : kept.over ? (lane.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
-                                  : again.over ? (lane.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
+                              text: modes.asked ? modes.says
                                   : lane.s.goesOn && (!span || head.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty") }
                         Item { visible: modes.visible && !parent.dense; width: 1; height: 2 }
-                        Row {
+                        LaneModes {
                             id: modes
-                            // their icons are not clipped by the list (Qt's Shape), nor hidden with it: only while they are in sight
+                            s: lane.s; base: "plan-" + lane.s.addr; two: v.laneH >= 98
+                            // not reached through the list's edge: only while they are in sight
                             opacity: !v.byTime && lane.y + lane.height / 2 + 8 > rows.contentY && lane.y + lane.height - 4 < rows.contentY + rows.height ? 1 : 0
-                            spacing: 3
-                            LaneMode { id: goes; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-auto"; flag: "AUTO"; on: !!lane.s.auto; icon: "goeson" }
-                            LaneMode { id: mixed; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-shuffle"; flag: "SHUFFLE"; on: lane.s.shuffle; icon: "shuffle" }
-                            LaneMode { id: again; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-loop"; flag: "LOOP"; on: lane.s.loop; icon: "loop" }
-                            LaneMode { id: kept; addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-hold"; flag: "HOLD"; on: lane.s.hold; icon: "carry" }
-                            LanePfl { addr: lane.s.addr; objectName: "plan-" + lane.s.addr + "-pfl" }
                         }
                     }
-                    Rectangle { x: 138; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
+                    Rectangle { x: 148; y: 1; width: 1; height: parent.height - 2; color: RcpLook.line }
                     Flickable {
                         id: strip
                         readonly property Item owner: lane
                         objectName: "plan-" + lane.s.addr + "-strip"
-                        x: 139; width: parent.width - x - 6; height: parent.height
+                        x: 149; width: parent.width - x - 6; height: parent.height
                         clip: true
                         contentWidth: line.width + 24 + (lane.same ? 0 : lane.room)
                         flickableDirection: Flickable.HorizontalFlick

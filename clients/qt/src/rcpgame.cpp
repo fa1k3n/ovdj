@@ -153,7 +153,8 @@ void RcpGame::tapPad(const QString &addr) {
         return;
     if (listening())
         return hearPad(addr);
-    act(padCommand(row.value("st").toString(), addr, lane(addr)), row.value("name").toString(), "pad:" + addr);
+    // by the lane, not by what the pad shows: one that only fades out yet starts its next song (#266)
+    act(padCommand(laneView(lane(addr)).st, addr, lane(addr)), row.value("name").toString(), "pad:" + addr);
 }
 
 void RcpGame::tapSlot(int n) {
@@ -791,6 +792,15 @@ void RcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
+    if (name == "END") {
+        const QString addr = b.value("layer").toString();
+        if (const int fade = b.value("fade").toInt(); fade > 0) {
+            m_leaving[addr] = {b.value("clip").toString(), nowMs() + fade, fill(addr)};
+            QTimer::singleShot(fade + 20, this, &RcpGame::rebuild);
+        } else {
+            m_leaving.remove(addr);
+        }
+    }
     if (name == "MATCH") {
         const QString id = b.value("id").toString();
         if (b.value("removed").toBool()) {
@@ -975,7 +985,14 @@ QString RcpGame::leftText(const QString &addr, const QString &label) const {
     return l ? QString("%1 · %2").arg(label, mmss(*l)) : label;
 }
 
+QString RcpGame::leaving(const QString &addr) const {
+    const Leaving l = m_leaving.value(addr);
+    return l.until > nowMs() && !lane(addr).value("foreground").isObject() ? l.clip : QString();
+}
+
 double RcpGame::fill(const QString &addr) const {
+    if (!leaving(addr).isEmpty())
+        return m_leaving[addr].fill;
     const RcpRules::Mix m = m_mix.value(addr);
     return m.length ? std::min(1.0, double(m.position(posNow(addr))) / m.length) : 0;
 }
@@ -1060,13 +1077,15 @@ void RcpGame::buildPads() {
             continue;
         }
         const LaneView v = laneView(x.lane);
+        const QString out = leaving(x.addr);
+        const LaneView shown = out.isEmpty() ? v : LaneView{"playing", out, "Playing"};
         const auto [icon, color] = lookOf(x.lane);
         const HandOver over = handOverOf(x.addr, m_channels);
         // the lane the song that plays goes over to: made ready, not heard yet
-        const bool next = now.can && now.to == x.addr && v.st != "playing";
-        pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", v.st},
-                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next ? QString("Next") : v.label).toUpper()}, {"song", v.clip}, {"title", v.clip.isEmpty() ? QString("Nothing cued") : titleOf(v.clip)},
-                            {"played", v.st == "cued" && played(x.lane, v.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
+        const bool next = now.can && now.to == x.addr && shown.st != "playing";
+        pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString("Pad")}, {"st", shown.st},
+                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next ? QString("Next") : shown.label).toUpper()}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? QString("Nothing cued") : titleOf(shown.clip)},
+                            {"played", shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr, x.lane)) {
             m_nd.remove("pad:" + x.addr);

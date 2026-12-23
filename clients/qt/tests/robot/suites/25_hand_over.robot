@@ -86,7 +86,7 @@ The Set List Shows Where A Lane Goes Over To
     Item Property Should Be    plan-1-60-auto    on    true
     Click    plan-view-timeline
     Text Should Be    tl-1-60-then    Break music
-    Text Should Be    tl-1-60-gap-0    next\npress
+    Text Should Be    tl-1-60-gap-0    Waits for the next press
     The Box Gets    LANE SET 1-60 AUTO OFF
     Item Property Should Be    tl-1-60-auto    on    false
     Click    plan-view-covers
