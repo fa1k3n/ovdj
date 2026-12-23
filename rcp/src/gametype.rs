@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value, json};
 
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Lane, Points, is_spotify, streams};
-use crate::line::{Addr, GAIN_MAX, GAIN_MIN, parse_addr};
+use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
 use crate::venues;
 
@@ -44,6 +44,7 @@ pub const AGREE: u64 = 500;
 const MAX_LANES: usize = 200;
 const MAX_CLIPS: usize = 1000;
 const MAX_MIX: u64 = 60_000;
+const MAX_WITH: usize = 200;
 
 /// The built-in icons every screen draws (the web screen's pictograms).
 pub const ICONS: &[&str] = &[
@@ -104,6 +105,9 @@ pub struct GtLane {
     pub shuffle: bool,
     /// STOP pauses its song.
     pub hold: bool,
+    /// The lane it hands over to (#220), and those a press of it starts too.
+    pub then: Option<Then>,
+    pub with: Vec<Addr>,
     pub pad: bool,
     /// The prepared playlist in order (the first is the cue), each with its start point in ms and its end point
     /// (#77), if any.
@@ -183,6 +187,13 @@ pub fn parse(text: &str) -> Result<GameType, String> {
         }
         Some(_) => return Err("\"songs\" must be a list".into()),
     }
+    for l in &out {
+        for (key, a) in l.then.iter().map(|t| ("then", t.lane)).chain(l.with.iter().map(|a| ("with", *a))) {
+            if !out.iter().any(|o| o.addr == a) {
+                return Err(format!("lane {} ({}): \"{key}\" is lane {a}, which the file does not have", l.addr, shown(&l.name)));
+            }
+        }
+    }
     Ok(GameType { name, description, lanes: out, venue, songs })
 }
 
@@ -233,7 +244,9 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         return Err(format!("{who}: \"lane\" {addr} is in the file twice"));
     }
     for k in o.keys() {
-        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "pad", "clips"].contains(&k.as_str()) {
+        if !["lane", "name", "color", "icon", "resume", "auto", "mix", "loop", "shuffle", "hold", "then", "with", "pad", "clips"]
+            .contains(&k.as_str())
+        {
             return Err(format!("{who}: unknown field {}", shown(k)));
         }
     }
@@ -246,6 +259,21 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
     };
     let (resume, auto, looping, shuffle, pad) = (flag("resume")?, flag("auto")?, flag("loop")?, flag("shuffle")?, flag("pad")?);
     let hold = flag("hold")?;
+    let then = match o.get("then") {
+        None | Some(Value::Null) => None,
+        Some(t) => {
+            let then = Then::read(t).filter(|t| t.lane != addr && t.ms() <= MAX_MIX);
+            Some(then.ok_or(format!("{who}: \"then\" must be another lane and how, like {{\"lane\": \"1-20\", \"mix\": 4000}} or \"beat\": 8"))?)
+        }
+    };
+    let with = match o.get("with") {
+        None | Some(Value::Null) => Some(Vec::new()),
+        Some(w) => w.as_array().filter(|w| w.len() <= MAX_WITH).and_then(|w| {
+            let one = |a: &Value| parse_addr(a.as_str()?).filter(|a| a.layer.is_some() && *a != addr);
+            w.iter().map(one).collect::<Option<Vec<Addr>>>()
+        }),
+    };
+    let with = with.ok_or(format!("{who}: \"with\" must be a list of lanes like [\"1-20\"]"))?;
     let mix = match o.get("mix") {
         None | Some(Value::Null) => {
             if auto {
@@ -273,7 +301,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, pad, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, then, with, pad, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -341,6 +369,12 @@ pub fn to_json(gt: &GameType) -> Value {
             }
             if l.hold {
                 v.insert("hold".into(), true.into());
+            }
+            if let Some(t) = &l.then {
+                v.insert("then".into(), t.json());
+            }
+            if !l.with.is_empty() {
+                v.insert("with".into(), l.with.iter().map(Addr::to_string).collect::<Vec<_>>().into());
             }
             v.insert("pad".into(), l.pad.into());
             let clips: Vec<Value> = l
@@ -445,6 +479,8 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 looping: l.looping,
                 shuffle: l.shuffle,
                 hold: l.hold,
+                then: l.then,
+                with: l.with.clone(),
                 pad: l.pad,
                 clips: playlist(l),
             })
@@ -711,6 +747,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             looping: Some(l.looping),
             shuffle: l.shuffle.then_some(true),
             hold: l.hold.then_some(true),
+            then: l.then.map(|t| t.json()),
+            with: l.with.iter().map(Addr::to_string).collect(),
             cued: cues.next(),
             waiting: cues.collect(),
             played: Vec::new(),
@@ -934,6 +972,8 @@ mod tests {
             looping: None,
             shuffle: None,
             hold: None,
+            then: None,
+            with: Vec::new(),
             cued: None,
             waiting: vec![],
             played: vec![],

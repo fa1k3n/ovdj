@@ -548,7 +548,7 @@ Item {
                                       text: (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "") }
                         // what the switch under the mouse does, else what is on the lane
                         Txt { objectName: row.objectName + "-note"; visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
-                              text: mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
+                              text: goes.over ? (row.s.auto ? qsTr("Plays on by itself") : qsTr("Each song waits for a press")) : mixed.over ? (row.s.shuffle ? qsTr("Shuffle is on") : qsTr("Shuffle"))
                                   : kept.over ? (row.s.hold ? qsTr("Carries on where it stopped") : qsTr("Stop goes to the next song"))
                                   : again.over ? (row.s.loop ? qsTr("Repeat is on") : qsTr("Repeat"))
                                   : row.s.auto && (!span || over.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty")
@@ -560,7 +560,8 @@ Item {
                             // their icons are not clipped by the list (Qt's Shape): shown while the lane's middle is in sight
                             visible: row.s.addr !== "" && t.tall >= 56 && row.y + row.height / 2 + 12 > rows.contentY
                                      && row.y + row.height / 2 + 12 < rows.contentY + rows.height
-                            spacing: 5
+                            spacing: 3
+                            LaneMode { id: goes; addr: row.s.addr; objectName: row.objectName + "-auto"; flag: "AUTO"; on: !!row.s.auto; icon: "goeson" }
                             LaneMode { id: mixed; addr: row.s.addr; objectName: row.objectName + "-shuffle"; flag: "SHUFFLE"; on: !!row.s.shuffle; icon: "shuffle" }
                             LaneMode { id: again; addr: row.s.addr; objectName: row.objectName + "-loop"; flag: "LOOP"; on: !!row.s.loop; icon: "loop" }
                             LaneMode { id: kept; addr: row.s.addr; objectName: row.objectName + "-hold"; flag: "HOLD"; on: !!row.s.hold; icon: "carry" }
@@ -850,7 +851,7 @@ Item {
                                     }
                                 }
                                 Txt { visible: mix.index < row.s.mixes.length - 1; x: parent.width; width: t.gap; height: parent.height; horizontalAlignment: Text.AlignHCenter
-                                      text: qsTr("next\npress"); px: 11; color: Rink.mute; opacity: row.room ? 0 : 1; maximumLineCount: 2; elide: Text.ElideNone }
+                                      objectName: row.objectName + "-gap-" + mix.index; text: row.s.auto ? qsTr("plays\non") : qsTr("next\npress"); px: 11; color: Rink.mute; opacity: row.room ? 0 : 1; maximumLineCount: 2; elide: Text.ElideNone }
                             }
                         }
                         // where it lands: itself, faint, or a line inside a mix

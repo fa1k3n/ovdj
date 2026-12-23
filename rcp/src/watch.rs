@@ -432,7 +432,7 @@ pub fn kept(hub: &Hub) -> Value {
 }
 
 /// The settings a lane's JSON leaves out when they are off.
-const LOOK: [&str; 5] = ["color", "icon", "pad", "shuffle", "hold"];
+const LOOK: [&str; 7] = ["color", "icon", "pad", "shuffle", "hold", "then", "with"];
 
 fn keys(v: &Value) -> Vec<String> {
     let mut ks: Vec<String> = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();

@@ -118,6 +118,63 @@ pub struct LaneLook {
     pub shuffle: Option<bool>,
     /// STOP pauses its song instead of ending it (`HOLD ON|OFF`).
     pub hold: Option<bool>,
+    /// `THEN ch-layer MIX ms|BEAT [n]`; `Some(None)`: `THEN OFF`.
+    pub then: Option<Option<Then>>,
+    /// `WITH ch-layer …`, the lanes a press starts too; none: `WITH OFF`.
+    pub with: Option<Vec<Addr>>,
+}
+
+/// The lane that takes over from another when its song is at its out point (#220), and how.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Then {
+    pub lane: Addr,
+    pub how: How,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    /// A crossfade over so many ms.
+    Mix(u64),
+    /// Matched to its tempo and its beats, over so many beats.
+    Beat(u64),
+}
+
+/// The beats of a `BEAT` without a number, and the most.
+pub const BEATS: u64 = 8;
+pub const MAX_BEATS: u64 = 64;
+
+impl Then {
+    pub fn new(lane: Addr, how: How) -> Option<Then> {
+        let ok = lane.channel != PFL && lane.layer.is_some_and(|l| l > 0) && !matches!(how, How::Beat(n) if n == 0 || n > MAX_BEATS);
+        ok.then_some(Then { lane, how })
+    }
+
+    /// The crossfade in ms; of a `BEAT` the one that stands in for it, as long as its beats at 120 a minute.
+    pub fn ms(&self) -> u64 {
+        match self.how {
+            How::Mix(ms) => ms,
+            How::Beat(n) => n * 500,
+        }
+    }
+
+    /// `{"lane": "1-20", "mix": 4000}`, or `"beat": 8`.
+    pub fn json(&self) -> serde_json::Value {
+        match self.how {
+            How::Mix(ms) => serde_json::json!({"lane": self.lane.to_string(), "mix": ms}),
+            How::Beat(n) => serde_json::json!({"lane": self.lane.to_string(), "beat": n}),
+        }
+    }
+
+    /// What [`Then::json`] wrote; None for anything else (it may come from a file).
+    pub fn read(v: &serde_json::Value) -> Option<Then> {
+        let o = v.as_object().filter(|o| o.len() == 2)?;
+        let how = match (o.get("mix"), o.get("beat")) {
+            (Some(m), None) => How::Mix(m.as_u64()?),
+            (None, Some(n)) => How::Beat(n.as_u64()?),
+            _ => return None,
+        };
+        Then::new(parse_addr(o.get("lane")?.as_str()?)?, how)
+    }
 }
 
 /// `LANE …`: the lanes themselves.
@@ -137,7 +194,7 @@ pub enum LaneOp {
     },
     Remove(Addr),
     /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF]
-    /// [COLOR c] [ICON i] [PAD ON|OFF]`,
+    /// [COLOR c] [ICON i] [PAD ON|OFF] [THEN ch-layer MIX ms|BEAT [n]|OFF] [WITH ch-layer …|OFF]`,
     /// any of them.
     Set {
         addr: Addr,
@@ -278,6 +335,8 @@ pub enum Command {
     },
     /// `PLAY ch-layer [clip] [SEEK ms] [MIX ms] [ALONGSIDE]`. ALONGSIDE mixes with whatever sounds on the
     /// channel instead of covering it.
+    /// `PLAY ch-layer THEN`: the lane hands over now (#220).
+    HandOver(Addr),
     Play {
         addr: Addr,
         clip: Option<String>,
@@ -478,6 +537,7 @@ impl Command {
             Command::LoadBg { addr, .. }
             | Command::PlanLoad { addr, .. }
             | Command::Play { addr, .. }
+            | Command::HandOver(addr)
             | Command::Try { addr, .. }
             | Command::Start { addr, .. }
             | Command::EndPoint { addr, .. }
@@ -821,6 +881,10 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             if addr.channel == PFL && p.len() > 1 {
                 return listen(p);
             }
+            if p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("THEN")) {
+                none_after(2)?;
+                return Ok(Command::HandOver(addr));
+            }
             // A second word that is a keyword starts the options; anything else is a clip.
             let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE" | "PREVIEW")).cloned();
             let from = if clip.is_some() { 2 } else { 1 };
@@ -1139,7 +1203,7 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
 }
 
 /// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`,
-/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`.
+/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `PAD ON|OFF`, `THEN ch-layer MIX ms|BEAT [n]|OFF`, `WITH ch-layer …|OFF`.
 #[derive(Default)]
 struct LaneSettings {
     name: Option<String>,
@@ -1152,8 +1216,45 @@ struct LaneSettings {
 
 fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
-    for pair in p.chunks(2) {
-        let k = pair[0].to_ascii_uppercase();
+    let mut i = 0;
+    while let Some(k) = p.get(i) {
+        let pair = &p[i..];
+        let k = k.to_ascii_uppercase();
+        i += 2;
+        if k == "THEN" {
+            if pair.get(1).ok_or(Refusal::Missing)?.eq_ignore_ascii_case("OFF") {
+                s.look.then = Some(None);
+                continue;
+            }
+            let to = lane(pair, 1)?;
+            let number = pair.get(3).and_then(|n| n.parse().ok());
+            let how = match pair.get(2).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
+                "MIX" => How::Mix(num(pair.get(3).ok_or(Refusal::Missing)?)?),
+                "BEAT" => How::Beat(number.unwrap_or(BEATS)),
+                _ => return Err(Refusal::Bad),
+            };
+            s.look.then = Some(Some(Then::new(to, how).ok_or(Refusal::Bad)?));
+            i += if number.is_some() { 2 } else { 1 };
+            continue;
+        }
+        if k == "WITH" {
+            if pair.get(1).ok_or(Refusal::Missing)?.eq_ignore_ascii_case("OFF") {
+                s.look.with = Some(Vec::new());
+                continue;
+            }
+            let mut with = vec![lane(pair, 1)?];
+            while let Some(a) = p.get(i).and_then(|w| parse_addr(w)).filter(|a| a.layer.is_some()) {
+                with.push(a);
+                i += 1;
+            }
+            if with.iter().any(|a| a.channel == PFL) {
+                return Err(Refusal::Bad);
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            with.retain(|a| seen.insert(*a));
+            s.look.with = Some(with);
+            continue;
+        }
         if !matches!(k.as_str(), "NAME" | "RESUME" | "AUTO" | "MIX" | "LOOP" | "SHUFFLE" | "HOLD" | "COLOR" | "ICON" | "PAD") {
             return Err(Refusal::Bad);
         }
