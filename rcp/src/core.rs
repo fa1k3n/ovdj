@@ -1671,9 +1671,11 @@ impl Core {
                     self.resume_covered(addr.channel, now, &mut fx);
                 }
                 // The last one stopped: what is on its way out, of a crossfade or of a stop before, goes as fast (#280). A horn
-                // that is faded out says nothing about the song under it.
+                // that is faded out says nothing about the song under it: the sound effects are the lanes of any channel but
+                // the first (#264).
                 let fade = mix.unwrap_or(0);
-                let counts = addr.channel != PFL && (fade == 0 || !self.lane(*addr)?.pad);
+                let music = self.channels.keys().next() == Some(&addr.channel);
+                let counts = addr.channel != PFL && (fade == 0 || music);
                 if counts && self.running(now).iter().all(|(a, _)| a.channel == PFL) {
                     fx.audio.push(Audio::Hush { fade });
                 }
@@ -4081,9 +4083,9 @@ mod tests {
         assert_eq!(hush(&c.apply(&stop(60, 0), 5_000).unwrap().1), None);
         c.apply(&stop(20, 5_000), 6_000).unwrap();
         // A sound effect let go of leaves the song's long fade alone; Stop now does not.
-        c.lane(at(40)).unwrap().pad = true;
-        assert_eq!(hush(&c.apply(&stop(40, 800), 6_100).unwrap().1), None);
-        assert_eq!(hush(&c.apply(&stop(40, 0), 6_100).unwrap().1), Some(0));
+        run(&mut c, "LANE MOVE 1-40 2-40", 6_050).unwrap();
+        assert_eq!(hush(&run(&mut c, "STOP 2-40 MIX 800", 6_100).unwrap()), None);
+        assert_eq!(hush(&run(&mut c, "STOP 2-40 MIX 0", 6_100).unwrap()), Some(0));
     }
 
     /// Requirements: RP-13.
