@@ -569,7 +569,21 @@ impl Follower {
         let (i, ch, rate) = (tee.join(), tee.channels.get() as usize, tee.rate.get());
         let step = 1.0 / (rate as f32 * DECLICK_MS as f32 / 1000.0).max(1.0);
         let lag = Self::LAG * rate as usize / 1000 * ch;
-        Follower { tee, i, mute, arena, own, pfl, local: VecDeque::new(), lag, state: Follows::Waits, last: vec![(0.0, 0.0); ch], g: [0.0; 2], step, left: 0 }
+        Follower {
+            tee,
+            i,
+            mute,
+            arena,
+            own,
+            pfl,
+            local: VecDeque::new(),
+            lag,
+            state: Follows::Waits,
+            last: vec![(0.0, 0.0); ch],
+            g: [0.0; 2],
+            step,
+            left: 0,
+        }
     }
 
     /// The next samples to `local`; false when the voice is over.
@@ -1985,8 +1999,7 @@ mod tests {
     fn the_desks_are_an_output_of_the_headphones_while_one_listens() {
         let fake = Fake::with(&["usb"]);
         let desks: Arc<Desks> = Arc::default();
-        let mut s =
-            Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[(DESKS, false)])]).with_desks(desks.clone());
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[(DESKS, false)])]).with_desks(desks.clone());
         assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (PFL, 1, "off")]);
         let f = wav(160_000);
         assert!(s.open(PFL, f.path(), 0, 1.0).unwrap().is_none(), "nobody listens");

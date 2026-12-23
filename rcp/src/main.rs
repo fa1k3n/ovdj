@@ -139,6 +139,7 @@ async fn main() -> std::io::Result<()> {
     }
     // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
     core.audio_timing = sound;
+    core.no_sound = !sound;
     core.seed(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
     let index = match &config.paths.media {
         Some(root) => {
@@ -213,9 +214,9 @@ async fn main() -> std::io::Result<()> {
     );
     hub.game.lists = cfg!(feature = "ovr");
     if !sound {
-        for ch in &config.channels {
-            for n in 1..=ch.outputs().len().max(1) {
-                hub.output_of(*ch.id.get_ref(), n, "off", None, None, 0);
+        for (channel, outputs) in config.outputs() {
+            for n in 1..=outputs.len().max(1) {
+                hub.output_of(channel, n, "off", None, None, 0);
             }
         }
     }
@@ -545,7 +546,9 @@ fn routes(config: &Config) -> Vec<rcp::speakers::Route> {
     }
     // the same device by two names: the arena would hear what is listened to
     if let Some(h) = routes.iter().find(|r| r.channel == rcp::line::PFL) {
-        if let Some((id, _)) = h.outputs.iter().find(|(id, _)| routes.iter().any(|r| r.channel != h.channel && r.outputs.iter().any(|(o, _)| o == id))) {
+        if let Some((id, _)) =
+            h.outputs.iter().find(|(id, _)| routes.iter().any(|r| r.channel != h.channel && r.outputs.iter().any(|(o, _)| o == id)))
+        {
             let line = config.pfl.as_ref().map_or(0, |p| p.line);
             eprintln!("the setup: line {line}, [pfl]: the headphones need an output of their own: {id} is the arena's too");
             std::process::exit(2);

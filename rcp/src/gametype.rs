@@ -753,8 +753,8 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
 mod tests {
     use super::*;
     use crate::core::ClipInfo;
-    use crate::line::PFL;
     use crate::hub::{Hub, Out};
+    use crate::line::PFL;
 
     /// Requirements: RP-125.
     #[test]

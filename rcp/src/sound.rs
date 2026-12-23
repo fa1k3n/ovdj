@@ -438,7 +438,20 @@ struct Playing {
 
 impl Playing {
     fn new(voice: Box<dyn Voice>, fade: Ramp, then: Then, paused: bool, spotify: bool, clip: &str, song: f32) -> Playing {
-        Playing { voice, fade, then, paused, spotify, wait: None, plan: None, pfl: false, told_end: false, clip: clip.into(), next: None, song: Ramp::at(song) }
+        Playing {
+            voice,
+            fade,
+            then,
+            paused,
+            spotify,
+            wait: None,
+            plan: None,
+            pfl: false,
+            told_end: false,
+            clip: clip.into(),
+            next: None,
+            song: Ramp::at(song),
+        }
     }
 }
 

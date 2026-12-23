@@ -114,7 +114,11 @@ impl Watch {
                 self.volumes.insert(*target, *level);
             }
             Audio::Pfl { lane, on } => {
-                if *on { self.pfl.insert(*lane) } else { self.pfl.remove(lane) };
+                if *on {
+                    self.pfl.insert(*lane)
+                } else {
+                    self.pfl.remove(lane)
+                };
             }
             Audio::Rename { clip, to } => {
                 for v in self.voices.values_mut().filter(|v| v.clip == *clip) {
@@ -176,7 +180,11 @@ impl Watch {
             }
             return;
         }
-        let channel = b["channel"].as_u64().map(|c| c.to_string()).or(b["channel"].as_str().map(String::from)).or(layer.split_once('-').map(|(c, _)| c.to_string()));
+        let channel = b["channel"]
+            .as_u64()
+            .map(|c| c.to_string())
+            .or(b["channel"].as_str().map(String::from))
+            .or(layer.split_once('-').map(|(c, _)| c.to_string()));
         let Some(channel) = channel else { return };
         let ch = &mut self.state["channels"][&channel];
         if name == "OUTPUT" {

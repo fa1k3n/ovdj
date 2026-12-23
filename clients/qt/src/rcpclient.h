@@ -195,6 +195,8 @@ public:
     /// Every lane, in channel and layer order.
     QList<Lane> lanes() const;
     QStringList channels() const;
+    /// The venue has headphones, the PFL bus (#215).
+    bool hasPfl() const { return m_state.contains("pfl"); }
     /// The match's events, oldest first: id and type.
     QList<QPair<QString, QString>> matchEvents() const;
 

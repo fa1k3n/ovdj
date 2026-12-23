@@ -446,7 +446,10 @@ mod tests {
         assert!(c.channels[0].mono);
         assert_eq!(
             c.channels[0].outputs(),
-            [OutputSetup { name: "alsa_output.usb-Focusrite".into(), muted: false, desks: false }, OutputSetup { name: "default".into(), muted: true, desks: false }]
+            [
+                OutputSetup { name: "alsa_output.usb-Focusrite".into(), muted: false, desks: false },
+                OutputSetup { name: "default".into(), muted: true, desks: false }
+            ]
         );
         let both = "[[channel]]\nid = 1\noutput = \"default\"\noutputs = [{ name = \"default\" }]\n";
         assert_eq!(Config::parse(both).unwrap_err(), "line 4, key `outputs`: give `output` or `outputs`, not both");
@@ -473,7 +476,10 @@ mod tests {
         assert_eq!(p.outputs.get_ref().iter().map(|o| o.desks).collect::<Vec<_>>(), [false, true]);
         assert_eq!(*p.blend.unwrap().get_ref(), 0.25);
         let e = |text: &str| Config::parse(text).unwrap_err();
-        assert_eq!(e(&pfl("{ name = \"jack\" }, { name = \"usb\" }")), "line 5, key `outputs`: the headphones need an output of their own: usb is channel 1's too");
+        assert_eq!(
+            e(&pfl("{ name = \"jack\" }, { name = \"usb\" }")),
+            "line 5, key `outputs`: the headphones need an output of their own: usb is channel 1's too"
+        );
         let both = e(&format!("{ch}[pfl]\noutputs = [{{ network = \"desks\" }}]\n"));
         assert_eq!(both, "line 5, key `outputs`: the headphones need an output of their own: Desks on the network is channel 1's too");
         assert_eq!(e(&pfl("")), "line 5, key `outputs`: the headphones need at least one output; without headphones, leave [pfl] out");

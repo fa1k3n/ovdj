@@ -40,6 +40,8 @@ Cands lanes(const RcpCompleter::Sources &s) {
 
 Cands addrs(const RcpCompleter::Sources &s) { return words(s.channels) + lanes(s); }
 
+Cands phones(const RcpCompleter::Sources &s) { return s.pfl ? words({"PFL"}) : Cands(); }
+
 Cands quoted(const QStringList &values) {
     Cands c;
     for (const QString &v : values)
@@ -112,7 +114,7 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     }
     if (c == "PLAY") {
         if (n == 0)
-            return lanes(s) + words({"PFL"});
+            return lanes(s) + phones(s);
         if (is(a[0], "PFL")) { // the headphones' own player (#215)
             if (n == 1)
                 return clips(s);
@@ -159,7 +161,7 @@ Cands next(const QString &cmd, const QStringList &a, const RcpCompleter::Sources
     }
     if (c == "MIXER") {
         if (n == 0)
-            return addrs(s) + words({"PFL"});
+            return addrs(s) + phones(s);
         if (n == 1)
             return is(a[0], "PFL") ? words({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}) : a[0].contains('-') ? words({"VOLUME", "PFL"}) : words({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"});
         if (n == 2 && a[0].contains('-') && is(a[1], "PFL"))
@@ -371,6 +373,7 @@ RcpCompleter::Sources RcpCompleter::sources() const {
     for (const RcpClient::Lane &l : m_client->lanes())
         s.lanes << qMakePair(l.address, l.name);
     s.channels = m_client->channels();
+    s.pfl = m_client->hasPfl();
     s.clips = m_client->clips();
     s.events = m_client->matchEvents();
     s.sessions = m_client->sessions();

@@ -19,6 +19,7 @@ private slots:
     void initTestCase() {
         s.lanes = {{"1-10", "Intermission"}, {"1-20", "Break music"}, {"1-60", "Home goal"}, {"2-10", "Crowd SFX"}};
         s.channels = {"1", "2"};
+        s.pfl = true;
         s.clips = {"goals/rock-the-rink", "goals/away-horn", "pause/warm up", "sfx/make-some-noise"};
         s.events = {{"0724-goal-TBY", "goal"}, {"1200-penalty-HAM", "penalty"}};
         s.sessions = {"Final 3", "Cup"};
@@ -52,7 +53,7 @@ private slots:
         QCOMPARE(r.line, "PLAY 1-");
         QCOMPARE(r.start, 5);
         r = at("PLAY ");
-        QCOMPARE(r.candidates.size(), 4);
+        QCOMPARE(r.candidates.size(), 5); // the headphones too, when the venue has them
         // a channel too where a channel may go; STOP takes a lane only
         QCOMPARE(inserts(at("INFO ")), QStringList({"1", "2", "1-10", "1-20", "1-60", "2-10"}));
         QCOMPARE(inserts(at("STOP ")), QStringList({"1-10", "1-20", "1-60", "2-10"}));

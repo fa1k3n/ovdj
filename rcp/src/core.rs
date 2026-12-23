@@ -671,6 +671,8 @@ pub struct Core {
     rng: u64,
     /// Positions and ends come from the sound edge rather than the clock (`--sound`).
     pub audio_timing: bool,
+    /// The server runs without `--sound`: its outputs are all `off`, and that is no reason to refuse the headphones.
+    pub no_sound: bool,
     /// Each song's own in and out points (`POINTS`, #122), by clip: what it has when it is added to a lane.
     pub points: BTreeMap<String, Points>,
     /// The lanes that are in the headphones as well (`MIXER ch-layer PFL ON`). Not kept: after a restart none is.
@@ -769,6 +771,7 @@ impl Core {
             talk: None,
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
+            no_sound: false,
             points: BTreeMap::new(),
             pfl: BTreeSet::new(),
         }
@@ -785,15 +788,7 @@ impl Core {
         for id in ids {
             c.channels.insert(
                 id,
-                Channel {
-                    blend: 0.0,
-                    master: 1.0,
-                    duck: 1.0,
-                    curve: Curve::default(),
-                    loudness: None,
-                    lanes: BTreeMap::new(),
-                    outputs: Vec::new(),
-                },
+                Channel { blend: 0.0, master: 1.0, duck: 1.0, curve: Curve::default(), loudness: None, lanes: BTreeMap::new(), outputs: Vec::new() },
             );
         }
         c
@@ -823,7 +818,7 @@ impl Core {
         if ch.outputs.iter().all(|o| o.muted) {
             return Some("nobody hears the headphones: every output of theirs is muted");
         }
-        let heard = |o: &OutputState| !o.muted && (o.state == "ok" || !self.audio_timing && o.state == "missing");
+        let heard = |o: &OutputState| !o.muted && (o.state == "ok" || self.no_sound || !self.audio_timing && o.state == "missing");
         if ch.outputs.iter().any(heard) {
             None
         } else if ch.outputs.iter().any(|o| o.state == "off") {
@@ -843,8 +838,12 @@ impl Core {
 
     /// Lanes that are gone (another session or game type) take their PFL with them. The screens read the whole state then.
     pub fn trim_pfl(&mut self) -> Vec<Audio> {
-        let gone: Vec<Addr> =
-            self.pfl.iter().copied().filter(|a| a.layer.is_none_or(|l| self.channels.get(&a.channel).is_none_or(|c| !c.lanes.contains_key(&l)))).collect();
+        let gone: Vec<Addr> = self
+            .pfl
+            .iter()
+            .copied()
+            .filter(|a| a.layer.is_none_or(|l| self.channels.get(&a.channel).is_none_or(|c| !c.lanes.contains_key(&l))))
+            .collect();
         self.pfl.retain(|a| !gone.contains(a));
         gone.into_iter().map(|lane| Audio::Pfl { lane, on: false }).collect()
     }
@@ -859,7 +858,8 @@ impl Core {
 
     /// Nobody hears the headphones any more: what was in them ends, and it is said.
     fn pfl_lost(&mut self, now: u64) -> Fx {
-        let on = !self.pfl.is_empty() || self.player().is_some_and(|h| self.lane(h).is_ok_and(|l| l.fg.is_some() || l.due.is_some() || l.entries() > 0));
+        let on =
+            !self.pfl.is_empty() || self.player().is_some_and(|h| self.lane(h).is_ok_and(|l| l.fg.is_some() || l.due.is_some() || l.entries() > 0));
         let Some(why) = self.pfl_silent().filter(|_| on) else { return Fx::default() };
         self.settled(|c| {
             let mut fx = Fx::default();
@@ -4762,6 +4762,18 @@ mod tests {
         let stop = Audio::Stop { lane: Addr::PLAYER, fade: 0 };
         assert_eq!(fx.audio, [stop, volume(1.0), Audio::Loudness { channel: PFL, target: None }, start]);
         assert!(c.channels[&1].lanes[&60].played.is_empty() && c.pfl.is_empty());
+    }
+
+    /// RP-133: a server without `--sound` has its outputs `off`, and the headphones are not refused for it.
+    #[test]
+    fn without_sound_the_headphones_are_not_refused() {
+        let mut c = core();
+        c.add_pfl(0.0);
+        c.set_outputs(PFL, vec![OutputState::new("jack", false)]);
+        c.set_output(PFL, 1, "off", None, None, 0);
+        assert!(c.pfl_silent().is_some());
+        c.no_sound = true;
+        assert_eq!(c.pfl_silent(), None);
     }
 
     /// Requirements: RP-133.
