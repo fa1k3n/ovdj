@@ -46,12 +46,13 @@ int main(int argc, char **argv) {
         qInfo("moved %s (this is %s now)", qPrintable(m), qPrintable(Names::desktop()));
 
     QCommandLineParser cli;
-    cli.setApplicationDescription(Names::desktop() + ": the desktop controller of the engine (OVCP)");
+    cli.setApplicationDescription(Names::desktop() + ": the desktop controller of the engine (" + Names::protocol() + ")");
     cli.addHelpOption();
     cli.addVersionOption();
     QCommandLineOption autoOpt("automation", "Let tests drive the client from 127.0.0.1 on this port.", "port");
-    QCommandLineOption ovcpOpt("ovcp", "The OVCP server, for this run only (host or host:port; 127.0.0.1:5270 by default).", "address");
-    QCommandLineOption termOpt("ovcp-terminal", "Open the OVCP terminal at start.");
+    // the options have the protocol's old name too, RCP (#307)
+    QCommandLineOption ovcpOpt({"ovcp", "rcp"}, "The server, for this run only (host or host:port; 127.0.0.1:5270 by default).", "address");
+    QCommandLineOption termOpt({"ovcp-terminal", "rcp-terminal"}, "Open the terminal at start.");
     termOpt.setFlags(QCommandLineOption::HiddenFromHelp); // hidden, as the terminal is (DC-17)
     QCommandLineOption splashOpt("splash", "Show the splash also with --automation (for its tests).");
     splashOpt.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -95,7 +96,7 @@ int main(int argc, char **argv) {
     if (cli.isSet(ovcpOpt)) {
         ovcpAddress = cli.value(ovcpOpt).trimmed();
         if (!Settings::ovcpValid(ovcpAddress)) {
-            qCritical("--ovcp: not an OVCP server address: %s", qPrintable(ovcpAddress));
+            qCritical("--ovcp: not a server address: %s", qPrintable(ovcpAddress));
             return 2;
         }
     }

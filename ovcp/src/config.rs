@@ -20,6 +20,8 @@ pub const FILE: &str = "default.toml";
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub paths: Paths,
+    /// `[rcp]` in files from before the protocol's new name (#307).
+    #[serde(alias = "rcp")]
     pub ovcp: Ovcp,
     /// The venue's channels, any number. None: the server has no channels and no lanes.
     #[serde(rename = "channel")]
@@ -430,6 +432,7 @@ mod tests {
         assert_eq!(Config::parse("").unwrap(), Config::default());
         assert!(Config::parse("").unwrap().channel_ids().is_empty());
         assert_eq!(Config::parse("[ovcp]\ntcp_port = 6000\n").unwrap().ovcp.ws_port, 5271);
+        assert_eq!(Config::parse("[rcp]\ntcp_port = 6000\n").unwrap().ovcp.tcp_port, 6000, "a file from before OVCP (#307)");
         let e = Config::parse("[ovcp]\nopen_network = \"10.42.0.1\"\n").unwrap_err();
         assert!(e.contains("line 2") && e.contains("open_network"), "{e}");
         let e = Config::parse("[paths]\nmedai = \"/x\"\n").unwrap_err();

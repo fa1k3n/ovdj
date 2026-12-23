@@ -54,6 +54,12 @@ Settings::Settings(QObject *parent)
         m_deckSkin = "lcars";
     m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
     m_deckAnnounce = m_store.value("deck-announce").toString() == "toggle" ? "toggle" : "hold";
+    // the protocol was RCP before (#307): its two keys are taken over once
+    for (const auto &[was, key] : {std::pair{"rcp", "ovcp"}, std::pair{"rcp-name", "ovcp-name"}}) {
+        if (!m_store.contains(key) && m_store.contains(was))
+            m_store.setValue(key, m_store.value(was));
+        m_store.remove(was);
+    }
     m_ovcp = m_store.value("ovcp", DefaultOvcp).toString().trimmed();
     if (!ovcpValid(m_ovcp))
         m_ovcp = DefaultOvcp;

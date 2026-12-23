@@ -286,7 +286,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
             }
         });
     }
-    let mut app = Router::new().route("/ovcp", get(upgrade));
+    let mut app = Router::new().route("/ovcp", get(upgrade)).route("/rcp", get(upgrade_old));
     #[cfg(feature = "sound")]
     if s.desks.is_some() {
         if let Ok(a) = ws.local_addr() {
@@ -347,6 +347,12 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr
         return (StatusCode::FORBIDDEN, format!("This page may not control {}.\n", ovdj_names::PRODUCT)).into_response();
     }
     ws.on_upgrade(move |sock| websocket(s, sock, peer))
+}
+
+/// `/rcp`, the path before the protocol's new name (#307): screens and scripts made for it work as before.
+async fn upgrade_old(ws: WebSocketUpgrade, peer: ConnectInfo<SocketAddr>, headers: HeaderMap, s: State<Shared>) -> Response {
+    eprintln!("{}: uses the old path /rcp; it is /ovcp now", peer.0);
+    upgrade(ws, peer, headers, s).await
 }
 
 /// A connection from the server's own machine.

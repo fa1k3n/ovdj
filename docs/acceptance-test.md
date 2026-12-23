@@ -870,7 +870,7 @@ Needs: the standard game, and a sound effect (A6).
 
 ### A44. The update from Puckspin to OV DJ Desktop **[HW]**
 
-Covers: DC-108, RP-146
+Covers: DC-108, DC-122, RP-146, RP-153, RP-154
 Needs: a computer that still has Puckspin, with your own set-up. Do this before 1.3. Skip it if all your computers have the new names.
 
 1. In Puckspin, look at your shortcuts, the look you use, the name of the game type and the Stream Deck's keys. Quit it.
@@ -881,6 +881,11 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 5. With the packages: `systemctl --user status ovdj`. → It shows `ovdj-engine.service`. If the box started by itself before, it still
    does after a restart of the computer.
 6. If Puckspin was pinned in the dock: take the old icon away, and pin **OV DJ Desktop**. → One icon for the app that runs.
+7. Look in **Setup › Server** and **Sessions**. → The server you had, and all your saved sessions.
+8. Run `ls ~/.local/share/ovdj ~/.local/share/ovdj/sessions` on the computer with the server. → The files are called `ovcp-…` and
+   `….ovcp.json`. None is called `rcp-…` or `….rcp.json`.
+9. If you have a Companion, a screen or a script of your own that connects to `/rcp`: use it. → It works as before. The server's log says
+   "uses the old path /rcp".
 
 ### A45. The first-time tour
 

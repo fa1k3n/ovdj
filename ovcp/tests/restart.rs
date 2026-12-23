@@ -3,10 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use ovdj_store::Loaded;
 use ovcp::core::{ClipInfo, Core};
 use ovcp::hub::Hub;
 use ovcp::state::{DiskStore, STATE_FILE};
+use ovdj_store::Loaded;
 use serde_json::Value;
 
 fn data() -> PathBuf {

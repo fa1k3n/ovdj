@@ -115,6 +115,11 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     assert_eq!(tablet.next().await, "201 SUBSCRIBE OK");
     tablet.next().await;
 
+    // A screen made before the protocol's new name still finds it on /rcp (RP-153).
+    let (mut old, _) = tokio_tungstenite::connect_async(format!("ws://{ws_at}/rcp")).await.unwrap();
+    old.send(Message::text("PING")).await.unwrap();
+    assert!(timeout(WAIT, old.next()).await.unwrap().unwrap().unwrap().into_text().unwrap().contains("PING"));
+
     // The tablet plays; the bench sees it.
     tablet.send("PLAY 1-60 goals/a").await;
     assert_eq!(tablet.next().await, "202 PLAY OK");

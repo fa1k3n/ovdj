@@ -41,8 +41,8 @@ ovdj-engine --list-outputs
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
   --data    where the state, the sessions, the media index, the Spotify login and the paired screens are kept
             (default ~/.local/share/ovdj)
-  --listen  OVCP over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
-  --ws      OVCP over WebSocket, path /ovcp (default 127.0.0.1:5271; 0.0.0.0:5271 for other computers)
+  --listen  %PROTOCOL% over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
+  --ws      %PROTOCOL% over WebSocket, path /ovcp (default 127.0.0.1:5271; 0.0.0.0:5271 for other computers)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
   --sound   play on each channel's outputs from default.toml (needs the `sound` feature)
   --list-outputs  the sound outputs there are now (Bluetooth speakers included), as default.toml names them
@@ -366,7 +366,11 @@ async fn main() -> std::io::Result<()> {
     let _ = tokio::time::timeout(READ_FIRST, is_read).await;
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
-    eprintln!("OVCP on {listen} (TCP) and ws://{ws}/ovcp; {}", if sound { "sound on the channels' outputs" } else { "the audio is fake" });
+    eprintln!(
+        "{} on {listen} (TCP) and ws://{ws}/ovcp; {}",
+        ovdj_names::PROTOCOL,
+        if sound { "sound on the channels' outputs" } else { "the audio is fake" }
+    );
     if [&tcp, &wsl].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback())) {
         eprintln!(
             "screens on other computers must pair: they ask for the PIN shown below (paired screens are in {})",
@@ -653,6 +657,6 @@ fn follow(s: Shared) {
 fn follow(_: Shared) {}
 
 fn exit_help() -> ! {
-    eprintln!("{HELP}");
+    eprintln!("{}", HELP.replace("%PROTOCOL%", ovdj_names::PROTOCOL));
     std::process::exit(2)
 }

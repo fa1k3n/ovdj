@@ -184,7 +184,7 @@ Column {
                 background: Rectangle { color: Rink.panel; radius: Rink.radius; border.width: lines.activeFocus ? 2 : 1; border.color: lines.activeFocus ? Rink.acc : Rink.line }
             }
             Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: qsTr("One OVCP command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the OVCP terminal (Ctrl+Shift+T).") }
+                  text: qsTr("One %1 command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the %1 terminal (Ctrl+Shift+T).").arg(Names.protocol) }
         }
     }
     Btn { id: reset; objectName: "deck-reset"; height: 32; text: qsTr("Standard layout"); onClicked: { e.picked = -1; StreamDeck.resetLayout() } }

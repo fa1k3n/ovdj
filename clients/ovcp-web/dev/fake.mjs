@@ -743,7 +743,7 @@ const server = http.createServer((req, res) => {
   });
 });
 server.on('upgrade', (req, sock, head) => {
-  if (!req.url.startsWith('/ovcp')) { sock.destroy(); return; }
+  if (!/^\/(ovcp|rcp)\b/.test(req.url)) { sock.destroy(); return; }
   if (PROXY) {
     // Pass the upgrade through to the real server as it is.
     const [h, p] = PROXY.split(':');

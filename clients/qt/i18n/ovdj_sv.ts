@@ -210,8 +210,8 @@
         <translation>Namnet på knappen</translation>
     </message>
     <message>
-        <source>One OVCP command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the OVCP terminal (Ctrl+Shift+T).</source>
-        <translation>Ett OVCP-kommando på varje rad. Ett tryck skickar alla, uppifrån. Om servern säger nej till ett visar knappen felet en stund; svaren finns i OVCP-terminalen (Ctrl+Shift+T).</translation>
+        <source>One %1 command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the %1 terminal (Ctrl+Shift+T).</source>
+        <translation>Ett %1-kommando på varje rad. Ett tryck skickar alla, uppifrån. Om servern säger nej till ett visar knappen felet en stund; svaren finns i %1-terminalen (Ctrl+Shift+T).</translation>
     </message>
     <message>
         <source>Standard layout</source>

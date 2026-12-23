@@ -3,6 +3,10 @@
 The OV DJ Control Protocol (OVCP) core, draft 0.1: a CasparCG/AMCP-style text protocol. The spec is the
 "OV DJ Control Protocol (OVCP) specification" doc.
 
+It was the Rink Control Protocol (RCP) before (#307). The words and the ports are the same. The WebSocket path is `/ovcp`, and `/rcp`
+still works, with a line in the log. The server gives its files their new names at the first start (`rcp-state.json` is
+`ovcp-state.json`), and reads `[rcp]` in `default.toml` as `[ovcp]`. An older server does not find the files after that.
+
 - `src/line.rs`: lines to commands (quotes, escapes, `REQ`).
 - `src/core.rs`: lanes as layers (a higher layer covers a lower one; resume lanes are suspended and come back),
   what each lane holds (the cue, the songs waiting behind it, Played), AUTO, mixer levels. No network, disk or sound: it takes the time and gives events and audio instructions.

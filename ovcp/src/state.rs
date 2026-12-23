@@ -608,11 +608,46 @@ pub const MATCHES_FILE: &str = "ovcp-spotify-matches.json";
 pub const VENUES_FILE: &str = "ovcp-venues.json";
 const SESSION_EXT: &str = ".ovcp.json";
 
+/// The files of DATA from before the protocol's new name (#307), `rcp-*` and `sessions/*.rcp.json` with their backups, get
+/// their new names once; one that is there under the new name already is left. What was done, to be told.
+fn move_rcp_files(data: &Path) -> Vec<String> {
+    let mut said = Vec::new();
+    let mut moved = 0;
+    for (dir, own) in [(data.to_path_buf(), true), (data.join("sessions"), false)] {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let new = match name.strip_prefix("rcp-") {
+                Some(rest) if own => format!("ovcp-{rest}"),
+                _ if !own && (name.ends_with(".rcp.json") || name.ends_with(".rcp.json.bak")) => {
+                    let at = name.rfind(".rcp.json").unwrap_or(0);
+                    format!("{}{SESSION_EXT}{}", &name[..at], &name[at + ".rcp.json".len()..])
+                }
+                _ => continue,
+            };
+            let to = dir.join(new);
+            if to.exists() {
+                continue;
+            }
+            match std::fs::rename(e.path(), &to) {
+                Ok(()) => moved += 1,
+                Err(err) => said.push(format!("could not move {} to {}: {err}", e.path().display(), to.display())),
+            }
+        }
+    }
+    if moved > 0 {
+        said.push(format!("{moved} files in {} have their new names (rcp is ovcp now)", data.display()));
+    }
+    said
+}
+
 impl DiskStore {
     /// Open DATA (made if missing) and read the saved state.
     pub fn open(data: &Path) -> std::io::Result<(DiskStore, Loaded<State>)> {
         let sessions = data.join("sessions");
         std::fs::create_dir_all(&sessions)?;
+        for m in move_rcp_files(data) {
+            eprintln!("{m}");
+        }
         let path = data.join(STATE_FILE);
         let loaded = ovdj_store::load::<State>(&path);
         let warnings: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -1062,6 +1097,32 @@ mod tests {
         assert!(s.delete("Final 3").unwrap());
         assert!(!s.delete("Final 3").unwrap());
         assert!(!s.exists("Final 3"));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Requirements: RP-154.
+    #[test]
+    fn the_files_from_before_ovcp_are_taken_over_once() {
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("ovdj-names-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(d.join("sessions")).unwrap();
+        let old = ["rcp-state.json", "rcp-state.json.bak", "rcp-play-log.txt", "rcp-play-log.head", "rcp-screens.json", "rcp-venues.json"];
+        let sessions = ["sessions/my.rcp.json", "sessions/my.rcp.json.bak", "sessions/a.rcp.json.rcp.json"];
+        for f in old.iter().chain(&sessions) {
+            std::fs::write(d.join(f), *f).unwrap();
+        }
+        std::fs::write(d.join("media-index.json"), "other").unwrap();
+        assert_eq!(move_rcp_files(&d).len(), 1);
+        for f in old {
+            assert_eq!(std::fs::read_to_string(d.join(f.replacen("rcp-", "ovcp-", 1))).unwrap(), f);
+        }
+        for f in ["sessions/my.ovcp.json", "sessions/my.ovcp.json.bak", "sessions/a.rcp.json.ovcp.json", "media-index.json"] {
+            assert!(d.join(f).exists(), "{f}");
+        }
+        // once: never over the new ones
+        std::fs::write(d.join("rcp-state.json"), "older").unwrap();
+        assert!(move_rcp_files(&d).is_empty());
+        assert_eq!(std::fs::read_to_string(d.join("ovcp-state.json")).unwrap(), "rcp-state.json");
         std::fs::remove_dir_all(d).unwrap();
     }
 

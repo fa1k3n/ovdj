@@ -7,7 +7,7 @@ import Ovdj.Core
 // the connection sends and gets, and sends typed lines through it. Never shown on the operator screens.
 Window {
     id: term
-    title: Names.desktop + " · OVCP"
+    title: Names.desktop + " · " + Names.protocol
     width: 980; height: 620
     minimumWidth: 640; minimumHeight: 360
     visible: true
@@ -102,7 +102,7 @@ Window {
             Row {
                 x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 10
                 Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: Ovcp.connected ? c.ok : c.error }
-                Text { text: "OVCP"; color: c.strong; font.bold: true; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: Names.protocol; color: c.strong; font.bold: true; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
                 Text { objectName: "term-address"; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText
                        text: Ovcp.address + " · " + Ovcp.name + (Ovcp.connected ? "" : " · " + qsTr("not connected"))
                        color: Ovcp.connected ? c.mute : c.error; font.family: term.mono; font.pixelSize: 12 }

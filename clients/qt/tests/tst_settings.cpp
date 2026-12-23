@@ -127,6 +127,27 @@ private slots:
         QCOMPARE(moveOldNames(config.path(), docs.path()).size(), 1);
         QCOMPARE(QSettings(config.path() + "/ovdj-desktop/desktop.ini", QSettings::IniFormat).value("preset/path").toString(), "/srv/club/Puckspin/a.json");
     }
+    // DC-122: the server's address and this computer's name were kept under the protocol's old name, RCP (#307)
+    void takesOverTheOldProtocolsKeys() {
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop");
+        s.clear();
+        s.setValue("rcp", "arena.local:5270");
+        s.setValue("rcp-name", "Bench");
+        s.sync();
+        {
+            Settings now;
+            QCOMPARE(now.ovcpAddress(), "arena.local:5270");
+            QCOMPARE(now.ovcpName(), "Bench");
+        }
+        s.sync();
+        QVERIFY(!s.contains("rcp") && !s.contains("rcp-name"));
+        QCOMPARE(s.value("ovcp").toString(), "arena.local:5270");
+        // once: never over the new one
+        s.setValue("rcp", "old.local:5270");
+        s.sync();
+        QCOMPARE(Settings().ovcpAddress(), "arena.local:5270");
+        s.clear();
+    }
     // DC-67: the app's files under its first name (RinkDJ, #136) are moved once; the engine's are left to it
     void movesTheFilesOfTheFirstName() {
         QTemporaryDir config, docs;
