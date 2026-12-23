@@ -42,6 +42,20 @@ Cancel Leaves Everything As It Was
     Should Not Be Visible    arrange
     Item Property Should Be    rcp-announce    width    324
 
+Esc Is Cancel, And The Music Goes On
+    [Tags]    DC-106
+    # #255
+    The Box Gets    PLAY 1-60
+    Go To    gametype
+    Click    gt-arrange
+    Drag    arrange-announce    arrange-1-60
+    Press Key    Escape
+    Should Not Be Visible    arrange
+    Item Property Should Be    rcp-announce    width    324
+    Item Property Should Be    rcp-pad-1-60    st    playing
+    The Box Gets    STOP 1-60 MIX 0
+    The Box Gets    LOADBG 1-60 goals/rock-the-rink
+
 A Corner Resizes, And Done Keeps It
     [Tags]    DC-106
     Go To    gametype
