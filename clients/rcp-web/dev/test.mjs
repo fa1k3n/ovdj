@@ -3,9 +3,14 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf } = createRequire(import.meta.url)('../app.js');
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer } = createRequire(import.meta.url)('../app.js');
 
 // RW-29: what feeds the game time and the match data (#191), said by the server or, by an older one, not.
+// RW-36: only an address that is one goes into the page's style.
+assert.equal(coverLayer('https://i.scdn.co/image/ab12'), 'url("https://i.scdn.co/image/ab12") center/cover,');
+for (const bad of [undefined, null, '', 'http://a/b', 'javascript:alert(1)', 'https://a/b") red;x:url("', 'https://a/b c', "https://a/'x"]) assert.equal(coverLayer(bad), '', String(bad));
+assert.equal(coverLayer('data:image/jpeg;base64,AAAA/+=='), 'url("data:image/jpeg;base64,AAAA/+==") center/cover,');
+
 const said = (adapter, state) => feedText(feedOf({ gametime: { adapter, state } }, {}, 'gametime'));
 assert.deepEqual([said(null, null), said('ovr', 'ok'), said('ovr', 'waiting'), said('ovr', 'stale')],
   ['By hand', 'OVR', 'Waiting for OVR', 'No answer from OVR']);

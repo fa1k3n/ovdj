@@ -35,10 +35,34 @@ const check = async (name, f) => { await f(); passed++; console.log('ok', name);
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
   const page = await ctx.newPage();
+  await ctx.route('https://i.scdn.co/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#9a6b4f" d="M0 0h4v4H0z"/><circle cx="2" cy="2" r="1.2" fill="#e8d9b5"/></svg>' }));
   page.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
   await page.goto(BASE + '/');
   await page.waitForSelector('#conn.ok');
   const shot = async n => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n + '.png') }); };
+
+  await check('RW-36 a file\'s own cover, a Spotify song\'s with its title, and a made-up one', async () => {
+    const styleOf = l => page.getAttribute(`[data-play="${l}"] .cover`, 'style');
+    await page.waitForFunction(() => /^background:url\("data:image\/(jpeg|png);base64,/.test(document.querySelector('[data-play="1-60"] .cover').getAttribute('style')));
+    assert.match(await styleOf('1-50'), /^background:radial-gradient/, 'no picture in the file: its made-up cover');
+    const asked = async () => (await log()).received.filter(r => r.cmd.startsWith('THUMBNAIL')).map(r => r.cmd);
+    await sleep(500);
+    const once = await asked();
+    assert.equal(new Set(once).size, once.length, 'each is asked for once: ' + once);
+    // a picture comes later
+    await hook('/fake/picture?clip=goals/unstoppable');
+    await page.waitForFunction(() => /^background:url/.test(document.querySelector('[data-play="1-50"] .cover').getAttribute('style')));
+    // a Spotify song: its album's cover and its own title; what is under it is drawn when the address does not answer
+    await hook('/fake/play?lane=1-40&clip=spotify:track:fake1&now=1');
+    await page.waitForFunction(() => /i\.scdn\.co\/image\/fake1/.test(document.querySelector('[data-play="1-40"] .cover').getAttribute('style')));
+    assert.match(await styleOf('1-40'), /center\/cover,radial-gradient/);
+    assert.equal(await page.textContent('[data-play="1-40"] .tr'), 'Skate "Faster" (Live)');
+    assert.equal(await page.textContent('#nptitle'), 'Skate "Faster" (Live)');
+    assert.match(await page.getAttribute('#npcover', 'style'), /fake1/);
+    await shot('covers');
+    await page.click('[data-play="1-40"]');
+    await page.waitForSelector('[data-play="1-40"]:not(.playing)');
+  });
 
   await check('RW-18 the HELLO name is kept per browser, over a reload', async () => {
     const name = await page.evaluate(() => localStorage.getItem('rinkdj.name'));

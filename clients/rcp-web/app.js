@@ -412,10 +412,15 @@ function standbyPlan(channels) {
   return { lost: L, standby: B };
 }
 
+/** A cover's address as the first layer of a `background:`; nothing when it is not an address that may stand there. */
+function coverLayer(url) {
+  return /^(https:\/\/[\w.\-/%?=&~:+,]+|data:image\/(jpeg|png);base64,[\w+/=]+)$/.test(url || '') ? `url("${url}") center/cover,` : '';
+}
+
 if (typeof module !== 'undefined') {
   module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, SLOT_MIN, SLOT_MAX };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, SLOT_MIN, SLOT_MAX };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else main();
 
@@ -435,6 +440,7 @@ function main() {
     duck: {},              // channel → the DUCK level last given in a MIXER event (INFO gives the level mid-fade)
     clips: [],             // [{clip, length}] from CLS
     clipLen: {},           // clip → length (ms)
+    tracks: Object.create(null), // the Spotify songs known: clip → {title, artist, length, art}
     games: null,           // the day's games (MATCH GAMES), for the game's start time
     roster: null,          // MATCH ROSTER, or null before OVR has the line-up
     rosterAt: 0,           // when the line-up was read last
@@ -554,7 +560,7 @@ function main() {
       resetMatch();
       if (st.line) applyState(JSON.parse(st.line));
       await loadLog();
-      loadRoster(); loadGames(); loadClips();
+      loadRoster(); loadGames(); loadClips(); loadTracks();
       pairing = false;
       S.up = true; wasUp = true; backoff = 500; lost = 0; moving = null;
       render();
@@ -732,6 +738,17 @@ function main() {
       render();
     } catch (e) { /* the next try */ }
   }
+  /** The Spotify songs the server knows: their titles and covers (none, or refused: a server without Spotify). */
+  async function loadTracks() {
+    try {
+      const r = await send('STREAMING TRACKS');
+      if (!r.ok) return;
+      S.tracks = Object.create(null);
+      for (const l of r.list) { try { const t = JSON.parse(l); S.tracks[t.clip] = t; } catch (e) { /* skip */ } }
+      coverRev++;
+      render();
+    } catch (e) { /* the next try */ }
+  }
   /** The game followed changed: its line-up and start time are read again. */
   let lastGame = undefined;
   function gameChanged() {
@@ -820,7 +837,7 @@ function main() {
       // Another game is followed: drop the old one, take the new one's whole state.
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
-      case 'MEDIA': loadClips(); refresh(); return;
+      case 'MEDIA': forgetCovers(b.added || []); loadClips(); loadTracks(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
         if (ch) { ch.output = { state: b.output, error: b.error }; if (Array.isArray(b.outputs)) ch.outputs = b.outputs; }
@@ -854,6 +871,7 @@ function main() {
   const hhmm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const title = clip => {
     if (!clip) return '';
+    if (S.tracks[clip] && S.tracks[clip].title) return S.tracks[clip].title;
     const base = clip.replace(/^spotify:.*/, 'Spotify track').replace(/^venue:.*/, "A venue's song").split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
     return base.replace(/(^|\s)(\p{Ll})/gu, (m, a, c) => a + c.toUpperCase());
   };
@@ -947,10 +965,50 @@ function main() {
     if (/whistle|vissl/.test(n)) return ['whistle', 'var(--pink)'];
     return ['tracks', 'var(--violet)'];
   }
-  /** Cover art: the server has none yet, so each song gets an abstract picture of its own, the same every time. */
+  // The songs' own covers (#83): a file's comes from the server (`THUMBNAIL`), asked for once when it is first shown and one
+  // at a time, so that a press never waits behind pictures; a Spotify song's is an address in `STREAMING TRACKS`.
+  const covers = new Map();   // file → its picture's address; '' while asked for, and when it has none
+  const coverQueue = [];
+  let coverBusy = false, coverRev = 0;
+  function coverOf(clip) {
+    if (S.tracks[clip]) return S.tracks[clip].art;
+    if (!covers.has(clip) && S.up && clip in S.clipLen) { covers.set(clip, ''); coverQueue.push(clip); nextCover(); }
+    return covers.get(clip);
+  }
+  async function nextCover() {
+    if (coverBusy || !coverQueue.length) return;
+    coverBusy = true;
+    const clip = coverQueue.shift();
+    try {
+      const r = await send(`THUMBNAIL RETRIEVE ${quote(clip)}`);
+      const url = r.code === 201 && await smallCover(r.line);
+      if (url) { covers.set(clip, url); coverRev++; render(); }
+    } catch (e) { covers.delete(clip); /* the connection went: asked for again when it is back */ }
+    coverBusy = false;
+    nextCover();
+  }
+  /** A picture in base64, made no larger than it is shown (84 px, on a sharp screen); null when it is no picture. */
+  function smallCover(b64) {
+    return new Promise(res => {
+      const img = new Image();
+      img.onerror = () => res(null);
+      img.onload = () => {
+        const side = Math.min(img.width, img.height), to = Math.min(side, 252), c = document.createElement('canvas');
+        c.width = c.height = to;
+        c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, to, to);
+        res(c.toDataURL('image/jpeg', .85));
+      };
+      img.src = `data:${b64.startsWith('/9j/') ? 'image/jpeg' : 'image/png'};base64,${b64}`;
+    });
+  }
+  /** The media folder changed: those files, and the ones without a cover, are asked for again. */
+  function forgetCovers(changed) {
+    for (const [clip, url] of covers) if ((!url && !coverQueue.includes(clip)) || changed.includes(clip)) covers.delete(clip);
+  }
+  /** A song's cover: its own over a made-up one, the same every time, which shows when there is none or it does not load. */
   function art(clip) {
     const h = hash(clip), a = h % 360, b = (a + 40 + (h >> 9) % 140) % 360, x = 20 + (h >> 3) % 60, y = 15 + (h >> 6) % 50;
-    return `background:radial-gradient(30px 26px at ${x}% ${y}%,hsl(${a} 90% 85%),transparent 70%),radial-gradient(60px 46px at ${100 - x}% ${100 - y / 2}%,hsl(${b} 60% 45%),transparent 70%),linear-gradient(${h % 180}deg,hsl(${a} 45% 22%),hsl(${b} 40% 10%))`;
+    return `background:${coverLayer(coverOf(clip))}radial-gradient(30px 26px at ${x}% ${y}%,hsl(${a} 90% 85%),transparent 70%),radial-gradient(60px 46px at ${100 - x}% ${100 - y / 2}%,hsl(${b} 60% 45%),transparent 70%),linear-gradient(${h % 180}deg,hsl(${a} 45% 22%),hsl(${b} 40% 10%))`;
   }
   /** A team's crest: the server has no logos, so a shield (home) or a badge (away) in a colour of its own. */
   function crest(code, away) {
@@ -1097,7 +1155,7 @@ function main() {
     const goes = over ? `<span class="then" title="${esc(over.says)}">${svg('handover', 16)}<i>${esc(over.name)}</i>${over.onBeat ? svg('beat', 14) : ''}</span>` : '';
     const [ic, col] = lookOf(x.lane, slotIcon);
     const label = next ? '<span class="st nx">NEXT</span>' : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? '<span class="st">CUED</span>' : '';
-    const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${art(v.clip)}"></span>` : '';
+    const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${esc(art(v.clip))}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${v.st}" data-key="pad:${x.addr}" title="${v.st === 'playing' ? 'Tap to stop' : ''}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>
       <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : 'Nothing cued')}</span>${goes}</button>`;
@@ -1221,17 +1279,17 @@ function main() {
 
   /** Now playing: the top lane with a song playing or paused, and its Pause or Resume (never a toggle: the
    * button sends what it says, so two screens pressing at once agree). Drawn in place, so a press is not lost. */
-  let waveKey = '';
+  let waveKey = '', coverKey = '';
   function drawNow() {
     const all = lanes();
     const top = all.find(x => x.lane.foreground && !x.lane.foreground.paused) || all.find(x => x.lane.foreground);
     const pz = $('pz'), wave = $('wave');
     const n = Math.max(20, Math.floor(wave.clientWidth / 13));
     const clip = top ? top.lane.foreground.clip : '';
+    if (coverKey !== clip + coverRev) { coverKey = clip + coverRev; $('npcover').setAttribute('style', clip ? art(clip) : ''); }
     if (waveKey !== clip + n) {
       waveKey = clip + n;
       wave.innerHTML = waveBars(clip || 'idle', n).map(h => `<i style="height:${h}%"></i>`).join('') + '<span class="ph"></span>';
-      $('npcover').setAttribute('style', clip ? art(clip) : '');
     }
     wave.classList.toggle('idle', !top);
     $('npcover').className = 'cover' + (top ? '' : ' idle');

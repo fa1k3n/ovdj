@@ -49,6 +49,11 @@ const clips = {
   'sfx/goal-horn': 6000, 'sfx/drumline': 8000, 'sfx/cheer': 8000, 'sfx/charge': 5000, 'sfx/lets-go': 4000, 'sfx/buzzer': 2000,
   'sfx/air-horn': 2000, 'sfx/clap-clap': 3000, 'sfx/chant': 10000, 'sfx/siren': 5000,
 };
+// The Spotify songs known here, with their covers' addresses, and the files with a cover in them (#83).
+const tracks = [{ clip: 'spotify:track:fake1', title: 'Skate "Faster" (Live)', artist: 'The Inventions', length: 201000, art: 'https://i.scdn.co/image/fake1' }];
+clips['spotify:track:fake1'] = 201000;
+const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGO44mAARAwQCkgBACekBHkqEJRvAAAAAElFTkSuQmCC';
+const pictures = new Set(['goals/rock-the-rink']);
 const lane = (name, resume, bg, auto = false) => ({ name, resume, auto, mix: auto ? 2000 : 0, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, waiting: [], played: [] });
 // Each channel has two outputs (#58): the Scarlett, and the computer's own output as a muted standby (#60).
 const outs = () => [{ output: 1, name: 'Scarlett 2i2 USB', state: 'ok', muted: false, error: null },
@@ -333,7 +338,9 @@ function run(c, p) {
       });
       return [ok(202)];
     }
-    case 'CLS': return [ok(200), ...Object.entries(clips).map(([k, v]) => `${k} ${v}`), ''];
+    case 'STREAMING': return p[1]?.toUpperCase() === 'TRACKS' ? [ok(200), ...tracks.map(t => JSON.stringify(t)), ''] : ['501 STREAMING ERROR'];
+    case 'THUMBNAIL': return pictures.has(p[2]) ? [ok(201), PICTURE] : ['404 THUMBNAIL ERROR'];
+    case 'CLS': return [ok(200), ...Object.entries(clips).filter(([k]) => !k.startsWith('spotify:')).map(([k, v]) => `${k} ${v}`), ''];
     case 'PLAY': {
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
       if (!ln) return ['404 PLAY ERROR'];
@@ -595,6 +602,8 @@ function upgrade(req, sock) {
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/fake/')) {
+    // /fake/picture?clip=goals/glory-days: that file has a cover from now on, and MEDIA says it changed.
+    if (u.pathname === '/fake/picture') { pictures.add(u.searchParams.get('clip')); event('MEDIA', { added: [u.searchParams.get('clip')], removed: [], renamed: [] }, 'STATE'); return res.end('ok'); }
     const q = Object.fromEntries(u.searchParams);
     switch (u.pathname) {
       case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
@@ -665,8 +674,8 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/play': {
-        // Start a lane as a screen would (?clip= cued first), then move it to ?at= ms.
-        if (q.clip) run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip]);
+        // Start a lane as a screen would (?clip= cued first, &now=1 in place of what is cued), then move it to ?at= ms.
+        if (q.clip) run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip, ...(q.now ? ['REPLACE'] : [])]);
         run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', q.lane]);
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
         break;
