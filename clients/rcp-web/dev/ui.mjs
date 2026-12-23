@@ -41,7 +41,7 @@ try {
   await page.waitForSelector('#conn.ok');
   const shot = async n => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n + '.png') }); };
 
-  await check('RW-35 a file\'s own cover, a Spotify song\'s with its title, and a made-up one', async () => {
+  await check('RW-36 a file\'s own cover, a Spotify song\'s with its title, and a made-up one', async () => {
     const styleOf = l => page.getAttribute(`[data-play="${l}"] .cover`, 'style');
     await page.waitForFunction(() => /^background:url\("data:image\/(jpeg|png);base64,/.test(document.querySelector('[data-play="1-60"] .cover').getAttribute('style')));
     assert.match(await styleOf('1-50'), /^background:radial-gradient/, 'no picture in the file: its made-up cover');
