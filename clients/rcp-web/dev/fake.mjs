@@ -253,7 +253,10 @@ function gameType(c, op, rawJson) {
       removed: now.filter(x => !g.lanes.some(l => l.lane === x.lane)).map(x => ({ lane: x.lane, name: x.name })), missing, playing })];
   }
   if (op !== 'LOAD') return ['403 GAMETYPE ERROR'];
-  if (playing.length) return [`403 GAMETYPE ERROR stop the music first: ${playing.join(', ')} is playing, paused or covered`];
+  if (playing.length) {
+    const text = `stop the music first: ${playing.join(', ')} is playing, paused or covered`;
+    return ['403 GAMETYPE ERROR ' + (c.ids ? JSON.stringify({ id: 'gametype.stop_music', values: { lanes: playing.join(', ') }, text }) : text)];
+  }
   for (const x of Object.values(channels)) x.layers = {};
   for (const l of g.lanes) {
     const [ch, n] = l.lane.split('-');
@@ -307,6 +310,7 @@ function run(c, p) {
       return [ok(202)];
     }
     case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
+    case 'MESSAGES': c.ids = (p[1] || '').toUpperCase() === 'IDS'; return [ok(202)];
     case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, ...sections(), events } })];
     case 'PING': return [ok(201), 'PONG'];
     case 'PAUSE': case 'RESUME': {
@@ -664,7 +668,7 @@ const server = http.createServer((req, res) => {
         if (q.match) event('BEATS', { layer: q.lane, match: q.match });
         break;
       }
-      case '/fake/warn': event('WARNING', { message: q.say }); break;
+      case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
       case '/fake/kit': kit = { wifi: 'own', own: 'OV DJ', venue: null, password: 'abcd2345ef', address: '10.42.0.1', error: null }; break;
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
