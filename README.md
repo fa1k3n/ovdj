@@ -155,6 +155,23 @@ Inno Setup 6 and Qt.
 `packaging/laptop-deploy.sh` builds this checkout for the laptop's Fedora, copies it there and starts the user
 services `ovdj-dev` (the server and its web screen) and `puckspin-dev` (the desktop app).
 
+## Latency
+
+How long it takes from a command, or a press on the desk, until the sound changes is measured with `bench/latency/measure.py` and
+kept in [bench/latency/results.csv](bench/latency/results.csv) (#274). Each run adds one row per action; rows are never changed.
+
+- **Read it:** `median_ms`, `p95_ms` (19 of 20 are faster) and `worst_ms` of `runs` tries. Compare only rows with the same `host`
+  and `path`: `monitor` is until PipeWire gives the sound to the output, `cable` is through a real card and a cable back into it, so
+  it has the card's own time too. `cycle_frames` is how many samples PipeWire handles at a time (48 000 a second). A `+` after the
+  commit: measured with changes that were not committed.
+- "pfl after arena, same song" is no latency, but how much later the headphones play the same moment than the arena.
+- **Run it** on a computer that does nothing else: `bench/latency/build.sh`, then `bench/latency/measure.py --host nuc` (about 8
+  minutes). It says `WORSE` for an action that is more than 20 % or 5 ms slower than in the last run on the same host and path.
+  While the output's buffer is as long as now (2026-12), the median itself moves by some ms from run to run: measure
+  again before you look for a cause.
+- `bench/latency/after-merge.sh nuc` is for a timer at night: it measures main if something that matters has changed, and puts the
+  rows in a pull request from the branch `latency-results`.
+
 ## Accept it by hand
 
 The owner's test, step by step, of everything built so far: [docs/acceptance-test.md](docs/acceptance-test.md).
