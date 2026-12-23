@@ -76,3 +76,31 @@ A Fader Takes Hold At The Level That Is Set
     RCP Log Should Not Contain    → MIXER 1-60 VOLUME
     Controller Sends    0xb0    19    100
     RCP Log Should Contain    → MIXER 1-60 VOLUME 0.787 20
+
+The Knob Goes Through The Songs And The Load Button Adds One
+    [Tags]    DC-119
+    Go To Setup    controller
+    Click    ctl-browse-set
+    Text Should Be    ctl-browse-control    Turn the knob…
+    Controller Sends    0xb0    64    1
+    Text Should Be    ctl-browse-control    Control 64, channel 1
+    Click    ctl-a.load-set
+    Tap Button    70
+    # from another page: the first press opens Media and adds nothing
+    Go To    in-game
+    Tap Button    70
+    Should Be Visible    media-song-1
+    Sleep    300ms
+    RCP Log Should Not Contain    → LOADBG 1-60
+    Click    media-song-0
+    ${second}=    Get Text    media-song-1
+    Controller Sends    0xb0    64    1
+    Text Should Be    edit-title    ${second}
+    Take Screenshot    controller-browse
+    # up again, and no further than the first
+    Controller Sends    0xb0    64    127
+    Controller Sends    0xb0    64    127
+    Controller Sends    0xb0    64    1
+    Text Should Be    edit-title    ${second}
+    Tap Button    70
+    RCP Log Should Contain    → LOADBG 1-60

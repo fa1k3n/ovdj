@@ -160,6 +160,17 @@ Item {
         e.accepted = true
     }
 
+    // ---- a DJ controller (#273): its knob goes through the songs, its load button adds the one chosen to a deck's lane
+    Connections {
+        target: Controller
+        function onBrowsed(songs) {
+            const i = v.found.findIndex(s => s.clip === v.picked), to = Math.max(0, Math.min(v.found.length - 1, i + songs))
+            if (!v.found.length || to === i) return
+            v.touched = true; v.clip = v.found[to].clip; list.show(to)
+        }
+        function onLoadPressed(lane) { if (v.picked) RcpViews.add(lane, v.picked) }
+    }
+
     readonly property bool narrow: width < 1150
 
     // ---- the library

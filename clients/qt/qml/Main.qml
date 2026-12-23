@@ -20,6 +20,12 @@ Window {
 
     property string view: "in-game"
     function go(v) { view = v; root.forceActiveFocus() }
+    // a DJ controller's knob and load buttons work in Media, which opens first: nothing is added that was not seen (#273)
+    Connections {
+        target: Controller
+        function onBrowsed() { if (win.view !== "tracks") win.go("tracks") }
+        function onLoadPressed() { if (win.view !== "tracks") win.go("tracks") }
+    }
     // The page chosen is there and takes presses at once; what moves (#236) is only seen. In-game goes out over it.
     property bool leaving: false
     property string was: "in-game"

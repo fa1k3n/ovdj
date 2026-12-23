@@ -21,7 +21,7 @@ Setup › Controller (key `controller`, off by default) lets a class-compliant U
     {"ovdj-controller": 1, "decks": {"a": "Break music", "b": "Home goal"},
      "controls": {"a.play": "note:0:11", "a.level": "cc:0:19", "pad:Goal horn": "note:7:0"}}
 
-A control is `note:CHANNEL:NUMBER`, `cc:CHANNEL:NUMBER` or `bend:CHANNEL`, with channels from 0. The functions are `a.` and `b.` with `play`, `pfl`, `level` and `then` (hand over), `ear.blend`, `ear.level`, `stop`, `stopnow`, `announce` and `pad:NAME`. A light is told by the same message as its button sends, 127 for on and 0 for off. Linux: the ALSA sequencer (`/dev/snd/seq`, open to whoever sits at the computer). Windows: winmm. `PUCKSPIN_MIDI_DEVICE=fake` gives a controller in memory, for the tests.
+A control is `note:CHANNEL:NUMBER`, `cc:CHANNEL:NUMBER` or `bend:CHANNEL`, with channels from 0. The functions are `a.` and `b.` with `play`, `pfl`, `level`, `then` (hand over) and `load` (adds the song chosen in Media), `browse` (a knob without ends: goes through the songs in Media), `ear.blend`, `ear.level`, `stop`, `stopnow`, `announce` and `pad:NAME`. A light is told by the same message as its button sends, 127 for on and 0 for off. Linux: the ALSA sequencer (`/dev/snd/seq`, open to whoever sits at the computer). Windows: winmm. `PUCKSPIN_MIDI_DEVICE=fake` gives a controller in memory, for the tests.
 
 ### The Stream Deck (#81)
 

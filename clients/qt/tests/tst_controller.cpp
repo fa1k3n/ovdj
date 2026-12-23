@@ -287,6 +287,39 @@ private slots:
         QCOMPARE(said.count(), 2);
     }
 
+    void theKnobSaysStepsAndLoadSaysItsLane() {
+        QSignalSpy turned(ctl, &Controller::browsed), load(ctl, &Controller::loadPressed), said(ctl, &Controller::toast);
+        // a button does not teach a knob, nor does a knob that says 0
+        ctl->learn("browse");
+        dev->press(0x90, 5, 127);
+        dev->press(0xb0, 64, 0);
+        QCOMPARE(ctl->learning(), QString("browse"));
+        dev->press(0xb0, 64, 1);
+        QCOMPARE(ctl->learning(), QString());
+        QCOMPARE(turned.count(), 0);
+        for (const auto &[b, steps] : {std::pair{1, 1}, {3, 3}, {127, -1}, {125, -3}, {65, 1}, {67, 3}, {63, -1}, {61, -3}}) {
+            dev->press(0xb0, 64, b);
+            QCOMPARE(turned.takeLast()[0].toInt(), steps);
+        }
+        dev->press(0xb0, 64, 0);
+        dev->press(0xb0, 64, 64);
+        QCOMPARE(turned.count(), 0);
+        QCOMPARE(row("browse").value("kind").toString(), QString("turn"));
+        ctl->setDeck("a", "Home goal");
+        teach("a.load", 0x90, 70, 127);
+        dev->press(0x80, 70, 0);
+        dev->press(0x90, 70, 127);
+        QCOMPARE(load.count(), 1);
+        QCOMPARE(load[0][0].toString(), QString("1-60"));
+        QVERIFY(!row("a.load").value("on").toBool()); // its lane plays; that is the play button's light
+        // a deck without a shortcut says so
+        teach("b.load", 0x90, 71, 127);
+        dev->press(0x80, 71, 0);
+        dev->press(0x90, 71, 127);
+        QCOMPARE(load.count(), 1);
+        QCOMPARE(said.count(), 1);
+    }
+
     void aLayoutIsKeptSavedAndLoaded() {
         ctl->setDeck("a", "Home goal");
         teach("a.play", 0x90, 11, 127);
