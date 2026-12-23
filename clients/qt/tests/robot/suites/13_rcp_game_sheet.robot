@@ -31,6 +31,14 @@ Property Should Be
     ${v}=    Get Property    ${name}    ${prop}
     Should Be Equal As Strings    ${v}    ${expected}
 
+Stop Now Should Be Whole
+    ${y}=    Get Property    rcp-stopnow    y
+    ${h}=    Get Property    rcp-stopnow    height
+    ${over}=    Get Property    rcp-stop    y
+    ${above}=    Get Property    rcp-stop    height
+    ${room}=    Get Property    rcp-side    height
+    Should Be True    ${h} >= 44 and ${over} + ${above} < ${y} and ${y} + ${h} <= ${room}
+
 *** Test Cases ***
 The Score Bar Shows The Game From OVR
     [Tags]    DC-23
@@ -42,6 +50,16 @@ The Score Bar Shows The Game From OVR
     Text Should Be    rcp-clock    12:47
     Text Should Contain    rcp-sheet-live    Updated
     Take Screenshot    in-game-1366x768
+
+Stop Now Is Whole Whatever The Sheet Leaves
+    [Documentation]    #261: with Hand over in the column, Stop now went in under the sheet.
+    [Tags]    DC-24
+    FOR    ${w}    ${h}    IN    1366    768    1366    840    1920    1080    1280    720
+        Resize Window    ${w}    ${h}
+        Wait Until Keyword Succeeds    2s    0.1s    Stop Now Should Be Whole
+        Take Screenshot    stop-now-${w}x${h}
+    END
+    Resize Window    1366    768
 
 The Screen At Each Size
     [Tags]    DC-23    DC-27    DC-32
