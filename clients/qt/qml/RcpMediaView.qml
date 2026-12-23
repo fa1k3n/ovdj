@@ -174,7 +174,7 @@ Item {
             onTouched: v.touched = true
             hand: MouseArea {
                 hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: m => { v.touched = true; v.clip = parent.song.clip; v.forceActiveFocus(); if (m.button === Qt.RightButton) menu.openAt(mapToItem(v, m.x, m.y)) }
+                onClicked: m => { v.touched = true; v.clip = parent.song.clip; v.forceActiveFocus(); if (RcpGame.listening && m.button === Qt.LeftButton) v.listen(v.own.in); if (m.button === Qt.RightButton) menu.openAt(mapToItem(v, m.x, m.y)) }
             }
         }
     }

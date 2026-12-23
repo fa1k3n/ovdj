@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     The operator's headphones (#90): a server with a headphones channel. What is listened to goes there, and no command
+Documentation     The operator's headphones (#90): a server with a PFL bus (#215). What is listened to goes there, and no command
 ...               goes to a lane of the arena.
 Resource          ../resources/common.resource
 Suite Setup       Start With Headphones
@@ -25,19 +25,29 @@ The Headphones Are Silent
 A Shortcut Is Heard Before The Arena Hears It
     [Tags]    DC-86
     The Headphones Are Silent
-    Click    rcp-pad-ear-1-60
-    RCP Log Should Contain    → LOADBG 9-1 goals/rock-the-rink SEEK 5000
+    Should Not Be Visible    listening-tint
+    Text Should Be    rcp-pad-state-1-60    CUED
+    Click    headphones-listen
+    Should Be Visible    listening-tint
+    Text Should Be    headphones-listen    Listening
+    Click    rcp-pad-1-60
+    RCP Log Should Contain    → LOADBG PFL goals/rock-the-rink SEEK 5000
     The Headphones Play    Rock The Rink
     # the shortcut itself waits as before
     Text Should Be    rcp-pad-state-1-60    CUED
+    Should Be Visible    rcp-pad-heard-1-60
     Take Screenshot    headphones-ingame
-    Click    rcp-pad-ear-1-60
+    Click    rcp-pad-1-60
     The Headphones Are Silent
+    Click    headphones-listen
+    Should Not Be Visible    listening-tint
     # and it plays for the arena beside what is listened to
     Click    rcp-pad-1-60
     Text Should Contain    rcp-pad-state-1-60    PLAYING
-    Click    rcp-pad-ear-1-40
+    Click    headphones-listen
+    Click    rcp-pad-1-40
     The Headphones Play    Rock The Rink
+    Click    headphones-listen
     Text Should Contain    rcp-pad-state-1-60    PLAYING
     # silence from any view
     Click    headphones-now
@@ -51,7 +61,7 @@ Media Is Heard In The Headphones
     Type Into    media-search    organ
     Click    media-song-0
     Click    media-play
-    RCP Log Should Contain    → PLAY 9-1 pause/organ-loop SEEK 0 PREVIEW
+    RCP Log Should Contain    → PLAY PFL pause/organ-loop SEEK 0
     The Headphones Play    Organ Loop
     Text Should Be    media-play    Pause
     Click    media-play
@@ -60,6 +70,12 @@ Media Is Heard In The Headphones
     The Headphones Play    Organ Loop
     Click    media-song-0-ear
     The Headphones Are Silent
+    # with the headphones button on, a press of a song is enough
+    Click    headphones-listen
+    Click    media-song-0
+    The Headphones Play    Organ Loop
+    Click    headphones-now
+    Click    headphones-listen
 
 Two Songs Are Chosen Between
     [Tags]    DC-87
@@ -91,13 +107,32 @@ The Set List And A Transition
     Click    plan-view-timeline
     Click    tl-1-40-0-bar    at=0.2
     Click    tl-whole
+    # Play is for the arena, as without headphones …
     Click    tl-play
-    RCP Log Should Contain    → LOADBG 9-1 pause/organ-loop
+    RCP Log Should Contain    → PLAY 1-40 PREVIEW PLAN
+    The Headphones Are Silent
+    Text Should Be    tl-play    Pause
+    # over to the headphones while it is heard there: the arena's ends
+    Click    headphones-listen
+    Click    tl-first
+    RCP Log Should Contain    → STOP 1-40
     The Headphones Play    Rock The Rink
     Text Should Be    tl-play    Pause
     Click    tl-play
     The Headphones Are Silent
+    Text Should Be    tl-play    Play
+    Click    headphones-listen
+    # … and for the headphones while their button is on
+    Click    headphones-listen
+    Click    tl-play
+    RCP Log Should Contain    → LOADBG PFL pause/organ-loop
+    The Headphones Play    Rock The Rink
+    Text Should Be    tl-play    Pause
+    Click    tl-play
+    The Headphones Are Silent
+    Click    headphones-listen
     Click    tl-1-40-song-2-join
+    Text Should Be    tl-play    Play
     Take Screenshot    headphones-timeline
     Click    tl-1-40-song-2-join-ear
     RCP Log Should Contain    LENGTH 10000 AUTO MIX 2000
@@ -105,18 +140,41 @@ The Set List And A Transition
     Click    headphones-now
     The Headphones Are Silent
 
+A Lane Is In The Headphones Before Its Fader
+    [Tags]    DC-96
+    Text Should Be    tl-1-60-pfl    off
+    Click    tl-1-60-pfl
+    RCP Log Should Contain    → MIXER 1-60 PFL ON
+    Text Should Be    tl-1-60-pfl    on
+    ${says}=    Get Property    tl-1-60-pfl    says
+    Should Be Equal    ${says}    PFL is on: this lane is in the headphones
+    Take Screenshot    pfl-timeline
+    Click    plan-view-covers
+    Text Should Be    plan-1-60-pfl    on
+    Take Screenshot    pfl-covers
+    Click    plan-1-60-pfl
+    RCP Log Should Contain    → MIXER 1-60 PFL OFF
+    Text Should Be    plan-1-60-pfl    off
+
 The Arena Is Mixed In
     [Tags]    DC-89
     Go To    in-game
     Click    headphones-mix
     Text Should Be    headphones-blend-says    Only what you listen to
     Click    headphones-blend    at=0.5
-    RCP Log Should Contain    → MIXER 9 BLEND 0.5
+    RCP Log Should Contain    → MIXER PFL BLEND 0.5
     Text Should Contain    headphones-blend-says    of what the arena hears
     Click    headphones-level-less
-    RCP Log Should Contain    → MIXER 9 MASTERVOLUME 0.94
+    RCP Log Should Contain    → MIXER PFL MASTERVOLUME 0.94
     Take Screenshot    headphones-mix
+    # Esc closes the sliders, and the arena's music goes on (#215)
+    RCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
     Press Key    Escape
+    Should Not Be Visible    headphones-blend-says
+    Sleep    0.3s
+    Text Should Contain    rcp-pad-state-1-60    PLAYING
+    RCP Send    STOP 1-60 MIX 0
 
 The Headphones Key On The Stream Deck
     [Tags]    SD-27
@@ -135,5 +193,5 @@ The Headphones Key On The Stream Deck
 
 Nothing Of It Went To The Arena
     [Tags]    DC-86
-    RCP Log Should Not Contain    → PLAY 1-40
-    RCP Log Should Not Contain    PREVIEW PLAN
+    RCP Log Should Not Contain    → PLAY 1-40 pause
+    RCP Log Should Not Contain    → MIXER 1-40

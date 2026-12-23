@@ -54,11 +54,14 @@ class RcpGame : public QObject {
     Q_PROPERTY(QString standbyMode READ standbyMode WRITE setStandbyMode NOTIFY standbyModeChanged)
     Q_PROPERTY(QVariantMap edit READ edit NOTIFY changed)
     Q_PROPERTY(int tick READ tick NOTIFY ticked)
-    /// The operator's headphones (#90), empty when the venue has none: {lane, clip (what is heard, empty for nothing), from (the
+    /// The operator's headphones, the server's PFL bus (#215), empty when the venue has none: {lane (its player), clip (what is heard, empty for nothing), from (the
     /// shortcut it is heard for, "" for a song by itself), level and blend (0 to 1: only what is listened to, only the arena), ok, error}.
     Q_PROPERTY(QVariantMap headphones READ headphones NOTIFY changed)
     /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
+
+    /// The headphones button is on, or the Stream Deck's key held (#215): a press of Play, a shortcut or a song is listened to.
+    Q_PROPERTY(bool listening READ listening NOTIFY changed)
 
 public:
     explicit RcpGame(RcpClient *client, QObject *parent = nullptr);
@@ -97,8 +100,10 @@ public:
     int tick() const { return m_tick; }
     QJsonObject channels() const { return m_channels; }
     QVariantMap headphones() const;
-    /// The headphones' lane, "" without headphones.
-    QString ear() const { return m_headphones.value("lane").toString(); }
+    /// The headphones' player, "PFL"; "" without headphones.
+    QString ear() const { return m_headphones.isEmpty() ? QString() : QString("PFL"); }
+    /// What a desk that listens over the network hears: "PFL", an arena channel's number, or "" when desks are no output.
+    QString deskOutput() const;
     /// A lane by its address, the headphones' too.
     QJsonObject lane(const QString &addr) const;
     /// Each song's own in and out points (#122), by clip: {"in": ms, "out": ms}, null for none.
@@ -192,6 +197,12 @@ public:
     /// Whether there is anything of that to hear.
     Q_INVOKABLE bool canHearJoin(const QString &addr, int place) const;
     Q_INVOKABLE void stopHearing();
+    bool listening() const { return m_listen || m_listenHeld; }
+    Q_INVOKABLE void setListening(bool on);
+    /// The same for as long as a key is held; false: there are no headphones.
+    bool holdListening(bool down);
+    /// A lane in the headphones, before its fader (`MIXER ch-layer PFL`).
+    Q_INVOKABLE void setPfl(const QString &addr, bool on);
     /// Their level, and how much of the arena is in them, 0 to 1. Sent at most every 50 ms while a slider moves.
     Q_INVOKABLE void setEarLevel(double x) { setEar("MASTERVOLUME", x); }
     Q_INVOKABLE void setEarBlend(double x) { setEar("BLEND", x); }
@@ -267,6 +278,7 @@ private:
     // from the server
     QJsonObject m_channels;
     QJsonObject m_headphones;
+    bool m_listen = false, m_listenHeld = false;
     QMap<QString, double> m_earSet;  // what a slider asks for, until the server has it
     QSet<QString> m_earLeft;         // … and is still to be sent
     int m_earAsked = 0;              // answers still to come

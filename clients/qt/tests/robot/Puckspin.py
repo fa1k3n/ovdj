@@ -141,7 +141,7 @@ class Puckspin:
 
     @keyword
     def give_the_venue_headphones(self):
-        """The server started next has a headphones channel, 9 (#90)."""
+        """The server started next has headphones, the PFL bus (#215)."""
         self.headphones = True
 
     @keyword
@@ -194,9 +194,9 @@ class Puckspin:
             out = "alsa_output.puckspin-test-none" if self.headphones == "desks" else "default"
             f.write(f'[[channel]]\nid = 1\noutput = "{out}"\n\n[[channel]]\nid = 2\noutput = "{out}"\n')
             if self.headphones == "desks":
-                f.write('\n[[channel]]\nid = 9\nheadphones = true\n')
+                f.write('\n[pfl]\noutputs = [{ network = "desks" }]\n')
             elif self.headphones:
-                f.write('\n[[channel]]\nid = 9\noutput = "headphones"\nheadphones = true\n')
+                f.write('\n[pfl]\noutputs = [{ name = "headphones" }]\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj"))
         args = [exe, "--config", config, "--listen", f"{self.host}:{self.rcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/rcp-data", *[str(x) for x in extra]]

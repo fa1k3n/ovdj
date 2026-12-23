@@ -1437,6 +1437,7 @@ dependencies = [
  "ovdj-link",
  "ovdj-spotify",
  "ovdj-store",
+ "ovdj-stretch",
  "reqwest",
  "rodio",
  "serde",

@@ -148,7 +148,8 @@ setup() {
     # no letters or digits that look alike on a label
     [ -n "$password" ] || password=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' </dev/urandom | head -c 10 || true)
     check_name "$name"; check_password "$password"
-    nmcli -t -f TYPE device | grep -qx wifi || die "NetworkManager finds no Wi-Fi on this computer"
+    # not grep -q: it stops reading at the first match, and pipefail takes nmcli's broken pipe for "none"
+    nmcli -t -f TYPE device | grep -x wifi >/dev/null || die "NetworkManager finds no Wi-Fi on this computer"
 
     id -u $WHO >/dev/null 2>&1 || { useradd --create-home --comment "OV DJ kit" $WHO; say "the user $WHO"; }
     # nobody logs in at a kit, so the sound card is not given to the one at the screen
@@ -244,12 +245,12 @@ answer() {
     case $word in
         state)
             tell ok
-            if nmcli -t -f NAME connection show --active | grep -qx "OV DJ venue"; then on=venue; fi
+            if nmcli -t -f NAME connection show --active | grep -x "OV DJ venue" >/dev/null; then on=venue; fi
             tell "wifi $on"
             tell "own $(kept "$OWN" ssid)"
             tell "password $(kept "$OWN" psk)"
             [ ! -f "$VENUE" ] || tell "venue $(kept "$VENUE" ssid)"
-            if [ $on = own ]; then list=$ADDRESS; else list=$(nmcli -g IP4.ADDRESS connection show "OV DJ venue" | head -1); fi
+            if [ $on = own ]; then list=$ADDRESS; else list=$(nmcli -g IP4.ADDRESS connection show "OV DJ venue" | sed -n 1p); fi
             [ -z "$list" ] || tell "address ${list%%/*}" ;;
         scan)
             list=$(nmcli -t -e no -f SIGNAL,SECURITY,SSID device wifi list --rescan yes) || die "the kit cannot look for networks now"

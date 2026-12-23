@@ -18,15 +18,18 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
 use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ovdj_stretch::{Knot, Warp};
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
 use crate::desks::{DeskStream, Desks};
+use crate::grid::Meet;
+use crate::line::PFL;
 use crate::mic::{Among, Mic, Mouth};
-use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Voice, file_problem};
+use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Place, Voice, file_problem};
 use crate::spectrum::{self, Ear};
 
 /// How long between tries when a device is not there, ms.
@@ -78,8 +81,9 @@ pub struct Mixed<S> {
     inner: S,
     ctl: Arc<Ctl>,
     gain: Gain,
-    /// This frame's gain, and how many of its samples are still to come.
+    /// This frame's gains, and how many of its samples are still to come.
     g: f32,
+    before: f32,
     left: u16,
     poll: u16,
     played: u64,
@@ -87,13 +91,27 @@ pub struct Mixed<S> {
 
 impl<S: Source> Mixed<S> {
     pub fn new(inner: S, ctl: Arc<Ctl>) -> Mixed<S> {
-        Mixed { inner, ctl, gain: Gain::default(), g: 0.0, left: 0, poll: 0, played: 0 }
+        Mixed { inner, ctl, gain: Gain::default(), g: 0.0, before: 0.0, left: 0, poll: 0, played: 0 }
     }
+}
+
+/// A sample of a voice: after its faders, as the arena hears it, and before them.
+type Both = (Sample, Sample);
+
+/// What a [`Tee`] takes its samples from.
+pub trait Feed: Source {
+    fn both(&mut self) -> Option<Both>;
 }
 
 impl<S: Source> Iterator for Mixed<S> {
     type Item = Sample;
     fn next(&mut self) -> Option<Sample> {
+        self.both().map(|x| x.0)
+    }
+}
+
+impl<S: Source> Feed for Mixed<S> {
+    fn both(&mut self) -> Option<Both> {
         let Some(x) = self.inner.next() else {
             self.ctl.ended.store(true, Ordering::Relaxed);
             return None;
@@ -110,6 +128,7 @@ impl<S: Source> Iterator for Mixed<S> {
                 }
             }
             self.poll -= 1;
+            self.before = self.gain.before();
             self.g = self.gain.frame();
             self.left = self.inner.channels().get();
             if self.ctl.gate.load(Ordering::Relaxed) && x.abs() > SOUND {
@@ -121,7 +140,7 @@ impl<S: Source> Iterator for Mixed<S> {
             }
         }
         self.left -= 1;
-        Some(x * self.g)
+        Some((x * self.g, x * self.before))
     }
 }
 
@@ -158,6 +177,8 @@ struct SpliceCtl {
     next: Mutex<Option<Option<Follow>>>,
     /// The frame at which it went on, plus one; 0: it did not since it was asked.
     switched: AtomicU64,
+    /// The frames it gave.
+    given: Arc<AtomicU64>,
 }
 
 /// One file after another, each starting at the exact sample (#98): a cut, or a crossfade with the same loudness all through.
@@ -256,6 +277,7 @@ impl Splice {
             self.old = None;
         }
         self.frames += 1;
+        self.ctl.given.store(self.frames, Ordering::Relaxed);
         true
     }
 }
@@ -272,6 +294,84 @@ impl Iterator for Splice {
 }
 
 impl Source for Splice {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// What a [`Gate`] tells of itself.
+#[derive(Default)]
+struct GateCtl {
+    /// The frames of silence it gave, less those of the song that it left out.
+    waited: AtomicI64,
+    open: AtomicBool,
+}
+
+/// A song that comes in on another's beat (#220): silence until that song's voice is there, then the song, to the frame. Both
+/// voices are taken 64 frames at a time, so that is how exact it is.
+struct Gate<I> {
+    song: I,
+    channels: ChannelCount,
+    rate: SampleRate,
+    /// What it waits for; None: nothing.
+    place: Option<Place>,
+    ctl: Arc<GateCtl>,
+    /// It waits no longer than this many frames: the other song may be gone.
+    patience: u64,
+    waited: u64,
+    /// The samples of silence left of this frame.
+    left: u16,
+}
+
+impl<I: Iterator<Item = Sample>> Gate<I> {
+    /// How late it may be told and still fall in where the song would be by then, ms. Later than that it starts from its beat.
+    const LATE_MS: u64 = 500;
+
+    fn ready(&mut self) -> bool {
+        let Some(p) = &self.place else { return true };
+        let given = p.given.load(Ordering::Relaxed);
+        if given >= p.at {
+            let late = (given - p.at) * u64::from(self.rate.get()) / u64::from(p.rate);
+            if late <= Self::LATE_MS * u64::from(self.rate.get()) / 1000 {
+                self.song.by_ref().take(late as usize * self.channels.get() as usize).for_each(drop);
+                self.ctl.waited.fetch_sub(late as i64, Ordering::Relaxed);
+            }
+            return true;
+        }
+        self.waited >= self.patience
+    }
+}
+
+impl<I: Iterator<Item = Sample>> Iterator for Gate<I> {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        if self.left == 0 && !self.ctl.open.load(Ordering::Relaxed) {
+            if self.ready() {
+                self.ctl.open.store(true, Ordering::Release);
+            } else {
+                self.waited += 1;
+                self.ctl.waited.fetch_add(1, Ordering::Relaxed);
+                self.left = self.channels.get();
+            }
+        }
+        if self.left > 0 {
+            self.left -= 1;
+            return Some(0.0);
+        }
+        self.song.next()
+    }
+}
+
+impl<I: Iterator<Item = Sample>> Source for Gate<I> {
     fn current_span_len(&self) -> Option<usize> {
         None
     }
@@ -338,14 +438,14 @@ pub struct Tee {
 }
 
 struct TeeIn {
-    src: Box<dyn Source + Send>,
+    src: Box<dyn Feed + Send>,
     /// A queue per leg; `None` once the leg is gone.
-    queues: Vec<Option<VecDeque<Sample>>>,
+    queues: Vec<Option<VecDeque<Both>>>,
     ended: bool,
 }
 
 impl Tee {
-    pub fn new(src: Box<dyn Source + Send>) -> Arc<Tee> {
+    pub fn new(src: Box<dyn Feed + Send>) -> Arc<Tee> {
         let (channels, rate) = (src.channels(), src.sample_rate());
         Arc::new(Tee { inner: Mutex::new(TeeIn { src, queues: Vec::new(), ended: false }), channels, rate, ear: Mutex::new(Ear::new(rate.get())) })
     }
@@ -370,7 +470,7 @@ impl Tee {
     }
 
     /// Up to `n` of the samples that wait for leg `i`: the voice is not asked for more.
-    fn follow(&self, i: usize, n: usize, out: &mut VecDeque<Sample>) {
+    fn follow(&self, i: usize, n: usize, out: &mut VecDeque<Both>) {
         if let Some(Some(q)) = lock(&self.inner).queues.get_mut(i) {
             let n = n.min(q.len());
             out.extend(q.drain(..n));
@@ -387,7 +487,7 @@ impl Tee {
     }
 
     /// Up to `n` samples (whole frames) for leg `i`; none when the voice is over and the queue empty.
-    fn take(&self, i: usize, n: usize, out: &mut VecDeque<Sample>) {
+    fn take(&self, i: usize, n: usize, out: &mut VecDeque<Both>) {
         let ch = self.channels.get() as usize;
         // At most half a second waits for a leg that is behind (or stalled): the oldest frames go.
         let cap = (self.rate.get() as usize / 2).max(CHUNK) * ch;
@@ -397,7 +497,7 @@ impl Tee {
             let mut frames = Vec::with_capacity(CHUNK * ch);
             'pull: for _ in 0..CHUNK {
                 for _ in 0..ch {
-                    match src.next() {
+                    match src.both() {
                         Some(x) => frames.push(x),
                         None => {
                             *ended = true;
@@ -407,7 +507,8 @@ impl Tee {
                 }
             }
             frames.truncate(frames.len() - frames.len() % ch);
-            lock(&self.ear).write(&frames, ch);
+            // what the arena hears
+            lock(&self.ear).write(&frames.iter().map(|x| x.0).collect::<Vec<_>>(), ch);
             for q in queues.iter_mut().flatten() {
                 q.extend(&frames);
                 if q.len() > cap {
@@ -431,7 +532,7 @@ pub struct Leg {
     mute: Arc<AtomicBool>,
     /// How loud it is while not muted; None: as the voice.
     level: Option<Arc<Knob>>,
-    local: VecDeque<Sample>,
+    local: VecDeque<Both>,
     g: f32,
     step: f32,
     left: u16,
@@ -466,7 +567,7 @@ impl Iterator for Leg {
         if self.local.is_empty() {
             self.tee.take(self.i, CHUNK * self.tee.channels.get() as usize, &mut self.local);
         }
-        let x = self.local.pop_front()?;
+        let (x, _) = self.local.pop_front()?;
         if self.left == 0 {
             self.left = self.tee.channels.get();
             let to = if self.mute.load(Ordering::Relaxed) { 0.0 } else { self.level.as_ref().map_or(1.0, |l| l.get()) };
@@ -507,7 +608,8 @@ impl Knob {
     }
 }
 
-/// A song of the arena in the headphones (#90). It takes what the arena's legs have pulled from the voice and never pulls
+/// A song of the arena in the headphones: as much of it as is mixed in (`MIXER PFL BLEND`), and with PFL on its lane also what
+/// it is before its fader. Both from one place in the song, so that they are one sound and no echo. It takes what the arena's legs have pulled from the voice and never pulls
 /// itself, so it cannot move the arena's song, whatever its own clock does. It stays `lag` behind: without that, an output
 /// that reads in larger pieces than this one would leave it dry between them. Dry, it waits until there is `lag` again, twice
 /// as much as before; too far behind (its clock is the slower one), it leaves some out. Both under a short ramp.
@@ -515,13 +617,18 @@ struct Follower {
     tee: Arc<Tee>,
     i: usize,
     mute: Arc<AtomicBool>,
-    level: Arc<Knob>,
-    local: VecDeque<Sample>,
+    /// How much of the arena is in the headphones.
+    arena: Arc<Knob>,
+    /// With PFL on its lane ([`Legs::pfl`]), how much of what is listened to.
+    own: Arc<Knob>,
+    pfl: Arc<AtomicBool>,
+    local: VecDeque<Both>,
     /// How far behind it starts, in samples.
     lag: usize,
     state: Follows,
-    last: Vec<Sample>,
-    g: f32,
+    last: Vec<Both>,
+    /// How loud the two are now.
+    g: [f32; 2],
     step: f32,
     left: u16,
 }
@@ -540,11 +647,26 @@ impl Follower {
     const LAG: usize = 60;
     const MOST: usize = 240;
 
-    fn new(tee: Arc<Tee>, mute: Arc<AtomicBool>, level: Arc<Knob>) -> Follower {
+    fn new(legs: &Legs, mute: Arc<AtomicBool>, phones: &Phones) -> Follower {
+        let (tee, pfl, arena, own) = (legs.tee.clone(), legs.pfl.clone(), phones.arena.clone(), phones.own.clone());
         let (i, ch, rate) = (tee.join(), tee.channels.get() as usize, tee.rate.get());
         let step = 1.0 / (rate as f32 * DECLICK_MS as f32 / 1000.0).max(1.0);
         let lag = Self::LAG * rate as usize / 1000 * ch;
-        Follower { tee, i, mute, level, local: VecDeque::new(), lag, state: Follows::Waits, last: vec![0.0; ch], g: 0.0, step, left: 0 }
+        Follower {
+            tee,
+            i,
+            mute,
+            arena,
+            own,
+            pfl,
+            local: VecDeque::new(),
+            lag,
+            state: Follows::Waits,
+            last: vec![(0.0, 0.0); ch],
+            g: [0.0; 2],
+            step,
+            left: 0,
+        }
     }
 
     /// The next samples to `local`; false when the voice is over.
@@ -552,7 +674,7 @@ impl Follower {
         let ch = self.tee.channels.get() as usize;
         let most = Self::MOST * self.tee.rate.get() as usize / 1000 * ch;
         let (has, ended) = self.tee.waits(self.i);
-        if self.state == Follows::Skips && self.g == 0.0 {
+        if self.state == Follows::Skips && self.g == [0.0; 2] {
             self.tee.skip(self.i, has.saturating_sub(self.lag));
             self.state = Follows::Plays;
         }
@@ -571,7 +693,7 @@ impl Follower {
             }
             // from where it was to silence, not at once
             for _ in 0..CHUNK {
-                self.last.iter_mut().for_each(|x| *x *= 0.95);
+                self.last.iter_mut().for_each(|x| *x = (x.0 * 0.95, x.1 * 0.95));
                 self.local.extend(&self.last);
             }
             return true;
@@ -600,11 +722,15 @@ impl Iterator for Follower {
         let x = self.local.pop_front()?;
         if self.left == 0 {
             self.left = self.tee.channels.get();
-            let to = if self.state != Follows::Plays || self.mute.load(Ordering::Relaxed) { 0.0 } else { self.level.get() };
-            self.g = if self.g < to { (self.g + self.step).min(to) } else { (self.g - self.step).max(to) };
+            let heard = self.state == Follows::Plays && !self.mute.load(Ordering::Relaxed);
+            let own = if self.pfl.load(Ordering::Relaxed) { self.own.get() } else { 0.0 };
+            for (g, to) in self.g.iter_mut().zip([self.arena.get(), own]) {
+                let to = if heard { to } else { 0.0 };
+                *g = if *g < to { (*g + self.step).min(to) } else { (*g - self.step).max(to) };
+            }
         }
         self.left -= 1;
-        Some(x * self.g)
+        Some(x.0 * self.g[0] + x.1 * self.g[1])
     }
 }
 
@@ -708,6 +834,8 @@ struct Legs {
     legs: Mutex<Vec<(usize, Box<dyn Play>)>>,
     /// (it had its first levels, it should play)
     run: Mutex<(bool, bool)>,
+    /// In the headphones as well, before its fader.
+    pfl: Arc<AtomicBool>,
     /// Never over the network: Spotify, whose rules do not let its sound be passed on.
     here: bool,
 }
@@ -715,7 +843,7 @@ struct Legs {
 impl Legs {
     fn new(src: Box<dyn Source + Send>, ctl: Arc<Ctl>, here: bool) -> Rc<Legs> {
         let tee = Tee::new(Box::new(Mixed::new(src, ctl.clone())));
-        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)), here })
+        Rc::new(Legs { tee, ctl, legs: Mutex::default(), run: Mutex::new((false, true)), pfl: Arc::default(), here })
     }
     /// A leg on device `dev`'s stream.
     fn add(&self, dev: usize, stream: &dyn Stream, leg: impl Source + Send + 'static) {
@@ -766,16 +894,50 @@ struct FileVoice {
     base: u64,
     /// Where the file told ahead starts, and its length.
     next: Option<(u64, Option<u64>)>,
+    /// It came in on another song's beat.
+    bent: Option<Bent>,
+}
+
+/// How a song that came in on another's beat goes.
+struct Bent {
+    gate: Arc<GateCtl>,
+    /// How many frames further the song is than what was heard of it.
+    ahead: Arc<AtomicI64>,
+    /// Where in the song it has its own tempo again, ms, and how far ahead it is from there on.
+    own_from: u64,
+    own: i64,
+}
+
+impl FileVoice {
+    fn frames(&self, ms: u64) -> u64 {
+        ms * u64::from(self.rate.get()) / 1000
+    }
+
+    /// The frame of the splice that has the song at `ms`; None while it does not go at its own tempo there.
+    fn frame_of(&self, ms: u64) -> Option<u64> {
+        let at = self.base + self.frames(ms.saturating_sub(self.from));
+        match &self.bent {
+            None => Some(at),
+            Some(b) if ms < b.own_from || !b.gate.open.load(Ordering::Acquire) => None,
+            Some(b) => Some((at as i64 + b.gate.waited.load(Ordering::Relaxed) - b.own).max(0) as u64),
+        }
+    }
 }
 
 /// A file's sound from `from` ms, and its length.
 fn open_file(path: &Path, from: u64) -> Result<(Decoder<std::io::BufReader<std::fs::File>>, Option<u64>), String> {
+    open_at(path, |_| Duration::from_millis(from))
+}
+
+/// A file's sound from where `from` says, given its sound's frames a second, and its length.
+fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration) -> Result<(Decoder<std::io::BufReader<std::fs::File>>, Option<u64>), String> {
     let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
     let mut dec = Decoder::try_from(file).map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
     let length = dec.total_duration().map(|d| d.as_millis() as u64);
-    if from > 0 {
-        if let Err(e) = dec.try_seek(Duration::from_millis(from)) {
-            eprintln!("sound: {}: cannot seek to {from} ms: {e}", path.display());
+    let from = from(&dec);
+    if !from.is_zero() {
+        if let Err(e) = dec.try_seek(from) {
+            eprintln!("sound: {}: cannot seek to {} ms: {e}", path.display(), from.as_millis());
         }
     }
     Ok((dec, length))
@@ -794,13 +956,26 @@ impl Voice for FileVoice {
     fn stop(&mut self) {
         self.legs.stop();
     }
+    fn pfl(&mut self, on: bool) {
+        self.legs.pfl.store(on, Ordering::Relaxed);
+    }
     fn heard(&self) -> Heard {
         let frames = self.legs.ctl.played.load(Ordering::Relaxed) / (1_000_000_000 / self.rate.get() as u64);
-        let ms = frames.saturating_sub(self.base) * 1000 / self.rate.get() as u64;
+        let mut frames = frames.saturating_sub(self.base) as i64;
+        if let Some(b) = &self.bent {
+            frames = (frames - b.gate.waited.load(Ordering::Relaxed)).max(0) + b.ahead.load(Ordering::Relaxed);
+        }
+        let ms = frames.max(0) as u64 * 1000 / self.rate.get() as u64;
         Heard { position: Some(self.from + ms), length: self.length, ended: self.legs.ctl.ended() }
     }
     fn follow(&mut self, next: Option<(&Path, u64, f32)>, at: Option<u64>, fade: u64) -> Result<bool, String> {
-        let frames = |ms: u64| ms * self.rate.get() as u64 / 1000;
+        let at = match at {
+            Some(ms) if next.is_some() => match self.frame_of(ms) {
+                Some(f) => Some(f),
+                None => return Ok(false), // still at another song's tempo there
+            },
+            _ => None,
+        };
         let (told, next) = match next {
             None => (None, None),
             Some((path, from, gain)) => {
@@ -809,8 +984,7 @@ impl Voice for FileVoice {
                 let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
                 let src: Box<dyn Source + Send> =
                     if same { Box::new(dec) } else { Box::new(rodio::source::UniformSourceIterator::new(dec, self.channels, self.rate)) };
-                let at = at.map(|ms| self.base + frames(ms.saturating_sub(self.from)));
-                (Some(Follow { src, at, fade: frames(fade), inside: from > 0 }), Some((from, length)))
+                (Some(Follow { src, at, fade: self.frames(fade), inside: from > 0 }), Some((from, length)))
             }
         };
         self.next = next;
@@ -823,10 +997,14 @@ impl Voice for FileVoice {
             return false;
         }
         self.base = at - 1;
+        self.bent = None;
         if let Some((from, length)) = self.next.take() {
             (self.from, self.length) = (from, length);
         }
         true
+    }
+    fn place(&self, ms: u64) -> Option<Place> {
+        Some(Place { given: self.splice.given.clone(), at: self.frame_of(ms)?, rate: self.rate.get() })
     }
 }
 
@@ -877,6 +1055,9 @@ impl Voice for SpotifyVoice {
         self.legs.stop();
         self.sp.stop_take(self.take);
     }
+    fn pfl(&mut self, on: bool) {
+        self.legs.pfl.store(on, Ordering::Relaxed);
+    }
     fn heard(&self) -> Heard {
         Heard { position: Some(self.position()), length: None, ended: false }
     }
@@ -897,8 +1078,6 @@ pub struct Route {
     pub channel: u32,
     pub outputs: Vec<(String, bool)>,
     pub mono: bool,
-    /// The operator's headphones (#90): what the arena hears can be blended in.
-    pub headphones: bool,
 }
 
 /// A device, opened once for every output on it.
@@ -911,8 +1090,8 @@ struct Dev {
     tried: Option<u64>,
 }
 
-/// The id of the desks' output ([`crate::desks`]): no device of the sound server has it.
-const DESKS: &str = "(desks)";
+/// The id of the desks' output ([`crate::desks`], `{ network = "desks" }`): no device of the sound server has it.
+pub const DESKS: &str = "(desks)";
 
 impl Dev {
     fn new(id: &str) -> Dev {
@@ -931,9 +1110,8 @@ struct Out {
     told: Option<Health>,
 }
 
-/// The headphones' channel, and the two sides of its blend.
+/// The two sides of the headphones' blend.
 struct Phones {
-    channel: u32,
     /// What is listened to.
     own: Arc<Knob>,
     /// What the arena hears.
@@ -987,7 +1165,7 @@ impl<B: Backend> Speakers<B> {
             devs,
             outs,
             mono: routes.iter().filter(|r| r.mono).map(|r| r.channel).collect(),
-            phones: routes.iter().find(|r| r.headphones).map(|r| Phones { channel: r.channel, own: Knob::new(1.0), arena: Knob::new(0.0) }),
+            phones: routes.iter().any(|r| r.channel == PFL).then(|| Phones { own: Knob::new(1.0), arena: Knob::new(0.0) }),
             desks: None,
             mic: Arc::default(),
             speaks: HashMap::new(),
@@ -1003,14 +1181,12 @@ impl<B: Backend> Speakers<B> {
         }
     }
 
-    /// With the desks as one more output of the headphones, after those of `default.toml`: open while one listens.
+    /// With the desks, for the output that is them, if there is one: open while one listens.
     pub fn with_desks(mut self, desks: Arc<Desks>) -> Speakers<B> {
-        if let Some(channel) = self.phones.as_ref().map(|p| p.channel) {
-            let n = self.outs.range((channel, 0)..=(channel, usize::MAX)).count() + 1;
-            self.devs.push(Dev { output: Output::Off, name: Some("Desks on the network".into()), ..Dev::new(DESKS) });
-            self.outs.insert((channel, n), Out { dev: self.devs.len() - 1, mute: Arc::default(), told: None });
-            self.desks = Some(desks);
+        for d in self.devs.iter_mut().filter(|d| d.id == DESKS) {
+            (d.output, d.name) = (Output::Off, Some("Desks on the network".into()));
         }
+        self.desks = Some(desks);
         self
     }
 
@@ -1026,15 +1202,17 @@ impl<B: Backend> Speakers<B> {
             return;
         }
         for d in 0..self.devs.len() {
-            let arena = self.outs.iter().any(|((c, _), o)| o.dev == d && self.phones.as_ref().is_none_or(|p| p.channel != *c));
+            let arena = self.outs.iter().any(|((c, _), o)| o.dev == d && *c != PFL);
             if !arena || self.devs[d].stream.is_none() || self.speaks.contains_key(&d) {
                 continue;
             }
             let (mouth, id) = (Arc::new(Mouth::default()), self.devs[d].id.clone());
             let id = (id != "default").then_some(id.as_str());
-            let play = self.backend.speak(id, mouth.clone()).inspect_err(|e| {
+            // the desks have one stream, so it is among the music there
+            let play = if self.devs[d].id == DESKS { Err(String::new()) } else { self.backend.speak(id, mouth.clone()) };
+            if let Some(e) = play.as_ref().err().filter(|e| !e.is_empty()) {
                 eprintln!("sound: a voice on {} would go among the music, and be later for it: {e}", self.devs[d].id);
-            });
+            }
             self.speaks.insert(d, Speak { mouth, short: play.is_ok(), play: play.ok(), on: false });
             self.speak(d);
         }
@@ -1066,7 +1244,7 @@ impl<B: Backend> Speakers<B> {
     fn voice(&mut self, channel: u32, src: Box<dyn Source + Send>, ctl: Arc<Ctl>, here: bool) -> Option<Rc<Legs>> {
         let src: Box<dyn Source + Send> = if self.mono.contains(&channel) { Box::new(Mono::new(src)) } else { src };
         let legs = Legs::new(src, ctl, here);
-        let own = self.phones.as_ref().filter(|p| p.channel == channel).map(|p| p.own.clone());
+        let own = self.phones.as_ref().filter(|_| channel == PFL).map(|p| p.own.clone());
         for (_, o) in self.outs.range((channel, 0)..=(channel, usize::MAX)) {
             if let Some(s) = self.devs[o.dev].for_voice(here) {
                 legs.add(o.dev, s, Leg::new(legs.tee.clone(), o.mute.clone(), false).at(own.clone()));
@@ -1076,10 +1254,10 @@ impl<B: Backend> Speakers<B> {
         if lock(&legs.legs).is_empty() {
             return None;
         }
-        if let Some(p) = self.phones.as_ref().filter(|p| p.channel != channel) {
-            for (_, o) in self.outs.range((p.channel, 0)..=(p.channel, usize::MAX)) {
+        if let Some(p) = self.phones.as_ref().filter(|_| channel != PFL) {
+            for (_, o) in self.outs.range((PFL, 0)..=(PFL, usize::MAX)) {
                 if let Some(s) = self.devs[o.dev].for_voice(here) {
-                    legs.add(o.dev, s, Follower::new(legs.tee.clone(), o.mute.clone(), p.arena.clone()));
+                    legs.add(o.dev, s, Follower::new(&legs, o.mute.clone(), p));
                 }
             }
         }
@@ -1094,13 +1272,13 @@ impl<B: Backend> Speakers<B> {
         let Some(stream) = &self.devs[d].stream else { return };
         let may = |l: &Rc<Legs>| self.devs[d].for_voice(l.here).is_some();
         for ((c, _), o) in self.outs.iter().filter(|(_, o)| o.dev == d) {
-            let phones = self.phones.as_ref().filter(|p| p.channel == *c);
+            let phones = self.phones.as_ref().filter(|_| *c == PFL);
             for legs in self.voices.get(c).into_iter().flatten().filter_map(Weak::upgrade).filter(may) {
                 legs.add(d, stream.as_ref(), Leg::new(legs.tee.clone(), o.mute.clone(), true).at(phones.map(|p| p.own.clone())));
             }
             let Some(p) = phones else { continue };
             for legs in self.voices.iter().filter(|(v, _)| *v != c).flat_map(|(_, v)| v).filter_map(Weak::upgrade).filter(may) {
-                legs.add(d, stream.as_ref(), Follower::new(legs.tee.clone(), o.mute.clone(), p.arena.clone()));
+                legs.add(d, stream.as_ref(), Follower::new(&legs, o.mute.clone(), p));
             }
         }
     }
@@ -1128,7 +1306,36 @@ impl<B: Backend> Device for Speakers<B> {
         let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
         let src = Splice::new(Box::new(dec.amplify(gain)), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
-        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None })))
+        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None, bent: None })))
+    }
+
+    fn open_on_beat(
+        &mut self,
+        channel: u32,
+        path: &Path,
+        meet: &Meet,
+        gain: f32,
+        place: Option<Place>,
+        wait: u64,
+    ) -> Result<Option<Box<dyn Voice>>, String> {
+        // A little before it comes in: the stretching needs that for a clean start.
+        let at = |d: &dyn Source| meet.from * u64::from(d.sample_rate().get()) / 1000;
+        let before =
+            |d: &dyn Source| Warp::<Decoder<std::io::BufReader<std::fs::File>>>::before(d.channels().get(), d.sample_rate().get()).min(at(d));
+        let (dec, length) = open_at(path, |d| Duration::from_secs_f64((at(d) - before(d)) as f64 / f64::from(d.sample_rate().get())))?;
+        let (channels, rate, lead) = (dec.channels(), dec.sample_rate(), before(&dec));
+        let frames = |ms: u32| u64::from(ms) * u64::from(rate.get()) / 1000;
+        let knots: Vec<Knot> = meet.knots.iter().map(|(heard, song)| Knot { heard: frames(*heard), song: frames(*song) }).collect();
+        let own = knots.last().map_or(0, |k| k.song as i64 - k.heard as i64);
+        let song = Warp::new(dec.amplify(gain), channels.get(), rate.get(), lead, knots);
+        let (ahead, gate) = (song.ahead(), Arc::<GateCtl>::default());
+        let patience = (wait + 300) * u64::from(rate.get()) / 1000;
+        let song = Gate { song, channels, rate, place, ctl: gate.clone(), patience, waited: 0, left: 0 };
+        let splice = Arc::<SpliceCtl>::default();
+        let src = Splice::new(Box::new(song), splice.clone());
+        let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
+        let bent = Some(Bent { gate, ahead, own_from: meet.own_from(), own });
+        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from: meet.from, length, base: 0, next: None, bent })))
     }
 
     #[cfg(feature = "spotify")]
@@ -1161,7 +1368,7 @@ impl<B: Backend> Device for Speakers<B> {
     }
 
     fn blend(&mut self, channel: u32, own: f32, arena: f32) {
-        if let Some(p) = self.phones.as_ref().filter(|p| p.channel == channel) {
+        if let Some(p) = self.phones.as_ref().filter(|_| channel == PFL) {
             p.own.set(own);
             p.arena.set(arena);
         }
@@ -1660,8 +1867,36 @@ mod tests {
         Levels { curve: Curve::Linear, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
     }
 
+    /// A source with nothing done to it.
+    struct Plain(SamplesBuffer);
+    impl Iterator for Plain {
+        type Item = Sample;
+        fn next(&mut self) -> Option<Sample> {
+            self.0.next()
+        }
+    }
+    impl Source for Plain {
+        fn current_span_len(&self) -> Option<usize> {
+            None
+        }
+        fn channels(&self) -> ChannelCount {
+            self.0.channels()
+        }
+        fn sample_rate(&self) -> SampleRate {
+            self.0.sample_rate()
+        }
+        fn total_duration(&self) -> Option<Duration> {
+            None
+        }
+    }
+    impl Feed for Plain {
+        fn both(&mut self) -> Option<Both> {
+            self.next().map(|x| (x, x))
+        }
+    }
+
     fn route(channel: u32, outputs: &[(&str, bool)]) -> Route {
-        Route { channel, outputs: outputs.iter().map(|(n, m)| (n.to_string(), *m)).collect(), mono: false, headphones: false }
+        Route { channel, outputs: outputs.iter().map(|(n, m)| (n.to_string(), *m)).collect(), mono: false }
     }
 
     fn states(h: &[(u32, usize, Health)]) -> Vec<(u32, usize, &'static str)> {
@@ -1710,9 +1945,9 @@ mod tests {
     /// What the arena's output plays of a 2 s song while the headphones read `reads` frames for each 100 of the arena's.
     fn arena_while(reads: usize) -> (Vec<f32>, Vec<f32>) {
         let fake = Fake::with(&["usb", "jack"]);
-        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), Route { headphones: true, ..route(9, &[("jack", false)]) }]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[("jack", false)])]);
         s.check(0);
-        s.blend(9, 0.0, 1.0);
+        s.blend(PFL, 0.0, 1.0);
         let f = wav(16_000);
         let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
         v.levels(&full());
@@ -1748,7 +1983,7 @@ mod tests {
     #[test]
     fn the_headphones_blend_what_is_listened_to_with_the_arena() {
         let fake = Fake::with(&["usb", "jack"]);
-        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), Route { headphones: true, ..route(9, &[("jack", false)]) }]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[("jack", false)])]);
         s.check(0);
         let f = wav(16_000);
         let mut a = s.open(1, f.path(), 1000, 1.0).unwrap().unwrap();
@@ -1762,12 +1997,12 @@ mod tests {
             fake.pull("jack", 200)
         };
         assert!(turn(10).iter().all(|x| *x == 0.0), "the arena is not in them until it is asked for");
-        let mut p = s.open(9, f.path(), 0, 1.0).unwrap().unwrap();
+        let mut p = s.open(PFL, f.path(), 0, 1.0).unwrap().unwrap();
         p.levels(&full());
         assert_eq!(fake.sources("usb").len(), 1, "what is listened to is not on the arena's output");
         let alone = turn(2)[0];
         assert!(near(alone, at(200)), "{alone}");
-        s.blend(9, 0.0, 0.5);
+        s.blend(PFL, 0.0, 0.5);
         let x = turn(8)[0];
         assert!(x > 0.4 && x < 0.6, "the arena at half, and nothing of the preview: {x}");
         // a new song of the arena comes there as well, and the output that comes back has them all
@@ -1789,13 +2024,85 @@ mod tests {
         assert!(s.open(1, f.path(), 0, 1.0).unwrap().is_none(), "the headphones are no output of the arena");
     }
 
+    /// Requirements: RP-133. PFL as on a desk: before the fader, the duck, the master and a fade, with the song's own level;
+    /// together with the arena's blend it is one sound, from one place in the song.
+    #[test]
+    fn a_lane_with_pfl_is_in_the_headphones_before_its_fader() {
+        let fake = Fake::with(&["usb", "jack"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[("jack", false)])]);
+        s.check(0);
+        let f = wav(16_000);
+        let mut a = s.open(1, f.path(), 1000, 1.0).unwrap().unwrap();
+        // the fader down, but not all the way, so that its place in the song is seen; the song itself at half
+        let low = Levels { volume: Move::at(0.25), duck: Move::at(0.5), master: Move::at(0.5), song: Move::at(0.5), ..full() };
+        a.levels(&low);
+        let turn = |n: usize| {
+            let mut got = (Vec::new(), Vec::new());
+            for _ in 0..n {
+                got = (fake.pull("usb", 200), fake.pull("jack", 200));
+            }
+            (got.0[0], got.1[0])
+        };
+        assert_eq!(turn(20).1, 0.0, "not before it is asked for");
+        a.pfl(true);
+        let (arena, ear) = turn(10);
+        let song = arena * 32.0; // 0.25 × 0.5 × 0.5 × 0.5
+        assert!(ear > 0.4 && near(ear, (song - 0.048) * 0.5) || (ear - song * 0.5).abs() < 0.06, "at the song's own level: {ear} of {song}");
+        // the arena mixed in as well: 1.0 of the one and 1.0 of the other are their sum, frame by frame
+        let one = ear / song;
+        s.blend(PFL, 1.0, 1.0);
+        let (arena, both) = turn(10);
+        assert!((both / (arena * 32.0) - one * (1.0 + 1.0 / 16.0)).abs() < 0.03, "{both} {arena}");
+        s.blend(PFL, 1.0, 0.0);
+        // it fades out for the arena, over 2 s: whole in the headphones, until it is over
+        a.levels(&Levels { fade: Move { from: 1.0, to: 0.0, ms: 2_000 }, ..low });
+        let (arena, ear) = turn(20);
+        assert!(ear > 0.4 && arena > 0.0, "{ear}");
+        a.pfl(false);
+        assert_eq!(turn(20).1, 0.0);
+    }
+
+    /// Requirements: RP-133. Nothing clicks when a song pauses or stops under PFL: its last moment is a short ramp.
+    #[test]
+    fn before_the_fader_a_song_starts_and_stops_without_a_click() {
+        let mut g = Gain::default();
+        let go = |fade: Move, n: usize, g: &mut Gain| {
+            g.set(&Levels { fade, volume: Move::at(0.0), ..full() }, 1000);
+            (0..n).map(|_| (g.before(), g.frame()).0).collect::<Vec<_>>()
+        };
+        let mut all = go(Move { from: 0.0, to: 1.0, ms: 100 }, 200, &mut g);
+        assert_eq!(all[150], 1.0);
+        let out = go(Move { from: 1.0, to: 0.0, ms: 100 }, 101, &mut g);
+        assert_eq!((out[50], *out.last().unwrap()), (1.0, 0.0), "whole until the end");
+        all.extend(out);
+        all.extend(go(Move { from: 0.0, to: 1.0, ms: 0 }, 50, &mut g));
+        assert_eq!(all.last(), Some(&1.0), "and again after a pause");
+        let step = all.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        assert!(step <= 1.01 / DECLICK_MS as f32, "{step}");
+    }
+
+    /// Requirements: RP-128. The desk is an output of the arena as well, when `default.toml` says so.
+    #[test]
+    fn the_desks_can_hear_a_channel_of_the_arena() {
+        let fake = Fake::with(&["usb"]);
+        let desks: Arc<Desks> = Arc::default();
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false), (DESKS, false)])]).with_desks(desks.clone());
+        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (1, 2, "off")]);
+        let _here = desks.join(|_| ());
+        assert_eq!(states(&s.check(10)), [(1, 2, "ok")]);
+        let tone = || Box::new(Tone::new()) as Box<dyn Source + Send>;
+        assert_eq!(lock(&s.voice(1, tone(), Arc::default(), false).unwrap().legs).len(), 2);
+        // Spotify never leaves the server, wherever the desks sit
+        assert_eq!(lock(&s.voice(1, tone(), Arc::default(), true).unwrap().legs).len(), 1);
+    }
+
     /// Requirements: RP-130, RP-131.
     #[test]
     fn the_voice_is_on_each_output_of_its_channel_only_while_someone_talks() {
         let fake = Fake::with(&["usb", "jack", "ears"]);
         lock(&fake.0).short = vec!["usb".into(), "ears".into()];
         let mic: Arc<Mic> = Arc::default();
-        let routes = [route(1, &[("usb", false), ("jack", true)]), Route { headphones: true, ..route(9, &[("ears", false)]) }];
+        let routes = [route(1, &[("usb", false), ("jack", true)]), route(PFL, &[("ears", false)])];
         let mut s = Speakers::new(fake.clone(), &routes).with_mic(mic.clone());
         s.check(0);
         let spoken = || lock(&fake.0).spoken.iter().filter_map(|(id, m)| Some((id.clone(), m.upgrade()?))).collect::<Vec<_>>();
@@ -1851,19 +2158,18 @@ mod tests {
     fn the_desks_are_an_output_of_the_headphones_while_one_listens() {
         let fake = Fake::with(&["usb"]);
         let desks: Arc<Desks> = Arc::default();
-        let mut s =
-            Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), Route { headphones: true, ..route(9, &[]) }]).with_desks(desks.clone());
-        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (9, 1, "off")]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)]), route(PFL, &[(DESKS, false)])]).with_desks(desks.clone());
+        assert_eq!(states(&s.check(0)), [(1, 1, "ok"), (PFL, 1, "off")]);
         let f = wav(160_000);
-        assert!(s.open(9, f.path(), 0, 1.0).unwrap().is_none(), "nobody listens");
+        assert!(s.open(PFL, f.path(), 0, 1.0).unwrap().is_none(), "nobody listens");
         let got = Arc::new(AtomicU32::new(0));
         let g = got.clone();
         let here = desks.join(move |_| {
             g.fetch_add(1, Ordering::Relaxed);
         });
-        assert_eq!(states(&s.check(10)), [(9, 1, "ok")]);
+        assert_eq!(states(&s.check(10)), [(PFL, 1, "ok")]);
         assert_eq!(fake.opened("(desks)"), 0, "it is no device of the sound server");
-        let mut p = s.open(9, f.path(), 0, 1.0).unwrap().unwrap();
+        let mut p = s.open(PFL, f.path(), 0, 1.0).unwrap().unwrap();
         p.levels(&full());
         std::thread::sleep(Duration::from_millis(300));
         assert!(p.heard().position.unwrap() >= 200, "it plays by the desks' own clock: {:?}", p.heard().position);
@@ -1879,12 +2185,12 @@ mod tests {
         assert_eq!(legs(s.voice(1, tone(), Arc::default(), false)), 2);
         let spotify = s.voice(1, tone(), Arc::default(), true).unwrap();
         assert_eq!(lock(&spotify.legs).len(), 1);
-        assert_eq!(legs(s.voice(9, tone(), Arc::default(), true)), 0);
+        assert_eq!(legs(s.voice(PFL, tone(), Arc::default(), true)), 0);
         // it goes, and another comes: still not for Spotify
         drop(here);
-        assert_eq!(states(&s.check(20)), [(9, 1, "off")]);
+        assert_eq!(states(&s.check(20)), [(PFL, 1, "off")]);
         let _again = desks.join(|_| ());
-        assert_eq!(states(&s.check(30)), [(9, 1, "ok")]);
+        assert_eq!(states(&s.check(30)), [(PFL, 1, "ok")]);
         assert_eq!(lock(&spotify.legs).len(), 1);
     }
 
@@ -2006,7 +2312,7 @@ mod tests {
     #[test]
     fn the_tee_gives_every_leg_the_same_samples() {
         let samples: Vec<f32> = (0..20_000).map(|i| i as f32).collect();
-        let tee = Tee::new(Box::new(SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), samples)));
+        let tee = Tee::new(Box::new(Plain(SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), samples))));
         let mute = Arc::new(AtomicBool::new(false));
         let mut a = Leg::new(tee.clone(), mute.clone(), false);
         let mut b = Leg::new(tee.clone(), mute.clone(), false);
@@ -2113,6 +2419,205 @@ mod tests {
         }
         frames(&fake, 100);
         assert!(v.switched() && v.heard().ended);
+    }
+
+    /// A stereo WAV at `rate` of a click on every beat (ms) over a soft tone.
+    fn clicks(rate: u32, beats: &[u32], ms: u32) -> tempfile::NamedTempFile {
+        let n = ms as usize * rate as usize / 1000;
+        let mut x: Vec<f32> = (0..n).map(|i| (i as f32 / rate as f32 * 220.0 * std::f32::consts::TAU).sin() * 0.02).collect();
+        for b in beats {
+            let at = *b as usize * rate as usize / 1000;
+            for k in 0..(rate as usize / 100).min(n.saturating_sub(at)) {
+                x[at + k] += 0.7 * (1.0 - k as f32 * 100.0 / rate as f32) * if k % 8 < 4 { 1.0 } else { -1.0 };
+            }
+        }
+        let both: Vec<f32> = x.iter().flat_map(|v| [*v, *v]).collect();
+        let f = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+        std::fs::write(f.path(), wav_of(&both, rate)).unwrap();
+        f
+    }
+
+    /// Requirements: RP-138.
+    #[test]
+    fn a_song_comes_in_on_the_beat_of_another() {
+        const RATE: u32 = 48_000;
+        let even = |first: u32, step: u32, ms: u32| crate::grid::Grid { beats: (first..ms).step_by(step as usize).collect(), every: 1, first: 0 };
+        let (ga, gb) = (even(200, 500, 20_000), even(130, 480, 30_000));
+        let (a, b) = (clicks(RATE, &ga.beats, 20_000), clicks(RATE, &gb.beats, 30_000));
+        let goes = crate::grid::Goes { grid: &ga, out: 20_000, earliest: 3_000, at_end: false };
+        let meet = crate::grid::meet(goes, crate::grid::Comes { grid: &gb, from: 1_000, end: 30_000 }, 8).unwrap();
+        // The song that goes on another device: the two are heard apart, taken in turns as by the sound server.
+        let fake = Fake::with(&["one", "two"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("one", false)]), route(2, &[("two", false)])]);
+        s.check(0);
+        let mut va = s.open(1, a.path(), 0, 1.0).unwrap().unwrap();
+        va.levels(&full());
+        let take = |ms: usize| -> Vec<(f32, f32)> {
+            let mut out = Vec::new();
+            for _ in 0..ms * 48 / 64 {
+                let one = fake.pull("one", 128);
+                let two = if lock(&fake.stream("two").srcs).is_empty() { vec![0.0; 128] } else { fake.pull("two", 128) };
+                out.extend(one.chunks(2).zip(two.chunks(2)).map(|(a, b)| (a[0], b[0])));
+            }
+            out
+        };
+        let mut heard = take(2_800);
+        let mut vb = s.open_on_beat(2, b.path(), &meet, 1.0, va.place(meet.at), 400).unwrap().unwrap();
+        vb.levels(&full());
+        assert_eq!(vb.heard().position, Some(meet.from), "it waits there");
+        heard.extend(take(12_000));
+        let hits = |side: fn(&(f32, f32)) -> f32| {
+            let mut at: Vec<f64> = Vec::new();
+            for (i, x) in heard.iter().enumerate() {
+                let ms = i as f64 * 1000.0 / RATE as f64;
+                if side(x).abs() > 0.3 && at.last().is_none_or(|l| ms - l > 100.0) {
+                    at.push(ms);
+                }
+            }
+            at
+        };
+        let (one, two) = (hits(|x| x.0), hits(|x| x.1));
+        assert!((two[0] - meet.at as f64).abs() < 12.0, "{two:?}");
+        for k in 0..=8 {
+            let near = one.iter().map(|x| (x - two[k]).abs()).fold(f64::MAX, f64::min);
+            assert!(near < 3.0, "beat {k} is {near} ms off");
+        }
+        // Later it goes at its own tempo, and says where it is.
+        let late = &two[18..];
+        assert!(late.windows(2).all(|w| (w[1] - w[0] - 480.0).abs() < 0.1), "{late:?}");
+        let beat = late[late.len() - 1];
+        let last = gb.beats[gb.from(meet.from) + two.len() - 1] as f64;
+        let is = vb.heard().position.unwrap() as f64;
+        assert!((is - (last + 14_800.0 - beat)).abs() < 3.0, "{is}");
+        // From there on another can follow it at the exact moment; not where it was at the other's tempo.
+        assert!(!vb.follow(Some((a.path(), 0, 1.0)), Some(meet.from + 1_000), 0).unwrap());
+        let out = is as u64 + 1_000;
+        assert!(vb.follow(Some((a.path(), 0, 1.0)), Some(out), 0).unwrap());
+        take(1_500);
+        assert!(vb.switched());
+        let ms = vb.heard().position.unwrap();
+        assert!((497..=503).contains(&ms), "{ms}");
+    }
+
+    /// Hand-overs between the songs of a folder (`KIT=…`): how far each hit of the song that comes in is from the beat of the one that
+    /// goes, ms.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn measure_the_beats_of_hand_overs() {
+        let mut files: Vec<_> =
+            std::fs::read_dir(std::env::var("KIT").unwrap()).unwrap().map(|f| f.unwrap().path()).filter(|p| p.is_file()).collect();
+        files.sort();
+        let songs: Vec<_> = std::thread::scope(|s| {
+            let all: Vec<_> = files.iter().map(|f| s.spawn(move || crate::loudness::measure(f, None).ok().map(|m| (f, m.2)))).collect();
+            all.into_iter().filter_map(|t| t.join().unwrap()).filter_map(|(f, g)| Some((f, g?))).collect()
+        });
+        let name = |p: &Path| p.file_stem().unwrap().to_string_lossy().chars().take(14).collect::<String>();
+        let pairs: Vec<_> = songs.iter().flat_map(|a| songs.iter().filter(move |b| b.0 != a.0).map(move |b| (a, b))).collect();
+        let one_of = |i: usize| {
+            for ((a, ga), (b, gb)) in pairs.iter().skip(i).step_by(6) {
+                let end = |g: &crate::grid::Grid| u64::from(*g.beats.last().unwrap());
+                let goes = crate::grid::Goes { grid: ga, out: end(ga), earliest: 0, at_end: true };
+                let Ok(meet) = crate::grid::meet(goes, crate::grid::Comes { grid: gb, from: 0, end: end(gb) }, 16) else { continue };
+                if std::env::var("ONLY").is_ok_and(|o| !format!("{}>{}", name(a), name(b)).contains(&o)) {
+                    continue;
+                }
+                let fake = Fake::with(&["one", "two"]);
+                let mut s = Speakers::new(fake.clone(), &[route(1, &[("one", false)]), route(2, &[("two", false)])]);
+                s.check(0);
+                let from = meet.at - 1_000;
+                let mut va = s.open(1, a, from, 1.0).unwrap().unwrap();
+                va.levels(&full());
+                let mut vb = s.open_on_beat(2, b, &meet, 1.0, va.place(meet.at), 1_000).unwrap().unwrap();
+                vb.levels(&full());
+                let rate = lock(&fake.stream("two").srcs)[0].src.sample_rate().get();
+                let ms = 1_000 + meet.fade + 20_000;
+                let mut out = Vec::new();
+                for _ in 0..ms * u64::from(rate) / 1000 / 64 {
+                    fake.pull("one", 128);
+                    out.extend(fake.pull("two", 128));
+                }
+                // how the loudness rises, by the ms, in what is heard and in the file
+                let rises = |x: &[f32]| -> Vec<f32> {
+                    let ms = rate as usize / 1000 * 2;
+                    let loud: Vec<f32> =
+                        x.chunks(ms).map(|c| (c.windows(3).map(|w| (w[2] - w[0]).abs()).sum::<f32>() / ms as f32 + 1e-5).ln()).collect();
+                    (0..loud.len()).map(|i| (loud[i] - loud[i.saturating_sub(3)]).max(0.0)).collect()
+                };
+                let whole: Vec<f32> = open_file(b, 0).unwrap().0.take((meet.own_from() as usize + 2_000) * rate as usize / 1000 * 2).collect();
+                let (heard, file) = (rises(&out), rises(&whole));
+                // each beat of the overlap: how far what is around it was moved, against where it should be
+                let mut off: Vec<i64> = Vec::new();
+                for k in meet.knots.iter().filter(|k| u64::from(k.0) <= meet.fade) {
+                    let (h, f) = (1_000 + i64::from(k.0), meet.from as i64 + i64::from(k.1));
+                    let like = |lag: i64| -> f32 {
+                        let at = |v: &[f32], i: i64| usize::try_from(i).ok().and_then(|i| v.get(i)).copied().unwrap_or(0.0);
+                        (-60..60).map(|d| at(&heard, h + d + lag) * at(&file, f + d)).sum()
+                    };
+                    let best = (-150..=150).max_by(|a, b| like(*a).total_cmp(&like(*b))).unwrap();
+                    // A beat without a hit, or with another sound there, says nothing.
+                    let power = |v: &[f32], i: i64| (-60..60).map(|d| v.get((i + d).max(0) as usize).map_or(0.0, |x| x * x)).sum::<f32>();
+                    if like(best) > 0.7 * (power(&heard, h + best) * power(&file, f)).sqrt().max(1.0) {
+                        off.push(best);
+                    }
+                }
+                off.sort_by_key(|x| x.abs());
+                let (n, last) = (off.len(), meet.knots.iter().rfind(|k| u64::from(k.0) <= meet.fade).unwrap());
+                let speed = f64::from(last.1) / f64::from(last.0);
+                println!("{} > {}: speed {speed:.3}, {n} beats, {off:?}", name(a), name(b));
+            }
+        };
+        std::thread::scope(|s| {
+            (0..6).for_each(|i| {
+                drop(s.spawn({
+                    let one_of = &one_of;
+                    move || one_of(i)
+                }))
+            })
+        });
+    }
+
+    /// Stereo samples as a WAV file.
+    fn wav_of(x: &[f32], rate: u32) -> Vec<u8> {
+        let data = (x.len() * 2) as u32;
+        let mut b = Vec::with_capacity(x.len() * 2 + 44);
+        b.extend(b"RIFF");
+        b.extend((36 + data).to_le_bytes());
+        b.extend(b"WAVEfmt ");
+        b.extend(16u32.to_le_bytes());
+        b.extend([1, 0, 2, 0]);
+        b.extend(rate.to_le_bytes());
+        b.extend((rate * 4).to_le_bytes());
+        b.extend([4, 0, 16, 0]);
+        b.extend(b"data");
+        b.extend(data.to_le_bytes());
+        x.iter().for_each(|v| b.extend(((v * 32_000.0) as i16).to_le_bytes()));
+        b
+    }
+
+    /// Requirements: RP-138.
+    #[test]
+    fn a_song_told_late_falls_in_and_one_whose_other_is_gone_starts_by_itself() {
+        let (a, b) = (clicks(48_000, &[], 10_000), clicks(48_000, &[1_000, 1_500, 2_000, 2_500, 3_000], 10_000));
+        let meet = Meet { at: 2_000, from: 1_000, fade: 1_000, knots: vec![(0, 0), (500, 500), (1_000, 1_000)] };
+        for (heard, gone) in [(2_100, false), (1_500, true)] {
+            let fake = Fake::with(&["one"]);
+            let mut s = Speakers::new(fake.clone(), &[route(1, &[("one", false)])]);
+            s.check(0);
+            let mut va = s.open(1, a.path(), 0, 1.0).unwrap().unwrap();
+            va.levels(&full());
+            fake.pull("one", heard * 96);
+            let place = va.place(meet.at);
+            if gone {
+                va.stop();
+            }
+            let mut vb = s.open_on_beat(1, b.path(), &meet, 1.0, place, 400).unwrap().unwrap();
+            vb.levels(&full());
+            (0..750).for_each(|_| drop(fake.pull("one", 128))); // 1 s
+            // Late: 100 ms further in at once. Gone: after 700 ms at the latest.
+            let want = if gone { 1_300 } else { 2_100 };
+            let ms = vb.heard().position.unwrap();
+            assert!(ms.abs_diff(want) < 5, "{ms}");
+        }
     }
 
     /// A cut between two parts of real files, to a file of samples: how exact it is, by `PUCKSPIN_CUT="a.mp3 10090 b.flac 15150 out.f32"`.

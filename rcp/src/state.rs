@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Audio, Core, Cue, Curve, Lane, Points};
 use crate::game::{Adapters, DataAdapter, Game, GameTime, OVR, TimeAdapter};
-use crate::line::{Addr, MatchOp, MixerProp, Piece};
+use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
 
 /// The format of the files; a file says which one it has.
@@ -69,6 +69,12 @@ pub struct SavedLane {
     pub shuffle: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<bool>,
+    /// The lane it hands over to (#220), as [`crate::line::Then::json`] writes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<serde_json::Value>,
+    /// The lanes a press of it starts too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
     #[serde(default)]
     pub cued: Option<SavedCue>,
     /// What waits behind the cue. Files from before the lane model call it `queue`.
@@ -141,12 +147,16 @@ pub struct Show {
     pub match_: SavedMatch,
 }
 
+/// The headphones: how much of the arena is in them, and how loud they are.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedPfl {
+    pub blend: f64,
+    pub mastervolume: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedMixer {
     pub mastervolume: f64,
-    /// The headphones' channel alone (#90): how much of the arena is in them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blend: Option<f64>,
     pub duck: f64,
     pub curve: String,
     /// LUFS; None: off.
@@ -175,6 +185,9 @@ pub struct State {
     pub base: String,
     #[serde(default)]
     pub mixer: BTreeMap<u32, SavedMixer>,
+    /// The headphones' levels (#215).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pfl: Option<SavedPfl>,
     /// What feeds the game time and the match data (#191); not in sessions. A file without: as at the first start,
     /// what `default.toml` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -266,6 +279,8 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         looping: Some(l.looping),
         shuffle: l.shuffle.then_some(true),
         hold: l.hold.then_some(true),
+        then: l.then.map(|t| t.json()),
+        with: l.with.iter().map(Addr::to_string).collect(),
         volume: l.volume,
         cued,
         waiting,
@@ -283,20 +298,8 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
 }
 
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
-    core.channels
-        .iter()
-        .map(|(c, ch)| {
-            (
-                *c,
-                SavedMixer {
-                    mastervolume: ch.master,
-                    duck: core.duck_kept(*c),
-                    curve: ch.curve.name().into(),
-                    loudness: ch.loudness,
-                    blend: ch.headphones.then_some(ch.blend),
-                },
-            )
-        })
+    core.arena()
+        .map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: core.duck_kept(*c), curve: ch.curve.name().into(), loudness: ch.loudness }))
         .collect()
 }
 
@@ -316,7 +319,7 @@ pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
     for (c, lanes) in &show.lanes {
-        let Some(ch) = core.channels.get_mut(c).filter(|c| !c.headphones) else { continue };
+        let Some(ch) = core.channels.get_mut(c).filter(|_| *c != PFL) else { continue };
         ch.lanes = lanes
             .iter()
             .map(|(n, s)| {
@@ -327,6 +330,8 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 l.looping = s.looping.unwrap_or(old);
                 l.shuffle = s.shuffle.unwrap_or(false);
                 l.hold = s.hold.unwrap_or(false);
+                l.then = s.then.as_ref().and_then(crate::line::Then::read);
+                l.with = s.with.iter().filter_map(|a| crate::line::parse_addr(a)).collect();
                 l.volume = s.volume.clamp(0.0, 2.0);
                 l.bg = s.cued.as_ref().map(unsave);
                 l.waiting = s.waiting.iter().map(unsave).collect();
@@ -345,6 +350,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
             })
             .collect();
     }
+    core.drop_links();
     core.begin_rounds();
     // The first Spotify cue is the one held ready.
     let first = core
@@ -354,7 +360,9 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
         .find(|(_, l)| l.bg.as_ref().is_some_and(|b| core.streams_here(&b.clip)))
         .map(|(a, _)| a);
     core.hot = first;
-    lane_levels(core)
+    let mut audio = core.trim_pfl();
+    audio.extend(lane_levels(core));
+    audio
 }
 
 fn lane_levels(core: &Core) -> Vec<Audio> {
@@ -378,6 +386,20 @@ pub fn apply_gains(core: &mut Core, gains: &BTreeMap<String, f64>) -> Vec<Audio>
     core.gains.iter().map(|(clip, g)| Audio::Gain { clip: clip.clone(), db: Some(*g) }).collect()
 }
 
+pub fn pfl(core: &Core) -> Option<SavedPfl> {
+    core.channels.get(&PFL).map(|c| SavedPfl { blend: c.blend, mastervolume: c.master })
+}
+
+/// The headphones' levels: the saved ones, else those of `default.toml`.
+pub fn apply_pfl(core: &mut Core, saved: Option<SavedPfl>) -> Vec<Audio> {
+    let Some(ch) = core.channels.get_mut(&PFL) else { return Vec::new() };
+    if let Some(s) = saved {
+        (ch.blend, ch.master) = (s.blend.clamp(0.0, 1.0), s.mastervolume.clamp(0.0, 2.0));
+    }
+    let level = |prop, level| Audio::Level { target: Addr { channel: PFL, layer: None }, prop, level, ms: 0 };
+    vec![level(MixerProp::MasterVolume, ch.master), level(MixerProp::Blend, ch.blend)]
+}
+
 /// Put the saved mixer in the core; gives the audio instructions for it.
 pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Audio> {
     let mut audio = Vec::new();
@@ -392,10 +414,6 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
         audio.push(Audio::Loudness { channel: *c, target: ch.loudness });
         audio.push(Audio::Level { target, prop: MixerProp::MasterVolume, level: ch.master, ms: 0 });
         audio.push(Audio::Level { target, prop: MixerProp::Duck, level: ch.duck, ms: 0 });
-        if let Some(b) = m.blend.filter(|_| ch.headphones) {
-            ch.blend = b.clamp(0.0, 1.0);
-            audio.push(Audio::Level { target, prop: MixerProp::Blend, level: ch.blend, ms: 0 });
-        }
     }
     audio
 }
@@ -863,6 +881,7 @@ mod tests {
             session: Some("Final".into()),
             base: String::new(),
             mixer: mixer(&c),
+            pfl: Some(SavedPfl { blend: 0.4, mastervolume: 0.5 }),
             adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
             ovr: None,
             points: BTreeMap::new(),

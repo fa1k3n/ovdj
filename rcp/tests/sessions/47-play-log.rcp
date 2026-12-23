@@ -2,8 +2,7 @@
 # Every song the arena hears in a live session is logged and exported (#232), background music too; a private session
 # logs nothing.
 setup standard
-channel 3
-headphones 3
+pfl
 media goals/a 100000
 media pause/p 200000
 > PLAYLOG
@@ -19,9 +18,9 @@ media pause/p 200000
 @ +5000
 >> STOP 1-20 MIX 0
 # Only in the headphones: not logged.
->> PLAY 3-10 goals/a
+>> PLAY PFL goals/a
 @ +3000
->> STOP 3-10
+>> CLEAR PFL
 > PLAYLOG GAMES
 < 201 PLAYLOG OK
 < [{"game":1,"time":"1970-01-01T00:00:00.000+00:00","plays":2,"home":"Norrvik","away":"Hamnstad"}]

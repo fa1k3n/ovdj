@@ -27,7 +27,7 @@ struct Voice {
 
 impl Voice {
     fn at(&self, now: u64) -> u64 {
-        self.from + self.holds.map_or(now, |h| h.min(now)) - self.since
+        self.from + self.holds.map_or(now, |h| h.min(now)).saturating_sub(self.since)
     }
 }
 
@@ -43,6 +43,8 @@ pub struct Watch {
     volumes: BTreeMap<Addr, f64>,
     /// The channels whose last output went away.
     down: BTreeSet<u32>,
+    /// The lanes that are in the headphones as well.
+    pfl: BTreeSet<Addr>,
     /// What went wrong as it was followed.
     wrong: Option<String>,
 }
@@ -59,13 +61,14 @@ impl Watch {
             voices: BTreeMap::new(),
             volumes: BTreeMap::new(),
             down: BTreeSet::new(),
+            pfl: BTreeSet::new(),
             wrong: None,
         };
         let out = hub.line(id, "SUBSCRIBE STATE", now);
         w.state = out.lines.iter().rfind(|(i, _)| *i == id).and_then(|(_, l)| serde_json::from_str(l).ok()).map(whole).expect("the state");
         w.positions(now);
         let chs = w.state["channels"].as_object().into_iter().flatten();
-        w.down = chs.filter(|(_, ch)| silent(&ch["outputs"])).filter_map(|(c, _)| c.parse().ok()).collect();
+        w.down = chs.filter(|(_, ch)| silent(&ch["outputs"])).filter_map(|(c, _)| number(c)).collect();
         told.iter().for_each(|a| w.hear(a, now));
         w
     }
@@ -85,12 +88,19 @@ impl Watch {
     }
 
     fn hear(&mut self, a: &Audio, now: u64) {
+        // The lane that goes is over also when the other has no output to come in on.
+        if let Audio::Match { after, .. } = a {
+            self.voices.remove(after);
+        }
         let away = |a: &Addr| self.down.contains(&a.channel);
         match a {
             // Nothing sounds without an output; what plays is started when one is back.
-            Audio::Start { lane, .. } | Audio::Resume { lane, .. } if away(lane) => {}
+            Audio::Start { lane, .. } | Audio::Resume { lane, .. } | Audio::Match { lane, .. } if away(lane) => {}
             Audio::Start { lane, clip, from, .. } => {
                 self.voices.insert(*lane, Voice { clip: clip.clone(), from: *from, since: now, holds: None });
+            }
+            Audio::Match { lane, clip, wait, meet, .. } => {
+                self.voices.insert(*lane, Voice { clip: clip.clone(), from: meet.from, since: now + wait, holds: None });
             }
             Audio::Stop { lane, .. } => {
                 self.voices.remove(lane);
@@ -109,6 +119,13 @@ impl Watch {
             },
             Audio::Level { target, prop: MixerProp::Volume, level, .. } => {
                 self.volumes.insert(*target, *level);
+            }
+            Audio::Pfl { lane, on } => {
+                if *on {
+                    self.pfl.insert(*lane)
+                } else {
+                    self.pfl.remove(lane)
+                };
             }
             Audio::Rename { clip, to } => {
                 for v in self.voices.values_mut().filter(|v| v.clip == *clip) {
@@ -160,12 +177,25 @@ impl Watch {
             return;
         }
         // the rest is about a channel or a lane
-        let layer = b["layer"].as_str().unwrap_or("").to_string();
-        let channel = b["channel"].as_u64().map(|c| c.to_string()).or(layer.split_once('-').map(|(c, _)| c.to_string()));
+        let layer = b["layer"].as_str().unwrap_or("").replace("PFL", "PFL-1");
+        if b["property"] == "PFL" {
+            let list = self.state["channels"]["PFL"]["lanes"].as_array_mut().expect("the lanes in the headphones");
+            list.retain(|a| *a != layer.as_str());
+            if b["on"] == true {
+                list.push(layer.into());
+                list.sort_by_key(|a| a.as_str().and_then(crate::line::parse_addr)); // as the state has them
+            }
+            return;
+        }
+        let channel = b["channel"]
+            .as_u64()
+            .map(|c| c.to_string())
+            .or(b["channel"].as_str().map(String::from))
+            .or(layer.split_once('-').map(|(c, _)| c.to_string()));
         let Some(channel) = channel else { return };
         let ch = &mut self.state["channels"][&channel];
         if name == "OUTPUT" {
-            let c = channel.parse().expect("a channel's number");
+            let c = number(&channel).expect("a channel's number");
             if silent(&b["outputs"]) {
                 self.down.insert(c)
             } else {
@@ -210,7 +240,7 @@ impl Watch {
             return;
         }
         if let Some(p) = b["position"].as_u64() {
-            self.at.insert(layer.clone(), (p, now));
+            self.at.insert(layer.clone(), (p, now + b["in"].as_u64().unwrap_or(0)));
         } else if name == "PAUSE" {
             self.wrong = Some("a PAUSE without a position".into());
         }
@@ -248,6 +278,7 @@ impl Watch {
             }
             "PAUSE" if !l["foreground"].is_null() => l["foreground"]["paused"] = true.into(),
             "SEEK" => l["foreground"]["length"] = b["length"].clone(),
+            "BEATS" => put(l, "match", (!b["match"].is_null()).then(|| b["match"].clone())),
             "DELAY" => put(l, "delay", (!b["delay"].is_null()).then(|| true.into())),
             "LOADBG" => l["background"] = if b["clip"].is_null() { Value::Null } else { b.clone() },
             "WAITING" => (l["waiting"], l["played"]) = (b["waiting"].clone(), b["played"].clone()),
@@ -305,7 +336,7 @@ impl Watch {
                 for k in ["foreground", "suspended"] {
                     let Some(is) = l[k]["position"].as_u64() else { continue };
                     let (p, at) = self.at.get(&format!("{c}-{n}")).copied().unwrap_or_default();
-                    let shown = if l[k]["paused"] == true { p } else { p + now - at };
+                    let shown = if l[k]["paused"] == true { p } else { p + now.saturating_sub(at) };
                     let shown = shown.min(l[k]["length"].as_u64().unwrap_or(u64::MAX));
                     if shown != is {
                         return Err(format!("{c}-{n} is at {is} ms, and a screen shows {shown}"));
@@ -318,6 +349,9 @@ impl Watch {
 
     /// The ear against the core.
     fn listen(&mut self, hub: &Hub, now: u64) -> Result<(), String> {
+        if self.pfl != hub.core.pfl {
+            return Err(format!("in the headphones: {:?}, and heard there: {:?}", hub.core.pfl, self.pfl));
+        }
         for (c, ch) in &hub.core.channels {
             if self.down.contains(c) {
                 continue;
@@ -359,13 +393,17 @@ impl Watch {
 }
 
 /// None of a channel's outputs is there: its voices are gone, and come with what the hub says when one is back.
-/// The state with the headphones' channel (#90) among the others: what is told of it is followed as well.
+fn number(channel: &str) -> Option<u32> {
+    crate::line::parse_addr(channel).map(|a| a.channel)
+}
+
+/// The state with the headphones (#215) among the channels, their player as a lane: what is told of them is followed as well.
 fn whole(mut state: Value) -> Value {
-    if let Some(mut h) = state.as_object_mut().and_then(|s| s.remove("headphones")) {
-        let c = h["channel"].to_string();
-        put(&mut h, "channel", None);
-        put(&mut h, "lane", None);
-        state["channels"][c] = h;
+    if let Some(mut h) = state.as_object_mut().and_then(|s| s.remove("pfl")) {
+        let player = h["player"].take();
+        put(&mut h, "player", None);
+        h["layers"] = json!({"1": player});
+        state["channels"]["PFL"] = h;
     }
     state
 }
@@ -403,7 +441,7 @@ pub fn kept(hub: &Hub) -> Value {
 }
 
 /// The settings a lane's JSON leaves out when they are off.
-const LOOK: [&str; 5] = ["color", "icon", "pad", "shuffle", "hold"];
+const LOOK: [&str; 7] = ["color", "icon", "pad", "shuffle", "hold", "then", "with"];
 
 fn keys(v: &Value) -> Vec<String> {
     let mut ks: Vec<String> = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();

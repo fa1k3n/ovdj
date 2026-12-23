@@ -393,8 +393,8 @@ Item {
                       color: !v.up || !earCol.hp.lane ? Rink.ink : !earCol.hp.ok ? Rink.danger : earCol.hp.heard ? Rink.ok : Rink.warn
                       text: !v.up ? qsTr("Not connected to the server") : !earCol.hp.lane ? qsTr("None set up") : earCol.hp.ok ? (earCol.hp.heard ? qsTr("Ready") : qsTr("Nobody hears them yet: turn them on here")) : qsTr("No sound: %1").arg(earCol.hp.error || qsTr("the output does not open")) }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: earCol.hp.lane ? qsTr("Listen to what comes next with the headphones button on a shortcut, a song or a transition, or by holding Headphones on the Stream Deck. The arena hears nothing of it.")
-                                           : qsTr("You can listen to songs before the arena hears them, on this computer or on a second sound output of the server. Give the headphones a channel of their own with headphones = true in default.toml.") }
+                      text: earCol.hp.lane ? qsTr("Turn on the headphones button at the top, or hold Headphones on the Stream Deck: what you press then is heard here, and not in the arena. PFL on a lane lets you hear what it plays before its fader.")
+                                           : qsTr("You can listen to songs before the arena hears them, on this computer or on a second sound output of the server. Give the headphones outputs of their own in default.toml, under [pfl].") }
                 // on this computer, over the network
                 Column {
                     objectName: "listen-panel"
@@ -419,7 +419,9 @@ Item {
                                   kind: AppSettings.listenOutput === modelData.id ? "acc" : ""
                                   onClicked: AppSettings.setListenOutput(modelData.id, modelData.name) } } }
                     Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                          text: qsTr("The server mixes the headphones and sends them here, about a tenth of a second late. Spotify is not sent: its rules do not allow it.") }
+                          text: (DeskSound.hears === "PFL" ? qsTr("The server mixes the headphones and sends them here, about a tenth of a second late.")
+                                                              : qsTr("You hear what channel %1 plays in the arena, about a tenth of a second late.").arg(DeskSound.hears))
+                                + " " + qsTr("Spotify is not sent: its rules do not allow it.") }
                 }
             }
         }

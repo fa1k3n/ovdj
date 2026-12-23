@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 use crate::core::{Audio, Core, Fx, Run};
 use crate::hub::Done;
-use crate::line::Addr;
+use crate::line::{Addr, PFL};
 
 pub const LOG_FILE: &str = "rcp-play-log.txt";
 /// The number and hash of the last entry that is safely on the disk: entries missing at the end are seen by it.
@@ -411,7 +411,7 @@ impl PlayLog {
     /// Whether the plays that are open are the songs that sound, each where it is (the tests, after every step).
     pub fn agrees(&self, core: &Core, now: u64) -> Result<(), String> {
         let mut left: BTreeSet<Addr> = self.open.keys().copied().collect();
-        for (c, ch) in core.channels.iter().filter(|(_, ch)| !ch.headphones) {
+        for (c, ch) in core.channels.iter().filter(|(c, _)| **c != PFL) {
             for (l, lane) in &ch.lanes {
                 let a = Addr { channel: *c, layer: Some(*l) };
                 let Some(fg) = &lane.fg else { continue };
@@ -422,7 +422,7 @@ impl PlayLog {
                     None if running && !self.private => return Err(format!("the play log does not have {a}, which plays")),
                     Some(o) if o.since.is_some() != running => return Err(format!("the play log has {a} heard: {}, it plays: {running}", !running)),
                     Some(o) if running => {
-                        let at = (o.pos + now - o.since.expect("heard")).min(fg.length);
+                        let at = (o.pos + now.saturating_sub(o.since.expect("heard"))).min(fg.length);
                         if at != fg.heard(now) {
                             return Err(format!("the play log has {a} at {at}, it is at {}", fg.heard(now)));
                         }
@@ -438,11 +438,14 @@ impl PlayLog {
     pub fn follow(&mut self, fx: &Fx, core: &Core, about: &dyn Fn() -> Value, now: u64, clock: &Clock) {
         for e in fx.events.iter().filter(|e| matches!(e.name, "PLAY" | "RESUME" | "PAUSE" | "SUSPEND" | "SEEK" | "END")) {
             let Some(a) = e.body.get("layer").and_then(Value::as_str).and_then(crate::line::parse_addr) else { continue };
-            let Some(ch) = core.channels.get(&a.channel).filter(|c| !c.headphones) else { continue };
+            let Some(ch) = core.channels.get(&a.channel).filter(|_| a.channel != PFL) else { continue };
             let position = num(&e.body, "position");
+            let from = now + num(&e.body, "in"); // one that comes in on the beat is told a moment before
             let faded = |stop: bool| {
                 let of = |x: &Audio| match x {
                     Audio::Stop { lane, fade } if stop && *lane == a => Some(*fade),
+                    // It goes over into another beat on beat: heard until that crossfade is over.
+                    Audio::Match { after, wait, meet, .. } if stop && *after == a => Some(wait + meet.fade),
                     Audio::Pause { lane, fade } if !stop && *lane == a => Some(*fade),
                     _ => None,
                 };
@@ -470,7 +473,7 @@ impl PlayLog {
                 "RESUME" if e.body.get("paused") == Some(&true.into()) => {}
                 "RESUME" if self.open.contains_key(&a) => {
                     let o = self.open.get_mut(&a).expect("open");
-                    (o.since, o.pos) = (Some(now), position);
+                    (o.since, o.pos) = (Some(from), position);
                 }
                 _ if self.private => {}
                 // It starts; or it was held in a private session, and goes on in this one.
@@ -505,7 +508,7 @@ impl PlayLog {
                     let n = self.put("play", &at, body);
                     self.ovr = ovr.or(self.ovr.take());
                     let length = e.body.get("length").and_then(Value::as_u64).or(info.map(|i| i.length)).unwrap_or(u64::MAX);
-                    self.open.insert(a, Open { n, heard: 0, since: Some(now), pos: position, length });
+                    self.open.insert(a, Open { n, heard: 0, since: Some(from), pos: position, length });
                 }
             }
         }
@@ -829,6 +832,25 @@ mod tests {
         t.end(37_000, "1-20", "FINISHED", 4_000);
         assert_eq!(t.heard(), [(10_400 + 5_000 + 2_000 + 1_000, "FINISHED".into())]);
         assert_eq!(t.read().entries.len(), 2, "one play");
+    }
+
+    /// Requirements: RP-139.
+    #[test]
+    fn two_songs_that_meet_on_the_beat_are_heard_as_long_as_they_sound() {
+        let mut t = T1::new();
+        let (a, b) = (crate::line::parse_addr("1-20").unwrap(), crate::line::parse_addr("1-60").unwrap());
+        t.play(0, "1-20", "pause/p");
+        // Told at 10 s: the other comes in 300 ms later, over 4 s.
+        let meet = crate::grid::Meet { at: 10_300, from: 500, fade: 4_000, knots: vec![] };
+        let audio = vec![Audio::Match { lane: b, clip: "goals/a".into(), after: a, wait: 300, meet }];
+        let about = t.about.clone();
+        let evs = vec![
+            ("END", json!({"layer": "1-20", "reason": "STOPPED"})),
+            ("PLAY", json!({"layer": "1-60", "clip": "goals/a", "position": 500, "length": 100_000, "in": 300})),
+        ];
+        t.log.follow(&fx(evs, audio), &t.core, &|| about.clone(), 10_000, &clock_());
+        t.end(20_000, "1-60", "STOPPED", 0);
+        assert_eq!(t.heard(), [(14_300, "STOPPED".into()), (9_700, "STOPPED".into())]);
     }
 
     /// Requirements: RP-140.

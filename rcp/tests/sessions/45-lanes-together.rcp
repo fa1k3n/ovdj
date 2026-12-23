@@ -1,0 +1,112 @@
+# Requirements: RP-137
+# #220: one press starts any number of lanes (`LANE SET ch-layer WITH …`), and makes ready the one it hands over to.
+channel 1
+channel 2
+lane 1-20 "Break music" RESUME ON
+lane 1-40 "Drums"
+lane 1-60 "Home goal"
+lane 2-10 "Crowd"
+lane 2-20 "Horn"
+media break/a 60000
+media drums/a 20000
+media goals/a 30000
+media crowd/a 9000
+media horn/a 5000
+>> SUBSCRIBE STATE
+> LANE SET 1-60 WITH 1-40 2-10 2-20 1-20 THEN 1-20 MIX 4000
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"then":{"lane":"1-20","mix":4000},"with":["1-40","2-10","2-20","1-20"]}
+< 101 SESSION
+< {"name":null,"modified":true}
+> LANE SET 1-60 WITH 1-60
+< 403 LANE ERROR
+> LANE SET 1-60 WITH 1-99
+< 401 LANE ERROR
+> LANE SET 1-60 WITH
+< 402 LANE ERROR
+>> LOADBG 1-20 break/a
+>> LOADBG 1-40 drums/a
+>> LOADBG 1-60 goals/a
+>> LOADBG 2-10 crowd/a
+# At once; those on a channel together do not end each other. A lane without a song is said, and the others play.
+> PLAY 1-60
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-60","clip":"goals/a","position":0,"length":30000}
+< 101 PLAY
+< {"layer":"1-40","clip":"drums/a","position":0,"length":20000,"alongside":true}
+< 101 PLAY
+< {"layer":"2-10","clip":"crowd/a","position":0,"length":9000}
+< 101 WARNING
+< {"message":"Horn did not start with Home goal: it has no song to play"}
+# The one it hands over to waits. (Another screen from here on, that hears no events.)
+disconnect
+[desk]
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"break/a"}}
+# A second press starts nothing new, and each lane is stopped by itself.
+> PLAY 1-60
+< 202 PLAY OK
+>> STOP 1-40
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/a"}}
+@ +26000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a"}}
+# A lane of its list that plays already plays on, also under a song that would have covered it.
+>> LANE SET 1-60 THEN OFF WITH 1-20
+>> LOADBG 1-60 goals/a
+>> PLAY 1-60
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a","paused":false,"alongside":true}}
+>> STOP 1-60
+>> STOP 1-20
+# A shortcut without a song of its own starts the others; with nothing to start at all it is 404.
+>> LANE SET 1-60 WITH 1-40 2-10
+>> CLEAR 1-60
+>> LOADBG 1-40 drums/a
+[watcher]
+>> SUBSCRIBE STATE
+> PLAY 1-60
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"1-40","clip":"drums/a","position":0,"length":20000}
+< 101 WARNING
+< {"message":"Crowd did not start with Home goal: it has no song to play"}
+disconnect
+[desk]
+>> STOP 1-40
+> PLAY 1-60
+< 404 PLAY ERROR
+# A song named in the press is that song alone.
+>> LOADBG 1-40 drums/a
+>> PLAY 1-60 goals/a
+> INFO 1-40
+< 201 INFO OK
+<~ {"foreground":null}
+>> STOP 1-60
+# The game type keeps them.
+>> LANE SET 1-60 THEN 1-20 BEAT 16
+> GAMETYPE GET Game
+< 201 GAMETYPE OK
+<= game
+>> LANE SET 1-60 WITH OFF THEN OFF
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null}
+>> GAMETYPE LOAD $game
+> LANE LIST 1
+< 200 LANE OK
+< 1-20 "Break music" RESUME ON AUTO OFF MIX 0 LOOP OFF
+< 1-40 Drums RESUME OFF AUTO OFF MIX 0 LOOP OFF
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF THEN 1-20 BEAT 16 WITH 1-40 2-10
+<
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break","then":{"lane":"1-30","mix":0}}]}
+< 403 GAMETYPE ERROR lane 1-20 ("Break"): "then" is lane 1-30, which the file does not have
+> GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Game","lanes":[{"lane":"1-20","name":"Break","with":["x"]}]}
+< 403 GAMETYPE ERROR lane 1-20 ("Break"): "with" must be a list of lanes like ["1-20"]
