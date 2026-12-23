@@ -25,6 +25,7 @@ use std::time::Duration;
 use ovdj_stretch::{Knot, Warp};
 use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
+use crate::core::Shape;
 use crate::desks::{DeskStream, Desks};
 use crate::grid::Meet;
 use crate::line::PFL;
@@ -166,6 +167,7 @@ struct Follow {
     at: Option<u64>,
     /// The frames of the crossfade before that; 0 is a cut.
     fade: u64,
+    shape: Shape,
     /// It starts inside its file, so its first moment is ramped up.
     inside: bool,
 }
@@ -192,6 +194,8 @@ struct Splice {
     old: Option<Box<dyn Source + Send>>,
     /// The ramp up of `cur`: the frames done and in all; `old` goes down by it.
     ramp: (u64, u64),
+    /// The crossfade's.
+    shape: Shape,
     frames: u64,
     poll: u16,
     buf: Vec<Sample>,
@@ -206,12 +210,13 @@ impl Splice {
 
     fn new(cur: Box<dyn Source + Send>, ctl: Arc<SpliceCtl>) -> Splice {
         let (channels, rate) = (cur.channels(), cur.sample_rate());
-        Splice { cur, channels, rate, ctl, next: None, old: None, ramp: (0, 0), frames: 0, poll: 0, buf: Vec::new(), i: 0 }
+        Splice { cur, channels, rate, ctl, next: None, old: None, ramp: (0, 0), shape: Shape::Smooth, frames: 0, poll: 0, buf: Vec::new(), i: 0 }
     }
 
     fn go_on(&mut self, n: Follow) {
         let old = std::mem::replace(&mut self.cur, n.src);
         self.old = (n.fade > 0).then_some(old);
+        self.shape = n.shape;
         self.ramp = (
             0,
             if n.fade > 0 {
@@ -266,10 +271,16 @@ impl Splice {
         let (done, all) = self.ramp;
         if done < all {
             let t = done as f64 / all as f64;
-            let up = if self.old.is_some() { crate::sound::fade_gain(t) } else { t } as f32;
+            let up = match self.old {
+                // At full at once, but for the click.
+                Some(_) if self.shape == Shape::Cut => done as f64 / (Self::IN_MS * self.rate.get() as u64 / 1000).max(1) as f64,
+                Some(_) => self.shape.gain(t),
+                None => t,
+            }
+            .min(1.0) as f32;
             self.buf.iter_mut().for_each(|x| *x *= up);
             if let Some(old) = &mut self.old {
-                let down = crate::sound::fade_gain(1.0 - t) as f32;
+                let down = self.shape.gain(1.0 - t) as f32;
                 self.buf.iter_mut().for_each(|x| *x += old.next().unwrap_or(0.0) * down);
             }
             self.ramp.0 += 1;
@@ -968,7 +979,7 @@ impl Voice for FileVoice {
         let ms = frames.max(0) as u64 * 1000 / self.rate.get() as u64;
         Heard { position: Some(self.from + ms), length: self.length, ended: self.legs.ctl.ended() }
     }
-    fn follow(&mut self, next: Option<(&Path, u64, f32)>, at: Option<u64>, fade: u64) -> Result<bool, String> {
+    fn follow(&mut self, next: Option<(&Path, u64, f32)>, at: Option<u64>, (fade, shape): (u64, Shape)) -> Result<bool, String> {
         let at = match at {
             Some(ms) if next.is_some() => match self.frame_of(ms) {
                 Some(f) => Some(f),
@@ -984,7 +995,7 @@ impl Voice for FileVoice {
                 let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
                 let src: Box<dyn Source + Send> =
                     if same { Box::new(dec) } else { Box::new(rodio::source::UniformSourceIterator::new(dec, self.channels, self.rate)) };
-                (Some(Follow { src, at, fade: self.frames(fade), inside: from > 0 }), Some((from, length)))
+                (Some(Follow { src, at, fade: self.frames(fade), shape, inside: from > 0 }), Some((from, length)))
             }
         };
         self.next = next;
@@ -1864,7 +1875,15 @@ mod tests {
     }
 
     fn full() -> Levels {
-        Levels { curve: Curve::Linear, fade: Move::at(1.0), volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
+        Levels {
+            curve: Curve::Linear,
+            shape: Shape::Smooth,
+            fade: Move::at(1.0),
+            volume: Move::at(1.0),
+            duck: Move::at(1.0),
+            master: Move::at(1.0),
+            song: Move::at(1.0),
+        }
     }
 
     /// A source with nothing done to it.
@@ -2372,7 +2391,7 @@ mod tests {
         let mut v = playing(&fake, f.path());
         frames(&fake, 1000);
         // At 500 ms (frame 4000) go on from 750 ms (frame 6000).
-        assert!(v.follow(Some((f.path(), 750, 1.0)), Some(500), 0).unwrap());
+        assert!(v.follow(Some((f.path(), 750, 1.0)), Some(500), (0, Shape::Smooth)).unwrap());
         assert!(!v.switched());
         let out = frames(&fake, 4000);
         for (i, x) in out.iter().enumerate() {
@@ -2388,7 +2407,7 @@ mod tests {
         let ms = v.heard().position.unwrap();
         assert!((875..=883).contains(&ms), "where it is in the new song, by the 64 frames it takes at a time: {ms}");
         // Again, from the new song: over a crossfade of 100 ms, ending at 950 ms of it.
-        assert!(v.follow(Some((f.path(), 0, 1.0)), Some(950), 100).unwrap());
+        assert!(v.follow(Some((f.path(), 0, 1.0)), Some(950), (100, Shape::Smooth)).unwrap());
         let out = frames(&fake, 1500);
         // It is past where the new song should start: at once then, from the next 64 frames it takes (frame 5056). Half way,
         // 400 frames in, the old one is at 7456 and the new one at 400, each at 0.707: as loud as either alone.
@@ -2397,12 +2416,12 @@ mod tests {
         assert!((out[56 + 800 + 10] - 810.0).abs() < 1.0, "then the new one alone");
         assert!(v.switched());
         // Called off: the song plays on.
-        assert!(v.follow(Some((f.path(), 0, 1.0)), Some(300), 0).unwrap());
-        assert!(v.follow(None, None, 0).unwrap());
+        assert!(v.follow(Some((f.path(), 0, 1.0)), Some(300), (0, Shape::Smooth)).unwrap());
+        assert!(v.follow(None, None, (0, Shape::Smooth)).unwrap());
         let out = frames(&fake, 3000);
         assert!(out.windows(2).all(|w| (w[1] - w[0] - 1.0).abs() < 1.0), "no jump");
         assert!(!v.switched());
-        assert!(v.follow(Some((Path::new("/nothing/here.wav"), 0, 1.0)), None, 0).is_err());
+        assert!(v.follow(Some((Path::new("/nothing/here.wav"), 0, 1.0)), None, (0, Shape::Smooth)).is_err());
     }
 
     /// Requirements: RP-95.
@@ -2411,7 +2430,7 @@ mod tests {
         let (a, b) = (wav(3000), wav(2000));
         let fake = Fake::with(&[]);
         let mut v = playing(&fake, a.path());
-        v.follow(Some((b.path(), 0, 1.0)), None, 0).unwrap();
+        v.follow(Some((b.path(), 0, 1.0)), None, (0, Shape::Smooth)).unwrap();
         let out = frames(&fake, 5000);
         for i in [2000, 2998, 2999, 3001, 3002, 3100, 4999] {
             let want = if i < 3000 { i } else { i - 3000 } as f32;
@@ -2490,9 +2509,9 @@ mod tests {
         let is = vb.heard().position.unwrap() as f64;
         assert!((is - (last + 14_800.0 - beat)).abs() < 3.0, "{is}");
         // From there on another can follow it at the exact moment; not where it was at the other's tempo.
-        assert!(!vb.follow(Some((a.path(), 0, 1.0)), Some(meet.from + 1_000), 0).unwrap());
+        assert!(!vb.follow(Some((a.path(), 0, 1.0)), Some(meet.from + 1_000), (0, Shape::Smooth)).unwrap());
         let out = is as u64 + 1_000;
-        assert!(vb.follow(Some((a.path(), 0, 1.0)), Some(out), 0).unwrap());
+        assert!(vb.follow(Some((a.path(), 0, 1.0)), Some(out), (0, Shape::Smooth)).unwrap());
         take(1_500);
         assert!(vb.switched());
         let ms = vb.heard().position.unwrap();
@@ -2628,7 +2647,7 @@ mod tests {
         let w: Vec<&str> = w.split(' ').collect();
         let fake = Fake::with(&[]);
         let mut v = playing(&fake, Path::new(w[0]));
-        v.follow(Some((Path::new(w[2]), w[3].parse().unwrap(), 1.0)), Some(w[1].parse().unwrap()), 0).unwrap();
+        v.follow(Some((Path::new(w[2]), w[3].parse().unwrap(), 1.0)), Some(w[1].parse().unwrap()), (0, Shape::Smooth)).unwrap();
         let out = fake.pull("default", 2 * 44_100 * 14);
         std::fs::write(w[4], out.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>()).unwrap();
     }

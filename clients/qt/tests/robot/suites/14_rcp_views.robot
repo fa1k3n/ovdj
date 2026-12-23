@@ -737,6 +737,33 @@ A Lane Is Dragged By Its Empty Part Too
     Go To    planning
     RCP Send    CLEAR 1-40
 
+A Click In The Song That Plays Goes On From There
+    [Tags]    DC-105
+    # #239: short in the first lane, so that the scale is large and the long song runs out of sight
+    RCP Send    CLEAR 1-60 PLAN 1
+    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    LOADBG 1-60 goals/away-horn LENGTH 3000
+    RCP Send    LOADBG 1-40 goals/rock-the-rink
+    RCP Send    PLAY 1-40
+    RCP Send    CALL 1-40 SEEK 30000
+    Go To    in-game
+    Go To    planning
+    Click    plan-view-timeline
+    Sleep    0.5s
+    ${x}=    Get Property    tl-1-40-strip    contentX
+    Should Be True    ${x} > 200    the playhead is in the middle
+    Take Screenshot    timeline-playhead
+    Click    tl-1-40-song-1    at=0.4
+    RCP Log Should Contain    → CALL 1-40 SEEK
+    Should Be Visible    tl-1-40-playing
+    # a song that does not play is only chosen
+    Click    tl-1-60-song-1
+    RCP Log Should Not Contain    → CALL 1-60
+    Click    plan-view-covers
+    RCP Send    STOP 1-40 MIX 0
+    RCP Send    CLEAR 1-40 PLAN 1
+    RCP Send    CLEAR 1-60 PLAN 1
+
 Shuffle Keeps The Order Of The Plan
     [Tags]    DC-61
     RCP Send    CLEAR 1-20 PLAN 1
@@ -1316,6 +1343,14 @@ The Pads Are Edited And Saved As A Preset
     Type Into    gt-find    organ
     Click    gt-found-0
     RCP Log Should Contain    → LOADBG 1-20 pause/organ-loop
+    # its fade: the next song at full at once, while the last one fades out (#91)
+    Click    gt-auto-on
+    Click    gt-mix-2000
+    Click    gt-fade-cut
+    RCP Log Should Contain    → LANE SET 1-20 MIX 2000 CUT
+    Take Screenshot    gametype-fade
+    Click    gt-fade-smooth
+    RCP Log Should Contain    → LANE SET 1-20 MIX 2000 SMOOTH
     # a new pad, first on the screen, and one left out of In-game
     Click    gt-addpad
     Should Be Visible    gt-pad-1-70
