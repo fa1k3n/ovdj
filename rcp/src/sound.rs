@@ -97,6 +97,8 @@ pub trait Voice {
     fn follow(&mut self, _next: Option<(&Path, u64, f32)>, _at: Option<u64>, _fade: u64) -> Result<bool, String> {
         Ok(false)
     }
+    /// It is in the headphones as well, before its fader (`MIXER ch-layer PFL`), or no longer.
+    fn pfl(&mut self, _on: bool) {}
     /// It went on with the other file since the last time this was asked.
     fn switched(&mut self) -> bool {
         false
@@ -137,7 +139,7 @@ pub trait Device {
     fn mute(&mut self, _channel: u32, _output: usize, _muted: bool) {}
     /// A test tone on the channel's unmuted outputs, or on one output (`MIXER ch TEST`).
     fn test(&mut self, _channel: u32, _output: Option<usize>) {}
-    /// The two sides of the headphones' mix (#90): what is listened to, and what the arena hears, each 0 to 1 and more.
+    /// The two sides of the headphones' mix (#215): what is listened to, and what the arena hears, each 0 to 1 and more.
     fn blend(&mut self, _channel: u32, _own: f32, _arena: f32) {}
     /// The speaker's voice on the channel's outputs (#158), at this level; None: no more.
     fn talk(&mut self, _channel: u32, _level: Option<f32>) {}
@@ -301,6 +303,10 @@ pub struct Gain {
     slides: [Slide; 5],
     curve: Curve,
     gain: f32,
+    /// Before the fader: the song's own level alone, 1 a frame while it sounds; and what it moves in a frame, 1 over the
+    /// declick's frames.
+    open: f32,
+    step: f32,
     moving: bool,
     set: bool,
 }
@@ -327,7 +333,17 @@ impl Gain {
         }
         self.curve = l.curve;
         self.set = true;
+        self.step = 1.0 / (DECLICK_MS as f32 * rate as f32 / 1000.0).max(1.0);
         self.update();
+    }
+
+    /// The gain before the fader for the frame that [`Gain::frame`] gives next: what the headphones hear with PFL. It is the
+    /// song's own level, whatever the fades do, but for the last moment before the voice pauses or stops, and its first.
+    pub fn before(&mut self) -> f32 {
+        let fade = &self.slides[0];
+        let ends = fade.to == 0.0 && fade.left as f32 * self.step <= 1.0;
+        self.open = (self.open + if ends || !self.set { -self.step } else { self.step }).clamp(0.0, 1.0);
+        self.open * self.slides[4].level.max(0.0) as f32
     }
 
     /// The gain for this frame; the levels move on one step.
@@ -409,6 +425,8 @@ struct Playing {
     wait: Option<(u64, u64)>,
     /// The levels it was told last.
     plan: Option<Plan>,
+    /// It was told that it is in the headphones.
+    pfl: bool,
     /// Its end went back to the hub.
     told_end: bool,
     /// The song, and the one it goes on with by itself ([`Audio::Next`]).
@@ -420,7 +438,20 @@ struct Playing {
 
 impl Playing {
     fn new(voice: Box<dyn Voice>, fade: Ramp, then: Then, paused: bool, spotify: bool, clip: &str, song: f32) -> Playing {
-        Playing { voice, fade, then, paused, spotify, wait: None, plan: None, told_end: false, clip: clip.into(), next: None, song: Ramp::at(song) }
+        Playing {
+            voice,
+            fade,
+            then,
+            paused,
+            spotify,
+            wait: None,
+            plan: None,
+            pfl: false,
+            told_end: false,
+            clip: clip.into(),
+            next: None,
+            song: Ramp::at(song),
+        }
     }
 }
 
@@ -447,6 +478,8 @@ struct LaneSound {
     /// Voices fading out to stop, while a new song may already start in the lane.
     leaving: Vec<Playing>,
     held: Option<Held>,
+    /// In the headphones as well, before the fader.
+    pfl: bool,
     /// The `Audio::Start`s this lane was told: the song in `now` is the `take`-th.
     take: u64,
 }
@@ -471,7 +504,7 @@ struct ChannelSound {
     duck: Ramp,
     master: Ramp,
     curve: Curve,
-    /// The headphones' channel: how much of the arena is in them (`MIXER ch BLEND`), and their level.
+    /// The PFL bus: how much of the arena is in the headphones (`MIXER PFL BLEND`), and their level.
     blend: f32,
     loud: f32,
 }
@@ -613,7 +646,7 @@ impl<D: Device> Sound<D> {
         }
     }
 
-    /// The headphones' mix (#90), the same loudness all the way. A song that is listened to has the channel's level already.
+    /// The headphones' mix (#215), the same loudness all the way. A song that is listened to has the channel's level already.
     fn blend(&mut self, c: u32) {
         let ch = self.channel(c);
         let (sin, cos) = (ch.blend.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2).sin_cos();
@@ -682,6 +715,7 @@ impl<D: Device> Sound<D> {
                     Err(error) => reports.push(Report::Failed { lane: *lane, take: self.lanes[lane].take, error }),
                 }
             }
+            Audio::Pfl { lane, on } => self.lanes.entry(*lane).or_default().pfl = *on,
             Audio::Next { lane, next } => {
                 let path = next.as_ref().map(|n| (self.locate.path(&n.clip), n));
                 let gain = next.as_ref().map_or(1.0, |n| self.matched(lane.channel, &n.clip));
@@ -909,6 +943,9 @@ impl<D: Device> Sound<D> {
             let (duck, master) = ch.map_or((one, one), |c| (c.duck, c.master));
             let volume = l.volume.unwrap_or(one);
             for p in l.now.iter_mut().chain(l.leaving.iter_mut()) {
+                if std::mem::replace(&mut p.pfl, l.pfl) != l.pfl {
+                    p.voice.pfl(l.pfl);
+                }
                 // A voice hears of its levels when where they go changes; it ramps them itself.
                 let plan = Plan(curve, [p.fade.plan(), volume.plan(), duck.plan(), master.plan(), p.song.plan()]);
                 if p.plan != Some(plan) {
@@ -1056,6 +1093,9 @@ mod tests {
         }
         fn stop(&mut self) {
             self.log.lock().unwrap().push((self.n, "stop".into()));
+        }
+        fn pfl(&mut self, on: bool) {
+            self.log.lock().unwrap().push((self.n, format!("pfl {on}")));
         }
         fn heard(&self) -> Heard {
             self.heard.lock().unwrap().get(&self.n).copied().unwrap_or_default()
@@ -1442,6 +1482,23 @@ mod tests {
         }
         s.apply(&set(MixerProp::MasterVolume, 0.5), 0); // SQUARE: a quarter
         assert!(said(&s, 0, "blend 9 0.71 0.18"));
+    }
+
+    /// Requirements: RP-133.
+    #[test]
+    fn a_lanes_voices_hear_that_it_is_in_the_headphones() {
+        let mut s = sound();
+        let pfl = |on| Audio::Pfl { lane: at(60), on };
+        s.apply(&pfl(true), 0);
+        // the song that starts later, and the one that takes over
+        s.apply(&start(60, "goals/a", 0), 0);
+        assert!(said(&s, 1, "pfl true"));
+        s.apply(&start(60, "goals/b", 0), 100);
+        assert!(said(&s, 2, "pfl true"));
+        s.apply(&pfl(false), 200);
+        assert!(said(&s, 2, "pfl false"));
+        s.apply(&start(20, "goals/a", 0), 300);
+        assert!(!said(&s, 3, "pfl true") && !said(&s, 3, "pfl false"), "another lane");
     }
 
     /// Requirements: RP-39.

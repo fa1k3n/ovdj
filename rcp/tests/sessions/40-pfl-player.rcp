@@ -1,0 +1,135 @@
+# Requirements: RP-125, RP-126, RP-132
+# #215: the operator listens before the arena does. PFL is the headphones: a bus of its own with one player, and no part of
+# what is done to "every channel": the state has it under `pfl`.
+channel 1
+pfl
+output PFL "Headphones"
+lane 1-20 "Break music" RESUME ON
+lane 1-60 "Home goal"
+media goals/glory 60000
+media goals/rock 90000
+media pause/organ 120000
+media spotify:track:4uLU6hMCjMI75M1A2tKUQC 200000
+media spotify:track:0VjIjW4GlUZAMYd2vXMi3b 200000
+sound PFL 1 ok
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"channels":{"1":{}},"pfl":{"mastervolume":1.0,"blend":0.0,"lanes":[],"player":{"foreground":null},"output":{"state":"ok"}}}
+# Its lane is not one of the lanes, and nobody edits it.
+> LANE LIST
+< 200 LANE OK
+< 1-20 "Break music" RESUME ON AUTO OFF MIX 0 LOOP OFF
+< 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF
+<
+> LANE REMOVE PFL
+< 403 LANE ERROR
+> LANE SET PFL NAME "Mine"
+< 403 LANE ERROR
+# Listening, while the arena plays: nothing of the arena moves.
+>> PLAY 1-20 pause/organ
+> PLAY PFL goals/glory SEEK 24000
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"PFL","clip":"goals/glory","position":24000,"length":60000,"preview":true}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/organ","paused":false}}
+# Another song takes its place (A/B).
+> PLAY PFL goals/rock
+< 202 PLAY OK
+< 101 END
+< {"layer":"PFL","clip":"goals/glory","reason":"REPLACED"}
+< 101 PLAY
+< {"layer":"PFL","clip":"goals/rock","position":0,"length":90000,"preview":true}
+# A game type loads while the operator listens, but not while the arena plays; what is listened to plays on.
+> SESSION NEW
+< 403 SESSION ERROR
+>> STOP 1-20
+>> SESSION NEW
+> INFO PFL
+< 201 INFO OK
+<~ {"player":{"foreground":{"clip":"goals/rock"}}}
+>> STOP PFL
+# A lane lends its points and its level (LANE), and is not touched by it. LENGTH: that much of the song.
+>> START 1-60 goals/rock 7000
+>> ENDPOINT 1-60 goals/rock 30000
+>> MIXER 1-60 VOLUME 0.5
+> PLAY PFL goals/rock LANE 1-60
+< 202 PLAY OK
+< 101 MIXER
+< {"channel":"PFL","layer":"PFL","property":"VOLUME","level":0.5,"duration":0}
+< 101 PLAY
+< {"layer":"PFL","clip":"goals/rock","position":7000,"length":30000,"preview":true}
+> PLAY PFL goals/rock SEEK 10000 LENGTH 5000
+< 202 PLAY OK
+< 101 END
+< {"layer":"PFL","clip":"goals/rock","reason":"REPLACED"}
+< 101 MIXER
+< {"channel":"PFL","layer":"PFL","property":"VOLUME","level":1.0,"duration":0}
+< 101 PLAY
+< {"layer":"PFL","clip":"goals/rock","position":10000,"length":15000,"preview":true}
+@ +5000
+< 101 END
+< {"layer":"PFL","clip":"goals/rock","reason":"FINISHED"}
+# Without a lane: the song's own points.
+>> POINTS goals/glory IN 3000 OUT 50000
+> PLAY PFL goals/glory
+< 202 PLAY OK
+< 101 PLAY
+< {"layer":"PFL","clip":"goals/glory","position":3000,"length":50000,"preview":true}
+>> STOP PFL
+>> POINTS goals/glory IN NONE OUT NONE
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":null,"played":[]}
+> PLAY PFL goals/none
+< 404 PLAY ERROR
+> PLAY PFL goals/rock LANE 1-99
+< 401 PLAY ERROR
+> PLAY PFL goals/rock LANE PFL
+< 401 PLAY ERROR
+> PLAY PFL goals/rock SEEK 90000
+< 403 PLAY ERROR
+> PLAY PFL goals/rock ALONGSIDE
+< 403 PLAY ERROR
+# A transition: the end of one song and the start of the next, with the crossfade between them.
+>> CLEAR PFL
+>> LOADBG PFL goals/glory SEEK 50000 LENGTH 10000
+>> LOADBG PFL goals/rock SEEK 5000 LENGTH 8000 AUTO MIX 2000
+> PLAY PFL
+< 202 PLAY OK
+< 101 LOADBG
+<~ {"layer":"PFL","clip":"goals/rock"}
+< 101 WAITING
+<~ {"layer":"PFL","waiting":[]}
+< 101 PLAY
+< {"layer":"PFL","clip":"goals/glory","position":50000,"length":60000}
+@ +8000
+< 101 END
+< {"layer":"PFL","clip":"goals/glory","reason":"FINISHED"}
+< 101 WAITING
+<~ {"layer":"PFL","waiting":[],"played":[{"clip":"goals/glory","seek":50000,"end":60000}]}
+< 101 PLAY
+< {"layer":"PFL","clip":"goals/rock","position":5000,"length":13000}
+>> CLEAR PFL
+# Spotify plays one song at a time, and the arena comes first: refused while the arena has it.
+>> PLAY 1-60 spotify:track:4uLU6hMCjMI75M1A2tKUQC
+> PLAY PFL spotify:track:0VjIjW4GlUZAMYd2vXMi3b
+< 403 PLAY ERROR
+>> STOP 1-60
+> PLAY PFL spotify:track:0VjIjW4GlUZAMYd2vXMi3b
+< 202 PLAY OK
+< 101 PLAY
+<~ {"layer":"PFL","preview":true}
+# The arena starts one: what is listened to ends.
+> PLAY 1-60 spotify:track:4uLU6hMCjMI75M1A2tKUQC
+< 202 PLAY OK
+< 101 END
+< {"layer":"PFL","clip":"spotify:track:0VjIjW4GlUZAMYd2vXMi3b","reason":"REPLACED"}
+< 101 PLAY
+< {"layer":"1-60","clip":"spotify:track:4uLU6hMCjMI75M1A2tKUQC","position":0,"length":200000}
+# After a restart the headphones are there again, silent.
+restart
+> INFO PFL
+< 201 INFO OK
+<~ {"player":{"foreground":null}}

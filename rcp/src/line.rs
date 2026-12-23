@@ -13,9 +13,19 @@ pub struct Addr {
     pub layer: Option<u32>,
 }
 
+/// The headphones (#215): a bus of its own, beside the channels of the arena. RCP has it by its name, `PFL`; here it is a
+/// channel with a number that `default.toml` cannot give, and one lane, its player.
+pub const PFL: u32 = u32::MAX;
+
+impl Addr {
+    /// The PFL bus's player.
+    pub const PLAYER: Addr = Addr { channel: PFL, layer: Some(1) };
+}
+
 impl fmt::Display for Addr {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self.layer {
+            _ if self.channel == PFL => f.write_str("PFL"),
             Some(l) => write!(f, "{}-{}", self.channel, l),
             None => write!(f, "{}", self.channel),
         }
@@ -36,7 +46,7 @@ pub enum MixerProp {
     Duck,
     Volume,
     MasterVolume,
-    /// How much of the arena is in the headphones (#90): 0 only what is listened to, 1 only the arena.
+    /// How much of the arena is in the headphones (`MIXER PFL BLEND`): 0 only what is listened to, 1 only the arena.
     Blend,
 }
 
@@ -286,6 +296,19 @@ pub enum Command {
         seek: Option<u64>,
         mix: Option<u64>,
     },
+    /// `PLAY PFL clip [SEEK ms] [LENGTH ms] [LANE ch-layer]` (#215): a song on the PFL bus's own player, heard in the
+    /// headphones alone. The lane lends its points for the song and its level, and hears nothing of it.
+    Listen {
+        clip: String,
+        seek: Option<u64>,
+        length: Option<u64>,
+        lane: Option<Addr>,
+    },
+    /// `MIXER ch-layer PFL [ON|OFF]` (#215): what the lane plays is in the headphones as well, before its fader.
+    Pfl {
+        lane: Addr,
+        on: Option<bool>,
+    },
     /// `START ch-layer clip [ms]`: a song's start point on a lane, read or set.
     Start {
         addr: Addr,
@@ -447,6 +470,37 @@ impl Command {
         matches!(self, Command::Hello { .. } | Command::Pair(Some(_)) | Command::Ping(_) | Command::Version | Command::Bye)
     }
 
+    /// A command of the headphones, which has no use when there are none or nobody hears them. Muting an output of theirs,
+    /// testing it and reading the state do.
+    pub fn listens(&self) -> bool {
+        match self {
+            Command::Listen { .. } | Command::Pfl { .. } => true,
+            Command::LoadBg { addr, .. }
+            | Command::PlanLoad { addr, .. }
+            | Command::Play { addr, .. }
+            | Command::Try { addr, .. }
+            | Command::Start { addr, .. }
+            | Command::EndPoint { addr, .. }
+            | Command::Shuffle(addr)
+            | Command::Cue { addr, .. }
+            | Command::PlanMove { addr, .. }
+            | Command::PlanClear { addr, .. }
+            | Command::Pause(addr)
+            | Command::Resume(addr)
+            | Command::Seek { addr, .. }
+            | Command::Stop { addr, .. }
+            | Command::Clear(addr, _)
+            | Command::Move { addr, .. }
+            | Command::Mixer { addr, .. } => addr.channel == PFL,
+            _ => false,
+        }
+    }
+
+    /// A command that names the PFL bus itself, which the venue may not have.
+    pub fn pfl(&self) -> bool {
+        self.listens() || matches!(self, Command::Output { channel: PFL, .. } | Command::Info(Some(Addr { channel: PFL, .. })))
+    }
+
     /// What a read-only screen (a scoreboard) may send: the above, and everything that changes nothing.
     pub fn reads_only(&self) -> bool {
         self.before_pairing()
@@ -461,6 +515,7 @@ impl Command {
                 | Command::Waveform(..)
                 | Command::Thumbnail(_) => true,
                 Command::Mixer { level, .. } => level.is_none(),
+                Command::Pfl { on, .. } => on.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Loudness { target, .. } => target.is_none(),
                 Command::Gain { db, .. } => db.is_none(),
@@ -580,11 +635,14 @@ pub fn valid_req(id: &str) -> bool {
 }
 
 pub fn parse_addr(s: &str) -> Option<Addr> {
+    if s.eq_ignore_ascii_case("PFL") {
+        return Some(Addr { channel: PFL, layer: None });
+    }
     let (c, l) = match s.split_once('-') {
         Some((c, l)) => (c, Some(l)),
         None => (s, None),
     };
-    let channel = c.parse().ok()?;
+    let channel = c.parse().ok().filter(|c| *c != PFL)?;
     let layer = match l {
         Some(l) => Some(l.parse().ok()?),
         None => None,
@@ -699,9 +757,30 @@ fn addr(p: &[String], i: usize) -> Result<Addr, Refusal> {
     parse_addr(p.get(i).ok_or(Refusal::Missing)?).ok_or(Refusal::NoLane)
 }
 
+/// `PLAY PFL clip [SEEK ms] [LENGTH ms] [LANE ch-layer]`.
+fn listen(p: &[String]) -> Result<Command, Refusal> {
+    let mut rest = p[2..].to_vec();
+    let mut lent = None;
+    if let Some(i) = rest.iter().position(|w| w.eq_ignore_ascii_case("LANE")) {
+        lent = Some(lane(&rest, i + 1)?).filter(|a| a.channel != PFL);
+        if lent.is_none() {
+            return Err(Refusal::NoLane);
+        }
+        rest.drain(i..i + 2);
+    }
+    let o = opts(&rest, &["SEEK", "LENGTH"])?;
+    if o.length == Some(0) {
+        return Err(Refusal::Bad);
+    }
+    Ok(Command::Listen { clip: p[1].clone(), seek: o.seek, length: o.length, lane: lent })
+}
+
 /// A lane's address: a channel alone is not a lane.
 fn lane(p: &[String], i: usize) -> Result<Addr, Refusal> {
     let a = addr(p, i)?;
+    if a.channel == PFL {
+        return Ok(Addr::PLAYER);
+    }
     if a.layer.is_none() {
         return Err(Refusal::NoLane);
     }
@@ -739,6 +818,9 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "PLAY" => {
             let addr = lane(p, 0)?;
+            if addr.channel == PFL && p.len() > 1 {
+                return listen(p);
+            }
             // A second word that is a keyword starts the options; anything else is a clip.
             let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "ALONGSIDE" | "PREVIEW")).cloned();
             let from = if clip.is_some() { 2 } else { 1 };
@@ -810,7 +892,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "MIXER" => {
             let addr = addr(p, 0)?;
-            if p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("CURVE")) {
+            if addr.channel != PFL && p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("CURVE")) {
                 if addr.layer.is_some() || p.len() > 3 {
                     return Err(Refusal::Bad);
                 }
@@ -818,7 +900,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 return Ok(Command::Curve { channel: addr.channel, curve });
             }
             let word = |i: usize| p.get(i).map(|w| w.to_ascii_uppercase());
+            if addr.channel == PFL && !matches!(word(1).as_deref(), None | Some("BLEND" | "MASTERVOLUME" | "OUTPUT" | "TEST")) {
+                return Err(Refusal::Bad);
+            }
             match word(1).as_deref() {
+                Some("PFL") => {
+                    none_after(3)?;
+                    return Ok(Command::Pfl { lane: lane(p, 0)?, on: p.get(2).map(|w| on_off(w)).transpose()? });
+                }
                 Some("LOUDNESS") if addr.layer.is_none() && p.len() <= 3 => {
                     let target = match word(2).as_deref() {
                         None => None,

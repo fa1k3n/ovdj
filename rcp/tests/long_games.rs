@@ -53,11 +53,30 @@ fn piece(d: &mut Dice) -> String {
     s
 }
 
+/// What the operator listens to meanwhile (#215).
+fn headphones(d: &mut Dice) -> String {
+    let lane = d.of(&LANES);
+    let (song, length) = d.of(&SONGS);
+    match d.below(12) {
+        0..4 => format!(">> MIXER {lane} PFL {}", d.of(&["ON", "ON", "OFF"])),
+        4 | 5 => format!(">> PLAY PFL {song} LANE {lane}"),
+        6 => format!(">> PLAY PFL {song} SEEK {} LENGTH {}", d.below(length), 1 + d.below(5_000)),
+        7 => format!(">> LOADBG PFL {song}{}", piece(d)),
+        8 => ">> PLAY PFL".into(),
+        9 => d.of(&[">> CLEAR PFL", ">> STOP PFL", ">> PAUSE PFL", ">> RESUME PFL"]).into(),
+        10 => format!(">> MIXER PFL {}", d.of(&["BLEND 0.3", "MASTERVOLUME 0.7", "OUTPUT 1 MUTE ON", "OUTPUT 1 MUTE OFF", "OUTPUT 1 MUTE OFF"])),
+        _ => d.of(&["sound PFL 1 lost", "sound PFL 1 off", "sound PFL 1 ok", "sound PFL 1 ok"]).into(),
+    }
+}
+
 fn command(d: &mut Dice) -> String {
     let (lane, other) = (d.of(&LANES), d.of(&LANES));
     let (song, length) = d.of(&SONGS);
     let mix = d.of(&["", "", " MIX 800", " MIX 3000"]);
     let switch = |d: &mut Dice| d.of(&["ON", "OFF"]);
+    if d.one_in(10) {
+        return headphones(d);
+    }
     match d.below(100) {
         0..12 => format!(">> PLAY {lane}{mix}"),
         12..20 => format!(">> PLAY {lane} {song}{mix}"),
@@ -95,7 +114,7 @@ fn command(d: &mut Dice) -> String {
 
 fn game(seed: u64) -> String {
     let mut d = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-    let mut s = String::from("setup standard\noutput 1 \"hall\"\nsound 1 1 ok\n");
+    let mut s = String::from("setup standard\npfl\noutput 1 \"hall\"\noutput PFL \"jack\"\nsound 1 1 ok\nsound PFL 1 ok\n");
     for (song, length) in SONGS.iter().filter(|(s, _)| !s.starts_with("spotify:")) {
         s += &format!("media {song} {length}\n");
     }

@@ -42,7 +42,7 @@ public:
     QJsonObject whole() const {
         QJsonObject o{{"channels", channels}};
         if (!headphones.isEmpty())
-            o["headphones"] = headphones;
+            o["pfl"] = headphones;
         return o;
     }
     /// Takes MIXER and does not answer.
@@ -226,7 +226,7 @@ private slots:
     /// SD-27: while the Headphones key is held a shortcut is listened to and not played; let go, it plays again.
     void headphonesHeld() {
         const auto phones = [&](const QJsonValue &fg) {
-            fake->headphones = {{"channel", 9}, {"lane", "9-1"}, {"layers", QJsonObject{{"1", QJsonObject{{"name", "Headphones"}, {"foreground", fg}}}}}};
+            fake->headphones = {{"player", QJsonObject{{"name", "Headphones"}, {"foreground", fg}}}};
             fake->push("LANE", R"({"seq":1,"layer":"1-20"})"); // the lanes are read again
         };
         phones(QJsonValue::Null);
@@ -238,18 +238,18 @@ private slots:
         QCOMPARE(face(Deck::Announce).sub, QString("Press a shortcut"));
         dev->press(1, true);
         dev->press(1, false);
-        QVERIFY(gotCommand("LOADBG 9-1 goals/unstoppable SEEK 0"));
-        QVERIFY(gotCommand("PLAY 9-1"));
+        QVERIFY(gotCommand("LOADBG PFL goals/unstoppable SEEK 0"));
+        QVERIFY(gotCommand("PLAY PFL"));
         phones(QJsonObject{{"clip", "goals/unstoppable"}, {"position", 0}, {"length", 60000}, {"paused", false}});
         QTRY_COMPARE(face(1).sub, QString("In headphones"));
         dev->press(Deck::Announce, false); // it goes on
         QTest::qWait(50);
-        QCOMPARE(fake->commands().filter("CLEAR 9-1").size(), 1);
+        QCOMPARE(fake->commands().filter("CLEAR PFL").size(), 1);
         QVERIFY(!fake->commands().contains("PLAY 1-50"));
         // a press of it alone: silence
         dev->press(Deck::Announce, true);
         dev->press(Deck::Announce, false);
-        QTRY_COMPARE(fake->commands().filter("CLEAR 9-1").size(), 2);
+        QTRY_COMPARE(fake->commands().filter("CLEAR PFL").size(), 2);
         dev->press(1, true);
         QVERIFY(gotCommand("PLAY 1-50"));
     }

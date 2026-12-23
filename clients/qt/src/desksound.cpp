@@ -43,7 +43,9 @@ DeskSound::~DeskSound() {
     ps_listen_stop(m_listen);
 }
 
-bool DeskSound::offered() const { return m_client->soundPort() && !m_game->headphones().isEmpty(); }
+bool DeskSound::offered() const { return m_client->soundPort() && !m_game->deskOutput().isEmpty(); }
+
+QString DeskSound::hears() const { return m_game->deskOutput(); }
 
 void DeskSound::stop() {
     ps_listen_stop(std::exchange(m_listen, nullptr));

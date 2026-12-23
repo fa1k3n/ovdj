@@ -92,15 +92,13 @@ fn setup_line(core: &mut Core, l: &str) -> Option<Result<(), String>> {
         core.channels.extend(Core::with_channels([n]).channels);
         return Some(Ok(()));
     }
-    if let Some(n) = l.strip_prefix("headphones ") {
-        let Ok(n) = n.trim().parse::<u32>() else { return Some(Err("headphones takes a channel".into())) };
-        core.channels.extend(Core::with_channels([n]).channels);
-        core.set_headphones(n);
+    if l.trim() == "pfl" {
+        core.add_pfl(0.0);
         return Some(Ok(()));
     }
     if let Some(rest) = l.strip_prefix("output ") {
         let w = crate::line::split(rest).unwrap_or_default();
-        let (Some(n), Some(name)) = (w.first().and_then(|n| n.parse::<u32>().ok()), w.get(1)) else {
+        let (Some(n), Some(name)) = (w.first().and_then(|n| channel(n)), w.get(1)) else {
             return Some(Err("output takes a channel and a name".into()));
         };
         let muted = w.get(2).is_some_and(|m| m.eq_ignore_ascii_case("MUTED"));
@@ -114,6 +112,11 @@ fn setup_line(core: &mut Core, l: &str) -> Option<Result<(), String>> {
         Err(_) => return Some(Err("lane takes what LANE ADD takes".into())),
     };
     Some(core.apply(&cmd, 0).map(|_| ()).map_err(|code| format!("LANE ADD {rest}: {code}")))
+}
+
+/// A channel by its number, or the headphones by their name.
+fn channel(s: &str) -> Option<u32> {
+    crate::line::parse_addr(s).filter(|a| a.layer.is_none()).map(|a| a.channel)
 }
 
 /// The screens of a session file, and the one that watches ([`Watch`]).
@@ -154,7 +157,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     }
     // The venue: its channels stay over a restart; their lanes come from the saved state.
     let venue: Vec<u32> = core.channels.keys().copied().collect();
-    let phones = core.headphones().map(|a| a.channel);
+    let pfl = core.player().is_some();
     let venue_outputs: Vec<(u32, Vec<crate::core::OutputState>)> = core.channels.iter().map(|(c, ch)| (*c, ch.outputs.clone())).collect();
     let mut hub = Hub::new(core).with_store(Box::new(disk.clone()));
     hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
@@ -172,7 +175,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             continue;
         }
         if setup_line(&mut Core::new(), l).is_some() {
-            return Err(at("setup lines (channel, headphones, lane, setup) go at the top, before anything else".into()));
+            return Err(at("setup lines (channel, pfl, lane, setup) go at the top, before anything else".into()));
         }
         let ensure_read = |s: &Screen| match s.got.front() {
             Some(x) => Err(at(format!("{} line(s) not expected, first: {x}", s.got.len()))),
@@ -209,8 +212,8 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             }
             let (mut told, before) = (Vec::new(), kept(&hub));
             let mut core = Core::with_channels(venue.iter().copied());
-            if let Some(h) = phones {
-                core.set_headphones(h);
+            if pfl {
+                core.add_pfl(0.0);
             }
             for (c, outs) in &venue_outputs {
                 core.set_outputs(*c, outs.clone());
@@ -298,7 +301,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
         } else if let Some(rest) = l.strip_prefix("sound ") {
             ensure_read(&room.screens[&cur])?;
             let mut w = rest.splitn(4, ' ');
-            let (Some(c), Some(n), Some(state)) = (w.next().and_then(|c| c.parse().ok()), w.next().and_then(|n| n.parse().ok()), w.next()) else {
+            let (Some(c), Some(n), Some(state)) = (w.next().and_then(channel), w.next().and_then(|n| n.parse().ok()), w.next()) else {
                 return Err(at("sound takes a channel, an output and a state".into()));
             };
             let out = hub.output_of(c, n, state, w.next().map(String::from), None, now);

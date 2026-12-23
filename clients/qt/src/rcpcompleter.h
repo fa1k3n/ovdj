@@ -17,6 +17,8 @@ public:
         /// address, name
         QList<QPair<QString, QString>> lanes;
         QStringList channels;
+        /// The server has headphones (#215).
+        bool pfl = false;
         QStringList clips;
         /// id, type
         QList<QPair<QString, QString>> events;
