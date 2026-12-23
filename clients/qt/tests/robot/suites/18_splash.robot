@@ -15,8 +15,8 @@ The Splash Shows The Credits And Goes When The Server Is Read
     Item Property Should Be    splash    clear    true
     Should Not Be Visible    rcp-ingame
     # it stays at least as long as its animation, then goes once the app has read the server
-    Sleep    1s
-    Should Be Visible    splash
+    Sleep    3.3s
+    Should Be Visible    splash    # the credits can be read (#236)
     Should Not Be Visible    rcp-ingame
     Should Not Be Visible    splash    timeout=6s
     Should Be Visible    rcp-ingame

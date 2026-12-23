@@ -226,6 +226,13 @@ private slots:
         QCOMPARE(laneView(J(R"({"background":{"clip":"b"}})")).clip, "b");
         QCOMPARE(laneView(J(R"({"waiting":[{"clip":"w"}]})")).st, "cued");
         QCOMPARE(laneView({}).st, "empty");
+        // songs whose files are gone (#217): what a press plays, or that none is left
+        LaneView v = laneView(J(R"({"background":{"clip":"a","missing":true},"waiting":[{"clip":"b","missing":true},{"clip":"c"}]})"));
+        QCOMPARE(v.st + " " + v.clip + " " + v.label, "cued c Skips 2 missing");
+        QVERIFY(v.gone);
+        v = laneView(J(R"({"background":{"clip":"a","missing":true},"waiting":[{"clip":"b","missing":true}]})"));
+        QCOMPARE(v.st + " " + v.clip + " " + v.label, "cued a Missing");
+        QVERIFY(!laneView(J(R"({"background":{"clip":"a"},"waiting":[{"clip":"b","missing":true}]})")).gone);
         QVERIFY(played(J(R"({"played":[{"clip":"b"}]})"), "b"));
     }
     void whenSomethingCameIsShort() { // DC-59

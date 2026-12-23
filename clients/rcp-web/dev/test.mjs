@@ -2,8 +2,14 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, alongside, isPreset, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, alongside, isPreset, nextUp, nextPresetAddr, gameTypePreview, gameTypeFile, refusalReason, presetClip, presetCommand, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer } = createRequire(import.meta.url)('../app.js');
+
+// RW-04: what a press plays, past the songs whose files are gone (#217).
+assert.equal(nextUp({ background: null, waiting: [] }), null);
+assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', missing: true }] }), { clip: 'a', label: 'Cued', gone: false });
+assert.deepEqual(nextUp({ background: { clip: 'a', missing: true }, waiting: [{ clip: 'b' }] }), { clip: 'b', label: 'Skips 1 missing', gone: true });
+assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: 'a', label: 'Missing', gone: true });
 
 // RW-29: what feeds the game time and the match data (#191), said by the server or, by an older one, not.
 // RW-36: only an address that is one goes into the page's style.
