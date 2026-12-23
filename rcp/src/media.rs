@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::core::{ClipInfo, MediaChange};
+use crate::grid::Grid;
 use crate::sound::Loudness;
 
 /// The files that are songs, by extension (any case).
@@ -67,6 +68,9 @@ pub struct Entry {
     /// Beats a minute, from the tag or measured ([`crate::tempo`]); 0: measured, and none found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tempo: Option<u32>,
+    /// Where its beats are, measured with the loudness (#220); none in it: it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beats: Option<Arc<Grid>>,
     /// The recording's code, from the tag (#176): 12 letters and digits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub isrc: Option<String>,
@@ -89,6 +93,7 @@ impl Entry {
             art: None,
             style: self.style.clone(),
             tempo: self.tempo.filter(|t| *t > 0),
+            beats: self.beats.clone().filter(|b| !b.beats.is_empty()),
             isrc: self.isrc.clone(),
             mark: Some(self.hash.clone()),
             added: self.added,
@@ -148,24 +153,25 @@ impl MediaIndex {
         self.clips.get(clip).filter(|e| !e.missing).map(|e| self.root.join(&e.file))
     }
 
-    /// A file not measured yet and not among `bad` (clip, file, when it was changed), how many are measured, and of how
-    /// many that can be.
+    /// A file not measured yet and not among `bad` (clip, file, when it was changed, its tempo if known), how many are measured,
+    /// and of how many that can be.
     #[allow(clippy::type_complexity)]
-    pub fn unmeasured(&self, bad: &HashSet<(String, u64)>) -> (Option<(String, PathBuf, u64)>, usize, usize) {
+    pub fn unmeasured(&self, bad: &HashSet<(String, u64)>) -> (Option<(String, PathBuf, u64, Option<u32>)>, usize, usize) {
         let ok = || self.clips.iter().filter(|(c, e)| !e.missing && (bad.is_empty() || !bad.contains(&((*c).clone(), e.mtime))));
         // the loudness first: it changes what is heard
         let next = ok()
             .find(|(_, e)| e.loudness.is_none())
-            .or_else(|| ok().find(|(_, e)| e.tempo.is_none()))
-            .map(|(c, e)| (c.clone(), self.root.join(&e.file), e.mtime));
+            .or_else(|| ok().find(|(_, e)| e.tempo.is_none() || e.beats.is_none()))
+            .map(|(c, e)| (c.clone(), self.root.join(&e.file), e.mtime, e.tempo));
         (next, ok().filter(|(_, e)| e.loudness.is_some()).count(), ok().count())
     }
 
-    /// How loud a clip is and how fast, unless its file changed while it was measured. The tag's tempo stays. True when
-    /// the tempo is news.
-    pub fn measured(&mut self, clip: &str, mtime: u64, l: Loudness, tempo: Option<u32>) -> bool {
+    /// How loud a clip is, how fast, and where its beats are, unless its file changed while it was measured. The tag's tempo
+    /// stays. True when the tempo is news.
+    pub fn measured(&mut self, clip: &str, mtime: u64, l: Loudness, tempo: Option<u32>, beats: Option<Arc<Grid>>) -> bool {
         let Some(e) = self.clips.get_mut(clip).filter(|e| e.mtime == mtime) else { return false };
         e.loudness = Some(l);
+        e.beats = Some(beats.unwrap_or_default());
         let news = e.tempo.is_none();
         if news {
             e.tempo = Some(tempo.unwrap_or(0));
@@ -193,6 +199,7 @@ impl MediaIndex {
             if let Some(o) = old.get(clip).filter(|o| o.file == e.file && o.size == e.size && o.mtime == e.mtime) {
                 e.loudness = o.loudness.or(e.loudness);
                 e.tempo = e.tempo.or(o.tempo);
+                e.beats = o.beats.clone().or(e.beats.take());
             }
         }
         self.reads = reads;
@@ -406,6 +413,7 @@ fn read(path: &Path, f: &Found) -> Result<Entry, String> {
         title,
         artist,
         loudness: None,
+        beats: None,
         style,
         tempo,
         isrc,
@@ -667,8 +675,10 @@ mod tests {
         let l = Loudness { lufs: -14.0, peak: -1.0 };
         let mtime = |ix: &MediaIndex, c: &str| ix.entry(c).unwrap().mtime;
         let (rock, none) = (mtime(&ix, "rock"), mtime(&ix, "none"));
-        assert!(!ix.measured("rock", rock, l, Some(71)), "the tag knows best");
-        assert!(ix.measured("none", none, l, Some(98)));
+        assert!(!ix.measured("rock", rock, l, Some(71), None), "the tag knows best");
+        let beats = Arc::new(Grid { beats: vec![10, 622, 1235], every: 2, first: 1 });
+        assert!(ix.measured("none", none, l, Some(98), Some(beats.clone())));
+        assert_eq!((ix.clips()["none"].beats.clone(), ix.clips()["rock"].beats.clone()), (Some(beats), None));
         assert_eq!((of(&ix, "rock").1, of(&ix, "none").1), (Some(142), Some(98)));
         assert_eq!(ix.unmeasured(&HashSet::new()), (None, 2, 2));
     }
@@ -682,13 +692,13 @@ mod tests {
         ix.scan();
         let mtime = ix.entry("a").unwrap().mtime;
         assert_eq!(ix.entry("a").unwrap().added, mtime / 1_000_000_000, "there from the beginning: the file's own time");
-        ix.measured("a", mtime, Loudness { lufs: -14.0, peak: -1.0 }, None);
+        ix.measured("a", mtime, Loudness { lufs: -14.0, peak: -1.0 }, None, None);
         ix.keep();
         // as a server from before #134 left it
         let path = data.path().join(CACHE_FILE);
         let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         let e = old["clips"]["a"].as_object_mut().unwrap();
-        for k in ["reads", "added", "tempo"] {
+        for k in ["reads", "added", "tempo", "beats"] {
             e.remove(k);
         }
         fs::write(&path, old.to_string()).unwrap();
@@ -790,7 +800,7 @@ mod tests {
             // a song starts, and one is measured, while others are read
             let mut ix = ix.try_lock().expect("the index is held");
             assert!(ix.path("a").is_some());
-            ix.measured("a", mtime, loud, Some(120));
+            ix.measured("a", mtime, loud, Some(120), None);
         });
         assert_eq!(seen, [(0, 2), (1, 2)]);
         assert_eq!(names(&change.added), ["b", "c"], "a is no news");

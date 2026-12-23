@@ -5,12 +5,14 @@
 //! handed to it; the SESSION commands read and write sessions through it).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, streams, track_json};
 use crate::game::Game;
 use crate::gametype;
+use crate::grid::Grid;
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
@@ -1393,6 +1395,13 @@ impl Hub {
             self.send(fx, &mut out);
         }
         out
+    }
+
+    /// Where a file's beats are is measured (#220). No screen needs to know.
+    pub fn beats(&mut self, clip: &str, beats: Arc<Grid>) {
+        if let Some(i) = self.core.media.get_mut(clip) {
+            i.beats = Some(beats);
+        }
     }
 
     /// The channel's first sound output changed (see [`Hub::output_of`]).
