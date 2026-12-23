@@ -234,6 +234,7 @@ def main():
     ap.add_argument("--runs", type=int, default=50)
     ap.add_argument("--dry", action="store_true", help="add no rows to the results")
     ap.add_argument("--commit", help="the commit that was built, when it is not the tree's own")
+    ap.add_argument("--buffer", type=int, help="the server's [sound] buffer; left out: its own")
     ap.add_argument("--no-desk", action="store_true", help="only the commands, not OV DJ Desktop")
     ap.add_argument("--loop", nargs=2, metavar=("SINK", "SOURCE"), help="through a cable from an output into an input")
     a = ap.parse_args()
@@ -275,6 +276,8 @@ def measure(a, server, desk_exe, tmp, undo):
             undo.append(lambda i=i: sh("pactl", "unload-module", i))
         arena, path = f"{me}_arena", "monitor"
         tape = Tape(arena, True)
+    if a.buffer:
+        path += f" buffer {a.buffer}"
     undo.append(tape.close)
     ear = None
     if not a.loop:
@@ -286,7 +289,7 @@ def measure(a, server, desk_exe, tmp, undo):
     write_wav(media / "click.wav", 3, 0.2)
     write_wav(media / "tone.wav", 120, 120)
     tcp = port()
-    conf = f'[[channel]]\nid = 1\noutput = "{arena}"\n' + (f'\n[pfl]\noutputs = [{{ name = "{me}_pfl" }}]\n' if ear else "")
+    conf = (f"[sound]\nbuffer = {a.buffer}\n\n" if a.buffer else "") + f'[[channel]]\nid = 1\noutput = "{arena}"\n' + (f'\n[pfl]\noutputs = [{{ name = "{me}_pfl" }}]\n' if ear else "")
     (tmp / "default.toml").write_text(conf)
     log = open(tmp / "server.log", "w")
     srv = subprocess.Popen([server, "--config", str(tmp / "default.toml"), "--listen", f"127.0.0.1:{tcp}", "--ws", f"127.0.0.1:{port()}",

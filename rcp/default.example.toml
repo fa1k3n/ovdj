@@ -70,6 +70,13 @@ output = "default"
 # ]
 # blend = 0.0
 
+# How the server plays on its outputs.
+#   buffer   how many samples are handed to an output at a time, 64 to 8192. Fewer is quicker from a press to the sound; too
+#            few for the computer, and it crackles. Left out: about 2048. Measured on one computer without a sound card:
+#            2048 gives about 190 ms, 512 about 50 ms, 256 about 30 ms. Try a whole evening's music before a game.
+# [sound]
+# buffer = 256
+
 [spotify]
 # Not used yet: the client id of the Spotify app the server plays through.
 # client_id = "0123456789abcdef0123456789abcdef"

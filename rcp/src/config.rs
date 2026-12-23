@@ -26,6 +26,7 @@ pub struct Config {
     pub channels: Vec<Channel>,
     /// The operator's headphones (#215). None: the venue has none.
     pub pfl: Option<Pfl>,
+    pub sound: SoundSection,
     pub spotify: Spotify,
     pub ovr: Ovr,
     pub gametime: GameTimeSection,
@@ -107,6 +108,15 @@ pub struct Channel {
     /// Only to say what it is now: `[pfl]` (#215).
     #[serde(default)]
     headphones: Option<toml::Spanned<toml::Value>>,
+}
+
+/// `[sound]`: how the server plays on its outputs.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SoundSection {
+    /// How many samples are handed to an output at a time (#279): fewer is quicker from a press to the sound, too few crackle.
+    /// None: about 40 ms, as rodio chooses.
+    pub buffer: Option<toml::Spanned<u32>>,
 }
 
 /// `[pfl]`: the operator's headphones, a bus of their own that the arena does not hear.
@@ -279,6 +289,9 @@ impl Config {
             if let Some(b) = p.blend.as_ref().filter(|b| !(0.0..=1.0).contains(b.get_ref())) {
                 return Err(format!("line {}, key `blend`: 0 to 1", line(b.span().start)));
             }
+        }
+        if let Some(b) = c.sound.buffer.as_ref().filter(|b| !(64..=8192).contains(b.get_ref())) {
+            return Err(format!("line {}, key `buffer`: 64 to 8192 samples", line(b.span().start)));
         }
         Ok(c)
     }
@@ -564,6 +577,18 @@ mod tests {
         std::fs::write(c.join("rinkdj/default.toml"), "old again").unwrap();
         assert!(move_old_name_in(Some(c), Some(d)).is_empty());
         assert_eq!(std::fs::read_to_string(c.join("ovdj/default.toml")).unwrap(), "venue");
+    }
+
+    /// Requirements: RP-149.
+    #[test]
+    fn the_sound_buffer_is_set_within_limits() {
+        assert_eq!(Config::parse("").unwrap().sound.buffer, None);
+        assert_eq!(Config::parse("[sound]\nbuffer = 256\n").unwrap().sound.buffer.map(|b| *b.get_ref()), Some(256));
+        for bad in ["32", "8193", "0"] {
+            let e = Config::parse(&format!("[sound]\nbuffer = {bad}\n")).unwrap_err();
+            assert!(e.contains("line 2, key `buffer`"), "{e}");
+        }
+        assert!(Config::parse("[sound]\nbufer = 256\n").is_err());
     }
 
     /// Requirements: RP-123.
