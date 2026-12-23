@@ -14,6 +14,9 @@ RcpPress {
     required property bool played
     required property string icon
     required property string color
+    required property string then
+    required property bool beat
+    required property bool next
     objectName: "rcp-pad-" + addr
     key: "pad:" + addr
     property string text: name
@@ -98,26 +101,40 @@ RcpPress {
         RcpIcon { anchors.centerIn: parent; size: 17; stroke: 2; name: "headphones"; color: RcpLook.onpfl }
     }
 
+    // what it goes over to (#220): beside its name where the pad is wide, else under it
+    LaneThen {
+        id: goes
+        objectName: "rcp-pad-then-" + pad.addr
+        readonly property bool beside: pad.width > 380
+        z: 10
+        then: ({name: pad.then, onBeat: pad.beat}); most: beside ? 170 : pad.width - 60
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+        x: beside ? pad.width - width - 12 - (ear.visible ? ear.width + 6 : 0) : 10
+    }
+
     Item {
         id: inside
         anchors.fill: parent
         anchors.leftMargin: pad.small ? 14 : 16; anchors.rightMargin: pad.small ? 14 : 16
         anchors.topMargin: pad.small ? 10 : 11; anchors.bottomMargin: pad.small ? 10 : 12
         // the icon stands out on a light cover too
-        Rectangle { visible: !pad.across && pad.song !== ""; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: RcpLook.panel }
-        RcpIcon { id: ic; name: pad.icon; color: RcpLook.tok(pad.color); size: 30 }
+        Rectangle { visible: !pad.across && pad.song !== "" && !inside.low; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: RcpLook.panel }
+        readonly property bool low: pad.height < 84 // only its name and song have room
+        RcpIcon { id: ic; visible: !inside.low; name: pad.icon; color: RcpLook.tok(pad.color); size: 30 }
         Text {
             objectName: "rcp-pad-state-" + pad.addr
             id: state
             x: pad.roomy ? 0 : ic.width + 10; y: pad.roomy ? words.y - height - 2 : 5
-            visible: pad.st !== "empty"
-            text: pad.st === "cued" ? "CUED" : pad.label // no time: that is the header's (#163)
-            color: pad.st === "cued" ? RcpLook.acc : RcpLook.home
+            visible: pad.st !== "empty" && !inside.low
+            text: pad.st === "cued" && !pad.next ? "CUED" : pad.label // no time: that is the header's (#163)
+            color: pad.next ? RcpLook.violet : pad.st === "cued" ? RcpLook.acc : RcpLook.home
+            width: Math.min(implicitWidth, parent.width - x); elide: Text.ElideRight
             font.family: RcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }
         Column {
             id: words
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            anchors.bottomMargin: goes.visible && !goes.beside ? goes.height + 4 : 0
             anchors.rightMargin: ear.visible ? ear.width : 0
             spacing: 1
             Text {

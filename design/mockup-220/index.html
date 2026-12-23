@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<!-- #220: one shortcut hands over to another, and one press starts several. Invented songs only. ?state=ingame | gametype | deck -->
+<html><head><meta charset="utf-8"><style>
+  @font-face { font-family: Antonio; font-weight: 100 700; src: url(../../clients/qt/fonts/Antonio.ttf); }
+  @font-face { font-family: Barlow; font-weight: 700; src: url(../../clients/rcp-web/fonts/Barlow-Bold.ttf); }
+  @font-face { font-family: Barlow; font-weight: 500; src: url(../../clients/rcp-web/fonts/Barlow-Medium.ttf); }
+  @font-face { font-family: Barlow; font-weight: 400; src: url(../../clients/rcp-web/fonts/Barlow-Regular.ttf); }
+  @font-face { font-family: Barlow; font-weight: 600; src: url(../../clients/rcp-web/fonts/Barlow-SemiBold.ttf); }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1366px; height: 768px; overflow: hidden; background: #0d1f26; font-family: Barlow, sans-serif; color: #eef3f4; }
+  section { display: none; position: absolute; inset: 0; }
+  body.ingame .ingame, body.gametype .gametype, body.deck .deck { display: block; }
+  .base { position: absolute; inset: 0; background: url(base.png) no-repeat; }
+  .abs { position: absolute; }
+  .mute { color: #9ab0b5; } .acc { color: #5fe0d4; }
+  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .btn { position: absolute; left: 1022px; width: 324px; border-radius: 13px; border: 1.5px solid #2a4a53; background: #11272f; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .btn b { font-size: 20px; display: flex; align-items: center; gap: 10px; } .btn i { font-style: normal; font-size: 14px; color: #9ab0b5; margin-top: 2px; }
+  .hand { border-color: #5fe0d4; background: linear-gradient(#14454a, #103a40); }
+  .hand i { color: #d6e8ea; }
+  .cover { position: absolute; background: #1b3540; }
+  .chip { position: absolute; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 13px; background: rgba(8,20,25,.86); font-size: 13px; font-weight: 600; }
+  .state { position: absolute; font-size: 11.5px; font-weight: 700; letter-spacing: .09em; }
+  .panel { position: absolute; background: #11272f; border: 1px solid #2a4a53; border-radius: 12px; padding: 16px; }
+  .u { font-size: 12px; font-weight: 600; color: #9ab0b5; }
+  .p { display: inline-flex; vertical-align: top; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid #2a4a53; background: #173a40; font-size: 13px; font-weight: 600; margin: 0 8px 8px 0; }
+  .p.on { background: #5fe0d4; color: #0c2a2c; border-color: #5fe0d4; }
+  .p .dot { width: 10px; height: 10px; border-radius: 5px; }
+  .tog { display: flex; align-items: center; gap: 9px; font-size: 14px; margin: 9px 0; color: #dfe9eb; } .tog span { width: 34px; height: 19px; border-radius: 10px; background: #2a4a53; position: relative; } .tog span:after { content: ''; position: absolute; left: 3px; top: 3px; width: 13px; height: 13px; border-radius: 7px; background: #9ab0b5; }
+  .row { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 12px; border-radius: 8px; font-size: 16px; font-weight: 600; }
+  .row.sel { background: #173a40; }
+  .note { font-size: 13px; color: #9ab0b5; line-height: 1.45; }
+  .key { position: absolute; width: 144px; height: 144px; background: #12181d; border-radius: 10px; text-align: center; font-family: Antonio, sans-serif; text-transform: uppercase; overflow: hidden; }
+  .key .bar { height: 14px; } .key b { position: absolute; left: 4px; right: 4px; top: 78px; font-size: 23px; letter-spacing: .04em; font-weight: 600; line-height: 1; white-space: nowrap; } .key i { position: absolute; left: 4px; right: 4px; bottom: 14px; font-style: normal; font-size: 14px; color: #9c9789; letter-spacing: .05em; white-space: nowrap; }
+  .key svg { position: absolute; left: 50px; top: 24px; width: 44px; height: 44px; }
+  .cap { position: absolute; font-size: 14px; color: #9ab0b5; width: 170px; line-height: 1.35; }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M3 16c5 0 6-8 11-8h6M17 5l3 3-3 3"/><path d="M3 8c3 0 4.6 2.6 6 4.6" opacity=".55"/></symbol>
+  <symbol id="sync" viewBox="0 0 24 24"><path d="M4 7v10M9 4v16M14 7v10M19 4v16"/></symbol>
+</defs></svg>
+
+<!-- In-game: Home goal plays, and will hand over to Break music on the beat -->
+<section class="ingame"><div class="base"></div>
+  <div class="cover" style="left:218px;top:88px;width:440px;height:38px;background:#132731"></div>
+  <div class="abs" style="left:226px;top:91px;font-size:25px;font-weight:700">The Ice Kings – Northern Engine <span style="font-size:16px;font-weight:600;color:#f0a050">Home goal</span></div>
+  <div class="cover" style="left:1008px;top:92px;width:112px;height:26px;background:#14262f"></div>
+  <div class="abs" style="left:1010px;top:92px;font-size:20px;font-weight:600">0:21 / 0:44</div>
+  <div class="abs" style="left:112px;top:90px;width:96px;height:96px;border-radius:10px;background:url(base.png) -383px -276px"></div>
+  <div class="abs" style="left:112px;top:202px;width:441px;height:245px;border:2px solid #f0a050;border-radius:13px"></div>
+  <div class="cover" style="left:120px;top:376px;width:200px;height:15px;background:#19303b"></div>
+  <div class="state" style="left:126px;top:376px;color:#f0a050">PLAYING · 0:23 LEFT</div>
+  <div class="chip" style="left:372px;top:410px;color:#a99cf0"><svg width="17" height="17"><use href="#hand"/></svg>Break music<svg width="15" height="15" style="color:#5fe0d4"><use href="#sync"/></svg></div>
+  <div class="abs" style="left:339px;top:459px;width:215px;height:245px;border:2px dashed #a99cf0;border-radius:13px;background:none"></div>
+  <div class="cover" style="left:341px;top:632px;width:200px;height:15px;background:#273050"></div>
+  <div class="state" style="left:352px;top:632px;color:#c5bcff">READY · AFTER HOME GOAL</div>
+  <!-- the right column: Announce gives way -->
+  <div class="abs" style="left:1016px;top:196px;width:344px;height:530px;background:#24404b"></div>
+  <div class="btn" style="top:202px;height:262px;border:2px solid #5fe0d4;background:linear-gradient(#14454a,#103a40)"><b style="font-size:31px">Announce</b><i style="font-size:16px;color:#d6e8ea">Lowers music to 20%</i></div>
+  <div class="btn hand" style="top:478px;height:84px"><b><svg width="24" height="24"><use href="#hand"/></svg>Hand over</b><i>To Break music, on the beat</i></div>
+  <div class="btn" style="top:576px;height:78px"><b><span style="width:15px;height:15px;background:#eef3f4;border-radius:2px"></span>Stop music</b><i>Fades out</i></div>
+  <div class="btn" style="top:668px;height:48px;flex-direction:row;gap:10px;border-color:rgba(224,96,90,.75);border-radius:11px"><b style="font-size:16px;color:#f3a29c">Stop now</b><i style="font-size:13px;color:#c99894;margin:0">Cuts all sound at once, no fade</i></div>
+</section>
+
+<!-- Game type: the shortcut's panel -->
+<section class="gametype">
+  <div class="panel" style="left:20px;top:20px;width:420px;height:728px"><div class="u" style="margin-bottom:10px">Shortcuts</div>
+    <div class="row sel"><svg width="22" height="22" style="color:#f0a050"><circle cx="11" cy="11" r="8"/></svg>Home goal<span style="margin-left:auto;color:#a99cf0;display:flex;gap:6px;align-items:center;font-size:13px"><svg width="17" height="17"><use href="#hand"/></svg>Break music</span></div>
+    <div class="row"><svg width="22" height="22" style="color:#5fe0d4"><circle cx="11" cy="11" r="8"/></svg>Away goal</div>
+    <div class="row"><svg width="22" height="22" style="color:#e58bb7"><circle cx="11" cy="11" r="8"/></svg>Penalty</div>
+    <div class="row"><svg width="22" height="22" style="color:#f0c94a"><circle cx="11" cy="11" r="8"/></svg>Power play</div>
+    <div class="row"><svg width="22" height="22" style="color:#a99cf0"><circle cx="11" cy="11" r="8"/></svg>Break music</div>
+    <div class="row"><svg width="22" height="22" style="color:#4ad07a"><circle cx="11" cy="11" r="8"/></svg>Intermission</div>
+    <div class="u" style="margin:22px 0 10px">Sound effects</div><div class="row">Horn</div><div class="row">Crowd</div>
+  </div>
+  <div class="panel" style="left:454px;top:20px;width:892px;height:728px"><div class="u" style="margin-bottom:8px">Shortcut</div>
+    <div style="font-size:24px;font-weight:700;margin-bottom:20px">Home goal</div>
+    <div class="u" style="margin-bottom:9px">When a song ends</div>
+    <div class="p">Stop</div><div class="p">Play the next</div><div class="p on"><svg width="17" height="17"><use href="#hand"/></svg>Hand over</div>
+    <div style="border-left:3px solid #5fe0d4;padding:4px 0 2px 18px;margin:6px 0 20px">
+      <div class="u" style="margin-bottom:9px">To</div>
+      <div class="p">Away goal</div><div class="p">Penalty</div><div class="p">Power play</div><div class="p on">Break music</div><div class="p">Intermission</div>
+      <div class="u" style="margin:8px 0 9px">How</div>
+      <div class="p">Crossfade</div><div class="p on"><svg width="15" height="15"><use href="#sync"/></svg>On the beat</div>
+      <span style="display:inline-block;width:22px"></span><div class="p">4 beats</div><div class="p on">8 beats</div><div class="p">16 beats</div><div class="p">32 beats</div>
+      <div class="note"><span class="acc">The first songs fit: 126 and 121 beats a minute.</span> When two songs do not fit it is a crossfade, and In-game says so.</div>
+    </div>
+    <div class="u" style="margin-bottom:9px">A press also starts</div>
+    <div class="p on"><span class="dot" style="background:#0c2a2c"></span>Horn</div><div class="p on"><span class="dot" style="background:#0c2a2c"></span>Crowd</div><div class="p">Away goal</div><div class="p">Penalty</div><div class="p">Power play</div><div class="p">Intermission</div>
+    <div class="note" style="margin:2px 0 14px">All at the same moment. Break music is made ready at the press, and is not heard until the hand-over.</div>
+    <div class="tog"><span></span>Start over after the last song</div><div class="tog"><span></span>Songs in a random order</div><div class="tog"><span></span>Stop pauses the song: the next press goes on from there</div>
+  </div>
+</section>
+
+<!-- the Stream Deck -->
+<section class="deck">
+  <div class="abs" style="left:40px;top:34px;font-size:24px;font-weight:700">Stream Deck: the Hand over key</div>
+  <div class="key" style="left:40px;top:90px"><div class="bar" style="background:#5fb8ae"></div><svg viewBox="0 0 24 24" style="color:#5fb8ae"><use href="#hand"/></svg><b>Hand over</b><i>Break music</i></div>
+  <div class="cap" style="left:40px;top:246px">A crossfade</div>
+  <div class="key" style="left:230px;top:90px"><div class="bar" style="background:#5fb8ae"></div><svg viewBox="0 0 24 24" style="color:#5fb8ae"><use href="#sync"/></svg><b>Hand over</b><i>On the beat</i></div>
+  <div class="cap" style="left:230px;top:246px">On the beat</div>
+  <div class="key" style="left:420px;top:90px;opacity:.38"><div class="bar" style="background:#6b7478"></div><svg viewBox="0 0 24 24" style="color:#9c9789"><use href="#hand"/></svg><b>Hand over</b><i>Not set</i></div>
+  <div class="cap" style="left:420px;top:246px">Gray: nothing plays that hands over</div>
+  <div class="key" style="left:610px;top:90px;background:#b9826b;color:#14100d"><svg viewBox="0 0 24 24" style="top:18px"><circle cx="12" cy="12" r="8"/></svg><b>Home goal</b><i style="color:#2a1c14">Then Break music</i></div>
+  <div class="cap" style="left:610px;top:246px">The shortcut that plays, with what comes after</div>
+  <div class="panel" style="left:40px;top:330px;width:900px;height:390px"><div class="u">Stream Deck · Setup</div>
+    <div class="note" style="margin:10px 0">Key 1 does: Shortcut (Home goal). Choose:</div>
+    <div class="p">Nothing</div><div class="p on">Shortcut</div><div class="p">Sound effect</div><div class="p">Stop music</div><div class="p" style="border-color:#5fe0d4">Hand over</div><div class="p">Stop now</div><div class="p">Pause</div><div class="p">Announce</div>
+    <div class="u" style="margin:14px 0 9px">Home goal starts</div>
+    <div class="p on">Home goal</div><div class="p on">Horn</div><div class="p on">Crowd</div><div class="p">Away goal</div><div class="p">Penalty</div><div class="p">Power play</div><div class="p">Intermission</div>
+    <div class="u" style="margin:10px 0 9px">and then hands over to</div>
+    <div class="p">Nothing</div><div class="p on"><svg width="15" height="15"><use href="#sync"/></svg>Break music</div>
+    <div class="note" style="margin-top:8px">The same as in Game type: it goes for every screen, and is saved with the game type.</div></div>
+</section>
+<script>document.body.className = new URLSearchParams(location.search).get('state') || 'ingame';</script>
+</body></html>
