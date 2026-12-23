@@ -56,6 +56,8 @@ class RcpViews : public QObject {
     /// Each song's own in and out points (#122), by clip: {in, out} in s, 0 for none.
     Q_PROPERTY(QVariantMap points READ points NOTIFY changed)
     /// The song Media had last, to begin with when nothing plays (#138); empty at start.
+    /// The Set list's chosen lane (#265): the one started last for the arena, or one clicked after that.
+    Q_PROPERTY(QString chosenLane MEMBER m_chosenLane NOTIFY chosenLaneChanged)
     Q_PROPERTY(QString mediaSong MEMBER m_mediaSong NOTIFY mediaSongChanged)
     /// The lane with the ring in Media, that E adds to (#132); empty at start.
     Q_PROPERTY(QString mediaLane MEMBER m_mediaLane NOTIFY mediaLaneChanged)
@@ -237,6 +239,7 @@ signals:
     void waveformsChanged();
     void linkedChanged();
     void songsChanged();
+    void chosenLaneChanged();
     void mediaSongChanged();
     void mediaLaneChanged();
     void toast(const QString &text);
@@ -274,6 +277,9 @@ private:
     void songsNews();
     /// Every song in some lane.
     QSet<QString> used() const;
+    QString m_chosenLane;
+    QStringList m_sounding; // the lanes that play for the arena
+    void followSounding();
     QString m_mediaSong, m_mediaLane;
     struct Side {
         QString clip;

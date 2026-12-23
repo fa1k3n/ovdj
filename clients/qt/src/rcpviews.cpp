@@ -187,7 +187,31 @@ void RcpViews::build() {
     }
     if (out != m_lanes) {
         m_lanes = out;
+        followSounding();
         emit lanesChanged();
+    }
+}
+
+// So that Space acts on what is heard: the lane that starts is chosen, wherever it was started from. Sound effects are not in
+// the Set list. Of several at once it is the one In-game says plays.
+void RcpViews::followSounding() {
+    QStringList now, begun;
+    for (const QVariant &v : std::as_const(m_lanes)) {
+        const QVariantMap l = v.toMap();
+        if (!l.value("sounds").toBool() || l.value("pad").toBool())
+            continue;
+        now << l.value("addr").toString();
+        if (!m_sounding.contains(now.last()))
+            begun << now.last();
+    }
+    m_sounding = now;
+    if (begun.isEmpty())
+        return;
+    const QString top = m_game->now().value("cmd").toString().section(' ', 1, 1);
+    const QString to = begun.contains(top) ? top : begun.first();
+    if (to != m_chosenLane) {
+        m_chosenLane = to;
+        emit chosenLaneChanged();
     }
 }
 
