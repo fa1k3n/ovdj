@@ -1044,6 +1044,36 @@ Needs: B1.
 4. Load **Standard**, which has no keys of its own. → The keys stay as they are.
 5. Press **Standard layout**.
 
+### B11. A DJ controller **[HW]**
+
+Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121
+Needs: a DJ controller with a USB cable, the standard game with songs on **Home goal** and **Break music**, and the headphones of A30 for
+step 6. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
+can, do steps 1 to 5 on Windows too.
+
+1. Without the controller, switch on **Use a DJ controller on this computer** in **Setup › Controller**. → "No controller found", and what
+   to check. Plug it in. → Its name, "is connected", within some seconds.
+2. Under **What the decks play**, choose **Break music** for deck A and **Home goal** for deck B.
+3. Press **Set** at **Play and stop** under Deck A, and then the play button on the controller. → The row names the button. Nothing plays. Do
+   the same for deck B. Press **Set** at another row and then **Esc**. → That row is as before.
+4. Press the play button of deck A. → You hear the break music, and the button's light is on. Press **Break music** in **In-game** to stop
+   it. → The light goes out. If the lights do not work, write it down.
+5. Set the two faders at **Level**. Play the break music and move its fader from the bottom to the top. → Nothing happens until it
+   passes the level that is set. Then the music follows without steps or jumps.
+6. Set **Listen first (PFL)** for deck B and press it. → You hear the goal song in the headphones and not in the arena. The light is on.
+7. Set **Hand over** for deck A, and choose **Home goal** for Break music under **Goes over to** in **Game type**. Play the break music and
+   press it. → It goes over to the goal song. Choose **Nothing** again.
+8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as in **In-game**.
+9. Press **+ Penalty** under **Add a shortcut**, and a button. Press that button. → Penalty plays.
+10. Set **Choose a song in Media** with the knob for songs, and **Add the song chosen in Media** for deck A. Go to **In-game** and turn the
+    knob. → **Media** opens, and no song is added. Turn on. → The songs are chosen one after the other, in the right direction. Press the load
+    button. → The song is on Break music.
+11. Press **Save the layout…**. Take one control away with **×**, press **Load a layout…** and take the file. → It is back. Restart the app. →
+    The controls are still set.
+12. Pull out the cable while music plays. → The music goes on, and Setup says that no controller is found. Put it back. → It works again, and
+    the lights are right.
+13. Switch the controller off in Setup. → Its buttons do nothing.
+
 ---
 
 ## Part C. The web screen on a phone or a tablet
@@ -1747,6 +1777,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B8 | Bitfocus Companion | laptop, Companion [HW] | |
 | B9 | Hand over from the deck | laptop, deck [HW] | |
 | B10 | The keys go with the game type | laptop, deck [HW] | |
+| B11 | A DJ controller | laptop, a DJ controller, headphones [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
