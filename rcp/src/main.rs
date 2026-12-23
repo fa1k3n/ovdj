@@ -507,7 +507,7 @@ fn start_sound(
     use rcp::speakers::{Cpal, Speakers};
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let speakers = move || {
-        let s = Speakers::new(Cpal::new().with_buffer(buffer), &routes);
+        let s = Speakers::new(Cpal::new().with_buffer(buffer), &routes).with_buffer(buffer);
         let s = match desks {
             Some((d, m)) => s.with_desks(d).with_mic(m),
             None => s,
