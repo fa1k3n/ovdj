@@ -847,6 +847,8 @@ Media Gives A Song Its Own In And Out, Which Go With It To Every Lane
     Text Should Contain    toast    Added Rock The Rink to Penalty
     # or by a right click on the song
     Right Click    media-song-0
+    Should Be Visible    media-menu-1-50-icon
+    Take Screenshot    media-menu
     Click    media-menu-1-50
     RCP Log Should Contain    → LOADBG 1-50 goals/rock-the-rink
     Should Not Be Visible    media-menu-1-50

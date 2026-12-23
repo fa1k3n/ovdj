@@ -119,6 +119,24 @@ Column {
                   kind: e.picked >= 0 && e.key.fn === modelData.fn ? "acc" : ""
                   onClicked: { StreamDeck.setKey(e.picked, modelData.fn); own.fill() } } } }
 
+    // a shortcut's key: what its press starts, the lane's own setting (#220)
+    Rectangle {
+        id: starts
+        readonly property string lane: (RcpViews.lanes, StreamDeck.keys, e.picked >= 0 && e.key.fn === "pad" ? StreamDeck.laneOn(e.picked) : "")
+        readonly property var of: RcpViews.lanes.find(l => l.addr === lane) || null
+        objectName: "deck-starts"
+        visible: !!of && !of.pad
+        width: parent.width; height: startsCol.height + 24; radius: Rink.radius; color: Rink.panel2
+        Column {
+            id: startsCol
+            x: 12; y: 12; width: parent.width - 24; spacing: 8
+            Txt { objectName: "deck-starts-name"; text: starts.of ? starts.of.name : ""; px: 15; font.weight: Font.DemiBold; color: Rink.strong }
+            HandOverSetup { width: parent.width; addr: starts.lane; named: "deck" }
+            Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                  text: qsTr("The same as in Game type: it goes for every screen, and is saved with the game type.") }
+        }
+    }
+
     // a key of one's own: its name, its icon and the RCP lines it sends; kept as they are written
     Rectangle {
         id: own

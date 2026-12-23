@@ -153,6 +153,8 @@ QVariantList StreamDeck::keys() const {
     return out;
 }
 
+QString StreamDeck::laneOn(int key) const { return Deck::pads(state(), grid()).value(key); }
+
 QVariantList StreamDeck::functions() const {
     QVariantList out;
     for (const QString &f : Deck::Fns)

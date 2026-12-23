@@ -184,7 +184,7 @@ QString fnName(const QString &fn) {
         {"", "Nothing"},          {"pad", "Shortcut"},     {"sfx", "Sound-effect shortcut"}, {"stop-music", "Stop music"},
         {"stop-now", "Stop now"}, {"pause", "Pause"},      {"announce", "Announce"},         {"now-lane", "Now playing"},
         {"now-title", "Title"},   {"now-left", "Time left"}, {"commands", "Commands"},
-        {"headphones", "Headphones"}};
+        {"headphones", "Headphones"}, {"hand-over", "Hand over"}};
     return names.value(fn, fn);
 }
 
@@ -226,7 +226,7 @@ static QStringList steering(int cols) {
                                          {"stop-music", "pause", "announce", "now-left", "stop-now"},
                                          {"stop-music", "pause", "announce", "now-title", "now-left", "stop-now"},
                                          {"stop-music", "pause", "announce", "now-lane", "now-title", "now-left", "stop-now"},
-                                         {"stop-music", "pause", "announce", "now-lane", "now-title", "now-left", "", "stop-now"}};
+                                         {"stop-music", "pause", "announce", "now-lane", "now-title", "now-left", "hand-over", "stop-now"}};
     return rows[std::clamp(cols, 1, int(rows.size())) - 1];
 }
 
@@ -335,6 +335,10 @@ QStringList action(const View &v, int key) {
         return RcpRules::stopCommands(st.channels);
     if (fn == "stop-now")
         return RcpRules::stopNowCommands(st.channels);
+    if (fn == "hand-over") {
+        const RcpRules::HandOver h = RcpRules::handsOver(st.channels);
+        return h.can ? QStringList{"PLAY " + h.addr + " THEN"} : QStringList();
+    }
     if (fn == "pause") {
         if (const Lane *l = top(st))
             return {QString("%1 %2").arg(l->foreground->paused ? "RESUME" : "PAUSE", l->addr())};
@@ -461,6 +465,11 @@ QList<Face> faces(const View &v) {
     k["stop-now"] = face("Stop now", "", "danger");
     k["stop-now"].sub = "No fade";
     k["stop-now"].gray = idle;
+    const RcpRules::HandOver over = RcpRules::handsOver(st.channels);
+    k["hand-over"] = face("Hand over", over.onBeat ? "beat" : "handover", "acc");
+    k["hand-over"].sub = over.can ? (over.onBeat ? "Beat · " : over.beat || over.n ? "Fade · " : "To ") + over.name
+                         : over.addr.isEmpty() ? QString(idle ? "Nothing plays" : "Not set") : "No song there";
+    k["hand-over"].gray = !over.can;
     const Lane *t = top(st);
     const bool paused = t && t->foreground && t->foreground->paused;
     if (paused) {

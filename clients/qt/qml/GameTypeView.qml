@@ -172,6 +172,8 @@ Item {
                               text: v.p.description || ""; px: 13; color: Rink.ink }
                         Txt { objectName: "gametype-unsaved"; visible: v.p.kind === "preview" && !!v.p.unsaved; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                               text: qsTr("The changes to %1 are not saved and will be lost.").arg(v.p.unsaved || ""); px: 13; color: Rink.warn }
+                        Txt { objectName: "gametype-deck"; visible: v.p.kind === "preview" && !!v.p.deck; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                              text: qsTr("The Stream Deck's keys change too."); px: 13; color: Rink.ink }
                         Txt { visible: v.p.kind === "preview"; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("The shortcuts after") }
                         Flow { visible: v.p.kind === "preview"; width: parent.width; spacing: 8
                             Repeater { model: v.p.after || []
@@ -211,7 +213,9 @@ Item {
                     Repeater { model: v.pads.length // by place: a change of the pads never rebuilds the rows, so a drag goes on
                         GameTypePadRow { required index; width: col.width; pad: v.pads[index] || v.noPad; count: v.pads.length
                                          selected: !!v.pad && v.pad.addr === pad.addr; onPicked: v.pick(pad.addr) } } }
-                Btn { objectName: "gt-addpad"; height: 32; size: 13; text: qsTr("+ Add shortcut"); enabled: Rcp.connected; onClicked: GameTypes.addPad(false) }
+                Row { spacing: 8
+                    Btn { objectName: "gt-addpad"; height: 32; size: 13; text: qsTr("+ Add shortcut"); enabled: Rcp.connected; onClicked: GameTypes.addPad(false) }
+                    Btn { objectName: "gt-arrange"; height: 32; size: 13; text: qsTr("Arrange In-game…"); enabled: Rcp.connected; onClicked: { v.commitName(); GameTypes.arrange() } } }
                 Item { width: parent.width; height: 18
                     Txt { text: qsTr("Sound effects"); u: true; px: 12; font.weight: Font.DemiBold; color: Rink.mute }
                     Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("One sound each"); px: 12; color: Rink.mute } }
@@ -280,11 +284,13 @@ Item {
                 Column {
                     visible: !!v.pad && !v.pad.pad
                     width: parent.width; spacing: 10
-                    Txt { text: qsTr("When a song ends"); px: 12; color: Rink.mute }
-                    Row { spacing: 8
+                    HandOverSetup { id: goes; width: parent.width; addr: v.pad ? v.pad.addr : ""; named: "gt" }
+                    // one that goes over to another does that at the end of its song
+                    Txt { visible: !goes.then; text: qsTr("When a song ends"); px: 12; color: Rink.mute }
+                    Row { visible: !goes.then; spacing: 8
                         Btn { objectName: "gt-auto-off"; height: 32; size: 13; text: qsTr("Stop"); kind: v.pad && !v.pad.auto ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setFlag(ed.addr, "AUTO", false) } }
                         Btn { objectName: "gt-auto-on"; height: 32; size: 13; text: qsTr("Play the next"); kind: v.pad && v.pad.auto ? "acc" : ""; onClicked: { v.commitName(); GameTypes.setFlag(ed.addr, "AUTO", true) } } }
-                    Row { visible: !!v.pad && v.pad.auto; spacing: 8
+                    Row { visible: !!v.pad && v.pad.auto && !goes.then; spacing: 8
                         Txt { text: qsTr("Fade"); px: 13; width: 40; anchors.verticalCenter: parent.verticalCenter }
                         Repeater { model: [0, 1000, 2000, 4000]
                             Btn { required property int modelData
