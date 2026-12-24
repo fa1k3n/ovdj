@@ -491,6 +491,27 @@ left out when smooth. `MIX ms` alone leaves the lane's shape. Within a mix (`LOA
 - `LOG`: even in dB. 1.0 is 0 dB, and each 0.1 below it is 6 dB less (gain = 10^(3·(level − 1))), down to
   −60 dB just above 0.0. 0.0 is silence. Above 1.0 it is as `SQUARE`, so 2.0 is +12 dB and no curve goes higher.
 
+**The master and the mutes** (#322). As on a mixing desk: each channel is a bus, and the master comes after them all, before the
+outputs.
+
+    MIXER MASTER VOLUME            → 201 MIXER OK, then the level
+    MIXER MASTER VOLUME 0.5 [ms]   → 202 MIXER OK, and on STATE:
+    101 MIXER
+    {"seq":3,"rev":5,"channel":"MASTER","property":"VOLUME","level":0.5,"duration":0}
+    MIXER 1 MUTE                   → 201 MIXER OK, then ON or OFF
+    MIXER 1 MUTE ON|OFF            → 202 MIXER OK, and on STATE when it changed:
+    101 MIXER
+    {"seq":4,"rev":6,"channel":1,"property":"MUTE","on":true}
+
+- The master goes from 0 to 1 (else `403`): it only fades. Each channel maps it by its own curve, and the gains multiply. The
+  channels' own `MASTERVOLUME` stays as given, and `MIXER 1 MASTERVOLUME` answers that one.
+- A muted channel is silent on every output, and its songs play on. Its level, its duck and the mute of each output stay as they
+  are, so that a standby output is as silent after it as before. A lane and the headphones have no mute (`403`).
+- The voice of `TALK` is under both, as it is under the channel's master volume. The headphones have neither: a lane listened to is
+  heard before its fader, and what the arena hears (`BLEND`) is after it.
+- Both are kept over a restart, as the levels are, and are in no session or game type. The state in `SUBSCRIBE` and `INFO` has
+  `"master": {"volume": 0.5}`, and each channel `"muted": false`.
+
 The channel's state in `SUBSCRIBE` and `INFO` has `"curve": "SQUARE"`. A curve is a channel's, not a lane's:
 `MIXER 1-60 CURVE …` is `403`.
 

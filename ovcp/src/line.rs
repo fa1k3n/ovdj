@@ -460,6 +460,10 @@ pub enum Command {
         /// Another lane they move to; None: this one.
         into: Option<Addr>,
     },
+    /// `MIXER MASTER VOLUME [level [ms]]` (#322): all channels of the arena together, 0 to 1.
+    Master { level: Option<f64>, ms: u64 },
+    /// `MIXER ch MUTE [ON|OFF]` (#322): the channel is silent, its level and its outputs stay as they are.
+    MuteChannel { channel: u32, on: Option<bool> },
     Mixer {
         addr: Addr,
         prop: MixerProp,
@@ -603,7 +607,8 @@ impl Command {
                 | Command::Cinf(_)
                 | Command::Waveform(..)
                 | Command::Thumbnail(_) => true,
-                Command::Mixer { level, .. } => level.is_none(),
+                Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
+                Command::MuteChannel { on, .. } => on.is_none(),
                 Command::Pfl { on, .. } => on.is_none(),
                 Command::Curve { curve, .. } => curve.is_none(),
                 Command::Loudness { target, .. } => target.is_none(),
@@ -989,6 +994,17 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             Command::Move { addr, from, to, count, into }
         }
         "MIXER" => {
+            if p.first().is_some_and(|w| w.eq_ignore_ascii_case("MASTER")) {
+                if !p.get(1).ok_or(Refusal::Missing)?.eq_ignore_ascii_case("VOLUME") || p.len() > 4 {
+                    return Err(Refusal::Bad);
+                }
+                let to = p.get(2).map(|s| level(s)).transpose()?;
+                // it only fades
+                if to.is_some_and(|l| l > 1.0) {
+                    return Err(Refusal::Bad);
+                }
+                return Ok(Command::Master { level: to, ms: p.get(3).map(|s| num(s)).transpose()?.unwrap_or(0) });
+            }
             let addr = addr(p, 0)?;
             if addr.channel != PFL && p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("CURVE")) {
                 if addr.layer.is_some() || p.len() > 3 {
@@ -1005,6 +1021,9 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 Some("PFL") => {
                     none_after(3)?;
                     return Ok(Command::Pfl { lane: lane(p, 0)?, on: p.get(2).map(|w| on_off(w)).transpose()? });
+                }
+                Some("MUTE") if addr.layer.is_none() && p.len() <= 3 => {
+                    return Ok(Command::MuteChannel { channel: addr.channel, on: p.get(2).map(|w| on_off(w)).transpose()? });
                 }
                 Some("LOUDNESS") if addr.layer.is_none() && p.len() <= 3 => {
                     let target = match word(2).as_deref() {
@@ -1747,6 +1766,13 @@ mod tests {
             parse("MIXER 1 DUCK 0.2 300").cmd,
             Ok(Command::Mixer { addr: Addr { channel: 1, layer: None }, prop: MixerProp::Duck, level: Some(0.2), ms: 300 })
         );
+        assert_eq!(parse("MIXER master volume 0.5 200").cmd, Ok(Command::Master { level: Some(0.5), ms: 200 }));
+        assert_eq!(parse("MIXER MASTER VOLUME").cmd, Ok(Command::Master { level: None, ms: 0 }));
+        for bad in ["MIXER MASTER VOLUME 1.1", "MIXER MASTER DUCK 0.5", "MIXER PFL MUTE ON", "MIXER 1-60 MUTE ON", "MIXER 1 MUTE LOUD"] {
+            assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
+        assert_eq!(parse("MIXER 1 MUTE").cmd, Ok(Command::MuteChannel { channel: 1, on: None }));
+        assert_eq!(parse("MIXER 2 mute on").cmd, Ok(Command::MuteChannel { channel: 2, on: Some(true) }));
         assert_eq!(parse("MIXER 1 LOUDNESS").cmd, Ok(Command::Loudness { channel: 1, target: None }));
         // a song's own level, to a tenth of a dB
         assert_eq!(parse("GAIN goals/a 3.04").cmd, Ok(Command::Gain { clip: "goals/a".into(), db: Some(Some(3.0)) }));

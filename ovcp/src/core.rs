@@ -469,6 +469,8 @@ pub struct Channel {
     /// What the screens call it (`[[channel]] name`): the heading over its lanes, which take turns (#264).
     pub name: Option<String>,
     pub master: f64,
+    /// Silent (`MIXER ch MUTE`, #322), whatever its level and its outputs.
+    pub muted: bool,
     pub duck: f64,
     /// How the channel's levels map to gain.
     pub curve: Curve,
@@ -479,6 +481,9 @@ pub struct Channel {
     /// audio edge last said; none until the setup or an edge says.
     pub outputs: Vec<OutputState>,
 }
+
+/// A mute comes and goes over this long, ms: no click.
+const MUTE_MS: u64 = 30;
 
 /// The points between which a song's level moves (#133): where in the song, ms, and dB on top of its `GAIN`; in order.
 pub type Anchors = Vec<(u64, f64)>;
@@ -584,6 +589,15 @@ impl Curve {
             Curve::Log if l == 0.0 => 0.0,
             Curve::Log if l <= 1.0 => 10f64.powf(60.0 * (l - 1.0) / 20.0),
             Curve::Log => l * l,
+        }
+    }
+    /// The level that has this gain.
+    fn level(self, gain: f64) -> f64 {
+        match self {
+            Curve::Linear => gain,
+            Curve::Log if gain <= 0.0 => 0.0,
+            Curve::Log if gain <= 1.0 => (1.0 + gain.log10() * 20.0 / 60.0).max(0.0),
+            Curve::Square | Curve::Log => gain.max(0.0).sqrt(),
         }
     }
 }
@@ -800,6 +814,8 @@ pub struct Talk {
 
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
+    /// The master over all channels of the arena (`MIXER MASTER VOLUME`, #322), 0 to 1; the headphones have their own.
+    pub main: f64,
     /// Who talks to the arena now (#158).
     pub talk: Option<Talk>,
     /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
@@ -939,6 +955,7 @@ impl Core {
             audio_timing: false,
             no_sound: false,
             points: BTreeMap::new(),
+            main: 1.0,
             pfl: BTreeSet::new(),
         }
     }
@@ -958,6 +975,7 @@ impl Core {
                     blend: 0.0,
                     name: None,
                     master: 1.0,
+                    muted: false,
                     duck: 1.0,
                     curve: Curve::default(),
                     loudness: None,
@@ -1852,6 +1870,24 @@ impl Core {
                 Reply::Ok
             }
             Command::Mixer { addr, prop, level, ms } => self.mixer(*addr, *prop, *level, *ms, &mut fx)?,
+            Command::Master { level: None, .. } => Reply::One(format!("{:?}", self.main)),
+            Command::Master { level: Some(level), ms } => {
+                self.main = *level;
+                fx.ev("MIXER", json!({"channel": "MASTER", "property": "VOLUME", "level": level, "duration": ms}));
+                let all: Vec<u32> = self.arena().map(|(c, _)| *c).collect();
+                fx.audio.extend(all.into_iter().map(|c| self.out_level(c, *ms)));
+                Reply::Ok
+            }
+            Command::MuteChannel { channel, on } => {
+                let ch = self.channels.get_mut(channel).ok_or(401u16)?;
+                let Some(on) = *on else { return Ok((Reply::One(if ch.muted { "ON" } else { "OFF" }.into()), fx)) };
+                if ch.muted != on {
+                    ch.muted = on;
+                    fx.ev("MIXER", json!({"channel": channel, "property": "MUTE", "on": on}));
+                    fx.audio.push(self.out_level(*channel, MUTE_MS));
+                }
+                Reply::Ok
+            }
             Command::Output { channel, output, op } => self.output_op(*channel, *output, *op, now, &mut fx)?,
             Command::Curve { channel, curve } => {
                 let ch = self.channels.get_mut(channel).ok_or(401u16)?;
@@ -1860,6 +1896,9 @@ impl Core {
                     ch.curve = *curve;
                     fx.ev("MIXER", json!({"channel": channel, "property": "CURVE", "curve": curve.name()}));
                     fx.audio.push(Audio::Curve { channel: *channel, curve: *curve });
+                    if self.main != 1.0 {
+                        fx.audio.push(self.out_level(*channel, 0)); // its two gains are others now
+                    }
                 }
                 Reply::Ok
             }
@@ -3401,6 +3440,20 @@ impl Core {
             .collect()
     }
 
+    /// What the sound has as the channel's master volume: its own and the master over all, whose gains multiply (#322); 0 when
+    /// it is muted.
+    pub fn out_level(&self, channel: u32, ms: u64) -> Audio {
+        let ch = &self.channels[&channel];
+        let level = if ch.muted {
+            0.0
+        } else if channel == PFL || self.main == 1.0 {
+            ch.master
+        } else {
+            ch.curve.level(ch.curve.gain(ch.master) * ch.curve.gain(self.main))
+        };
+        Audio::Level { target: Addr { channel, layer: None }, prop: MixerProp::MasterVolume, level, ms }
+    }
+
     fn mixer(&mut self, a: Addr, prop: MixerProp, level: Option<f64>, ms: u64, fx: &mut Fx) -> Result<Reply, u16> {
         let now_level = match prop {
             MixerProp::Volume => &mut self.lane(a)?.volume,
@@ -3425,7 +3478,7 @@ impl Core {
         body["level"] = level.into();
         body["duration"] = ms.into();
         fx.ev("MIXER", body);
-        fx.audio.push(Audio::Level { target: a, prop, level, ms });
+        fx.audio.push(if prop == MixerProp::MasterVolume { self.out_level(a.channel, ms) } else { Audio::Level { target: a, prop, level, ms } });
         Ok(Reply::Ok)
     }
 
@@ -3733,6 +3786,7 @@ impl Core {
         if c != PFL {
             let name = ch.name.clone().map(Message::from).unwrap_or_else(|| msg!("channel.unnamed", channel = c));
             name.put("name", v.as_object_mut().expect("an object"));
+            v["muted"] = ch.muted.into();
         }
         if !ch.outputs.is_empty() {
             let o = outputs_json(c, ch);
@@ -3902,7 +3956,7 @@ impl Core {
                 let chans: Map<String, Value> = self.arena().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
-                    let mut v = json!({"channels": chans, "points": points, "gains": self.gains, "levels": self.levels});
+                    let mut v = json!({"channels": chans, "master": {"volume": self.main}, "points": points, "gains": self.gains, "levels": self.levels});
                     if let Some(pfl) = self.pfl_json(now) {
                         v["pfl"] = pfl;
                     }
@@ -4594,6 +4648,38 @@ mod tests {
     }
 
     /// Requirements: RP-20.
+    // RP-155: the master over all channels, and a channel's mute: the gains multiply, whatever the curve; the headphones have none of it.
+    #[test]
+    fn the_master_is_over_all_channels_and_a_mute_silences_one() {
+        let mut c = Core::with_channels([1, 2]);
+        c.add_pfl(0.0);
+        let levels = |fx: &Fx| -> Vec<(u32, f64)> {
+            let of = |a: &Audio| match a {
+                Audio::Level { target, prop: MixerProp::MasterVolume, level, .. } => Some((target.channel, (level * 1000.0).round() / 1000.0)),
+                _ => None,
+            };
+            fx.audio.iter().filter_map(of).collect()
+        };
+        let volume = |channel, l| Command::Mixer { addr: Addr { channel, layer: None }, prop: MixerProp::MasterVolume, level: Some(l), ms: 0 };
+        c.apply(&volume(1, 0.8), 0).unwrap();
+        c.apply(&Command::Curve { channel: 2, curve: Some(Curve::Log) }, 0).unwrap();
+        c.apply(&volume(2, 0.9), 0).unwrap();
+        let (_, fx) = c.apply(&Command::Master { level: Some(0.5), ms: 0 }, 0).unwrap();
+        // LOG is even in dB: 6 dB and 30 dB down are 36 dB down
+        assert_eq!(levels(&fx), [(1, 0.4), (2, 0.4)]);
+        assert_eq!(c.channels[&1].master, 0.8, "its own level stays");
+        assert_eq!(levels(&c.apply(&volume(PFL, 0.7), 0).unwrap().1), [(PFL, 0.7)]);
+        let mute = |on| Command::MuteChannel { channel: 1, on };
+        assert_eq!(levels(&c.apply(&mute(Some(true)), 0).unwrap().1), [(1, 0.0)]);
+        assert!(c.apply(&mute(Some(true)), 0).unwrap().1.events.is_empty(), "nothing changed");
+        assert_eq!(levels(&c.apply(&volume(1, 1.0), 0).unwrap().1), [(1, 0.0)], "still muted");
+        assert_eq!(levels(&c.apply(&mute(Some(false)), 0).unwrap().1), [(1, 0.5)]);
+        assert_eq!(levels(&c.apply(&Command::Curve { channel: 1, curve: Some(Curve::Linear) }, 0).unwrap().1), [(1, 0.5)]);
+        let v = c.info(None, 0).unwrap();
+        assert_eq!((&v["master"]["volume"], &v["channels"]["1"]["muted"]), (&json!(0.5), &json!(false)));
+        assert_eq!(c.apply(&Command::MuteChannel { channel: 9, on: None }, 0).unwrap_err(), 401);
+    }
+
     #[test]
     fn the_curve_is_a_channel_setting() {
         let mut c = core();

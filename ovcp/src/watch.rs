@@ -198,6 +198,10 @@ impl Watch {
             .or(b["channel"].as_str().map(String::from))
             .or(layer.split_once('-').map(|(c, _)| c.to_string()));
         let Some(channel) = channel else { return };
+        if channel == "MASTER" {
+            self.state["master"]["volume"] = b["level"].clone();
+            return;
+        }
         let ch = &mut self.state["channels"][&channel];
         if name == "OUTPUT" {
             let c = number(&channel).expect("a channel's number");
@@ -217,6 +221,7 @@ impl Watch {
             match b["property"].as_str() {
                 Some("LOUDNESS") => ch["loudness"] = b["target"].clone(),
                 Some("CURVE") => ch["curve"] = b["curve"].clone(),
+                Some("MUTE") => ch["muted"] = b["on"].clone(),
                 Some(p) => ch[p.to_lowercase()] = b["level"].clone(),
                 None => {}
             }
@@ -301,7 +306,7 @@ impl Watch {
         }
         hub.plays().agrees(&hub.core, now)?;
         let is = whole(hub.core.info(None, now).expect("the state"));
-        for k in ["points", "gains", "levels"] {
+        for k in ["points", "gains", "levels", "master"] {
             if self.state[k] != is[k] {
                 return Err(format!("{k}: a screen has {}, the server {}", self.state[k], is[k]));
             }
