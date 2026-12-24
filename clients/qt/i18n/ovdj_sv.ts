@@ -996,6 +996,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mixer</source>
+        <translation>Mixer</translation>
+    </message>
+    <message>
         <source>The server at %1 does not know this computer yet: pair it in Setup › Server</source>
         <translation>Servern på %1 känner inte den här datorn än: para ihop dem i Ställ in › Server</translation>
     </message>
@@ -1070,6 +1074,21 @@
     <message>
         <source>F1–F8 shortcuts · Space stop/play · Esc stop music</source>
         <translation>F1–F8 genvägar · Mellanslag stoppa/spela · Esc stoppar musiken</translation>
+    </message>
+</context>
+<context>
+    <name>MixerStrip</name>
+    <message>
+        <source>Spotify's sound is not measured: the meter stands still</source>
+        <translation>Spotifys ljud mäts inte: mätaren står stilla</translation>
+    </message>
+    <message>
+        <source>Muted</source>
+        <translation>Tyst</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Tysta</translation>
     </message>
 </context>
 <context>
@@ -1313,6 +1332,10 @@
     <message>
         <source>Headphones: not connected to the server</source>
         <translation>Hörlurar: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>Mixer: %1</source>
+        <translation>Mixer: %1</translation>
     </message>
     <message>
         <source>%1: nothing to listen to</source>
@@ -1957,6 +1980,33 @@
     </message>
 </context>
 <context>
+    <name>OvcpMixerView</name>
+    <message>
+        <source>At 100 % a fader changes nothing. Down, it is quieter.</source>
+        <translation>På 100 % ändrar ett reglage ingenting. Längre ned blir det tystare.</translation>
+    </message>
+    <message>
+        <source>Back to the page</source>
+        <translation>Tillbaka till sidan</translation>
+    </message>
+    <message>
+        <source>Open in its own window</source>
+        <translation>Öppna i ett eget fönster</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Master</translation>
+    </message>
+    <message>
+        <source>The mixer is in its own window.</source>
+        <translation>Mixern är i ett eget fönster.</translation>
+    </message>
+    <message>
+        <source>Bring it back here</source>
+        <translation>Hämta tillbaka den hit</translation>
+    </message>
+</context>
+<context>
     <name>OvcpNav</name>
     <message>
         <source>In-game</source>
@@ -1969,6 +2019,10 @@
     <message>
         <source>Media</source>
         <translation>Media</translation>
+    </message>
+    <message>
+        <source>Mixer</source>
+        <translation>Mixer</translation>
     </message>
     <message>
         <source>Sessions</source>

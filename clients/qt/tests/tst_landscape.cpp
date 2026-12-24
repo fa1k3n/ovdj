@@ -33,6 +33,23 @@ class TestLandscape : public QObject {
         return n;
     }
 private slots:
+    // The mixer's master hears all buses: their sound adds up (#322). Requirements: DC-125
+    void theMastersMeterHearsAllBuses() {
+        LevelMeter m;
+        m.setChannels({1, 2});
+        m.hear(1, -20, -10, 0);
+        QCOMPARE(m.peak(), -10.0);
+        m.hear(2, -20, -10, 0);
+        QCOMPARE(qRound(m.peak() * 10), -70); // two as loud: 3 dB up
+        m.hear(3, -5, -1, 0);                 // not one of them
+        QCOMPARE(qRound(m.peak() * 10), -70);
+        m.hear(2, qQNaN(), qQNaN(), 40);
+        QCOMPARE(qRound(m.peak() * 10), -100);
+        m.setChannels({2});
+        m.hear(2, qQNaN(), qQNaN(), 80);
+        QCOMPARE(m.peak(), LevelMeter::Low);
+    }
+
     // The round meter beside the landscape (#109): the number, the ring's peak and the highest peak that falls slowly.
     // Requirements: DC-65
     void theMeterSaysHowLoudAndHoldsTheHighestPeak() {

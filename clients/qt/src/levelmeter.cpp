@@ -24,6 +24,8 @@ void LevelMeter::setSource(QObject *client) {
         disconnect(m_client, nullptr, this, nullptr);
     m_client = c;
     if (m_client)
+        m_client->listen(); // whatever page is first
+    if (m_client)
         connect(m_client, &OvcpClient::loudness, this, [this](int channel, double lufs, double peak) { hear(channel, lufs, peak, QDateTime::currentMSecsSinceEpoch()); });
     emit sourceChanged();
 }
@@ -35,9 +37,28 @@ QString LevelMeter::text() const {
     return QString::number(m_lufs, 'f', 1).replace('-', QChar(0x2212));
 }
 
-void LevelMeter::hear(int channel, double lufs, double peak, qint64 now) {
-    if (channel != m_channel)
+void LevelMeter::setChannels(const QList<int> &channels) {
+    if (channels == m_channels)
         return;
+    m_channels = channels;
+    m_each.removeIf([&](auto it) { return !m_channels.contains(it.key()); });
+    emit channelChanged();
+}
+
+void LevelMeter::hear(int channel, double lufs, double peak, qint64 now) {
+    if (m_channels.isEmpty() ? channel != m_channel : !m_channels.contains(channel))
+        return;
+    if (!m_channels.isEmpty()) {
+        // what sounds together adds up, as its energy
+        m_each[channel] = {lufs, peak};
+        double l = 0, p = 0;
+        for (const auto &[one, high] : std::as_const(m_each)) {
+            l += std::isnan(one) ? 0 : std::pow(10, one / 10);
+            p += std::isnan(high) ? 0 : std::pow(10, high / 10);
+        }
+        lufs = l > 0 ? 10 * std::log10(l) : qQNaN();
+        peak = p > 0 ? 10 * std::log10(p) : qQNaN();
+    }
     m_lufs = lufs;
     m_peak = std::isnan(peak) ? Low : std::max(Low, peak);
     if (m_peak > Low && m_peak >= m_top) {
@@ -64,7 +85,28 @@ void LevelMeter::tick(qint64 now) {
     emit levelChanged();
 }
 
+static QColor zoneColor(double db, bool light) {
+    return db > LevelMeter::Red ? QColor(light ? "#ad1c17" : "#e0605a") : db > LevelMeter::Yellow ? QColor(light ? "#a07800" : "#f0c94a") : QColor(light ? "#3d8b37" : "#4ad07a");
+}
+
+void LevelMeter::paintBar(QPainter *p) {
+    const auto y = [this](double db) { return height() * (1 - (std::clamp(db, Low, 0.0) - Low) / -Low); };
+    const double edges[] = {Low, Yellow, Red, 0};
+    for (int i = 0; i < 3; ++i) {
+        QColor c = zoneColor(edges[i] + 1, m_light);
+        const auto fill = [&](double to) { p->fillRect(QRectF(0, y(to), width(), y(edges[i]) - y(to) - (i ? 1 : 0)), c); };
+        if (m_peak > edges[i])
+            fill(std::min(edges[i + 1], m_peak));
+        c.setAlphaF(.16);
+        fill(edges[i + 1]);
+    }
+    if (m_top > Low)
+        p->fillRect(QRectF(0, std::min(y(m_top), height() - 3), width(), 3), zoneColor(m_top, m_light));
+}
+
 void LevelMeter::paint(QPainter *p) {
+    if (m_bar)
+        return paintBar(p);
     const double side = std::min(width(), height());
     const double w = side * .07, r = side / 2 - w / 2 - side * .05;
     const QPointF c(width() / 2, height() / 2);

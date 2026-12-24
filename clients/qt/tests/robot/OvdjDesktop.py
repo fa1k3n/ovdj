@@ -151,6 +151,12 @@ class OvdjDesktop:
         self.headphones = "desks"
 
     @keyword
+    def give_the_venue_its_music_on_desks(self):
+        """The server started next sends the music's bus over the network alone (#322). Started with --sound it mixes for real,
+        and nothing is heard here; the effects' output is one that no computer has."""
+        self.headphones = "arena"
+
+    @keyword
     def restart_ovcp_server_as_another_computer(self):
         """The server again, on this computer's own address on the network instead of 127.0.0.1: to it, a client that comes
         that way is on another computer, and must pair. Skips where there is no such address."""
@@ -191,11 +197,12 @@ class OvdjDesktop:
         first = not os.path.exists(f"{self.tmp}/ovcp-data")
         config = f"{self.tmp}/default.toml"
         with open(config, "w") as f:
-            out = "alsa_output.ovdj-desktop-test-none" if self.headphones == "desks" else "default"
-            f.write(f'[[channel]]\nid = 1\nname = "Music"\noutput = "{out}"\n\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{out}"\n')
+            out = "alsa_output.ovdj-desktop-test-none" if self.headphones in ("desks", "arena") else "default"
+            one = 'outputs = [{ network = "desks" }]' if self.headphones == "arena" else f'output = "{out}"'
+            f.write(f'[[channel]]\nid = 1\nname = "Music"\n{one}\n\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{out}"\n')
             if self.headphones == "desks":
                 f.write('\n[pfl]\noutputs = [{ network = "desks" }]\n')
-            elif self.headphones:
+            elif self.headphones and self.headphones != "arena":
                 f.write('\n[pfl]\noutputs = [{ name = "headphones" }]\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj-engine"))
         args = [exe, "--config", config, "--listen", f"{self.host}:{self.ovcp_port}", "--ws", f"127.0.0.1:{_free_port()}",

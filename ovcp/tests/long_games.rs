@@ -112,7 +112,12 @@ fn command(d: &mut Dice) -> String {
         89 => format!(">> ENDPOINT {lane} {song} {}", if d.one_in(3) { "NONE".into() } else { d.below(length).to_string() }),
         90 if d.one_in(3) => format!(">> LEVELS {song} {}", d.of(&["NONE", "0 0 5000 -9.5", "2000 3 2500 -20 9000 1"])),
         90..92 => format!(">> MIXER {lane} VOLUME 0.{} 300", 1 + d.below(9)),
-        92..94 => format!(">> MIXER 1 DUCK 0.{} 300", 1 + d.below(9)),
+        92 => format!(">> MIXER 1 DUCK 0.{} 300", 1 + d.below(9)),
+        93 => match d.below(3) {
+            0 => format!(">> MIXER MASTER VOLUME 0.{}", d.below(10)),
+            1 => format!(">> MIXER {} MUTE {}", 1 + d.below(2), switch(d)),
+            _ => format!(">> MIXER 1 DUCK 0.{} 300", 1 + d.below(9)),
+        },
         94 => format!("fail {lane}"),
         95 => format!(">> LANE REMOVE {lane}"),
         96 => format!(">> LANE ADD {lane} \"Lane {}\" AUTO {} LOOP {}", d.below(9), switch(d), switch(d)),

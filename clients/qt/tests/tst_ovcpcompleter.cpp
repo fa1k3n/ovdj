@@ -89,7 +89,7 @@ private slots:
         QVERIFY(at0("LOADBG 1-60 go").candidates.isEmpty()); // no clips either
         none.channels = {"3"};
         QCOMPARE(inserts(at0("INFO ")), QStringList({"3"}));
-        QCOMPARE(inserts(at0("MIXER ")), QStringList({"3"}));
+        QCOMPARE(inserts(at0("MIXER ")), QStringList({"3", "MASTER"}));
     }
 
     void clipsQuotedWhenNeeded() {
@@ -108,7 +108,9 @@ private slots:
     }
 
     void keywords() {
-        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"}));
+        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "MUTE", "CURVE", "LOUDNESS"}));
+        QCOMPARE(inserts(at("MIXER 1 MUTE ")), QStringList({"ON", "OFF"}));
+        QCOMPARE(inserts(at("MIXER MASTER ")), QStringList({"VOLUME"}));
         // the headphones (#215)
         QCOMPARE(inserts(at("MIXER PFL ")), QStringList({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}));
         QCOMPARE(inserts(at("MIXER 1-60 PFL ")), QStringList({"ON", "OFF"}));

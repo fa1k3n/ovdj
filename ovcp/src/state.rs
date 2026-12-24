@@ -182,6 +182,8 @@ pub struct SavedPfl {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedMixer {
     pub mastervolume: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub muted: bool,
     pub duck: f64,
     pub curve: String,
     /// LUFS; None: off.
@@ -210,6 +212,9 @@ pub struct State {
     pub base: String,
     #[serde(default)]
     pub mixer: BTreeMap<u32, SavedMixer>,
+    /// The master over all channels (#322); a file without: 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub master: Option<f64>,
     /// The headphones' levels (#215).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pfl: Option<SavedPfl>,
@@ -331,7 +336,18 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
 
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
     core.arena()
-        .map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, duck: core.duck_kept(*c), curve: ch.curve.name().into(), loudness: ch.loudness }))
+        .map(|(c, ch)| {
+            (
+                *c,
+                SavedMixer {
+                    mastervolume: ch.master,
+                    muted: ch.muted,
+                    duck: core.duck_kept(*c),
+                    curve: ch.curve.name().into(),
+                    loudness: ch.loudness,
+                },
+            )
+        })
         .collect()
 }
 
@@ -445,16 +461,26 @@ pub fn apply_mixer(core: &mut Core, mixer: &BTreeMap<u32, SavedMixer>) -> Vec<Au
     for (c, m) in mixer {
         let Some(ch) = core.channels.get_mut(c) else { continue };
         ch.master = m.mastervolume.clamp(0.0, 2.0);
+        ch.muted = m.muted;
         ch.duck = m.duck.clamp(0.0, 2.0);
         ch.curve = Curve::parse(&m.curve).unwrap_or_default();
         let target = Addr { channel: *c, layer: None };
         audio.push(Audio::Curve { channel: *c, curve: ch.curve });
         ch.loudness = m.loudness.filter(|t| (-30.0..=-8.0).contains(t));
         audio.push(Audio::Loudness { channel: *c, target: ch.loudness });
-        audio.push(Audio::Level { target, prop: MixerProp::MasterVolume, level: ch.master, ms: 0 });
         audio.push(Audio::Level { target, prop: MixerProp::Duck, level: ch.duck, ms: 0 });
+        audio.push(core.out_level(*c, 0));
     }
     audio
+}
+
+/// The master over all channels (#322), after [`apply_mixer`].
+pub fn apply_master(core: &mut Core, saved: Option<f64>) -> Vec<Audio> {
+    core.main = saved.unwrap_or(1.0).clamp(0.0, 1.0);
+    if core.main == 1.0 {
+        return Vec::new();
+    }
+    core.arena().map(|(c, _)| core.out_level(*c, 0)).collect()
 }
 
 /// The match's own values into the game: the game followed, then the values set by hand.
@@ -955,6 +981,7 @@ mod tests {
             session: Some("Final".into()),
             base: String::new(),
             mixer: mixer(&c),
+            master: Some(0.5),
             pfl: Some(SavedPfl { blend: 0.4, mastervolume: 0.5 }),
             adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
             formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],

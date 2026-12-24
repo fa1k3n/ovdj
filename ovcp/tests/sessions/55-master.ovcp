@@ -1,0 +1,45 @@
+# Requirements: RP-155
+# The master over all channels, and a channel's mute (#322). The channels' own levels stay as they are, and all of it is
+# there after a restart.
+setup standard
+media goals/glory 198000
+>> SUBSCRIBE STATE
+> MIXER MASTER VOLUME
+< 201 MIXER OK
+< 1.0
+> MIXER MASTER VOLUME 0.6
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":"MASTER","property":"VOLUME","level":0.6,"duration":0}
+> MIXER MASTER VOLUME 0.5 300
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":"MASTER","property":"VOLUME","level":0.5,"duration":300}
+> MIXER 1 MUTE
+< 201 MIXER OK
+< OFF
+> MIXER 1 MUTE ON
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":1,"property":"MUTE","on":true}
+# again: nothing changes, and nobody is told
+> MIXER 1 MUTE ON
+< 202 MIXER OK
+> MIXER 1 MASTERVOLUME
+< 201 MIXER OK
+< 1.0
+# It only fades; the headphones and a lane have no mute.
+> MIXER MASTER VOLUME 1.5
+< 403 MIXER ERROR
+> MIXER MASTER DUCK 0.5
+< 403 MIXER ERROR
+> MIXER PFL MUTE ON
+< 403 MIXER ERROR
+> MIXER 1-60 MUTE ON
+< 403 MIXER ERROR
+> MIXER 9 MUTE ON
+< 401 MIXER ERROR
+restart
+> INFO
+< 201 INFO OK
+<~ {"master":{"volume":0.5},"channels":{"1":{"muted":true},"2":{"muted":false}}}

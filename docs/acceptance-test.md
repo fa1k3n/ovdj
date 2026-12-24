@@ -938,6 +938,23 @@ Needs: the standard game.
 
 ---
 
+### A47. The mixer
+
+Covers: DC-125, RP-155
+Needs: the standard game, songs on **Break music** and a sound on **Crowd SFX**. For step 6 a second screen, if you have one.
+
+1. Open **Mixer** in the menu at the left. → A strip for **Music** and one for **Effects**, and **Master** at the right. All stand at
+   100 %.
+2. Play **Break music** in **In-game** and go back to **Mixer**. → The meters of Music and Master move. The one of Effects is still.
+3. Click beside the knob of Music. → Nothing moves. Drag the knob down to about 50 %, and up again. → The music follows your hand,
+   with no crackle, and is as loud as before at the top. It cannot be made louder than that.
+4. Press **Mute** under Music, and play **Crowd SFX**. → The music is silent and its song plays on. The effect is heard. **Mixer** in the
+   menu has a red dot, on every page. Press **Muted**. → The music is back, as loud as before.
+5. Drag **Master** down to 0 %. → Everything is silent. Restart the box with Master at 50 %. → It still stands at 50 %. Drag it up.
+6. Press **Open in its own window**. → The mixer is in a window of its own, to put on the other screen, and the page says so. The
+   faders work there while the main window is on another page. Esc, Space and F1–F8 do there what they do in the main window. Close
+   the window. → The mixer is a page again.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -1786,6 +1803,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A44 | The update from Puckspin to OV DJ Desktop | a computer with Puckspin [HW] | |
 | A45 | The first-time tour | laptop; a phone or the deck for step 10 | |
 | A46 | In Swedish and in English | laptop | |
+| A47 | The mixer | laptop; a second screen for step 6 | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

@@ -339,6 +339,7 @@ impl Hub {
             });
         }
         let mut audio = state::apply_mixer(&mut self.core, &st.mixer);
+        audio.extend(state::apply_master(&mut self.core, st.master));
         audio.extend(state::apply_pfl(&mut self.core, st.pfl));
         let adapters = st.adapters();
         self.game.formats = st.formats.clone();
@@ -412,6 +413,7 @@ impl Hub {
             session: self.session.clone(),
             base: self.base.clone(),
             mixer: state::mixer(&self.core),
+            master: (self.core.main != 1.0).then_some(self.core.main),
             pfl: state::pfl(&self.core),
             adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata }),
             formats: self.game.formats.clone(),

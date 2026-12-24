@@ -319,6 +319,31 @@ private slots:
     }
 
     /// DC-89: the headphones' level and the arena in them; a slider that moves sends the last place it had, not every one.
+    // DC-125: a fader sends at most every 50 ms and shows where the hand is at once; a server from before has no master and no mute.
+    void theMixersFaders() {
+        const auto strip = [&](int i) { return game->mixer().value("strips").toList()[i].toMap(); };
+        QCOMPARE(game->mixer().value("strips").toList().size(), 2);
+        QCOMPARE(strip(0).value("level").toDouble(), 1.0);
+        QVERIFY(!strip(0).value("mutes").toBool() && !game->mixer().value("masters").toBool() && !game->mixer().value("muted").toBool());
+        const qsizetype from = fake->commands().size();
+        for (int i = 100; i >= 40; --i)
+            game->setFader(1, i / 100.0);
+        QCOMPARE(strip(0).value("level").toDouble(), 0.4);
+        QVERIFY(gotCommand("MIXER 1 MASTERVOLUME 0.40"));
+        QVERIFY(fake->commands().mid(from).filter("MASTERVOLUME").size() <= 3);
+        game->setFader(1, 1.7);
+        QVERIFY(gotCommand("MIXER 1 MASTERVOLUME 1.00"));
+        push("MIXER", R"({"seq":1,"channel":2,"property":"MUTE","on":true})");
+        QTRY_VERIFY(strip(1).value("muted").toBool() && game->mixer().value("muted").toBool());
+        push("MIXER", R"({"seq":2,"channel":"MASTER","property":"VOLUME","level":0.5,"duration":0})");
+        QTRY_COMPARE(game->mixer().value("master").toDouble(), 0.5);
+        QCOMPARE(game->mixer().value("strips").toList().size(), 2); // it is no channel
+        game->setFader(0, 0.25);
+        QVERIFY(gotCommand("MIXER MASTER VOLUME 0.25"));
+        game->setMute(2, false);
+        QVERIFY(gotCommand("MIXER 2 MUTE OFF"));
+    }
+
     void theHeadphonesSound() {
         phones();
         QTRY_VERIFY(!game->headphones().isEmpty());
