@@ -116,7 +116,7 @@
         <translation>Vem som får se det här</translation>
     </message>
     <message>
-        <source>The server's own computer always may. Other screens only when they are chosen here.</source>
+        <source>The server&apos;s own computer always may. Other screens only when they are chosen here.</source>
         <translation>Serverns egen dator får det alltid. Andra skärmar bara när de är valda här.</translation>
     </message>
     <message>
@@ -173,6 +173,133 @@
     <message>
         <source>Done</source>
         <translation>Klar</translation>
+    </message>
+</context>
+<context>
+    <name>AutomationView</name>
+    <message>
+        <source>Automations · %1</source>
+        <translation>Automationer · %1</translation>
+    </message>
+    <message>
+        <source>+ Add</source>
+        <translation>+ Lägg till</translation>
+    </message>
+    <message>
+        <source>The server has no automation: it is older than this app, or it cannot be reached.</source>
+        <translation>Servern har ingen automation: den är äldre än appen, eller går inte att nå.</translation>
+    </message>
+    <message>
+        <source>Nothing runs by itself yet. Choose what is to be done at the right.</source>
+        <translation>Inget sker av sig självt än. Välj till höger vad som ska göras.</translation>
+    </message>
+    <message>
+        <source>Off: %1</source>
+        <translation>Av: %1</translation>
+    </message>
+    <message>
+        <source>Not yet</source>
+        <translation>Inte än</translation>
+    </message>
+    <message>
+        <source>New: %1</source>
+        <translation>Ny: %1</translation>
+    </message>
+    <message>
+        <source>Add an automation</source>
+        <translation>Lägg till en automation</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Inställningar</translation>
+    </message>
+    <message>
+        <source>Choose one at the left to see and change its settings.</source>
+        <translation>Välj en till vänster för att se och ändra dess inställningar.</translation>
+    </message>
+    <message>
+        <source>Open the folder</source>
+        <translation>Öppna mappen</translation>
+    </message>
+    <message>
+        <source>It cannot be used: %1</source>
+        <translation>Det går inte att använda: %1</translation>
+    </message>
+    <message>
+        <source>Your own: %1.lua</source>
+        <translation>Ditt eget: %1.lua</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Visa</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Your own scripts are in %1</source>
+        <translation>Dina egna skript finns i %1</translation>
+    </message>
+    <message>
+        <source>Your own scripts are on the server, in %1</source>
+        <translation>Dina egna skript finns på servern, i %1</translation>
+    </message>
+    <message>
+        <source>Show the script</source>
+        <translation>Visa skriptet</translation>
+    </message>
+    <message>
+        <source>It is off: %1</source>
+        <translation>Den är av: %1</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Inget</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Choose what is missing first</source>
+        <translation>Välj först det som saknas</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Add it</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Make a copy</source>
+        <translation>Gör en kopia</translation>
+    </message>
+    <message>
+        <source>It came with the program and cannot be changed. Make a copy to change: the copy is your own.</source>
+        <translation>Det följde med programmet och går inte att ändra. Gör en kopia att ändra i: kopian är din egen.</translation>
+    </message>
+    <message>
+        <source>It is your own. Change the file with a text editor; the server reads it again when it is saved.</source>
+        <translation>Det är ditt eget. Ändra filen i en textredigerare; servern läser den igen när den sparas.</translation>
+    </message>
+    <message>
+        <source>What they did</source>
+        <translation>Vad de gjorde</translation>
+    </message>
+    <message>
+        <source>Nothing yet.</source>
+        <translation>Inget än.</translation>
     </message>
 </context>
 <context>
@@ -453,7 +580,7 @@
 <context>
     <name>DeskSound</name>
     <message>
-        <source>This computer's own choice</source>
+        <source>This computer&apos;s own choice</source>
         <translation>Datorns eget val</translation>
     </message>
     <message>
@@ -654,7 +781,7 @@
         <translation>Ändringarna i %1 är inte sparade och går förlorade.</translation>
     </message>
     <message>
-        <source>The Stream Deck's keys change too.</source>
+        <source>The Stream Deck&apos;s keys change too.</source>
         <translation>Stream Deckets knappar ändras också.</translation>
     </message>
     <message>
@@ -674,11 +801,11 @@
         <translation>%1 låtar finns</translation>
     </message>
     <message>
-        <source> not in this computer's music folder: they show as missing on their shortcuts.</source>
+        <source> not in this computer&apos;s music folder: they show as missing on their shortcuts.</source>
         <translation> inte i den här datorns musikmapp: genvägarna visar att de saknas.</translation>
     </message>
     <message>
-        <source> not in this computer's music folder: they will show as missing on their shortcuts.</source>
+        <source> not in this computer&apos;s music folder: they will show as missing on their shortcuts.</source>
         <translation> inte i den här datorns musikmapp: genvägarna kommer att visa att de saknas.</translation>
     </message>
     <message>
@@ -766,6 +893,10 @@
     <message>
         <source>Remove the hand-over</source>
         <translation>Ta bort överlämningen</translation>
+    </message>
+    <message>
+        <source>In Automation</source>
+        <translation>I Automation</translation>
     </message>
     <message>
         <source>Done</source>
@@ -1094,7 +1225,7 @@
 <context>
     <name>MixerStrip</name>
     <message>
-        <source>Spotify's sound is not measured: the meter stands still</source>
+        <source>Spotify&apos;s sound is not measured: the meter stands still</source>
         <translation>Spotifys ljud mäts inte: mätaren står stilla</translation>
     </message>
     <message>
@@ -1209,7 +1340,7 @@
         <translation>Rapporten med den kontrollsumman stämmer ännu.</translation>
     </message>
     <message>
-        <source>Nothing was changed in the list's %1 entries.</source>
+        <source>Nothing was changed in the list&apos;s %1 entries.</source>
         <translation>Inget har ändrats i listans %1 rader.</translation>
     </message>
     <message>
@@ -1223,6 +1354,37 @@
     <message>
         <source>The server did not do it</source>
         <translation>Servern gjorde det inte</translation>
+    </message>
+</context>
+<context>
+    <name>OvcpAutomation</name>
+    <message>
+        <source>Not connected to the server</source>
+        <translation>Inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>This screen may only look</source>
+        <translation>Den här skärmen får bara titta</translation>
+    </message>
+    <message>
+        <source>The server did not do it</source>
+        <translation>Servern gjorde det inte</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>På</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1: refused (%2)</source>
+        <translation>%1: nekades (%2)</translation>
     </message>
 </context>
 <context>
@@ -1641,7 +1803,7 @@
         <translation>Speaker på</translation>
     </message>
     <message>
-        <source>Music at %1% while the deck's key is held</source>
+        <source>Music at %1% while the deck&apos;s key is held</source>
         <translation>Musiken på %1% medan deckets knapp hålls in</translation>
     </message>
     <message>
@@ -1942,11 +2104,11 @@
         <translation>Välj mellan två låtar, eller två ställen i en, i hörlurarna</translation>
     </message>
     <message>
-        <source>The song's height: or Shift and the wheel</source>
+        <source>The song&apos;s height: or Shift and the wheel</source>
         <translation>Låtens höjd: eller Shift och hjulet</translation>
     </message>
     <message>
-        <source>The song's height</source>
+        <source>The song&apos;s height</source>
         <translation>Låtens höjd</translation>
     </message>
     <message>
@@ -2058,6 +2220,10 @@
     <message>
         <source>Mixer</source>
         <translation>Mixer</translation>
+    </message>
+    <message>
+        <source>Automation</source>
+        <translation>Automation</translation>
     </message>
     <message>
         <source>Sessions</source>
@@ -2450,7 +2616,7 @@
         <translation>Para ihop</translation>
     </message>
     <message>
-        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.</source>
+        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen&apos;s menu under Pair another screen. It is also in the server&apos;s log. This is done once.</source>
         <translation>PIN-koden finns på en skärm som redan är ihopparad: här i %1, eller i webbskärmens meny under Para ihop en skärm till. Den finns också i serverns logg. Det här görs en gång.</translation>
     </message>
     <message>
@@ -2474,7 +2640,7 @@
         <translation>Ihopparning är stängd efter fel PIN-koder. Ny PIN-kod om %1 min.</translation>
     </message>
     <message>
-        <source>A computer, tablet or phone other than the server's own is let in once it has given the PIN.</source>
+        <source>A computer, tablet or phone other than the server&apos;s own is let in once it has given the PIN.</source>
         <translation>En annan dator, surfplatta eller telefon än serverns egen släpps in när den har gett PIN-koden.</translation>
     </message>
     <message>
@@ -2494,7 +2660,7 @@
         <translation>Sparar en lista över låtarna på servern på ett USB-minne, så att en DJ kan planera en match hemma med dem. Själva låtarna kopieras inte, och inget från Spotify är med i listan.</translation>
     </message>
     <message>
-        <source>The venue's name</source>
+        <source>The venue&apos;s name</source>
         <translation>Arenans namn</translation>
     </message>
     <message>
@@ -2522,7 +2688,7 @@
         <translation>Arenor du planerar för</translation>
     </message>
     <message>
-        <source>Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue's old one.</source>
+        <source>Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue&apos;s old one.</source>
         <translation>Läs listan som en arena har sparat åt dig: dess låtar visas då i Media och Låtlista, och låtar som inte finns där är märkta. En ny lista ersätter arenans gamla.</translation>
     </message>
     <message>
@@ -2562,7 +2728,7 @@
         <translation>Läs en annan fil…</translation>
     </message>
     <message>
-        <source>Read a venue's list of songs</source>
+        <source>Read a venue&apos;s list of songs</source>
         <translation>Läs en arenas låtlista</translation>
     </message>
     <message>
@@ -2570,7 +2736,7 @@
         <translation>Lika starka låtar</translation>
     </message>
     <message>
-        <source>Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify's rules do not let its songs be measured.</source>
+        <source>Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify&apos;s rules do not let its songs be measured.</source>
         <translation>Starka låtar sänks och svaga höjs, så att du slipper röra volymen mellan dem. Det gäller från nästa låt som startar. Bara för dina egna filer: Spotifys regler tillåter inte att dess låtar mäts.</translation>
     </message>
     <message>
@@ -2782,11 +2948,11 @@
         <translation>Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.</translation>
     </message>
     <message>
-        <source>Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.</source>
+        <source>Its rules do not let an app mix or overlap its songs with other sound. %1&apos;s crossfades and sound effects do that.</source>
         <translation>Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. %1s övertoningar och ljudeffekter gör det.</translation>
     </message>
     <message>
-        <source>Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.</source>
+        <source>Its rules do not let an app analyse its songs. %1&apos;s picture of the sound may count as that.</source>
         <translation>Reglerna låter inte en app analysera dess låtar. %1s bild av ljudet kan räknas som det.</translation>
     </message>
     <message>
@@ -2794,7 +2960,7 @@
         <translation>Spotify kan stänga av en app eller ett konto som bryter mot reglerna, också mitt i en match.</translation>
     </message>
     <message>
-        <source>Spotify's own rules (developer.spotify.com/policy)</source>
+        <source>Spotify&apos;s own rules (developer.spotify.com/policy)</source>
         <translation>Spotifys egna regler (developer.spotify.com/policy)</translation>
     </message>
     <message>
@@ -2818,7 +2984,7 @@
         <translation>Klar</translation>
     </message>
     <message>
-        <source>No deck found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
+        <source>No deck found. Check that its cable is in, and that no other program uses it, such as Elgato&apos;s Stream Deck app or Companion.</source>
         <translation>Inget deck hittades. Kontrollera att kabeln sitter i, och att inget annat program använder det, till exempel Elgatos Stream Deck-app eller Companion.</translation>
     </message>
     <message>
@@ -3011,7 +3177,7 @@
         <translation>Paus</translation>
     </message>
     <message>
-        <source>Lane height: or Shift and the wheel, or drag a lane's lower edge</source>
+        <source>Lane height: or Shift and the wheel, or drag a lane&apos;s lower edge</source>
         <translation>Spårens höjd: eller Shift och hjulet, eller dra i ett spårs nederkant</translation>
     </message>
     <message>
@@ -3166,7 +3332,7 @@
         <translation>BARA HÖRLURARNA</translation>
     </message>
     <message>
-        <source>The headphones' sound</source>
+        <source>The headphones&apos; sound</source>
         <translation>Hörlurarnas ljud</translation>
     </message>
     <message>
@@ -3249,7 +3415,7 @@
         <translation>Det går inte att läsa %1</translation>
     </message>
     <message>
-        <source>%1 is not a venue's list of songs</source>
+        <source>%1 is not a venue&apos;s list of songs</source>
         <translation>%1 är inte en arenas låtlista</translation>
     </message>
     <message>
@@ -3257,7 +3423,7 @@
         <translation>Servern kan inte använda listan</translation>
     </message>
     <message>
-        <source>That venue's list is gone</source>
+        <source>That venue&apos;s list is gone</source>
         <translation>Den arenans lista är borta</translation>
     </message>
     <message>
@@ -3281,11 +3447,11 @@
         <translation>Spotify har inget liknande. Du kan planera med låten ändå.</translation>
     </message>
     <message>
-        <source>Not a track of Spotify's</source>
+        <source>Not a track of Spotify&apos;s</source>
         <translation>Inte en låt på Spotify</translation>
     </message>
     <message>
-        <source>Type the venue's name first</source>
+        <source>Type the venue&apos;s name first</source>
         <translation>Skriv arenans namn först</translation>
     </message>
     <message>
@@ -3328,7 +3494,7 @@
         <translation>Match %1</translation>
     </message>
     <message>
-        <source>Reading today's games …</source>
+        <source>Reading today&apos;s games …</source>
         <translation>Läser dagens matcher …</translation>
     </message>
     <message>
@@ -3692,7 +3858,7 @@
         <translation>Matchformat: %1</translation>
     </message>
     <message>
-        <source>Game format: that name is one of the server's own, or a time is out of range</source>
+        <source>Game format: that name is one of the server&apos;s own, or a time is out of range</source>
         <translation>Matchformat: namnet är ett av serverns egna, eller så är en tid för kort eller för lång</translation>
     </message>
     <message>
@@ -3743,7 +3909,7 @@
         <translation>Av</translation>
     </message>
     <message>
-        <source>The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.</source>
+        <source>The events and the line-ups, from the league&apos;s game service (OVR). With OVR the Game sheet shows on In-game.</source>
         <translation>Händelserna och laguppställningarna, från förbundets matchtjänst (OVR). Med OVR visas matchprotokollet i Match.</translation>
     </message>
     <message>
@@ -4030,7 +4196,7 @@
         <translation>Skapat av Johan Falkenström. Fri programvara under GNU GPL 3. ovdj.se</translation>
     </message>
     <message>
-        <source>Sharing is caring: pass it on to the next club's DJ.</source>
+        <source>Sharing is caring: pass it on to the next club&apos;s DJ.</source>
         <translation>Dela med dig: ge det vidare till nästa klubbs DJ.</translation>
     </message>
 </context>
@@ -4118,7 +4284,7 @@
         <translation>De är anslutna: det står här uppe.</translation>
     </message>
     <message>
-        <source>They are not connected yet. Write the server's address here, or pair this computer with it.</source>
+        <source>They are not connected yet. Write the server&apos;s address here, or pair this computer with it.</source>
         <translation>De är inte anslutna än. Skriv serverns adress här, eller parkoppla datorn med den.</translation>
     </message>
     <message>
@@ -4547,7 +4713,7 @@
         <translation>Spotify-låt</translation>
     </message>
     <message>
-        <source>A venue's song</source>
+        <source>A venue&apos;s song</source>
         <translation>En arenas låt</translation>
     </message>
     <message>

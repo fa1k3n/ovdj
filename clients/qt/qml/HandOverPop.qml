@@ -26,6 +26,7 @@ Popup {
         HandOverSetup { width: parent.width; addr: pop.addr; named: "hand"; brief: true }
         Item { width: parent.width; height: 34
             Btn { objectName: "hand-remove"; height: 34; size: 13; border.color: Rink.danger; text: qsTr("Remove the hand-over"); onClicked: { GameTypes.setThen(pop.addr, "", 0, false); pop.close() } }
-            Btn { objectName: "hand-done"; anchors.right: parent.right; height: 34; size: 13; text: qsTr("Done"); onClicked: pop.close() } }
+            Btn { objectName: "hand-automation"; anchors.right: done.left; anchors.rightMargin: 8; height: 34; size: 13; visible: Automations.known; text: qsTr("In Automation"); onClicked: { const a = pop.addr; pop.close(); Automations.openLane(a) } }
+            Btn { id: done; objectName: "hand-done"; anchors.right: parent.right; height: 34; size: 13; text: qsTr("Done"); onClicked: pop.close() } }
     }
 }

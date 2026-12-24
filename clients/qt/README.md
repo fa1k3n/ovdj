@@ -1,6 +1,6 @@
 # OV DJ Desktop desktop client (Qt)
 
-The Qt 6 desktop app of OV DJ Desktop, a screen of the OVCP server `ovdj-engine` ([ovcp/README.md](../../ovcp/README.md)): In-game, Set list, Media, Mixer, Sessions, Game type and Setup, in a Dark and a Light look. It talks OVCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
+The Qt 6 desktop app of OV DJ Desktop, a screen of the OVCP server `ovdj-engine` ([ovcp/README.md](../../ovcp/README.md)): In-game, Set list, Media, Mixer, Automation, Sessions, Game type and Setup, in a Dark and a Light look. It talks OVCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
 
 ## Build and run (Fedora)
 
@@ -114,6 +114,7 @@ The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) 
 - `14_ovcp_views`: Set list, Media, Sessions, Settings and Game type.
 - `35_undo`: the Set list's undo, and a cut that is healed.
 - `33_mixer` and `34_mixer_meters`: the mixer, and its meters on real sound sent over the network.
+- `38_automation`: the Automation page: a hand-over added there and done at the end of a song, a script of the venue's own, a copy.
 - `15_ovcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another OVCP client.
 - `16_ovcp_spotify`: the Spotify login and links, against `ovdj-engine --spotify-sim`.
 - `17_ovcp_waveform`: Media with a real music folder: the waveform.

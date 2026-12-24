@@ -12,7 +12,7 @@ Rectangle {
     Column {
         y: 14; anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
         Repeater {
-            model: [["in-game", qsTr("In-game"), "ingame"], ["planning", qsTr("Set list"), "planning"], ["tracks", qsTr("Media"), "tracks"], ["mixer", qsTr("Mixer"), "mixer"],
+            model: [["in-game", qsTr("In-game"), "ingame"], ["planning", qsTr("Set list"), "planning"], ["tracks", qsTr("Media"), "tracks"], ["mixer", qsTr("Mixer"), "mixer"], ["automation", qsTr("Automation"), "automation"],
                     ["sessions", qsTr("Sessions"), "sessions"], ["gametype", qsTr("Game type"), "flag"], ["settings", qsTr("Setup"), "setup"]]
             Rectangle {
                 required property var modelData
@@ -24,8 +24,8 @@ Rectangle {
                 Column {
                     anchors.centerIn: parent; spacing: 6
                     OvcpIcon { name: modelData[2]; size: 24; color: parent.parent.on ? OvcpLook.acc : OvcpLook.navtext; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: modelData[1]; color: parent.parent.on ? OvcpLook.acc : OvcpLook.navtext; font.family: OvcpLook.font; font.pixelSize: 14
-                           anchors.horizontalCenter: parent.horizontalCenter }
+                    Text { text: modelData[1]; color: parent.parent.on ? OvcpLook.acc : OvcpLook.navtext; font.family: OvcpLook.font; font.pixelSize: 14; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10
+                           width: 66; horizontalAlignment: Text.AlignHCenter; anchors.horizontalCenter: parent.horizontalCenter }
                 }
                 // a bus is muted, or the master is down: seen from every page (#322)
                 Rectangle { objectName: "ovcp-nav-muted"; visible: modelData[0] === "mixer" && OvcpGame.mixer.muted; x: 46; y: 8; width: 11; height: 11; radius: 6; color: OvcpLook.danger; border.width: 2; border.color: OvcpLook.navbg }

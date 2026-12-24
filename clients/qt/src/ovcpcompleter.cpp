@@ -13,13 +13,14 @@ namespace {
 
 /// Commands and their parameters, for the hints.
 const QList<QPair<QString, QString>> Commands = {
-    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms [SMOOTH|LINEAR|CUT]] [PREVIEW] | lane THEN | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
+    {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms [SMOOTH|LINEAR|CUT]] [PREVIEW] | lane THEN [lane MIX ms|BEAT n] | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms [SMOOTH|LINEAR|CUT]]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
     {"MIXER", "channel|lane|MASTER|PFL DUCK|VOLUME|MASTERVOLUME|MUTE|CURVE|LOUDNESS|PFL|BLEND …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"LEVELS", "clip [ms dB …|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|MOVE|SET"}, {"MESSAGES", "IDS|TEXT"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|FORMAT|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
+    {"AUTOMATION", "[SCRIPTS | SCRIPT id | COPY id [new id] | LIST | ADD script [NAME x] [ON|OFF] [PARAMS json] | SET n … | REMOVE n | LOG [n]]"},
     {"REQ", "id command"},
 };
 
@@ -235,6 +236,8 @@ Cands next(const QString &cmd, const QStringList &a, const OvcpCompleter::Source
             return words({"FRESH"});
         return {};
     }
+    if (c == "AUTOMATION")
+        return n == 0 ? words({"SCRIPTS", "SCRIPT", "COPY", "LIST", "ADD", "SET", "REMOVE", "LOG"}) : Cands();
     if (c == "VENUE")
         return n == 0 ? words({"LIST", "IMPORT", "USE", "REMOVE"}) : Cands();
     if (c == "MEDIA")

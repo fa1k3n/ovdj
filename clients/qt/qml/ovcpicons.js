@@ -38,6 +38,8 @@ var paths = {
     beat: "M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6",
     shuffle: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
     loop: "M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4",
+    // what is done by itself (#335)
+    automation: "M20 12a8 8 0 1 1-2.600-5.900M20 4v4.500h-4.500M10 9l5 3-5 3z",
     // the rest of the built-in names a lane's ICON may have (#49, ovcp/src/gametype.rs ICONS)
     trophy: "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4",
     swap: "M4 8h14l-3-3M20 16H6l3 3",

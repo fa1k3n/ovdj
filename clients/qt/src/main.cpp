@@ -12,6 +12,7 @@
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
 #include "ovcpadmin.h"
+#include "ovcpautomation.h"
 #include "ovcpviews.h"
 #include "keyedmodel.h"
 #include "language.h"
@@ -115,6 +116,8 @@ int main(int argc, char **argv) {
     OvcpVenues venues(&ovcp);
     OvcpAdmin admin(&ovcp);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
+    OvcpAutomation automations(&ovcp);
+    QObject::connect(&automations, &OvcpAutomation::refused, &ovcpViews, &OvcpViews::toast);
     // the Spotify sign in through the OVCP server (SP-03): the browser's address goes to it
     QObject::connect(&ovcpViews, &OvcpViews::changed, &catcher, [&] { catcher.setActive(ovcpViews.spotify().value("state").toString() == "login"); });
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &ovcpViews, [&](const QString &u) { ovcpViews.spotifyCode(u); });
@@ -149,6 +152,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Automations", &automations);
     qmlRegisterType<SoundLandscape>("Ovdj.Core", 1, 0, "SoundLandscape");
     qmlRegisterType<LevelMeter>("Ovdj.Core", 1, 0, "LevelMeter");
     qmlRegisterUncreatableType<KeyedModel>("Ovdj.Core", 1, 0, "KeyedModel", "made by OvcpGame");
@@ -171,7 +175,7 @@ int main(int argc, char **argv) {
     if (qml.rootObjects().isEmpty())
         return 1;
     if (cli.isSet(checkOpt)) {
-        for (const char *view : {"in-game", "planning", "tracks", "mixer", "sessions", "gametype", "settings", "in-game"}) {
+        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "gametype", "settings", "in-game"}) {
             qml.rootObjects().first()->setProperty("view", view);
             for (QDeadlineTimer t(200); !t.hasExpired();)
                 app.processEvents(QEventLoop::AllEvents, 20);
