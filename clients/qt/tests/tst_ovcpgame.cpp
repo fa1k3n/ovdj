@@ -320,6 +320,9 @@ private slots:
         const QVariantMap goal = game->pads()->get(0), rest = game->pads()->get(2);
         QCOMPARE(goal.value("then").toString(), "Break music");
         QCOMPARE(goal.value("beat").toBool(), true);
+        QCOMPARE(goal.value("thenIcon"), game->pads()->get(2).value("icon"));
+        QCOMPARE(goal.value("thenColor"), game->pads()->get(2).value("color"));
+        QCOMPARE(game->handover().value("how").toString(), "on the beat");
         QCOMPARE(rest.value("addr").toString(), "1-20");
         QCOMPARE(rest.value("label").toString(), "NEXT");
         QVERIFY(!fake->commands().join('|').contains("THEN"));

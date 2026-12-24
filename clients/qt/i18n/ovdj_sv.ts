@@ -762,10 +762,25 @@
     </message>
 </context>
 <context>
+    <name>HandOverPop</name>
+    <message>
+        <source>Remove the hand-over</source>
+        <translation>Ta bort överlämningen</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+</context>
+<context>
     <name>HandOverSetup</name>
     <message>
         <source>Goes over to</source>
         <translation>Går över till</translation>
+    </message>
+    <message>
+        <source>When a song of %1 ends, it goes over to</source>
+        <translation>När en låt i %1 slutar går den över till</translation>
     </message>
     <message>
         <source>Nothing</source>
@@ -906,10 +921,6 @@
     <message>
         <source>Plays on by itself</source>
         <translation>Spelar vidare av sig själv</translation>
-    </message>
-    <message>
-        <source>Goes over to %1</source>
-        <translation>Går över till %1</translation>
     </message>
     <message>
         <source>Each song waits for a press</source>

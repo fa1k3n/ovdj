@@ -5,6 +5,8 @@ Rectangle {
     property string text
     property string kind: ""      // "", "acc" or "red"
     property string icon: ""
+    property string mark: ""      // a lane's icon, in its colour until the button is lit
+    property color tint: lab.color
     property int size: 14
     signal clicked()
 
@@ -24,6 +26,7 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 6
         Icon { name: b.icon; size: b.size + 2; visible: b.icon !== ""; color: lab.color; anchors.verticalCenter: parent.verticalCenter }
+        OvcpIcon { name: b.mark || "music"; size: b.size + 3; visible: b.mark !== ""; color: b.kind ? lab.color : b.tint; anchors.verticalCenter: parent.verticalCenter }
         Txt {
             id: lab
             text: b.text

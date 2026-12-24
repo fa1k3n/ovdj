@@ -40,7 +40,7 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 
 OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop"),
-      m_pads("key", {"addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "wide", "then", "beat", "next"}),
+      m_pads("key", {"addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "wide", "then", "thenIcon", "thenColor", "beat", "next"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
     m_duckPct = m_store.value("ingame/duck", 20).toInt();
@@ -218,7 +218,7 @@ void OvcpGame::stopMusic() {
 
 QVariantMap OvcpGame::handover() const {
     const HandOver h = handsOver(m_channels);
-    return {{"can", h.can}, {"says", h.says}, {"onBeat", h.onBeat}, {"to", h.name}, {"cmd", h.can ? "PLAY " + h.addr + " THEN" : QString()}};
+    return {{"can", h.can}, {"says", h.says}, {"onBeat", h.onBeat}, {"to", h.name}, {"icon", h.icon}, {"color", h.color}, {"how", h.how}, {"cmd", h.can ? "PLAY " + h.addr + " THEN" : QString()}};
 }
 
 void OvcpGame::handOver() {
@@ -1253,7 +1253,7 @@ void OvcpGame::buildPads() {
         // the lane the song that plays goes over to: made ready, not heard yet
         const bool next = now.can && now.to == x.addr && shown.st != "playing";
         pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString(tr("Pad"))}, {"st", shown.st},
-                            {"then", over.name}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
+                            {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
                             {"played", shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr)) {

@@ -353,6 +353,7 @@ HandOver handOverOf(const QString &addr, const QJsonObject &channels) {
     h.to = then.value("lane").toString();
     const QJsonObject other = laneAt(channels, h.to);
     h.name = other.value("name").toString(h.to);
+    std::tie(h.icon, h.color) = lookOf(other);
     h.beat = then.contains("beat");
     h.n = then.value(h.beat ? "beat" : "mix").toInt();
     h.can = hasSong(other);

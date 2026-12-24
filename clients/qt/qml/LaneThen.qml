@@ -1,29 +1,39 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import Ovdj.Core
 
-// The lane another goes over to (#220): an arrow and its name, with the sign of a beat when the songs meet on it. `bare`: the
-// sign alone, among a lane's switches; under the mouse it says all.
+// The lane another goes over to (#220), as a chip: an arrow, that lane's icon and name in its colour, and the sign of a beat when
+// the songs meet on it (#330). `opens`: a click is for its settings. `floats`: over a song, with an edge around it.
 Rectangle {
     id: t
     property var then: ({})
-    property bool bare: false
-    property real most: 140
+    property bool opens: false
+    property bool floats: false
+    property real most: 180
+    signal clicked()
     readonly property string says: then && then.says || ""
     property string text: then && then.name || ""
     property string kind: then && then.onBeat ? "beat" : "fade"
+    property string icon: then && then.icon || ""
+    property string look: then && then.color || ""
+    readonly property color tint: Rink.lane(look)
     visible: text !== ""
-    height: bare ? 18 : 24; width: bare ? 24 : Math.min(most, row.implicitWidth + 16); radius: bare ? 5 : 12
-    color: bare ? "transparent" : Qt.alpha(OvcpLook.bg, .86)
-    border.width: bare ? 1 : 0; border.color: OvcpLook.violet
+    height: 28; radius: height / 2
+    width: Math.min(most, row.spare + words.implicitWidth)
+    // never seen through: it may lie over a song or a cover
+    color: Rink.mix(tint, OvcpLook.bg, over.hovered && opens ? .34 : .16)
+    border.width: 1.5; border.color: Rink.mix(tint, OvcpLook.bg, over.hovered && opens ? 1 : .65)
+    Rectangle { visible: t.floats; z: -1; anchors.fill: parent; anchors.margins: -5; radius: height / 2; color: OvcpLook.bg }
     Row {
         id: row
-        anchors.centerIn: parent; spacing: 6
-        OvcpIcon { size: t.bare ? 13 : 16; name: t.bare && t.kind === "beat" ? "beat" : "handover"; color: OvcpLook.violet; anchors.verticalCenter: parent.verticalCenter }
-        Txt { visible: !t.bare; text: t.text; px: 13; font.weight: Font.DemiBold; color: OvcpLook.violet; anchors.verticalCenter: parent.verticalCenter
-              width: Math.min(implicitWidth, t.most - 38 - (beat.visible ? 20 : 0)) }
-        OvcpIcon { id: beat; visible: !t.bare && t.kind === "beat"; size: 14; name: "beat"; color: OvcpLook.acc; anchors.verticalCenter: parent.verticalCenter }
+        readonly property real spare: 22 + 13 + 16 + 2 * spacing + (beat.visible ? beat.width + spacing : 0)
+        x: 10; height: parent.height; spacing: 6
+        OvcpIcon { size: 13; name: "arrow"; color: Rink.mute; anchors.verticalCenter: parent.verticalCenter }
+        OvcpIcon { size: 16; name: t.icon || "music"; color: t.tint; anchors.verticalCenter: parent.verticalCenter }
+        Txt { id: words; text: t.text; px: 13; font.weight: Font.DemiBold; color: Rink.strong; anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(0, Math.min(implicitWidth, t.most - row.spare)) }
+        OvcpIcon { id: beat; visible: t.kind === "beat"; size: 14; name: "beat"; color: t.tint; anchors.verticalCenter: parent.verticalCenter }
     }
-    HoverHandler { id: over; enabled: t.says !== "" }
+    HoverHandler { id: over }
+    MouseArea { enabled: t.opens; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: t.clicked() }
     HoverTip { shown: over.hovered && t.says !== ""; text: t.says }
 }

@@ -1347,6 +1347,8 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return laneOf("1-60").value("then").toMap().value("to") == "1-20"; }, 2000));
         const QVariantMap t = laneOf("1-60").value("then").toMap();
         QCOMPARE(t.value("name").toString(), laneOf("1-20").value("name").toString());
+        QCOMPARE(t.value("icon"), laneOf("1-20").value("icon"));
+        QCOMPARE(t.value("color"), laneOf("1-20").value("color"));
         QCOMPARE(t.value("beat").toBool(), true);
         QCOMPARE(t.value("onBeat").toBool(), false);
         QCOMPARE(t.value("n").toInt(), 16);

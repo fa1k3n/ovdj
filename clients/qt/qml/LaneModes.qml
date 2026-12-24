@@ -13,7 +13,7 @@ Item {
     Row {
         spacing: m.two ? 12 : 3
         LaneMode { id: goes; addr: m.s.addr; objectName: m.base + "-auto"; flag: "AUTO"; on: !!m.s.auto; icon: "goeson"
-                   says: m.s.goesOn ? qsTr("Plays on by itself") : m.s.auto ? qsTr("Goes over to %1").arg(m.s.then.name) : qsTr("Each song waits for a press") }
+                   says: m.s.auto ? qsTr("Plays on by itself") : qsTr("Each song waits for a press") }
         LaneMode { id: mixed; addr: m.s.addr; objectName: m.base + "-shuffle"; flag: "SHUFFLE"; on: !!m.s.shuffle; icon: "shuffle"
                    says: m.s.shuffle ? qsTr("Shuffle is on: its songs come in any order") : qsTr("Shuffle: its songs in any order") }
         LaneMode { id: again; addr: m.s.addr; objectName: m.base + "-loop"; flag: "LOOP"; on: !!m.s.loop; icon: "loop"

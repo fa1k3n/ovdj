@@ -33,6 +33,7 @@ var paths = {
     drum: ellipse(12, 9, 8, 3) + "M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9M6 4l5 4M18 4l-5 4",
     bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0",
     // one lane going over to another, and on the beat (#220)
+    arrow: "M4 12h15M13 6l6 6-6 6",
     handover: "M3 17c6 0 6-9 12-9h5M17 5l3 3-3 3M3 8c3 0 4.500 1.500 5.500 3",
     beat: "M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6",
     shuffle: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",

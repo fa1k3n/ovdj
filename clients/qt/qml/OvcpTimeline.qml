@@ -180,7 +180,7 @@ Item {
         }
         const b = { scale: scale, x: l.strip.contentX }, sec = l.geo.reduce((a, g) => a + g.sec, 0)
         touched = true
-        scale = Math.max(least, Math.min(most, (l.strip.width - 20 - gap * (l.geo.length - 1)) / Math.max(1, sec)))
+        scale = Math.max(least, Math.min(most, (l.strip.width - Math.max(20, l.after) - gap * (l.geo.length - 1)) / Math.max(1, sec)))
         for (let i = 0; i < lanes.count; ++i) lanes.itemAt(i).strip.contentX = 0
         before = b
     }
@@ -220,6 +220,7 @@ Item {
     signal thrown(string addr) // and let go of over the bin (#170)
     signal adds(int ch, string name) // a new lane, asked for by the page (#313)
     signal asked(string addr, point at) // and its menu
+    signal handed(string addr, Item chip) // and the settings of its hand-over (#330)
     function overBin(p) { return bin.holds(t, p) }
     // where it lands: {addr, before, place, joined, x}: before mix `before`, or as the song `place`, into a mix
     property var target: null
@@ -513,6 +514,7 @@ Item {
                             return g
                         })
                     }
+                    readonly property real after: hands.text ? hands.width + 26 : 0 // for the chip of its hand-over
                     readonly property real full: geo.length ? geo[geo.length - 1].x + geo[geo.length - 1].w : 0
                     readonly property real room: aimed && !!t.held && t.held.kind !== "tool" && !t.target.joined ? ghost.width + t.gap : 0
                     // where what is held lands, let go at `x`
@@ -611,8 +613,7 @@ Item {
                     Column {
                         visible: t.naming !== row.s.addr
                         x: 16; width: 122; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                        Txt { width: parent.width - (hands.visible ? 26 : 0); text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong
-                              LaneThen { id: hands; objectName: row.objectName + "-then"; then: row.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
+                        Txt { width: parent.width; text: row.s.name; px: t.tall >= 78 ? 17 : 14; font.weight: Font.Bold; color: Rink.strong }
                         PlayingMark { objectName: row.objectName + "-playing"; visible: !!row.s.sounds; tint: row.tint; moving: !row.s.paused; most: 127
                                       readonly property string rest: (OvcpGame.tick, row.s, OvcpViews.laneLeft(row.s.addr))
                                       text: (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "") }
@@ -646,7 +647,7 @@ Item {
                         objectName: "tl-" + row.s.addr + "-strip"
                         x: 145; width: parent.width - x - 6; height: parent.height
                         clip: true
-                        contentWidth: Math.max(row.full + 60 + row.room, kept)
+                        contentWidth: Math.max(row.full + Math.max(60, row.after) + row.room, kept)
                         // a lane that gets shorter at a drop stays under the hand (#311), until it is scrolled back or zoomed
                         property real kept: 0
                         onContentXChanged: if (kept) kept = Math.min(kept, contentX + width)
@@ -663,7 +664,7 @@ Item {
                             onPlaced: (ch, at) => GameTypes.placeLane(row.s.addr, ch, at)
                             onThrown: t.thrown(row.s.addr)
                         }
-                        Txt { visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
+                        Txt { id: hint; visible: !row.s.mixes.length && !row.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Repeater {
                             model: Rows { of: row.s.mixes.length }
                             Item {
@@ -965,6 +966,18 @@ Item {
                             Curve { visible: parent.mix && width > 4; cross: true; anchors.fill: parent }
                         }
                         Rectangle { objectName: "tl-" + row.s.addr + "-line"; visible: row.aimed && !ghost.visible; x: row.aimed ? t.target.x - 2 : 0; y: 6; width: 4; height: parent.height - 12; radius: 2; color: Rink.strong; z: 9 }
+                    }
+                    // where it goes over to, after its last song; in sight at the strip's edge when that is not (#330)
+                    LaneThen {
+                        id: hands
+                        objectName: row.objectName + "-then"
+                        readonly property real end: (row.s.mixes.length ? row.full : hint.x + hint.implicitWidth) + 14 - strip.contentX
+                        readonly property real last: strip.width - width - 8
+                        then: row.s.then || ({}); opens: true; floats: end > last
+                        visible: text !== "" && !row.aimed && end > 0
+                        height: Math.min(28, row.height - 8)
+                        x: strip.x + Math.min(end, last); anchors.verticalCenter: parent.verticalCenter
+                        onClicked: t.handed(row.s.addr, hands)
                     }
                 }
             }
