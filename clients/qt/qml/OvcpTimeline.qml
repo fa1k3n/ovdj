@@ -53,8 +53,17 @@ Item {
         player.open = addr; sel = { addr: addr, place: place, kind: kind }; forceActiveFocus()
         // a transition or a fade-out is heard from a little before it
         const f = find(addr, place), o = kind === "join" ? f && f.before : f && f.song
+        still = !!o && (kind === "join" || kind === "end") && inSight(addr, o.place)
         if (o && (kind === "join" || kind === "end"))
             put(o.place, Math.max(o.start, o.end - 3 - (kind === "end" ? o.fade : f.song.join === "mix" ? f.song.joinSec : 0)))
+        still = false
+    }
+    property bool still: false // what was picked stays under the hand, wherever the line goes (#311)
+    // the end of a song is in sight
+    function inSight(addr, place) {
+        const f = find(addr, place), l = f ? lanes.itemAt(pads.findIndex(x => x.addr === addr)) : null
+        const x = l ? l.geo[f.mix].x + l.geo[f.mix].songs[f.i].x + l.geo[f.mix].songs[f.i].w : -1
+        return !!l && x >= l.strip.contentX && x <= l.strip.contentX + l.strip.width
     }
     // takes away how the song find() gave follows the one before: a clean cut is left (true), and of a cut nothing. Two
     // songs of Spotify have no cut between them
@@ -83,6 +92,7 @@ Item {
     Connections { target: t.player; function onMoved() { t.show() } function onOpenedChanged() { t.sel = null } }
     // the line in sight
     function show() {
+        if (still) return
         const l = lanes.itemAt(pads.findIndex(x => x.addr === opened)), x = l ? l.lineX() : -1
         if (x >= 0 && (x < l.strip.contentX || x > l.strip.contentX + l.strip.width - 10))
             l.strip.contentX = Math.max(0, Math.min(Math.max(0, l.strip.contentWidth - l.strip.width), x - 60))
@@ -494,9 +504,11 @@ Item {
                                     // Spotify plays one song at a time: two of its songs only follow each other after a pause
                                     const was = i ? ms[m].songs[i - 1] : ms[m - 1].songs[ms[m - 1].songs.length - 1]
                                     if (h.tool !== "delay" && was.spotify && ms[m].songs[i].spotify) continue
-                                    const at = i ? geo[m].x + geo[m].songs[i].x : (geo[m].x + geo[m - 1].x + geo[m - 1].w) / 2
-                                    if (!best || Math.abs(at - x) < Math.abs(best.x - x))
-                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, x: at }
+                                    // from the end of the song before: what a crossfade takes of it, or a delay after it (#311)
+                                    const g = i ? geo[m] : geo[m - 1], before = g.songs[i ? i - 1 : g.songs.length - 1], end = g.x + before.x + before.w
+                                    const at = i ? end : (geo[m].x + end) / 2, sec = h.tool === "mix" ? Math.min(h.sec, before.d, geo[m].songs[i].d) : h.sec
+                                    if (!best || Math.abs(at - x) < Math.abs(best.at - x))
+                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, at: at, x: end, span: sec }
                                 }
                             return best
                         }
@@ -908,6 +920,16 @@ Item {
                             radius: 8; color: Rink.mix(row.tint, OvcpLook.bg, .3); opacity: .7
                             border.width: 2; border.color: row.tint
                             Txt { x: 10; width: parent.width - 16; height: Math.min(28, parent.height); text: t.held ? t.held.name : ""; px: 13; font.weight: Font.DemiBold; color: Rink.strong }
+                        }
+                        // what a crossfade or a delay will take
+                        Rectangle {
+                            objectName: "tl-" + row.s.addr + "-band"
+                            visible: row.aimed && !!t.held && t.held.kind === "tool"
+                            readonly property bool mix: visible && t.held.tool === "mix"
+                            width: visible ? (t.target.span || 0) * t.scale : 0; height: parent.height - 48; y: 38; z: 8
+                            x: visible ? t.target.x - (mix ? width : 0) : 0
+                            radius: 6; color: Qt.alpha(Rink.strong, .2); border.width: 2; border.color: Rink.strong
+                            Curve { visible: parent.mix && width > 4; cross: true; anchors.fill: parent }
                         }
                         Rectangle { objectName: "tl-" + row.s.addr + "-line"; visible: row.aimed && !ghost.visible; x: row.aimed ? t.target.x - 2 : 0; y: 6; width: 4; height: parent.height - 12; radius: 2; color: Rink.strong; z: 9 }
                     }

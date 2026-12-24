@@ -15,6 +15,23 @@ Start OV DJ Desktop On OVCP
     Resize Window    1366    768
     Should Be Visible    ovcp-ingame
 
+A Crossfade Is Dropped Where The Band Is
+    Drag And Hold    tl-tool-mix    tl-1-40-song-2    0.02
+    Item Property Should Be    tl-1-40-band    visible    true
+    Sleep    0.3s
+    Take Screenshot    crossfade-held
+    ${band}=    Get Property    tl-1-40-band    x
+    ${long}=    Get Property    tl-1-40-band    width
+    ${scroll}=    Get Property    tl-1-40-strip    contentX
+    Let Go    tl-1-40-song-2    0.02
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    Take Screenshot    crossfade-dropped
+    ${mix}=    Get Property    tl-1-40-0    x
+    ${song}=    Get Property    tl-1-40-song-2    x
+    ${way}=    Get Property    tl-1-40-song-2-way    width
+    Should Be True    abs(${mix} + ${song} - ${band}) < 3 and abs(${way} - ${long}) < 3
+    Item Property Should Be    tl-1-40-strip    contentX    ${scroll}
+
 *** Test Cases ***
 The Other Views Talk To The Server And Name The Pads
     [Tags]    DC-37
@@ -167,6 +184,26 @@ A Lane Stays Where It Is Scrolled To
     Item Property Should Be    plan-1-40-strip    contentX    ${x}
     OVCP Send    STOP 1-40 MIX 0
     OVCP Send    CLEAR 1-40 PLAN 1 COUNT 27
+
+A Crossfade Lands Where It Was Shown
+    [Documentation]    #311: the line stood in the gap between two songs, and the lane scrolled under the hand at the drop.
+    [Tags]    DC-62
+    [Teardown]    Run Keywords    OVCP Send    CLEAR 1-40 PLAN 1 COUNT 2    AND    Click    plan-view-covers
+    OVCP Send    LOADBG 1-40 goals/rock-the-rink LENGTH 20000
+    OVCP Send    LOADBG 1-40 pause/organ-loop LENGTH 20000
+    Go To    planning
+    Click    plan-view-timeline
+    # near, so that three seconds before the crossfade are out of sight
+    Click    tl-1-40-0-bar
+    Click    tl-1-40-1-bar
+    Click    tl-detail
+    Drag Along    tl-1-40-strip    0.1    0.5
+    # two songs, each with a press of its own
+    A Crossfade Is Dropped Where The Band Is
+    # a clean cut
+    Press Key    Delete    item=timeline
+    Text Should Be    tl-1-40-song-2-join    Cut
+    A Crossfade Is Dropped Where The Band Is
 
 The Timeline Makes A Mix And Takes It Apart
     [Tags]    DC-62
@@ -639,7 +676,7 @@ Lanes Are In Groups, And One Is Dragged To Another
     # and back in the timeline
     Click    plan-view-timeline
     Text Should Be    tl-group-2    Effects
-    Drag    tl-1-35-title    tl-2-10-title
+    Drag    tl-1-35-title    tl-2-10-title    down=0.85
     OVCP Log Should Contain    → LANE MOVE 1-35 2-5
     Should Not Be Visible    tl-1-35
     Take Screenshot    groups-timeline
@@ -656,6 +693,34 @@ Lanes Are In Groups, And One Is Dragged To Another
     Should Be Visible    plan-add-1
     Press Key    Escape
     Let Go    plan-play
+
+A Lane Comes First In Another Group When Dropped On Its First Lane
+    [Documentation]    #310: only the heading itself was the first place there.
+    [Tags]    DC-117
+    [Teardown]    OVCP Send    LANE REMOVE 1-5
+    Go To    planning
+    OVCP Send    LANE ADD 1-5 "Extra"
+    Should Be Visible    plan-1-5
+    # the upper half of the first lane: before it
+    Drag    plan-1-5-head    plan-2-10-head    down=0.3
+    OVCP Log Should Contain    → LANE MOVE 1-5 2-20
+    Should Be Visible    plan-2-20
+    # and from there up to the last lane of the music
+    Drag    plan-2-20-head    plan-1-10-head    down=0.85
+    OVCP Log Should Contain    → LANE MOVE 2-20 1-5
+    Should Be Visible    plan-1-5
+    # the lower half: after it
+    Drag    plan-1-5-head    plan-2-10-head    down=0.8
+    OVCP Log Should Contain    → LANE MOVE 1-5 2-5
+    Should Be Visible    plan-2-5
+    Drag    plan-2-5-head    plan-1-10-head    down=0.85
+    Should Be Visible    plan-1-5
+    # Game type, where the lanes are lower
+    Go To    gametype
+    Drag    gt-pad-1-5    gt-pad-2-10    down=0.3
+    Should Be Visible    gt-pad-2-20
+    Drag    gt-pad-2-20    gt-pad-1-10    down=0.85
+    Should Be Visible    gt-pad-1-5
 
 The Pads Are The Tracks Of Planning
     [Tags]    DC-61
