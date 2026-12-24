@@ -142,15 +142,20 @@ A Script Of The Venue's Own
     Click    auto-1
     Click    auto-remove
 
-A Script Is Read And Copied
+A Script Is Read And Not Changed
     [Tags]    DC-131
     Click    auto-add
     Click    script-goal-song-show
     Text Should Contain    script-whose    cannot be changed
     Text Should Contain    script-text    ovdj.on("goal"
     Take Screenshot    automation-script
-    Click    script-copy
-    Text Should Contain    script-whose    It is your own
-    Script Should Be There    goal-song-2.lua
+    Item Property Should Be    script-text    readOnly    true
     Click    script-back
-    Text Should Contain    script-goal-song-2-about    goal-song-2.lua
+    Text Should Contain    auto-folder    /scripts on the computer that runs the Engine; change them there
+    # one of the venue's own is no other
+    Click    script-pressed-show
+    Text Should Contain    script-whose    It is your own, kept in
+    Item Property Should Be    script-text    readOnly    true
+    # nor by a line of OVCP
+    ${reply}=    Other Client Sends    AUTOMATION COPY goal-song
+    Should Start With    ${reply}    403

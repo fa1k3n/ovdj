@@ -3,7 +3,6 @@
   "automation.failed": "{why}",
   "automation.full": "there can be at most {most} automations",
   "automation.lane_gone": "lane {lane} is not there",
-  "automation.name_taken": "{name} is taken, or cannot be a script's name",
   "automation.no_instance": "there is no automation {id}",
   "automation.no_param": "the script has no parameter {param}",
   "automation.param_missing": "{param} is not filled in",

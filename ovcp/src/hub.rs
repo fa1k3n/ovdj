@@ -1573,20 +1573,6 @@ impl Hub {
                 let s = self.automation.script(&id).ok_or_else(|| gone(&id))?;
                 Reply::One(json!({"id": s.id, "shipped": s.shipped, "text": s.text}).to_string())
             }
-            AutomationOp::Copy(id, new) => {
-                let text = self.automation.script(&id).ok_or_else(|| gone(&id))?.text.clone();
-                let new = new.unwrap_or_else(|| self.automation.free_id(&id));
-                if !automation::good_id(&new) || self.automation.script(&new).is_some() {
-                    return Err((403, msg!("automation.name_taken", name = new)));
-                }
-                let file = self.store.put_script(&new, &text).map_err(|why| (500, msg!("save.failed", why = why)))?;
-                let mut all: Vec<(String, String)> =
-                    self.automation.scripts().filter(|s| !s.shipped).map(|s| (s.id.clone(), s.text.clone())).collect();
-                all.push((new.clone(), text));
-                self.with_automation(out, |a, h, now, at| a.own(&all, h, now, at));
-                self.new_scripts = true;
-                Reply::One(json!({"id": new, "file": file}).to_string())
-            }
             AutomationOp::List => Reply::List(self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect()),
             AutomationOp::Add { script, set } => {
                 let is = Saved {

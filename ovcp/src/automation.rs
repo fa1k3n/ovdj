@@ -114,7 +114,7 @@ impl Saved {
 }
 
 /// A script's ID, its file's name: 1 to 60 letters, digits, `-`, `_`, `.` or spaces.
-pub fn good_id(id: &str) -> bool {
+fn good_id(id: &str) -> bool {
     (1..=60).contains(&id.chars().count())
         && id.trim() == id
         && !id.starts_with('.')
@@ -871,13 +871,6 @@ impl Automation {
 
     pub fn script(&self, id: &str) -> Option<&Script> {
         self.scripts.get(id)
-    }
-
-    /// An ID that no script has, from another's: `hand-over-2`.
-    pub fn free_id(&self, from: &str) -> String {
-        let base: String = from.chars().take(50).collect();
-        let base = base.trim_end();
-        (2..).map(|n| format!("{base}-{n}")).find(|id| !self.scripts.contains_key(id)).expect("a number")
     }
 
     /// The venue's own scripts as its folder has them now: ID and text. A shipped one's ID stays the shipped one's. Those

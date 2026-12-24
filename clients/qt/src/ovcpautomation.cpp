@@ -3,10 +3,8 @@
 #include "ovcpclient.h"
 #include "ovcpline.h"
 #include "language.h"
-#include "util.h"
 
 #include <QDateTime>
-#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
@@ -280,13 +278,6 @@ QVariantMap OvcpAutomation::chosen() const {
             {"fields", fields}};
 }
 
-bool OvcpAutomation::here() const { return m_client->host() == "127.0.0.1" || m_client->host() == "localhost" || m_client->host() == "::1"; }
-
-void OvcpAutomation::makeFolder() const {
-    if (here() && !m_folder.isEmpty())
-        QDir().mkpath(m_folder);
-}
-
 // ---------- what is done ----------
 
 void OvcpAutomation::choose(int id) {
@@ -377,12 +368,4 @@ void OvcpAutomation::read(const QString &id) {
 void OvcpAutomation::closeReading() {
     m_reading.clear();
     emit changed();
-}
-
-void OvcpAutomation::copy(const QString &id) {
-    ask("AUTOMATION COPY " + OvcpLine::quote(id), [this](const OvcpMessage &m) {
-        const QString id = m.json().value("id").toString();
-        m_reading["id"] = id; // the one read again when the scripts are told to be others, which comes next
-        read(id);
-    });
 }

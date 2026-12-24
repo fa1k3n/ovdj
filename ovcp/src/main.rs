@@ -184,11 +184,10 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let data = config.data().unwrap_or_else(|| PathBuf::from("."));
-    let (mut store, loaded) = ovcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
+    let (store, loaded) = ovcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
         eprintln!("--data {}: {e}", data.display());
         std::process::exit(2)
     });
-    store.scripts = scripts_dir.clone();
     let mut hub =
         Hub::new(core).with_pairing(ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
     hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));

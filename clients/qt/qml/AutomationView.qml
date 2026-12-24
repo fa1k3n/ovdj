@@ -65,11 +65,9 @@ Item {
         // ---------- the scripts to choose from ----------
         Item {
             anchors.fill: parent; visible: v.shows === "scripts" && Automations.known
-            Btn { objectName: "auto-folder"; anchors.right: parent.right; y: -30; height: 32; size: 13; visible: Automations.here && Automations.folder !== ""; text: qsTr("Open the folder")
-                  onClicked: { Automations.makeFolder(); Util.openUrl(Util.fileUrl(Automations.folder)) } }
             ListView {
                 id: scripts
-                anchors.fill: parent; anchors.topMargin: 12; anchors.bottomMargin: 26
+                anchors.fill: parent; anchors.topMargin: 12; anchors.bottomMargin: where.height + 8
                 clip: true; spacing: 8; boundsBehavior: Flickable.StopAtBounds
                 model: Automations.scripts
                 delegate: Rectangle {
@@ -93,8 +91,8 @@ Item {
                     }
                 }
             }
-            Note { anchors.bottom: parent.bottom; px: 12; visible: Automations.folder !== ""; elide: Text.ElideMiddle; wrapMode: Text.NoWrap
-                   text: Automations.here ? qsTr("Your own scripts are in %1").arg(Automations.folder) : qsTr("Your own scripts are on the server, in %1").arg(Automations.folder) }
+            Note { id: where; objectName: "auto-folder"; anchors.bottom: parent.bottom; px: 12; visible: Automations.folder !== ""; wrapMode: Text.Wrap
+                   text: qsTr("Your own scripts are kept in %1 on the computer that runs the Engine; change them there.").arg(Automations.folder) }
         }
 
         // ---------- the settings ----------
@@ -177,14 +175,10 @@ Item {
         // ---------- a script as it is written ----------
         Item {
             anchors.fill: parent; visible: v.shows === "script"
-            Row { anchors.right: parent.right; y: -30; spacing: 8
-                  Btn { objectName: "script-back"; height: 32; size: 13; text: qsTr("Back"); onClicked: Automations.closeReading() }
-                  Btn { objectName: "script-folder"; height: 32; size: 13; visible: !v.reading.shipped && Automations.here; text: qsTr("Open the folder")
-                        onClicked: { Automations.makeFolder(); Util.openUrl(Util.fileUrl(Automations.folder)) } }
-                  Btn { objectName: "script-copy"; height: 32; size: 13; kind: "acc"; text: qsTr("Make a copy"); onClicked: Automations.copy(v.reading.id) } }
+            Btn { objectName: "script-back"; anchors.right: parent.right; y: -30; height: 32; size: 13; text: qsTr("Back"); onClicked: Automations.closeReading() }
             Note { id: whose; objectName: "script-whose"; y: 12
-                   text: v.reading.shipped ? qsTr("It came with the program and cannot be changed. Make a copy to change: the copy is your own.")
-                                           : qsTr("It is your own. Change the file with a text editor; the server reads it again when it is saved.") }
+                   text: v.reading.shipped ? qsTr("It came with the program and cannot be changed.")
+                                           : qsTr("It is your own, kept in %1 on the computer that runs the Engine; change it there.").arg(Automations.folder) }
             Rectangle {
                 anchors.fill: parent; anchors.topMargin: whose.y + whose.height + 10
                 color: Rink.bg; radius: Rink.radius; border.width: 1; border.color: Rink.line
