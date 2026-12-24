@@ -97,6 +97,10 @@ public:
     /// What of a lane's setup is other than it `was`, in one command.
     Q_INVOKABLE void setLane(const QString &addr, const QVariantMap &was, const QVariantMap &look);
     Q_INVOKABLE void removePad(const QString &addr);
+    /// The buses shown (#314), kept with the game type: one more of those in the server's default.toml, or one less. One with
+    /// lanes stays, and so does the last: refused, with the reason.
+    Q_INVOKABLE void addBus(int ch);
+    Q_INVOKABLE void removeBus(int ch);
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
     /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song),
     /// "SHUFFLE" (in a random order, a new one each round), "HOLD" (a stop pauses it) or "RESUME" (it comes back after another pad).
@@ -138,6 +142,7 @@ private:
     /// Sends a pad's change; a refusal is told.
     void send(const QString &cmd, const QString &what, std::function<void()> done = {});
     /// Takes `client` as this app's part: the pads' order and those hidden.
+    void setBuses(QList<int> shown);
     void applyClient(const QJsonObject &client);
     /// The deck's keys of a preset just loaded; one that has none leaves them as they are.
     void applyDeck(const QJsonObject &deck);

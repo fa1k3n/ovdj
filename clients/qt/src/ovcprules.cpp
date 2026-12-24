@@ -101,7 +101,8 @@ QList<Group> groups(const QJsonObject &channels) {
     QList<Group> out;
     for (const QString &c : numericKeys(channels)) {
         const QString name = channels.value(c).toObject().value("name").toString();
-        out << Group{c.toInt(), name.isEmpty() ? Words::tr("Channel %1").arg(c) : name};
+        // the server calls one without a name of its own by its number, as a channel (#314)
+        out << Group{c.toInt(), name.isEmpty() || name == "Channel " + c ? Words::tr("Bus %1").arg(c) : name};
     }
     return out;
 }
@@ -757,7 +758,7 @@ QString setupNote(const QJsonObject &channels, bool known) {
     if (!known)
         return {};
     if (channels.isEmpty())
-        return Words::tr("No channels set up — see default.toml on the server");
+        return Words::tr("No buses set up — see default.toml on the server");
     for (const QJsonValue &c : channels)
         if (!c.toObject().value("layers").toObject().isEmpty())
             return {};

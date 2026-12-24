@@ -361,7 +361,7 @@ Item {
                         Repeater {
                             model: micCol.arenas
                             Btn { required property string modelData; required property int index
-                                  objectName: "mic-channel-" + modelData; height: 32; text: qsTr("Channel %1").arg(modelData)
+                                  objectName: "mic-channel-" + modelData; height: 32; text: qsTr("Bus %1").arg(modelData)
                                   kind: (AppSettings.micChannel || Number(micCol.arenas[0])) === Number(modelData) ? "acc" : ""
                                   onClicked: AppSettings.micChannel = Number(modelData) }
                         }
@@ -429,7 +429,7 @@ Item {
                                   onClicked: AppSettings.setListenOutput(modelData.id, modelData.name) } } }
                     Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                           text: (DeskSound.hears === "PFL" ? qsTr("The server mixes the headphones and sends them here, about a tenth of a second late.")
-                                                              : qsTr("You hear what channel %1 plays in the arena, about a tenth of a second late.").arg(DeskSound.hears))
+                                                              : qsTr("You hear what bus %1 plays in the arena, about a tenth of a second late.").arg(DeskSound.hears))
                                 + " " + qsTr("Spotify is not sent: its rules do not allow it.") }
                 }
             }

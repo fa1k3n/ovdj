@@ -110,8 +110,8 @@ assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is p
 }
 
 // RW-21 No channels (no default.toml, #47) or no lanes: the screen says so instead of an empty page.
-assert.equal(setupNote({}), 'No channels set up — see default.toml on the server');
-assert.equal(setupNote(undefined), 'No channels set up — see default.toml on the server');
+assert.equal(setupNote({}), 'No buses set up — see default.toml on the server');
+assert.equal(setupNote(undefined), 'No buses set up — see default.toml on the server');
 assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No shortcuts set up yet', 'operator words: shortcuts, not lanes');
 assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 'a lane on channel 3 is enough');
 
@@ -126,8 +126,10 @@ assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), []);
 assert.deepEqual(stopNowCommands({ 1: { layers: {} }, 2: { layers: { 20: { foreground: null }, 10: { foreground: null } } } }), ['STOP 2-10 MIX 0'], 'what still fades out (#280)');
 
 // RW-24 (#264): the channels are the groups; a new sound effect goes in the second, over the lanes there.
-assert.deepEqual(groupsOf({ 10: {}, 2: { name: 'Effects' }, 1: { name: 'Music' } }), [{ ch: 1, name: 'Music' }, { ch: 2, name: 'Effects' }, { ch: 10, name: 'Channel 10' }]);
+assert.deepEqual(groupsOf({ 10: {}, 2: { name: 'Effects' }, 1: { name: 'Music' } }), [{ ch: 1, name: 'Music' }, { ch: 2, name: 'Effects' }, { ch: 10, name: 'Bus 10' }]);
+assert.equal(groupsOf({ 3: { name: 'Channel 3' } })[0].name, 'Bus 3', 'as the server calls one without a name of its own (#314)');
 assert.deepEqual(groupsOf(undefined), []);
+assert.equal(groupsOf({ 3: { name: 'Channel 3' } })[0].name, 'Bus 3', 'as the server calls one without a name of its own (#314)');
 assert.equal(nextEffectAddr({ 1: { layers: { 60: {} } }, 2: { layers: { 10: {}, 40: {} } } }), '2-50');
 assert.equal(nextEffectAddr({ 1: {}, 3: {} }), '3-10');
 assert.equal(nextEffectAddr({ 1: { layers: { 10: {} } } }), null, 'one group: no place for them');
@@ -257,6 +259,6 @@ assert.equal(told(ended).message, engineSv['pfl.ended'].replace('{why}', engineS
 assert.equal(told({ warning: 'new words', warning_id: 'from.tomorrow', warning_values: {} }).warning, 'new words', 'an unknown message stays in words');
 assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error_id: 'output.gone', error_values: {} }] } } }).channels[1].outputs[0].error, engineSv['output.gone']);
 assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
-assert.equal(setupNote({}), webSv['No channels set up — see default.toml on the server']);
+assert.equal(setupNote({}), webSv['No buses set up — see default.toml on the server']);
 setLanguage('en');
 console.log('ovcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams, languages ok');

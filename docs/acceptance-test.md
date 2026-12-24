@@ -108,7 +108,7 @@ output = "default"
 district = 15
 ```
 
-Each channel is a group of lanes: channel 1 is the music, channel 2 the sound effects. The box reads the file only when it starts, so restart it after every
+Each channel is a bus, as the screens call it: channel 1 is the music, channel 2 the sound effects. The box reads the file only when it starts, so restart it after every
 change: `systemctl --user restart ovdj-engine-dev`. Its log is `journalctl --user -u ovdj-engine-dev -f`.
 
 `0.0.0.0` lets phones and other computers in. If they cannot reach the box, open its firewall:
@@ -243,13 +243,13 @@ Needs: the standard game.
    next song follows here too. (It stopped there before: [#227](https://github.com/fa1k3n/ovdj/issues/227). If step 6 stops at
    such a song, write that in the issue.)
 
-### A6. Sound effects, and the groups
+### A6. Sound effects, and the buses
 
-Covers: DC-25, DC-117, RP-13, RP-150
+Covers: DC-25, DC-117, DC-124, RP-13, RP-150
 Needs: the standard game, sounds in `sfx/`.
 
-1. Open **Game type**. → The shortcuts stand under two headings, **Music** and **Effects**, and it says: "Lanes in the same group take
-   turns. Groups play together."
+1. Open **Game type**. → The shortcuts stand under two headings, **Music** and **Effects**, and it says: "Lanes in the same bus take
+   turns. Buses play together."
 2. Press **+ Add sound effect** at the heading Effects. → A dialog, **New lane**, with its name marked. Write `Horn`, choose a colour and
    the horn's icon, and press **Add lane**. → **Horn** stands under Effects. No other lane has got a new name. Open **Set list**. In the
    search field at the top of the list at the left, write `applause`, and drag the song to **Crowd SFX**. Write `horn`, and drag one to
@@ -264,6 +264,10 @@ Needs: the standard game, sounds in `sfx/`.
    go. → It is there, with its sound. Play **Break music** and press **Horn**. → Now the horn covers the break music.
 8. Play **Horn** and try to drag it back while it plays. → It does not move. Stop it and drag it onto the upper half of
    **Crowd SFX**. → It is first under **Effects**.
+9. Press **×** at the heading **Effects**. → It stays, and it says how many lanes it has. Drag both lanes to **Music** and press **×**
+   again. → The heading is gone, in **Timeline** and **Game type** too, and **Game type** says "unsaved changes".
+10. Press **+ Add a bus** at the top at the right. → It offers **Effects**, and no bus that is not in `default.toml`. Choose it, and drag
+    the two lanes back. Press **+ Add a bus** again. → "Every bus of this server is shown."
 
 ### A7. Announce, Stop music and Stop now
 
@@ -591,7 +595,7 @@ Needs: a USB sound card or headset plugged in. Keep a copy of your `default.toml
    there when it is connected.
 2. Write `outputt = "default"` for channel 1 and restart the box. Look in the log. → It does not start. It says the line and the
    wrong word, and which words it knows.
-3. Take away both `[[channel]]` parts and restart. → The box runs. OV DJ Desktop and <http://localhost:5271/> say "No channels set up —
+3. Take away both `[[channel]]` parts and restart. → The box runs. OV DJ Desktop and <http://localhost:5271/> say "No buses set up —
    see default.toml on the server".
 4. Set `output` of channel 1 and 2 to the USB one's name. Restart and play. → The sound comes from the USB one.
 5. Put your copy back and restart. → All your shortcuts are there.
@@ -1741,7 +1745,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A3 | Find songs and put them on shortcuts | laptop | |
 | A4 | Play and stop a shortcut | laptop | |
 | A5 | A goal covers the break music, which comes back | laptop | |
-| A6 | Sound effects, and the groups | laptop | |
+| A6 | Sound effects, and the buses | laptop | |
 | A7 | Announce, Stop music and Stop now | laptop | |
 | A8 | The landscape and the level meter | laptop | |
 | A9 | Score, teams and game format by hand | laptop | |

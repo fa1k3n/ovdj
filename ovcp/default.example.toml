@@ -35,8 +35,8 @@ origins = []
 # no sound device, and says so to every screen.
 #
 #   id       1 and up, each once
-#   name     what the screens call it: the heading over its lanes. Lanes in the same group take turns; groups play
-#            together. Left out: "Channel 1". A group more is a [[channel]] more
+#   name     what the screens call it: a bus, the heading over its lanes. Lanes in the same bus take turns; buses play
+#            together. Left out: "Bus 1". A bus more is a [[channel]] more
 #   output   the sound output by name: "default" is the system's; `ovdj-engine --list-outputs` lists the others
 #            (put the id, the first word, here: it stays the same over reboots and re-plugging)
 #   outputs  instead of output, several: the channel's mix goes to each, e.g. a Scarlett and a muted standby:

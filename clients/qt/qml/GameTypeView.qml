@@ -191,7 +191,7 @@ Item {
 
                 // the pads, under the headings of their groups (#264)
                 Item { width: parent.width; height: 18
-                    Txt { objectName: "gt-rule"; text: qsTr("Lanes in the same group take turns. Groups play together."); px: 13; color: Rink.mute }
+                    Txt { objectName: "gt-rule"; text: qsTr("Lanes in the same bus take turns. Buses play together."); px: 13; color: Rink.mute }
                     Txt { anchors.right: parent.right; anchors.rightMargin: 4; text: qsTr("Shown"); px: 12; color: Rink.mute } }
                 Item {
                     id: board
@@ -201,10 +201,10 @@ Item {
                     Repeater {
                         model: Rows { of: OvcpViews.groups.length }
                         GroupHead { required property int index
-                            named: "gt"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                            named: "gt"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", music: true, lanes: [] })
                             y: places.now.heads[index] || 0; width: board.width; lit: !!places.landing && places.landing.ch === group.ch
-                            adds: index ? qsTr("+ Add sound effect") : qsTr("+ Add shortcut")
-                            onAdd: setup.openNew(group.ch, index ? qsTr("New sound") : qsTr("New shortcut")) }
+                            adds: !group.music ? qsTr("+ Add sound effect") : qsTr("+ Add shortcut")
+                            onAdd: setup.openNew(group.ch, !group.music ? qsTr("New sound") : qsTr("New shortcut")) }
                     }
                     Repeater {
                         model: Rows { of: v.pads.length } // by place: a change of the pads never rebuilds the rows, so a drag goes on
@@ -213,9 +213,11 @@ Item {
                                          onAsked: p => menu.openAt(pad.addr, mapToItem(v, p.x, p.y)) }
                     }
                 }
-                Btn { objectName: "gt-arrange"; height: 32; size: 13; text: qsTr("Arrange In-game…"); enabled: Ovcp.connected; onClicked: { GameTypes.arrange() } }
+                Row { spacing: 10
+                    Btn { objectName: "gt-arrange"; height: 32; size: 13; text: qsTr("Arrange In-game…"); enabled: Ovcp.connected; onClicked: { GameTypes.arrange() } }
+                    BusAdd { named: "gt"; height: 32 } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Double-click a shortcut to set it up, drag it to move it, also to another group. Its songs are added in the Set list.") }
+                      text: qsTr("A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Double-click a shortcut to set it up, drag it to move it, also to another bus. Its songs are added in the Set list.") }
             }
         }
     }

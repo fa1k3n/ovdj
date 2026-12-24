@@ -653,7 +653,7 @@ A Song Is Found And Dragged To A Pad
 Lanes Are In Groups, And One Is Dragged To Another
     [Tags]    DC-117
     Go To    planning
-    Text Should Be    plan-rule    Lanes in the same group take turns. Groups play together.
+    Text Should Be    plan-rule    Lanes in the same bus take turns. Buses play together.
     Text Should Be    plan-group-1    Music
     Text Should Be    plan-group-2    Effects
     # a sound effect: a lane of the second group that loops
@@ -695,6 +695,39 @@ Lanes Are In Groups, And One Is Dragged To Another
     Should Be Visible    plan-add-1
     Press Key    Escape
     Let Go    plan-play
+
+A Bus Is Taken Off The Page And Added Again
+    [Documentation]    #314: the server's default.toml has them; the game type says which are shown.
+    [Tags]    DC-124
+    Go To    planning
+    Click    plan-bus-add
+    Should Be Visible    plan-bus-none
+    Press Key    Escape
+    Click    plan-bus-remove-2
+    Text Should Be    toast    Effects has a lane: move or remove it first
+    Should Be Visible    plan-group-2
+    # its lane goes to the music, and then the bus is empty
+    OVCP Send    LANE MOVE 2-10 1-80
+    Should Not Be Visible    plan-2-10
+    Click    plan-bus-remove-2
+    Should Not Be Visible    plan-group-2
+    Click    plan-bus-add
+    Text Should Be    plan-bus-add-2    Effects
+    Wait Until Keyword Succeeds    8s    0.3s    Should Not Be Visible    toast
+    Take Screenshot    buses-add
+    Press Key    Escape
+    Click    plan-view-timeline
+    Should Not Be Visible    tl-group-2
+    Should Be Visible    tl-bus-add
+    Click    plan-view-covers
+    Go To    gametype
+    Should Not Be Visible    gt-group-2
+    Click    gt-bus-add
+    Click    gt-bus-add-2
+    Text Should Be    gt-group-2    Effects
+    Take Screenshot    buses-gametype
+    OVCP Send    LANE MOVE 1-80 2-10
+    Should Be Visible    gt-pad-2-10
 
 A Lane Comes First In Another Group When Dropped On Its First Lane
     [Documentation]    #310: only the heading itself was the first place there.

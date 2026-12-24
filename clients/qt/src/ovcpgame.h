@@ -135,6 +135,10 @@ public:
     void setPadView(const QStringList &order, const QStringList &hidden);
     QStringList padOrder() const { return m_padOrder; }
     QStringList hiddenPads() const { return m_hiddenPads; }
+    /// The buses (channels) shown, of those the server has (#314): this client's alone. None: all of them.
+    void setBuses(const QList<int> &shown);
+    /// One that has lanes is always shown.
+    bool showsBus(int ch) const;
     QString setupNote() const;
     /// Builds what is shown again, in the language chosen now (DC-110).
     void retell() { rebuild(); }
@@ -291,6 +295,7 @@ private:
     OvcpClient *m_client;
     bool m_up = false, m_wasUp = false;
     QStringList m_padOrder, m_hiddenPads;
+    QList<int> m_buses;
     QSettings m_store;
     KeyedModel m_pads, m_events, m_lineup;
 
