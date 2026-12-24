@@ -404,7 +404,7 @@ Item {
                     }
                     Field {
                         objectName: "plan-" + lane.s.addr + "-name"
-                        visible: v.naming === lane.s.addr
+                        visible: v.naming === lane.s.addr && lane.s.addr !== "" // a row that goes has none, and took the keys
                         x: 10; width: 132; height: 36; z: 2; anchors.verticalCenter: parent.verticalCenter
                         placeholderText: qsTr("Name")
                         onVisibleChanged: if (visible) { text = v.written; forceActiveFocus(); selectAll() }

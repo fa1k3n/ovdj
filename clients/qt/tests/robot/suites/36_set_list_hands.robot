@@ -115,3 +115,23 @@ A Switch Says What It Does Beside It
     ${h}=    Get Property    plan-group-1    height
     ${first}=    Get Property    plan-1-40    y
     Should Be True    ${first} - ${head} - ${h} >= 8
+
+A Lane Removed Elsewhere Leaves The Hand Alone
+    [Documentation]    The row that went took the keys with it: Esc then stopped the music, and the lane landed.
+    [Tags]    DC-61
+    Go To    planning
+    OVCP Send    PLAY 1-20 pause/organ-loop
+    OVCP Send    LANE ADD 2-5 "Elsewhere"
+    Should Be Visible    plan-2-5
+    ${y}=    Get Property    plan-1-60    y
+    Drag And Hold    plan-1-60-head    plan-1-30-head
+    Should Be Visible    plan-pad-ghost
+    OVCP Send    LANE REMOVE 2-5
+    Should Not Be Visible    plan-2-5
+    Press Key    Escape
+    Should Not Be Visible    plan-pad-ghost
+    Let Go    plan-1-30-head
+    Sleep    0.3s
+    Item Property Should Be    plan-1-60    y    ${y}
+    Should Be Visible    plan-1-20-playing
+    OVCP Send    STOP 1-20 MIX 0
