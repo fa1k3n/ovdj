@@ -392,6 +392,16 @@ impl Game {
         self.take_ovr(&link, &before, !self.time_set, false)
     }
 
+    /// What OVR's last page says, whichever section it feeds: the score, and each side's penalties. None: nothing read.
+    pub(crate) fn site(&self) -> Option<((u32, u32), &[Penalty])> {
+        self.ovr_time.as_ref().filter(|_| self.on()).map(|t| (t.score, t.penalties.as_slice()))
+    }
+
+    /// Nothing is read of this game yet, or OVR has not answered for a while: the next page has more than what happens now.
+    pub(crate) fn catching_up(&self) -> bool {
+        self.page.is_none() || !self.connected
+    }
+
     fn events(&self) -> &[ovr::Event] {
         self.record.as_ref().map_or(&[][..], |r| &r.events[..])
     }

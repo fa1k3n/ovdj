@@ -248,6 +248,17 @@ Beside a text for people at the key `K` stand `K_id`, the message's ID, and `K_v
 - The English texts are in `clients/ovcp-web/lang/engine.en.json`, `{name}` being a value; the server is built with them. The Swedish are in `engine.sv.json` beside it, for the desktop app and the web screen.
 - An ID is never used again for something else. A screen shows the text of an ID it does not know.
 
+## Automation (#335)
+
+| ID | Requirement | Priority | Verification | Status | Verified by |
+|---|---|---|---|---|---|
+| RP-159 | Lua scripts in the engine hear what happens (songs and lanes that start and end, and why; a lane pressed; goals and penalties from OVR; periods, the game clock, the time) and send OVCP commands with the same refusals as a screen, also with no screen connected. A goal or penalty is told once, and not when it is from before the game was followed. | M | T | Implemented | `automation.rs`, `hub.rs`, session `57-automation` |
+| RP-160 | A script reaches nothing but `ovdj`: no files, programs, network or loading of code. It cannot do what is the operator's: sessions, game types, lanes to add or remove, pairing, logins, the automation itself. | M | T | Implemented | `automation.rs` (`a_script_reaches_nothing_but_ovdj`), `hub.rs` (`a_script_may_run_the_show_and_not_change_what_is_the_operators`) |
+| RP-161 | Every call of a script has a limit of steps, time and memory, and an instance one of commands. One that fails or goes over is switched off, with the reason in the log and on the instance; the music and the other scripts go on. | M | T | Implemented | `automation.rs`, `hub.rs` (`two_scripts_that_answer_each_other_for_ever_are_stopped_and_the_music_goes_on`) |
+| RP-162 | A script names its parameters, and an instance is a script with them filled in, on or off; the same script can be there many times. `AUTOMATION` lists, adds, changes, removes and switches them. A venue's own scripts are `*.lua` in a folder, read again when they change. | M | T | Implemented | `automation.rs`, session `57-automation` |
+| RP-163 | The instances are kept over a restart, and with a session and a game type. A lane that moves is followed; an instance whose lane is gone is off until it is back. | M | T | Implemented | session `57-automation` |
+| RP-164 | `PLAY a THEN b MIX ms\|BEAT [n]` hands a lane over to the one named, this once; what is set for the lane stays. | M | T | Implemented | `hub.rs` (`a_lane_hands_over_to_the_one_that_is_said_for_this_once`) |
+
 ## MCP (#318)
 
 | ID | Requirement | Priority | Verification | Status | Verified by |

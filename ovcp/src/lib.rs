@@ -11,6 +11,7 @@
 //!   ([`ovr_fetch`], feature `ovr`; [`ovr`] is its pure parser), and Spotify ([`spotify_edge`], feature `spotify`;
 //!   the hub's side is its jobs). Each can be replaced by a fake, as [`script`] and the sound tests do.
 
+pub mod automation;
 #[cfg(feature = "server")]
 pub mod config;
 pub mod core;

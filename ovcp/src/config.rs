@@ -65,6 +65,8 @@ pub struct Paths {
     /// Where the server keeps its own files (the media index cache). None: `$XDG_DATA_HOME/ovdj`, or
     /// `~/.local/share/ovdj`.
     pub data: Option<PathBuf>,
+    /// The venue's own automation scripts (#335). None: `scripts` beside `default.toml`'s own place.
+    pub scripts: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -357,6 +359,11 @@ impl Config {
     pub fn data(&self) -> Option<PathBuf> {
         self.paths.data.clone().or_else(|| xdg("XDG_DATA_HOME", ".local/share").map(|d| d.join("ovdj")))
     }
+}
+
+/// The folder of the venue's own automation scripts: `$XDG_CONFIG_HOME/ovdj/scripts`, or `~/.config/ovdj/scripts`.
+pub fn default_scripts() -> Option<PathBuf> {
+    default_path().and_then(|p| Some(p.parent()?.join("scripts")))
 }
 
 /// A network whose screens need no pairing, because whoever is on it has given its password: the server's own address

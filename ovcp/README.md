@@ -672,6 +672,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone |
 | `PLAY ch-layer clip [SEEK ms] [MIX ms] PREVIEW` | (#77) With `SEEK` it plays from there this once: the start point stays (#94). Plays the song now as `PLAY ch-layer clip` does (its start and end point on the lane, the lane's volume, covering as usual), but it leaves the lane as it was: it does not go to Played when it ends (any end), the cue and what waits stay, LOOP does not count it and an AUTO lane does not go on after it. A restart, a session and `GAMETYPE GET` leave it out. `PLAY` and the lane's `foreground` show `"preview": true`. For trying a song or its start and end point before the game (the desktop app's Tracks). `PLAY ch-layer PREVIEW` without `PLAN n` is `403` |
 | `PLAY ch-layer PREVIEW PLAN n [SEEK ms] [MIX ms]` | (#98) The n-th song of the lane's plan and the `AUTO` ones after it, as a press would play them: their parts, cuts, crossfades, pauses and fade-outs. On an AUTO lane all of the plan follows over the lane's MIX, and with LOOP it comes round (#227); where a hand-over is set (THEN) it ends after the mix, as the other lane is not tried (#220). The lane is left as it was, as after the preview above. `SEEK` is a place in entry n's song, to hear a cut from a few seconds before it. It plays the list as it was at the command; `STOP` ends all of it. `403` for no such entry, and for a `SEEK` outside its part |
+| `PLAY ch-layer THEN ch-layer MIX ms\|BEAT [n]` | `202`. (#335) The lane hands over now, to that lane and in that way, whatever is set. Refused as the next, and `401` without the lane |
 | `PLAY ch-layer THEN` | `202`. (#220) The lane hands over now. `403` when its song does not play, is a preview, or no hand-over is set; `404` when the other lane has no song to play: then nothing changes |
 | `SHUFFLE ch-layer` | (#77) `202`: the songs waiting behind the cue get a new random order in one step (`WAITING` when it changed); the cue stays, as the operator sees it as the next one. A mix moves whole. Nothing for fewer than two waiting songs. One command, so it cannot race with another screen or a song ending, as a `MOVE` per song could |
 | `CALL ch-layer SEEK ms` | (#94, as in CasparCG) `202`: the song playing or paused on the lane goes on from there, and every screen gets `SEEK` (`{"layer","clip","position","length"}`). The lane's start point stays. From past the end point it plays to the end of the song, this once. `403` when nothing plays there (or it is covered), or at or past the song's end |
@@ -825,6 +826,85 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 - Two Spotify songs cannot play at once: the second does not start, with a `WARNING`.
 - A press while the lane plays starts nothing. Each lane is stopped by itself. A lane's own `WITH` counts only when it is pressed
   itself, and not for `PLAY ch-layer clip`.
+
+## Automation (#335)
+
+Lua scripts in the engine: they hear what happens and send commands, also with no screen connected. A **script** is a file; an
+**instance** is a script with its parameters filled in, on or off. The same script can be there many times. The instances belong
+to the show: a session, a game type (`"automation"`) and a restart keep them.
+
+| Command | Reply |
+|---|---|
+| `AUTOMATION` | `201` and `{"folder","scripts":4,"instances":2}`: the folder of the venue's own scripts, and how many there are |
+| `AUTOMATION SCRIPTS` | `200` and a line for each: `{"id","shipped","name","line","params":[…]}`, or `"error"` when it cannot be used |
+| `AUTOMATION SCRIPT "id"` | `201` and `{"id","shipped","text"}` |
+| `AUTOMATION COPY "id" ["new id"]` | `201` and `{"id","file"}`: a copy among the venue's own, to change. `403` when the name is taken |
+| `AUTOMATION LIST` | `200` and a line for each instance: `{"id":1,"script","name","on","params":{…},"fired","error"}`. `fired` is when it last did something; `error` is why it is off by itself |
+| `AUTOMATION ADD "script" [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `201` and the instance. `404` without the script, `403` for a parameter it does not take, `401` for a lane that is not there |
+| `AUTOMATION SET id [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `202`. Only the parameters named change; `null` empties one. `ON` also starts one again that failed |
+| `AUTOMATION REMOVE id` | `202` |
+| `AUTOMATION LOG [n]` | `200` and the last n (100) things they did, oldest first: `kind` is `sent`, `refused`, `said` or `error` |
+
+`PARAMS` comes last. A read-only screen may only look. With `SUBSCRIBE STATE`: `101 AUTOMATION {"instances":[…]}` when one changes,
+`101 AUTOMATIONLOG` for each line of the log, `101 AUTOMATIONSCRIPTS` when the scripts are others. The state has `automation` when
+there are instances.
+
+**A script** gives a table:
+
+```lua
+return {
+  name = "Goal song",                       -- or {en = "Goal song", sv = "Mållåt"}, as every label
+  line = "{side}: {lane}",                  -- what an instance is called in one line
+  params = {
+    side = { type = "choice", of = { "home", "away" }, default = "home", order = 1 },
+    lane = { type = "lane", label = "Lane", order = 2 },
+    wait = { type = "seconds", default = 0, max = 10, order = 3 },
+  },
+  run = function(p)                         -- called when the instance starts; sends nothing itself
+    ovdj.on("goal", function(e)
+      if e.side == p.side then
+        ovdj.after(p.wait * 1000, function() ovdj.play(p.lane) end)
+      end
+    end)
+  end,
+}
+```
+
+A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` or `time` (`"18:45"`); beside it `label`, `default`,
+`of` and `labels` (choice), `min`, `max`, `optional`, `order`, and `when = {how = "beat"}`: shown only when another has that value.
+
+| `ovdj` | |
+|---|---|
+| `on(event, fn)` | calls `fn(e)` when it happens |
+| `after(ms, fn)` | calls `fn` once, later |
+| `send("PLAY 1-20")` | any command below; gives `true` and what it answered, or `false` and the refusal |
+| `play(lane, {clip=, from=, mix=})`, `stop(lane)`, `fade(lane, s)`, `pause(lane)`, `resume(lane)` | the same as the commands; seconds |
+| `handover(from, to, "crossfade", s)`, `handover(from, to, "beat", n)` | `PLAY from THEN to …` |
+| `announce(true)` | lowers every bus of the arena, as for an announcement; `false` brings them back |
+| `state()` | `lanes["1-20"]` (`state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `final`, `home`, `away`; seconds |
+| `log(…)` | a line in the log |
+
+| Event | `e` |
+|---|---|
+| `song_start` | `lane`, `clip`, `title` |
+| `song_end` | the same and `why`: `finished`, `stopped`, `covered` (by another lane), `replaced` (by another song in its lane), or a failure |
+| `lane_start`, `lane_stop` | `lane`: it is heard from now on, or no longer |
+| `pressed` | `lane`: a screen or a deck pressed it (`PLAY lane`) |
+| `goal` | `side` (`home`, `away`), `score`. Only from OVR, once each; not those from before the game was followed |
+| `penalty` | `side`, `team`, `number`, `minutes`; as `goal` |
+| `period_start`, `period_end` | `period`, `overtime`; at the end also `final` and `score`. By OVR or by hand |
+| `clock` | the game clock: `clock`, `left` (s), `period`, `overtime` |
+| `time` | `time`, `"18:45"`: every minute of the clock on the wall |
+
+- **What a script may send:** what plays, the levels, a lane's settings, the score and clock, and what reads those. Not sessions,
+  game types, lanes to add or remove, pairing, logins or the automation: `503`. The headphones neither.
+- **What it cannot reach:** files, programs, the network, other scripts. There is no `io`, `os`, `require`, `load`, `pcall`,
+  `setmetatable` or text patterns.
+- **Limits:** 200 000 steps, 1 s and 4 MB for each call, 200 commands in 10 s. A script that goes over one, or fails, is off with
+  the reason in `error` and the log. The music goes on. It is tried again at `ON`, when its file changes, and at the next start.
+- An instance whose lane is gone is off until the lane is there again. `LANE MOVE` is followed.
+- **Files:** `*.lua` in `~/.config/ovdj/scripts` (`[paths] scripts`, or `--scripts DIR`). A changed file is read within 2 s and its
+  instances start again. At most 200 files of 64 KB.
 
 ## Game types (#49)
 

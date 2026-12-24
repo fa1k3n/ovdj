@@ -52,6 +52,7 @@ copy /y target\release\ovdj-tray.exe dist\ovdj-engine >nul || exit /b 1
 copy /y ovcp\default.example.toml dist\ovdj-engine\default.toml >nul || exit /b 1
 copy /y LICENSE dist\ovdj-engine\LICENSE.txt >nul || exit /b 1
 copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-engine >nul || exit /b 1
+copy /y packaging\lua-LICENSE.txt dist\ovdj-engine >nul || exit /b 1
 copy /y stretch\signalsmith\LICENSE.txt dist\ovdj-engine\signalsmith-stretch-LICENSE.txt >nul || exit /b 1
 copy /y stretch\signalsmith\signalsmith-linear\LICENSE.txt dist\ovdj-engine\signalsmith-linear-LICENSE.txt >nul || exit /b 1
 xcopy /e /i /q clients\ovcp-web dist\ovdj-engine\web >nul || exit /b 1

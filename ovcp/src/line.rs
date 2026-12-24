@@ -269,6 +269,120 @@ pub enum GameTypeOp {
     Get(Option<String>),
 }
 
+/// `AUTOMATION …` (#335): the scripts there are, and the instances of them in this show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AutomationOp {
+    /// `AUTOMATION`: how many there are, and the folder of the venue's own scripts.
+    Info,
+    /// `AUTOMATION SCRIPTS`: each with its parameters.
+    Scripts,
+    /// `AUTOMATION SCRIPT "id"`: its text.
+    Script(String),
+    /// `AUTOMATION COPY "id" ["new id"]`: a script as one of the venue's own.
+    Copy(String, Option<String>),
+    List,
+    /// `AUTOMATION ADD "script" [NAME "x"] [ON|OFF] [PARAMS {json}]`.
+    Add {
+        script: String,
+        set: AutomationSet,
+    },
+    /// `AUTOMATION SET id [NAME "x"] [ON|OFF] [PARAMS {json}]`, any of them.
+    Set {
+        id: u32,
+        set: AutomationSet,
+    },
+    Remove(u32),
+    /// `AUTOMATION LOG [n]`: what the instances did.
+    Log(Option<usize>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AutomationSet {
+    pub name: Option<String>,
+    pub on: Option<bool>,
+    pub params: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+/// The rest of an `AUTOMATION` line; `text` as it was typed, since `PARAMS` has JSON after it.
+fn automation(p: &[String], text: &str) -> Result<AutomationOp, Refusal> {
+    let json = after_word(text, "PARAMS");
+    // the words before it
+    let before = json.map_or(Some(text), |j| text.get(..text.len() - j.len())).and_then(split);
+    let p: Vec<String> = if json.is_some() { before.ok_or(Refusal::Unknown)?.into_iter().skip(1).collect() } else { p.to_vec() };
+    let p = if json.is_some() { &p[..p.len() - 1] } else { &p[..] };
+    let word = p.first().map(|w| w.to_ascii_uppercase());
+    let set = |from: usize| -> Result<AutomationSet, Refusal> {
+        let mut s = AutomationSet::default();
+        if let Some(j) = json {
+            let v: serde_json::Value = serde_json::from_str(j).map_err(|_| Refusal::Bad)?;
+            s.params = Some(v.as_object().cloned().ok_or(Refusal::Bad)?);
+        }
+        let mut i = from;
+        while let Some(w) = p.get(i) {
+            match w.to_ascii_uppercase().as_str() {
+                "NAME" => {
+                    s.name = Some(p.get(i + 1).ok_or(Refusal::Missing)?.trim().to_string());
+                    i += 1;
+                }
+                w => s.on = Some(on_off(w)?),
+            }
+            i += 1;
+        }
+        if s.name.as_ref().is_some_and(|n| !n.is_empty() && !crate::automation::good_name(n)) {
+            return Err(Refusal::Bad);
+        }
+        Ok(s)
+    };
+    let id = || num(p.get(1).ok_or(Refusal::Missing)?).map(|n| n as u32);
+    let script = || p.get(1).cloned().ok_or(Refusal::Missing);
+    let most = |n: usize| if p.len() > n || json.is_some() { Err(Refusal::Bad) } else { Ok(()) };
+    Ok(match word.as_deref() {
+        None if json.is_none() => AutomationOp::Info,
+        Some("SCRIPTS") => most(1).map(|_| AutomationOp::Scripts)?,
+        Some("LIST") => most(1).map(|_| AutomationOp::List)?,
+        Some("SCRIPT") => most(2).and_then(|_| script()).map(AutomationOp::Script)?,
+        Some("COPY") => {
+            most(3)?;
+            AutomationOp::Copy(script()?, p.get(2).cloned())
+        }
+        Some("REMOVE") => most(2).and_then(|_| id()).map(AutomationOp::Remove)?,
+        Some("LOG") => {
+            most(2)?;
+            AutomationOp::Log(p.get(1).map(|n| num(n).map(|n| n as usize)).transpose()?)
+        }
+        Some("ADD") => AutomationOp::Add { script: script()?, set: set(2)? },
+        Some("SET") => {
+            let (id, set) = (id()?, set(2)?);
+            if set == AutomationSet::default() {
+                return Err(Refusal::Missing);
+            }
+            AutomationOp::Set { id, set }
+        }
+        _ => return Err(Refusal::Bad),
+    })
+}
+
+/// What comes after `word` in `text`, as typed; not a word within quotes.
+fn after_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let (mut quoted, mut escaped, mut start) = (false, false, None);
+    for (i, c) in text.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if c.is_whitespace() && !quoted {
+            if start.take().is_some_and(|s: usize| text[s..i].eq_ignore_ascii_case(word)) {
+                return Some(&text[i..]);
+            }
+            continue;
+        }
+        start.get_or_insert(i);
+    }
+    None
+}
+
 /// `SESSION …`: saved shows in DATA/sessions.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
@@ -344,8 +458,10 @@ pub enum Command {
         replace: bool,
         piece: Piece,
     },
-    /// `PLAY ch-layer THEN`: the lane hands over now (#220).
-    HandOver(Addr),
+    /// `PLAY ch-layer THEN [ch-layer MIX ms|BEAT [n]]`: the lane hands over now (#220), as it is set to, or as said here (#335).
+    HandOver(Addr, Option<Then>),
+    /// `AUTOMATION …` (#335).
+    Automation(AutomationOp),
     /// `PLAY ch-layer [clip] [SEEK ms] [MIX ms]`.
     Play {
         addr: Addr,
@@ -577,7 +693,7 @@ impl Command {
             Command::LoadBg { addr, .. }
             | Command::PlanLoad { addr, .. }
             | Command::Play { addr, .. }
-            | Command::HandOver(addr)
+            | Command::HandOver(addr, _)
             | Command::Try { addr, .. }
             | Command::Start { addr, .. }
             | Command::EndPoint { addr, .. }
@@ -599,6 +715,39 @@ impl Command {
     /// A command that names the PFL bus itself, which the venue may not have.
     pub fn pfl(&self) -> bool {
         self.listens() || matches!(self, Command::Output { channel: PFL, .. } | Command::Info(Some(Addr { channel: PFL, .. })))
+    }
+
+    /// What an automation script may send (#335): what plays, the levels, the lanes' settings and the game, and what only reads.
+    /// Not what is the operator's: sessions, game types, the lanes themselves, pairing, the network, logins, the automation.
+    pub fn for_scripts(&self) -> bool {
+        match self {
+            Command::Play { .. }
+            | Command::HandOver(..)
+            | Command::Stop { .. }
+            | Command::Pause(_)
+            | Command::Resume(_)
+            | Command::Seek { .. }
+            | Command::LoadBg { .. }
+            | Command::Cue { .. }
+            | Command::Clear(..)
+            | Command::Move { .. }
+            | Command::PlanLoad { .. }
+            | Command::PlanMove { .. }
+            | Command::PlanClear { .. }
+            | Command::Shuffle(_)
+            | Command::Mixer { .. }
+            | Command::Master { .. }
+            | Command::MuteChannel { .. }
+            | Command::Lane(LaneOp::List(_) | LaneOp::Set { .. })
+            | Command::Match(MatchOp::Info | MatchOp::Log(_) | MatchOp::Set(_))
+            | Command::Info(Some(_))
+            | Command::Cinf(_)
+            | Command::Cls(_) => true,
+            Command::Start { ms, .. } => ms.is_none(),
+            Command::EndPoint { ms, .. } => ms.is_none(),
+            Command::Points { start, end, .. } => start.is_none() && end.is_none(),
+            _ => false,
+        }
     }
 
     /// What a read-only screen (a scoreboard) may send: the above, and everything that changes nothing.
@@ -629,6 +778,9 @@ impl Command {
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::Venue(op) => matches!(op, VenueOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
+                Command::Automation(op) => {
+                    !matches!(op, AutomationOp::Copy(..) | AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_))
+                }
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_) | MatchOp::Formats),
                 Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,
@@ -795,6 +947,9 @@ pub fn parse(line: &str) -> Request {
         let cmd = if json.is_empty() { Err(Refusal::Missing) } else { Ok(Command::Venue(VenueOp::Import(json))) };
         return Request { req, name, cmd, text };
     }
+    if name == "AUTOMATION" {
+        return Request { req, cmd: automation(&p[1..], &text).map(Command::Automation), name, text };
+    }
     let cmd = command(&name, &p[1..]);
     Request { req, name, cmd, text }
 }
@@ -930,8 +1085,18 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 return listen(p);
             }
             if p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("THEN")) {
-                none_after(2)?;
-                return Ok(Command::HandOver(addr));
+                if p.len() == 2 {
+                    return Ok(Command::HandOver(addr, None));
+                }
+                none_after(5)?;
+                let to = lane(p, 2)?;
+                let number = p.get(4).map(|n| num(n)).transpose()?;
+                let how = match p.get(3).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
+                    "MIX" => How::Mix(number.ok_or(Refusal::Missing)?),
+                    "BEAT" => How::Beat(number.unwrap_or(BEATS)),
+                    _ => return Err(Refusal::Bad),
+                };
+                return Ok(Command::HandOver(addr, Some(Then::new(to, how).filter(|t| t.lane != addr).ok_or(Refusal::Bad)?)));
             }
             // A second word that is a keyword starts the options; anything else is a clip.
             let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "PREVIEW")).cloned();
@@ -2211,5 +2376,43 @@ mod tests {
         assert_eq!(export("PLAYLOG EXPORT GAME"), Err(Refusal::Missing));
         assert_eq!(parse("ADMIN \"My phone\" ON").cmd, Ok(Command::Admin("My phone".into(), true)));
         assert_eq!(parse("ADMIN Phone").cmd, Err(Refusal::Missing));
+    }
+
+    /// Requirements: RP-162.
+    #[test]
+    fn automation_lines_have_their_json_last_as_it_was_typed() {
+        let op = |l: &str| match parse(l).cmd {
+            Ok(Command::Automation(op)) => Ok(op),
+            Ok(c) => panic!("{l}: {c:?}"),
+            Err(e) => Err(e.code()),
+        };
+        let params = |v: serde_json::Value| Some(v.as_object().unwrap().clone());
+        assert_eq!(op("AUTOMATION"), Ok(AutomationOp::Info));
+        assert_eq!(
+            op(r#"AUTOMATION ADD "my own" NAME "PARAMS \" x" off params {"a": "two  spaces \"q\"", "b": 1}"#),
+            Ok(AutomationOp::Add {
+                script: "my own".into(),
+                set: AutomationSet {
+                    name: Some("PARAMS \" x".into()),
+                    on: Some(false),
+                    params: params(serde_json::json!({"a": "two  spaces \"q\"", "b": 1})),
+                },
+            })
+        );
+        assert_eq!(op("AUTOMATION SET 3 ON"), Ok(AutomationOp::Set { id: 3, set: AutomationSet { on: Some(true), ..Default::default() } }));
+        for (l, code) in [
+            ("AUTOMATION PARAMS {}", 403),
+            ("AUTOMATION ADD", 402),
+            ("AUTOMATION SET 3", 402),
+            ("AUTOMATION SET x ON", 403),
+            ("AUTOMATION ADD x NAME", 402),
+            ("AUTOMATION ADD x PARAMS []", 403),
+            ("AUTOMATION ADD x PARAMS {", 403),
+            ("AUTOMATION LIST PARAMS {}", 403),
+            ("AUTOMATION LIST 1", 403),
+            ("AUTOMATION MAKE", 403),
+        ] {
+            assert_eq!(op(l), Err(code), "{l}");
+        }
     }
 }

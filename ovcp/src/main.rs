@@ -33,7 +33,7 @@ use tokio::net::TcpListener;
 const READ_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
 
 const HELP: &str =
-    "ovdj-engine [--config FILE] [--media DIR] [--data DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
+    "ovdj-engine [--config FILE] [--media DIR] [--data DIR] [--scripts DIR] [--listen ADDR:PORT] [--ws ADDR:PORT] [--web DIR] [--sound] [--ovr] [--game ID]
            [--spotify-sim] [--spotify-client-id ID] [--spotify-window]
 ovdj-engine --list-outputs
   --config  the venue instead of ~/.config/ovdj/default.toml (see default.example.toml); the options below
@@ -41,6 +41,7 @@ ovdj-engine --list-outputs
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
   --data    where the state, the sessions, the media index, the Spotify login and the paired screens are kept
             (default ~/.local/share/ovdj)
+  --scripts the venue's own automation scripts, *.lua (default ~/.config/ovdj/scripts)
   --listen  %PROTOCOL% over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
   --ws      %PROTOCOL% over WebSocket, path /ovcp (default 127.0.0.1:5271; 0.0.0.0:5271 for other computers)
   --web     serve DIR's files on the WebSocket port: http://ADDR:PORT/ is DIR/index.html
@@ -72,6 +73,7 @@ async fn main() -> std::io::Result<()> {
     let (mut ovr, mut game, mut web) = (false, None, None::<PathBuf>);
     let mut sp = Sp::default();
     let mut with_stdin = false;
+    let mut scripts_dir = None;
     // the files of the old name, once (#136)
     for m in ovcp::config::move_old_name() {
         eprintln!("moved {m} (this is {} now)", ovdj_names::ENGINE);
@@ -83,6 +85,7 @@ async fn main() -> std::io::Result<()> {
             "--config" => config_file = Some(PathBuf::from(value())),
             "--media" => media_dir = Some(PathBuf::from(value())),
             "--data" => data_dir = Some(PathBuf::from(value())),
+            "--scripts" => scripts_dir = Some(PathBuf::from(value())),
             "--listen" => listen = Some(value()),
             "--ws" => ws = Some(value()),
             "--sound" => sound = true,
@@ -108,6 +111,7 @@ async fn main() -> std::io::Result<()> {
     }
     config.paths.media = media_dir.or(config.paths.media);
     config.paths.data = data_dir.or(config.paths.data);
+    let scripts_dir = scripts_dir.or(config.paths.scripts.clone()).or_else(ovcp::config::default_scripts);
     let listen = listen.unwrap_or_else(|| format!("{}:{}", config.ovcp.address, config.ovcp.tcp_port));
     let ws = ws.unwrap_or_else(|| format!("{}:{}", config.ovcp.address, config.ovcp.ws_port));
     let adapters = if ovr { ovcp::game::OVR } else { config.adapters() };
@@ -180,10 +184,11 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let data = config.data().unwrap_or_else(|| PathBuf::from("."));
-    let (store, loaded) = ovcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
+    let (mut store, loaded) = ovcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
         eprintln!("--data {}: {e}", data.display());
         std::process::exit(2)
     });
+    store.scripts = scripts_dir.clone();
     let mut hub =
         Hub::new(core).with_pairing(ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
     hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
@@ -195,6 +200,13 @@ async fn main() -> std::io::Result<()> {
     hub = hub.with_store(Box::new(store));
     hub.setup_file = config_file.map(|f| f.display().to_string());
     hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    hub.scripts_folder = scripts_dir.as_ref().map(|d| d.display().to_string());
+    // before the state, whose automation needs them
+    let scripts = scripts_dir.as_deref().map(ovcp::state::read_scripts).unwrap_or_default();
+    if !scripts.is_empty() {
+        eprintln!("{} automation scripts from {}", scripts.len(), scripts_dir.as_deref().unwrap_or(std::path::Path::new("")).display());
+        hub.scripts(&scripts, 0);
+    }
     // A damaged state does not stop the server: it starts from the backup, or with no lanes, and says so. A saved
     // state's lanes win: only a new state starts with none.
     let mut restored = ovcp::state::apply_pfl(&mut hub.core, None);
@@ -303,6 +315,9 @@ async fn main() -> std::io::Result<()> {
             },
         );
     }
+    if let Some(dir) = scripts_dir {
+        watch_scripts(shared.clone(), dir, scripts);
+    }
     let spotify = sp_ref(&player);
     let more = spotify_edge(&shared, player);
     // The watcher lasts as long as the server; what it sees goes to the hub.
@@ -395,6 +410,24 @@ async fn main() -> std::io::Result<()> {
     // The Spotify player's browser and its tap go with the server.
     shutdown(spotify);
     r
+}
+
+/// Reads the venue's automation scripts again when one changes. Looked at every other second, as the folder may come later, be a
+/// network share, or be written by an editor that puts a new file in the old one's place.
+fn watch_scripts(shared: Shared, dir: PathBuf, mut known: Vec<(String, String)>) {
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            every.tick().await;
+            let d = dir.clone();
+            let Ok(now) = tokio::task::spawn_blocking(move || ovcp::state::read_scripts(&d)).await else { continue };
+            if now != known {
+                eprintln!("the automation scripts changed: {} in {}", now.len(), dir.display());
+                shared.act(|hub, at| hub.scripts(&now, at)).await;
+                known = now;
+            }
+        }
+    });
 }
 
 /// MCP (#318), when `[mcp]` says so. The music does not depend on it: where it cannot listen, the server goes on without it.

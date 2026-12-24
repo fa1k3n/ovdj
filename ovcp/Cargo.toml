@@ -48,6 +48,8 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 lofty = { version = "0.26", optional = true }
 notify = { version = "9", optional = true }
+# the automation (#335): Lua itself is built from the crate's source
+mlua = { version = "0.12.3", default-features = false, features = ["lua54", "send", "vendored"] }
 sha2 = "0.10"
 toml = { version = "1", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }

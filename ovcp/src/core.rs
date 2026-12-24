@@ -1419,7 +1419,7 @@ impl Core {
         let mut reply = Err(500);
         let shape = match cmd {
             Command::Play { shape: Some(s), .. } | Command::Stop { shape: Some(s), .. } => *s,
-            Command::Play { addr, .. } | Command::Stop { addr, .. } | Command::Try { addr, .. } | Command::HandOver(addr) => {
+            Command::Play { addr, .. } | Command::Stop { addr, .. } | Command::Try { addr, .. } | Command::HandOver(addr, _) => {
                 self.at(*addr).map_or(Shape::Smooth, |l| l.shape)
             }
             _ => Shape::Smooth,
@@ -1560,15 +1560,23 @@ impl Core {
                 }
                 Reply::Ok
             }
-            Command::HandOver(addr) => {
+            Command::HandOver(addr, as_said) => {
+                if let Some(t) = as_said {
+                    self.lane(*addr)?;
+                    self.lane(t.lane)?;
+                }
                 let lane = self.lane(*addr)?;
                 let plays =
                     lane.fg.as_ref().is_some_and(|f| f.sounding() && !f.preview) || lane.due.is_some_and(|d| d.at.is_some()) && !lane.trying();
-                let then = lane.then.filter(|_| plays).ok_or(403u16)?;
+                let set = lane.then;
+                let then = as_said.or(set).filter(|_| plays).ok_or(403u16)?;
                 if !self.has_song(then.lane) {
                     return Err(404);
                 }
+                // as said, for this once
+                self.lane(*addr)?.then = Some(then);
                 self.hand_over(*addr, "STOPPED", then.ms(), now, &mut fx);
+                self.lane(*addr)?.then = set;
                 Reply::Ok
             }
             // On the headphones' own player: with the points and the level of the lane that lends them, else the song's own.
