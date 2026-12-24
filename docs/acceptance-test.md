@@ -387,15 +387,16 @@ Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 5. Drag the right edge of the last song to the left. → It ends earlier. A fade-out of 1 s is set. Make it longer with its **+**.
 6. In **In-game**, press **Home goal** once. → Both songs play as one, with one time for the whole mix.
 7. Click the label in the timeline and press **Delete**. → "Cut": the second starts right after the first, with no gap. **Delete** again. →
-   Two separate songs.
+   Two separate songs. Before each press, hold the mouse on the label: it says what **Delete** does next.
 8. Drag the tool **Delay** (beside Crossfade) to where the two songs meet. → A pause of 1 s between them.
 
 ### A14. The timeline: cut, zoom and take away
 
-Covers: DC-62, DC-71, DC-105
+Covers: DC-62, DC-71, DC-105, DC-126, DC-127
 Needs: A13.
 
 1. Press **C** (the scissors) and click in the middle of a song. → It is two parts that follow each other. Press **V** for the hand.
+   Click the label **Cut** and press **Delete**. → It is one song again. Press **Ctrl+Z**. → It is cut again.
 2. Click in a song: the line is there. Move the scissors close to the line. → The line gets brighter, and the cut is on the line.
 3. Zoom with **Ctrl** and the wheel, with the slider and by a pinch on the touchpad. → What is under the pointer stays in place.
 4. Press **Shift+Z**. → The whole lane fits. Again → back.
@@ -405,7 +406,10 @@ Needs: A13.
 8. Play **Break music** in In-game and open **Set list**. → The timeline has the place where it plays in the middle.
 9. Click further on in the song that plays. → The music goes on from there. Click in a song that does not play. → It is only chosen; the
    music goes on.
-10. Stop the music. Quit OV DJ Desktop and start it. → **Set list** opens in **Timeline**, as you left it.
+10. Stop the music. Make a crossfade, end a song earlier, take a song away and move a lane. Press **Ctrl+Z** four times. → Each is undone, the
+    last first. **Ctrl+Shift+Z** does them again. The two arrows at the top left do the same, and say what they undo.
+11. Make a crossfade, play that lane and press **Ctrl+Z**. → It says that the lane plays, and nothing changes. Stop it and press again. → It is undone.
+12. Quit OV DJ Desktop and start it. → **Set list** opens in **Timeline**, as you left it.
 
 ### A15. Media: the part of a song and its level
 

@@ -120,6 +120,11 @@ Item {
     // the frame the line is in, in sight
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
     focus: true
+    Component.onCompleted: OvcpViews.forgetEdits()
+    // not while something is in the hand, or a question is over the page
+    readonly property bool free: !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edge))
+    Shortcut { sequence: "Ctrl+Z"; enabled: v.free; onActivated: OvcpViews.undo() }
+    Shortcut { sequence: "Ctrl+Shift+Z"; enabled: v.free; onActivated: OvcpViews.redo() }
     Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted; if (lifted) lifted.grip.letGo(); letGo() }
     Keys.onPressed: e => { if (e.key === Qt.Key_Home && !byTime) { deck.toStart(); e.accepted = true } }
 
@@ -226,7 +231,16 @@ Item {
             OvcpIcon { anchors.centerIn: parent; size: 18; stroke: 2; name: "M4 5h16M4 10h16M4 15h9M4 20h9"; color: parent.on ? Rink.strong : Rink.mute }
             MouseArea { id: pull; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.library = !AppSettings.library }
         }
-        Txt { visible: !v.byTime; anchors.left: shelf.right; anchors.leftMargin: 14; anchors.right: plays.left; anchors.rightMargin: 16; height: parent.height; px: 13; wrapMode: Text.Wrap; maximumLineCount: 2
+        // every edit since the page was opened (#315)
+        Row {
+            id: back
+            anchors.left: shelf.right; anchors.leftMargin: 8
+            LookTool { objectName: "plan-undo"; dim: !OvcpViews.undoes; icon: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"
+                       tip: OvcpViews.undoes ? qsTr("Undo: %1 (Ctrl+Z)").arg(OvcpViews.undoes) : qsTr("Nothing to undo"); onClicked: OvcpViews.undo() }
+            LookTool { objectName: "plan-redo"; dim: !OvcpViews.redoes; icon: "M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"
+                       tip: OvcpViews.redoes ? qsTr("Redo: %1 (Ctrl+Shift+Z)").arg(OvcpViews.redoes) : qsTr("Nothing to redo"); onClicked: OvcpViews.redo() }
+        }
+        Txt { visible: !v.byTime; anchors.left: back.right; anchors.leftMargin: 14; anchors.right: plays.left; anchors.rightMargin: 16; height: parent.height; px: 13; wrapMode: Text.Wrap; maximumLineCount: 2
               color: v.told ? Rink.strong : Rink.mute
               text: v.told ? v.told.name : qsTr("One frame is one press, the coloured one is next. Click to choose, drag to move, Delete takes it off.") }
         Transport {
@@ -283,7 +297,7 @@ Item {
         active: v.byTime
         anchors.bottomMargin: foot.height + 10
         z: 1 // its bin stands over the buttons at the bottom
-        sourceComponent: OvcpTimeline { onThrown: addr => v.remove(addr); onAdds: (ch, name) => setup.openNew(ch, name); onAsked: (addr, p) => menu.openAt(addr, mapToItem(v, p.x, p.y)); player: deck; under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
+        sourceComponent: OvcpTimeline { onThrown: addr => v.remove(addr); onAdds: (ch, name) => setup.openNew(ch, name); onAsked: (addr, p) => menu.openAt(addr, mapToItem(v, p.x, p.y)); player: deck; under: foot.height + 10; inset: back.x + back.width + 12; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {

@@ -677,6 +677,160 @@ QString loadAgain(const QString &addr, const QJsonObject &e, int at) {
 
 QString loadEdited(const QString &addr, const QJsonObject &e, int at) { return loadAgain(addr, e, at) + " REPLACE"; }
 
+QString songKey(const QJsonObject &e) {
+    const bool on = e.value("auto").toBool();
+    const auto ms = [&e](const char *k) { return e.value(QLatin1String(k)).toInteger(); };
+    return QStringList{e.value("clip").toString(),
+                       QString::number(e.contains("end") ? ms("seek") : 0), // else it is where the song starts on the lane
+                       QString::number(e.value("end").toInteger(-1)),
+                       on ? QString("%1+%2").arg(ms("delay") ? 0 : ms("mix")).arg(ms("delay")) : QString(),
+                       QString::number(e.value("fade").toInteger(-1))}
+        .join('\n');
+}
+
+bool samePlan(const QJsonArray &a, const QJsonArray &b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const QJsonValue &x, const QJsonValue &y) { return songKey(x.toObject()) == songKey(y.toObject()); });
+}
+
+std::optional<QStringList> plansTo(const QMap<QString, QJsonObject> &now, const QMap<QString, QJsonArray> &to) {
+    struct Song {
+        QString key, clip;
+        bool plays = false; // it, or the rest of its mix: the server changes none of it
+        bool stays = false;
+        bool wanted = false;
+        QString lane;
+        qsizetype gap = 0; // how many that stay are before it
+    };
+    QList<Song> songs;
+    QMap<QString, QList<int>> have, want; // a lane's songs, by their place in `songs`
+    struct Slot {
+        QString lane;
+        int at;
+        qsizetype gap;
+    };
+    QList<Slot> open;
+    for (auto l = to.begin(); l != to.end(); ++l) {
+        QList<int> &mine = have[l.key()];
+        bool plays = false;
+        for (const LaneSong &s : laneSongs(now.value(l.key()))) {
+            plays = s.st == "p" || (plays && s.joined);
+            mine << int(songs.size());
+            songs << Song{songKey(s.e), s.clip, plays, false, false, l.key(), 0};
+        }
+        // the most songs that can stay where they are; one that plays before any number of others
+        const int n = int(mine.size()), m = int(l->size());
+        QStringList keys;
+        for (const QJsonValue &v : *l)
+            keys << songKey(v.toObject());
+        QList<int> most((n + 1) * (m + 1), 0);
+        const auto best = [&](int i, int j) -> int & { return most[i * (m + 1) + j]; };
+        const auto worth = [&](int i) { return songs[mine[i]].plays ? 100000 : 1; };
+        for (int i = n - 1; i >= 0; --i)
+            for (int j = m - 1; j >= 0; --j) {
+                best(i, j) = std::max(best(i + 1, j), best(i, j + 1));
+                if (songs[mine[i]].key == keys[j])
+                    best(i, j) = std::max(best(i, j), worth(i) + best(i + 1, j + 1));
+            }
+        QList<int> &its = want[l.key()];
+        its.fill(-1, m);
+        qsizetype gap = 0;
+        for (int i = 0, j = 0; i < n || j < m;) {
+            if (i < n && j < m && songs[mine[i]].key == keys[j] && best(i, j) == worth(i) + best(i + 1, j + 1)) {
+                songs[mine[i]].stays = songs[mine[i]].wanted = true;
+                its[j++] = mine[i++];
+                ++gap;
+            } else if (j < m && (i == n || best(i, j) == best(i, j + 1))) {
+                open << Slot{l.key(), j++, gap};
+            } else {
+                if (songs[mine[i]].plays)
+                    return std::nullopt;
+                songs[mine[i++]].gap = gap;
+            }
+        }
+    }
+    // the others: the same song in the hand, the same place with another part or join, or the same song from elsewhere
+    const auto fill = [&](auto fits) {
+        for (qsizetype k = 0; k < open.size();) {
+            const Slot &o = open[k];
+            const QJsonObject e = to[o.lane].at(o.at).toObject();
+            const auto s = std::find_if(songs.begin(), songs.end(), [&](const Song &x) { return !x.wanted && fits(x, o, e); });
+            if (s == songs.end()) {
+                ++k;
+                continue;
+            }
+            s->wanted = true;
+            want[o.lane][o.at] = int(s - songs.begin());
+            open.removeAt(k);
+        }
+    };
+    fill([](const Song &x, const Slot &o, const QJsonObject &e) { return x.lane == o.lane && x.key == songKey(e); });
+    fill([](const Song &x, const Slot &, const QJsonObject &e) { return x.key == songKey(e); });
+    fill([](const Song &x, const Slot &o, const QJsonObject &e) { return x.lane == o.lane && x.gap == o.gap && x.clip == e.value("clip").toString(); });
+    fill([](const Song &x, const Slot &, const QJsonObject &e) { return x.clip == e.value("clip").toString(); });
+
+    QStringList out;
+    for (auto l = have.begin(); l != have.end(); ++l)
+        for (qsizetype i = l->size() - 1; i >= 0; --i)
+            if (!songs[l->at(i)].wanted) {
+                out << QString("CLEAR %1 PLAN %2").arg(l.key()).arg(i + 1);
+                l->removeAt(i);
+            }
+    for (auto l = want.begin(); l != want.end(); ++l)
+        for (int j = 0; j < l->size(); ++j) {
+            int id = l->at(j);
+            if (id >= 0 && songs[id].stays)
+                continue;
+            QList<int> &mine = have[l.key()];
+            const auto after = [&] { return j ? mine.indexOf(l->at(j - 1)) + 1 : 0; };
+            QString cmd;
+            if (id < 0) {
+                const QJsonObject e = to[l.key()].at(j).toObject();
+                id = (*l)[j] = int(songs.size());
+                songs << Song{songKey(e), e.value("clip").toString(), false, false, true, l.key(), 0};
+                cmd = loadAgain(l.key(), e, int(after()) + 1);
+            } else {
+                QList<int> &its = have[songs[id].lane];
+                const qsizetype was = its.indexOf(id);
+                its.removeAt(was);
+                if (songs[id].lane != l.key() || after() != was)
+                    cmd = QString("MOVE %1 PLAN %2 %3").arg(songs[id].lane).arg(was + 1).arg(after() + 1) + (songs[id].lane == l.key() ? QString() : " TO " + l.key());
+                songs[id].lane = l.key();
+            }
+            const qsizetype at = after();
+            if (!cmd.isEmpty() && at > 0 && at < mine.size() && songs[mine[at - 1]].plays && songs[mine[at]].plays)
+                return std::nullopt; // in the middle of the mix that plays
+            mine.insert(at, id);
+            if (!cmd.isEmpty())
+                out << cmd;
+        }
+    for (auto l = want.begin(); l != want.end(); ++l)
+        for (int j = 0; j < l->size(); ++j)
+            if (const QJsonObject e = to[l.key()].at(j).toObject(); songs[l->at(j)].key != songKey(e))
+                out << loadEdited(l.key(), e, j + 1);
+    return out;
+}
+
+QJsonObject healed(const QJsonArray &plan, int at, qint64 length) {
+    if (at < 2 || at > plan.size())
+        return {};
+    QJsonObject a = plan[at - 2].toObject();
+    const QJsonObject b = plan[at - 1].toObject();
+    const QString clip = a.value("clip").toString();
+    if (clip != b.value("clip").toString() || clip.startsWith("spotify:") || !b.value("auto").toBool() || b.value("mix").toInteger() > 0 || b.value("delay").toInteger() > 0
+        || !a.contains("end") || a.value("end").toInteger() != b.value("seek").toInteger())
+        return {};
+    const qint64 end = b.contains("end") ? b.value("end").toInteger() : length;
+    a["end"] = end;
+    a.remove("fade");
+    if (b.contains("fade"))
+        a["fade"] = b["fade"];
+    if (length > 0 && a.value("seek").toInteger() == 0 && end >= length) {
+        a.remove("seek");
+        a.remove("end");
+    }
+    return end > 0 ? a : QJsonObject();
+}
+
 QJsonObject joinedBy(QJsonObject e, const QString &kind, qint64 ms, const QJsonObject &before) {
     const auto streams = [](const QJsonObject &o) { return o.value("clip").toString().startsWith("spotify:"); };
     for (const char *k : {"auto", "mix", "delay"})

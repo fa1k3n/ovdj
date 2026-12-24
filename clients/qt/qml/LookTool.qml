@@ -9,9 +9,11 @@ Item {
     property bool on: false
     property bool atRight: false // its name goes to the left: it is at the window's edge
     signal clicked()
+    property bool dim: false // there is nothing for it to do
+    readonly property alias text: says.text // for the tests
     width: 32; height: 38
     Rectangle { anchors.centerIn: parent; width: 30; height: 30; radius: 7; color: tool.on ? Rink.mix(Rink.acc, Rink.panel, .3) : over.containsMouse ? Rink.line : "transparent" }
-    OvcpIcon { id: pic; anchors.centerIn: parent; size: 18; stroke: 2; color: tool.on || over.containsMouse ? Rink.strong : Rink.mute }
+    OvcpIcon { id: pic; opacity: tool.dim ? .35 : 1; anchors.centerIn: parent; size: 18; stroke: 2; color: tool.on || over.containsMouse ? Rink.strong : Rink.mute }
     MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tool.clicked() }
     Rectangle {
         visible: over.containsMouse && !tool.on

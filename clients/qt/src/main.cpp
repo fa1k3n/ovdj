@@ -109,6 +109,9 @@ int main(int argc, char **argv) {
     OvcpViews ovcpViews(&ovcp, &ovcpGame);
     OvcpGameTypes gameTypes(&ovcp, &ovcpGame);
     gameTypes.setDeck(&settings);
+    // the Set list's undo puts a lane back too (#315)
+    QObject::connect(&gameTypes, &OvcpGameTypes::placed, &ovcpViews, &OvcpViews::lanePlaced);
+    QObject::connect(&ovcpViews, &OvcpViews::placeLane, &gameTypes, &OvcpGameTypes::placeLane);
     OvcpVenues venues(&ovcp);
     OvcpAdmin admin(&ovcp);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);

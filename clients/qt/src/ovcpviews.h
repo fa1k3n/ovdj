@@ -12,6 +12,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
+#include <optional>
 
 #include "ovcprules.h"
 
@@ -29,6 +30,8 @@ class OvcpViews : public QObject {
     /// mixes: [{st, name, missing, songs: [{clip, st}]}], what one press plays each (#98),
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
     /// on the lane in s, 0 when it plays to its end.
+    Q_PROPERTY(QString undoes READ undoes NOTIFY editsChanged)
+    Q_PROPERTY(QString redoes READ redoes NOTIFY editsChanged)
     Q_PROPERTY(QVariantList lanes READ lanes NOTIFY lanesChanged)
     /// The channels (#264): what the screens call buses (#314), those shown: {ch, name, music: the first the server has,
     /// lanes: their addresses in order}. Lanes in the same bus take turns, buses play together.
@@ -153,6 +156,8 @@ public:
     Q_INVOKABLE void setFade(const QString &addr, int entry, double sec);
     /// Moves one song without the rest of its mix; `joined`: into a mix, else one of its own.
     Q_INVOKABLE void moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined);
+    /// Two parts of a song, the second (`entry`) right after the first with a clean cut, are one song again (#315).
+    Q_INVOKABLE void healCut(const QString &addr, int entry);
     Q_INVOKABLE void insertSong(const QString &clip, const QString &to, int at, bool joined);
     /// The song goes; what is left of its mix stays one.
     Q_INVOKABLE void removeAlone(const QString &addr, int entry);
@@ -165,6 +170,15 @@ public:
     Q_INVOKABLE void moveSong(const QString &addr, int from, int to);
     Q_INVOKABLE void removeSong(const QString &addr, int entry);
     /// New game: every pad from the first song of its plan, the match from 0–0 (`SESSION RESTART`).
+    /// The Set list's undo (#315): every edit of songs, and lanes moved, since it was opened. One that would change a song that plays is
+    /// refused, and it ends at a lane that was changed from elsewhere.
+    Q_INVOKABLE void forgetEdits();
+    Q_INVOKABLE void undo() { step(m_undo); }
+    Q_INVOKABLE void redo() { step(m_redo); }
+    QString undoes() const { return m_undo.isEmpty() ? QString() : m_undo.last().what; }
+    QString redoes() const { return m_redo.isEmpty() ? QString() : m_redo.last().what; }
+    /// A lane was moved from the place `wasAt` of a bus to another place, and maybe another bus, which gives it a new address.
+    void lanePlaced(const QString &addr, int wasAt, const QString &as, int at);
     Q_INVOKABLE void newGame();
 
     // ---- Media (#122) ----
@@ -256,6 +270,9 @@ public:
 
 signals:
     void changed();
+    void editsChanged();
+    /// An undo moves a lane: to the place `at` of a bus.
+    void placeLane(const QString &addr, int ch, int at);
     void lanesChanged();
     void groupsChanged();
     void sessionsChanged();
@@ -296,6 +313,29 @@ private:
 
     /// Parts of files, by "length ms:which:clip".
     QHash<QString, QVariantList> m_parts;
+    /// What can be undone: the plans of the lanes it changed, before and after; or a lane's place.
+    struct Edit {
+        QString what;
+        QMap<QString, QJsonArray> was, is;
+        QString lane;
+        int wasCh = 0, wasAt = 0, ch = 0, at = 0;
+    };
+    QList<Edit> m_undo, m_redo;
+    std::optional<Edit> m_edit; // the one under way; those begun before it is answered are of it
+    QMap<QString, QJsonArray> m_goal; // what the undo under way leads to
+    QJsonObject m_told;        // the lanes as the server gave them last
+    int m_open = 0;            // looks not answered yet
+    int m_round = 0;           // what was sent before the edits were forgotten counts no more
+    QList<bool> m_asked;       // undo (true) and redo pressed meanwhile
+    std::optional<Edit> m_moving; // the lane move that an undo or a redo asked for
+    /// Commands that change these lanes' songs, as one edit.
+    void edit(const QStringList &lanes, const QStringList &cmds, const QString &what);
+    /// Asks the server how the lanes are, after all that was sent before; `then` has them in laneNow().
+    void look(std::function<void()> then = {});
+    void settled();
+    void step(QList<Edit> &from);
+    void stepNow(bool back);
+    QJsonObject laneNow(const QString &addr) const;
     void replace(const QString &addr, int entry, const QJsonObject &e, const QString &what);
     QStringList m_linked;
     QVariantMap m_filter;
