@@ -123,7 +123,7 @@ qt_add_qml_module(ovdj-desktop
         qml/OvcpTerminal.qml
         qml/OvcpLook.qml qml/OvcpIcon.qml qml/ovcpicons.js qml/OvcpPress.qml qml/OvcpCover.qml qml/OvcpPad.qml
         qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/ArrangeInGame.qml
-        qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/BusButton.qml qml/HoverTip.qml qml/BusAdd.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
+        qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/BusButton.qml qml/HoverTip.qml qml/OvcpMixerView.qml qml/MixerStrip.qml qml/BusAdd.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
         qml/OvcpSettingsView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/Tour.qml qml/tour.js
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml qml/LaneDialog.qml qml/LaneMenu.qml

@@ -4,6 +4,7 @@
 // the ring at the highest recent peak, held 1.5 s, then falling 8 dB a second. From the server's SPECTRUM (RP-107), for
 // one channel. Spotify's sound is never measured: the server sends nothing for it, and In-game hides the meter.
 
+#include <QHash>
 #include <QPointer>
 #include <QQuickPaintedItem>
 #include <QTimer>
@@ -15,6 +16,10 @@ class LevelMeter : public QQuickPaintedItem {
     Q_PROPERTY(QObject *source READ source WRITE setSource NOTIFY sourceChanged)
     /// The channel it shows (the music's).
     Q_PROPERTY(int channel MEMBER m_channel NOTIFY channelChanged)
+    /// More than one, as the mixer's master has (#322): their sound together. Empty: `channel` alone.
+    Q_PROPERTY(QList<int> channels READ channels WRITE setChannels NOTIFY channelChanged)
+    /// Upright, as on a mixing desk, without the number.
+    Q_PROPERTY(bool bar MEMBER m_bar NOTIFY lightChanged)
     Q_PROPERTY(bool light MEMBER m_light NOTIFY lightChanged)
     /// The level set in Setup, LUFS; 0: none. Said under the number.
     Q_PROPERTY(int target MEMBER m_target NOTIFY targetChanged)
@@ -33,6 +38,8 @@ public:
     QObject *source() const;
     void setSource(QObject *client);
     QString text() const;
+    QList<int> channels() const { return m_channels; }
+    void setChannels(const QList<int> &channels);
     /// dBFS; at or under Low: nothing.
     double peak() const { return m_peak; }
     /// The highest recent peak, dBFS; at or under Low: none.
@@ -53,7 +60,11 @@ signals:
 
 private:
     QPointer<OvcpClient> m_client;
+    void paintBar(QPainter *p);
     int m_channel = 1;
+    QList<int> m_channels;
+    QHash<int, std::pair<double, double>> m_each; // LUFS and dBFS of each of them
+    bool m_bar = false;
     bool m_light = false;
     int m_target = 0;
     double m_lufs = qQNaN();

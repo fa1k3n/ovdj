@@ -15,7 +15,7 @@ namespace {
 const QList<QPair<QString, QString>> Commands = {
     {"LOADBG", "lane clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms] [DELAY ms] [FADE ms] [AT n] [REPLACE]"}, {"PLAY", "lane [clip] [SEEK ms] [MIX ms [SMOOTH|LINEAR|CUT]] [PREVIEW] | lane THEN | PFL clip [SEEK ms] [LENGTH ms] [LANE lane]"},
     {"PAUSE", "lane"}, {"RESUME", "lane"}, {"STOP", "lane [MIX ms [SMOOTH|LINEAR|CUT]]"}, {"CLEAR", "lane [n]"}, {"MOVE", "lane from to [COUNT n] [TO lane]"},
-    {"MIXER", "channel|lane|PFL DUCK|VOLUME|MASTERVOLUME|CURVE|LOUDNESS|PFL|BLEND …"},
+    {"MIXER", "channel|lane|MASTER|PFL DUCK|VOLUME|MASTERVOLUME|MUTE|CURVE|LOUDNESS|PFL|BLEND …"},
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"LEVELS", "clip [ms dB …|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|MOVE|SET"}, {"MESSAGES", "IDS|TEXT"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|FORMAT|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
@@ -194,9 +194,13 @@ Cands next(const QString &cmd, const QStringList &a, const OvcpCompleter::Source
     }
     if (c == "MIXER") {
         if (n == 0)
-            return addrs(s) + phones(s);
+            return addrs(s) + words({"MASTER"}) + phones(s);
+        if (n == 1 && is(a[0], "MASTER"))
+            return words({"VOLUME"});
         if (n == 1)
-            return is(a[0], "PFL") ? words({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}) : a[0].contains('-') ? words({"VOLUME", "PFL"}) : words({"DUCK", "MASTERVOLUME", "CURVE", "LOUDNESS"});
+            return is(a[0], "PFL") ? words({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}) : a[0].contains('-') ? words({"VOLUME", "PFL"}) : words({"DUCK", "MASTERVOLUME", "MUTE", "CURVE", "LOUDNESS"});
+        if (n == 2 && is(a[1], "MUTE"))
+            return words({"ON", "OFF"});
         if (n == 2 && a[0].contains('-') && is(a[1], "PFL"))
             return words({"ON", "OFF"});
         if (n == 2 && is(a[1], "CURVE"))

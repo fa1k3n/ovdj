@@ -68,7 +68,7 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
         m_client->request("INFO", [this](const OvcpMessage &m) {
             if (m.code != 201)
                 return;
-            applyState(QJsonObject{{"channels", m.json().value("channels")}, {"pfl", m.json().value("pfl")}, {"talking", m.json().value("talking")}});
+            applyState(QJsonObject{{"channels", m.json().value("channels")}, {"master", m.json().value("master")}, {"pfl", m.json().value("pfl")}, {"talking", m.json().value("talking")}});
             soon();
         });
     });
@@ -89,6 +89,14 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
         if (!m_earLeft.isEmpty()) {
             sendEar();
             m_earTimer.start();
+        }
+    });
+    m_faderTimer.setSingleShot(true);
+    m_faderTimer.setInterval(50);
+    connect(&m_faderTimer, &QTimer::timeout, this, [this] {
+        if (!m_faderLeft.isEmpty()) {
+            sendFaders();
+            m_faderTimer.start();
         }
     });
     m_ticker.setInterval(250);
@@ -323,6 +331,77 @@ void OvcpGame::hearAll(const QStringList &cmds, const QString &from) {
         if (id.isEmpty() && !std::exchange(*told, true))
             emit toast(tr("Headphones: not connected to the server"));
     }
+}
+
+QVariantMap OvcpGame::mixer() const {
+    QVariantList strips;
+    const double master = m_faderSet.value(0, m_master);
+    bool muted = master == 0;
+    for (const Group &g : groups(m_channels)) {
+        const QJsonObject ch = m_channels.value(QString::number(g.ch)).toObject();
+        const bool off = ch.value("muted").toBool();
+        muted |= off; // of one that is not on the page too
+        if (!showsBus(g.ch))
+            continue;
+        const QJsonObject layers = ch.value("layers").toObject();
+        const bool blind = std::any_of(layers.begin(), layers.end(), [](const QJsonValue &l) {
+            const QJsonObject f = l.toObject().value("foreground").toObject();
+            return f.value("clip").toString().startsWith("spotify:") && !f.value("paused").toBool();
+        });
+        strips << QVariantMap{{"ch", g.ch}, {"name", g.name}, {"level", m_faderSet.value(g.ch, ch.value("mastervolume").toDouble(1))},
+                              {"muted", off}, {"mutes", ch.contains("muted")}, {"unmeasured", blind}};
+    }
+    return {{"strips", strips}, {"master", std::max(0.0, master)}, {"masters", m_master >= 0}, {"muted", muted}};
+}
+
+void OvcpGame::setFader(int ch, double x) {
+    m_faderSet[ch] = qRound(std::clamp(x, 0.0, 1.0) * 100) / 100.0;
+    m_faderLeft << ch;
+    if (!m_faderTimer.isActive()) {
+        sendFaders();
+        m_faderTimer.start();
+    }
+    emit changed();
+}
+
+void OvcpGame::sendFaders() {
+    for (const int ch : std::exchange(m_faderLeft, {})) {
+        const double to = m_faderSet.value(ch);
+        const QString c = (ch ? QString("MIXER %1 MASTERVOLUME ").arg(ch) : QString("MIXER MASTER VOLUME ")) + QString::number(to, 'f', 2);
+        sent << c;
+        ++m_faderAsked;
+        const QString id = m_client->request(c, [this, ch, to](const OvcpMessage &m) {
+            if (!m.ok())
+                emit toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Mixer: %1").arg(m.head));
+            else if (ch)
+                setChannel(QString::number(ch), "mastervolume", to);
+            else
+                m_master = to;
+            if (--m_faderAsked == 0 && m_faderLeft.isEmpty()) {
+                m_faderSet.clear(); // the server's own values from here
+                emit changed();
+            }
+        });
+        if (id.isEmpty())
+            --m_faderAsked;
+    }
+}
+
+void OvcpGame::setMute(int ch, bool on) {
+    const QString c = QString("MIXER %1 MUTE %2").arg(ch).arg(on ? "ON" : "OFF");
+    sent << c;
+    m_client->request(c, [this](const OvcpMessage &m) {
+        if (!m.ok())
+            emit toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Mixer: %1").arg(m.head));
+    });
+}
+
+void OvcpGame::setChannel(const QString &c, const QString &key, const QJsonValue &v) {
+    if (!m_channels.contains(c))
+        return;
+    QJsonObject ch = m_channels.value(c).toObject();
+    ch[key] = v;
+    m_channels[c] = ch;
 }
 
 void OvcpGame::setEar(const QString &prop, double x) {
@@ -659,6 +738,9 @@ void OvcpGame::applyState(const QJsonObject &st) {
     if (st.contains("channels")) {
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("pfl").toObject();
+        m_master = st.value("master").toObject().value("volume").toDouble(-1);
+        if (m_faderAsked <= 0 && m_faderLeft.isEmpty())
+            m_faderSet.clear();
         if (ear().isEmpty())
             m_listen = m_listenHeld = false;
         m_talking = st.value("talking").toObject().value("screen").toString();
@@ -914,6 +996,11 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         emit changed();
         return;
     }
+    if (name == "MIXER" && !b.contains("layer") && b.value("channel") == "MASTER") {
+        m_master = b.value("level").toDouble();
+        emit changed();
+        return;
+    }
     // the headphones are no channel of the arena: what is told of them never makes them one
     if (b.value("channel") == "PFL") {
         refresh();
@@ -978,6 +1065,11 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         QJsonObject ch = m_channels.value(c).toObject();
         ch["loudness"] = b.value("target");
         m_channels[c] = ch;
+        emit changed();
+        return;
+    }
+    if (const QString p = b.value("property").toString(); name == "MIXER" && !b.contains("layer") && (p == "MASTERVOLUME" || p == "MUTE")) {
+        setChannel(QString::number(b.value("channel").toInt()), p == "MUTE" ? "muted" : "mastervolume", b.value(p == "MUTE" ? "on" : "level"));
         emit changed();
         return;
     }

@@ -461,9 +461,15 @@ pub enum Command {
         into: Option<Addr>,
     },
     /// `MIXER MASTER VOLUME [level [ms]]` (#322): all channels of the arena together, 0 to 1.
-    Master { level: Option<f64>, ms: u64 },
+    Master {
+        level: Option<f64>,
+        ms: u64,
+    },
     /// `MIXER ch MUTE [ON|OFF]` (#322): the channel is silent, its level and its outputs stay as they are.
-    MuteChannel { channel: u32, on: Option<bool> },
+    MuteChannel {
+        channel: u32,
+        on: Option<bool>,
+    },
     Mixer {
         addr: Addr,
         prop: MixerProp,

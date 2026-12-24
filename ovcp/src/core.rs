@@ -3956,7 +3956,8 @@ impl Core {
                 let chans: Map<String, Value> = self.arena().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
-                    let mut v = json!({"channels": chans, "master": {"volume": self.main}, "points": points, "gains": self.gains, "levels": self.levels});
+                    let mut v =
+                        json!({"channels": chans, "master": {"volume": self.main}, "points": points, "gains": self.gains, "levels": self.levels});
                     if let Some(pfl) = self.pfl_json(now) {
                         v["pfl"] = pfl;
                     }

@@ -336,7 +336,18 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
 
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
     core.arena()
-        .map(|(c, ch)| (*c, SavedMixer { mastervolume: ch.master, muted: ch.muted, duck: core.duck_kept(*c), curve: ch.curve.name().into(), loudness: ch.loudness }))
+        .map(|(c, ch)| {
+            (
+                *c,
+                SavedMixer {
+                    mastervolume: ch.master,
+                    muted: ch.muted,
+                    duck: core.duck_kept(*c),
+                    curve: ch.curve.name().into(),
+                    loudness: ch.loudness,
+                },
+            )
+        })
         .collect()
 }
 

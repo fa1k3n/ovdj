@@ -57,6 +57,10 @@ class OvcpGame : public QObject {
     /// The operator's headphones, the server's PFL bus (#215), empty when the venue has none: {lane (its player), clip (what is heard, empty for nothing), from (the
     /// shortcut it is heard for, "" for a song by itself), level and blend (0 to 1: only what is listened to, only the arena), ok, error}.
     Q_PROPERTY(QVariantMap headphones READ headphones NOTIFY changed)
+    /// The mixer (#322): {strips: of the buses shown, {ch, name, level (0 to 1, more when another client asked for it), muted,
+    /// mutes: the server can, unmeasured: a Spotify song plays, which no meter shows}, master: its level, masters: the server has
+    /// one, muted: a bus is muted or the master is all the way down}.
+    Q_PROPERTY(QVariantMap mixer READ mixer NOTIFY changed)
     /// What the server's setup lacks, in words ("No shortcuts set up yet"), or empty (#49).
     Q_PROPERTY(QString setupNote READ setupNote NOTIFY changed)
     Q_PROPERTY(bool empty READ empty NOTIFY changed) // channels, and no shortcut on any
@@ -226,6 +230,10 @@ public:
     /// A lane in the headphones, before its fader (`MIXER ch-layer PFL`).
     Q_INVOKABLE void setPfl(const QString &addr, bool on);
     /// Their level, and how much of the arena is in them, 0 to 1. Sent at most every 50 ms while a slider moves.
+    /// A bus's fader, or the master's (`ch` 0), 0 to 1. Sent at most every 50 ms while it moves.
+    Q_INVOKABLE void setFader(int ch, double x);
+    Q_INVOKABLE void setMute(int ch, bool on);
+    QVariantMap mixer() const;
     Q_INVOKABLE void setEarLevel(double x) { setEar("MASTERVOLUME", x); }
     Q_INVOKABLE void setEarBlend(double x) { setEar("BLEND", x); }
 
@@ -276,6 +284,8 @@ private:
     void hearAll(const QStringList &cmds, const QString &from);
     void setEar(const QString &prop, double x);
     void sendEar();
+    void sendFaders();
+    void setChannel(const QString &c, const QString &key, const QJsonValue &v);
     qint64 posNow(const QString &addr) const;
     qint64 lenOf(const QString &addr, const QString &clip) const;
     qint64 gameStart() const;
@@ -307,6 +317,11 @@ private:
     QSet<QString> m_earLeft;         // … and is still to be sent
     int m_earAsked = 0;              // answers still to come
     QTimer m_earTimer;
+    double m_master = -1;            // the master over all channels; below 0: the server has none
+    QMap<int, double> m_faderSet;    // as m_earSet, by channel, 0 the master
+    QSet<int> m_faderLeft;
+    int m_faderAsked = 0;
+    QTimer m_faderTimer;
     QString m_heardFrom;       // the shortcut that is heard
     QStringList m_heardSongs;  // what this desk asked to hear: another desk may have chosen since
     QHash<QString, double> m_duckOverride; // channel → the DUCK level of the last MIXER event (INFO gives it mid-fade)
