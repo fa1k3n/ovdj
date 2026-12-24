@@ -67,9 +67,17 @@ Item {
         const x = l ? l.geo[f.mix].x + l.geo[f.mix].songs[f.i].x + l.geo[f.mix].songs[f.i].w : -1
         return !!l && x >= l.strip.contentX && x <= l.strip.contentX + l.strip.width
     }
+    // two parts of one song, cut and not changed since: Delete heals the cut (#315)
+    function heals(song, before) { return song.join === "cut" && !song.spotify && song.clip === before.clip && Math.abs(before.end - song.start) < .0005 }
+    // what Delete does next with how a song follows the one before
+    function deletes(song, before) {
+        return heals(song, before) ? qsTr("Delete: one song again") : song.join !== "cut" && !(song.spotify && before.spotify) ? qsTr("Delete: a clean cut, with no gap")
+             : qsTr("Delete: two songs, each with a press of its own")
+    }
     // takes away how the song find() gave follows the one before: a clean cut is left (true), and of a cut nothing. Two
     // songs of Spotify have no cut between them
     function unjoin(f) {
+        if (heals(f.song, f.before)) { OvcpViews.healCut(f.lane.addr, f.song.place); return false }
         const clean = f.song.join !== "cut" && !(f.song.spotify && f.before.spotify)
         OvcpViews.setJoin(f.lane.addr, f.song.place, clean ? "cut" : "end", 0)
         return clean
@@ -341,6 +349,7 @@ Item {
         property bool on: false
         property bool sized: false // chosen, it is made longer and shorter by its ends
         property var what: null // dragged, this is in the hand
+        property string tip // what Delete does with it, under the mouse
         signal clicked()
         signal by(real sec)
         readonly property real side: on && sized ? 26 : 0
@@ -348,7 +357,8 @@ Item {
         color: on ? Rink.acc : OvcpLook.bg
         border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.strong, Rink.panel, .5)
         Txt { id: words; anchors.centerIn: parent; text: pill.text; px: 12; font.weight: Font.Bold; color: pill.on ? Rink.accInk : Rink.strong }
-        Grab { anchors.fill: parent; anchors.margins: -3; what: pill.what; movable: !!what; cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor; onTapped: pill.clicked() }
+        HoverTip { text: pill.tip; shown: !!pill.tip && over.containsMouse && !t.held; y: -height - 6 }
+        Grab { id: over; anchors.fill: parent; anchors.margins: -3; what: pill.what; movable: !!what; cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor; onTapped: pill.clicked() }
         Repeater {
             model: pill.side ? [-.1, .1] : []
             Rectangle {
@@ -864,6 +874,7 @@ Item {
                                             anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
                                             text: piece.o.join === "mix" ? qsTr("Crossfade %1").arg(t.sec(piece.joinSec)) : piece.o.join === "delay" ? qsTr("Delay %1").arg(t.sec(piece.joinSec)) : qsTr("Cut")
                                             on: piece.joinPicked
+                                            tip: piece.index > 0 && !mix.playing ? t.deletes(piece.o, mix.m.songs[piece.index - 1]) : ""
                                             what: piece.joinHeld
                                             sized: piece.o.join !== "cut" && !mix.playing
                                             onBy: d => OvcpViews.setJoin(row.s.addr, piece.o.place, piece.o.join, Math.max(.1, piece.o.joinSec + d))
@@ -875,6 +886,7 @@ Item {
                                             anchors.right: parent.right; anchors.rightMargin: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
                                             text: piece.fade > 0 ? qsTr("Fade-out %1").arg(t.sec(piece.fade)) : qsTr("Plays out")
                                             on: !!t.cur && row.chosen && t.sel.kind === "end" && t.sel.place === piece.o.place
+                                            tip: piece.fade > .2 && !mix.playing ? qsTr("Delete: the shortest fade-out") : ""
                                             sized: piece.fade > 0 && !mix.playing
                                             onBy: d => OvcpViews.setFade(row.s.addr, piece.o.place, piece.fade + d)
                                             onClicked: t.pick(row.s.addr, piece.o.place, "end")

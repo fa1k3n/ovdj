@@ -112,6 +112,7 @@ The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) 
 - `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses, the grid and the deck editor, a key with commands.
 - `12_ovcp_ingame`, `13_ovcp_game_sheet`: In-game, its pads, the Game sheet, the sound banners.
 - `14_ovcp_views`: Set list, Media, Sessions, Settings and Game type.
+- `35_undo`: the Set list's undo, and a cut that is healed.
 - `33_mixer` and `34_mixer_meters`: the mixer, and its meters on real sound sent over the network.
 - `15_ovcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another OVCP client.
 - `16_ovcp_spotify`: the Spotify login and links, against `ovdj-engine --spotify-sim`.

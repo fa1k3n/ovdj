@@ -2072,6 +2072,22 @@
         <translation>kontrollera punkterna</translation>
     </message>
     <message>
+        <source>Undo: %1 (Ctrl+Z)</source>
+        <translation>Ångra: %1 (Ctrl+Z)</translation>
+    </message>
+    <message>
+        <source>Nothing to undo</source>
+        <translation>Inget att ångra</translation>
+    </message>
+    <message>
+        <source>Redo: %1 (Ctrl+Shift+Z)</source>
+        <translation>Gör om: %1 (Ctrl+Skift+Z)</translation>
+    </message>
+    <message>
+        <source>Nothing to redo</source>
+        <translation>Inget att göra om</translation>
+    </message>
+    <message>
         <source>One frame is one press, the coloured one is next. Click to choose, drag to move, Delete takes it off.</source>
         <translation>En ram är ett tryck, den färgade är på tur. Klicka för att välja, dra för att flytta, Delete tar bort den.</translation>
     </message>
@@ -3004,6 +3020,18 @@
         <translation>Går av sig själv</translation>
     </message>
     <message>
+        <source>Delete: one song again</source>
+        <translation>Delete: en låt igen</translation>
+    </message>
+    <message>
+        <source>Delete: a clean cut, with no gap</source>
+        <translation>Delete: ett rent klipp, utan paus</translation>
+    </message>
+    <message>
+        <source>Delete: two songs, each with a press of its own</source>
+        <translation>Delete: två låtar, med varsitt tryck</translation>
+    </message>
+    <message>
         <source>+ Add a sound effect</source>
         <translation>+ Ny ljudeffekt</translation>
     </message>
@@ -3058,6 +3086,10 @@
     <message>
         <source>Plays out</source>
         <translation>Spelas ut</translation>
+    </message>
+    <message>
+        <source>Delete: the shortest fade-out</source>
+        <translation>Delete: den kortaste uttoningen</translation>
     </message>
     <message>
         <source>Take it off the lane</source>
@@ -3385,10 +3417,6 @@
         <translation>Länk: %1</translation>
     </message>
     <message>
-        <source>Song</source>
-        <translation>Låt</translation>
-    </message>
-    <message>
         <source>Spotify plays one song at a time: a delay is what fits between two of its songs</source>
         <translation>Spotify spelar en låt i taget: mellan två av dess låtar går det bara med en paus</translation>
     </message>
@@ -3451,6 +3479,46 @@
     <message>
         <source>%1 songs</source>
         <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Trimning</translation>
+    </message>
+    <message>
+        <source>Crossfade</source>
+        <translation>Övertoning</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Paus</translation>
+    </message>
+    <message>
+        <source>One song again</source>
+        <translation>En låt igen</translation>
+    </message>
+    <message>
+        <source>%1 plays: undo when it has stopped</source>
+        <translation>%1 spelar: ångra när det har stannat</translation>
+    </message>
+    <message>
+        <source>The lane is not there any more: there is nothing to undo</source>
+        <translation>Spåret finns inte längre: det finns inget att ångra</translation>
+    </message>
+    <message>
+        <source>%1 was changed from elsewhere: there is nothing to undo</source>
+        <translation>%1 har ändrats från annat håll: det finns inget att ångra</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Ångra</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Gör om</translation>
+    </message>
+    <message>
+        <source>Move lane</source>
+        <translation>Flytta spår</translation>
     </message>
     <message>
         <source>Not a Spotify link or a song in the music folder</source>

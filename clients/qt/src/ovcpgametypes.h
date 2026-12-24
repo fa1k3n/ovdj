@@ -132,6 +132,8 @@ signals:
     void savedTo(const QString &path);
     void added(const QString &addr);
     void moved(const QString &addr, const QString &to); // it has another address now
+    /// placeLane() is done: from the place `wasAt` of its bus to the place `at`, now with the address `as`.
+    void placed(const QString &addr, int wasAt, const QString &as, int at);
 
 private:
     void previewText(const QString &text, const QString &path);

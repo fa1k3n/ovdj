@@ -556,21 +556,25 @@ void OvcpGameTypes::placeLane(const QString &addr, int ch, int at) {
         keep();
     };
     if (was >= 0) {
-        if (was != at)
+        if (was != at) {
             put(addr, of);
+            emit placed(addr, int(was), addr, at);
+        }
         return;
     }
     // to another group (#264): the server moves it with its songs, and its place in In-game stays
     const QString as = laneBetween(m_game->channels(), ch, at ? of[at - 1] : QString(), at < of.size() ? of[at] : QString());
     if (as.isEmpty())
         return;
-    send(QString("LANE MOVE %1 %2").arg(addr, as), tr("Move lane"), [this, put, addr, as, of] {
+    const int old = int(laneOrder(addr.section('-', 0, 0).toInt()).indexOf(addr));
+    send(QString("LANE MOVE %1 %2").arg(addr, as), tr("Move lane"), [this, put, addr, as, of, old, at] {
         if (QJsonObject placed = m_own.value("ingame").toObject(); placed.contains(addr)) {
             placed[as] = placed.take(addr);
             m_own["ingame"] = placed;
         }
         put(as, of);
         emit moved(addr, as);
+        emit placed(addr, old, as, at);
     });
 }
 

@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QRandomGenerator>
 #include <QTest>
 
 using namespace OvcpRules;
@@ -380,6 +381,147 @@ private slots:
         // two Spotify songs left beside each other: a pause
         QCOMPARE(moveAlone("1-60", s, 2, "1-50", {}, 1, false),
                  QStringList({"MOVE 1-60 PLAN 2 1 TO 1-50", "LOADBG 1-60 spotify:track:y AUTO DELAY 500 PLAN 2 REPLACE", "LOADBG 1-50 b PLAN 1 REPLACE"}));
+    }
+    // Requirements: DC-126. An undo's commands, done as the server does them, give the lanes as they were, whatever was done.
+    void anUndoBringsTheLanesBack() {
+        QRandomGenerator dice(315);
+        const auto roll = [&](int n) { return int(dice.bounded(n)); };
+        const auto some = [&](int most) {
+            QJsonArray l;
+            for (int n = roll(most + 1); n > 0; --n) {
+                QJsonObject e{{"clip", QString(QChar('a' + roll(4)))}, {"seek", 0}};
+                if (roll(3) == 0) {
+                    e["seek"] = 1000 * roll(3);
+                    e["end"] = 9000;
+                }
+                if (!l.isEmpty() && roll(3) == 0) {
+                    e["auto"] = true;
+                    e["mix"] = 1000 * roll(3);
+                }
+                l << e;
+            }
+            return l;
+        };
+        int refused = 0, played = 0;
+        for (int round = 0; round < 4000; ++round) {
+            QMap<QString, QJsonArray> has, to;
+            QMap<QString, QJsonObject> now;
+            QString playing;
+            for (const char *a : {"1-20", "1-60"}) {
+                has[a] = some(6);
+                // half of the time a few edits of what is there, else another plan altogether
+                to[a] = has[a];
+                if (roll(2))
+                    to[a] = some(6);
+                else if (!to[a].isEmpty())
+                    to[a].insert(roll(int(to[a].size())), to[a].takeAt(roll(int(to[a].size()))));
+                QJsonObject l{{"played", QJsonArray()}, {"waiting", QJsonArray()}};
+                const int p = playing.isEmpty() && roll(2) && !has[a].isEmpty() ? roll(int(has[a].size())) : -1;
+                QJsonArray gone, waits;
+                for (int i = 0; i < has[a].size(); ++i) {
+                    QJsonObject e = has[a][i].toObject();
+                    e["place"] = i;
+                    if (i < p)
+                        gone.prepend(e);
+                    else if (i == p)
+                        l["foreground"] = e;
+                    else
+                        waits << e;
+                }
+                if (p >= 0)
+                    playing = a;
+                if (!waits.isEmpty())
+                    l["background"] = waits.takeAt(0);
+                l["waiting"] = waits;
+                l["played"] = gone;
+                now[a] = l;
+            }
+            const auto cmds = plansTo(now, to);
+            // the song that plays, and the rest of its mix
+            QStringList sounds;
+            if (!playing.isEmpty()) {
+                bool on = false;
+                for (const LaneSong &x : laneSongs(now[playing])) {
+                    on = x.st == "p" || (on && x.joined);
+                    if (on)
+                        sounds << songKey(x.e);
+                }
+            }
+            if (!cmds) {
+                QVERIFY(!sounds.isEmpty());
+                ++refused;
+                continue;
+            }
+            for (const QString &c : *cmds) {
+                const QStringList w = c.split(' ');
+                QJsonArray &l = has[w[1]];
+                const int n = w[w.indexOf("PLAN") + 1].toInt();
+                if (w[0] == "CLEAR") {
+                    QVERIFY(n >= 1 && n <= l.size());
+                    l.removeAt(n - 1);
+                } else if (w[0] == "MOVE") {
+                    QVERIFY(n >= 1 && n <= l.size());
+                    const QJsonValue e = l.takeAt(n - 1);
+                    QJsonArray &d = w.contains("TO") ? has[w.last()] : l;
+                    const int at = w[4].toInt();
+                    QVERIFY(at >= 1 && at <= d.size() + 1);
+                    d.insert(at - 1, e);
+                } else {
+                    QJsonObject e{{"clip", w[2]}, {"seek", 0}};
+                    if (w.contains("LENGTH")) {
+                        e["seek"] = w[w.indexOf("SEEK") + 1].toInt();
+                        e["end"] = e["seek"].toInt() + w[w.indexOf("LENGTH") + 1].toInt();
+                    }
+                    if (w.contains("AUTO")) {
+                        e["auto"] = true;
+                        e["mix"] = w.contains("MIX") ? w[w.indexOf("MIX") + 1].toInt() : 0;
+                    }
+                    if (w.last() == "REPLACE") {
+                        QVERIFY(n >= 1 && n <= l.size());
+                        l[n - 1] = e;
+                    } else {
+                        QVERIFY(n >= 1 && n <= l.size() + 1);
+                        l.insert(n - 1, e);
+                    }
+                }
+                // the mix that plays is never touched, nor split
+                if (!sounds.isEmpty()) {
+                    QStringList keys;
+                    for (const QJsonValue &e : has[playing])
+                        keys << songKey(e.toObject());
+                    QVERIFY2(("|" + keys.join('|') + "|").contains("|" + sounds.join('|') + "|"), qPrintable(c));
+                }
+            }
+            for (auto l = to.begin(); l != to.end(); ++l)
+                QVERIFY2(samePlan(*l, has[l.key()]), qPrintable(cmds->join(" | ")));
+            played += !sounds.isEmpty();
+        }
+        QVERIFY(refused > 200 && played > 200);
+        // a move is a move back, and the song that plays stays where it is
+        const QJsonObject lane = J(R"({"played":[{"clip":"a"}],"foreground":{"clip":"b"},"background":{"clip":"c"},"waiting":[{"clip":"d"}]})");
+        QCOMPARE(plansTo({{"1-60", lane}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"b"},{"clip":"a"},{"clip":"c"},{"clip":"d"}]})"))}}).value_or(QStringList("none")),
+                 QStringList({"MOVE 1-60 PLAN 1 2"}));
+        QVERIFY(!plansTo({{"1-60", lane}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"a"},{"clip":"c"},{"clip":"d"}]})"))}}));
+    }
+    // Requirements: DC-127. A cut between two parts that nothing was done to since is healed.
+    void aCutIsHealed() {
+        const auto heal = [](const char *songs, int at, qint64 length = 9000) {
+            const QJsonObject e = healed(planOf(QJsonObject{{"waiting", QJsonDocument::fromJson(songs).array()}}), at, length);
+            return e.isEmpty() ? QString("no") : loadAgain("1-60", e, 1);
+        };
+        // the whole song again has no part of its own, so it plays out as it did
+        QCOMPARE(heal(R"([{"clip":"a","seek":0,"end":4000},{"clip":"a","seek":4000,"end":9000,"auto":true,"mix":0}])", 2), "LOADBG 1-60 a PLAN 1");
+        // in a mix: how it comes in is the first's, how it ends the second's
+        QCOMPARE(heal(R"([{"clip":"b"},{"clip":"a","seek":1000,"end":4000,"auto":true,"mix":2000},{"clip":"a","seek":4000,"end":8000,"auto":true,"mix":0,"fade":3000}])", 3),
+                 "LOADBG 1-60 a SEEK 1000 LENGTH 7000 AUTO MIX 2000 FADE 3000 PLAN 1");
+        // trimmed since, another song, a crossfade, a delay, a press between, Spotify, or nothing before it
+        QCOMPARE(heal(R"([{"clip":"a","seek":0,"end":3900},{"clip":"a","seek":4000,"end":9000,"auto":true}])", 2), "no");
+        QCOMPARE(heal(R"([{"clip":"b","seek":0,"end":4000},{"clip":"a","seek":4000,"end":9000,"auto":true}])", 2), "no");
+        QCOMPARE(heal(R"([{"clip":"a","seek":0,"end":4000},{"clip":"a","seek":4000,"end":9000,"auto":true,"mix":500}])", 2), "no");
+        QCOMPARE(heal(R"([{"clip":"a","seek":0,"end":4000},{"clip":"a","seek":4000,"end":9000,"auto":true,"delay":500}])", 2), "no");
+        QCOMPARE(heal(R"([{"clip":"a","seek":0,"end":4000},{"clip":"a","seek":4000,"end":9000}])", 2), "no");
+        QCOMPARE(heal(R"([{"clip":"spotify:track:x","seek":0,"end":4000},{"clip":"spotify:track:x","seek":4000,"end":9000,"auto":true}])", 2), "no");
+        QCOMPARE(heal(R"([{"clip":"a","seek":4000,"end":9000,"auto":true}])", 1), "no");
     }
     void howASongFollows() {
         const QJsonObject e = J(R"({"clip":"b","seek":1000,"end":9000,"fade":4000})"), a = J(R"({"clip":"a"})");
