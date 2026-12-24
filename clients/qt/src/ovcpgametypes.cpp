@@ -568,7 +568,41 @@ void OvcpGameTypes::placeLane(const QString &addr, int ch, int at) {
     });
 }
 
-void OvcpGameTypes::addLane(int ch, const QString &name) {
+static QString thenWords(const QString &to, int n, bool beat) {
+    const QString how = beat ? QString("BEAT %1").arg(qBound(1, n, 64)) : QString("MIX %1").arg(qBound(0, n, 60000));
+    return " THEN " + (to.isEmpty() ? "OFF" : to + " " + how);
+}
+
+/// What LANE ADD and LANE SET take of a setup, without its name: what is other than it `was`.
+static QString lookWords(const QVariantMap &was, const QVariantMap &look) {
+    const auto other = [&](const char *k) { return look.contains(k) && look.value(k) != was.value(k); };
+    QString out;
+    if (other("color") && !look.value("color").toString().isEmpty())
+        out += " COLOR " + look.value("color").toString();
+    if (other("icon") && !look.value("icon").toString().isEmpty())
+        out += " ICON " + OvcpLine::quote(look.value("icon").toString());
+    if (other("resume"))
+        out += QString(" RESUME ") + (look.value("resume").toBool() ? "ON" : "OFF");
+    // the length and the shape (#91) are one word's
+    if (other("mix") || other("cut"))
+        out += QString(" MIX %1 %2").arg(qBound(0, look.value("mix").toInt(), 60000)).arg(look.value("cut").toBool() ? "CUT" : "SMOOTH");
+    const QVariantMap then = look.value("then").toMap(), had = was.value("then").toMap();
+    if (look.contains("then") && (then.value("to") != had.value("to") || then.value("n") != had.value("n") || then.value("beat") != had.value("beat")))
+        out += thenWords(then.value("to").toString(), then.value("n").toInt(), then.value("beat").toBool());
+    if (const QStringList with = look.value("with").toStringList(); look.contains("with") && with != was.value("with").toStringList())
+        out += " WITH " + (with.isEmpty() ? "OFF" : with.join(' '));
+    return out;
+}
+
+void OvcpGameTypes::setLane(const QString &addr, const QVariantMap &was, const QVariantMap &look) {
+    QString words = lookWords(was, look);
+    if (const QString name = look.value("name").toString().trimmed(); !name.isEmpty() && name != was.value("name").toString())
+        words = " NAME " + OvcpLine::quote(name) + words;
+    if (!words.isEmpty())
+        send("LANE SET " + addr + words, tr("Edit lane"));
+}
+
+void OvcpGameTypes::addLane(int ch, const QVariantMap &look) {
     const QList<Group> all = groups(m_game->channels());
     const QString addr = newLane(m_game->channels(), ch);
     if (addr.isEmpty()) {
@@ -577,7 +611,8 @@ void OvcpGameTypes::addLane(int ch, const QString &name) {
     }
     // beside the music: a sound effect, one sound that every press has (#264)
     const bool sound = ch != all.first().ch;
-    send(QString("LANE ADD %1 %2%3").arg(addr, OvcpLine::quote(sound ? tr("New sound") : name), sound ? " LOOP ON" : ""), tr("Add lane"), [this, addr] {
+    static const QVariantMap standard{{"color", ""}, {"icon", ""}, {"resume", false}, {"mix", 0}, {"cut", false}, {"with", QStringList()}};
+    send("LANE ADD " + addr + " " + OvcpLine::quote(look.value("name").toString()) + (sound ? " LOOP ON" : "") + lookWords(standard, look), tr("Add lane"), [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
         QStringList order = laneOrder(), hidden = m_game->hiddenPads();
         order.removeAll(addr);
@@ -594,24 +629,13 @@ void OvcpGameTypes::rename(const QString &addr, const QString &name) {
         send(QString("LANE SET %1 NAME %2").arg(addr, OvcpLine::quote(name.trimmed())), tr("Name"));
 }
 
-void OvcpGameTypes::setColor(const QString &addr, const QString &color) { send(QString("LANE SET %1 COLOR %2").arg(addr, color), tr("Colour")); }
-
-void OvcpGameTypes::setIcon(const QString &addr, const QString &icon) { send(QString("LANE SET %1 ICON %2").arg(addr, OvcpLine::quote(icon)), tr("Icon")); }
-
 void OvcpGameTypes::setFlag(const QString &addr, const QString &flag, bool on) {
     if (QStringList({"AUTO", "LOOP", "SHUFFLE", "HOLD", "RESUME"}).contains(flag))
         send(QString("LANE SET %1 %2 %3").arg(addr, flag, on ? "ON" : "OFF"), tr("Shortcut"));
 }
 
-void OvcpGameTypes::setMix(const QString &addr, int ms) { send(QString("LANE SET %1 MIX %2").arg(addr).arg(qBound(0, ms, 60000)), tr("Fade")); }
-
-void OvcpGameTypes::setCut(const QString &addr, int ms, bool cut) {
-    send(QString("LANE SET %1 MIX %2 %3").arg(addr).arg(qBound(0, ms, 60000)).arg(cut ? "CUT" : "SMOOTH"), "Fade");
-}
-
 void OvcpGameTypes::setThen(const QString &addr, const QString &to, int n, bool beat) {
-    const QString how = beat ? QString("BEAT %1").arg(qBound(1, n, 64)) : QString("MIX %1").arg(qBound(0, n, 60000));
-    send(QString("LANE SET %1 THEN %2").arg(addr, to.isEmpty() ? "OFF" : to + " " + how), tr("Hand over"));
+    send(QString("LANE SET %1").arg(addr) + thenWords(to, n, beat), tr("Hand over"));
 }
 
 void OvcpGameTypes::setWith(const QString &addr, const QString &other, bool on) {

@@ -2,7 +2,7 @@ import QtQuick
 import Ovdj.Core
 
 // A pad in the Game type view (#88): its pictogram, name and songs, and whether In-game and the Stream Deck show it.
-// Dragged up or down, also to another group (#264); a click selects it.
+// Dragged up or down, also to another group (#264); a click selects it, a double click sets it up (#313).
 Rectangle {
     id: row
     property var pad
@@ -10,6 +10,8 @@ Rectangle {
     required property LaneGroups groups
     property bool selected: false
     signal picked()
+    signal edit()          // a double click
+    signal asked(point at) // a right click
     readonly property color tint: Rink.lane(pad.color)
     objectName: "gt-pad-" + pad.addr
     property string text: pad.name
@@ -27,6 +29,7 @@ Rectangle {
     Behavior on slide { enabled: !!row.view.lifted; NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
     transform: Translate { y: row.carried ? row.dy : row.slide }
 
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => { row.picked(); row.asked(e.position) } }
     MouseArea {
         id: hand
         anchors.fill: parent
@@ -50,6 +53,7 @@ Rectangle {
             if (to && !to.own) GameTypes.placeLane(addr, to.ch, to.at)
             else if (!had) row.picked()
         }
+        onDoubleClicked: row.edit()
         onCanceled: { dragging = false; row.view.lifted = null; row.dy = 0 }
     }
     Row {

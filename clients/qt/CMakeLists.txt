@@ -126,7 +126,7 @@ qt_add_qml_module(ovdj-desktop
         qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
         qml/OvcpSettingsView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/Tour.qml qml/tour.js
-        qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml
+        qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml qml/LaneDialog.qml qml/LaneMenu.qml
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/OvcpEar.qml)
 qt_add_resources(ovdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/ovdj-64.png ../../assets/ovdj-256.png)
 # The OVCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/ovcp-web, CREDITS.md)

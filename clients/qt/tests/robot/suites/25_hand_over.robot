@@ -20,6 +20,13 @@ The Box Gets
     ${reply}=    Other Client Sends    ${line}
     Should Start With    ${reply}    202
 
+The Dialog Says
+    [Arguments]    ${text}
+    Double Click    gt-pad-1-60
+    ${now}=    Get Text    lane-says
+    IF    $text not in $now    Click    lane-cancel
+    Should Contain    ${now}    ${text}
+
 *** Test Cases ***
 Without A Hand-Over The Button Is Gray
     [Tags]    DC-97
@@ -30,30 +37,33 @@ Without A Hand-Over The Button Is Gray
 A Shortcut Is Set Up To Go Over To Another And To Start A Sound Effect
     [Tags]    DC-98
     Go To    gametype
-    Click    gt-pad-1-60
-    Click    gt-then-1-20
-    OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 MIX 4000
-    Text Should Contain    gt-says    at the end of the song
+    Double Click    gt-pad-1-60
+    Should Be Visible    lane-mix-0
+    Click    lane-then-1-20
+    Text Should Contain    lane-says    at the end of the song
     # that is what the end of its song does now
-    Should Not Be Visible    gt-auto-off
-    Text Should Be    gt-pad-1-60-then    Break music
-    Click    gt-n-2000
-    OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 MIX 2000
-    Click    gt-with-2-20
-    OVCP Log Should Contain    → LANE SET 1-60 WITH 2-20
+    Should Not Be Visible    lane-mix-0
+    Click    lane-n-2000
+    Click    lane-with-2-20
     # the one it goes over to is only made ready: it is not among those that start
-    Should Not Be Visible    gt-with-1-20
-    Should Be Visible    gt-with-1-50
-    Item Property Should Be    gt-with-2-20    on    true
-    Item Property Should Be    gt-n-2000    kind    acc
+    Should Not Be Visible    lane-with-1-20
+    Should Be Visible    lane-with-1-50
+    Item Property Should Be    lane-with-2-20    on    true
+    Item Property Should Be    lane-n-2000    kind    acc
     Take Screenshot    hand-over-gametype
-    # on the beat: what the songs that are next will do is said, here that no beats are known
-    Click    gt-beat
-    OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 BEAT 8
-    Text Should Contain    gt-says    The songs that are next: a crossfade: no beats known
-    Click    gt-n-16
+    Click    lane-save
+    OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 MIX 2000 WITH 2-20
+    Text Should Be    gt-pad-1-60-then    Break music
+    # on the beat: once it is saved, what the songs that are next will do is said, here that no beats are known
+    Double Click    gt-pad-1-60
+    Click    lane-beat
+    Click    lane-n-16
+    Click    lane-save
     OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 BEAT 16
-    Click    gt-fade
+    # the dialog has what the server has said when it is opened
+    Wait Until Keyword Succeeds    5s    0.2s    The Dialog Says    The songs that are next: a crossfade: no beats known
+    Click    lane-fade
+    Click    lane-save
     OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 MIX 4000
 
 One Press Starts Both And Hand Over Goes Over

@@ -249,9 +249,11 @@ Covers: DC-25, DC-117, RP-13, RP-150
 Needs: the standard game, sounds in `sfx/`.
 
 1. Open **Game type**. → The shortcuts stand under two headings, **Music** and **Effects**, and it says: "Lanes in the same group take
-   turns. Groups play together." Click **Crowd SFX** under Effects, search for a cheer on the right and click it.
-2. Press **+ Add sound effect** at the heading Effects, give it the name `Horn`, and choose a horn. → Both are ordinary shortcuts in
-   **In-game**, after the music.
+   turns. Groups play together."
+2. Press **+ Add sound effect** at the heading Effects. → A dialog, **New lane**, with its name marked. Write `Horn`, choose a colour and
+   the horn's icon, and press **Add lane**. → **Horn** stands under Effects. No other lane has got a new name. Open **Set list**. In the
+   search field at the top of the list at the left, write `applause`, and drag the song to **Crowd SFX**. Write `horn`, and drag one to
+   **Horn**. → Both are ordinary shortcuts in **In-game**, after the music.
 3. Play **Break music** and press **Horn**. → The horn sounds on top of the music. The music goes on.
 4. Press **Crowd SFX**, and **Horn** while the cheer sounds. → The horn takes the cheer's turn: only the horn sounds, and the music goes
    on. Wait until it ends and press **Horn** again. → The same horn again.
@@ -275,9 +277,9 @@ Needs: the standard game. The microphone is off in **Setup › Sound**.
    louder than before. Put it back to 20 %.
 4. Play a goal over the break music and press **Stop music**. → Both fade out. Nothing comes back.
 5. The same again with **Stop now**. → Silence at once, with no fade.
-6. In **Game type**, click **Home goal** and choose **Break music** and **8 s** under **Goes over to**. Play **Home goal**, press **Hand
+6. In **Game type**, double-click **Home goal**, choose **Break music** and **8 s** under **Goes over to**, and press **Save**. Play **Home goal**, press **Hand
    over**, and **Stop now** while both sound. → Both are silent at once, and no shortcut says **PLAYING**.
-7. Do it again with **Stop music**. → Both are silent within about a second. Choose **Nothing** under **Goes over to**.
+7. Do it again with **Stop music**. → Both are silent within about a second. Choose **Nothing** under **Goes over to**, and save.
 
 ### A8. The landscape and the level meter
 
@@ -475,18 +477,21 @@ Needs: the standard game.
 
 ### A20. Change the shortcuts and save them as a game type
 
-Covers: DC-43, DC-53, DC-54, RP-68, RP-144
+Covers: DC-43, DC-53, DC-54, DC-123, RP-68, RP-144
 Needs: the standard game.
 
-1. In **Game type**, click **Penalty**. On the right, change its name, colour and icon. → **In-game** follows at once.
+1. In **Game type**, double-click **Penalty**. → A dialog, **Edit lane**. Change its name, colour and icon, and press **Esc**. → Nothing has
+   changed. Do it again and press **Save**. → **In-game** has all three. There is no song search on this page. In **Set list**, right-click
+   a lane. → A menu with **Edit lane…**, **Rename** and **Remove lane…**. The first opens the same dialog.
 2. Drag a shortcut to another place by its dots. Switch off **Shown** for **Intermission**. → **In-game** has the new order, and
    Intermission is not there. Its songs are kept.
-3. Press **+ Add shortcut** at the heading **Music**, give it a name, and add two songs from the search field. Set **Play the next** and a fade of 2 s. → It
-   plays both songs after each other, and one fades into the other. Press **Next at full at once** under the fade and play it again. → The
-   second song starts at full level while the first fades out. Press **Smooth** to go back.
+3. Press **+ Add shortcut** at the heading **Music**, give it a name, choose **2 s** under **Fade to its next song**, and press **Add
+   lane**. In **Set list**, drag two songs to it and switch on the first switch under its name (plays on by itself). → It plays both songs
+   after each other, and one fades into the other. Open its dialog, choose **Next at full at once** and save. Play it again. → The second
+   song starts at full level while the first fades out. Choose **Smooth** to go back.
 4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/OV DJ`.
-5. Change a colour. → "unsaved changes". Press **Save**. → Gone.
-6. Click your new shortcut and press **Remove shortcut** twice. → It is gone after the second press.
+5. Change a colour, in the dialog. → "unsaved changes". Press **Save**. → Gone.
+6. Right-click your new shortcut and press **Remove lane…**. → It asks first. Press **Remove**. → It is gone.
 7. Scroll the list of shortcuts, and look at the bottom line, here and in the other views. → No icon is drawn over it.
 
 ### A21. Load a game type
@@ -759,8 +764,8 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
 
 1. Look at **Hand over** in **In-game**, above **Stop music**. → It is gray and says "Nothing plays". Press **Home goal**. → "No
    hand-over set". Press **Stop music**.
-2. In **Game type**, click **Home goal**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen. The
-   row of Home goal has an arrow and "Break music". The question **When a song ends** is gone.
+2. In **Game type**, double-click **Home goal**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen, and
+   **Fade to its next song** is gone. Press **Save**. → The row of Home goal has an arrow and "Break music".
 3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Hand over says "To
    Break music, a crossfade".
 4. After 10 more seconds, press **Hand over**. → The goal song fades out over 4 seconds while the break music fades in. It goes on
@@ -774,7 +779,7 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
    **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A screen that starts later shows the last one again.
    Click it away.
 8. Put songs on Break music. In **Game type**, press **Save as…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
-   over to**. → "unsaved changes". Load **UAT hand over** again. → Home goal goes over to Break music.
+   over to**, and save. → "unsaved changes". Load **UAT hand over** again. → Home goal goes over to Break music.
 9. Restart the box. → It still does. Choose **Nothing**.
 
 ### A39. A hand-over on the beat
@@ -784,7 +789,8 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 
 1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM
    apart. Put each as the next song on its lane.
-2. In **Game type**, click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**. → "The
+2. In **Game type**, double-click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
+   press **Save**. Double-click it again. → "The
    songs that are next: on the beat". If it says "a crossfade" and why, try two others.
 3. Press **Home goal** in **In-game**. → Hand over says "To Break music, on the beat", with the sign of a beat. After 15 seconds,
    press **Hand over**. → The break song comes in on a beat. For 8 beats you hear both, and their beats fall together, like one
@@ -795,19 +801,20 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 6. Try three more pairs. Write down the songs, and those where the beats do not fall together.
 7. Put a break song next that is much faster or slower, and press **Home goal**. → Hand over says "a crossfade: tempos too far
    apart". Press it. → An ordinary crossfade.
-8. Choose **Nothing** under **Goes over to**.
+8. Choose **Nothing** under **Goes over to**, and save.
 
 ### A40. One press starts several shortcuts
 
 Covers: DC-98, RP-137
 Needs: A38, a sound on **Crowd SFX** and a song on **Penalty**.
 
-1. In **Game type**, click **Home goal**. Under **A press also starts**, press **Crowd SFX** and **Penalty**. → Both are lit.
+1. In **Game type**, double-click **Home goal**. Under **A press also starts**, press **Crowd SFX** and **Penalty**. → Both are lit. Press
+   **Save**.
 2. In **In-game**, press **Home goal**. → The goal song, the crowd and the penalty song start together. None of them stops another.
 3. Press **Penalty**. → Only that one stops. Press **Stop music**. → All go silent.
 4. Press **Home goal** again. → The crowd sounds again: a sound effect keeps its sound. Penalty had only one song, so the other
    two start without it. The bar at the top says "Penalty did not start with Home goal: it has no song to play". Click it. → Gone.
-5. In **Game type**, press **Crowd SFX** and **Penalty** under **A press also starts** again. → Neither is lit. Home goal starts
+5. In **Game type**, press **Crowd SFX** and **Penalty** under **A press also starts** again, and save. → Neither is lit. Home goal starts
    alone.
 
 ### A41. The list of what was played
@@ -1562,7 +1569,8 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
 
 1. In OV DJ Desktop, put **One Man Up** (128 BPM) on **Home goal** and **Fresh Ice** (126 BPM) on **Break music**, and click each so
    that it is next. They are sample songs of the kit.
-2. In **Game type**, click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**. → "The
+2. In **Game type**, double-click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
+   press **Save**. Double-click it again. → "The
    songs that are next: on the beat". If it says that no beats are known, wait a few minutes: the Pi may still be measuring the songs.
 3. Press **Home goal**. After 15 seconds, press **Hand over**. → The beats fall together. The sound has no cracks and no gaps,
    during the 8 beats and after.
