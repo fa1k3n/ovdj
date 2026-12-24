@@ -16,7 +16,7 @@ use crate::game::{Format, Game};
 use crate::gametype;
 use crate::grid::Grid;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, VenueOp,
 };
 use crate::ovr;
 use crate::pair::{Access, Pairing};
@@ -173,6 +173,10 @@ impl Host for Reach<'_> {
         }
     }
 
+    fn arm(&mut self, from: Addr, then: Then) -> Result<bool, String> {
+        self.hub.core.arm(from, then).map_err(|code| format!("{code} PLAY ERROR"))
+    }
+
     fn state(&mut self) -> Value {
         self.hub.for_scripts()
     }
@@ -184,6 +188,12 @@ impl Host for Reach<'_> {
 
 /// Among what happened: the lanes are others. No script hears it.
 const LANES: &str = "lanes";
+/// Among what happened: a lane was told to hand over by a command or a file, and the automation is to have it.
+const THEN: &str = "then";
+/// Among what happened: a lane was taken away.
+const REMOVED: &str = "removed";
+/// Among what happened: a lane's song ended and handed over.
+const HANDED: &str = "handed";
 /// No connection has this number.
 const NOBODY: Id = 0;
 
@@ -243,6 +253,8 @@ pub struct Hub {
     /// The scripts are being called: [`Hub::automation`] is not in its place, so the state is not saved until they are done.
     automating: bool,
     unsaved: bool,
+    /// What the scripts are to hear is being told.
+    telling: bool,
     /// The lanes that are heard, as the scripts were last told, and the previews, which they are not told of.
     sounding: BTreeSet<String>,
     previews: BTreeSet<String>,
@@ -295,6 +307,7 @@ impl Hub {
             happened: VecDeque::new(),
             automating: false,
             unsaved: false,
+            telling: false,
             sounding: BTreeSet::new(),
             previews: BTreeSet::new(),
             seen: Seen::default(),
@@ -444,6 +457,8 @@ impl Hub {
         self.manual = st.show.match_.clone();
         self.see_game(true);
         self.with_automation(&mut Out::default(), |a, h, now, at| a.replace(&st.show.automation, h, now, at));
+        self.thens(None);
+        self.automate(&mut Out::default());
         self.session = st.session;
         self.base = st.base;
         self.told = (self.session.clone(), self.modified());
@@ -998,6 +1013,14 @@ impl Hub {
             cmd => match self.core.apply(&cmd, now) {
                 Ok((reply, f)) => {
                     *fx = f;
+                    if let Command::Lane(LaneOp::Remove(a)) = &cmd {
+                        self.happened.push_back((REMOVED, a.to_string().into()));
+                    }
+                    if let Command::Lane(LaneOp::Add { addr, look, .. } | LaneOp::Set { addr, look, .. }) = &cmd {
+                        if look.then.is_some() {
+                            self.thens(Some(*addr));
+                        }
+                    }
                     if let Command::Play { addr, clip: None, .. } = &cmd {
                         if id != NOBODY {
                             self.happen("pressed", json!({"lane": addr.to_string()}));
@@ -1194,6 +1217,7 @@ impl Hub {
                     out.jobs.push(Job { client: id, req: None, name: "GAMETYPE".into(), op: JobOp::Learn(clip) });
                 }
                 self.with_automation(out, |a, h, now, at| a.replace(&gt.automation, h, now, at));
+                self.thens(None);
                 self.whole(now, fx);
                 let mut said = json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing});
                 said.as_object_mut().expect("an object").extend(loaded.plan);
@@ -1208,7 +1232,11 @@ impl Hub {
     }
 
     /// Every screen gets the whole state again.
-    fn whole(&self, now: u64, fx: &mut Fx) {
+    fn whole(&mut self, now: u64, fx: &mut Fx) {
+        // the automation is told after it
+        if self.told_automation != json!([]) {
+            self.told_automation = Value::Null;
+        }
         let mut st = match self.core.info(None, now) {
             Ok(Value::Object(m)) => m,
             _ => Map::new(),
@@ -1226,6 +1254,7 @@ impl Hub {
         fx.events.extend(state::apply_match(&mut self.game, &show.match_));
         self.manual = show.match_.clone();
         self.with_automation(out, |a, h, now, at| a.replace(&show.automation, h, now, at));
+        self.thens(None);
         self.whole(now, fx);
         fx.events.push(self.game.info_event());
     }
@@ -1317,6 +1346,13 @@ impl Hub {
                 self.happen("song_end", body);
             }
         }
+        for e in events.iter().filter(|e| e.name == "HANDOVER") {
+            // not as the operator asked for it
+            let own = |o: &&Event| o.name == "END" && o.body.get("layer") == e.body.get("layer");
+            if !events.iter().find(own).is_some_and(|o| s(o, "reason") == "STOPPED") {
+                self.happen(HANDED, json!({"lane": s(e, "layer")}));
+            }
+        }
         let heard: BTreeSet<String> = self
             .core
             .arena()
@@ -1366,8 +1402,10 @@ impl Hub {
             }
         }
         let was = &self.seen;
-        let end =
-            |period: u32| ("period_end", json!({"period": period, "overtime": period > self.game.format.periods, "final": last, "score": score}));
+        let end = |period: u32| {
+            let whole = last || period >= self.game.format.periods;
+            ("period_end", json!({"period": period, "overtime": period > self.game.format.periods, "last": whole, "final": last, "score": score}))
+        };
         if now.period > was.period {
             if was.period > 0 && !was.ended {
                 news.push(end(was.period));
@@ -1399,7 +1437,7 @@ impl Hub {
         for (c, ch) in self.core.arena() {
             for (n, l) in &ch.lanes {
                 let a = Addr { channel: *c, layer: Some(*n) }.to_string();
-                let mut v = json!({"lane": a, "name": l.name, "state": "stopped", "next": l.bg.as_ref().map(|b| &b.clip)});
+                let mut v = json!({"lane": a, "bus": c, "name": l.name, "state": "stopped", "next": l.bg.as_ref().map(|b| &b.clip)});
                 if let Some(f) = &l.fg {
                     let at = f.position(self.at);
                     v["state"] = match f.run {
@@ -1437,16 +1475,53 @@ impl Hub {
         done
     }
 
-    /// The scripts hear what happened, and what that leads to, until nothing more happens: each may send only so many commands.
-    fn automate(&mut self, out: &mut Out) {
-        if self.automating || !self.touched && self.happened.is_empty() && !self.automation.due(self.at) {
+    /// The automation gets the hand-over that this lane has now, or every one there is.
+    fn thens(&mut self, lane: Option<Addr>) {
+        let all = self.core.arena().flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
+        let are: Vec<Addr> = all.filter(|(a, l)| lane.map_or(l.then.is_some(), |x| x == *a)).map(|(a, _)| a).collect();
+        self.happened.extend(are.into_iter().map(|a| (THEN, a.to_string().into())));
+    }
+
+    /// The scripts hear of the songs that are about to end, before they do; of those of `now` whatever is left of them.
+    fn ask(&mut self, now: impl Fn(Addr) -> bool, failed: bool, out: &mut Out) {
+        if self.automating || self.automation.is_empty() {
             return;
         }
-        self.with_automation(out, |a, h, now, at| a.timers(now, h, at));
-        while let Some((event, body)) = self.happened.pop_front() {
-            self.with_automation(out, |a, h, now, at| if event == LANES { a.lanes_changed(h, now, at) } else { a.fire(event, &body, h, now, at) });
+        for (lane, clip, left) in self.core.to_ask(self.at, |a, _| now(a)) {
+            let title = self.core.file(&clip).and_then(|i| i.title.clone());
+            let body = json!({"lane": lane.to_string(), "clip": clip, "title": title, "left": left as f64 / 1000.0, "failed": failed && now(lane)});
+            self.with_automation(out, |a, h, now, at| a.ending(lane, &body, h, now, at));
         }
-        self.touched = false;
+    }
+
+    /// The scripts hear what happened, and what that leads to, until nothing more happens: each may send only so many commands.
+    fn automate(&mut self, out: &mut Out) {
+        if self.automating || self.telling || !self.touched && self.happened.is_empty() && !self.automation.due(self.at) {
+            return;
+        }
+        self.telling = true;
+        self.with_automation(out, |a, h, now, at| a.timers(now, h, at));
+        loop {
+            while let Some((event, body)) = self.happened.pop_front() {
+                let lane = |v: &Value| v.as_str().and_then(line::parse_addr);
+                let then = lane(&body).filter(|_| event == THEN).and_then(|a| Some((a, self.core.at(a)?.then)));
+                self.with_automation(out, |a, h, now, at| match event {
+                    LANES => a.lanes_changed(h, now, at),
+                    THEN => then.into_iter().for_each(|(lane, then)| a.hand_over(lane, then, h, now, at)),
+                    REMOVED => lane(&body).into_iter().for_each(|l| a.lane_removed(l)),
+                    HANDED => lane(&body["lane"]).into_iter().for_each(|l| a.handed(l, at)),
+                    _ => a.fire(event, &body, h, now, at),
+                });
+            }
+            if !self.automation.changed() {
+                break;
+            }
+            // the lanes have the hand-overs that the instances do, and nothing is said of a song yet
+            self.core.ask_again();
+            let fx = self.core.hand_overs(&self.automation.hand_overs(), self.at);
+            self.send(fx, out);
+        }
+        (self.touched, self.telling) = (false, false);
         self.tell_automation(out);
         if std::mem::take(&mut self.unsaved) {
             self.persist(out);
@@ -1491,7 +1566,7 @@ impl Hub {
         Ok(match op {
             AutomationOp::Info => {
                 let a = &self.automation;
-                Reply::One(json!({"folder": self.scripts_folder, "scripts": a.scripts().count(), "instances": a.saved().len()}).to_string())
+                Reply::One(json!({"folder": self.scripts_folder, "scripts": a.scripts().count(), "instances": a.count()}).to_string())
             }
             AutomationOp::Scripts => Reply::List(self.automation.scripts().map(|s| s.json().to_string()).collect()),
             AutomationOp::Script(id) => {
@@ -1685,6 +1760,12 @@ impl Hub {
     /// Spotify could not play a track after it started: the lanes playing it end `FAILED`.
     pub fn spotify_failed(&mut self, clip: &str, now: u64) -> Out {
         let mut out = self.tick(now);
+        let lanes: Vec<Addr> = self.core.running(now).into_iter().map(|(a, _)| a).collect();
+        let fails: Vec<Addr> = lanes
+            .into_iter()
+            .filter(|a| self.core.at(*a).and_then(|l| l.fg.as_ref()).is_some_and(|f| self.core.plays_track(&f.clip, clip)))
+            .collect();
+        self.ask(|a| fails.contains(&a), true, &mut out);
         let fx = self.core.spotify_failed(clip, now);
         self.send(fx, &mut out);
         out
@@ -1800,6 +1881,7 @@ impl Hub {
     /// `FAILED` and the next song is cued; an AUTO lane starts it (and warns after a whole round of failures).
     pub fn failed(&mut self, lane: Addr, now: u64) -> Out {
         let mut out = self.tick(now);
+        self.ask(|a| a == lane, true, &mut out);
         let fx = self.core.failed(lane, now);
         self.send(fx, &mut out);
         out
@@ -1846,6 +1928,7 @@ impl Hub {
     pub fn ended(&mut self, lane: Addr, take: u64, now: u64) -> Out {
         let mut out = self.tick(now);
         if self.takes.get(&lane) == Some(&take) {
+            self.ask(|a| a == lane, false, &mut out);
             let fx = self.core.ended(lane, now);
             self.send(fx, &mut out);
         }
@@ -1976,6 +2059,7 @@ impl Hub {
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
         self.at = now;
+        self.ask(|_| false, false, &mut out);
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
         while let Some(w) = self.store.take_warning() {
@@ -2829,5 +2913,46 @@ mod tests {
         assert!(lines(&out)[2].contains("\"to\":\"1-20\",\"mix\":3000"));
         assert_eq!(h.core.running(1000).iter().map(|(a, _)| a.to_string()).collect::<Vec<_>>(), ["1-20"]);
         assert!(lines(&h.line(id, "INFO 1-60", 1000))[1].contains("\"then\":{\"lane\":\"1-10\",\"mix\":1000}"), "what is set stays");
+    }
+
+    /// Requirements: RP-165.
+    #[test]
+    fn a_plain_hand_over_is_written_with_the_lane_and_nowhere_else() {
+        let (mut h, id) = hub();
+        h.line(id, "LANE SET 1-60 THEN 1-20 MIX 4000", 0);
+        let file = |h: &mut Hub| -> Value { serde_json::from_str(lines(&h.line(id, "GAMETYPE GET G", 0))[1]).unwrap() };
+        let then = |v: &Value| v["lanes"].as_array().unwrap().iter().find(|l| l["lane"] == "1-60").unwrap()["then"].clone();
+        let v = file(&mut h);
+        assert_eq!((then(&v), v.get("automation")), (json!({"lane": "1-20", "mix": 4000}), None), "as before the automation");
+        // off, or with a name, there is more to it than the lane can say
+        h.line(id, "AUTOMATION SET 1 OFF", 0);
+        let v = file(&mut h);
+        assert_eq!((then(&v), v["automation"][0]["on"].clone()), (Value::Null, json!(false)));
+        h.line(id, "AUTOMATION SET 1 ON NAME Fanfare", 0);
+        let v = file(&mut h);
+        assert_eq!((then(&v), v["automation"][0]["name"].clone()), (json!({"lane": "1-20", "mix": 4000}), json!("Fanfare")));
+        // and loading it does not make two of them
+        h.line(id, &format!("GAMETYPE LOAD {v}"), 0);
+        assert_eq!(h.automation.json().as_array().unwrap().len(), 1);
+        assert_eq!(file(&mut h), v);
+        // the lane goes, and with it a plain one; the one with a name waits for it
+        h.line(id, "LANE SET 1-50 THEN 1-20 MIX 0", 0);
+        h.line(id, "LANE REMOVE 1-20", 0);
+        let left = h.automation.json();
+        assert_eq!((left.as_array().unwrap().len(), &left[0]["error_id"]), (1, &json!("automation.lane_gone")));
+    }
+
+    /// Requirements: RP-165.
+    #[test]
+    fn a_song_that_fails_hands_over_by_the_script() {
+        let (mut h, id) = hub();
+        h.core.media.insert("pause/p".into(), ClipInfo { length: 200_000, ..Default::default() });
+        for l in ["LANE SET 1-60 THEN 1-20 MIX 4000", "LOADBG 1-20 pause/p", "PLAY 1-60 goals/a"] {
+            h.line(id, l, 0);
+        }
+        let to = line::parse_addr("1-60").unwrap();
+        assert!(lines(&h.failed(to, 100)).contains(&"101 HANDOVER"));
+        assert_eq!(h.core.running(100).iter().map(|(a, _)| a.to_string()).collect::<Vec<_>>(), ["1-20"]);
+        assert_eq!(logged(&h), ["PLAY 1-60 THEN 1-20 MIX 4000"]);
     }
 }

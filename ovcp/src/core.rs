@@ -243,6 +243,8 @@ pub const AHEAD: u64 = 3_000;
 const LATE: u64 = 200;
 /// A hand-over on the beat (#220) is given to the edge this long before, ms: time to open the file and make its first sound.
 const LEAD: u64 = 400;
+/// How long before a song goes over the automation is asked what to, ms (#335).
+const ASK: u64 = 10_000;
 /// The soonest that it can still be, ms; and after a press, where it was not to be seen coming.
 const SOON: u64 = 150;
 const PRESSED: u64 = 250;
@@ -292,6 +294,9 @@ pub struct Lane {
     pub shape: Shape,
     /// The lane that takes over when its song is at its out point (#220), before its own AUTO and LOOP.
     pub then: Option<Then>,
+    /// The automation was asked what comes when this song ends (#335): then it is `armed` and not `then`, also when that is None.
+    asked: bool,
+    armed: Option<Then>,
     /// The lanes a press of it starts too, all at once.
     pub with: Vec<Addr>,
     /// Songs that failed in a row since the last one that played (AUTO skips them; a full round stops it).
@@ -330,6 +335,8 @@ impl Lane {
             hold: false,
             shape: Shape::Smooth,
             then: None,
+            asked: false,
+            armed: None,
             with: Vec::new(),
             matched: None,
             fails: 0,
@@ -453,7 +460,12 @@ impl Lane {
 
     /// AUTO plays this lane's next song when one ends: not on a lane that goes over to another then (#220).
     fn goes_on(&self) -> bool {
-        self.auto && self.then.is_none()
+        self.auto && self.handing().is_none()
+    }
+
+    /// What takes over when its song ends: what the automation said for this song, else what is set.
+    fn handing(&self) -> Option<Then> {
+        if self.asked { self.armed } else { self.then }
     }
 
     /// A preview plays, or is in the pause between two of its songs: the list has no part in what comes next.
@@ -1568,15 +1580,17 @@ impl Core {
                 let lane = self.lane(*addr)?;
                 let plays =
                     lane.fg.as_ref().is_some_and(|f| f.sounding() && !f.preview) || lane.due.is_some_and(|d| d.at.is_some()) && !lane.trying();
-                let set = lane.then;
+                let (set, asked) = (lane.then, lane.asked);
                 let then = as_said.or(set).filter(|_| plays).ok_or(403u16)?;
                 if !self.has_song(then.lane) {
                     return Err(404);
                 }
                 // as said, for this once
-                self.lane(*addr)?.then = Some(then);
+                let lane = self.lane(*addr)?;
+                (lane.then, lane.asked) = (Some(then), false);
                 self.hand_over(*addr, "STOPPED", then.ms(), now, &mut fx);
-                self.lane(*addr)?.then = set;
+                let lane = self.lane(*addr)?;
+                (lane.then, lane.asked) = (set, asked);
                 Reply::Ok
             }
             // On the headphones' own player: with the points and the level of the lane that lends them, else the song's own.
@@ -2289,6 +2303,7 @@ impl Core {
         }
         let lane = self.lane(a).expect("lane");
         (lane.due, lane.ahead, lane.no_ahead) = (None, None, false);
+        (lane.asked, lane.armed) = (false, None);
         if !fg.preview {
             lane.trial.clear();
         }
@@ -2703,7 +2718,7 @@ impl Core {
             }
             return;
         }
-        let then = self.lane(a).expect("lane").then;
+        let then = self.lane(a).expect("lane").handing();
         if self.next_song(a, reason, fade, dip, alongside, then.is_some(), now, fx) || self.hand_over(a, reason, 0, now, fx) {
             return;
         }
@@ -2746,7 +2761,7 @@ impl Core {
     /// The hand-over that is next for a lane (#220): none while a mix goes on, or something is tried.
     fn then(l: &Lane) -> Option<Then> {
         let tried = l.trying() || l.fg.as_ref().is_some_and(|f| f.preview);
-        l.then.filter(|_| !tried && !l.bg.as_ref().is_some_and(|c| c.piece.auto))
+        l.handing().filter(|_| !tried && !l.bg.as_ref().is_some_and(|c| c.piece.auto))
     }
 
     /// Lane `a` has something that a hand-over can bring in: the song it holds, or one in its list that can be played.
@@ -2833,7 +2848,7 @@ impl Core {
         fx.audio.push(Audio::Match { lane: b, clip, after: a, wait, meet });
     }
 
-    fn at(&self, a: Addr) -> Option<&Lane> {
+    pub fn at(&self, a: Addr) -> Option<&Lane> {
         self.channels.get(&a.channel)?.lanes.get(&a.layer?)
     }
 
@@ -2842,7 +2857,7 @@ impl Core {
     /// that is not asked for, or one of the songs is not known.
     fn meets(&self, a: Addr, end: bool, soon: Option<u64>, now: u64) -> Option<Result<Meet, &'static str>> {
         let l = self.at(a)?;
-        let Some(Then { lane: b, how: How::Beat(n) }) = l.then else { return None };
+        let Some(Then { lane: b, how: How::Beat(n) }) = l.handing() else { return None };
         let fg = l.fg.as_ref().filter(|f| !f.preview);
         let to = self.at(b)?;
         let held = to.fg.as_ref().filter(|f| !f.preview);
@@ -2873,7 +2888,7 @@ impl Core {
     /// happen at its out point.
     fn tell_matches(&mut self, now: u64, fx: &mut Fx) {
         let lanes = self.channels.iter().flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
-        let is = lanes.filter(|(_, l)| l.matched.is_some() || matches!(l.then, Some(Then { how: How::Beat(_), .. })));
+        let is = lanes.filter(|(_, l)| l.matched.is_some() || matches!(l.handing(), Some(Then { how: How::Beat(_), .. })));
         let will = |a: Addr| self.meets(a, true, None, now).map(|m| m.err().unwrap_or("ON"));
         let is: Vec<(Addr, Option<&'static str>)> = is.map(|(a, l)| (a, will(a), l.matched)).filter(|x| x.1 != x.2).map(|x| (x.0, x.1)).collect();
         for (a, m) in is {
@@ -3048,6 +3063,7 @@ impl Core {
             let lane = self.lane(*a).expect("lane");
             let was = (lane.then, lane.with.len());
             lane.then = lane.then.filter(|t| t.lane != *a && there.contains(&t.lane));
+            lane.armed = lane.armed.filter(|t| t.lane != *a && there.contains(&t.lane));
             lane.with.retain(|w| w != a && there.contains(w));
             if was != (lane.then, lane.with.len()) {
                 changed.push(*a);
@@ -3257,6 +3273,11 @@ impl Core {
         fx
     }
 
+    /// Whether the song `own` is Spotify's track `clip`.
+    pub fn plays_track(&self, own: &str, clip: &str) -> bool {
+        own == clip || self.track_of(own) == clip
+    }
+
     /// The song in a lane failed to play (from the audio engine): it ends. On an AUTO lane where it was playing
     /// the next one starts (see [`Core::advance`]); otherwise the next is cued but not started.
     pub fn failed(&mut self, a: Addr, now: u64) -> Fx {
@@ -3291,7 +3312,7 @@ impl Core {
             .flat_map(|(c, ch)| {
                 ch.lanes
                     .iter()
-                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| (f.clip == clip || self.track_of(&f.clip) == clip) && f.sounding()))
+                    .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| self.plays_track(&f.clip, clip) && f.sounding()))
                     .map(|(n, _)| Addr { channel: *c, layer: Some(*n) })
             })
             .collect();
@@ -3535,12 +3556,70 @@ impl Core {
         Ok(())
     }
 
+    fn lane_event(a: Addr, l: &Lane, fx: &mut Fx) {
+        let mut v =
+            json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "loop": l.looping, "volume": l.volume});
+        l.look_json(&mut v);
+        fx.ev("LANE", v);
+    }
+
+    /// The hand-overs as the automation has them (#335), the lanes that are not in it have none.
+    pub fn hand_overs(&mut self, are: &BTreeMap<Addr, Then>, now: u64) -> Fx {
+        self.settled(now, |c| {
+            let mut fx = Fx::default();
+            for (n, ch) in c.channels.iter_mut() {
+                for (layer, l) in ch.lanes.iter_mut() {
+                    let a = Addr { channel: *n, layer: Some(*layer) };
+                    let then = are.get(&a).copied();
+                    if l.then != then {
+                        l.then = then;
+                        Core::lane_event(a, l, &mut fx);
+                    }
+                }
+            }
+            Some(fx)
+        })
+    }
+
+    /// The songs whose end the automation has not been asked of, with how long is left: once each, about a minute ahead, as it
+    /// takes that long to go over at the most. Those of `ends` whatever is left, as they end now.
+    pub fn to_ask(&mut self, now: u64, ends: impl Fn(Addr, &str) -> bool) -> Vec<(Addr, String, u64)> {
+        let mut out = Vec::new();
+        for (n, ch) in self.channels.iter_mut().filter(|(n, _)| **n != PFL) {
+            for (layer, l) in ch.lanes.iter_mut().filter(|(_, l)| !l.asked) {
+                let a = Addr { channel: *n, layer: Some(*layer) };
+                let Some(f) = l.fg.as_ref().filter(|f| f.run == Run::Running && !f.preview) else { continue };
+                let left = f.length.saturating_sub(f.position(now));
+                if ends(a, &f.clip) || left <= ASK + l.then.map_or(0, |t| t.ms()).max(crate::gametype::MAX_MIX) {
+                    out.push((a, f.clip.clone(), left));
+                    (l.asked, l.armed) = (true, None);
+                }
+            }
+        }
+        out
+    }
+
+    /// When lane `a`'s song ends, `then` takes over. False: another said so before.
+    pub fn arm(&mut self, a: Addr, then: Then) -> Result<bool, u16> {
+        self.lane(then.lane)?;
+        let lane = self.lane(a)?;
+        if then.lane == a || !lane.asked {
+            return Err(403);
+        }
+        let first = lane.armed.is_none();
+        lane.armed = lane.armed.or(Some(then));
+        Ok(first)
+    }
+
+    /// The automation is another: it is asked again.
+    pub fn ask_again(&mut self) {
+        for l in self.channels.values_mut().flat_map(|c| c.lanes.values_mut()) {
+            (l.asked, l.armed) = (false, None);
+        }
+    }
+
     fn lane_op(&mut self, op: &LaneOp, now: u64, fx: &mut Fx) -> Result<Reply, u16> {
-        let lane_event = |a: Addr, l: &Lane, fx: &mut Fx| {
-            let mut v = json!({"layer": a.to_string(), "name": l.name, "resume": l.resume, "auto": l.auto, "mix": l.mix, "loop": l.looping, "volume": l.volume});
-            l.look_json(&mut v);
-            fx.ev("LANE", v);
-        };
+        let lane_event = Core::lane_event;
         let on = |b: bool| if b { "ON" } else { "OFF" };
         // The headphones' player is no lane.
         if let LaneOp::Add { addr, .. } | LaneOp::Remove(addr) | LaneOp::Move(addr, _) | LaneOp::Set { addr, .. } = op {
@@ -3656,7 +3735,7 @@ impl Core {
                     self.hot = Some(*to);
                 }
                 for l in self.channels.values_mut().flat_map(|ch| ch.lanes.values_mut()) {
-                    if let Some(t) = l.then.as_mut().filter(|t| t.lane == *from) {
+                    for t in [&mut l.then, &mut l.armed].into_iter().flatten().filter(|t| t.lane == *from) {
                         t.lane = *to;
                     }
                     l.with.iter_mut().filter(|w| **w == *from).for_each(|w| *w = *to);

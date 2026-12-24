@@ -806,6 +806,8 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 - **At the press** the other lane is made ready: a Spotify song is held ready. Nothing of it is heard. A `WARNING` says so
   when it has nothing to play; then the song ends as without a hand-over.
 - A preview hands nothing over. When a lane is removed, the hand-overs to it go too.
+- **It is a script's decision (#335):** `LANE SET … THEN` makes, changes or removes an instance of the script `hand-over` (see
+  [Automation](#automation-335)). The lane's `then` is what its instance does. Files say it with `then`, as before.
 
 **On the beat:** `LANE SET 1-60 THEN 1-20 BEAT 8` goes over in 8 beats of the song that goes (8 without a number, at most 64).
 
@@ -881,20 +883,33 @@ A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` 
 | `play(lane, {clip=, from=, mix=})`, `stop(lane)`, `fade(lane, s)`, `pause(lane)`, `resume(lane)` | the same as the commands; seconds |
 | `handover(from, to, "crossfade", s)`, `handover(from, to, "beat", n)` | `PLAY from THEN to …` |
 | `announce(true)` | lowers every bus of the arena, as for an announcement; `false` brings them back |
-| `state()` | `lanes["1-20"]` (`state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `final`, `home`, `away`; seconds |
+| `state()` | `lanes["1-20"]` (`bus`, `state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `final`, `home`, `away`; seconds |
 | `log(…)` | a line in the log |
 
 | Event | `e` |
 |---|---|
 | `song_start` | `lane`, `clip`, `title` |
-| `song_end` | the same and `why`: `finished`, `stopped`, `covered` (by another lane), `replaced` (by another song in its lane), or a failure |
+| `song_ending` | `lane`, `clip`, `title`, `left` (s), `failed`. Told once for each song, 10 s before the lane's hand-over begins or 70 s before the end, whichever is earlier; and at the moment it fails. `ovdj.handover` from this lane is then **done when the song ends**, at the right moment, less the crossfade. The first instance to say so counts. When none does, the lane goes on as without a hand-over |
+| `song_end` | `lane`, `clip`, `title` and `why`: `finished`, `stopped`, `covered` (by another lane), `replaced` (by another song in its lane), or a failure |
 | `lane_start`, `lane_stop` | `lane`: it is heard from now on, or no longer |
 | `pressed` | `lane`: a screen or a deck pressed it (`PLAY lane`) |
 | `goal` | `side` (`home`, `away`), `score`. Only from OVR, once each; not those from before the game was followed |
 | `penalty` | `side`, `team`, `number`, `minutes`; as `goal` |
-| `period_start`, `period_end` | `period`, `overtime`; at the end also `final` and `score`. By OVR or by hand |
+| `period_start`, `period_end` | `period`, `overtime`; at the end also `last` (the last of the format, or overtime), `final` (the game is over) and `score`. By OVR or by hand |
 | `clock` | the game clock: `clock`, `left` (s), `period`, `overtime` |
 | `time` | `time`, `"18:45"`: every minute of the clock on the wall |
+
+**Shipped with the program** (`ovcp/scripts/`; `AUTOMATION COPY` makes one to change):
+
+| Script | |
+|---|---|
+| `hand-over` | when a song of `from` ends, `to` takes over: `how` `crossfade` (`length`, s) or `beat` (`beats`) |
+| `goal-song` | a goal from OVR plays the lane `home` or `away`. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ |
+| `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
+
+A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
+length = "length", beats = "beats"}`. The lane then has it as its `then`: the other lane is made ready at the press, and the screens
+show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `AUTOMATION LIST`.
 
 - **What a script may send:** what plays, the levels, a lane's settings, the score and clock, and what reads those. Not sessions,
   game types, lanes to add or remove, pairing, logins or the automation: `503`. The headphones neither.

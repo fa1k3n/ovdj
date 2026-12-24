@@ -1,0 +1,147 @@
+# The scripts that come with the program (#335): the hand-over, the goal song and the intermission.
+# Requirements: RP-165, RP-166, RP-167.
+setup standard
+media goals/a 30000
+media goals/b 30000
+media pause/p 200000
+media pause/i 200000
+script score-decides.lua
+ovr poller
+>> LOADBG 1-20 pause/p
+>> LOADBG 1-10 pause/i
+>> LOADBG 1-60 goals/a
+>> LOADBG 1-50 goals/b
+
+# The hand-over: as an instance it is what LANE SET … THEN makes, and the lane has it.
+>> AUTOMATION ADD hand-over PARAMS {"from":"1-60","to":"1-20"}
+> INFO 1-60
+< 201 INFO OK
+<~ {"then":{"lane":"1-20","mix":4000}}
+> LANE SET 1-60 THEN 1-20 BEAT 16
+< 202 LANE OK
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":1,"on":true,"params":{"from":"1-60","to":"1-20","how":"beat","beats":16},"handover":"1-60"}
+<
+>> AUTOMATION SET 1 PARAMS {"how":null,"length":2.5}
+> INFO 1-60
+< 201 INFO OK
+<~ {"then":{"lane":"1-20","mix":2500}}
+>> PLAY 1-60
+@ +27499
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+@ +1
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/p"}}
+>> STOP 1-20
+# Off, the song just ends.
+>> AUTOMATION SET 1 OFF
+>> PLAY 1-60 goals/a
+@ +30000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+# Changed while the song plays, a moment before its end: what is set now counts.
+>> PLAY 1-60 goals/a
+@ +20000
+>> AUTOMATION SET 1 ON PARAMS {"length":5}
+@ +4999
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+@ +1
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/p"}}
+>> STOP 1-20
+
+# A game type says it with the lane, as before; one made before #335 is loaded as an instance.
+> GAMETYPE GET Friday
+< 201 GAMETYPE OK
+<= friday
+>> AUTOMATION REMOVE 1
+> GAMETYPE LOAD $friday
+< 201 GAMETYPE OK
+< ...
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":1,"script":"hand-over","params":{"from":"1-60","to":"1-20","how":"crossfade","length":5},"handover":"1-60"}
+<
+restart
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":1,"script":"hand-over","params":{"from":"1-60","to":"1-20","how":"crossfade","length":5},"handover":"1-60"}
+<
+>> LANE SET 1-60 THEN OFF
+
+# A venue's own script decides at the end of each song.
+>> AUTOMATION ADD score-decides PARAMS {"from":"1-60","to":"1-20"}
+>> PLAY 1-60 goals/a
+@ +30000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+>> MATCH SET HOME 1
+>> PLAY 1-60 goals/a
+@ +27000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/p"}}
+> AUTOMATION LOG 1
+< 200 AUTOMATION OK
+<~ {"kind":"sent","line":"PLAY 1-60 THEN 1-20 MIX 3000"}
+<
+>> STOP 1-20
+>> AUTOMATION REMOVE 1
+
+# The intermission's music takes over from what plays, and not after the last period.
+>> AUTOMATION ADD period-end PARAMS {"to":"1-10","length":2}
+>> MATCH SET PERIOD 1 CLOCK 19:00
+>> PLAY 1-20
+>> MATCH SET CLOCK 20:00
+@ +50
+> INFO 1-10
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/i"}}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+>> STOP 1-10
+>> MATCH SET PERIOD 3 CLOCK 59:00
+>> MATCH SET CLOCK 60:00
+@ +50
+> INFO 1-10
+< 201 INFO OK
+<~ {"foreground":null}
+>> AUTOMATION REMOVE 1
+
+# OVR reports a goal: the lane of the team that scored; not one that was played for it already.
+>> AUTOMATION ADD goal-song PARAMS {"home":"1-60","away":"1-50"}
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
+>> MATCH GAME 1000001
+ovr page ../ovr/events-live-1.html
+ovr page ../ovr/events-live-2.html
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/b"}}
+>> STOP 1-50
+>> AUTOMATION REMOVE 1
+>> AUTOMATION ADD goal-song PARAMS {"home":"1-60","away":"1-50"}
+>> MATCH GAME 1000002
+>> MATCH GAME 1000001
+ovr page ../ovr/events-live-1.html
+>> PLAY 1-50 goals/b
+@ +20000
+>> STOP 1-50
+ovr page ../ovr/events-live-2.html
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":null}
+> AUTOMATION LOG 1
+< 200 AUTOMATION OK
+<~ {"kind":"said","text":"1-50 was played for it already"}
+<

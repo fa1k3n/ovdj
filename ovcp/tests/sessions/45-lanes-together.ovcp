@@ -19,6 +19,8 @@ media horn/a 5000
 < {"layer":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"then":{"lane":"1-20","mix":4000},"with":["1-40","2-10","2-20","1-20"]}
 < 101 SESSION
 < {"name":null,"modified":true}
+< 101 AUTOMATION
+< ...
 > LANE SET 1-60 WITH 1-60
 < 403 LANE ERROR
 > LANE SET 1-60 WITH 1-99

@@ -16,6 +16,8 @@ beats goals/a 0 500 4
 < 202 LANE OK
 < 101 LANE
 < {"layer":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"then":{"lane":"1-20","beat":8}}
+< 101 AUTOMATION
+< ...
 # Which it will be is told once both songs are known.
 > LOADBG 1-60 goals/a
 < 202 LOADBG OK
@@ -43,6 +45,10 @@ beats goals/a 0 500 4
 < {"layer":"1-20","clip":"break/a","position":100,"length":100000,"in":400}
 < 101 BEATS
 < {"layer":"1-60","match":null}
+< 101 AUTOMATIONLOG
+< ...
+< 101 AUTOMATION
+< ...
 @ +5400
 > INFO 1-20
 < 201 INFO OK
