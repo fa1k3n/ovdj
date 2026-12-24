@@ -857,6 +857,10 @@ pub struct Core {
     pub points: BTreeMap<String, Points>,
     /// The lanes that are in the headphones as well (`MIXER ch-layer PFL ON`). Not kept: after a restart none is.
     pub pfl: BTreeSet<Addr>,
+    /// The channels that are, with every lane they have or get (`MIXER ch PFL ON`, #322). Not kept either.
+    pub pfl_channels: BTreeSet<u32>,
+    /// The lanes the sound edge has in the headphones, for the one reason or the other.
+    pub in_ear: BTreeSet<Addr>,
 }
 
 /// A song's own in and out points, in ms (#122); None: from its start, to its end.
@@ -957,6 +961,8 @@ impl Core {
             points: BTreeMap::new(),
             main: 1.0,
             pfl: BTreeSet::new(),
+            pfl_channels: BTreeSet::new(),
+            in_ear: BTreeSet::new(),
         }
     }
 
@@ -1021,15 +1027,35 @@ impl Core {
         }
     }
 
-    /// A lane is in the headphones, or no longer (`MIXER ch-layer PFL`).
+    /// A lane or a whole channel is in the headphones, or no longer (`MIXER ch-layer PFL`, `MIXER ch PFL`).
     fn set_pfl(&mut self, a: Addr, on: bool, fx: &mut Fx) {
-        if if on { self.pfl.insert(a) } else { self.pfl.remove(&a) } {
-            fx.ev("MIXER", json!({"channel": a.channel, "layer": a.to_string(), "property": "PFL", "on": on}));
-            fx.audio.push(Audio::Pfl { lane: a, on });
+        let changed = match (a.layer, on) {
+            (Some(_), true) => self.pfl.insert(a),
+            (Some(_), false) => self.pfl.remove(&a),
+            (None, true) => self.pfl_channels.insert(a.channel),
+            (None, false) => self.pfl_channels.remove(&a.channel),
+        };
+        if changed {
+            let mut ev = json!({"channel": a.channel, "property": "PFL", "on": on});
+            if a.layer.is_some() {
+                ev["layer"] = a.to_string().into();
+            }
+            fx.ev("MIXER", ev);
         }
+        fx.audio.extend(self.tell_ear());
     }
 
-    /// Lanes that are gone (another session or game type) take their PFL with them. The screens read the whole state then.
+    /// What the sound edge is to change for the lanes there are now to be in the headphones: by themselves, or with their channel.
+    fn tell_ear(&mut self) -> Vec<Audio> {
+        let lanes = self.arena().flat_map(|(c, ch)| ch.lanes.keys().map(|n| Addr { channel: *c, layer: Some(*n) }));
+        let now: BTreeSet<Addr> = lanes.filter(|a| self.pfl.contains(a) || self.pfl_channels.contains(&a.channel)).collect();
+        let was = std::mem::replace(&mut self.in_ear, now.clone());
+        let off = was.difference(&now).map(|a| Audio::Pfl { lane: *a, on: false });
+        off.chain(now.difference(&was).map(|a| Audio::Pfl { lane: *a, on: true })).collect()
+    }
+
+    /// Lanes that are gone (another session or game type) take their PFL with them, and new ones have their channel's. The
+    /// screens read the whole state then.
     pub fn trim_pfl(&mut self) -> Vec<Audio> {
         let gone: Vec<Addr> = self
             .pfl
@@ -1038,21 +1064,23 @@ impl Core {
             .filter(|a| a.layer.is_none_or(|l| self.channels.get(&a.channel).is_none_or(|c| !c.lanes.contains_key(&l))))
             .collect();
         self.pfl.retain(|a| !gone.contains(a));
-        gone.into_iter().map(|lane| Audio::Pfl { lane, on: false }).collect()
+        self.tell_ear()
     }
 
-    /// Silence in the headphones: the player's song and what would have followed it, and every lane's PFL.
+    /// Silence in the headphones: the player's song and what would have followed it, and the PFL of every lane and channel.
     fn clear_pfl(&mut self, reason: &str, now: u64, fx: &mut Fx) {
         self.clear_player(reason, now, fx);
-        for a in self.pfl.clone() {
+        let channels = self.pfl_channels.iter().map(|c| Addr { channel: *c, layer: None });
+        for a in self.pfl.iter().copied().chain(channels).collect::<Vec<_>>() {
             self.set_pfl(a, false, fx);
         }
     }
 
     /// Nobody hears the headphones any more: what was in them ends, and it is said.
     fn pfl_lost(&mut self, now: u64) -> Fx {
-        let on =
-            !self.pfl.is_empty() || self.player().is_some_and(|h| self.lane(h).is_ok_and(|l| l.fg.is_some() || l.due.is_some() || l.entries() > 0));
+        let on = !self.pfl.is_empty()
+            || !self.pfl_channels.is_empty()
+            || self.player().is_some_and(|h| self.lane(h).is_ok_and(|l| l.fg.is_some() || l.due.is_some() || l.entries() > 0));
         let Some(why) = self.pfl_silent().filter(|_| on) else { return Fx::default() };
         self.settled(now, |c| {
             let mut fx = Fx::default();
@@ -1574,10 +1602,16 @@ impl Core {
                 self.start(h, fg, 0, false, now, &mut fx);
                 Reply::Ok
             }
-            Command::Pfl { lane, on } => {
-                self.lane(*lane)?;
-                let Some(on) = on else { return Ok((Reply::One(if self.pfl.contains(lane) { "ON" } else { "OFF" }.into()), fx)) };
-                self.set_pfl(*lane, *on, &mut fx);
+            Command::Pfl { addr, on } => {
+                let is = match addr.layer {
+                    Some(_) => {
+                        self.lane(*addr)?;
+                        self.pfl.contains(addr)
+                    }
+                    None => self.channels.get(&addr.channel).map(|_| self.pfl_channels.contains(&addr.channel)).ok_or(401u16)?,
+                };
+                let Some(on) = on else { return Ok((Reply::One(if is { "ON" } else { "OFF" }.into()), fx)) };
+                self.set_pfl(*addr, *on, &mut fx);
                 Reply::Ok
             }
             // An entry as a press would play it, with the songs that follow it by themselves; the list is left alone.
@@ -3566,6 +3600,7 @@ impl Core {
                 self.channels.get_mut(&addr.channel).ok_or(401u16)?.lanes.insert(layer, l);
                 // The sound edge may still have the volume of a lane that was here before.
                 fx.audio.push(Audio::Level { target: *addr, prop: MixerProp::Volume, level: 1.0, ms: 0 });
+                fx.audio.extend(self.tell_ear());
                 Ok(Reply::Ok)
             }
             LaneOp::Remove(addr) => {
@@ -3578,6 +3613,7 @@ impl Core {
                 }
                 self.set_pfl(*addr, false, fx);
                 self.channels.get_mut(&addr.channel).expect("channel").lanes.remove(&addr.layer.expect("a lane"));
+                fx.audio.extend(self.tell_ear());
                 if self.hot == Some(*addr) {
                     self.hot = None;
                 }
@@ -3935,11 +3971,11 @@ impl Core {
         }
     }
 
-    /// The headphones: their outputs, level and blend, the lanes that are in them, and their player as a lane's JSON.
+    /// The headphones: their outputs, level and blend, the lanes and the channels that are in them, and their player as a lane's JSON.
     fn pfl_json(&self, now: u64) -> Option<Value> {
         let ch = self.channels.get(&PFL)?;
         let mut all = self.channel_json(PFL, ch, now);
-        let mut v = json!({"mastervolume": ch.master, "blend": ch.blend, "lanes": self.pfl.iter().map(Addr::to_string).collect::<Vec<_>>()});
+        let mut v = json!({"mastervolume": ch.master, "blend": ch.blend, "lanes": self.pfl.iter().map(Addr::to_string).collect::<Vec<_>>(), "channels": self.pfl_channels});
         v["player"] = all["layers"]["1"].take();
         for k in ["output", "outputs"] {
             if !all[k].is_null() {
@@ -5928,6 +5964,31 @@ mod tests {
         assert!(c.pfl_silent().is_some());
         c.no_sound = true;
         assert_eq!(c.pfl_silent(), None);
+    }
+
+    /// Requirements: RP-158. A channel in the headphones has all its lanes there, also those that come later.
+    #[test]
+    fn a_channel_with_pfl_has_all_its_lanes_in_the_headphones() {
+        let mut c = core();
+        c.add_pfl(0.0);
+        let pfl = |fx: &Fx| -> Vec<(String, bool)> {
+            fx.audio.iter().filter_map(|a| if let Audio::Pfl { lane, on } = a { Some((lane.to_string(), *on)) } else { None }).collect()
+        };
+        let own = say(&mut c, "MIXER 1-60 PFL ON").unwrap();
+        assert_eq!(pfl(&own), [("1-60".to_string(), true)]);
+        let others = c.channels[&1].lanes.len() - 1;
+        let fx = say(&mut c, "MIXER 1 PFL ON").unwrap();
+        assert!(pfl(&fx).len() == others && pfl(&fx).iter().all(|(a, on)| a.starts_with("1-") && a != "1-60" && *on), "not twice: {:?}", fx.audio);
+        assert_eq!(pfl(&say(&mut c, "MIXER 1-60 PFL OFF").unwrap()), [], "it is there with its channel");
+        assert_eq!(pfl(&say(&mut c, "LANE ADD 1-77 New").unwrap()), [("1-77".to_string(), true)]);
+        assert_eq!(pfl(&say(&mut c, "LANE MOVE 1-77 2-77").unwrap()), [("1-77".to_string(), false)]);
+        assert_eq!(pfl(&say(&mut c, "LANE MOVE 2-77 1-78").unwrap()), [("1-78".to_string(), true)]);
+        assert_eq!(pfl(&say(&mut c, "LANE REMOVE 1-78").unwrap()), [("1-78".to_string(), false)]);
+        assert_eq!(c.info(None, 0).unwrap()["pfl"]["channels"], json!([1]));
+        let fx = say(&mut c, "CLEAR PFL").unwrap();
+        assert!(pfl(&fx).len() == others + 1 && pfl(&fx).iter().all(|(_, on)| !on));
+        assert!(c.in_ear.is_empty() && c.pfl_channels.is_empty());
+        assert_eq!(say(&mut c, "MIXER 9 PFL ON").unwrap_err(), 401);
     }
 
     /// Requirements: RP-133.

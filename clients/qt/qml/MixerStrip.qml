@@ -1,7 +1,7 @@
 import QtQuick
 import Ovdj.Core
 
-// One strip of the mixer (#322): the name, the fader with the level meter beside it, and the mute. Large enough for a finger, and
+// One strip of the mixer (#322): the name, the fader with the level meter beside it, PFL and the mute. Large enough for a finger, and
 // two faders go at once with two. The knob follows the hand from where it is: a touch beside it moves nothing.
 Rectangle {
     id: strip
@@ -30,7 +30,7 @@ Rectangle {
         id: way
         objectName: strip.named + "-fader"
         property real level: strip.level
-        x: 12; width: 86; y: 72; height: (strip.master ? parent.height - 20 : mute.y - 14) - y
+        x: 12; width: 86; y: 72; height: (strip.master ? parent.height - 20 : pfl.y - 14) - y
         readonly property int cap: 38
         readonly property real run: height - cap
         Rectangle { x: (parent.width - width) / 2; y: way.cap / 2; width: 6; height: way.run; radius: 3; color: Rink.mix(Rink.mute, Rink.panel, .35) }
@@ -65,6 +65,31 @@ Rectangle {
         bar: true; source: Ovcp; light: OvcpLook.light; channels: strip.hears
         HoverHandler { id: over }
         HoverTip { shown: over.hovered && strip.unmeasured; text: qsTr("Spotify's sound is not measured: the meter stands still") }
+    }
+    // the whole bus in the headphones, before its fader and its mute: heard first, as a lane's PFL (#215)
+    Rectangle {
+        id: pfl
+        objectName: strip.named + "-pfl"
+        readonly property var hp: OvcpGame.headphones
+        readonly property bool on: !!hp.lane && hp.buses.includes(strip.ch)
+        readonly property bool can: !!hp.lane && hp.takesBuses && (hp.heard || on)
+        readonly property string says: !hp.lane ? qsTr("PFL: no headphones are set up") : !hp.takesBuses ? qsTr("PFL: the server is too old for a whole bus")
+            : !can ? qsTr("PFL: nobody hears the headphones (Setup › Sound)") : on ? qsTr("PFL is on: this bus is in the headphones")
+            : qsTr("PFL: hear this bus in the headphones, before its fader and its mute")
+        property string text: on ? "on" : can ? "off" : "dead"
+        visible: !strip.master
+        x: 12; width: parent.width - 24; height: 44; radius: 9; y: mute.y - height - 8
+        opacity: can ? 1 : .45
+        color: on ? OvcpLook.pfl : can && ear.containsMouse ? Rink.line : Rink.panel2
+        border.width: on ? 0 : 1; border.color: Rink.line
+        Row {
+            anchors.centerIn: parent; spacing: 8
+            OvcpIcon { anchors.verticalCenter: parent.verticalCenter; size: 18; name: "headphones"; color: pfl.on ? OvcpLook.onpfl : OvcpLook.pfl }
+            Txt { anchors.verticalCenter: parent.verticalCenter; text: "PFL"; px: 16; font.weight: Font.Bold; color: pfl.on ? OvcpLook.onpfl : Rink.strong }
+        }
+        MouseArea { id: ear; anchors.fill: parent; hoverEnabled: true; cursorShape: pfl.can ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: if (pfl.can) OvcpGame.setBusPfl(strip.ch, !pfl.on) }
+        HoverTip { shown: ear.containsMouse; text: pfl.says }
     }
     Rectangle {
         id: mute

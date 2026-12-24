@@ -375,8 +375,9 @@ pub enum Command {
         lane: Option<Addr>,
     },
     /// `MIXER ch-layer PFL [ON|OFF]` (#215): what the lane plays is in the headphones as well, before its fader.
+    /// `MIXER ch PFL [ON|OFF]` (#322): what every lane of the channel plays.
     Pfl {
-        lane: Addr,
+        addr: Addr,
         on: Option<bool>,
     },
     /// `START ch-layer clip [ms]`: a song's start point on a lane, read or set.
@@ -1026,7 +1027,8 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             match word(1).as_deref() {
                 Some("PFL") => {
                     none_after(3)?;
-                    return Ok(Command::Pfl { lane: lane(p, 0)?, on: p.get(2).map(|w| on_off(w)).transpose()? });
+                    let addr = if addr.layer.is_some() { lane(p, 0)? } else { addr };
+                    return Ok(Command::Pfl { addr, on: p.get(2).map(|w| on_off(w)).transpose()? });
                 }
                 Some("MUTE") if addr.layer.is_none() && p.len() <= 3 => {
                     return Ok(Command::MuteChannel { channel: addr.channel, on: p.get(2).map(|w| on_off(w)).transpose()? });

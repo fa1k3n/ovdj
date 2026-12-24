@@ -108,12 +108,13 @@ private slots:
     }
 
     void keywords() {
-        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "MUTE", "CURVE", "LOUDNESS"}));
+        QCOMPARE(inserts(at("MIXER 1 ")), QStringList({"DUCK", "MASTERVOLUME", "MUTE", "CURVE", "LOUDNESS", "PFL"}));
         QCOMPARE(inserts(at("MIXER 1 MUTE ")), QStringList({"ON", "OFF"}));
         QCOMPARE(inserts(at("MIXER MASTER ")), QStringList({"VOLUME"}));
         // the headphones (#215)
         QCOMPARE(inserts(at("MIXER PFL ")), QStringList({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}));
         QCOMPARE(inserts(at("MIXER 1-60 PFL ")), QStringList({"ON", "OFF"}));
+        QCOMPARE(inserts(at("MIXER 1 PFL ")), QStringList({"ON", "OFF"}));
         QCOMPARE(inserts(at("PLAY PFL goals/away-horn ")), QStringList({"SEEK", "LENGTH", "LANE"}));
         QCOMPARE(at("PLAY PFL goals/away-horn LANE Hom").line, "PLAY PFL goals/away-horn LANE 1-60 ");
         QCOMPARE(inserts(at("MIXER 1 LOUDNESS ")), QStringList({"OFF", "-18", "-14"}));

@@ -281,6 +281,8 @@ QVariantMap OvcpGame::headphones() const {
     const bool heard = state == "ok" || !m_client->soundPort();
     return {{"lane", ear()},
             {"lanes", m_headphones.value("lanes").toVariant().toStringList()},
+            {"buses", m_headphones.value("channels").toArray().toVariantList()},
+            {"takesBuses", m_headphones.contains("channels")},
             {"clip", clip},
             {"level", m_earSet.value("MASTERVOLUME", m_headphones.value("mastervolume").toDouble(1))},
             {"blend", m_earSet.value("BLEND", m_headphones.value("blend").toDouble(0))},
@@ -488,6 +490,8 @@ void OvcpGame::setPfl(const QString &addr, bool on) {
     if (!ear().isEmpty())
         act(QString("MIXER %1 PFL %2").arg(addr, on ? "ON" : "OFF"), "PFL", {});
 }
+
+void OvcpGame::setBusPfl(int ch, bool on) { setPfl(QString::number(ch), on); }
 
 bool OvcpGame::rowRead(const QString &key) const {
     if (key.startsWith("e:"))
@@ -986,13 +990,15 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         return;
     }
     if (name == "MIXER" && b.value("property").toString() == "PFL") {
-        QJsonArray lanes;
-        for (const QJsonValue &a : m_headphones.value("lanes").toArray())
-            if (a != b.value("layer"))
-                lanes << a;
+        const QString of = b.contains("layer") ? "lanes" : "channels"; // a lane, or the whole bus (#322)
+        const QJsonValue what = b.value(b.contains("layer") ? "layer" : "channel");
+        QJsonArray on;
+        for (const QJsonValue &a : m_headphones.value(of).toArray())
+            if (a != what)
+                on << a;
         if (b.value("on").toBool())
-            lanes << b.value("layer");
-        m_headphones["lanes"] = lanes;
+            on << what;
+        m_headphones[of] = on;
         emit changed();
         return;
     }

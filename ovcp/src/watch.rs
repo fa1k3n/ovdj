@@ -184,11 +184,12 @@ impl Watch {
         // the rest is about a channel or a lane
         let layer = b["layer"].as_str().unwrap_or("").replace("PFL", "PFL-1");
         if b["property"] == "PFL" {
-            let list = self.state["channels"]["PFL"]["lanes"].as_array_mut().expect("the lanes in the headphones");
-            list.retain(|a| *a != layer.as_str());
+            let (of, what) = if layer.is_empty() { ("channels", b["channel"].clone()) } else { ("lanes", layer.into()) };
+            let list = self.state["channels"]["PFL"][of].as_array_mut().expect("what is in the headphones");
+            list.retain(|a| *a != what);
             if b["on"] == true {
-                list.push(layer.into());
-                list.sort_by_key(|a| a.as_str().and_then(crate::line::parse_addr)); // as the state has them
+                list.push(what);
+                list.sort_by_key(|a| (a.as_u64(), a.as_str().and_then(crate::line::parse_addr))); // as the state has them
             }
             return;
         }
@@ -359,8 +360,11 @@ impl Watch {
 
     /// The ear against the core.
     fn listen(&mut self, hub: &Hub, now: u64) -> Result<(), String> {
-        if self.pfl != hub.core.pfl {
-            return Err(format!("in the headphones: {:?}, and heard there: {:?}", hub.core.pfl, self.pfl));
+        let core = &hub.core;
+        let lanes = core.arena().flat_map(|(c, ch)| ch.lanes.keys().map(|n| Addr { channel: *c, layer: Some(*n) }));
+        let is: BTreeSet<Addr> = lanes.filter(|a| core.pfl.contains(a) || core.pfl_channels.contains(&a.channel)).collect();
+        if self.pfl != is {
+            return Err(format!("in the headphones: {is:?}, and heard there: {:?}", self.pfl));
         }
         for (c, ch) in &hub.core.channels {
             if self.down.contains(c) {

@@ -1,0 +1,58 @@
+# Requirements: RP-158
+# #322: PFL on a whole channel, as a mixer's strip has it: every lane of it is in the headphones, also one that comes later.
+channel 1
+channel 2
+pfl
+output PFL "Headphones"
+lane 1-20 "Break music" RESUME ON AUTO ON
+lane 1-60 "Home goal"
+lane 2-10 "Crowd SFX"
+media pause/organ 120000
+sound PFL 1 ok
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+<~ {"pfl":{"lanes":[],"channels":[]}}
+> MIXER 1 PFL
+< 201 MIXER OK
+< OFF
+> MIXER 1 PFL ON
+< 202 MIXER OK
+< 101 MIXER
+< {"channel":1,"property":"PFL","on":true}
+> MIXER 1 PFL ON
+< 202 MIXER OK
+> MIXER 1 PFL
+< 201 MIXER OK
+< ON
+# The lanes' own are apart from it.
+> MIXER 1-20 PFL
+< 201 MIXER OK
+< OFF
+> INFO PFL
+< 201 INFO OK
+<~ {"lanes":[],"channels":[1]}
+> MIXER 9 PFL ON
+< 401 MIXER ERROR
+> MIXER 1 PFL MAYBE
+< 403 MIXER ERROR
+# A muted channel is heard there: it is before every fader.
+>> MIXER 1 MUTE ON
+>> PLAY 1-20 pause/organ
+> INFO PFL
+< 201 INFO OK
+<~ {"channels":[1]}
+# CLEAR PFL is silence, and so is the loss of the headphones.
+> CLEAR PFL
+< 202 CLEAR OK
+< 101 MIXER
+< {"channel":1,"property":"PFL","on":false}
+>> MIXER 2 PFL ON
+sound PFL 1 lost unplugged
+< 101 OUTPUT
+<~ {"channel":"PFL","output":"lost"}
+< 101 MIXER
+< {"channel":2,"property":"PFL","on":false}
+< 101 WARNING
+<~ {}
+> MIXER 2 PFL ON
+< 403 MIXER ERROR nobody hears the headphones: no output of theirs is there
