@@ -3,7 +3,6 @@
   "automation.failed": "{why}",
   "automation.full": "det går att ha högst {most} automationer",
   "automation.lane_gone": "spåret {lane} finns inte",
-  "automation.name_taken": "{name} är upptaget, eller kan inte vara ett skriptnamn",
   "automation.no_instance": "det finns ingen automation {id}",
   "automation.no_param": "skriptet har ingen parameter {param}",
   "automation.param_missing": "{param} är inte ifyllt",

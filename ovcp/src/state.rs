@@ -565,10 +565,6 @@ pub trait Store: Send {
     fn put_tracks(&mut self, _json: String) -> Result<(), String> {
         Ok(())
     }
-    /// Keep a script as one of the venue's own (#335), which must not be there yet; gives its file.
-    fn put_script(&mut self, id: &str, _text: &str) -> Result<String, String> {
-        Ok(format!("{id}.lua"))
-    }
     /// The venues' lists, as JSON (see [`crate::venues::Venues`]); None when there are none yet.
     fn venues(&mut self) -> Result<Option<String>, String> {
         Ok(None)
@@ -648,8 +644,6 @@ fn is_zero(n: &u64) -> bool {
 pub struct DiskStore {
     data: PathBuf,
     sessions: PathBuf,
-    /// The folder of the venue's own automation scripts (#335).
-    pub scripts: Option<PathBuf>,
     saver: Saver,
     plays: LogFile,
     warnings: Arc<Mutex<Vec<String>>>,
@@ -716,7 +710,7 @@ impl DiskStore {
         });
         let w = warnings.clone();
         let plays = LogFile::open(data, move |e| w.lock().unwrap_or_else(|p| p.into_inner()).push(e));
-        Ok((DiskStore { data: data.to_path_buf(), sessions, scripts: None, saver, plays, warnings }, loaded))
+        Ok((DiskStore { data: data.to_path_buf(), sessions, saver, plays, warnings }, loaded))
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -801,14 +795,6 @@ impl Store for DiskStore {
     fn put_screens(&mut self, json: String) -> Result<(), String> {
         let path = self.data.join(SCREENS_FILE);
         ovdj_store::write_private(&path, json.as_bytes()).map_err(|e| format!("cannot save {}: {e}", path.display()))
-    }
-
-    fn put_script(&mut self, id: &str, text: &str) -> Result<String, String> {
-        use std::io::Write;
-        let dir = self.scripts.as_ref().ok_or("there is no folder for scripts")?;
-        let path = dir.join(format!("{id}.lua"));
-        let made = std::fs::create_dir_all(dir).and_then(|_| std::fs::File::create_new(&path)).and_then(|mut f| f.write_all(text.as_bytes()));
-        made.map(|_| path.display().to_string()).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
 
     fn tracks(&mut self) -> Result<Option<String>, String> {

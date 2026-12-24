@@ -278,8 +278,6 @@ pub enum AutomationOp {
     Scripts,
     /// `AUTOMATION SCRIPT "id"`: its text.
     Script(String),
-    /// `AUTOMATION COPY "id" ["new id"]`: a script as one of the venue's own.
-    Copy(String, Option<String>),
     List,
     /// `AUTOMATION ADD "script" [NAME "x"] [ON|OFF] [PARAMS {json}]`.
     Add {
@@ -341,10 +339,6 @@ fn automation(p: &[String], text: &str) -> Result<AutomationOp, Refusal> {
         Some("SCRIPTS") => most(1).map(|_| AutomationOp::Scripts)?,
         Some("LIST") => most(1).map(|_| AutomationOp::List)?,
         Some("SCRIPT") => most(2).and_then(|_| script()).map(AutomationOp::Script)?,
-        Some("COPY") => {
-            most(3)?;
-            AutomationOp::Copy(script()?, p.get(2).cloned())
-        }
         Some("REMOVE") => most(2).and_then(|_| id()).map(AutomationOp::Remove)?,
         Some("LOG") => {
             most(2)?;
@@ -778,9 +772,7 @@ impl Command {
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::Venue(op) => matches!(op, VenueOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
-                Command::Automation(op) => {
-                    !matches!(op, AutomationOp::Copy(..) | AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_))
-                }
+                Command::Automation(op) => !matches!(op, AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_) | MatchOp::Formats),
                 Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,

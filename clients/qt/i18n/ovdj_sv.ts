@@ -218,8 +218,16 @@
         <translation>Välj en till vänster för att se och ändra dess inställningar.</translation>
     </message>
     <message>
-        <source>Open the folder</source>
-        <translation>Öppna mappen</translation>
+        <source>Your own scripts are kept in %1 on the computer that runs the Engine; change them there.</source>
+        <translation>Dina egna skript finns i %1 på datorn som kör Engine; ändra dem där.</translation>
+    </message>
+    <message>
+        <source>It came with the program and cannot be changed.</source>
+        <translation>Det följde med programmet och går inte att ändra.</translation>
+    </message>
+    <message>
+        <source>It is your own, kept in %1 on the computer that runs the Engine; change it there.</source>
+        <translation>Det är ditt eget och finns i %1 på datorn som kör Engine; ändra det där.</translation>
     </message>
     <message>
         <source>It cannot be used: %1</source>
@@ -236,14 +244,6 @@
     <message>
         <source>Choose</source>
         <translation>Välj</translation>
-    </message>
-    <message>
-        <source>Your own scripts are in %1</source>
-        <translation>Dina egna skript finns i %1</translation>
-    </message>
-    <message>
-        <source>Your own scripts are on the server, in %1</source>
-        <translation>Dina egna skript finns på servern, i %1</translation>
     </message>
     <message>
         <source>Show the script</source>
@@ -280,18 +280,6 @@
     <message>
         <source>Back</source>
         <translation>Tillbaka</translation>
-    </message>
-    <message>
-        <source>Make a copy</source>
-        <translation>Gör en kopia</translation>
-    </message>
-    <message>
-        <source>It came with the program and cannot be changed. Make a copy to change: the copy is your own.</source>
-        <translation>Det följde med programmet och går inte att ändra. Gör en kopia att ändra i: kopian är din egen.</translation>
-    </message>
-    <message>
-        <source>It is your own. Change the file with a text editor; the server reads it again when it is saved.</source>
-        <translation>Det är ditt eget. Ändra filen i en textredigerare; servern läser den igen när den sparas.</translation>
     </message>
     <message>
         <source>What they did</source>

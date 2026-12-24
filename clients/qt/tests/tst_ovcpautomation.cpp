@@ -157,13 +157,9 @@ private slots:
         QCOMPARE(b["error"].toString(), "line 3: '=' expected");
         QCOMPARE(view->folder(), "/srv/scripts");
         fake->says["AUTOMATION SCRIPT hand-over"] = "201 AUTOMATION OK\r\n{\"id\":\"hand-over\",\"shipped\":true,\"text\":\"return {}\\n\"}";
-        fake->says["AUTOMATION SCRIPT hand-over-2"] = "201 AUTOMATION OK\r\n{\"id\":\"hand-over-2\",\"shipped\":false,\"text\":\"return {}\\n\"}";
-        fake->says["AUTOMATION COPY hand-over"] = "201 AUTOMATION OK\r\n{\"id\":\"hand-over-2\",\"file\":\"/srv/scripts/hand-over-2.lua\"}";
         view->read("hand-over");
         QTRY_COMPARE(view->reading()["text"].toString(), "return {}\n");
-        view->copy("hand-over");
-        QTRY_COMPARE(view->reading()["file"].toString(), "hand-over-2.lua");
-        QVERIFY(!view->reading()["shipped"].toBool());
+        QVERIFY(view->reading()["shipped"].toBool());
         QSignalSpy refused(view, &OvcpAutomation::refused);
         view->read("nothing");
         QTRY_COMPARE(refused.size(), 1);

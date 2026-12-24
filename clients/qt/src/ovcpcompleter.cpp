@@ -20,7 +20,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"MATCH", "INFO|SET|FORMAT|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
-    {"AUTOMATION", "[SCRIPTS | SCRIPT id | COPY id [new id] | LIST | ADD script [NAME x] [ON|OFF] [PARAMS json] | SET n … | REMOVE n | LOG [n]]"},
+    {"AUTOMATION", "[SCRIPTS | SCRIPT id | LIST | ADD script [NAME x] [ON|OFF] [PARAMS json] | SET n … | REMOVE n | LOG [n]]"},
     {"REQ", "id command"},
 };
 
@@ -237,7 +237,7 @@ Cands next(const QString &cmd, const QStringList &a, const OvcpCompleter::Source
         return {};
     }
     if (c == "AUTOMATION")
-        return n == 0 ? words({"SCRIPTS", "SCRIPT", "COPY", "LIST", "ADD", "SET", "REMOVE", "LOG"}) : Cands();
+        return n == 0 ? words({"SCRIPTS", "SCRIPT", "LIST", "ADD", "SET", "REMOVE", "LOG"}) : Cands();
     if (c == "VENUE")
         return n == 0 ? words({"LIST", "IMPORT", "USE", "REMOVE"}) : Cands();
     if (c == "MEDIA")

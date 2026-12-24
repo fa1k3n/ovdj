@@ -269,10 +269,6 @@ class OvdjDesktop:
         Path(f"{self.tmp}/scripts/{name}").write_text(text, encoding="utf-8")
 
     @keyword
-    def script_should_be_there(self, name):
-        assert Path(f"{self.tmp}/scripts/{name}").is_file(), f"no {name} in the folder of scripts"
-
-    @keyword
     def stop_ovcp_server(self):
         if self.ovcp:
             self.ovcp.terminate()

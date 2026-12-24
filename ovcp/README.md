@@ -840,7 +840,6 @@ to the show: a session, a game type (`"automation"`) and a restart keep them.
 | `AUTOMATION` | `201` and `{"folder","scripts":4,"instances":2}`: the folder of the venue's own scripts, and how many there are |
 | `AUTOMATION SCRIPTS` | `200` and a line for each: `{"id","shipped","name","line","params":[…]}`, or `"error"` when it cannot be used |
 | `AUTOMATION SCRIPT "id"` | `201` and `{"id","shipped","text"}` |
-| `AUTOMATION COPY "id" ["new id"]` | `201` and `{"id","file"}`: a copy among the venue's own, to change. `403` when the name is taken |
 | `AUTOMATION LIST` | `200` and a line for each instance: `{"id":1,"script","name","on","params":{…},"fired","error"}`. `fired` is when it last did something; `error` is why it is off by itself |
 | `AUTOMATION ADD "script" [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `201` and the instance. `404` without the script, `403` for a parameter it does not take, `401` for a lane that is not there |
 | `AUTOMATION SET id [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `202`. Only the parameters named change; `null` empties one. `ON` also starts one again that failed |
@@ -899,7 +898,7 @@ A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` 
 | `clock` | the game clock: `clock`, `left` (s), `period`, `overtime` |
 | `time` | `time`, `"18:45"`: every minute of the clock on the wall |
 
-**Shipped with the program** (`ovcp/scripts/`; `AUTOMATION COPY` makes one to change):
+**Shipped with the program** (`ovcp/scripts/`):
 
 | Script | |
 |---|---|
@@ -919,7 +918,9 @@ show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `A
   the reason in `error` and the log. The music goes on. It is tried again at `ON`, when its file changes, and at the next start.
 - An instance whose lane is gone is off until the lane is there again. `LANE MOVE` is followed.
 - **Files:** `*.lua` in `~/.config/ovdj/scripts` (`[paths] scripts`, or `--scripts DIR`). A changed file is read within 2 s and its
-  instances start again. At most 200 files of 64 KB.
+  instances start again. At most 200 files of 64 KB. They are changed only there, on the computer that runs the engine: no command
+  and no MCP tool makes, changes or removes one (#339). To change a shipped one, save its text (`AUTOMATION SCRIPT`) there under
+  another name.
 
 ## Game types (#49)
 

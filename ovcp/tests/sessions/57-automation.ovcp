@@ -121,15 +121,11 @@ restart
 <~ {"on":true,"error":null}
 <
 
-# A copy is one of the venue's own.
+# The scripts are the server's files: no command makes, changes or removes one (#339).
 > AUTOMATION COPY after-goal
-< 201 AUTOMATION OK
-< {"id":"after-goal-2","file":"after-goal-2.lua"}
-> AUTOMATION COPY after-goal after-goal-2
-< 403 AUTOMATION ERROR after-goal-2 is taken, or cannot be a script's name
-> AUTOMATION SCRIPT after-goal-2
-< 201 AUTOMATION OK
-<~ {"id":"after-goal-2","shipped":false}
+< 403 AUTOMATION ERROR
+> AUTOMATION SCRIPT after-goal "return {}"
+< 403 AUTOMATION ERROR
 
 # A screen that only reads may look.
 pin 123456

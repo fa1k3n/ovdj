@@ -25,9 +25,8 @@ class OvcpAutomation : public QObject {
     Q_PROPERTY(QVariantMap chosen READ chosen NOTIFY changed)
     /// The script that is read: {id, file, shipped, text}; empty: none.
     Q_PROPERTY(QVariantMap reading READ reading NOTIFY changed)
-    /// The folder of the venue's own scripts, and whether it is on this computer.
+    /// The folder of the venue's own scripts, on the computer that runs the engine: they are changed only there (#339).
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
-    Q_PROPERTY(bool here READ here NOTIFY changed)
 
 public:
     explicit OvcpAutomation(OvcpClient *client, QObject *parent = nullptr);
@@ -39,7 +38,6 @@ public:
     QVariantMap chosen() const;
     QVariantMap reading() const { return m_reading; }
     QString folder() const { return m_folder; }
-    bool here() const;
 
     Q_INVOKABLE void choose(int id);
     /// The one that is this lane's hand-over, in its view (#330).
@@ -60,10 +58,6 @@ public:
     Q_INVOKABLE void remove(int id);
     Q_INVOKABLE void read(const QString &script);
     Q_INVOKABLE void closeReading();
-    /// A script as one of the venue's own, and that one is read then.
-    Q_INVOKABLE void copy(const QString &script);
-    /// The folder is made when it is not there yet, to be opened.
-    Q_INVOKABLE void makeFolder() const;
 
 signals:
     void changed();

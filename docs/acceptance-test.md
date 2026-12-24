@@ -987,10 +987,10 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
 4. Press the line and set **On the beat**. → **Length** goes away and **Beats** comes. Go to **Set list** and press the chip after Home
    goal's last song. → It is on the beat there too. Press **In Automation**. → The same line is open.
 5. Turn it off with its switch. → The chip in the Set list is gone. Turn it on. → The chip is back.
-6. Press **Show the script**. → The script's text, which cannot be changed. Press **Make a copy**. → "It is your own". Press **Open the
-   folder** (when the server is on this computer). → The file manager shows `hand-over-2.lua`.
-7. Open that file in a text editor, delete its last line, and save. Press **Back** and **+ Add**. → Within a few seconds the copy says in
-   red what is wrong with it. Delete the file. → It is gone from the list.
+6. Press **Show the script**. → The script's text. It cannot be changed, and there is no button that makes, changes or removes one. Press
+   **Back** and **+ Add**. → Under the scripts is the folder where your own are kept, on the computer that runs the Engine.
+7. On that computer, save a file `test.lua` with only `return {` in that folder. → Within a few seconds `test` is in the list and says
+   in red what is wrong with it. Delete the file. → It is gone from the list.
 8. With a game on OVR: add **Goal song at a goal** with your two goal lanes, and **Intermission music when a period ends** with
    **Intermission**. → At a goal on OVR the right goal song starts, but not if you have just played it yourself. When the period ends, the
    intermission music takes over.
