@@ -14,7 +14,7 @@ if ! podman image exists "$img" || [ "$root/packaging/ovdj.spec" -nt "$stamp" ] 
 fi
 podman run --rm --security-opt label=disable -v "$root:/src" -v "$HOME/.cargo/registry:/root/.cargo/registry" -w /src "$img" sh -euc "
     export CARGO_TARGET_DIR=/src/target-fc$release
-    cargo build --release --locked --quiet -p ovdj-engine --features server,sound,media,ovr,spotify
+    cargo build --release --locked --quiet -p ovdj-engine --features server,sound,media,ovr,spotify,mcp
     cmake -S clients/qt -B clients/qt/build-fc$release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF >/dev/null
     cmake --build clients/qt/build-fc$release >/dev/null
     out=dist/fc$release-dev

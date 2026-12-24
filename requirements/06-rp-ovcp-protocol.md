@@ -247,3 +247,10 @@ Beside a text for people at the key `K` stand `K_id`, the message's ID, and `K_v
 - A refusal is one line, so it has the message only for a screen that asked with `MESSAGES IDS`: `403 PLAY ERROR {"id":"pfl.none","values":{},"text":"no headphones are set up ([pfl] in default.toml)"}`. `MESSAGES TEXT` ends it. It is for that connection only, and every connection begins with `TEXT`.
 - The English texts are in `clients/ovcp-web/lang/engine.en.json`, `{name}` being a value; the server is built with them. The Swedish are in `engine.sv.json` beside it, for the desktop app and the web screen.
 - An ID is never used again for something else. A screen shows the text of an ID it does not know.
+
+## MCP (#318)
+
+| ID | Requirement | Priority | Verification | Status | Verified by |
+|---|---|---|---|---|---|
+| RP-156 | The engine is an MCP server when `[mcp]` in `default.toml` has `enabled = true`; without it there is none. It is Streamable HTTP at `/mcp` on an address (127.0.0.1) and port (5272) of its own, for MCP 2026-07-28 and earlier versions. A program on the engine's computer is let in. One on another computer needs a paired screen's token, also on an open network, and has that screen's rights; `UNPAIR` ends them at once. Web pages from elsewhere, and host names that are not the computer's, are refused. Where it cannot listen the engine starts without it. | S | T | Implemented | `tests/mcp.rs`, `config::the_example_file_parses` |
+| RP-157 | Over MCP a show can be planned, not run: read the buses, lanes, songs, music folder and game types; add and remove songs; make and rename lanes; save the lanes as a game type, or make one. Each tool sends OVCP's own commands in one turn, with their refusals. Commands that play, stop, mix, remove a lane or load a show are refused. A lane that plays, is paused or covered is not changed. Songs are added all or none. A game type is not written over without `replace`. No Spotify data is given. | S | T | Implemented | `tests/mcp.rs`, `mcp::only_planning_can_be_sent` |

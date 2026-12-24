@@ -8,7 +8,7 @@
 %endif
 %global debug_package %{nil}
 # the engine with what a real install needs: the network edges, sound, the media folder, following OVR and Spotify
-%global engine_features server,sound,media,ovr,spotify
+%global engine_features server,sound,media,ovr,spotify,mcp
 
 Name:           ovdj
 Version:        0.1.0
