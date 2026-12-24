@@ -141,7 +141,9 @@ private slots:
         const QList<Group> all = groups(c);
         QCOMPARE(all.size(), 3);
         QCOMPARE(all[0].name, "Music");
-        QVERIFY(all[1].ch == 2 && all[1].name == "Channel 2");
+        QVERIFY(all[1].ch == 2 && all[1].name == "Bus 2");
+        // as the server calls one without a name of its own (#314)
+        QCOMPARE(groups({{"3", QJsonObject{{"name", "Channel 3"}}}})[0].name, "Bus 3");
         QVERIFY(all[2].ch == 10 && all[2].name == "Speech");
         QCOMPARE(newLane(c, 1), "1-35");
         QCOMPARE(newLane(c, 2), "2-10");
@@ -432,7 +434,7 @@ private slots:
 
     void setupNotes() {
         QCOMPARE(setupNote({}, false), "");
-        QCOMPARE(setupNote({}, true), "No channels set up — see default.toml on the server");
+        QCOMPARE(setupNote({}, true), "No buses set up — see default.toml on the server");
         QCOMPARE(setupNote(J(R"({"1":{"layers":{}}})"), true), "No shortcuts set up yet");
         QCOMPARE(setupNote(J(R"({"1":{"layers":{"60":{}}}})"), true), "");
     }

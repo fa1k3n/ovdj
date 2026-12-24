@@ -1120,6 +1120,17 @@ void OvcpGame::setPadView(const QStringList &order, const QStringList &hidden) {
     rebuild();
 }
 
+void OvcpGame::setBuses(const QList<int> &shown) {
+    if (shown == m_buses)
+        return;
+    m_buses = shown;
+    rebuild();
+}
+
+bool OvcpGame::showsBus(int ch) const {
+    return m_buses.isEmpty() || m_buses.contains(ch) || !m_channels.value(QString::number(ch)).toObject().value("layers").toObject().isEmpty();
+}
+
 void OvcpGame::buildPads() {
     QVariantList pads;
     int i = 0;

@@ -13,7 +13,7 @@ Item {
     Timer { id: disarm; interval: 4000; onTriggered: v.armNewGame = false }
     readonly property var mark: ({ x: "·", p: "▶", n: "›", w: "·" })
     readonly property var pads: OvcpViews.lanes
-    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 20 - 34 * OvcpViews.groups.length - 6 * pads.length) / Math.max(1, pads.length)))
+    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 32 - 34 * OvcpViews.groups.length - 6 * pads.length) / Math.max(1, pads.length)))
     readonly property real side: laneH - 26
     property var told: null // the frame under the mouse: the bar says its name
 
@@ -293,7 +293,7 @@ Item {
         visible: !v.byTime
         clip: true
         contentHeight: col.height
-        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: v.laneH; top: 20
+        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: v.laneH; top: 32
                      lifted: v.lifted && !v.binned ? { addr: v.lifted.s.addr, dy: v.lifted.dy } : null }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -311,14 +311,15 @@ Item {
             width: rows.width - (rows.contentHeight > rows.height + 1 ? 14 : 0)
             height: groups.now.height
             readonly property real spacing: groups.space
-            Txt { objectName: "plan-rule"; visible: Ovcp.connected; height: 20; px: 13; color: Rink.mute; text: qsTr("Lanes in the same group take turns. Groups play together.") }
+            Txt { objectName: "plan-rule"; visible: Ovcp.connected; height: 26; px: 13; color: Rink.mute; text: qsTr("Lanes in the same bus take turns. Buses play together.") }
+            BusAdd { named: "plan"; anchors.right: parent.right; height: 26; visible: Ovcp.connected }
             Repeater {
                 model: Rows { of: OvcpViews.groups.length }
                 GroupHead { required property int index
-                    named: "plan"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                    named: "plan"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", music: true, lanes: [] })
                     y: groups.now.heads[index] || 0; width: col.width; lit: !!groups.landing && groups.landing.ch === group.ch
-                    adds: index ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
-                    onAdd: setup.openNew(group.ch, index ? qsTr("New sound") : qsTr("New lane")) }
+                    adds: !group.music ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
+                    onAdd: setup.openNew(group.ch, !group.music ? qsTr("New sound") : qsTr("New lane")) }
             }
             Repeater {
                 id: lanes

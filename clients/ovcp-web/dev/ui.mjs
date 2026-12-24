@@ -609,7 +609,7 @@ try {
     assert.ok(await page.isHidden('#nosetup'));
     await hook('/fake/nochannels');
     await page.waitForSelector('#nosetup:not([hidden])');
-    assert.equal(await page.textContent('#nosetup'), 'No channels set up — see default.toml on the server');
+    assert.equal(await page.textContent('#nosetup'), 'No buses set up — see default.toml on the server');
     await shot('no-channels');
     await hook('/fake/nochannels?back=1');
     await page.waitForSelector('#nosetup', { state: 'hidden' });

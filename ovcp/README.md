@@ -751,9 +751,9 @@ command letters, digits, `.,+-` and spaces only, so never markup or script); `NO
 picks its own. In the
 lane's JSON `color` and `icon` are there when set (left out otherwise, as `missing` is).
 
-**Groups** (#264): a channel is a group of lanes, with a name (`"name"` in its JSON). Lanes in the same group take turns: a higher
-one covers a lower one, as above. Groups play together: a goal song on 1-60 and a horn on 2-20 both sound. A sound effect is a
-lane as any other, in a group beside the music: one sound, with `LOOP ON`, so that the next press has it again. Game types,
+**Buses** (#264, #314): a channel is a group of lanes, with a name (`"name"` in its JSON); the screens call it a bus. Lanes in the same bus take
+turns: a higher one covers a lower one, as above. Buses play together: a goal song on 1-60 and a horn on 2-20 both sound. A sound effect is a
+lane as any other, in a bus beside the music: one sound, with `LOOP ON`, so that the next press has it again. Game types,
 sessions and states from before have `"pad": true` on their sound effects: they come in as such lanes, on the same channel.
 
 Names are 1 to 60 characters. Events, on topic STATE, when something changed:

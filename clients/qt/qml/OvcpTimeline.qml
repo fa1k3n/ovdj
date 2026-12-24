@@ -443,7 +443,7 @@ Item {
         x: t.drawer; width: parent.width - x
         clip: true
         contentHeight: col.height
-        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: t.tall; space: 5; top: 20
+        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: t.tall; space: 5; top: 32
                      lifted: t.lifted && !t.binned ? { addr: t.lifted.s.addr, dy: t.lifted.dy } : null }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -460,14 +460,15 @@ Item {
             id: col
             width: rows.width - (rows.contentHeight > rows.height + 1 ? 14 : 0)
             height: groups.now.height
-            Txt { objectName: "tl-rule"; visible: Ovcp.connected; height: 20; px: 13; color: Rink.mute; text: qsTr("Lanes in the same group take turns. Groups play together.") }
+            Txt { objectName: "tl-rule"; visible: Ovcp.connected; height: 26; px: 13; color: Rink.mute; text: qsTr("Lanes in the same bus take turns. Buses play together.") }
+            BusAdd { named: "tl"; anchors.right: parent.right; height: 26; visible: Ovcp.connected }
             Repeater {
                 model: Rows { of: OvcpViews.groups.length }
                 GroupHead { required property int index
-                    named: "tl"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                    named: "tl"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", music: true, lanes: [] })
                     y: groups.now.heads[index] || 0; width: col.width; lit: !!groups.landing && groups.landing.ch === group.ch
-                    adds: index ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
-                    onAdd: t.adds(group.ch, index ? qsTr("New sound") : qsTr("New lane")) }
+                    adds: !group.music ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
+                    onAdd: t.adds(group.ch, !group.music ? qsTr("New sound") : qsTr("New lane")) }
             }
             Repeater {
                 id: lanes

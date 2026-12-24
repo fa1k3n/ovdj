@@ -176,6 +176,24 @@
     </message>
 </context>
 <context>
+    <name>BusAdd</name>
+    <message>
+        <source>+ Add a bus</source>
+        <translation>+ Lägg till en buss</translation>
+    </message>
+    <message>
+        <source>Every bus of this server is shown. Another one is set up in default.toml.</source>
+        <translation>Alla bussar på servern visas. En till ställs in i default.toml.</translation>
+    </message>
+</context>
+<context>
+    <name>BusButton</name>
+    <message>
+        <source>Remove the bus %1</source>
+        <translation>Ta bort bussen %1</translation>
+    </message>
+</context>
+<context>
     <name>Controller</name>
     <message>
         <source>Play and stop</source>
@@ -700,12 +718,12 @@
         <translation>Stäng</translation>
     </message>
     <message>
-        <source>Lanes in the same group take turns. Groups play together.</source>
-        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
+        <source>Lanes in the same bus take turns. Buses play together.</source>
+        <translation>Spår i samma buss turas om. Bussar spelar tillsammans.</translation>
     </message>
     <message>
-        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Double-click a shortcut to set it up, drag it to move it, also to another group. Its songs are added in the Set list.</source>
-        <translation>En genväg som inte visas är inte med i Match eller på Stream Deck, men behåller sina låtar. Dubbelklicka på en genväg för att ställa in den, dra den för att flytta den, också till en annan grupp. Låtarna läggs till i låtlistan.</translation>
+        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Double-click a shortcut to set it up, drag it to move it, also to another bus. Its songs are added in the Set list.</source>
+        <translation>En genväg som inte visas är inte med i Match eller på Stream Deck, men behåller sina låtar. Dubbelklicka på en genväg för att ställa in den, dra den för att flytta den, också till en annan buss. Låtarna läggs till i låtlistan.</translation>
     </message>
     <message>
         <source>Shown</source>
@@ -1704,8 +1722,8 @@
         <translation>Ändra spår</translation>
     </message>
     <message>
-        <source>No channels set up: see default.toml on the server</source>
-        <translation>Inga kanaler är inställda: se default.toml på servern</translation>
+        <source>No buses set up: see default.toml on the server</source>
+        <translation>Inga bussar är inställda: se default.toml på servern</translation>
     </message>
     <message>
         <source>Add lane</source>
@@ -1714,6 +1732,18 @@
     <message>
         <source>Remove shortcut</source>
         <translation>Ta bort genvägen</translation>
+    </message>
+    <message>
+        <source>%1 has a lane: move or remove it first</source>
+        <translation>%1 har ett spår: flytta eller ta bort det först</translation>
+    </message>
+    <message>
+        <source>%1 has %2 lanes: move or remove them first</source>
+        <translation>%1 har %2 spår: flytta eller ta bort dem först</translation>
+    </message>
+    <message>
+        <source>%1 is the only bus: it stays</source>
+        <translation>%1 är den enda bussen: den blir kvar</translation>
     </message>
     <message>
         <source>Name</source>
@@ -2008,10 +2038,6 @@
         <translation>Tidslinje</translation>
     </message>
     <message>
-        <source>Lanes in the same group take turns. Groups play together.</source>
-        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
-    </message>
-    <message>
         <source>+ Add a sound effect</source>
         <translation>+ Ny ljudeffekt</translation>
     </message>
@@ -2038,6 +2064,10 @@
     <message>
         <source>+ Add a lane</source>
         <translation>+ Nytt spår</translation>
+    </message>
+    <message>
+        <source>Lanes in the same bus take turns. Buses play together.</source>
+        <translation>Spår i samma buss turas om. Bussar spelar tillsammans.</translation>
     </message>
     <message>
         <source>New lane</source>
@@ -2515,8 +2545,12 @@
         <translation>Hörs på</translation>
     </message>
     <message>
-        <source>Channel %1</source>
-        <translation>Kanal %1</translation>
+        <source>Bus %1</source>
+        <translation>Buss %1</translation>
+    </message>
+    <message>
+        <source>You hear what bus %1 plays in the arena, about a tenth of a second late.</source>
+        <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
         <source>Hold to try</source>
@@ -2573,10 +2607,6 @@
     <message>
         <source>The server mixes the headphones and sends them here, about a tenth of a second late.</source>
         <translation>Servern mixar hörlurarna och skickar dem hit, ungefär en tiondels sekund efter.</translation>
-    </message>
-    <message>
-        <source>You hear what channel %1 plays in the arena, about a tenth of a second late.</source>
-        <translation>Du hör det kanal %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
         <source>Spotify is not sent: its rules do not allow it.</source>
@@ -2892,6 +2922,10 @@
         <translation>Nära det som är valt</translation>
     </message>
     <message>
+        <source>Lanes in the same bus take turns. Buses play together.</source>
+        <translation>Spår i samma buss turas om. Bussar spelar tillsammans.</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Namn</translation>
     </message>
@@ -2914,10 +2948,6 @@
     <message>
         <source>Runs by itself</source>
         <translation>Går av sig själv</translation>
-    </message>
-    <message>
-        <source>Lanes in the same group take turns. Groups play together.</source>
-        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
     </message>
     <message>
         <source>+ Add a sound effect</source>
@@ -4328,8 +4358,8 @@
         <translation>Inget att skicka</translation>
     </message>
     <message>
-        <source>Channel %1</source>
-        <translation>Kanal %1</translation>
+        <source>Bus %1</source>
+        <translation>Buss %1</translation>
     </message>
     <message>
         <source>GOALIES</source>
@@ -4464,8 +4494,8 @@
         <translation>Paus %1.</translation>
     </message>
     <message>
-        <source>No channels set up — see default.toml on the server</source>
-        <translation>Inga kanaler är inställda — se default.toml på servern</translation>
+        <source>No buses set up — see default.toml on the server</source>
+        <translation>Inga bussar är inställda – se default.toml på servern</translation>
     </message>
     <message>
         <source>No shortcuts set up yet</source>

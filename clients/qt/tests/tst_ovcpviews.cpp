@@ -381,7 +381,7 @@ private slots:
         // the groups (#264)
         QCOMPARE(views->groups().size(), 2);
         QCOMPARE(views->groups()[0].toMap().value("lanes").toStringList(), QStringList({"1-60", "1-20"}));
-        QCOMPARE(views->groups()[1].toMap().value("name").toString(), "Channel 2");
+        QCOMPARE(views->groups()[1].toMap().value("name").toString(), "Bus 2");
         QVERIFY(views->playing());
         QCOMPARE(views->session().value("name").toString(), "Saturday");
         QCOMPARE(views->teams().value("home").toString(), "Norrtuna HC");
@@ -871,6 +871,44 @@ private slots:
         const QJsonObject own = readFile(path).value("client").toObject();
         QCOMPARE(own.value("deck").toObject().value("later").toInt(), 1);
         QCOMPARE(QJsonDocument(own.value("pads").toArray()).toJson(QJsonDocument::Compact), R"([{"lane":"1-60"},{"lane":"1-20"},{"lane":"2-20"}])");
+    }
+
+    // DC-124: the buses shown are the preset's; one with lanes stays, and so does the last.
+    void theBusesShown() {
+        QCOMPARE(views->groups().size(), 2);
+        QVERIFY(views->busesLeft().isEmpty());
+        QSignalSpy told(types, &OvcpGameTypes::toast);
+        types->removeBus(2);
+        QCOMPARE(told.takeLast()[0].toString(), "Bus 2 has a lane: move or remove it first");
+        QCOMPARE(views->groups().size(), 2);
+        const QString path = writeFile("one.json", R"({"format":"rinkdj-game-type","version":1,"name":"One","lanes":[{"lane":"1-20","name":"Break music"}],"client":{"buses":[1]}})");
+        types->loadFile(path);
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+        types->confirm();
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+        QTest::qWait(600); // settled
+        // it has a lane yet: shown all the same
+        QCOMPARE(views->groups().size(), 2);
+        QJsonObject two = fake->channels["2"].toObject();
+        two["layers"] = QJsonObject();
+        fake->channels["2"] = two;
+        push("LANE", R"({"seq":2,"layer":"2-20","removed":true})");
+        QVERIFY(QTest::qWaitFor([&] { return views->groups().size() == 1; }, 2000));
+        QCOMPARE(views->busesLeft(), QVariantList({QVariantMap{{"ch", 2}, {"name", "Bus 2"}}}));
+        QTest::qWait(600);
+        types->save();
+        QTest::qWait(300);
+        QVERIFY(!types->dirty());
+        types->removeBus(1);
+        QVERIFY(told.takeLast()[0].toString().startsWith("Bus 1 has "));
+        types->addBus(2);
+        QCOMPARE(views->groups().size(), 2);
+        QVERIFY(views->busesLeft().isEmpty());
+        QVERIFY(types->dirty());
+        types->removeBus(2);
+        QCOMPARE(views->groups().size(), 1);
+        QVERIFY(!types->dirty()); // as it was saved
+        QCOMPARE(readFile(path).value("client").toObject().value("buses").toArray(), QJsonArray({1}));
     }
 
     // DC-106: In-game's blocks are the preset's: they come with it, stay over a restart, and moving one is a change to save.

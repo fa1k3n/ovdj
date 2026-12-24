@@ -86,6 +86,10 @@ void OvcpGameTypes::applyClient(const QJsonObject &client) {
             hidden << addr;
     }
     m_game->setPadView(order, hidden);
+    QList<int> buses;
+    for (const QJsonValue &v : client.value("buses").toArray())
+        buses << v.toInt();
+    m_game->setBuses(buses);
     m_draft.clear();
     placeAgain();
 }
@@ -233,6 +237,8 @@ QString OvcpGameTypes::mark() const {
     // this app's own, only when there is any: a preset from before is not changed by that
     if (const QJsonObject placed = m_own.value("ingame").toObject(); !placed.isEmpty())
         all << QJsonObject{{"ingame", placed}};
+    if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
+        all << QJsonObject{{"buses", buses}};
     if (const QJsonObject deck = deckPart(); !deck.value("keys").toObject().isEmpty())
         all << QJsonObject{{"deck", deck}};
     return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(all).toJson(QJsonDocument::Compact), QCryptographicHash::Sha1).toHex());
@@ -606,7 +612,7 @@ void OvcpGameTypes::addLane(int ch, const QVariantMap &look) {
     const QList<Group> all = groups(m_game->channels());
     const QString addr = newLane(m_game->channels(), ch);
     if (addr.isEmpty()) {
-        emit toast(tr("No channels set up: see default.toml on the server"));
+        emit toast(tr("No buses set up: see default.toml on the server"));
         return;
     }
     // beside the music: a sound effect, one sound that every press has (#264)
@@ -623,6 +629,48 @@ void OvcpGameTypes::addLane(int ch, const QVariantMap &look) {
 }
 
 void OvcpGameTypes::removePad(const QString &addr) { send("LANE REMOVE " + addr, tr("Remove shortcut")); }
+
+void OvcpGameTypes::setBuses(QList<int> shown) {
+    std::sort(shown.begin(), shown.end());
+    // all of them is what a game type that says nothing has
+    if (shown.size() == groups(m_game->channels()).size())
+        shown.clear();
+    QJsonArray buses;
+    for (const int ch : std::as_const(shown))
+        buses << ch;
+    if (buses.isEmpty())
+        m_own.remove("buses");
+    else
+        m_own["buses"] = buses;
+    m_game->setBuses(shown);
+    keep();
+    check();
+}
+
+void OvcpGameTypes::addBus(int ch) {
+    QList<int> shown;
+    for (const Group &g : groups(m_game->channels()))
+        if (g.ch == ch || m_game->showsBus(g.ch))
+            shown << g.ch;
+    setBuses(shown);
+}
+
+void OvcpGameTypes::removeBus(int ch) {
+    QList<int> shown;
+    QString name;
+    for (const Group &g : groups(m_game->channels())) {
+        if (g.ch == ch)
+            name = g.name;
+        else if (m_game->showsBus(g.ch))
+            shown << g.ch;
+    }
+    if (const qsizetype n = laneOrder(ch).size())
+        emit toast(n == 1 ? tr("%1 has a lane: move or remove it first").arg(name) : tr("%1 has %2 lanes: move or remove them first").arg(name).arg(n));
+    else if (shown.isEmpty())
+        emit toast(tr("%1 is the only bus: it stays").arg(name));
+    else
+        setBuses(shown);
+}
 
 void OvcpGameTypes::rename(const QString &addr, const QString &name) {
     if (!name.trimmed().isEmpty())

@@ -186,17 +186,23 @@ void OvcpViews::build() {
                            {"mixes", mixes},
                            {"songs", songs}};
     }
-    QVariantList groups;
-    for (const Group &g : OvcpRules::groups(m_game->channels())) {
+    QVariantList groups, left;
+    const QList<Group> all = OvcpRules::groups(m_game->channels());
+    for (const Group &g : all) {
+        if (!m_game->showsBus(g.ch)) {
+            left << QVariantMap{{"ch", g.ch}, {"name", g.name}};
+            continue;
+        }
         QStringList of;
         for (const QVariant &l : std::as_const(out))
             if (l.toMap().value("ch").toInt() == g.ch)
                 of << l.toMap().value("addr").toString();
-        groups << QVariantMap{{"ch", g.ch}, {"name", g.name}, {"lanes", of}};
+        groups << QVariantMap{{"ch", g.ch}, {"name", g.name}, {"music", g.ch == all.first().ch}, {"lanes", of}};
     }
     // the lanes first: a group never names one that is not there
-    const bool other = groups != m_groups;
+    const bool other = groups != m_groups || left != m_busesLeft;
     m_groups = groups;
+    m_busesLeft = left;
     if (out != m_lanes) {
         m_lanes = out;
         emit lanesChanged();
