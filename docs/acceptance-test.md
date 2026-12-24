@@ -14,7 +14,7 @@ a phone or a tablet.
 - The words in bold are the words on the screen.
 - "OVCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `4ee6ba7` (2026-12-23).
+The steps are written for main at `4062fe8` (2026-12-24).
 
 ## 1. Prepare once
 
