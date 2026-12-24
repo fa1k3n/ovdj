@@ -13,6 +13,8 @@ A Fader And A Mute For Each Bus
     Text Should Be    mixer-2-name    Effects
     Text Should Be    mixer-1-level    100 %
     Should Not Be Visible    ovcp-nav-muted
+    # no headphones: PFL does nothing
+    Text Should Be    mixer-1-pfl    dead
     # a touch beside the knob moves nothing
     Click    mixer-1-fader
     Keyword Should Keep Succeeding    0.5s    Text Should Be    mixer-1-level    100 %

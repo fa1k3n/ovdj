@@ -229,6 +229,8 @@ public:
     bool holdListening(bool down);
     /// A lane in the headphones, before its fader (`MIXER ch-layer PFL`).
     Q_INVOKABLE void setPfl(const QString &addr, bool on);
+    /// Every lane of a bus (`MIXER ch PFL`, #322).
+    Q_INVOKABLE void setBusPfl(int ch, bool on);
     /// Their level, and how much of the arena is in them, 0 to 1. Sent at most every 50 ms while a slider moves.
     /// A bus's fader, or the master's (`ch` 0), 0 to 1. Sent at most every 50 ms while it moves.
     Q_INVOKABLE void setFader(int ch, double x);

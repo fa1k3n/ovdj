@@ -64,6 +64,7 @@ class OvdjDesktop:
         self.ovcp_port = None
         self.host = "127.0.0.1"
         self.headphones = False
+        self.buses = []
 
     # ---------- the OVCP server ----------
 
@@ -129,6 +130,7 @@ class OvdjDesktop:
         self.stop_ovcp_server()
         self.ovcp_port = None
         self.headphones = False
+        self.buses = []
         self.tmp = f"{self.home}/{name}"
         os.makedirs(f"{self.home}/sticks", exist_ok=True)
         if not os.path.exists(self.tmp):
@@ -138,6 +140,11 @@ class OvdjDesktop:
     @keyword
     def rename_file(self, was, now):
         os.rename(was, now)
+
+    @keyword
+    def give_the_venue_more_buses(self, *names):
+        """The server started next has these buses after Music and Effects (#322)."""
+        self.buses = list(names)
 
     @keyword
     def give_the_venue_headphones(self):
@@ -200,6 +207,8 @@ class OvdjDesktop:
             out = "alsa_output.ovdj-desktop-test-none" if self.headphones in ("desks", "arena") else "default"
             one = 'outputs = [{ network = "desks" }]' if self.headphones == "arena" else f'output = "{out}"'
             f.write(f'[[channel]]\nid = 1\nname = "Music"\n{one}\n\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{out}"\n')
+            for i, name in enumerate(self.buses, 3):
+                f.write(f'\n[[channel]]\nid = {i}\nname = "{name}"\noutput = "{out}"\n')
             if self.headphones == "desks":
                 f.write('\n[pfl]\noutputs = [{ network = "desks" }]\n')
             elif self.headphones and self.headphones != "arena":

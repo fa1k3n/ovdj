@@ -388,20 +388,23 @@ As on a mixing desk: PFL ("pre-fade listen") is a bus of its own, beside the cha
   cover, the duck and the master volume do not. Several lanes may be on at once. A crossfade between two songs of one lane that
   starts by itself is heard as it is: it is one sound. Without an output of the arena's, a lane has no sound to listen to.
   `101 MIXER {"channel":1,"layer":"1-60","property":"PFL","on":true}`.
+- `MIXER ch PFL ON|OFF` (#322): the whole channel, as a strip of a mixer has it: every lane it has or gets is in the headphones,
+  before the lanes' faders, the channel's fader and its `MUTE`: a muted channel is heard there. The lanes' own PFL stays as it is.
+  `101 MIXER {"channel":1,"property":"PFL","on":true}`.
 - `PLAY PFL clip [SEEK ms] [LENGTH ms] [LANE ch-layer]`: a song on the bus's own player, apart from the lanes. `LANE` lends that
   lane's start and end points for the song, its volume and its channel's `LOUDNESS`; without it the song's own points
   (`POINTS`) count. Nothing goes to Played. A new one takes the place of the last. In events the player is `"layer":"PFL"`.
 - The player takes a short list too, for a transition: `LOADBG PFL clip SEEK ms LENGTH ms`, `LOADBG PFL clip AUTO MIX ms`, then
   `PLAY PFL`. `STOP`, `PAUSE`, `RESUME` and `CALL` take `PFL` as a lane.
-- `CLEAR PFL`: silence. The player is empty, and PFL goes off on every lane.
+- `CLEAR PFL`: silence. The player is empty, and PFL goes off on every lane and channel.
 - `MIXER PFL BLEND 0.5` mixes in what the arena hears (0: nothing of it, 1: only it), and `MIXER PFL MASTERVOLUME` is the
-  headphones' level. Both are kept over a restart; which lanes have PFL on is not. Lanes and blend come about 60 ms after the arena.
+  headphones' level. Both are kept over a restart; which lanes and channels have PFL on is not. Lanes and blend come about 60 ms after the arena.
 - `MIXER PFL OUTPUT …` and `MIXER PFL TEST`: as a channel's.
 - **Refused with the reason** when there is no `[pfl]`, or nobody can hear it (every output muted or away, no desk listening):
   `403 PLAY ERROR nobody hears the headphones: …`. Nothing goes to the arena instead. When that happens while something is
   listened to, it ends, with a `WARNING`; the arena is not touched.
 - A Spotify song plays there only while the arena has none, and ends when the arena starts one. It is never sent to a desk.
-- The state in `SUBSCRIBE` and `INFO` has `"pfl":{"mastervolume":1.0,"blend":0.0,"lanes":["1-20"],"player":{…},"output":{…},"outputs":[…]}`,
+- The state in `SUBSCRIBE` and `INFO` has `"pfl":{"mastervolume":1.0,"blend":0.0,"lanes":["1-20"],"channels":[1],"player":{…},"output":{…},"outputs":[…]}`,
   the player as a lane's JSON; `INFO PFL` gives it alone. No `[pfl]`: no key. No session or game type holds any of it, and
   `SPECTRUM` (the loudness meter) is the arena's.
 

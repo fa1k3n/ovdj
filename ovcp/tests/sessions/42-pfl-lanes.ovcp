@@ -37,8 +37,6 @@ sound PFL 1 ok
 <~ {"foreground":{"clip":"pause/organ","paused":false},"auto":true}
 > MIXER 1-99 PFL ON
 < 401 MIXER ERROR
-> MIXER 1 PFL ON
-< 401 MIXER ERROR
 > MIXER 1-20 PFL MAYBE
 < 403 MIXER ERROR
 # A lane that goes takes its PFL with it.

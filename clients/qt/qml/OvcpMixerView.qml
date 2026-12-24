@@ -1,7 +1,9 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Ovdj.Core
 
-// The mixer (#322), as a desk: a strip for each bus shown, side by side, and the master at the right. A page of its own, or a window
+// The mixer (#322), as a desk: a strip for each bus shown, side by side, and the master locked at the right: many buses scroll
+// sideways, and it never does. A page of its own, or a window
 // of its own for a second screen (`apart`); while it is there (`elsewhere`), the page says so.
 Item {
     id: v
@@ -17,11 +19,14 @@ Item {
     Flickable {
         id: buses
         visible: !v.elsewhere
-        y: 50; height: parent.height - y; width: Math.min(contentWidth, parent.width - 150 - 28)
+        objectName: "mixer-buses"
+        readonly property bool more: contentWidth > width + 1
+        y: 50; height: parent.height - y; width: parent.width - master.width - 29
         contentWidth: row.width; clip: true; boundsBehavior: Flickable.StopAtBounds; flickableDirection: Flickable.HorizontalFlick
+        ScrollBar.horizontal: ScrollBar { objectName: "mixer-scroll"; policy: buses.more ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         Row {
             id: row
-            height: parent.height; spacing: 14
+            height: buses.height - (buses.more ? 16 : 0); spacing: 14
             Repeater {
                 model: Rows { of: v.mix.strips.length }
                 MixerStrip {
@@ -32,9 +37,11 @@ Item {
             }
         }
     }
+    Rectangle { visible: !v.elsewhere; x: master.x - 15; y: buses.y; width: 1; height: buses.height; color: Rink.line }
     MixerStrip {
+        id: master
         visible: !v.elsewhere
-        x: buses.width + 28; y: buses.y; height: buses.height
+        anchors.right: parent.right; y: buses.y; height: row.height
         name: qsTr("Master"); level: v.mix.masters ? v.mix.master : 1; can: v.mix.masters
         hears: v.mix.strips.map(s => s.ch); unmeasured: v.mix.strips.some(s => s.unmeasured)
     }
