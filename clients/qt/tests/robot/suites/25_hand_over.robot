@@ -27,6 +27,12 @@ The Dialog Says
     IF    $text not in $now    Click    lane-cancel
     Should Contain    ${now}    ${text}
 
+The Chip Is Break Music's
+    [Arguments]    ${chip}
+    Item Property Should Be    ${chip}    text    Break music
+    Item Property Should Be    ${chip}    icon    pause
+    Item Property Should Be    ${chip}    look    violet
+
 *** Test Cases ***
 Without A Hand-Over The Button Is Gray
     [Tags]    DC-97
@@ -69,8 +75,12 @@ A Shortcut Is Set Up To Go Over To Another And To Start A Sound Effect
 One Press Starts Both And Hand Over Goes Over
     [Tags]    DC-97    DC-98
     Go To    in-game
-    Text Should Be    ovcp-pad-then-1-60    Break music
+    # the chip is on the shortcut that plays, and on no other (#330)
+    Should Not Be Visible    ovcp-pad-then-1-60
     Click    ovcp-pad-1-60
+    Text Should Be    ovcp-pad-then-1-60    Break music
+    The Chip Is Break Music's    ovcp-pad-then-1-60
+    The Chip Is Break Music's    ovcp-handover-to
     Text Should Contain    ovcp-pad-state-1-60    PLAYING
     Text Should Be    ovcp-pad-state-1-20    NEXT
     OVCP Log Should Contain    101 PLAY
@@ -92,16 +102,63 @@ The Set List Shows Where A Lane Goes Over To
     Go To    planning
     Should Be Visible    plan-1-60-then
     Text Should Be    plan-1-60-then    Break music
+    The Chip Is Break Music's    plan-1-60-then
     Should Not Be Visible    plan-1-50-then
     Take Screenshot    hand-over-setlist
     # AUTO does not make it play its own next song: the other one comes
     The Box Gets    LANE SET 1-60 AUTO ON
     Item Property Should Be    plan-1-60-auto    on    true
+    # the switch has two states: where the lane goes over to is the chip's to say (#330)
+    Item Property Should Be    plan-1-60-auto    says    Plays on by itself
     Click    plan-view-timeline
     Text Should Be    tl-1-60-then    Break music
+    The Chip Is Break Music's    tl-1-60-then
     Text Should Be    tl-1-60-gap-0    Waits for the next press
     The Box Gets    LANE SET 1-60 AUTO OFF
     Item Property Should Be    tl-1-60-auto    on    false
+    Item Property Should Be    tl-1-60-auto    says    Each song waits for a press
+    Click    plan-view-covers
+
+A Click On The Chip Opens The Settings Of The Hand-Over
+    [Tags]    DC-99
+    Click    plan-1-60-then
+    Item Property Should Be    hand-then-1-20    kind    acc
+    Item Property Should Be    hand-n-4000    kind    acc
+    # what a press also starts is the dialog's
+    Should Not Be Visible    hand-with-2-20
+    Take Screenshot    hand-over-chip-covers
+    Click    hand-n-8000
+    OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 MIX 8000
+    Item Property Should Be    hand-n-8000    kind    acc
+    Click    hand-then-1-50
+    OVCP Log Should Contain    → LANE SET 1-60 THEN 1-50 MIX 8000
+    Text Should Be    plan-1-60-then    Away goal
+    Click    hand-then-1-20
+    Text Should Be    plan-1-60-then    Break music
+    Click    hand-done
+    Should Not Be Visible    hand-done
+
+The Chip Stays In Sight On A Long Lane And Is Removed From There
+    [Tags]    DC-99
+    Click    plan-view-timeline
+    FOR    ${i}    IN RANGE    6
+        The Box Gets    LOADBG 1-60 pause/organ-loop
+    END
+    Item Property Should Be    tl-1-60-then    floats    true
+    Take Screenshot    hand-over-chip-long
+    Click    tl-1-60-then
+    Item Property Should Be    hand-then-1-20    kind    acc
+    Take Screenshot    hand-over-chip-timeline
+    # Esc closes it and nothing else
+    Press Key    Escape
+    Should Not Be Visible    hand-done
+    Click    tl-1-60-then
+    Click    hand-remove
+    OVCP Log Should Contain    → LANE SET 1-60 THEN OFF
+    Should Not Be Visible    tl-1-60-then
+    Should Not Be Visible    hand-done
+    The Box Gets    LANE SET 1-60 THEN 1-20 MIX 4000
+    Should Be Visible    tl-1-60-then
     Click    plan-view-covers
 
 The Deck Has A Key For It And Its Editor Lists The Lanes

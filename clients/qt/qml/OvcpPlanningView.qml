@@ -297,7 +297,7 @@ Item {
         active: v.byTime
         anchors.bottomMargin: foot.height + 10
         z: 1 // its bin stands over the buttons at the bottom
-        sourceComponent: OvcpTimeline { onThrown: addr => v.remove(addr); onAdds: (ch, name) => setup.openNew(ch, name); onAsked: (addr, p) => menu.openAt(addr, mapToItem(v, p.x, p.y)); player: deck; under: foot.height + 10; inset: back.x + back.width + 12; drawer: library.visible ? library.width + 12 : 0 }
+        sourceComponent: OvcpTimeline { onThrown: addr => v.remove(addr); onAdds: (ch, name) => setup.openNew(ch, name); onAsked: (addr, p) => menu.openAt(addr, mapToItem(v, p.x, p.y)); onHanded: (addr, chip) => handing.openAt(addr, chip); player: deck; under: foot.height + 10; inset: back.x + back.width + 12; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {
@@ -421,8 +421,7 @@ Item {
                         visible: v.naming !== lane.s.addr
                         x: 16; width: 126; anchors.verticalCenter: parent.verticalCenter; spacing: dense ? 0 : 1
                         readonly property bool dense: !!lane.s.sounds && v.laneH < 88 // a line more in a low lane
-                        Txt { width: parent.width - (hands.visible ? 28 : 20); text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong
-                              LaneThen { id: hands; objectName: "plan-" + lane.s.addr + "-then"; then: lane.s.then; bare: true; x: parent.width + 3; anchors.verticalCenter: parent.verticalCenter } }
+                        Txt { width: parent.width - 20; text: lane.s.name; px: parent.dense ? 16 : 17; font.weight: Font.Bold; color: Rink.strong }
                         PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; most: 131
                                       readonly property string rest: (OvcpGame.tick, lane.s, OvcpViews.laneLeft(lane.s.addr))
                                       text: (lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "")
@@ -451,7 +450,7 @@ Item {
                         objectName: "plan-" + lane.s.addr + "-strip"
                         x: 149; width: parent.width - x - 6; height: parent.height
                         clip: true
-                        contentWidth: line.width + 24 + (lane.same ? 0 : lane.room)
+                        contentWidth: line.width + 24 + (hands.text ? hands.width + 12 : 0) + (lane.same ? 0 : lane.room)
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
@@ -480,7 +479,7 @@ Item {
                             onPlaced: (ch, at) => GameTypes.placeLane(lane.s.addr, ch, at)
                             onThrown: v.remove(lane.s.addr)
                         }
-                        Txt { visible: lane.s.mixes.length === 0 && !lane.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
+                        Txt { id: hint; visible: lane.s.mixes.length === 0 && !lane.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Row {
                             id: line
                             x: 12; height: parent.height; spacing: 12
@@ -543,6 +542,17 @@ Item {
                             border.width: 2; border.color: lane.tint
                         }
                     }
+                    // where it goes over to, after its last song; in sight at the strip's edge when that is not (#330)
+                    LaneThen {
+                        id: hands
+                        objectName: "plan-" + lane.s.addr + "-then"
+                        readonly property real end: (lane.s.mixes.length ? line.x + line.width : hint.x + hint.implicitWidth) + 12 - strip.contentX
+                        readonly property real last: strip.width - width - 8
+                        then: lane.s.then || ({}); opens: true; floats: end > last
+                        visible: text !== "" && !lane.aimed
+                        x: strip.x + Math.min(end, last); anchors.verticalCenter: parent.verticalCenter
+                        onClicked: handing.openAt(lane.s.addr, hands)
+                    }
                 }
             }
         }
@@ -594,6 +604,7 @@ Item {
 
     LaneRemove { id: going; anchors.fill: parent; z: 200; onClosed: v.forceActiveFocus() }
     LaneDialog { id: setup; anchors.fill: parent; z: 200; onClosed: v.forceActiveFocus() }
+    HandOverPop { id: handing }
     LaneMenu { id: menu; onEdit: addr => setup.openEdit(addr); onRemove: addr => v.remove(addr)
                onRename: addr => { const l = v.pads.find(x => x.addr === addr); if (!v.byTime) v.rename(addr, l.name); else { line.item.written = l.name; line.item.naming = addr } } }
 }

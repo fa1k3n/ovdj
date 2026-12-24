@@ -119,8 +119,8 @@ LaneView laneView(const QJsonObject &lane);
 struct HandOver {
     /// Empty without a hand-over.
     QString addr, to;
-    /// The other lane's name.
-    QString name;
+    /// The other lane's name, icon and colour.
+    QString name, icon, color;
     /// It is set to go over on the beat, and whether it will: two songs that do not fit cross over as any other.
     bool beat = false, onBeat = false;
     /// How long: beats, or ms.

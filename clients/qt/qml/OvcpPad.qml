@@ -16,6 +16,8 @@ OvcpPress {
     required property string icon
     required property string color
     required property string then
+    required property string thenIcon
+    required property string thenColor
     required property bool beat
     required property bool next
     objectName: "ovcp-pad-" + addr
@@ -102,14 +104,14 @@ OvcpPress {
         OvcpIcon { anchors.centerIn: parent; size: 17; stroke: 2; name: "headphones"; color: OvcpLook.onpfl }
     }
 
-    // what it goes over to (#220): beside its name where the pad is wide, else under it
+    // what it goes over to, while it plays (#220, #330): beside its name where the pad is wide, else under it
     LaneThen {
         id: goes
         objectName: "ovcp-pad-then-" + pad.addr
         readonly property bool beside: pad.width > 380
         z: 10
-        visible: pad.then !== "" && (beside || !inside.low)
-        then: ({name: pad.then, onBeat: pad.beat}); most: beside ? 170 : pad.width - 60
+        visible: pad.playing && pad.then !== "" && (beside || !inside.low)
+        then: ({name: pad.then, onBeat: pad.beat, icon: pad.thenIcon, color: pad.thenColor}); most: beside ? 190 : pad.width - 60
         anchors.bottom: parent.bottom; anchors.bottomMargin: 8
         x: beside ? pad.width - width - 12 - (ear.visible ? ear.width + 6 : 0) : 10
     }

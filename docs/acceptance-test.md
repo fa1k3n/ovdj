@@ -778,14 +778,16 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
    hand-over set". Press **Stop music**.
 2. In **Game type**, double-click **Home goal**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen, and
    **Fade to its next song** is gone. Press **Save**. → The row of Home goal has an arrow and "Break music".
-3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Hand over says "To
-   Break music, a crossfade".
+3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Home goal has a chip with
+   an arrow and Break music's icon, name and colour; no other shortcut has one. Hand over has the same chip, and "A crossfade".
 4. After 10 more seconds, press **Hand over**. → The goal song fades out over 4 seconds while the break music fades in. It goes on
    where it was.
 5. Press **Stop music**. Give the next goal song an end after 15 seconds (A15). Press **Home goal** and wait. → Near its end it
    goes over to the break music by itself.
-6. In **Set list**, look at the lane **Home goal**, in the covers and in the timeline. → A small arrow beside its name. Hold the
-   mouse over it. → "To Break music, a crossfade".
+6. In **Set list**, look at the lane **Home goal**, in the covers and in the timeline. → After its last song is the chip **→ Break
+   music**. Hold the mouse over it. → "To Break music, a crossfade". Zoom in until the last song is out of sight. → The chip stays at
+   the right edge, and the song is not seen through it. Click it. → Its settings open. Choose **8 s**, then **Remove the
+   hand-over**. → The chip is gone. Set it again as in step 2.
 7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → Hand over is gray and says "Break music has
    no song to play". The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
    **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A screen that starts later shows the last one again.
@@ -804,14 +806,14 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 2. In **Game type**, double-click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
    press **Save**. Double-click it again. → "The
    songs that are next: on the beat". If it says "a crossfade" and why, try two others.
-3. Press **Home goal** in **In-game**. → Hand over says "To Break music, on the beat", with the sign of a beat. After 15 seconds,
+3. Press **Home goal** in **In-game**. → Hand over has the chip of Break music and says "On the beat", with the sign of a beat. After 15 seconds,
    press **Hand over**. → The break song comes in on a beat. For 8 beats you hear both, and their beats fall together, like one
    drummer. No beat is doubled.
 4. Listen to the break song after that. → Its pitch is right the whole time, not higher or lower. It goes back to its own tempo
    without a jump.
 5. Do it again and let the goal song come to its end by itself. → It goes over on the beat, and starts on a bar.
 6. Try three more pairs. Write down the songs, and those where the beats do not fall together.
-7. Put a break song next that is much faster or slower, and press **Home goal**. → Hand over says "a crossfade: tempos too far
+7. Put a break song next that is much faster or slower, and press **Home goal**. → Hand over says "A crossfade: tempos too far
    apart". Press it. → An ordinary crossfade.
 8. Choose **Nothing** under **Goes over to**, and save.
 

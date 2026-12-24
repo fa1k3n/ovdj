@@ -7,6 +7,7 @@ Column {
     id: h
     property string addr
     property string named
+    property bool brief: false // from a chip (#330): the hand-over alone, which has a button of its own to remove it
     readonly property var pad: OvcpViews.lanes.find(l => l.addr === addr) || null
     /// {then, with} of a dialog that is not saved yet (#313): changes are told by `edited`, not sent.
     property var draft: null
@@ -34,14 +35,14 @@ Column {
 
     component Head: Txt { px: 12; color: Rink.mute }
 
-    Head { text: qsTr("Goes over to") }
+    Head { width: parent.width; text: h.brief && h.pad ? qsTr("When a song of %1 ends, it goes over to").arg(h.pad.name) : qsTr("Goes over to") }
     Flow {
         width: parent.width; spacing: 6
-        Btn { objectName: h.named + "-then-none"; height: 30; size: 13; text: qsTr("Nothing"); kind: h.then ? "" : "acc"; onClicked: h.setThen("", 0, false) }
+        Btn { objectName: h.named + "-then-none"; visible: !h.brief; height: 30; size: 13; text: qsTr("Nothing"); kind: h.then ? "" : "acc"; onClicked: h.setThen("", 0, false) }
         Repeater {
             model: h.goals
             Btn { required property var modelData
-                  objectName: h.named + "-then-" + modelData.addr; height: 30; size: 13; text: modelData.name
+                  objectName: h.named + "-then-" + modelData.addr; height: 30; size: 13; text: modelData.name; mark: modelData.icon || "music"; tint: Rink.lane(modelData.color)
                   kind: h.then && h.then.to === modelData.addr ? "acc" : ""; onClicked: h.go(modelData.addr) }
         }
     }
@@ -65,8 +66,9 @@ Column {
           text: !h.then ? "" : (!h.known ? (h.then.beat ? qsTr("When it is saved, it says how the songs that are next will meet. ") : "") : !h.kept.can ? h.kept.says + ". " : h.kept.beat ? qsTr("The songs that are next: %1. ").arg(h.kept.how) : "")
                 + qsTr("It goes over at the end of the song, or when you press Hand over.") }
 
-    Head { text: qsTr("A press also starts") }
+    Head { visible: !h.brief; text: qsTr("A press also starts") }
     Flow {
+        visible: !h.brief
         width: parent.width; spacing: 6
         Repeater {
             // the one it goes over to is only made ready

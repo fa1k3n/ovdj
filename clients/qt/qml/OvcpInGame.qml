@@ -265,10 +265,13 @@ Rectangle {
                     Rectangle { anchors.fill: parent; radius: 13; color: over.h.can ? OvcpLook.annBottom : OvcpLook.panel; border.color: over.h.can ? OvcpLook.acc : OvcpLook.line; border.width: 1.5 }
                     Column {
                         anchors.centerIn: parent; spacing: 2; opacity: over.h.can ? 1 : .5
-                        Row { spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
+                        Row { id: overRow; spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
                             OvcpIcon { objectName: "ovcp-handover-icon"; name: over.h.onBeat ? "beat" : "handover"; size: 23; color: OvcpLook.text; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: qsTr("Hand over"); color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 20; font.weight: Font.Bold } }
-                        Text { visible: over.height >= 50; text: over.text; textFormat: Text.PlainText; color: over.h.can ? OvcpLook.annsub : OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 14
+                            Text { id: overName; text: qsTr("Hand over"); color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 20; font.weight: Font.Bold }
+                            // to which, as on the shortcut that plays (#330); without room for it the line under says it
+                            LaneThen { id: overTo; objectName: "ovcp-handover-to"; height: 26; most: over.width - overName.width - 23 - 2 * 11 - 20; anchors.verticalCenter: parent.verticalCenter
+                                       visible: over.h.can && most >= 100; then: ({name: over.h.to, icon: over.h.icon, color: over.h.color}) } }
+                        Text { visible: over.height >= 50; text: overTo.visible ? over.h.how.charAt(0).toUpperCase() + over.h.how.slice(1) : over.text; textFormat: Text.PlainText; color: over.h.can ? OvcpLook.annsub : OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 14
                                width: over.width - 20; wrapMode: Text.WordWrap; maximumLineCount: 2; lineHeight: .9; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; anchors.horizontalCenter: parent.horizontalCenter }
                     }
                 }

@@ -1,0 +1,63 @@
+<!DOCTYPE html><meta charset="utf-8"><title>#330: the hand-over as a chip</title>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/ovcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#0d1f26;--panel:#12282f;--panel2:#173a40;--line:#2a4a53;--strong:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4}
+*{box-sizing:border-box;margin:0}body{width:1366px;height:768px;position:relative;overflow:hidden;font:14px Barlow;color:var(--strong);font-variant-numeric:tabular-nums}
+body>img{position:absolute;left:0;top:0}svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#area{position:absolute;left:414px;top:132px;width:934px;height:546px;background:#13262d;overflow:hidden;padding:4px 16px 0 6px}
+.rule{height:26px;font-size:13px;color:var(--mute);line-height:26px}.head{height:42px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;padding-bottom:8px}.head i{flex:1;height:1px;background:var(--line)}
+.btn{border:1px solid var(--line);background:var(--panel2);border-radius:9px;height:28px;line-height:26px;padding:0 13px;font-weight:600;font-size:13px}
+.lane{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--panel);display:flex;margin-bottom:6px;overflow:hidden}
+.bar{position:absolute;left:1px;top:10px;bottom:10px;width:4px;border-radius:2px;background:var(--c)}
+.name{width:148px;padding:8px 0 0 16px;border-right:1px solid var(--line);flex:none}.name b{font-size:17px;font-weight:600;display:block;line-height:20px}.name small{font-size:12px;color:var(--mute);line-height:18px;display:block}
+.sw{display:flex;gap:4px;margin-top:3px;flex-wrap:wrap}.sw span{width:19px;height:18px;border:1px solid var(--line);border-radius:5px;display:grid;place-items:center;color:var(--mute)}.sw .on{background:#27575a;border-color:var(--acc);color:var(--strong)}
+.strip{flex:1;position:relative;display:flex;align-items:center;gap:12px;padding-left:12px}
+.cov{width:58px;height:58px;border:1px solid var(--line);border-radius:10px;padding:5px}.cov.next{border:2px solid var(--c);padding:4px}.cov i{display:grid;place-items:center;height:100%;border-radius:7px;font:700 11px/12px Barlow;text-align:center;text-shadow:0 1px 3px #000}
+/* the chip */
+.chip{display:inline-flex;align-items:center;gap:7px;height:30px;border-radius:15px;padding:0 13px 0 10px;border:1.5px solid color-mix(in srgb,var(--t) 65%,transparent);background:color-mix(in srgb,var(--t) 16%,#0d1f26);color:var(--t);font-weight:600;font-size:14px;white-space:nowrap}
+.chip em{font-style:normal;color:var(--strong)}.chip .ar{color:var(--mute)}.chip.open{background:color-mix(in srgb,var(--t) 34%,#0d1f26);border-color:var(--t)}
+.gap{position:absolute;width:38px;height:24px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:1px;color:var(--t);border:1.5px solid color-mix(in srgb,var(--t) 65%,transparent);background:color-mix(in srgb,var(--t) 16%,#0d1f26);transform:translate(-50%,-50%);top:50%}
+.mark{position:absolute;color:var(--mute);transform:translate(-50%,-50%);top:50%}
+.song{position:absolute;top:7px;bottom:7px;border-radius:9px;overflow:hidden;background:color-mix(in srgb,var(--c) 20%,#12282f)}.song h4{height:26px;background:var(--c);color:#0d1f26;font:700 13px/26px Barlow;padding-left:10px;white-space:nowrap}
+.song svg{color:color-mix(in srgb,var(--c) 75%,#12282f);width:100%;height:calc(100% - 26px)}
+.pin{position:absolute;right:10px;top:50%;transform:translateY(-50%);box-shadow:-26px 0 22px 14px #12282f}
+/* its settings */
+.pop{position:absolute;width:372px;background:#0f252c;border:1px solid #3a5f69;border-radius:12px;padding:14px 16px 14px;box-shadow:0 12px 34px #000a;z-index:9}.pop h5{font:400 12px/16px Barlow;color:var(--mute);margin:0 0 7px}.pop .f{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.o{display:inline-flex;gap:6px;align-items:center;height:30px;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:0 11px;font-weight:600;font-size:13px}.o svg{color:var(--t,currentColor)}.o.on{background:#27575a;border-color:var(--acc)}.o.t.on{background:color-mix(in srgb,var(--t) 26%,#0d1f26);border-color:var(--t)}
+.say{font-size:12px;line-height:17px;color:var(--mute);margin-bottom:12px}.rm{color:#f3a29c;border-color:#7a4440;background:none}.foot{display:flex;justify-content:space-between}
+.pad{position:absolute}
+</style><body><script>
+const q = new URLSearchParams(location.search), st = q.get('s')
+const I = { // clients/qt/qml/ovcpicons.js
+ pause:'M9 5v14M15 5v14', puck:'M5 9a7 3 0 1 0 14 0a7 3 0 1 0 -14 0M5 9v4c0 1.7 3.1 3 7 3s7-1.3 7-3V9M14 4l6-1', net:'M4 19V6h16v13M4 10h16M4 14h16M9 6v13M15 6v13',
+ whistle:'M3 10h9a5 5 0 1 1-5 5M10.600 15a1.400 1.400 0 1 0 2.800 0a1.400 1.400 0 1 0 -2.800 0M8 10V7h4', bolt:'M13 2 5 14h6l-1 8 8-12h-6l1-8Z', loop:'M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4',
+ goeson:'M4 6l8 6-8 6zM12 6l8 6-8 6z', shuffle:'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3', carry:'M5 4v16M10 6l10 6-10 6z', headphones:'M4 18v-5a8 8 0 0 1 16 0v5M4 14h3v6H4zM20 14h-3v6h3z',
+ press:'M9 13V5.500a1.500 1.500 0 0 1 3 0V11l5 1.200a2 2 0 0 1 1.500 2.300L17.800 20H10.500L6.300 15a1.400 1.400 0 0 1 2.200-1.700zM6 6a4.500 4.500 0 0 1 9 0', arrow:'M4 12h15M13 6l6 6-6 6', beat:'M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6' }
+const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="${I[n]}"/></svg>`
+const L = { hg:['Home goal','#f0a050','puck'], ag:['Away goal','#5fe0d4','net'], pe:['Penalty','#e58bb7','whistle'], pp:['Power play','#f0c94a','bolt'], bm:['Break music','#a99cf0','pause'], im:['Intermission','#4ad07a','loop'] }
+const chip = (to, beat, cls = '') => `<span class="chip ${cls}" style="--t:${L[to][1]}"><span class="ar">${ic('arrow',14)}</span>${ic(L[to][2],17)}<em>${L[to][0]}</em>${beat ? ic('beat',14) : ''}</span>`
+const sws = on => `<div class="sw">${['goeson','shuffle','loop','carry','headphones'].map((x, i) => `<span class="${on.includes(i) ? 'on' : ''}">${ic(x,12)}</span>`).join('')}</div>`
+const art = ['radial-gradient(circle at 70% 25%,#7be08a,#1c3a78)','radial-gradient(circle at 40% 20%,#f09ac0,#6b5410)','radial-gradient(circle at 60% 20%,#f0c8a8,#157a72)','radial-gradient(circle at 65% 25%,#9a96f0,#7a1c50)','radial-gradient(circle at 40% 20%,#f0e0a0,#1a6a86)']
+const songs = ['Rock The Rink','Away Horn','Organ Loop','Warmup Mix','Make Some Noise']
+const lane = (id, note, on, h, body) => `<div class="lane" style="--c:${L[id][1]};height:${h}px"><div class="bar"></div><div class="name"><b>${L[id][0]}</b><small>${note}</small>${sws(on)}</div><div class="strip">${body}</div></div>`
+const cov = (l, next = 0) => l.map((n, i) => `<div class="cov ${i === next ? 'next' : ''}"><i style="background:${art[n]}">${songs[n]}</i></div>`).join('')
+const wave = (w, seed) => { let d = '', r = seed; for (let x = 4; x < w; x += 4) { r = (r * 16807) % 2147483647; const a = 6 + 26 * (r / 2147483647) * (.6 + .4 * Math.sin(x / 37)); d += `M${x} ${34 - a}V${34 + a}` } return `<svg viewBox="0 0 ${w} 68" preserveAspectRatio="none" style="stroke-width:2">${`<path d="${d}"/>`}</svg>` }
+const song = (x, w, n, seed) => `<div class="song" style="left:${x}px;width:${w}px"><h4>${songs[n]}</h4>${wave(w, seed)}</div>`
+const pop = (x, y) => `<div class="pop" style="left:${x}px;top:${y}px"><h5>When a song of Home goal ends, it goes over to</h5><div class="f">${['ag','pe','pp','bm','im'].map(k => `<span class="o t ${k === 'bm' ? 'on' : ''}" style="--t:${L[k][1]}">${ic(L[k][2],15)}${L[k][0]}</span>`).join('')}</div>
+<h5>How they meet</h5><div class="f"><span class="o on">Crossfade</span><span class="o">On the beat</span></div><div class="f"><span class="o">At once</span><span class="o">2 s</span><span class="o on">4 s</span><span class="o">8 s</span></div>
+<div class="foot"><span class="o rm">Remove the hand-over</span><span class="o">Done</span></div></div>`
+const head = `<div class="rule">Lanes in the same bus take turns. Buses play together.</div><div class="head">Music<i></i><span class="btn">+ Add a lane</span></div>`
+let h = ''
+if (st.startsWith('covers')) { const o = st.endsWith('open')
+ h = `<img src="covers.png"><div id="area">${head}${lane('hg','4 songs · 2:47',[],72,cov([0,1,4,2]) + chip('bm',0,o?'open':''))}${lane('ag','2 songs · 0:12',[],72,cov([1,4]) + chip('bm',1))}${lane('pe','1 song · 1:00',[2],72,cov([2]) + chip('im'))}${lane('pp','2 songs · 5:35',[],72,cov([3,0]))}${lane('bm','4 songs · 6:39 · loops',[0,2],72,cov([2,3,0,4]))}${lane('im','Runs by itself',[0,2],72,'<span style="color:var(--mute)">Drag a song here</span>')}${o ? pop(438,150) : ''}</div>` }
+if (st.startsWith('timeline')) { const u = st.endsWith('gap'), b = !st.includes('proposal') && !u, o = st.endsWith('open')
+ const under = (x, to) => `<span class="mark" style="left:${x}px;top:calc(50% - 15px)">${ic('press',20)}</span><span class="gap" style="left:${x}px;top:calc(50% + 15px);--t:${L[to][1]}"><span style="color:var(--mute)">${ic("arrow",13)}</span>${ic(L[to][2],15)}</span>`
+ const m = (x, to) => u ? under(x, to) : b ? `<span class="gap" style="left:${x}px;--t:${L[to][1]}"><span style="color:var(--mute)">${ic("arrow",13)}</span>${ic(L[to][2],15)}</span>` : `<span class="mark" style="left:${x}px">${ic('press',20)}</span>`
+ const at = (x, c) => `<span style="position:absolute;left:${x}px;top:50%;transform:translateY(-50%)">${c}</span>`
+ h = `<img src="timeline.png"><div id="area">${head}${lane('hg','3 songs · 1:47',[],112,song(12,200,0,7)+m(233,'bm')+song(254,120,1,99)+m(395,'bm')+song(416,150,4,1234)+(u ? under(587,'bm') : at(580,chip('bm',0,o?'open':''))))}${lane('ag','2 songs · 5:00',[],112,song(12,330,3,55)+m(363,'bm')+song(384,460,2,77)+(u ? '' : `<span class="pin" style="border-radius:15px">${chip('bm',1)}</span>`))}${lane('pp','2 songs · 1:43',[],112,song(12,170,0,31)+`<span class="mark" style="left:203px">${ic('press',20)}</span>`+song(224,130,1,17))}${lane('bm','4 songs · 6:39 · loops',[0,2],112,song(12,240,2,5)+`<span class="mark" style="left:273px;color:var(--acc)">${ic('goeson',20)}</span>`+song(294,600,3,8))}${o ? pop(440,196) : ''}</div>` }
+if (st === 'ingame') { const p = (x, y, c) => `<span class="pad" style="left:${x}px;top:${y}px">${c}</span>`, s = to => `<span class="chip" style="--t:${L[to][1]};height:28px;padding:0 9px;gap:5px"><span class="ar">${ic('arrow',13)}</span>${ic(L[to][2],16)}</span>`
+ h = `<img src="ingame.png">${p(396,327,chip('bm'))}${p(623,212,chip('bm'))}${p(940,212,s('im'))}` }
+document.body.innerHTML = h
+</script>

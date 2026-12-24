@@ -52,3 +52,6 @@ every song for where it comes from. In the Set list's lanes only Spotify's songs
 small; B, the covers of what is in each lane; C, how long each lane is. In all of them the chosen part itself is
 dragged, so the bar over it and the I-beam button are gone. The owner picked A on 2026-12-22. As built: `ux/181-built-drag.png`,
 `-lanes.png` and `-small-light.png`.
+
+`mockup-330/index.html` (over screenshots of the Set list and In-game with invented songs), rendered by `mockup-330/shoot.mjs` to
+`ux/330-*.png`: the lane another goes over to, as a chip with its icon and colour (#330).
