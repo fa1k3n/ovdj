@@ -20,6 +20,9 @@ media crowd/a 9000
 < {"layer":"1-60","name":"Home goal","resume":false,"auto":false,"mix":0,"loop":false,"volume":1.0,"then":{"lane":"1-20","mix":4000}}
 < 101 SESSION
 < {"name":null,"modified":true}
+# It is an instance of the script hand-over (#335).
+< 101 AUTOMATION
+<~ {"instances":[{"id":1,"script":"hand-over","name":null,"on":true,"params":{"from":"1-60","to":"1-20","how":"crossfade","length":4},"fired":null,"error":null,"handover":"1-60"}]}
 > LANE LIST 1
 < 200 LANE OK
 < 1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP OFF
@@ -61,6 +64,10 @@ media crowd/a 9000
 < {"layer":"1-60","waiting":[],"played":[{"clip":"goals/a"}]}
 < 101 RESUME
 < {"layer":"1-20","clip":"break/a","position":10800}
+< 101 AUTOMATIONLOG
+<~ {"instance":1,"kind":"sent","line":"PLAY 1-60 THEN 1-20 MIX 4000"}
+< 101 AUTOMATION
+< ...
 # Early, by the operator.
 >> PLAY 1-60
 @ +5000
@@ -158,7 +165,14 @@ restart
 < 1-30 Fun RESUME OFF AUTO ON MIX 2000 LOOP ON THEN 1-20 BEAT 8
 < 1-60 "Home goal" RESUME OFF AUTO OFF MIX 0 LOOP OFF
 <
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"on":true,"params":{"from":"1-30","to":"1-20","how":"beat","beats":8},"handover":"1-30"}
+<
 >> LANE SET 1-30 THEN OFF
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<
 > LANE LIST 1
 < 200 LANE OK
 < 1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP OFF

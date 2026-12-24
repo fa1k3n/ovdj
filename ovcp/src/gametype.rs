@@ -45,7 +45,7 @@ pub const MAX_BYTES: usize = 1 << 20;
 pub const AGREE: u64 = 500;
 const MAX_LANES: usize = 200;
 const MAX_CLIPS: usize = 1000;
-const MAX_MIX: u64 = 60_000;
+pub(crate) const MAX_MIX: u64 = 60_000;
 const MAX_WITH: usize = 200;
 
 /// The built-in icons every screen draws (the web screen's pictograms).

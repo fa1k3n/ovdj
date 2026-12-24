@@ -258,6 +258,9 @@ Beside a text for people at the key `K` stand `K_id`, the message's ID, and `K_v
 | RP-162 | A script names its parameters, and an instance is a script with them filled in, on or off; the same script can be there many times. `AUTOMATION` lists, adds, changes, removes and switches them. A venue's own scripts are `*.lua` in a folder, read again when they change. | M | T | Implemented | `automation.rs`, session `57-automation` |
 | RP-163 | The instances are kept over a restart, and with a session and a game type. A lane that moves is followed; an instance whose lane is gone is off until it is back. | M | T | Implemented | session `57-automation` |
 | RP-164 | `PLAY a THEN b MIX ms\|BEAT [n]` hands a lane over to the one named, this once; what is set for the lane stays. | M | T | Implemented | `hub.rs` (`a_lane_hands_over_to_the_one_that_is_said_for_this_once`) |
+| RP-165 | The hand-over (RP-136, RP-138) is a shipped script's decision, asked for before the song ends and done by the engine at the exact moment. `LANE SET … THEN` makes, changes or removes the lane's instance, and an instance changed changes the lane. Files keep `then`: one from before #335 is loaded as instances, and an older server can read a show that has only plain hand-overs. | M | T | Implemented | sessions `44-hand-over`, `46-on-the-beat`, `58-shipped-scripts`; `hub.rs` (`a_plain_hand_over_is_written_with_the_lane_and_nowhere_else`) |
+| RP-166 | A shipped script plays the lane of the team that scored at a goal from OVR, unless that lane has just been played. | M | T | Implemented | session `58-shipped-scripts` |
+| RP-167 | A shipped script starts the intermission's lane when a period ends, over from what plays on its bus; after the last period only when asked to. | M | T | Implemented | session `58-shipped-scripts` |
 
 ## MCP (#318)
 
