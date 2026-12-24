@@ -9,6 +9,7 @@ var paths = {
     ingame: circle(9, 8, 3.2) + "M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" + circle(16.5, 9, 2.6) + "M16 14c2.4 0 4 1.5 4.5 4.3",
     tracks: "M9 18V6l11-2v12" + circle(6.5, 18, 2.5) + circle(17.5, 16, 2.5),
     setup: "M4 7h9M17 7h3M4 17h3M11 17h9" + circle(15, 7, 2) + circle(9, 17, 2),
+    mixer: "M6 4v7M6 15v5M12 4v2M12 10v10M18 4v9M18 17v3M3.500 11h5v4h-5zM9.500 6h5v4h-5zM15.500 13h5v4h-5z",
     planning: "M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4",
     deck: circle(12, 12, 8) + circle(12, 12, 2.5),
     sessions: "M3.5 6.5h6l2 2h9v10h-17ZM3.5 11h17",

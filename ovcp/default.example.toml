@@ -35,8 +35,8 @@ origins = []
 # no sound device, and says so to every screen.
 #
 #   id       1 and up, each once
-#   name     what the screens call it: the heading over its lanes. Lanes in the same group take turns; groups play
-#            together. Left out: "Channel 1". A group more is a [[channel]] more
+#   name     what the screens call it: a bus, the heading over its lanes. Lanes in the same bus take turns; buses play
+#            together. Left out: "Bus 1". A bus more is a [[channel]] more
 #   output   the sound output by name: "default" is the system's; `ovdj-engine --list-outputs` lists the others
 #            (put the id, the first word, here: it stays the same over reboots and re-plugging)
 #   outputs  instead of output, several: the channel's mix goes to each, e.g. a Scarlett and a muted standby:
@@ -76,6 +76,20 @@ output = "default"
 #            2048 gives about 190 ms, 512 about 50 ms, 256 about 30 ms. Try a whole evening's music before a game.
 # [sound]
 # buffer = 256
+
+# MCP: a language model as one more client, to help set up and plan a show. It reads the lanes and the music folder, adds and removes
+# songs, makes and renames lanes, and makes game types. It cannot play or stop anything, and a lane that plays is not changed.
+# What it reads goes to whoever runs the model: song names, titles and artists, never Spotify's. See MCP in the engine's README.
+#   enabled    false: there is no MCP
+#   address    0.0.0.0 lets other computers in. A program there needs the token of a paired screen
+#   port       http://ADDRESS:PORT/mcp
+#   gametypes  the folder of the game types. Left out: OV DJ in this user's documents, as OV DJ Desktop has it, when it is there; else
+#              gametypes in the engine's data folder
+[mcp]
+enabled = false
+# address = "127.0.0.1"
+# port = 5272
+# gametypes = "/home/op/Documents/OV DJ"
 
 [spotify]
 # Not used yet: the client id of the Spotify app the server plays through.

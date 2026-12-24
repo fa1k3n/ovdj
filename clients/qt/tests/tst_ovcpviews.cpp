@@ -319,6 +319,31 @@ private slots:
     }
 
     /// DC-89: the headphones' level and the arena in them; a slider that moves sends the last place it had, not every one.
+    // DC-125: a fader sends at most every 50 ms and shows where the hand is at once; a server from before has no master and no mute.
+    void theMixersFaders() {
+        const auto strip = [&](int i) { return game->mixer().value("strips").toList()[i].toMap(); };
+        QCOMPARE(game->mixer().value("strips").toList().size(), 2);
+        QCOMPARE(strip(0).value("level").toDouble(), 1.0);
+        QVERIFY(!strip(0).value("mutes").toBool() && !game->mixer().value("masters").toBool() && !game->mixer().value("muted").toBool());
+        const qsizetype from = fake->commands().size();
+        for (int i = 100; i >= 40; --i)
+            game->setFader(1, i / 100.0);
+        QCOMPARE(strip(0).value("level").toDouble(), 0.4);
+        QVERIFY(gotCommand("MIXER 1 MASTERVOLUME 0.40"));
+        QVERIFY(fake->commands().mid(from).filter("MASTERVOLUME").size() <= 3);
+        game->setFader(1, 1.7);
+        QVERIFY(gotCommand("MIXER 1 MASTERVOLUME 1.00"));
+        push("MIXER", R"({"seq":1,"channel":2,"property":"MUTE","on":true})");
+        QTRY_VERIFY(strip(1).value("muted").toBool() && game->mixer().value("muted").toBool());
+        push("MIXER", R"({"seq":2,"channel":"MASTER","property":"VOLUME","level":0.5,"duration":0})");
+        QTRY_COMPARE(game->mixer().value("master").toDouble(), 0.5);
+        QCOMPARE(game->mixer().value("strips").toList().size(), 2); // it is no channel
+        game->setFader(0, 0.25);
+        QVERIFY(gotCommand("MIXER MASTER VOLUME 0.25"));
+        game->setMute(2, false);
+        QVERIFY(gotCommand("MIXER 2 MUTE OFF"));
+    }
+
     void theHeadphonesSound() {
         phones();
         QTRY_VERIFY(!game->headphones().isEmpty());
@@ -381,7 +406,7 @@ private slots:
         // the groups (#264)
         QCOMPARE(views->groups().size(), 2);
         QCOMPARE(views->groups()[0].toMap().value("lanes").toStringList(), QStringList({"1-60", "1-20"}));
-        QCOMPARE(views->groups()[1].toMap().value("name").toString(), "Channel 2");
+        QCOMPARE(views->groups()[1].toMap().value("name").toString(), "Bus 2");
         QVERIFY(views->playing());
         QCOMPARE(views->session().value("name").toString(), "Saturday");
         QCOMPARE(views->teams().value("home").toString(), "Norrtuna HC");
@@ -873,6 +898,44 @@ private slots:
         QCOMPARE(QJsonDocument(own.value("pads").toArray()).toJson(QJsonDocument::Compact), R"([{"lane":"1-60"},{"lane":"1-20"},{"lane":"2-20"}])");
     }
 
+    // DC-124: the buses shown are the preset's; one with lanes stays, and so does the last.
+    void theBusesShown() {
+        QCOMPARE(views->groups().size(), 2);
+        QVERIFY(views->busesLeft().isEmpty());
+        QSignalSpy told(types, &OvcpGameTypes::toast);
+        types->removeBus(2);
+        QCOMPARE(told.takeLast()[0].toString(), "Bus 2 has a lane: move or remove it first");
+        QCOMPARE(views->groups().size(), 2);
+        const QString path = writeFile("one.json", R"({"format":"rinkdj-game-type","version":1,"name":"One","lanes":[{"lane":"1-20","name":"Break music"}],"client":{"buses":[1]}})");
+        types->loadFile(path);
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+        types->confirm();
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+        QTest::qWait(600); // settled
+        // it has a lane yet: shown all the same
+        QCOMPARE(views->groups().size(), 2);
+        QJsonObject two = fake->channels["2"].toObject();
+        two["layers"] = QJsonObject();
+        fake->channels["2"] = two;
+        push("LANE", R"({"seq":2,"layer":"2-20","removed":true})");
+        QVERIFY(QTest::qWaitFor([&] { return views->groups().size() == 1; }, 2000));
+        QCOMPARE(views->busesLeft(), QVariantList({QVariantMap{{"ch", 2}, {"name", "Bus 2"}}}));
+        QTest::qWait(600);
+        types->save();
+        QTest::qWait(300);
+        QVERIFY(!types->dirty());
+        types->removeBus(1);
+        QVERIFY(told.takeLast()[0].toString().startsWith("Bus 1 has "));
+        types->addBus(2);
+        QCOMPARE(views->groups().size(), 2);
+        QVERIFY(views->busesLeft().isEmpty());
+        QVERIFY(types->dirty());
+        types->removeBus(2);
+        QCOMPARE(views->groups().size(), 1);
+        QVERIFY(!types->dirty()); // as it was saved
+        QCOMPARE(readFile(path).value("client").toObject().value("buses").toArray(), QJsonArray({1}));
+    }
+
     // DC-106: In-game's blocks are the preset's: they come with it, stay over a restart, and moving one is a change to save.
     void inGameIsArranged() {
         const QString path = writeFile("mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"Break music"}]})");
@@ -1159,22 +1222,33 @@ private slots:
     /// DC-54: what the pad editor sends.
     void thePadsAreEdited() {
         QSignalSpy added(types, &OvcpGameTypes::added);
-        types->addLane(1, "New shortcut");
+        types->addLane(1, {{"name", "New shortcut"}});
         QVERIFY(added.wait(2000));
         QVERIFY(gotCommand("LANE ADD 1-70 \"New shortcut\""));
         QCOMPARE(added.last().first().toString(), "1-70");
-        types->addLane(2, "New shortcut");
-        QVERIFY(gotCommand("LANE ADD 2-30 \"New sound\" LOOP ON"));
+        // in the dialog (#313): what is not standard is sent with it, and of a lane that is there what was changed
+        types->addLane(2, {{"name", "Horn"}, {"color", "#2aa198"}, {"icon", "horn"}, {"mix", 0}, {"cut", false}, {"resume", false}, {"then", QVariantMap()}, {"with", QVariantList()}});
+        QVERIFY(gotCommand("LANE ADD 2-30 Horn LOOP ON COLOR #2aa198 ICON horn"));
+        const QVariantMap was{{"name", "Home goal"}, {"color", "#cb4b16"}, {"icon", "net"}, {"mix", 0}, {"cut", false}, {"resume", false}, {"then", QVariantMap()}, {"with", QStringList()}};
+        QVariantMap now = was;
+        fake->lines.clear();
+        types->setLane("1-60", was, now);
+        now["name"] = " Mål hemma ";
+        now["mix"] = 2000;
+        now["cut"] = true;
+        now["resume"] = true;
+        now["then"] = QVariantMap{{"to", "1-20"}, {"n", 4000}, {"beat", false}};
+        now["with"] = QVariantList{"2-20"};
+        types->setLane("1-60", was, now);
+        QVERIFY(gotCommand("LANE SET 1-60 NAME \"Mål hemma\" RESUME ON MIX 2000 CUT THEN 1-20 MIX 4000 WITH 2-20"));
+        for (const QString &c : fake->commands())
+            QVERIFY2(!c.contains("LANE SET") || c.contains("NAME"), qPrintable(c));
+        types->setLane("1-60", now, was);
+        QVERIFY(gotCommand("LANE SET 1-60 NAME \"Home goal\" RESUME OFF MIX 0 SMOOTH THEN OFF WITH OFF"));
         types->rename("1-60", " Mål hemma ");
         QVERIFY(gotCommand("LANE SET 1-60 NAME \"Mål hemma\""));
-        types->setColor("1-60", "#2aa198");
-        QVERIFY(gotCommand("LANE SET 1-60 COLOR #2aa198"));
-        types->setIcon("1-60", "drum");
-        QVERIFY(gotCommand("LANE SET 1-60 ICON drum"));
         types->setFlag("1-60", "AUTO", true);
         QVERIFY(gotCommand("LANE SET 1-60 AUTO ON"));
-        types->setMix("1-60", 2000);
-        QVERIFY(gotCommand("LANE SET 1-60 MIX 2000"));
         // DC-98: the hand-over and the shortcuts that start with it
         types->setThen("1-60", "1-20", 4000, false);
         QVERIFY(gotCommand("LANE SET 1-60 THEN 1-20 MIX 4000"));

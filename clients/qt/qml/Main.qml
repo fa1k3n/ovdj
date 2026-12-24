@@ -58,8 +58,35 @@ Window {
     }
     Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.ApplicationShortcut; onActivated: win.toggleTerminal() }
     // closing the main window ends the app, also with the terminal open
-    onClosing: terminal.active = false
+    onClosing: { terminal.active = false; mixerOut = false }
     Loader { id: terminal; active: false; sourceComponent: Component { OvcpTerminal { } } }
+
+    // The mixer in a window of its own, for a second screen (#322); closed, it is the page again.
+    property bool mixerOut: false
+    Loader {
+        active: win.mixerOut
+        sourceComponent: Component {
+            Window {
+                objectName: "mixer-window"
+                title: Names.desktop + " · " + qsTr("Mixer")
+                width: 760; height: 620; minimumWidth: 420; minimumHeight: 420
+                visible: true; transientParent: null; color: Rink.bg
+                onClosing: Qt.callLater(() => win.mixerOut = false)
+                Item {
+                    anchors.fill: parent; focus: true
+                    // the keys of every page
+                    Keys.onPressed: e => {
+                        if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) OvcpGame.tapSlot(e.key - Qt.Key_F1)
+                        else if (e.key === Qt.Key_Escape) OvcpGame.stopMusic()
+                        else if (e.key === Qt.Key_Space) { if (!e.isAutoRepeat) OvcpGame.space() }
+                        else return
+                        e.accepted = true
+                    }
+                    OvcpMixerView { anchors.fill: parent; anchors.margins: 16; apart: true; onMoved: win.mixerOut = false }
+                }
+            }
+        }
+    }
 
     // In-game (#14) is the screen in the reference look, over the whole window; the other views keep the app's look.
     Loader {
@@ -155,9 +182,12 @@ Window {
                 id: page
                 anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
-                source: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", sessions: "OvcpSessionsView.qml", gametype: "GameTypeView.qml",
+                source: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", mixer: "OvcpMixerView.qml", sessions: "OvcpSessionsView.qml", gametype: "GameTypeView.qml",
                            settings: "OvcpSettingsView.qml" })[win.view] || ""
-                onLoaded: if (Util.animate) come.restart()
+                onLoaded: {
+                    if (item.objectName === "view-mixer") { item.elsewhere = Qt.binding(() => win.mixerOut); item.moved.connect(() => win.mixerOut = !win.mixerOut) }
+                    if (Util.animate) come.restart()
+                }
                 NumberAnimation { id: come; target: page; property: "opacity"; from: 0; to: 1; duration: 150 }
             }
         }

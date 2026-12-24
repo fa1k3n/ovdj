@@ -30,8 +30,11 @@ class OvcpViews : public QObject {
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
     /// on the lane in s, 0 when it plays to its end.
     Q_PROPERTY(QVariantList lanes READ lanes NOTIFY lanesChanged)
-    /// The channels (#264): {ch, name, lanes: their addresses in order}. Lanes in the same group take turns, groups play together.
+    /// The channels (#264): what the screens call buses (#314), those shown: {ch, name, music: the first the server has,
+    /// lanes: their addresses in order}. Lanes in the same bus take turns, buses play together.
     Q_PROPERTY(QVariantList groups READ groups NOTIFY groupsChanged)
+    /// The buses the server has and that are not shown (#314): {ch, name}.
+    Q_PROPERTY(QVariantList busesLeft READ busesLeft NOTIFY groupsChanged)
     /// The session loaded or saved last: {name, modified}; name empty for one not saved yet.
     Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
     /// SESSION LIST, newest first: {name, saved, game, home, away, homeTeam, awayTeam, songs}; the teams are the names
@@ -82,6 +85,7 @@ public:
 
     QVariantList lanes() const { return m_lanes; }
     QVariantList groups() const { return m_groups; }
+    QVariantList busesLeft() const { return m_busesLeft; }
     QString chosenLane() const { return m_chosenLane; }
     void chooseLane(const QString &addr); // the operator's click
     QVariantMap session() const;
@@ -318,7 +322,7 @@ private:
     int placeBefore(const QString &addr, int mix) const;
     OvcpClient *m_client;
     OvcpGame *m_game;
-    QVariantList m_lanes, m_groups;
+    QVariantList m_lanes, m_groups, m_busesLeft;
     /// MATCH GAMES as last read, and what to say instead of a list.
     QJsonArray m_gameRows;
     QVariantList m_games;

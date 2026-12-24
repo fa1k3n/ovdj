@@ -127,7 +127,7 @@ Item {
     Component.onCompleted: { if (OvcpViews.playing) stopFor(); else { OvcpViews.clearSongFilter(); show() } }
     /// A lane plays: the tour goes at once, and is not marked as seen.
     function stopFor() { says(qsTr("The tour closes while music plays. Setup › Look › Show the tour again.")); closed() }
-    onUpChanged: if (step === 0 && !skipped) show()
+    onUpChanged: if (now && step === 0 && !skipped) show() // without `now` it is still being made (#312)
     Connections {
         target: OvcpViews
         function onChanged() { if (OvcpViews.playing) tour.stopFor() }

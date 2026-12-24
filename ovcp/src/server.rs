@@ -215,6 +215,28 @@ impl Shared {
         (self.trusted)(ip) || self.open.is_some_and(|o| o.has(ip))
     }
 
+    /// Is this one on the server's own machine?
+    #[cfg(feature = "mcp")]
+    pub(crate) fn trusts(&self, ip: IpAddr) -> bool {
+        (self.trusted)(ip)
+    }
+
+    #[cfg(feature = "mcp")]
+    pub(crate) fn origins(&self) -> &[String] {
+        &self.origins
+    }
+
+    #[cfg(feature = "mcp")]
+    pub(crate) fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// Is this a paired screen's token (#318)?
+    #[cfg(feature = "mcp")]
+    pub(crate) async fn paired(&self, token: &str) -> bool {
+        self.hub.lock().await.pairing.screen(token).is_some()
+    }
+
     async fn connect(&self, peer: SocketAddr) -> (Id, mpsc::UnboundedReceiver<Option<Vec<String>>>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let ip = peer.ip();
@@ -389,6 +411,15 @@ pub fn origin_ok(origin: Option<&str>, host: Option<&str>, allowed: &[String], n
     }
     let same = host.is_some_and(|h| h.eq_ignore_ascii_case(authority));
     same && (ip.is_some() || names.iter().any(|n| n == name))
+}
+
+/// Whether a request to this `Host` is for this machine: by an address, `localhost`, or one of its own names. Another name could be a
+/// web site's, pointed here (DNS rebinding).
+#[cfg(feature = "mcp")]
+pub(crate) fn host_ok(host: Option<&str>, names: &[String]) -> bool {
+    let Some(host) = host else { return false };
+    let name = hostname(host).to_ascii_lowercase();
+    name == "localhost" || name.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>().is_ok() || names.contains(&name)
 }
 
 /// The host name of `host[:port]` (an IPv6 address keeps its brackets).

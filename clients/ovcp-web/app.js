@@ -267,7 +267,7 @@ const laneRuns = lane => lane.foreground ? !lane.foreground.paused && !lane.fore
  */
 function setupNote(channels) {
   const chans = Object.values(channels || {});
-  if (!chans.length) return tr('No channels set up — see default.toml on the server');
+  if (!chans.length) return tr('No buses set up — see default.toml on the server');
   if (!chans.some(c => c && Object.keys(c.layers || {}).length)) return tr('No shortcuts set up yet');
   return null;
 }
@@ -279,7 +279,7 @@ function setupNote(channels) {
  * second the sound effects'. Gives [{ch, name}] by their numbers; `channels`: the state's map.
  */
 function groupsOf(channels) {
-  return Object.keys(channels || {}).map(Number).sort((a, b) => a - b).map(ch => ({ ch, name: channels[ch].name || tr('Channel {n}', { n: ch }) }));
+  return Object.keys(channels || {}).map(Number).sort((a, b) => a - b).map(ch => ({ ch, name: channels[ch].name && channels[ch].name !== `Channel ${ch}` ? channels[ch].name : tr('Bus {n}', { n: ch }) }));
 }
 /** Where a new sound effect goes (`ch-layer`): in the second group, 10 above the highest lane there. Null without one. */
 function nextEffectAddr(channels) {
@@ -1963,7 +1963,7 @@ function main() {
   }
   async function addPreset(name, clip) {
     const addr = nextEffectAddr(S.channels);
-    if (!addr) { toast(tr('This server has one group only: see default.toml')); return false; }
+    if (!addr) { toast(tr('This server has one bus only: see default.toml')); return false; }
     const r = await act(`LANE ADD ${addr} ${quote(name)} LOOP ON`, tr('Add sound effect'));
     if (!r || !r.ok) return false;
     const ch = S.channels[addr.split('-')[0]];

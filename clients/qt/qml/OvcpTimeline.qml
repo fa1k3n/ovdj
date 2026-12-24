@@ -21,6 +21,7 @@ Item {
     function named(ok) { const a = naming; naming = ""; if (ok && a && written.trim()) GameTypes.rename(a, written.trim()) }
     property bool cutting: false // the scissors: a click in a song makes two of it
     property real scale: 14 // px a second
+    onScaleChanged: { for (let i = 0; i < lanes.count; ++i) { const l = lanes.itemAt(i); if (l) l.strip.kept = 0 } }
     readonly property real gap: 54 // between two mixes: the next press
     // every lane's height; low ones show the bars of their mixes alone
     readonly property int tall: AppSettings.laneHeight
@@ -53,8 +54,18 @@ Item {
         player.open = addr; sel = { addr: addr, place: place, kind: kind }; forceActiveFocus()
         // a transition or a fade-out is heard from a little before it
         const f = find(addr, place), o = kind === "join" ? f && f.before : f && f.song
+        still = !!o && (kind === "join" || kind === "end") && inSight(addr, o.place)
+        if (still) { const f = lanes.itemAt(pads.findIndex(x => x.addr === addr)).strip; f.kept = f.contentX + f.width }
         if (o && (kind === "join" || kind === "end"))
             put(o.place, Math.max(o.start, o.end - 3 - (kind === "end" ? o.fade : f.song.join === "mix" ? f.song.joinSec : 0)))
+        still = false
+    }
+    property bool still: false // what was picked stays under the hand, wherever the line goes (#311)
+    // the end of a song is in sight
+    function inSight(addr, place) {
+        const f = find(addr, place), l = f ? lanes.itemAt(pads.findIndex(x => x.addr === addr)) : null
+        const x = l ? l.geo[f.mix].x + l.geo[f.mix].songs[f.i].x + l.geo[f.mix].songs[f.i].w : -1
+        return !!l && x >= l.strip.contentX && x <= l.strip.contentX + l.strip.width
     }
     // takes away how the song find() gave follows the one before: a clean cut is left (true), and of a cut nothing. Two
     // songs of Spotify have no cut between them
@@ -83,6 +94,7 @@ Item {
     Connections { target: t.player; function onMoved() { t.show() } function onOpenedChanged() { t.sel = null } }
     // the line in sight
     function show() {
+        if (still) return
         const l = lanes.itemAt(pads.findIndex(x => x.addr === opened)), x = l ? l.lineX() : -1
         if (x >= 0 && (x < l.strip.contentX || x > l.strip.contentX + l.strip.width - 10))
             l.strip.contentX = Math.max(0, Math.min(Math.max(0, l.strip.contentWidth - l.strip.width), x - 60))
@@ -197,6 +209,8 @@ Item {
     property point hand
     property var lifted: null // the lane dragged by its name
     signal thrown(string addr) // and let go of over the bin (#170)
+    signal adds(int ch, string name) // a new lane, asked for by the page (#313)
+    signal asked(string addr, point at) // and its menu
     function overBin(p) { return bin.holds(t, p) }
     // where it lands: {addr, before, place, joined, x}: before mix `before`, or as the song `place`, into a mix
     property var target: null
@@ -429,7 +443,7 @@ Item {
         x: t.drawer; width: parent.width - x
         clip: true
         contentHeight: col.height
-        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: t.tall; space: 5; top: 20
+        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: t.tall; space: 5; top: 32
                      lifted: t.lifted && !t.binned ? { addr: t.lifted.s.addr, dy: t.lifted.dy } : null }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -446,14 +460,15 @@ Item {
             id: col
             width: rows.width - (rows.contentHeight > rows.height + 1 ? 14 : 0)
             height: groups.now.height
-            Txt { objectName: "tl-rule"; visible: Ovcp.connected; height: 20; px: 13; color: Rink.mute; text: qsTr("Lanes in the same group take turns. Groups play together.") }
+            Txt { objectName: "tl-rule"; visible: Ovcp.connected; height: 26; px: 13; color: Rink.mute; text: qsTr("Lanes in the same bus take turns. Buses play together.") }
+            BusAdd { named: "tl"; anchors.right: parent.right; height: 26; visible: Ovcp.connected }
             Repeater {
                 model: Rows { of: OvcpViews.groups.length }
                 GroupHead { required property int index
-                    named: "tl"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                    named: "tl"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", music: true, lanes: [] })
                     y: groups.now.heads[index] || 0; width: col.width; lit: !!groups.landing && groups.landing.ch === group.ch
-                    adds: index ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
-                    onAdd: GameTypes.addLane(group.ch, qsTr("New lane")) }
+                    adds: !group.music ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
+                    onAdd: t.adds(group.ch, !group.music ? qsTr("New sound") : qsTr("New lane")) }
             }
             Repeater {
                 id: lanes
@@ -494,9 +509,13 @@ Item {
                                     // Spotify plays one song at a time: two of its songs only follow each other after a pause
                                     const was = i ? ms[m].songs[i - 1] : ms[m - 1].songs[ms[m - 1].songs.length - 1]
                                     if (h.tool !== "delay" && was.spotify && ms[m].songs[i].spotify) continue
-                                    const at = i ? geo[m].x + geo[m].songs[i].x : (geo[m].x + geo[m - 1].x + geo[m - 1].w) / 2
-                                    if (!best || Math.abs(at - x) < Math.abs(best.x - x))
-                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, x: at }
+                                    // from the end of the song before: what a crossfade takes of it, or a delay after it (#311)
+                                    const g = i ? geo[m] : geo[m - 1], before = g.songs[i ? i - 1 : g.songs.length - 1], end = g.x + before.x + before.w
+                                    const at = i ? end : (geo[m].x + end) / 2, sec = h.tool === "mix" ? Math.min(h.sec, before.d, geo[m].songs[i].d) : h.sec
+                                    // one that is in sight before any that is not
+                                    const seen = end >= strip.contentX && end <= strip.contentX + strip.width
+                                    if (!best || seen && !best.seen || seen === best.seen && Math.abs(at - x) < Math.abs(best.at - x))
+                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, at: at, seen: seen, x: end, span: sec }
                                 }
                             return best
                         }
@@ -556,6 +575,7 @@ Item {
                         }
                         return -1
                     }
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => t.asked(row.s.addr, row.mapToItem(t, e.position.x, e.position.y)) }
                     LaneBar { x: 1; y: 10; height: parent.height - 2 * y; tint: row.tint; lit: !!row.s.sounds }
                     // a double click on the name writes another: the pad's, everywhere
                     Field {
@@ -610,7 +630,10 @@ Item {
                         objectName: "tl-" + row.s.addr + "-strip"
                         x: 145; width: parent.width - x - 6; height: parent.height
                         clip: true
-                        contentWidth: row.full + 60 + row.room
+                        contentWidth: Math.max(row.full + 60 + row.room, kept)
+                        // a lane that gets shorter at a drop stays under the hand (#311), until it is scrolled back or zoomed
+                        property real kept: 0
+                        onContentXChanged: if (kept) kept = Math.min(kept, contentX + width)
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
@@ -865,7 +888,7 @@ Item {
                                     readonly property real sec: f ? t.at.sec : 0
                                     readonly property bool snapped: visible && t.snapped
                                     visible: !!f && f.mix === mix.index
-                                    x: visible ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - (snapped ? 1.5 : 1) : 0
+                                    x: visible && mix.g.songs[f.i] ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - (snapped ? 1.5 : 1) : 0
                                     y: -4; z: 30; width: snapped ? 3 : 2; height: parent.height + 6; color: snapped ? Rink.acc : Rink.strong
                                     Rectangle { x: -5; y: -2; width: 12; height: 12; radius: 3; color: parent.color; border.width: 1; border.color: OvcpLook.bg }
                                     MouseArea {
@@ -908,6 +931,16 @@ Item {
                             radius: 8; color: Rink.mix(row.tint, OvcpLook.bg, .3); opacity: .7
                             border.width: 2; border.color: row.tint
                             Txt { x: 10; width: parent.width - 16; height: Math.min(28, parent.height); text: t.held ? t.held.name : ""; px: 13; font.weight: Font.DemiBold; color: Rink.strong }
+                        }
+                        // what a crossfade or a delay will take
+                        Rectangle {
+                            objectName: "tl-" + row.s.addr + "-band"
+                            visible: row.aimed && !!t.held && t.held.kind === "tool"
+                            readonly property bool mix: visible && t.held.tool === "mix"
+                            width: visible ? (t.target.span || 0) * t.scale : 0; height: parent.height - 48; y: 38; z: 8
+                            x: visible ? t.target.x - (mix ? width : 0) : 0
+                            radius: 6; color: Qt.alpha(Rink.strong, .2); border.width: 2; border.color: Rink.strong
+                            Curve { visible: parent.mix && width > 4; cross: true; anchors.fill: parent }
                         }
                         Rectangle { objectName: "tl-" + row.s.addr + "-line"; visible: row.aimed && !ghost.visible; x: row.aimed ? t.target.x - 2 : 0; y: 6; width: 4; height: parent.height - 12; radius: 2; color: Rink.strong; z: 9 }
                     }

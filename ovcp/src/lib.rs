@@ -25,6 +25,8 @@ pub mod kit;
 pub mod line;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod loudness;
+#[cfg(feature = "mcp")]
+pub mod mcp;
 #[cfg(feature = "media")]
 pub mod media;
 #[cfg(feature = "sound")]

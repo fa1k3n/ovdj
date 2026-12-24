@@ -176,6 +176,24 @@
     </message>
 </context>
 <context>
+    <name>BusAdd</name>
+    <message>
+        <source>+ Add a bus</source>
+        <translation>+ Lägg till en buss</translation>
+    </message>
+    <message>
+        <source>Every bus of this server is shown. Another one is set up in default.toml.</source>
+        <translation>Alla bussar på servern visas. En till ställs in i default.toml.</translation>
+    </message>
+</context>
+<context>
+    <name>BusButton</name>
+    <message>
+        <source>Remove the bus %1</source>
+        <translation>Ta bort bussen %1</translation>
+    </message>
+</context>
+<context>
     <name>Controller</name>
     <message>
         <source>Play and stop</source>
@@ -700,12 +718,12 @@
         <translation>Stäng</translation>
     </message>
     <message>
-        <source>Lanes in the same group take turns. Groups play together.</source>
-        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
+        <source>Lanes in the same bus take turns. Buses play together.</source>
+        <translation>Spår i samma buss turas om. Bussar spelar tillsammans.</translation>
     </message>
     <message>
-        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Drag a shortcut to move it, also to another group.</source>
-        <translation>En genväg som inte visas är inte med i Match och på Stream Deck, men behåller sina låtar. Dra en genväg för att flytta den, även till en annan grupp.</translation>
+        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Double-click a shortcut to set it up, drag it to move it, also to another bus. Its songs are added in the Set list.</source>
+        <translation>En genväg som inte visas är inte med i Match eller på Stream Deck, men behåller sina låtar. Dubbelklicka på en genväg för att ställa in den, dra den för att flytta den, också till en annan buss. Låtarna läggs till i låtlistan.</translation>
     </message>
     <message>
         <source>Shown</source>
@@ -720,108 +738,16 @@
         <translation>Ny genväg</translation>
     </message>
     <message>
+        <source>New sound</source>
+        <translation>Nytt ljud</translation>
+    </message>
+    <message>
         <source>Arrange In-game…</source>
         <translation>Möblera Match…</translation>
     </message>
     <message>
         <source>+ Add sound effect</source>
         <translation>+ Ny ljudeffekt</translation>
-    </message>
-    <message>
-        <source>Shortcut</source>
-        <translation>Genväg</translation>
-    </message>
-    <message>
-        <source>No shortcuts yet: load a game type, or add a shortcut.</source>
-        <translation>Inga genvägar än: ladda en matchtyp, eller lägg till en genväg.</translation>
-    </message>
-    <message>
-        <source>Colour</source>
-        <translation>Färg</translation>
-    </message>
-    <message>
-        <source>Icon</source>
-        <translation>Symbol</translation>
-    </message>
-    <message>
-        <source>When a song ends</source>
-        <translation>När en låt tar slut</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Stoppa</translation>
-    </message>
-    <message>
-        <source>Play the next</source>
-        <translation>Spela nästa</translation>
-    </message>
-    <message>
-        <source>Fade</source>
-        <translation>Toning</translation>
-    </message>
-    <message>
-        <source>%1 s</source>
-        <translation>%1 s</translation>
-    </message>
-    <message>
-        <source>None</source>
-        <translation>Ingen</translation>
-    </message>
-    <message>
-        <source>Smooth</source>
-        <translation>Mjuk</translation>
-    </message>
-    <message>
-        <source>Next at full at once</source>
-        <translation>Nästa på full nivå direkt</translation>
-    </message>
-    <message>
-        <source>Start over after the last song</source>
-        <translation>Börja om efter den sista låten</translation>
-    </message>
-    <message>
-        <source>Songs in a random order</source>
-        <translation>Låtarna i slumpad ordning</translation>
-    </message>
-    <message>
-        <source>Stop pauses the song: the next press goes on from there</source>
-        <translation>Stopp pausar låten: nästa tryck fortsätter därifrån</translation>
-    </message>
-    <message>
-        <source>Come back after another shortcut has played</source>
-        <translation>Kom tillbaka när en annan genväg har spelat</translation>
-    </message>
-    <message>
-        <source>Songs loaded with this shortcut</source>
-        <translation>Låtar som laddas med genvägen</translation>
-    </message>
-    <message>
-        <source>Search the music folder, or paste a Spotify link</source>
-        <translation>Sök i musikmappen, eller klistra in en Spotify-länk</translation>
-    </message>
-    <message>
-        <source>missing</source>
-        <translation>saknas</translation>
-    </message>
-    <message>
-        <source>played</source>
-        <translation>spelad</translation>
-    </message>
-    <message>
-        <source>from %1</source>
-        <translation>från %1</translation>
-    </message>
-    <message>
-        <source>Their order and parts are set in the Set list, a song's own in and out in Media. A played song can be removed after New game.</source>
-        <translation>Ordning och delar ställs in i Låtlista, en låts egen början och slut i Media. En spelad låt kan tas bort efter Ny match.</translation>
-    </message>
-    <message>
-        <source>Click again: remove %1 and its songs</source>
-        <translation>Klicka igen: ta bort %1 med låtarna</translation>
-    </message>
-    <message>
-        <source>Remove shortcut</source>
-        <translation>Ta bort genvägen</translation>
     </message>
 </context>
 <context>
@@ -870,6 +796,10 @@
         <translation>Låtarna på tur: %1. </translation>
     </message>
     <message>
+        <source>When it is saved, it says how the songs that are next will meet. </source>
+        <translation>När det är sparat står det här hur låtarna som är på tur möts. </translation>
+    </message>
+    <message>
         <source>It goes over at the end of the song, or when you press Hand over.</source>
         <translation>Den går över när låten är slut, eller när du trycker på Lämna över.</translation>
     </message>
@@ -891,6 +821,84 @@
     <message>
         <source>Cannot use USB HID: the Stream Deck is off</source>
         <translation>USB HID går inte att använda: Stream Deck är av</translation>
+    </message>
+</context>
+<context>
+    <name>LaneDialog</name>
+    <message>
+        <source>Edit lane</source>
+        <translation>Ändra spår</translation>
+    </message>
+    <message>
+        <source>New lane</source>
+        <translation>Nytt spår</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Färg</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Symbol</translation>
+    </message>
+    <message>
+        <source>Fade to its next song</source>
+        <translation>Toning till spårets nästa låt</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Smooth</source>
+        <translation>Mjuk</translation>
+    </message>
+    <message>
+        <source>Next at full at once</source>
+        <translation>Nästa på full nivå direkt</translation>
+    </message>
+    <message>
+        <source>Used when the lane plays on by itself: a switch under its name in the Set list.</source>
+        <translation>Används när spåret spelar vidare av sig självt: en knapp under spårets namn i låtlistan.</translation>
+    </message>
+    <message>
+        <source>Come back after another shortcut has played</source>
+        <translation>Kom tillbaka när en annan genväg har spelat</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Add lane</source>
+        <translation>Lägg till spår</translation>
+    </message>
+</context>
+<context>
+    <name>LaneMenu</name>
+    <message>
+        <source>Edit lane…</source>
+        <translation>Ändra spår…</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Byt namn</translation>
+    </message>
+    <message>
+        <source>Remove lane…</source>
+        <translation>Ta bort spåret…</translation>
     </message>
 </context>
 <context>
@@ -988,6 +996,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Mixer</source>
+        <translation>Mixer</translation>
+    </message>
+    <message>
         <source>The server at %1 does not know this computer yet: pair it in Setup › Server</source>
         <translation>Servern på %1 känner inte den här datorn än: para ihop dem i Ställ in › Server</translation>
     </message>
@@ -1065,62 +1077,18 @@
     </message>
 </context>
 <context>
-    <name>OvrGamePanel</name>
+    <name>MixerStrip</name>
     <message>
-        <source>Game time and match data</source>
-        <translation>Matchtid och matchdata</translation>
+        <source>Spotify's sound is not measured: the meter stands still</source>
+        <translation>Spotifys ljud mäts inte: mätaren står stilla</translation>
     </message>
     <message>
-        <source>Game time</source>
-        <translation>Matchtid</translation>
+        <source>Muted</source>
+        <translation>Tyst</translation>
     </message>
     <message>
-        <source>By hand</source>
-        <translation>För hand</translation>
-    </message>
-    <message>
-        <source>OVR</source>
-        <translation>OVR</translation>
-    </message>
-    <message>
-        <source>The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.</source>
-        <translation>Ställningen, perioden, klockan och utvisningarna. OVR är 10 till 25 sekunder efter: bra att visa, men starta inte musik efter det. En ändring för hand gäller tills nästa rapport.</translation>
-    </message>
-    <message>
-        <source>Match data</source>
-        <translation>Matchdata</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Av</translation>
-    </message>
-    <message>
-        <source>The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.</source>
-        <translation>Händelserna och laguppställningarna, från förbundets matchtjänst (OVR). Med OVR visas matchprotokollet i Match.</translation>
-    </message>
-    <message>
-        <source>Game on OVR</source>
-        <translation>Matchen i OVR</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Stäng</translation>
-    </message>
-    <message>
-        <source>Change …</source>
-        <translation>Ändra …</translation>
-    </message>
-    <message>
-        <source>live</source>
-        <translation>pågår</translation>
-    </message>
-    <message>
-        <source>final</source>
-        <translation>slut</translation>
-    </message>
-    <message>
-        <source>later</source>
-        <translation>senare</translation>
+        <source>Mute</source>
+        <translation>Tysta</translation>
     </message>
 </context>
 <context>
@@ -1364,6 +1332,10 @@
     <message>
         <source>Headphones: not connected to the server</source>
         <translation>Hörlurar: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>Mixer: %1</source>
+        <translation>Mixer: %1</translation>
     </message>
     <message>
         <source>%1: nothing to listen to</source>
@@ -1769,12 +1741,12 @@
         <translation>Flytta spår</translation>
     </message>
     <message>
-        <source>No channels set up: see default.toml on the server</source>
-        <translation>Inga kanaler är inställda: se default.toml på servern</translation>
+        <source>Edit lane</source>
+        <translation>Ändra spår</translation>
     </message>
     <message>
-        <source>New sound</source>
-        <translation>Nytt ljud</translation>
+        <source>No buses set up: see default.toml on the server</source>
+        <translation>Inga bussar är inställda: se default.toml på servern</translation>
     </message>
     <message>
         <source>Add lane</source>
@@ -1785,24 +1757,24 @@
         <translation>Ta bort genvägen</translation>
     </message>
     <message>
+        <source>%1 has a lane: move or remove it first</source>
+        <translation>%1 har ett spår: flytta eller ta bort det först</translation>
+    </message>
+    <message>
+        <source>%1 has %2 lanes: move or remove them first</source>
+        <translation>%1 har %2 spår: flytta eller ta bort dem först</translation>
+    </message>
+    <message>
+        <source>%1 is the only bus: it stays</source>
+        <translation>%1 är den enda bussen: den blir kvar</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Namn</translation>
     </message>
     <message>
-        <source>Colour</source>
-        <translation>Färg</translation>
-    </message>
-    <message>
-        <source>Icon</source>
-        <translation>Symbol</translation>
-    </message>
-    <message>
         <source>Shortcut</source>
         <translation>Genväg</translation>
-    </message>
-    <message>
-        <source>Fade</source>
-        <translation>Toning</translation>
     </message>
     <message>
         <source>Hand over</source>
@@ -2008,6 +1980,33 @@
     </message>
 </context>
 <context>
+    <name>OvcpMixerView</name>
+    <message>
+        <source>At 100 % a fader changes nothing. Down, it is quieter.</source>
+        <translation>På 100 % ändrar ett reglage ingenting. Längre ned blir det tystare.</translation>
+    </message>
+    <message>
+        <source>Back to the page</source>
+        <translation>Tillbaka till sidan</translation>
+    </message>
+    <message>
+        <source>Open in its own window</source>
+        <translation>Öppna i ett eget fönster</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Master</translation>
+    </message>
+    <message>
+        <source>The mixer is in its own window.</source>
+        <translation>Mixern är i ett eget fönster.</translation>
+    </message>
+    <message>
+        <source>Bring it back here</source>
+        <translation>Hämta tillbaka den hit</translation>
+    </message>
+</context>
+<context>
     <name>OvcpNav</name>
     <message>
         <source>In-game</source>
@@ -2020,6 +2019,10 @@
     <message>
         <source>Media</source>
         <translation>Media</translation>
+    </message>
+    <message>
+        <source>Mixer</source>
+        <translation>Mixer</translation>
     </message>
     <message>
         <source>Sessions</source>
@@ -2089,12 +2092,12 @@
         <translation>Tidslinje</translation>
     </message>
     <message>
-        <source>Lanes in the same group take turns. Groups play together.</source>
-        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
-    </message>
-    <message>
         <source>+ Add a sound effect</source>
         <translation>+ Ny ljudeffekt</translation>
+    </message>
+    <message>
+        <source>New sound</source>
+        <translation>Nytt ljud</translation>
     </message>
     <message>
         <source>Name</source>
@@ -2115,6 +2118,10 @@
     <message>
         <source>+ Add a lane</source>
         <translation>+ Nytt spår</translation>
+    </message>
+    <message>
+        <source>Lanes in the same bus take turns. Buses play together.</source>
+        <translation>Spår i samma buss turas om. Bussar spelar tillsammans.</translation>
     </message>
     <message>
         <source>New lane</source>
@@ -2592,8 +2599,12 @@
         <translation>Hörs på</translation>
     </message>
     <message>
-        <source>Channel %1</source>
-        <translation>Kanal %1</translation>
+        <source>Bus %1</source>
+        <translation>Buss %1</translation>
+    </message>
+    <message>
+        <source>You hear what bus %1 plays in the arena, about a tenth of a second late.</source>
+        <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
         <source>Hold to try</source>
@@ -2650,10 +2661,6 @@
     <message>
         <source>The server mixes the headphones and sends them here, about a tenth of a second late.</source>
         <translation>Servern mixar hörlurarna och skickar dem hit, ungefär en tiondels sekund efter.</translation>
-    </message>
-    <message>
-        <source>You hear what channel %1 plays in the arena, about a tenth of a second late.</source>
-        <translation>Du hör det kanal %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
         <source>Spotify is not sent: its rules do not allow it.</source>
@@ -2969,6 +2976,10 @@
         <translation>Nära det som är valt</translation>
     </message>
     <message>
+        <source>Lanes in the same bus take turns. Buses play together.</source>
+        <translation>Spår i samma buss turas om. Bussar spelar tillsammans.</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Namn</translation>
     </message>
@@ -2993,10 +3004,6 @@
         <translation>Går av sig själv</translation>
     </message>
     <message>
-        <source>Lanes in the same group take turns. Groups play together.</source>
-        <translation>Spår i samma grupp turas om. Grupper spelar tillsammans.</translation>
-    </message>
-    <message>
         <source>+ Add a sound effect</source>
         <translation>+ Ny ljudeffekt</translation>
     </message>
@@ -3007,6 +3014,10 @@
     <message>
         <source>New lane</source>
         <translation>Nytt spår</translation>
+    </message>
+    <message>
+        <source>New sound</source>
+        <translation>Nytt ljud</translation>
     </message>
     <message>
         <source>Empty</source>
@@ -3596,6 +3607,65 @@
     <message>
         <source>Period: %1</source>
         <translation>Period: %1</translation>
+    </message>
+</context>
+<context>
+    <name>OvrGamePanel</name>
+    <message>
+        <source>Game time and match data</source>
+        <translation>Matchtid och matchdata</translation>
+    </message>
+    <message>
+        <source>Game time</source>
+        <translation>Matchtid</translation>
+    </message>
+    <message>
+        <source>By hand</source>
+        <translation>För hand</translation>
+    </message>
+    <message>
+        <source>OVR</source>
+        <translation>OVR</translation>
+    </message>
+    <message>
+        <source>The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.</source>
+        <translation>Ställningen, perioden, klockan och utvisningarna. OVR är 10 till 25 sekunder efter: bra att visa, men starta inte musik efter det. En ändring för hand gäller tills nästa rapport.</translation>
+    </message>
+    <message>
+        <source>Match data</source>
+        <translation>Matchdata</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.</source>
+        <translation>Händelserna och laguppställningarna, från förbundets matchtjänst (OVR). Med OVR visas matchprotokollet i Match.</translation>
+    </message>
+    <message>
+        <source>Game on OVR</source>
+        <translation>Matchen i OVR</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Change …</source>
+        <translation>Ändra …</translation>
+    </message>
+    <message>
+        <source>live</source>
+        <translation>pågår</translation>
+    </message>
+    <message>
+        <source>final</source>
+        <translation>slut</translation>
+    </message>
+    <message>
+        <source>later</source>
+        <translation>senare</translation>
     </message>
 </context>
 <context>
@@ -4342,8 +4412,8 @@
         <translation>Inget att skicka</translation>
     </message>
     <message>
-        <source>Channel %1</source>
-        <translation>Kanal %1</translation>
+        <source>Bus %1</source>
+        <translation>Buss %1</translation>
     </message>
     <message>
         <source>GOALIES</source>
@@ -4478,8 +4548,8 @@
         <translation>Paus %1.</translation>
     </message>
     <message>
-        <source>No channels set up — see default.toml on the server</source>
-        <translation>Inga kanaler är inställda — se default.toml på servern</translation>
+        <source>No buses set up — see default.toml on the server</source>
+        <translation>Inga bussar är inställda – se default.toml på servern</translation>
     </message>
     <message>
         <source>No shortcuts set up yet</source>

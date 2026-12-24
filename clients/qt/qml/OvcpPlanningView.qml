@@ -13,7 +13,7 @@ Item {
     Timer { id: disarm; interval: 4000; onTriggered: v.armNewGame = false }
     readonly property var mark: ({ x: "·", p: "▶", n: "›", w: "·" })
     readonly property var pads: OvcpViews.lanes
-    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 20 - 34 * OvcpViews.groups.length - 6 * pads.length) / Math.max(1, pads.length)))
+    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 32 - 34 * OvcpViews.groups.length - 6 * pads.length) / Math.max(1, pads.length)))
     readonly property real side: laneH - 26
     property var told: null // the frame under the mouse: the bar says its name
 
@@ -26,7 +26,7 @@ Item {
     function remove(addr) { const l = pads.find(x => x.addr === addr); if (l && !onAir(l)) going.open(addr) }
     function onAir(l) { return !!l.sounds && !l.paused }
     function overBin(p) { return bin.holds(v, p) }
-    Connections { target: GameTypes; function onAdded(addr) { v.rename(addr, ""); Qt.callLater(() => {
+    Connections { target: GameTypes; function onAdded(addr) { deck.open = addr; Qt.callLater(() => {
         const y = groups.base.tops[addr] || 0
         if (y < rows.contentY || y + v.laneH > rows.contentY + rows.height) rows.contentY = Math.max(0, Math.min(rows.contentHeight - rows.height, y - rows.height / 2))
     }) }
@@ -283,7 +283,7 @@ Item {
         active: v.byTime
         anchors.bottomMargin: foot.height + 10
         z: 1 // its bin stands over the buttons at the bottom
-        sourceComponent: OvcpTimeline { onThrown: addr => v.remove(addr); player: deck; under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
+        sourceComponent: OvcpTimeline { onThrown: addr => v.remove(addr); onAdds: (ch, name) => setup.openNew(ch, name); onAsked: (addr, p) => menu.openAt(addr, mapToItem(v, p.x, p.y)); player: deck; under: foot.height + 10; inset: shelf.x + shelf.width + 16; drawer: library.visible ? library.width + 12 : 0 }
     }
 
     Flickable {
@@ -293,7 +293,7 @@ Item {
         visible: !v.byTime
         clip: true
         contentHeight: col.height
-        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: v.laneH; top: 20
+        LaneGroups { id: groups; groups: OvcpViews.groups; rowH: v.laneH; top: 32
                      lifted: v.lifted && !v.binned ? { addr: v.lifted.s.addr, dy: v.lifted.dy } : null }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: rows.contentHeight > rows.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -311,14 +311,15 @@ Item {
             width: rows.width - (rows.contentHeight > rows.height + 1 ? 14 : 0)
             height: groups.now.height
             readonly property real spacing: groups.space
-            Txt { objectName: "plan-rule"; visible: Ovcp.connected; height: 20; px: 13; color: Rink.mute; text: qsTr("Lanes in the same group take turns. Groups play together.") }
+            Txt { objectName: "plan-rule"; visible: Ovcp.connected; height: 26; px: 13; color: Rink.mute; text: qsTr("Lanes in the same bus take turns. Buses play together.") }
+            BusAdd { named: "plan"; anchors.right: parent.right; height: 26; visible: Ovcp.connected }
             Repeater {
                 model: Rows { of: OvcpViews.groups.length }
                 GroupHead { required property int index
-                    named: "plan"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
+                    named: "plan"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", music: true, lanes: [] })
                     y: groups.now.heads[index] || 0; width: col.width; lit: !!groups.landing && groups.landing.ch === group.ch
-                    adds: index ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
-                    onAdd: GameTypes.addLane(group.ch, qsTr("New lane")) }
+                    adds: !group.music ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
+                    onAdd: setup.openNew(group.ch, !group.music ? qsTr("New sound") : qsTr("New lane")) }
             }
             Repeater {
                 id: lanes
@@ -373,6 +374,8 @@ Item {
                         }
                         return mixes.count
                     }
+                    // anywhere on the lane, its songs too
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => menu.openAt(lane.s.addr, lane.mapToItem(v, e.position.x, e.position.y)) }
                     LaneBar { x: 1; y: 10; height: parent.height - 20; tint: lane.tint; lit: !!lane.s.sounds }
                     // the pad's name: dragged up and down, a double click names it
                     LaneHead {
@@ -449,6 +452,7 @@ Item {
                         readonly property string addr: lane.s.addr
                         property string of: ""
                         function settle() {
+                            if (!v) return // called later, when the page has gone
                             if (v.scrolled[addr] === undefined) showNext()
                             else contentX = Math.max(0, Math.min(contentWidth - width, v.scrolled[addr]))
                             of = addr
@@ -576,4 +580,7 @@ Item {
     }
 
     LaneRemove { id: going; anchors.fill: parent; z: 200; onClosed: v.forceActiveFocus() }
+    LaneDialog { id: setup; anchors.fill: parent; z: 200; onClosed: v.forceActiveFocus() }
+    LaneMenu { id: menu; onEdit: addr => setup.openEdit(addr); onRemove: addr => v.remove(addr)
+               onRename: addr => { const l = v.pads.find(x => x.addr === addr); if (!v.byTime) v.rename(addr, l.name); else { line.item.written = l.name; line.item.naming = addr } } }
 }

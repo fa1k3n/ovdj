@@ -25,9 +25,5 @@ Rectangle {
         OvcpIcon { id: beat; visible: !t.bare && t.kind === "beat"; size: 14; name: "beat"; color: OvcpLook.acc; anchors.verticalCenter: parent.verticalCenter }
     }
     HoverHandler { id: over; enabled: t.says !== "" }
-    ToolTip {
-        visible: over.hovered && t.says !== ""; delay: 300; x: 0; y: t.height + 6; padding: 8
-        contentItem: Txt { text: t.says; px: 13; color: Rink.strong }
-        background: Rectangle { radius: 8; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line }
-    }
+    HoverTip { shown: over.hovered && t.says !== ""; text: t.says }
 }

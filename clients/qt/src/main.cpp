@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
     if (qml.rootObjects().isEmpty())
         return 1;
     if (cli.isSet(checkOpt)) {
-        for (const char *view : {"in-game", "planning", "tracks", "sessions", "gametype", "settings", "in-game"}) {
+        for (const char *view : {"in-game", "planning", "tracks", "mixer", "sessions", "gametype", "settings", "in-game"}) {
             qml.rootObjects().first()->setProperty("view", view);
             for (QDeadlineTimer t(200); !t.hasExpired();)
                 app.processEvents(QEventLoop::AllEvents, 20);

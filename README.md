@@ -62,6 +62,9 @@ The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
 | `names/` | The names people see, for the engine. They are written once, in `clients/ovcp-web/names.js`; the manifest, the menu entry and the installer have them too, and a test says when they differ |
 | `packaging/` | The RPMs, the services and the scripts for a development laptop |
 
+A language model can help to plan a show, over MCP. It is off until you switch it on
+([ovcp/README.md](ovcp/README.md#mcp-planning-with-a-language-model-318)).
+
 Without the desktop app, Bitfocus Companion can drive the server from a Stream Deck
 ([ovcp/README.md](ovcp/README.md#bitfocus-companion-sd-16)).
 
