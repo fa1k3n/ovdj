@@ -21,6 +21,7 @@ Item {
     function named(ok) { const a = naming; naming = ""; if (ok && a && written.trim()) GameTypes.rename(a, written.trim()) }
     property bool cutting: false // the scissors: a click in a song makes two of it
     property real scale: 14 // px a second
+    onScaleChanged: { for (let i = 0; i < lanes.count; ++i) { const l = lanes.itemAt(i); if (l) l.strip.kept = 0 } }
     readonly property real gap: 54 // between two mixes: the next press
     // every lane's height; low ones show the bars of their mixes alone
     readonly property int tall: AppSettings.laneHeight
@@ -53,8 +54,18 @@ Item {
         player.open = addr; sel = { addr: addr, place: place, kind: kind }; forceActiveFocus()
         // a transition or a fade-out is heard from a little before it
         const f = find(addr, place), o = kind === "join" ? f && f.before : f && f.song
+        still = !!o && (kind === "join" || kind === "end") && inSight(addr, o.place)
+        if (still) { const f = lanes.itemAt(pads.findIndex(x => x.addr === addr)).strip; f.kept = f.contentX + f.width }
         if (o && (kind === "join" || kind === "end"))
             put(o.place, Math.max(o.start, o.end - 3 - (kind === "end" ? o.fade : f.song.join === "mix" ? f.song.joinSec : 0)))
+        still = false
+    }
+    property bool still: false // what was picked stays under the hand, wherever the line goes (#311)
+    // the end of a song is in sight
+    function inSight(addr, place) {
+        const f = find(addr, place), l = f ? lanes.itemAt(pads.findIndex(x => x.addr === addr)) : null
+        const x = l ? l.geo[f.mix].x + l.geo[f.mix].songs[f.i].x + l.geo[f.mix].songs[f.i].w : -1
+        return !!l && x >= l.strip.contentX && x <= l.strip.contentX + l.strip.width
     }
     // takes away how the song find() gave follows the one before: a clean cut is left (true), and of a cut nothing. Two
     // songs of Spotify have no cut between them
@@ -83,6 +94,7 @@ Item {
     Connections { target: t.player; function onMoved() { t.show() } function onOpenedChanged() { t.sel = null } }
     // the line in sight
     function show() {
+        if (still) return
         const l = lanes.itemAt(pads.findIndex(x => x.addr === opened)), x = l ? l.lineX() : -1
         if (x >= 0 && (x < l.strip.contentX || x > l.strip.contentX + l.strip.width - 10))
             l.strip.contentX = Math.max(0, Math.min(Math.max(0, l.strip.contentWidth - l.strip.width), x - 60))
@@ -494,9 +506,13 @@ Item {
                                     // Spotify plays one song at a time: two of its songs only follow each other after a pause
                                     const was = i ? ms[m].songs[i - 1] : ms[m - 1].songs[ms[m - 1].songs.length - 1]
                                     if (h.tool !== "delay" && was.spotify && ms[m].songs[i].spotify) continue
-                                    const at = i ? geo[m].x + geo[m].songs[i].x : (geo[m].x + geo[m - 1].x + geo[m - 1].w) / 2
-                                    if (!best || Math.abs(at - x) < Math.abs(best.x - x))
-                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, x: at }
+                                    // from the end of the song before: what a crossfade takes of it, or a delay after it (#311)
+                                    const g = i ? geo[m] : geo[m - 1], before = g.songs[i ? i - 1 : g.songs.length - 1], end = g.x + before.x + before.w
+                                    const at = i ? end : (geo[m].x + end) / 2, sec = h.tool === "mix" ? Math.min(h.sec, before.d, geo[m].songs[i].d) : h.sec
+                                    // one that is in sight before any that is not
+                                    const seen = end >= strip.contentX && end <= strip.contentX + strip.width
+                                    if (!best || seen && !best.seen || seen === best.seen && Math.abs(at - x) < Math.abs(best.at - x))
+                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, at: at, seen: seen, x: end, span: sec }
                                 }
                             return best
                         }
@@ -610,7 +626,10 @@ Item {
                         objectName: "tl-" + row.s.addr + "-strip"
                         x: 145; width: parent.width - x - 6; height: parent.height
                         clip: true
-                        contentWidth: row.full + 60 + row.room
+                        contentWidth: Math.max(row.full + 60 + row.room, kept)
+                        // a lane that gets shorter at a drop stays under the hand (#311), until it is scrolled back or zoomed
+                        property real kept: 0
+                        onContentXChanged: if (kept) kept = Math.min(kept, contentX + width)
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
@@ -865,7 +884,7 @@ Item {
                                     readonly property real sec: f ? t.at.sec : 0
                                     readonly property bool snapped: visible && t.snapped
                                     visible: !!f && f.mix === mix.index
-                                    x: visible ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - (snapped ? 1.5 : 1) : 0
+                                    x: visible && mix.g.songs[f.i] ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - (snapped ? 1.5 : 1) : 0
                                     y: -4; z: 30; width: snapped ? 3 : 2; height: parent.height + 6; color: snapped ? Rink.acc : Rink.strong
                                     Rectangle { x: -5; y: -2; width: 12; height: 12; radius: 3; color: parent.color; border.width: 1; border.color: OvcpLook.bg }
                                     MouseArea {
@@ -908,6 +927,16 @@ Item {
                             radius: 8; color: Rink.mix(row.tint, OvcpLook.bg, .3); opacity: .7
                             border.width: 2; border.color: row.tint
                             Txt { x: 10; width: parent.width - 16; height: Math.min(28, parent.height); text: t.held ? t.held.name : ""; px: 13; font.weight: Font.DemiBold; color: Rink.strong }
+                        }
+                        // what a crossfade or a delay will take
+                        Rectangle {
+                            objectName: "tl-" + row.s.addr + "-band"
+                            visible: row.aimed && !!t.held && t.held.kind === "tool"
+                            readonly property bool mix: visible && t.held.tool === "mix"
+                            width: visible ? (t.target.span || 0) * t.scale : 0; height: parent.height - 48; y: 38; z: 8
+                            x: visible ? t.target.x - (mix ? width : 0) : 0
+                            radius: 6; color: Qt.alpha(Rink.strong, .2); border.width: 2; border.color: Rink.strong
+                            Curve { visible: parent.mix && width > 4; cross: true; anchors.fill: parent }
                         }
                         Rectangle { objectName: "tl-" + row.s.addr + "-line"; visible: row.aimed && !ghost.visible; x: row.aimed ? t.target.x - 2 : 0; y: 6; width: 4; height: parent.height - 12; radius: 2; color: Rink.strong; z: 9 }
                     }

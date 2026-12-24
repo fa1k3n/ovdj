@@ -260,7 +260,8 @@ Needs: the standard game, sounds in `sfx/`.
    numbers.
 7. Drag the lane **Horn** by its name to the first place under the heading **Music**, and hold it. → You see where it will land. Let
    go. → It is there, with its sound. Play **Break music** and press **Horn**. → Now the horn covers the break music.
-8. Play **Horn** and try to drag it back while it plays. → It does not move. Stop it and drag it back under **Effects**.
+8. Play **Horn** and try to drag it back while it plays. → It does not move. Stop it and drag it onto the upper half of
+   **Crowd SFX**. → It is first under **Effects**.
 
 ### A7. Announce, Stop music and Stop now
 
@@ -372,8 +373,9 @@ Covers: DC-58, DC-62, RP-93, RP-95, RP-96
 Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 
 1. Look at a lane. → Each song is a block with its waveform, as long as the song.
-2. Drag the tool **Crossfade** (the crossing lines) to where the first and the second song of **Home goal** meet. A line shows where it lands. → The two become one mix. A label
-   says "Crossfade 2 s".
+2. Drag the tool **Crossfade** (the crossing lines) to where the first and the second song of **Home goal** meet. → A line at the end of the first
+   song, and a lit stretch before it, show where the crossfade will be. Let go. → It is there, and the lane has not moved. The two are one
+   mix. A label says "Crossfade 2 s".
 3. Click the label and press its **+** a few times. → It gets longer, a tenth of a second each time.
 4. Press **Space**. → You hear the end of the first song and how the second comes in. Press **Space** again to stop.
 5. Drag the right edge of the last song to the left. → It ends earlier. A fade-out of 1 s is set. Make it longer with its **+**.
