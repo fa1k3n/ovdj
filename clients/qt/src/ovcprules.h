@@ -4,10 +4,12 @@
 // ({"1": {"duck": 1.0, "layers": {"60": lane}}}), a lane as SUBSCRIBE and INFO give it.
 
 #include <functional>
+#include <optional>
 #include <QDateTime>
 #include <QVariantList>
 #include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
@@ -205,6 +207,19 @@ QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
 QJsonArray planOf(const QJsonObject &lane);
 /// LOADBG that puts an edited song in the place of the `at`-th of the plan.
 QString loadEdited(const QString &addr, const QJsonObject &entry, int at);
+/// Why a lane does not move now (#316): it plays, waits between two songs, is paused, or is covered
+/// and comes back; as the server has it for LANE MOVE. A song that a stop holds (HOLD) is in no way. Empty: it moves.
+QString laneStuck(const QJsonObject &lane);
+/// What a lane has, told apart: the song, its part and how it starts and ends; not whether it has played.
+QString songKey(const QJsonObject &entry);
+/// Are two plans the same songs, in the same order, set up the same?
+bool samePlan(const QJsonArray &a, const QJsonArray &b);
+/// The lanes back to other plans (#315): the commands, or none when it would change a song that plays, or the rest of its mix.
+/// A song that is somewhere in them already is moved, so that it still has played or not. `now` has every lane in `to`.
+std::optional<QStringList> plansTo(const QMap<QString, QJsonObject> &now, const QMap<QString, QJsonArray> &to);
+/// Two parts of a song on each other as one (#315): when the second (`at`, 1 the first) follows with a clean cut just where the first ends.
+/// Empty when they are not. A whole song again, of `length` ms, has no part of its own.
+QJsonObject healed(const QJsonArray &plan, int at, qint64 length);
 /// An entry joined to the song before it by a "cut", a "mix" (crossfade) or a "delay" of `ms`, or by "end": it waits for a
 /// press. Spotify plays one song at a time, so between two of its songs a cut or a mix is a delay.
 QJsonObject joinedBy(QJsonObject entry, const QString &kind, qint64 ms, const QJsonObject &before);

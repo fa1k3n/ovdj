@@ -31,7 +31,10 @@ OvcpViews::OvcpViews(OvcpClient *client, OvcpGame *game, QObject *parent) : QObj
     };
     connect(client, &OvcpClient::subscribed, this, forget);
     // the state is told anew, and what was asked for before is never answered
-    connect(client, &OvcpClient::subscribed, this, [this] { m_askedGains.clear(); });
+    connect(client, &OvcpClient::subscribed, this, [this] {
+        m_askedGains.clear();
+        forgetEdits();
+    });
     connect(client, &OvcpClient::event, this, [this](const QString &name, const QJsonObject &b) {
         const QString clip = b.value("clip").toString();
         if (name == "GAIN" && m_askedGains.value(clip).open == 0)
@@ -173,6 +176,7 @@ void OvcpViews::build() {
                            {"shuffle", r.lane.value("shuffle").toBool()},
                            {"paused", fg.value("paused").toBool()},
                            {"sounds", !fg.value("clip").toString().isEmpty() && !fg.value("preview").toBool()},
+                           {"stuck", laneStuck(r.lane)},
                            {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
@@ -518,7 +522,7 @@ void OvcpViews::moveMix(const QString &addr, int mix, const QString &to, int bef
         c += QString(" COUNT %1").arg(m.size);
     if (addr != to)
         c += " TO " + to;
-    send(c, tr("Move"));
+    edit({addr, to}, {c}, tr("Move"));
 }
 
 int OvcpViews::placeBefore(const QString &addr, int mix) const {
@@ -561,12 +565,12 @@ void OvcpViews::removeMix(const QString &addr, int mix) {
     const QList<LaneMix> all = mixesOf(addr);
     if (mix < 0 || mix >= all.size() || all[mix].st == "p")
         return;
-    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(all[mix].first + 1) + (all[mix].size > 1 ? QString(" COUNT %1").arg(all[mix].size) : QString()), tr("Remove"));
+    edit({addr}, {QString("CLEAR %1 PLAN %2").arg(addr).arg(all[mix].first + 1) + (all[mix].size > 1 ? QString(" COUNT %1").arg(all[mix].size) : QString())}, tr("Remove"));
 }
 
 void OvcpViews::dropSong(const QString &clip, const QString &to, int before) {
     if (!clip.isEmpty() && !lane(to).isEmpty())
-        send(QString("LOADBG %1 %2 PLAN %3").arg(to, OvcpLine::quote(clip)).arg(placeBefore(to, before)), tr("Add"));
+        edit({to}, {QString("LOADBG %1 %2 PLAN %3").arg(to, OvcpLine::quote(clip)).arg(placeBefore(to, before))}, tr("Add"));
 }
 
 void OvcpViews::lookUp(const QString &link) {
@@ -732,7 +736,7 @@ QVariantList OvcpViews::library(const QString &text, const QString &sort, bool d
 
 void OvcpViews::replace(const QString &addr, int entry, const QJsonObject &e, const QString &what) {
     if (e != planOf(lane(addr)).at(entry - 1).toObject())
-        send(loadEdited(addr, e, entry), what);
+        edit({addr}, {loadEdited(addr, e, entry)}, what);
 }
 
 void OvcpViews::setPart(const QString &addr, int entry, double start, double end) {
@@ -745,7 +749,7 @@ void OvcpViews::setPart(const QString &addr, int entry, double start, double end
         to = std::min(to, length);
     e["seek"] = std::max<qint64>(0, std::min(qRound64(start * 1000), to - 500));
     e["end"] = to;
-    replace(addr, entry, e, tr("Song"));
+    replace(addr, entry, e, tr("Trim"));
 }
 
 void OvcpViews::setJoin(const QString &addr, int entry, const QString &kind, double sec) {
@@ -758,7 +762,7 @@ void OvcpViews::setJoin(const QString &addr, int entry, const QString &kind, dou
     if ((kind == "cut" || kind == "mix") && to.contains("delay"))
         emit toast(tr("Spotify plays one song at a time: a delay is what fits between two of its songs"));
     else
-        replace(addr, entry, to, tr("Join"));
+        replace(addr, entry, to, kind == "mix" ? tr("Crossfade") : kind == "delay" ? tr("Delay") : tr("Join"));
 }
 
 void OvcpViews::cutSong(const QString &addr, int entry, double start, double at, double end) {
@@ -775,8 +779,13 @@ void OvcpViews::cutSong(const QString &addr, int entry, double start, double at,
     b["end"] = qRound64(end * 1000);
     a.remove("fade"); // the mix's end is the second part's
     b = joinedBy(b, "cut", 0, a);
-    send(loadAgain(addr, b, entry + 1), tr("Cut"));
-    send(loadEdited(addr, a, entry), tr("Cut"));
+    edit({addr}, {loadAgain(addr, b, entry + 1), loadEdited(addr, a, entry)}, tr("Cut"));
+}
+
+void OvcpViews::healCut(const QString &addr, int entry) {
+    const QJsonArray all = planOf(lane(addr));
+    if (const QJsonObject one = healed(all, entry, m_client->clipLength(all.at(entry - 1).toObject().value("clip").toString())); !one.isEmpty())
+        edit({addr}, {QString("CLEAR %1 PLAN %2").arg(addr).arg(entry), loadEdited(addr, one, entry - 1)}, tr("One song again"));
 }
 
 void OvcpViews::unmix(const QString &addr, int mix) {
@@ -798,8 +807,7 @@ void OvcpViews::setFade(const QString &addr, int entry, double sec) {
 void OvcpViews::moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined) {
     if (lane(to).isEmpty())
         return;
-    for (const QString &c : OvcpRules::moveAlone(addr, planOf(lane(addr)), entry, to, planOf(lane(to)), at, joined))
-        send(c, tr("Move"));
+    edit({addr, to}, OvcpRules::moveAlone(addr, planOf(lane(addr)), entry, to, planOf(lane(to)), at, joined), tr("Move"));
 }
 
 void OvcpViews::insertSong(const QString &clip, const QString &to, int at, bool joined) {
@@ -810,7 +818,7 @@ void OvcpViews::insertSong(const QString &clip, const QString &to, int at, bool 
     QJsonObject e{{"clip", clip}};
     if (joined && at > 1)
         e = joinedBy(e, "cut", 0, all.at(at - 2).toObject());
-    send(loadAgain(to, e, at), tr("Add"));
+    edit({to}, {loadAgain(to, e, at)}, tr("Add"));
 }
 
 void OvcpViews::removeAlone(const QString &addr, int entry) {
@@ -818,12 +826,184 @@ void OvcpViews::removeAlone(const QString &addr, int entry) {
     const QJsonObject e = all.at(entry - 1).toObject(), next = all.at(entry).toObject();
     if (e.isEmpty())
         return;
-    send(QString("CLEAR %1 PLAN %2").arg(addr).arg(entry), tr("Remove"));
+    QStringList cmds{QString("CLEAR %1 PLAN %2").arg(addr).arg(entry)};
     if (next.value("auto").toBool()) {
         const QJsonObject to = joinedBy(next, e.value("auto").toBool() ? "cut" : "end", 0, entry > 1 ? all.at(entry - 2).toObject() : QJsonObject());
         if (to != next)
-            send(loadEdited(addr, to, entry), tr("Remove"));
+            cmds << loadEdited(addr, to, entry);
     }
+    edit({addr}, cmds, tr("Remove"));
+}
+
+// ---------- undo (#315) ----------
+
+QJsonObject OvcpViews::laneNow(const QString &addr) const {
+    return m_told.value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1, 1)).toObject();
+}
+
+void OvcpViews::look(std::function<void()> then) {
+    ++m_open;
+    m_client->request("INFO", [this, round = m_round, then](const OvcpMessage &m) {
+        if (round != m_round)
+            return;
+        m_told = m.json().value("channels").toObject();
+        if (then)
+            then();
+        if (round == m_round && --m_open == 0)
+            settled();
+    });
+}
+
+void OvcpViews::edit(const QStringList &lanes, const QStringList &cmds, const QString &what) {
+    if (cmds.isEmpty())
+        return;
+    if (!m_client->connected())
+        return send(cmds.first(), what); // says so
+    if (!m_edit)
+        m_edit = Edit{what, {}, {}, {}};
+    // The server does it in this order: how the lanes are, the edit, and how they are then. Our own are told later.
+    look([this, lanes] {
+        for (const QString &a : lanes)
+            if (m_edit && !m_edit->was.contains(a))
+                m_edit->was[a] = planOf(laneNow(a));
+    });
+    for (const QString &c : cmds)
+        send(c, what);
+    look();
+}
+
+/// All that was sent is answered, and the lanes are told.
+void OvcpViews::settled() {
+    const std::optional<Edit> mine = std::exchange(m_edit, {});
+    const auto goal = std::exchange(m_goal, {});
+    m_moving.reset();
+    for (auto l = goal.begin(); l != goal.end(); ++l)
+        if (mine || !samePlan(*l, planOf(laneNow(l.key()))))
+            return forgetEdits(); // some of it was refused, which was said; or an edit came into it
+    if (mine) {
+        Edit e = *mine;
+        bool other = false;
+        for (auto l = e.was.begin(); l != e.was.end(); ++l) {
+            e.is[l.key()] = planOf(laneNow(l.key()));
+            other = other || !samePlan(*l, e.is[l.key()]);
+        }
+        if (other) { // else it was refused
+            m_undo << e;
+            if (m_undo.size() > 100)
+                m_undo.removeFirst();
+            m_redo.clear();
+            emit editsChanged();
+        }
+    }
+    if (!m_asked.isEmpty())
+        step(m_asked.takeFirst() ? m_undo : m_redo);
+}
+
+void OvcpViews::forgetEdits() {
+    ++m_round;
+    m_open = 0;
+    m_edit.reset();
+    m_goal.clear();
+    m_undo.clear();
+    m_redo.clear();
+    m_asked.clear();
+    m_moving.reset();
+    emit editsChanged();
+}
+
+void OvcpViews::step(QList<Edit> &from) {
+    const bool back = &from == &m_undo;
+    if (m_open) // what it undoes is on its way
+        m_asked << back;
+    else if (from.isEmpty())
+        m_asked.clear();
+    else if (m_client->connected())
+        look([this, back] { stepNow(back); });
+}
+
+void OvcpViews::stepNow(bool back) {
+    QList<Edit> &from = back ? m_undo : m_redo;
+    if (m_edit) { // one came between
+        m_asked.prepend(back);
+        return;
+    }
+    if (from.isEmpty())
+        return;
+    const Edit e = from.last();
+    const auto over = [this](const QString &why) {
+        forgetEdits();
+        emit toast(why);
+    };
+    const auto plays = [this](const QString &addr) {
+        m_asked.clear();
+        emit toast(tr("%1 plays: undo when it has stopped").arg(laneNow(addr).value("name").toString()));
+    };
+    if (!e.lane.isEmpty()) {
+        const QJsonObject l = laneNow(e.lane);
+        if (l.isEmpty())
+            return over(tr("The lane is not there any more: there is nothing to undo"));
+        if (!laneStuck(l).isEmpty() || l.value("foreground").toObject().value("preview").toBool()) // the server moves neither
+            return plays(e.lane);
+        m_moving = e;
+        const int ch = back ? e.wasCh : e.ch;
+        emit placeLane(e.lane, ch, back ? e.wasAt : e.at);
+        if (m_moving && ch == e.lane.section('-', 0, 0).toInt()) { // it is there already
+            m_moving.reset();
+            from.removeLast();
+            emit editsChanged();
+        }
+        look(); // answered after the move
+        return;
+    }
+    const QMap<QString, QJsonArray> &is = back ? e.is : e.was, &to = back ? e.was : e.is;
+    QMap<QString, QJsonObject> now;
+    for (auto l = is.begin(); l != is.end(); ++l) {
+        now[l.key()] = laneNow(l.key());
+        if (now[l.key()].isEmpty())
+            return over(tr("The lane is not there any more: there is nothing to undo"));
+        if (!samePlan(*l, planOf(now[l.key()])))
+            return over(tr("%1 was changed from elsewhere: there is nothing to undo").arg(now[l.key()].value("name").toString()));
+    }
+    const std::optional<QStringList> cmds = plansTo(now, to);
+    if (!cmds) {
+        const auto busy = std::find_if(now.begin(), now.end(), [](const QJsonObject &l) { return l.value("foreground").isObject() || l.value("suspended").isObject(); });
+        return plays(busy == now.end() ? now.firstKey() : busy.key());
+    }
+    from.removeLast();
+    (back ? m_redo : m_undo) << e;
+    emit editsChanged();
+    m_goal = to;
+    for (const QString &c : *cmds)
+        send(c, back ? tr("Undo") : tr("Redo"));
+    look();
+}
+
+void OvcpViews::lanePlaced(const QString &addr, int wasAt, const QString &as, int at) {
+    const auto ch = [](const QString &a) { return a.section('-', 0, 0).toInt(); };
+    if (addr != as) { // it has another address in all that was done before
+        const auto rename = [&](Edit &e) {
+            if (e.lane == addr)
+                e.lane = as;
+            for (auto *plans : {&e.was, &e.is})
+                if (plans->contains(addr))
+                    plans->insert(as, plans->take(addr));
+        };
+        std::for_each(m_undo.begin(), m_undo.end(), rename);
+        std::for_each(m_redo.begin(), m_redo.end(), rename);
+        if (m_edit)
+            rename(*m_edit);
+    }
+    if (m_moving && m_moving->lane == addr) {
+        const bool back = !m_undo.isEmpty() && m_undo.last().lane == as && m_moving->wasCh == ch(as) && m_moving->wasAt == at;
+        QList<Edit> &from = back ? m_undo : m_redo;
+        if (!from.isEmpty())
+            (back ? m_redo : m_undo) << from.takeLast();
+    } else {
+        m_undo << Edit{tr("Move lane"), {}, {}, as, ch(addr), wasAt, ch(as), at};
+        m_redo.clear();
+    }
+    m_moving.reset();
+    emit editsChanged();
 }
 
 void OvcpViews::listen(const QString &addr, int entry, double sec) {

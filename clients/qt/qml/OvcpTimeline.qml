@@ -67,9 +67,17 @@ Item {
         const x = l ? l.geo[f.mix].x + l.geo[f.mix].songs[f.i].x + l.geo[f.mix].songs[f.i].w : -1
         return !!l && x >= l.strip.contentX && x <= l.strip.contentX + l.strip.width
     }
+    // two parts of one song, cut and not changed since: Delete heals the cut (#315)
+    function heals(song, before) { return song.join === "cut" && !song.spotify && song.clip === before.clip && Math.abs(before.end - song.start) < .0005 }
+    // what Delete does next with how a song follows the one before
+    function deletes(song, before) {
+        return heals(song, before) ? qsTr("Delete: one song again") : song.join !== "cut" && !(song.spotify && before.spotify) ? qsTr("Delete: a clean cut, with no gap")
+             : qsTr("Delete: two songs, each with a press of its own")
+    }
     // takes away how the song find() gave follows the one before: a clean cut is left (true), and of a cut nothing. Two
     // songs of Spotify have no cut between them
     function unjoin(f) {
+        if (heals(f.song, f.before)) { OvcpViews.healCut(f.lane.addr, f.song.place); return false }
         const clean = f.song.join !== "cut" && !(f.song.spotify && f.before.spotify)
         OvcpViews.setJoin(f.lane.addr, f.song.place, clean ? "cut" : "end", 0)
         return clean
@@ -341,14 +349,20 @@ Item {
         property bool on: false
         property bool sized: false // chosen, it is made longer and shorter by its ends
         property var what: null // dragged, this is in the hand
+        property string tip // what Delete does with it, under the mouse
+        property string icon // where there is no room for the words, `room` px wide (#316)
+        property real room: 0
+        readonly property bool small: room > 0 && !on
         signal clicked()
         signal by(real sec)
         readonly property real side: on && sized ? 26 : 0
-        width: words.implicitWidth + 20 + 2 * side; height: 24; radius: 12
+        width: small ? room : words.implicitWidth + 20 + 2 * side; height: 24; radius: Math.min(12, width / 2)
         color: on ? Rink.acc : OvcpLook.bg
         border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.strong, Rink.panel, .5)
-        Txt { id: words; anchors.centerIn: parent; text: pill.text; px: 12; font.weight: Font.Bold; color: pill.on ? Rink.accInk : Rink.strong }
-        Grab { anchors.fill: parent; anchors.margins: -3; what: pill.what; movable: !!what; cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor; onTapped: pill.clicked() }
+        OvcpIcon { visible: pill.small; anchors.centerIn: parent; size: Math.min(15, pill.width - 2); stroke: 2; name: pill.icon; color: Rink.strong }
+        Txt { id: words; visible: !pill.small; anchors.centerIn: parent; text: pill.text; px: 12; font.weight: Font.Bold; color: pill.on ? Rink.accInk : Rink.strong }
+        HoverTip { text: pill.tip; shown: !!pill.tip && over.containsMouse && !t.held; y: -height - 6 }
+        Grab { id: over; anchors.fill: parent; anchors.margins: -3; what: pill.what; movable: !!what; cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor; onTapped: pill.clicked() }
         Repeater {
             model: pill.side ? [-.1, .1] : []
             Rectangle {
@@ -378,6 +392,9 @@ Item {
         Txt { id: says; x: 10; height: parent.height; px: 13; color: Rink.strong }
     }
 
+    readonly property string cutIcon: "M6 4a3 3 0 1 0 .01 0M6 14a3 3 0 1 0 .01 0M8.5 8.8L20 18M8.5 15.2L20 6"
+    readonly property string mixIcon: "M4 6c8 0 8 12 16 12M4 18c8 0 8-12 16-12"
+    readonly property string delayIcon: "M3 6h5v12H3zM16 6h5v12h-5zM12 6v2M12 11v2M12 16v2"
     // ---- the tools: the arrow or the scissors, then the transitions to drag in
     Row {
         id: tools
@@ -398,11 +415,11 @@ Item {
             Grab { id: over; anchors.fill: parent; movable: chip.dragged; cursorShape: dragging ? Qt.ClosedHandCursor : chip.dragged ? Qt.OpenHandCursor : Qt.PointingHandCursor; onTapped: chip.clicked() }
         }
         Chip { objectName: "tl-arrow"; icon: "M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-8a1.5 1.5 0 0 1 3 0V12M14 6.5a1.5 1.5 0 0 1 3 0V12M17 8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.2 14.6a1.6 1.6 0 0 1 2.4-2.1L8 14"; tip: qsTr("Select and drag (V)"); on: !t.cutting; onClicked: t.cutting = false }
-        Chip { objectName: "tl-scissors"; icon: "M6 4a3 3 0 1 0 .01 0M6 14a3 3 0 1 0 .01 0M8.5 8.8L20 18M8.5 15.2L20 6"; tip: qsTr("Cut: click in a song (C)"); on: t.cutting; onClicked: t.cutting = !t.cutting }
+        Chip { objectName: "tl-scissors"; icon: t.cutIcon; tip: qsTr("Cut: click in a song (C)"); on: t.cutting; onClicked: t.cutting = !t.cutting }
         Item { width: 6; height: 1 }
-        Chip { objectName: "tl-tool-mix"; dragged: true; icon: "M4 6c8 0 8 12 16 12M4 18c8 0 8-12 16-12"; tip: qsTr("Crossfade: drag it between two songs")
+        Chip { objectName: "tl-tool-mix"; dragged: true; icon: t.mixIcon; tip: qsTr("Crossfade: drag it between two songs")
                what: ({ kind: "tool", addr: "", tool: "mix", sec: 2, songs: [], name: qsTr("Crossfade"), span: 0 }) }
-        Chip { objectName: "tl-tool-delay"; dragged: true; icon: "M3 6h5v12H3zM16 6h5v12h-5zM12 6v2M12 11v2M12 16v2"; tip: qsTr("Delay: drag it between two songs")
+        Chip { objectName: "tl-tool-delay"; dragged: true; icon: t.delayIcon; tip: qsTr("Delay: drag it between two songs")
                what: ({ kind: "tool", addr: "", tool: "delay", sec: 1, songs: [], name: qsTr("Delay"), span: 0 }) }
     }
     // ---- the transport, for the lane that is chosen
@@ -598,10 +615,8 @@ Item {
                         PlayingMark { objectName: row.objectName + "-playing"; visible: !!row.s.sounds; tint: row.tint; moving: !row.s.paused; most: 127
                                       readonly property string rest: (OvcpGame.tick, row.s, OvcpViews.laneLeft(row.s.addr))
                                       text: (row.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "") }
-                        // what the switch under the mouse does, else what is on the lane
                         Txt { objectName: row.objectName + "-note"; visible: t.tall >= 78; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
-                              text: modes.asked ? modes.says
-                                  : row.s.goesOn && (!span || over.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty")
+                              text: span || (row.s.goesOn ? qsTr("Runs by itself") : qsTr("Empty"))
                               readonly property string span: (OvcpGame.tick, row.s, OvcpViews.laneNote(row.s.addr, t.tall < (row.s.sounds ? 106 : 91) + (modes.two ? 23 : 0))) }
                         Item { visible: modes.visible; width: 1; height: 2 }
                         // the lane's switches, as in the covers (#151)
@@ -859,11 +874,16 @@ Item {
                                         Pill {
                                             id: joint
                                             objectName: piece.objectName + "-join"
-                                            visible: piece.index > 0 && t.inner >= 60 && piece.width > 90 && mix.g.songs[piece.index - 1].w > 60 // else they lie on each other
+                                            readonly property real before: piece.index > 0 && mix.g.songs[piece.index - 1] ? mix.g.songs[piece.index - 1].w : 0
+                                            visible: piece.index > 0
+                                            // without room for its words it is a sign, as wide as fits between the next ones: chosen at every zoom (#316)
+                                            room: t.inner >= 60 && piece.width > 90 && before > 60 ? 0 : Math.max(12, Math.min(26, piece.width - 2, before - 2))
+                                            icon: piece.o.join === "mix" ? t.mixIcon : piece.o.join === "delay" ? t.delayIcon : t.cutIcon
                                             x: (piece.o.join === "mix" ? Math.min(piece.width, piece.joinSec * t.scale) / 2 : piece.o.join === "delay" ? -piece.joinSec * t.scale / 2 : 0) - width / 2
-                                            anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
+                                            anchors.bottom: parent.bottom; anchors.bottomMargin: t.inner >= 60 ? 6 : 1; z: on ? 9 : 7
                                             text: piece.o.join === "mix" ? qsTr("Crossfade %1").arg(t.sec(piece.joinSec)) : piece.o.join === "delay" ? qsTr("Delay %1").arg(t.sec(piece.joinSec)) : qsTr("Cut")
                                             on: piece.joinPicked
+                                            tip: piece.index > 0 && !mix.playing ? t.deletes(piece.o, mix.m.songs[piece.index - 1]) : ""
                                             what: piece.joinHeld
                                             sized: piece.o.join !== "cut" && !mix.playing
                                             onBy: d => OvcpViews.setJoin(row.s.addr, piece.o.place, piece.o.join, Math.max(.1, piece.o.joinSec + d))
@@ -875,6 +895,7 @@ Item {
                                             anchors.right: parent.right; anchors.rightMargin: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; z: 7
                                             text: piece.fade > 0 ? qsTr("Fade-out %1").arg(t.sec(piece.fade)) : qsTr("Plays out")
                                             on: !!t.cur && row.chosen && t.sel.kind === "end" && t.sel.place === piece.o.place
+                                            tip: piece.fade > .2 && !mix.playing ? qsTr("Delete: the shortest fade-out") : ""
                                             sized: piece.fade > 0 && !mix.playing
                                             onBy: d => OvcpViews.setFade(row.s.addr, piece.o.place, piece.fade + d)
                                             onClicked: t.pick(row.s.addr, piece.o.place, "end")
@@ -969,8 +990,18 @@ Item {
         objectName: "tl-held"
         rotation: t.binned ? -6 : 0
         visible: (!!t.held && t.held.kind !== "new" && !t.landing) || (!!t.lifted && t.binned)
-        x: t.hand.x + 8; y: t.hand.y + 12; z: 100; width: what.implicitWidth + 28; height: 34; radius: 9
+        x: t.hand.x + 8; y: t.hand.y + 12; z: 100; radius: 9
+        readonly property var songs: t.held && (t.held.kind === "mix" || t.held.kind === "song") && AppSettings.covers ? t.held.songs : []
+        width: songs.length ? pile.width + 12 : what.implicitWidth + 28; height: songs.length ? 68 : 34
         color: OvcpLook.bg; opacity: .94; border.width: 2; border.color: Rink.acc
-        Txt { id: what; x: 14; height: parent.height; text: t.held ? t.held.name : t.lifted ? t.lifted.s.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
+        // the covers tell what it is (#316), the first in front
+        Item {
+            id: pile
+            objectName: "tl-held-covers"
+            visible: parent.songs.length > 0
+            x: 6; y: 6; width: 56 + 24 * (Math.min(6, parent.songs.length) - 1); height: 56
+            Repeater { model: Math.min(6, pile.parent.songs.length); OvcpCover { required property int index; x: 24 * index; z: -index; song: pile.parent.songs[index] ? pile.parent.songs[index].clip : ""; side: 56; radius: 7 } }
+        }
+        Txt { id: what; objectName: "tl-held-name"; visible: !pile.visible; x: 14; height: parent.height; text: t.held ? t.held.name : t.lifted ? t.lifted.s.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
     }
 }

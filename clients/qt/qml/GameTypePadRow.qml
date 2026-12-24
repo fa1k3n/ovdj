@@ -36,12 +36,14 @@ Rectangle {
         preventStealing: true
         cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
         property bool dragging: false
+        property bool told: false
         property real startY: 0
         function outerY(m) { return mapToItem(row.parent, m.x, m.y).y }
-        onPressed: m => { startY = outerY(m); dragging = false; row.dy = 0 }
+        onPressed: m => { startY = outerY(m); dragging = false; told = false; row.dy = 0 }
         onPositionChanged: m => {
             if (!pressed) return
             const dy = outerY(m) - startY
+            if (!dragging && Math.abs(dy) > 8 && row.pad.stuck) { if (!told) OvcpViews.toast(row.pad.stuck); told = true; return } // it plays (#316)
             if (!dragging && Math.abs(dy) > 8) { dragging = true; row.view.lifted = row; row.picked() }
             if (dragging) row.dy = dy
         }
@@ -51,7 +53,7 @@ Rectangle {
             row.view.lifted = null
             row.dy = 0
             if (to && !to.own) GameTypes.placeLane(addr, to.ch, to.at)
-            else if (!had) row.picked()
+            else if (!had && !told) row.picked()
         }
         onDoubleClicked: row.edit()
         onCanceled: { dragging = false; row.view.lifted = null; row.dy = 0 }
