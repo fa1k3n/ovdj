@@ -157,7 +157,8 @@ Item {
     Timer { id: opening; interval: 1500; running: true }
     function centre() {
         for (let i = 0; i < lanes.count; ++i) {
-            const l = lanes.itemAt(i), x = l ? l.playX() : -1
+            // asked a moment late: a lane that is being taken away with its page has no functions any more
+            const l = lanes.itemAt(i), x = l && l.playX ? l.playX() : -1
             if (x < 0) continue
             l.strip.contentX = Math.max(0, Math.min(Math.max(0, l.strip.contentWidth - l.strip.width), x - l.strip.width / 2))
             if (l.y < rows.contentY || l.y + l.height > rows.contentY + rows.height)
