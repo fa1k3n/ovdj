@@ -380,6 +380,7 @@ async fn main() -> std::io::Result<()> {
     if let Some(dir) = &web {
         eprintln!("the files in {} on http://{ws}/", dir.display());
     }
+    serve_mcp(&config.mcp, &shared, &data).await;
     let r = tokio::select! {
         r = serve_with(shared.clone(), tcp, wsl, web, more) => r,
         _ = told_to_stop() => Ok(()),
@@ -394,6 +395,31 @@ async fn main() -> std::io::Result<()> {
     // The Spotify player's browser and its tap go with the server.
     shutdown(spotify);
     r
+}
+
+/// MCP (#318), when `[mcp]` says so. The music does not depend on it: where it cannot listen, the server goes on without it.
+#[cfg_attr(not(feature = "mcp"), allow(unused_variables))]
+async fn serve_mcp(set: &ovcp::config::Mcp, shared: &Shared, data: &std::path::Path) {
+    if !set.enabled {
+        return;
+    }
+    #[cfg(not(feature = "mcp"))]
+    eprintln!("[mcp]: this ovdj-engine is built without the `mcp` feature");
+    #[cfg(feature = "mcp")]
+    match TcpListener::bind((set.address.as_str(), set.port)).await {
+        Ok(at) => {
+            let files = ovcp::mcp::folder(set.gametypes.as_deref(), data);
+            let shown = at.local_addr().map_or_else(|_| format!("{}:{}", set.address, set.port), |a| a.to_string());
+            eprintln!("MCP on http://{shown}/mcp, for planning; the game types are in {}", files.display());
+            let s = shared.clone();
+            tokio::spawn(async move {
+                if let Err(e) = ovcp::mcp::serve(s, at, files).await {
+                    eprintln!("mcp: {e}");
+                }
+            });
+        }
+        Err(e) => eprintln!("mcp: cannot listen on {}:{}: {e}", set.address, set.port),
+    }
 }
 
 /// Whoever started the server let go of its input, or is gone. On a thread of its own, as a read cannot be taken back.

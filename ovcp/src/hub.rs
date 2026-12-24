@@ -509,6 +509,18 @@ impl Hub {
         id
     }
 
+    /// A program that shows a paired screen's token with every request (MCP, #318): that screen's rights, but no admin's. It does not take
+    /// the screen's place, as HELLO would. None: no screen has that token.
+    #[cfg(feature = "mcp")]
+    pub fn connect_paired(&mut self, token: &str) -> Option<Id> {
+        let (name, readonly) = self.pairing.screen(token).map(|s| (s.name.clone(), s.readonly))?;
+        let id = self.connect_from(false);
+        let c = self.clients.get_mut(&id)?;
+        c.access = if readonly { Access::ReadOnly } else { Access::Full };
+        c.screen = Some(name);
+        Some(id)
+    }
+
     /// Whether this screen may send this line now (lines that do not parse are answered by the hub).
     pub fn allowed(&self, id: Id, text: &str) -> bool {
         match line::parse(text).cmd {

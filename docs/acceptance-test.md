@@ -1341,6 +1341,25 @@ outputs = [
 
 ---
 
+### D7. Plan with a language model **[HW] [2 PC]**
+
+Covers: RP-156, RP-157
+Needs: Claude Code, or another program that speaks MCP, on the laptop and on the box. Songs in the music folder.
+
+1. On the box, write `enabled = true` under `[mcp]` in `default.toml` and restart the engine. → Its log says "MCP on http://127.0.0.1:5272/mcp".
+2. On the box: `claude mcp add --transport http ovdj http://127.0.0.1:5272/mcp`. Start `claude` and ask which lanes there are. → It tells
+   of the same lanes and songs as the desk shows.
+3. Ask it to put three songs with "rock" in the style on **Break music**. → They come on the desk at once.
+4. Play **Break music** and ask it to take one of its songs away. → It says that the lane plays, and nothing changes. The music goes on.
+5. Ask it to play a song. → It says that it cannot.
+6. Ask it to make a game type for a youth game, with break music and a goal song. → It says where the file is, and the lanes on the desk stay
+   as they are. Load the file on the desk. → The lanes and songs are there.
+7. Set `address = "0.0.0.0"` under `[mcp]`, restart, and add it on the laptop with the box's address. → It is refused.
+8. Make a token as the engine's README says, and add it with the token. → It works. `UNPAIR` it. → It is refused again.
+9. Take `enabled = true` away and restart. → It is gone.
+
+---
+
 ## Part E. In the arena
 
 The box is connected to the arena's loudspeakers. Do this when nobody else is there. Begin with the amplifier low. Use your own
@@ -1801,6 +1820,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | D4 | The network is bad | box, laptop [HW] [2 PC] | |
 | D5 | Who may see what was played | box, laptop, phone [HW] [2 PC] | |
 | D6 | Hear the arena on the laptop | box, laptop [HW] [2 PC] | |
+| D7 | Plan with a language model | box, laptop, Claude Code [HW] [2 PC] | |
 | E1 | The right loudspeakers | arena [HW] | |
 | E2 | The level in the arena | arena [HW] | |
 | E3 | Your voice in the arena | arena, microphone [HW] | |

@@ -29,6 +29,7 @@ pub struct Config {
     /// The operator's headphones (#215). None: the venue has none.
     pub pfl: Option<Pfl>,
     pub sound: SoundSection,
+    pub mcp: Mcp,
     pub spotify: Spotify,
     pub ovr: Ovr,
     pub gametime: GameTimeSection,
@@ -84,6 +85,24 @@ pub struct Ovcp {
 impl Default for Ovcp {
     fn default() -> Self {
         Ovcp { address: "127.0.0.1".into(), tcp_port: 5270, ws_port: 5271, origins: Vec::new(), open_network: None }
+    }
+}
+
+/// `[mcp]`: a server for a language model that helps with setup and planning (#318). Off unless `enabled`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Mcp {
+    pub enabled: bool,
+    /// Where it listens; from another computer a program needs a paired screen's token.
+    pub address: String,
+    pub port: u16,
+    /// The folder of the game types. None: see [`crate::mcp::folder`].
+    pub gametypes: Option<PathBuf>,
+}
+
+impl Default for Mcp {
+    fn default() -> Self {
+        Mcp { enabled: false, address: "127.0.0.1".into(), port: 5272, gametypes: None }
     }
 }
 
@@ -420,6 +439,7 @@ mod tests {
         let c = Config::parse(include_str!("../default.example.toml")).unwrap();
         assert_eq!(c.paths, Paths::default(), "it can ship as it is: no media folder that may be missing");
         assert_eq!(c.ovcp.tcp_port, 5270);
+        assert_eq!(c.mcp, Mcp::default(), "MCP is off");
         assert_eq!((c.adapters(), &c.ovr), ((None, None), &Ovr::default()));
         assert!(c.ovcp.origins.is_empty());
         assert_eq!(c.channel_ids(), [1, 2]);
@@ -432,6 +452,8 @@ mod tests {
         assert_eq!(Config::parse("").unwrap(), Config::default());
         assert!(Config::parse("").unwrap().channel_ids().is_empty());
         assert_eq!(Config::parse("[ovcp]\ntcp_port = 6000\n").unwrap().ovcp.ws_port, 5271);
+        let mcp = Config::parse("[mcp]\nenabled = true\n").unwrap().mcp;
+        assert_eq!((mcp.enabled, mcp.address.as_str(), mcp.port), (true, "127.0.0.1", 5272));
         assert_eq!(Config::parse("[rcp]\ntcp_port = 6000\n").unwrap().ovcp.tcp_port, 6000, "a file from before OVCP (#307)");
         let e = Config::parse("[ovcp]\nopen_network = \"10.42.0.1\"\n").unwrap_err();
         assert!(e.contains("line 2") && e.contains("open_network"), "{e}");

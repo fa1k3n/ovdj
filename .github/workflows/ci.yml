@@ -50,7 +50,7 @@ jobs:
       - name: The server as it is installed
         if: matrix.arch == 'aarch64'
         run: |
-          cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify
+          cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify,mcp
           packaging/check-start.sh target/release/ovdj-engine clients/ovcp-web
       - name: The portable kit (#147)
         if: matrix.arch == 'aarch64'
@@ -173,7 +173,7 @@ jobs:
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo clippy -p ovdj-engine --all-targets --locked --features server,sound,ovr -- -D warnings
           cargo clippy -p ovdj-engine --all-targets --locked --features media -- -D warnings
-          cargo clippy -p ovdj-engine --all-targets --locked --features server,sound,spotify,ovr -- -D warnings
+          cargo clippy -p ovdj-engine --all-targets --locked --features server,sound,spotify,ovr,mcp -- -D warnings
           cargo clippy -p ovdj-spotify --all-targets --locked --all-features -- -D warnings
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
