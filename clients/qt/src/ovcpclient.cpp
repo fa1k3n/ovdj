@@ -538,6 +538,8 @@ void OvcpClient::applyEvent(const QString &name, QJsonObject body) {
         }
         match["events"] = events;
         m_state["match"] = match;
+    } else if (name == "AUTOMATION") {
+        m_state["automation"] = body.value("instances");
     } else if (name == "STREAMING") {
         // A streaming service's status (#39), kept under its name as the state has it.
         QJsonObject streaming = m_state["streaming"].toObject();

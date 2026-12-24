@@ -42,3 +42,12 @@ What The Server Tells Is In The Language Too
     Click    ovcp-warning
     Click    language-en
     Should Not Be Visible    ovcp-warning
+
+The Scripts Speak It Too
+    [Tags]    DC-110    DC-128
+    Go To Setup    look
+    Click    language-sv
+    Click    ovcp-nav-automation
+    Text Should Be    script-hand-over-name    Lämna över när en låt tar slut
+    Text Should Contain    auto-note    Inget sker av sig självt än
+    Take Screenshot    automation-swedish

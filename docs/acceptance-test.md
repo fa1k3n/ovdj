@@ -970,6 +970,32 @@ step 7 the headphones of A30.
    headphones are silent, and the arena hears the music. Without headphones set up, **PFL** is grey and says why under the mouse.
 8. Make the window as narrow as it goes. → The buses scroll sideways, with a bar under them. **Master** stays at the right.
 
+---
+
+### A48. Automation
+
+Covers: DC-128, DC-129, DC-130, DC-131, RP-162, RP-165, RP-166, RP-167
+Needs: the standard game, songs on **Home goal** and **Break music**, and no hand-over set for Home goal. For step 8 a game on OVR.
+
+1. Open **Automation** in the menu at the left. → Every hand-over that is set is a line at the left. Press **+ Add**. → At the right are
+   three scripts, each with what it does.
+2. Press **Choose** at **Hand over when a song ends**. → **Add it** is gray. Press **Home goal** under From and **Break music** under To.
+   → Home goal is not among the lanes under To, and **Add it** can be pressed. Press it. → The line "Home goal to Break music" is at the
+   left, with "Not yet".
+3. Play **Home goal** in **In-game** to the end of its song. → Break music takes over by itself. Go back to **Automation**. → The line has
+   the time, and **What they did** says what was done and when.
+4. Press the line and set **On the beat**. → **Length** goes away and **Beats** comes. Go to **Set list** and press the chip after Home
+   goal's last song. → It is on the beat there too. Press **In Automation**. → The same line is open.
+5. Turn it off with its switch. → The chip in the Set list is gone. Turn it on. → The chip is back.
+6. Press **Show the script**. → The script's text, which cannot be changed. Press **Make a copy**. → "It is your own". Press **Open the
+   folder** (when the server is on this computer). → The file manager shows `hand-over-2.lua`.
+7. Open that file in a text editor, delete its last line, and save. Press **Back** and **+ Add**. → Within a few seconds the copy says in
+   red what is wrong with it. Delete the file. → It is gone from the list.
+8. With a game on OVR: add **Goal song at a goal** with your two goal lanes, and **Intermission music when a period ends** with
+   **Intermission**. → At a goal on OVR the right goal song starts, but not if you have just played it yourself. When the period ends, the
+   intermission music takes over.
+9. Press each line and then **Remove**. → The list is as it was before.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -1776,6 +1802,10 @@ Every requirement that no test above covers, and why.
 | RP-54 | The next Spotify song is kept ready | Not seen directly. A33 step 3 (starts within 2 seconds) shows the effect. |
 | RP-63, RP-65, RP-67 | Wrong game type files are refused | Needs broken files made on purpose. Automatic. |
 | RP-112 | Whole random games with two desks agree after every step | Thousands of steps, made by a program. E5 is the nearest by hand. |
+| RP-159 | What scripts hear and send | Automatic. A48 uses the shipped ones. |
+| RP-160, RP-161 | What a script cannot reach, and its limits | Automatic: scripts that misbehave, made for the test. |
+| RP-163 | Automations are kept over a restart, and with sessions and game types | Automatic. |
+| RP-164 | `PLAY … THEN …` hands over this once | Automatic: a command with no button. |
 
 ### Retired
 
@@ -1838,6 +1868,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A45 | The first-time tour | laptop; a phone or the deck for step 10 | |
 | A46 | In Swedish and in English | laptop | |
 | A47 | The mixer | laptop; a second screen for step 6 | |
+| A48 | Automation | laptop; a game on OVR for step 8 | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

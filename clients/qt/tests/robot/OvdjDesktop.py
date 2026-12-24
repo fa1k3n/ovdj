@@ -215,7 +215,7 @@ class OvdjDesktop:
                 f.write('\n[pfl]\noutputs = [{ name = "headphones" }]\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj-engine"))
         args = [exe, "--config", config, "--listen", f"{self.host}:{self.ovcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
-                "--data", f"{self.tmp}/ovcp-data", *[str(x) for x in extra]]
+                "--data", f"{self.tmp}/ovcp-data", "--scripts", f"{self.tmp}/scripts", *[str(x) for x in extra]]
         log = open(f"{self.tmp}/ovcp.log", "a")
         self.ovcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.time() + 15
@@ -261,6 +261,16 @@ class OvdjDesktop:
             self.start_ovcp_server(*extra)
         finally:
             self.STANDARD_LANES = lanes
+
+    @keyword
+    def write_script(self, name, text):
+        """An automation script of the venue's own (#335): the server reads it within some seconds."""
+        os.makedirs(f"{self.tmp}/scripts", exist_ok=True)
+        Path(f"{self.tmp}/scripts/{name}").write_text(text, encoding="utf-8")
+
+    @keyword
+    def script_should_be_there(self, name):
+        assert Path(f"{self.tmp}/scripts/{name}").is_file(), f"no {name} in the folder of scripts"
 
     @keyword
     def stop_ovcp_server(self):

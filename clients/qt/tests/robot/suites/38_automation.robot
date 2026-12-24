@@ -1,0 +1,156 @@
+*** Settings ***
+Documentation     The Automation view (#335) against a real ovdj-engine: a script is chosen, set up, and does what it says.
+Resource          ../resources/common.resource
+Suite Setup       Start With Songs
+Suite Teardown    Stop OV DJ Desktop
+Test Teardown     Screenshot If Failed
+
+*** Variables ***
+${OWN}            SEPARATOR=\n
+...               return {
+...               ${SPACE * 2}name = "When a lane is pressed",
+...               ${SPACE * 2}line = "{lane}: {what}",
+...               ${SPACE * 2}params = {
+...               ${SPACE * 4}lane = { type = "lane", label = "Lane", order = 1 },
+...               ${SPACE * 4}what = { type = "text", label = "Say", default = "hello", order = 2 },
+...               ${SPACE * 2}},
+...               ${SPACE * 2}run = function(p)
+...               ${SPACE * 4}ovdj.on("pressed", function(e)
+...               ${SPACE * 6}if e.lane == p.lane then ovdj.log(p.what) end
+...               ${SPACE * 4}end)
+...               ${SPACE * 2}end,
+...               }
+
+*** Keywords ***
+Start With Songs
+    Start OV DJ Desktop
+    The Box Gets    ENDPOINT 1-60 goals/rock-the-rink 6000
+    The Box Gets    LOADBG 1-60 goals/rock-the-rink
+    The Box Gets    LOADBG 1-60 goals/rock-the-rink
+    The Box Gets    LOADBG 1-20 pause/organ-loop
+
+The Box Gets
+    [Arguments]    ${line}
+    ${reply}=    Other Client Sends    ${line}
+    Should Start With    ${reply}    20
+
+*** Test Cases ***
+The View Offers The Scripts
+    [Tags]    DC-128
+    Go To    automation
+    Text Should Contain    auto-note    Nothing runs by itself yet
+    Text Should Be    script-hand-over-name    Hand over when a song ends
+    Should Be Visible    script-goal-song-add
+    Should Be Visible    script-period-end-add
+    Take Screenshot    automation-scripts
+
+A Hand-Over Is Set Up And The Next Lane Starts When The Song Ends
+    [Tags]    DC-128    DC-129    RP-165
+    Click    script-hand-over-add
+    # not before both lanes are chosen, and a lane does not go over to itself
+    Should Be Disabled    auto-make
+    Click    auto-set-from-1-60
+    Should Not Be Visible    auto-set-to-1-60
+    Click    auto-set-to-1-20
+    Click    auto-set-length-less
+    Click    auto-set-length-less
+    Item Property Should Be    auto-set-length    text    2 s
+    Take Screenshot    automation-new
+    Click    auto-make
+    Text Should Be    auto-1-name    Hand over when a song ends
+    Text Should Be    auto-1-says    Home goal to Break music
+    Text Should Be    auto-1-fired    Not yet
+    OVCP Send    PLAY 1-60
+    Go To    in-game
+    Text Should Contain    ovcp-handover    Break music    timeout=5s
+    Go To    automation
+    Text Should Contain    auto-log-0    PLAY Home goal THEN Break music MIX 2000    timeout=12s
+    Text Should Not Contain    auto-1-fired    Not yet
+    # the next lane plays
+    OVCP Log Should Contain    "layer":"1-20","clip":"pause/organ-loop","position":0
+    OVCP Send    STOP 1-20
+    Take Screenshot    automation-one
+
+What Is Set Is Changed At Once
+    [Tags]    DC-129
+    Click    auto-1
+    # beats or a length, as the way it goes over
+    Should Not Be Visible    auto-set-beats
+    Click    auto-set-how-beat
+    OVCP Log Should Contain    → AUTOMATION SET 1 PARAMS {"how":"beat"}
+    Should Be Visible    auto-set-beats
+    Should Not Be Visible    auto-set-length
+    Click    auto-set-beats-more
+    Item Property Should Be    auto-set-beats    text    9
+    Type Into    auto-set-beats    16
+    Press Key    Return
+    Item Property Should Be    auto-set-beats    text    16
+    Type Into    auto-name    Into the music
+    Press Key    Return
+    Text Should Be    auto-1-name    Into the music
+    Take Screenshot    automation-chosen
+
+The Chip In The Set List Opens It
+    [Tags]    DC-130    DC-99
+    Go To    planning
+    Click    plan-1-60-then
+    Should Be Visible    hand-automation
+    Take Screenshot    chip
+    Click    hand-automation
+    Should Be Visible    view-automation
+    Item Property Should Be    auto-name    text    Into the music
+    # as set in the set list, it is the same one
+    Go To    planning
+    Click    plan-1-60-then
+    Click    hand-fade
+    Click    hand-done
+    Go To    automation
+    Item Property Should Be    auto-set-length    text    4 s
+
+It Is Turned Off And On And Removed
+    [Tags]    DC-128
+    Click    auto-1-on
+    Item Property Should Be    auto-1-on    on    false
+    Go To    planning
+    Should Not Be Visible    plan-1-60-then
+    Go To    automation
+    Click    auto-1-on
+    Item Property Should Be    auto-1-on    on    true
+    Click    auto-1
+    Click    auto-remove
+    Should Not Be Visible    auto-1
+    Text Should Contain    auto-note    Nothing runs by itself yet
+
+A Script Of The Venue's Own
+    [Tags]    DC-131    RP-162
+    Write Script    pressed.lua    ${OWN}
+    Text Should Be    script-pressed-name    When a lane is pressed    timeout=8s
+    Text Should Contain    script-pressed-about    pressed.lua
+    Click    script-pressed-add
+    Click    auto-set-lane-1-20
+    Type Into    auto-set-what-text    the music starts
+    Press Key    Return
+    Click    auto-make
+    Text Should Be    auto-1-says    Break music: the music starts
+    OVCP Send    PLAY 1-20
+    Text Should Be    auto-log-0    the music starts
+    OVCP Send    STOP 1-20
+    # one that never ends is off, and the reason is there
+    Write Script    pressed.lua    return { name = "Endless", params = { lane = { type = "lane" }, what = { type = "text" } }, run = function() while true do end end }
+    Text Should Contain    auto-1-says    Off: it did not come to an end    timeout=8s
+    Take Screenshot    automation-error
+    Click    auto-1
+    Click    auto-remove
+
+A Script Is Read And Copied
+    [Tags]    DC-131
+    Click    auto-add
+    Click    script-goal-song-show
+    Text Should Contain    script-whose    cannot be changed
+    Text Should Contain    script-text    ovdj.on("goal"
+    Take Screenshot    automation-script
+    Click    script-copy
+    Text Should Contain    script-whose    It is your own
+    Script Should Be There    goal-song-2.lua
+    Click    script-back
+    Text Should Contain    script-goal-song-2-about    goal-song-2.lua
