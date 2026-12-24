@@ -905,14 +905,15 @@ The Pads Are The Tracks Of Planning
     OVCP Send    PLAY 1-70 goals/rock-the-rink
     OVCP Send    STOP 1-70
     Text Should Be    plan-1-70-0    ▶ Rock The Rink
-    # one that plays for the arena is not taken by the bin (#170)
+    # one that plays for the arena is not lifted, so the bin does not come (#170, #316)
     OVCP Send    PLAY 1-70
     Click    plan-1-70-head
     Should Be Visible    plan-1-70-playing
     Drag And Hold    plan-1-70-head    plan-1-50-head
-    Carry    plan-bin
-    Text Should Be    plan-bin-says    This lane plays
-    Let Go    plan-bin
+    Text Should Contain    toast    Timeout plays: stop it before you move it
+    Should Not Be Visible    plan-pad-ghost
+    Item Property Should Be    plan-bin    pop    0
+    Let Go    plan-1-50-head
     Should Not Be Visible    lane-remove-title
     OVCP Send    STOP 1-70
     Text Should Contain    plan-1-70-playing    PAUSED

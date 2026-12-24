@@ -8,7 +8,7 @@ QtObject {
     property real rowH: 60
     property real space: 6
     property real top: 0    // above the first heading
-    property real head: 34  // a heading
+    property real head: 42  // a heading, and some room above its first lane (#317)
     property real none: 44  // where a group has no lane yet
     property var lifted: null // {addr, dy}: the lane in the hand, and how far it is dragged
 

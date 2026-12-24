@@ -16,6 +16,11 @@ Grip {
     signal moved(int by)
     signal placed(int ch, int at) // among the lanes of a group (#264)
     signal thrown() // let go of over the bin (#170)
+    // one that plays does not move, and says why (#316)
+    readonly property string stuck: lane && lane.s && lane.s.stuck || ""
+    movable: !stuck
+    onStuckChanged: if (stuck && dragging) { letGo(); OvcpViews.toast(stuck) } // it was started while it was in the hand
+    onRefused: { given = true; OvcpViews.toast(stuck) }
     slides: !!songs && songs.contentWidth > songs.width
     function follow() { lane.dy = column.mapFromItem(view, view.hand.x, view.hand.y).y - startY }
     function letGo() {

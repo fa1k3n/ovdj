@@ -13,7 +13,7 @@ Item {
     Timer { id: disarm; interval: 4000; onTriggered: v.armNewGame = false }
     readonly property var mark: ({ x: "·", p: "▶", n: "›", w: "·" })
     readonly property var pads: OvcpViews.lanes
-    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 32 - 34 * OvcpViews.groups.length - 6 * pads.length) / Math.max(1, pads.length)))
+    readonly property real laneH: Math.max(72, Math.min(116, (rows.height - 32 - groups.head * OvcpViews.groups.length - 6 * pads.length) / Math.max(1, pads.length)))
     readonly property real side: laneH - 26
     property var told: null // the frame under the mouse: the bar says its name
 
@@ -426,18 +426,16 @@ Item {
                         PlayingMark { id: plays; objectName: "plan-" + lane.s.addr + "-playing"; tint: lane.tint; moving: !lane.s.paused; most: 131
                                       readonly property string rest: (OvcpGame.tick, lane.s, OvcpViews.laneLeft(lane.s.addr))
                                       text: (lane.s.paused ? qsTr("PAUSED") : qsTr("PLAYING")) + (rest ? " · " + rest : "")
-                                      visible: !!lane.s.sounds && !(note.asked && note.tight) }
+                                      visible: !!lane.s.sounds }
                         Txt { id: note; objectName: "plan-" + lane.s.addr + "-note"; width: parent.width; px: 12; color: Rink.mute; wrapMode: Text.Wrap; maximumLineCount: 2
-                              // no room for both it and that the lane plays: that, until something is asked
+                              // no room for both it and that the lane plays: that
                               readonly property bool tight: v.laneH < 75
                               // room for a second line
                               readonly property bool roomy: v.laneH >= (lane.s.sounds ? 106 : 91) + (modes.two ? 23 : 0)
-                              readonly property bool asked: modes.asked
-                              visible: !lane.s.sounds || !tight || asked
+                              visible: !lane.s.sounds || !tight
                               readonly property string span: (OvcpGame.tick, lane.s, OvcpViews.laneNote(lane.s.addr, !roomy))
-                              // what the switch under the mouse does, else how long the lane is and what is left (#135)
-                              text: modes.asked ? modes.says
-                                  : lane.s.goesOn && (!span || head.containsMouse) ? qsTr("Runs by itself") : span || qsTr("Empty") }
+                              // how long the lane is and what is left (#135)
+                              text: span || (lane.s.goesOn ? qsTr("Runs by itself") : qsTr("Empty")) }
                         Item { visible: modes.visible && !parent.dense; width: 1; height: 2 }
                         LaneModes {
                             id: modes
@@ -586,11 +584,12 @@ Item {
         rotation: v.binned ? -6 : 0
         visible: (!!v.held && !v.landing) || (!!v.lifted && v.binned)
         x: v.hand.x + 8; y: v.hand.y + 12; z: 100 // beside the hand, so that the place it lands is seen
-        width: lift.width + ghostName.width + 30; height: 68
+        width: lift.visible ? lift.width + 12 : ghostName.width + 28; height: lift.visible ? 68 : 40
         radius: 10; color: OvcpLook.bg; opacity: .94
         border.width: 2; border.color: v.held ? v.held.color : v.lifted ? v.lifted.tint : Rink.acc
-        Covers { id: lift; x: 6; y: 6; side: 56; songs: v.held ? v.held.songs : [] }
-        Txt { id: ghostName; anchors.left: lift.right; anchors.leftMargin: 10; height: parent.height; width: Math.min(260, implicitWidth); text: v.held ? v.held.name : v.lifted ? v.lifted.s.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
+        Covers { id: lift; objectName: "plan-held-covers"; visible: AppSettings.covers && songs.length > 0; x: 6; y: 6; side: 56; songs: v.held ? v.held.songs : [] }
+        // its cover tells what it is (#316); the name stands for it when there are no covers, and for a lane
+        Txt { id: ghostName; objectName: "plan-held-name"; visible: !lift.visible; x: 14; height: parent.height; width: Math.min(260, implicitWidth); text: v.held ? v.held.name : v.lifted ? v.lifted.s.name : ""; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
     }
 
     LaneRemove { id: going; anchors.fill: parent; z: 200; onClosed: v.forceActiveFocus() }

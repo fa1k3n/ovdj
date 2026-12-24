@@ -539,6 +539,10 @@ QStringList OvcpGameTypes::laneOrder(int ch) const {
 }
 
 void OvcpGameTypes::placeLane(const QString &addr, int ch, int at) {
+    if (const QString why = OvcpRules::laneStuck(m_game->lane(addr)); !why.isEmpty()) {
+        emit toast(why); // it says which lane covers which: never while it plays (#316)
+        return;
+    }
     QStringList of = laneOrder(ch);
     const qsizetype was = of.indexOf(addr);
     of.removeAll(addr);

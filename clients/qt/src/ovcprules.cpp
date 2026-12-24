@@ -677,6 +677,17 @@ QString loadAgain(const QString &addr, const QJsonObject &e, int at) {
 
 QString loadEdited(const QString &addr, const QJsonObject &e, int at) { return loadAgain(addr, e, at) + " REPLACE"; }
 
+QString laneStuck(const QJsonObject &lane) {
+    const QJsonObject fg = lane.value("foreground").toObject();
+    const bool plays = (!fg.isEmpty() && !fg.value("preview").toBool() && !fg.value("paused").toBool()) || lane.value("delay").isDouble();
+    const bool paused = !fg.isEmpty() && fg.value("paused").toBool() && !fg.value("preview").toBool() && !lane.value("hold").toBool();
+    if (!plays && !paused && !lane.value("suspended").isObject())
+        return {};
+    if (paused)
+        return Words::tr("%1 is paused: stop it before you move it").arg(lane.value("name").toString());
+    return (plays ? Words::tr("%1 plays: stop it before you move it") : Words::tr("%1 is covered and comes back: stop it before you move it")).arg(lane.value("name").toString());
+}
+
 QString songKey(const QJsonObject &e) {
     const bool on = e.value("auto").toBool();
     const auto ms = [&e](const char *k) { return e.value(QLatin1String(k)).toInteger(); };
