@@ -198,10 +198,10 @@ Cands next(const QString &cmd, const QStringList &a, const OvcpCompleter::Source
         if (n == 1 && is(a[0], "MASTER"))
             return words({"VOLUME"});
         if (n == 1)
-            return is(a[0], "PFL") ? words({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}) : a[0].contains('-') ? words({"VOLUME", "PFL"}) : words({"DUCK", "MASTERVOLUME", "MUTE", "CURVE", "LOUDNESS"});
+            return is(a[0], "PFL") ? words({"BLEND", "MASTERVOLUME", "OUTPUT", "TEST"}) : a[0].contains('-') ? words({"VOLUME", "PFL"}) : words({"DUCK", "MASTERVOLUME", "MUTE", "CURVE", "LOUDNESS"}) + phones(s);
         if (n == 2 && is(a[1], "MUTE"))
             return words({"ON", "OFF"});
-        if (n == 2 && a[0].contains('-') && is(a[1], "PFL"))
+        if (n == 2 && is(a[1], "PFL"))
             return words({"ON", "OFF"});
         if (n == 2 && is(a[1], "CURVE"))
             return words({"LINEAR", "SQUARE", "LOG"});

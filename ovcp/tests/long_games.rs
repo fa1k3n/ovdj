@@ -58,7 +58,8 @@ fn headphones(d: &mut Dice) -> String {
     let lane = d.of(&LANES);
     let (song, length) = d.of(&SONGS);
     match d.below(12) {
-        0..4 => format!(">> MIXER {lane} PFL {}", d.of(&["ON", "ON", "OFF"])),
+        0..3 => format!(">> MIXER {lane} PFL {}", d.of(&["ON", "ON", "OFF"])),
+        3 => format!(">> MIXER {} PFL {}", d.of(&["1", "2"]), d.of(&["ON", "ON", "OFF"])),
         4 | 5 => format!(">> PLAY PFL {song} LANE {lane}"),
         6 => format!(">> PLAY PFL {song} SEEK {} LENGTH {}", d.below(length), 1 + d.below(5_000)),
         7 => format!(">> LOADBG PFL {song}{}", piece(d)),

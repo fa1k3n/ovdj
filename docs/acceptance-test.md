@@ -14,7 +14,7 @@ a phone or a tablet.
 - The words in bold are the words on the screen.
 - "OVCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
-The steps are written for main at `4ee6ba7` (2026-12-23).
+The steps are for the version this file came with: every change to OV DJ changes its steps here too.
 
 ## 1. Prepare once
 
@@ -948,8 +948,9 @@ Needs: the standard game.
 
 ### A47. The mixer
 
-Covers: DC-125, RP-155
-Needs: the standard game, songs on **Break music** and a sound on **Crowd SFX**. For step 6 a second screen, if you have one.
+Covers: DC-125, RP-155, RP-158
+Needs: the standard game, songs on **Break music** and a sound on **Crowd SFX**. For step 6 a second screen, if you have one. For
+step 7 the headphones of A30.
 
 1. Open **Mixer** in the menu at the left. → A strip for **Music** and one for **Effects**, and **Master** at the right. All stand at
    100 %.
@@ -962,6 +963,10 @@ Needs: the standard game, songs on **Break music** and a sound on **Crowd SFX**.
 6. Press **Open in its own window**. → The mixer is in a window of its own, to put on the other screen, and the page says so. The
    faders work there while the main window is on another page. Esc, Space and F1–F8 do there what they do in the main window. Close
    the window. → The mixer is a page again.
+7. Press **Mute** under Music, then **PFL** above it, and play **Break music**. → The arena hears nothing, and you hear it in the
+   headphones. In **Set list**, the headphones sign of every lane in Music has a blue outline. Press **PFL** and **Muted** again. → The
+   headphones are silent, and the arena hears the music. Without headphones set up, **PFL** is grey and says why under the mouse.
+8. Make the window as narrow as it goes. → The buses scroll sideways, with a bar under them. **Master** stays at the right.
 
 ## Part B. The desk with the Stream Deck
 

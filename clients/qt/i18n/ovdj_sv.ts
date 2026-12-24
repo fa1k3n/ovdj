@@ -958,6 +958,10 @@
         <source>PFL: hear this lane in the headphones, before its fader</source>
         <translation>PFL: hör spåret i hörlurarna, före dess reglage</translation>
     </message>
+    <message>
+        <source>PFL is on for its whole bus, in the Mixer</source>
+        <translation>PFL är på för hela bussen, i Mixern</translation>
+    </message>
 </context>
 <context>
     <name>LaneRemove</name>
@@ -1081,6 +1085,26 @@
     <message>
         <source>Spotify's sound is not measured: the meter stands still</source>
         <translation>Spotifys ljud mäts inte: mätaren står stilla</translation>
+    </message>
+    <message>
+        <source>PFL: no headphones are set up</source>
+        <translation>PFL: inga hörlurar är inställda</translation>
+    </message>
+    <message>
+        <source>PFL: the server is too old for a whole bus</source>
+        <translation>PFL: servern är för gammal för en hel buss</translation>
+    </message>
+    <message>
+        <source>PFL: nobody hears the headphones (Setup › Sound)</source>
+        <translation>PFL: ingen hör hörlurarna (Ställ in › Ljud)</translation>
+    </message>
+    <message>
+        <source>PFL is on: this bus is in the headphones</source>
+        <translation>PFL är på: bussen hörs i hörlurarna</translation>
+    </message>
+    <message>
+        <source>PFL: hear this bus in the headphones, before its fader and its mute</source>
+        <translation>PFL: hör bussen i hörlurarna, före dess reglage och tystning</translation>
     </message>
     <message>
         <source>Muted</source>
