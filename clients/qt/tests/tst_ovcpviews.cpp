@@ -1159,22 +1159,33 @@ private slots:
     /// DC-54: what the pad editor sends.
     void thePadsAreEdited() {
         QSignalSpy added(types, &OvcpGameTypes::added);
-        types->addLane(1, "New shortcut");
+        types->addLane(1, {{"name", "New shortcut"}});
         QVERIFY(added.wait(2000));
         QVERIFY(gotCommand("LANE ADD 1-70 \"New shortcut\""));
         QCOMPARE(added.last().first().toString(), "1-70");
-        types->addLane(2, "New shortcut");
-        QVERIFY(gotCommand("LANE ADD 2-30 \"New sound\" LOOP ON"));
+        // in the dialog (#313): what is not standard is sent with it, and of a lane that is there what was changed
+        types->addLane(2, {{"name", "Horn"}, {"color", "#2aa198"}, {"icon", "horn"}, {"mix", 0}, {"cut", false}, {"resume", false}, {"then", QVariantMap()}, {"with", QVariantList()}});
+        QVERIFY(gotCommand("LANE ADD 2-30 Horn LOOP ON COLOR #2aa198 ICON horn"));
+        const QVariantMap was{{"name", "Home goal"}, {"color", "#cb4b16"}, {"icon", "net"}, {"mix", 0}, {"cut", false}, {"resume", false}, {"then", QVariantMap()}, {"with", QStringList()}};
+        QVariantMap now = was;
+        fake->lines.clear();
+        types->setLane("1-60", was, now);
+        now["name"] = " Mål hemma ";
+        now["mix"] = 2000;
+        now["cut"] = true;
+        now["resume"] = true;
+        now["then"] = QVariantMap{{"to", "1-20"}, {"n", 4000}, {"beat", false}};
+        now["with"] = QVariantList{"2-20"};
+        types->setLane("1-60", was, now);
+        QVERIFY(gotCommand("LANE SET 1-60 NAME \"Mål hemma\" RESUME ON MIX 2000 CUT THEN 1-20 MIX 4000 WITH 2-20"));
+        for (const QString &c : fake->commands())
+            QVERIFY2(!c.contains("LANE SET") || c.contains("NAME"), qPrintable(c));
+        types->setLane("1-60", now, was);
+        QVERIFY(gotCommand("LANE SET 1-60 NAME \"Home goal\" RESUME OFF MIX 0 SMOOTH THEN OFF WITH OFF"));
         types->rename("1-60", " Mål hemma ");
         QVERIFY(gotCommand("LANE SET 1-60 NAME \"Mål hemma\""));
-        types->setColor("1-60", "#2aa198");
-        QVERIFY(gotCommand("LANE SET 1-60 COLOR #2aa198"));
-        types->setIcon("1-60", "drum");
-        QVERIFY(gotCommand("LANE SET 1-60 ICON drum"));
         types->setFlag("1-60", "AUTO", true);
         QVERIFY(gotCommand("LANE SET 1-60 AUTO ON"));
-        types->setMix("1-60", 2000);
-        QVERIFY(gotCommand("LANE SET 1-60 MIX 2000"));
         // DC-98: the hand-over and the shortcuts that start with it
         types->setThen("1-60", "1-20", 4000, false);
         QVERIFY(gotCommand("LANE SET 1-60 THEN 1-20 MIX 4000"));

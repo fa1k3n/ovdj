@@ -209,6 +209,8 @@ Item {
     property point hand
     property var lifted: null // the lane dragged by its name
     signal thrown(string addr) // and let go of over the bin (#170)
+    signal adds(int ch, string name) // a new lane, asked for by the page (#313)
+    signal asked(string addr, point at) // and its menu
     function overBin(p) { return bin.holds(t, p) }
     // where it lands: {addr, before, place, joined, x}: before mix `before`, or as the song `place`, into a mix
     property var target: null
@@ -465,7 +467,7 @@ Item {
                     named: "tl"; group: OvcpViews.groups[index] || ({ ch: 0, name: "", lanes: [] })
                     y: groups.now.heads[index] || 0; width: col.width; lit: !!groups.landing && groups.landing.ch === group.ch
                     adds: index ? qsTr("+ Add a sound effect") : qsTr("+ Add a lane")
-                    onAdd: GameTypes.addLane(group.ch, qsTr("New lane")) }
+                    onAdd: t.adds(group.ch, index ? qsTr("New sound") : qsTr("New lane")) }
             }
             Repeater {
                 id: lanes
@@ -572,6 +574,7 @@ Item {
                         }
                         return -1
                     }
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => t.asked(row.s.addr, row.mapToItem(t, e.position.x, e.position.y)) }
                     LaneBar { x: 1; y: 10; height: parent.height - 2 * y; tint: row.tint; lit: !!row.s.sounds }
                     // a double click on the name writes another: the pad's, everywhere
                     Field {

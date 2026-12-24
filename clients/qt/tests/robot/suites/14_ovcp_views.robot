@@ -658,6 +658,8 @@ Lanes Are In Groups, And One Is Dragged To Another
     Text Should Be    plan-group-2    Effects
     # a sound effect: a lane of the second group that loops
     Click    plan-add-2
+    Text Should Be    lane-title    New lane
+    Click    lane-save
     OVCP Log Should Contain    → LANE ADD 2-20 "New sound" LOOP ON
     Should Be Visible    plan-2-20
     Press Key    Escape
@@ -722,15 +724,94 @@ A Lane Comes First In Another Group When Dropped On Its First Lane
     Drag    gt-pad-2-20    gt-pad-1-10    down=0.85
     Should Be Visible    gt-pad-1-5
 
+Adding A Lane Never Renames Another
+    [Documentation]    #309: what was typed after "+ Add sound effect" renamed the shortcut chosen before.
+    [Tags]    DC-123
+    Go To    gametype
+    Click    gt-pad-1-60
+    Click    gt-add-2
+    Type Into    lane-name    Horn
+    Press Key    Return    item=lane-name
+    OVCP Log Should Contain    → LANE ADD 2-20 Horn LOOP ON
+    Text Should Be    gt-pad-2-20    Horn
+    Text Should Be    gt-pad-1-60    Home goal
+    OVCP Log Should Not Contain    → LANE SET 1-60 NAME
+    OVCP Send    LANE REMOVE 2-20
+
+The Lane Dialog Changes Nothing Until It Is Saved
+    [Tags]    DC-123
+    Go To    planning
+    # Esc: no lane is added, and the music is left alone
+    OVCP Send    LANE ADD 1-65 "Extra"
+    OVCP Send    LOADBG 1-65 goals/rock-the-rink
+    OVCP Send    PLAY 1-65
+    Should Be Visible    plan-1-65-playing
+    Click    plan-add-1
+    Type Into    lane-name    Never
+    Click    lane-icon-drum
+    Take Screenshot    lane-new
+    Press Key    Escape    item=lane-name
+    Should Not Be Visible    lane-dialog
+    OVCP Log Should Not Contain    Never
+    # and so does Esc in a lane's menu
+    Right Click    plan-1-40-head
+    Should Be Visible    lane-menu-edit
+    Press Key    Escape
+    Should Not Be Visible    lane-menu-edit
+    Keyword Should Keep Succeeding    1.5s    Should Be Visible    plan-1-65-playing
+    OVCP Send    STOP 1-65 MIX 0
+    # from the menu of a lane, in the covers and in the timeline
+    Right Click    plan-1-40-head
+    Take Screenshot    lane-menu
+    Click    lane-menu-edit
+    Text Should Be    lane-name    Penalty
+    Click    lane-resume
+    Click    lane-cancel
+    OVCP Log Should Not Contain    → LANE SET 1-40
+    Click    plan-view-timeline
+    Right Click    tl-1-40-title
+    Click    lane-menu-edit
+    Click    lane-icon-drum
+    Click    lane-resume
+    Click    lane-save
+    OVCP Log Should Contain    → LANE SET 1-40 ICON drum RESUME ON
+    # and named where it stands
+    Right Click    tl-1-40-title
+    Click    lane-menu-rename
+    Should Be Visible    tl-1-40-name
+    Press Key    Escape    item=tl-1-40-name
+    Click    plan-view-covers
+    Right Click    plan-1-40-head
+    Click    lane-menu-rename
+    Should Be Visible    plan-1-40-name
+    Press Key    Escape    item=plan-1-40-name
+    # one that plays is not removed
+    OVCP Send    LOADBG 1-65 goals/rock-the-rink
+    OVCP Send    PLAY 1-65
+    Should Be Visible    plan-1-65-playing
+    Right Click    plan-1-65-head
+    Should Be Disabled    lane-menu-remove
+    Press Key    Escape
+    OVCP Send    STOP 1-65 MIX 0
+    OVCP Send    LANE REMOVE 1-65
+    OVCP Send    LANE SET 1-40 RESUME OFF ICON NONE
+    # the switches are in the Set list alone, and songs are not added in Game type
+    Go To    gametype
+    Should Not Be Visible    gt-find
+    Double Click    gt-pad-1-40
+    Should Be Visible    lane-dialog
+    Should Not Be Visible    lane-loop
+    Click    lane-cancel
+
 The Pads Are The Tracks Of Planning
     [Tags]    DC-61
     Go To    planning
-    # added, and named at once
+    # added in a dialog, and named there
     Click    plan-add-1
-    OVCP Log Should Contain    → LANE ADD 1-70 "New lane"
-    Type Into    plan-1-70-name    Timeout
-    Press Key    Return    item=plan-1-70-name
-    OVCP Log Should Contain    → LANE SET 1-70 NAME Timeout
+    Type Into    lane-name    Timeout
+    Press Key    Return    item=lane-name
+    OVCP Log Should Contain    → LANE ADD 1-70 Timeout
+    Should Not Be Visible    lane-dialog
     Item Property Should Be    plan-1-70    title    Timeout
     # dragged by its name to another place: the order on the screen, not the server's
     ${before}=    Get Property    plan-1-70    y
@@ -1591,27 +1672,26 @@ The Pads Are Edited And Saved As A Preset
     [Tags]    DC-53    DC-54
     Go To    gametype
     Click    gametype-cancel
-    Click    gt-pad-1-20
-    Type Into    gt-name    Paus
-    Click    gt-color-2aa198
-    OVCP Log Should Contain    → LANE SET 1-20 NAME Paus
-    OVCP Log Should Contain    → LANE SET 1-20 COLOR \#2aa198
-    Text Should Be    gt-pad-1-20    Paus
-    Type Into    gt-find    organ
-    Click    gt-found-0
-    OVCP Log Should Contain    → LOADBG 1-20 pause/organ-loop
+    OVCP Send    LOADBG 1-20 pause/organ-loop
+    Double Click    gt-pad-1-20
+    Text Should Be    lane-title    Edit lane
+    Text Should Be    lane-name    Break music
+    Type Into    lane-name    Paus
+    Click    lane-color-2aa198
     # its fade: the next song at full at once, while the last one fades out (#91)
-    Click    gt-auto-on
-    Click    gt-mix-2000
-    Click    gt-fade-cut
-    OVCP Log Should Contain    → LANE SET 1-20 MIX 2000 CUT
-    Take Screenshot    gametype-fade
-    Click    gt-fade-smooth
-    OVCP Log Should Contain    → LANE SET 1-20 MIX 2000 SMOOTH
+    Click    lane-mix-4000
+    Click    lane-fade-cut
+    Take Screenshot    lane-dialog
+    # nothing is sent before it is saved, and then all at once
+    OVCP Log Should Not Contain    → LANE SET 1-20
+    Click    lane-save
+    OVCP Log Should Contain    → LANE SET 1-20 NAME Paus COLOR \#2aa198 MIX 4000 CUT
+    Text Should Be    gt-pad-1-20    Paus
     # a new pad, first on the screen, and one left out of In-game
     Click    gt-add-1
+    Type Into    lane-name    Uppvärmning
+    Click    lane-save
     Should Be Visible    gt-pad-1-70
-    Type Into    gt-name    Uppvärmning
     Drag    gt-pad-1-70    gt-pad-1-60
     Item Property Should Be    gt-pad-1-70    index    0
     Item Property Should Be    gt-pad-1-60    index    1
@@ -1627,11 +1707,12 @@ The Pads Are Edited And Saved As A Preset
     Click    gt-saveas-ok
     Text Should Be    gt-name-now    F14 - Brinken
     Text Should Contain    gametype-now    F14 - Brinken.json
-    # removed on the second click; then the file is not as the pads are
-    Click    gt-pad-1-70
-    Click    gt-remove
+    # removed from its menu, asked first; then the file is not as the pads are
+    Right Click    gt-pad-1-70
+    Click    lane-menu-remove
+    Text Should Be    lane-remove-title    Remove the lane Uppvärmning?
     Should Be Visible    gt-pad-1-70
-    Click    gt-remove
+    Click    lane-remove-yes
     Should Not Be Visible    gt-pad-1-70
     Text Should Contain    gametype-now    unsaved changes
     # loaded again: the pad is back

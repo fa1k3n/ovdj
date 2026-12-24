@@ -92,18 +92,15 @@ public:
     /// To the place `at` among the other lanes of a group (#264): its own, or another, where the server moves it to.
     Q_INVOKABLE void placeLane(const QString &addr, int ch, int at);
     /// A new lane in a group, in any but the first a sound effect (it loops); `added` tells its address.
-    Q_INVOKABLE void addLane(int ch, const QString &name);
+    /// `look`: {name, color, icon, resume, mix, cut, then: {to, n, beat}, with: [addr]}, what is not standard sent with it (#313).
+    Q_INVOKABLE void addLane(int ch, const QVariantMap &look);
+    /// What of a lane's setup is other than it `was`, in one command.
+    Q_INVOKABLE void setLane(const QString &addr, const QVariantMap &was, const QVariantMap &look);
     Q_INVOKABLE void removePad(const QString &addr);
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
-    Q_INVOKABLE void setColor(const QString &addr, const QString &color);
-    Q_INVOKABLE void setIcon(const QString &addr, const QString &icon);
     /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song),
     /// "SHUFFLE" (in a random order, a new one each round), "HOLD" (a stop pauses it) or "RESUME" (it comes back after another pad).
     Q_INVOKABLE void setFlag(const QString &addr, const QString &flag, bool on);
-    /// How long one song fades into the next, ms.
-    Q_INVOKABLE void setMix(const QString &addr, int ms);
-    /// How it does (#91): smoothly, or with `cut` the next song at full at once while the last one fades out.
-    Q_INVOKABLE void setCut(const QString &addr, int ms, bool cut);
     /// The lane it goes over to (#220), in `n` beats, or a crossfade of `n` ms; none with an empty `to`.
     Q_INVOKABLE void setThen(const QString &addr, const QString &to, int n, bool beat);
     /// A lane that starts with a press of this one, or no longer does.
