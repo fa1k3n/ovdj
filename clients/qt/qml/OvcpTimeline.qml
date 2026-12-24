@@ -21,6 +21,7 @@ Item {
     function named(ok) { const a = naming; naming = ""; if (ok && a && written.trim()) GameTypes.rename(a, written.trim()) }
     property bool cutting: false // the scissors: a click in a song makes two of it
     property real scale: 14 // px a second
+    onScaleChanged: { for (let i = 0; i < lanes.count; ++i) { const l = lanes.itemAt(i); if (l) l.strip.kept = 0 } }
     readonly property real gap: 54 // between two mixes: the next press
     // every lane's height; low ones show the bars of their mixes alone
     readonly property int tall: AppSettings.laneHeight
@@ -54,6 +55,7 @@ Item {
         // a transition or a fade-out is heard from a little before it
         const f = find(addr, place), o = kind === "join" ? f && f.before : f && f.song
         still = !!o && (kind === "join" || kind === "end") && inSight(addr, o.place)
+        if (still) { const f = lanes.itemAt(pads.findIndex(x => x.addr === addr)).strip; f.kept = f.contentX + f.width }
         if (o && (kind === "join" || kind === "end"))
             put(o.place, Math.max(o.start, o.end - 3 - (kind === "end" ? o.fade : f.song.join === "mix" ? f.song.joinSec : 0)))
         still = false
@@ -507,8 +509,10 @@ Item {
                                     // from the end of the song before: what a crossfade takes of it, or a delay after it (#311)
                                     const g = i ? geo[m] : geo[m - 1], before = g.songs[i ? i - 1 : g.songs.length - 1], end = g.x + before.x + before.w
                                     const at = i ? end : (geo[m].x + end) / 2, sec = h.tool === "mix" ? Math.min(h.sec, before.d, geo[m].songs[i].d) : h.sec
-                                    if (!best || Math.abs(at - x) < Math.abs(best.at - x))
-                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, at: at, x: end, span: sec }
+                                    // one that is in sight before any that is not
+                                    const seen = end >= strip.contentX && end <= strip.contentX + strip.width
+                                    if (!best || seen && !best.seen || seen === best.seen && Math.abs(at - x) < Math.abs(best.at - x))
+                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, at: at, seen: seen, x: end, span: sec }
                                 }
                             return best
                         }
@@ -622,7 +626,10 @@ Item {
                         objectName: "tl-" + row.s.addr + "-strip"
                         x: 145; width: parent.width - x - 6; height: parent.height
                         clip: true
-                        contentWidth: row.full + 60 + row.room
+                        contentWidth: Math.max(row.full + 60 + row.room, kept)
+                        // a lane that gets shorter at a drop stays under the hand (#311), until it is scrolled back or zoomed
+                        property real kept: 0
+                        onContentXChanged: if (kept) kept = Math.min(kept, contentX + width)
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
@@ -877,7 +884,7 @@ Item {
                                     readonly property real sec: f ? t.at.sec : 0
                                     readonly property bool snapped: visible && t.snapped
                                     visible: !!f && f.mix === mix.index
-                                    x: visible ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - (snapped ? 1.5 : 1) : 0
+                                    x: visible && mix.g.songs[f.i] ? mix.g.songs[f.i].x + (t.at.sec - f.song.start) * t.scale - (snapped ? 1.5 : 1) : 0
                                     y: -4; z: 30; width: snapped ? 3 : 2; height: parent.height + 6; color: snapped ? Rink.acc : Rink.strong
                                     Rectangle { x: -5; y: -2; width: 12; height: 12; radius: 3; color: parent.color; border.width: 1; border.color: OvcpLook.bg }
                                     MouseArea {

@@ -380,7 +380,9 @@ class OvdjDesktop:
 
     @keyword
     def stop_everything(self):
-        """Stop the client, the other OVCP client and the servers; keep their logs in the output folder."""
+        """Stop the client, the other OVCP client and the servers; keep their logs in the output folder. Fails when the
+        client logged an error of its screens' own code (#312)."""
+        wrong = []
         self.stop_client()
         if getattr(self, "other", None):
             self.other.close()
@@ -393,12 +395,17 @@ class OvdjDesktop:
             for name in ("client.log", "ovcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
+            if os.path.exists(f"{self.tmp}/client.log"):
+                wrong = [x for x in Path(f"{self.tmp}/client.log").read_text(errors="replace").splitlines()
+                         if re.search(r"qml.*(TypeError|ReferenceError|SyntaxError|RangeError)", x)]
             shutil.rmtree(self.tmp, ignore_errors=True)
             if getattr(self, "home", None):
                 shutil.rmtree(self.home, ignore_errors=True)
                 self.home = None
             self.tmp = None
             self.ovcp_port = None
+        if wrong:
+            raise AssertionError("The client logged errors: " + " | ".join(sorted(set(wrong))[:5]))
 
     def _tail(self, name, lines=15):
         try:

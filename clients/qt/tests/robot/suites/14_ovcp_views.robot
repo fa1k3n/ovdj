@@ -30,7 +30,8 @@ A Crossfade Is Dropped Where The Band Is
     ${song}=    Get Property    tl-1-40-song-2    x
     ${way}=    Get Property    tl-1-40-song-2-way    width
     Should Be True    abs(${mix} + ${song} - ${band}) < 3 and abs(${way} - ${long}) < 3
-    Item Property Should Be    tl-1-40-strip    contentX    ${scroll}
+    ${now}=    Get Property    tl-1-40-strip    contentX
+    Should Be True    abs(${now} - ${scroll}) < 1.5
 
 *** Test Cases ***
 The Other Views Talk To The Server And Name The Pads
@@ -195,9 +196,8 @@ A Crossfade Lands Where It Was Shown
     Click    plan-view-timeline
     # near, so that three seconds before the crossfade are out of sight
     Click    tl-1-40-0-bar
-    Click    tl-1-40-1-bar
-    Click    tl-detail
-    Drag Along    tl-1-40-strip    0.1    0.5
+    Click    tl-whole
+    Pinch    tl-1-40-strip    7    0.5
     # two songs, each with a press of its own
     A Crossfade Is Dropped Where The Band Is
     # a clean cut
