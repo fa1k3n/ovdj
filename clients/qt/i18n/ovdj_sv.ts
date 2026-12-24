@@ -916,20 +916,20 @@
         <translation>Varje låt väntar på ett tryck</translation>
     </message>
     <message>
-        <source>Shuffle is on</source>
-        <translation>Slumpad ordning är på</translation>
+        <source>Shuffle is on: its songs come in any order</source>
+        <translation>Blandat är på: låtarna kommer i valfri ordning</translation>
     </message>
     <message>
-        <source>Shuffle</source>
-        <translation>Slumpa</translation>
+        <source>Shuffle: its songs in any order</source>
+        <translation>Blanda: låtarna i valfri ordning</translation>
     </message>
     <message>
-        <source>Repeat is on</source>
-        <translation>Upprepning är på</translation>
+        <source>Repeat is on: after the last song, the first</source>
+        <translation>Upprepning är på: efter sista låten kommer den första</translation>
     </message>
     <message>
-        <source>Repeat</source>
-        <translation>Upprepa</translation>
+        <source>Repeat: after the last song, the first</source>
+        <translation>Upprepa: efter sista låten kommer den första</translation>
     </message>
     <message>
         <source>Carries on where it stopped</source>
@@ -4614,6 +4614,18 @@
     <message>
         <source>Intermission %1.</source>
         <translation>Paus %1.</translation>
+    </message>
+    <message>
+        <source>%1 is paused: stop it before you move it</source>
+        <translation>%1 är pausad: stoppa spåret innan du flyttar det</translation>
+    </message>
+    <message>
+        <source>%1 plays: stop it before you move it</source>
+        <translation>%1 spelar: stoppa spåret innan du flyttar det</translation>
+    </message>
+    <message>
+        <source>%1 is covered and comes back: stop it before you move it</source>
+        <translation>%1 är övertäckt och kommer tillbaka: stoppa spåret innan du flyttar det</translation>
     </message>
     <message>
         <source>No buses set up — see default.toml on the server</source>

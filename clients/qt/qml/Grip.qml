@@ -20,19 +20,20 @@ MouseArea {
     signal carried(real x, real y)
     signal dropped(real x, real y)
     signal slid(real by)
+    signal refused()               // a drag of what does not move
     signal lost()                  // taken from the hand, or put back unmoved
     property bool kept: false       // no list takes it from us; false until the press is known to be the mouse's
     preventStealing: kept
     hoverEnabled: true
     cursorShape: dragging ? Qt.ClosedHandCursor : movable ? Qt.OpenHandCursor : Qt.ArrowCursor
     function lift() { kept = true; dragging = true; lifted(); carried(mouseX, mouseY) }
-    Timer { id: hold; interval: 350; onTriggered: if (grip.pressed && !grip.given && !grip.dragging) grip.lift() }
+    Timer { id: hold; interval: 350; onTriggered: if (grip.pressed && !grip.given && !grip.dragging) { if (grip.movable) grip.lift(); else grip.refused() } }
     onPressed: m => {
         finger = m.source !== Qt.MouseEventNotSynthesized
         kept = !finger
         from = Qt.point(m.x, m.y); start = mapToItem(null, m.x, m.y)
         dragging = false; given = false; sliding = false; far = false
-        if (finger && movable) hold.restart()
+        if (finger) hold.restart()
         began()
     }
     onPositionChanged: m => {
@@ -45,6 +46,7 @@ MouseArea {
                 if (finger) { hold.stop(); given = true; return } // a swipe
                 if (slides && Math.abs(dx) > Math.abs(dy)) { sliding = true; return slid(dx) }
                 if (movable) return lift()
+                refused()
             }
         }
         if (dragging) carried(m.x, m.y)

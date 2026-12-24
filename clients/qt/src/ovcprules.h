@@ -207,6 +207,9 @@ QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
 QJsonArray planOf(const QJsonObject &lane);
 /// LOADBG that puts an edited song in the place of the `at`-th of the plan.
 QString loadEdited(const QString &addr, const QJsonObject &entry, int at);
+/// Why a lane does not move now (#316): it plays, waits between two songs, is paused, or is covered
+/// and comes back; as the server has it for LANE MOVE. A song that a stop holds (HOLD) is in no way. Empty: it moves.
+QString laneStuck(const QJsonObject &lane);
 /// What a lane has, told apart: the song, its part and how it starts and ends; not whether it has played.
 QString songKey(const QJsonObject &entry);
 /// Are two plans the same songs, in the same order, set up the same?

@@ -890,7 +890,11 @@ private slots:
         // saved: the pads as they are now, and what a later version put there
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         types->setShow("1-60", true);
-        types->movePad("1-60", -1);
+        QSignalSpy says(types, &OvcpGameTypes::toast);
+        types->movePad("1-60", -1); // it plays (#316)
+        QCOMPARE(says.value(0).value(0).toString(), "Home goal plays: stop it before you move it");
+        QCOMPARE(addrs(), QStringList({"1-20", "1-60", "2-20"}));
+        types->movePad("1-20", 1);
         types->save();
         QVERIFY(saved.wait(2000));
         const QJsonObject own = readFile(path).value("client").toObject();

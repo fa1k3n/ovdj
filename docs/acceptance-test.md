@@ -78,7 +78,7 @@ Make `~/uat-music` and copy real songs into it. Do not move them.
 ```
 ~/uat-music/goals/    3 songs or more
 ~/uat-music/pause/    5 songs or more, some loud and new, some quiet and old
-~/uat-music/sfx/      2 or 3 short sounds: a horn, a cheer
+~/uat-music/sfx/      2 or 3 short sounds: a horn, a cheer (with `horn` and `applause` in their names)
 ```
 
 At least one song should have a cover, and most should have an artist and a style in their tags.
@@ -251,9 +251,10 @@ Needs: the standard game, sounds in `sfx/`.
 1. Open **Game type**. → The shortcuts stand under two headings, **Music** and **Effects**, and it says: "Lanes in the same bus take
    turns. Buses play together."
 2. Press **+ Add sound effect** at the heading Effects. → A dialog, **New lane**, with its name marked. Write `Horn`, choose a colour and
-   the horn's icon, and press **Add lane**. → **Horn** stands under Effects. No other lane has got a new name. Open **Set list**. In the
-   search field at the top of the list at the left, write `applause`, and drag the song to **Crowd SFX**. Write `horn`, and drag one to
-   **Horn**. → Both are ordinary shortcuts in **In-game**, after the music.
+   the horn's icon, and press **Add lane**. → **Horn** stands under Effects. No other lane has got a new name. Open **Set list**. The
+   songs are in the list at the left (the first button at the top opens and closes it). In its search field, **Search, or paste a
+   link**, write `applause`, and drag the sound to **Crowd SFX**. Write `horn`, and drag one to **Horn**.
+   → Both are ordinary shortcuts in **In-game**, after the music.
 3. Play **Break music** and press **Horn**. → The horn sounds on top of the music. The music goes on.
 4. Press **Crowd SFX**, and **Horn** while the cheer sounds. → The horn takes the cheer's turn: only the horn sounds, and the music goes
    on. Wait until it ends and press **Horn** again. → The same horn again.
@@ -262,8 +263,8 @@ Needs: the standard game, sounds in `sfx/`.
    numbers.
 7. Drag the lane **Horn** by its name to the first place under the heading **Music**, and hold it. → You see where it will land. Let
    go. → It is there, with its sound. Play **Break music** and press **Horn**. → Now the horn covers the break music.
-8. Play **Horn** and try to drag it back while it plays. → It does not move. Stop it and drag it onto the upper half of
-   **Crowd SFX**. → It is first under **Effects**.
+8. Play **Horn** and try to drag it back while it plays. → It does not move, and it says "Horn plays: stop it before you move
+   it". Stop it and drag it onto the upper half of **Crowd SFX**. → It is first under **Effects**.
 9. Press **×** at the heading **Effects**. → It stays, and it says how many lanes it has. Drag both lanes to **Music** and press **×**
    again. → The heading is gone, in **Timeline** and **Game type** too, and **Game type** says "unsaved changes".
 10. Press **+ Add a bus** at the top at the right. → It offers **Effects**, and no bus that is not in `default.toml`. Choose it, and drag
@@ -324,7 +325,7 @@ Needs: the standard game. Bottom button: **Covers**.
 1. Open **Set list**. → One lane for each shortcut, with its songs as covers. The next song has a frame in the lane's colour. Under
    the lane's name: "4 songs · 14:20".
 2. Click the third song of Break music. → It gets the frame. The songs do not change place.
-3. Drag the first song to the end of the lane. → A faint copy shows where it will land, and the others make room.
+3. Drag the first song to the end of the lane. → Its cover is in your hand, without a name. A faint copy shows where it will land, and the others make room.
 4. Drag a song from the list at the left to **Penalty**. → It is added there.
 5. Drag a song and press **Esc** before you let go. → It stays where it was, and music that plays goes on.
 6. In **In-game**, start **Break music**. Go back. → The lane glows, moving bars say **PLAYING**, and beside it the time left goes down. Pause it:
@@ -347,16 +348,18 @@ Needs: the standard game.
 3. Drag a lane by its name to another place. Then drag it by an empty part. → The other lanes make room. The order in **In-game**
    follows.
 4. Drag a lane and press **Esc**. → It goes back.
-5. Press **+ Add a lane** at the heading **Music** and write `Timeout`. → A new lane, and a new shortcut in **In-game**.
+5. Press **+ Add a lane** at the heading **Music**, write `Timeout` and press **Add lane**. → A new lane, and a new shortcut in **In-game**.
 6. Double-click its name, change it and press **Enter**. → The new name shows in **In-game** too.
 7. Drag the lane to the bin. → It asks "Remove the lane …?". Press **Keep it**. → It stays. Again, and press **Remove**. → It is gone.
-8. Play **Break music** and drag its lane to the bin. → "This lane plays". It is not removed.
+8. Play **Break music** and try to drag its lane. → It does not move, no bin comes, and it says "Break music plays: stop it before you
+   move it". Try the same in **Game type**. → The same.
 9. Press the button **Timeline** at the bottom and repeat steps 3 and 4. → The same.
 
 ### A12. The lane's switches
 
 Covers: DC-61, DC-68, DC-69, RP-56, RP-98, RP-101, RP-104
-Needs: the standard game. The switches are the small icons under the lane's name. Hold the mouse on one to read what it does. The
+Needs: the standard game. The switches are the small icons under the lane's name. Hold the mouse on one to read what it does, in a
+small box beside it. The line under the lane's name does not change. The
 one with the headphones is PFL: see A30.
 
 1. Look at **Break music** in **Timeline**. → The first switch is on: "Plays on by itself". Between its songs is a double arrow.
@@ -399,6 +402,7 @@ Needs: A13.
    Click the label **Cut** and press **Delete**. → It is one song again. Press **Ctrl+Z**. → It is cut again.
 2. Click in a song: the line is there. Move the scissors close to the line. → The line gets brighter, and the cut is on the line.
 3. Zoom with **Ctrl** and the wheel, with the slider and by a pinch on the touchpad. → What is under the pointer stays in place.
+   Zoom out as far as it goes and click the small sign between two songs of a mix. → It is chosen, and says what it is.
 4. Press **Shift+Z**. → The whole lane fits. Again → back.
 5. **Shift** and the wheel → the lanes get higher or lower.
 6. Drag a song out of the mix to another lane. → Only that song moves.

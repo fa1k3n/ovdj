@@ -176,6 +176,7 @@ void OvcpViews::build() {
                            {"shuffle", r.lane.value("shuffle").toBool()},
                            {"paused", fg.value("paused").toBool()},
                            {"sounds", !fg.value("clip").toString().isEmpty() && !fg.value("preview").toBool()},
+                           {"stuck", laneStuck(r.lane)},
                            {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
                            {"mix", r.lane.value("mix").toInt()},
@@ -941,7 +942,7 @@ void OvcpViews::stepNow(bool back) {
         const QJsonObject l = laneNow(e.lane);
         if (l.isEmpty())
             return over(tr("The lane is not there any more: there is nothing to undo"));
-        if (l.value("foreground").isObject() || l.value("suspended").isObject() || l.value("delay").isDouble())
+        if (!laneStuck(l).isEmpty() || l.value("foreground").toObject().value("preview").toBool()) // the server moves neither
             return plays(e.lane);
         m_moving = e;
         const int ch = back ? e.wasCh : e.ch;

@@ -504,6 +504,20 @@ private slots:
         QVERIFY(!plansTo({{"1-60", lane}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"a"},{"clip":"c"},{"clip":"d"}]})"))}}));
     }
     // Requirements: DC-127. A cut between two parts that nothing was done to since is healed.
+    void aLaneThatPlaysIsStuck() { // #316
+        const auto stuck = [](const char *json) { return laneStuck(QJsonDocument::fromJson(json).object()); };
+        QCOMPARE(stuck(R"({"name":"Goal"})"), "");
+        QCOMPARE(stuck(R"({"name":"Goal","background":{"clip":"a"}})"), "");
+        QCOMPARE(stuck(R"({"name":"Goal","foreground":{"clip":"a"}})"), "Goal plays: stop it before you move it");
+        QCOMPARE(stuck(R"({"name":"Goal","delay":1.5})"), "Goal plays: stop it before you move it");
+        QCOMPARE(stuck(R"({"name":"Goal","foreground":{"clip":"a","paused":true}})"), "Goal is paused: stop it before you move it");
+        // held by a stop, or heard in the headphones alone
+        QCOMPARE(stuck(R"({"name":"Goal","hold":true,"foreground":{"clip":"a","paused":true}})"), "");
+        QCOMPARE(stuck(R"({"name":"Goal","foreground":{"clip":"a","preview":true}})"), "");
+        // covered, also under a preview: it comes back
+        QCOMPARE(stuck(R"({"name":"Goal","suspended":{"clip":"a"}})"), "Goal is covered and comes back: stop it before you move it");
+        QCOMPARE(stuck(R"({"name":"Goal","foreground":{"clip":"b","preview":true},"suspended":{"clip":"a"}})"), "Goal is covered and comes back: stop it before you move it");
+    }
     void aCutIsHealed() {
         const auto heal = [](const char *songs, int at, qint64 length = 9000) {
             const QJsonObject e = healed(planOf(QJsonObject{{"waiting", QJsonDocument::fromJson(songs).array()}}), at, length);
