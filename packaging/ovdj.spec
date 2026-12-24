@@ -61,6 +61,8 @@ Obsoletes:      rinkdj < 0.2
 Provides:       bundled(opus) = 1.6
 # from stretch/signalsmith (MIT)
 Provides:       bundled(signalsmith-stretch) = 1.3.1
+# Lua (MIT), built in from the source in the crate lua-src (#335)
+Provides:       bundled(lua) = 5.4.9
 # Every sound goes through PipeWire's PulseAudio server; a small install (Fedora Server, Minimal) has none.
 Recommends:     pipewire-pulseaudio
 Recommends:     wireplumber
@@ -124,6 +126,7 @@ cp clients/qt/README.md README-desktop.md
 cp ovcp/README.md README-ovcp.md
 cp clients/ovcp-web/fonts/OFL.txt OFL-Barlow.txt
 cp stretch/signalsmith/LICENSE.txt LICENSE-signalsmith-stretch.txt
+cp packaging/lua-LICENSE.txt LICENSE-lua.txt
 cp stretch/signalsmith/signalsmith-linear/LICENSE.txt LICENSE-signalsmith-linear.txt
 
 %build
@@ -201,7 +204,7 @@ install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packagin
 %if %{without desk}
 %exclude %{_datadir}/ovdj/kit
 %endif
-%license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt
+%license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt LICENSE-lua.txt
 %doc README.md README-ovcp.md
 %{_bindir}/ovdj-engine
 %{_libexecdir}/ovdj/

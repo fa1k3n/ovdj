@@ -25,6 +25,7 @@
 //! - `spotify fail URI`: Spotify could not play this track after it started.
 //! - `fail ch-layer`: the audio engine could not play the lane's song (no file, cannot be decoded).
 //! - `sound ch n ok|missing|lost|off [error words]`: the audio engine says how output n of the channel is.
+//! - `script FILE`: this automation script (a `.lua` next to the session files) is in the venue's folder from now on.
 //! - `#` starts a comment; empty lines are skipped.
 //!
 //! Beside the screens of the file one more watches (see [`crate::watch`]): after every line of the file, what it knows from
@@ -164,6 +165,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
     let mut cur = String::from("screen");
     let mut now = 0u64;
+    let mut scripts: Vec<(String, String)> = Vec::new();
     let mut vars: Vec<(String, String)> = Vec::new();
     let first_screen = Screen { id: hub.connect(), got: VecDeque::new(), remote: false };
     let watch = Watch::new(&mut hub, &[], now);
@@ -224,6 +226,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let (poller, lists) = (hub.game.poller, hub.game.lists);
             hub = Hub::new(core).with_store(Box::new(disk.clone()));
             (hub.game.poller, hub.game.lists) = (poller, lists);
+            hub.scripts(&scripts, now);
             if let Some(json) = disk.state() {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
                 told = hub.restore(st);
@@ -241,6 +244,15 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let s = room.screens.remove(&cur).ok_or_else(|| at("no such screen".into()))?;
             ensure_read(&s)?;
             hub.disconnect(s.id);
+        } else if let Some(file) = l.strip_prefix("script ") {
+            ensure_read(&room.screens[&cur])?;
+            let dir = dir.ok_or_else(|| at("script needs a folder".into()))?;
+            let text = std::fs::read_to_string(dir.join(file)).map_err(|e| at(format!("{file}: {e}")))?;
+            let id = file.trim_end_matches(".lua").to_string();
+            scripts.retain(|(i, _)| *i != id);
+            scripts.push((id, text));
+            let out = hub.scripts(&scripts, now);
+            deliver(out, &mut hub, now, &mut room);
         } else if let Some(rest) = l.strip_prefix("media ") {
             let mut w = rest.split_whitespace();
             let (Some(clip), Some(len)) = (w.next(), w.next().and_then(|x| x.parse().ok())) else {

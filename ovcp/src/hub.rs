@@ -4,17 +4,20 @@
 //! the time and sends back what it returns, and the disk is behind a [`Store`] (after every change the state is
 //! handed to it; the SESSION commands read and write sessions through it).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use ovdj_names::{Message, msg};
 use serde_json::{Map, Value, json};
 
-use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, is_spotify, streams, track_json};
+use crate::automation::{self, Automation, Host, Saved};
+use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, Run, is_spotify, streams, track_json};
 use crate::game::{Format, Game};
 use crate::gametype;
 use crate::grid::Grid;
-use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp};
+use crate::line::{
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Topic, VenueOp,
+};
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::playlog::{Clock, LogFile, PlayLog, PlayLogOp, Stamp};
@@ -130,6 +133,60 @@ struct Waiting {
     answer: Id,
 }
 
+/// The game as the scripts last heard of it.
+#[derive(Default)]
+struct Seen {
+    period: u32,
+    /// The period is over.
+    ended: bool,
+    clock: Option<String>,
+    /// The most that OVR has had, home and away: a goal that is taken back and comes again is not a new one.
+    goals: (u32, u32),
+    penalties: (usize, usize),
+}
+
+/// What the scripts reach: the hub, while its automation is out of it.
+struct Reach<'a> {
+    hub: &'a mut Hub,
+    out: &'a mut Out,
+}
+
+impl Host for Reach<'_> {
+    fn send(&mut self, line: &str) -> Result<String, String> {
+        let r = line::parse(line);
+        let cmd = match r.cmd {
+            Err(Refusal::Unknown) => return Err("400 ERROR".into()),
+            Err(e) => return Err(format!("{} {} ERROR", e.code(), r.name)),
+            // no screen, so nobody to answer by a tag
+            Ok(cmd) if r.req.is_some() || !cmd.for_scripts() => {
+                return Err(format!("503 {} FAILED", if r.name.is_empty() { "REQ" } else { &r.name }));
+            }
+            Ok(cmd) => cmd,
+        };
+        let mut fx = Fx::default();
+        let mut reply = self.hub.run(NOBODY, &None, &r.name, cmd, self.hub.at, &mut fx, self.out).into_iter();
+        self.hub.send(fx, self.out);
+        match reply.next() {
+            Some(l) if !l.starts_with('2') => Err(l),
+            // none: Spotify is asked first, and then it is done
+            _ => Ok(reply.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")),
+        }
+    }
+
+    fn state(&mut self) -> Value {
+        self.hub.for_scripts()
+    }
+
+    fn buses(&self) -> Vec<u32> {
+        self.hub.core.arena().map(|(c, _)| *c).collect()
+    }
+}
+
+/// Among what happened: the lanes are others. No script hears it.
+const LANES: &str = "lanes";
+/// No connection has this number.
+const NOBODY: Id = 0;
+
 pub struct Hub {
     /// What the arena hears in a live session (#232).
     plays: PlayLog,
@@ -178,6 +235,25 @@ pub struct Hub {
     takes: HashMap<Addr, u64>,
     /// The file the venue (the channels) came from, for `setup` in the state; None: no file.
     pub setup_file: Option<String>,
+    /// The folder of the venue's own scripts, to show (#335).
+    pub scripts_folder: Option<String>,
+    automation: Automation,
+    /// What the scripts are still to hear.
+    happened: VecDeque<(&'static str, Value)>,
+    /// The scripts are being called: [`Hub::automation`] is not in its place, so the state is not saved until they are done.
+    automating: bool,
+    unsaved: bool,
+    /// The lanes that are heard, as the scripts were last told, and the previews, which they are not told of.
+    sounding: BTreeSet<String>,
+    previews: BTreeSet<String>,
+    seen: Seen,
+    /// The minute on the clock on the wall.
+    minute: String,
+    /// The automation was reached, so the screens may have something to hear; and so have its scripts.
+    touched: bool,
+    new_scripts: bool,
+    /// The instances as the screens last heard.
+    told_automation: Value,
     /// The port where sound goes to and from the desks (`/sound`, #90), when it does: HELLO tells it.
     pub sound_port: Option<u16>,
 }
@@ -214,6 +290,18 @@ impl Hub {
             epoch: 0,
             takes: HashMap::new(),
             setup_file: None,
+            scripts_folder: None,
+            automation: Automation::new(),
+            happened: VecDeque::new(),
+            automating: false,
+            unsaved: false,
+            sounding: BTreeSet::new(),
+            previews: BTreeSet::new(),
+            seen: Seen::default(),
+            minute: String::new(),
+            touched: false,
+            new_scripts: false,
+            told_automation: json!([]),
             sound_port: None,
         };
         h.base = state::fingerprint(&h.show());
@@ -354,6 +442,8 @@ impl Hub {
             (self.game.gametime, self.game.matchdata) = a;
         }
         self.manual = st.show.match_.clone();
+        self.see_game(true);
+        self.with_automation(&mut Out::default(), |a, h, now, at| a.replace(&st.show.automation, h, now, at));
         self.session = st.session;
         self.base = st.base;
         self.told = (self.session.clone(), self.modified());
@@ -400,7 +490,7 @@ impl Hub {
         let saved = |t: &Option<crate::ovr::Team>| t.as_ref().map(state::SavedTeam::from);
         (self.manual.home, self.manual.away) = (saved(&self.game.hand.0), saved(&self.game.hand.1));
         self.manual.format = Some(&self.game.format).filter(|f| **f != Format::default()).cloned();
-        state::show(&self.core, &self.manual)
+        state::Show { automation: self.automation.saved(), ..state::show(&self.core, &self.manual) }
     }
 
     fn modified(&mut self) -> bool {
@@ -431,6 +521,10 @@ impl Hub {
     /// After a change: the state to the store when it is new, and `SESSION` when the session's name or "unsaved
     /// changes" is news.
     fn persist(&mut self, out: &mut Out) {
+        if self.automating {
+            self.unsaved = true;
+            return;
+        }
         let json = self.state_json();
         if json != self.saved {
             self.saved = json.clone();
@@ -468,6 +562,10 @@ impl Hub {
         state.insert("streaming".into(), self.streaming_json());
         state.insert("setup".into(), self.setup_json());
         state.insert("network".into(), self.network.clone());
+        // left out when there is none
+        if !self.automation.is_empty() {
+            state.insert("automation".into(), self.automation.json());
+        }
         state
     }
 
@@ -590,7 +688,7 @@ impl Hub {
 
     /// A refusal with its reason: in words, or as `{"id":…,"values":{…},"text":…}` for a screen that asked for it (`MESSAGES IDS`, RP-147).
     fn refused(&self, id: Id, code: u16, name: &str, why: Message) -> String {
-        let why = if self.clients[&id].ids { Value::from(why).to_string() } else { why.to_string() };
+        let why = if self.clients.get(&id).is_some_and(|c| c.ids) { Value::from(why).to_string() } else { why.to_string() };
         format!("{code} {name} ERROR {why}")
     }
 
@@ -857,6 +955,11 @@ impl Hub {
                 Ok(json) => vec![ok(201), json.to_string()],
                 Err(r) => vec![self.refused(id, r.code, name, r.why)],
             },
+            Command::Automation(op) => match self.automation_op(op, out) {
+                Ok(reply) => reply_lines(name, reply),
+                Err((500, why)) => vec![format!("500 {name} FAILED {why}")],
+                Err((code, why)) => vec![self.refused(id, code, name, why)],
+            },
             Command::Session(op) => match self.session_op(op, now, fx, out) {
                 Ok(reply) => reply_lines(name, reply),
                 Err(500) => vec![format!("500 {name} FAILED")],
@@ -895,11 +998,18 @@ impl Hub {
             cmd => match self.core.apply(&cmd, now) {
                 Ok((reply, f)) => {
                     *fx = f;
+                    if let Command::Play { addr, clip: None, .. } = &cmd {
+                        if id != NOBODY {
+                            self.happen("pressed", json!({"lane": addr.to_string()}));
+                        }
+                    }
                     if let Command::Lane(LaneOp::Move(from, to)) = &cmd {
                         if from != to {
                             // the whole state says all of the lane there; nothing of it before that, no screen knows it yet
                             let there = Some(Value::from(to.to_string()));
                             fx.events.retain(|e| e.body.get("layer") != there.as_ref());
+                            let (from, to) = (*from, *to);
+                            self.with_automation(out, |a, h, now, at| a.lane_moved(from, to, h, now, at));
                             self.whole(now, fx);
                         }
                     }
@@ -988,7 +1098,7 @@ impl Hub {
                     let m = &file.show.match_;
                     file.show.match_ = m.next();
                 }
-                self.replace(&file.show, now, fx);
+                self.replace(&file.show, now, fx, out);
                 self.session = Some(file.name);
                 self.base = base;
                 Ok(Reply::Ok)
@@ -1004,7 +1114,7 @@ impl Hub {
                     *l = state::restart(l);
                 }
                 show.match_ = show.match_.next();
-                self.replace(&show, now, fx);
+                self.replace(&show, now, fx, out);
                 Ok(Reply::Ok)
             }
             SessionOp::New => {
@@ -1028,7 +1138,7 @@ impl Hub {
                 }
                 // The match from 0–0; the teams set by hand stay (#77).
                 show.match_ = show.match_.next();
-                self.replace(&show, now, fx);
+                self.replace(&show, now, fx, out);
                 self.session = None;
                 self.base = state::fingerprint(&self.show());
                 Ok(Reply::Ok)
@@ -1068,7 +1178,8 @@ impl Hub {
         match op {
             GameTypeOp::Get(name) => {
                 let name = name.or_else(|| self.session.clone()).unwrap_or_default();
-                Ok(gametype::to_json(&gametype::from_core(&self.core, &name)))
+                let gt = gametype::GameType { automation: self.automation.saved(), ..gametype::from_core(&self.core, &name) };
+                Ok(gametype::to_json(&gt))
             }
             GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?, spotify_on),
             GameTypeOp::Load(json) => {
@@ -1082,6 +1193,7 @@ impl Hub {
                 for clip in loaded.learn {
                     out.jobs.push(Job { client: id, req: None, name: "GAMETYPE".into(), op: JobOp::Learn(clip) });
                 }
+                self.with_automation(out, |a, h, now, at| a.replace(&gt.automation, h, now, at));
                 self.whole(now, fx);
                 let mut said = json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing});
                 said.as_object_mut().expect("an object").extend(loaded.plan);
@@ -1107,19 +1219,24 @@ impl Hub {
 
     /// Put a show in place of the one running (nothing plays): the screens get the whole state again as `STATE`,
     /// and `MATCHINFO`.
-    fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx) {
+    fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx, out: &mut Out) {
         self.core.end_held(fx);
         self.plays.new_game(now, &(self.clock)(now)); // and it is live (#232)
         fx.audio.extend(state::apply_show(&mut self.core, show));
         fx.events.extend(state::apply_match(&mut self.game, &show.match_));
         self.manual = show.match_.clone();
+        self.with_automation(out, |a, h, now, at| a.replace(&show.automation, h, now, at));
         self.whole(now, fx);
         fx.events.push(self.game.info_event());
     }
 
     /// A page read from OVR for `game`: its changes go to the screens subscribed to MATCH.
     pub fn ovr_page(&mut self, game: &str, page: ovr::Page) -> Out {
+        let late = self.game.catching_up();
         let events = self.game.page(game, page);
+        if late {
+            self.see_game(true);
+        }
         self.events(events)
     }
 
@@ -1149,6 +1266,7 @@ impl Hub {
         self.plays.follow(&fx, &self.core, &about, self.at, &self.clock);
         self.audio(fx.audio, out);
         let changed = !fx.events.is_empty();
+        self.hear(&fx.events);
         for e in fx.events {
             self.rev += 1;
             self.broadcast(&e, true, out);
@@ -1159,6 +1277,263 @@ impl Hub {
         if changed {
             self.persist(out);
         }
+        self.automate(out);
+    }
+
+    /// Something for the scripts to hear, when there are any.
+    fn happen(&mut self, event: &'static str, body: Value) {
+        if self.automating || !self.automation.is_empty() {
+            self.happened.push_back((event, body));
+        }
+    }
+
+    /// What the events say of the lanes and the game, for the scripts.
+    fn hear(&mut self, events: &[Event]) {
+        if events.is_empty() {
+            return;
+        }
+        let s = |e: &Event, k: &str| e.body.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        for e in events.iter().filter(|e| matches!(e.name, "PLAY" | "END")) {
+            let lane = s(e, "layer");
+            if line::parse_addr(&lane).is_none_or(|a| a.channel == line::PFL) {
+                continue;
+            }
+            let title = self.core.file(&s(e, "clip")).and_then(|i| i.title.clone());
+            let mut body = json!({"lane": lane, "clip": s(e, "clip"), "title": title});
+            if e.name == "PLAY" {
+                if e.body.get("preview").is_some() {
+                    self.previews.insert(lane);
+                } else {
+                    self.previews.remove(&lane);
+                    self.happen("song_start", body);
+                }
+            } else if !self.previews.remove(&lane) {
+                let again = events.iter().any(|p| p.name == "PLAY" && s(p, "layer") == lane);
+                body["why"] = match s(e, "reason").as_str() {
+                    // another lane was started over it, or another song in its own lane
+                    "REPLACED" if !again => "covered".into(),
+                    r => r.to_lowercase().into(),
+                };
+                self.happen("song_end", body);
+            }
+        }
+        let heard: BTreeSet<String> = self
+            .core
+            .arena()
+            .flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)))
+            .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running && !f.preview))
+            .map(|(a, _)| a.to_string())
+            .collect();
+        let was = std::mem::replace(&mut self.sounding, heard.clone());
+        for (event, lanes) in [("lane_stop", was.difference(&heard)), ("lane_start", heard.difference(&was))] {
+            for lane in lanes {
+                self.happen(event, json!({"lane": lane}));
+            }
+        }
+        if events.iter().any(|e| matches!(e.name, "STATE" | "MATCHGAME")) {
+            self.see_game(true);
+        } else if events.iter().any(|e| matches!(e.name, "MATCHINFO" | "MATCH")) {
+            self.see_game(false);
+        }
+        if events.iter().any(|e| matches!(e.name, "LANE" | "STATE")) {
+            self.happen(LANES, Value::Null);
+        }
+    }
+
+    /// The game is as it is now; what is new of it happened, unless this is `another` game, or what was missed for a while.
+    fn see_game(&mut self, another: bool) {
+        let t = &self.game.time;
+        let left = t.left(&self.game.format);
+        let overtime = t.period > self.game.format.periods;
+        let mut now = Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), ..Seen::default() };
+        let (last, score) = (t.final_, json!({"home": t.score.0, "away": t.score.1}));
+        let mut news: Vec<(&'static str, Value)> = Vec::new();
+        if let Some((goals, penalties)) = self.game.site() {
+            let of = |side: &str| penalties.iter().filter(|p| p.side == Some(side)).collect::<Vec<_>>();
+            let (home, away) = (of("home"), of("away"));
+            now.goals = goals;
+            now.penalties = (home.len(), away.len());
+            let was = &self.seen;
+            for (side, is, had) in [("home", goals.0, was.goals.0), ("away", goals.1, was.goals.1)] {
+                if is > had {
+                    news.push(("goal", json!({"side": side, "score": {"home": goals.0, "away": goals.1}})));
+                }
+            }
+            for (side, all, had) in [("home", home, was.penalties.0), ("away", away, was.penalties.1)] {
+                for p in all.iter().skip(had) {
+                    news.push(("penalty", json!({"side": side, "team": p.team, "number": p.number, "minutes": p.minutes})));
+                }
+            }
+        }
+        let was = &self.seen;
+        let end =
+            |period: u32| ("period_end", json!({"period": period, "overtime": period > self.game.format.periods, "final": last, "score": score}));
+        if now.period > was.period {
+            if was.period > 0 && !was.ended {
+                news.push(end(was.period));
+            }
+            news.push(("period_start", json!({"period": now.period, "overtime": overtime})));
+            if now.ended {
+                news.push(end(now.period));
+            }
+        } else if now.period == was.period && now.ended && !was.ended && now.period > 0 {
+            news.push(end(now.period));
+        }
+        if now.clock != was.clock && now.clock.is_some() {
+            news.push(("clock", json!({"period": now.period, "overtime": overtime, "clock": now.clock, "left": left})));
+        }
+        if !another {
+            now.goals = (now.goals.0.max(was.goals.0), now.goals.1.max(was.goals.1));
+            now.penalties = (now.penalties.0.max(was.penalties.0), now.penalties.1.max(was.penalties.1));
+            for (event, body) in news {
+                self.happen(event, body);
+            }
+        }
+        self.seen = now;
+    }
+
+    /// What holds now, as `ovdj.state()` gives it: times in seconds.
+    fn for_scripts(&self) -> Value {
+        let s = |ms: u64| ms as f64 / 1000.0;
+        let mut lanes = Map::new();
+        for (c, ch) in self.core.arena() {
+            for (n, l) in &ch.lanes {
+                let a = Addr { channel: *c, layer: Some(*n) }.to_string();
+                let mut v = json!({"lane": a, "name": l.name, "state": "stopped", "next": l.bg.as_ref().map(|b| &b.clip)});
+                if let Some(f) = &l.fg {
+                    let at = f.position(self.at);
+                    v["state"] = match f.run {
+                        _ if f.preview => "preview",
+                        Run::Running => "playing",
+                        Run::Paused => "paused",
+                        Run::Suspended { .. } => "covered",
+                    }
+                    .into();
+                    v["clip"] = f.clip.as_str().into();
+                    v["title"] = self.core.file(&f.clip).and_then(|i| i.title.clone()).into();
+                    (v["position"], v["length"], v["left"]) = (s(at).into(), s(f.length).into(), s(f.length.saturating_sub(at)).into());
+                }
+                lanes.insert(a, v);
+            }
+        }
+        let t = &self.game.time;
+        let g = self.game.json();
+        json!({
+            "lanes": lanes, "score": {"home": t.score.0, "away": t.score.1}, "period": t.period,
+            "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "final": t.final_,
+            "home": g["home"]["name"], "away": g["away"]["name"],
+        })
+    }
+
+    /// Does `what` with the automation, which reaches the rest of the hub meanwhile. Not from within a script.
+    fn with_automation<T>(&mut self, out: &mut Out, what: impl FnOnce(&mut Automation, &mut dyn Host, u64, &str) -> T) -> T {
+        debug_assert!(!self.automating);
+        self.automating = true;
+        let mut a = std::mem::take(&mut self.automation);
+        let (now, at) = (self.at, (self.clock)(self.at).text);
+        let done = what(&mut a, &mut Reach { hub: self, out }, now, &at);
+        self.automation = a;
+        (self.automating, self.touched) = (false, true);
+        done
+    }
+
+    /// The scripts hear what happened, and what that leads to, until nothing more happens: each may send only so many commands.
+    fn automate(&mut self, out: &mut Out) {
+        if self.automating || !self.touched && self.happened.is_empty() && !self.automation.due(self.at) {
+            return;
+        }
+        self.with_automation(out, |a, h, now, at| a.timers(now, h, at));
+        while let Some((event, body)) = self.happened.pop_front() {
+            self.with_automation(out, |a, h, now, at| if event == LANES { a.lanes_changed(h, now, at) } else { a.fire(event, &body, h, now, at) });
+        }
+        self.touched = false;
+        self.tell_automation(out);
+        if std::mem::take(&mut self.unsaved) {
+            self.persist(out);
+        }
+    }
+
+    /// `AUTOMATIONSCRIPTS` when there are others, `AUTOMATIONLOG` for each new line of the log, and `AUTOMATION` with every
+    /// instance when one is news.
+    fn tell_automation(&mut self, out: &mut Out) {
+        if std::mem::take(&mut self.new_scripts) {
+            self.rev += 1;
+            let body = Map::from_iter([("scripts".to_string(), self.automation.scripts().count().into())]);
+            self.broadcast(&Event { name: "AUTOMATIONSCRIPTS", topic: Topic::State, body }, true, out);
+        }
+        for l in self.automation.news() {
+            self.rev += 1;
+            self.broadcast(&Event { name: "AUTOMATIONLOG", topic: Topic::State, body: l.0 }, true, out);
+        }
+        let now = self.automation.json();
+        if now != self.told_automation {
+            self.rev += 1;
+            let body = Map::from_iter([("instances".to_string(), now.clone())]);
+            self.told_automation = now;
+            self.broadcast(&Event { name: "AUTOMATION", topic: Topic::State, body }, true, out);
+        }
+    }
+
+    /// The venue's own scripts as they are in their folder (ID and text): told as `AUTOMATIONSCRIPTS` when it is news, and those
+    /// that run start again.
+    pub fn scripts(&mut self, texts: &[(String, String)], now: u64) -> Out {
+        let mut out = self.tick(now);
+        if self.with_automation(&mut out, |a, h, now, at| a.own(texts, h, now, at)) {
+            self.new_scripts = true;
+        }
+        self.automate(&mut out);
+        out
+    }
+
+    /// `AUTOMATION …` (#335).
+    fn automation_op(&mut self, op: AutomationOp, out: &mut Out) -> Result<Reply, automation::Refused> {
+        let gone = |script: &str| (404, msg!("automation.script_gone", script = script));
+        Ok(match op {
+            AutomationOp::Info => {
+                let a = &self.automation;
+                Reply::One(json!({"folder": self.scripts_folder, "scripts": a.scripts().count(), "instances": a.saved().len()}).to_string())
+            }
+            AutomationOp::Scripts => Reply::List(self.automation.scripts().map(|s| s.json().to_string()).collect()),
+            AutomationOp::Script(id) => {
+                let s = self.automation.script(&id).ok_or_else(|| gone(&id))?;
+                Reply::One(json!({"id": s.id, "shipped": s.shipped, "text": s.text}).to_string())
+            }
+            AutomationOp::Copy(id, new) => {
+                let text = self.automation.script(&id).ok_or_else(|| gone(&id))?.text.clone();
+                let new = new.unwrap_or_else(|| self.automation.free_id(&id));
+                if !automation::good_id(&new) || self.automation.script(&new).is_some() {
+                    return Err((403, msg!("automation.name_taken", name = new)));
+                }
+                let file = self.store.put_script(&new, &text).map_err(|why| (500, msg!("save.failed", why = why)))?;
+                let mut all: Vec<(String, String)> =
+                    self.automation.scripts().filter(|s| !s.shipped).map(|s| (s.id.clone(), s.text.clone())).collect();
+                all.push((new.clone(), text));
+                self.with_automation(out, |a, h, now, at| a.own(&all, h, now, at));
+                self.new_scripts = true;
+                Reply::One(json!({"id": new, "file": file}).to_string())
+            }
+            AutomationOp::List => Reply::List(self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect()),
+            AutomationOp::Add { script, set } => {
+                let is = Saved {
+                    script,
+                    name: set.name.filter(|n| !n.is_empty()),
+                    on: set.on.unwrap_or(true),
+                    params: set.params.unwrap_or_default().into_iter().filter(|(_, v)| !v.is_null()).collect(),
+                };
+                let added = self.with_automation(out, |a, h, now, at| a.add(is, h, now, at))?;
+                Reply::One(added.to_string())
+            }
+            AutomationOp::Set { id, set } => {
+                self.with_automation(out, |a, h, now, at| a.set(id, set.name.as_deref(), set.on, set.params, h, now, at))?;
+                Reply::Ok
+            }
+            AutomationOp::Remove(id) => {
+                self.automation.remove(id)?;
+                self.touched = true;
+                Reply::Ok
+            }
+            AutomationOp::Log(n) => Reply::List(self.automation.log(n.unwrap_or(100)).map(|e| Value::Object(e.0.clone()).to_string()).collect()),
+        })
     }
 
     fn broadcast(&mut self, e: &Event, change: bool, out: &mut Out) {
@@ -1616,6 +1991,14 @@ impl Hub {
                 self.broadcast(&e, false, &mut out);
             }
         }
+        if now / 1000 > self.last_time / 1000 && !self.automation.is_empty() {
+            let minute = (self.clock)(now).text.get(11..16).unwrap_or_default().to_string();
+            let was = std::mem::replace(&mut self.minute, minute.clone());
+            if !was.is_empty() && was != minute {
+                self.happen("time", json!({"time": minute}));
+            }
+        }
+        self.automate(&mut out);
         self.last_time = now;
         for m in self.replies.values_mut() {
             m.retain(|_, (_, at)| now.saturating_sub(*at) < REMEMBER_MS);
@@ -2287,5 +2670,164 @@ mod tests {
         assert_eq!(hub.show().match_.score, (3, 2), "the last by hand");
         hub.line(id, "MATCH SET HOME 7", 0);
         assert_eq!(hub.show().match_.score, (7, 1));
+    }
+
+    /// A hub with these instances: what each script does in `run`.
+    fn automated(runs: &[&str]) -> (Hub, Id) {
+        let (mut h, id) = hub();
+        h.core.media.insert("pause/p".into(), ClipInfo { length: 200_000, ..Default::default() });
+        let text = |run: &str| format!("return {{ name = \"T\", run = function() {run} end }}");
+        let all: Vec<(String, String)> = runs.iter().enumerate().map(|(i, r)| (format!("t{i}"), text(r))).collect();
+        h.scripts(&all, 0);
+        for (i, _) in all {
+            let out = h.line(id, &format!("AUTOMATION ADD {i}"), 0);
+            assert_eq!(lines(&out)[0], "201 AUTOMATION OK", "{:?}", lines(&out));
+        }
+        (h, id)
+    }
+
+    /// What the scripts logged and sent since the start.
+    fn logged(h: &Hub) -> Vec<String> {
+        let one = |e: &automation::Entry| e.0.get("line").or(e.0.get("text")).and_then(Value::as_str).unwrap_or_default().to_string();
+        h.automation.log(1000).map(one).collect()
+    }
+
+    /// Requirements: RP-161.
+    #[test]
+    fn two_scripts_that_answer_each_other_for_ever_are_stopped_and_the_music_goes_on() {
+        let (mut h, id) = automated(&[
+            "ovdj.on(\"lane_start\", function(e) if e.lane == \"1-60\" then ovdj.stop(\"1-60\") end end)",
+            "ovdj.on(\"lane_stop\", function(e) if e.lane == \"1-60\" then ovdj.play(\"1-60\", {clip = \"goals/a\"}) end end)",
+        ]);
+        h.line(id, "PLAY 2-10 pause/p", 0);
+        h.line(id, "PLAY 1-60 goals/a", 10);
+        let errors: Vec<Value> = h.automation.json().as_array().unwrap().iter().map(|i| i["error_id"].clone()).collect();
+        assert_eq!(errors.iter().filter(|e| *e == "automation.too_many_commands").count(), 1, "one is stopped, and with it the other: {errors:?}");
+        assert!(h.core.running(20).iter().any(|(a, _)| a.to_string() == "2-10"));
+        assert_eq!(lines(&h.line(id, "PLAY 1-20 pause/p", 30))[0], "202 PLAY OK");
+    }
+
+    /// Requirements: RP-159.
+    #[test]
+    fn the_scripts_hear_the_lanes_and_why_a_song_ends() {
+        let on = |e: &str, say: &str| format!("ovdj.on(\"{e}\", function(e) ovdj.log(\"{e}\", {say}) end)");
+        let all = [
+            on("song_start", "e.lane, e.clip"),
+            on("song_end", "e.lane, e.why"),
+            on("lane_start", "e.lane"),
+            on("lane_stop", "e.lane"),
+            on("pressed", "e.lane"),
+        ];
+        let (mut h, id) = automated(&[&all.join(" ")]);
+        let mut said = 0;
+        let mut now = 0;
+        let mut news = |h: &mut Hub, line: &str| {
+            now += 1000;
+            h.line(id, line, now);
+            let all = logged(h);
+            let new = all[said..].join("; ");
+            said = all.len();
+            new
+        };
+        news(&mut h, "LOADBG 1-20 pause/p");
+        assert_eq!(news(&mut h, "PLAY 1-20"), "pressed 1-20; song_start 1-20 pause/p; lane_start 1-20");
+        // the break music is covered, and comes back
+        assert_eq!(news(&mut h, "PLAY 1-60 goals/a"), "song_start 1-60 goals/a; lane_stop 1-20; lane_start 1-60");
+        assert_eq!(news(&mut h, "PLAY 1-60 goals/a"), "song_end 1-60 replaced; song_start 1-60 goals/a");
+        assert_eq!(news(&mut h, "STOP 1-60"), "song_end 1-60 stopped; lane_stop 1-60; lane_start 1-20");
+        // a lane that does not come back
+        assert_eq!(news(&mut h, "PLAY 1-50 goals/a"), "song_start 1-50 goals/a; lane_stop 1-20; lane_start 1-50");
+        assert_eq!(news(&mut h, "PLAY 1-60 goals/a"), "song_end 1-50 covered; song_start 1-60 goals/a; lane_stop 1-50; lane_start 1-60");
+        // a preview is no part of the show
+        assert_eq!(news(&mut h, "PLAY 2-10 goals/a PREVIEW"), "");
+        assert_eq!(news(&mut h, "STOP 2-10"), "");
+        h.tick(200_000);
+        assert_eq!(logged(&h)[said..].join("; "), "song_end 1-60 finished; lane_stop 1-60; lane_start 1-20");
+    }
+
+    /// Requirements: RP-159.
+    #[test]
+    fn the_scripts_hear_the_periods_the_clock_and_the_time() {
+        let run = "ovdj.on(\"period_start\", function(e) ovdj.log(\"start\", e.period, e.overtime) end) \
+             ovdj.on(\"period_end\", function(e) ovdj.log(\"end\", e.period, e.final) end) \
+             ovdj.on(\"clock\", function(e) ovdj.log(e.clock, e.left) end) \
+             ovdj.on(\"time\", function(e) ovdj.log(\"it is\", e.time) end)";
+        let (mut h, id) = automated(&[run]);
+        for l in ["PERIOD 1", "CLOCK 19:00", "CLOCK 20:00", "PERIOD 2", "PERIOD 3", "PERIOD 1"] {
+            h.line(id, &format!("MATCH SET {l}"), 10);
+        }
+        assert_eq!(
+            logged(&h),
+            ["start 1 false", "19:00 60", "end 1 false", "20:00 0", "start 2 false", "end 2 false", "start 3 false"],
+            "a period over by the clock ends once"
+        );
+        // another game, and a new one, are not what happens in this one
+        h.line(id, "MATCH SET PERIOD 2 CLOCK 25:00", 20);
+        let n = logged(&h).len();
+        h.line(id, "SESSION NEW", 30);
+        h.tick(59_000);
+        assert_eq!(logged(&h)[n..], [""; 0]);
+        h.tick(60_000);
+        assert_eq!(logged(&h)[n..], ["it is 00:01"]);
+    }
+
+    /// Requirements: RP-160.
+    #[test]
+    fn a_script_may_run_the_show_and_not_change_what_is_the_operators() {
+        let (mut h, _) = hub();
+        let mut out = Out::default();
+        let mut r = Reach { hub: &mut h, out: &mut out };
+        for l in [
+            "SESSION NEW",
+            "SESSION PRIVATE ON",
+            "GAMETYPE GET",
+            "LANE REMOVE 1-60",
+            "LANE ADD 1-70 x",
+            "PAIR",
+            "UNPAIR x",
+            "ADMIN x ON",
+            "PLAYLOG",
+            "NETWORK",
+            "BYE",
+            "HELLO 0.1 x",
+            "SUBSCRIBE",
+            "STREAMING SPOTIFY LOGOUT",
+            "AUTOMATION",
+            "MATCH GAME 1",
+            "VENUE LIST",
+            "REQ 1 STOP 1-20",
+            "PLAY PFL goals/a",
+        ] {
+            assert!(r.send(l).is_err_and(|e| e.starts_with("503") || e.starts_with("403")), "{l}: {:?}", r.send(l));
+        }
+        assert_eq!(r.send("NONSENSE"), Err("400 ERROR".into()));
+        assert_eq!(r.send("PLAY 1-99"), Err("401 PLAY ERROR".into()));
+        assert_eq!(r.send("MIXER 1 MASTERVOLUME"), Ok("1.0".into()));
+        assert_eq!(r.send("LANE SET 1-20 LOOP ON"), Ok(String::new()));
+    }
+
+    /// Requirements: RP-164.
+    #[test]
+    fn a_lane_hands_over_to_the_one_that_is_said_for_this_once() {
+        let (mut h, id) = hub();
+        h.line(id, "LANE SET 1-60 THEN 1-10 MIX 1000", 0);
+        for l in ["LOADBG 1-20 goals/a", "PLAY 1-60 goals/a"] {
+            h.line(id, l, 0);
+        }
+        for (l, code) in [
+            ("PLAY 1-60 THEN 1-60 MIX 0", "403"),
+            ("PLAY 1-60 THEN 1-99 MIX 0", "401"),
+            ("PLAY 1-60 THEN 1-20 MIX", "402"),
+            ("PLAY 1-60 THEN 1-20", "402"),
+            ("PLAY 1-60 THEN 1-50 MIX 0", "404"),
+            ("PLAY 1-20 THEN 1-60 MIX 0", "403"),
+        ] {
+            assert!(lines(&h.line(id, l, 500))[0].starts_with(code), "{l}");
+        }
+        let out = h.line(id, "PLAY 1-60 THEN 1-20 MIX 3000", 1000);
+        assert_eq!(lines(&out)[..2], ["202 PLAY OK", "101 HANDOVER"]);
+        assert!(lines(&out)[2].contains("\"to\":\"1-20\",\"mix\":3000"));
+        assert_eq!(h.core.running(1000).iter().map(|(a, _)| a.to_string()).collect::<Vec<_>>(), ["1-20"]);
+        assert!(lines(&h.line(id, "INFO 1-60", 1000))[1].contains("\"then\":{\"lane\":\"1-10\",\"mix\":1000}"), "what is set stays");
     }
 }

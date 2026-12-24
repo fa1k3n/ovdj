@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use ovdj_store::{Loaded, Saver};
 use serde::{Deserialize, Serialize};
 
+use crate::automation::Saved;
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
 use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
@@ -170,6 +171,9 @@ pub struct Show {
     pub lanes: BTreeMap<u32, BTreeMap<u32, SavedLane>>,
     #[serde(rename = "match", default)]
     pub match_: SavedMatch,
+    /// The automation's instances (#335); left out when none, so older files and their fingerprints stay as they were.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automation: Vec<Saved>,
 }
 
 /// The headphones: how much of the arena is in them, and how loud they are.
@@ -331,7 +335,11 @@ pub fn save_lane(l: &Lane) -> SavedLane {
 }
 
 pub fn show(core: &Core, m: &SavedMatch) -> Show {
-    Show { lanes: core.arena().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(), match_: m.clone() }
+    Show {
+        lanes: core.arena().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(),
+        match_: m.clone(),
+        automation: Vec::new(),
+    }
 }
 
 pub fn mixer(core: &Core) -> BTreeMap<u32, SavedMixer> {
@@ -557,6 +565,10 @@ pub trait Store: Send {
     fn put_tracks(&mut self, _json: String) -> Result<(), String> {
         Ok(())
     }
+    /// Keep a script as one of the venue's own (#335), which must not be there yet; gives its file.
+    fn put_script(&mut self, id: &str, _text: &str) -> Result<String, String> {
+        Ok(format!("{id}.lua"))
+    }
     /// The venues' lists, as JSON (see [`crate::venues::Venues`]); None when there are none yet.
     fn venues(&mut self) -> Result<Option<String>, String> {
         Ok(None)
@@ -581,6 +593,24 @@ pub trait Store: Send {
 pub struct Tracks {
     pub version: u32,
     pub tracks: Vec<SavedTrack>,
+}
+
+/// The venue's own automation scripts (#335), every `*.lua` of the folder: ID and text, by name. One that cannot be read, or is
+/// too large, is left out.
+pub fn read_scripts(dir: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = e.path();
+        let small = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= crate::automation::MAX_TEXT as u64);
+        if path.extension().is_none_or(|x| x != "lua") || !small {
+            continue;
+        }
+        if let (Some(id), Ok(text)) = (path.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&path)) {
+            out.push((id.to_string(), text));
+        }
+    }
+    out.sort();
+    out
 }
 
 /// The files whose Spotify track the DJ confirmed on this computer (#176): the file's mark → `spotify:track:…`, and nothing
@@ -618,6 +648,8 @@ fn is_zero(n: &u64) -> bool {
 pub struct DiskStore {
     data: PathBuf,
     sessions: PathBuf,
+    /// The folder of the venue's own automation scripts (#335).
+    pub scripts: Option<PathBuf>,
     saver: Saver,
     plays: LogFile,
     warnings: Arc<Mutex<Vec<String>>>,
@@ -684,7 +716,7 @@ impl DiskStore {
         });
         let w = warnings.clone();
         let plays = LogFile::open(data, move |e| w.lock().unwrap_or_else(|p| p.into_inner()).push(e));
-        Ok((DiskStore { data: data.to_path_buf(), sessions, saver, plays, warnings }, loaded))
+        Ok((DiskStore { data: data.to_path_buf(), sessions, scripts: None, saver, plays, warnings }, loaded))
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -769,6 +801,14 @@ impl Store for DiskStore {
     fn put_screens(&mut self, json: String) -> Result<(), String> {
         let path = self.data.join(SCREENS_FILE);
         ovdj_store::write_private(&path, json.as_bytes()).map_err(|e| format!("cannot save {}: {e}", path.display()))
+    }
+
+    fn put_script(&mut self, id: &str, text: &str) -> Result<String, String> {
+        use std::io::Write;
+        let dir = self.scripts.as_ref().ok_or("there is no folder for scripts")?;
+        let path = dir.join(format!("{id}.lua"));
+        let made = std::fs::create_dir_all(dir).and_then(|_| std::fs::File::create_new(&path)).and_then(|mut f| f.write_all(text.as_bytes()));
+        made.map(|_| path.display().to_string()).map_err(|e| format!("cannot save {}: {e}", path.display()))
     }
 
     fn tracks(&mut self) -> Result<Option<String>, String> {
@@ -1106,7 +1146,7 @@ mod tests {
             version: VERSION,
             name: "Final 3".into(),
             saved: 0,
-            show: Show { lanes: BTreeMap::new(), match_: SavedMatch { score, ..Default::default() } },
+            show: Show { lanes: BTreeMap::new(), match_: SavedMatch { score, ..Default::default() }, ..Default::default() },
             teams: None,
         };
         s.write(file((1, 0))).unwrap();

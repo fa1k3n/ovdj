@@ -1,0 +1,142 @@
+# The automation (#335): a script hears the game and the lanes, and sends commands with no screen's help.
+# Requirements: RP-159, RP-161, RP-162, RP-163.
+setup standard
+media goals/a 8000
+media pause/p 60000
+script after-goal.lua
+ovr poller
+>> LOADBG 1-60 goals/a
+>> LOADBG 1-20 pause/p
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
+>> MATCH GAME 1000001
+
+> AUTOMATION
+< 201 AUTOMATION OK
+< {"folder":null,"scripts":1,"instances":0}
+> AUTOMATION SCRIPTS
+< 200 AUTOMATION OK
+<~ {"id":"after-goal","shipped":false,"name":"After a goal"}
+<
+
+# What the script does not take is refused, with the reason.
+> AUTOMATION ADD other PARAMS {}
+< 404 AUTOMATION ERROR the script other is not there
+> AUTOMATION ADD after-goal PARAMS {"side":"home"}
+< 403 AUTOMATION ERROR goal is not filled in
+> AUTOMATION ADD after-goal PARAMS {"goal":"1-60","side":"both"}
+< 403 AUTOMATION ERROR side cannot have that value
+> AUTOMATION ADD after-goal PARAMS {"goal":"1-66"}
+< 401 AUTOMATION ERROR lane 1-66 is not there
+> AUTOMATION ADD after-goal PARAMS goal
+< 403 AUTOMATION ERROR
+> AUTOMATION SET 1 OFF
+< 404 AUTOMATION ERROR there is no automation 1
+
+>> SUBSCRIBE STATE
+> REQ 7 AUTOMATION ADD after-goal NAME "Home goal, PARAMS too" PARAMS {"goal":"1-60","side":"away","back":"1-20"}
+< RES 7 201 AUTOMATION OK
+<~ {"id":1,"on":true}
+< 101 AUTOMATION
+<~ {"instances":[{"id":1,"script":"after-goal","name":"Home goal, PARAMS too","on":true,"params":{"goal":"1-60","side":"away","back":"1-20"},"fired":null,"error":null}]}
+>> UNSUBSCRIBE
+
+# The first page has what happened before: no goal is played.
+ovr page ../ovr/events-live-1.html
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null}
+# A new goal is, and when its song is over the break music comes.
+ovr page ../ovr/events-live-2.html
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/a"}}
+@ +8000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+@ +999
+@ +1
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/p"}}
+> AUTOMATION LOG 3
+< 200 AUTOMATION OK
+<~ {"instance":1,"kind":"sent","line":"PLAY 1-60"}
+<~ {"kind":"said","text":"finished"}
+<~ {"kind":"sent","line":"PLAY 1-20"}
+<
+
+# A game type has it, and brings it back.
+>> STOP 1-20
+> GAMETYPE GET Friday
+< 201 GAMETYPE OK
+<= friday
+> AUTOMATION REMOVE 1
+< 202 AUTOMATION OK
+> GAMETYPE LOAD $friday
+< 201 GAMETYPE OK
+<~ {"name":"Friday"}
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":1,"script":"after-goal","on":true,"params":{"goal":"1-60","side":"away","back":"1-20"}}
+<
+# So does a session.
+>> SESSION SAVE Friday
+> AUTOMATION SET 1 NAME "" OFF PARAMS {"side":"home","back":null}
+< 202 AUTOMATION OK
+> SESSION INFO
+< 201 SESSION OK
+< {"name":"Friday","modified":true}
+
+# A restart keeps it as it is.
+restart
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+< {"id":1,"script":"after-goal","name":null,"on":false,"params":{"goal":"1-60","side":"home"},"fired":null,"error":null}
+<
+>> SESSION LOAD Friday
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":1,"on":true,"params":{"goal":"1-60","back":"1-20"}}
+<
+
+# A lane that moves is followed; one that is gone stops the script, until it is back.
+>> LANE MOVE 1-60 1-61
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"on":true,"params":{"goal":"1-61"}}
+<
+>> LANE REMOVE 1-61
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"on":false,"error":"lane 1-61 is not there","error_id":"automation.lane_gone"}
+<
+>> LANE ADD 1-61 Goal
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"on":true,"error":null}
+<
+
+# A copy is one of the venue's own.
+> AUTOMATION COPY after-goal
+< 201 AUTOMATION OK
+< {"id":"after-goal-2","file":"after-goal-2.lua"}
+> AUTOMATION COPY after-goal after-goal-2
+< 403 AUTOMATION ERROR after-goal-2 is taken, or cannot be a script's name
+> AUTOMATION SCRIPT after-goal-2
+< 201 AUTOMATION OK
+<~ {"id":"after-goal-2","shipped":false}
+
+# A screen that only reads may look.
+pin 123456
+[board] remote
+> PAIR 123456 board READONLY
+< 201 PAIR OK
+< ...
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+< ...
+<
+> AUTOMATION REMOVE 1
+< 503 AUTOMATION FAILED

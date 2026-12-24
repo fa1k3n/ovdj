@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ovdj_names::{Message, PRODUCT, msg};
 use serde_json::{Map, Value, json};
 
+use crate::automation::{MAX_INSTANCES, Saved};
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Lane, Points, Shape, anchors, is_spotify, streams};
 use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
@@ -78,6 +79,8 @@ pub struct GameType {
     /// The venue it was planned for at home, and what the songs are (#179).
     pub venue: Option<String>,
     pub songs: BTreeMap<String, GtSong>,
+    /// The automation (#335): scripts with their parameters.
+    pub automation: Vec<Saved>,
 }
 
 /// A song of a plan made at home (#179).
@@ -163,7 +166,7 @@ fn read(text: &str) -> Result<GameType, String> {
         return Err(format!("not a game type file: \"format\" must be \"{FORMAT}\""));
     }
     for k in o.keys() {
-        if !["format", "version", "name", "description", "lanes", "venue", "songs"].contains(&k.as_str()) {
+        if !["format", "version", "name", "description", "lanes", "venue", "songs", "automation"].contains(&k.as_str()) {
             return Err(format!("unknown field {}", shown(k)));
         }
     }
@@ -207,7 +210,15 @@ fn read(text: &str) -> Result<GameType, String> {
             }
         }
     }
-    Ok(GameType { name, description, lanes: out, venue, songs })
+    let automation = match o.get("automation") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) if a.len() <= MAX_INSTANCES => {
+            let one = |(i, v): (usize, &Value)| Saved::read(v).ok_or(format!("\"automation\" {} is not as {PRODUCT} writes it", i + 1));
+            a.iter().enumerate().map(one).collect::<Result<_, _>>()?
+        }
+        Some(_) => return Err(format!("\"automation\" must be a list of at most {MAX_INSTANCES}")),
+    };
+    Ok(GameType { name, description, lanes: out, venue, songs, automation })
 }
 
 fn song(v: &Value) -> Option<(String, GtSong)> {
@@ -460,6 +471,9 @@ pub fn to_json(gt: &GameType) -> Value {
         });
         v.insert("songs".into(), songs.collect());
     }
+    if !gt.automation.is_empty() {
+        v.insert("automation".into(), json!(gt.automation));
+    }
     Value::Object(v)
 }
 
@@ -520,7 +534,7 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
         .collect();
     let venue = core.there.as_ref().and(core.venues.using.clone());
     let songs = if venue.is_some() { songs_of(core, &mut lanes) } else { BTreeMap::new() };
-    GameType { name: name_ok(name).unwrap_or_else(|| "My game type".into()), description: None, lanes, venue, songs }
+    GameType { name: name_ok(name).unwrap_or_else(|| "My game type".into()), description: None, lanes, venue, songs, automation: Vec::new() }
 }
 
 /// What a plan's songs are, for the venue planned for (#179). A Spotify song the DJ confirmed as one of the venue's becomes that one.
