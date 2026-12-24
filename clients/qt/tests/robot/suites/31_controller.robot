@@ -3,16 +3,16 @@ Documentation     A DJ controller over MIDI (#273) in the desktop app, against a
 ...               then they play, listen first and set levels, and their lights show what the server says.
 ...               The controller is a fake one in memory (OVDJ_MIDI_DEVICE=fake); the automation port presses it.
 Resource          ../resources/common.resource
-Suite Setup       Start OV DJ Desktop With RCP
+Suite Setup       Start OV DJ Desktop With OVCP
 Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start OV DJ Desktop With RCP
-    Start RCP Server
+Start OV DJ Desktop With OVCP
+    Start OVCP Server
     Start Client
     Client Should Be Connected
-    RCP Should Be Connected
+    OVCP Should Be Connected
 
 Tap Button
     [Arguments]    ${note}
@@ -52,7 +52,7 @@ It Plays Its Deck, And The Light Follows The Server
     Should Start With    ${reply}    202
     Controller Light Should Be    note:0:11    0
     Tap Button    11
-    RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
+    OVCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
     Controller Light Should Be    note:0:11    127
     Take Screenshot    controller-set
     # Esc leaves the control as it was, and does not stop the music
@@ -61,7 +61,7 @@ It Plays Its Deck, And The Light Follows The Server
     Press Key    Escape
     Text Should Be    ctl-a.pfl-control    Not set
     Sleep    300ms
-    RCP Log Should Not Contain    → STOP
+    OVCP Log Should Not Contain    → STOP
     Controller Light Should Be    note:0:11    127
     # stopped from another screen: the light goes out
     Other Client Sends    STOP 1-60
@@ -73,9 +73,9 @@ A Fader Takes Hold At The Level That Is Set
     Sleep    300ms
     Controller Sends    0xb0    19    20
     Sleep    300ms
-    RCP Log Should Not Contain    → MIXER 1-60 VOLUME
+    OVCP Log Should Not Contain    → MIXER 1-60 VOLUME
     Controller Sends    0xb0    19    100
-    RCP Log Should Contain    → MIXER 1-60 VOLUME 0.787 20
+    OVCP Log Should Contain    → MIXER 1-60 VOLUME 0.787 20
 
 The Knob Goes Through The Songs And The Load Button Adds One
     [Tags]    DC-121
@@ -91,7 +91,7 @@ The Knob Goes Through The Songs And The Load Button Adds One
     Tap Button    70
     Should Be Visible    media-song-1
     Sleep    300ms
-    RCP Log Should Not Contain    → LOADBG 1-60
+    OVCP Log Should Not Contain    → LOADBG 1-60
     Click    media-song-0
     ${second}=    Get Text    media-song-1
     Controller Sends    0xb0    64    1
@@ -103,4 +103,4 @@ The Knob Goes Through The Songs And The Load Button Adds One
     Controller Sends    0xb0    64    1
     Text Should Be    edit-title    ${second}
     Tap Button    70
-    RCP Log Should Contain    → LOADBG 1-60
+    OVCP Log Should Contain    → LOADBG 1-60

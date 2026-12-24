@@ -14,7 +14,7 @@ Row {
         visible: on
         anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.bottom; anchors.topMargin: 6
         width: says.implicitWidth + 20; height: 28; radius: 8
-        color: RcpLook.bg; border.width: 1; border.color: RcpLook.line
+        color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line
         Txt { id: says; anchors.centerIn: parent; text: parent.text; px: 13; color: Rink.strong }
     }
     component Go: Item {
@@ -25,7 +25,7 @@ Row {
         width: 36; height: 40; opacity: enabled ? 1 : .4
         enabled: !!bar.player.at && !bar.player.live
         Rectangle { anchors.centerIn: parent; width: 34; height: 34; radius: 8; color: on.containsMouse ? Rink.line : "transparent" }
-        RcpIcon { id: sign; anchors.centerIn: parent; size: 18; stroke: 2; color: on.containsMouse ? Rink.strong : Rink.ink }
+        OvcpIcon { id: sign; anchors.centerIn: parent; size: 18; stroke: 2; color: on.containsMouse ? Rink.strong : Rink.ink }
         MouseArea { id: on; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: go.clicked() }
         Tip { on: on.containsMouse; text: go.tip }
     }
@@ -39,7 +39,7 @@ Row {
         width: 52; height: 40; radius: 20
         enabled: bar.player.live || !!bar.player.at; opacity: enabled ? 1 : .4
         color: go1.containsMouse ? Rink.mix(Rink.acc, Rink.strong, .85) : Rink.acc
-        RcpIcon { anchors.centerIn: parent; size: 20; stroke: 2.4; name: main.sounds ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z"; color: Rink.accInk }
+        OvcpIcon { anchors.centerIn: parent; size: 20; stroke: 2.4; name: main.sounds ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z"; color: Rink.accInk }
         MouseArea { id: go1; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bar.player.playPause() }
         Tip { on: go1.containsMouse; text: main.sounds ? qsTr("Pause (Space)") : qsTr("Play from the line (Space)") }
     }

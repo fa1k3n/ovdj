@@ -1,9 +1,9 @@
-// A DJ controller (#273) against a fake RCP server and a fake controller: a control is learned, does its one thing and no
+// A DJ controller (#273) against a fake OVCP server and a fake controller: a control is learned, does its one thing and no
 // other; a fader takes hold where the level is; the lights follow the server; a layout is kept, saved and loaded.
 #include "controller.h"
 #include "mididevice.h"
-#include "rcpclient.h"
-#include "rcpgame.h"
+#include "ovcpclient.h"
+#include "ovcpgame.h"
 #include "settings.h"
 
 #include <QDir>
@@ -112,8 +112,8 @@ class TestController : public QObject {
     Q_OBJECT
     QTemporaryDir dir;
     FakeServer *fake = nullptr;
-    RcpClient *client = nullptr;
-    RcpGame *game = nullptr;
+    OvcpClient *client = nullptr;
+    OvcpGame *game = nullptr;
     Settings *settings = nullptr;
     Controller *ctl = nullptr;
     QPointer<FakeMidi> dev;
@@ -151,9 +151,9 @@ private slots:
         QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         fake = new FakeServer;
         fake->headphones = QJsonDocument::fromJson(R"({"lanes":["1-60"],"blend":0.2,"mastervolume":0.5,"output":{"state":"ok"},"player":{}})").object();
-        client = new RcpClient;
+        client = new OvcpClient;
         client->setAddress(fake->address());
-        game = new RcpGame(client);
+        game = new OvcpGame(client);
         settings = new Settings;
         ctl = new Controller(client, game, settings);
         ctl->setFactory([this] { return dev = new FakeMidi; });

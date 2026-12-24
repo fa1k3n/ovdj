@@ -158,7 +158,7 @@ Item {
         objectName: "media-wave"
         y: ruler.height + 2; width: parent.width; height: Math.max(90, w.room * w.tall / 100)
         radius: 8; clip: true
-        color: RcpLook.panel2
+        color: OvcpLook.panel2
         readonly property real mid: height / 2
         // the level: 0 dB in the middle, +10 at the top and −20 at the bottom
         readonly property real reach: mid - 34
@@ -188,10 +188,10 @@ Item {
         // what does not play is dimmed, with stripes
         component Off: Item {
             clip: true; height: parent.height; visible: width > 0 && w.length > 0
-            Rectangle { anchors.fill: parent; color: Qt.alpha(RcpLook.bg, .55) }
+            Rectangle { anchors.fill: parent; color: Qt.alpha(OvcpLook.bg, .55) }
             Canvas {
                 width: track.width; height: track.height; x: -parent.x
-                readonly property color ink: RcpLook.bg
+                readonly property color ink: OvcpLook.bg
                 onInkChanged: requestPaint()
                 onPaint: {
                     const c = getContext("2d")
@@ -220,7 +220,7 @@ Item {
                 for (let x = 0; x <= width; x += 2) c.lineTo(x, track.yOf(w.levelAt(w.sOf(x))))
                 c.lineJoin = "round"
                 // a dark edge, for it crosses the sound
-                if (w.pts.length) { c.strokeStyle = Qt.alpha(RcpLook.bg, .6); c.lineWidth = 5; c.stroke() }
+                if (w.pts.length) { c.strokeStyle = Qt.alpha(OvcpLook.bg, .6); c.lineWidth = 5; c.stroke() }
                 c.strokeStyle = track.ink; c.lineWidth = w.mode === "level" ? 3 : 2; c.stroke()
             }
         }
@@ -269,7 +269,7 @@ Item {
         Rectangle {
             visible: ground.containsMouse && !ground.pressed && ground.onLevel && w.song !== "" && w.pts.length < w.mostPoints
             x: ground.mouseX - 6; y: track.yOf(w.levelAt(w.sOf(ground.mouseX))) - 6; width: 12; height: 12; radius: 6
-            color: Qt.alpha(track.ink, .5); border.width: 1; border.color: RcpLook.bg
+            color: Qt.alpha(track.ink, .5); border.width: 1; border.color: OvcpLook.bg
         }
         // the drag was let go of with Esc: the rest of it is nothing
         Connections { target: w; function onModeChanged() { if (!w.mode) ground.live = false } }
@@ -327,7 +327,7 @@ Item {
             objectName: "playhead"
             visible: w.line >= 0 && w.length > 0 && w.line >= w.from - .01 && w.line <= w.from + w.span + .01
             x: w.xOf(w.line) - width / 2; width: w.snapped ? 3 : 2; height: parent.height; color: w.snapped ? Rink.acc : Rink.strong
-            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 0; width: 12; height: 8; radius: 3; color: parent.color; border.width: 1; border.color: RcpLook.bg }
+            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 0; width: 12; height: 8; radius: 3; color: parent.color; border.width: 1; border.color: OvcpLook.bg }
         }
 
         // the level's own hold: what it is, dragged, and set to 0 dB by a double click
@@ -362,7 +362,7 @@ Item {
                 property string text: w.fmtDb(db) + " · " + Util.fmt1(sec)
                 x: w.xOf(sec) - 7; y: track.yOf(db) - 7; width: 14; height: 14; radius: 7
                 visible: w.song !== "" && sec >= w.from - .01 && sec <= w.from + w.span + .01
-                color: track.ink; border.width: 2; border.color: RcpLook.bg
+                color: track.ink; border.width: 2; border.color: OvcpLook.bg
                 activeFocusOnTab: true
                 Rectangle { anchors.fill: parent; anchors.margins: -4; radius: 11; color: "transparent"; border.width: 2; border.color: Rink.strong; visible: dot.activeFocus || dot.held || hand.containsMouse }
                 Rectangle {
@@ -417,11 +417,11 @@ Item {
         objectName: "media-overview"
         anchors.top: track.bottom; anchors.topMargin: 12
         width: parent.width; height: 38; radius: 6; clip: true
-        color: RcpLook.panel2
+        color: OvcpLook.panel2
         readonly property real k: w.length > 0 ? width / w.length : 0
-        Wave { anchors.fill: parent; song: w.length > 0 ? w.song : ""; from: 0; to: w.length; tint: Rink.mix(w.tint, RcpLook.bg, .6); gain: wave.gain; levels: w.pts }
-        Rectangle { width: w.a * strip.k; height: parent.height; color: Qt.alpha(RcpLook.bg, .6) }
-        Rectangle { x: w.b * strip.k; width: parent.width - x; height: parent.height; color: Qt.alpha(RcpLook.bg, .6) }
+        Wave { anchors.fill: parent; song: w.length > 0 ? w.song : ""; from: 0; to: w.length; tint: Rink.mix(w.tint, OvcpLook.bg, .6); gain: wave.gain; levels: w.pts }
+        Rectangle { width: w.a * strip.k; height: parent.height; color: Qt.alpha(OvcpLook.bg, .6) }
+        Rectangle { x: w.b * strip.k; width: parent.width - x; height: parent.height; color: Qt.alpha(OvcpLook.bg, .6) }
         Rectangle { visible: w.line >= 0 && w.length > 0; x: w.line * strip.k - 1; width: 1; height: parent.height; color: Rink.strong }
         Rectangle {
             id: seen

@@ -1,4 +1,4 @@
-// The catcher passes the browser's return from the Spotify sign in on to the RCP server (SP-03).
+// The catcher passes the browser's return from the Spotify sign in on to the OVCP server (SP-03).
 #include <QSignalSpy>
 #include <QTcpSocket>
 #include <QTest>

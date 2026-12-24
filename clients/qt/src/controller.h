@@ -1,6 +1,6 @@
 #pragma once
 // A DJ controller over MIDI (#273): what each of its buttons, faders and knobs does, learned by pressing or moving it.
-// As the Stream Deck, it works from the In-game view of the server (RcpGame) and sends on the app's one RCP connection.
+// As the Stream Deck, it works from the In-game view of the server (OvcpGame) and sends on the app's one OVCP connection.
 // Its lights show what the server says, not what was pressed. A fader takes hold of a level only when it passes it.
 // The layout (two decks, each a lane by its name; a control for each function) is kept in the settings, and in a file to share.
 
@@ -15,8 +15,8 @@
 #include <functional>
 
 #include "mididevice.h"
-class RcpClient;
-class RcpGame;
+class OvcpClient;
+class OvcpGame;
 class Settings;
 
 class Controller : public QObject {
@@ -43,7 +43,7 @@ public:
     /// A level that somebody else changed is let go of when the fader has rested this long.
     static constexpr int RestMs = 500;
 
-    Controller(RcpClient *rcp, RcpGame *game, Settings *settings, QObject *parent = nullptr);
+    Controller(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
     ~Controller() override;
     void setFactory(Factory f) { m_factory = std::move(f); }
     void setEnabled(bool on);
@@ -114,8 +114,8 @@ private:
     void lights();
     void again();
 
-    RcpClient *m_rcp;
-    RcpGame *m_game;
+    OvcpClient *m_ovcp;
+    OvcpGame *m_game;
     Settings *m_settings;
     Factory m_factory;
     QPointer<MidiDevice> m_device;

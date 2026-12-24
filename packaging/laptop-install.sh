@@ -35,7 +35,7 @@ After=pipewire.service pipewire-pulse.service
 Conflicts=ovdj-engine.service ovdj.service ovdj-dev.service ovdj-preview.service
 
 [Service]
-Environment=OVDJ=$dest/bin/ovdj-engine OVDJ_WEB=$dest/share/ovdj/rcp-web
+Environment=OVDJ=$dest/bin/ovdj-engine OVDJ_WEB=$dest/share/ovdj/ovcp-web
 ExecStart=$dest/bin/ovdj-engine-start --data %h/.local/share/ovdj
 Restart=on-failure
 UNIT

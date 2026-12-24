@@ -12,7 +12,7 @@ a phone or a tablet.
 - If a step fails, write down the test number, the step and what you saw. That becomes an issue. Go on with the next test.
 - **[HW]** marks a test that needs hardware. **[2 PC]** marks a test that needs a second computer.
 - The words in bold are the words on the screen.
-- "RCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
+- "OVCP terminal" is the hidden window in OV DJ Desktop where you type commands: **Ctrl+Shift+T**.
 
 The steps are written for main at `4ee6ba7` (2026-12-23).
 
@@ -91,7 +91,7 @@ Write `~/.config/ovdj/default.toml` (make the folder first). Put your own user n
 [paths]
 media = "/home/YOU/uat-music"
 
-[rcp]
+[ovcp]
 address = "0.0.0.0"
 
 [[channel]]
@@ -560,7 +560,7 @@ Needs: the standard game.
 7. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
    message says "Break music stopped: none of its songs can be played". Move them back.
 
-### A27. The RCP terminal
+### A27. The OVCP terminal
 
 Covers: DC-17, DC-18, DC-19, DC-20, RP-04, RP-12, RP-21
 Needs: the standard game.
@@ -603,7 +603,7 @@ outputs = [
 
 `default` must be the laptop's own speakers: choose them in the desktop's sound settings, also after the USB one is in.
 
-1. Stop the music. In the RCP terminal, write `MIXER 1 TEST`. → A tone in the USB one. `MIXER 1 OUTPUT 2 TEST` → a tone in the
+1. Stop the music. In the OVCP terminal, write `MIXER 1 TEST`. → A tone in the USB one. `MIXER 1 OUTPUT 2 TEST` → a tone in the
    speakers.
 2. Play **Break music**. → Only the USB one sounds. Under the menu: Arena sound **Online**.
 3. Pull out the USB plug. → A red banner: "Sound lost on … — switch to …?". Arena sound says **Lost**. Nothing switches by itself.
@@ -696,7 +696,7 @@ Needs: A32.
 5. Let it cover **Break music**. → The break music comes back.
 6. Set an In point in **Media** and play. → It begins there.
 7. Start one Spotify song while another plays. → The first fades out, then the second fades in. They never sound together.
-8. In the RCP terminal, write `PLAY 1-60 ` and a word of the song's title, then **Tab**. → It finds the song.
+8. In the OVCP terminal, write `PLAY 1-60 ` and a word of the song's title, then **Tab**. → It finds the song.
 9. Look in the Set list. → Only Spotify songs have a mark.
 10. Restart the box. → The Spotify songs still have their names and covers.
 
@@ -738,7 +738,7 @@ Needs: a day with games in your district, and the internet.
 
 Covers: DC-27, DC-28, DC-29, DC-35, RP-47, RP-50
 Needs: a live game as in A36. On a day without games, use the test server with invented players: in a checkout of this repo, run
-`node clients/rcp-web/dev/fake.mjs --tcp 5280`, and start `ovdj-desktop --rcp 127.0.0.1:5280`. It has no sound. New events come when you
+`node clients/ovcp-web/dev/fake.mjs --tcp 5280`, and start `ovdj-desktop --ovcp 127.0.0.1:5280`. It has no sound. New events come when you
 open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 
 1. Open **In-game**. → At the bottom the tabs **Events**, **Home**, **Away** and **Officials**. The newest event is last.
@@ -826,10 +826,10 @@ Needs: the standard game with teams (A9), and a spreadsheet program. At least on
 7. Under **Is the list untouched?**, press **Check**. → "Nothing was changed in the list's … entries".
 8. Copy the check sum from the end of the spreadsheet into the field and press **Check**. → "The report with that check sum still
    holds." Change one figure of it. → It does not hold.
-9. Change the title of a song in the list by hand. In a terminal: `cd ~/.local/share/ovdj; cp rcp-play-log.txt ~/log-copy`, then
-   change one letter of a title in `rcp-play-log.txt` with a text editor and save. Press **Check** with an empty field. → "The
+9. Change the title of a song in the list by hand. In a terminal: `cd ~/.local/share/ovdj; cp ovcp-play-log.txt ~/log-copy`, then
+   change one letter of a title in `ovcp-play-log.txt` with a text editor and save. Press **Check** with an empty field. → "The
    list was changed afterwards", and which entry.
-10. Put it back with `cp ~/log-copy rcp-play-log.txt` and press **Check**. → Nothing was changed.
+10. Put it back with `cp ~/log-copy ovcp-play-log.txt` and press **Check**. → Nothing was changed.
 11. Play a song and restart the box in the middle of it. Press **Check**. → Nothing was changed. The song from before is still in
     the list.
 
@@ -870,7 +870,7 @@ Needs: the standard game, and a sound effect (A6).
 
 ### A44. The update from Puckspin to OV DJ Desktop **[HW]**
 
-Covers: DC-108, RP-146
+Covers: DC-108, DC-122, RP-146, RP-153, RP-154
 Needs: a computer that still has Puckspin, with your own set-up. Do this before 1.3. Skip it if all your computers have the new names.
 
 1. In Puckspin, look at your shortcuts, the look you use, the name of the game type and the Stream Deck's keys. Quit it.
@@ -881,6 +881,11 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 5. With the packages: `systemctl --user status ovdj`. → It shows `ovdj-engine.service`. If the box started by itself before, it still
    does after a restart of the computer.
 6. If Puckspin was pinned in the dock: take the old icon away, and pin **OV DJ Desktop**. → One icon for the app that runs.
+7. Look in **Setup › Server** and **Sessions**. → The server you had, and all your saved sessions.
+8. Run `ls ~/.local/share/ovdj ~/.local/share/ovdj/sessions` on the computer with the server. → The files are called `ovcp-…` and
+   `….ovcp.json`. None is called `rcp-…` or `….rcp.json`.
+9. If you have a Companion, a screen or a script of your own that connects to `/rcp`: use it. → It works as before. The server's log says
+   "uses the old path /rcp".
 
 ### A45. The first-time tour
 
@@ -1300,9 +1305,9 @@ Needs: D1.
 ### D5. Who may see what was played **[HW] [2 PC]**
 
 Covers: DC-100, RP-142
-Needs: D1. OV DJ Desktop is also installed on the box, or you use the RCP terminal of an OV DJ Desktop that runs there.
+Needs: D1. OV DJ Desktop is also installed on the box, or you use the OVCP terminal of an OV DJ Desktop that runs there.
 
-1. Look in **Setup** on the laptop. → There is no tab **Admin**. In the laptop's RCP terminal, write `PLAYLOG`. → 503.
+1. Look in **Setup** on the laptop. → There is no tab **Admin**. In the laptop's OVCP terminal, write `PLAYLOG`. → 503.
 2. In OV DJ Desktop on the box, open **Setup › Admin**. → **Who may see this** has the laptop's name, with **No**.
 3. Switch it to **Admin**. → The laptop gets the tab **Admin** at once, with the same games.
 4. On the laptop, save a game as a spreadsheet. → The file is on the laptop.
@@ -1347,7 +1352,7 @@ Covers: RP-75, RP-76, RP-77
 Needs: the arena's amplifier.
 
 1. Run `ovdj-engine --list-outputs` and write the sound card's name in `default.toml` for channel 1 and 2. Restart.
-2. Write `MIXER 1 TEST` in the RCP terminal. → The tone is in the arena. The same with `MIXER 2 TEST`.
+2. Write `MIXER 1 TEST` in the OVCP terminal. → The tone is in the arena. The same with `MIXER 2 TEST`.
 3. If the amplifier has only one cable: add `mono = true` to both channels and restart. Play a song with a clear left and right side. →
    You hear all of it.
 4. Restart the computer. → The same loudspeakers, without a change.
@@ -1542,7 +1547,7 @@ Needs: G4, on the venue's Wi-Fi, and OV DJ Desktop on a laptop on the same Wi-Fi
 
 1. In OV DJ Desktop, connect to `ovdj.local`. Get the PIN with `sudo ovdj-kit pin` on the Pi, and pair. → **Connected**. There is no
    tab **Admin** in **Setup**.
-2. In the RCP terminal, write `PAIRED`. → The names of the paired screens, with the laptop's.
+2. In the OVCP terminal, write `PAIRED`. → The names of the paired screens, with the laptop's.
 3. On the Pi, run `sudo ovdj-kit admin "NAME"` with that name. → "… is an admin now". The tab **Admin** comes at once.
 4. Play a song, stop it, and press **Check** there. → Nothing was changed.
 5. Run `sudo ovdj-kit admin "NAME" off`. → The tab goes away.
@@ -1647,7 +1652,7 @@ Needs: H6.
 Covers: RP-124
 Needs: H6 and a phone on the same Wi-Fi. Windows must call that network **private** (Settings › Network).
 
-1. In **Change the setup…**, write `address = "0.0.0.0"` under `[rcp]`, save, and choose **Restart, with the setup as it is now**. → Windows may ask
+1. In **Change the setup…**, write `address = "0.0.0.0"` under `[ovcp]`, save, and choose **Restart, with the setup as it is now**. → Windows may ask
    if OV DJ Engine may use the network. Allow it on private networks only.
 2. Find the computer's address with `ipconfig`. Open `http://ITS-ADDRESS:5271/` on the phone. → **Pair this screen**.
 3. Find the PIN with **Show the log (and the PIN)**. Pair, and press **Home goal** on the phone. → It plays.
@@ -1684,7 +1689,7 @@ Every requirement that no test above covers, and why.
 
 ### Tested by machine only
 
-"Automatic" means the Robot tests, the RCP scripts and the unit tests, which run on every change. The file names are in
+"Automatic" means the Robot tests, the OVCP scripts and the unit tests, which run on every change. The file names are in
 [requirements/](../requirements/README.md).
 
 | Requirement | What | Why not by hand |
@@ -1747,7 +1752,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A24 | A restart in the middle of a game | laptop | |
 | A25 | The box goes away | laptop | |
 | A26 | Songs come and go in the music folder | laptop | |
-| A27 | The RCP terminal | laptop | |
+| A27 | The OVCP terminal | laptop | |
 | A28 | The setup file, right and wrong | laptop, USB sound card [HW] | |
 | A29 | The sound is lost | laptop, USB sound card [HW] | |
 | A30 | Listen in the headphones first | laptop, USB sound card, headphones [HW] | |

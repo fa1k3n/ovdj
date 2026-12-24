@@ -5,8 +5,8 @@
 #include "controller.h"
 #include "util.h"
 
-#include "rcpclient.h"
-#include "rcplog.h"
+#include "ovcpclient.h"
+#include "ovcplog.h"
 #include "settings.h"
 
 #include <cmath>
@@ -59,7 +59,7 @@ static bool shown(QQuickItem *item) {
     return true;
 }
 
-/// The main window, when it is shown, then the client's other windows (the RCP terminal) that are open.
+/// The main window, when it is shown, then the client's other windows (the OVCP terminal) that are open.
 QList<QQuickWindow *> Automation::windows() const {
     QList<QQuickWindow *> out;
     if (!m_window)
@@ -162,15 +162,15 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "names")
         return {{"ok", true}, {"names", QJsonArray::fromStringList(names(req.value("prefix").toString()))}};
     if (op == "state") {
-        QJsonObject r{{"ok", true}, {"connected", rcp && rcp->connected()}};
+        QJsonObject r{{"ok", true}, {"connected", ovcp && ovcp->connected()}};
         r["opened"] = util ? util->lastOpened() : QString();
-        if (rcp)
-            r["rcp"] = QJsonObject{{"connected", rcp->connected()}, {"address", rcp->address()}, {"name", rcp->name()},
-                                   {"log", rcpLog ? rcpLog->text(200) : QString()}};
+        if (ovcp)
+            r["ovcp"] = QJsonObject{{"connected", ovcp->connected()}, {"address", ovcp->address()}, {"name", ovcp->name()},
+                                   {"log", ovcpLog ? ovcpLog->text(200) : QString()}};
         return r;
     }
     if (op == "settings")
-        return {{"ok", true}, {"skin", m_settings->skin()}, {"language", m_settings->language()}, {"covers", m_settings->covers()}, {"fullScreen", m_settings->fullScreen()}, {"tourSeen", m_settings->tourSeen()}, {"rcp", m_settings->rcpAddress()},
+        return {{"ok", true}, {"skin", m_settings->skin()}, {"language", m_settings->language()}, {"covers", m_settings->covers()}, {"fullScreen", m_settings->fullScreen()}, {"tourSeen", m_settings->tourSeen()}, {"ovcp", m_settings->ovcpAddress()},
                 {"deck", m_settings->deck()}, {"deckSkin", m_settings->deckSkin()},
                 {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}, {"micOn", m_settings->micOn()}};
     if (op == "deck") {
@@ -199,7 +199,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
                 if (!Deck::image(keys[k], m_settings->deckSkin()).save(QString("%1/key-%2.png").arg(req.value("png").toString()).arg(k, 2, 10, QChar('0'))))
                     return fail("cannot write the key pictures");
         }
-        return {{"ok", true}, {"enabled", deck->enabled()}, {"rcp", deck->rcpConnected()}, {"deck", deck->deckConnected()},
+        return {{"ok", true}, {"enabled", deck->enabled()}, {"ovcp", deck->ovcpConnected()}, {"deck", deck->deckConnected()},
                 {"error", deck->error()}, {"skin", m_settings->deckSkin()}, {"brightness", m_settings->deckBrightness()}, {"model", deck->model()},
                 {"keys", deck->facesJson()}};
     }
@@ -255,7 +255,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             if (!it || !it->window())
                 return fail("no item called " + name);
             w = it->window();
-            // the item's window gets the key: make it the active one (another window, such as the RCP terminal, may be)
+            // the item's window gets the key: make it the active one (another window, such as the OVCP terminal, may be)
             w->requestActivate();
             QCoreApplication::processEvents();
             it->forceActiveFocus();

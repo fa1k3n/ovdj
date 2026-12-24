@@ -1,4 +1,4 @@
-# Tests on every push: the Rust crates (the RCP server, Spotify, the store), the desktop
+# Tests on every push: the Rust crates (the OVCP server, Spotify, the store), the desktop
 # client's unit tests and its Robot tests (requirements/), rustfmt and clippy, and the crates with each feature alone.
 #
 # What is compiled is kept between runs: main saves it, and every run starts from main's latest. A run that changes
@@ -51,7 +51,7 @@ jobs:
         if: matrix.arch == 'aarch64'
         run: |
           cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify
-          packaging/check-start.sh target/release/ovdj-engine clients/rcp-web
+          packaging/check-start.sh target/release/ovdj-engine clients/ovcp-web
       - name: The portable kit (#147)
         if: matrix.arch == 'aarch64'
         run: |
@@ -99,7 +99,7 @@ jobs:
       - name: The desk starts, with every page, and has its texts in every language
         run: ctest --test-dir clients/qt/build --output-on-failure -R '^(desk-starts|language)$'
       - name: Web screen
-        run: node clients/rcp-web/dev/test.mjs
+        run: node clients/ovcp-web/dev/test.mjs
       - name: Unit and Robot tests
         run: ctest --test-dir clients/qt/build --output-on-failure -j 4
       - name: Robot results
@@ -130,13 +130,13 @@ jobs:
       - name: The screen
         run: |
           mkdir -p shots
-          node clients/rcp-web/dev/ui.mjs --shots shots
+          node clients/ovcp-web/dev/ui.mjs --shots shots
       - name: Pairing
         if: ${{ !cancelled() }}
-        run: node clients/rcp-web/dev/pairing.mjs shots
+        run: node clients/ovcp-web/dev/pairing.mjs shots
       - name: As an app on a tablet and a phone
         if: ${{ !cancelled() }}
-        run: node clients/rcp-web/dev/app.mjs --shots shots
+        run: node clients/ovcp-web/dev/app.mjs --shots shots
       - name: Screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -185,7 +185,7 @@ jobs:
           key: lint-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
   # Code behind a feature can break while the default build still works: the Spotify crate with each of its features
-  # on its own, and RCP with Spotify alone.
+  # on its own, and OVCP with Spotify alone.
   features:
     strategy:
       fail-fast: false

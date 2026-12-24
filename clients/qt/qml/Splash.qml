@@ -29,11 +29,11 @@ Window {
         property bool over: false
         property real t: 0                 // seconds into the animation
         readonly property real length: 2.8
-        readonly property bool ready: RcpGame.up
+        readonly property bool ready: OvcpGame.up
         property bool read: false          // it has stood long enough to read the credits (#236)
         property bool done: false
-        readonly property string step: !Rcp.connected ? qsTr("Connecting to %1 …").arg(Rcp.address)
-                                      : !RcpGame.up ? qsTr("Reading the lanes …") : RcpGame.reading || qsTr("Ready")
+        readonly property string step: !Ovcp.connected ? qsTr("Connecting to %1 …").arg(Ovcp.address)
+                                      : !OvcpGame.up ? qsTr("Reading the lanes …") : OvcpGame.reading || qsTr("Ready")
         function finish() { if (!done) { done = true; fade.start() } }
         // over when the animation, the reading time and the start are; never longer than 8 s
         function check() { if (t >= length && read && ready) finish() }

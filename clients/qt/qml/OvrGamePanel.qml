@@ -9,7 +9,7 @@ Panel {
     title: qsTr("Game time and match data")
     accent: Rink.home
     height: col.height + 60
-    readonly property var o: RcpViews.ovr
+    readonly property var o: OvcpViews.ovr
     property bool listOpen: false
 
     Column {
@@ -38,7 +38,7 @@ Panel {
                         kind: og.o[feed.section] === modelData[0] ? "acc" : ""
                         onClicked: {
                             if (modelData[0] === "ovr" && !og.o.game) og.listOpen = true
-                            RcpViews.setFeed(feed.section, modelData[0])
+                            OvcpViews.setFeed(feed.section, modelData[0])
                         }
                     }
                 } }
@@ -52,15 +52,15 @@ Panel {
                 Txt { text: qsTr("Game on OVR"); u: true; px: 11; color: Rink.mute }
                 Txt { objectName: "ovr-game-text"; width: parent.width; text: og.o.text || ""; px: 15; color: Rink.strong } }
             Btn { id: change; objectName: "btn-ovr-change"; height: 40; text: og.listOpen ? qsTr("Close") : qsTr("Change …")
-                  onClicked: { og.listOpen = !og.listOpen; if (og.listOpen) RcpViews.loadGames() } } }
+                  onClicked: { og.listOpen = !og.listOpen; if (og.listOpen) OvcpViews.loadGames() } } }
         Column {
             objectName: "ovr-games"
             visible: og.listOpen
             width: parent.width; spacing: 4
-            Txt { objectName: "ovr-games-note"; visible: !!RcpViews.gamesNote; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                  text: RcpViews.gamesNote; px: 13; color: Rink.mute }
+            Txt { objectName: "ovr-games-note"; visible: !!OvcpViews.gamesNote; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                  text: OvcpViews.gamesNote; px: 13; color: Rink.mute }
             Repeater {
-                model: RcpViews.games
+                model: OvcpViews.games
                 Rectangle {
                     required property var modelData
                     required property int index
@@ -80,7 +80,7 @@ Panel {
                               color: modelData.status === "live" ? Rink.warn : Rink.mute; anchors.verticalCenter: parent.verticalCenter }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: { og.listOpen = false; RcpViews.chooseGame(modelData.id) } }
+                                onClicked: { og.listOpen = false; OvcpViews.chooseGame(modelData.id) } }
                 }
             }
         }

@@ -3,7 +3,7 @@
 A session is everything a team's games need: the team names, the slots with their tracks and the queue, and the state of the game.
 A DJ who plays for several teams (an A-team, juniors, another club) keeps one session for each.
 
-These rows describe the old engine's sessions. #23 retired the engine; the RCP server's sessions and saved state are RP-32 to RP-38 and RP-87 (requirements/06-rp-rcp-protocol.md), and the desktop app's DC-40, DC-46 and DC-47. Only SE-16 still applies here.
+These rows describe the old engine's sessions. #23 retired the engine; the OVCP server's sessions and saved state are RP-32 to RP-38 and RP-87 (requirements/06-rp-ovcp-protocol.md), and the desktop app's DC-40, DC-46 and DC-47. Only SE-16 still applies here.
 
 | ID | Requirement | Pri | Ver | Status |
 |---|---|---|---|---|
@@ -30,4 +30,4 @@ Verification so far:
 - SE-17: the engine's tests in `engine/src/game.rs` and `engine/src/server.rs`, and the Robot test tagged SE-17 (it kills the engine and starts it again).
 - The rest was demonstrated on a Fedora 45 machine on 2026-12-19 with two browser controllers: SE-03 to SE-10, SE-12, SE-14 and SE-16 (an away team named `<img src=x onerror=…>` showed as text).
 - Those browser checks were one-off scripts and are not in the repository, so the rows stay Implemented rather than Verified.
-- 2026-12-21 (#23): the engine and its tests are gone; the lines above refer to the removed engine. SE-16 is now checked by the Robot test "Team Names Are Shown As Text" in `clients/qt/tests/robot/suites/15_rcp_desktop.robot`, against a real `ovdj-engine`.
+- 2026-12-21 (#23): the engine and its tests are gone; the lines above refer to the removed engine. SE-16 is now checked by the Robot test "Team Names Are Shown As Text" in `clients/qt/tests/robot/suites/15_ovcp_desktop.robot`, against a real `ovdj-engine`.

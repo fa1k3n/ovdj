@@ -1,9 +1,9 @@
 #!/bin/sh
-# Check that OV DJ Engine starts on this computer, serves its web screen and answers RCP: no sound card is needed.
+# Check that OV DJ Engine starts on this computer, serves its web screen and answers OVCP: no sound card is needed.
 #   packaging/check-start.sh [ENGINE] [WEB]     (default: the installed ones)
 set -e
 engine=${1:-ovdj-engine}
-web=${2:-/usr/share/ovdj/rcp-web}
+web=${2:-/usr/share/ovdj/ovcp-web}
 tmp=$(mktemp -d)
 XDG_CONFIG_HOME=$tmp "$engine" --listen 127.0.0.1:5990 --ws 127.0.0.1:5991 --web "$web" --data "$tmp" >"$tmp/log" 2>&1 &
 pid=$!

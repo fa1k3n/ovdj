@@ -1,5 +1,5 @@
 #pragma once
-// What this computer remembers: the skin, cover art on or off (DC-10, DC-11), where the RCP server is and the name
+// What this computer remembers: the skin, cover art on or off (DC-10, DC-11), where the OVCP server is and the name
 // the client gives it (DC-16), and the Stream Deck: on or off, its skin and brightness (SD-07, SD-12).
 
 #include <QJsonObject>
@@ -55,10 +55,10 @@ class Settings : public QObject {
     Q_PROPERTY(int micGain READ micGain WRITE setMicGain NOTIFY micChanged)
     Q_PROPERTY(int micGate READ micGate WRITE setMicGate NOTIFY micChanged)
     Q_PROPERTY(int micChannel READ micChannel WRITE setMicChannel NOTIFY micChanged)
-    Q_PROPERTY(QString rcpAddress READ rcpAddress WRITE setRcpAddress NOTIFY rcpAddressChanged)
+    Q_PROPERTY(QString ovcpAddress READ ovcpAddress WRITE setOvcpAddress NOTIFY ovcpAddressChanged)
 
 public:
-    static inline const QString DefaultRcp = QStringLiteral("127.0.0.1:5270");
+    static inline const QString DefaultOvcp = QStringLiteral("127.0.0.1:5270");
 
     explicit Settings(QObject *parent = nullptr);
 
@@ -128,15 +128,15 @@ public:
     void setController(bool on);
     QJsonObject controllerLayout() const;
     void setControllerLayout(const QJsonObject &layout);
-    /// The RCP server, "host:port" (key `rcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
+    /// The OVCP server, "host:port" (key `ovcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
-    QString rcpAddress() const { return m_rcp; }
+    QString ovcpAddress() const { return m_ovcp; }
     /// "host" or "host:port" (5270 then); anything else is ignored.
-    void setRcpAddress(const QString &address);
-    /// Can it be an RCP server's address ("host" or "host:port", not `off`)?
-    Q_INVOKABLE static bool rcpValid(const QString &address);
-    /// The name the client says HELLO with (key `rcp-name`); empty for the default, desktop-<hostname>.
-    QString rcpName() const { return m_rcpName; }
+    void setOvcpAddress(const QString &address);
+    /// Can it be an OVCP server's address ("host" or "host:port", not `off`)?
+    Q_INVOKABLE static bool ovcpValid(const QString &address);
+    /// The name the client says HELLO with (key `ovcp-name`); empty for the default, desktop-<hostname>.
+    QString ovcpName() const { return m_ovcpName; }
 
     bool listenHere() const { return m_store.value("listen", false).toBool(); }
     void setListenHere(bool on);
@@ -178,7 +178,7 @@ signals:
     void deckAnnounceChanged();
     void deckLayoutChanged();
     void controllerChanged();
-    void rcpAddressChanged();
+    void ovcpAddressChanged();
 
 private:
     void setMic(const QString &key, const QVariant &v);
@@ -200,6 +200,6 @@ private:
     QString m_deckSkin;
     int m_deckBrightness;
     QString m_deckAnnounce;
-    QString m_rcp;
-    QString m_rcpName;
+    QString m_ovcp;
+    QString m_ovcpName;
 };

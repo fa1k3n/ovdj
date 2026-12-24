@@ -33,7 +33,7 @@ for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy /y "%%d\*.dll"
 if not exist dist\ovdj-desktop\vcruntime140.dll (echo no C++ libraries in %VCToolsRedistDir% & exit /b 1)
 copy /y LICENSE dist\ovdj-desktop\LICENSE.txt >nul || exit /b 1
 copy /y clients\qt\fonts\OFL.txt dist\ovdj-desktop\OFL-Antonio.txt >nul || exit /b 1
-copy /y clients\rcp-web\fonts\OFL.txt dist\ovdj-desktop\OFL-Barlow.txt >nul || exit /b 1
+copy /y clients\ovcp-web\fonts\OFL.txt dist\ovdj-desktop\OFL-Barlow.txt >nul || exit /b 1
 copy /y packaging\windows\hidapi-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 
@@ -49,12 +49,12 @@ if exist dist\ovdj-engine rmdir /s /q dist\ovdj
 mkdir dist\ovdj-engine || exit /b 1
 copy /y target\release\ovdj-engine.exe dist\ovdj-engine >nul || exit /b 1
 copy /y target\release\ovdj-tray.exe dist\ovdj-engine >nul || exit /b 1
-copy /y rcp\default.example.toml dist\ovdj-engine\default.toml >nul || exit /b 1
+copy /y ovcp\default.example.toml dist\ovdj-engine\default.toml >nul || exit /b 1
 copy /y LICENSE dist\ovdj-engine\LICENSE.txt >nul || exit /b 1
 copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-engine >nul || exit /b 1
 copy /y stretch\signalsmith\LICENSE.txt dist\ovdj-engine\signalsmith-stretch-LICENSE.txt >nul || exit /b 1
 copy /y stretch\signalsmith\signalsmith-linear\LICENSE.txt dist\ovdj-engine\signalsmith-linear-LICENSE.txt >nul || exit /b 1
-xcopy /e /i /q clients\rcp-web dist\ovdj-engine\web >nul || exit /b 1
+xcopy /e /i /q clients\ovcp-web dist\ovdj-engine\web >nul || exit /b 1
 rmdir /s /q dist\ovdj-engine\web\dev
 
 set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"

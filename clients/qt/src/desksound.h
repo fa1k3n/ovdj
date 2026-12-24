@@ -6,14 +6,14 @@
 #include <QTimer>
 #include <QVariantList>
 
-#include "rcpgame.h"
+#include "ovcpgame.h"
 
-class RcpClient;
+class OvcpClient;
 class Settings;
 typedef struct PsListen PsListen;
 typedef struct PsVoice PsVoice;
 
-class DeskSound : public QObject, public RcpGame::Talker {
+class DeskSound : public QObject, public OvcpGame::Talker {
     Q_OBJECT
     /// The server sends sound to desks: its headphones, or a channel of the arena.
     Q_PROPERTY(bool offered READ offered NOTIFY changed)
@@ -38,7 +38,7 @@ class DeskSound : public QObject, public RcpGame::Talker {
     Q_PROPERTY(QVariantList microphones READ microphones NOTIFY outputsChanged)
 
 public:
-    DeskSound(RcpClient *client, RcpGame *game, Settings *settings, QObject *parent = nullptr);
+    DeskSound(OvcpClient *client, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
     ~DeskSound() override;
 
     bool offered() const;
@@ -85,8 +85,8 @@ private:
     QVariantList m_microphones;
     QTimer m_voiceTimer;
 
-    RcpClient *m_client;
-    RcpGame *m_game;
+    OvcpClient *m_client;
+    OvcpGame *m_game;
     Settings *m_settings;
     PsListen *m_listen = nullptr;
     QString m_what; // where from and where to, of m_listen

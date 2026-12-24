@@ -66,8 +66,8 @@ private slots:
         }
     }
 
-    /// SD-17: every built-in lane icon of RCP has a picture, one valid path that stays in its box.
-    void everyRcpIconHasAPicture() {
+    /// SD-17: every built-in lane icon of OVCP has a picture, one valid path that stays in its box.
+    void everyOvcpIconHasAPicture() {
         for (const QString &n : Icons) {
             const QString d = iconPath(n);
             QVERIFY2(!d.isEmpty(), qPrintable(n + " has no picture"));

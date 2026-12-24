@@ -163,7 +163,7 @@ setup() {
 [paths]
 media = "/home/$WHO/Music"
 
-[rcp]
+[ovcp]
 address = "0.0.0.0"
 # the port of a plain http://ovdj.local
 ws_port = 80
@@ -235,7 +235,7 @@ go_join() {
     die "the kit could not join $1, and makes its own network again"
 }
 
-# The server's question on the socket (rcp/src/kit.rs): a word, a name and a password, a line each. What the commands
+# The server's question on the socket (ovcp/src/kit.rs): a word, a name and a password, a line each. What the commands
 # here say goes to the journal, and only the answer to the server.
 answer() {
     local word='' name='' password='' on=own list

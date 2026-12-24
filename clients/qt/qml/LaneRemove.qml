@@ -6,7 +6,7 @@ import Ovdj.Core
 Item {
     id: ask
     property string addr
-    readonly property var lane: RcpViews.lanes.find(l => l.addr === addr) || null
+    readonly property var lane: OvcpViews.lanes.find(l => l.addr === addr) || null
     readonly property int songs: lane ? lane.mixes.reduce((n, m) => n + m.songs.length, 0) : 0
     signal closed()
     function open(a) { addr = a; keep.forceActiveFocus() }
@@ -14,12 +14,12 @@ Item {
     visible: !!lane
     onLaneChanged: if (!lane && addr) close() // another screen removed it
     Keys.onEscapePressed: close()
-    Rectangle { anchors.fill: parent; color: RcpLook.bg; opacity: .6 }
+    Rectangle { anchors.fill: parent; color: OvcpLook.bg; opacity: .6 }
     MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: ask.close(); onWheel: w => w.accepted = true }
     Rectangle {
         anchors.centerIn: parent
         width: Math.max(360, Math.min(520, title.implicitWidth + 48)); height: 158; radius: 12
-        color: RcpLook.panel; border.width: 1; border.color: RcpLook.line
+        color: OvcpLook.panel; border.width: 1; border.color: OvcpLook.line
         MouseArea { anchors.fill: parent }
         Txt { id: title; objectName: "lane-remove-title"; x: 24; y: 22; width: parent.width - 48; px: 19; font.weight: Font.Bold; color: Rink.strong
               text: qsTr("Remove the lane %1?").arg(ask.lane ? ask.lane.name : "") }

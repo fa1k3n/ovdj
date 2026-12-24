@@ -12,7 +12,7 @@ Start With Headphones On Desks
     Set Suite Variable    ${music}    ${folder}
     Give The Venue Headphones On Desks
     Start OV DJ Desktop    --sound    --media    ${music}
-    RCP Send    LOADBG 1-60 test/quiet-then-loud SEEK 10000
+    OVCP Send    LOADBG 1-60 test/quiet-then-loud SEEK 10000
 
 Sound Comes
     ${level}=    Get Property    listen-level    level
@@ -26,7 +26,7 @@ Silence Comes
 The Headphones Are Heard On This Computer
     [Tags]    DC-94
     # nobody hears them yet: said, and nothing is played
-    Text Should Be    rcp-pad-song-1-60    Quiet Then Loud
+    Text Should Be    ovcp-pad-song-1-60    Quiet Then Loud
     Click    headphones-listen
     Should Not Be Visible    listening-tint
     Go To    planning
@@ -45,7 +45,7 @@ The Headphones Are Heard On This Computer
     # what is listened to comes here
     Go To    in-game
     Click    headphones-listen
-    Click    rcp-pad-1-60
+    Click    ovcp-pad-1-60
     Text Should Contain    headphones-now    Quiet
     Click    headphones-listen
     Go To Setup    sound
@@ -58,7 +58,7 @@ A Desk That Goes Away Ends What Only It Heard
     [Tags]    DC-94    RP-128
     Go To    in-game
     Click    headphones-listen
-    Click    rcp-pad-1-60
+    Click    ovcp-pad-1-60
     Text Should Contain    headphones-now    Quiet
     Click    headphones-listen
     Go To Setup    sound
@@ -69,6 +69,6 @@ A Desk That Goes Away Ends What Only It Heard
     # remembered, also over a restart of the server
     Click    toggle-listen
     Text Should Be    listen-state    Connected
-    Stop RCP Server
-    Start RCP Server    --sound    --media    ${music}
+    Stop OVCP Server
+    Start OVCP Server    --sound    --media    ${music}
     Text Should Be    listen-state    Connected    timeout=10s

@@ -19,7 +19,7 @@ git merge -q --no-edit origin/main # the rows of both are kept (.gitattributes)
 
 commit=$(git rev-parse --short=7 origin/main)
 last=$(awk -F, -v h="$host" '$3 == h && $4 == "monitor" { c = $2 } END { print c }' "$file" 2>/dev/null || true)
-if [ -n "$last" ] && git diff --quiet "${last%+}" origin/main -- rcp link stretch spotify Cargo.lock clients/qt/src clients/qt/qml; then
+if [ -n "$last" ] && git diff --quiet "${last%+}" origin/main -- ovcp link stretch spotify Cargo.lock clients/qt/src clients/qt/qml; then
     echo "Nothing new since $last that can change the latency"
     exit 0
 fi

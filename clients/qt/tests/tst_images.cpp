@@ -1,4 +1,4 @@
-#include "rcpart.h"
+#include "ovcpart.h"
 #include "util.h"
 
 #include <QQmlComponent>
@@ -15,14 +15,14 @@ private slots:
     void aLanesCoverIsAStripThatComesInFromTheLeft() {
         QImage red(40, 40, QImage::Format_ARGB32);
         red.fill(QColor(200, 40, 30));
-        const QImage s = RcpArtProvider::strip(RcpArtProvider::cover("x", 100, 0, false, red), 9);
+        const QImage s = OvcpArtProvider::strip(OvcpArtProvider::cover("x", 100, 0, false, red), 9);
         QCOMPARE(s.size(), QSize(200, 138));
         QVERIFY(qAlpha(s.pixel(1, 69)) < 10);
         QVERIFY(qAlpha(s.pixel(100, 69)) > 100 && qAlpha(s.pixel(100, 69)) < 180);
         QVERIFY(qAlpha(s.pixel(197, 69)) > 240);
         QCOMPARE(qAlpha(s.pixel(199, 0)), 0); // its right corners are round
         QSize size;
-        RcpArtProvider art;
+        OvcpArtProvider art;
         art.requestImage("100/9-pad/0/x", &size, {});
         QCOMPARE(size, QSize(200, 138));
     }
@@ -30,7 +30,7 @@ private slots:
     // Requirements: DC-77.
     void aSongsMarkIsAFolderOrSpotifys() {
         QSize size;
-        RcpMarkProvider marks;
+        OvcpMarkProvider marks;
         const QImage folder = marks.requestImage("folder/14/ff0000", &size, {}), spotify = marks.requestImage("spotify/14/ff0000", &size, {});
         QCOMPARE(size, QSize(28, 28)); // twice the size, for scaled screens
         QCOMPARE(QColor(folder.pixel(4, 14)), QColor(255, 0, 0)); // its left side, in the colour asked for
@@ -42,13 +42,13 @@ private slots:
     // Requirements: DC-37 (#219). An icon in a scrolled list is drawn in the list only, and is gone when it is scrolled away.
     void anIconStaysInsideItsList() {
         QQmlEngine engine;
-        engine.addImageProvider("rcpicon", new RcpIconProvider);
+        engine.addImageProvider("ovcpicon", new OvcpIconProvider);
         QQmlComponent c(&engine);
         c.setData("import QtQuick\nimport \"" + QUrl::fromLocalFile(QML_DIR).toEncoded() + R"("
             Window { width: 100; height: 200; color: "black"
                 property alias list: list
                 Flickable { id: list; width: 100; height: 100; clip: true; contentHeight: 400
-                    RcpIcon { x: 20; y: 80; size: 40; name: "puck"; color: "#ffffff" } } })", QUrl("inline.qml"));
+                    OvcpIcon { x: 20; y: 80; size: 40; name: "puck"; color: "#ffffff" } } })", QUrl("inline.qml"));
         const std::unique_ptr<QObject> top(c.create());
         QVERIFY2(top, qPrintable(c.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(top.get());
@@ -76,13 +76,13 @@ private slots:
     void aRealCoverIsDrawnRoundedAndGray() {
         QImage red(80, 40, QImage::Format_ARGB32);
         red.fill(QColor(200, 40, 30));
-        const QImage c = RcpArtProvider::cover("spotify:track:x", 20, 4, false, red);
+        const QImage c = OvcpArtProvider::cover("spotify:track:x", 20, 4, false, red);
         QCOMPARE(c.size(), QSize(40, 40)); // twice the size, for scaled screens
         QCOMPARE(QColor(c.pixel(20, 20)), QColor(200, 40, 30));
         QCOMPARE(qAlpha(c.pixel(0, 0)), 0); // the corner is rounded off
-        const QImage g = RcpArtProvider::cover("spotify:track:x", 20, 4, true, red);
+        const QImage g = OvcpArtProvider::cover("spotify:track:x", 20, 4, true, red);
         QCOMPARE(qRed(g.pixel(20, 20)), qGreen(g.pixel(20, 20)));
-        QVERIFY(RcpArtProvider::cover("spotify:track:x", 20, 4, false) != c); // no real one: made up
+        QVERIFY(OvcpArtProvider::cover("spotify:track:x", 20, 4, false) != c); // no real one: made up
 
         ArtCache *cache = ArtCache::instance();
         const QString url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGM4EWVzIsqGAUIBACiGBXknl9AjAAAAAElFTkSuQmCC";

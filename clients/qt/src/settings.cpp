@@ -6,7 +6,7 @@
 #include <QDir>
 
 #include "deckkeys.h"
-#include "rcpclient.h"
+#include "ovcpclient.h"
 
 #include <QFile>
 #include <QJsonDocument>
@@ -54,10 +54,16 @@ Settings::Settings(QObject *parent)
         m_deckSkin = "lcars";
     m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
     m_deckAnnounce = m_store.value("deck-announce").toString() == "toggle" ? "toggle" : "hold";
-    m_rcp = m_store.value("rcp", DefaultRcp).toString().trimmed();
-    if (!rcpValid(m_rcp))
-        m_rcp = DefaultRcp;
-    m_rcpName = m_store.value("rcp-name").toString().trimmed();
+    // the protocol was RCP before (#307): its two keys are taken over once
+    for (const auto &[was, key] : {std::pair{"rcp", "ovcp"}, std::pair{"rcp-name", "ovcp-name"}}) {
+        if (!m_store.contains(key) && m_store.contains(was))
+            m_store.setValue(key, m_store.value(was));
+        m_store.remove(was);
+    }
+    m_ovcp = m_store.value("ovcp", DefaultOvcp).toString().trimmed();
+    if (!ovcpValid(m_ovcp))
+        m_ovcp = DefaultOvcp;
+    m_ovcpName = m_store.value("ovcp-name").toString().trimmed();
 }
 
 void Settings::setSkin(const QString &skin) {
@@ -258,16 +264,16 @@ void Settings::clearDeckKeys() {
     emit deckLayoutChanged();
 }
 
-void Settings::setRcpAddress(const QString &address) {
+void Settings::setOvcpAddress(const QString &address) {
     QString host;
     quint16 port = 0;
-    if (!rcpValid(address) || !RcpClient::parseAddress(address.trimmed(), &host, &port))
+    if (!ovcpValid(address) || !OvcpClient::parseAddress(address.trimmed(), &host, &port))
         return;
     // the same address again connects again
     const QString a = QString("%1:%2").arg(host).arg(port);
-    m_rcp = a;
-    m_store.setValue("rcp", a);
-    emit rcpAddressChanged();
+    m_ovcp = a;
+    m_store.setValue("ovcp", a);
+    emit ovcpAddressChanged();
 }
 
 void Settings::setListenHere(bool on) {
@@ -297,7 +303,7 @@ void Settings::setMicInput(const QString &id, const QString &name) {
     setMic("mic-input", id);
 }
 
-bool Settings::rcpValid(const QString &address) { return RcpClient::parseAddress(address.trimmed()); }
+bool Settings::ovcpValid(const QString &address) { return OvcpClient::parseAddress(address.trimmed()); }
 
 QString settingsFolder() {
     // where Qt puts the file, not GenericConfigLocation: on Windows that is another folder (Local, not Roaming)

@@ -1,8 +1,8 @@
 #pragma once
 // The Stream Deck's keys (requirements/04-sd-stream-deck.md, SD-13, SD-14, SD-17 to SD-19, SD-21, SD-24 to SD-26): what
-// each key shows and sends, worked out from the RCP state alone, as the In-game screen has it (RcpGame: the lanes with
+// each key shows and sends, worked out from the OVCP state alone, as the In-game screen has it (OvcpGame: the lanes with
 // the duck of the last MIXER event, where each song is). The lane pads follow the web screen's rules
-// (clients/rcp-web/app.js); the commands are RcpRules'.
+// (clients/ovcp-web/app.js); the commands are OvcpRules'.
 //
 //  0  1  2  3  4  5  6  7    lane pads, by channel, the highest layer first
 //  8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | · | Stop now
@@ -25,7 +25,7 @@ namespace Deck {
 constexpr int Cols = 8, Rows = 4, Keys = Cols * Rows;
 /// The skins a deck is drawn in (the desktop client's, skins.json).
 inline const QStringList Skins{"lcars", "solarized-dark", "solarized-light"};
-/// The built-in lane icons of RCP (`ICON name`, rcp/src/gametype.rs), which the deck draws with its own pictures.
+/// The built-in lane icons of OVCP (`ICON name`, ovcp/src/gametype.rs), which the deck draws with its own pictures.
 inline const QStringList Icons{"music", "crowd", "mic", "puck", "net", "pause", "whistle", "bolt", "burst",
                                "horn", "drum", "bell", "loop", "trophy", "swap", "flag", "star", "clock"};
 
@@ -36,7 +36,7 @@ struct Face {
     QString sub;
     /// Large text, for numbers: the score, the clock, time left.
     QString big;
-    /// An icon name of the deck's set, one of RCP's lane icons, or a lane's own SVG path data.
+    /// An icon name of the deck's set, one of OVCP's lane icons, or a lane's own SVG path data.
     QString icon;
     QString color;
     /// Lit: the lane that plays, a switch that is on.
@@ -53,7 +53,7 @@ struct Face {
 
 /// A lane's colour: `#rrggbb` in lower case; anything else is none.
 std::optional<QString> color(const QString &s);
-/// SVG path data for a 24 × 24 box, as RCP lets it through: path commands, numbers, commas and spaces only.
+/// SVG path data for a 24 × 24 box, as OVCP lets it through: path commands, numbers, commas and spaces only.
 bool pathData(const QString &s);
 /// A lane's icon as the deck takes it: a built-in name, or path data; anything else is none.
 std::optional<QString> icon(const QString &s);
@@ -126,20 +126,20 @@ struct Model {
 const QList<Model> &models();
 /// The model by id; the XL for one not known.
 const Model &model(const QString &id);
-/// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "commands": RCP lines of one's own.
+/// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "commands": OVCP lines of one's own.
 inline const QStringList Fns{"",         "pad",       "stop-music", "stop-now", "pause",
                              "announce", "now-lane", "now-title", "now-left",   "commands", "headphones", "hand-over"};
 /// A function in words, for the editor.
 QString fnName(const QString &fn);
 
-/// What a key of the grid is set to do. The name, the icon and the RCP lines are those of a "commands" key.
+/// What a key of the grid is set to do. The name, the icon and the OVCP lines are those of a "commands" key.
 struct Binding {
     QString fn;
     QString name, icon, commands;
     Binding(const QString &f = {}) : fn(f) {}
     Binding(const char *f) : fn(f) {}
     bool operator==(const Binding &) const = default;
-    /// The RCP lines, in order, without the empty ones.
+    /// The OVCP lines, in order, without the empty ones.
     QStringList lines() const;
     QJsonObject json() const;
     /// From the settings; a function not known (any more) is nothing.
@@ -154,7 +154,7 @@ Bindings fromBefore(const QString &model, const QStringList &saved);
 
 struct View {
     const State *state;
-    /// Connected to the RCP server and subscribed.
+    /// Connected to the OVCP server and subscribed.
     bool connected = true;
     /// Announce lowers the music to this many per cent.
     int announce = 20;

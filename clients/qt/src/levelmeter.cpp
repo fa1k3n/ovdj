@@ -1,5 +1,5 @@
 #include "levelmeter.h"
-#include "rcpclient.h"
+#include "ovcpclient.h"
 
 #include <QDateTime>
 #include <QPainter>
@@ -17,14 +17,14 @@ LevelMeter::LevelMeter(QQuickItem *parent) : QQuickPaintedItem(parent) {
 QObject *LevelMeter::source() const { return m_client; }
 
 void LevelMeter::setSource(QObject *client) {
-    auto *c = qobject_cast<RcpClient *>(client);
+    auto *c = qobject_cast<OvcpClient *>(client);
     if (c == m_client)
         return;
     if (m_client)
         disconnect(m_client, nullptr, this, nullptr);
     m_client = c;
     if (m_client)
-        connect(m_client, &RcpClient::loudness, this, [this](int channel, double lufs, double peak) { hear(channel, lufs, peak, QDateTime::currentMSecsSinceEpoch()); });
+        connect(m_client, &OvcpClient::loudness, this, [this](int channel, double lufs, double peak) { hear(channel, lufs, peak, QDateTime::currentMSecsSinceEpoch()); });
     emit sourceChanged();
 }
 

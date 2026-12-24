@@ -1,7 +1,7 @@
 # Sound over the network: where it joins the mix (#160, for #90 and #158)
 
 > Since #215 the headphones are no channel of `default.toml` but a bus of their own, `[pfl]`, and the desks are an output that
-> either may have. What follows is the design of #90 as it was made; `rcp/README.md` says how it is now.
+> either may have. What follows is the design of #90 as it was made; `ovcp/README.md` says how it is now.
 
 Written after reading the server whole (2026-12-22), before either is built. #90 sends the headphone mix from the box to a
 desk; #158 sends the speaker's voice from a desk to the box. Nothing here is built yet, and no delay below is measured
@@ -15,7 +15,7 @@ file ─ Splice ─ amplify (loudness, GAIN) ─┐
 Spotify ─ tap ─ Pcm ─ PcmSource ──────────┘                                                      └─ Leg (mute) ─ output 2
 ```
 
-One such line per playing song (`rcp/src/speakers.rs`). Four facts decide the rest:
+One such line per playing song (`ovcp/src/speakers.rs`). Four facts decide the rest:
 
 1. **There is no finished mix of a channel anywhere.** The legs of all songs meet in the output's own mixer, on the sound
    card's callback. What is sent to a desk has to be mixed for it.

@@ -8,7 +8,7 @@
 #include <QQuickPaintedItem>
 #include <QTimer>
 
-class RcpClient;
+class OvcpClient;
 
 class LevelMeter : public QQuickPaintedItem {
     Q_OBJECT
@@ -52,7 +52,7 @@ signals:
     void levelChanged();
 
 private:
-    QPointer<RcpClient> m_client;
+    QPointer<OvcpClient> m_client;
     int m_channel = 1;
     bool m_light = false;
     int m_target = 0;

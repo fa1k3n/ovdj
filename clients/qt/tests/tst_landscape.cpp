@@ -1,8 +1,8 @@
 // What the arena hears as a landscape (DC-59), and covers that go out softly.
 #include "landscape.h"
 #include "levelmeter.h"
-#include "rcpart.h"
-#include "rcpclient.h"
+#include "ovcpart.h"
+#include "ovcpclient.h"
 
 #include <QPainter>
 #include <QSignalSpy>
@@ -118,14 +118,14 @@ private slots:
     void aCoverGoesOutSoftly() {
         QImage img(100, 100, QImage::Format_ARGB32_Premultiplied);
         img.fill(Qt::white);
-        const QImage left = RcpArtProvider::soft(img, "left"), down = RcpArtProvider::soft(img, "down");
+        const QImage left = OvcpArtProvider::soft(img, "left"), down = OvcpArtProvider::soft(img, "down");
         QVERIFY(left.pixelColor(0, 50).alpha() < 4);
         QCOMPARE(left.pixelColor(99, 50).alpha(), 255);
         QCOMPARE(down.pixelColor(50, 0).alpha(), 255);
         QVERIFY(down.pixelColor(50, 99).alpha() < 4);
-        const QImage corner = RcpArtProvider::soft(img, "corner");
+        const QImage corner = OvcpArtProvider::soft(img, "corner");
         QVERIFY(corner.pixelColor(99, 0).alpha() == 255 && corner.pixelColor(99, 95).alpha() < 10 && corner.pixelColor(0, 0).alpha() < 4);
-        QCOMPARE(RcpArtProvider::soft(img, ""), img);
+        QCOMPARE(OvcpArtProvider::soft(img, ""), img);
     }
     void aFrameIsQuick() {
         SoundLandscape l;

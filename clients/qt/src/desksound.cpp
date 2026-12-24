@@ -1,7 +1,7 @@
 #include "desksound.h"
 #include "ovdj_desktop_sound.h"
-#include "rcpclient.h"
-#include "rcpgame.h"
+#include "ovcpclient.h"
+#include "ovcpgame.h"
 #include "settings.h"
 
 #include <QCoreApplication>
@@ -18,18 +18,18 @@ static QJsonDocument taken(char *text) {
     return d;
 }
 
-DeskSound::DeskSound(RcpClient *client, RcpGame *game, Settings *settings, QObject *parent)
+DeskSound::DeskSound(OvcpClient *client, OvcpGame *game, Settings *settings, QObject *parent)
     : QObject(parent), m_client(client), m_game(game), m_settings(settings), m_outputs{QVariantMap{{"id", ""}, {"name", tr("This computer's own choice")}}} {
     m_microphones = m_outputs;
     m_game->setTalker(this);
-    connect(client, &RcpClient::accessChanged, this, &DeskSound::follow);
-    connect(client, &RcpClient::connectedChanged, this, &DeskSound::follow);
-    connect(game, &RcpGame::changed, this, &DeskSound::follow);
+    connect(client, &OvcpClient::accessChanged, this, &DeskSound::follow);
+    connect(client, &OvcpClient::connectedChanged, this, &DeskSound::follow);
+    connect(game, &OvcpGame::changed, this, &DeskSound::follow);
     connect(settings, &Settings::listenChanged, this, &DeskSound::follow);
     m_timer.setInterval(100);
     connect(&m_timer, &QTimer::timeout, this, &DeskSound::look);
-    connect(client, &RcpClient::accessChanged, this, &DeskSound::followVoice);
-    connect(client, &RcpClient::connectedChanged, this, &DeskSound::followVoice);
+    connect(client, &OvcpClient::accessChanged, this, &DeskSound::followVoice);
+    connect(client, &OvcpClient::connectedChanged, this, &DeskSound::followVoice);
     connect(settings, &Settings::micChanged, this, &DeskSound::followVoice);
     m_voiceTimer.setInterval(50);
     connect(&m_voiceTimer, &QTimer::timeout, this, &DeskSound::lookVoice);

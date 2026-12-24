@@ -1,21 +1,21 @@
-// ovdj-desktop: the desktop app for OV DJ Engine (ovdj-engine), over RCP.
+// ovdj-desktop: the desktop app for OV DJ Engine (ovdj-engine), over OVCP.
 
 #include "automation.h"
 #include "spotifycatcher.h"
 #include "desksound.h"
-#include "rcpclient.h"
-#include "rcpcompleter.h"
+#include "ovcpclient.h"
+#include "ovcpcompleter.h"
 #include "landscape.h"
 #include "levelmeter.h"
-#include "rcpart.h"
-#include "rcpgame.h"
-#include "rcpgametypes.h"
-#include "rcpvenues.h"
-#include "rcpadmin.h"
-#include "rcpviews.h"
+#include "ovcpart.h"
+#include "ovcpgame.h"
+#include "ovcpgametypes.h"
+#include "ovcpvenues.h"
+#include "ovcpadmin.h"
+#include "ovcpviews.h"
 #include "keyedmodel.h"
 #include "language.h"
-#include "rcplog.h"
+#include "ovcplog.h"
 #include "settings.h"
 #include "streamdeck.h"
 #include "controller.h"
@@ -46,12 +46,13 @@ int main(int argc, char **argv) {
         qInfo("moved %s (this is %s now)", qPrintable(m), qPrintable(Names::desktop()));
 
     QCommandLineParser cli;
-    cli.setApplicationDescription(Names::desktop() + ": the desktop controller of the engine (RCP)");
+    cli.setApplicationDescription(Names::desktop() + ": the desktop controller of the engine (" + Names::protocol() + ")");
     cli.addHelpOption();
     cli.addVersionOption();
     QCommandLineOption autoOpt("automation", "Let tests drive the client from 127.0.0.1 on this port.", "port");
-    QCommandLineOption rcpOpt("rcp", "The RCP server, for this run only (host or host:port; 127.0.0.1:5270 by default).", "address");
-    QCommandLineOption termOpt("rcp-terminal", "Open the RCP terminal at start.");
+    // the options have the protocol's old name too, RCP (#307)
+    QCommandLineOption ovcpOpt({"ovcp", "rcp"}, "The server, for this run only (host or host:port; 127.0.0.1:5270 by default).", "address");
+    QCommandLineOption termOpt({"ovcp-terminal", "rcp-terminal"}, "Open the terminal at start.");
     termOpt.setFlags(QCommandLineOption::HiddenFromHelp); // hidden, as the terminal is (DC-17)
     QCommandLineOption splashOpt("splash", "Show the splash also with --automation (for its tests).");
     splashOpt.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -61,12 +62,12 @@ int main(int argc, char **argv) {
     moveOpt.setFlags(QCommandLineOption::HiddenFromHelp);
     QCommandLineOption checkOpt("check", "Load every page, say what is wrong with them, and exit (for the tests): 0 when nothing is.");
     checkOpt.setFlags(QCommandLineOption::HiddenFromHelp);
-    cli.addOptions({autoOpt, rcpOpt, termOpt, splashOpt, tourOpt, moveOpt, checkOpt});
+    cli.addOptions({autoOpt, ovcpOpt, termOpt, splashOpt, tourOpt, moveOpt, checkOpt});
     cli.process(app);
 
     QFontDatabase::addApplicationFont(":/fonts/Antonio.ttf");
     for (const char *w : {"Regular", "Medium", "SemiBold", "Bold"})
-        QFontDatabase::addApplicationFont(QString(":/rcp/fonts/Barlow-%1.ttf").arg(w));
+        QFontDatabase::addApplicationFont(QString(":/ovcp/fonts/Barlow-%1.ttf").arg(w));
     QQuickStyle::setStyle("Basic");
 
     Settings settings;
@@ -85,81 +86,81 @@ int main(int argc, char **argv) {
     if (!cli.isSet(autoOpt) || cli.isSet(moveOpt))
         util.followMotion();
 
-    // the app's one RCP connection (DC-16), the log of its lines and the completion of the hidden terminal (DC-17 to DC-20)
-    RcpClient rcp;
-    RcpLog rcpLog;
-    rcpLog.attach(&rcp);
-    RcpLogView rcpView(&rcpLog);
-    RcpCompleter completer(&rcp);
-    QString rcpAddress = settings.rcpAddress();
-    if (cli.isSet(rcpOpt)) {
-        rcpAddress = cli.value(rcpOpt).trimmed();
-        if (!Settings::rcpValid(rcpAddress)) {
-            qCritical("--rcp: not an RCP server address: %s", qPrintable(rcpAddress));
+    // the app's one OVCP connection (DC-16), the log of its lines and the completion of the hidden terminal (DC-17 to DC-20)
+    OvcpClient ovcp;
+    OvcpLog ovcpLog;
+    ovcpLog.attach(&ovcp);
+    OvcpLogView ovcpView(&ovcpLog);
+    OvcpCompleter completer(&ovcp);
+    QString ovcpAddress = settings.ovcpAddress();
+    if (cli.isSet(ovcpOpt)) {
+        ovcpAddress = cli.value(ovcpOpt).trimmed();
+        if (!Settings::ovcpValid(ovcpAddress)) {
+            qCritical("--ovcp: not a server address: %s", qPrintable(ovcpAddress));
             return 2;
         }
     }
-    rcp.setPairingFile(settingsFolder() + "/ovdj-desktop/paired.json");
-    rcp.setAddress(rcpAddress);
-    if (!settings.rcpName().isEmpty())
-        rcp.setName(settings.rcpName());
+    ovcp.setPairingFile(settingsFolder() + "/ovdj-desktop/paired.json");
+    ovcp.setAddress(ovcpAddress);
+    if (!settings.ovcpName().isEmpty())
+        ovcp.setName(settings.ovcpName());
     // In-game (#14), the other views (#23) and Game type (#49, #65, #88)
-    RcpGame rcpGame(&rcp);
-    RcpViews rcpViews(&rcp, &rcpGame);
-    RcpGameTypes gameTypes(&rcp, &rcpGame);
+    OvcpGame ovcpGame(&ovcp);
+    OvcpViews ovcpViews(&ovcp, &ovcpGame);
+    OvcpGameTypes gameTypes(&ovcp, &ovcpGame);
     gameTypes.setDeck(&settings);
-    RcpVenues venues(&rcp);
-    RcpAdmin admin(&rcp);
-    QObject::connect(&admin, &RcpAdmin::refused, &rcpViews, &RcpViews::toast);
-    // the Spotify sign in through the RCP server (SP-03): the browser's address goes to it
-    QObject::connect(&rcpViews, &RcpViews::changed, &catcher, [&] { catcher.setActive(rcpViews.spotify().value("state").toString() == "login"); });
-    QObject::connect(&catcher, &SpotifyCatcher::redirected, &rcpViews, [&](const QString &u) { rcpViews.spotifyCode(u); });
-    QObject::connect(&rcpViews, &RcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
+    OvcpVenues venues(&ovcp);
+    OvcpAdmin admin(&ovcp);
+    QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
+    // the Spotify sign in through the OVCP server (SP-03): the browser's address goes to it
+    QObject::connect(&ovcpViews, &OvcpViews::changed, &catcher, [&] { catcher.setActive(ovcpViews.spotify().value("state").toString() == "login"); });
+    QObject::connect(&catcher, &SpotifyCatcher::redirected, &ovcpViews, [&](const QString &u) { ovcpViews.spotifyCode(u); });
+    QObject::connect(&ovcpViews, &OvcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 
     // the headphones on this computer, over the network (#90)
-    DeskSound deskSound(&rcp, &rcpGame, &settings);
+    DeskSound deskSound(&ovcp, &ovcpGame, &settings);
 
     // the Stream Deck XL, driven from the In-game view on the same connection, when the setting is on (SD-11, SD-12)
-    StreamDeck deck(&rcp, &rcpGame, &settings);
+    StreamDeck deck(&ovcp, &ovcpGame, &settings);
     QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &StreamDeck::stop);
     // a DJ controller over MIDI (#273)
-    Controller controller(&rcp, &rcpGame, &settings);
+    Controller controller(&ovcp, &ovcpGame, &settings);
     QObject::connect(&settings, &Settings::controllerChanged, &controller, [&] { controller.setEnabled(settings.controller()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, [&] { controller.setEnabled(false); });
-    QObject::connect(&controller, &Controller::toast, &rcpViews, &RcpViews::toast);
-    // Settings › Server: another RCP server
-    QObject::connect(&settings, &Settings::rcpAddressChanged, &rcp, [&] { rcp.setAddress(settings.rcpAddress()); });
+    QObject::connect(&controller, &Controller::toast, &ovcpViews, &OvcpViews::toast);
+    // Settings › Server: another OVCP server
+    QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
 
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Names", &names);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Rcp", &rcp);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &ovcp);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "StreamDeck", &deck);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Controller", &controller);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpLog", &rcpView);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpCompletion", &completer);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpGame", &rcpGame);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "RcpViews", &rcpViews);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpLog", &ovcpView);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpCompletion", &completer);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpGame", &ovcpGame);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpViews", &ovcpViews);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "DeskSound", &deskSound);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
     qmlRegisterType<SoundLandscape>("Ovdj.Core", 1, 0, "SoundLandscape");
     qmlRegisterType<LevelMeter>("Ovdj.Core", 1, 0, "LevelMeter");
-    qmlRegisterUncreatableType<KeyedModel>("Ovdj.Core", 1, 0, "KeyedModel", "made by RcpGame");
+    qmlRegisterUncreatableType<KeyedModel>("Ovdj.Core", 1, 0, "KeyedModel", "made by OvcpGame");
 
     QQmlApplicationEngine qml;
-    qml.addImageProvider("rcpart", new RcpArtProvider);
-    qml.addImageProvider("rcpmark", new RcpMarkProvider);
-    qml.addImageProvider("rcpicon", new RcpIconProvider);
-    qml.addImageProvider("rcpcrest", new RcpCrestProvider);
-    qml.addImageProvider("rcpbg", new RcpBackgroundProvider);
+    qml.addImageProvider("ovcpart", new OvcpArtProvider);
+    qml.addImageProvider("ovcpmark", new OvcpMarkProvider);
+    qml.addImageProvider("ovcpicon", new OvcpIconProvider);
+    qml.addImageProvider("ovcpcrest", new OvcpCrestProvider);
+    qml.addImageProvider("ovcpbg", new OvcpBackgroundProvider);
     QObject::connect(&settings, &Settings::languageChanged, &qml, [&] {
         language.use(settings.language());
         qml.retranslate();
-        rcpGame.retell(); // and the views and the deck, which follow it
-        rcp.askState(); // what the server told, in this language
+        ovcpGame.retell(); // and the views and the deck, which follow it
+        ovcp.askState(); // what the server told, in this language
     });
     int wrong = 0; // what the engine warns of, for --check; it prints it itself
     QObject::connect(&qml, &QQmlEngine::warnings, &app, [&](const QList<QQmlError> &l) { wrong += int(l.size()); });
@@ -184,8 +185,8 @@ int main(int argc, char **argv) {
         const quint16 port = cli.value(autoOpt).toUShort(&ok);
         automation = std::make_unique<Automation>(window, &settings);
         automation->util = &util;
-        automation->rcp = &rcp;
-        automation->rcpLog = &rcpView;
+        automation->ovcp = &ovcp;
+        automation->ovcpLog = &ovcpView;
         automation->deck = &deck;
         automation->controller = &controller;
         if (!ok || !automation->listen(port)) {
@@ -195,7 +196,7 @@ int main(int argc, char **argv) {
         qInfo("automation: 127.0.0.1:%d", automation->port());
     }
 
-    rcp.start();
+    ovcp.start();
     deck.setEnabled(settings.deck());
     controller.setEnabled(settings.controller());
     if (cli.isSet(termOpt))

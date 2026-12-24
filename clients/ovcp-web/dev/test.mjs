@@ -1,0 +1,262 @@
+// Unit tests of the screen's OVCP line parsing and framing: node dev/test.mjs
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { texts } from './words.mjs';
+const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer,
+  tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
+
+// The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
+const NAMES = createRequire(import.meta.url)('../names.js');
+const repo = new URL('../../../', import.meta.url), text = f => fs.readFileSync(new URL(f, repo), 'utf8');
+const manifest = JSON.parse(text('clients/ovcp-web/app.webmanifest'));
+assert.deepEqual([manifest.name, manifest.short_name], [NAMES.web, NAMES.product], 'app.webmanifest');
+assert.ok(text('packaging/ovdj-desktop.desktop').includes(`\nName=${NAMES.desktop}\n`), 'ovdj-desktop.desktop');
+// every name the page asks for is there
+for (const [, n] of text('clients/ovcp-web/index.html').matchAll(/data-name="(\w+)"/g)) assert.ok(NAMES[n], n);
+// RW-04: what a press plays, past the songs whose files are gone (#217).
+assert.equal(nextUp({ background: null, waiting: [] }), null);
+assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', missing: true }] }), { clip: 'a', label: 'Cued', gone: false });
+assert.deepEqual(nextUp({ background: { clip: 'a', missing: true }, waiting: [{ clip: 'b' }] }), { clip: 'b', label: 'Skips 1 missing', gone: true });
+assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: 'a', label: 'Missing', gone: true });
+
+// RW-29: what feeds the game time and the match data (#191), said by the server or, by an older one, not.
+// RW-36: only an address that is one goes into the page's style.
+assert.equal(coverLayer('https://i.scdn.co/image/ab12'), 'url("https://i.scdn.co/image/ab12") center/cover,');
+for (const bad of [undefined, null, '', 'http://a/b', 'javascript:alert(1)', 'https://a/b") red;x:url("', 'https://a/b c', "https://a/'x"]) assert.equal(coverLayer(bad), '', String(bad));
+assert.equal(coverLayer('data:image/jpeg;base64,AAAA/+=='), 'url("data:image/jpeg;base64,AAAA/+==") center/cover,');
+
+const said = (adapter, state) => feedText(feedOf({ gametime: { adapter, state } }, {}, 'gametime'));
+assert.deepEqual([said(null, null), said('ovr', 'ok'), said('ovr', 'waiting'), said('ovr', 'stale')],
+  ['By hand', 'OVR', 'Waiting for OVR', 'No answer from OVR']);
+assert.equal(feedOf({}, { on: true, connected: false }, 'gametime').adapter, 'off');
+assert.deepEqual(feedOf({}, { on: true, connected: false }, 'matchdata'), { adapter: 'ovr', state: 'waiting' });
+assert.equal(feedOf({}, {}, 'matchdata').adapter, 'off');
+
+// As ovcp/src/line.rs splitting_quotes_and_escapes.
+assert.deepEqual(split('PLAY 1-60  goals/x'), ['PLAY', '1-60', 'goals/x']);
+assert.deepEqual(split('HELLO 0.1 "bench tablet"'), ['HELLO', '0.1', 'bench tablet']);
+assert.deepEqual(split('X "a \\"b\\" \\\\ c\\nd"'), ['X', 'a "b" \\ c\nd']);
+assert.deepEqual(split('X ""'), ['X', '']);
+assert.equal(split('X "open'), null);
+for (const p of ['goals/a', 'a b', 'say "hi"', 'back\\slash', '', 'two\nlines']) assert.deepEqual(split('X ' + quote(p)), ['X', p]);
+
+const replies = [], events = [];
+const f = new Framer(r => replies.push(r), (n, b) => events.push([n, b]));
+// One message may hold several replies and events; a list ends with an empty line, even an empty list.
+f.feed('RES w1 201 HELLO OK\r\n{"server":"OV DJ 0.1"}\r\n101 PLAY\r\n{"layer":"1-60"}\r\nRES w2 200 CLS OK\r\ngoals/a 10000\r\ngoals/b 1\r\n\r\n');
+f.feed('RES w3 200 CLS OK\r\n\r\nRES w4 202 PLAY OK\r\nRES w5 404 MATCH ERROR\r\nRES w6 400 ERROR\r\nFOO bar\r\n');
+// A line split over two messages.
+f.feed('101 MAT'); f.feed('CH\r\n{"id":"x","read":true}\r\n');
+assert.deepEqual(replies.map(r => [r.req, r.code, r.ok]), [['w1', 201, true], ['w2', 200, true], ['w3', 200, true], ['w4', 202, true], ['w5', 404, false], ['w6', 400, false]]);
+assert.equal(replies[0].line, '{"server":"OV DJ 0.1"}');
+assert.deepEqual(replies[1].list, ['goals/a 10000', 'goals/b 1']);
+assert.deepEqual(replies[2].list, []);
+assert.equal(replies[5].line, 'FOO bar');
+assert.deepEqual(events, [['PLAY', { layer: '1-60' }], ['MATCH', { id: 'x', read: true }]]);
+// Stop and Announce act on every channel, so a song on the Crowd SFX lane (channel 2) is stopped and ducked too.
+// STOP takes one lane (#36): Stop music stops each sounding or covered lane, the lowest layer first, so a covered
+// lane (the break music under a goal song) is gone before the goal song stops and never comes back in between.
+const chans = { 1: { duck: 1 }, 2: { duck: 1 } };
+assert.deepEqual(stopCommands(chans), [], 'nothing sounds: nothing to stop');
+const fg = { clip: 'x', position: 0, paused: false };
+const playing = { 1: { duck: 1, layers: {
+  10: { foreground: null, suspended: null, background: { clip: 'i' } },
+  20: { foreground: null, suspended: fg },
+  60: { foreground: fg, suspended: null },
+  100: { foreground: { ...fg, paused: true }, suspended: null } } },
+  2: { duck: 1, layers: { 10: { foreground: fg, suspended: null }, 20: { foreground: { ...fg, alongside: true }, suspended: null } } } };
+assert.deepEqual(stoppableLanes(playing), ['1-20', '1-60', '1-100', '2-10', '2-20'], 'numeric order, covered, paused and alongside lanes too, not a cued one');
+assert.deepEqual(stoppableLanes({ 1: { layers: { 60: { foreground: null, suspended: null, delay: 500 } } } }), ['1-60'], 'the pause before a song that starts by itself');
+assert.deepEqual(stopCommands(playing), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800', 'STOP 1-100 MIX 800', 'STOP 2-10 MIX 800', 'STOP 2-20 MIX 800']);
+// Pressed again, undelivered ones go in the same order, once per lane.
+assert.deepEqual(stopOrder(['STOP 1-60 MIX 800', 'STOP 1-20 MIX 800', 'STOP 1-60 MIX 800']), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800']);
+assert.equal(anyDucked(chans), false);
+assert.deepEqual(announceCommands(chans, 20), ['MIXER 1 DUCK 0.20 300', 'MIXER 2 DUCK 0.20 300']);
+assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked channel counts');
+assert.deepEqual(announceCommands({ 1: { duck: 1 }, 2: { duck: 0.2 } }, 20), ['MIXER 1 DUCK 1.0 800', 'MIXER 2 DUCK 1.0 800']);
+// A tap on a playing pad stops it; on a covered, paused, cued or empty pad it plays.
+assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
+assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Stop music does');
+for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
+assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
+
+// RW-34 Hand over (#220): which lane goes over to another at a press, and what is said of how.
+{
+  const set = (home, rest = { background: { clip: 'b' } }, away = {}) =>
+    ({ 1: { layers: { 20: { name: 'Break music', ...rest }, 50: away, 60: { name: 'Home goal', foreground: { clip: 'a' }, ...home } } } });
+  const beat = { then: { lane: '1-20', beat: 8 }, match: 'ON' }, cut = { then: { lane: '1-20', mix: 0 } };
+  const h = handsOver(set(beat));
+  assert.deepEqual([h.can, h.addr, h.to, h.name, h.onBeat, h.says], [true, '1-60', '1-20', 'Break music', true, 'To Break music, on the beat']);
+  const says = home => handsOver(set(home)).says;
+  assert.equal(says({ ...beat, match: 'TEMPO' }), 'To Break music, a crossfade: tempos too far apart');
+  assert.equal(says({ ...beat, match: 'NO BEATS' }), 'To Break music, a crossfade: no beats known');
+  assert.equal(says({ ...beat, match: 'SPOTIFY' }), 'To Break music, a crossfade: from Spotify');
+  assert.equal(says({ then: beat.then }), 'To Break music, on the beat if the songs fit');
+  assert.equal(says({ then: { lane: '1-20', mix: 4000 } }), 'To Break music, a crossfade');
+  assert.equal(says(cut), 'To Break music, at once');
+  assert.deepEqual([handsOver({}).can, handsOver({}).says], [false, 'Nothing plays']);
+  assert.deepEqual([handsOver(set({})).can, says({})], [false, 'No hand-over set']);
+  assert.deepEqual([handsOver(set(beat, {})).can, handsOver(set(beat, {})).says], [false, 'Break music has no song to play']);
+  assert.equal(handsOver(set(beat, { background: { clip: 'b', missing: true } })).can, false);
+  assert.equal(handsOver(set(beat, { suspended: { clip: 'b' } })).can, true);
+  for (const f of [{ clip: 'a', paused: true }, { clip: 'a', preview: true }, null]) assert.equal(handsOver(set({ ...beat, foreground: f })).can, false);
+  assert.equal(handsOver(set({ ...cut, foreground: null, delay: 500 })).can, true);
+  assert.equal(handsOver(set(beat, undefined, { foreground: { clip: 'c' }, ...cut })).addr, '1-60', 'the one on top');
+  assert.equal(handsOver(set({}, undefined, { foreground: { clip: 'c' }, ...cut })).addr, '1-50', 'one below it only when that has none');
+  assert.equal(handOverOf('1-20', set(beat)), null);
+}
+
+// RW-21 No channels (no default.toml, #47) or no lanes: the screen says so instead of an empty page.
+assert.equal(setupNote({}), 'No channels set up — see default.toml on the server');
+assert.equal(setupNote(undefined), 'No channels set up — see default.toml on the server');
+assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No shortcuts set up yet', 'operator words: shortcuts, not lanes');
+assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 'a lane on channel 3 is enough');
+
+// New game: the pads as they are, from the first song of each.
+assert.equal(newGameCommand(), 'SESSION RESTART');
+// Only read marks go again by themselves after a reconnect; music commands wait for the operator.
+assert.ok(resendsItself('MATCH READ "3152-penalty-HAM"') && resendsItself('MATCH UNREAD x'));
+for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-20', 'MIXER 1 DUCK 0.20 300', 'MATCH SET HOME 2', 'SESSION NEW']) assert.ok(!resendsItself(c), c);
+// Stop now cuts every sounding or covered lane, without a fade, the lowest first.
+assert.deepEqual(stopNowCommands(playing), ['STOP 1-20 MIX 0', 'STOP 1-60 MIX 0', 'STOP 1-100 MIX 0', 'STOP 2-10 MIX 0', 'STOP 2-20 MIX 0']);
+assert.deepEqual(stopNowCommands({ 1: {}, 2: {} }), []);
+assert.deepEqual(stopNowCommands({ 1: { layers: {} }, 2: { layers: { 20: { foreground: null }, 10: { foreground: null } } } }), ['STOP 2-10 MIX 0'], 'what still fades out (#280)');
+
+// RW-24 (#264): the channels are the groups; a new sound effect goes in the second, over the lanes there.
+assert.deepEqual(groupsOf({ 10: {}, 2: { name: 'Effects' }, 1: { name: 'Music' } }), [{ ch: 1, name: 'Music' }, { ch: 2, name: 'Effects' }, { ch: 10, name: 'Channel 10' }]);
+assert.deepEqual(groupsOf(undefined), []);
+assert.equal(nextEffectAddr({ 1: { layers: { 60: {} } }, 2: { layers: { 10: {}, 40: {} } } }), '2-50');
+assert.equal(nextEffectAddr({ 1: {}, 3: {} }), '3-10');
+assert.equal(nextEffectAddr({ 1: { layers: { 10: {} } } }), null, 'one group: no place for them');
+
+// RW-22 Game types (#49): the preview from the server's GAMETYPE CHECK answer, a file name to save as, a refusal's reason.
+const gt = { name: 'F10 poolspel', description: 'Pool play', lanes: [{ lane: '1-20', name: 'Match music', icon: 'music', color: '#a99cf0' }, { lane: '1-40', name: 'Signal'}] };
+const plan = { name: 'F10 poolspel', description: 'Pool play', added: [{ lane: '1-40', name: 'Signal' }], replaced: [{ lane: '1-20', name: 'Match music', was: 'Break music' }],
+  removed: [{ lane: '1-60', name: 'Home goal' }], missing: [{ lane: '1-20', clip: 'pause/organ' }], playing: [] };
+assert.deepEqual(gameTypePreview(gt, plan), { name: 'F10 poolspel', description: 'Pool play',
+  after: [{ name: 'Match music', icon: 'music', color: '#a99cf0' }, { name: 'Signal', icon: null, color: null}],
+  gone: ['1-60', '1-20'], missing: ['Match music: pause/organ'], mustStop: false });
+assert.equal(gameTypePreview(gt, { ...plan, playing: ['1-60'] }).mustStop, true, 'the music must stop first');
+assert.deepEqual(gameTypePreview(gt, { ...plan, replaced: [{ lane: '1-20', name: 'Match music', was: 'Match music' }] }).gone, ['1-60'], 'the same pad again is not gone');
+assert.equal(gameTypeFile('F10 poolspel – Höst'), 'f10-poolspel-host.json');
+assert.equal(gameTypeFile('  '), 'game-type.json');
+assert.equal(refusalReason({ code: 403, text: 'GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"' }),
+  'lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"');
+assert.equal(refusalReason({ code: 401, text: 'GAMETYPE ERROR channel 3 is not in this server\'s setup (default.toml)' }), 'channel 3 is not in this server\'s setup (default.toml)');
+// RW-07 The sound of a sound effect: its cue, else the last it played (Played is newest first), else what plays.
+assert.equal(laneSound({ background: { clip: 'sfx/goal-horn' }, played: [{ clip: 'sfx/a' }] }), 'sfx/goal-horn');
+assert.equal(laneSound({ background: null, played: [{ clip: 'sfx/air horn' }, { clip: 'sfx/a' }] }), 'sfx/air horn');
+assert.equal(laneSound({ foreground: { clip: 'sfx/a' } }), 'sfx/a');
+assert.equal(laneSound(null), null);
+// RW-08: every lane operation in one place.
+// #36: LOADBG adds to a lane (no QUEUE); CLEAR lane n takes entry n off (1 is the cue); REPLACE swaps the cue.
+assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
+assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
+assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
+// RW-05: the pads get 44 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
+assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
+assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
+assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true }, 'no lower: they scroll');
+assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
+// RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
+assert.equal(sheetDefaultHeight(816), 300);
+assert.equal(sheetDefaultHeight(768), 254);
+// RW-12: line-ups in read-out order (goalies, lines, coaches last), forwards before defence, keys by number.
+const P = (number, position, line) => ({ number, first: 'A', last: 'B' + number, position, line });
+const order = readoutOrder({ players: [P(5, 'D', 1), P(19, 'F', 1), P(30, 'G', null), P(14, 'F', 2), P(1, 'G', null), P(8, 'F', 1)],
+  coaches: [{ role: 'Head coach', name: 'Tränarsson, Kalle' }] });
+assert.deepEqual(order.map(g => g.label), ['GOALIES', 'LINE 1', 'LINE 2', 'COACHES']);
+assert.deepEqual(order[0].rows.map(r => r.number), [30, 1]);
+assert.deepEqual(order[1].rows.map(r => r.number), [19, 8, 5]);
+assert.deepEqual(order[3].rows[0], { key: 'c0', number: null, name: 'Kalle Tränarsson', pos: 'Head coach' });
+assert.equal(order[1].rows[0].key, '#19');
+assert.deepEqual(readoutOrder(null), []);
+assert.equal(personName('Domarsson, Anna'), 'Anna Domarsson');
+assert.equal(personName('Anna Domarsson'), 'Anna Domarsson');
+// RW-13: not published early; missing from 10 min before the start.
+const now = new Date(2026, 11, 20, 18, 22).getTime();
+const start = startOf('18:30', now);
+assert.equal(start - now, 8 * 60000);
+assert.equal(startOf('', now), null);
+assert.equal(lineupState(null, start, now), 'missing');
+assert.equal(lineupState({ players: [] }, startOf('18:40', now), now), 'pending');
+assert.equal(lineupState(null, null, now), 'pending', 'no start time: never "missing"');
+assert.equal(lineupState({ players: [P(1, 'G', null)] }, start, now), 'ready');
+// The waveform is the same for the same song.
+assert.deepEqual(waveBars('goals/a', 10), waveBars('goals/a', 10));
+assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
+// RW-25 The standby output (#60). Output 1 is the main one, the others standbys.
+{
+  const O = (output, name, state, muted) => ({ output, name, state, muted, error: state === 'ok' ? null : 'gone' });
+  const SC = 'Scarlett 2i2 USB', PC = 'System default (Built-in Audio)';
+  const chs = (a, b) => ({ 1: { outputs: [O(1, SC, a[0], a[1]), O(2, PC, b[0], b[1])] }, 2: { outputs: [O(1, SC, a[0], a[1]), O(2, PC, b[0], b[1])] } });
+  assert.deepEqual(standbyPlan(chs(['ok', false], ['ok', true])), { lost: null, standby: null }, 'all well: nothing to say');
+  assert.deepEqual(standbyPlan({ 1: { output: { state: 'lost' } } }), { lost: null, standby: null }, 'a server before #58: nothing offered');
+  // The Scarlett is lost and the standby is ok: offered, both channels together, unmute first, then mute the lost one.
+  const lost = standbyPlan(chs(['lost', false], ['ok', true])).lost;
+  assert.deepEqual(lost, { from: SC, state: 'lost', error: 'gone', to: PC,
+    cmds: ['MIXER 1 OUTPUT 2 MUTE OFF', 'MIXER 1 OUTPUT 1 MUTE ON', 'MIXER 2 OUTPUT 2 MUTE OFF', 'MIXER 2 OUTPUT 1 MUTE ON'] });
+  // A standby that is missing or lost is not offered: the usual lost banner.
+  for (const st of ['missing', 'lost', 'off']) {
+    const p = standbyPlan(chs(['lost', false], [st, true])).lost;
+    assert.equal(p.to, null, `a ${st} standby is not offered`); assert.deepEqual(p.cmds, []);
+  }
+  // No standby at all.
+  assert.equal(standbyPlan({ 1: { outputs: [O(1, SC, 'lost', false)] } }).lost.to, null);
+  // On standby while the Scarlett is still lost: said, nothing to press.
+  assert.deepEqual(standbyPlan(chs(['lost', true], ['ok', false])).standby, { main: SC, mainState: 'lost', on: PC, back: false, cmds: [] });
+  // The Scarlett is back: nothing changes by itself, switching back is offered (unmute it, then mute the standby).
+  const back = standbyPlan(chs(['ok', true], ['ok', false]));
+  assert.equal(back.lost, null, 'the channel is heard: no alarm');
+  assert.deepEqual(back.standby.cmds, ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON', 'MIXER 2 OUTPUT 1 MUTE OFF', 'MIXER 2 OUTPUT 2 MUTE ON']);
+  // The standby is lost while the Scarlett is back (muted): the Scarlett is offered.
+  assert.deepEqual(standbyPlan(chs(['ok', true], ['lost', false])).lost.cmds.slice(0, 2), ['MIXER 1 OUTPUT 1 MUTE OFF', 'MIXER 1 OUTPUT 2 MUTE ON']);
+  // A mute is idempotent, so it is sent again after a reconnect.
+  assert.ok(resendsItself('MIXER 1 OUTPUT 2 MUTE OFF')); assert.ok(!resendsItself('MIXER 1 DUCK 0.20 300'));
+}
+// RW-27: the teams by hand (#77), both names; an empty short form is left out (the server makes one).
+assert.equal(teamsCommand(' Testby HC ', 'tby', 'Provstads IF', ''), 'MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"');
+assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYNAME Norrby AWAYCODE NOR');
+// RW-28: how long a lane is and what is left (#135), as the server says it.
+const timed = (time, more) => ({ foreground: null, suspended: null, background: { clip: 'b' }, waiting: [{ clip: 'c' }], played: [{ clip: 'a' }], time, ...more });
+assert.equal(laneTime(timed({ total: 340000, left: 135000 })), '3 songs · 5:40 · 2:15 left');
+assert.equal(laneTime(timed({ total: 340000, left: 135000 }), 15000), '3 songs · 5:40 · 2:00 left', 'counted down since the state was read');
+assert.equal(laneTime(timed({ total: 340000, left: 340000 }, { played: [] })), '2 songs · 5:40', 'nothing of it has played');
+assert.equal(laneTime(timed({ total: 340000, left: null, about: true })), '3 songs · ≈ 5:40 · loops');
+assert.equal(laneTime(timed({ total: 340000, left: 1000 }), 5000), '3 songs · 5:40 · 0:00 left');
+assert.equal(laneTime(timed(undefined)), '', 'an older server');
+assert.equal(laneTime({ background: null, waiting: [], played: [], time: { total: 0, left: 0 } }), '');
+assert.equal(laneTime(timed({ total: 60000, left: 60000 }, { foreground: { clip: 'x', preview: true } })), '3 songs · 1:00', 'one only listened to is not one more');
+assert.deepEqual([{ clip: 'x' }, { clip: 'x', paused: true }, { clip: 'x', preview: true }].map(foreground => laneRuns({ foreground })), [true, false, false]);
+assert.deepEqual([laneRuns({ foreground: null, delay: 500 }), laneRuns({ foreground: null, delay: null }), laneRuns({ foreground: null })], [true, false, false]);
+
+// ---------- the language (#259) ----------
+assert.deepEqual([languageOf(null, ['sv-SE', 'en']), languageOf(null, ['fi', 'en-GB', 'sv']), languageOf(null, ['fi']), languageOf(null, undefined), languageOf('en', ['sv']), languageOf('xx', ['sv'])],
+  ['sv', 'en', 'en', 'en', 'en', 'sv']);
+assert.equal(tr('To {name}, {how}', { name: '{how}', how: 'at once' }), 'To {how}, at once', 'a value is never filled in again');
+// every text of the screen is in every language's file, with the same values, and nothing else is
+const places = s => (s.match(/\{\w+\}/g) || []).sort().join();
+for (const lang of ['sv']) {
+  const words = JSON.parse(text(`clients/ovcp-web/lang/web.${lang}.json`)), all = texts();
+  assert.ok(all.length > 300, 'the texts are found: ' + all.length);
+  assert.deepEqual(all.filter(t => !words[t]), [], 'not translated: write them in web.' + lang + '.json');
+  assert.deepEqual(Object.keys(words).filter(t => !all.includes(t)), [], 'no longer used');
+  assert.deepEqual(Object.keys(words).filter(t => places(t) !== places(words[t])), [], 'other values than in English');
+}
+const engineSv = JSON.parse(text('clients/ovcp-web/lang/engine.sv.json')), webSv = JSON.parse(text('clients/ovcp-web/lang/web.sv.json'));
+const ended = { message: 'Listening ended: no headphones', id: 'pfl.ended', values: { why: { id: 'pfl.none', values: {}, text: 'no headphones' } } };
+const refused = { ok: false, code: 403, text: '403 X'.slice(4) + ' ERROR {"id":"gametype.stop_music","values":{"lanes":"1-60"},"text":"stop the music first"}' };
+assert.equal(told(ended), ended, 'in English what the engine wrote');
+assert.equal(toldRefusal(refused).text, 'X ERROR stop the music first');
+setLanguage('sv', webSv, engineSv);
+assert.equal(told(ended).message, engineSv['pfl.ended'].replace('{why}', engineSv['pfl.none']));
+assert.equal(told({ warning: 'new words', warning_id: 'from.tomorrow', warning_values: {} }).warning, 'new words', 'an unknown message stays in words');
+assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error_id: 'output.gone', error_values: {} }] } } }).channels[1].outputs[0].error, engineSv['output.gone']);
+assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
+assert.equal(setupNote({}), webSv['No channels set up — see default.toml on the server']);
+setLanguage('en');
+console.log('ovcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams, languages ok');

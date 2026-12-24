@@ -15,7 +15,7 @@ Start With A Microphone
 The Microphone Is Off By Default And Tried In Setup
     [Tags]    DC-95
     Go To    in-game
-    Text Should Be    rcp-announce    Announce
+    Text Should Be    ovcp-announce    Announce
     Go To Setup    sound
     Should Not Be Visible    mic-state
     Should Not Be Visible    mic-try
@@ -35,48 +35,48 @@ The Microphone Is Off By Default And Tried In Setup
     Text Should Be    mic-gate-text    -44 dB
     Click    mic-gain-more
     Text Should Be    mic-gain-text    +1 dB
-    RCP Log Should Not Contain    TALK
+    OVCP Log Should Not Contain    TALK
 
 Announce Is Held To Talk
     [Tags]    DC-95    RP-130
     Go To    in-game
-    Text Should Be    rcp-announce    Hold to talk
-    Press    rcp-announce
-    Text Should Be    rcp-announce    Talking
-    Text Should Contain    rcp-announce-sub    Music at 20%. Let go to stop
-    Should Be Visible    rcp-voice-level
-    RCP Log Should Contain    "property":"DUCK","level":0.2
+    Text Should Be    ovcp-announce    Hold to talk
+    Press    ovcp-announce
+    Text Should Be    ovcp-announce    Talking
+    Text Should Contain    ovcp-announce-sub    Music at 20%. Let go to stop
+    Should Be Visible    ovcp-voice-level
+    OVCP Log Should Contain    "property":"DUCK","level":0.2
     Take Screenshot    mic-talking
-    Release    rcp-announce
-    Text Should Be    rcp-announce    Hold to talk
-    RCP Log Should Contain    "property":"DUCK","level":1.0
+    Release    ovcp-announce
+    Text Should Be    ovcp-announce    Hold to talk
+    OVCP Log Should Contain    "property":"DUCK","level":1.0
     # the server did it: no command of the app's own
-    RCP Log Should Not Contain    → MIXER
+    OVCP Log Should Not Contain    → MIXER
 
 The Stream Deck's Key Talks Too
     [Tags]    DC-95    SD-28
     Go To Setup    deck
     Click    toggle-deck
-    Stream Deck Should Be    rcp    true    timeout=10s
+    Stream Deck Should Be    ovcp    true    timeout=10s
     # also when Announce is on and off otherwise
     Click    deck-announce-toggle
     Go To    in-game
     Deck Key Should Be    10    sub    Hold to talk
     Press Deck Key    10    hold=1s
     Deck Key Should Be    10    label    Announce
-    RCP Log Should Not Contain    → MIXER
-    Text Should Be    rcp-announce    Hold to talk
+    OVCP Log Should Not Contain    → MIXER
+    Text Should Be    ovcp-announce    Hold to talk
 
 One Desk Talks At A Time
     [Tags]    DC-95    RP-130
     Go To    in-game
     Another Desk Talks    tablet    4s
-    Text Should Be    rcp-announce    tablet is talking
-    Press    rcp-announce
-    Text Should Contain    rcp-toast    tablet is talking
+    Text Should Be    ovcp-announce    tablet is talking
+    Press    ovcp-announce
+    Text Should Contain    ovcp-toast    tablet is talking
     Take Screenshot    mic-busy
-    Release    rcp-announce
-    Text Should Be    rcp-announce    Hold to talk    timeout=6s
+    Release    ovcp-announce
+    Text Should Be    ovcp-announce    Hold to talk    timeout=6s
 
 Without The Microphone Announce Is As Before
     [Tags]    DC-95
@@ -84,9 +84,9 @@ Without The Microphone Announce Is As Before
     Click    toggle-mic
     Should Not Be Visible    mic-state
     Go To    in-game
-    Text Should Be    rcp-announce    Announce
-    Click    rcp-announce
-    Text Should Be    rcp-announce    Announcing
-    RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
-    Click    rcp-announce
-    Text Should Be    rcp-announce    Announce
+    Text Should Be    ovcp-announce    Announce
+    Click    ovcp-announce
+    Text Should Be    ovcp-announce    Announcing
+    OVCP Log Should Contain    → MIXER 1 DUCK 0.20 300
+    Click    ovcp-announce
+    Text Should Be    ovcp-announce    Announce

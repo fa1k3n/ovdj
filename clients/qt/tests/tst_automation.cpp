@@ -102,7 +102,7 @@ private slots:
     void reportsSettingsAndState() {
         const QJsonObject s = call({{"op", "settings"}});
         QCOMPARE(s["skin"].toString(), settings->skin());
-        QCOMPARE(s["rcp"].toString(), settings->rcpAddress());
+        QCOMPARE(s["ovcp"].toString(), settings->ovcpAddress());
         const QJsonObject st = call({{"op", "state"}});
         QVERIFY(st["ok"].toBool());
         QVERIFY(!st["connected"].toBool());

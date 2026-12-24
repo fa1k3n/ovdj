@@ -29,20 +29,20 @@ qt_add_library(ovdj_desktop_core STATIC
     src/util.h src/util.cpp src/names.h
     src/automation.h src/automation.cpp
     src/spotifycatcher.h src/spotifycatcher.cpp
-    src/rcpline.h src/rcpline.cpp
-    src/rcpclient.h src/rcpclient.cpp
-    src/rcplog.h src/rcplog.cpp
-    src/rcpcompleter.h src/rcpcompleter.cpp
-    src/rcprules.h src/rcprules.cpp
+    src/ovcpline.h src/ovcpline.cpp
+    src/ovcpclient.h src/ovcpclient.cpp
+    src/ovcplog.h src/ovcplog.cpp
+    src/ovcpcompleter.h src/ovcpcompleter.cpp
+    src/ovcprules.h src/ovcprules.cpp
     src/keyedmodel.h src/keyedmodel.cpp
-    src/rcpgame.h src/rcpgame.cpp
+    src/ovcpgame.h src/ovcpgame.cpp
     src/desksound.h src/desksound.cpp
-    src/rcpviews.h src/rcpviews.cpp
-    src/rcpgametypes.h src/rcpgametypes.cpp
+    src/ovcpviews.h src/ovcpviews.cpp
+    src/ovcpgametypes.h src/ovcpgametypes.cpp
     src/arrange.h src/arrange.cpp
-    src/rcpvenues.h src/rcpvenues.cpp
-    src/rcpadmin.h src/rcpadmin.cpp
-    src/rcpart.h src/rcpart.cpp
+    src/ovcpvenues.h src/ovcpvenues.cpp
+    src/ovcpadmin.h src/ovcpadmin.cpp
+    src/ovcpart.h src/ovcpart.cpp
     src/landscape.h src/landscape.cpp src/levelmeter.h src/levelmeter.cpp
     src/deckkeys.h src/deckkeys.cpp
     src/deckrender.h src/deckrender.cpp
@@ -52,9 +52,9 @@ qt_add_library(ovdj_desktop_core STATIC
     src/controller.h src/controller.cpp)
 target_include_directories(ovdj_desktop_core PUBLIC src)
 # the names people see are written once, in the web screen's names.js (#254)
-set(NAMES_JS ${CMAKE_CURRENT_SOURCE_DIR}/../rcp-web/names.js)
+set(NAMES_JS ${CMAKE_CURRENT_SOURCE_DIR}/../ovcp-web/names.js)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${NAMES_JS})
-foreach(name PRODUCT LONG_NAME)
+foreach(name PRODUCT LONG_NAME PROTOCOL)
     file(STRINGS ${NAMES_JS} line REGEX "^const ${name} = '.+';$")
     if(NOT line MATCHES "'(.+)'")
         message(FATAL_ERROR "no ${name} in ${NAMES_JS}")
@@ -88,11 +88,11 @@ target_link_libraries(ovdj_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Q
 qt_add_resources(ovdj_desktop_core "data" PREFIX "/" FILES skins.json)
 qt_add_resources(ovdj_desktop_core "fonts" PREFIX "/fonts" BASE fonts FILES fonts/Antonio.ttf)
 # what the server tells, in the other languages (#259): one file for this app and the web screen
-qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../rcp-web FILES ../rcp-web/lang/engine.sv.json)
+qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../ovcp-web FILES ../ovcp-web/lang/engine.sv.json)
 # the game types shipped with the app (#49): the web screen's, one source for both
-qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../rcp-web/gametypes FILES
-    ../rcp-web/gametypes/index.json ../rcp-web/gametypes/standard.json
-    ../rcp-web/gametypes/normal-match.json ../rcp-web/gametypes/f10-poolspel.json)
+qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../ovcp-web/gametypes FILES
+    ../ovcp-web/gametypes/index.json ../ovcp-web/gametypes/standard.json
+    ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json)
 
 # The texts in Swedish (#259, DC-110): i18n/ovdj_sv.ts, made into the app. After new texts: cmake --build … -t update_translations.
 find_package(Qt6 6.8 QUIET COMPONENTS LinguistTools)
@@ -113,25 +113,25 @@ if(WIN32)
 endif()
 target_link_libraries(ovdj-desktop PRIVATE ovdj_desktop_core Qt6::QuickControls2)
 target_compile_definitions(ovdj-desktop PRIVATE PROJECT_VERSION_STRING="${PROJECT_VERSION}")
-set_source_files_properties(qml/Rink.qml qml/RcpLook.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Rink.qml qml/OvcpLook.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(ovdj-desktop
     URI Ovdj
     VERSION 1.0
     QML_FILES
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Panel.qml
         qml/Toggle.qml qml/Field.qml qml/Toast.qml
-        qml/RcpTerminal.qml
-        qml/RcpLook.qml qml/RcpIcon.qml qml/rcpicons.js qml/RcpPress.qml qml/RcpCover.qml qml/RcpPad.qml
-        qml/RcpRing.qml qml/RcpSheetRow.qml qml/RcpSheet.qml qml/RcpInGame.qml qml/ArrangeInGame.qml
-        qml/RcpFadeCover.qml qml/RcpScoreTab.qml qml/RcpBackdrop.qml qml/RcpTopBar.qml qml/RcpNav.qml qml/RcpScoreEditor.qml qml/RcpPlanningView.qml qml/RcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/RcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/RcpMediaView.qml qml/RcpSessionsView.qml
-        qml/RcpSettingsView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
+        qml/OvcpTerminal.qml
+        qml/OvcpLook.qml qml/OvcpIcon.qml qml/ovcpicons.js qml/OvcpPress.qml qml/OvcpCover.qml qml/OvcpPad.qml
+        qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/ArrangeInGame.qml
+        qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
+        qml/OvcpSettingsView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/Tour.qml qml/tour.js
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml
-        qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/RcpEar.qml)
+        qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/OvcpEar.qml)
 qt_add_resources(ovdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/ovdj-64.png ../../assets/ovdj-256.png)
-# The RCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/rcp-web, CREDITS.md)
-qt_add_resources(ovdj-desktop "rcplook" PREFIX "/rcp" BASE ../rcp-web FILES ../rcp-web/bg-arena.jpg
-    ../rcp-web/fonts/Barlow-Regular.ttf ../rcp-web/fonts/Barlow-Medium.ttf ../rcp-web/fonts/Barlow-SemiBold.ttf ../rcp-web/fonts/Barlow-Bold.ttf)
+# The OVCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/ovcp-web, CREDITS.md)
+qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg-arena.jpg
+    ../ovcp-web/fonts/Barlow-Regular.ttf ../ovcp-web/fonts/Barlow-Medium.ttf ../ovcp-web/fonts/Barlow-SemiBold.ttf ../ovcp-web/fonts/Barlow-Bold.ttf)
 
 install(TARGETS ovdj-desktop RUNTIME DESTINATION bin)
 

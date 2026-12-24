@@ -73,7 +73,7 @@ Recommends:     pulseaudio-utils
 
 %description -n ovdj-engine
 OV DJ Engine is the box at the venue: it plays the music into the venue's
-sound system, knows the game and serves every screen over RCP. This package
+sound system, knows the game and serves every screen over OVCP. This package
 holds it (ovdj-engine) with OV DJ Web, the screen for a browser, as the user
 service ovdj-engine (not enabled by default). OV DJ Desktop may run on
 another computer.
@@ -121,8 +121,8 @@ nothing yet: "sudo ovdj-kit setup" makes the computer a kit.
 %autosetup
 # two README.md would land on the same path in the doc folder
 cp clients/qt/README.md README-desktop.md
-cp rcp/README.md README-rcp.md
-cp clients/rcp-web/fonts/OFL.txt OFL-Barlow.txt
+cp ovcp/README.md README-ovcp.md
+cp clients/ovcp-web/fonts/OFL.txt OFL-Barlow.txt
 cp stretch/signalsmith/LICENSE.txt LICENSE-signalsmith-stretch.txt
 cp stretch/signalsmith/signalsmith-linear/LICENSE.txt LICENSE-signalsmith-linear.txt
 
@@ -148,13 +148,13 @@ packaging/kit/test.sh target/release/ovdj-engine kit
 %install
 install -Dm755 target/release/ovdj-engine %{buildroot}%{_bindir}/ovdj-engine
 # OV DJ Web, without its development tools (dev/: the fake server and the tests)
-mkdir -p %{buildroot}%{_datadir}/ovdj/rcp-web
-cp -a clients/rcp-web/. %{buildroot}%{_datadir}/ovdj/rcp-web/
-rm -rf %{buildroot}%{_datadir}/ovdj/rcp-web/dev
-install -Dm644 rcp/default.example.toml %{buildroot}%{_datadir}/ovdj/default.toml
+mkdir -p %{buildroot}%{_datadir}/ovdj/ovcp-web
+cp -a clients/ovcp-web/. %{buildroot}%{_datadir}/ovdj/ovcp-web/
+rm -rf %{buildroot}%{_datadir}/ovdj/ovcp-web/dev
+install -Dm644 ovcp/default.example.toml %{buildroot}%{_datadir}/ovdj/default.toml
 # the game types (#49): the standard one and the examples, for every screen (the web screen has them in gametypes/ too)
 mkdir -p %{buildroot}%{_datadir}/ovdj/gametypes
-install -m644 clients/rcp-web/gametypes/*.json %{buildroot}%{_datadir}/ovdj/gametypes/
+install -m644 clients/ovcp-web/gametypes/*.json %{buildroot}%{_datadir}/ovdj/gametypes/
 install -Dm755 packaging/ovdj-engine-start %{buildroot}%{_libexecdir}/ovdj/ovdj-engine-start
 sed -i 's|/usr/share/ovdj/|%{_datadir}/ovdj/|' %{buildroot}%{_libexecdir}/ovdj/ovdj-engine-start
 install -Dm644 packaging/ovdj-engine.service %{buildroot}%{_userunitdir}/ovdj-engine.service
@@ -202,7 +202,7 @@ install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packagin
 %exclude %{_datadir}/ovdj/kit
 %endif
 %license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt
-%doc README.md README-rcp.md
+%doc README.md README-ovcp.md
 %{_bindir}/ovdj-engine
 %{_libexecdir}/ovdj/
 %{_datadir}/ovdj/
@@ -227,7 +227,7 @@ install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packagin
 - The old engine (rinkdj-engine), its service and the old web client are gone: ovdj serves every screen
 
 * Sun Dec 20 2026 Puckspin <noreply@users.noreply.github.com> - 0.1.0-1
-- The RCP server ovdj, its web screen and the user service ovdj (not enabled)
+- The OVCP server ovdj, its web screen and the user service ovdj (not enabled)
 - Game types in /usr/share/ovdj/gametypes: standard, a normal match, F10 poolspel
 
 * Sat Dec 19 2026 Puckspin <noreply@users.noreply.github.com> - 0.1.0-1

@@ -1,0 +1,156 @@
+# Requirements: RP-02, RP-03, RP-07, RP-12, RP-33, RP-112
+# A whole game from two desks (#160), checked after every line against what a screen knows from the events and what is heard
+# (see ovcp/src/watch.rs). Only the replies that tell the story are listed.
+setup standard
+output 1 "hall"
+output 1 "headphones" MUTED
+media break/a 60000
+media break/b 90000
+media break/c 45000
+media goals/horn 6000
+media goals/ours 40000
+media goals/theirs 20000
+media sfx/crowd 4000
+media sfx/penalty 8000
+sound 1 1 ok
+sound 1 2 ok
+
+# Before the game: the DJ fills the lanes, the other desk sets the levels at the same time.
+[dj]
+>> LOADBG 1-20 break/a SEEK 5000
+>> LOADBG 1-20 break/b
+[tablet]
+>> MIXER 1-20 VOLUME 0.7
+[dj]
+>> LOADBG 1-20 break/c
+>> LOADBG 1-60 goals/horn LENGTH 5000
+>> LOADBG 1-60 goals/ours SEEK 10000 AUTO MIX 1000
+>> LANE SET 1-60 LOOP ON
+>> LOADBG 1-50 goals/theirs
+>> ENDPOINT 1-50 goals/theirs 12000
+>> LOADBG 1-40 sfx/penalty
+[tablet]
+>> GAIN goals/ours -3
+>> MIXER 1 LOUDNESS -14
+[dj]
+>> SESSION SAVE Derby
+
+# First period: the break music plays, and is edited while it does.
+> PLAY 1-20
+< 202 PLAY OK
+@ +10000
+[tablet]
+>> MOVE 1-20 2 1
+>> LOADBG 1-20 break/a AT 2
+[dj]
+>> LANE SET 1-20 SHUFFLE ON
+@ +5000
+>> LANE SET 1-20 SHUFFLE OFF
+>> MIXER 1 DUCK 0.3 300
+@ +4000
+>> MIXER 1 DUCK 1 800
+
+# A goal over it: the horn, then the song by itself. The music plays on for the MIX while it falls silent.
+> PLAY 1-60 MIX 1000
+< 202 PLAY OK
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"suspended":{"clip":"break/a","position":25000,"paused":true}}
+@ +4000
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/ours","position":10000},"background":null}
+[tablet]
+>> PLAY 2-10 sfx/crowd
+@ +4500
+# Both desks stop it: the second finds the music playing, and stops nothing.
+> STOP 1-60 MIX 800
+< 202 STOP OK
+[dj]
+> STOP 1-60 MIX 800
+< 202 STOP OK
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/a","position":25000,"paused":false},"suspended":null}
+# The goal's lane starts over: the horn is next again.
+> INFO 1-60
+< 201 INFO OK
+<~ {"background":{"clip":"goals/horn"},"waiting":[{"clip":"goals/ours","seek":10000,"auto":true,"mix":1000}],"played":[]}
+
+# The music mixes over into its next song, and the one after that is taken away as it does.
+@ +33000
+@ +1000
+[tablet]
+>> CLEAR 1-20 1
+>> LANE SET 1-20 AUTO OFF
+@ +2000
+>> LANE SET 1-20 AUTO ON
+>> PAUSE 1-20
+@ +5000
+[dj]
+>> PLAY 1-40
+@ +8000
+# A goal against us over the paused music, which stays paused after it.
+>> PLAY 1-50
+@ +12000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"paused":true}}
+>> RESUME 1-20
+
+# The sound card is unplugged during a goal, and is back before it is over.
+>> LANE SET 1-60 HOLD ON
+>> PLAY 1-60
+@ +2000
+sound 1 1 lost
+sound 1 2 lost
+@ +1500
+sound 1 1 ok
+@ +2500
+[tablet]
+>> CALL 1-60 SEEK 20000
+@ +1000
+>> STOP 1-60 MIX 500
+@ +3000
+>> PLAY 1-60
+@ +2000
+>> STOP 1-60
+>> STOP 1-60
+sound 1 2 ok
+@ +1000
+
+# A song from Spotify, one that cannot be played, and a file that is renamed while it plays.
+[dj]
+>> STREAMING SPOTIFY LOGIN
+>> STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=sim
+>> LOADBG 1-30 spotify:track:1uLU6hMCjMI75M1A2tKUQC SEEK 30000
+>> PLAY 1-30 MIX 800
+@ +5000
+spotify fail spotify:track:1uLU6hMCjMI75M1A2tKUQC
+@ +100
+rename break/b break/second
+@ +500
+
+# The server is restarted in the middle of it: everything is there, and nothing plays until someone presses.
+restart
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null,"suspended":null,"volume":0.7,"auto":true,"loop":true}
+sound 1 1 ok
+> PLAY 1-20
+< 202 PLAY OK
+@ +3000
+[tablet]
+>> PLAY 1-60
+@ +3000
+>> STOP 1-60 MIX 800
+>> STOP 1-60 MIX 800
+@ +1000
+>> STOP 1-20 MIX 800
+@ +1000
+# The next game begins from the saved show.
+> SESSION LOAD Derby
+< 202 SESSION OK
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/horn"},"loop":true}

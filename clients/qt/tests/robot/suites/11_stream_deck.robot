@@ -1,24 +1,24 @@
 *** Settings ***
 Documentation     The Stream Deck in the desktop app (#81, requirements/04-sd-stream-deck.md): the app drives the deck itself,
-...               with keys from its own view of a real ovdj-engine, and presses that go out on its own RCP connection.
+...               with keys from its own view of a real ovdj-engine, and presses that go out on its own OVCP connection.
 ...               The deck is a fake one in memory (OVDJ_DECK_DEVICE=fake); the automation port presses its keys and
-...               writes their pictures. What the client sent is read from its RCP terminal's log.
+...               writes their pictures. What the client sent is read from its OVCP terminal's log.
 Resource          ../resources/common.resource
-Suite Setup       Start OV DJ Desktop With RCP
+Suite Setup       Start OV DJ Desktop With OVCP
 Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
 
 *** Keywords ***
-Start OV DJ Desktop With RCP
-    Start RCP Server
+Start OV DJ Desktop With OVCP
+    Start OVCP Server
     Start Client
     Client Should Be Connected
-    RCP Should Be Connected
+    OVCP Should Be Connected
 
 Deck Should Be Ready
     Stream Deck Should Be    enabled    true
     Stream Deck Should Be    deck    true
-    Stream Deck Should Be    rcp    true    timeout=10s
+    Stream Deck Should Be    ovcp    true    timeout=10s
 
 *** Test Cases ***
 The Stream Deck Is Off By Default
@@ -52,13 +52,13 @@ A Key Press Goes Out On The App's Own Connection
     Should Start With    ${reply}    202
     Deck Key Should Be    0    sub    Cued · Rock The Rink
     Press Deck Key    0
-    RCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
+    OVCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
     Deck Key Should Be    0    lit    true
     Deck Key Should Be    11    label    Home goal
     Deck Key Should Be    12    label    Rock The Rink
     Deck Pictures    deck-playing
     Press Deck Key    0
-    RCP Log Should Contain    → STOP 1-60 MIX 800
+    OVCP Log Should Contain    → STOP 1-60 MIX 800
     Deck Key Should Be    0    lit    false    timeout=5s
 
 Announce On The Deck Ducks Every Channel
@@ -67,11 +67,11 @@ Announce On The Deck Ducks Every Channel
     Go To Setup    deck
     Click    deck-announce-toggle
     Press Deck Key    10
-    RCP Log Should Contain    → MIXER 1 DUCK 0.20 300
-    RCP Log Should Contain    → MIXER 2 DUCK 0.20 300
+    OVCP Log Should Contain    → MIXER 1 DUCK 0.20 300
+    OVCP Log Should Contain    → MIXER 2 DUCK 0.20 300
     Deck Key Should Be    10    label    Announcing
     Press Deck Key    10
-    RCP Log Should Contain    → MIXER 1 DUCK 1.0 800
+    OVCP Log Should Contain    → MIXER 1 DUCK 1.0 800
     Deck Key Should Be    10    label    Announce
 
 Announce Is Held
@@ -154,15 +154,15 @@ A Key Sends Commands Of One's Own
     # F1 while writing there plays no music, though a song is cued
     Other Client Sends    LOADBG 1-60 goals/rock-the-rink
     Deck Key Should Be    0    sub    Cued · Rock The Rink
-    ${before}=    RCP Log
+    ${before}=    OVCP Log
     Press Key    F1    item=deck-own-commands
     Sleep    0.3s
-    ${after}=    RCP Log
+    ${after}=    OVCP Log
     Should Be Equal As Integers    ${{$after.count("→ PLAY 1-60")}}    ${{$before.count("→ PLAY 1-60")}}
     Take Screenshot    deck-commands    item=deck-own
     Press Deck Key    7
-    RCP Log Should Contain    → PLAY 1-10 pause/organ
-    RCP Log Should Contain    → PAUSE 1-10
+    OVCP Log Should Contain    → PLAY 1-10 pause/organ
+    OVCP Log Should Contain    → PAUSE 1-10
     # an error shows on the key for a moment
     Type Into    deck-own-commands    PLAY 1-10 no/such-song
     Press Deck Key    7
@@ -200,12 +200,12 @@ The Setting Is Remembered, And No Other Program Is Started
 
 Without The Server Every Key Is Gray And Does Nothing
     [Tags]    SD-11
-    Stop RCP Server
-    Stream Deck Should Be    rcp    false    timeout=10s
+    Stop OVCP Server
+    Stream Deck Should Be    ovcp    false    timeout=10s
     Deck Key Should Be    11    sub    Not connected
     Deck Key Should Be    0    press    false
-    Start RCP Server
-    Stream Deck Should Be    rcp    true    timeout=15s
+    Start OVCP Server
+    Stream Deck Should Be    ovcp    true    timeout=15s
     Deck Key Should Be    0    press    true
 
 A Deck That Is Not Found Has A Dot On Its Tab

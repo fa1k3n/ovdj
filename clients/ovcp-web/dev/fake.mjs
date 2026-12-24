@@ -1,0 +1,778 @@
+// A fake OV DJ server for working on the screen without ovdj-engine: it serves clients/ovcp-web/ and speaks enough
+// OVCP on ws://HOST:PORT/ovcp to drive every state of the screen (lanes, what they hold, duck, sound output, the match from
+// OVR with read marks, corrections, running penalties and the game list). No dependencies.
+//
+//   node dev/fake.mjs [--port 8080] [--proxy 127.0.0.1:5271] [--pair] [--tcp 5270]
+//
+// With --tcp it also speaks OVCP over TCP on that port (as ovdj-engine's 5270), for the desktop app's OVCP screen.
+//
+// With --pair every screen is taken as one on another computer: it must pair with the PIN 123456 first.
+//
+// With --proxy it serves the files only and passes /ovcp through to a real ovdj-engine WebSocket.
+// Test hooks (GET): /fake/nolanes (lanes gone, as on a fresh server; ?back=1), /fake/drop (close every connection; refuse new ones for ?ms=), /fake/output?state=lost&error=…[&output=1|&count=1],
+// /fake/play?lane=1-60&at=86000[&clip=…], /fake/goal (a new home goal from OVR), /fake/assist?id= (an assist added to a goal, else the last one), /fake/ovr?connected=false,
+// /fake/ovr?on=false (OVR feeds nothing, as MATCH GAMETIME OFF and MATCH MATCHDATA OFF from another screen; on=true: both),
+// /fake/ovr?report=true (OVR's next report: its own score again, unless the score is kept by hand),
+// /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
+// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
+// /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
+// /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
+// /fake/kit (a portable kit's network, #147: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
+// As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
+// The players are invented.
+import http from 'node:http';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const PORT = +opt('--port', 8080);
+const PROXY = opt('--proxy', null);
+const PAIRING = args.includes('--pair');
+const TCP = opt('--tcp', null);
+const PIN = '123456';
+let kit = null;
+const tokens = new Map();   // token → {name, readonly}
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+
+// ---------- the fake state ----------
+const t0 = Date.now();
+let rev = 10;
+const clips = {
+  'goals/rock-the-rink': 198000, 'goals/glory-days': 150000, 'goals/unstoppable': 170000, 'pause/breathe-instrumental': 240000,
+  'pause/organ-loop': 60000, 'penalty/pressure-drop': 120000, 'pp/power-play': 140000, 'intermission/warm-up-mix': 600000,
+  'sfx/crowd-eruption': 6000, 'sfx/make-some-noise': 4000,
+  'sfx/goal-horn': 6000, 'sfx/drumline': 8000, 'sfx/cheer': 8000, 'sfx/charge': 5000, 'sfx/lets-go': 4000, 'sfx/buzzer': 2000,
+  'sfx/air-horn': 2000, 'sfx/clap-clap': 3000, 'sfx/chant': 10000, 'sfx/siren': 5000,
+};
+// The Spotify songs known here, with their covers' addresses, and the files with a cover in them (#83).
+const tracks = [{ clip: 'spotify:track:fake1', title: 'Skate "Faster" (Live)', artist: 'The Inventions', length: 201000, art: 'https://i.scdn.co/image/fake1' }];
+clips['spotify:track:fake1'] = 201000;
+const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGO44mAARAwQCkgBACekBHkqEJRvAAAAAElFTkSuQmCC';
+const pictures = new Set(['goals/rock-the-rink']);
+const lane = (name, resume, bg, auto = false) => ({ name, resume, auto, mix: auto ? 2000 : 0, volume: 1.0, foreground: null, suspended: null, background: bg ? { clip: bg, seek: 0 } : null, waiting: [], played: [] });
+// Each channel has two outputs (#58): the Scarlett, and the computer's own output as a muted standby (#60).
+const outs = () => [{ output: 1, name: 'Scarlett 2i2 USB', state: 'ok', muted: false, error: null },
+  { output: 2, name: 'System default (Built-in Audio)', state: 'ok', muted: true, error: null }];
+const channels = {
+  1: { name: 'Music', mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: {
+    10: lane('Intermission', true, 'intermission/warm-up-mix', true), 20: lane('Break music', true, 'pause/breathe-instrumental', true),
+    30: lane('Power play', false, 'pp/power-play'), 40: lane('Penalty', false, 'penalty/pressure-drop'),
+    50: lane('Away goal', false, 'goals/unstoppable'), 60: lane('Home goal', false, 'goals/rock-the-rink') } },
+  2: { name: 'Effects', mastervolume: 1.0, duck: 1.0, curve: 'SQUARE', output: { state: 'ok', error: null }, outputs: outs(), layers: { 10: { ...lane('Crowd SFX', false, 'sfx/crowd-eruption'), loop: true } } },
+};
+// The sound effects (#264): lanes 2-20 and up, one sound each that is there again after it was played.
+[['Goal horn', 'sfx/goal-horn'], ['Drumline', 'sfx/drumline'], ['Cheer', 'sfx/cheer'], ['Charge!', 'sfx/charge'], ['Let\'s go', 'sfx/lets-go'],
+  ['Buzzer', 'sfx/buzzer'], ['Air horn', 'sfx/air-horn'], ['Clap clap', 'sfx/clap-clap'], ['Chant', 'sfx/chant']]
+  .forEach(([n, c], i) => { channels[2].layers[20 + 10 * i] = { ...lane(n, false, c), loop: true }; });
+channels[1].layers[60].waiting.push({ clip: 'goals/glory-days', seek: 0 });
+const started = {};   // "1-60" → ms when its position was 0
+let session = { name: 'Saturday', modified: false };
+let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
+
+const P = (number, first, last) => ({ number, first, last });
+let events = [
+  { id: '1240-goal-HAM', type: 'goal', period: 1, clock: '12:40', team: 'HAM', read: true,
+    details: { score: [0, 1], situation: 'EQ', scorer: P(23, 'Petter', 'Lund'), assists: [P(4, 'Axel', 'Berg'), P(11, 'Omar', 'Saleh')] } },
+  { id: '2405-penalty-NOR', type: 'penalty', period: 2, clock: '24:05', team: 'NOR', read: true,
+    details: { penalty: '2 min', minutes: 2, player: P(5, 'Albin', 'Forsgård'), reason: 'Tripping', from: '24:05', to: '26:05' } },
+  { id: '2610-goal-NOR', type: 'goal', period: 2, clock: '26:10', team: 'NOR', read: true,
+    details: { score: [1, 1], situation: 'EQ', scorer: P(19, 'Elias', 'Norrby'), assists: [P(8, 'Viktor', 'Hallén')] } },
+  { id: '2830-timeout-NOR', type: 'timeout', period: 2, clock: '28:30', team: 'NOR', read: true, details: {} },
+  { id: '3152-penalty-HAM', type: 'penalty', period: 2, clock: '31:52', team: 'HAM', read: false,
+    details: { penalty: '2 min', minutes: 2, player: P(44, 'Jonas', 'Brandell'), reason: 'Hooking', from: '31:52', to: '33:52' } },
+  { id: '3247-goal-NOR', type: 'goal', period: 2, clock: '32:47', team: 'NOR', read: false,
+    details: { score: [2, 1], situation: 'PP1', scorer: P(19, 'Elias', 'Norrby'), assists: [P(8, 'Viktor', 'Hallén'), P(27, 'Oskar', 'Lidman')] } },
+];
+const stamp = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+// The game formats there are (#289): the server's own and one of the venue's.
+const formats = [['Seniors', 3, '20:00'], ['F14', 2, '20:00'], ['Youth', 3, '15:00'], ['U12 cup', 1, '40:00']]
+  .map(([name, periods, length]) => ({ name, periods, length, intermission: '15:00', overtime: 'open', shootout: true }));
+const match = {
+  format: formats[0], formats: formats.map((o, i) => ({ ...o, built_in: i < 3 })),
+  on: true, game: '1195846', ovr: true, home: { name: 'Norrtuna HC', code: 'NOR' }, away: { name: 'Hamreby IK', code: 'HAM' },
+  score: [2, 1], period: 2, clock: '32:47', final: false, updated: stamp(new Date(Date.now() - 9000)), stats: null,
+  polling: true, connected: true, last_update: stamp(new Date(Date.now() - 9000)),
+  penalties: [{ team: 'HAM', side: 'away', number: '44', minutes: 2, start: '31:52', end: '33:52' }],
+};
+// The line-ups (MATCH ROSTER); null for a team that has not published it. Invented names.
+const L = (number, first, last, position, line) => ({ number, first, last, position, line });
+const rosterFull = () => ({
+  home: { name: 'Norrtuna HC', players: [L(1, 'Hugo', 'Ekström', 'G', null), L(30, 'Liam', 'Bergkvist', 'G', null),
+    L(5, 'Albin', 'Forsgård', 'D', 1), L(3, 'Kalle', 'Påhittad', 'D', 1), L(19, 'Elias', 'Norrby', 'F', 1), L(8, 'Viktor', 'Hallén', 'F', 1), L(27, 'Oskar', 'Lidman', 'F', 1),
+    L(14, 'Nils', 'Åkerlund', 'F', 2), L(22, 'Theo', 'Sandvik', 'F', 2), L(11, 'Leo', 'Brandt', 'F', 2), L(4, 'Isak', 'Holmqvist', 'D', 2), L(6, 'Arvid', 'Lönn', 'D', 2),
+    L(17, 'Filip', 'Ståhl', 'F', 3), L(21, 'Melvin', 'Roos', 'F', 3), L(10, 'Ludvig', 'Tamm', 'F', 3), L(2, 'Sixten', 'Vall', 'D', 3), L(7, 'Edvin', 'Krantz', 'D', 3),
+    L(16, 'Love', 'Ahlgren', 'F', 4), L(23, 'Valter', 'Nyby', 'F', 4), L(12, 'Alvin', 'Rask', 'F', 4)],
+    coaches: [{ role: 'Head coach', name: 'Ekdahl, Mats' }, { role: 'Assistant', name: 'Lindqvist, Petra' }] },
+  away: { name: 'Hamreby IK', players: [L(35, 'Oliver', 'Grahn', 'G', null), L(44, 'Jonas', 'Brandell', 'D', 1), L(23, 'Petter', 'Lund', 'F', 1),
+    L(4, 'Axel', 'Berg', 'D', 1), L(11, 'Omar', 'Saleh', 'F', 1), L(9, 'Ruben', 'Falk', 'F', 1)],
+    coaches: [{ role: 'Head coach', name: 'Tränarsson, Kalle' }] },
+  referees: ['Domarsson, Anna'], linesmen: ['Linjesson, Bo', 'Flaggström, Eva'],
+});
+let roster = rosterFull();
+
+// Each game's own events and match values: another game starts from nothing (MATCHGAME).
+const fresh = game => ({ on: false, game, ovr: false, home: null, away: null, score: [0, 0], period: 0, clock: null, final: false, updated: null,
+  stats: null, polling: game !== null, connected: false, last_update: null, penalties: [] });
+const byGame = {};
+const games = [
+  { id: '1195840', time: '08:00', home: 'Testby HC', away: 'Provstads IF', league: 'U12 Grupp A', arena: 'Övningshallen', status: 'final' },
+  { id: '1195846', time: '10:30', home: 'Norrtuna HC', away: 'Hamreby IK', league: 'U16 Grupp B', arena: 'Rinkvallen', status: 'live' },
+  { id: '1195851', time: '13:15', home: 'Låtsasby IF', away: 'Exempelvik HK', league: 'U14F Grupp B', arena: 'Rinkvallen', status: 'later' },
+];
+
+// ---------- OVCP ----------
+const clients = new Set();
+let refuseUntil = 0;
+function split(line) {
+  const out = []; let cur = '', q = false, have = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\') { i++; cur += line[i] === 'n' ? '\n' : (line[i] ?? '\\'); have = true; }
+    else if (c === '"') { q = !q; have = true; }
+    else if (/\s/.test(c) && !q) { if (have) { out.push(cur); cur = ''; have = false; } }
+    else { cur += c; have = true; }
+  }
+  if (have) out.push(cur);
+  return out;
+}
+const pos = a => started[a] !== undefined ? Date.now() - started[a] : 0;
+function snapshot() {
+  const ch = JSON.parse(JSON.stringify(channels));
+  for (const [c, x] of Object.entries(ch)) for (const [l, ln] of Object.entries(x.layers)) {
+    if (ln.foreground && !ln.foreground.paused) ln.foreground.position = pos(`${c}-${l}`);
+  }
+  return ch;
+}
+function state(c) {
+  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, ...sections(), events }, session, network: kit && { ...kit, password: undefined } };
+}
+// The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
+// state (lost, missing, off) with its error named, or muted when every output is.
+function outputSum(ch) {
+  const heard = ch.outputs.filter(o => !o.muted);
+  const rank = s => { const i = ['ok', 'lost', 'missing', 'off'].indexOf(s); return i < 0 ? 4 : i; };
+  const o = heard.slice().sort((a, b) => rank(a.state) - rank(b.state))[0];
+  if (!o) return { state: 'muted', error: null };
+  if (o.state === 'ok') return { state: 'ok', error: null };
+  return { state: o.state, error: o.error ? (ch.outputs.length > 1 ? `${o.name}: ${o.error}` : o.error) : null };
+}
+function outputEvent(c) {
+  const ch = channels[c];
+  ch.output = outputSum(ch);
+  event('OUTPUT', { channel: +c, output: ch.output.state, error: ch.output.error, outputs: ch.outputs });
+}
+function event(name, body, topic = 'STATE') {
+  rev++;
+  if (silent()) return;
+  for (const c of clients) if (c.topics.has(topic)) { c.seq++; c.send(`101 ${name}\r\n${JSON.stringify({ seq: c.seq, rev, ...(name === 'MATCHINFO' ? sections() : {}), ...body })}\r\n`); }
+}
+const ovrBody = () => ({ on: match.on, game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
+// What feeds the game time and the match data (#191), and OVR's own score: the last goal's.
+const feeds = { gametime: 'ovr', matchdata: 'ovr' };
+function sections() {
+  const state = a => !a ? null : match.connected ? 'ok' : match.last_update ? 'stale' : 'waiting';
+  const goal = events.filter(e => e.type === 'goal').at(-1);
+  const [home, away] = goal ? goal.details.score : [0, 0];
+  const score = feeds.matchdata === 'ovr' && match.last_update ? { home, away } : null;
+  return { gametime: { adapter: feeds.gametime, state: state(feeds.gametime) }, matchdata: { adapter: feeds.matchdata, state: state(feeds.matchdata), score },
+    mismatch: !!score && (home !== match.score[0] || away !== match.score[1]) };
+}
+const matchInfo = () => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, home: match.home, away: match.away, penalties: match.penalties }, 'MATCH');
+// MATCH GAMETIME, MATCH MATCHDATA, MATCH OVR ON|OFF: with OVR nowhere polling stops and OVR is no longer connected, the game
+// stays chosen; with it somewhere the game chosen is "read" again a moment later.
+function setFeeds(f) {
+  Object.assign(feeds, f);
+  const on = feeds.gametime === 'ovr' || feeds.matchdata === 'ovr', was = match.on;
+  Object.assign(match, { on, polling: on && match.game !== null });
+  if (!on) Object.assign(match, { connected: false, ovr: false });
+  if (feeds.gametime === 'ovr' && match.connected) match.score = Object.values(sections().matchdata.score || { h: match.score[0], a: match.score[1] });
+  if (on !== was) event('OVR', ovrBody(), 'MATCH');
+  matchInfo();
+  if (on && !was && match.game) setTimeout(() => {
+    if (!match.on || match.connected) return;
+    Object.assign(match, { connected: true, ovr: true, last_update: match.last_update || stamp(new Date()) });
+    event('OVR', ovrBody(), 'MATCH');
+    matchInfo();
+  }, 600);
+}
+const setOvr = on => setFeeds(on ? { gametime: 'ovr', matchdata: 'ovr' } : { gametime: null, matchdata: null });   // of both, for /fake/ovr?on=
+
+function endLane(a, reason, fade = 0) {
+  const [c, l] = a.split('-'); const ln = channels[c].layers[l];
+  if (!ln.foreground) return;
+  event('END', { layer: a, clip: ln.foreground.clip, reason, ...(fade > 0 && !ln.foreground.paused ? { fade } : {}) });
+  ln.played.unshift({ clip: ln.foreground.clip }); ln.foreground = null; delete started[a];
+  if (ln.loop && !ln.background) { ln.background = { clip: ln.played.pop().clip, seek: 0 }; event('LOADBG', { layer: a, ...ln.background, hot: true }); }
+  event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played });
+  // A covered lane comes back.
+  for (const [ll, low] of Object.entries(channels[c].layers)) {
+    if (low.suspended && +ll < +l && !Object.entries(channels[c].layers).some(([h, x]) => +h > +ll && x.foreground)) {
+      low.foreground = low.suspended; low.suspended = null; started[`${c}-${ll}`] = Date.now() - low.foreground.position;
+      event('RESUME', { layer: `${c}-${ll}`, clip: low.foreground.clip, position: low.foreground.position });
+    }
+  }
+}
+
+// ---------- game types (#49), as ovcp/src/gametype.rs does them (the checks the screen meets) ----------
+const ICON_NAMES = ['music', 'crowd', 'mic', 'puck', 'net', 'pause', 'whistle', 'bolt', 'burst', 'horn', 'drum', 'bell', 'loop', 'trophy', 'swap', 'flag', 'star', 'clock'];
+const iconOk = i => ICON_NAMES.includes(i) || /^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,+\-eE ]{1,1999}$/.test(i);
+function readGameType(json) {
+  let g;
+  try { g = JSON.parse(json); } catch (e) { return { err: `not a game type file: ${e.message}` }; }
+  if (!g || g.format !== 'rinkdj-game-type') return { err: 'not a game type file: "format" must be "rinkdj-game-type"' };
+  if (g.version !== 1) return { err: '"version" must be 1' };
+  for (const [i, l] of (g.lanes || []).entries()) {
+    if (!/^\d+-\d+$/.test(l.lane || '')) return { err: `lane ${i + 1} in the file: "lane" must be an address like 1-20, not ${JSON.stringify(l.lane)}` };
+    const who = `lane ${l.lane} (${JSON.stringify(l.name)})`;
+    if (l.color != null && !/^#[0-9a-fA-F]{6}$/.test(l.color)) return { err: `${who}: "color" must be a colour like #4a7bd0, not ${JSON.stringify(l.color)}` };
+    if (l.icon != null && !iconOk(l.icon)) return { err: `${who}: "icon" must be a built-in icon (${ICON_NAMES.join(', ')}) or SVG path data, not ${JSON.stringify(String(l.icon).slice(0, 40))}` };
+  }
+  return { g };
+}
+function gameType(c, op, rawJson) {
+  if (op === 'GET') {
+    const lanesOut = [];
+    for (const [ch, x] of Object.entries(channels)) for (const [l, ln] of Object.entries(x.layers)) {
+      const clipsOf = [...(ln.played || []).slice().reverse(), ...(ln.foreground ? [ln.foreground] : []), ...(ln.background ? [ln.background] : []), ...(ln.waiting || [])].map(q => q.clip);
+      lanesOut.push({ lane: `${ch}-${l}`, name: ln.name, ...(ln.color ? { color: ln.color } : {}), ...(ln.icon ? { icon: ln.icon } : {}), resume: !!ln.resume, auto: !!ln.auto, mix: ln.mix || 0, loop: !!ln.loop, clips: [...new Set(clipsOf)] });
+    }
+    return ['201 GAMETYPE OK', JSON.stringify({ format: 'rinkdj-game-type', version: 1, name: rawJson || 'My game type', lanes: lanesOut })];
+  }
+  const { g, err } = readGameType(c.raw || '');
+  if (err) return [`403 GAMETYPE ERROR ${err}`];
+  const lacking = [...new Set(g.lanes.map(l => +l.lane.split('-')[0]).filter(ch => !channels[ch]))];
+  if (lacking.length) return [`401 GAMETYPE ERROR channel ${lacking[0]} is not in this server's setup (default.toml)`];
+  const missing = g.lanes.flatMap(l => (l.clips || []).map(x => typeof x === 'string' ? x : x.clip).filter(x => !(x in clips)).map(clip => ({ lane: l.lane, clip })));
+  const now = Object.entries(channels).flatMap(([ch, x]) => Object.entries(x.layers).map(([l, ln]) => ({ lane: `${ch}-${l}`, name: ln.name, ln })));
+  const playing = now.filter(x => x.ln.foreground || x.ln.suspended).map(x => x.lane);
+  if (op === 'CHECK') {
+    const has = a => now.some(x => x.lane === a);
+    return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, description: g.description ?? null,
+      added: g.lanes.filter(l => !has(l.lane)).map(l => ({ lane: l.lane, name: l.name })),
+      replaced: g.lanes.filter(l => has(l.lane)).map(l => ({ lane: l.lane, name: l.name, was: now.find(x => x.lane === l.lane).name })),
+      removed: now.filter(x => !g.lanes.some(l => l.lane === x.lane)).map(x => ({ lane: x.lane, name: x.name })), missing, playing })];
+  }
+  if (op !== 'LOAD') return ['403 GAMETYPE ERROR'];
+  if (playing.length) {
+    const text = `stop the music first: ${playing.join(', ')} is playing, paused or covered`;
+    return ['403 GAMETYPE ERROR ' + (c.ids ? JSON.stringify({ id: 'gametype.stop_music', values: { lanes: playing.join(', ') }, text }) : text)];
+  }
+  for (const x of Object.values(channels)) x.layers = {};
+  for (const l of g.lanes) {
+    const [ch, n] = l.lane.split('-');
+    const list = (l.clips || []).map(x => typeof x === 'string' ? { clip: x, seek: 0 } : { clip: x.clip, seek: x.seek || 0 })
+      .map(q => missing.some(m => m.lane === l.lane && m.clip === q.clip) ? { ...q, missing: true } : q);
+    channels[ch].layers[n] = { ...lane(l.name, !!l.resume, null, !!l.auto), mix: l.mix ?? (l.auto ? 2000 : 0), loop: !!l.loop,
+      ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), background: list[0] || null, waiting: list.slice(1) };
+  }
+  setTimeout(() => event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } }));
+  return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, lanes: g.lanes.length, missing })];
+}
+
+function run(c, p) {
+  const cmd = (p[0] || '').toUpperCase();
+  const ok = code => `${code} ${cmd} OK`;
+  if (!c.access) c.access = PAIRING ? 'none' : 'full';
+  const before = ['HELLO', 'PAIR', 'PING', 'VERSION', 'BYE'];
+  if ((c.access === 'none' && !before.includes(cmd)) || (cmd === 'PAIR' && p.length === 1 && c.access !== 'full')) return [`503 ${cmd} FAILED`];
+  switch (cmd) {
+    case 'HELLO': {
+      const i = p.findIndex(w => w.toUpperCase() === 'TOKEN');
+      if (i > 0) {
+        const t = tokens.get(p[i + 1]);
+        if (!t || t.name !== p[2]) return [`503 ${cmd} FAILED`];
+        c.access = t.readonly ? 'readonly' : 'full';
+      }
+      return [ok(201), JSON.stringify({ server: 'OV DJ 0.1 (fake)', protocol: '0.1', access: c.access })];
+    }
+    case 'PAIR': {
+      if (p.length === 1) return [ok(201), JSON.stringify({ pin: PIN, seconds: 300 })];
+      if (p[1] !== PIN || !p[2]) return ['403 PAIR ERROR'];
+      const token = crypto.randomBytes(32).toString('hex'), readonly = (p[3] || '').toUpperCase() === 'READONLY';
+      tokens.set(token, { name: p[2], readonly });
+      c.access = readonly ? 'readonly' : 'full';
+      return [ok(201), JSON.stringify({ name: p[2], token, readonly })];
+    }
+    case 'NETWORK': {
+      if (!kit) return ['501 NETWORK FAILED'];
+      const op = (p[1] || '').toUpperCase();
+      if (!op) return [ok(201), JSON.stringify(kit)];
+      if (op === 'SCAN') return [ok(201), JSON.stringify([{ name: 'Norrvik Arena', signal: 88, needs: 'password' }, { name: 'Norrvik Guest', signal: 71, needs: 'nothing' }, { name: 'Staff', signal: 50, needs: 'login' }, { name: 'Kiosk', signal: 22, needs: 'password' }])];
+      const wrong = op === 'JOIN' && p[3] && p[3] !== 'venue1234';
+      if (op === 'OWN') Object.assign(kit, { wifi: 'own', venue: null, address: '10.42.0.1', error: null }, p[2] ? { own: p[2], password: p[3] } : {});
+      else if (!wrong) Object.assign(kit, { wifi: 'venue', venue: p[2], address: '192.168.7.31', error: null });
+      if (wrong) kit.error = `the kit could not join ${p[2]}, and makes its own network again`;
+      setTimeout(() => { refuseUntil = Date.now() + 2500; for (const c of clients) c.sock.destroy(); }, 300);
+      return [ok(202)];
+    }
+    case 'UNPAIR': {
+      for (const [t, v] of tokens) if (v.name === p[1]) tokens.delete(t);
+      return [ok(202)];
+    }
+    case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
+    case 'MESSAGES': c.ids = (p[1] || '').toUpperCase() === 'IDS'; return [ok(202)];
+    case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, ...sections(), events } })];
+    case 'PING': return [ok(201), 'PONG'];
+    case 'PAUSE': case 'RESUME': {
+      // Explicit, as the real server: pausing a paused lane (or resuming a playing one) is OK and changes nothing.
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['401 ' + cmd + ' ERROR'];
+      if (!ln.foreground) return ['403 ' + cmd + ' ERROR'];
+      const want = cmd === 'PAUSE';
+      if (ln.foreground.paused !== want) {
+        if (want) { ln.foreground.position = pos(a); delete started[a]; } else started[a] = Date.now() - ln.foreground.position;
+        ln.foreground.paused = want;
+        setTimeout(() => event(cmd, { layer: a, clip: ln.foreground.clip, position: ln.foreground.position }));
+      }
+      return [ok(202)];
+    }
+    case 'SESSION': {
+      const op = (p[1] || '').toUpperCase();
+      if (op !== 'NEW' && op !== 'LOAD' && op !== 'RESTART') return ['400 ERROR', p.join(' ')];
+      if (Object.values(channels).some(c => Object.values(c.layers).some(l => l.foreground || l.suspended))) return ['403 SESSION ERROR'];
+      if (op === 'LOAD' && p[2] !== session.name) return ['404 SESSION ERROR'];
+      for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { if (op === 'RESTART' && l.played?.length) { const all = [...l.played].reverse().concat(l.background || [], l.waiting || []); l.background = all.shift(); l.waiting = all; } l.played = []; if (op === 'NEW') { l.background = null; l.waiting = []; } }
+      Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false, ovr: false });
+      events.length = 0;
+      if (op === 'NEW') session = { name: null, modified: false };
+      setTimeout(() => {
+        event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
+        event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [] }, 'MATCH');
+        event('OVR', ovrBody(), 'MATCH');
+      });
+      return [ok(202)];
+    }
+    case 'STREAMING': return p[1]?.toUpperCase() === 'TRACKS' ? [ok(200), ...tracks.map(t => JSON.stringify(t)), ''] : ['501 STREAMING ERROR'];
+    case 'THUMBNAIL': return pictures.has(p[2]) ? [ok(201), PICTURE] : ['404 THUMBNAIL ERROR'];
+    case 'CLS': return [ok(200), ...Object.entries(clips).filter(([k]) => !k.startsWith('spotify:')).map(([k, v]) => `${k} ${v}`), ''];
+    case 'PLAY': {
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['404 PLAY ERROR'];
+      // over to the lane it is set to go to (#220), in half a second here
+      if ((p[2] || '').toUpperCase() === 'THEN') {
+        if (!ln.then || !ln.foreground) return ['403 PLAY ERROR'];
+        const to = channels[ln.then.lane.split('-')[0]].layers[ln.then.lane.split('-')[1]];
+        if (!to.background && !to.suspended) return ['404 PLAY ERROR'];
+        setTimeout(() => {
+          event('HANDOVER', { layer: a, to: ln.then.lane, mix: ln.then.mix ?? 4000 });
+          endLane(a, 'STOPPED');
+          to.foreground = to.suspended || { ...to.background, position: 0, length: clips[to.background.clip] || 120000, paused: false };
+          if (!to.suspended) to.background = null;
+          to.suspended = null; started[ln.then.lane] = Date.now();
+          event('PLAY', { layer: ln.then.lane, clip: to.foreground.clip, position: to.foreground.position, length: to.foreground.length, in: 400 });
+        });
+        return [ok(202)];
+      }
+      // PLAY lane clip plays that clip and leaves the cue as it is.
+      const named = p[2] && !/^(SEEK|MIX)$/i.test(p[2]) ? p[2] : null;
+      if (named && !(named in clips)) return ['404 PLAY ERROR'];
+      if (!named && !ln.background) return ['404 PLAY ERROR'];
+      // Cover the lower lanes of the channel: resume lanes are suspended, the others end.
+      const out = [ok(202)];
+      setTimeout(() => {
+        for (const [ll, low] of Object.entries(channels[ch].layers)) {
+          if (+ll < +l && low.foreground) {
+            if (low.resume) { low.foreground.position = pos(`${ch}-${ll}`); low.suspended = low.foreground; low.foreground = null; delete started[`${ch}-${ll}`]; event('SUSPEND', { layer: `${ch}-${ll}`, clip: low.suspended.clip, position: low.suspended.position }); }
+            else endLane(`${ch}-${ll}`, 'COVERED');
+          }
+        }
+        // two taps at once: the first took the cue, the second has nothing left to play
+        if (!named && !ln.background) return;
+        if (ln.foreground) endLane(a, 'STOPPED');
+        const clip = named || ln.background.clip;
+        ln.foreground = { clip, position: 0, length: clips[clip] || 120000, paused: false }; if (!named) ln.background = null; started[a] = Date.now();
+        event('PLAY', { layer: a, clip, position: 0, length: ln.foreground.length });
+        // The next one moves up to the cue.
+        if (!named && ln.waiting.length) { ln.background = ln.waiting.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
+      });
+      return out;
+    }
+    case 'STOP': {
+      // One lane, as the real server (a bare channel is 401): the song goes to Played, the cue stays.
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['401 STOP ERROR'];
+      lastStop = p.join(' ');
+      setTimeout(() => {
+        if (ln.suspended) { event('END', { layer: a, clip: ln.suspended.clip, reason: 'STOPPED' }); ln.played.unshift({ clip: ln.suspended.clip }); ln.suspended = null; event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
+        else endLane(a, 'STOPPED', p[2] === 'MIX' ? +p[3] : 0);
+        if (!Object.values(channels).some(c => Object.values(c.layers).some(x => x.foreground && !x.foreground.paused))) event('HUSH', { fade: p[2] === 'MIX' ? +p[3] : 0 });
+      });
+      return [ok(202)];
+    }
+    case 'LOADBG': {
+      // Adds to the lane: the first is the cue, later ones wait behind it. REPLACE takes the cue's place.
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
+      if (!ln) return ['401 LOADBG ERROR'];
+      if (!(p[2] in clips)) return ['404 LOADBG ERROR'];
+      if (!ln.background || /^REPLACE$/i.test(p[3] || '')) { ln.background = { clip: p[2], seek: 0 }; setTimeout(() => event('LOADBG', { layer: a, clip: p[2], seek: 0, hot: true })); }
+      else { ln.waiting.push({ clip: p[2], seek: 0 }); setTimeout(() => event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played })); }
+      return [ok(202)];
+    }
+    case 'CLEAR': {
+      // CLEAR lane n: entry n goes (1 is the cue, the next moves up).
+      const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l]; if (!ln) return ['401 CLEAR ERROR'];
+      const list = [ln.background, ...ln.waiting].filter(Boolean); const n = +p[2];
+      if (!(n >= 1 && n <= list.length)) return ['403 CLEAR ERROR'];
+      list.splice(n - 1, 1); ln.background = list.shift() || null; ln.waiting = list;
+      setTimeout(() => { if (n === 1) event('LOADBG', ln.background ? { layer: a, ...ln.background, hot: true } : { layer: a, clip: null }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); });
+      return [ok(202)];
+    }
+    case 'LANE': {
+      const op = (p[1] || '').toUpperCase(), a = p[2] || ''; const [ch, l] = a.split('-');
+      if (!channels[ch]) return ['401 LANE ERROR'];
+      if (op === 'ADD') {
+        if (!(+l > 0) || channels[ch].layers[l] || !p[3]) return ['403 LANE ERROR'];
+        const loop = p.slice(4).join(' ').toUpperCase().includes('LOOP ON');
+        channels[ch].layers[l] = { ...lane(p[3], false, null), loop };
+        setTimeout(() => event('LANE', { layer: a, name: p[3], resume: false, auto: false, mix: 0, volume: 1.0, loop }));
+        return [ok(202)];
+      }
+      if (op === 'REMOVE') {
+        const ln = channels[ch].layers[l]; if (!ln) return ['404 LANE ERROR'];
+        if (ln.foreground || ln.suspended) return ['403 LANE ERROR'];
+        delete channels[ch].layers[l];
+        setTimeout(() => event('LANE', { layer: a, removed: true }));
+        return [ok(202)];
+      }
+      return ['400 ERROR', p.join(' ')];
+    }
+    case 'GAMETYPE': return gameType(c, (p[1] || '').toUpperCase(), p[2]);
+    case 'MIXER': {
+      const ch = channels[p[1]]; if (!ch) return ['404 MIXER ERROR'];
+      // MIXER ch OUTPUT [n MUTE [ON|OFF]] (#58)
+      if ((p[2] || '').toUpperCase() === 'OUTPUT') {
+        if (!p[3]) return [ok(200), ...ch.outputs.map(o => `${o.output} ${JSON.stringify(o.name)} ${o.state} MUTE ${o.muted ? 'ON' : 'OFF'}`), ''];
+        const o = ch.outputs[+p[3] - 1];
+        if (!o || (p[4] || '').toUpperCase() !== 'MUTE') return ['403 MIXER ERROR'];
+        if (!p[5]) return ['201 MIXER OK', o.muted ? 'ON' : 'OFF'];
+        const m = p[5].toUpperCase() === 'ON';
+        if (o.muted !== m) { o.muted = m; setTimeout(() => outputEvent(p[1])); }
+        return [ok(202)];
+      }
+      if ((p[2] || '').toUpperCase() === 'DUCK') { ch.duck = +p[3]; setTimeout(() => event('MIXER', { channel: +p[1], property: 'DUCK', level: ch.duck, duration: +p[4] || 0 })); return [ok(202)]; }
+      return ['403 MIXER ERROR'];
+    }
+    case 'MATCH': {
+      const op = (p[1] || '').toUpperCase();
+      if (op === 'INFO') return [ok(201), JSON.stringify({ ...match, ...sections(), events })];
+      if (op === 'SET') {
+        // By hand always works, until OVR's next report (/fake/ovr?report=true, #191).
+        // The teams by hand (#77): HOMENAME "x" HOMECODE x AWAYNAME "x" AWAYCODE x, as the server cleans them.
+        if (/^(HOME|AWAY)(NAME|CODE)$/i.test(p[2] || '')) {
+          for (let i = 2; i + 1 < p.length; i += 2) {
+            const k = p[i].toUpperCase(), side = k.startsWith('HOME') ? 'home' : 'away', v = p[i + 1].trim();
+            if (k.endsWith('NAME')) match[side] = v ? { name: v.slice(0, 40), code: v.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase() } : null;
+            else if (match[side] && v) match[side].code = v.slice(0, 4).toUpperCase();
+          }
+          setTimeout(() => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, home: match.home, away: match.away, penalties: match.penalties }, 'MATCH'));
+          return [ok(202)];
+        }
+        const side = (p[2] || '').toUpperCase(), n = +p[3];
+        if (!['HOME', 'AWAY'].includes(side) || !(n >= 0)) return ['403 MATCH ERROR'];
+        const sc = [...match.score]; sc[side === 'HOME' ? 0 : 1] = n;
+        if (sc[0] !== match.score[0] || sc[1] !== match.score[1]) {
+          match.score = sc;
+          setTimeout(() => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, penalties: match.penalties }, 'MATCH'));
+        }
+        return [ok(202)];
+      }
+      if (op === 'FORMAT') {
+        const to = formats.find(o => o.name.toLowerCase() === (p[3] || '').toLowerCase());
+        if ((p[2] || '').toUpperCase() !== 'USE' || !to) return ['404 MATCH ERROR'];
+        match.format = to;
+        setTimeout(() => event('MATCHINFO', { format: to, period: match.period, clock: match.clock }, 'MATCH'));
+        return [ok(202)];
+      }
+      if (op === 'LOG') return [ok(200), ...events.map(e => JSON.stringify(e)), ''];
+      if (op === 'GAMES') return [ok(201), JSON.stringify(games)];
+      if (op === 'ROSTER') return roster && match.game === '1195846' ? [ok(201), JSON.stringify(roster)] : ['404 MATCH ERROR'];   // the one game with a line-up
+      if (op === 'READ' || op === 'UNREAD') {
+        const e = events.find(x => x.id === p[2]); if (!e) return ['404 MATCH ERROR'];
+        e.read = op === 'READ'; if (op === 'READ') delete e.changed;
+        setTimeout(() => event('MATCH', e, 'MATCH'));
+        return [ok(202)];
+      }
+      if (op === 'GAMETIME' || op === 'MATCHDATA') {
+        const v = (p[2] || '').toUpperCase();
+        if (!v) return ['402 MATCH ERROR'];
+        if (v !== 'OVR' && v !== 'OFF') return ['403 MATCH ERROR'];
+        setTimeout(() => setFeeds({ [op.toLowerCase()]: v === 'OVR' ? 'ovr' : null }));
+        return [ok(202)];
+      }
+      if (op === 'OVR') {
+        const v = (p[2] || '').toUpperCase();
+        if (!v) return ['402 MATCH ERROR'];
+        if (v !== 'ON' && v !== 'OFF') return ['400 MATCH ERROR'];
+        setTimeout(() => setFeeds({ matchdata: v === 'ON' ? 'ovr' : null }));
+        return [ok(202)];
+      }
+      if (op === 'GAME') {
+        const g = (p[2] || '').toUpperCase() === 'OFF' ? null : p[2];
+        if (g === match.game) return [ok(202)];
+        const onNow = match.on;   // the connection is the server's, not the game's
+        if (match.game) byGame[match.game] = { match: { ...match }, events };
+        const kept = byGame[g] || { match: fresh(g), events: [] };
+        for (const k of Object.keys(match)) delete match[k];
+        Object.assign(match, kept.match, { on: onNow, polling: onNow && g !== null });
+        events = kept.events;
+        setTimeout(() => { event('MATCHGAME', { ...match, ...sections(), events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
+        return [ok(202)];
+      }
+      return ['400 ERROR', p.join(' ')];
+    }
+    case 'BYE': return [ok(202)];
+    default: return ['400 ERROR', p.join(' ')];
+  }
+}
+
+let storm = null;
+let silentUntil = 0, hold = '', lastStop = null, lagMs = 0;
+const received = [], ran = [];
+const remembered = new Map();   // HELLO name (else the connection) → Map(REQ id → {reply, at})
+const silent = () => Date.now() < silentUntil;
+
+function onLine(c, line) {
+  if (!line.trim() || silent()) return;
+  let p = split(line), req = null;
+  if ((p[0] || '').toUpperCase() === 'REQ') { req = p[1]; p = p.slice(2); }
+  // A game type is JSON, the rest of the line as it is.
+  const gt = /^(?:REQ \S+ )?GAMETYPE (?:LOAD|CHECK) (.*)$/i.exec(line.trim());
+  c.raw = gt ? gt[1] : null;
+  received.push({ req, cmd: p.join(' ') });
+  if ((p[0] || '').toUpperCase() === 'HELLO') {
+    c.name = p[2] || null;
+    // The same screen again: the older connection is closed.
+    for (const o of clients) if (o !== c && o.name && o.name === c.name) o.sock.destroy();
+  }
+  const key = c.name ? '@' + c.name : c;
+  const mem = remembered.get(key) || new Map(); remembered.set(key, mem);
+  const was = req && mem.get(req);
+  if (was && Date.now() - was.at < 60000) { c.send(was.reply); return; }   // a resend: the same reply, not run again
+  const reply = run(c, p);
+  ran.push(p.join(' '));
+  if (req) reply[0] = `RES ${req} ${reply[0]}`;
+  const text = reply.map(l => l + '\r\n').join('');
+  if (req) mem.set(req, { reply: text, at: Date.now() });
+  if (hold && p.join(' ').toUpperCase().startsWith(hold)) return;   // run, but the reply is lost on the way
+  c.send(text);
+}
+
+// TIME once a second, and songs that end.
+setInterval(() => {
+  for (const [a, s] of Object.entries(started)) {
+    const [c, l] = a.split('-'); const fg = channels[c].layers[l].foreground;
+    if (!fg) continue;
+    if (Date.now() - s >= fg.length) { endLane(a, 'FINISHED'); continue; }
+    if (!silent()) for (const cl of clients) if (cl.topics.has('TIME')) { cl.seq++; cl.send(`101 TIME\r\n${JSON.stringify({ seq: cl.seq, layer: a, position: Date.now() - s })}\r\n`); }
+  }
+}, 1000);
+
+// ---------- a minimal WebSocket (RFC 6455: text frames, close, ping) ----------
+function upgrade(req, sock) {
+  const key = req.headers['sec-websocket-key'];
+  const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  const frame = text => {
+    const b = Buffer.from(text); let h;
+    if (b.length < 126) h = Buffer.from([0x81, b.length]);
+    else if (b.length < 65536) { h = Buffer.alloc(4); h[0] = 0x81; h[1] = 126; h.writeUInt16BE(b.length, 2); }
+    else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(b.length), 2); }
+    if (!sock.destroyed) sock.write(Buffer.concat([h, b]));
+  };
+  // /fake/lag: everything to this screen goes out that much later, in order (nothing overtakes when the lag ends).
+  let lastAt = 0;
+  const c = { topics: new Set(), seq: 0, sock, send: text => {
+    const now = Date.now(), at = Math.max(now + lagMs, lastAt);
+    lastAt = at;
+    if (at <= now) frame(text); else setTimeout(() => frame(text), at - now);
+  } };
+  clients.add(c);
+  let buf = Buffer.alloc(0);
+  sock.on('data', d => {
+    buf = Buffer.concat([buf, d]);
+    for (;;) {
+      if (buf.length < 2) return;
+      const op = buf[0] & 15; let len = buf[1] & 127, o = 2;
+      if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); o = 4; }
+      else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); o = 10; }
+      const masked = buf[1] & 128; const mask = masked ? buf.subarray(o, o + 4) : null; if (masked) o += 4;
+      if (buf.length < o + len) return;
+      const data = Buffer.from(buf.subarray(o, o + len)); buf = buf.subarray(o + len);
+      if (mask) for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+      if (op === 8) { sock.end(Buffer.from([0x88, 0])); return; }
+      if (op === 9) { if (silent()) continue; sock.write(Buffer.concat([Buffer.from([0x8a, data.length]), data])); continue; }
+      if (op === 1) for (const l of data.toString().split(/\r?\n/)) onLine(c, l);
+    }
+  });
+  const gone = () => clients.delete(c);
+  sock.on('close', gone); sock.on('error', gone);
+}
+
+// ---------- HTTP ----------
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (u.pathname.startsWith('/fake/')) {
+    // /fake/picture?clip=goals/glory-days: that file has a cover from now on, and MEDIA says it changed.
+    if (u.pathname === '/fake/picture') { pictures.add(u.searchParams.get('clip')); event('MEDIA', { added: [u.searchParams.get('clip')], removed: [], renamed: [] }, 'STATE'); return res.end('ok'); }
+    const q = Object.fromEntries(u.searchParams);
+    switch (u.pathname) {
+      case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
+      case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
+      case '/fake/lag': lagMs = +q.ms || 0; break;
+      case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
+      case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;
+      // A server with channels and no lanes (#47: a fresh one, before a game type is loaded), and back (?back=1).
+      case '/fake/nolanes': {
+        if (q.back) { Object.assign(channels, JSON.parse(noLanes || '{}')); noLanes = null; }
+        else { noLanes = noLanes || JSON.stringify(channels); for (const x of Object.values(channels)) x.layers = {}; }
+        event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
+        break;
+      }
+      // A server with no channels set up (no default.toml, #47), and back (?back=1).
+      case '/fake/nochannels': {
+        if (q.back) { Object.assign(channels, JSON.parse(noChannels || '{}')); noChannels = null; }
+        else { noChannels = noChannels || JSON.stringify(channels); for (const c of Object.keys(channels)) delete channels[c]; }
+        event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
+        break;
+      }
+      // ?state=lost&error=…: every output of both channels (no standby left); with &output=1 only that output.
+      // ?count=1: each channel has its main output only (no standby), ?count=2 back (both as at start).
+      case '/fake/output': for (const c of [1, 2]) {
+        if (q.count) channels[c].outputs = outs().slice(0, +q.count);
+        else for (const o of channels[c].outputs) if (!q.output || o.output === +q.output) { o.state = q.state || 'ok'; o.error = q.error || null; }
+        outputEvent(c);
+      } break;
+      // ?home=none|missing&away=none&officials=none: a line-up not published (MATCH ROSTER 404 when all are), else all.
+      case '/fake/roster': {
+        roster = rosterFull();
+        for (const k of ['home', 'away']) if (q[k] === 'none') roster[k] = null;
+        if (q.officials === 'none') { roster.referees = []; roster.linesmen = []; }
+        if (!roster.home && !roster.away && !roster.referees.length) roster = null;
+        break;
+      }
+      // Before puck drop: the game followed starts in ?mins= minutes, nothing played yet.
+      case '/fake/pregame': {
+        const d = new Date(Date.now() + (+q.mins || 8) * 60000), p2 = n => String(n).padStart(2, '0');
+        const g = games.find(x => x.id === match.game); if (g) { g.time = `${p2(d.getHours())}:${p2(d.getMinutes())}`; g.status = 'later'; }
+        Object.assign(match, { score: [0, 0], period: 0, clock: null, penalties: [], connected: true, last_update: stamp(new Date()),
+          home: match.home || { name: 'Norrtuna HC', code: 'NOR' }, away: match.away || { name: 'Hamreby IK', code: 'HAM' } });
+        event('OVR', ovrBody(), 'MATCH');
+        event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [], home: match.home, away: match.away }, 'MATCH');
+        break;
+      }
+      case '/fake/ovr':
+        if ('on' in q) { setOvr(q.on !== 'false'); break; }
+        if ('report' in q) { const r = sections().matchdata.score; if (r && feeds.gametime === 'ovr') match.score = [r.home, r.away]; matchInfo(); break; }
+        match.connected = q.connected !== 'false'; event('OVR', ovrBody(), 'MATCH'); matchInfo(); break;
+      case '/fake/read': { const e = events.find(x => x.id === q.id); if (e) { e.read = q.read !== 'false'; event('MATCH', e, 'MATCH'); } break; }
+      // /fake/then?lane=1-60&to=1-20&match=ON: a hand-over (#220), on the beat with match, else a crossfade; no `to` ends it
+      case '/fake/then': {
+        const [ch, l] = q.lane.split('-'), ln = channels[ch].layers[l];
+        delete ln.then; delete ln.match;
+        if (q.to) { ln.then = q.match ? { lane: q.to, beat: 8 } : { lane: q.to, mix: 4000 }; if (q.match) ln.match = q.match; const to = channels[q.to.split('-')[0]].layers[q.to.split('-')[1]]; to.background ||= { clip: 'pause/breathe-instrumental', seek: 0 }; }
+        event('LANE', { layer: q.lane });
+        if (q.match) event('BEATS', { layer: q.lane, match: q.match });
+        break;
+      }
+      // /fake/clock?period=2&clock=32:47: the game time (OT for overtime); no clock= takes it away
+      case '/fake/clock': match.period = q.period === 'OT' ? 'OT' : +q.period || 0; match.clock = q.clock || null; matchInfo(); break;
+      case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
+      case '/fake/kit': kit = { wifi: 'own', own: 'OV DJ', venue: null, password: 'abcd2345ef', address: '10.42.0.1', error: null }; break;
+      case '/fake/goal': {
+        const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
+          details: { score: [3, 1], situation: 'EQ', scorer: P(14, 'Måns', 'Exempelsson'), assists: [] } };
+        events.push(e); match.score = [3, 1]; match.clock = '34:05'; match.last_update = stamp(new Date());
+        event('MATCH', e, 'MATCH'); event('MATCHINFO', { score: match.score, period: 2, clock: match.clock, final: false, penalties: match.penalties }, 'MATCH');
+        break;
+      }
+      case '/fake/play': {
+        // Start a lane as a screen would (?clip= cued first, &now=1 in place of what is cued), then move it to ?at= ms.
+        if (q.clip) run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip, ...(q.now ? ['REPLACE'] : [])]);
+        run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', q.lane]);
+        setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
+        break;
+      }
+      case '/fake/timeout': {
+        const n = events.filter(x => x.type === 'timeout').length;
+        const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };
+        events.push(e); event('MATCH', e, 'MATCH');
+        break;
+      }
+      // A storm of redraws: every ?ms= (50) for ?for= ms (10000), a cue changes (LOADBG and the whole STATE), an
+      // event changes (MATCH) and TIME goes out; ?keep=1-20 starts that lane again whenever it stops. ?for=0 ends it.
+      case '/fake/storm': {
+        clearInterval(storm);
+        const until = Date.now() + (q.for === undefined ? 10000 : +q.for), keep = q.keep;
+        let flip = false;
+        if (+q.for !== 0) storm = setInterval(() => {
+          if (Date.now() > until) { clearInterval(storm); return; }
+          flip = !flip;
+          const ln = channels[1].layers[10];
+          ln.background = { clip: flip ? 'pause/organ-loop' : 'intermission/warm-up-mix', seek: 0 };
+          event('LOADBG', { layer: '1-10', ...ln.background });
+          if (events[0]) { events[0].changed = flip; event('MATCH', events[0], 'MATCH'); }
+          if (keep) {
+            const [c, l] = keep.split('-'), k = channels[c].layers[l];
+            if (!k.foreground && !k.suspended) { if (!k.background) k.background = { clip: 'pause/breathe-instrumental', seek: 0 }; run({ topics: new Set(), seq: 0, send() {} }, ['PLAY', keep]); }
+          }
+          event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
+          for (const [a, t] of Object.entries(started)) event('TIME', { layer: a, position: Date.now() - t }, 'TIME');
+        }, +q.ms || 50);
+        break;
+      }
+      case '/fake/assist': {
+        const e = events.find(x => x.id === q.id) || [...events].reverse().find(x => x.type === 'goal');
+        e.details.assists.push(P(3, 'Kalle', 'Påhittad')); if (e.read) e.changed = true;
+        event('MATCH', e, 'MATCH'); break;
+      }
+    }
+    res.end('ok\n');
+    return;
+  }
+  let f = path.normalize(path.join(ROOT, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
+  if (!f.startsWith(ROOT)) { res.writeHead(403); res.end(); return; }
+  fs.readFile(f, (err, data) => {
+    if (err) { res.writeHead(404); res.end('not found'); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(data);
+  });
+});
+server.on('upgrade', (req, sock, head) => {
+  if (!/^\/(ovcp|rcp)\b/.test(req.url)) { sock.destroy(); return; }
+  if (PROXY) {
+    // Pass the upgrade through to the real server as it is.
+    const [h, p] = PROXY.split(':');
+    const up = net.connect(+p, h, () => {
+      up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n');
+      if (head && head.length) up.write(head);
+      sock.pipe(up); up.pipe(sock);
+    });
+    up.on('error', () => sock.destroy()); sock.on('error', () => up.destroy());
+    return;
+  }
+  if (Date.now() < refuseUntil) { sock.destroy(); return; }
+  if (silent()) { sock.on('error', () => {}); return; }   // a pulled cable: the upgrade hangs
+  upgrade(req, sock);
+});
+server.listen(PORT, () => console.log(`ovcp-web on http://127.0.0.1:${PORT}/ ${PROXY ? `(OVCP from ${PROXY})` : '(fake OVCP)'}`));
+// OVCP over TCP: one line at a time, as ovdj-engine's TCP port.
+if (TCP) {
+  net.createServer(sock => {
+    if (Date.now() < refuseUntil) { sock.destroy(); return; }
+    const c = { topics: new Set(), seq: 0, sock, send: text => { if (!sock.destroyed) sock.write(text); } };
+    clients.add(c);
+    let buf = '';
+    sock.on('data', d => {
+      buf += d.toString();
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); onLine(c, l.replace(/\r$/, '')); }
+    });
+    const gone = () => clients.delete(c);
+    sock.on('close', gone); sock.on('error', gone);
+  }).listen(+TCP, '127.0.0.1', () => console.log(`fake OVCP on tcp 127.0.0.1:${TCP}`));
+}

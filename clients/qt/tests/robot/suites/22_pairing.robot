@@ -9,8 +9,8 @@ Test Teardown     Screenshot If Failed
 *** Test Cases ***
 The PIN Pairs This Computer Once
     [Tags]    DC-92
-    Restart RCP Server As Another Computer
-    ${there}=    RCP Address
+    Restart OVCP Server As Another Computer
+    ${there}=    OVCP Address
     Go To Setup    server
     Type Into    server-url    ${there}
     Click    btn-connect
@@ -20,10 +20,10 @@ The PIN Pairs This Computer Once
     Take Screenshot    pair-asks
     # In-game says it too, and leads here
     Go To    in-game
-    Text Should Contain    rcp-offline    not paired
-    Text Should Be    rcp-conn    Not paired
+    Text Should Contain    ovcp-offline    not paired
+    Text Should Be    ovcp-conn    Not paired
     Take Screenshot    pair-ingame
-    Click    rcp-offline
+    Click    ovcp-offline
     Should Be Visible    pair-pin
     Type Into    pair-pin    000000
     Click    pair-go
@@ -36,13 +36,13 @@ The PIN Pairs This Computer Once
     Should Not Be Visible    pair-pin
     # it may do everything
     Go To    in-game
-    Click    rcp-announce
-    RCP Log Should Contain    DUCK
+    Click    ovcp-announce
+    OVCP Log Should Contain    DUCK
     # known at the next start of the app
     Stop Client
-    Start Client    --rcp-terminal
-    Text Should Be    rcp-conn    Connected
-    RCP Log Should Contain    TOKEN …
+    Start Client    --ovcp-terminal
+    Text Should Be    ovcp-conn    Connected
+    OVCP Log Should Contain    TOKEN …
 
 The PIN For Another Screen
     [Tags]    DC-93

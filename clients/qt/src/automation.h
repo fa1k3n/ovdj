@@ -12,10 +12,10 @@
 //                                      to the window with item N (the main window without it); with modifiers it goes
 //                                      through the window system, as a real key does, so shortcuts see it
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
-//   {"op":"state"}                     whether the client is connected to the RCP server; its RCP connection
-//                                      and the latest 200 messages the RCP terminal shows
-//   {"op":"settings"}                  skin, covers, rcp, deck
-//   {"op":"deck"}                      the Stream Deck: enabled, rcp, deck (plugged in), error, skin, brightness and
+//   {"op":"state"}                     whether the client is connected to the OVCP server; its OVCP connection
+//                                      and the latest 200 messages the OVCP terminal shows
+//   {"op":"settings"}                  skin, covers, ovcp, deck
+//   {"op":"deck"}                      the Stream Deck: enabled, ovcp, deck (plugged in), error, skin, brightness and
 //                                      keys (the 32 faces shown); with "key":K and "down":true|false it presses or
 //                                      lets go of key K as the deck would; with "png":DIR it writes each key's
 //                                      picture to DIR/key-NN.png
@@ -23,7 +23,7 @@
 //                                      "midi":[status,a,b] a message comes from it, with "plug":true|false it is put in or
 //                                      pulled out (the fake one only)
 //   {"op":"shot","path":F,"name":N}    saves a screenshot (of the window with item N)
-// Items are found in every window of the client: the main window first, then the others (the RCP terminal).
+// Items are found in every window of the client: the main window first, then the others (the OVCP terminal).
 //   {"op":"resize","w":W,"h":H}         the main window's size
 //   {"op":"quit"}
 
@@ -35,8 +35,8 @@
 class QQuickItem;
 class QQuickWindow;
 class Settings;
-class RcpClient;
-class RcpLogView;
+class OvcpClient;
+class OvcpLogView;
 class StreamDeck;
 class Controller;
 
@@ -48,8 +48,8 @@ public:
     quint16 port() const { return m_server.serverPort(); }
     /// When set, the state op tells the last web page the client would have opened.
     class Util *util = nullptr;
-    RcpClient *rcp = nullptr;
-    RcpLogView *rcpLog = nullptr;
+    OvcpClient *ovcp = nullptr;
+    OvcpLogView *ovcpLog = nullptr;
     StreamDeck *deck = nullptr;
     Controller *controller = nullptr;
 
