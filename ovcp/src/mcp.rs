@@ -949,7 +949,7 @@ fn documents_in(dirs: &str, home: &Path) -> Option<PathBuf> {
     let v = dirs.lines().find_map(|l| l.trim().strip_prefix("XDG_DOCUMENTS_DIR="))?.trim().trim_matches('"');
     match v.strip_prefix("$HOME") {
         Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
-        None => Some(PathBuf::from(v)).filter(|p| p.is_absolute()),
+        None => v.starts_with('/').then(|| v.into()),
     }
 }
 
