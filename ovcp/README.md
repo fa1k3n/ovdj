@@ -160,7 +160,8 @@ As in CasparCG, songs are files in one folder on the server, and the server inde
   quiet for 0.3 s, at most 1.5 s after the first change).
 - A removed file's clip leaves `CLS`, and lanes that hold it report it `"missing": true`; `PLAY` of it answers
   404 and it stays cued. A file with the same content under another name (now or later) is the same clip,
-  renamed: lanes follow it to the new name. Content means SHA-256 over the size and the first and
+  renamed: lanes follow it to the new name, and so does a session or a game type saved before, when it is loaded (#383). Their
+  files are not written again: the server keeps the old names (`"renamed"` in its state) until another file has one. Content means SHA-256 over the size and the first and
   last 64 KiB, so it is cheap on big files and network shares.
 - The sound edge finds a clip's file through the index (`MediaIndex::path`, its `Locate`).
 
@@ -840,7 +841,8 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 - `"match"` in the lane's JSON, and `101 BEATS {"layer":"1-60","match":"ON"}` when it changes, say which it will be: `ON`, or why not:
   `TEMPO`, `NO BEATS`, `SPOTIFY`. Null while one of the songs is not known.
 - `HANDOVER` has `"beat": true` and the real length of the crossfade in `mix`. It is told up to 0.4 s ahead (after `PLAY … THEN` up to a
-  beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`.
+  beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`. So does its `foreground` in the state until then. When an output that was
+  away comes back in that moment, the song begins at once, and `SEEK` says so.
 
 **One press, several lanes:** `LANE SET 1-60 WITH 1-40 2-10` makes `PLAY 1-60` start all three at the same moment.
 

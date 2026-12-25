@@ -249,7 +249,39 @@ pub struct State {
     pub check: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub uncovered: BTreeSet<String>,
+    /// What renamed files were called before, and are called now (#383).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub renamed: BTreeMap<String, String>,
     pub show: Show,
+}
+
+/// A point of each song under the name the song has now; what is there under it already stays.
+fn follow_points(points: &mut BTreeMap<String, u64>, core: &Core) {
+    let old: Vec<String> = points.keys().filter(|c| core.renamed(c).is_some()).cloned().collect();
+    for c in old {
+        let ms = points.remove(&c).expect("a point");
+        points.entry(core.renamed(&c).expect("renamed").clone()).or_insert(ms);
+    }
+}
+
+impl SavedCue {
+    /// The song by the name its file has now (#383).
+    pub(crate) fn follow(&mut self, core: &Core) {
+        if let Some(now) = core.renamed(&self.clip) {
+            self.clip.clone_from(now);
+        }
+    }
+}
+
+impl Show {
+    /// Its songs by the names their files have now (#383).
+    pub fn follow(&mut self, core: &Core) {
+        for l in self.lanes.values_mut().flat_map(|l| l.values_mut()) {
+            l.cued.iter_mut().chain(&mut l.waiting).chain(&mut l.played).for_each(|c| c.follow(core));
+            follow_points(&mut l.starts, core);
+            follow_points(&mut l.ends, core);
+        }
+    }
 }
 
 impl State {
@@ -1019,6 +1051,7 @@ mod tests {
             levels: BTreeMap::new(),
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
+            renamed: BTreeMap::new(),
             show: show(&c, &m),
         };
         let json = serde_json::to_string(&st).unwrap();
