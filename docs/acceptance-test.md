@@ -1031,6 +1031,8 @@ game on OVR, as A36.
    The team's song at once, with no question.
 8. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
    plays, or the team's when that player has none.
+9. In **Automation**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
+   with no question, as the other tests need it.
 
 ### A50. The sponsor report
 
