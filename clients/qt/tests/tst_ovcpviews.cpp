@@ -590,6 +590,11 @@ private slots:
         QVERIFY(gotCommand("MOVE 1-20 PLAN 2 3"));
         views->removeSong("1-20", 4);
         QVERIFY(gotCommand("CLEAR 1-20 4"));
+        // a song plays on 1-60: said before the question
+        QSignalSpy said(views, &OvcpViews::toast);
+        QVERIFY(views->newGameWaits());
+        QCOMPARE(said.last()[0].toString(), "Stop the music first: a new game starts only while nothing plays");
+        QVERIFY(!fake->commands().contains("SESSION RESTART"));
         views->newGame();
         QVERIFY(gotCommand("SESSION RESTART"));
     }

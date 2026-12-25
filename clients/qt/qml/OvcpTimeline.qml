@@ -50,10 +50,13 @@ Item {
         const f = sel && sel.addr === opened ? find(sel.addr, sel.place) : null
         return !f || (sel.kind === "join" && !f.before) || (sel.kind === "end" && !f.last) ? null : f
     }
-    function pick(addr, place, kind) {
+    // `join`: how it follows the one before from now on, when that was just changed
+    function pick(addr, place, kind, join) {
         player.open = addr; sel = { addr: addr, place: place, kind: kind }; forceActiveFocus()
-        // a transition or a fade-out is heard from a little before it
-        const f = find(addr, place), o = kind === "join" ? f && f.before : f && f.song
+        // a transition or a fade-out is heard from a little before it; a cut is only chosen, and the line stays (#355)
+        const f = find(addr, place)
+        if (kind === "join" && f && (join || f.song.join) === "cut") return
+        const o = kind === "join" ? f && f.before : f && f.song
         still = !!o && (kind === "join" || kind === "end") && inSight(addr, o.place)
         if (still) { const f = lanes.itemAt(pads.findIndex(x => x.addr === addr)).strip; f.kept = f.contentX + f.width }
         if (o && (kind === "join" || kind === "end"))
@@ -275,7 +278,7 @@ Item {
         landed.restart()
         if (h.kind === "tool") {
             OvcpViews.setJoin(g.addr, g.place, h.tool, h.sec)
-            pick(g.addr, g.place, "join")
+            pick(g.addr, g.place, "join", h.tool)
             dropped = sel // chosen again, and in sight, when it is there
         } else if (h.kind === "new")
             OvcpViews.insertSong(h.clip, g.addr, g.place, g.joined)

@@ -103,7 +103,7 @@ Item {
                                    Txt { anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: way.text; px: 12; color: Rink.mute }
                                    // the same again: the other way
                                    MouseArea { id: pick; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                               onClicked: { if (way.on) AppSettings.songDown = !AppSettings.songDown; else { AppSettings.songDown = way.modelData.is === "added"; AppSettings.songSort = way.modelData.is } v.touched() } }
+                                               onClicked: { if (way.on) AppSettings.songDown = !AppSettings.songDown; else { AppSettings.songDown = way.modelData.is === "added"; AppSettings.songSort = way.modelData.is } menu.close(); v.touched() } }
                                }
                            }
                        }

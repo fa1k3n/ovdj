@@ -399,7 +399,7 @@ Covers: DC-62, DC-71, DC-105, DC-126, DC-127, DC-132
 Needs: A13.
 
 1. Press **C** (the scissors) and click in the middle of a song. → It is two parts that follow each other. Press **V** for the hand.
-   Click the label **Cut** and press **Delete**. → It is one song again. Press **Ctrl+Z**. → It is cut again.
+   Click the label **Cut**. → It is chosen, and the line stays where it is. Press **Delete**. → It is one song again. Press **Ctrl+Z**. → It is cut again.
 2. Click in a song: the line is there. Move the scissors close to the line. → The line gets brighter, and the cut is on the line.
 3. Zoom with **Ctrl** and the wheel, with the slider and by a pinch on the touchpad. → What is under the pointer stays in place.
    Zoom out as far as it goes and click the small sign between two songs of a mix. → It is chosen, and says what it is.
@@ -460,7 +460,7 @@ Covers: DC-77, DC-78, RP-111
 Needs: the standard game.
 
 1. In **Media**, press the three view buttons over the list. → A plain list, a list with covers, a grid.
-2. Press the button beside **Filter** and sort by tempo. → The slowest first. Choose tempo again → the fastest first. Songs without a
+2. Press the button beside **Filter** and sort by tempo. → The menu closes; the slowest first. Open it and choose tempo again → the fastest first. Songs without a
    tempo come last.
 3. Look at the tempo of five songs you know. → They are right, not half or double.
 4. Press **Filter** and choose a style. → "6 of 15 songs". Add a tempo and a length.
@@ -489,7 +489,8 @@ Covers: DC-60, RP-103
 Needs: the standard game.
 
 1. Play and stop some songs, and set the score to 1–1.
-2. While a song plays, press **New game** in **Set list**, twice. → It says to stop the music first.
+2. Look in **Set list**, in **Covers** and in **Timeline**. → **New game** is at the bottom right in both. While a song plays, press it
+   once. → It says to stop the music first.
 3. Stop the music. Press **New game**. → "Click again: new game". Wait 5 seconds. → It is **New game** again. Nothing happened.
 4. Press it twice. → Every lane begins with its first song, and the score is 0–0.
 

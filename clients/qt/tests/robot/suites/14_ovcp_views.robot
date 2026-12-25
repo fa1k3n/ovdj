@@ -339,6 +339,13 @@ The Timeline Makes A Mix And Takes It Apart
     OVCP Log Should Contain    AUTO PLAN 2
     Text Should Be    tl-1-40-song-2-join    Cut
     Take Screenshot    planning-cut
+    # chosen, a cut leaves the line where it is (#355)
+    Click    tl-arrow
+    ${line}=    Get Property    tl-1-40-head    sec
+    Click    tl-1-40-song-2-join
+    Item Property Should Be    tl-1-40-head    sec    ${line}
+    Click    tl-1-40-song-2-way
+    Item Property Should Be    tl-1-40-head    sec    ${line}
     # near the line, the scissors cut on it: a click puts the line, a cut a few px beside it is on the line
     Click    tl-arrow
     Click    tl-1-40-song-2
@@ -1867,12 +1874,30 @@ The Pads Are Edited And Saved As A Preset
     Text Should Not Contain    gametype-now    unsaved changes
 
 New Game Clears The Played Marks
-    [Tags]    DC-38
+    [Documentation]    #355: it was in the covers only, and said to stop the music at the second press.
+    [Tags]    DC-60
+    [Teardown]    Click    plan-view-covers
     Go To    planning
+    FOR    ${view}    IN    covers    timeline
+        Click    plan-view-${view}
+        Should Be Visible    btn-newgame
+        Take Screenshot    newgame-${view}
+    END
+    # while music plays the first press says so, and asks nothing
+    OVCP Send    LOADBG 1-40 pause/organ-loop
+    OVCP Send    PLAY 1-40
+    Click    plan-view-covers
+    Text Should Be    plan-1-40-0    ▶ Organ Loop
+    Click    btn-newgame
+    Text Should Contain    toast    Stop the music first
+    Text Should Be    btn-newgame    New game
+    OVCP Send    STOP 1-40
+    Text Should Not Contain    plan-1-40-0    ▶
     Click    btn-newgame
     Text Should Be    btn-newgame    Click again: new game
     Click    btn-newgame
-    OVCP Log Should Contain    → SESSION
+    OVCP Log Should Contain    → SESSION RESTART
+    OVCP Send    CLEAR 1-40 PLAN 1
 
 The Song List Is Shown As A List, With Covers Or As A Grid, And Sorted
     [Tags]    DC-77
@@ -1881,9 +1906,11 @@ The Song List Is Shown As A List, With Covers Or As A Grid, And Sorted
     # each song has its style and tempo; what is not known is a line
     Click    media-sort
     Click    media-sort-tempo
+    Should Not Be Visible    media-sort-tempo
     Text Should Be    media-song-0    Organ Loop
     Text Should Be    media-song-0-facts    Organ · 96 BPM
     # the same again: the other way, and those without a tempo stay last
+    Click    media-sort
     Click    media-sort-tempo
     Text Should Be    media-song-0    Rock The Rink
     Text Should Be    media-song-0-facts    Rock · 142 BPM
