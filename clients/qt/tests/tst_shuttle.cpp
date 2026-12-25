@@ -179,8 +179,10 @@ private slots:
     void itIsHeardInTheHeadphonesOnly() {
         Desk d;
         QVERIFY(d.ready());
+        QSignalSpy answered(&d.client, &OvcpClient::received);
         d.shuttle.hear("goals/rock-the-rink", 12.34, "1-60");
         QTRY_COMPARE(d.server.got, QStringList{"PLAY PFL goals/rock-the-rink SEEK 12340 LENGTH 140 LANE 1-60"});
+        QTRY_VERIFY(std::any_of(answered.cbegin(), answered.cend(), [](const QVariantList &a) { return a[0].value<OvcpMessage>().head.contains("PLAY"); }));
         // one is asked for at a time, and then the newest
         d.server.got.clear();
         d.server.answers = false;
