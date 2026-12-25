@@ -464,6 +464,26 @@ bool OvcpGame::canHearJoin(const QString &addr, int place) const {
     return !hearJoinCommands(ear(), lane(addr), place, [this](const QString &c) { return m_client->clipLength(c); }).isEmpty();
 }
 
+bool OvcpGame::hearPiece(const QString &clip, qint64 ms, qint64 length, const QString &lane, std::function<void(const OvcpMessage &)> done) {
+    if (!m_up || clip.isEmpty() || !headphones().value("heard").toBool())
+        return false;
+    QString c = QString("PLAY %1 %2 SEEK %3 LENGTH %4").arg(ear(), OvcpLine::quote(clip)).arg(std::max<qint64>(0, ms)).arg(std::max<qint64>(1, length));
+    if (!lane.isEmpty() && lane != ear())
+        c += " LANE " + lane;
+    // no lane is listened to by it: its line is where the wheel has it
+    m_heardFrom.clear();
+    m_heardSongs = {clip};
+    sent << c;
+    return !m_client->request(c, std::move(done)).isEmpty();
+}
+
+void OvcpGame::stopPiece() {
+    if (ear().isEmpty())
+        return;
+    sent << "STOP " + ear();
+    m_client->request(sent.last());
+}
+
 void OvcpGame::stopHearing() {
     if (!ear().isEmpty())
         hearAll({"CLEAR " + ear()}, {}); // with what would have followed

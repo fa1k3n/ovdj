@@ -3,6 +3,7 @@
 #include "deckrender.h"
 #include "streamdeck.h"
 #include "controller.h"
+#include "shuttle.h"
 #include "util.h"
 
 #include "ovcpclient.h"
@@ -220,6 +221,18 @@ QJsonObject Automation::handle(const QJsonObject &req) {
                 lights[Controller::controlOf(m[0], m[1])] = m[2];
         return {{"ok", true}, {"enabled", controller->enabled()}, {"plugged", controller->plugged()}, {"learning", controller->learning()},
                 {"rows", QJsonArray::fromVariantList(controller->rows())}, {"lights", lights}};
+    }
+    if (op == "shuttle") {
+        if (!shuttle)
+            return fail("no shuttle");
+        auto *fake = qobject_cast<FakeShuttle *>(shuttle->device());
+        if ((req.contains("report") || req.contains("plug")) && !fake)
+            return fail("not a fake shuttle");
+        if (req.contains("plug"))
+            fake->plug(req.value("plug").toBool());
+        if (req.contains("report"))
+            fake->say(QByteArray::fromHex(req.value("report").toString().toLatin1()));
+        return {{"ok", true}, {"enabled", shuttle->enabled()}, {"plugged", shuttle->plugged()}, {"learning", shuttle->learning()}, {"position", shuttle->position()}};
     }
     if (op == "shot") {
         QQuickWindow *w = m_window;

@@ -171,6 +171,7 @@ install -Dm644 assets/ovdj.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/ap
 install -Dm644 assets/ovdj-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/ovdj-desktop.png
 install -Dm644 assets/ovdj-64.png %{buildroot}%{_datadir}/icons/hicolor/64x64/apps/ovdj-desktop.png
 install -Dm644 packaging/60-ovdj-streamdeck.rules %{buildroot}%{_udevrulesdir}/60-ovdj-streamdeck.rules
+install -Dm644 packaging/60-ovdj-shuttlepro.rules %{buildroot}%{_udevrulesdir}/60-ovdj-shuttlepro.rules
 desktop-file-validate %{buildroot}%{_datadir}/applications/ovdj-desktop.desktop
 %else
 mkdir -p %{buildroot}%{_datadir}/ovdj/kit
@@ -188,6 +189,7 @@ install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packagin
 %{_datadir}/applications/ovdj-desktop.desktop
 %{_datadir}/icons/hicolor/*/apps/ovdj-desktop.*
 %{_udevrulesdir}/60-ovdj-streamdeck.rules
+%{_udevrulesdir}/60-ovdj-shuttlepro.rules
 %else
 %files -n ovdj-kit
 %license LICENSE

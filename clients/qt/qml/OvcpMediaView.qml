@@ -26,7 +26,7 @@ Item {
     // the headphones, when there are any (#90): then never on a lane
     readonly property var phones: OvcpGame.headphones
     readonly property var ear: phones.lane ? ({ addr: phones.lane, preview: phones.clip, mixes: [] }) : lanes.find(l => l.addr === heard && l.preview) || lanes.find(l => !l.mixes.some(m => m.st === "p")) || lanes[0] || null
-    readonly property bool previewing: !!ear && !!ear.preview && ear.preview === picked
+    readonly property bool previewing: !!ear && !!ear.preview && ear.preview === picked && !wheeled
     // what plays for the arena (#138): the songs, and first the one chosen when Media opens, else the song they had last.
     // From then on Media follows the user: a song that starts moves the mark alone.
     readonly property var sounding: {
@@ -42,11 +42,13 @@ Item {
     function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched) list.show(i, true) }
     onFoundChanged: if (!touched) Qt.callLater(inSight)
     Component.onCompleted: { clip = sounding[0] || OvcpViews.mediaSong; opened = true; if (picked) OvcpViews.mediaSong = picked; Qt.callLater(inSight); Qt.callLater(v.forceActiveFocus) }
-    onPickedChanged: { if (opened && picked) OvcpViews.mediaSong = picked; line = -1; if (ear && ear.preview && ear.preview !== picked && heard) OvcpViews.stopPreview(heard) }
+    onPickedChanged: { if (opened && picked) OvcpViews.mediaSong = picked; line = -1; wheeled = false; if (ear && ear.preview && ear.preview !== picked && heard) OvcpViews.stopPreview(heard) }
     Component.onDestruction: { if (previewing) OvcpViews.stopPreview(ear.addr); OvcpViews.abClear() }
 
     // ---- the line: where Space plays from; −1: at the in point
     property real line: -1
+    // a ShuttlePRO has the line (#384): what is heard are pieces from where it is, and not a song that plays
+    property bool wheeled: false
     property int beat: 0
     Timer { interval: 40; repeat: true; running: v.previewing; onTriggered: v.beat++ }
     readonly property real head: (beat, OvcpGame.tick, previewing ? OvcpViews.playhead(ear.addr, picked) : -1)
@@ -65,8 +67,29 @@ Item {
         if (!ear || !picked) return
         if (length > 0 && from >= length - .1) from = own.in
         heard = ear.addr
+        wheeled = false
         watch = !out || from < out - .05 ? "wait" : ""
         OvcpViews.playFrom(ear.addr, picked, from)
+    }
+    function wind(sec, rolls) {
+        if (!song || length <= 0) return
+        const to = Math.max(0, Math.min(length - .1, at + sec))
+        if (previewing && !rolls) return put(to) // it plays on from there
+        if (previewing && !phones.lane) OvcpViews.stopPreview(ear.addr) // on a lane: the ring winds in the headphones alone
+        watch = ""; line = to; wheeled = true
+        wave.show(to)
+        Shuttle.hear(picked, to)
+    }
+    Connections {
+        target: Shuttle
+        function onJogged(steps) { v.wind(steps * .1, false) }
+        function onRolled(sec) { if (!overList.hovered) v.wind(sec, true) }
+    }
+    ShuttleScroll { list: list.grid; on: overList.hovered; onMoved: v.touched = true }
+    function shuttleKey(fn) {
+        if (!song) return true
+        if (fn === "in") setIn(at); else if (fn === "out") setOut(at); else player.jump(fn === "next" ? 1 : -1)
+        return true
     }
     function put(sec) { line = sec; if (previewing) listen(sec); wave.show(sec) }
     QtObject {
@@ -91,7 +114,7 @@ Item {
     }
     function space() { if (player.at) player.playPause() }
     property bool comparing: false
-    function abSwitch() { watch = ""; OvcpViews.abSwitch() }
+    function abSwitch() { watch = ""; wheeled = false; OvcpViews.abSwitch() }
 
     // ---- the points: In after Out takes Out away, and Out before In takes In away
     function setIn(sec) {
@@ -185,6 +208,7 @@ Item {
     // ---- the library
     Panel {
         id: shelf
+        HoverHandler { id: overList }
         width: v.narrow ? 270 : Math.max(300, Math.min(420, parent.width * .27)); height: parent.height
         SongList {
             id: list

@@ -50,7 +50,9 @@ qt_add_library(ovdj_desktop_core STATIC
     src/deckdevice.h src/deckdevice.cpp
     src/streamdeck.h src/streamdeck.cpp
     src/mididevice.h src/mididevice.cpp
-    src/controller.h src/controller.cpp)
+    src/controller.h src/controller.cpp
+    src/announcer.h src/announcer.cpp src/hid.h src/hid.cpp
+    src/shuttledevice.h src/shuttledevice.cpp src/shuttle.h src/shuttle.cpp)
 target_include_directories(ovdj_desktop_core PUBLIC src)
 # the names people see are written once, in the web screen's names.js (#254)
 set(NAMES_JS ${CMAKE_CURRENT_SOURCE_DIR}/../ovcp-web/names.js)
@@ -125,7 +127,7 @@ qt_add_qml_module(ovdj-desktop
         qml/OvcpLook.qml qml/OvcpIcon.qml qml/ovcpicons.js qml/splashart.js qml/OvcpPress.qml qml/OvcpCover.qml qml/OvcpPad.qml
         qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/ArrangeInGame.qml
         qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/HandOverPop.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/BusButton.qml qml/HoverTip.qml qml/OvcpMixerView.qml qml/MixerStrip.qml qml/BusAdd.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
-        qml/OvcpSettingsView.qml qml/AutomationView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
+        qml/OvcpSettingsView.qml qml/AutomationView.qml qml/AdminPanels.qml qml/ControllerPanels.qml qml/ShuttlePanels.qml qml/ShuttleScroll.qml qml/GameFormat.qml qml/GameTypeView.qml qml/GameTypePadRow.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/Tour.qml qml/tour.js
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml qml/LaneDialog.qml qml/LaneMenu.qml
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/OvcpEar.qml)

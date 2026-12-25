@@ -105,7 +105,7 @@ impl Watch {
             Audio::Stop { lane, .. } => {
                 self.voices.remove(lane);
             }
-            Audio::Pause { lane, fade } => {
+            Audio::Pause { lane, fade } | Audio::FadeOut { lane, fade } => {
                 if let Some(v) = self.voices.get_mut(lane) {
                     // it plays on while it fades; one that is silent stays where it is
                     let silent = v.holds.is_some_and(|h| h <= now);

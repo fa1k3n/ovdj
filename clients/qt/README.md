@@ -25,6 +25,15 @@ Setup › Controller (key `controller`, off by default) lets a class-compliant U
 
 A control is `note:CHANNEL:NUMBER`, `cc:CHANNEL:NUMBER` or `bend:CHANNEL`, with channels from 0. The functions are `a.` and `b.` with `play`, `pfl`, `level`, `then` (hand over) and `load` (adds the song chosen in Media), `browse` (a knob without ends: goes through the songs in Media), `ear.blend`, `ear.level`, `stop`, `stopnow`, `announce` and `pad:NAME`. A light is told by the same message as its button sends, 127 for on and 0 for off. Linux: the ALSA sequencer (`/dev/snd/seq`, open to whoever sits at the computer). Windows: winmm. `OVDJ_MIDI_DEVICE=fake` gives a controller in memory, for the tests.
 
+### The ShuttlePRO (#384)
+
+With the switch in Setup › ShuttlePRO on (key `shuttle`, off by default) the app uses a Contour ShuttlePRO v2 (USB 0b33:0030) through hidapi, as it does the Stream Deck; the udev rule `packaging/60-ovdj-shuttlepro.rules` lets the user open it, and keeps the desktop from taking it for a mouse. A report is five bytes: the ring (−7 to 7, signed), the jog (a counter that goes round at 256), one unused, and the 15 buttons, a bit each, the lowest first.
+
+- `src/shuttledevice.*`: the device, one in memory, and what the reports say (`ShuttleState`); `src/shuttle.*`: its buttons, and what is heard; `src/hid.*`: hidapi for two threads. The page with the song moves its line (`wind()` in `OvcpMediaView.qml` and `LanePlayer.qml`).
+- What is heard is `PLAY PFL clip SEEK ms LENGTH 140`, one piece at a time, every 80 to 100 ms: the engine plays them as any song in the headphones, and knows nothing of the wheel. At the song's own speed it plays on by itself, until the ring is let go (`STOP PFL`).
+- The buttons are kept as `{"FUNCTION": BUTTON}` in `shuttle-buttons`: `play`, `in`, `out`, `prev`, `next`, `announce`, `then` (hand over), `stop` and `pad:NAME`.
+- `OVDJ_SHUTTLE_DEVICE=fake` gives one in memory; the automation port's `shuttle` op says its reports.
+
 ### The Stream Deck (#81)
 
 With the Stream Deck switch on (Settings; key `deck`, off by default) the app drives a Stream Deck plugged into this computer itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`OvcpGame`), and its presses go out on the app's own OVCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-ovdj-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (keys `deck-skin` and `deck-brightness`; the first time, the old helper's `~/.config/ovdj-desktop/deck.json` is taken over). Announce on the deck takes the music to the In-game screen's level.

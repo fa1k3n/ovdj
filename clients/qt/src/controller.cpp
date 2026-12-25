@@ -46,7 +46,8 @@ qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 }
 
 Controller::Controller(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&MidiDevice::make), m_layout(layoutOf(settings->controllerLayout())) {
+    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&MidiDevice::make), m_layout(layoutOf(settings->controllerLayout())),
+      m_announce(game, settings) {
     connect(m_game, &OvcpGame::changed, this, &Controller::again);
     m_send.setSingleShot(true);
     m_send.setInterval(SendMs);
@@ -69,7 +70,7 @@ void Controller::setEnabled(bool on) {
         connect(m_device, &MidiDevice::connectedChanged, this, [this] {
             // pulled out with a button down: nothing is held any more
             if (!plugged())
-                announce(false);
+                m_announce.press(false);
             m_down.clear();
             m_faders.clear();
             m_lit.clear();
@@ -77,7 +78,7 @@ void Controller::setEnabled(bool on) {
         });
         m_ticker.start();
     } else {
-        announce(false);
+        m_announce.press(false);
         for (auto it = m_lit.cbegin(); it != m_lit.cend(); ++it)
             if (const QStringList c = it.key().split(':'); it.value() && c.size() == 3)
                 m_device->send((c[0] == "note" ? 0x90 : 0xb0) | c[1].toInt(), c[2].toInt(), 0);
@@ -340,7 +341,7 @@ int Controller::stepsOf(int b) {
 
 void Controller::press(const QString &fn, bool down) {
     if (fn == "announce")
-        return announce(down);
+        return m_announce.press(down);
     if (!down || !m_game->up())
         return;
     if (fn == "stop")
@@ -405,41 +406,6 @@ void Controller::flush() {
     m_send.start();
 }
 
-void Controller::announce(bool down) {
-    if (down) {
-        if (!m_game->up())
-            return;
-        if (m_settings->deckAnnounce() != "hold" && !m_game->talkReady())
-            return m_game->announcePress();
-        m_announcing = true;
-        m_bringBack = false;
-        // with a microphone the server lowers the music for as long as it is talked into (#158)
-        m_talks = m_game->talk(true);
-        if (!m_talks) {
-            m_game->setAnnounceHeld(true);
-            m_game->duckHeld(true);
-        }
-        return;
-    }
-    if (!std::exchange(m_announcing, false))
-        return;
-    if (std::exchange(m_talks, false)) {
-        m_game->talk(false);
-        return;
-    }
-    m_game->setAnnounceHeld(false);
-    m_bringBack = true;
-    bringBack();
-}
-
-void Controller::bringBack() {
-    // let go while the server was away: the music comes back up when it is there again
-    if (m_bringBack && m_game->up()) {
-        m_bringBack = false;
-        m_game->duckHeld(false);
-    }
-}
-
 // ---------- its lights ----------
 
 void Controller::lights() {
@@ -460,7 +426,7 @@ void Controller::lights() {
 }
 
 void Controller::again() {
-    bringBack();
+    m_announce.bringBack();
     lights();
     emit changed();
 }

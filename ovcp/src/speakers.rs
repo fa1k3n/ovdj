@@ -2029,6 +2029,8 @@ mod tests {
             duck: Move::at(1.0),
             master: Move::at(1.0),
             song: Move::at(1.0),
+            rise: (Move::at(1.0), Shape::Smooth),
+            turned: false,
         }
     }
 

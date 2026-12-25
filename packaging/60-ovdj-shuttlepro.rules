@@ -1,0 +1,5 @@
+# OV DJ Desktop: let the logged-in user's ovdj-desktop use a Contour ShuttlePRO v2 (#384, requirements/02-dc-desktop-client.md, DC-134).
+# uaccess gives the user at the seat access to the device, without root.
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b33", ATTRS{idProduct}=="0030", TAG+="uaccess"
+# The kernel takes it for a mouse as well: the desktop would scroll and click whatever is under the pointer.
+SUBSYSTEM=="input", ATTRS{idVendor}=="0b33", ATTRS{idProduct}=="0030", ENV{LIBINPUT_IGNORE_DEVICE}="1"

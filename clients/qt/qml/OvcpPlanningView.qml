@@ -116,6 +116,20 @@ Item {
     LanePlayer { id: deck; pads: v.pads; onMoved: if (!v.byTime) v.show() }
     // in the covers, when a lane plays for the arena (or is paused), Space is that one's press: what we listen to would cover it
     function space() { if (!byTime && !OvcpGame.listening && pads.some(l => l.sounds)) OvcpGame.space(); else deck.playPause() }
+    // a ShuttlePRO (#384): in the timeline it winds the chosen lane, in the covers its ring scrolls
+    Connections {
+        target: Shuttle
+        function onJogged(steps) { if (v.byTime && v.free) deck.wind(steps * (deck.live ? 1 : .1), false) }
+        function onRolled(sec) { if (v.byTime && v.free) deck.wind(sec, true) }
+        function onRested() { deck.unwind(false) }
+        function onPositionChanged() { if (!Shuttle.position) deck.unwind(true) }
+    }
+    ShuttleScroll { list: rows; on: !v.byTime && v.free }
+    function shuttleKey(fn) {
+        if (fn !== "next" && fn !== "prev") return false
+        if (v.free) deck.jump(fn === "next" ? 1 : -1)
+        return true
+    }
     function choose(addr) { deck.open = addr; forceActiveFocus() }
     // the frame the line is in, in sight
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
