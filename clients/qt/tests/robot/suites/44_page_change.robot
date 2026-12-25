@@ -47,6 +47,15 @@ A Page Left Rests, And Is As New When It Is Opened
     Go To    sessions
     Text Should Be    team-home-name    ${EMPTY}
 
+What Was Searched For Is Gone When The Page Is Opened Again
+    [Tags]    DC-153
+    Go To    tracks
+    Type Into    media-search    nothing is called this
+    Text Should Be    media-tip    Nothing found.
+    Go To    mixer
+    Go To    tracks
+    Text Should Be    media-search    ${EMPTY}
+
 What Is Open Over In-game Is Closed When It Is Left
     [Tags]    DC-153
     Go To    in-game
