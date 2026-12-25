@@ -81,7 +81,7 @@ def agree(web, other):
                     st, name = look["pads"][a]
                     if state(l) and st != state(l):
                         wrong = ("pad state", f"{a} is {st} on the page, and {state(l)} in the engine: {json.dumps(l)[:600]}")
-                    if " ".join(name.split()) != " ".join(l["name"].split()) and l["name"].strip():
+                    if " ".join(name.split()) != " ".join(l["name"].replace("\0", "").split()) and l["name"].strip():  # #363: a NUL is taken into a name
                         wrong = ("pad name", f"{a} is {name!r} on the page, {l['name']!r} in the engine")
         if wrong is None:
             return
