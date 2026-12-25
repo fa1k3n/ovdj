@@ -106,6 +106,23 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
   `spotify:` clip's length) are jobs of the Spotify edge, beside the commands too, with the same 8 s limit (then
   `503`). The OVR poller has its own task and never runs on a connection.
 
+## Refusals say why
+
+A refusal is a code, the command's name and `ERROR` (`FAILED` from 500 on), and then the reason in words (#372):
+
+```
+> LANE REMOVE 1-20
+< 403 LANE ERROR Break music is playing, paused or covered: stop it first
+```
+
+- The code is what a program goes by; the words are for people and may change. After `MESSAGES IDS` they are a message with an
+  ID, which a screen shows in its own language. A few refusals that no person meets have the code alone.
+- A command that is refused has changed nothing.
+- The reply is one line also when the command had a line break in it, and it has its `RES` number also when the line had an open quote.
+- `MIX` is 0 to 60 000 ms everywhere, as in a game type. In a name, a control character is a blank, and a character
+  that cannot be seen is left out.
+- A `.ovcp` session file may leave the reason out: `< 403 LANE ERROR` is that refusal whatever it says.
+
 ## Operator safety
 
 - A covered song plays on while it fades out, and goes on from where it fell silent: that is the `position` in `SUSPEND`, and

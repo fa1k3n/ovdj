@@ -520,8 +520,7 @@ pub fn fingerprint(show: &Show) -> String {
 
 /// Session names: 1 to 60 characters with a letter or digit, trimmed.
 pub fn check_name(name: &str) -> Option<String> {
-    let n = name.trim();
-    if n.chars().count() > 60 || slug(n).is_empty() { None } else { Some(n.to_string()) }
+    crate::line::name_ok(name).filter(|n| !slug(n).is_empty())
 }
 
 /// A file name from a session name: lower-case letters and digits, the rest as single dashes.
