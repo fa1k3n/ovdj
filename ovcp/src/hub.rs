@@ -447,6 +447,9 @@ impl Hub {
         self.game.formats = st.formats.clone();
         self.core.points = st.points;
         (self.core.check, self.core.uncovered) = (st.check, st.uncovered);
+        for (old, now) in st.renamed {
+            self.core.renamed.entry(old).or_insert(now);
+        }
         audio.extend(state::apply_gains(&mut self.core, &st.gains));
         audio.extend(state::apply_levels(&mut self.core, st.levels));
         audio.extend(state::apply_show(&mut self.core, &st.show));
@@ -529,6 +532,7 @@ impl Hub {
             levels: self.core.levels.clone(),
             check: self.core.check.clone(),
             uncovered: self.core.uncovered.clone(),
+            renamed: self.core.renamed.clone(),
             show: self.show(),
         };
         serde_json::to_string_pretty(&st).expect("the state as JSON")
@@ -1157,6 +1161,7 @@ impl Hub {
                         return Err(500);
                     }
                 };
+                file.show.follow(&self.core); // which is no change to save
                 let base = state::fingerprint(&file.show);
                 if fresh {
                     // A new game with this session's music: Played cleared, the match from 0–0.
@@ -1256,9 +1261,9 @@ impl Hub {
                 let gt = gametype::GameType { automation: self.automation.saved(), ..gametype::from_core(&self.core, &name) };
                 Ok(gametype::to_json(&gt))
             }
-            GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?, spotify_on),
+            GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?.follow(&self.core), spotify_on),
             GameTypeOp::Load(json) => {
-                let gt = gametype::parse(&json).map_err(bad)?;
+                let gt = gametype::parse(&json).map_err(bad)?.follow(&self.core);
                 let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
                 fx.audio.extend(loaded.audio);
                 if !loaded.marked.is_empty() {
@@ -2858,6 +2863,65 @@ mod tests {
         assert_eq!(out.lines, [(id, "RES 7 202 LOADBG OK".to_string())]);
         assert_eq!(lines(&h.line(id, &load, 40)), ["RES 7 202 LOADBG OK"]);
         assert_eq!(h.core.channels[&1].lanes[&60].entries(), 1);
+    }
+
+    /// Requirements: RP-41 (#383): somebody tidies the music folder between two games.
+    #[test]
+    fn a_session_and_a_game_type_saved_before_follow_a_renamed_file() {
+        let disk = MemStore::default();
+        let info = |ms| ClipInfo { length: ms, ..Default::default() };
+        let start = |clips: &[&str]| {
+            let mut core = crate::script::standard();
+            clips.iter().for_each(|c| drop(core.media.insert(c.to_string(), info(100_000))));
+            let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
+            let id = h.connect();
+            (h, id)
+        };
+        let renamed = |from: &str, to: &str| MediaChange {
+            added: vec![(to.into(), info(100_000))],
+            renamed: vec![(from.into(), to.into())],
+            ..Default::default()
+        };
+        let songs = |h: &Hub| {
+            let l = h.core.info(Some(Addr { channel: 1, layer: Some(60) }), 0).unwrap();
+            (
+                l["background"]["clip"].clone(),
+                l["background"].get("missing").is_some(),
+                l["waiting"][0]["clip"].clone(),
+                l["starts"].clone(),
+                l["ends"].clone(),
+            )
+        };
+        let (mut h, id) = start(&["goals/a", "goals/b"]);
+        for l in ["LOADBG 1-60 goals/a SEEK 500", "ENDPOINT 1-60 goals/a 9000", "LOADBG 1-60 goals/b", "SESSION SAVE s"] {
+            assert!(lines(&h.line(id, l, 0))[0].starts_with("202 "), "{l}");
+        }
+        let game_type = h.line(id, "GAMETYPE GET", 0).lines[1].1.clone();
+        // renamed twice, with a restart between
+        h.media(&renamed("goals/a", "goals/x"), 0);
+        let (mut h, id) = start(&["goals/x", "goals/b"]);
+        h.restore(serde_json::from_str(&disk.state().unwrap()).unwrap());
+        h.media(&renamed("goals/x", "goals/moved a"), 0);
+        let now = (json!("goals/moved a"), false, json!("goals/b"), json!({"goals/moved a": 500}), json!({"goals/moved a": 9_000}));
+        for load in ["SESSION LOAD s".to_string(), format!("GAMETYPE LOAD {game_type}")] {
+            h.line(id, "SESSION NEW", 0);
+            assert!(lines(&h.line(id, &load, 0))[0].starts_with("20"), "{load}");
+            assert_eq!(songs(&h), now, "{load}");
+            if load.starts_with("SESSION") {
+                assert_eq!(h.session_json(), json!({"name": "s", "modified": false}), "nothing to save");
+            }
+        }
+        let checked: Value = serde_json::from_str(&h.line(id, &format!("GAMETYPE CHECK {game_type}"), 0).lines[1].1).unwrap();
+        assert_eq!(checked["missing"], json!([]));
+        // Another file has the old name now: that is the one that is meant.
+        h.media(&MediaChange { added: vec![("goals/a".into(), info(50_000))], ..Default::default() }, 0);
+        h.line(id, "SESSION LOAD s", 0);
+        assert_eq!(songs(&h).0, "goals/a");
+        // Back to the name it had: nothing is left of the way there.
+        h.media(&MediaChange { removed: vec!["goals/a".into()], ..Default::default() }, 0);
+        h.media(&renamed("goals/moved a", "goals/a"), 0);
+        assert_eq!(h.core.renamed.get("goals/a"), None);
+        assert_eq!(h.core.renamed.get("goals/x").map(String::as_str), Some("goals/a"));
     }
 
     /// Requirements: RP-64 (#160): a file that is not here is missing after a restart too, until it turns up.

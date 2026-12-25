@@ -864,6 +864,9 @@ pub struct Core {
     /// Clips whose file went away. Lanes keep them, reported missing, until the file comes back or turns up
     /// under another name.
     pub missing: BTreeSet<String>,
+    /// What renamed files were called before, and what they are called now (#383): a session or a game type saved before has
+    /// the old name.
+    pub renamed: BTreeMap<String, String>,
     /// Until when a song that ended is heard, the last of them.
     fading: u64,
     /// The one Spotify cue held ready (only one Spotify track can sound at a time).
@@ -972,6 +975,7 @@ impl Core {
             remotes: BTreeMap::new(),
             there: None,
             missing: BTreeSet::new(),
+            renamed: BTreeMap::new(),
             hot: None,
             fading: 0,
             talk: None,
@@ -4008,6 +4012,7 @@ impl Core {
             touched.insert(new.clone());
         }
         for (clip, info) in &ch.added {
+            self.renamed.remove(clip); // a file has that name now
             let new = self.media.insert(clip.clone(), info.clone()).is_none();
             if self.missing.remove(clip) || new {
                 touched.insert(clip.clone());
@@ -4041,6 +4046,9 @@ impl Core {
         if let Some(info) = self.media.remove(old) {
             self.media.insert(new.into(), info);
         }
+        self.renamed.values_mut().filter(|n| *n == old).for_each(|n| *n = new.into());
+        self.renamed.insert(old.into(), new.into());
+        self.renamed.remove(new);
         if let Some(g) = self.gains.remove(old) {
             self.gains.insert(new.into(), g);
         }
@@ -4077,6 +4085,11 @@ impl Core {
                 l.ends.insert(new.into(), ms);
             }
         }
+    }
+
+    /// What the song saved as `clip` is called now, when its file was renamed since and no other has the name.
+    pub fn renamed(&self, clip: &str) -> Option<&String> {
+        self.renamed.get(clip).filter(|_| !self.media.contains_key(clip))
     }
 
     /// A file is gone: the clip leaves the index (CLS, CINF), and lanes that hold it report it missing. Playing

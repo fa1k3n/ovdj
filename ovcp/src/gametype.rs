@@ -694,6 +694,15 @@ fn found(core: &Core, clip: &str, spotify_on: bool) -> bool {
         || if is_spotify(clip) { spotify_on } else { core.reading.is_some() && !core.missing.contains(clip) }
 }
 
+impl GameType {
+    /// Its songs by the names their files have now (#383).
+    pub fn follow(mut self, core: &Core) -> GameType {
+        self.lanes.iter_mut().flat_map(|l| &mut l.clips).for_each(|(c, _)| c.follow(core));
+        self.songs = self.songs.into_iter().map(|(c, s)| (core.renamed(&c).cloned().unwrap_or(c), s)).collect();
+        self
+    }
+}
+
 fn missing_json(core: &Core, gt: &GameType, lanes: &[GtLane], spotify_on: bool) -> Vec<Value> {
     lanes
         .iter()
