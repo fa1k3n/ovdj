@@ -234,6 +234,8 @@ public:
     Q_INVOKABLE void stopPreview(const QString &addr);
     /// A song as it is written for the operator: the artist and the name.
     Q_INVOKABLE QString songTitle(const QString &clip) const;
+    /// The song can be played: a file that is there, or a streaming track. While the songs are not read yet none is missing.
+    Q_INVOKABLE bool hasSong(const QString &clip) const;
     // ---- A/B (#90)
     QVariantMap ab() const;
     /// Sets side "a" or "b".

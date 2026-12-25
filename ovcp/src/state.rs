@@ -284,6 +284,9 @@ impl Show {
             follow_points(&mut l.starts, core);
             follow_points(&mut l.ends, core);
         }
+        self.automation.iter_mut().for_each(|a| {
+            a.follow(|c| core.renamed(c));
+        });
     }
 }
 
@@ -343,7 +346,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
     let mut cued = l.bg.as_ref().map(cue);
     let mut waiting: Vec<SavedCue> = l.waiting.iter().map(cue).collect();
     // A preview leaves the lane as it was (#77): it is not cued again.
-    if let Some(fg) = l.fg.as_ref().filter(|f| !f.preview) {
+    if let Some(fg) = l.fg.as_ref().filter(|f| !f.preview && !f.once) {
         if let Some(c) = cued.take() {
             waiting.insert(0, c);
         }
@@ -994,7 +997,11 @@ mod tests {
         };
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
-        c.apply(&Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, preview: false, shape: None }, 0).unwrap();
+        c.apply(
+            &Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, preview: false, once: false, shape: None },
+            0,
+        )
+        .unwrap();
         c.apply(&load(20, "goals/b", None), 0).unwrap();
         c.apply(
             &Command::Lane(LaneOp::Set {

@@ -4025,6 +4025,37 @@
     </message>
 </context>
 <context>
+    <name>PlayersList</name>
+    <message>
+        <source>%1: not found, the team's plays</source>
+        <translation>%1: finns inte, lagets låt spelas</translation>
+    </message>
+    <message>
+        <source>Another song…</source>
+        <translation>En annan låt…</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Nummer</translation>
+    </message>
+    <message>
+        <source>Choose a song…</source>
+        <translation>Välj en låt…</translation>
+    </message>
+    <message>
+        <source>Goal song for %1 %2</source>
+        <translation>Mållåt för %1 %2</translation>
+    </message>
+    <message>
+        <source>Goal song for number %1</source>
+        <translation>Mållåt för nummer %1</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+</context>
+<context>
     <name>Shuttle</name>
     <message>
         <source>Play and stop, as Space</source>
@@ -4765,6 +4796,17 @@
     <message>
         <source>It is this one</source>
         <translation>Det är den här</translation>
+    </message>
+</context>
+<context>
+    <name>WhoScored</name>
+    <message>
+        <source>%1: who scored?</source>
+        <translation>%1: vem gjorde målet?</translation>
+    </message>
+    <message>
+        <source>The team's song</source>
+        <translation>Lagets låt</translation>
     </message>
 </context>
 <context>

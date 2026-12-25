@@ -267,7 +267,7 @@ impl Watch {
             "PLAY" => {
                 self.again.push((channel.clone(), n.to_string(), "background"));
                 let mut f = json!({"clip": b["clip"], "length": b["length"], "paused": false});
-                for k in ["alongside", "preview"] {
+                for k in ["alongside", "preview", "once"] {
                     if b[k] == true {
                         f[k] = true.into();
                     }
@@ -429,7 +429,7 @@ fn silent(outputs: &Value) -> bool {
 }
 
 /// What a restart keeps (RP-33): every lane's settings and songs, the mixer, the songs' points and levels. The songs of a
-/// lane are sorted: the one that played is cued again, so their order is not the same. One only tried (`PREVIEW`) is no song of it.
+/// lane are sorted: the one that played is cued again, so their order is not the same. One only tried (`PREVIEW`), or played `ONCE`, is no song of it.
 pub fn kept(hub: &Hub) -> Value {
     let mut is = hub.core.info(None, 0).expect("the state");
     for ch in is["channels"].as_object_mut().into_iter().flat_map(|o| o.values_mut()) {
@@ -440,7 +440,7 @@ pub fn kept(hub: &Hub) -> Value {
             let mut songs: Vec<String> = ["foreground", "suspended", "background"]
                 .iter()
                 .map(|k| &l[*k])
-                .filter(|s| !s.is_null() && s["preview"] != true)
+                .filter(|s| !s.is_null() && s["preview"] != true && s["once"] != true)
                 .chain(["waiting", "played"].iter().flat_map(|k| l[*k].as_array().into_iter().flatten()))
                 .map(|s| s["clip"].to_string())
                 .collect();
@@ -501,7 +501,7 @@ fn plain(l: &Value) -> Value {
         }
     }
     for k in ["foreground", "suspended"] {
-        p[k] = only(&l[k], &["clip", "length", "paused", "alongside", "preview"]);
+        p[k] = only(&l[k], &["clip", "length", "paused", "alongside", "preview", "once"]);
     }
     let mut b = l["background"].clone();
     for k in ["seq", "rev", "layer", "length"] {

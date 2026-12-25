@@ -110,6 +110,17 @@ Window {
         onLoaded: item.forceActiveFocus()
     }
 
+    // a goal shortcut asks who scored (#402), whatever page is shown; the keys are its own as long
+    WhoScored {
+        id: whoScored
+        anchors.fill: parent; z: 150
+        property Item had: null
+        onVisibleChanged: {
+            if (visible) { had = win.activeFocusItem; forceActiveFocus() }
+            else if (activeFocus || !win.activeFocusItem) { if (had && had.visible) had.forceActiveFocus(); else if (win.view === "in-game" && ovcpScreen.item) ovcpScreen.item.forceActiveFocus(); else root.forceActiveFocus() }
+        }
+    }
+
     // while the headphones button is on (#215): over every view, and it takes no press
     Rectangle {
         objectName: "listening-tint"

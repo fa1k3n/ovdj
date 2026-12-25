@@ -1257,6 +1257,10 @@ bool OvcpViews::add(const QString &addr, const QString &text) {
 }
 
 
+bool OvcpViews::hasSong(const QString &clip) const {
+    return clip.startsWith("spotify:") || m_client->clips().isEmpty() || m_client->clips().contains(clip) || m_client->venueClips().contains(clip);
+}
+
 QVariantList OvcpViews::findSongs(const QString &text, int most) const {
     const QStringList words = plain(text).split(' ', Qt::SkipEmptyParts);
     QVariantList out;

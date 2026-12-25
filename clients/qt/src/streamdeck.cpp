@@ -350,8 +350,15 @@ void StreamDeck::key(int key, bool down) {
             m_listened = true;
             m_game->hearPad(pad);
         }
-    } else if (down)
-        send(Deck::action(v, at), v.fn(at) == "commands" ? at : -1);
+    } else if (down) {
+        const QStringList does = Deck::action(v, at);
+        // a goal shortcut may ask who scored first (#402), on the screen
+        const QString play = does.size() == 1 && does[0].startsWith("PLAY ") && does[0].count(' ') == 1 ? does[0].mid(5) : QString();
+        if (v.fn(at) == "commands" || play.isEmpty() || !m_game->askScorer(play)) {
+            m_game->dropAsking();
+            send(does, v.fn(at) == "commands" ? at : -1);
+        }
+    }
     draw();
 }
 
@@ -398,14 +405,15 @@ void StreamDeck::bringBack() {
 void StreamDeck::send(const QStringList &commands, int key) {
     if (key >= 0)
         m_failed.remove(key);
+    const int press = key >= 0 ? ++m_presses[key] : 0;
     for (const QString &c : commands)
-        m_ovcp->request(c, [self = QPointer<StreamDeck>(this), c, key](const OvcpMessage &m) {
+        m_ovcp->request(c, [self = QPointer<StreamDeck>(this), c, key, press](const OvcpMessage &m) {
             if (m.ok())
                 return;
             // the server said no: a key of one's own says so for a moment, with the first error; the others show the
             // state as it is
             qWarning("Stream Deck: %s: %s", qPrintable(c), qPrintable(m.head));
-            if (self && key >= 0 && !self->m_failed.contains(key)) {
+            if (self && key >= 0 && self->m_presses.value(key) == press && !self->m_failed.contains(key)) {
                 Failed &f = self->m_failed[key];
                 f.said = tr("Error %1").arg(m.code);
                 f.since.start();

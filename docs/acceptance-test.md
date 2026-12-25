@@ -1012,6 +1012,26 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
    intermission music takes over.
 9. Press each line and then **Remove**. → The list is as it was before.
 
+### A49. A goal song for each player
+
+Covers: DC-137, DC-138, RP-173, RP-174
+Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 7 and 8 a
+game on OVR, as A36.
+
+1. In **Automation**, press **+ Add** and **Choose** at **Goal song at a goal**. Press **Home goal** under Home goal, then **Add it**.
+2. Under **Home players with a song of their own**, write `17` and press **Choose a song…**. Pick the song with points. Do the same with `1`
+   and the other song. → Two lines, with number and song.
+3. Go to **In-game** and press **Home goal**. → "Home goal: who scored?" with 1 and 17. Press **17**. → That song plays, from its in point
+   to its out point. Press **Stop music**.
+4. Press **Home goal** and wait. → After a second the team's song plays. Stop it.
+5. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
+6. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
+   The list in **Automation** is as it was.
+7. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
+   The team's song at once, with no question.
+8. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
+   plays, or the team's when that player has none.
+
 ### A50. The sponsor report
 
 Covers: DC-139, DC-140, RP-175, RP-176
@@ -1943,6 +1963,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A46 | In Swedish and in English | laptop | |
 | A47 | The mixer | laptop; a second screen for step 6 | |
 | A48 | Automation | laptop; a game on OVR for step 8 | |
+| A49 | A goal song for each player | laptop; a game on OVR for steps 7 and 8 | |
 | A50 | The sponsor report | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |

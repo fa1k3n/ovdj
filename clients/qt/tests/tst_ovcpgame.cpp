@@ -198,6 +198,58 @@ private slots:
         QVERIFY(gotCommand("PAUSE 1-60"));
     }
 
+    /// Requirements: DC-138. A goal shortcut asks who scored, when players have songs and OVR does not tell.
+    void aGoalShortcutAsksWhoScored() {
+        const auto count = [&](const QString &c) { return fake->commands().count(c); };
+        const auto list = [&](bool on) {
+            fake->push("AUTOMATION", QString(R"({"instances":[{"id":1,"script":"goal-song","on":%1,"params":{"away":"1-50","away_players":[{"number":17,"clip":"sfx/air horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})").arg(on ? "true" : "false"));
+            return QTest::qWaitFor([&] { return !client->state()["automation"].toArray().isEmpty() && client->state()["automation"].toArray().first().toObject()["on"].toBool() == on; }, 2000);
+        };
+        QVERIFY(list(true));
+        // OVR tells: the press plays the team's at once
+        QVERIFY(!game->askScorer("1-50"));
+        fake->push("OVR", R"({"on":false,"game":"1195846","polling":false,"connected":false})");
+        QTRY_VERIFY(!game->sheet().value("show").toBool());
+        QVERIFY(game->askScorer("1-50"));
+        QVariantList who = game->asking()["players"].toList();
+        QCOMPARE(who.size(), 2);
+        QCOMPARE(who[0].toMap()["number"].toInt(), 1); // in the order of their numbers
+        QCOMPARE(who[1].toMap()["title"].toString(), "Air Horn");
+        // the player's song, once
+        game->scorer(17);
+        QVERIFY(game->asking().isEmpty());
+        QVERIFY(gotCommand("PLAY 1-50 \"sfx/air horn\" ONCE"));
+        // nobody is chosen: the team's, after a second
+        game->tapPad("1-50");
+        QCOMPARE(game->asking()["addr"].toString(), "1-50");
+        QTest::qWait(500);
+        QCOMPARE(count("PLAY 1-50"), 0);
+        QVERIFY(gotCommand("PLAY 1-50", 1500));
+        // a second press: at once
+        game->tapPad("1-50");
+        game->tapPad("1-50");
+        QTRY_COMPARE_WITH_TIMEOUT(count("PLAY 1-50"), 2, 400);
+        // somebody types: more time, and then the player it has come to
+        game->tapPad("1-50");
+        game->holdAsking(1);
+        QTest::qWait(1300);
+        QCOMPARE(count("PLAY 1-50"), 2);
+        QTRY_VERIFY_WITH_TIMEOUT(fake->commands().contains("PLAY 1-50 goals/rock-the-rink ONCE"), 2500);
+        // another shortcut, or a stop, is what is wanted: nothing comes after it
+        game->tapPad("1-50");
+        game->tapPad("1-20");
+        QVERIFY(gotCommand("PLAY 1-20"));
+        game->tapPad("1-50");
+        game->stopMusic();
+        QVERIFY(game->asking().isEmpty());
+        QTest::qWait(1200);
+        QCOMPARE(count("PLAY 1-50"), 2);
+        // switched off, it asks nothing
+        QVERIFY(list(false));
+        QVERIFY(!game->askScorer("1-50"));
+        QVERIFY(!game->askScorer("1-20"));
+    }
+
     /// #266: a stopped song keeps its shortcut until it has faded out; a press then starts the next song.
     void aStoppedSongIsShownUntilItHasFadedOut() {
         const auto pad = [&] { return game->pads()->byKey("pad:1-60"); };

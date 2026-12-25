@@ -34,6 +34,8 @@ class OvcpGame : public QObject {
     Q_PROPERTY(KeyedModel *lineup READ lineup CONSTANT)
     Q_PROPERTY(int slotCount READ slotCount NOTIFY changed)
     Q_PROPERTY(QVariantMap now READ now NOTIFY ticked)
+    /// "Who scored?" (#402), while it is asked: {addr, name, color, icon, wait (ms until the team's song plays by itself), players: [{number, name, title}]}.
+    Q_PROPERTY(QVariantMap asking READ asking NOTIFY askingChanged)
     Q_PROPERTY(QVariantMap score READ score NOTIFY ticked)
     Q_PROPERTY(QStringList arenaChannels READ arenaChannels NOTIFY changed)
     Q_PROPERTY(QVariantMap announce READ announce NOTIFY changed)
@@ -168,6 +170,18 @@ public:
 
     // ---- presses ----
     Q_INVOKABLE void tapPad(const QString &addr);
+    QVariantMap asking() const { return m_asking; }
+    /// A press of this lane asks who scored first: it is a team's goal lane, players of the team have songs, and OVR does not tell. A
+    /// second press meanwhile plays the team's song at once. False: the press is as any other.
+    bool askScorer(const QString &addr);
+    /// The answer: that player's song, or the team's (-1).
+    Q_INVOKABLE void scorer(int number);
+    /// Somebody is answering: there is more time, and then it is this player's, or the team's (-1).
+    Q_INVOKABLE void holdAsking(int number = -1);
+    /// Nothing is played for it.
+    Q_INVOKABLE void dropAsking();
+    /// A player's name from the line-up of the game that is followed; it is shown and never saved (RP-50).
+    Q_INVOKABLE QString playerName(const QString &side, int number) const;
     Q_INVOKABLE void announcePress();
     /// The microphone (#158): Announce is held then, not tapped. No talker, or not ready: Announce only lowers the music.
     class Talker {
@@ -277,6 +291,7 @@ signals:
     void toast(const QString &text);
     /// A press the server refused: the element shakes red.
     void refused(const QString &key);
+    void askingChanged();
 
 private:
     using Then = std::function<void(const OvcpMessage &)>;
@@ -392,6 +407,10 @@ private:
     QString m_luGame = "\x01";
     QVariantMap m_edit;
     int m_editing = 0;
+
+    QVariantMap m_asking;
+    QTimer m_askTimer;
+    int m_askNumber = -1;
 
     bool m_announceHeld = false;
     Talker *m_talker = nullptr;
