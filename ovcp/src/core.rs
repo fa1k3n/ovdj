@@ -1544,7 +1544,9 @@ impl Core {
             return None;
         }
         fx.audio.iter().find_map(|a| match a {
-            Audio::Start { lane, clip, from, .. } if lane.channel != PFL && streams(clip) && slow(self.track_of(clip)) => Some((*lane, clip.clone(), *from)),
+            Audio::Start { lane, clip, from, .. } if lane.channel != PFL && streams(clip) && slow(self.track_of(clip)) => {
+                Some((*lane, clip.clone(), *from))
+            }
             Audio::Resume { lane, .. } if lane.channel != PFL => {
                 let f = then.at(*lane)?.fg.as_ref().filter(|f| streams(&f.clip) && slow(self.track_of(&f.clip)))?;
                 Some((*lane, f.clip.clone(), f.pos))
