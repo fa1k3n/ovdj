@@ -1004,6 +1004,8 @@ Item {
     }
     // an edge stays where it was let go until the server has answered
     Timer { id: hold; interval: 500; onTriggered: t.edge = null }
+    // an edge in the hand; let go of, it only shows until the server has answered, and an undo is taken again
+    readonly property bool pulls: !!edge && !hold.running
     Connections { target: OvcpViews; function onLanesChanged() { if (hold.running) { hold.stop(); t.edge = null } } }
 
     OvcpBin {
