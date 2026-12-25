@@ -286,6 +286,7 @@ class Player:
 
     def around(self, op):
         """Out to a file and back in again: the same lanes and songs."""
+        self.screen.watch(max(0, self.files + 3 - time.monotonic()))  # a new name is known within 2 s, and a session keeps the old one (filed)
         self.quiet()
         self.touched = True
         c = self.screen.c
