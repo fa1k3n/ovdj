@@ -74,10 +74,24 @@ class Engine:
         (self.dir / "default.toml").write_text(
             f'[[channel]]\nid = 1\nname = "Music"\noutput = "{output or "default"}"\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{output or "default"}"\n' + extra_config)
         args = [*args, *(["--sound"] if output else [])]
+        self.started = False
         self.args, self.limits, self.proc, self.log = list(args), limits, None, self.dir / "engine.log"
         self.log_apart = log_apart  # written by another program, as the journal is: it has room when the engine has none
 
     def start(self, wait=15):
+        for again in range(5):
+            from_here = self.log.stat().st_size if self.log.exists() else 0
+            try:
+                return self.launch(wait)
+            except Broken:
+                # another run's engine took the port since it was found free: other ones at first, the same later, as the screens know them
+                if again == 4 or "AddrInUse" not in self.log.read_text(errors="replace")[from_here:]:
+                    raise
+                if not self.started:
+                    self.tcp, self.ws = free_port(), free_port()
+                time.sleep(.5)
+
+    def launch(self, wait):
         home = self.dir / "home"
         env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": f"{home}/config", "XDG_DATA_HOME": f"{home}/data", "RUST_BACKTRACE": "1"}
         cmd = [EXE, "--config", self.dir / "default.toml", "--media", self.dir / "media", "--data", self.dir / "data",
@@ -92,6 +106,10 @@ class Engine:
         while time.time() < end and self.alive():
             try:
                 socket.create_connection(("127.0.0.1", self.tcp), 1).close()
+                time.sleep(.02)
+                if not self.alive():
+                    break  # it was somebody else's
+                self.started = True
                 return self
             except OSError:
                 time.sleep(0.02)
