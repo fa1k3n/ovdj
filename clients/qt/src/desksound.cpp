@@ -97,16 +97,18 @@ void DeskSound::lookUp() {
         QMetaObject::invokeMethod(qApp, [self, outputs, inputs] {
             if (!self)
                 return;
-            const auto all = [&](const QVariantList &found, const QString &chosen, const QString &name) {
+            using Chosen = QList<std::pair<QString, QString>>;
+            const auto all = [&](const QVariantList &found, const Chosen &chosen) {
                 QVariantList all{self->m_outputs.first()};
                 all += found;
-                // the one chosen, unplugged now: still there to see
-                if (std::none_of(all.cbegin(), all.cend(), [&](const QVariant &v) { return v.toMap().value("id").toString() == chosen; }))
-                    all << QVariantMap{{"id", chosen}, {"name", tr("%1 (not there now)").arg(name)}};
+                // one chosen, unplugged now: still there to see
+                for (const auto &[id, name] : chosen)
+                    if (std::none_of(all.cbegin(), all.cend(), [&](const QVariant &v) { return v.toMap().value("id").toString() == id; }))
+                        all << QVariantMap{{"id", id}, {"name", tr("%1 (not there now)").arg(name)}};
                 return all;
             };
             const Settings *s = self->m_settings;
-            const QVariantList out = all(outputs, s->listenOutput(), s->listenOutputName()), in = all(inputs, s->micInput(), s->micInputName());
+            const QVariantList out = all(outputs, {{s->listenOutput(), s->listenOutputName()}, {s->localOutput(), s->localOutputName()}}), in = all(inputs, {{s->micInput(), s->micInputName()}});
             if (out != self->m_outputs || in != self->m_microphones) {
                 self->m_outputs = out;
                 self->m_microphones = in;

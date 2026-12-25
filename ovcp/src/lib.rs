@@ -32,6 +32,8 @@ pub mod mcp;
 pub mod media;
 #[cfg(feature = "sound")]
 pub mod mic;
+#[cfg(feature = "notice")]
+pub mod notice;
 pub mod ovr;
 #[cfg(feature = "ovr")]
 pub mod ovr_fetch;

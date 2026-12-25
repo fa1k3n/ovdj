@@ -5,6 +5,7 @@
 //! Two threads for as long as someone listens: one has the connection (`/sound` on the server's web port, see
 //! `ovcp/src/server.rs`), the other the sound card. Between them is a [`Buffer`]. Each tries again by itself. The other way, the speaker's voice: [`voice`].
 
+pub mod player;
 pub mod voice;
 
 use std::ffi::{CStr, CString, c_char};
@@ -12,6 +13,8 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+
+use player::{Player, PsPlayer};
 
 use opusic_c::{Channels, Decoder, SampleRate};
 use ovdj_link::buffer::Buffer;
@@ -337,6 +340,39 @@ pub unsafe extern "C" fn ps_listen_status(l: *const PsListen) -> *mut c_char {
 pub unsafe extern "C" fn ps_listen_stop(l: *mut PsListen) {
     if !l.is_null() {
         drop(unsafe { Box::from_raw(l) });
+    }
+}
+
+/// # Safety
+/// `file` and `output` are C strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_play(file: *const c_char, output: *const c_char) -> *mut PsPlayer {
+    let (file, output) = unsafe { (take(file), take(output)) };
+    Box::into_raw(Box::new(Player::start(&file, &output)))
+}
+
+/// # Safety
+/// `p` is null or from [`ps_play`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_play_fade(p: *const PsPlayer) {
+    if let Some(p) = unsafe { p.as_ref() } {
+        p.stop();
+    }
+}
+
+/// # Safety
+/// `p` is null or from [`ps_play`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_play_status(p: *const PsPlayer) -> *mut c_char {
+    give(unsafe { p.as_ref() }.map_or_else(|| "{}".into(), |p| p.status().to_string()))
+}
+
+/// # Safety
+/// `p` is null or from [`ps_play`], and not used after this.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ps_play_end(p: *mut PsPlayer) {
+    if !p.is_null() {
+        drop(unsafe { Box::from_raw(p) });
     }
 }
 

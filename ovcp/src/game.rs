@@ -781,6 +781,11 @@ impl Game {
         }
     }
 
+    /// OVR follows a game that has begun and is not over.
+    pub fn under_way(&self) -> bool {
+        self.connected && self.ovr_time.as_ref().is_some_and(|t| t.period > 0 && !t.final_)
+    }
+
     /// When the game followed begins, as OVR has it: `2026-12-20 10:05`.
     pub fn starts(&self) -> Option<&str> {
         self.page.as_ref()?.start.as_deref()

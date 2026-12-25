@@ -438,6 +438,52 @@ Item {
                 }
             }
         }
+        // a few songs of this computer's own (#404)
+        Panel {
+            id: local
+            objectName: "local-panel"
+            width: parent.width; height: localCol.height + 60
+            title: qsTr("If the box is gone")
+            accent: Rink.acc
+            Column {
+                id: localCol
+                width: parent.width; spacing: 10
+                onVisibleChanged: if (visible) DeskSound.lookUp()
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                      text: qsTr("Choose a few break songs and a goal song on this computer. When the box has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.") }
+                Flow { width: parent.width; spacing: 8
+                    Txt { text: qsTr("Break songs"); width: 100; height: 32; verticalAlignment: Text.AlignVCenter }
+                    Repeater {
+                        model: LocalPlay.breaks
+                        Btn { required property var modelData; required property int index
+                              objectName: "local-song-" + index; height: 32
+                              text: (modelData.missing ? qsTr("%1 (not there)").arg(modelData.name) : modelData.name) + "  ✕"
+                              kind: modelData.missing ? "red" : ""
+                              onClicked: LocalPlay.removeBreak(index) } }
+                    Btn { objectName: "local-add"; height: 32; text: qsTr("Add songs…"); onClicked: breakDlg.open() } }
+                Flow { width: parent.width; spacing: 8
+                    Txt { text: qsTr("Goal song"); width: 100; height: 32; verticalAlignment: Text.AlignVCenter }
+                    Btn { objectName: "local-goal-song"; visible: !!LocalPlay.goal.name; height: 32
+                          text: (LocalPlay.goal.missing ? qsTr("%1 (not there)").arg(LocalPlay.goal.name) : LocalPlay.goal.name || "") + "  ✕"
+                          kind: LocalPlay.goal.missing ? "red" : ""
+                          onClicked: LocalPlay.setGoal("") }
+                    Btn { objectName: "local-goal-choose"; height: 32; text: qsTr("Choose…"); onClicked: goalDlg.open() } }
+                Flow { width: parent.width; spacing: 8; visible: LocalPlay.breaks.length > 0 || !!LocalPlay.goal.name
+                    Txt { text: qsTr("Played on"); width: 100; height: 32; verticalAlignment: Text.AlignVCenter }
+                    Repeater {
+                        model: DeskSound.outputs
+                        Btn { required property var modelData; required property int index
+                              objectName: "local-output-" + index; height: 32; text: modelData.name
+                              kind: AppSettings.localOutput === modelData.id ? "acc" : ""
+                              onClicked: AppSettings.setLocalOutput(modelData.id, modelData.name) } }
+                    Btn { objectName: "local-try"; height: 32; text: LocalPlay.plays ? qsTr("Stop") : qsTr("Try it")
+                          onClicked: LocalPlay.plays ? LocalPlay.stop() : LocalPlay.breaks.length ? LocalPlay.playBreak() : LocalPlay.playGoal() } }
+                Txt { objectName: "local-error"; visible: LocalPlay.error !== ""; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.danger; text: LocalPlay.error }
+            }
+            readonly property var kinds: [qsTr("Songs (%1)").arg("*.mp3 *.flac *.ogg *.oga *.wav *.m4a *.MP3 *.FLAC *.WAV *.M4A")]
+            FileDialog { id: breakDlg; title: qsTr("Songs for the breaks"); fileMode: FileDialog.OpenFiles; nameFilters: local.kinds; onAccepted: LocalPlay.addBreaks(selectedFiles) }
+            FileDialog { id: goalDlg; title: qsTr("The goal song"); nameFilters: local.kinds; onAccepted: LocalPlay.setGoal(selectedFile) }
+        }
         Panel {
             width: parent.width; height: lostCol.height + 60
             title: qsTr("If the sound is lost")

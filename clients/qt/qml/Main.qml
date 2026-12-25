@@ -121,6 +121,10 @@ Window {
         }
     }
 
+    // in In-game under a banner of its own if there is one, else in that place, clear of the shortcuts; elsewhere at the bottom
+    LocalPlayBar { z: 102; anchors.horizontalCenter: parent.horizontalCenter
+                   y: win.view !== "in-game" ? parent.height - height - 46 : !OvcpGame.up || OvcpGame.sound.banner ? 144 : 76 }
+
     // while the headphones button is on (#215): over every view, and it takes no press
     Rectangle {
         objectName: "listening-tint"

@@ -380,6 +380,8 @@ async fn main() -> std::io::Result<()> {
     let _ = tokio::time::timeout(READ_FIRST, is_read).await;
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
+    // only now, as a server that finds its ports taken never ran
+    let _mark = notices(&config.notice, &shared, &data);
     eprintln!(
         "{} on {listen} (TCP) and ws://{ws}/ovcp; {}",
         ovdj_names::PROTOCOL,
@@ -406,9 +408,33 @@ async fn main() -> std::io::Result<()> {
             Out::default()
         })
         .await;
+    #[cfg(feature = "notice")]
+    if let Some(m) = _mark {
+        m.stopped();
+    }
     // The Spotify player's browser and its tap go with the server.
     shutdown(spotify);
     r
+}
+
+/// `[notice]` (#404): tells of what goes wrong from here on, and at once when the server did not stop as it should the last time.
+#[cfg(feature = "notice")]
+fn notices(set: &ovcp::config::Notice, shared: &Shared, data: &std::path::Path) -> Option<ovcp::notice::Mark> {
+    let tell = ovcp::notice::start(set)?;
+    let (mark, crashed) = ovcp::notice::Mark::new(data, std::time::SystemTime::now());
+    if crashed {
+        tell(ovdj_names::msg!("notice.crash"));
+    }
+    shared.set_notices(tell);
+    eprintln!("notices are sent when something goes wrong");
+    Some(mark)
+}
+#[cfg(not(feature = "notice"))]
+fn notices(set: &ovcp::config::Notice, _: &Shared, _: &std::path::Path) -> Option<()> {
+    if set.url.is_some() {
+        eprintln!("[notice]: this ovdj-engine is built without the `notice` feature");
+    }
+    None
 }
 
 /// Reads the venue's automation scripts again when one changes. Looked at every other second, as the folder may come later, be a

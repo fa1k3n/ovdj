@@ -175,6 +175,12 @@ try {
     await page.waitForSelector('#down', { state: 'visible', timeout: 6000 });
     await page.waitForSelector('#away', { state: 'visible', timeout: 15000 });
     assert.equal(await page.isVisible('#down'), false);
+    // RW-41: the time since goes on, also after a press that looks again
+    const since = async () => (await page.textContent('#awaytxt')).match(/not been found for 0:(\d\d)/)?.[1] * 1;
+    const one = await since();
+    assert.ok(one >= 10, `gone for ${one} s`);
+    await new Promise(r => setTimeout(r, 2100));
+    assert.ok(await since() > one);
     await shot(page, 'away');
     fake = await start();
     await page.tap('#lookagain');

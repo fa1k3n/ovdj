@@ -32,6 +32,16 @@ void ps_voice_try(const PsVoice *v, bool on);
 char *ps_voice_status(const PsVoice *v);
 void ps_voice_stop(PsVoice *v);
 
+typedef struct PsPlayer PsPlayer;
+/// Plays a file of this computer's once on `output` ("": the system's default), beside everything else (#404).
+PsPlayer *ps_play(const char *file, const char *output);
+/// Fades it out in a moment; its status says when it is over.
+void ps_play_fade(const PsPlayer *p);
+/// {"over":true when it is at its end, stopped, or failed,"played":seconds,"error":"…"}
+char *ps_play_status(const PsPlayer *p);
+/// Silence at once, and gone.
+void ps_play_end(PsPlayer *p);
+
 void ps_text_free(char *text);
 #ifdef __cplusplus
 }
