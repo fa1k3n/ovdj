@@ -128,7 +128,7 @@ public:
             out = res + "200 SESSION OK\r\n{\"name\":\"Saturday\",\"saved\":1766230000,\"game\":\"1198283\",\"score\":{\"home\":2,\"away\":1},"
                         "\"home\":{\"name\":\"Norrtuna HC\",\"code\":\"NOR\"},\"away\":null,\"songs\":12,\"lanes\":7}\r\n"
                         "{\"name\":\"Final 3\",\"saved\":1766130000,\"game\":null,\"score\":{\"home\":0,\"away\":0}}\r\n\r\n";
-        else if (cmd.startsWith("SESSION SAVE \"Final 3\"") && !cmd.endsWith("OVERWRITE"))
+        else if ((cmd.startsWith("SESSION SAVE \"Final 3\"") && !cmd.endsWith("OVERWRITE")) || cmd == "SESSION SAVE ..." || cmd == "SESSION SAVE Norrby")
             out = res + "403 SESSION ERROR\r\n";
         else if (cmd.startsWith("STREAMING LINK"))
             out = res + "201 STREAMING OK\r\n[{\"clip\":\"spotify:track:t1\",\"title\":\"One\",\"artist\":\"A\",\"length\":1000},{\"clip\":\"spotify:track:t2\",\"title\":\"Two\",\"artist\":\"A\",\"length\":1000}]\r\n";
@@ -856,6 +856,14 @@ private slots:
         QVERIFY(gotCommand("SESSION SAVE \"Final 3\" OVERWRITE"));
         views->sessionSave("", false);
         QVERIFY(gotCommand("SESSION SAVE"));
+        // #373: a name that is none, and one that is taken before the list here has it (a double click on Save as)
+        QSignalSpy said(views, &OvcpViews::toast);
+        views->sessionSave("...", false);
+        QTRY_VERIFY(!said.isEmpty() && said.last().first().toString().startsWith("A name has 1 to 60"));
+        QCOMPARE(taken.size(), 1);
+        views->sessionSave("Norrby", false);
+        QTRY_COMPARE(taken.size(), 2);
+        QCOMPARE(taken.last().first().toString(), "Norrby");
         // music plays: it stops at once first, then the session loads
         views->sessionLoad("Final 3", true);
         QVERIFY(gotCommand("SESSION LOAD \"Final 3\" FRESH"));

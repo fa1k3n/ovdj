@@ -1416,9 +1416,9 @@ void OvcpViews::sessionSave(const QString &name, bool overwrite) {
             emit saved(shown);
             return;
         }
-        const bool taken = std::any_of(m_client->sessions().begin(), m_client->sessions().end(),
-                                       [&](const QString &s) { return sessionKey(s) == sessionKey(n); });
-        if (m.code == 403 && taken) {
+        // The server says no to a name that is none, and to one that is taken. Which it is the name tells: one saved a moment ago is
+        // not in the list here yet (#373).
+        if (m.code == 403 && !sessionKey(n).isEmpty() && n.size() <= 60) {
             emit toast(tr("%1 exists: click again to replace it").arg(n));
             emit nameTaken(n);
         } else if (m.code == 403) {
