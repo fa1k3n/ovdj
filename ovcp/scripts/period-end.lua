@@ -13,23 +13,24 @@ return {
     last = { type = "toggle", default = false, label = { en = "After the last period too", sv = "Även efter sista perioden" }, order = 4 },
   },
   run = function(p)
-    ovdj.on("period_end", function(e)
-      if e.last and not p.last then
+    local function take_over()
+      local lanes = ovdj.state().lanes
+      if lanes[p.to].state == "playing" then
         return
       end
-      ovdj.after(p.wait * 1000, function()
-        local lanes = ovdj.state().lanes
-        if lanes[p.to].state == "playing" then
+      for lane, is in pairs(lanes) do
+        if is.bus == lanes[p.to].bus and is.state == "playing" then
+          ovdj.handover(lane, p.to, "crossfade", p.length)
           return
         end
-        for lane, is in pairs(lanes) do
-          if is.bus == lanes[p.to].bus and is.state == "playing" then
-            ovdj.handover(lane, p.to, "crossfade", p.length)
-            return
-          end
-        end
-        ovdj.play(p.to)
-      end)
+      end
+      ovdj.play(p.to)
+    end
+    ovdj.on("period_end", function(e)
+      if not e.last or p.last then
+        ovdj.after(p.wait * 1000, take_over)
+      end
     end)
+    ovdj.on("run", take_over)
   end,
 }

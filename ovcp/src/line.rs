@@ -292,6 +292,8 @@ pub enum AutomationOp {
         set: AutomationSet,
     },
     Remove(u32),
+    /// `AUTOMATION RUN id`: a shortcut runs it now (#351).
+    Run(u32),
     /// `AUTOMATION LOG [n]`: what the instances did.
     Log(Option<usize>),
 }
@@ -342,6 +344,7 @@ fn automation(p: &[String], text: &str) -> Result<AutomationOp, Refusal> {
         Some("LIST") => most(1).map(|_| AutomationOp::List)?,
         Some("SCRIPT") => most(2).and_then(|_| script()).map(AutomationOp::Script)?,
         Some("REMOVE") => most(2).and_then(|_| id()).map(AutomationOp::Remove)?,
+        Some("RUN") => most(2).and_then(|_| id()).map(AutomationOp::Run)?,
         Some("LOG") => {
             most(2)?;
             AutomationOp::Log(p.get(1).map(|n| num(n).map(|n| n as usize)).transpose()?)
@@ -794,7 +797,7 @@ impl Command {
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::Venue(op) => matches!(op, VenueOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
-                Command::Automation(op) => !matches!(op, AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_)),
+                Command::Automation(op) => !matches!(op, AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_) | AutomationOp::Run(_)),
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_) | MatchOp::Formats),
                 Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,
@@ -2504,6 +2507,9 @@ mod tests {
             ("AUTOMATION PARAMS {}", 403),
             ("AUTOMATION ADD", 402),
             ("AUTOMATION SET 3", 402),
+            ("AUTOMATION RUN", 402),
+            ("AUTOMATION RUN x", 403),
+            ("AUTOMATION RUN 1 2", 403),
             ("AUTOMATION SET x ON", 403),
             ("AUTOMATION ADD x NAME", 402),
             ("AUTOMATION ADD x PARAMS []", 403),

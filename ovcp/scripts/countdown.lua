@@ -169,6 +169,14 @@ return {
         step_back()
       end
     end)
+    -- a shortcut: the warm-up starts, and it counts down from there
+    ovdj.on("run", function()
+      by_hand = false
+      if p.warmup and phase ~= "entrance" and ovdj.state().lanes[p.warmup].state ~= "playing" then
+        ovdj.play(p.warmup)
+      end
+      look()
+    end)
     local function ours(lane)
       return lane == p.warmup or lane == p.home or lane == p.away
     end

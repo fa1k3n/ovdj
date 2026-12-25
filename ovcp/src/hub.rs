@@ -1716,6 +1716,10 @@ impl Hub {
                 self.touched = true;
                 Reply::Ok
             }
+            AutomationOp::Run(id) => {
+                self.with_automation(out, |a, h, now, at| a.run(id, h, now, at))?;
+                Reply::Ok
+            }
             AutomationOp::Log(n) => Reply::List(self.automation.log(n.unwrap_or(100)).map(|e| Value::Object(e.0.clone()).to_string()).collect()),
         })
     }

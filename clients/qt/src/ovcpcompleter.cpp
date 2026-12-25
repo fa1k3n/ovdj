@@ -20,7 +20,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"MATCH", "INFO|SET|FORMAT|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM]"}, {"UNSUBSCRIBE", ""}, {"PING", "[token]"},
     {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
-    {"AUTOMATION", "[SCRIPTS | SCRIPT id | LIST | ADD script [NAME x] [ON|OFF] [PARAMS json] | SET n … | REMOVE n | LOG [n]]"},
+    {"AUTOMATION", "[SCRIPTS | SCRIPT id | LIST | ADD script [NAME x] [ON|OFF] [PARAMS json] | SET n … | REMOVE n | RUN n | LOG [n]]"},
     {"REQ", "id command"},
 };
 

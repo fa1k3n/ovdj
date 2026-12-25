@@ -65,8 +65,11 @@ const ALERT_MS: u64 = 20_000;
 const LOG: usize = 300;
 
 /// What a script can hear with `ovdj.on`.
-pub const EVENTS: [&str; 12] =
-    ["song_start", ENDING, "song_end", "lane_start", "lane_stop", "pressed", "goal", "penalty", "period_start", "period_end", "clock", "time"];
+pub const EVENTS: [&str; 13] =
+    [RUN, "song_start", ENDING, "song_end", "lane_start", "lane_stop", "pressed", "goal", "penalty", "period_start", "period_end", "clock", "time"];
+
+/// Somebody presses a shortcut that runs this instance (#351): only it hears that.
+pub const RUN: &str = "run";
 
 /// A song is about to end: what is said now is done then.
 pub const ENDING: &str = "song_ending";
@@ -952,6 +955,11 @@ struct Instance {
 }
 
 impl Instance {
+    /// A shortcut can run it: it is on, and its script says what that does.
+    fn runs(&self) -> bool {
+        self.run.as_ref().is_some_and(|r| r.handlers.iter().any(|(e, _)| e == RUN))
+    }
+
     fn json(&self) -> Value {
         let mut v = json!({
             "id": self.id, "script": self.is.script, "name": self.is.name, "on": self.is.on && self.error.is_none(),
@@ -959,6 +967,9 @@ impl Instance {
         });
         if let Some(e) = &self.error {
             e.put("error", v.as_object_mut().expect("an object"));
+        }
+        if self.runs() {
+            v["runs"] = true.into();
         }
         v
     }
@@ -1312,6 +1323,20 @@ impl Automation {
             self.start(i, host, now, at);
         }
         Ok(())
+    }
+
+    /// A shortcut runs it: what it does then is for its script to say, with `ovdj.on("run", …)`.
+    pub fn run(&mut self, id: u32, host: &mut dyn Host, now: u64, at: &str) -> Result<(), Refused> {
+        let i = self.at(id)?;
+        let it = &self.list[i];
+        if it.run.is_none() {
+            return Err((403, it.error.clone().unwrap_or_else(|| msg!("automation.off", id = id))));
+        }
+        if !it.runs() {
+            return Err((403, msg!("automation.no_run", id = id)));
+        }
+        self.fire_one(i, RUN, &json!({}), None, host, now, at);
+        self.list[i].error.clone().map_or(Ok(()), |e| Err((403, e)))
     }
 
     pub fn remove(&mut self, id: u32) -> Result<(), Refused> {
