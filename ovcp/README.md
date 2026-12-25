@@ -1083,6 +1083,16 @@ out point at the song's end is none.
 - Points set later do not change the songs already in the lanes.
 - They are kept in the saved state over a restart, not in sessions, and go with a file that is renamed or moved.
 
+## A song's sponsor (#403)
+
+    SPONSOR clip          → 201 SPONSOR OK, then {"sponsor":"The Ice Bakery"} (null for none)
+    SPONSOR clip "name"   → 202 SPONSOR OK; a name is one line of at most 60 characters; 404 for no such clip
+    SPONSOR clip NONE     → 202 SPONSOR OK
+
+and, when it changed, `101 SPONSOR {"clip":"sfx/bakery","sponsor":"The Ice Bakery"}`. The state in `SUBSCRIBE` and `INFO` has them all
+as `"sponsors": {"sfx/bakery": "The Ice Bakery"}`. Kept as the points are: in the saved state, not in sessions, game types or plans, so it is
+set on the computer that plays in the arena. What was played is in `PLAYLOG EXPORT … SPONSOR`.
+
 ## A song's own level (#92)
 
 A song can have a level of its own, in dB, wherever it plays: a quiet song on a pad with loud ones is put right
@@ -1183,6 +1193,8 @@ it but an admin's. Not logged: what is only in the headphones, the microphone, a
 | `PLAYLOG` | `201` and `{"private","entries","hash"}`: the last entry's number and hash |
 | `PLAYLOG GAMES` | `201` and the games with a play in them, newest first: `[{"game":37,"time","plays":58,"home","away","session","ovr"}]` |
 | `PLAYLOG EXPORT [GAME n] [FROM yyyy-mm-dd] [TO yyyy-mm-dd] [AS CSV\|JSON\|TEXT]` | `201` and `{"name","text","plays","no_composer","no_isrc","no_end","entries","hash","ok"}`: the file's name and text, how many plays it has and how many lack a composer, an ISRC or an end, the log's last entry and hash, and whether the chain holds. `CSV` (the default) is in Swedish for STIM and SAMI, with `;` for a spreadsheet; `TEXT` is a set list. `404` for no such game |
+| `PLAYLOG SPONSORS [GAME n] [FROM yyyy-mm-dd] [TO yyyy-mm-dd]` | (#403) `201` and the sponsors that something was played for: `[{"sponsor":"The Ice Bakery","plays":12,"heard":96000,"no_end":0}]`, `heard` in ms |
+| `PLAYLOG EXPORT … SPONSOR name\|* [IN SV\|EN]` | (#403) The report to that sponsor, or of each: every play with date, time, game, title and how long it was heard, the count and the time in all, and the check sum. `CSV` or `TEXT`; in Swedish, or in English with `IN EN`. A play has the sponsor its song had when it was played (`"sponsor"` in the log's entry); a `PREVIEW` is not in it |
 | `PLAYLOG VERIFY [hash]` | `201` and `{"ok","entries","hash","cut","faults":[{"entry","what"}]}`; with a hash also `"found"`, the entry that has it, or null. `cut` counts lines a power cut left unfinished: no fault |
 
 ## MCP: planning with a language model (#318)

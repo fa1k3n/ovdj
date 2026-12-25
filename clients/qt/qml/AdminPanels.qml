@@ -13,6 +13,11 @@ Column {
     readonly property var games: Admin.games
     readonly property var at: games.find(g => g.game === game) || games[0] || null
     readonly property bool daysOk: Admin.isDay(from.text) && Admin.isDay(to.text) && from.text <= to.text
+    // whose songs were played in what is chosen (#403)
+    readonly property string span: !open || !at || (what === "days" && !daysOk) ? "" : JSON.stringify([what === "game" ? at.game : 0, what === "days" ? from.text : "", what === "days" ? to.text : ""])
+    onSpanChanged: if (span) Admin.sponsorsIn(...JSON.parse(span))
+    property string sponsor: ""     // empty: each of them
+    readonly property string forOne: Admin.sponsors.some(s => s.name === sponsor) ? sponsor : ""
     spacing: 14
     onOpenChanged: if (open) Admin.refresh()
     Component.onCompleted: if (open) Admin.refresh()
@@ -74,22 +79,42 @@ Column {
             Flow { visible: ad.games.length > 0; width: parent.width; spacing: 8
                 Btn { objectName: "admin-save"; kind: "acc"; text: qsTr("Save as a spreadsheet…"); enabled: !Admin.busy && (ad.what !== "days" || ad.daysOk); onClicked: saveDlg.ask("CSV") }
                 Btn { objectName: "admin-save-text"; text: qsTr("Save as a set list…"); enabled: !Admin.busy && (ad.what !== "days" || ad.daysOk); onClicked: saveDlg.ask("TEXT") } }
+            // the report to a sponsor (#403)
+            Item { visible: sponsors.visible; width: 1; height: 4 }
+            Txt { visible: sponsors.visible; px: 14; font.weight: Font.DemiBold; color: Rink.strong; text: qsTr("For the sponsors") }
+            Hint { objectName: "admin-no-sponsor"; visible: sponsors.visible && !Admin.sponsors.length; text: qsTr("Nothing was played for a sponsor then. A song gets its sponsor in Media, and counts from then on.") }
+            Flow { id: sponsors; visible: ad.games.length > 0; width: parent.width; spacing: 8
+                Btn { objectName: "admin-sponsor-each"; visible: Admin.sponsors.length > 1; height: 32; size: 13; kind: ad.forOne ? "" : "acc"; text: qsTr("All sponsors"); onClicked: ad.sponsor = "" }
+                Repeater {
+                    model: Admin.sponsors
+                    Btn { required property var modelData
+                          required property int index
+                          objectName: "admin-sponsor-" + index; height: 32; size: 13; kind: ad.forOne === modelData.name || Admin.sponsors.length === 1 ? "acc" : ""; text: modelData.text; onClicked: ad.sponsor = modelData.name }
+                } }
+            Flow { visible: ad.games.length > 0 && Admin.sponsors.length > 0; width: parent.width; spacing: 8
+                Btn { objectName: "admin-save-sponsor"; text: qsTr("Save a sponsor report…"); enabled: !Admin.busy && ad.span !== ""; onClicked: saveDlg.ask("CSV", true) }
+                Btn { objectName: "admin-save-sponsor-text"; text: qsTr("Save it as text to print…"); enabled: !Admin.busy && ad.span !== ""; onClicked: saveDlg.ask("TEXT", true) } }
             Says { is: Admin.saved; name: "admin-saved" }
         }
         FileDialog {
             id: saveDlg
             property string form: "CSV"
-            function ask(as) {
-                form = as
+            property bool sponsors: false
+            property string whose
+            function ask(as, forSponsors) {
+                form = as; sponsors = !!forSponsors; whose = ad.forOne || (Admin.sponsors.length === 1 ? Admin.sponsors[0].name : "")
                 const day = ad.what === "game" ? ad.at.day : ad.what === "days" ? qsTr("%1 to %2").arg(from.text).arg(to.text) : ""
-                selectedFile = Util.fileUrl(GameTypes.folder + "/" + Admin.fileName(day, as))
+                selectedFile = Util.fileUrl(GameTypes.folder + "/" + (sponsors ? Admin.sponsorFile(whose, day, as) : Admin.fileName(day, as)))
                 open()
             }
-            title: qsTr("Save the songs that were played")
+            title: sponsors ? qsTr("Save the sponsor report") : qsTr("Save the songs that were played")
             fileMode: FileDialog.SaveFile
             defaultSuffix: form === "TEXT" ? "txt" : "csv"
             nameFilters: form === "TEXT" ? [qsTr("Text (*.txt)")] : [qsTr("Spreadsheets (*.csv)")]
-            onAccepted: Admin.save(ad.what === "game" ? ad.at.game : 0, ad.what === "days" ? from.text : "", ad.what === "days" ? to.text : "", form, selectedFile)
+            onAccepted: {
+                const of = [ad.what === "game" ? ad.at.game : 0, ad.what === "days" ? from.text : "", ad.what === "days" ? to.text : "", form, selectedFile]
+                sponsors ? Admin.saveSponsor(whose, ...of) : Admin.save(...of)
+            }
         }
     }
     Panel {

@@ -847,6 +847,8 @@ pub struct Core {
     pub talk: Option<Talk>,
     /// Each song's own level, dB (`GAIN`, #92); a song not here is at 0 dB.
     pub gains: BTreeMap<String, f64>,
+    /// Whose song it is (`SPONSOR`, #403): what is played of it is in the sponsor's report.
+    pub sponsors: BTreeMap<String, String>,
     /// The points between which its level moves (#133), on top of that.
     pub levels: BTreeMap<String, Anchors>,
     pub media: BTreeMap<String, ClipInfo>,
@@ -970,6 +972,7 @@ impl Core {
             measured: None,
             reading: None,
             gains: BTreeMap::new(),
+            sponsors: BTreeMap::new(),
             levels: BTreeMap::new(),
             channels: BTreeMap::new(),
             media: BTreeMap::new(),
@@ -2028,6 +2031,21 @@ impl Core {
                 if was != db {
                     fx.ev("GAIN", json!({"clip": clip, "db": db.unwrap_or(0.0)}));
                     fx.audio.push(Audio::Gain { clip: clip.clone(), db });
+                }
+                Reply::Ok
+            }
+            Command::Sponsor { clip, name: None } => {
+                self.known(clip)?;
+                Reply::One(json!({"sponsor": self.sponsors.get(clip)}).to_string())
+            }
+            Command::Sponsor { clip, name: Some(name) } => {
+                self.known(clip)?;
+                let was = match name {
+                    Some(n) => self.sponsors.insert(clip.clone(), n.clone()),
+                    None => self.sponsors.remove(clip),
+                };
+                if was != *name {
+                    fx.ev("SPONSOR", json!({"clip": clip, "sponsor": name}));
                 }
                 Reply::Ok
             }
@@ -4128,6 +4146,9 @@ impl Core {
         if let Some(p) = self.points.remove(old) {
             self.points.insert(new.into(), p);
         }
+        if let Some(s) = self.sponsors.remove(old) {
+            self.sponsors.insert(new.into(), s);
+        }
         let follow = |clip: &mut String| {
             if clip == old {
                 *clip = new.into();
@@ -4184,8 +4205,7 @@ impl Core {
                 let chans: Map<String, Value> = self.arena().map(|(c, ch)| (c.to_string(), self.channel_json(*c, ch, now))).collect();
                 {
                     let points: Map<String, Value> = self.points.iter().map(|(c, p)| (c.clone(), p.json())).collect();
-                    let mut v =
-                        json!({"channels": chans, "master": {"volume": self.main}, "points": points, "gains": self.gains, "levels": self.levels});
+                    let mut v = json!({"channels": chans, "master": {"volume": self.main}, "points": points, "gains": self.gains, "levels": self.levels, "sponsors": self.sponsors});
                     if let Some(pfl) = self.pfl_json(now) {
                         v["pfl"] = pfl;
                     }

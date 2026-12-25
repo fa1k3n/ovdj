@@ -452,6 +452,21 @@ void OvcpViews::setGain(const QString &clip, double db) {
     });
 }
 
+QVariantMap OvcpViews::sponsors() const { return m_game->sponsors().toVariantMap(); }
+
+void OvcpViews::setSponsor(const QString &clip, const QString &name) {
+    if (clip.isEmpty())
+        return;
+    QString is = name.simplified().left(60);
+    const QJsonObject all = m_game->sponsors();
+    for (const QJsonValue &v : all)
+        if (v.toString().compare(is, Qt::CaseInsensitive) == 0) {
+            is = v.toString();
+            break;
+        }
+    send(QString("SPONSOR %1 %2").arg(OvcpLine::quote(clip), is.isEmpty() ? QString("NONE") : OvcpLine::quote(is)), tr("Sponsor"), [this](const OvcpMessage &m) { refusal(m, tr("Sponsor")); });
+}
+
 QVariantMap OvcpViews::levels() const { return m_game->levels().toVariantMap(); }
 
 void OvcpViews::setLevels(const QString &clip, const QVariantList &points) {

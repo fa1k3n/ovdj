@@ -468,6 +468,9 @@ Item {
                     ValueField { name: "media-db"; label: qsTr("Level"); wide: 78; value: wave.fmtDb(wave.gainDb); enabled: !!v.song
                                  onTyped: t => { const d = t === "" ? 0 : Util.decibels(t); isNaN(d) ? OvcpViews.toast(qsTr("A level is written as +3 or −2.5")) : OvcpViews.setGain(v.picked, d) }
                                  onStepped: n => OvcpViews.nudgeGain(v.picked, n / 10); onDone: v.forceActiveFocus() }
+                    // what the arena hears of it is in the sponsor's report, in Setup › Admin (#403)
+                    ValueField { name: "media-sponsor"; label: qsTr("Sponsor"); wide: desk.tight ? 72 : 120; value: OvcpViews.sponsors[v.picked] || ""; enabled: !!v.song
+                                 onTyped: t => OvcpViews.setSponsor(v.picked, t); onDone: v.forceActiveFocus() }
                 }
             }
 

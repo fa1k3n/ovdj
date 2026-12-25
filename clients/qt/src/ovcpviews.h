@@ -67,6 +67,8 @@ class OvcpViews : public QObject {
     Q_PROPERTY(QVariantMap songFilter READ songFilter NOTIFY songsChanged)
     Q_PROPERTY(QVariantList styles READ styles NOTIFY songsChanged)
     Q_PROPERTY(int songsRev READ songsRev NOTIFY songsChanged)
+    /// The songs' sponsors (#403), by clip: what the arena hears of them is in the sponsor report.
+    Q_PROPERTY(QVariantMap sponsors READ sponsors NOTIFY changed)
     /// Each song's own in and out points (#122), by clip: {in, out} in s, 0 for none.
     Q_PROPERTY(QVariantMap points READ points NOTIFY changed)
     /// The song Media had last, to begin with when nothing plays (#138); empty at start.
@@ -103,6 +105,7 @@ public:
     QVariantMap spotify() const;
     QVariantMap points() const;
     QVariantMap gains() const;
+    QVariantMap sponsors() const;
     QVariantMap levels() const;
     bool playing() const;
     QVariantMap score() const;
@@ -203,6 +206,8 @@ public:
     Q_INVOKABLE void setGain(const QString &clip, double db);
     /// Moves it by `deltaDb`.
     Q_INVOKABLE void nudgeGain(const QString &clip, double deltaDb);
+    /// Whose song it is; empty: nobody's. A sponsor there already is, written with other capitals, is that one.
+    Q_INVOKABLE void setSponsor(const QString &clip, const QString &name);
     /// The points between which it moves (#133), [[ms, dB], …], all of them; an empty list: none.
     Q_INVOKABLE void setLevels(const QString &clip, const QVariantList &points);
 
