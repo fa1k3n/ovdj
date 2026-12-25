@@ -327,6 +327,27 @@ class OvdjDesktop:
     # ---------- the desktop client ----------
 
     @keyword
+    def choose_emergency_songs(self, goal, *breaks):
+        """The songs this computer plays when the box is gone (#404), of 2 s each, chosen before the client starts; `~` before a
+        name: that file is not there. The files' folder."""
+        import wave
+        folder = Path(self.tmp) / "emergency"
+        folder.mkdir()
+        for n in (goal, *breaks):
+            if n.startswith("~"):
+                continue
+            with wave.open(str(folder / f"{n}.wav"), "wb") as w:
+                w.setnchannels(2)
+                w.setsampwidth(2)
+                w.setframerate(44100)
+                w.writeframes(bytes(2 * 44100 * 4))
+        file = lambda n: str(folder / f"{n.lstrip('~')}.wav")
+        ini = Path(self.tmp) / "config/ovdj-desktop/desktop.ini"
+        ini.parent.mkdir(parents=True, exist_ok=True)
+        with open(ini, "a") as f:
+            f.write(f"[General]\nlocal-goal={file(goal)}\nlocal-breaks={', '.join(map(file, breaks))}\n")
+
+    @keyword
     def start_client(self, *extra):
         """Start ovdj-desktop headless, connected to the OVCP server (or the fake one) started before, with its own
         settings folder; `extra` are more options, such as --ovcp-terminal."""

@@ -39,6 +39,8 @@ pub struct Out {
     pub close: Vec<Id>,
     /// Work for the Spotify edge; its answer comes back through [`Hub::spotify_done`].
     pub jobs: Vec<Job>,
+    /// What went wrong, for [`crate::server::Shared::set_notices`] (#404).
+    pub notices: Vec<Message>,
 }
 
 /// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
@@ -1330,8 +1332,14 @@ impl Hub {
 
     /// A fetch from OVR failed.
     pub fn ovr_failed(&mut self, game: &str) -> Out {
+        let was = self.game.under_way();
         let events = self.game.failed(game);
-        self.events(events)
+        let gone = was && !events.is_empty();
+        let mut out = self.events(events);
+        if gone {
+            out.notices.push(msg!("notice.ovr"));
+        }
+        out
     }
 
     pub fn ovr_roster(&mut self, game: &str, roster: ovr::Roster) {
@@ -1603,6 +1611,12 @@ impl Hub {
         }
         let now = self.automation.json();
         if now != self.told_automation {
+            for i in now.as_array().into_iter().flatten().filter(|i| i["error_id"] == "automation.failed") {
+                let ran = |b: &&Value| b["id"] == i["id"] && b["error"].is_null();
+                if self.told_automation.as_array().is_some_and(|b| b.iter().any(|b| ran(&b))) {
+                    out.notices.push(msg!("notice.script", name = i["script"].as_str().unwrap_or_default()));
+                }
+            }
             self.rev += 1;
             let body = Map::from_iter([("instances".to_string(), now.clone())]);
             self.told_automation = now;
@@ -2079,8 +2093,18 @@ impl Hub {
     pub fn output_of(&mut self, channel: u32, n: usize, state: &str, error: Option<Message>, name: Option<&str>, now: u64) -> Out {
         let mut out = self.tick(now);
         let was = self.core.output_up(channel);
+        // A desk that leaves takes its own output with it: nothing is wrong with the arena's.
+        let of =
+            |h: &Hub| h.core.channels.get(&channel).and_then(|c| c.outputs.get(n.checked_sub(1)?)).filter(|o| !o.network).map(|o| o.state.clone());
+        let before = of(self);
         let fx = self.core.set_output(channel, n, state, error, name, now);
         self.send(fx, &mut out);
+        if state == "lost" && before.as_deref() == Some("ok") {
+            // the channel's name, or else the sound card's
+            let name = self.core.channels.get(&channel).and_then(|c| c.name.clone().or_else(|| c.outputs.get(n - 1).map(|o| o.name.clone())));
+            let name = name.unwrap_or_default();
+            out.notices.push(msg!("notice.output", name = name));
+        }
         if !was && self.core.output_up(channel) {
             // Told before it was back: that lane has no voice to go on with, and is started now (#378).
             out.audio.retain(|a| !matches!(a, Audio::Resume { lane, .. } if lane.channel == channel));

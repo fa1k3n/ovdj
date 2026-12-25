@@ -52,6 +52,10 @@ class Settings : public QObject {
     /// The headphones are heard on this computer (#90), and on which output ("": the system's own choice).
     Q_PROPERTY(bool listenHere READ listenHere WRITE setListenHere NOTIFY listenChanged)
     Q_PROPERTY(QString listenOutput READ listenOutput NOTIFY listenChanged)
+    /// The emergency songs (#404): files of this computer's, and the output they are played on ("": the system's own choice).
+    Q_PROPERTY(QStringList localBreaks READ localBreaks WRITE setLocalBreaks NOTIFY localChanged)
+    Q_PROPERTY(QString localGoal READ localGoal WRITE setLocalGoal NOTIFY localChanged)
+    Q_PROPERTY(QString localOutput READ localOutput NOTIFY localChanged)
     /// This computer's microphone is for Announce (#158): which ("": the system's own choice), how much it is raised and what is
     /// too quiet to be sent, dB, and the arena's channel it goes to (0: the first).
     Q_PROPERTY(bool micOn READ micOn WRITE setMicOn NOTIFY micChanged)
@@ -150,6 +154,13 @@ public:
     /// The name the client says HELLO with (key `ovcp-name`); empty for the default, desktop-<hostname>.
     QString ovcpName() const { return m_ovcpName; }
 
+    QStringList localBreaks() const { return m_store.value("local-breaks").toStringList(); }
+    void setLocalBreaks(const QStringList &files);
+    QString localGoal() const { return m_store.value("local-goal").toString(); }
+    void setLocalGoal(const QString &file);
+    QString localOutput() const { return m_store.value("local-output").toString(); }
+    QString localOutputName() const { return m_store.value("local-output-name").toString(); }
+    Q_INVOKABLE void setLocalOutput(const QString &id, const QString &name);
     bool listenHere() const { return m_store.value("listen", false).toBool(); }
     void setListenHere(bool on);
     QString listenOutput() const { return m_store.value("listen-output").toString(); }
@@ -170,6 +181,7 @@ public:
 
 signals:
     void listenChanged();
+    void localChanged();
     void micChanged();
     void skinChanged();
     void languageChanged();

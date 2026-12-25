@@ -1522,6 +1522,36 @@ Needs: Claude Code, or another program that speaks MCP, on the laptop and on the
 8. Make a token as the engine's README says, and add it with the token. → It works. `UNPAIR` it. → It is refused again.
 9. Take `enabled = true` away and restart. → It is gone.
 
+### D8. The box fails, and the desk plays **[HW] [2 PC]**
+
+Covers: DC-141, DC-142, DC-143, RW-41
+Needs: three songs on the laptop's own disk, and the web screen on a phone.
+
+1. On the laptop, open **Setup › Sound**. Under **If the box is gone**, add two break songs and choose a goal song. Press **Try it**. → You
+   hear the first one from the laptop. Press **Stop**.
+2. Play **Break music** and pull the box's network cable. → After about 5 seconds the desk says how long the box has been gone, and
+   offers **Break music** and **Goal song**. The box still plays, as the bar says it may. The phone says how long the box has been gone.
+3. Put the cable back. → The bar goes away, and the music has not stopped.
+4. Pull the box's power. Press **Goal song** in the bar. → The laptop plays it, and the bar is red and says **THIS COMPUTER PLAYS**. At its
+   end it is silent, and the bar offers again.
+5. Press **Break music**. Go to other pages. → The bar is on every page. Press **Next song**. → The other one plays.
+6. Give the box its power again and wait. → The bar turns green: "The box is back". The laptop's song goes on, and the box plays nothing.
+7. Press **Stop it here**. → It fades out and the bar is gone. Everything works as before.
+8. Take away the songs in **Setup › Sound** and pull the cable again. → Nothing is offered.
+
+### D9. A message to your phone when something goes wrong **[HW]**
+
+Covers: RP-177
+Needs: a phone with the app ntfy, the box on the internet, and a USB sound card.
+
+1. In ntfy, subscribe to a long name of your own. In the box's `default.toml`, write `[notice]` with `url = "https://ntfy.sh/THAT-NAME"` and
+   `arena = "UAT"`, and restart. → No message. The log says that notices are sent, and not the address.
+2. Play something and pull the USB sound card. → A message within some seconds: UAT, the time, and which output is lost. No song is
+   named in it.
+3. Restart the box with `systemctl --user restart ovdj-engine-dev`. → No message.
+4. Run `systemctl --user kill -s KILL ovdj-engine-dev`. → It starts again, and a message says so.
+5. Take `[notice]` away and restart. Do step 4 again. → No message.
+
 ---
 
 ## Part E. In the arena
@@ -1999,6 +2029,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | D5 | Who may see what was played | box, laptop, phone [HW] [2 PC] | |
 | D6 | Hear the arena on the laptop | box, laptop [HW] [2 PC] | |
 | D7 | Plan with a language model | box, laptop, Claude Code [HW] [2 PC] | |
+| D8 | The box fails, and the desk plays | two computers, a phone [HW] | |
+| D9 | A message to your phone when something goes wrong | the box, a phone with ntfy, USB sound card [HW] | |
 | E1 | The right loudspeakers | arena [HW] | |
 | E2 | The level in the arena | arena [HW] | |
 | E3 | Your voice in the arena | arena, microphone [HW] | |

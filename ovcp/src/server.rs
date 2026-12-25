@@ -246,6 +246,9 @@ pub type AudioOut = Arc<dyn Fn(&Audio) + Send + Sync>;
 /// Where the hub's Spotify jobs go: the Spotify edge, which answers through [`Hub::spotify_done`].
 pub type JobOut = Arc<dyn Fn(Job) + Send + Sync>;
 
+/// Where what went wrong is told ([`crate::notice`]).
+pub type NoticeOut = Arc<dyn Fn(ovdj_names::Message) + Send + Sync>;
+
 /// The hub and the connections, shared by every edge.
 #[derive(Clone)]
 pub struct Shared {
@@ -255,6 +258,7 @@ pub struct Shared {
     jobs: Arc<std::sync::OnceLock<JobOut>>,
     waves: Arc<std::sync::OnceLock<JobOut>>,
     network: Arc<std::sync::OnceLock<JobOut>>,
+    notices: Arc<std::sync::OnceLock<NoticeOut>>,
     t0: Instant,
     /// Web pages allowed to open the WebSocket besides the server's own and its machine's.
     origins: Arc<Vec<String>>,
@@ -283,6 +287,7 @@ impl Shared {
             jobs: Arc::default(),
             waves: Arc::default(),
             network: Arc::default(),
+            notices: Arc::default(),
             t0: Instant::now(),
             origins: Arc::default(),
             names: Arc::new(host_names()),
@@ -344,6 +349,11 @@ impl Shared {
         let _ = self.network.set(f);
     }
 
+    /// Who is told when something goes wrong, once. Without it nobody is.
+    pub fn set_notices(&self, f: NoticeOut) {
+        let _ = self.notices.set(f);
+    }
+
     /// The hub's clock, in ms.
     pub fn now(&self) -> u64 {
         self.t0.elapsed().as_millis() as u64
@@ -384,6 +394,9 @@ impl Shared {
                 Some(f) => f(j),
                 None => eprintln!("spotify: no Spotify edge for {:?}", j.op),
             }
+        }
+        if let Some(f) = self.notices.get() {
+            out.notices.drain(..).for_each(|n| f(n));
         }
         let mut senders = self.senders.lock().unwrap_or_else(|p| p.into_inner());
         let mut each: Vec<(Id, String)> = Vec::new();
