@@ -251,7 +251,7 @@ function padCommand(state, addr) {
 function laneTime(lane, gone) {
   const t = lane && lane.time;
   const fg = lane && (lane.foreground || lane.suspended);
-  const n = lane ? (lane.played || []).length + (fg && !fg.preview ? 1 : 0) + (lane.background && lane.background.clip ? 1 : 0) + (lane.waiting || []).length : 0;
+  const n = lane ? (lane.played || []).length + (fg && !fg.preview && !fg.once ? 1 : 0) + (lane.background && lane.background.clip ? 1 : 0) + (lane.waiting || []).length : 0;
   if (!t || !n) return '';
   const mmss = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const left = t.left === null ? null : Math.max(0, t.left - (gone || 0));

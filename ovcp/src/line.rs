@@ -475,6 +475,9 @@ pub enum Command {
         /// `PREVIEW` (with a clip, #77): heard as it will play, but it changes nothing of the lane: it does not go
         /// to Played, and an AUTO lane does not go on after it.
         preview: bool,
+        /// `ONCE` (with a clip, #402): heard as any song, with its own in and out points, and it is no song of the lane: it does
+        /// not go to Played, and the lane's points for it, its cue and what waits stay as they are.
+        once: bool,
         /// `SMOOTH|LINEAR|CUT` after `MIX ms` (#91); None: the lane's own.
         shape: Option<Shape>,
     },
@@ -1134,11 +1137,15 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 return Ok(Command::HandOver(addr, Some(Then::new(to, how).filter(|t| t.lane != addr).ok_or(Refusal::Bad)?)));
             }
             // A second word that is a keyword starts the options; anything else is a clip.
-            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "PREVIEW")).cloned();
+            let clip = p.get(1).filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "SEEK" | "MIX" | "PREVIEW" | "ONCE")).cloned();
             let from = if clip.is_some() { 2 } else { 1 };
             let rest = &p[from.min(p.len())..];
             let preview = rest.iter().any(|w| w.eq_ignore_ascii_case("PREVIEW"));
-            let rest: Vec<String> = rest.iter().filter(|w| !w.eq_ignore_ascii_case("PREVIEW")).cloned().collect();
+            let once = rest.iter().any(|w| w.eq_ignore_ascii_case("ONCE"));
+            let rest: Vec<String> = rest.iter().filter(|w| !["PREVIEW", "ONCE"].iter().any(|k| w.eq_ignore_ascii_case(k))).cloned().collect();
+            if once && (preview || clip.is_none()) {
+                return Err(Refusal::Bad);
+            }
             if clip.is_none() && preview {
                 let o = opts(&rest, &["SEEK", "MIX", "PLAN"])?;
                 let n = o.plan.ok_or(Refusal::Bad)? as usize;
@@ -1149,7 +1156,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             if clip.is_none() && o.seek.is_some() {
                 return Err(Refusal::Bad);
             }
-            Command::Play { addr, clip, seek: o.seek, mix: o.mix, preview, shape: o.shape }
+            Command::Play { addr, clip, seek: o.seek, mix: o.mix, preview, once, shape: o.shape }
         }
         "PAUSE" => {
             none_after(1)?;
@@ -1911,7 +1918,15 @@ mod tests {
         assert_eq!(r.text, "play 1-60");
         assert_eq!(
             r.cmd,
-            Ok(Command::Play { addr: Addr { channel: 1, layer: Some(60) }, clip: None, seek: None, mix: None, preview: false, shape: None })
+            Ok(Command::Play {
+                addr: Addr { channel: 1, layer: Some(60) },
+                clip: None,
+                seek: None,
+                mix: None,
+                preview: false,
+                once: false,
+                shape: None
+            })
         );
         assert_eq!(parse("REQ bad!id PLAY 1-60").cmd, Err(Refusal::Unknown));
         assert_eq!(parse("REQ 7").cmd, Err(Refusal::Unknown));
@@ -1945,11 +1960,11 @@ mod tests {
         assert_eq!(parse("LOADBG 1-60 goals/y AT").cmd, Err(Refusal::Missing));
         assert_eq!(
             parse("PLAY 1-60 MIX 500").cmd,
-            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), preview: false, shape: None })
+            Ok(Command::Play { addr: a, clip: None, seek: None, mix: Some(500), preview: false, once: false, shape: None })
         );
         assert_eq!(
             parse("PLAY 1-60 goals/x SEEK 5").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, preview: false, shape: None })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(5), mix: None, preview: false, once: false, shape: None })
         );
         // nothing plays over its own group (#264)
         assert_eq!(parse("PLAY 2-20 sfx/horn ALONGSIDE").cmd, Err(Refusal::Bad));
@@ -2208,14 +2223,19 @@ mod tests {
         let a = Addr { channel: 1, layer: Some(60) };
         assert_eq!(
             parse("PLAY 1-60 goals/x PREVIEW").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, preview: true, shape: None })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: None, preview: true, once: false, shape: None })
         );
         assert_eq!(
             parse("play 1-60 goals/x seek 0 preview").cmd,
-            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, preview: true, shape: None })
+            Ok(Command::Play { addr: a, clip: Some("goals/x".into()), seek: Some(0), mix: None, preview: true, once: false, shape: None })
         );
         // An entry of the list and what follows it by itself, only by its number (#98).
         assert_eq!(parse("PLAY 1-60 PREVIEW").cmd, Err(Refusal::Bad));
+        let once = Command::Play { addr: a, clip: Some("goals/x".into()), seek: None, mix: Some(500), preview: false, once: true, shape: None };
+        assert_eq!(parse("PLAY 1-60 goals/x once MIX 500").cmd, Ok(once));
+        for bad in ["PLAY 1-60 ONCE", "PLAY 1-60 goals/x ONCE PREVIEW", "PLAY 1-60 goals/x ONCE LENGTH 5"] {
+            assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
         assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2").cmd, Ok(Command::Try { addr: a, n: 2, seek: None, mix: None }));
         assert_eq!(parse("play 1-60 plan 2 seek 500 preview").cmd, Err(Refusal::Bad), "a clip called \"plan\" has no option 2");
         assert_eq!(parse("PLAY 1-60 PREVIEW PLAN 2 SEEK 500 MIX 100").cmd, Ok(Command::Try { addr: a, n: 2, seek: Some(500), mix: Some(100) }));

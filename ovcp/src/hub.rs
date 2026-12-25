@@ -1449,7 +1449,9 @@ impl Hub {
             let was = &self.seen;
             for (side, is, had) in [("home", goals.0, was.goals.0), ("away", goals.1, was.goals.1)] {
                 if is > had {
-                    news.push(("goal", json!({"side": side, "score": {"home": goals.0, "away": goals.1}})));
+                    // the number and not the name, which would end up in a log (RP-50)
+                    let number = self.game.scorer(side == "home", is);
+                    news.push(("goal", json!({"side": side, "score": {"home": goals.0, "away": goals.1}, "number": number})));
                 }
             }
             for (side, all, had) in [("home", home, was.penalties.0), ("away", away, was.penalties.1)] {
@@ -2001,8 +2003,16 @@ impl Hub {
     pub fn media(&mut self, change: &MediaChange, now: u64) -> Out {
         let mut out = self.tick(now);
         let fx = self.core.media_changed(change);
+        self.renamed(change, &mut out);
         self.send(fx, &mut out);
         out
+    }
+
+    /// The songs that the automation names follow their files too.
+    fn renamed(&mut self, change: &MediaChange, out: &mut Out) {
+        if !change.renamed.is_empty() && !self.automation.is_empty() {
+            self.with_automation(out, |a, h, now, at| a.renamed(&change.renamed, h, now, at));
+        }
     }
 
     /// The media folder is being read for the first time: so many files, and of how many (`READING`, on STATE).
@@ -2021,6 +2031,7 @@ impl Hub {
     pub fn media_read(&mut self, change: &MediaChange, now: u64) -> Out {
         let mut out = self.tick(now);
         let fx = self.core.media_read(change);
+        self.renamed(change, &mut out);
         self.send(fx, &mut out);
         out
     }
