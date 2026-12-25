@@ -38,7 +38,6 @@ start it without cargo, or everything here waits for it: `GAMES=6000 SEED=700000
 |---|---|
 | #371 | `KNOWN` in `web.py` |
 | #373 | `btn-saveas` in `NEVER`, and the Return key in `session-name`, in `monkey.py` |
-| #375 | `fuzz.py`, at restart |
 | #376 | `EARLY` in `screen.py` |
 | #380 | `f.get("fade")` in `fuzz.py` |
 | #382 | `offline` in `web.mjs` |

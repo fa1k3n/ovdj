@@ -457,11 +457,11 @@ impl Hub {
         }
         self.manual = st.show.match_.clone();
         self.see_game(true);
+        // Before the scripts are told: what they do is saved at once, and then with the session's name (#375).
+        (self.session, self.base) = (st.session, st.base);
         self.with_automation(&mut Out::default(), |a, h, now, at| a.replace(&st.show.automation, h, now, at));
         self.thens(None);
         self.automate(&mut Out::default());
-        self.session = st.session;
-        self.base = st.base;
         self.told = (self.session.clone(), self.modified());
         self.saved = self.state_json();
         audio
@@ -2107,6 +2107,9 @@ impl Hub {
         }
         if now / 1000 > self.last_time / 1000 {
             for (a, pos) in self.core.running(now) {
+                if self.core.at(a).and_then(|l| l.fg.as_ref()).is_some_and(|f| f.waits(now) > 0) {
+                    continue; // a screen would let it go on from now
+                }
                 let e = Event {
                     name: "TIME",
                     topic: Topic::Time,
@@ -2876,6 +2879,29 @@ mod tests {
         let change = MediaChange { added: vec![("goals/a".into(), ClipInfo { length: 1_000, ..Default::default() })], ..Default::default() };
         assert!(lines(&h.media(&change, 0)).contains(&"101 LOADBG"), "the lane's screens hear that it is there");
         assert!(cue(&h).get("missing").is_none());
+    }
+
+    /// Requirements: RP-46 (#375): the scripts hear of the hand-overs at the start, and what they change is saved then.
+    #[test]
+    fn the_session_is_known_after_every_restart() {
+        let disk = MemStore::default();
+        let start = || {
+            let mut core = crate::script::standard();
+            core.media.insert("goals/a".into(), ClipInfo { length: 100_000, ..Default::default() });
+            Hub::new(core).with_store(Box::new(disk.clone()))
+        };
+        let mut h = start();
+        let id = h.connect();
+        for l in ["LOADBG 1-60 goals/a", "LOADBG 1-20 goals/a", r#"SESSION SAVE "x y""#, "LANE SET 1-60 THEN 1-20 BEAT 8"] {
+            assert!(lines(&h.line(id, l, 0))[0].starts_with("202 "));
+        }
+        for n in 1..4 {
+            let mut h = start();
+            h.restore(serde_json::from_str(&disk.state().unwrap()).unwrap());
+            assert_eq!(h.session_json(), json!({"name": "x y", "modified": true}), "restart {n}");
+            let saved: Value = serde_json::from_str(&disk.state().unwrap()).unwrap();
+            assert_eq!(saved["session"], "x y", "saved at restart {n}");
+        }
     }
 
     /// Requirements: RP-17 (#160): a song that failed as the next press came does not end the one that press started.

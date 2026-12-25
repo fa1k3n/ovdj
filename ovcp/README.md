@@ -840,7 +840,8 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 - `"match"` in the lane's JSON, and `101 BEATS {"layer":"1-60","match":"ON"}` when it changes, say which it will be: `ON`, or why not:
   `TEMPO`, `NO BEATS`, `SPOTIFY`. Null while one of the songs is not known.
 - `HANDOVER` has `"beat": true` and the real length of the crossfade in `mix`. It is told up to 0.4 s ahead (after `PLAY … THEN` up to a
-  beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`.
+  beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`. So does its `foreground` in the state until then. When an output that was
+  away comes back in that moment, the song begins at once, and `SEEK` says so.
 
 **One press, several lanes:** `LANE SET 1-60 WITH 1-40 2-10` makes `PLAY 1-60` start all three at the same moment.
 
