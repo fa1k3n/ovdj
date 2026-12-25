@@ -96,6 +96,7 @@
   "spotify.no_profile": "Cannot prepare the player's browser profile: {why}",
   "spotify.no_sound": "Cannot take in Spotify's sound: {why}",
   "spotify.no_start": "Cannot start {program}: {why}",
+  "spotify.not_sounding": "{song} could not be started from Spotify. The music that played goes on.",
   "spotify.not_accepted": "Spotify did not accept the login. Try again.",
   "spotify.not_built": "This server is built without Spotify",
   "spotify.starting": "Starting the Spotify player",

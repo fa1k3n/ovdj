@@ -163,7 +163,7 @@ function stoppableLanes(channels) {
   const out = [];
   for (const c of Object.keys(channels).sort((a, b) => a - b)) {
     const layers = (channels[c] && channels[c].layers) || {};
-    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l]) out.push(`${c}-${l}`);
+    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l] || layers[l].coming) out.push(`${c}-${l}`);
   }
   return out;
 }
@@ -1010,6 +1010,7 @@ function main() {
     if (lane.foreground && !lane.foreground.paused) return { st: 'playing', clip: lane.foreground.clip, label: tr('Playing') };
     if (lane.foreground && lane.foreground.paused) return { st: 'suspended', clip: lane.foreground.clip, label: tr('Paused') };
     if (lane.suspended) return { st: 'suspended', clip: lane.suspended.clip, label: tr('Covered') };
+    if (lane.coming) return { st: 'coming', clip: lane.coming, label: tr('Loading …') }; // a Spotify song, until it sounds (#418)
     const next = nextUp(lane);
     if (next) return { st: 'cued', ...next };
     return { st: 'empty', clip: null, label: '' };
@@ -1260,7 +1261,7 @@ function main() {
     const over = handOverOf(x.addr, S.channels), next = now.can && now.to === x.addr && v.st !== 'playing';
     const goes = over ? `<span class="then" title="${esc(over.says)}">${svg('handover', 16)}<i>${esc(over.name)}</i>${over.onBeat ? svg('beat', 14) : ''}</span>` : '';
     const [ic, col] = lookOf(x.lane);
-    const label = next && !v.gone ? `<span class="st nx">${tr('NEXT')}</span>` : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
+    const label = next && !v.gone ? `<span class="st nx">${tr('NEXT')}</span>` : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' || v.st === 'coming' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${esc(art(v.clip))}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${real.st === 'playing' ? tr('Tap to stop') : ''}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>

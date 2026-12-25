@@ -471,16 +471,16 @@ void OvcpClient::handle(OvcpMessage m) {
     }
 }
 
-void OvcpClient::setDelay(const QString &layer, const QJsonValue &ms) {
+void OvcpClient::setOfLane(const QString &layer, const QString &key, const QJsonValue &v) {
     const QString ch = layer.section('-', 0, 0), l = layer.section('-', 1, 1);
     QJsonObject chans = m_state["channels"].toObject();
     QJsonObject chan = chans[ch].toObject();
     QJsonObject layers = chan["layers"].toObject();
     QJsonObject lane = layers[l].toObject();
-    if (ms.isDouble())
-        lane["delay"] = ms;
-    else if (lane.contains("delay"))
-        lane.remove("delay");
+    if (!v.isNull() && !v.isUndefined())
+        lane[key] = v;
+    else if (lane.contains(key))
+        lane.remove(key);
     else
         return;
     layers[l] = lane;
@@ -513,7 +513,10 @@ void OvcpClient::applyEvent(const QString &name, QJsonObject body) {
         m_state["channels"] = chans;
     } else if (name == "DELAY") {
         // The pause before a song (#98): it can be stopped as a song can.
-        setDelay(body.value("layer").toString(), body.value("delay"));
+        setOfLane(body.value("layer").toString(), "delay", body.value("delay"));
+    } else if (name == "COMING") {
+        // A Spotify song that starts when it sounds (#418).
+        setOfLane(body.value("layer").toString(), "coming", body.value("clip"));
     } else if (name == "SESSION") {
         m_state["session"] = body;
         refreshSessions();

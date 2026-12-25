@@ -96,6 +96,7 @@
   "spotify.no_profile": "Det gick inte att förbereda spelarens webbläsarprofil: {why}",
   "spotify.no_sound": "Det gick inte att ta emot Spotifys ljud: {why}",
   "spotify.no_start": "Det gick inte att starta {program}: {why}",
+  "spotify.not_sounding": "{song} kunde inte startas från Spotify. Musiken som spelade fortsätter.",
   "spotify.not_accepted": "Spotify godkände inte inloggningen. Försök igen.",
   "spotify.not_built": "Den här servern är byggd utan Spotify",
   "spotify.starting": "Startar Spotify-spelaren",

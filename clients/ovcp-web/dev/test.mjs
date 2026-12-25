@@ -70,6 +70,7 @@ const playing = { 1: { duck: 1, layers: {
   2: { duck: 1, layers: { 10: { foreground: fg, suspended: null }, 20: { foreground: { ...fg, alongside: true }, suspended: null } } } };
 assert.deepEqual(stoppableLanes(playing), ['1-20', '1-60', '1-100', '2-10', '2-20'], 'numeric order, covered, paused and alongside lanes too, not a cued one');
 assert.deepEqual(stoppableLanes({ 1: { layers: { 60: { foreground: null, suspended: null, delay: 500 } } } }), ['1-60'], 'the pause before a song that starts by itself');
+assert.deepEqual(stoppableLanes({ 1: { layers: { 60: { foreground: null, suspended: null, coming: 'spotify:track:x' } } } }), ['1-60'], 'a Spotify song on its way');
 assert.deepEqual(stopCommands(playing), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800', 'STOP 1-100 MIX 800', 'STOP 2-10 MIX 800', 'STOP 2-20 MIX 800']);
 // Pressed again, undelivered ones go in the same order, once per lane.
 assert.deepEqual(stopOrder(['STOP 1-60 MIX 800', 'STOP 1-20 MIX 800', 'STOP 1-60 MIX 800']), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800']);

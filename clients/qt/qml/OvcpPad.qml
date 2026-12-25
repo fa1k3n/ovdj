@@ -59,7 +59,7 @@ OvcpPress {
     Rectangle {
         anchors.fill: parent; radius: 13; color: "transparent"
         border.color: pad.playing ? OvcpLook.home : OvcpLook.line
-        border.width: pad.st === "suspended" ? 0 : pad.playing ? 2 : 1.5
+        border.width: pad.st === "suspended" || pad.st === "coming" ? 0 : pad.playing ? 2 : 1.5
     }
     // the beat, softly, on its edge (#406)
     Rectangle {
@@ -79,9 +79,9 @@ OvcpPress {
         width: pad.width * (.5 + .53 * at); height: pad.height * (.5 + .55 * at); radius: 13 + 8 * at
         color: "transparent"; border.color: OvcpLook.home; border.width: 7 - 4 * at; opacity: 1 - at
     }
-    // covered or paused: a dashed edge
+    // covered or paused, or a Spotify song on its way: a dashed edge
     Shape {
-        visible: pad.st === "suspended"
+        visible: pad.st === "suspended" || pad.st === "coming"
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         ShapePath {

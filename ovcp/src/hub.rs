@@ -1829,6 +1829,7 @@ impl Hub {
             .map(|a| match a {
                 Audio::Start { lane, clip, from, fade_in } => Audio::Start { lane, clip: own(clip), from, fade_in },
                 Audio::Cue { lane, clip, from } => Audio::Cue { lane, clip: own(clip), from },
+                Audio::Ready { lane, song } => Audio::Ready { lane, song: song.map(|(clip, from)| (own(clip), from)) },
                 Audio::Gain { clip, db } => Audio::Gain { clip: own(clip), db },
                 Audio::Levels { clip, points } => Audio::Levels { clip: own(clip), points },
                 a => a,
@@ -1997,6 +1998,21 @@ impl Hub {
         let mut out = self.tick(now);
         self.ask(|a| a == lane, true, &mut out);
         let fx = self.core.failed(lane, now);
+        self.send(fx, &mut out);
+        out
+    }
+
+    /// The Spotify song that a press waits for sounds, or cannot be played (#418).
+    pub fn sounds(&mut self, lane: Addr, clip: &str, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.sounds(lane, clip, now);
+        self.send(fx, &mut out);
+        out
+    }
+
+    pub fn no_sound_of(&mut self, lane: Addr, clip: &str, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let fx = self.core.no_sound_of(lane, clip, now);
         self.send(fx, &mut out);
         out
     }

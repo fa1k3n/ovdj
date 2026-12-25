@@ -719,7 +719,7 @@ Spotify is for private listening, so do these tests at home.
 
 ### A33. Play Spotify songs
 
-Covers: DC-36, DC-65, RP-51, RP-53, RP-81, RP-82, RP-88, RP-89, SP-01, SP-02, SP-06, SP-07, SP-09, SP-11, SP-13, SP-15
+Covers: DC-36, DC-65, RP-51, RP-53, RP-186, RP-81, RP-82, RP-88, RP-89, SP-01, SP-02, SP-06, SP-07, SP-09, SP-11, SP-13, SP-15
 Needs: A32.
 
 1. In **Media**, paste a link to a Spotify song in the search field. → The song with its cover, artist and length. Add it to
@@ -728,21 +728,26 @@ Needs: A32.
 3. Make the Spotify song next, and press **Home goal**. → It plays within about 2 seconds, in the same speakers. The level meter is
    hidden.
 4. Try pause, **Announce** and **Stop music**. → They work as with a file.
-5. Let it cover **Break music**. → The break music comes back.
+5. Play a file on **Break music**, and press **Home goal** with the Spotify song next. → The break music plays on, as loud, while the
+   shortcut says **Loading …**. The moment the Spotify song is heard, the break music fades out. There is no silence. Stop the
+   goal song. → The break music comes back.
 6. Set an In point in **Media** and play. → It begins there.
-7. Start one Spotify song while another plays. → The first fades out, then the second fades in. They never sound together.
+7. Start one Spotify song while another plays. → The first plays on until the second is ready, and then the second is heard, with at
+   most a very short gap. They never sound together.
 8. In the OVCP terminal, write `PLAY 1-60 ` and a word of the song's title, then **Tab**. → It finds the song.
 9. Look in the Set list. → Only Spotify songs have a mark.
 10. Restart the box. → The Spotify songs still have their names and covers.
 
 ### A34. Spotify without a network
 
-Covers: RP-55, RP-60, SP-08
+Covers: RP-55, RP-60, RP-186, SP-08
 Needs: A33. A Spotify song first and a file second on **Break music**.
 
 1. Turn off the laptop's network. Press **Break music**. → The Spotify song fails with a message, and the file plays.
 2. Look at **Setup › Spotify**. → It says that something is wrong.
 3. Turn on the network and wait a minute. → Spotify songs play again without a restart.
+4. Play a file on **Break music**, turn the network off, and press **Home goal** with a Spotify song next. → The break music plays on
+   untouched, and within 5 seconds a message says that the song could not be started. Turn the network on.
 
 ### A35. Spotify and more than one output **[HW]**
 
