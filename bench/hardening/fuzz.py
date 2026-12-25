@@ -339,7 +339,7 @@ class Player:
         self.counts, self.touched = now, False
 
     def listen(self):
-        """A lane that plays now and .4 s later is heard in between, unless something is turned down."""
+        """A lane that plays now and .4 s later is heard in between, unless something is turned down (or fades out: "A part with a long fade-out", filed)."""
         one = self.screen.check()
         t = time.monotonic()
         self.screen.watch(.4)
@@ -352,7 +352,7 @@ class Player:
                 continue
             for n, l in ch["layers"].items():
                 f, g = l["foreground"], one["channels"].get(c, {}).get("layers", {}).get(n, {}).get("foreground")
-                if not f or not g or f["clip"] != g["clip"] or f["paused"] or g["paused"] or l["volume"] < .3 or two["levels"].get(f["clip"]) or two["gains"].get(f["clip"], 0) < -9:
+                if not f or not g or f["clip"] != g["clip"] or f["paused"] or g["paused"] or l["volume"] < .3 or f.get("fade") or two["levels"].get(f["clip"]) or two["gains"].get(f["clip"], 0) < -9:
                     continue
                 if g["position"] > 300 and f["position"] > g["position"] and f["position"] + 1200 < f["length"] and self.heard.get(int(c), 0) < t:
                     raise Broken("sound: silent", f"{c}-{n} plays {f['clip']} at {g['position']} to {f['position']} ms, and channel {c} has not sounded for {time.monotonic() - self.heard.get(int(c), 0):.1f} s: {json.dumps(l, ensure_ascii=False)[:500]}")
