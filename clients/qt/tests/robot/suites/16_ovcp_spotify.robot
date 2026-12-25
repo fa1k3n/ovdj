@@ -119,15 +119,16 @@ A Spotify Song That Never Starts Leaves The Break Music Playing
     Go To    tracks
     Type Into    media-search    https://open.spotify.com/track/0001U6hMCjMI75M1A2tKUQ
     Text Should Be    media-song-0    Sim 0001U6 1
-    OVCP Send    LOADBG 1-65 spotify:track:0001U6hMCjMI75M1A2tKUQ
+    OVCP Send    CLEAR 1-60
+    OVCP Send    LOADBG 1-60 spotify:track:0001U6hMCjMI75M1A2tKUQ
     OVCP Send    PLAY 1-20 spotify:track:${TRACK}
     Go To    in-game
     Text Should Be    ovcp-pad-state-1-20    PLAYING
-    Click    ovcp-pad-1-65
-    Text Should Be    ovcp-pad-state-1-65    LOADING …
+    Click    ovcp-pad-1-60
+    Text Should Be    ovcp-pad-state-1-60    LOADING …
     Text Should Be    ovcp-pad-state-1-20    PLAYING
     Take Screenshot    spotify-loading
-    Wait Until Keyword Succeeds    8s    0.2s    Text Should Contain    toast    could not be started from Spotify
+    Wait Until Keyword Succeeds    8s    0.2s    Text Should Contain    ovcp-warning    could not be started from Spotify
     Text Should Be    ovcp-pad-state-1-20    PLAYING
     Take Screenshot    spotify-no-start
 
