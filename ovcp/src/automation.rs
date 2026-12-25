@@ -1513,8 +1513,10 @@ mod tests {
     /// Requirements: RP-179.
     #[test]
     fn a_script_shows_a_few_lines_and_how_long_is_left() {
-        let (mut a, mut f) = with("ovdj.show({{label = \"Soon\", left = 90}, {label = {en = \"Now\", sv = \"Nu\"}}})
-            ovdj.on(\"pressed\", function() ovdj.show() end)");
+        let (mut a, mut f) = with(
+            "ovdj.show({{label = \"Soon\", left = 90}, {label = {en = \"Now\", sv = \"Nu\"}}})
+            ovdj.on(\"pressed\", function() ovdj.show() end)",
+        );
         let shows = |a: &Automation, now| as_of(a.json(), now)[0].get("shows").cloned();
         assert_eq!(shows(&a, 30_000), Some(json!([{"label": "Soon", "left": 60_000}, {"label": {"en": "Now", "sv": "Nu"}}])));
         assert_eq!(shows(&a, 100_000).unwrap()[0]["left"], 0);

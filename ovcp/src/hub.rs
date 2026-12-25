@@ -1638,7 +1638,9 @@ impl Hub {
                 let s = self.automation.script(&id).ok_or_else(|| gone(&id))?;
                 Reply::One(json!({"id": s.id, "shipped": s.shipped, "text": s.text}).to_string())
             }
-            AutomationOp::List => Reply::List(crate::automation::as_of(self.automation.json(), self.at).as_array().into_iter().flatten().map(Value::to_string).collect()),
+            AutomationOp::List => Reply::List(
+                crate::automation::as_of(self.automation.json(), self.at).as_array().into_iter().flatten().map(Value::to_string).collect(),
+            ),
             AutomationOp::Add { script, set } => {
                 let is = Saved {
                     script,
@@ -3081,7 +3083,8 @@ mod tests {
     #[test]
     fn a_script_knows_the_time_and_when_the_game_of_today_starts() {
         let (h, id) = automated(&["ovdj.on(\"pressed\", function() local s = ovdj.state() ovdj.log(s.start, s.wall) end)"]);
-        let mut h = h.with_clock(Box::new(|now| Stamp { ms: now, text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }) }));
+        let mut h =
+            h.with_clock(Box::new(|now| Stamp { ms: now, text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }) }));
         (h.game.gametime, h.game.matchdata) = crate::game::OVR;
         h.line(id, "MATCH GAME 1", 0);
         h.ovr_page("1", crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
