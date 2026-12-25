@@ -1160,6 +1160,33 @@ can, do steps 1 to 5 on Windows too.
     the lights are right.
 13. Switch the controller off in Setup. → Its buttons do nothing.
 
+### B12. A Contour ShuttlePRO v2 **[HW]**
+
+Covers: DC-134, DC-135, DC-136
+Needs: a Contour ShuttlePRO v2, the standard game with songs on **Break music**, and the headphones of A30. No other program that uses
+the ShuttlePRO runs. Nobody has tried a real one yet, so write down what does not work. "The wheel" is the inner one, "the ring" the outer one.
+
+1. Without it, switch on **Use a ShuttlePRO on this computer** in **Setup › ShuttlePRO**. → "No ShuttlePRO found", and the tab has a dot. Plug
+   it in. You need no root password. → "The ShuttlePRO is connected" within some seconds, and the dot is gone.
+2. Turn the wheel, turn the ring and press all 15 buttons, one by one. → Setup says "Wheel: forwards" when you turn it clockwise, "Ring: 7" at
+   the end, and the right number of each button. Nothing on the screen scrolls or is clicked by itself.
+3. Open **Media** and choose a song. Turn the wheel slowly, then fast, both ways. → The line follows, and you hear each place in the
+   headphones. The arena is silent.
+4. Turn the ring a little, and then all the way, both ways. → The song goes slowly, and then fast. At the third place it sounds as the song
+   does. Let go. → It stops there, and is silent at once.
+5. Press **Space**, and turn the wheel while the song plays in the headphones. → It plays on from the new place.
+6. Hold the mouse over the list of songs and turn the ring. → The list scrolls, and the song's line stays.
+7. Press button 10 and, further on, button 11. → In and Out are set where the line is. Press 15 and 14. → The next song, and the one before.
+8. Open the **Set list**, **Timeline**, and choose **Break music**. Turn the wheel and the ring. → The line goes through its songs, from one to
+   the next, and you hear it in the headphones. In **Covers** the ring scrolls.
+9. Play **Break music** in the arena. In the timeline turn the wheel ten steps forwards. → The line goes ahead, and when the wheel rests the
+   music jumps there once, 10 seconds on. Turn the ring. → You hear the song in the headphones, and the arena plays on as before.
+10. Hold button 1. → The music is low for as long as you hold it. Press 13. → The music stops.
+11. In Setup press **Set** at **Stop music**, then button 9. Press **+ Home goal** under **Add a shortcut**, then button 7. Press 7, then 9. →
+    Home goal plays, and stops. Restart the app. → They are still set. Press **The buttons as from the start**.
+12. Pull it out while you hold the ring turned. → The song stops winding, and Setup says that none is found. Put it back. → It works again.
+13. If you have a Stream Deck, use both at once, and plug one in and out. → The other works on.
+
 ---
 
 ## Part C. The web screen on a phone or a tablet
@@ -1891,6 +1918,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B9 | Hand over from the deck | laptop, deck [HW] | |
 | B10 | The keys go with the game type | laptop, deck [HW] | |
 | B11 | A DJ controller | laptop, a DJ controller, headphones [HW] | |
+| B12 | A Contour ShuttlePRO v2 | laptop, ShuttlePRO, headphones [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |

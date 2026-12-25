@@ -26,6 +26,18 @@ Window {
         function onBrowsed() { if (win.view !== "tracks") win.go("tracks") }
         function onLoadPressed() { if (win.view !== "tracks") win.go("tracks") }
     }
+    readonly property bool ownSpace: view === "tracks" || view === "planning"
+    function space() { if (ownSpace) page.item.space(); else OvcpGame.space() }
+    // a ShuttlePRO's buttons for the page (#384)
+    Connections {
+        target: Shuttle
+        function onPressed(fn) {
+            if (fn === "play") return win.space()
+            if (page.item && page.item.shuttleKey && page.item.shuttleKey(fn)) return
+            if (win.view === "settings") return // the buttons are tried there
+            toast.show(fn === "in" || fn === "out" ? qsTr("In and Out are set in Media") : qsTr("The songs before and after are chosen in Media and in the Set list"))
+        }
+    }
     // The page chosen is there and takes presses at once; what moves (#236) is only seen. In-game goes out over it.
     property bool leaving: false
     property string was: "in-game"
@@ -122,10 +134,10 @@ Window {
             const f = win.activeFocusItem
             if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { OvcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
-            else if (e.key === Qt.Key_Escape && Controller.learning !== "") Controller.learn("") // and the music plays on (#273)
+            else if (e.key === Qt.Key_Escape && (Controller.learning !== "" || Shuttle.learning !== "")) { Controller.learn(""); Shuttle.learn("") } // and the music plays on (#273)
             else if (e.key === Qt.Key_Escape) { const shows = win.view === "in-game" ? ovcpScreen.item : frame.item; if (!shows || !(shows.escaped ? shows.escaped() : shows.bar.escaped())) OvcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
-            else if (e.key === Qt.Key_Space) { if (win.view === "tracks" || win.view === "planning") { if (!e.isAutoRepeat) page.item.space() } else OvcpGame.space(); e.accepted = true }
+            else if (e.key === Qt.Key_Space) { if (!e.isAutoRepeat || !win.ownSpace) win.space(); e.accepted = true }
         }
 
         // the same frame as In-game's, which brings its own

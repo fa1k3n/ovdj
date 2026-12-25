@@ -228,6 +228,11 @@ public:
     /// Whether there is anything of that to hear.
     Q_INVOKABLE bool canHearJoin(const QString &addr, int place) const;
     Q_INVOKABLE void stopHearing();
+    /// A song from `ms` in the headphones as a jog wheel passes it (#384), for `length` ms, with the level of `lane` when it is
+    /// given. Never in the arena: false, and nothing is sent, when nobody has the headphones on. `done` is called with the answer.
+    bool hearPiece(const QString &clip, qint64 ms, qint64 length, const QString &lane, std::function<void(const OvcpMessage &)> done);
+    /// … and silence; the lanes that are in the headphones too (PFL) stay there.
+    void stopPiece();
     bool listening() const { return m_listen || m_listenHeld; }
     Q_INVOKABLE void setListening(bool on);
     /// The same for as long as a key is held; false: there are no headphones.

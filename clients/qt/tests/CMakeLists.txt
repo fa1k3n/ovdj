@@ -1,5 +1,5 @@
 # Unit tests (Qt Test). The Robot tests are in robot/ and run against the built client and the OVCP server.
-foreach(t util images arrange settings skins automation spotifycatcher ovcpclient ovcpcompleter ovcplog deckkeys deckrender streamdeck controller ovcprules keyedmodel ovcpgame ovcpviews ovcpadmin ovcpautomation landscape grip language)
+foreach(t util images arrange settings skins automation spotifycatcher ovcpclient ovcpcompleter ovcplog deckkeys deckrender streamdeck controller shuttle ovcprules keyedmodel ovcpgame ovcpviews ovcpadmin ovcpautomation landscape grip language)
     qt_add_executable(tst_${t} tst_${t}.cpp)
     target_link_libraries(tst_${t} PRIVATE ovdj_desktop_core Qt6::Test)
     target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../qml")
@@ -30,7 +30,7 @@ list(SORT robot_suites)
 set(port 20000)
 foreach(file ${robot_suites})
     string(REPLACE ".robot" "" suite ${file})
-    math(EXPR last "${port} + 1499")
+    math(EXPR last "${port} + 999")
     add_test(NAME robot-${suite} COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh
              --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot-results/${suite} --suite ${suite})
     set_tests_properties(robot-${suite} PROPERTIES LABELS robot TIMEOUT 600 FIXTURES_REQUIRED robot-venv
@@ -40,5 +40,5 @@ foreach(file ${robot_suites})
     if(logs_in)
         set_tests_properties(robot-${suite} PROPERTIES RESOURCE_LOCK spotify-login)
     endif()
-    math(EXPR port "${port} + 1500")
+    math(EXPR port "${port} + 1000")
 endforeach()

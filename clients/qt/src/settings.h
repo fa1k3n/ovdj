@@ -7,6 +7,7 @@
 #include <QSettings>
 #include <QSize>
 #include <QStringList>
+#include <optional>
 
 /// The folder that holds ovdj-desktop/desktop.ini: ~/.config, and on Windows %APPDATA%.
 QString settingsFolder();
@@ -42,6 +43,8 @@ class Settings : public QObject {
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
     Q_PROPERTY(bool controller READ controller WRITE setController NOTIFY controllerChanged)
+    /// A Contour ShuttlePRO v2 is used on this computer (#384).
+    Q_PROPERTY(bool shuttle READ shuttle WRITE setShuttle NOTIFY shuttleChanged)
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
     Q_PROPERTY(QString deckAnnounce READ deckAnnounce WRITE setDeckAnnounce NOTIFY deckAnnounceChanged)
     Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
@@ -83,7 +86,7 @@ public:
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
     void setCovers(bool on);
-    /// Setup's tab: "server", "sound", "game", "venues", "deck", "controller", "spotify" or "look". Ignores any other.
+    /// Setup's tab: "server", "sound", "game", "venues", "deck", "controller", "shuttle", "spotify" or "look". Ignores any other.
     QString setupTab() const { return m_setupTab; }
     void setSetupTab(const QString &tab);
     /// The app's looks. One from before (LCARS, Solarized) becomes the one of these nearest to it.
@@ -128,6 +131,11 @@ public:
     void setController(bool on);
     QJsonObject controllerLayout() const;
     void setControllerLayout(const QJsonObject &layout);
+    bool shuttle() const { return m_store.value("shuttle", false).toBool(); }
+    void setShuttle(bool on);
+    /// What its buttons do, {function: button}; nothing while they were never set.
+    std::optional<QJsonObject> shuttleButtons() const;
+    void setShuttleButtons(const QJsonObject &buttons);
     /// The OVCP server, "host:port" (key `ovcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
     QString ovcpAddress() const { return m_ovcp; }
@@ -178,6 +186,7 @@ signals:
     void deckAnnounceChanged();
     void deckLayoutChanged();
     void controllerChanged();
+    void shuttleChanged();
     void ovcpAddressChanged();
 
 private:

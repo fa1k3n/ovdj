@@ -14,6 +14,7 @@
 #include <QVariantList>
 #include <functional>
 
+#include "announcer.h"
 #include "mididevice.h"
 class OvcpClient;
 class OvcpGame;
@@ -106,8 +107,6 @@ private:
     void press(const QString &fn, bool down);
     void move(const QString &fn, double x);
     void flush();
-    void announce(bool down);
-    void bringBack();
     /// The level `fn` has at the server, 0–1; -1 when there is none.
     double levelOf(const QString &fn) const;
     bool lit(const QString &fn) const;
@@ -128,5 +127,5 @@ private:
     QTimer m_send, m_ticker;
     /// What each light was last told.
     QHash<QString, bool> m_lit;
-    bool m_announcing = false, m_talks = false, m_bringBack = false;
+    Announcer m_announce;
 };

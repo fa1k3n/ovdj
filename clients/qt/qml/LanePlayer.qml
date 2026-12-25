@@ -25,7 +25,7 @@ QtObject {
     readonly property bool going: !!lane && !!lane.preview
     readonly property var at: (OvcpGame.tick, now())
     readonly property int mix: { const f = at ? find(at.place) : null; return f ? f.mix : -1 }
-    onOpenedChanged: { line = null; if (from && from.addr !== opened) { OvcpViews.stopPreview(from.addr); from = null } }
+    onOpenedChanged: { line = null; wound = null; if (from && from.addr !== opened) { OvcpViews.stopPreview(from.addr); from = null } }
 
     function find(place) {
         for (let m = 0; lane && m < lane.mixes.length; ++m) {
@@ -109,6 +109,43 @@ QtObject {
     function step(sec) {
         const f = at ? find(at.place) : null
         if (f) put(at.place, Math.max(f.song.start, Math.min(f.song.end, at.sec + sec)))
+    }
+    // ---- a ShuttlePRO (#384): the line goes `sec` on, through the lane's songs, and is heard in the headphones. On a lane that
+    // plays for the arena the wheel goes from where it plays, and the music jumps once, when the wheel rests; the ring leaves the
+    // arena alone.
+    property var wound: null // on such a lane: {addr, place, clip, sec, lands}
+    function playing() {
+        for (const m of lane.mixes)
+            for (const s of m.songs)
+                if (s.st === "p") { const sec = OvcpViews.playhead(opened, s.clip); return sec < 0 ? null : { place: s.place, sec: sec } }
+        return null
+    }
+    function wind(sec, rolls) {
+        const o = !lane ? null : !live ? now() : wound ? wound : playing()
+        if (!o) return
+        const all = lane.mixes.reduce((a, m) => a.concat(m.songs), [])
+        let i = all.findIndex(s => s.place === o.place), to = o.sec + sec
+        if (i < 0) return
+        const stays = live && !rolls
+        while (!stays && to > all[i].end && all[i + 1]) { to = all[i + 1].start + to - all[i].end; ++i }
+        while (!stays && to < all[i].start && i > 0) { to = all[i - 1].end - (all[i].start - to); --i }
+        const s = all[i]
+        to = Math.max(s.start, Math.min(s.end - .1, to))
+        if (going && !rolls) return put(s.place, to) // it is listened to: it goes on from there
+        if (going && !OvcpGame.headphones.lane) OvcpViews.stopPreview(opened)
+        from = null
+        line = { addr: opened, place: s.place, sec: to }
+        if (live) wound = { addr: opened, place: s.place, clip: s.clip, sec: to, lands: !rolls }
+        moved()
+        if (!stays) Shuttle.hear(s.clip, to, opened)
+    }
+    // the wheel rests, or the ring was let go (`rolls`)
+    function unwind(rolls) {
+        const w = wound
+        if (!w || w.lands === rolls) return
+        wound = null; line = null
+        // still the same song: else it would start one
+        if (w.lands && OvcpViews.playhead(w.addr, w.clip) >= 0) OvcpViews.playFrom(w.addr, w.clip, w.sec)
     }
     Component.onDestruction: if (going) OvcpViews.stopPreview(opened)
 }
