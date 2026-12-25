@@ -1,0 +1,65 @@
+# Build plan: an armed transition (#419)
+
+After #351 (shortcuts) and #414 (alerts). Nothing is hard-wired in In-game: a transition button is a shortcut with an action, and
+the action, a script and OVCP all do the same thing.
+
+The names below are proposals where the issue does not give them.
+
+## 1. Engine: one armed transition
+- State in the engine, one for the whole box: `cut`, `crossfade` with a length, or `beat` with a number of beats and the length of
+  the crossfade it becomes when the songs do not fit. Cut at every start; not in sessions or game types.
+- **A press uses it:** `PLAY ch-layer` from a screen or a deck, what is the event `pressed` today, when the lane takes over from
+  another on its bus. With nothing playing it plays no part. A `PLAY` with a `MIX` or a `TRANSITION` of its own uses that.
+- **A script's play does not use it** unless it asks: a goal song from OVR must not become soft because someone armed a crossfade.
+- **Cut** is today's behaviour to the millisecond: the new song at once, the covered one out in 0.8 s.
+- **On the beat** uses the matching of #220, also for a lane that covers another; `TEMPO`, `NO BEATS` and `SPOTIFY` make it a
+  crossfade. Two Spotify songs dip.
+- **The way back** (waits for the owner's answer): the covered lane comes back with what is armed then, begun before the end of
+  the song. An automatic hand-over (`THEN`) keeps its own setting.
+
+## 2. OVCP
+| Line | |
+|---|---|
+| `TRANSITION` | `201 {"kind":"crossfade","length":4000}` |
+| `TRANSITION ARM CUT\|CROSSFADE [ms]\|BEAT [n] [MIX ms]` | `202`. 4000 ms and 8 beats without a number |
+| `PLAY ch-layer … TRANSITION CUT\|CROSSFADE [ms]\|BEAT [n]\|ARMED` | that play only; what is armed stays |
+| `101 TRANSITION {…}` | when it changes, with `SUBSCRIBE STATE`; `"transition"` in the state |
+
+For each lane the state says what a press would do now (`cut`, `crossfade`, `beat`), for the sign in the corner. A read-only
+screen may read and not arm. MCP: a tool that reads and one that arms.
+
+## 3. Lua
+| | |
+|---|---|
+| `ovdj.transition()` | `{kind = "crossfade", length = 4}` |
+| `ovdj.arm{kind = "crossfade", length = 4}` | arms it; also `{kind = "cut"}`, `{kind = "beat", beats = 8}` |
+| `ovdj.on("transition_armed", fn)` | `kind`, `length`, `beats`; only when it is another than before |
+| `ovdj.play(lane, {transition = "beat"})` | that play only; also a table as `ovdj.arm` takes, or `"armed"` |
+
+A script that arms in its own `transition_armed` is held by the limits there are.
+
+## 4. The shortcut (Desktop, on #351's model)
+- A new kind of action, `arm`: Cut, Crossfade with its length, On the beat, or the next in turn. The length is a setting of the
+  action, 4 s at first, changed only in the shortcut editor.
+- A new setting of a shortcut: **Shows** symbol, or symbol and name. The symbol alone is a square in its cell.
+- Lit while its transition is armed. With two crossfade buttons the one with the armed length is lit; when a script armed a
+  length no button has, all crossfade buttons are lit.
+- A tooltip: name and length.
+- The deck keys take the same action.
+
+## 5. What comes with the program
+- The shipped **game type** Hockey brings the three buttons as shortcuts: Cut, Crossfade 4 s, On the beat. A script cannot make
+  a shortcut, so it is not a script.
+- The Hand over shortcut and deck key go. In a saved layout, Hand over becomes one button that arms the next in turn, in the same
+  place.
+- The automatic hand-over stays the shipped script `hand-over`, with the chip of #330.
+- OV DJ Web follows what is armed, as the engine does it. It has no shortcuts of its own (they are the Desktop's part of the
+  game type), so buttons there are a later step.
+
+## 6. Tests and documents
+- Engine: a session file per transition, with and without something playing, the way back, Spotify, songs that do not fit, a
+  restart; script tests of the three calls and the event; a goal from OVR while a crossfade is armed.
+- Desktop: unit tests of the action and the lit button; a Robot suite that arms, presses, edits the length and removes a button.
+- `ovcp/README.md`, the requirement tables, Swedish texts, and A38 steps 1 to 4 in `docs/acceptance-test.md`.
+
+One PR for 1 to 3, one for 4 to 6.
