@@ -694,6 +694,12 @@ pub enum Audio {
         lane: Addr,
         fade: u64,
     },
+    /// The song's own `FADE` begins: down to silence over `fade` ms, then as [`Audio::Pause`]. A fade in that is not over goes on in
+    /// it (#380): the song comes up, and goes down.
+    FadeOut {
+        lane: Addr,
+        fade: u64,
+    },
     Resume {
         lane: Addr,
         fade_in: u64,
@@ -1485,6 +1491,7 @@ impl Core {
         if !refused {
             self.tell_matches(now, &mut fx);
             self.tell_hush(now, &mut fx);
+            self.call_off(&mut fx);
         }
         for (a, _) in lanes(self) {
             let lane = self.lane(a).expect("lane");
@@ -1658,7 +1665,6 @@ impl Core {
                 }
                 let info = self.clip(&cue.clip)?;
                 let (clip, own) = (cue.clip.clone(), cue.mix.filter(|_| !cue.piece.auto));
-                self.free_spotify(*addr, &clip, &mut fx);
                 let mut fg = self.fg_of(*addr, cue, info.length, false);
                 if let Some(ms) = seek {
                     if *ms < fg.start || *ms >= fg.length {
@@ -1666,6 +1672,7 @@ impl Core {
                     }
                     (fg.start, fg.pos) = (*ms, *ms);
                 }
+                self.free_spotify(*addr, &clip, &mut fx); // nothing is refused from here (#377)
                 fg.preview = true;
                 let dip = self.dips(*addr, &clip, true);
                 let mix = mix.or(own).unwrap_or(0);
@@ -2516,6 +2523,18 @@ impl Core {
         }
     }
 
+    /// A song that is covered or paused plays on while it fades out: the one after it, told ahead, must not start in that (#376). It is
+    /// told again when the lane goes on.
+    fn call_off(&mut self, fx: &mut Fx) {
+        for (c, ch) in self.channels.iter_mut() {
+            for (n, l) in ch.lanes.iter_mut() {
+                if l.fg.as_ref().is_some_and(|f| f.run != Run::Running && f.out > 0) && l.ahead.take().is_some() {
+                    fx.audio.push(Audio::Next { lane: Addr { channel: *c, layer: Some(*n) }, next: None });
+                }
+            }
+        }
+    }
+
     /// The sound edge started lane `a`'s next song, as told ahead: the lane goes on, and the sound needs no telling.
     pub fn switched(&mut self, a: Addr, now: u64) -> Fx {
         self.settled(now, |c| Some(c.went_on(a, now)))
@@ -3144,7 +3163,7 @@ impl Core {
                 let left = f.length.saturating_sub(f.position(now));
                 if f.fade_out().is_some_and(|fade| left > 0 && left <= fade) {
                     f.fading = true;
-                    fx.audio.push(Audio::Pause { lane: Addr { channel: *c, layer: Some(*n) }, fade: left });
+                    fx.audio.push(Audio::FadeOut { lane: Addr { channel: *c, layer: Some(*n) }, fade: left });
                 }
             }
         }
@@ -5294,7 +5313,7 @@ mod tests {
         assert_eq!(names(&fx), ["PLAY"]);
         // Its fade out, and it is over: not the press after it.
         let start = 11_000 + fade;
-        assert!(c.tick(start + 6_000).audio.contains(&Audio::Pause { lane: at(60), fade: 3_000 }));
+        assert!(c.tick(start + 6_000).audio.contains(&Audio::FadeOut { lane: at(60), fade: 3_000 }));
         assert_eq!(names(&c.tick(start + 9_000)), ["END", "RESUME"]);
         assert_eq!(c.info(Some(at(60)), 0).unwrap(), before, "the lane is as it was");
     }
@@ -5868,7 +5887,7 @@ mod tests {
         run(&mut c, "PLAY 1-60", 20_000).unwrap();
         c.lane(at(20)).unwrap().bg = None;
         c.lane(at(20)).unwrap().waiting.clear();
-        assert_eq!(c.tick(35_000).audio, [Audio::Pause { lane: at(60), fade: 5_000 }]);
+        assert_eq!(c.tick(35_000).audio, [Audio::FadeOut { lane: at(60), fade: 5_000 }]);
         let fx = c.tick(40_000);
         assert_eq!((names(&fx)[0], fx.warnings.len()), ("END", 1));
     }
@@ -6119,6 +6138,13 @@ mod tests {
             [Audio::Stop { lane: h, fade: 0 }, Audio::Start { lane: at(60), clip: SB.into(), from: 0, fade_in: 1000 }],
             "the arena's MIX is whole"
         );
+        // A preview that is refused leaves the headphones as they are (#377).
+        let mut d = spotify_core();
+        d.add_pfl(0.0);
+        d.apply(&load(SB, 60), 0).unwrap();
+        d.apply(&listen(SA), 0).unwrap();
+        assert_eq!(d.apply(&Command::Try { addr: at(60), n: 1, seek: Some(999_000_000), mix: None }, 10).map(|_| ()), Err(403));
+        assert_eq!(d.channels[&h.channel].lanes[&h.layer.unwrap()].fg.as_ref().map(|f| f.clip.as_str()), Some(SA));
         // While the arena has the player, also paused or covered: refused, and nothing changes. A file is listened to as ever.
         for line in ["PAUSE 1-60", "RESUME 1-60", "PLAY 1-60 goals/a"] {
             assert_eq!(c.apply(&listen(SA), 2_000).map(|_| ()), Err(403));
@@ -6366,7 +6392,7 @@ mod tests {
         piece(&mut c, 60, "goals/a", 0, faded(4_000), None);
         go(&mut c, 60, 0);
         assert!(c.tick(5_900).audio.is_empty());
-        assert_eq!(c.tick(6_000).audio, [Audio::Pause { lane: at(60), fade: 4_000 }]);
+        assert_eq!(c.tick(6_000).audio, [Audio::FadeOut { lane: at(60), fade: 4_000 }]);
         assert!(c.tick(8_000).audio.is_empty(), "once");
         let fg = c.info(Some(at(60)), 8_000).unwrap()["foreground"].clone();
         assert_eq!((&fg["position"], &fg["paused"], &fg["end"], &fg["fade"]), (&json!(8_000), &json!(false), &json!(10_000), &json!(4_000)));
@@ -6652,6 +6678,32 @@ mod tests {
         assert_eq!(c.info(Some(at(60)), 2_000).unwrap()["background"]["seek"], 5_000, "the next round");
     }
 
+    /// #376: a song that is covered fades out past the moment the next one would start. Requirements: RP-98.
+    #[test]
+    fn what_was_told_ahead_is_called_off_when_the_song_is_covered() {
+        let mut c = core();
+        c.audio_timing = true;
+        run(&mut c, "LANE SET 1-20 RESUME ON", 0).unwrap();
+        run(&mut c, "LANE SET 1-20 AUTO ON", 0).unwrap();
+        run(&mut c, "LANE SET 1-20 MIX 2000", 0).unwrap();
+        run(&mut c, "LOADBG 1-20 goals/b", 0).unwrap();
+        run(&mut c, "PLAY 1-20 goals/a", 0).unwrap();
+        let len = c.lane(at(20)).unwrap().fg.as_ref().unwrap().length;
+        c.heard(at(20), len - 4_000, None, len - 4_000);
+        let told = |fx: &Fx, some: bool| fx.audio.iter().any(|a| matches!(a, Audio::Next { lane, next } if *lane == at(20) && next.is_some() == some));
+        assert!(told(&c.tick(len - 4_000), true));
+        let fx = run(&mut c, "PLAY 1-60 goals/a MIX 3000", len - 3_900).unwrap();
+        assert!(told(&fx, false), "{:?}", fx.audio);
+        // Over the whole fade nothing starts there.
+        for t in (len - 3_880..len).step_by(20) {
+            let fx = c.tick(t);
+            assert!(!told(&fx, true) && !fx.audio.iter().any(|a| matches!(a, Audio::Start { .. })), "{:?}", fx.audio);
+        }
+        // Back before that moment, it is told again.
+        let fx = run(&mut c, "STOP 1-60", len).unwrap();
+        assert!(names(&fx).contains(&"RESUME"), "{:?}", names(&fx));
+    }
+
     /// Requirements: RP-94 (#160): back from its fade out, by a SEEK or because the output came back, a song fades out again.
     #[test]
     fn a_song_moved_back_from_its_fade_out_fades_out_again() {
@@ -6659,16 +6711,16 @@ mod tests {
             let mut c = core();
             piece(&mut c, 60, "goals/a", 0, Piece { fade: Some(2_000), ..len(10_000) }, None);
             go(&mut c, 60, 0);
-            assert_eq!(c.tick(8_000).audio, [Audio::Pause { lane: at(60), fade: 2_000 }]);
+            assert_eq!(c.tick(8_000).audio, [Audio::FadeOut { lane: at(60), fade: 2_000 }]);
             c
         };
         let mut c = set();
         at_time(&mut c, 9_000, "CALL 1-60 SEEK 1000").unwrap();
         assert!(c.tick(15_000).audio.is_empty());
-        assert_eq!(c.tick(16_000).audio, [Audio::Pause { lane: at(60), fade: 2_000 }]);
+        assert_eq!(c.tick(16_000).audio, [Audio::FadeOut { lane: at(60), fade: 2_000 }]);
         let mut c = set();
         c.replay(1, 8_500);
-        assert_eq!(c.tick(8_550).audio, [Audio::Pause { lane: at(60), fade: 1_450 }]);
+        assert_eq!(c.tick(8_550).audio, [Audio::FadeOut { lane: at(60), fade: 1_450 }]);
     }
 
     /// Lane `layer` in the pause between two songs, at 10 000.
@@ -6795,9 +6847,9 @@ mod tests {
         at_time(&mut c, 0, "LOADBG 1-60 goals/a FADE 3000").unwrap();
         at_time(&mut c, 0, "ENDPOINT 1-60 goals/a 10000").unwrap();
         at_time(&mut c, 0, "PLAY 1-60").unwrap();
-        assert_eq!(c.tick(8_000).audio, [Audio::Pause { lane: at(60), fade: 2_000 }]);
+        assert_eq!(c.tick(8_000).audio, [Audio::FadeOut { lane: at(60), fade: 2_000 }]);
         assert_eq!(at_time(&mut c, 8_500, "ENDPOINT 1-60 goals/a 40000").unwrap().audio, [Audio::Resume { lane: at(60), fade_in: FADE }]);
-        assert_eq!(c.tick(37_000).audio, [Audio::Pause { lane: at(60), fade: 3_000 }]);
+        assert_eq!(c.tick(37_000).audio, [Audio::FadeOut { lane: at(60), fade: 3_000 }]);
     }
 
     /// Requirements: RP-102 (#160): the places in a plan are told as they are in the end, and a refused edit leaves none.

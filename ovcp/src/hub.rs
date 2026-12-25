@@ -2012,6 +2012,8 @@ impl Hub {
         let fx = self.core.set_output(channel, n, state, error, name, now);
         self.send(fx, &mut out);
         if !was && self.core.output_up(channel) {
+            // Told before it was back: that lane has no voice to go on with, and is started now (#378).
+            out.audio.retain(|a| !matches!(a, Audio::Resume { lane, .. } if lane.channel == channel));
             let replay = self.core.replay(channel, now);
             self.audio(replay, &mut out);
         }
@@ -2128,6 +2130,20 @@ mod tests {
     }
     fn lines(out: &Out) -> Vec<&str> {
         out.lines.iter().map(|(_, l)| l.as_str()).collect()
+    }
+
+    /// #378: the song that covered it ended while there was no output; that is found out as the output comes back. Requirements: RP-42.
+    #[test]
+    fn a_lane_that_comes_back_with_the_output_is_started_once() {
+        let (mut h, id) = hub();
+        for l in ["LANE SET 1-20 RESUME ON", "PLAY 1-20 goals/a", "PLAY 1-60 goals/a"] {
+            h.line(id, l, 0);
+        }
+        let end = h.core.channels[&1].lanes[&60].fg.as_ref().unwrap().length;
+        let out = h.output(1, "ok", None, end + 10);
+        let lane = Addr { channel: 1, layer: Some(20) };
+        let told: Vec<&Audio> = out.audio.iter().filter(|a| matches!(a, Audio::Start { .. } | Audio::Resume { .. })).collect();
+        assert!(matches!(told[..], [Audio::Start { lane: l, .. }] if l == &lane), "{:?}", out.audio);
     }
 
     /// Requirements: RP-111.

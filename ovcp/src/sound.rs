@@ -307,11 +307,15 @@ pub struct Levels {
     pub master: Move,
     /// The song's own level, a gain (1: 0 dB).
     pub song: Move,
+    /// A fade in that a song's own fade out has begun in (#380), in its own shape; 1 without.
+    pub rise: (Move, Shape),
+    /// That is now: `fade` until this moment is the rise from here, and `fade` begins at 1.
+    pub turned: bool,
 }
 
 impl Levels {
-    fn moves(&self) -> [Move; 5] {
-        [self.fade, self.volume, self.duck, self.master, self.song]
+    fn moves(&self) -> [Move; 6] {
+        [self.fade, self.volume, self.duck, self.master, self.song, self.rise.0]
     }
 }
 
@@ -329,9 +333,11 @@ struct Slide {
 /// ramp has no steps but the frames' own. Silent until [`Gain::set`].
 #[derive(Clone, Debug, Default)]
 pub struct Gain {
-    slides: [Slide; 5],
+    slides: [Slide; 6],
     curve: Curve,
+    /// Of the fade, and of the rise.
     shape: Shape,
+    rise: Shape,
     gain: f32,
     /// Before the fader: the song's own level alone, 1 a frame while it sounds; and what it moves in a frame, 1 over the
     /// declick's frames.
@@ -346,6 +352,12 @@ impl Gain {
     /// `rate` frames a second. A level that changes moves over [`DECLICK_MS`] at least.
     pub fn set(&mut self, l: &Levels, rate: u32) {
         let first = !self.set;
+        if l.turned && !first {
+            self.slides[5] = self.slides[0];
+            self.slides[0].level = 1.0;
+            self.shape = l.shape;
+        }
+        self.rise = l.rise.1;
         // A fade that changes its shape on the way goes on from the same gain.
         if self.shape != l.shape {
             self.slides[0].level = l.shape.level(self.shape.gain(self.slides[0].level));
@@ -398,9 +410,9 @@ impl Gain {
 
     fn update(&mut self) {
         let c = self.curve;
-        let [fade, rest @ .., song] = &self.slides; // the order of `Levels::moves`
+        let [fade, rest @ .., song, rise] = &self.slides; // the order of `Levels::moves`
         self.gain = if self.set {
-            (self.shape.gain(fade.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32
+            (self.shape.gain(fade.level) * self.rise.gain(rise.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32
         } else {
             0.0
         };
@@ -443,7 +455,7 @@ impl Ramp {
 
 /// What a voice was last told of its levels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Plan(Curve, Shape, [(f32, u64); 5]);
+struct Plan(Curve, Shape, [(f32, u64); 6]);
 
 /// What a voice does when its fade is over.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -468,6 +480,9 @@ struct Playing {
     fade: Ramp,
     /// Of the fade: SMOOTH or LINEAR; a CUT is no fade in, and out it is smooth.
     shape: Shape,
+    /// The fade in that its own fade out began in, and its shape; the voice is told that once.
+    rise: (Ramp, Shape),
+    turned: bool,
     later: Option<Later>,
     then: Then,
     paused: bool,
@@ -495,6 +510,8 @@ impl Playing {
             voice,
             fade,
             shape: Shape::Smooth,
+            rise: (Ramp::at(1.0), Shape::Smooth),
+            turned: false,
             later: None,
             then,
             paused,
@@ -520,6 +537,15 @@ impl Playing {
             self.fade.from = shape.level(self.shape.gain(self.fade.from as f64)) as f32;
             self.shape = shape;
         }
+    }
+    /// The song's own fade out, over `ms` from now. A fade in goes on in it.
+    fn fade_out(&mut self, ms: u64, now: u64, shape: Shape) {
+        if self.fade.to == 1.0 && !self.fade.over(now) && self.rise.0.over(now) {
+            self.rise = (self.fade, self.shape);
+            self.fade = Ramp::at(1.0);
+            self.turned = true;
+        }
+        self.fade_to(0.0, ms, now, shape);
     }
     /// A Spotify voice that has the player's sound now, or until its fade out is over.
     fn sounds_spotify(&self) -> bool {
@@ -785,7 +811,7 @@ impl<D: Device> Sound<D> {
         let full = |ms: u64| if shape == Shape::Cut { 0 } else { ms };
         match a {
             Audio::Start { lane, .. } | Audio::Match { lane, .. } => self.not_later(*lane, 0, now),
-            Audio::Stop { lane, fade } | Audio::Pause { lane, fade } => self.not_later(*lane, *fade, now),
+            Audio::Stop { lane, fade } | Audio::Pause { lane, fade } | Audio::FadeOut { lane, fade } => self.not_later(*lane, *fade, now),
             _ => {}
         }
         match a {
@@ -901,13 +927,16 @@ impl<D: Device> Sound<D> {
                     }
                 }
             }
-            Audio::Pause { lane, fade } => {
+            Audio::Pause { lane, fade } | Audio::FadeOut { lane, fade } => {
                 if let Some(h) = self.lanes.get_mut(lane).and_then(|l| l.held.as_mut()) {
                     h.paused = true;
                 }
                 if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
                     p.wait = None;
-                    p.fade_to(0.0, *fade, now, shape);
+                    match a {
+                        Audio::FadeOut { .. } => p.fade_out(*fade, now, shape),
+                        _ => p.fade_to(0.0, *fade, now, shape),
+                    }
                     p.then = Then::Pause;
                 }
             }
@@ -1135,12 +1164,13 @@ impl<D: Device> Sound<D> {
                     p.voice.pfl(l.pfl);
                 }
                 // A voice hears of its levels when where they go changes; it ramps them itself.
-                let plan = Plan(curve, p.shape, [p.fade.plan(), volume.plan(), duck.plan(), master.plan(), p.song.plan()]);
+                let plan = Plan(curve, p.shape, [p.fade.plan(), volume.plan(), duck.plan(), master.plan(), p.song.plan(), p.rise.0.plan()]);
                 if p.plan != Some(plan) {
                     // A new voice starts silent, so even a start at once is a short ramp up (the declick).
                     let mut fade = p.fade.mv(now);
+                    let mut rise = p.rise.0.mv(now);
                     if p.plan.replace(plan).is_none() {
-                        fade.from = 0.0;
+                        *if p.turned { &mut rise.from } else { &mut fade.from } = 0.0;
                     }
                     p.voice.levels(&Levels {
                         curve,
@@ -1150,6 +1180,8 @@ impl<D: Device> Sound<D> {
                         duck: duck.mv(now),
                         master: master.mv(now),
                         song: p.song.mv(now),
+                        rise: (rise, p.rise.1),
+                        turned: std::mem::take(&mut p.turned),
                     });
                 }
                 if p.fade.over(now) && p.then == Then::Pause && !p.paused {
@@ -1613,6 +1645,35 @@ mod tests {
         assert_eq!(gain(&s, 1, 1100), "gain 0.92", "from 0.5 back up, no jump");
     }
 
+    /// #380: a short part with a long FADE, that is faded in, comes up and goes down. Requirements: RP-94.
+    #[test]
+    fn a_fade_in_goes_on_in_the_songs_own_fade_out() {
+        for at_once in [false, true] {
+            let mut s = sound();
+            s.apply(&start(60, "goals/a", 500), 0);
+            if !at_once {
+                s.step(0);
+                s.step(20);
+            }
+            s.apply(&Audio::FadeOut { lane: at(60), fade: 3_980 }, 20);
+            s.step(20);
+            let g: Vec<f32> = [20, 250, 500, 2_000, 3_000, 4_000].map(|t| catch_up(&s.device.gains, 1, t)).into();
+            assert!(g[0] < 0.1 && g[1] > 0.3 && g[2] > 0.95 && (0.6..0.8).contains(&g[3]) && g[4] < 0.5 && g[5] < 0.01, "{g:?}");
+            // Paused on the way down, it goes down from there; and it comes back whole.
+            s.apply(&Audio::Resume { lane: at(60), fade_in: 0 }, 4_000);
+            s.step(4_000);
+            assert_eq!(gain(&s, 1, 4_100), "gain 1.00");
+        }
+        // A pause that is pressed in the fade in goes down from where it is.
+        let mut s = sound();
+        s.apply(&start(60, "goals/a", 500), 0);
+        s.step(0);
+        s.step(100);
+        s.apply(&Audio::Pause { lane: at(60), fade: 3_000 }, 100);
+        s.step(100);
+        assert!([200, 500, 1_000].iter().all(|t| catch_up(&s.device.gains, 1, *t) < 0.32));
+    }
+
     /// Requirements: RP-11.
     #[test]
     fn a_stopped_song_fades_out_while_the_next_starts() {
@@ -1926,7 +1987,7 @@ mod tests {
     // The gain, sample by sample.
 
     fn levels(curve: Curve, fade: Move) -> Levels {
-        Levels { curve, shape: Shape::Smooth, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0) }
+        Levels { curve, shape: Shape::Smooth, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0), rise: (Move::at(1.0), Shape::Smooth), turned: false }
     }
     /// The lane's volume moves, the song sounds: the curve alone.
     fn volume(curve: Curve, volume: Move) -> Levels {
@@ -2019,6 +2080,8 @@ mod tests {
             duck: Move { from: 1.0, to: 0.5, ms: 100 },
             master: Move::at(0.8),
             song: Move::at(1.0),
+            rise: (Move::at(1.0), Shape::Smooth),
+            turned: false,
         };
         g.set(&l, 1000);
         let v = frames(&mut g, 200);
