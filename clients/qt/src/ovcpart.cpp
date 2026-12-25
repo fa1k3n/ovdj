@@ -2,6 +2,7 @@
 #include "deckrender.h"
 #include "ovcprules.h"
 
+#include <array>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPainter>
@@ -297,15 +298,37 @@ QImage OvcpCrestProvider::requestImage(const QString &id, QSize *size, const QSi
     return img;
 }
 
+static constexpr const char *LightArenaDark = "#e1ddcf", *LightArenaLight = "#fffaec";
+
 QImage OvcpBackgroundProvider::requestImage(const QString &id, QSize *size, const QSize &) {
     QImage img(":/ovcp/bg-arena.jpg");
-    if (id == "light") { // grayscale(1) contrast(.7): the faint hint of Solarized light
+    if (id == "light") {
+        // The arena in daylight (#417): its light and dark parts between two warm light tones, with a little of its own colour. The
+        // darker one is light enough for the look's palest words (4.5:1, DC-10).
         img = img.convertToFormat(QImage::Format_RGB32);
+        std::array<int, 256> many{};
+        for (int y = 0; y < img.height(); ++y) {
+            const auto *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+            for (int x = 0; x < img.width(); ++x)
+                ++many[qGray(line[x])];
+        }
+        // from the darkest to the lightest of it, but for the last hundredths
+        const auto part = [&](double of) {
+            double n = of * img.width() * img.height();
+            int v = 0;
+            while (v < 255 && (n -= many[v]) > 0)
+                ++v;
+            return v;
+        };
+        const int low = part(.02), high = std::max(low + 1, part(.98));
+        const QColor dark(LightArenaDark), light(LightArenaLight);
         for (int y = 0; y < img.height(); ++y) {
             auto *line = reinterpret_cast<QRgb *>(img.scanLine(y));
             for (int x = 0; x < img.width(); ++x) {
-                const int v = qBound(0, int(128 + (qGray(line[x]) - 128) * 0.7), 255);
-                line[x] = qRgb(v, v, v);
+                const int gray = qGray(line[x]);
+                const double t = qBound(0.0, double(gray - low) / (high - low), 1.0);
+                const auto to = [&](int d, int l, int own) { return qBound(d - 6, int(d + (l - d) * t + (own - gray) * .12), 255); };
+                line[x] = qRgb(to(dark.red(), light.red(), qRed(line[x])), to(dark.green(), light.green(), qGreen(line[x])), to(dark.blue(), light.blue(), qBlue(line[x])));
             }
         }
     }

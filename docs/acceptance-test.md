@@ -547,8 +547,10 @@ Needs: one loud and one quiet song on **Break music**.
 Covers: DC-10, DC-11, DC-31, DC-32, DC-85
 Needs: the standard game.
 
-1. In **Setup › Look**, choose **Light**. Look at every view. → All text is easy to read. Choose **Dark**.
-2. Switch off **Cover art**. → **In-game**, **Media** and **Set list** show no covers, and names instead. Switch it on.
+1. In **Setup › Look**, choose **Light**. Look at every view. → All text is easy to read, and behind it
+   is the arena, light. Choose **Dark**.
+2. Switch off **Cover art**. → **In-game**, **Media** and **Set list** show no covers, and names instead: not on
+   a shortcut, nor beside what plays. Switch it on.
 3. Set **Shortcut text** to **Small** and **Large**. → The text on the shortcuts follows. No shortcut name is cut.
 4. Choose the tab **Venues**, quit and start. Open **Setup**. → It opens on **Venues**. The look is as you left it.
 

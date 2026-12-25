@@ -13,10 +13,11 @@ Image {
     // "left", "down": it goes out softly that way; "pad": a strip of it, for a lane in Media
     property string soft: ""
     // the cover's address: read again when the server tells of new titles or covers
-    readonly property string art: (Ovcp.tracksRev, song ? Ovcp.trackArt(song) : "")
+    readonly property string art: (Ovcp.tracksRev, song && AppSettings.covers ? Ovcp.trackArt(song) : "")
     // the real cover is here (asks for it the first time), and shown
     readonly property bool real: (Ovcp.artRev, art !== "" && Ovcp.artReady(art))
     width: side
     height: side
-    source: song ? "image://ovcpart/" + side + "/" + radius + (soft ? "-" + soft : "") + "/" + (gray ? 1 : 0) + "/" + encodeURIComponent(song) + (real ? "/" + encodeURIComponent(art) : "") : ""
+    // Cover art off in Setup (DC-11): no cover anywhere, whatever draws one
+    source: song && AppSettings.covers ? "image://ovcpart/" + side + "/" + radius + (soft ? "-" + soft : "") + "/" + (gray ? 1 : 0) + "/" + encodeURIComponent(song) + (real ? "/" + encodeURIComponent(art) : "") : ""
 }

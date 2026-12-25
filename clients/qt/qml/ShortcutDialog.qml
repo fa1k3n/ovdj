@@ -124,7 +124,7 @@ Item {
             Txt { text: qsTr("As it looks in In-game"); px: 12; color: Rink.mute }
             Rectangle {
                 width: d.now.size === "S" ? Math.min(194, parent.width) : parent.width; height: d.now.size === "L" ? 230 : 144; radius: 13; color: OvcpLook.panel; border.width: 1.5; border.color: OvcpLook.line; clip: true
-                OvcpFadeCover { visible: !!song; anchors.right: parent.right; side: parent.height; soft: "left"; radius: 11; readonly property var next: d.first ? d.first.mixes.find(m => m.st !== "x") : null; song: next && next.songs.length ? next.songs[0].clip : ""; fade: () => 0 }
+                OvcpFadeCover { visible: !!song && AppSettings.covers; anchors.right: parent.right; side: parent.height; soft: "left"; radius: 11; readonly property var next: d.first ? d.first.mixes.find(m => m.st !== "x") : null; song: next && next.songs.length ? next.songs[0].clip : ""; fade: () => 0 }
                 OvcpIcon { x: 14; y: 13; name: d.look.icon; size: 28; color: OvcpLook.tok(d.look.color) }
                 Row { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 9; spacing: 5
                     Repeater { model: d.now.actions.filter((a, i) => d.first ? i !== d.now.actions.findIndex(x => x.kind === "play") : i > 0); OvcpIcon { required property var modelData; name: d.verbs[modelData.kind][1]; size: 17; color: OvcpLook.text } } }
