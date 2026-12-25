@@ -977,9 +977,10 @@ void OvcpViews::settled() {
     const std::optional<Edit> mine = std::exchange(m_edit, {});
     const auto goal = std::exchange(m_goal, {});
     m_moving.reset();
+    // an edit made before the undo was answered: how the lanes were before it is how the undo left them (#342)
     for (auto l = goal.begin(); l != goal.end(); ++l)
-        if (mine || !samePlan(*l, planOf(laneNow(l.key()))))
-            return forgetEdits(); // some of it was refused, which was said; or an edit came into it
+        if (!samePlan(*l, mine && mine->was.contains(l.key()) ? mine->was[l.key()] : planOf(laneNow(l.key()))))
+            return forgetEdits(); // some of it was refused, which was said
     if (mine) {
         Edit e = *mine;
         bool other = false;
