@@ -1,0 +1,115 @@
+<!doctype html><meta charset="utf-8"><title>#419: an armed transition. Mockup</title>
+<!-- ?s=cut|fade|pressed|back|beat|five|editor|deck, 1366 x 768. Built on the mockup of #351. Names and songs are invented. -->
+<script src="icons.js"></script>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:500;src:url(../../clients/ovcp-web/fonts/Barlow-Medium.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/ovcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#0d1f26;--panel:#11272e;--panel2:#183a41;--line:#2a4a53;--strong:#eef3f4;--ink:#d3dfe1;--mute:#9ab0b5;--acc:#5fe0d4;--accink:#08262a;--danger:#e0605a;--home:#f0a050;--away:#5fe0d4;--pen:#e58bb7;--pp:#f0c94a;--brk:#a99cf0;--int:#4ad07a;--sfx:#f08a6a;--tr:#7db4ff;--trink:#06203f}
+*{box-sizing:border-box;margin:0}body{width:1366px;height:768px;position:relative;overflow:hidden;font:500 14px Barlow;color:var(--ink);background:radial-gradient(1000px 420px at 60% 100%,#2a3c43,#16262d 70%)}
+.a{position:absolute}b{color:var(--strong);font-weight:600}.m{color:var(--mute)}
+svg.i{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{left:0;top:0;width:1366px;height:70px;background:#081419;border-bottom:1px solid var(--line)}
+.nav{left:0;top:70px;width:92px;height:698px;background:#0a171c;border-right:1px solid var(--line);padding:14px 10px}
+.nav div{height:66px;margin-bottom:6px;border-radius:9px;display:grid;place-content:center;justify-items:center;gap:6px;color:#c4d3d6}.nav .on{background:#17414a;color:var(--acc)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 15px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--strong);font-weight:600;font-size:14px;white-space:nowrap}
+.btn.s{height:32px;padding:0 12px;font-size:13px}.btn.acc{background:var(--acc);border-color:var(--acc);color:var(--accink)}.btn.red{border-color:var(--danger)}.btn.off{opacity:.45}
+.p{position:absolute;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px}
+.h{font-size:12px;font-weight:600;color:var(--mute)}
+.pad{position:absolute;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.pad .cov{position:absolute;inset:0}.pad .sh{position:absolute;inset:0;background:linear-gradient(#0000 30%,#10242bdd 78%,#10242b)}
+.pad .ic{position:absolute;left:7px;top:4px;width:40px;height:40px;border-radius:9px;background:#10242bdd;display:grid;place-items:center}
+.pad .tx{position:absolute;left:13px;right:10px;bottom:8px}.st{font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--acc)}.nm{font-size:21px;font-weight:700;color:var(--strong);line-height:28px}.sg{font-size:15px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edit .cov{opacity:.28}.sz{position:absolute;right:7px;top:7px;display:flex;border:1px solid #47707a;border-radius:8px;overflow:hidden;background:#0f242b}.sz span{width:32px;height:32px;display:grid;place-items:center;font-size:14px;font-weight:700;color:var(--strong)}.sz span+span{border-left:1px solid #47707a}.sz .on{background:var(--acc);color:var(--accink)}.sz .no{color:#50686e}
+.does{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute);margin-top:3px;white-space:nowrap}
+.big{overflow:hidden;position:absolute;border:2px solid var(--line);border-radius:12px;background:#11272ecc;display:grid;place-content:center;justify-items:center;gap:4px;text-align:center}
+.menu{position:absolute;border:1px solid #3a616b;border-radius:11px;background:#0f242b;box-shadow:0 14px 40px #000a;padding:6px;width:250px}.menu>div{display:flex;gap:11px;align-items:center;height:38px;padding:0 11px;border-radius:7px;color:var(--strong);font-weight:500;font-size:15px}.menu .hov{background:var(--panel2)}.menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.veil{position:absolute;inset:70px 0 0 92px;background:#07131899}
+.fld{height:40px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);display:flex;align-items:center;padding:0 12px;font-size:16px;color:var(--strong)}
+.act{display:flex;align-items:center;gap:12px;height:54px;border:1px solid var(--line);border-radius:10px;background:#0f242b;padding:0 12px;margin-top:8px}
+.sel{display:inline-flex;align-items:center;gap:8px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:0 10px;font-weight:600;color:var(--strong)}
+.row{display:flex;align-items:center;gap:8px}.tip{position:absolute;background:#f0c94a;color:#241c02;font-weight:600;font-size:13px;border-radius:7px;padding:6px 10px;max-width:330px;line-height:17px}
+.lk{border:1px solid var(--line);border-radius:7px;height:26px;padding:0 8px;font-size:12px;font-weight:600;display:inline-flex;gap:6px;align-items:center;background:#0f242b}
+.sig{position:absolute;right:8px;top:8px;height:28px;padding:0 8px;border-radius:7px;background:#0d2036ee;border:1px solid #4d7fc4;color:var(--tr);display:flex;gap:5px;align-items:center;font-size:13px;font-weight:700}
+.dk{position:absolute;background:#2b2c30;border-radius:22px;display:grid;gap:12px;padding:22px}.k{border-radius:9px;background:#0b1a20;display:grid;place-content:center;justify-items:center;gap:3px;text-align:center;color:var(--strong);font-size:10.5px;font-weight:600;line-height:12px;overflow:hidden}.k small{font-size:9.5px;line-height:11px;font-weight:500;color:var(--mute)}.k.f{color:var(--c)}.k.lit{background:var(--c);color:#0b1a20}.k.lit small{color:#0b1a20}.k.edge{background:#142c44;box-shadow:inset 0 0 0 2px var(--c)}
+</style><body><script>
+{
+const q=new URLSearchParams(location.search).get("s")||"cut"
+Object.assign(ICONS,{tcut:"M3 17h9V7h9",tfade:"M3 7c9 0 9 10 18 10M3 17c9 0 9-10 18-10",tbeat:"M2.500 12h4l2.500-6 4 12 2.800-8 1.400 2h4.300",lock:"M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",open:"M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.800-1.200",pen:"M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",copy:"M8 8h11v12H8zM5 16V4h11",bin:"M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",stop:"M7 7h10v10H7z",cut:"M5 5l14 14M19 5L5 19",plus:"M12 5v14M5 12h14",down:"M7 10l5 5 5-5",usb:"M12 3v14M12 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4M7 9v3l5 3M17 8v3l-5 3",dots:"M5 12h.01M12 12h.01M19 12h.01",grip:"M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",check:"M5 12l5 5 9-10"})
+const I=(n,s=20,c="")=>`<svg class=i width=${s} height=${s} viewBox="0 0 24 24" style="${c?"color:"+c:""}"><path d="${ICONS[n]}"/></svg>`
+const at=(x,y,w,h,html,cls="",st="")=>`<div class="a ${cls}" style="left:${x}px;top:${y}px;${w?`width:${w}px;`:""}${h?`height:${h}px;`:""}${st}">${html}</div>`
+const nav=on=>`<div class="a nav">`+[["ingame","In-game"],["planning","Set list"],["tracks","Media"],["mixer","Mixer"],["automation","Automation"],["sessions","Sessions"],["setup","Setup"]].map(([i,t])=>`<div class="${t===on?"on":""}">${I(i,24)}<span style="font-size:${t==="Automation"?13:14}px">${t}</span></div>`).join("")+`<span class="a m" style="left:0;width:91px;text-align:center;bottom:18px;font-size:13px;line-height:17px">Arena sound<br><b style="color:var(--int)">Online</b></span></div>`
+const lockbtn=o=>at(976,19,0,0,`${I(o?"open":"lock",16)}Edit`,"btn s"+(o?" acc":""))
+const top=(edit)=>`<div class="a top"></div><img class=a src="../../assets/ovdj.svg" style="left:22px;top:13px;width:44px">`+at(84,14,0,0,`<b style="font-size:20px;font-weight:700">OV DJ</b><br><span style="color:var(--acc);font-size:14px">On Venue DJ</span>`,"","line-height:23px")+at(0,25,1296,0,`<span class=m style="font-size:15px">Fri Dec 25, 14:03</span> &nbsp; <span style="color:var(--int);font-size:15px;font-weight:600">● Connected</span>`,"","text-align:right")+at(1316,25,0,0,I("fullscreen",22))+(edit===undefined?"":lockbtn(edit))
+const foot=at(92,736,1274,32,`<span class=m style="font-size:13px">Session not saved · hockey &nbsp;&nbsp; Server ovdj-box &nbsp;&nbsp; ● Spotify ready &nbsp;&nbsp; ● No deck</span>`,"","border-top:1px solid var(--line);padding:7px 20px")
+// covers of our own, as simple shapes
+const C={home:`<rect width=100 height=100 fill="#b8301f"/><circle cx=55 cy=50 r=32 fill=none stroke="#f6e3b8" stroke-width=4 /><path d="M0 50H100" stroke="#f6e3b8" stroke-width=3 /><circle cx=55 cy=50 r=6 fill="#f6e3b8"/>`,away:`<rect width=100 height=100 fill="#14306b"/><path d="M0 22H100" stroke="#3f82dc" stroke-width=9 /><path d="M0 37H100" stroke="#2f66b5" stroke-width=5 /><path d="M0 48H100" stroke="#d7dbe0" stroke-width=2 />`,pen:`<rect width=100 height=100 fill="#20222c"/><path d="M18 78L82 18" stroke="#ffd84a" stroke-width=13 /><path d="M18 18L82 78" stroke="#ea652b" stroke-width=13 />`,pp:`<rect width=100 height=100 fill="#e6a415"/><path d="M56 6L24 48h22l-8 40L76 36H52z" fill="#231606"/>`,brk:`<rect width=100 height=100 fill="#1f6f60"/><circle cx=30 cy=40 r=20 fill="#8fe0c8"/><circle cx=62 cy=46 r=24 fill="#49b39c"/><circle cx=50 cy=20 r=12 fill="#eafff8"/>`,int:`<rect width=100 height=100 fill="#4a2b73"/><circle cx=50 cy=48 r=24 fill="#f39a62"/><path d="M0 50H100M0 60H100M0 70H100" stroke="#3a2160" stroke-width=4 />`}
+const cov=k=>C[k]?`<svg class=cov width=100% height=100% viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">${C[k]}</svg>`:""
+const COL={home:"var(--home)",away:"var(--away)",pen:"var(--pen)",pp:"var(--pp)",brk:"var(--brk)",int:"var(--int)",sfx:"var(--sfx)",auto:"var(--acc)"}
+// The grid: 6 x 3 cells. S is one cell, M two beside each other, L 2 x 2.
+const GX=112,GY=202,CW=194,CH=162,GAP=14
+const SZ={S:[1,1],M:[2,1],L:[2,2]}
+const spot=(c,r,z)=>[GX+c*(CW+GAP),GY+r*(CH+GAP),SZ[z][0]*(CW+GAP)-GAP,SZ[z][1]*(CH+GAP)-GAP]
+const S={home:["puck","Home goal","The Ice Kings – Northern Engine",0,0,"M"],away:["net","Away goal","Marlow & Fisk – Blue Line",2,0,"S"],pen:["whistle","Penalty","Penalty Box – Two Minutes",3,0,"S"],pp:["bolt","Power play","Rink Rats – Five On Four",2,1,"S"],brk:["pause","Break music","Zamboni – Breather",0,1,"M"],int:["loop","Intermission","Pale Harbour – Neutral Zone",3,1,"S"],
+ann:["mic","Announce","Lowers music to 20%",4,0,"L"],tcut:["tcut","Cut","The new song at once",0,2,"S"],t4:["tfade","Crossfade 4 s","Both fade",1,2,"S"],tbeat:["tbeat","On the beat","Over 8 beats",2,2,"S"],t2:["tfade","Crossfade 2 s","Both fade",1,2,"S"],t8:["tfade","Crossfade 8 s","Both fade",3,2,"S"],stop:["stop","Stop music","Fades out",4,2,"S"],now:["cut","Stop now","Cuts all sound at once",5,2,"S"]}
+const BI={ann:["border-color:var(--acc);background:#13393f","var(--strong)"],tcut:["","var(--tr)"],t2:["","var(--tr)"],t4:["","var(--tr)"],t8:["","var(--tr)"],tbeat:["","var(--tr)"],stop:["","var(--strong)"],now:["border-color:#a94a48","#f0918c"]}
+const DO={ann:"Announce, on and off",tcut:"Arms Cut",t2:"Arms a crossfade",t4:"Arms a crossfade",t8:"Arms a crossfade",tbeat:"Arms On the beat",stop:"Stops the music",now:"Cuts all sound"}
+// free cells there are for a block to grow into (the others move aside)
+let FREE=0
+const sizes=z=>{const n={S:1,M:2,L:4};return `<div class=sz>${["S","M","L"].map(x=>`<span class="${x===z?"on":n[x]-n[z]>FREE?"no":""}">${x}</span>`).join("")}</div>`}
+function pad(k,o={}){const [ic,n,s,c,rw,z]=S[k],[x,y,w,h]=o.at||spot(c,rw,z),bi=BI[k]
+ const box=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;${bi?bi[0]:""};${o.cur?`border-color:${o.cur};`:""}${o.st2||""}`
+ if(bi&&!o.edit){const L=z==="L";const T=k[0]==="t",on=o.armed,full=on&&k!=="tcut",ink=full?"var(--trink)":bi[1]
+ if(T)return `<div class=big style="${box}${full?"background:var(--tr);border-color:var(--tr);":on?"border-color:var(--tr);background:#142c44;":""}">${I(ic,L?48:30,ink)}<span style="font-size:20px;font-weight:700;color:${full?ink:"var(--strong)"};margin-top:4px">${n}</span>${on?`<span style="font-size:12px;font-weight:700;letter-spacing:.12em;color:${ink};height:17px">${o.going||"ARMED"}</span>`:`<span class=m style="font-size:14px;height:17px">${s}</span>`}${o.bar?`<div style="position:absolute;left:0;bottom:0;height:7px;width:${o.bar}%;background:var(--trink)"></div>`:""}</div>`
+ return `<div class=big style="${box}">${I(ic,L?48:26,bi[1])}<span style="font-size:${L?30:21}px;font-weight:700;color:${bi[1]};margin-top:4px">${o.name||n}</span><span class=m style="font-size:${L?16:14}px">${o.song||s}</span></div>`}
+ return `<div class="pad ${o.edit?"edit":""}" style="${box}">${cov(k)}${bi?"":"<div class=sh></div>"}<div class=ic>${I(o.icon||ic,24,bi?bi[1]:COL[k])}</div>${o.right||""}<div class=tx>${o.edit?"":`<div class=st style="${o.stc?"color:"+o.stc:""}">${o.st||"CUED"}</div>`}<div class=nm style="${bi?"color:"+bi[1]:""}">${o.name||n}</div>${o.edit?`<div class=does>${I(bi?ic:"carry",15)}${o.does||DO[k]||"Plays "+n}</div>`:`<div class=sg>${o.song||s}</div>`}</div>${o.edit?sizes(z):""}</div>`}
+const HOCKEY=["home","away","pen","pp","brk","int","ann","tcut","t4","tbeat","stop","now"]
+const editbar=at(112,84,1234,96,`<div><b style="font-size:21px;font-weight:700">Edit shortcuts</b><br><span class=m style="font-size:15px">Drag to move. S, M and L set the size. Right-click or hold a shortcut for more. Nothing plays while you edit.</span></div><span class=row><span class=btn>As it came</span><span class=btn>Cancel</span><span class="btn acc">Done</span></span>`,"","border:2px solid var(--acc);border-radius:12px;background:var(--panel);display:flex;justify-content:space-between;align-items:center;padding:0 18px")
+const free=(c,r,add)=>{const [x,y,w,h]=spot(c,r,"S");return at(x,y,w,h,add?`${I("plus",32)}<span style="font-size:16px;font-weight:600">Add shortcut</span>`:"","",`border:2px dashed ${add?"#47707a":"#2f4c55"};border-radius:12px;display:grid;place-content:center;justify-items:center;gap:6px;color:var(--acc)`)}
+FREE=1
+const editing=nav("In-game")+top(true)+editbar+free(3,2,1)+HOCKEY.map(k=>pad(k,{edit:1})).join("")
+const sizeRow=z=>`<div style="justify-content:space-between"><span>Size</span><span style="position:relative;width:98px;height:34px">${sizes(z).replace("class=sz","class=sz style='right:0;top:0'")}</span></div>`
+const colours=c=>["#7db4ff","#f0a050","#5fe0d4","#e58bb7","#f0c94a","#a99cf0","#4ad07a","#f08a6a"].map(x=>`<span style="width:28px;height:28px;border-radius:14px;background:${x};${x===c?"outline:2px solid var(--strong);outline-offset:3px":""}"></span>`).join("")
+const icons=(on,c)=>["tcut","tfade","tbeat","puck","net","whistle","bolt","pause","loop","horn","drum","bell","crowd","trophy","flag","star","clock","mic"].map(x=>`<span style="width:38px;height:36px;border-radius:8px;display:grid;place-items:center;border:1px solid ${x===on?"var(--acc)":"var(--line)"};background:${x===on?"var(--panel2)":"none"}">${I(x,21,x===on?c:"")}</span>`).join("")
+const action=(n,ic,verb,sel,c)=>`<div class=act><span class=m>${I("grip",18)}</span><span style="width:16px;color:var(--mute);font-weight:600">${n}</span>${I(ic,21,"var(--acc)")}<b style="width:128px">${verb}</b>${sel?`<span class=sel style="flex:1;justify-content:space-between"><span class=row>${c?I(c[0],18,c[1]):""}${sel}</span>${I("down",17)}</span>`:"<span style='flex:1'></span>"}<span class=m>${I("cut",17)}</span></div>`
+function editor(title,name,icon,col,acts,extra,k,song,note,z="M"){return `<div class=veil></div>`+at(250,96,866,612,`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:21px;font-weight:700">${title}</b></div>
+<div class=a style="left:20px;top:64px;width:520px"><div class=h>Name</div><div class=fld style="margin-top:6px">${name}</div>
+<div class=h style="margin-top:16px">Icon</div><div class=row style="margin-top:6px;gap:6px;flex-wrap:wrap;width:390px">${icons(icon,col)}</div>
+<div class=h style="margin-top:16px">Colour</div><div class=row style="margin:9px 3px 0;gap:12px">${colours(col)}</div>
+<div class=h style="margin-top:22px">When it is pressed</div>${acts}<div style="margin-top:10px"><span class="btn s">+ Add an action</span></div></div>
+<div class=a style="left:580px;top:64px;width:262px"><div class=h>As it looks in In-game</div><div style="position:relative;height:${z==="L"?230:z==="M"?144:162}px;margin-top:6px">${(()=>{S._=[icon,name,song,0,0,z];C._=C[k]||"";COL._=col;if(BI[k])BI._=BI[k];else delete BI._;if(k[0]==="t"){S.t_=[icon,name,"Both fade",0,0,z];BI.t_=BI[k];return pad("t_",{armed:1,at:[0,0,194,162]})};const w=262,h=z==="L"?230:z==="M"?144:162;return pad("_",{right:extra,at:[0,0,z==="S"?194:w,h]})})()}</div><div class=row style="margin-top:14px;justify-content:space-between"><span class=h>Size</span><span style="position:relative;width:98px;height:34px">${sizes(z).replace("class=sz","class=sz style='right:0;top:0'")}</span></div><p class=m style="font-size:13px;line-height:18px;margin-top:14px">${note}</p></div>
+<div class="a row" style="right:18px;bottom:16px"><span class=btn>Cancel</span><span class="btn acc">Save</span></div><div class=a style="left:20px;bottom:16px"><span class="btn red">Remove from In-game</span></div>`,"p","border-color:#3a616b;background:#0f2229;box-shadow:0 20px 60px #000b;padding:18px 20px")}
+const badge=(...x)=>`<div class="a row" style="right:9px;top:8px;gap:5px">${x.map(([i,c])=>`<span style="width:28px;height:28px;border-radius:7px;background:#10242be6;display:grid;place-items:center">${I(i,17,c)}</span>`).join("")}</div>`
+const sig=(i,x)=>`<div class=sig>${I(i,17)}${x}</div>`
+const F4=sig("tfade","4 s"),BT=sig("tbeat","Beat")
+const band=(k,song,lane,c,time)=>at(112,90,96,96,cov(k),"","border-radius:8px;overflow:hidden")+at(226,92,0,0,`<b style="font-size:23px;font-weight:700">${song}</b> &nbsp;<span style="color:${c};font-size:16px;font-weight:600">${lane}</span>`)+at(1000,94,346,0,`<b style="font-size:20px">${time}</b>`,"","text-align:right")
+const bandBrk=band("brk","Zamboni – Breather","Break music","var(--brk)","0:41 / 2:10"),bandHome=t=>band("home","The Ice Kings – Northern Engine","Home goal","var(--home)",t)
+const PB={st:"PLAYING",stc:"var(--brk)",cur:"var(--brk)"},PH={st:"PLAYING",stc:"var(--home)",cur:"var(--home)"}
+const game=(head,armed,o)=>nav("In-game")+top(false)+head+HOCKEY.map(k=>pad(k,{...(o[k]||{}),...(k===armed?{armed:1}:{})})).join("")
+// a Stream Deck key: icon, text, small text, colour, lit
+const key=(i,x,s,c,lit)=>x===undefined?`<div class=k></div>`:`<div class="k f ${lit===2?"edge":lit?"lit":""}" style="--c:${c||"var(--strong)"}">${i?I(i,20):""}<span style="${lit?"":"color:var(--strong)"}">${x}</span>${s?`<small>${s}</small>`:""}</div>`
+const deck=(x,y,cols,w,keys)=>`<div class=dk style="left:${x}px;top:${y}px;grid-template-columns:repeat(${cols},${w}px);grid-auto-rows:${w}px">${keys.map(k=>key(...k)).join("")}</div>`
+const T3=on=>[["tcut","Cut",on==="tcut"?"Armed":"","var(--tr)",on==="tcut"?2:0],["tfade","Crossfade",on==="t4"?"4 s · armed":"4 s","var(--tr)",on==="t4"],["tbeat","On the beat",on==="tbeat"?"Armed":"","var(--tr)",on==="tbeat"]]
+const xl=on=>[["puck","Home goal","Ice Kings",COL.home],["net","Away goal","Marlow",COL.away],["whistle","Penalty","Penalty Box",COL.pen],["bolt","Power play","Rink Rats",COL.pp],["pause","Break music","1:29 left",COL.brk,1],["loop","Intermission","Pale Harbour",COL.int],["horn","Goal horn","Arena",COL.sfx],[],
+["stop","Stop music"],["pause","Pause"],["mic","Announce","",COL.away],["","Break music","Now playing",COL.brk],["","Zamboni – Breather"],["","1:29","left"],[],["cut","Stop now","","#f0918c"],
+[],[],[],[],[],[],[],[],...T3(on),[],[],[],[],[]]
+const V={
+cut:()=>game(bandBrk,"tcut",{brk:PB}),
+fade:()=>game(bandBrk,"t4",{brk:PB,home:{right:F4},away:{right:F4},pen:{right:F4},pp:{right:F4},int:{right:F4}}),
+pressed:()=>game(bandHome("0:01 / 0:24"),"",{home:{...PH,st:"PLAYING · FADES IN"},brk:{st:"FADES OUT · 3 S",stc:"var(--tr)"},away:{right:F4},pen:{right:F4},pp:{right:F4},int:{right:F4},t4:{armed:1,going:"3 S LEFT",bar:28}}),
+back:()=>game(bandHome("0:14 / 0:24"),"t4",{home:PH,brk:{st:"NEXT",stc:"var(--brk)",right:F4},away:{right:F4},pen:{right:F4},pp:{right:F4},int:{right:F4}}),
+beat:()=>game(bandBrk,"tbeat",{brk:PB,home:{right:BT},away:{right:F4},pen:{right:BT},pp:{right:BT},int:{right:F4}}),
+five:()=>{const put=(k,c,r,z)=>{S[k]=[...S[k].slice(0,3),c,r,z]};put("ann",4,0,"M");put("stop",4,1,"S");put("now",5,1,"S");put("tbeat",4,2,"S");put("t2",1,2,"S");put("t4",2,2,"S");put("t8",3,2,"S")
+ HOCKEY.push("t2","t8");return game(bandBrk,"t8",{brk:PB,...Object.fromEntries(["home","away","pen","pp","int"].map(k=>[k,{right:sig("tfade","8 s")}]))})},
+editor:()=>{const h=editing+editor("Edit shortcut","Crossfade 4 s","tfade","#7db4ff",action(1,"tfade","Arm a transition","Crossfade 4 s",["tfade","var(--tr)"]),"","t4","","The next shortcut you press comes in this way. It stays armed until you choose another. Cut, the crossfades and On the beat can each have a shortcut.","S")
+ return h+at(515,508,276,0,`<div>${I("tcut",20,"var(--tr)")}Cut</div><div>${I("tfade",20,"var(--tr)")}Crossfade 2 s</div><div class=hov>${I("tfade",20,"var(--tr)")}<span style="flex:1">Crossfade 4 s</span>${I("check",18,"var(--acc)")}</div><div>${I("tfade",20,"var(--tr)")}Crossfade 8 s</div><div>${I("tbeat",20,"var(--tr)")}On the beat</div><hr><div>${I("loop",20,"var(--tr)")}The next one, in turn</div>`,"menu","width:276px")},
+deck:()=>{const step=(i,x,s,on)=>[i,x,s,"var(--tr)",on],small=k=>[...xl("").slice(0,5),["stop","Stop music"],["pause","Pause"],["mic","Announce","",COL.away],["","1:29","left"],["cut","Stop now","","#f0918c"],...xl("").slice(5,7),[],[],k]
+ const cap=(x,y,t,s)=>at(x,y,0,0,`<b style="font-size:17px">${t}</b><br><span class=m style="font-size:14px">${s||""}</span>`,"","line-height:21px;white-space:nowrap")
+ return cap(40,22,"XL, Cut armed","As it comes: a key for each choice, at the left of the lowest row")+deck(40,74,8,62,xl("tcut"))+cap(700,22,"XL, Crossfade 4 s armed","The armed key is filled")+deck(700,74,8,62,xl("t4"))
+ +cap(40,446,"15 keys: one key that goes to the next choice at each press","Put on in the deck editor. The key says what is armed. Cut, then Crossfade 4 s, then On the beat, then Cut again")
+ +[step("tcut","Cut","Armed",2),step("tfade","Crossfade","4 s · armed",1),step("tbeat","On the beat","Armed",1)].map((k,i)=>deck(40+i*440,502,5,62,small(k))).join("")}
+}
+document.body.innerHTML=V[q]()
+}
+</script>
