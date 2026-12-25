@@ -171,6 +171,8 @@ pub trait Device {
     fn mute(&mut self, _channel: u32, _output: usize, _muted: bool) {}
     /// A test tone on the channel's unmuted outputs, or on one output (`MIXER ch TEST`).
     fn test(&mut self, _channel: u32, _output: Option<usize>) {}
+    /// A soft chime on the channel's outputs (#414): the headphones'.
+    fn chime(&mut self, _channel: u32) {}
     /// The two sides of the headphones' mix (#215): what is listened to, and what the arena hears, each 0 to 1 and more.
     fn blend(&mut self, _channel: u32, _own: f32, _arena: f32) {}
     /// The speaker's voice on the channel's outputs (#158), at this level; None: no more.
@@ -1051,6 +1053,7 @@ impl<D: Device> Sound<D> {
                 }
             }
             Audio::Mute { channel, output, muted } => self.device.mute(*channel, *output, *muted),
+            Audio::Chime => self.device.chime(crate::line::PFL),
             Audio::Test { channel, output } => self.device.test(*channel, *output),
         }
         reports.extend(self.step(now));
@@ -1382,6 +1385,9 @@ mod tests {
         }
         fn test(&mut self, channel: u32, output: Option<usize>) {
             self.log.lock().unwrap().push((0, format!("test {channel} {output:?}")));
+        }
+        fn chime(&mut self, channel: u32) {
+            self.log.lock().unwrap().push((0, format!("chime {channel}")));
         }
         fn open_spotify(&mut self, _channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
             if uri.ends_with(":bad") {

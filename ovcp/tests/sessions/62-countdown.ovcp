@@ -1,6 +1,6 @@
 # The countdown to the start (#405): the entrance takes over from the warm-up on time, it is silent at the start, and a press by hand
 # takes over at once. The clock starts at 00:00.
-# Requirements: RP-178, RP-179.
+# Requirements: RP-178, RP-181.
 setup standard
 media pause/warm 3000000
 media goals/home 200000
@@ -14,63 +14,55 @@ media sfx/horn 3000
 
 # Without the warm-up nothing is counted down.
 @ +60000
-> AUTOMATION LIST
-< 200 AUTOMATION OK
-<~ {"id":1,"on":true,"error":null}
-<
->> SUBSCRIBE STATE
-> PLAY 1-20
-< 202 PLAY OK
-< 101 PLAY
-< ...
-< 101 AUTOMATION
-<~ {"instances":[{"id":1,"script":"countdown","name":null,"on":true,"params":{"start":"00:20","warmup":"1-20","home":"1-60","away":"1-50"},"fired":null,"error":null,"shows":[{"label":{"en":"Entrance","sv":"Intåg"},"left":1020000},{"label":{"en":"Game starts","sv":"Matchstart"},"left":1140000}]}]}
->> UNSUBSCRIBE
+>> PLAY 1-20
 
 # A press of another shortcut takes over: the script steps back and says so.
 @ +10000
 >> PLAY 2-10
-> AUTOMATION LIST
-< 200 AUTOMATION OK
-<~ {"id":1,"on":true,"shows":[{"label":{"en":"You took over: no entrance by itself","sv":"Du tog över: inget intåg av sig själv"}}]}
-<
-> AUTOMATION LOG 1
+@ +100
+> INFO
+< 201 INFO OK
+<~ {"alerts":[{"id":"1-70000-1","by":1,"text":{"en":"You took over: no entrance by itself","sv":"Du tog över: inget intåg av sig själv"},"deck":true,"chime":false}]}
+> AUTOMATION LOG 2
 < 200 AUTOMATION OK
 <~ {"kind":"said","text":"taken over by hand, so the entrance does not start by itself"}
+<~ {"kind":"alert","text":"You took over: no entrance by itself"}
 <
 # Not even the next song or minute brings it back; the warm-up's shortcut does.
-@ +120000
-> AUTOMATION LIST
-< 200 AUTOMATION OK
-<~ {"id":1,"on":true,"error":null}
-<
+@ +109900
 >> STOP 1-20
 >> LOADBG 1-20 pause/warm
 >> PLAY 1-20
 @ +50000
-> AUTOMATION LIST
-< 200 AUTOMATION OK
-<~ {"id":1,"shows":[{"label":{"en":"Entrance","sv":"Intåg"},"left":840000},{"label":{"en":"Game starts","sv":"Matchstart"},"left":960000}]}
-<
 
-# Two minutes before the start the away team enters, and 45 s later the home team.
-@ +839999
+# Two minutes before the entrance it is told; the away team enters, and 45 s later the home team.
+@ +729999
+> INFO
+< 201 INFO OK
+<~ {"warning":null}
+@ +1
+> INFO
+< 201 INFO OK
+<~ {"alerts":[{"id":"1-960000-2","by":1,"text":{"en":"Entrance","sv":"Intåg"},"deck":true,"chime":false,"left":120000}]}
+@ +119999
 > INFO 1-50
 < 201 INFO OK
 <~ {"foreground":null}
 @ +1
+> INFO
+< 201 INFO OK
+<~ {"alerts":[{"id":"1-1080000-3","by":1,"text":{"en":"Home team enters","sv":"Hemmalaget in"},"deck":true,"chime":false,"left":45000}]}
 > INFO 1-50
 < 201 INFO OK
 <~ {"foreground":{"clip":"goals/away"}}
-> AUTOMATION LIST
-< 200 AUTOMATION OK
-<~ {"id":1,"shows":[{"label":{"en":"Home team enters","sv":"Hemmalaget in"},"left":45000},{"label":{"en":"Game starts","sv":"Matchstart"},"left":120000}]}
-<
 @ +5000
 > INFO 1-20
 < 201 INFO OK
 <~ {"foreground":null}
 @ +40000
+> INFO
+< 201 INFO OK
+<~ {"alerts":[{"id":"1-1125000-4","by":1,"text":{"en":"Game starts","sv":"Matchstart"},"deck":true,"chime":false,"left":75000}]}
 > INFO 1-60
 < 201 INFO OK
 <~ {"foreground":{"clip":"goals/home"}}
@@ -83,15 +75,11 @@ media sfx/horn 3000
 > INFO 1-60
 < 201 INFO OK
 <~ {"foreground":null}
-> AUTOMATION LIST
-< 200 AUTOMATION OK
-<~ {"id":1,"shows":[{"label":{"en":"Game starts","sv":"Matchstart"},"left":5000}]}
-<
+>> SUBSCRIBE STATE
 @ +5000
-> AUTOMATION LIST
-< 200 AUTOMATION OK
-<~ {"id":1,"on":true,"error":null}
-<
+< 101 ALERT
+<~ {"id":"1-1125000-4","over":true}
+>> UNSUBSCRIBE
 
 # Stop music in the entrance: the home team's does not come by itself.
 >> AUTOMATION SET 1 PARAMS {"start":"00:30","before":60}
@@ -109,7 +97,8 @@ media sfx/horn 3000
 > INFO 1-60
 < 201 INFO OK
 <~ {"foreground":null}
-> AUTOMATION LOG 1
+> AUTOMATION LOG 2
 < 200 AUTOMATION OK
 <~ {"kind":"said","text":"taken over by hand, so the entrance does not start by itself"}
+<~ {"kind":"alert","text":"You took over: no entrance by itself"}
 <

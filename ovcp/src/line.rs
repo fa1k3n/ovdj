@@ -99,6 +99,8 @@ pub struct MatchSet {
     pub away: Option<u32>,
     pub period: Option<u32>,
     pub clock: Option<String>,
+    /// `RUN ON|OFF`: the clock by hand goes, or stands still (#414).
+    pub run: Option<bool>,
     /// `HOMENAME "x"` / `AWAYNAME "x"`: a team's name by hand (#77), for a game without OVR; `""` takes it off.
     pub home_name: Option<String>,
     pub away_name: Option<String>,
@@ -1907,6 +1909,7 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
                     "AWAY" => s.away = Some(num(v(1)?)? as u32),
                     "PERIOD" => s.period = Some(num(v(1)?)? as u32),
                     "CLOCK" => s.clock = Some(clock(v(1)?)?),
+                    "RUN" => s.run = Some(on_off(v(1)?)?),
                     "HOMENAME" => s.home_name = Some(v(1)?.clone()),
                     "AWAYNAME" => s.away_name = Some(v(1)?.clone()),
                     "HOMECODE" => s.home_code = Some(v(1)?.clone()),

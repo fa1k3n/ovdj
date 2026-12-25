@@ -253,6 +253,15 @@ impl GameTime {
     }
 }
 
+/// What the clock by hand did (see [`Game::run`]).
+pub enum Ran {
+    No,
+    /// It went on.
+    On,
+    /// It came to the period's end, and stands.
+    Over(Event),
+}
+
 /// The match data: the game's record as its adapter last gave it.
 #[derive(Default)]
 pub struct Record {
@@ -264,6 +273,9 @@ pub struct Record {
 
 #[derive(Default)]
 pub struct Game {
+    /// The time now, ms, and when the clock by hand was started or set, with what it said then, seconds.
+    now: u64,
+    ran: (u64, u32),
     /// What feeds the game time, and the match data. Server state (`MATCH GAMETIME`, `MATCH MATCHDATA`).
     pub gametime: Option<TimeAdapter>,
     pub matchdata: Option<DataAdapter>,
@@ -543,7 +555,7 @@ impl Game {
             MatchOp::Roster => Reply::One(self.roster.as_ref().ok_or(404u16)?.json().to_string()),
             MatchOp::Set(s) => {
                 // Always, whatever feeds the match: it holds until the adapter's next report.
-                let time = s.home.is_some() || s.away.is_some() || s.period.is_some() || s.clock.is_some();
+                let time = s.home.is_some() || s.away.is_some() || s.period.is_some() || s.clock.is_some() || s.run.is_some();
                 let names = (s.home_name.is_some() || s.home_code.is_some(), s.away_name.is_some() || s.away_code.is_some());
                 // A side it says nothing of keeps its team by hand; a short form alone is for the team shown.
                 let was = |home: bool, hand: &Option<ovr::Team>, set: bool| if set { self.team(home).cloned() } else { hand.clone() };
@@ -558,9 +570,26 @@ impl Game {
                 t.period = s.period.unwrap_or(t.period);
                 if s.clock.is_some() {
                     t.clock = s.clock.clone();
+                } else if s.period.is_some() && t.running.is_some() {
+                    // a new period by hand begins from its start, and its clock waits to be started
+                    (t.clock, t.running) = (Some(mmss(self.format.before(t.period))), Some(false));
                 }
                 // The game goes on after all.
-                t.final_ &= s.period.is_none() && s.clock.is_none();
+                t.final_ &= s.period.is_none() && s.clock.is_none() && s.run != Some(true);
+                if let Some(run) = s.run {
+                    t.running = Some(run);
+                    if run {
+                        t.period = t.period.max(1);
+                        // no clock yet, or not one of this period: from its start
+                        let from = self.format.before(t.period);
+                        if t.clock.as_deref().is_none_or(|c| secs(c) < from) || t.left(&self.format) == Some(0) {
+                            t.clock = Some(mmss(from));
+                        }
+                    }
+                }
+                if s.period.is_some() || s.clock.is_some() || s.run.is_some() {
+                    self.ran = (self.now, self.time.clock.as_deref().map_or(0, secs));
+                }
                 if self.shown() != before {
                     events.push(self.info_event());
                 }
@@ -754,6 +783,26 @@ impl Game {
     /// When the game followed begins, as OVR has it: `2026-12-20 10:05`.
     pub fn starts(&self) -> Option<&str> {
         self.page.as_ref()?.start.as_deref()
+    }
+
+    /// The clock by hand goes on (#414), to the period's end. In an overtime of unknown length it goes until it is stopped.
+    pub fn run(&mut self, now: u64) -> Ran {
+        self.now = now;
+        if self.time.running != Some(true) {
+            return Ran::No;
+        }
+        let was = self.time.clock.as_deref().map_or(0, secs);
+        let is = self.ran.1 + (now.saturating_sub(self.ran.0) / 1000) as u32;
+        let is = is.min(was + self.time.left(&self.format).unwrap_or(u32::MAX - was));
+        if is == was {
+            return Ran::No;
+        }
+        self.time.clock = Some(mmss(is));
+        if self.time.left(&self.format) == Some(0) {
+            self.time.running = Some(false);
+            return Ran::Over(self.info_event());
+        }
+        Ran::On
     }
 
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected and the sections it feeds are `stale`: they

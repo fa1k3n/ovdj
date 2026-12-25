@@ -2,17 +2,17 @@
 return {
   name = { en = "Countdown to the start", sv = "Nedräkning till start" },
   about = {
-    en = "While the warm-up plays, In-game counts down to the start of the game. The entrance takes over from the warm-up on time, and it is silent at the start. A press of any other shortcut, or Stop music, takes over at once; press the warm-up again and the countdown goes on. Without the warm-up nothing happens.",
-    sv = "När uppvärmningen spelas räknar In-game ner till matchstart. Intåget tar över från uppvärmningen i rätt tid, och vid start är det tyst. Ett tryck på en annan genväg, eller Stoppa musiken, tar över genast; tryck på uppvärmningen igen så fortsätter nedräkningen. Utan uppvärmningen händer inget.",
+    en = "In-game, the phones and the Stream Deck count down to the entrance and to the start of the game. With a warm-up and an entrance chosen, the entrance takes over from the warm-up on time, and it is silent at the start: only while the warm-up plays, so without it nothing happens. A press of any other shortcut, or Stop music, takes over at once; press the warm-up again and the countdown goes on.",
+    sv = "In-game, telefonerna och Stream Deck räknar ner till intåget och till matchstart. Med uppvärmning och intåg valda tar intåget över från uppvärmningen i rätt tid, och vid start är det tyst: bara när uppvärmningen spelas, så utan den händer inget. Ett tryck på en annan genväg, eller Stoppa musiken, tar över genast; tryck på uppvärmningen igen så fortsätter nedräkningen.",
   },
-  line = { en = "{warmup}, then {home}", sv = "{warmup}, sedan {home}" },
+  line = { en = "{start} {home}", sv = "{start} {home}" },
   params = {
     start = {
       type = "time", optional = true, order = 1,
       label = { en = "The game starts (empty: the time in OVR)", sv = "Matchen börjar (tomt: tiden i OVR)" },
     },
-    warmup = { type = "lane", label = { en = "Warm-up", sv = "Uppvärmning" }, order = 2 },
-    home = { type = "lane", label = { en = "Entrance, home team", sv = "Intåg, hemmalaget" }, order = 3 },
+    warmup = { type = "lane", optional = true, label = { en = "Warm-up (none: only the alerts)", sv = "Uppvärmning (ingen: bara larmen)" }, order = 2 },
+    home = { type = "lane", optional = true, label = { en = "Entrance, home team", sv = "Intåg, hemmalaget" }, order = 3 },
     away = {
       type = "lane", optional = true, order = 4,
       label = { en = "Entrance, away team (comes first)", sv = "Intåg, bortalaget (kommer först)" },
@@ -25,8 +25,14 @@ return {
       type = "seconds", min = 5, max = 600, default = 45, order = 6,
       label = { en = "The home team comes after the away team", sv = "Hemmalaget kommer efter bortalaget" },
     },
-    fade = { type = "seconds", max = 30, default = 5, label = { en = "Fade", sv = "Toning" }, order = 7 },
-    quiet = { type = "toggle", default = true, label = { en = "Silent at the start", sv = "Tyst vid start" }, order = 8 },
+    ahead = {
+      type = "seconds", min = 10, max = 3600, default = 120, order = 7,
+      label = { en = "Say so this long before the entrance", sv = "Säg till så här långt före intåget" },
+    },
+    fade = { type = "seconds", max = 30, default = 5, label = { en = "Fade", sv = "Toning" }, order = 8 },
+    quiet = { type = "toggle", default = true, label = { en = "Silent at the start", sv = "Tyst vid start" }, order = 9 },
+    deck = { type = "toggle", default = true, order = 20, label = { en = "On the Stream Deck's alert key too", sv = "Även på Stream Decks larmknapp" } },
+    chime = { type = "toggle", default = false, order = 21, label = { en = "A soft chime in the headphones", sv = "Ett mjukt pling i hörlurarna" } },
   },
   run = function(p)
     local DAY = 86400
@@ -47,23 +53,26 @@ return {
       end)
     end
 
+    local function tell(text, left)
+      ovdj.alert({ id = "start", text = text, ends = left, deck = p.deck, chime = p.chime })
+    end
+
     local function over()
       plan, phase, at = plan + 1, nil, nil
-      ovdj.show()
+      ovdj.alert({ id = "start" })
     end
 
     local function step_back()
-      if phase then
+      if phase and p.warmup then
         over()
         by_hand = true
         ovdj.log("taken over by hand, so the entrance does not start by itself")
-        ovdj.show({ { label = { en = "You took over: no entrance by itself", sv = "Du tog över: inget intåg av sig själv" } } })
-        later(60, ovdj.show)
+        ovdj.alert({ text = { en = "You took over: no entrance by itself", sv = "Du tog över: inget intåg av sig själv" }, deck = p.deck })
       end
     end
 
     local function enter(lane, from)
-      if ovdj.state().lanes[from].state == "playing" then
+      if from and ovdj.state().lanes[from].state == "playing" then
         mine[from] = ovdj.handover(from, lane, "crossfade", p.fade) or nil
       else
         ovdj.play(lane)
@@ -71,28 +80,36 @@ return {
     end
 
     local function entrance()
+      phase = "entrance"
+      if not p.warmup then
+        tell(START, p.before)
+        return later(p.before, over)
+      end
       if ovdj.state().lanes[p.warmup].state ~= "playing" then
         return over()
       end
-      phase = "entrance"
-      local start = { label = START, left = p.before }
-      if p.away then
+      if p.away and p.home then
         local gap = math.min(p.gap, p.before / 2)
         enter(p.away, p.warmup)
-        ovdj.show({ { label = { en = "Home team enters", sv = "Hemmalaget in" }, left = gap }, start })
+        tell({ en = "Home team enters", sv = "Hemmalaget in" }, gap)
         later(gap, function()
           enter(p.home, p.away)
-          ovdj.show({ { label = START, left = p.before - gap } })
+          tell(START, p.before - gap)
         end)
       else
-        enter(p.home, p.warmup)
-        ovdj.show({ start })
+        if p.home or p.away then
+          enter(p.home or p.away, p.warmup)
+        else
+          mine[p.warmup] = true
+          ovdj.fade(p.warmup, p.fade)
+        end
+        tell(START, p.before)
       end
       if p.quiet then
         later(p.before - p.fade, function()
           local lanes = ovdj.state().lanes
-          for _, lane in ipairs({ p.warmup, p.home, p.away }) do
-            if lanes[lane].state == "playing" then
+          for lane in pairs({ [p.warmup] = 1, [p.home or 0] = 1, [p.away or 0] = 1 }) do
+            if lanes[lane] and lanes[lane].state == "playing" then
               mine[lane] = true
               ovdj.fade(lane, p.fade)
             end
@@ -109,7 +126,7 @@ return {
       end
       local now = ovdj.state()
       local time = p.start or now.start
-      if not time or now.lanes[p.warmup].state ~= "playing" or now.period > 0 or now.final then
+      if not time or (p.warmup and now.lanes[p.warmup].state ~= "playing") or now.period > 0 or now.final then
         if phase then
           over()
         end
@@ -131,7 +148,10 @@ return {
         return
       end
       plan, phase, at = plan + 1, "warmup", start
-      ovdj.show({ { label = ENTRANCE, left = left - p.before }, { label = START, left = left } })
+      local entry = left - p.before
+      later(entry - p.ahead, function()
+        tell(ENTRANCE, math.min(entry, p.ahead))
+      end)
       later(left - p.before, entrance)
     end
 

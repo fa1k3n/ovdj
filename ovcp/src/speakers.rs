@@ -816,6 +816,48 @@ impl Source for Tone {
     }
 }
 
+/// An alert's chime (#414): two soft notes, a third apart, at −20 dBFS, that ring out.
+#[derive(Default)]
+pub struct Chime {
+    n: u32,
+}
+
+impl Chime {
+    pub const MS: u32 = 1_200;
+}
+
+impl Iterator for Chime {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        if self.n >= Tone::RATE * Chime::MS / 1000 {
+            return None;
+        }
+        let t = self.n as f32 / Tone::RATE as f32;
+        self.n += 1;
+        let note = |hz: f32, from: f32| {
+            let t = t - from;
+            if t < 0.0 { 0.0 } else { (t / 0.01).min(1.0) * (-t * 5.0).exp() * (2.0 * std::f32::consts::PI * hz * t).sin() }
+        };
+        let out = ((Chime::MS as f32 / 1000.0 - t) / 0.05).min(1.0);
+        Some(0.1 * out * (note(659.3, 0.0) + note(784.0, 0.18)))
+    }
+}
+
+impl Source for Chime {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        ChannelCount::new(1).expect("one")
+    }
+    fn sample_rate(&self) -> SampleRate {
+        SampleRate::new(Tone::RATE).expect("a rate")
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        Some(Duration::from_millis(Chime::MS as u64))
+    }
+}
+
 /// Where the output devices come from.
 pub trait Backend {
     /// The output devices there are now.
@@ -1475,6 +1517,16 @@ impl<B: Backend> Device for Speakers<B> {
                 let p = s.add(Box::new(Tone::new()));
                 p.play();
                 self.tones.push((self.now + Tone::MS as u64 + 500, p));
+            }
+        }
+    }
+
+    fn chime(&mut self, channel: u32) {
+        for (_, o) in self.outs.range((channel, 0)..=(channel, usize::MAX)).filter(|(_, o)| !o.mute.load(Ordering::Relaxed)) {
+            if let Some(s) = &self.devs[o.dev].stream {
+                let p = s.add(Box::new(Chime::default()));
+                p.play();
+                self.tones.push((self.now + Chime::MS as u64 + 500, p));
             }
         }
     }
@@ -2508,6 +2560,10 @@ mod tests {
         s.test(1, Some(2));
         assert_eq!(fake.sources("default"), [(1, PLAYING)], "output 2 asked for, muted or not");
         assert_eq!(Tone::new().count() as u32, Tone::RATE * Tone::MS / 1000);
+        // an alert's chime is soft, begins and ends in silence (#414)
+        let chime: Vec<f32> = Chime::default().collect();
+        assert_eq!(chime.len() as u32, Tone::RATE * Chime::MS / 1000);
+        assert!(chime.iter().all(|s| s.abs() < 0.2) && chime[0].abs() < 0.001 && chime[chime.len() - 1].abs() < 0.001);
     }
 
     /// Two legs of one voice: the one asked first moves the voice on, the other gets the same samples later; one
