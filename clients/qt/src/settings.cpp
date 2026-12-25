@@ -54,6 +54,8 @@ Settings::Settings(QObject *parent)
         m_deckSkin = "lcars";
     m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
     m_deckGreet = m_store.value("deck-greet", true).toBool();
+    m_deckMeter = qBound(0, m_store.value("deck-meter", 0).toInt(), 8);
+    m_beat = m_store.value("beat", true).toBool();
     m_deckAnnounce = m_store.value("deck-announce").toString() == "toggle" ? "toggle" : "hold";
     // the protocol was RCP before (#307): its two keys are taken over once
     for (const auto &[was, key] : {std::pair{"rcp", "ovcp"}, std::pair{"rcp-name", "ovcp-name"}}) {
@@ -204,6 +206,23 @@ void Settings::setDeckBrightness(int percent) {
     m_deckBrightness = percent;
     m_store.setValue("deck-brightness", percent);
     emit deckBrightnessChanged();
+}
+
+void Settings::setDeckMeter(int row) {
+    row = qBound(0, row, 8);
+    if (row == m_deckMeter)
+        return;
+    m_deckMeter = row;
+    m_store.setValue("deck-meter", row);
+    emit deckMeterChanged();
+}
+
+void Settings::setBeat(bool on) {
+    if (on == m_beat)
+        return;
+    m_beat = on;
+    m_store.setValue("beat", on);
+    emit beatChanged();
 }
 
 void Settings::setDeckGreet(bool on) {

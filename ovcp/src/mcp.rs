@@ -107,7 +107,7 @@ async fn let_in(State(s): State<Shared>, ConnectInfo(peer): ConnectInfo<std::net
 /// What a model may send. Anything else is refused here, whatever a tool was written to do.
 fn planning(cmd: &Command) -> bool {
     match cmd {
-        Command::Info(_) | Command::MediaList | Command::Cinf(_) | Command::PlanLoad { .. } | Command::PlanClear { .. } => true,
+        Command::Info(_) | Command::MediaList | Command::MediaBeats(_) | Command::Cinf(_) | Command::PlanLoad { .. } | Command::PlanClear { .. } => true,
         Command::Lane(op) => matches!(op, LaneOp::Add { .. } | LaneOp::Set { .. }),
         Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
         _ => false,

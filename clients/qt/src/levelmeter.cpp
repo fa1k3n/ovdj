@@ -65,6 +65,7 @@ void LevelMeter::hear(int channel, double lufs, double peak, qint64 now) {
         m_top = m_peak;
         m_held = now + HoldMs;
     }
+    m_drawn = std::max(m_peak, m_drawn - SmoothPerSec * std::max(qint64(0), now - m_last) / 1000.0);
     m_last = std::max(m_last, now);
     if (!m_timer.isActive() && m_top > Low)
         m_timer.start();
@@ -72,6 +73,10 @@ void LevelMeter::hear(int channel, double lufs, double peak, qint64 now) {
 }
 
 void LevelMeter::tick(qint64 now) {
+    if (m_glides && m_drawn > m_peak && now > m_last) {
+        m_drawn = std::max(m_peak, m_drawn - SmoothPerSec * (now - m_last) / 1000.0);
+        emit levelChanged();
+    }
     const qint64 from = std::max(m_last, m_held);
     m_last = std::max(m_last, now);
     if (now <= from || m_top <= Low)
@@ -95,8 +100,8 @@ void LevelMeter::paintBar(QPainter *p) {
     for (int i = 0; i < 3; ++i) {
         QColor c = zoneColor(edges[i] + 1, m_light);
         const auto fill = [&](double to) { p->fillRect(QRectF(0, y(to), width(), y(edges[i]) - y(to) - (i ? 1 : 0)), c); };
-        if (m_peak > edges[i])
-            fill(std::min(edges[i + 1], m_peak));
+        if (drawn() > edges[i])
+            fill(std::min(edges[i + 1], drawn()));
         c.setAlphaF(.16);
         fill(edges[i + 1]);
     }

@@ -1413,6 +1413,7 @@ void OvcpGame::buildNow() {
     m_now = {{"has", true},
              {"title", titleOf(clip)},
              {"clip", clip},
+             {"addr", top->addr},
              {"fade", fadeIn(top->addr)},
              {"lane", paused ? tr("%1 · Paused").arg(top->lane.value("name").toString()) : top->lane.value("name").toString()},
              {"time", QString("%1 / %2").arg(mmss(pos), mmss(len))},

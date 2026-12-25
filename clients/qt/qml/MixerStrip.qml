@@ -16,6 +16,9 @@ Rectangle {
     readonly property bool master: ch === 0
     readonly property string named: "mixer-" + (master ? "master" : ch)
     readonly property bool low: muted || level === 0
+    // the knob glides to a level set from somewhere else (#406); under the hand it is where the hand is
+    property real glide: Math.min(1, level)
+    Behavior on glide { enabled: Util.animate && !hand.held; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     objectName: named
     width: 150; radius: 12
     color: master ? Rink.mix(Rink.acc, OvcpLook.menu, .1) : OvcpLook.menu
@@ -41,7 +44,7 @@ Rectangle {
         Rectangle {
             objectName: strip.named + "-knob"
             x: 18; width: parent.width - 24; height: way.cap; radius: 8
-            y: (1 - Math.min(1, strip.level)) * way.run
+            y: (1 - strip.glide) * way.run
             color: hand.held ? Rink.strong : Rink.mix(strip.low ? OvcpLook.danger : Rink.acc, Rink.panel, hover.hovered ? .85 : .7)
             Rectangle { anchors.centerIn: parent; width: parent.width - 16; height: 2; radius: 1; color: OvcpLook.menu }
         }
@@ -62,7 +65,7 @@ Rectangle {
     LevelMeter {
         objectName: strip.named + "-meter"
         x: 110; y: way.y + way.cap / 2; width: 22; height: way.run
-        bar: true; source: Ovcp; light: OvcpLook.light; channels: strip.hears
+        bar: true; glides: Util.animate; source: Ovcp; light: OvcpLook.light; channels: strip.hears
         HoverHandler { id: over }
         HoverTip { shown: over.hovered && strip.unmeasured; text: qsTr("Spotify's sound is not measured: the meter stands still") }
     }

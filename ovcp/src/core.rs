@@ -2154,6 +2154,11 @@ impl Core {
                 let venues = self.remotes.iter().filter(|(_, i)| i.mark.as_ref().is_none_or(|m| !here.contains(m)));
                 Reply::List(files.chain(venues).map(|(c, i)| self.clip_json(c, i).to_string()).collect())
             }
+            // None measured, or none there: an empty list. Spotify's songs are never measured.
+            Command::MediaBeats(clip) => {
+                let at = self.known(clip)?.beats.map(|g| g.beats.clone()).unwrap_or_default();
+                Reply::One(json!({"clip": clip, "beats": at}).to_string())
+            }
             Command::Cinf(clip) => Reply::One(self.clip_json(clip, &self.known(clip)?).to_string()),
             Command::Info(addr) => Reply::One(self.info(*addr, now)?.to_string()),
             // Session commands belong to the hub.

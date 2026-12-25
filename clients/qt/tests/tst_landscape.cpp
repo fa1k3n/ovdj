@@ -50,6 +50,25 @@ private slots:
         QCOMPARE(m.peak(), LevelMeter::Low);
     }
 
+    // The mixer's bars go up at once and come down softly (#406); what is measured is as it was. Requirements: DC-147
+    void theBarsComeDownSoftly() {
+        LevelMeter m;
+        m.setProperty("glides", true);
+        m.hear(1, -14, -6, 0);
+        QCOMPARE(m.drawn(), -6.0);
+        m.hear(1, -30, -36, 40);
+        QCOMPARE(m.peak(), -36.0);
+        QVERIFY(m.drawn() > -9 && m.drawn() < -8); // 60 dB a second
+        m.tick(140);
+        QVERIFY(m.drawn() > -15 && m.drawn() < -14);
+        m.tick(2000);
+        QCOMPARE(m.drawn(), -36.0);
+        m.setProperty("glides", false);
+        m.hear(1, -14, -6, 3000);
+        m.hear(1, -30, -36, 3040);
+        QCOMPARE(m.drawn(), -36.0);
+    }
+
     // The round meter beside the landscape (#109): the number, the ring's peak and the highest peak that falls slowly.
     // Requirements: DC-65
     void theMeterSaysHowLoudAndHoldsTheHighestPeak() {

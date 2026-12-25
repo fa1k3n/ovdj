@@ -48,6 +48,10 @@ class Settings : public QObject {
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
     Q_PROPERTY(QString deckAnnounce READ deckAnnounce WRITE setDeckAnnounce NOTIFY deckAnnounceChanged)
     Q_PROPERTY(bool deckGreet READ deckGreet WRITE setDeckGreet NOTIFY deckGreetChanged)
+    /// The row of the Stream Deck that shows how loud the arena is (#406), from 1; 0: none.
+    Q_PROPERTY(int deckMeter READ deckMeter WRITE setDeckMeter NOTIFY deckMeterChanged)
+    /// What plays moves with the beat (#406).
+    Q_PROPERTY(bool beat READ beat WRITE setBeat NOTIFY beatChanged)
     Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
     /// The headphones are heard on this computer (#90), and on which output ("": the system's own choice).
     Q_PROPERTY(bool listenHere READ listenHere WRITE setListenHere NOTIFY listenChanged)
@@ -114,6 +118,10 @@ public:
     void setDeckBrightness(int percent);
     /// A short animation on the keys when a deck is connected (key `deck-greet`, on by default; #398).
     bool deckGreet() const { return m_deckGreet; }
+    int deckMeter() const { return m_deckMeter; }
+    void setDeckMeter(int row);
+    bool beat() const { return m_beat; }
+    void setBeat(bool on);
     void setDeckGreet(bool on);
     /// How the deck's Announce key works (key `deck-announce`): `hold` (the music is low while the key is down; the
     /// default) or `toggle` (a press lowers the music, the next brings it back).
@@ -189,6 +197,8 @@ signals:
     void deckBrightnessChanged();
     void deckAnnounceChanged();
     void deckGreetChanged();
+    void deckMeterChanged();
+    void beatChanged();
     void deckLayoutChanged();
     void controllerChanged();
     void shuttleChanged();
@@ -215,6 +225,8 @@ private:
     int m_deckBrightness;
     QString m_deckAnnounce;
     bool m_deckGreet;
+    int m_deckMeter;
+    bool m_beat;
     QString m_ovcp;
     QString m_ovcpName;
 };

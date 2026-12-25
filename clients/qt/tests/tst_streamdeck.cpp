@@ -5,8 +5,10 @@
 #include "deckrender.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "pulse.h"
 #include "settings.h"
 #include "streamdeck.h"
+#include "util.h"
 
 #include <QDir>
 #include <QFile>
@@ -47,6 +49,7 @@ public:
             o["pfl"] = headphones;
         return o;
     }
+    QJsonArray beats;
     /// Takes MIXER and does not answer.
     bool mute = false;
     /// Says no to a command that begins so.
@@ -98,6 +101,8 @@ public:
                       .toJson(QJsonDocument::Compact) + "\r\n";
         else if (name == "INFO")
             out = res + "201 INFO OK\r\n" + QJsonDocument(whole()).toJson(QJsonDocument::Compact) + "\r\n";
+        else if (name == "MEDIA" && cmd.startsWith("MEDIA BEATS"))
+            out = res + "201 MEDIA OK\r\n" + QJsonDocument(QJsonObject{{"clip", cmd.section(' ', 2)}, {"beats", beats}}).toJson(QJsonDocument::Compact) + "\r\n";
         else if (name == "CLS" || cmd == "SESSION LIST" || cmd == "MATCH LOG")
             out = res + "200 " + name + " OK\r\n\r\n";
         else if (!refuse.isEmpty() && cmd.startsWith(refuse))
@@ -163,6 +168,83 @@ private slots:
         delete game;
         delete client;
         delete fake;
+    }
+
+    /// DC-145: what is shown of the beats.
+    void theBeatIsCalm() {
+        QCOMPARE(Pulse::shown({100, 600, 1100, 1600}), (QList<int>{100, 600, 1100, 1600}));
+        // 180 beats a minute: every second one
+        QCOMPARE(Pulse::shown({0, 333, 667, 1000, 1333, 1667}), (QList<int>{0, 667, 1333}));
+        const QList<int> beats{1000, 1500};
+        QCOMPARE(Pulse::strength(beats, 1000), 1.0);
+        QVERIFY(Pulse::strength(beats, 970) > .4 && Pulse::strength(beats, 970) < .6); // it comes up, and does not flash
+        QVERIFY(Pulse::strength(beats, 1160) < .3 && Pulse::strength(beats, 1160) > .2);
+        QCOMPARE(Pulse::strength(beats, 1400), 0.0);
+        QCOMPARE(Pulse::strength(beats, 5000), 0.0);
+        QCOMPARE(Pulse::strength({}, 5000), 0.0);
+    }
+
+    /// DC-145, DC-146, SD-33: the key that plays moves with the beat, and a goal's song that starts gives one burst.
+    void whatPlaysMovesWithTheBeat() {
+        for (int ms = 80000; ms < 198000; ms += 500)
+            fake->beats << ms;
+        Util util;
+        Pulse pulse(client, game, settings, &util);
+        deck->setPulse(&pulse);
+        deck->setEnabled(true);
+        // nothing in a system that is set to move less, and nothing is asked for
+        QTest::qWait(200);
+        QVERIFY(!pulse.moving() && !fake->commands().contains("MEDIA BEATS goals/rock-the-rink"));
+        util.followMotion();
+        QVERIFY(gotCommand("MEDIA BEATS goals/rock-the-rink"));
+        QTRY_VERIFY(pulse.moving());
+        QCOMPARE(pulse.burst("1-60"), -1.0); // it played before this screen came
+        QVERIFY(QTest::qWaitFor([&] { return face(0).beat >= 3; }, 1500));
+        QVERIFY(QTest::qWaitFor([&] { return face(0).beat == 0; }, 1500));
+        QCOMPARE(face(1).beat, 0);
+        settings->setBeat(false);
+        QVERIFY(!pulse.moving() && pulse.at("1-60") == 0);
+        // the away goal starts: one burst, also with the beat off, and it ends
+        const auto play = [&](const char *lane, const char *clip) {
+            QJsonObject one = fake->channels["1"].toObject(), layers = one["layers"].toObject(), l = layers[lane].toObject();
+            l["foreground"] = QJsonObject{{"clip", clip}, {"position", 0}, {"length", 60000}, {"paused", false}};
+            layers[lane] = l, one["layers"] = layers, fake->channels["1"] = one;
+            fake->push("LANE", QString(R"({"seq":1,"layer":"1-%1","foreground":{"clip":"%2","position":0,"length":60000,"paused":false}})").arg(lane, clip));
+        };
+        play("50", "goals/unstoppable");
+        QTRY_VERIFY(pulse.burst("1-50") >= 0);
+        QTRY_VERIFY(face(1).burst > 0);
+        QTRY_COMPARE(pulse.burst("1-50"), -1.0);
+        QTRY_VERIFY(!pulse.moving());
+        QCOMPARE(face(1).burst, 0);
+    }
+
+    /// SD-33: a row that nothing uses shows how loud the arena is; one with keys in use keeps them.
+    void aFreeRowIsALevelMeter() {
+        deck->setEnabled(true);
+        const auto free = [&](int row) { return deck->meterRows().value(row - 1).toMap()["free"].toBool(); };
+        QCOMPARE(deck->meterRows().size(), 4);
+        QVERIFY(!free(1) && !free(2) && free(3) && free(4));
+        QVERIFY(!fake->commands().contains("SUBSCRIBE SPECTRUM"));
+        settings->setDeckMeter(4);
+        QVERIFY(gotCommand("SUBSCRIBE SPECTRUM"));
+        QCOMPARE(face(24).fill, 0);
+        fake->push("SPECTRUM", R"({"channel":1,"bands":[],"lufs":-14.0,"peak":-9.0})");
+        QTRY_COMPARE(face(24).fill, Deck::MeterSteps);
+        QCOMPARE(face(29).fill, Deck::MeterSteps); // -18 to -12
+        QCOMPARE(face(30).fill, Deck::MeterSteps / 2);
+        QCOMPARE(face(30).peak, Deck::MeterSteps / 2);
+        QCOMPARE(face(31).fill, 0);
+        QCOMPARE(face(0).label, QString("Home goal"));
+        // another bus is not the arena's music
+        fake->push("SPECTRUM", R"({"channel":2,"bands":[],"lufs":-1.0,"peak":0})");
+        // nothing comes any more: it falls to silence, and so does the highest peak
+        QTRY_COMPARE(face(24).fill, 0);
+        QVERIFY(face(31).fill == 0);
+        // a row in use: its keys stay
+        settings->setDeckMeter(1);
+        QCOMPARE(face(0).label, QString("Home goal"));
+        QVERIFY(!face(0).meter() && !face(24).meter());
     }
 
     /// SD-32 (#398): a deck that is connected is greeted, and then every key shows its shortcut.
