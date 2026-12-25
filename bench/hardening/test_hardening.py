@@ -24,7 +24,7 @@ STATE = {"channels": {"1": {"name": "Music", "duck": 1.0, "layers": {"60": lane(
 
 def screen():
     s = Screen.__new__(Screen)
-    s.c, s.seq, s.at, s.again, s.moved, s.state = client(), None, {}, [], False, copy.deepcopy(STATE)
+    s.c, s.seq, s.at, s.again, s.moved, s.gaps, s.state = client(), None, {}, [], False, {}, copy.deepcopy(STATE)
     return s
 
 
@@ -57,6 +57,8 @@ class OneScreen(unittest.TestCase):
         s.compare(real, now + .5)
         with self.assertRaisesRegex(Broken, "position"):
             s.compare(real, now + 1.8)
+        s.gaps["1-60"] = 1  # the event lay unread for up to a second
+        s.compare(real, now + 1.8)
         s.event("END", {"seq": 2, "layer": "1-60"}, now)
         s.compare(copy.deepcopy(STATE), now)
 
